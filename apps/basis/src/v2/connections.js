@@ -25,10 +25,15 @@
  * (`grantSurface` · `revokeSurface` · `listSurfaceGrants`).
  */
 import { NEVER_DELEGABLE, isDeviceOp } from '@onderling/app-manifest';
+import { opReach } from './connectionCircleHold.js';
 
 /** Sections a person can grant, beyond their circles. Kept tiny on purpose — a section is a thing
  *  someone can picture, not an entry-kind taxonomy. */
 export const DEVICE_SECTION = 'device';
+
+/** Every circle, ticked on purpose: the acts work in all of them, and the view sees all of them (`reads.circles: '*'`).
+ *  Without it a connection is held to the circles ticked one by one, and with none ticked to no circle. */
+export const ALL_CIRCLES_SECTION = '*';
 
 /**
  * The DO menu: which ops may be granted to a connection, derived from the composed manifests.
@@ -63,6 +68,8 @@ export function connectionOpChoices({ manifests = [] } = {}) {
         id, app, op,
         label: o.title ?? o.label ?? op,
         description: o.description ?? '',
+        // what the act ranges over, for the hold at the door: one circle, several, or the person's own / this device
+        reach: opReach(m, o),
       });
     }
   }
@@ -89,9 +96,39 @@ export function connectionCircles(circles = []) {
  * @returns {Array<{id:string, kind:'circle'|'device', label:string}>}
  */
 export function connectionSectionChoices({ circles = [] } = {}) {
-  const rows = connectionCircles(circles).map((c) => ({ id: c.id, kind: 'circle', label: c.name }));
+  // every circle first, a tick of its own (its label from t() at paint, as the device's)
+  const rows = [{ id: ALL_CIRCLES_SECTION, kind: 'all-circles', label: null }];
+  rows.push(...connectionCircles(circles).map((c) => ({ id: c.id, kind: 'circle', label: c.name })));
   rows.push({ id: DEVICE_SECTION, kind: 'device', label: null });   // label comes from t() at paint
   return rows;
+}
+
+/**
+ * Why an act cannot be granted with the sections ticked, as the door would refuse it (`connectionCircleHold.js`): the
+ * locale key of the one reason line beside the greyed act, or null when it can be ticked. An act across circles needs
+ * every circle; a one-circle act needs a circle (or every circle); the person's own and this device's acts need none.
+ * @param {{reach?: 'circle'|'circles'|'own'}} row  a row of `connectionOpChoices`
+ * @param {string[]} sections  the section ids ticked
+ * @returns {string|null}
+ */
+export function connectionOpOff(row, sections = []) {
+  const ticked = Array.isArray(sections) ? sections : [];
+  if (row?.reach === 'own' || ticked.includes(ALL_CIRCLES_SECTION)) return null;
+  if (row?.reach === 'circles') return 'circle.mydata.connection_op_across_circles';
+  return ticked.some((s) => s !== DEVICE_SECTION) ? null : 'circle.mydata.connection_op_needs_circle';
+}
+
+/**
+ * The picked acts a grant is made of: those the sections ticked leave on (`connectionOpOff`). An act ticked and then
+ * greyed by unticking a circle is not granted, so the grant never holds an act the door would refuse.
+ * @param {Array<{id: string, reach?: string}>} rows  `connectionOpChoices`
+ * @param {string[]} picked  the act ids ticked
+ * @param {string[]} sections  the section ids ticked
+ * @returns {string[]}
+ */
+export function connectionGrantableOps(rows, picked = [], sections = []) {
+  const byId = new Map((Array.isArray(rows) ? rows : []).map((r) => [r.id, r]));
+  return (Array.isArray(picked) ? picked : []).filter((id) => byId.has(id) && !connectionOpOff(byId.get(id), sections));
 }
 
 /**
@@ -108,7 +145,9 @@ export function connectionSectionChoices({ circles = [] } = {}) {
  */
 export function compileConnectionGrant({ viewPubKey, ops = [], sections = [], label = null, persona = null } = {}) {
   const pickedOps = [...new Set(ops.filter((o) => typeof o === 'string' && o))];
-  const circles = sections.filter((s) => typeof s === 'string' && s && s !== DEVICE_SECTION);
+  const all = sections.includes(ALL_CIRCLES_SECTION);
+  const circles = all ? ALL_CIRCLES_SECTION
+    : sections.filter((s) => typeof s === 'string' && s && s !== DEVICE_SECTION);
   const device = sections.includes(DEVICE_SECTION);
   if (pickedOps.length === 0 && circles.length === 0 && !device) return null;
   return {

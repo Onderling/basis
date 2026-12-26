@@ -95,6 +95,14 @@
     "what": "Ignore a request; you can still accept it later.",
     "params": {"from": "from whom", "persona": "as which persona"}
   },
+  "listOfferingAsks": {
+    "what": "Show the questions people asked about what you offer.",
+    "params": {"persona": "as which persona", "state": "open, accepted, answered or declined"}
+  },
+  "decideOfferingAsk": {
+    "what": "Accept, answer or decline a question about what you offer.",
+    "params": {"id": "which question", "verdict": "accept, answer, decline-told or decline (quietly)", "text": "your answer", "persona": "as which persona"}
+  },
   "mintSharedCard": {
     "what": "Make a link someone can add you as a contact with.",
     "params": {"persona": "as which persona"}

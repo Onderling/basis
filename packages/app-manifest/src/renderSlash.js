@@ -54,9 +54,11 @@ export function renderSlash(manifest, opts = {}) {
     const m = op?.surfaces?.slash?.match;
     const verbs = m ? gateVerbsOf(manifest, op, trailLocale, (opts && typeof opts.place === 'string') ? opts.place : null) : [];
     if (!verbs.length) continue;
-    const verbRes = verbs.map((tokens) => {
+    // the longer phrase first ("add task" before "add": else the task is called "task mow the lawn"), and a colon after
+    // the verb is the verb's, not the body's ("new task: replace the lamp")
+    const verbRes = [...verbs].sort((a, b) => b.length - a.length).map((tokens) => {
       const head   = tokens.map(escapeRe).join('\\s+');
-      return new RegExp(`^${head}\\b\\s*(.*)$`, 'i');
+      return new RegExp(`^${head}(?:\\b|(?=:))\\s*:?\\s*(.*)$`, 'i');
     });
     matchers.push({
       skillId:    op.id,

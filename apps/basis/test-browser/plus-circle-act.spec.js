@@ -140,3 +140,52 @@ test('"stuur een bericht naar de kring: ik ben later" in the "+" is a card, and 
   await expect(page.locator('.circle-view').getByText('ik ben vandaag later'), 'the line is in the circle').toBeVisible({ timeout: 15_000 });
   expect(errs, errs.join('\n')).toEqual([]);
 });
+
+// A MESSAGE TO A PERSON from the "+": the card names them on its button, Cancel sends nothing, and the yes puts the line in
+// that person's thread (no connection here: it waits there, and the "+" says so or says it went, never that it failed).
+test('"/stuur Cor: ik ben later" in the "+" is a card, its yes puts the line in Cor\'s thread, and ticked, the next one goes at once', async ({ page }) => {
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
+  await page.goto('/');
+  await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
+  const cor = Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString('base64url');
+  const added = await page.evaluate((webid) => window.onderlingCall('pinboard', 'addContact', { webid, pubKey: webid, displayName: 'Cor' }), cor);
+  expect(added?.error ?? null, JSON.stringify(added)).toBeNull();
+
+  await page.locator('.circle-vandaag__plus').dblclick();
+  const say = async (line) => { await page.locator('.circle-vandaag-plus__line').fill(line); await page.locator('.circle-vandaag-plus__line').press('Enter'); };
+  const card = page.locator('.circle-vandaag-plus__card');
+  await say('/stuur Cor: niet versturen');
+  await expect(card).toContainText('niet versturen', { timeout: 15_000 });
+  await card.locator('.circle-vandaag-plus__card-no').click();
+  await expect(card).toHaveCount(0);
+
+  await say('/stuur Cor: ik ben later');
+  await expect(card).toContainText('ik ben later', { timeout: 15_000 });
+  await expect(card.locator('.circle-vandaag-plus__card-in')).toContainText('Cor');
+  await card.locator('.circle-vandaag-plus__card-remember').check();   // next time without asking
+  await card.locator('.circle-vandaag-plus__card-in').click();
+  await expect(page.locator('.circle-vandaag-plus__turn--assistant').last(), 'it says who it is for').toContainText('Cor', { timeout: 20_000 });
+  // the next typed line for Cor goes at once: no card, and the answer says to whom
+  const turns = page.locator('.circle-vandaag-plus__turn--assistant');
+  const before = await turns.count();
+  await say('/stuur Cor: neem brood mee');
+  await expect.poll(() => turns.count(), { timeout: 20_000 }).toBeGreaterThan(before);
+  await expect(turns.last()).toContainText('Cor');
+  await expect(card).toHaveCount(0);
+
+  await page.locator('.circle-vandaag-plus__close').first().click();
+  // Cor writes back: under the line it answers, as a quote with where it comes from, and a button to the thread
+  await page.evaluate((id) => window.onderlingContactChannel.persistInbound({ contactId: id, fromAddr: id, text: 'is goed, tot straks' }), cor);
+  await page.locator('.circle-vandaag__plus').dblclick();
+  const quote = page.locator('.circle-vandaag-plus__reply').first();
+  await expect(quote).toContainText('is goed, tot straks', { timeout: 15_000 });
+  await expect(quote).toContainText('Cor');
+  await quote.locator('.circle-vandaag-plus__reply-open').click();
+  await expect(page.locator('.circle-vandaag-plus__line'), 'the sheet is closed').toHaveCount(0);
+  await expect(page.getByText('is goed, tot straks').first(), 'and that thread is open').toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('ik ben later').first(), 'the line is in the thread').toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('neem brood mee').first(), 'and the one that went without asking').toBeVisible();
+  await expect(page.getByText('niet versturen')).toHaveCount(0);
+  expect(errs, errs.join('\n')).toEqual([]);
+});

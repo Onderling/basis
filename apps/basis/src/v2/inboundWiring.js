@@ -14,7 +14,7 @@
  * handler (or none) takes the subtype, exactly as a shell that never registered it did.
  *
  * What stays with the shell: the router's DEFAULT handler (the phone's main-thread bubble), its own doors (the box's
- * screen and companion offers), and the catch-up kicks on connect.
+ * screen and companion offers, a linked person's revoke), and the catch-up kicks on connect.
  */
 import { buildCircleLanes } from './circleLanes.js';
 import { blockedFirst, blockedAll } from './directDoors.js';
@@ -64,11 +64,15 @@ export const inboundRefusal = (lane) => (code) => processRefusalLog().note({ tag
  *   `circleMediaDoors`); null → neither the `circle-media-bytes` nor the `circle-media-request` entry
  * @param {{addMainBubble: Function}|null} [o.calendar]  the calendar's on-screen heads-up; null → no calendar entries
  * @param {Function|null} [o.deliverToContactThread] where a peer's file or post reply lands; null → neither entry
+ * @param {boolean} [o.peerFiles]        false → no `file-share` entry beside the post reply (the box keeps no peer's file)
+ * @param {(lane: string) => (code: string) => void} [o.refusedAt]  where a refused message is noted (default: the device's
+ *   refusal log); the box also says it in its walk log
  * @param {Function} [o.notePeer]          a first file or reply makes the sender a contact row
  * @param {object|null} [o.sharedWithMeStore] the shared-with-me store; null → no `shared-copy`
  * @param {boolean} [o.noticeboardLanded]  a noticeboard post another member made, landed through the items lane, resonates
  *   here (the circle-post handler, for the self this device is in that circle)
  * @param {(circleId: string) => any} [o.addressesLearned]  a member's address was recorded here (the fallback offer looks again)
+ * @param {Function} [o.t]  the shell's translator: what this wiring stores worded (a match's notification) is in the person's language
  * @param {object} [o.logger]
  * @returns {{handlers: object, lanes: object}}  the router's handler map, and the lane table (its catch-ups, carriers)
  */
@@ -80,13 +84,13 @@ export function buildInboundWiring({
   applyIncomingReceipt = null, nearbyRoom = null,
   recipe = null, calendar = null, circleMedia = null,
   deliverToContactThread = null, notePeer = () => {},
-  sharedWithMeStore = null, noticeboardLanded = false, addressesLearned = null,
-  logger = console,
+  sharedWithMeStore = null, noticeboardLanded = false, addressesLearned = null, peerFiles = true, refusedAt = inboundRefusal,
+  t, getMatchDeclines = null, logger = console,
 } = {}) {
   if (noticeboardLanded) {
     agent?.setNoticeboardLandedHook?.(landedNoticeboardHandler({
       // …resonating with the drivers of the self this device is in that circle (a persona's circle is the persona's)
-      handleCirclePost: makeHandleCirclePost({ callSkill, publishEvent, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
+      handleCirclePost: makeHandleCirclePost({ callSkill, publishEvent, t, getMatchDeclines, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
       self: agent.identity?.pubKey ?? null,
     }));
   }
@@ -131,7 +135,7 @@ export function buildInboundWiring({
     ...(pendingRedeems ? { 'group-redeem-response': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemResponse({ pendingMap: pendingRedeems })) } : {}),
     // a member's proven per-circle address (every announcement carries its own proof, so the sender is not trusted)
     'circle-address-announce': makeCircleAddressAnnouncePeerHandler({
-      agent, logger, onRefused: inboundRefusal('circle-address-announce'), ...(typeof grantSealedAudience === 'function' ? { grantSealedAudience } : {}),
+      agent, logger, onRefused: refusedAt('circle-address-announce'), ...(typeof grantSealedAudience === 'function' ? { grantSealedAudience } : {}),
       onRecorded: addressesLearned,
     }),
     // delivery honesty — the peer's app stored our message (the room confirms with the same receipt)
@@ -140,22 +144,22 @@ export function buildInboundWiring({
     } : {}),
     ...(recipe?.pendingStore ? {
       'circle-recipe-broadcast': makeCircleRecipePeerHandler({ pendingStore: recipe.pendingStore, dedup: recipe.dedup ?? new Set(), logger,
-        isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false, onRefused: inboundRefusal('circle-recipe-broadcast') }),
+        isMember: (cid, addr) => agent?.isMemberOf?.(cid, addr) ?? false, onRefused: refusedAt('circle-recipe-broadcast') }),
     } : {}),
     // a circle file's sealed bytes, fanned once by the member who posted it, and a member's ask for one this device holds
     ...(circleMedia?.blobs ? (() => {
-      const doors = circleMediaDoors({ blobs: circleMedia.blobs, agent, callSkill, refusedAt: inboundRefusal });
+      const doors = circleMediaDoors({ blobs: circleMedia.blobs, agent, callSkill, refusedAt });
       return { 'circle-media-bytes': doors.bytes, 'circle-media-request': doors.request };
     })() : {}),
     ...(calendar ? {
       'calendar-invite': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarInvite({ callSkill, publishEvent, addMainBubble: calendar.addMainBubble ?? (() => {}),
-        isKnownSender: knownOnly, onRefused: inboundRefusal('calendar-invite') })),
-      'calendar-rsvp':   blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill, publishEvent, onRefused: inboundRefusal('calendar-rsvp') })),
-      'calendar-cancel': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarCancel({ callSkill, publishEvent, onRefused: inboundRefusal('calendar-cancel') })),
+        isKnownSender: knownOnly, onRefused: refusedAt('calendar-invite') })),
+      'calendar-rsvp':   blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill, publishEvent, onRefused: refusedAt('calendar-rsvp') })),
+      'calendar-cancel': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarCancel({ callSkill, publishEvent, onRefused: refusedAt('calendar-cancel') })),
     } : {}),
     // a peer's file, and a reply to one of OUR noticeboard posts, land in THAT SENDER's contact thread
     ...(typeof deliverToContactThread === 'function' ? {
-      'file-share': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleFileShare({
+      ...(peerFiles ? { 'file-share': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleFileShare({
         deliverToThread: ({ contactId, fromAddr, file, messageId, ts, sealed }) =>
           deliverToContactThread({ contactId, fromAddr, text: '', file, messageId, ts, ...(sealed ? { sealed } : {}) }),
         identityOf: personOf,
@@ -165,7 +169,7 @@ export function buildInboundWiring({
         isKnownSender: (contactId, fromAddr, to) => (contactChannel?.knownSender ? contactChannel.knownSender(contactId, fromAddr, to) : true),
         notePeer,
         publishEvent,
-      })),
+      })) } : {}),
       'chat-message': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleThreadedChat({
         deliverToThread: ({ contactId, fromAddr, text, messageId, ts, replyTo }) =>
           deliverToContactThread({ contactId, fromAddr, text, messageId, ts, replyTo }),
@@ -177,7 +181,7 @@ export function buildInboundWiring({
     } : {}),
     // a sealed copy pushed straight to us lands in the per-person "shared with me" store
     ...(sharedWithMeStore ? { 'shared-copy': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleSharedCopy({ store: sharedWithMeStore, publishEvent,
-      isKnownSender: knownOnly, onRefused: inboundRefusal('shared-copy') })) } : {}),
+      isKnownSender: knownOnly, onRefused: refusedAt('shared-copy') })) } : {}),
   };
   return { handlers, lanes };
 }

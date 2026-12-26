@@ -135,7 +135,8 @@ describe('the feedback path with the box as PRIMARY device and the web app besid
       return row?.pairCircleId === pairId ? row : null;
     }, { timeout: 25_000, step: 500 });
     expect(formed, `the pair roster never formed on the visitor's side — the box did not answer the request or join:\n${box.out.slice(-1500)}`).toBeTruthy();
-    const route = await visitor.pairRoster.routeFor(web.pubKey);
+    // the row names the circle first; the box's own address in it comes with its announcement, a message later
+    const route = await until(async () => { const r = await visitor.pairRoster.routeFor(web.pubKey); return r?.circleId === pairId ? r : null; }, { timeout: 25_000, step: 250 }).catch(() => null);
     expect(route?.circleId, 'the visitor\'s next message has a route over the pair roster').toBe(pairId);
     expect(route?.to, 'the route names the maker\'s per-circle address there — a real address, not the profile').toBeTruthy();
     expect(route.to).not.toBe(web.pubKey);

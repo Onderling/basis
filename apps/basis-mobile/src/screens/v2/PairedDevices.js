@@ -8,7 +8,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { QrCodeView } from '@onderling/react-native/qr/view';
+import QrWithNote from './QrWithNote.js';
 import { useTheme } from './themeContext.js';
 import QrScannerModal from '../../rn/QrScannerModal.js';
 import { makePairUri, parsePairUri } from '../../../../basis/src/core/qrSchemes.js';
@@ -62,7 +62,7 @@ export default function PairedDevices({ selfAddr = '', peers: initialPeers = [],
 
       {selfAddr ? (
         <View style={styles.qrWrap}>
-          <QrCodeView value={makePairUri(selfAddr)} size={180} />
+          <QrWithNote value={makePairUri(selfAddr)} size={180} />
           <Text style={styles.qrHint}>{tr('circle.pairedDevices.qrHint')}</Text>
         </View>
       ) : null}

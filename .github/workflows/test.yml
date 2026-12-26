@@ -132,6 +132,9 @@ jobs:
       run_journeys: ${{ steps.affected.outputs.run_journeys }}
       run_browser: ${{ steps.affected.outputs.run_browser }}
       light: ${{ steps.affected.outputs.light }}
+      # may the `local: true` suites run on the self-hosted runner? Only the exact 'true' counts: a failed step leaves it
+      # empty, and empty means GitHub's runners (scripts/local-runner-ok.mjs)
+      local_ok: ${{ steps.local-ok.outputs.local_ok }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -171,6 +174,16 @@ jobs:
           if [ "${n:-0}" -gt 0 ]; then echo "gated=true" >> "$GITHUB_OUTPUT"; echo "the merge queue's run passed the gate on this commit: only the browser tail runs"; fi
         env:
           GH_TOKEN: ${{ github.token }}
+      # THE LOCAL RUNNER (2026-12-25): yes only for merge_group and push, LOCAL_RUNNER 'on' and a heartbeat under 15
+      # minutes old (the reasons and the rule: scripts/local-runner-ok.mjs). It runs on every event, so the output is
+      # always written; a failure leaves it empty, which is no.
+      - id: local-ok
+        continue-on-error: true
+        run: node scripts/local-runner-ok.mjs >> "$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ github.event_name }}
+          LOCAL_RUNNER: ${{ vars.LOCAL_RUNNER }}
+          LOCAL_RUNNER_SEEN: ${{ vars.LOCAL_RUNNER_SEEN }}
       # A PULL REQUEST WHOSE EVERY CHANGED FILE IS ON THE SKIP LIST (2026-12-23) skips the eight browser shards: docs, the
       # phone shell, unit tests (the list and each entry's reason: scripts/browser-skip.mjs). A path not on it runs them.
       # A failed lookup leaves `skip` empty and the shards run; the tail after the merge runs them either way.
@@ -351,7 +364,15 @@ jobs:
     needs: same-bytes
     # the matrix is scripts/ci-affected.mjs's list: every suite, or on a light PR run the ones the change reaches (none: skipped)
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.same-bytes.outputs.same != 'true' && needs.same-bytes.outputs.gated != 'true' && needs.same-bytes.outputs.suites != '[]' }}
-    runs-on: ubuntu-latest
+    # The three basis jobs (SUITES entries with `local: true`) go to the self-hosted runner on this project's own machine
+    # (label onderling-local): the free organisation runs 20 GitHub jobs at once, one CI run is ~30 jobs, and the merge
+    # queue waited two hours for runners on 2026-12-25. SAFETY: the repository is PUBLIC, so only merge_group and push
+    # runs may go there, never pull_request (a fork's PR must never run its code on the machine) and never
+    # workflow_dispatch; and only while the repository variable LOCAL_RUNNER is 'on'. THE HEARTBEAT: the machine writes
+    # LOCAL_RUNNER_SEEN every 5 minutes while its runners are online; machine off = stale after 15 minutes = GitHub's
+    # runners, so a stopped machine never stalls the queue. same-bytes decides all of it (local_ok). Off switch:
+    # `gh variable set LOCAL_RUNNER --body off`; every job then runs on ubuntu-latest, as before.
+    runs-on: ${{ (matrix.suite.local && needs.same-bytes.outputs.local_ok == 'true') && 'onderling-local' || 'ubuntu-latest' }}
     timeout-minutes: 60   # the basis suite alone took 42 minutes here on 2026-12-17 (it was 29 on 2026-12-11)
     strategy:
       fail-fast: false

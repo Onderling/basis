@@ -27,6 +27,7 @@
 
 import { normaliseProperties } from './profileProperties.js';
 import { normalizeExposure } from './skillExposure.js';
+import { MATCH_MODES } from './disclosure.js';
 
 // v3 (identity step 2) — added per-profile `properties` (own/inherit graph) + `ownerFingerprint`
 // (the owner-root binding). Additive + forward-compatible: v2 entries simply lack them (→ {} / null).
@@ -149,13 +150,16 @@ function _normaliseDisclosure(d) {
       // (enabled+rung) · matchable · requestable. Previously this allowlist kept only
       // {enabled,rung}, silently dropping matchable/requestable on persistence — so a
       // persona's `requestable` offering never survived the registry round-trip and the
-      // requestable-bridge guard (`isRequestable`) always read false. Additive +
+      // reader of `isRequestable` always read false. Additive +
       // backward-compatible: an old entry lacking the axes reads them as false.
       c[key] = Object.freeze({
         enabled:     choice.enabled === true,
         rung:        typeof choice.rung === 'string' ? choice.rung : null,
         matchable:   choice.matchable === true,
         requestable: choice.requestable === true,
+        // the three-way "use for matching" choice, kept only when it is one of the three; absent = never chosen
+        // (the on-device reader then takes the kind's default), so it is not written as a value
+        ...(MATCH_MODES.includes(choice.matchMode) ? { matchMode: choice.matchMode } : {}),
       });
     }
     out[ctx] = Object.freeze(c);

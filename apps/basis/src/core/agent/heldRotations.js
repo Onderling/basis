@@ -13,9 +13,7 @@ import { highestKeyVersion } from '../../v2/sealHold.js';
  * @param {object} a
  * @param {object} a.sealHold                     which circles are held, above which version, and the addresses left there
  * @param {() => (object|null)} a.keyRail         this device's key lane (built later than this)
- * @param {{current: Function|null}} a.spineCatchUpRef  asks a circle's lanes, from own devices first
- * @param {(pid: string) => Promise<object[]>} a.deviceSiblingRowsOf  the persona's other devices
- * @param {(circleId: string) => string} a.pidOf  the persona a circle is joined as
+ * @param {(circleId: string) => Promise<boolean>} a.askKeyLane  asks a circle's key lane, own devices first (keyLaneAsk.js)
  * @param {(circleId: string) => string|null} a.circleAddressFor  the address this device presents there
  * @param {(circleId: string) => boolean} a.signsHere  whether this device signs for the circle
  * @param {() => Promise<void>} a.loadSpineOutbox
@@ -23,18 +21,16 @@ import { highestKeyVersion } from '../../v2/sealHold.js';
  * @param {{current: Function|null}} a.resendSpineOutboxRef
  * @param {(circleId: string, left: string[]) => Promise<boolean>} a.introduceLeftAgain
  * @param {(circleId: string, exclude: string[]) => Promise<object|null>} a.rotatePastLeft
+ * @param {{pending: Function, finishMoves: Function}} a.unfinished  a move a re-key left unfinished (unfinishedMove.js)
  * @param {{owes: Function, introduced: Function, handRoots: Function, retireOwed: Function}} a.owed  what a cut-off re-key still owes (owedRetirements.js)
  */
-export function createHeldRotations({ sealHold, keyRail, spineCatchUpRef, deviceSiblingRowsOf, pidOf, circleAddressFor, signsHere, loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft, owed }) {
+export function createHeldRotations({ sealHold, keyRail, askKeyLane, circleAddressFor, signsHere, loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft, owed, unfinished }) {
   /** A circle held for sealing, with nothing newer stored yet, asks its key lane from own devices, then members. */
   const askHeldKeyLane = async (circleId) => {
     const above = sealHold.heldAbove(circleId);
-    if (above === null || !keyRail() || typeof spineCatchUpRef.current !== 'function') return false;
+    if (above === null || !keyRail()) return false;
     if (highestKeyVersion(await keyEventsFromRail(keyRail(), circleId)) > above) return false;
-    let own = [];
-    try { own = (await deviceSiblingRowsOf(pidOf(circleId))).map((d) => d.address).filter(Boolean); } catch { own = []; }
-    await spineCatchUpRef.current(circleId, { own, only: 'key' });
-    return true;
+    return askKeyLane(circleId);
   };
   // A HELD CIRCLE WHOSE ROTATION DID NOT COME (sealHold.js): the hold refuses every seal until a newer key version is
   // stored, and the rotation that brings it can be missing: the circle's introduction threw at the re-key (it is not in
@@ -91,17 +87,17 @@ export function createHeldRotations({ sealHold, keyRail, spineCatchUpRef, device
    * answered: until then the key may not change, so the try at the start was refused, and a person who only reads makes
    * no other. The lost phone they retired would read along for as long.
    */
-  const finishOwed = async () => { await owed.handRoots(); await retryHeldRotations(); await owed.retireOwed(); };
+  const finishOwed = async () => { await unfinished.finishMoves(); await owed.handRoots(); await retryHeldRotations(); await owed.retireOwed(); };
   /** Connected, or a member answered: a start that reached nobody could tell nobody, so what a cut-off re-key owes is tried
    *  now. Nothing while there is nothing owed; one run at a time, and what came during a run asks for one more. */
   let finishing = null; let again = false;
   const finishOwedNow = () => {
-    if (!owed.owes()) return;
+    if (!owed.owes() && !unfinished.pending()) return;
     if (finishing) { again = true; return; }
     finishing = finishOwed().catch(() => {}).finally(() => { finishing = null; if (again) { again = false; finishOwedNow(); } });
   };
   const startHeldRotations = ({ restoreHold }) => {
-    // a re-key that was cut off, finished in the ceremony's order: the root to the other devices, the rotation, the retirement
+    // a re-key that was cut off, finished in the ceremony's order: the move, the root to the other devices, the rotation, the retirement
     finishOwed().catch(() => {});
     restoreHold.onAnswer(async ({ circleId = null } = {}) => {
       for (const c of circleId ? [circleId] : sealHold.circles()) {

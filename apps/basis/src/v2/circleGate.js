@@ -76,6 +76,10 @@ export function circleGateRules(locale = DEFAULT_GATE_LOCALE) {
 export function listsGateRules(_locale, lists = [], { greeting = true } = {}) {
   const byWord = new Map();
   for (const l of lists) for (const w of [l.name, ...(l.aliases ?? [])]) if (w) byWord.set(String(w).toLowerCase(), l.name);
+  // the shopping list by its ROLE's words ("shopping", "groceries", "boodschappen"), whatever it is called: "add milk to
+  // shopping" lands on the circle's list Boodschappen; a list really called so keeps its own name
+  const shoppingList = lists.find((l) => l.kind === 'shopping')?.name ?? null;
+  if (shoppingList) for (const [w, role] of Object.entries(HH_LIST_ALIASES)) if (role === 'shopping' && !byWord.has(w)) byWord.set(w, shoppingList);
   // "de lijst Feest" / "the list Feest" is the list Feest (a list really called so keeps its own name)
   const words = listWords();
   for (const [w, name] of [...byWord]) for (const lead of words) if (!byWord.has(`${lead} ${w}`)) byWord.set(`${lead} ${w}`, name);
@@ -86,7 +90,7 @@ export function listsGateRules(_locale, lists = [], { greeting = true } = {}) {
   };
   const chores = lists.find((l) => l.defaultChild === 'task')?.name ?? null;
   // the household's general shopping list: the template's SHOPPING role, never a name
-  const shopping = lists.find((l) => l.kind === 'shopping')?.name ?? null;
+  const shopping = shoppingList;
   // The WORDS are the locale files' (gate.<lang>.json: patterns, examples, what must not match); the household bot
   // understands its languages side by side. What each rule DOES stays here, keyed by the entry's id.
   const compiled = compileGateWords(GATE_WORDS, { list: [...byWord.keys()] });
@@ -217,7 +221,8 @@ const GATE_RULES = [
   // "melk is gedaan", "melk gedaan": tick it; a question that ends the same way ("wat is er gedaan") is no item (the
   // gate's own question openers decide, `_help.questions`)
   { id: 'lists.markListItemDone.stated', name: 'lists:markListItemDone(stated)', build: (m, text) => {
-    const item = String(m.item ?? '').trim();
+    // the item by its own words: quotes around it are the line's ('mark "lamp vervangen" done')
+    const item = String(m.item ?? '').trim().replace(/^["'“”‘’]+|["'“”‘’]+$/gu, '').trim();
     // a line that ends in "?" asks ("is dinner done?"), in any language
     if (/\?\s*$/u.test(String(text ?? ''))) return null;
     // the openers' first words ("wat", "hoe", "waar", "what", …): a line that starts like a question is none

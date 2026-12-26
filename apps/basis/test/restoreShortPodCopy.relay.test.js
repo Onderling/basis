@@ -187,9 +187,10 @@ describe('a restored solo founder with a pod', () => {
     const imported = await newPhone.agent.callSkill('household', 'importRecoveryFile', { file });
     expect(imported.ok, imported.error).toBe(true);
     await bindCircleAddresses([newPhone], SOLO);
-    // a solo circle has no member to enroll from: the file carries no offer then
+    // a solo circle has no member to enroll from: the file's offer carries only its point then, stashed as the restore's
+    // own (the agent stashes it so: `keepPoints`)
     const storage = memStorage();
-    if (imported.bootstrap?.offer) expect((await stashEnrollOffer(storage, imported.bootstrap.offer)).ok).toBe(true);
+    if (imported.bootstrap?.offer) expect((await stashEnrollOffer(storage, imported.bootstrap.offer, { keepPoints: true })).ok).toBe(true);
     if (imported.bootstrap?.offer) await consumeEnrollOffer({
       agent: newPhone.agent,
       callSkill: (app, op, args) => newPhone.agent.callSkill(app, op, args),

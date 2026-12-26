@@ -14,6 +14,13 @@ nothing until it is marked ready: a PR stacked on another opens as a draft until
 to a PR cancels that PR's older run; a push to `development`/`live` always runs to the end, because its
 verdict is what a release reads.
 
+**The local runner (2026-12-25).** The three `basis` suite jobs (`local: true` in `scripts/ci-affected.mjs`) run on a
+self-hosted runner (label `onderling-local`) in the merge queue and on push, never for a pull request: the repository
+is public. Only while the repository variable `LOCAL_RUNNER` is `on` and the runner's heartbeat
+(`LOCAL_RUNNER_SEEN`, epoch seconds, written every 5 minutes) is under 15 minutes old; otherwise they run on GitHub's
+runners, so a stopped machine never stalls the queue. The rule: `scripts/local-runner-ok.mjs`. Off switch:
+`gh variable set LOCAL_RUNNER --body off`.
+
 ## Releasing
 
 `live` moves only from a `development` head whose post-merge run is green, tail included:

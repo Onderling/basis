@@ -160,7 +160,7 @@ import { buildCapabilityMatrix, renderMobile } from '@onderling/app-manifest';
 import { selectSurfaceButtons } from '../../../../basis/src/v2/surfacePref.js';
 // "only you" vs "whole circle" — message scope (data property; the badge renders it).
 import { scopeForReply } from '../../../../basis/src/v2/messageScope.js';
-import { buildFindExtras } from '@onderling/kring-host/findExtras';
+import { buildFindExtras } from '../../../../basis/src/v2/offeringFit.js';
 // S6.D — is the conversational "chat" projection LLM-enriched here? (user LLM + circle permits)
 import { resolveChatAi } from '../../../../basis/src/v2/chatAi.js';
 import { surfacePrefStore } from '../../core/surfacePrefStore.js';
@@ -168,7 +168,7 @@ import MultiFieldFormBubble from '../../rn/MultiFieldFormBubble.js';   // 2+-fie
 import { addressesBot, stripBotTag } from '../../../../basis/src/v2/circleDispatch.js';
 import { createPeek } from '../../../../basis/src/v2/circlePeek.js';
 import { doorOnly } from '../../../../basis/src/ownActions.js';   // the door a turn came through, and only that, down to the waist
-import { createAssistantEngine, assistantReplyText } from '../../../../basis/src/v2/assistantEngine.js';
+import { createAssistantEngine } from '../../../../basis/src/v2/assistantEngine.js';
 import { followUpClaim } from '../../../../basis/src/v2/assistantFollowUp.js';
 import { revealedMemberLabel } from '../../../../basis/src/v2/circleViewAs.js';
 import { labelShown, nameShown } from '../../../../basis/src/v2/personLabel.js';
@@ -232,7 +232,7 @@ import { mountPhoneAppOps } from '../../core/phoneAppOps.js';
 import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
 import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';   // the lists + basis's ops on the waist, composed once
 import { openFilePicker as openMobileFilePicker } from '../../core/filePicker.js';
-import { QrCodeView } from '@onderling/react-native/qr/view';
+import QrWithNote from './QrWithNote.js';
 import { buildCircleInviteUri } from '../../../../basis/src/v2/circleInvite.js';
 import { feedHouseholdRoster } from '../../../../basis/src/v2/householdRosterPairing.js';
 // Conversation memory — recent circle turns woven into the bot's interpret context.
@@ -269,7 +269,8 @@ import { createClarifyingDispatch } from '../../../../basis/src/v2/clarifyingDis
 // the shared confirm gate at the dispatch waist (mobile presenter: Alert.alert, destructive style).
 import { runConfirmGate, windowConfirmPresenter } from '../../core/confirmDispatch.js';
 import { createUserLlmDefaultStore, asyncStorageUserLlmIo } from '../../../../basis/src/v2/userLlmDefault.js';
-import { buildUserLlmRuntime, validateUserLlmConfig, ownModelOf, ownRouteOf } from '../../../../basis/src/v2/userLlmRuntime.js';
+import { buildUserLlmRuntime, validateUserLlmConfig, ownModelOf, ownRouteOf, circleRoutesOf } from '../../../../basis/src/v2/userLlmRuntime.js';
+import { circleAssistantReply, sendOnceLine } from '../../../../basis/src/assistant/circleWords.js';
 import { t, lang } from '../../core/localisation.js';
 import {
   makeCirclePolicyStoreRN, makeMemberOverrideStoreRN, makeAvailabilityStoreRN,
@@ -306,6 +307,8 @@ import {
 import CircleRecordScreen from './CircleRecordScreen.js';
 import CircleAvailabilityScreen from './CircleAvailabilityScreen.js';
 import CircleViewAsScreen from './CircleViewAsScreen.js';
+import { sendOfferingAsk } from '../../../../basis/src/v2/offeringAskForm.js';   // Ask on a member's card
+import { askMatchThreadId } from '../../../../basis/src/v2/askMatches.js';
 import CircleMemberCardScreen from './CircleMemberCardScreen.js';   // §2 — member-persona card + self-view
 import CircleAdvisorScreen from './CircleAdvisorScreen.js';
 import CircleOfferingEditorScreen from './CircleOfferingEditorScreen.js';
@@ -327,6 +330,8 @@ import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/p
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
 import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../../../basis/src/v2/circleLine.js';
+import { sendContactLine } from '../../../../basis/src/v2/passLine.js';
+import { circleReplyRows, contactReplyRows } from '../../../../basis/src/v2/passedReply.js';
 import { circleListsFor } from '../../../../basis/src/v2/circleGate.js';
 import { circleAvailabilityFor, viewerAdminState } from '../../../../basis/src/v2/opAvailability.js';
 import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
@@ -609,6 +614,8 @@ export default function CircleLauncherScreen({
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   const [circles, setCircles] = useState([]);
+  // a circle's name as the launcher shows it (Contacten's questions section names the circle a question was asked in)
+  const circleNameOf = useCallback((id) => circles.find((c) => c?.id === id)?.name ?? null, [circles]);
   // the circles an admin removed this person from: marked, read-only tiles until closed — never in `circles`, which
   // sharing, invites and presence read
   const [removedCircles, setRemovedCircles] = useState([]);
@@ -2333,7 +2340,7 @@ export default function CircleLauncherScreen({
               <Text style={styles.inviteTitle}>{t('circle.invite.title')}</Text>
               {inviteFor?.uri ? (
                 <>
-                  <QrCodeView value={inviteFor.uri} size={200} />
+                  <QrWithNote value={inviteFor.uri} size={200} />
                   {/* the link itself under the code, selectable, as web shows it: for someone who cannot scan */}
                   <Text style={styles.inviteLink} selectable numberOfLines={3} testID="invite-link">{inviteFor.uri}</Text>
                   <Text style={styles.inviteHint} testID={inviteFor.forFunction ? 'invite-bot-hint' : 'invite-hint'}>{t(inviteFor.forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint')}</Text>
@@ -2421,6 +2428,18 @@ export default function CircleLauncherScreen({
   // a circle's act the "+" line read: as the person, through the waist with the circle named, so the circle's own doors
   // and governance decide (the "+" has no authority the circle's composer lacks); answers what it did, or why not
   // `door`: the door the line came through when the "+" ran it at once (`phrase`); none for a pick on the card (a tap)
+  // a line passed on from the "+" goes out by the sends the two composers use (web twin: circleApp `passLineBy`)
+  const plusContacts = useCallback(() => loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD }), [bundle, contactNames]);
+  useEffect(() => {
+    bundle?.agent?.passLineBy?.({
+      circle: async (circleId, text) => {
+        sendCircleLine({ eventLog, rawCallSkill: bundle?.callSkill, deliveryStateMap: deliveryStateMap ?? createAppDeliveryMap(), circleId, text,
+          signStatement: (cid, mid) => bundle?.agent?.chatRail?.signEntry?.(cid, mid) ?? null });
+        return { ok: true, name: (circles ?? []).find((c) => c?.id === circleId)?.name ?? '' };
+      },
+      contact: async (contactId, text) => sendContactLine({ channel: bundle?.contactChannel, rows: await plusContacts(), contactId, text, deliveryMap: deliveryStateMap }),
+    });
+  }, [bundle, eventLog, deliveryStateMap, circles, plusContacts]);
   const plusRunInCircle = async (command, circleId, asSelf = null, door = undefined) => {
     const op = plusCircleOp(command, circleId);
     if (!op) return { error: t('circle.vandaag.plus_line_unread') };
@@ -2446,7 +2465,7 @@ export default function CircleLauncherScreen({
   const plusSelf = bundle?.agent?.identity?.chat?.pubKey ?? null;
   const plusThread = useMemo(() => (eventLog?.append ? createPlusThread({ threads: createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: plusThreadId(plusSelf) }) : null), [eventLog, plusSelf]);
   // a turn kept or forgotten paints the sheet again (it asks the door for the conversation on render)
-  const [, setPlusTurnsTick] = useState(0);
+  const [plusTurnsTick, setPlusTurnsTick] = useState(0);
   // the conversation the sheet shows is the self's it is written as: asked of the door by the sheet (`turns(asSelf)`)
   // the circles the "+" line is read against (what each offers, its lists): the read uses them, and so does the pool of
   // suggestions, read when the sheet opens — a suggestion is a line the "+" reads here (web twin: circleApp.js plusCircles)
@@ -2477,11 +2496,15 @@ export default function CircleLauncherScreen({
     llm: plusSelf ? ownModelOf(userLlmCfg) : null, threads: plusThread?.threads ?? null, selfKeyOf: plusSelfKeyOf, readAs: plusAsSelf,
     // what no op shows (a proposal declined, a line placed nowhere) in the person's own record — web twin: circleApp
     noteOwn: (e) => bundle?.agent?.noteOwnAct?.(e),
-    householdManifest: bundle?.agent?.manifest, t, lang: lang(), circles: plusCircles, ownListsOf: plusOwnListsOf, runInCircle: plusRunInCircle,
+    householdManifest: bundle?.agent?.manifest, t, lang: lang(), circles: plusCircles, contacts: plusContacts, ownListsOf: plusOwnListsOf, runInCircle: plusRunInCircle,
     // what the "+" told this person it can reach, kept on this device's log (`plus-told`) — web twin: circleApp toldLog
     toldLog: eventLog,
+    // who can read the route: on a company's, sensitive text is asked about first (`askSend`) — web twin: circleApp ownRoute
+    ownRoute: () => ownRouteOf(userLlmCfg),
     // help's last line: the route that answers (the header's own line) — web twin: circleApp routeLine
     routeLine: () => plusRouteLine(ownRouteOf(userLlmCfg), { t }),
+    // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation) — web twin: circleApp
+    replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await bundle?.contactChannel?.rehydrate?.(id)) },
   });
 
   // THE "+" SHEET, on every tab (the person's own entry): its line, their own acts, their Me actions — one element the tab
@@ -2518,6 +2541,11 @@ export default function CircleLauncherScreen({
         // circle is clear, else the card asks which (plusLineOutcome); the own model reads only what the plain reading
         // missed (their settings' route only; none set = no model). Web twin: circleApp.js
         turns={(asSelf) => plusDoorNow().turns({ asSelf })}
+        repliesFor={(asSelf) => plusDoorNow().replies({ asSelf })} turnsTick={plusTurnsTick}
+        onOpenReply={(q) => {
+          setPlusOpen(false); setPlusEdit(null);
+          if (q.kind === 'circle') { const c = circles.find((x) => x.id === q.id); if (c) openCircle(c); } else openContactThreadById(q.id, { name: q.name }).catch(() => {});
+        }}
         // what the "+" says as it opens: the intro the first time, the circles joined since once (web twin: opening)
         openingFor={(asSelf) => plusDoorNow().opening({ asSelf })}
         routeLine={plusRouteLine(ownRouteOf(userLlmCfg), { t })}
@@ -2532,24 +2560,19 @@ export default function CircleLauncherScreen({
           setPlusTurnsTick((n) => n + 1);
           return r;
         }}
+        // the answer on the question before sending: the same turn goes on, or nothing is sent (web twin: onSendAnswer)
+        onSendAnswer={async (asked, answer, asSelf, o) => {
+          const r = await plusDoorNow().answerSend(asked, answer, { asSelf, onSlow: o?.onSlow });
+          setPlusTurnsTick((n) => n + 1);
+          return r;
+        }}
         // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
-        onCircleRun={async (card, circleId, asSelf) => {
-          // a message to the circle: the one send of a circle line (the composer's own two steps), no op (web twin)
-          if (card?.message?.text) {
-            const name = (card.to ?? []).find((r) => r?.circleId === circleId)?.name ?? '';
-            const r = await plusDoorNow().exchange({ asSelf }, async () => {
-              sendCircleLine({ eventLog, rawCallSkill: bundle?.callSkill, deliveryStateMap: deliveryStateMap ?? createAppDeliveryMap(), circleId, text: card.message.text,
-                signStatement: (cid, mid) => bundle?.agent?.chatRail?.signEntry?.(cid, mid) ?? null });
-              return { done: t('circle.vandaag.plus_message_sent', { name }) };
-            });
-            setPlusTurnsTick((n) => n + 1);
-            return r;
-          }
+        onCircleRun={async (card, circleId, asSelf, how) => {
           const r = await plusDoorNow().exchange({ asSelf }, async () => {
             let last = null;
             for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, card?.door); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)
             return last;
-          });
+          }, card, { ...how, to: circleId });
           setPlusTurnsTick((n) => n + 1);
           return r;
         }}
@@ -2632,7 +2655,7 @@ export default function CircleLauncherScreen({
             </Pressable>
             {/* the "+" is the floating button on every tab now (WithTabBar) */}
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} testID="vandaag-scroll">
             <CircleScreenView blocks={screenViewBlocks} refreshing={screenViewRefreshing}
               onMore={expandedBlockId ? null : setExpandedBlockId}
               onAction={(a) => {
@@ -2833,6 +2856,7 @@ export default function CircleLauncherScreen({
           onOpen={(c) => { const target = contactOpenTarget(c); if (target.kind === 'circle') { const hc = circles.find((x) => x.id === target.circleId); if (hc) openCircle(hc); } else openContactThread(c); }}
           resolvePictureFor={(c) => circlePictureResolver(c?.pairCircleId)}
           onRouted={onScan} onBlocked={() => setView('blocked')}
+          circleNameOf={circleNameOf}
           keep={heldSelves.length > 1 ? (list) => contactsInSet(list, selvesOn, profileIdOfCircle) : null} />
       </WithTabBar>
     );
@@ -3141,6 +3165,7 @@ export default function CircleLauncherScreen({
         onReportMember={(m) => { const ref = m?.webid || m?.id; if (ref) fileCircleReportMobile('member', ref, m?.handle || m?.realName || ref); }}
         onReportPost={(post) => { if (post?.id) fileCircleReportMobile('post', post.id, (post.text || '').slice(0, 48)); }}
         contactChannel={bundle?.contactChannel ?? null}
+        askOffering={bundle?.agent?.offeringAsks?.ask ?? null}
         notePeer={(addr) => bundle?.peerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })}
         identityOf={(addr) => bundle?.agent?.identityOfAddress?.(addr) ?? addr}
         // …and GO there. A contact thread only paints under the contacts view (the circle-detail
@@ -3625,7 +3650,7 @@ function CircleDetail({
   onboardingFlags = null, onCreateCircle = null,
   onBack, onSettings, onMine, onViewAs, onAdvisor, onSkills, onFiles, onRules, onRecipes, onAdmin, onLists, onShare, onInvite, onGovernance, onReportMember, onReportPost, onReportMessage,
   // A reply to a post persists into (and opens) the poster's contact thread — the launcher owns both.
-  contactChannel = null, notePeer = null, identityOf = null, onOpenContact = null,
+  contactChannel = null, askOffering = null, notePeer = null, identityOf = null, onOpenContact = null,
   // a circle an admin removed this person from: the close (`dismissRemovedCircle`), offered where the composers were
   onCloseRemoved = null,
 }) {
@@ -4273,6 +4298,7 @@ function CircleDetail({
   // Task #13 — set below to the latest onboarding/help button router (so onBubbleButton, a memoised
   // callback defined earlier, always reaches the current handlers without a stale closure).
   const task13ButtonRef = useRef(null);
+  const circleBotRef = useRef(null);   // the circle's assistant, for a button defined above it
   useEffect(() => {
     let cancelled = false;
     circleMembersRef.current = null; myWebidRef.current = null;
@@ -4666,6 +4692,12 @@ function CircleDetail({
     // Task #13 — an onboarding option (onboarding:*) or help affordance (help:topic:* / help:consent:*)
     // routes to the shared onboarding/help handlers before anything else.
     if (typeof button?.id === 'string' && task13ButtonRef.current?.(button.id)) return;
+    // "send once" under an answer that lacked the circle's words → the same question again, with them (web parity).
+    const once = sendOnceLine(button?.id);
+    if (once != null) {
+      Promise.resolve(circleBotRef.current?.sendOnce?.(once, { id: circle?.id })).then((r) => { if (r) noteBotTurn(r, once); }).catch(() => {});
+      return;
+    }
     if (button?.screen) { setScreenPanel({ screen: button.screen }); return; }
     if (button?.opId) {
       // A DEVICE op (an item's "share here") goes through the composer runner — web parity. The circle
@@ -4688,7 +4720,7 @@ function CircleDetail({
       return;
     }
     if (button?.id) clarify.pick(button.id, { id: circle?.id });
-  }, [clarify, circle?.id, catalogue, runCircleCommandResolved, runComposerOp, onAcceptFallback, acknowledgeCaretakerNotice]);
+  }, [clarify, circle?.id, catalogue, runCircleCommandResolved, runComposerOp, onAcceptFallback, acknowledgeCaretakerNotice, noteBotTurn]);
 
   // B (two-level LLM policy) — the member's PERSONAL default, consulted when the circle policy is
   // 'user'. Persisted via AsyncStorage; seeded from the configured route until a settings UI lands
@@ -4736,14 +4768,15 @@ function CircleDetail({
   // EXPO_PUBLIC_* env. Shared with web via buildUserLlmRuntime (the confidential-route guard runs inside).
   // Rebuilds when userLlmDefault changes → a settings save live-applies (the bot useMemo depends on it).
   const llmRuntime = useMemo(() => {
-    try {
-      return buildUserLlmRuntime(userLlmDefault, { env: {
-        mode: CIRCLE_LLM_BASEURL ? 'local' : 'off',
-        llmBaseUrl: CIRCLE_LLM_BASEURL, llmModel: CIRCLE_LLM_MODEL,
-        embedBaseUrl: CIRCLE_EMBED_BASEURL, embedModel: CIRCLE_EMBED_MODEL,
-        timeoutMs: CIRCLE_LLM_TIMEOUT_MS,
-      } });
-    } catch { return { llmProviders: {}, embedProviders: {}, mode: 'off' }; }
+    const env = {
+      mode: CIRCLE_LLM_BASEURL ? 'local' : 'off',
+      llmBaseUrl: CIRCLE_LLM_BASEURL, llmModel: CIRCLE_LLM_MODEL,
+      embedBaseUrl: CIRCLE_EMBED_BASEURL, embedModel: CIRCLE_EMBED_MODEL,
+      timeoutMs: CIRCLE_LLM_TIMEOUT_MS,
+    };
+    const routes = circleRoutesOf(userLlmDefault, { env });
+    try { return { ...buildUserLlmRuntime(userLlmDefault, { env }), routes }; }
+    catch { return { llmProviders: {}, embedProviders: {}, mode: 'off', routes }; }
   }, [userLlmDefault]);
   const hasEmbedProvider = !!(llmRuntime.embedProviders.local || llmRuntime.embedProviders.cloud);
 
@@ -4761,8 +4794,11 @@ function CircleDetail({
     userDefault: { mode: llmRuntime.mode },
     llmProviders: llmRuntime.llmProviders,
     interpret: interpretToCommand,
+    // On a route somebody outside can read, the circle's words stay here (the engine's rule), web parity.
+    route: () => llmRuntime.routes.llm,
+    embedRoute: () => llmRuntime.routes.embed,
     // Conversation memory — the recent circle turns (latest via rowsRef), web parity.
-    recentTurns: () => recentCircleTurns({ rows: rowsRef.current, limit: 6 }),
+    recentTurns: (o) => recentCircleTurns({ ...o, rows: rowsRef.current, limit: 6 }),
     botName: CIRCLE_BOT_NAME,
     embed: hasEmbedProvider
       ? async (texts) => {
@@ -4796,7 +4832,8 @@ function CircleDetail({
     },
     postToCircle: (text, ctx) => { if (ctx?.msgId) broadcastFanOut({ msgId: ctx.msgId, text, ts: ctx.ts ?? Date.now() }); },
     // Addressed the bot, but the LLM mapped it to no tool → reply instead of going silent.
-    onNoMatch: (_text, _ctx, opts) => { appendCircleMessage({ actor: 'bot', text: assistantReplyText(opts, t, 'circle.bot.unknown') }); },
+    // When circle words stayed here, the bubble says so and offers to send them for this one question (web parity).
+    onNoMatch: (line, _ctx, opts) => { appendCircleMessage({ actor: 'bot', ...circleAssistantReply(opts, { line, route: llmRuntime.routes.llm, t, fallbackKey: 'circle.bot.unknown' }) }); },
     // Smart chat off / unreachable → plain-language "basic mode" reply (contextual indicator, no badge).
     onLlmUnavailable: () => { appendCircleMessage({ actor: 'bot', text: t('circle.bot.basic_mode') }); },
     // Read-then-act (web parity): a read the model picks is looked at — the same gate as every dispatch here, painted
@@ -4818,6 +4855,7 @@ function CircleDetail({
       catalogue,
     }),
   }), [catalogue, clarify, circle?.id, resolveSkill, appendCircleMessage, broadcastFanOut, llmRuntime, hasEmbedProvider, circleLlmPolicy, llmApps, handleCircleBulk, runCircleCommandResolved, rawCallSkill, capabilityDenyFor]);
+  circleBotRef.current = circleBot;
 
   // ── Task #13 — onboarding-as-bot-chat + standing help Q&A (thin twin of web circleApp.js) ──────────
   // The confidential-route-aware help LLM binding (parity with web's circleHelpLlm): ready() reflects
@@ -5257,6 +5295,7 @@ function CircleDetail({
           <CircleNoticeboard circleId={circle?.id ?? null} callSkill={pinboardCall} onRefusal={tellRefusal} onPinboardEvent={onPinboardEvent} refreshKey={tabRetap} media={circleMedia} selfProfileId={selfProfileId}
             readOnlyNote={gate.canClose ? t(gate.noteKey) : null} onCloseRemoved={gate.canClose ? onCloseRemoved : null}
             contactChannel={contactChannel}
+            askOffering={askOffering}
             notePeer={notePeer}
             identityOf={identityOf}
             members={tabMembers}
@@ -5541,6 +5580,14 @@ function CircleDetail({
                 onBack={() => setMemberCard(null)}
                 onReport={onReportMember ? (m) => { onReportMember(m); setMemberCard(null); } : undefined}
                 resolvePicture={(ref) => resolveSealedThumbUri(ref, circleMedia?.mediaGateway?.opener)}
+                onSendAsk={typeof askOffering === 'function' && memberCard.member?.circleAddress
+                  ? (o, text) => sendOfferingAsk({ ask: askOffering, circleId: circle?.id, who: memberCard.member.id, offering: o.text, text }) : null}
+                onOpenThread={() => {
+                  const m = memberCard.member;
+                  const contactId = askMatchThreadId({ address: m.circleAddress }, { identityOf });
+                  setMemberCard(null);
+                  if (contactId) onOpenContact?.({ contactId, peerAddr: m.circleAddress, name: m.handle ?? null });
+                }}
               />
             ) : null}
           </View>

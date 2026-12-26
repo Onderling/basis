@@ -36,6 +36,7 @@ import { ownActionsLines, OWN_RECORD_KEY } from '../../../../basis/src/ownAction
 // drift on what a connection may see or do (invariant 2: web ≡ mobile by construction).
 import {
   connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice, connectionCircles,
+  connectionOpOff, connectionGrantableOps,
 } from '../../../../basis/src/v2/connections.js';
 import { createAppScreenPairing } from '../../../../basis/src/v2/appScreenPairing.js';
 import QrScannerModal from '../../rn/QrScannerModal.js';
@@ -1085,16 +1086,22 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                   </>
                 ) : null}
                 <Text style={[styles.privacyBody, { fontWeight: '600', marginTop: 6 }]}>{t('circle.mydata.connection_may_do')}</Text>
-                {opChoices.map((o) => (
-                  <Pressable key={o.id} testID={`mydata-op-${o.id}`} onPress={() => toggle(pickedOps, setPickedOps, o.id)}>
-                    <Text style={styles.privacyBody}>{(pickedOps.includes(o.id) ? '☑ ' : '☐ ') + (o.label || o.id)}</Text>
-                  </Pressable>
-                ))}
+                <Text style={styles.privacyBody}>{t('circle.mydata.connection_circles_hold')}</Text>
+                {opChoices.map((o) => {
+                  // greyed with its one reason when the circles ticked leave it off (the door would refuse it)
+                  const off = connectionOpOff(o, pickedSections);
+                  return (
+                    <Pressable key={o.id} testID={`mydata-op-${o.id}`} disabled={!!off} onPress={() => toggle(pickedOps, setPickedOps, o.id)}>
+                      <Text style={[styles.privacyBody, off ? { opacity: 0.5 } : null]}>{(pickedOps.includes(o.id) && !off ? '☑ ' : '☐ ') + (o.label || o.id)}</Text>
+                      {off ? <Text style={[styles.privacyBody, { opacity: 0.7 }]}>{t(off)}</Text> : null}
+                    </Pressable>
+                  );
+                })}
                 <Text style={[styles.privacyBody, { fontWeight: '600', marginTop: 6 }]}>{t('circle.mydata.connection_may_see')}</Text>
                 {sectionChoices.map((sc) => (
                   <Pressable key={sc.id} testID={`mydata-section-${sc.id}`} onPress={() => toggle(pickedSections, setPickedSections, sc.id)}>
                     <Text style={styles.privacyBody}>
-                      {(pickedSections.includes(sc.id) ? '☑ ' : '☐ ') + (sc.label || t('circle.mydata.connection_device_section'))}
+                      {(pickedSections.includes(sc.id) ? '☑ ' : '☐ ') + (sc.label || t(sc.kind === 'all-circles' ? 'circle.mydata.connection_all_circles' : 'circle.mydata.connection_device_section'))}
                     </Text>
                   </Pressable>
                 ))}
@@ -1104,7 +1111,7 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                     const persona = selfChoice.required ? (pickedSelf ?? selfChoice.preset) : null;
                     // no self chosen where one must be: say so, grant nothing
                     if (selfChoice.required && !persona) { setSelfMissing(true); return; }
-                    const r = await screenPairing.grant({ ops: pickedOps, sections: pickedSections, persona });
+                    const r = await screenPairing.grant({ ops: connectionGrantableOps(opChoices, pickedOps, pickedSections), sections: pickedSections, persona });
                     if (!r.ok) { setPairNote(t(`circle.mydata.connection_offer_${r.reason}`)); if (r.reason === 'nothing-picked') return; }
                     else setPairNote(null);
                     setOfferText(''); setPairCodes(null); setPairPicked(false);

@@ -44,7 +44,7 @@ export async function openSealed(node, groupId, { vault, pod, seeded = true, ...
     leftKeys: () => node.agent.sealingKeysLeftIn(groupId),
     mayEstablish: () => selfMayEstablishKey({ callSkill: call, circleId: groupId, selfRef: node.agent.circleSelf?.(groupId)?.webid ?? node.pubKey }),
     ...more,
-    keyLane: keyLaneOf({ circleId: groupId, store: node.keyEventStore, rail: node.agent.keyRail, mayChain: node.agent.restoreMayChain }),
+    keyLane: keyLaneOf({ circleId: groupId, store: node.keyEventStore, rail: node.agent.keyRail, mayChain: node.agent.restoreMayChain, askFirst: node.agent.askKeyLaneFirst }),
   });
   node.circlePods.set(groupId, p);
   if (!seeded) return p;   // as a removal builds it, before the circle was opened: no seed and no round yet

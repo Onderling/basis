@@ -510,7 +510,8 @@ describe('the seal hold on a surviving device that stored the rotation before it
     ({ relay, A, B, A2, phrase, oldAddr } = await setup((id) => { C7 = id; }));
     A3 = await enrolFull({ A, label: 'A3', relay, circle: C7, phrase });
     const laptopId = A3.agent.persona('default').enrolledDevice?.deviceId;
-    // the phone signs here and has caught up: its rotation runs inside the re-key, BEFORE the next root is handed over
+    // the phone signs here and has caught up: its rotation runs inside the re-key. The next root was sent before it, and is
+    // kept at the box's door below until the rotation is stored there (a hand-over that comes late)
     // a device enrolled just now sometimes holds the point (seen: the laptop): the phone takes it, and catches up
     if (A.agent.spinePointClaim?.()?.deviceId !== A.agent.persona('default').enrolledDevice?.deviceId) await A.agent.spinePoint?.claim?.();
     const pointNow = A.agent.spinePointClaim?.()?.deviceId ?? null;
@@ -519,10 +520,11 @@ describe('the seal hold on a surviving device that stored the rotation before it
     const early = [];
     { const rail = A2.agent.keyRail; const orig = rail.ingest.bind(rail);
       rail.ingest = async (cid, st) => { const onOld = A2.agent.circleAddressFor(C7) === oldAddr; const r = await orig(cid, st); if (cid === C7 && onOld && r?.ok) early.push(st?.body?.payload?.event?.version); return r; }; }
+    A2.beforeCircleRoot = async () => { await until(() => (early.includes(2) ? true : null), { timeout: 60000, step: 50 }); };
     const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: laptopId, circleIds: [C7] });
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     const newAddr = A.agent.circleAddressFor(C7);
-    expect(await until(() => (A2.agent.circleAddressFor(C7) === newAddr ? true : null), { timeout: 20000, step: 200 }), 'the box did not take the next root').toBe(true);
+    expect(await until(() => (A2.agent.circleAddressFor(C7) === newAddr ? true : null), { timeout: 90000, step: 200 }), 'the box did not take the next root').toBe(true);
     expect(early.includes(2), `the box did not store the rotation before it switched (stored on the old root: ${JSON.stringify(early)}, rotated ${JSON.stringify(r?.rekey?.rotated)}): this case proves nothing`).toBe(true);
     const top = Math.max(...(await until(() => { const v = A2.keyEventStore.list(C7).map((e) => e.version); return v.includes(2) ? v : null; }, { timeout: 15000, step: 200 }) ?? [0]));
     expect(top, 'the box\'s key store does not show the rotation').toBeGreaterThanOrEqual(2);

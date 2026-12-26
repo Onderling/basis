@@ -19,7 +19,8 @@
  */
 import { mergeManifests } from '../manifestMerge.js';
 import { scopeCatalogueToApps } from '../v2/circleCatalogueScope.js';
-import { catalogueManifests, DOOR_MANIFESTS } from '../v2/manifestSources.js';
+import { opScopes } from '@onderling/app-manifest';
+import { catalogueManifests, DOOR_MANIFESTS, PLUMBING_MANIFESTS } from '../v2/manifestSources.js';
 import { assistantAppsFrom } from '../v2/assistantApps.js';
 import { scopeCatalogueToRole, botOffers } from '../v2/botOpMap.js';
 
@@ -40,7 +41,9 @@ export function composeAssistantCatalogue({ apps, householdManifest, slim = fals
   const ordered = [...all.filter((m) => m.app === 'household'), ...all.filter((m) => m.app !== 'household')];
   // The door's own ops (the person's memory mode, their language) come whatever the app list says: they are about
   // the conversation, not an app.
-  const doorOwn = withoutDoorOps ? [] : DOOR_MANIFESTS;
+  // In the person's own place also the plumbing that declares an op for it (how the app looks); no other door gets it.
+  const ownPlumbing = place === 'own' ? PLUMBING_MANIFESTS.filter((m) => (m.operations ?? []).some((op) => opScopes(op).includes('own'))) : [];
+  const doorOwn = withoutDoorOps ? [] : [...DOOR_MANIFESTS, ...ownPlumbing];
   // A household bot (`slim`) takes household's NOTE ops only — its people-written noun's generic verbs, named on the
   // bot's map — never household's item or list reads: its manifest comes in with no ops of its own, and the map scope
   // below keeps just the generic ops it names.

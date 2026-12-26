@@ -103,6 +103,7 @@ import { OidcSessionRN }            from '@onderling/oidc-session-rn';
 import * as SecureStore             from 'expo-secure-store';
 import { ExpoSecureStore }          from '@onderling/react-native/ports';
 import AsyncStorage                 from '@react-native-async-storage/async-storage';
+import { matchDeclines } from '../core/matchDeclinesStore.js';   // this phone's "not for me" list, read by the matcher
 import SlashFAB            from '../rn/SlashFAB.js';
 import ThreadDrawer        from '../rn/ThreadDrawer.js';
 import MultiFieldFormBubble from '../rn/MultiFieldFormBubble.js';
@@ -111,7 +112,7 @@ import MultiFieldFormBubble from '../rn/MultiFieldFormBubble.js';
 // values matching one of the registered URI schemes (onderling-contact://,
 // onderling-invite://, basis://).  Substrate at
 // @onderling/react-native/qr/view wraps react-native-qrcode-svg.
-import { QrCodeView }     from '@onderling/react-native/qr/view';
+import QrWithNote         from './v2/QrWithNote.js';
 import QrScannerModal     from '../rn/QrScannerModal.js';
 // L125 — a scanned contact card asks first what the contact will see of you (web parity)
 import { routeScan, scanSayKey } from '../../../basis/src/v2/scanRoute.js';   // the one scan router (lint-scan-schemes)
@@ -464,7 +465,8 @@ export default function ChatScreen({
     // only its paint: the main-thread bubble and how it asks the catch-up's consent question (a platform dialog here,
     // a circle bubble on web). The default handler below (the main-thread bubble) stays the screen's.
     const { handlers, lanes } = buildPhoneInboundWiring({
-      bundle, agent, callSkill, contactChannel,
+      bundle, agent, callSkill, contactChannel, t,
+      getMatchDeclines: () => matchDeclines.read(),   // what the person said "not for me" to, on this phone
       // the bundle's shared redeem map, so a join made from the launcher correlates here too; the ref is the fallback
       pendingRedeems: pendingPeerRedeems ?? pendingPeerRedeemsRef.current,
       sharedWithMeStore: sharedWithMeStore ?? null,
@@ -1779,7 +1781,7 @@ function MessageBubble({ msg, onButtonTap, onFollowUpTap, onQuickReplyTap, onFor
                 </Text>
                 {valueIsQr && (
                   <View style={styles.recordQrFrame}>
-                    <QrCodeView value={f.value} size={200} />
+                    <QrWithNote value={f.value} size={200} />
                   </View>
                 )}
               </View>

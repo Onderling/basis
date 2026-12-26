@@ -3,7 +3,7 @@
 // never gates (the explainability invariant that replaced TF-IDF).
 import { describe, it, expect, vi } from 'vitest';
 import {
-  deriveSignature, sharedTags, jaccard, scoreDriver, matchDrivers, matchDriversSemantic, createDriver,
+  deriveSignature, sharedTags, jaccard, matchDrivers, matchDriversSemantic, createDriver, fits,
 } from '../index.js';
 
 const DRIVERS = {
@@ -24,13 +24,13 @@ describe('driver matcher (#4)', () => {
     expect(jaccard([], [])).toBe(0);
   });
 
-  it('scoreDriver: a match only when tags overlap, carrying the shared-tags reason', () => {
+  it('fits: a match only when tags overlap, carrying the shared-tags reason', () => {
     const sig = deriveSignature({ tags: ['sailing', 'weekend'] });
-    const m = scoreDriver(DRIVERS.goals, sig);
+    const m = fits(sig, DRIVERS.goals);
     expect(m.sharedTags).toEqual(['sailing']);
     expect(m.reason).toEqual({ kind: 'tags', tags: ['sailing'] });
     expect(m.kind).toBe('goal');
-    expect(scoreDriver(DRIVERS.hobby, sig)).toBe(null);   // no overlap → no match
+    expect(fits(sig, DRIVERS.hobby)).toBe(null);   // no overlap → no match
   });
 
   it('matchDrivers: only explainable (tag-overlapping) drivers, ranked by score', () => {
@@ -201,5 +201,84 @@ describe('the taxonomy category is one tag on both sides', () => {
     expect((await matchProfileDrivers({ properties, item: { text: 'iemand?', categoryId: 'vervoer' } })).length).toBe(1);
     expect((await matchProfileDrivers({ properties, item: { text: 'iemand?', source: { categoryId: 'vervoer' } } })).length).toBe(1);
     expect((await matchProfileDrivers({ properties, item: { text: 'iemand?', categoryId: 'tuin' } })).length).toBe(0);
+  });
+});
+
+describe('which things meet: the post\'s side and the driver\'s kind', () => {
+  const mine = {
+    offers:  createDriver({ kind: 'offering',   text: 'I lend my hammer',      tags: ['hamer'] }),
+    wants:   createDriver({ kind: 'desire',     text: 'looking for a hammer',  tags: ['hamer'] }),
+    goal:    createDriver({ kind: 'goal',       text: 'build a shed',          tags: ['hamer'] }),
+    hobby:   createDriver({ kind: 'hobby',      text: 'woodwork',              tags: ['hamer'] }),
+    cares:   createDriver({ kind: 'interest',   text: 'tools',                 tags: ['hamer'] }),
+    why:     createDriver({ kind: 'motivation', text: 'making things',         tags: ['hamer'] }),
+  };
+  const keys = (side) => matchDrivers({ drivers: mine, signature: { tags: ['hamer'], side } }).map((m) => m.key).sort();
+
+  it('an ask meets my offering and what I share an interest in; two seekers do not meet', () => {
+    expect(keys('seeks')).toEqual(['cares', 'hobby', 'offers', 'why']);
+  });
+  it('an offer (or something to lend) meets what I look for, never my own offering', () => {
+    expect(keys('offers')).toEqual(['cares', 'goal', 'hobby', 'wants', 'why']);
+  });
+  it('a post that neither asks nor offers meets only what I share an interest in', () => {
+    expect(keys('topic')).toEqual(['cares', 'hobby', 'why']);
+  });
+  it('a signature that states no side meets every kind (a profile\'s matchable surface has none)', () => {
+    expect(keys(undefined)).toEqual(['cares', 'goal', 'hobby', 'offers', 'wants', 'why']);
+  });
+  it('fits() is the one comparison: the same answer for one pair, with its reason', async () => {
+    const { fits } = await import('../src/driverMatch.js');
+    expect(fits({ tags: ['hamer'], side: 'seeks' }, mine.offers)).toMatchObject({ reason: { kind: 'tags', tags: ['hamer'] } });
+    expect(fits({ tags: ['hamer'], side: 'seeks' }, mine.wants)).toBeNull();
+    expect(fits({ tags: ['zaag'], side: 'seeks' }, mine.offers)).toBeNull();
+  });
+  it('a judge is not asked about a pair that may not meet', async () => {
+    const judge = vi.fn(async () => ({ match: true, reason: 'both about tools' }));
+    const out = await matchDriversSemantic({ drivers: { wants: mine.wants, offers: mine.offers }, signature: { tags: ['boor'], side: 'seeks' }, judge, modelConsent: true });
+    expect(out.map((m) => m.key)).toEqual(['offers']);
+    expect(judge).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a match on the category alone is weaker', () => {
+  it('says the category, not a label, and is marked weak; a shared label is not', async () => {
+    const { matchProfileDrivers } = await import('../src/driverMatch.js');
+    const properties = { fiets: { kind: 'offering', text: 'Fietsen maken', tags: ['fiets'], categoryId: 'vervoer' } };
+    const [onCategory] = await matchProfileDrivers({ properties, item: { text: 'iemand?', categoryId: 'vervoer' } });
+    expect(onCategory).toMatchObject({ weak: true, reason: { kind: 'category', categoryId: 'vervoer' } });
+    const [onLabel] = await matchProfileDrivers({ properties, item: { text: 'band lek', tags: ['fiets'], categoryId: 'vervoer' } });
+    expect(onLabel.reason).toEqual({ kind: 'tags', tags: ['fiets'] });
+    expect(onLabel.weak).toBeUndefined();
+  });
+});
+
+describe('fits compares LABELS: the accepted ones plus the word table\'s labels found in the text', () => {
+  const offering = (text, tags = []) => ({ kind: 'offering', text, tags });
+
+  it('an ask in English meets an offering in Dutch that nobody labelled, and says the label', () => {
+    const hit = fits(deriveSignature({ text: 'my bike is broken', side: 'seeks' }), offering('Ik repareer fietsen'));
+    // in the words of the one who is told: their own `fietsen`, not the table's `bicycle`
+    expect(hit?.reason).toEqual({ kind: 'tags', tags: ['fietsen'] });
+  });
+
+  it('an accepted label that is a word of the table counts as its one label', () => {
+    expect(fits(deriveSignature({ tags: ['fiets'], side: 'seeks' }), offering('', ['bike']))?.sharedTags).toEqual(['bike']);
+  });
+
+  it('a hyphenated word is read by its parts when the table does not know it whole', () => {
+    expect(fits(deriveSignature({ text: 'fiets kapot', side: 'seeks' }), offering('Fiets-reparatie en onderhoud'))?.sharedTags).toEqual(['fiets']);
+  });
+
+  it('the same plain word on both sides is NOT a match: a word the table does not know is no label', () => {
+    expect(fits(deriveSignature({ text: 'zonnepanelen schoonmaken', side: 'seeks' }), offering('zonnepanelen schoonmaken'))).toBe(null);
+  });
+
+  it('a word accepted as a label on both sides does match, whatever the table knows', () => {
+    expect(fits(deriveSignature({ text: '', tags: ['zonnepanelen'], side: 'seeks' }), offering('', ['zonnepanelen']))?.sharedTags).toEqual(['zonnepanelen']);
+  });
+
+  it('a label found in the text is no evidence of the category: no weak match from it', () => {
+    expect(fits(deriveSignature({ text: 'wie heeft een auto', side: 'seeks' }), offering('Ik repareer fietsen'))).toBe(null);
   });
 });

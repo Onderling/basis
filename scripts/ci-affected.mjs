@@ -50,7 +50,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * The unit and integration suites, one CI job each (the `suites` matrix of test.yml reads this list). `dir` is the
- * package whose `npm test` runs; `args` are passed after it.
+ * package whose `npm test` runs; `args` are passed after it; `local: true` marks a job the self-hosted runner may take
+ * (the `suites` job's runs-on in test.yml binds it to the event and the LOCAL_RUNNER variable).
  */
 export const SUITES = Object.freeze([
   // `core` keeps vitest's --retry=2 for one known timing-flaky scenario (mesh-scenario.test.js, the WebRTC auto-upgrade
@@ -74,10 +75,12 @@ export const SUITES = Object.freeze([
   { label: 'qr', dir: 'packages/qr', args: '' },
   // basis in three jobs (2026-12-17): its serial project (a real agent booted per test) alone took most of a 42-minute
   // job; the parallel project is one job, the serial one two shards. `own`: a job of its own (outputLines); every
-  // other suite runs in the one folded job, since each holds a runner and a full setup for 0-2 minutes of tests
-  { label: 'basis', dir: 'apps/basis', args: '-- --project parallel', own: true },
-  { label: 'basis serial 1/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=1/2', own: true },
-  { label: 'basis serial 2/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=2/2', own: true },
+  // other suite runs in the one folded job, since each holds a runner and a full setup for 0-2 minutes of tests.
+  // `local: true` (2026-12-25): the three longest jobs may run on the self-hosted `onderling-local` runner; test.yml
+  // decides when (merge queue and push only, LOCAL_RUNNER on). Only an `own` suite may be `local` (the folded job is not)
+  { label: 'basis', dir: 'apps/basis', args: '-- --project parallel', own: true, local: true },
+  { label: 'basis serial 1/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=1/2', own: true, local: true },
+  { label: 'basis serial 2/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=2/2', own: true, local: true },
   { label: 'basis-mobile', dir: 'apps/basis-mobile', args: '' },
   // household, calendar and agents are composed into basis (their manifests are what the shells paint)
   { label: 'household', dir: 'apps/household', args: '' },
@@ -338,13 +341,14 @@ export function affected(changed, graph, { podDirs = [...new Set(INTEGRATION_TES
  * (`packages (n)`, or the suite's own name when it is alone), run one after another by scripts/run-suites.mjs.
  * Why: the organisation runs 20 jobs at once, and a full run held about 26 of them, seventeen of which spent a runner
  * and a full setup on 0-2 minutes of tests; folded, those run in about 12-15 minutes, under the basis serial shards.
- * `labels` is what run-suites reads (comma-joined; no label holds a comma).
+ * `labels` is what run-suites reads (comma-joined; no label holds a comma). An `own` entry keeps `local: true`
+ * (test.yml's runs-on reads matrix.suite.local); the folded entry never carries it, so it always runs on GitHub's runners.
  */
 export function suiteMatrix(labels) {
   const list = SUITES.filter((s) => labels.includes(s.label));
   const folded = list.filter((s) => !s.own).map((s) => s.label);
   return [
-    ...list.filter((s) => s.own).map((s) => ({ label: s.label, labels: s.label })),
+    ...list.filter((s) => s.own).map((s) => ({ label: s.label, labels: s.label, ...(s.local ? { local: true } : {}) })),
     ...(folded.length ? [{ label: folded.length === 1 ? folded[0] : `packages (${folded.length})`, labels: folded.join(',') }] : []),
   ];
 }

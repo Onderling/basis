@@ -899,6 +899,8 @@ export async function bootAgentBundle(opts = {}) {
     authFor: agent.linkedTurnAuth ?? null,
     // a first message from someone the person did not choose is a request, decided before anything is kept
     messageRequests: agent.messageRequests ?? null,
+    // a question about what the person offers, or an answer to one they asked: judged behind that door, and the way out
+    offeringAsks: agent.offeringAsks ?? null,
     localActor: 'me',
     // A DM is addressed to a PERSON but arrives at ONE device: pass every turn, sent or received, to
     // this person's other devices so the thread reads the same on all of them (web parity).
@@ -986,6 +988,7 @@ export async function bootAgentBundle(opts = {}) {
     // the restore's hold as the producer asks it: whether the circle's key history is here, and told when it answers
     keyRail: agent.keyRail ?? null,
     restoreMayChain: agent.restoreMayChain ?? null,
+    askKeyLaneFirst: agent.askKeyLaneFirst ?? null,   // before this phone rotates a circle's key by itself (keyLaneAsk.js)
     onRestoreAnswer: (fn) => agent.onRestoreAnswer?.(fn),
     // The history sidecar (the replace ceremony's absorbed keys), read by the open path.
     historyKeyChainFor: (gid) => agent.historyKeyChainFor?.(gid) ?? null,

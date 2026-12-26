@@ -101,7 +101,7 @@ describe('ci-affected', () => {
     const own = SUITES.filter((s) => s.own).map((s) => s.label);
     const folded = SUITES.filter((s) => !s.own).map((s) => s.label);
     expect(own).toEqual(['basis', 'basis serial 1/2', 'basis serial 2/2']);
-    expect(m).toEqual([...own.map((l) => ({ label: l, labels: l })), { label: `packages (${folded.length})`, labels: folded.join(',') }]);
+    expect(m).toEqual([...own.map((l) => ({ label: l, labels: l, local: true })), { label: `packages (${folded.length})`, labels: folded.join(',') }]);
     const all = m.flatMap((e) => e.labels.split(','));
     expect([...all].sort()).toEqual(SUITES.map((s) => s.label).sort());
   });
@@ -109,12 +109,21 @@ describe('ci-affected', () => {
   it('a light run folds only the small suites it reaches; one alone keeps its own name; none folds to nothing', () => {
     const two = { all: false, suites: ['core', 'qr'], pod: false, journeys: false, browser: false };
     expect(matrixOf(two)).toEqual([{ label: 'packages (2)', labels: 'core,qr' }]);
-    expect(matrixOf({ ...two, suites: ['basis', 'qr'] })).toEqual([{ label: 'basis', labels: 'basis' }, { label: 'qr', labels: 'qr' }]);
+    expect(matrixOf({ ...two, suites: ['basis', 'qr'] })).toEqual([{ label: 'basis', labels: 'basis', local: true }, { label: 'qr', labels: 'qr' }]);
     expect(matrixOf({ ...two, suites: [] })).toEqual([]);
   });
 
   it('no label holds the comma the folded list is joined with', () => {
     for (const s of SUITES) expect(s.label.includes(','), s.label).toBe(false);
+  });
+
+  it('the three basis jobs, and only they, are marked for the local runner (test.yml reads matrix.suite.local)', () => {
+    const local = SUITES.filter((s) => s.local === true).map((s) => s.label);
+    expect(local).toEqual(['basis', 'basis serial 1/2', 'basis serial 2/2']);
+    for (const s of SUITES) if (!local.includes(s.label)) expect(s.local, s.label).toBeUndefined();
+    const lines = outputLines(run(['package.json']));
+    expect(JSON.parse(lines[0].slice('suites='.length)).filter((s) => s.local).map((s) => s.label)).toEqual(local);
+    for (const s of SUITES) if (s.local) expect(s.own, `${s.label}: a local suite must be own, the folded job is never local`).toBe(true);
   });
 
   it('on the real tree: core reaches nothing above it, and basis reaches core', () => {

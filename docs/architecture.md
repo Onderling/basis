@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-24** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-25** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -770,13 +770,16 @@ That policy is **three independent axes** per property, not one show/hide flag:
 - **matchable** — may participate in on-device matching *without* being disclosed (`matchable` can be true while
   `disclosed` is false). Matching runs on the matchable set (`matchProfilesMatchable`) and never forces a
   disclosure.
-- **requestable** — another person's agent may invoke or ask about it (default false).
+- **requestable** — decides where a member's question about it lands: in the owner's list of questions, or among their
+  messages (default false; in the alpha honoured only where `disclosed` is on).
 
-All three persist independently across a registry round-trip. The **requestable bridge** is where an offering
-crosses into the invocable world without becoming a remote function call: the `requestOffering` dispatcher on the
-host agent, guarded by the requestable axis, does **not** execute the offering — it **mints a `request`-kind
-task** the owner can accept, adapt, or refuse. So "ask a neighbour to do X" converges on the same task substrate
-above, with the owner's consent step intact.
+All three persist independently across a registry round-trip. **A question about an offering** never executes anything:
+it is a field on an ordinary private turn (`offeringAsk` on `contact-msg`), sent to the member's address in that circle.
+The contact door decides whether the turn gets in; behind it `offeringAskTurn.js` decides whether the question becomes a
+row in the owner's list (an `offering-ask` item on their **own** store, never the circle's, which syncs to every
+member) or stays a plain message with a remark. The owner accepts, answers or declines on that row; an accept or an
+answer goes back as a turn, a decline only when the owner chooses to say it. Neither a question nor its answer ever
+travels unsealed.
 
 ### Sharing — in place, across circles, and beyond them
 
@@ -1322,8 +1325,8 @@ wall: both run in one process, share its memory, and code in the signed bundle i
 refusal order (*Can this op happen here?*, Part 3), and the façade carries only allow-listed skills; **the keys** —
 what is not signed by a key the roster or the device set proves is not admitted, whatever path it took; **every op
 declares its visibility** (`manifestConformance` fails an op that does not), so the surface a remote caller can reach
-is complete by construction; and **asking first** — an offering another person's agent invokes does not run when it
-is *requestable*: it mints a request the owner approves (§ Offerings). "May someone else make my agent do this?" is
+is complete by construction; and **asking first** — a question about an offering runs nothing: it is a sealed private
+turn that waits for the owner's own answer (§ Offerings). "May someone else make my agent do this?" is
 decided per op at the edge, not by which agent receives the call. A real wall belongs where untrusted CODE would run:
 a third-party extension runs as its own realm peer, with its own key, reaching items only through token-scoped ops
 over the in-process transport and the same gate.
@@ -1672,24 +1675,35 @@ roster, so every circle lane asks before it answers: an address the same record 
 person (`serveMembersOnly`, `circleLanes.js`). Nobody else gets an answer, not even an empty one, and a roster not read
 yet serves nobody.
 
-*The re-key, in order* (`rekeyPersona` in realAgent; it needs the phrase, so it runs inside a ceremony):
+*The re-key, in order* (`personaRekey.js`; it needs the phrase, so it runs inside a ceremony). The members learn both facts,
+the next address and that the old one is retired, before this device moves (decided 2026-12-24):
 1. **Above every epoch ever used.** The next epoch is one higher than any the person's rows show, live or retired, so a
    lost device never already holds the root the person moves to.
-2. **Introduce the next address while the old one still binds**, twice: live, as a self-verifying address
+2. **Keep first what a later start needs.** Before anybody hears of the next address: the next root, as `next` in the sealed
+   slot that holds the present one, and what only the phrase can sign (the retirements, the hand-over's proofs).
+3. **Introduce the next address while the old one still binds**, in every circle, twice: live, as a self-verifying address
    announcement (the address's key signs the link to the member, the member's current person key vouches for it at its
    version, decided 2026-12-04 and 2026-12-14; a carrier is never what is trusted), and on the membership lane as the member's own `membership.address`
-   statement (decided 2026-12-07), so a catch-up brings the successor together with the retirement.
-3. **Move the root**, for every circle of the persona at once, under the **seal hold** (`sealHold.js`): from the move on
+   statement with that word (decided 2026-12-07), so a catch-up brings the successor together with the retirement, and an
+   admin's device may grant the next address the circle key.
+4. **Hand the next root to the person's surviving devices**, with a proof for every circle: they stand at the old address too.
+5. **Retire the old address in every circle where the introduction is on the lane**, said by the old address itself, by a
+   statement the root reveals (the reveal is the authority, whichever key signs). It stops at its introduction. Deny-wins: a
+   retired address never comes back through a statement.
+6. **Move the root**, for every circle of the persona at once, under the **seal hold** (`sealHold.js`): from the move on
    the device seals nothing in those circles until a key version newer than the one the old address held is in its
    key store. No time-out and no way back to the old key; a write in the hold is answered as a write with no key yet.
-4. **An introduction that failed is tried once more**, from the address just left, before anything is retired.
-5. **Rotate the circle key past the old address**, signed by the new one, where the introduction worked. A circle
+7. **An introduction that failed is tried once more**, from the address just left.
+8. **Rotate the circle key past the old address**, signed by the new one, where the introduction worked. A circle
    where it did not stays held; the rotation is tried again when a seal is refused by the hold and at the next start,
    and that try introduces the address again first.
-6. **Retire the old address in every circle the root moved**, by a statement the root reveals (the reveal is the
-   authority, whichever key signs), naming where that address's own chain stopped. Deny-wins: a retired address never
-   comes back through a statement.
-7. **Hand the next root to the person's surviving devices**, with a proof for every circle it moved.
+9. **Say the retirement by the new address**, with the ban of the old key: the same reveal again where it went out in step 5,
+   for the first time elsewhere. With it go the other addresses of the phrase still live on the own row, so also one that an
+   earlier re-key introduced and never moved to. A device of the person with no circle root keeps its own address.
+
+*Closed before the end* (`unfinishedMove.js`, `owedRetirements.js`): a start that finds a `next` root whose address stands on
+the own row makes the move before the device signs anything, and then does what is left of steps 4 to 9. From step 5 until
+the move, whoever opens that slot is the person in every circle, and a device that cannot read it needs the phrase again.
 
 *What a row keeps after a revoke.* A revoke rotates the person key, and a row shows only the addresses the member's
 CURRENT person key vouched for (decided 2026-12-14): each address keeps the member's words for it, written only by the
@@ -1750,7 +1764,7 @@ address. The person's other device is in the same place between a re-key elsewhe
 such check: it is served from the new address afterwards.
 
 *Where the runtime does not match this yet:* a re-key run on a device that does not sign for the circle at that
-moment says the next address by announcement only; a restored device keeps no previous root, so in a circle of two
+moment says the next address by announcement only, and retires the old one there only after its own move; a restored device keeps no previous root, so in a circle of two
 nobody else can carry its new address to a member who missed the announcement, and that member's door refuses the
 announcement itself when it comes from the new address. The cases (which act, whether the member was away, a circle of
 two or three) are one table of tests, `addressChangeTable.relay.test.js`. The capability page has each mechanism's files and proofs:
@@ -1799,7 +1813,7 @@ ready, not only at boot: the sign-in op asks for it (`podSessionReady`), so a ph
 circles in the same start. The pod copy also carries, per circle, the rows the recovery file carries (one snapshot,
 one landing, sealed in the same single body so the host cannot count circles): the circle's rules rows always (its
 name, so a circle whose only member is its maker is listed again), and its member list and this device's own
-announcement only when the person's `pod.carriesMemberLists` says so (off by default). Without a pod, the pod-less carrier of the same fact is the
+announcement unless the person's `pod.carriesMemberLists` says not (on by default since 2026-12-25), so a restore from the pod reaches the circle's members as one from the file does. Without a pod, the pod-less carrier of the same fact is the
 **recovery file** — the registry (and each circle's roster) sealed to the recovery seal, never the root itself, exported and
 imported from My data on both shells. A person with neither loses the list, not the identity.
 

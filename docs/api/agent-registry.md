@@ -12,6 +12,7 @@ README: [`packages/agent-registry/README.md`](../../packages/agent-registry/READ
 - `'@onderling/agent-registry'`
 - `'@onderling/agent-registry/offerings-taxonomy'`
 - `'@onderling/agent-registry/src/offeringsTaxonomy.js'`
+- `'@onderling/agent-registry/src/offeringWords.js'`
 
 ## `src/AgentRegistry.js`
 
@@ -596,6 +597,46 @@ sanctioned mutation of an existing record is the tombstone: `patch` may be `{rev
 
 ## `src/disclosure.js`
 
+### `MATCH_MODES`
+
+**Kind:** constant · **Import:** `MATCH_MODES` from `'@onderling/agent-registry'`
+
+"Use for matching", per driver per circle: `off` (this phone does not compare it), `quiet` (a match shows as a line
+under the post) or `notify` (a match also notifies its owner). All three stay on the owner's phone.
+
+### `defaultMatchMode`
+
+**Kind:** function · **Import:** `defaultMatchMode` from `'@onderling/agent-registry'`
+
+```js
+defaultMatchMode(kind)
+```
+
+What a driver does when its owner chose nothing: what a person offers or looks for notifies, what they care about is quiet.
+
+### `chosenMatchMode`
+
+**Kind:** function · **Import:** `chosenMatchMode` from `'@onderling/agent-registry'`
+
+```js
+chosenMatchMode(policy, contextId, key)
+```
+
+The three-way choice as its owner made it for this driver in this circle, or null when they made none (NOT a default).
+
+### `onDeviceMatchMode`
+
+**Kind:** function · **Import:** `onDeviceMatchMode` from `'@onderling/agent-registry'`
+
+```js
+onDeviceMatchMode(policy, contextId, key, kind)
+```
+
+THE ON-DEVICE READER of the three-way choice: the owner's choice for this driver in this circle, or its kind's
+default where they made none (also outside any circle). Only the owner's own phone asks this, to decide what it
+compares and whether it notifies. The default lives HERE and never in `isMatchable`: that predicate decides what
+`releasedForMatching` hands to ANOTHER device, and a default there would release every driver nobody chose for.
+
 ### `createDisclosurePolicy`
 
 **Kind:** function · **Import:** `createDisclosurePolicy` from `'@onderling/agent-registry'`
@@ -627,7 +668,7 @@ matchable be TRUE while disclosed is FALSE.
 - `policy` `object`
 - `contextId` `string`
 - `key` `string`
-- `[choice]` `{ enabled?: boolean, rung?: string|null, matchable?: boolean, requestable?: boolean }`
+- `[choice]` `{ enabled?: boolean, rung?: string|null, matchable?: boolean, requestable?: boolean, matchMode?: 'off'|'quiet'|'notify' }`
 
 ### `forgetDisclosureKey`
 
@@ -867,22 +908,57 @@ set is not fully enabled no higher preset can be either, so the scan stops there
 **Kind:** function · **Import:** `deriveSignature` from `'@onderling/agent-registry'`
 
 ```js
-deriveSignature({ text = '', tags = [] } = {})
+deriveSignature({ text = '', tags = [], side } = {})
 ```
 
 A "driver signature" is what an item carries for matching: `{ text, tags[] }` (#5 puts it on
-questions/tasks). Normalises to the same tag space as a driver so overlap is stable.
+questions/tasks). Its `tags` are its LABELS (`labelsOf`): the accepted ones plus the word table's labels found in
+the text, in the same tag space as a driver's so overlap is stable. A plain word of the text is never a label.
 
 **Parameters**
 
 - `sig` `{text?:string, tags?:string[]}`
+
+### `MATCH_SIDES`
+
+**Kind:** constant · **Import:** `MATCH_SIDES` from `'@onderling/agent-registry'`
+
+The side a post is on: it `seeks` something (an ask), it `offers` something (an offer, something to lend), or it is
+on a `topic` and does neither. A signature that states no side (a profile's matchable surface) is on none.
+
+### `driverSide`
+
+**Kind:** function · **Import:** `driverSide` from `'@onderling/agent-registry'`
+
+```js
+driverSide(kind)
+```
+
+The side a driver of mine is on, by its kind: what I offer, what I look for, or what I care about.
+
+### `mayMeet`
+
+**Kind:** function · **Import:** `mayMeet` from `'@onderling/agent-registry'`
+
+```js
+mayMeet(side, kind)
+```
+
+WHICH THINGS MEET. Opposite sides meet (an ask meets my offering; an offer meets what I look for); a post on a topic
+meets what I care about, whatever its side; two seekers never meet, nor two offerers. A signature with no side stated
+meets every kind.
+
+**Parameters**
+
+- `side` `string|undefined` — the signature's side (`MATCH_SIDES`), or none
+- `kind` `string` — the driver's kind
 
 ### `itemSignature`
 
 **Kind:** function · **Import:** `itemSignature` from `'@onderling/agent-registry'`
 
 ```js
-itemSignature(item)
+itemSignature(item, { side } = {})
 ```
 
 Derive a driver signature FROM an item. An item that carries an explicit `driverSignature`
@@ -892,13 +968,14 @@ Derive a driver signature FROM an item. An item that carries an explicit `driver
 **Parameters**
 
 - `item` `{driverSignature?:object, text?:string, title?:string, tags?:string[]}`
+- `[o]` `{side?: string}` — the side the post is on (`MATCH_SIDES`), as its caller reads it from the post's intent
 
 ### `matchProfileDrivers`
 
 **Kind:** function · **Import:** `matchProfileDrivers` from `'@onderling/agent-registry'`
 
 ```js
-matchProfileDrivers({ properties, item, judge, modelConsent = false, minShared = 1 } = {})
+matchProfileDrivers({ properties, item, side, judge, modelConsent = false, minShared = 1 } = {})
 ```
 
 Convenience bridge: match an item against the DRIVER properties held on a profile's property map
@@ -911,6 +988,7 @@ incoming feed item — the private drivers stay in the profile, on-device.
 - `a` `object`
 - `a.properties` `Record<string, any>` — the profile's full property map
 - `a.item` `object` — the incoming item (carries a driverSignature or text/tags)
+- `[a.side]` `string` — the side the item is on (`MATCH_SIDES`): an ask, an offer, a topic
 - `[a.judge]` `Function` — optional injected LLM judge
 - `[a.minShared=1]` `number`
 
@@ -991,24 +1069,26 @@ jaccard(a = [], b = [])
 
 Jaccard overlap ∈ [0,1] over two tag sets — used ONLY to RANK explainable matches, never to gate.
 
-### `scoreDriver`
+### `fits`
 
-**Kind:** function · **Import:** `scoreDriver` from `'@onderling/agent-registry'`
+**Kind:** function · **Import:** `fits` from `'@onderling/agent-registry'`
 
 ```js
-scoreDriver(driver, signature, { minShared = 1 } = {})
+fits(signature, driver, { minShared = 1 } = {})
 ```
 
-Deterministic score of ONE driver against a signature. Returns a match ONLY when they share at
-least `minShared` tags (the explainable signal); otherwise null. `score` (Jaccard) is for ranking.
+THE ONE COMPARISON: does this signature fit this driver, and why. Every caller that asks "do these two meet" asks
+here. Null when the two may not meet by their sides (`mayMeet`) or share nothing. A shared LABEL is the reason
+(`{kind:'tags'}`); the category alone is a weaker match (`weak`, `{kind:'category'}`): it is worded differently and
+never notifies. `score` (Jaccard) only ranks.
 
 **Parameters**
 
-- `driver` `{kind:string, text:string, tags:string[]}`
-- `signature` `{text:string, tags:string[]}`
+- `signature` `{text?:string, tags?:string[], side?:string}`
+- `driver` `{kind:string, text:string, tags:string[], categoryId?:string}`
 - `[opts]` `{minShared?:number}`
 
-**Returns:** `{kind:string, score:number, sharedTags:string[], reason:{kind:'tags',tags:string[]}}|null`
+**Returns:** `{kind:string, score:number, sharedTags:string[], reason:object, weak?:true}|null`
 
 ### `matchDrivers`
 
@@ -1712,6 +1792,70 @@ consentedJudge(judge, consent)
 
 The one gate on the judge seam: the judge is handed on only under a yes (`true`, nothing else).
 
+## `src/offeringWords.js`
+
+### `normaliseTag`
+
+**Kind:** function · **Import:** `normaliseTag` from `'@onderling/agent-registry/src/offeringWords.js'`
+
+```js
+normaliseTag(token)
+```
+
+One word in the table: its canonical label and category, or null for a word the table does not know.
+
+**Parameters**
+
+- `token` `string`
+
+**Returns:** `{ tag: string, category?: string } | null`
+
+### `labelWordsOf`
+
+**Kind:** function · **Import:** `labelWordsOf` from `'@onderling/agent-registry/src/offeringWords.js'`
+
+```js
+labelWordsOf({ text = '', tags = [] } = {})
+```
+
+The LABELS of a thing, as every comparison reads them, each with the person's own WORD for it: the labels a person
+accepted (one that is a word of the table counts as that word's one label), then the table's labels found in the
+text. A word of the text the table does not know is no label. The word is what a reason shows: `fiets`, not the
+table's `bicycle`.
+
+**Parameters**
+
+- `[thing]` `{text?: string, tags?: string[]}`
+
+**Returns:** `Map<string, string>` — label → the word it was written as; accepted ones first
+
+### `labelsOf`
+
+**Kind:** function · **Import:** `labelsOf` from `'@onderling/agent-registry/src/offeringWords.js'`
+
+```js
+labelsOf(thing)
+```
+
+The labels alone (`labelWordsOf`), none twice, accepted ones first.
+
+### `categoryFor`
+
+**Kind:** function · **Import:** `categoryFor` from `'@onderling/agent-registry/src/offeringWords.js'`
+
+```js
+categoryFor(text)
+```
+
+The category of a free text and the canonical labels found in it: the category with the most words of the text,
+the first found winning a tie. `{ categoryId: null, tags: [] }` when the table knows none of its words.
+
+**Parameters**
+
+- `text` `string`
+
+**Returns:** `{ categoryId: string | null, tags: string[] }`
+
 ## `src/offeringsTaxonomy.js`
 
 ### `OFFERINGS_TAXONOMY`
@@ -1738,17 +1882,16 @@ Below `category` sits the implicit ∅ — disclosure simply withholds the key.
 deriveOfferingCategory(item = {}, taxonomy = OFFERINGS_TAXONOMY)
 ```
 
-Best-effort category for an open offering item — DETERMINISTIC tag/keyword scoring against the
-taxonomy, no model. Per category: a tag equal to the category id scores 3; a tag or text word
-found in the category's keyword set (id + label + hint words, NL+EN) scores 2 (tags) / 1
-(text words); a tag sharing a ≥4-char substring with a keyword scores 1. Highest score wins;
-ties resolve to taxonomy order; no evidence at all → `null` (callers keep the offering
-uncategorised or ask the user to pick).
+Best-effort category for an open offering item, DETERMINISTIC, no model. A tag that IS a category id wins outright;
+otherwise the word table decides (`categoryFor` over the text and the tags, a hyphenated tag read by its parts): the
+category most of its known words belong to. A word the table does not know is no evidence, so no known word → `null`
+(callers keep the offering uncategorised or ask the user to pick). The categories' hint words are for people to read
+and score nothing: as a scorer they made "help" a word of Transport.
 
 **Parameters**
 
 - `item` `{text?:string, tags?:string[]}` — an open offering (kind/extra fields ignored)
-- `[taxonomy=OFFERINGS_TAXONOMY]` `{categories?:Array<{id:string,label?:object,hint?:object}>}`
+- `[taxonomy=OFFERINGS_TAXONOMY]` `{categories?:Array<{id:string}>}`
 
 **Returns:** `string|null` — categoryId
 
@@ -2530,6 +2673,92 @@ pairwise machinery, not here). Never leaks a level the participant hasn't chosen
 **Parameters**
 
 - `self` `{talkId:string, side:string, level:string, persona:object|null}`
+
+## `src/sentUnasked.js`
+
+### `SENT_UNASKED_KEY`
+
+**Kind:** constant · **Import:** `SENT_UNASKED_KEY` from `'@onderling/agent-registry'`
+
+The profile property that holds the list.
+
+### `SEND_KINDS`
+
+**Kind:** constant · **Import:** `SEND_KINDS` from `'@onderling/agent-registry'`
+
+The kinds of value the check on the device knows by their form.
+
+### `SEND_HOWS`
+
+**Kind:** constant · **Import:** `SEND_HOWS` from `'@onderling/agent-registry'`
+
+What a kind on the list may say.
+
+### `sentUnaskedFor`
+
+**Kind:** function · **Import:** `sentUnaskedFor` from `'@onderling/agent-registry'`
+
+```js
+sentUnaskedFor(getProfile, personaId, { defaultProfileId = null } = {})
+```
+
+The kinds on a persona's list: its own list, else the default persona's, else none. Anything unknown is dropped (and
+so asked about).
+
+**Parameters**
+
+- `getProfile` `(id: string) => object|null` — @param {string} personaId
+- `[opts]` `{ defaultProfileId?: string|null }`
+
+**Returns:** `Record<string, 'written'|'without'>`
+
+### `sentUnaskedTo`
+
+**Kind:** function · **Import:** `sentUnaskedTo` from `'@onderling/agent-registry'`
+
+```js
+sentUnaskedTo(getProfile, personaId, { defaultProfileId = null } = {})
+```
+
+The places on a persona's list: its own list, else the default persona's, else none.
+
+**Parameters**
+
+- `getProfile` `(id: string) => object|null` — @param {string} personaId @param {{ defaultProfileId?: string|null }} [opts]
+
+**Returns:** `Record<string, string>` — `circle:<id>` or `contact:<id>` → the name it had when it was ticked
+
+### `withSentUnaskedTo`
+
+**Kind:** function · **Import:** `withSentUnaskedTo` from `'@onderling/agent-registry'`
+
+```js
+withSentUnaskedTo(list, ref, name)
+```
+
+The list with one place put on it, or taken off (`name` null). What else the list holds stays.
+
+**Parameters**
+
+- `list` `object|null` — @param {string} ref @param {string|null} name
+
+**Returns:** `object|null` — the new list, or null for what is no place
+
+### `withSentUnasked`
+
+**Kind:** function · **Import:** `withSentUnasked` from `'@onderling/agent-registry'`
+
+```js
+withSentUnasked(list, kind, how)
+```
+
+The list with one kind set, or taken off (`how` null). What else the list holds stays.
+
+**Parameters**
+
+- `list` `object|null` — @param {string} kind @param {'written'|'without'|null} how
+
+**Returns:** `object|null` — the new list, or null for a kind or an answer it does not know
 
 ## `src/skillExposure.js`
 

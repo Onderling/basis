@@ -28,7 +28,9 @@ import { useContactLensSheet } from '../../../../basis/src/rn/ContactLensSheet.j
 import { contactNknState, contactNknArgs, CONTACT_NKN_CHOICES, CONTACT_NKN_ASK } from '../../../../basis/src/v2/contactNkn.js';
 import { personaOfContact } from '../../../../basis/src/v2/contactPersona.js';
 // L114 — delete as a relationship act (hide + leave the pair circle), and the words above a returning turn (web parity)
-import { heldNoteKey } from '../../../../basis/src/v2/heldNote.js';
+import { heldNoteKey, heldNoteDismissable } from '../../../../basis/src/v2/heldNote.js';
+import { offeringFieldsOf, offeringTurnLine } from '../../../../basis/src/v2/offeringAskTurn.js';
+import Btn from './Btn.js';
 import { deleteContact, returnedMarkerKey } from '../../../../basis/src/v2/contactDelete.js';
 import { contactThreadSelfFor } from '../../../../basis/src/v2/contactLens.js';
 import { unregisterCircleAddressesOnRelays } from '../../../../basis/src/v2/circleAddressRegistration.js';
@@ -137,6 +139,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
           ...(m.file ? { file: m.file } : {}),
           ...(m.returned ? { returned: true } : {}),
           ...(m.held ? { held: m.held } : {}),   // a turn held after a refusal: what it could not keep (heldNote.js)
+          ...offeringFieldsOf(m),   // a question about an offering, or its answer: the line above the words
         }));
         setMessages((prev) => (prev.length > seeded ? prev : [...fromDisk, ...prev]));
       } catch { /* best-effort — an empty thread is the honest fallback */ }
@@ -269,9 +272,18 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
         ...(reply.replyTo ? { replyTo: reply.replyTo } : {}),
         ...(reply.file ? { file: reply.file } : {}),
         ...(reply.returned === true ? { returned: true } : {}),
+        ...(reply.held ? { held: reply.held } : {}),
+        ...offeringFieldsOf(reply),
       }]);
     });
   }, [contactId, peerAddr]);
+
+  // the remark on a question that could not go to the list, put away: off the stored turn, then off the screen
+  const dismissNote = useCallback((m) => {
+    channel?.dismissNote?.(m.messageId)?.then?.((gone) => {
+      if (gone) setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, held: undefined } : x)));
+    })?.catch?.(() => {});
+  }, [channel]);
 
   // Dispatch a named skill to the bot (registry → sendA2ATask) + append the reply.
   const runSkill = useCallback(async (skillId, args = {}) => {
@@ -392,12 +404,20 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
           {heldNoteKey(m.held) ? (
             <Text style={styles.system} testID={`contact-held-${m.id}`}>{t(heldNoteKey(m.held))}</Text>
           ) : null}
+          {/* the remark on a question that could not go to the list can be put away (web: contactThread.js) */}
+          {m.messageId && heldNoteDismissable(m.held) ? (
+            <Btn variant="quiet" label={t('circle.contacts.held.dismiss')} testID={`contact-held-dismiss-${m.id}`} onPress={() => dismissNote(m)} />
+          ) : null}
           <View style={[styles.msg, m.origin === 'user' ? styles.msgUser : styles.msgBot]}>
             <View style={[styles.bubble, m.origin === 'user' ? styles.bubbleUser : styles.bubbleBot]}>
               {/* A turn that answers a NOTICEBOARD POST says so — it lands here from a person the reader
                   may never have spoken to. web≡mobile with contactThread.js's reply marker. */}
               {m.replyTo ? (
                 <Text style={styles.replyRef} testID={`contact-reply-ref-${m.id}`}>{t('circle.contacts.reply_to_post')}</Text>
+              ) : null}
+              {/* a question about something offered, or the answer to one, says so above its words (shared `offeringTurnLine`) */}
+              {offeringTurnLine(m) ? (
+                <Text style={styles.replyRef} testID={`contact-offering-ref-${m.id}`}>{t(offeringTurnLine(m).key, offeringTurnLine(m).params)}</Text>
               ) : null}
               {/* A received peer-wire file rides the turn: the bubble's DECLARED sections (`screenSections.js`), in order,
                   each by its id — an image shows itself, every file its name and size, and a way to keep it. */}

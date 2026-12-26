@@ -8,6 +8,10 @@
  * `list-user-params` (the `kind:user` slice); `set-param` is the ONE kind-gated write op.
  */
 
+import { LOOK_IDS } from './looks.js';
+import { THEME_PREFS } from './themePref.js';
+import { APPEARANCE_OP, EVENING_VALUES } from './appearance.js';
+
 /** @type {import('@onderling/app-manifest').__types__} */
 export const paramsManifest = {
   app:       'params',
@@ -19,6 +23,7 @@ export const paramsManifest = {
     'set-param': 'write',
     'get-param': 'read',
     'list-user-params': 'read',
+    'set-appearance': 'write',
     'restore-probe': 'write',
     'restore-merge': 'write',
     'restore-resolve-mismatch': 'write',
@@ -44,17 +49,36 @@ export const paramsManifest = {
       surfaces: {},
     },
     {
-      id:   'get-param',
+      reads: { scope: 'person' }, id:   'get-param',
       verb: 'get-param',
       params: [{ name: 'key', kind: 'string', required: true }],
       surfaces: {},
     },
     {
-      id:   'list-user-params',
+      reads: { scope: 'person' }, id:   'list-user-params',
       verb: 'list-user-params',
       // The settings form projects over this — the kind:user slice with scope/default/current value.
       params: [],
       surfaces: {},
+    },
+
+    {
+      // HOW THE APP LOOKS (./appearance.js): the look, light or dark, the evening step. A preference, so the person's own
+      // assistant may change it, and the answer offers the way back. Offered in the own place only: a circle has no say
+      // in how somebody's app looks. The other settings stay without a chat surface.
+      id:     APPEARANCE_OP,
+      verb:   'set-appearance',
+      scopes: ['own'],
+      writes: { scope: 'person', what: 'preference' },   // widest: the look follows the person; light or dark is this device's
+      params: [
+        { name: 'look',    kind: 'enum', of: [...LOOK_IDS],       required: false },
+        { name: 'mode',    kind: 'enum', of: [...THEME_PREFS],    required: false },
+        { name: 'evening', kind: 'enum', of: [...EVENING_VALUES], required: false },
+      ],
+      surfaces: {
+        slash: { command: '/uiterlijk', body: 'argline' },
+        chat:  { reply: 'text', hint: 'Change how the app looks. look: cool, neutral or warm. mode: light, dark or system (as the device is set). evening: one step warmer in the evening, on or off. Give only what was asked; there are no other colours. With nothing given it says how it looks now.' },
+      },
     },
 
     // ── The settings-restore ops (#44's choices, promoted from boot-closures to declared ops so the

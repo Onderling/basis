@@ -1,8 +1,8 @@
 // @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * The box receives a report the moment it is fanned, through the lane table every shell spreads (the box included):
- * an admin's box admits a filed report on its governance rail. The box also routes live governance statements itself,
- * as web and mobile do — held by shellsRouteTheSameSubtypes reading device-runner's composition.
+ * an admin's box admits a filed report on its governance rail. The box routes live governance statements through the
+ * shared inbound table, as web and mobile do — held by shellsRouteTheSameSubtypes reading device-runner's composition.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -39,9 +39,12 @@ describe("a report reaches an admin's box", () => {
     expect(held).toEqual(['rep-1']);
   });
 
-  it('the box routes live governance statements itself, as web and mobile do', () => {
-    const box = readFileSync(fileURLToPath(new URL('../../bin/device-runner.mjs', import.meta.url)), 'utf8');
-    const router = box.slice(box.indexOf('const router = makePeerRouter({'));
-    expect(router.slice(0, 2000)).toMatch(/'circle-governance-broadcast':\s*makeCircleGovernancePeerHandler\(/);
+  it('the box routes live governance statements through the shared table, on its own rail, as web and mobile do', () => {
+    const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+    const box = read('../../bin/device-runner.mjs');
+    const table = box.slice(box.indexOf('buildInboundWiring({'), box.indexOf('const router = makePeerRouter({'));
+    expect(table, 'the box hands its rail to the shared table').toMatch(/\n\s*govRail, onGovChange: govChanged,/);
+    expect(box.slice(box.indexOf('const router = makePeerRouter({')).slice(0, 200), 'and routes what it builds').toMatch(/\.\.\.inbound,/);
+    expect(read('../../src/v2/inboundWiring.js')).toMatch(/'circle-governance-broadcast':\s*makeCircleGovernancePeerHandler\(/);
   });
 });

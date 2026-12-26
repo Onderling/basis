@@ -28,7 +28,7 @@ export const membershipManifest = Object.freeze({
     // A member's OWN address, said on the lane (decision 2026-10-25): self-subject, the address and its link proof, and
     // whether it is now the primary. The fold admits it only on a verified proof. A re-key says the address it moves to
     // here before retiring the old one, so a member that missed the live announce learns it from catch-up.
-    { id: 'membership.address', description: "A member states one of their OWN circle addresses with its link proof (self-subject; admitted only when the proof verifies; `primary` moves the primary).", writes: { scope: 'circle', what: 'keys' }, acceptedFrom: ['self'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'address' }] },
+    { id: 'membership.address', description: "A member states one of their OWN circle addresses with its link proof (self-subject; admitted only when the proof verifies; `primary` moves the primary; the person key's word for it may ride along).", writes: { scope: 'circle', what: 'keys' }, acceptedFrom: ['self'], appends: [{ lane: MEMBERSHIP_LANE, kind: 'address' }] },
     // Device revocation (the eviction machinery pointed INWARD): the member stays; ONE of their own
     // addresses is retired. Self-subject at the fold — the statement acts only on the author's own
     // row — and deny-wins: a revoked address never re-enters the set, whatever announces later.

@@ -1,0 +1,6 @@
+{
+  "passLine": {
+    "what": "Send a message to a circle, a person or a bot, after you press send.",
+    "params": {"text": "the message", "to": "who it is for"}
+  }
+}

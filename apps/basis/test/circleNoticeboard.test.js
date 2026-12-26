@@ -17,7 +17,8 @@ describe('renderCircleNoticeboard', () => {
     const input = el.querySelector('.cc-noticeboard__input');
     input.value = '  ladder te leen  ';
     el.querySelector('.cc-noticeboard__composer').dispatchEvent(new Event('submit'));
-    expect(onPost).toHaveBeenCalledWith({ intent: 'offer', text: 'ladder te leen' });
+    // the post carries the labels left on (the table knows a ladder) and their category
+    expect(onPost).toHaveBeenCalledWith({ intent: 'offer', text: 'ladder te leen', requiredSkills: ['ladder'], categoryId: 'klusjes' });
     // the words stay until the post lands: the host clears them then (sendKeepingWords), never the view on submit
     expect(input.value).toBe('  ladder te leen  ');
   });

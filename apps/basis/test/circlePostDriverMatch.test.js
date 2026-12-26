@@ -2,6 +2,7 @@
 // MY drivers on-device (getProfileDrivers) and fires a SEPARATE resonance notification on an explainable
 // match — working off the post's text/tags even without an explicit driverSignature.
 import { describe, it, expect, vi } from 'vitest';
+import { tEn } from './support/bundleTranslator.js';   // the words are the locale's; these tests read the English ones
 import { createDriver } from '@onderling/agent-registry';
 import { makeHandleCirclePost } from '../src/core/handlers/circlePost.js';
 
@@ -11,7 +12,7 @@ function harness({ drivers }) {
     if (op === 'getProfileDrivers') return { ok: true, drivers };
     return {};
   });
-  const handler = makeHandleCirclePost({ callSkill, publishEvent: (e) => events.push(e), logger: { info() {}, warn() {}, error() {} } });
+  const handler = makeHandleCirclePost({ t: tEn, callSkill, publishEvent: (e) => events.push(e), logger: { info() {}, warn() {}, error() {} } });
   return { handler, events, callSkill };
 }
 
@@ -25,7 +26,7 @@ describe('circle-post → driver match→notify (#5)', () => {
     // the normal "post received" notification + the resonance nudge
     const resonance = events.find((e) => e.payload?.driverMatch);
     expect(resonance).toBeTruthy();
-    expect(resonance.payload.topReason).toBe('you both care about: sailing');
+    expect(resonance.payload.topReason).toBe('you both name: sailing');
     expect(resonance.payload.postId).toBe('r1');
     expect(resonance.payload.message).toContain('sailing lessons');
   });
@@ -49,6 +50,6 @@ describe('circle-post → driver match→notify (#5)', () => {
     const { handler, events } = harness({ drivers: SAILING });
     // text is about something else, but the authored signature says sailing
     await handler('peer.addr', { groupId: 'b', payload: { requestId: 'r4', text: 'weekend plans', driverSignature: { tags: ['sailing'] }, from: 'x' } });
-    expect(events.find((e) => e.payload?.driverMatch)?.payload.topReason).toBe('you both care about: sailing');
+    expect(events.find((e) => e.payload?.driverMatch)?.payload.topReason).toBe('you both name: sailing');
   });
 });

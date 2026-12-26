@@ -61,7 +61,7 @@ import {
 import { wireSkill } from '@onderling/sdk';
 import { pinboardManifest } from '../../manifest.js';
 import { sealingPublicKeyFromNetworkKey as deriveSealingKeyFromAddress } from '@onderling/pod-client';   // one sealing key family: the join grant wraps to the proven address's image
-import { validateCanonical, isNoticeboardPost, isNoticeboardPostType } from '@onderling/item-types';
+import { validateCanonical, isNoticeboardPost, isNoticeboardPostType, OFFERING_ASK_STATES } from '@onderling/item-types';
 
 // Rows no listing hands out, whatever it is asked for: the admin's invite code (the code itself is in it) and the poster's
 // record of who answered. Each is read where it is used (the invite and redeem paths; the poster's own reads).
@@ -990,7 +990,9 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
         ? membershipRead.forkedActJudge({ forkedKeys, statements: bodies ?? [] }) : () => true;
       unheardJoins = (bodies ?? []).filter((b) => b.kind === 'join' && b.author !== b.subject && !stands(b));
       spineStatements = (bodies ?? []).filter((b) => {
-        if (b.author !== b.subject && !stands(b)) return false;
+        // a statement of the phrase is not that key's act: its reveal was checked at the rail, whoever's key is on the
+        // envelope. By KIND: a field on the payload is the signer's to add
+        if (b.author !== b.subject && !isCeremonyStatementKind(b.kind) && !stands(b)) return false;
         if (b.kind !== 'join') return true;
         if (b.author === b.subject) {
           const ref = b.payload?.redemptionRef;
@@ -1050,6 +1052,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // The signed spine deltas fold ON TOP of the trail head (the cutover model — no data migration).
     spineStatements,
     ceremonyRetirements,
+    earliestCut: typeof membershipRead?.earliestCut === 'function' ? (address, cuts) => membershipRead.earliestCut(groupId, address, cuts) : null,
     joinPairs,
     unheardJoins,
     // The fold's compaction verdict goes back to the rail (L121): only on the rail path, only when the fold names
@@ -1686,6 +1689,9 @@ export function buildSkills({
           // post's text + skillTags/requiredSkills (itemSignature), so tagging already works without this.
           ...(a.driverSignature && typeof a.driverSignature === 'object' && !Array.isArray(a.driverSignature)
             ? { driverSignature: a.driverSignature } : {}),
+          // the category the author accepted with the post's labels; only one the taxonomy knows is kept
+          ...(typeof a.categoryId === 'string' && TAXONOMY.categories.some((c) => c.id === a.categoryId)
+            ? { categoryId: a.categoryId } : {}),
         },
       };
       if (typeof a.dueAt === 'number') itemDraft.dueAt = a.dueAt;
@@ -4401,6 +4407,29 @@ export function buildSkills({
       return request ? { request } : { error: 'no-such-request' };
     }, {
       description: 'Ignore a request: it stays, marked, and can still be accepted. The sender sees nothing different.',
+      visibility:  'authenticated',
+    }),
+
+    // ── Questions about what I offer: one own row per question, the answer its state (lib/OfferingAsks.js) ──
+    /** listOfferingAsks({persona?, state?}) — this self's questions, the open ones first. */
+    defineSkill('listOfferingAsks', async ({ parts }) => {
+      const a = dataArgs(parts);
+      if (!bundle?.offeringAsks) return { asks: [] };
+      const state = OFFERING_ASK_STATES.includes(a.state) ? a.state : null;
+      return { asks: await bundle.offeringAsks.list({ persona: a.persona ?? null, state }) };
+    }, {
+      description: 'List the questions circle members put to you about what you offer (open first).',
+      visibility:  'authenticated',
+    }),
+
+    /** decideOfferingAsk({id, verdict: accept|answer|decline-told|decline, text?, persona?}) — the person's answer, as state on the row. */
+    defineSkill('decideOfferingAsk', async ({ parts }) => {
+      const a = dataArgs(parts);
+      if (!bundle?.offeringAsks) return { error: 'no-contacts' };
+      const done = await bundle.offeringAsks.decide(a.id, { verdict: a.verdict, text: typeof a.text === 'string' ? a.text : '', persona: a.persona ?? null });
+      return done.ok ? { ask: done.ask } : { error: done.reason };
+    }, {
+      description: 'Accept, answer or decline a question about what you offer. It is kept on your own devices only.',
       visibility:  'authenticated',
     }),
 

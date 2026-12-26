@@ -15,7 +15,7 @@
  */
 import { serveMembersOnly } from '../../src/v2/circleLanes.js';
 import { describe, it, expect, afterAll } from 'vitest';
-import { InternalTransport, AgentIdentity } from '@onderling/core';
+import { InternalTransport, AgentIdentity, packValue, checksum, base32FromBytes } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import {
   bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, bindCircleAddresses,
@@ -98,8 +98,10 @@ describe('the enroll offer — encode/parse', () => {
 
     expect(parseEnrollOffer('onderling-connect://abc').reason).toBe('not-an-enroll-uri');
     expect(parseEnrollOffer(ENROLL_SCHEME + '!!!').reason).toBe('unreadable');
-    expect(parseEnrollOffer(ENROLL_SCHEME + btoa(JSON.stringify({ v: 9 })).replace(/=+$/, '')).reason).toBe('wrong-version');
-    expect(parseEnrollOffer(ENROLL_SCHEME + btoa(JSON.stringify({ v: 1, c: [] })).replace(/=+$/, '')).reason).toBe('incomplete');
+    // a well-formed code (the pack, its checksum, base32) that says the wrong thing
+    const packed = (obj) => { const body = packValue(obj); return ENROLL_SCHEME + base32FromBytes([...body, ...checksum(body)]); };
+    expect(parseEnrollOffer(packed({ v: 9 })).reason).toBe('wrong-version');
+    expect(parseEnrollOffer(packed({ v: 1, c: [] })).reason).toBe('incomplete');
     expect(() => encodeEnrollOffer({ circles: [] })).toThrow();
   });
 

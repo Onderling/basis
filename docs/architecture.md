@@ -745,7 +745,9 @@ Authority over tasks rides on two capability-token primitives, both enforced by 
 
 - **Roles as capability bundles.** A role is a `RoleBundle` — a named, frozen set of grant-templates; assigning
   it calls `RoleGrantManager.materializeBundle`, which signs each template into a real `CapabilityToken` scoped to
-  the member and group. The display role and the enforced authority are the same object.
+  the member and group. The display role and the enforced authority are the same object. In the kernel and tested there;
+  Basis does not grant circle roles this way: there a role is folded from the membership lane, and what it may do is
+  judged per act. Basis uses the bundle's shape for one thing, the grant a connected screen holds (`surfaceGrants.js`).
 - **Task-scoped grants (the mandate / *entrust* primitive).** `TaskGrantManager.attachGrant` issues **one**
   capability token equal-or-narrower than the granter's, stamped `constraints.task = taskId`, **off by default**;
   `revokeTaskGrants(taskId)` revokes it on task complete/cancel. In the UI this is **entrust** (NL
@@ -1522,8 +1524,8 @@ seed, host identities, per-app identities, token registry — read and write enc
 from the root each boot (never persisted). The seal is bound to the root's fingerprint: restoring a
 *different* phrase is an identity switch, and those vaults start clean rather than carrying the previous
 person's seeds, tokens, or mute lists — entries sealed to the old root are undecryptable to the new one
-by construction. Trust levels and the audit log stay deliberately plain: sealing them buys no secrecy
-and widens the blast radius of an unlock problem.
+by construction. Trust levels are sealed too: they are metadata about people. A trust vault that does
+not read stops the boot, since without it the host has no gate.
 
 **What a shell keeps on the device is sealed with the device's content key** (decided 2026-11-19: everything, unless
 it must be read before a key exists). The agent mints that key at boot and publishes it to the shell
@@ -1982,9 +1984,9 @@ way circle peers exchange circle lanes, so a revoke made on the phone reaches th
 base for that exchange is the add-a-device enrollment: a grant or revoke statement counts only when
 signed by one of the owner's enrolled, unrevoked devices, and on any ordering conflict **revoke wins**.
 This is the running model: the grant registry is a projection folded from the device log's grants
-lane, statements sign with the device-derivation key (the delegation key on an enrolled device; the
-profile key itself on an unenrolled first one — the binding floor every sibling verifies locally),
-an enrolled device's statements carry their root-signed delegation record so a sibling verifies the
+lane, statements sign with the device-derivation key (the delegation key: minted at enrolment, or by the first
+device itself at its first boot; the profile key, which a revoked device keeps, never binds here),
+a device's statements carry their root-signed delegation record so a sibling verifies the
 chain without the owner's registry (the registry supplies only the deny-wins tombstone), and the
 fan targets the device map: each of the owner's enrolled, unrevoked devices at its own device address. Revoke-wins is
 CAUSAL: a grant stands only when every revoke of that view is in its causal past, so a concurrent

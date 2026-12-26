@@ -2724,6 +2724,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return null;
   };
+  /** The persona an address of mine names, its person address too; null when it names none (nothing is narrowed then). */
+  const selfAddressed = async (to) => (await personaOwningAny(to)) ?? [...personas].find(([, rt]) => to && rt?.personIdentity?.pubKey === to)?.[0] ?? null;
   /** Filing what cannot be placed under the primary (a held request still has a self to live in). */
   const personaOfOwnAddress = async (addr) => (await personaOwningAny(addr)) ?? primaryId;
   const rosterSiblingRowsOfDefault = async () => (!personas.has('default') ? [] : siblingDevices({
@@ -3921,16 +3923,17 @@ export async function createRealHouseholdAgent(opts = {}) {
     rosterOf: async (circleId) => (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [],
     contacts: contactRecords,
   });
+  // asked for ONE persona (`self`): its devices, its pair circles, its contacts. Another persona's contact is a stranger to it.
   isKnownDirectRef.current = makeIsKnownPeer({
     isSelf: isOwnAddress,
-    ownDeviceAddresses: async () => (await Promise.all([...personas.keys()].map((pid) => deviceSiblingRowsOf(pid).catch(() => []))))
+    ownDeviceAddresses: async (self) => (await Promise.all((self ? [self] : [...personas.keys()]).map((pid) => deviceSiblingRowsOf(pid).catch(() => []))))
       .flat().map((d) => d?.address).filter(Boolean),
     // a PAIR circle is the two-member circle a contact relation makes: whoever is on its roster is a contact (by any of
     // their per-circle addresses there), so a turn over the pair route is known. Ordinary circles are not here.
-    myCircleIds: async () => ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? [])
-      .map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))).filter((cid) => typeof cid === 'string' && isPairCircleId(cid)),
+    myCircleIds: async (self) => ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? [])
+      .map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))).filter((cid) => typeof cid === 'string' && isPairCircleId(cid) && (!self || sameSelf(profileIdOf(cid), self))),
     rosterOf: async (circleId) => (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [],
-    contacts: contactRecords,
+    contacts: async (self) => (await contactRecords()).filter((c) => !self || sameSelf(selfOfContactRow(c), self)),
   });
   /** A contact's row in the contact book, by their webid or by an address of theirs. */
   const contactRecordOf = async (addr) => {
@@ -4230,6 +4233,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   }
   // WHOSE CONTACT A ROW IS: the self it is filed under (`persona` on the row; none or the general persona's id = the
   // general persona). A self's book — its rows and the key bindings of their addresses — rides only that self's lane.
+  const sameSelf = (a, b) => { const g = (x) => (!x || x === primaryId || x === 'default' ? null : x); return g(a) === g(b); };
   const selfOfContactRow = (c) => (typeof c?.persona === 'string' && c.persona && c.persona !== primaryId && c.persona !== 'default' ? c.persona : null);
   const knownPeersSyncs = new Map();   // personaId → that persona's sync
   const makeKnownPeersSync = (pid) => {
@@ -7142,7 +7146,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         try { await set.ready; if (set.grants.list().some((g) => g.viewPubKey === to)) { granted = 'view'; break; } } catch { /* next */ }
       }
     }
-    const kept = (inviteExchangeSide || granted) ? null : await keptContactOf(to);
+    const kept = (inviteExchangeSide || granted) ? null : await keptContactOf(to, primaryId);   // the person key is the general persona's
     return { inviteExchange: inviteExchangeSide, granted, contact: kept?.row ?? null, viaDevice: kept?.via === 'device', addressFallback: addressFallbackOn() };
   }
   /**
@@ -7160,11 +7164,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
     return rosterRowNaming(rows, [address, (() => { try { return sa.resolver?.pubKeyForAddr?.(address) ?? null; } catch { return null; } })()].filter(Boolean));
   }
-  async function keptContactOf(address) {
+  async function keptContactOf(address, self = null) {   // `self`: that persona's own contacts only
     if (typeof address !== 'string' || !address) return null;
     let rows = [];
     try { rows = await rawContacts(); } catch { return null; }
-    const names = (c, a) => c && !c.hidden && (c.webid === a || c.peerAddr === a || c.pubKey === a || c.personKey?.pubKey === a);
+    const names = (c, a) => c && !c.hidden && (!self || sameSelf(selfOfContactRow(c), self)) && (c.webid === a || c.peerAddr === a || c.pubKey === a || c.personKey?.pubKey === a);
     const direct = rows.find((c) => names(c, address));
     if (direct) return { row: direct, via: 'card' };
     let id = address;
@@ -10409,7 +10413,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      */
     // did the person KEEP this address (a non-hidden contact, or a contact's other device through the identity link)?
     // The delivery receipt asks it before answering anyone (the contact channel's `isKept`).
-    isKeptContact: async (address) => !!(await keptContactOf(address)),
+    isKeptContact: async (address, to = null) => !!(await keptContactOf(address, await selfAddressed(to))),
     // is this address a member of THAT circle, on this device's own roster? (a circle's broadcast to my person address
     // is not authorized by the wire; the receiver asks this). Fails closed: a circle I am not in has no roster here.
     isMemberOf: async (circleId, address) => !!(await memberRowOf(circleId, address)),
@@ -10437,7 +10441,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (!pid) return 'request';
         try { return firstMessagesOf(await agentsRegistryRef?.lookup?.(pid)); } catch { return 'request'; }
       },
-      isKnown: (key) => (isKnownDirectRef.current ? isKnownDirectRef.current(key) : false),
+      // …to the persona written to (`to`)
+      isKnown: async (key, to = null) => (isKnownDirectRef.current ? isKnownDirectRef.current(key, await selfAddressed(to)) : false),
+      // the thread with this person is that persona's (their contact row is filed under it)
+      isThreadOf: async (contactId, to = null) => { const self = await selfAddressed(to); return !self || sameSelf((await contactSelf(contactId))?.personaId, self); },
       // whether an address of mine a turn arrived on names a persona here yet, and hear when that may have changed
       placesAddress: async (to) => !!(await personaOwningAny(to)),
       onCircleChanged: (fn) => { circleChangedListeners.add(fn); return () => circleChangedListeners.delete(fn); },

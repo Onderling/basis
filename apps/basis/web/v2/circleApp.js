@@ -2648,7 +2648,7 @@ function buildCircleBot(agent) {
   });
   circleContactChannel = createContactThreadChannel({
     // a receipt only to someone the person kept (a non-hidden contact, or a contact's other device)
-    isKept: (id) => agent.isKeptContact?.(id) ?? false,
+    isKept: (id, to) => agent.isKeptContact?.(id, to) ?? false,
     // a contact filed under a persona talks to THAT persona — sent as it, nothing of the default along
     selfFor: (peerAddr) => agent.contactSelf?.(peerAddr) ?? null,
     blobStore: circleAttachmentBlobs,

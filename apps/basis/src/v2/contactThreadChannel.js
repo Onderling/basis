@@ -150,19 +150,21 @@ export function createContactThreadChannel({
   // `onDoor({ verdict })`: told each door decision that kept a turn from the thread ('held' | 'dropped'), the verdict
   // only, never who or what (a host's walk log counts them). Optional.
   onDoor = null,
-  // A RECEIPT ONLY TO SOMEONE THE PERSON KEPT (Frits 2026-11-11): `isKept(contactId)` → true when the person holds a
+  // A RECEIPT ONLY TO SOMEONE THE PERSON KEPT (Frits 2026-11-11): `isKept(contactId, to)` → true when the person holds a
   // non-hidden row for them in the contact book (the agent's `isKeptContact`, which also follows a contact's other device
   // through the identity link). Kept means accepted: a circle member who wrote first is not kept until the person answers.
   // A receipt is a read and online signal; anyone the shell cannot vouch for gets none. Absent: none.
   isKept = null,
 } = {}) {
-  const keptNow = async (contactId) => {
+  const keptNow = async (contactId, to = null) => {
     if (typeof isKept !== 'function' || !contactId) return false;
-    try { return (await isKept(contactId)) === true; } catch { return false; }
+    try { return (await isKept(contactId, to)) === true; } catch { return false; }
   };
   // the person wrote to them first (an outbound turn of theirs in the thread): chosen, so their answer is never a request
-  const wroteTo = async (contactId) => {
+  // …as the persona this turn was written to (`to`): what another persona of theirs wrote does not count here
+  const wroteTo = async (contactId, to = null) => {
     if (!contactId) return false;
+    try { if (typeof messageRequests?.isThreadOf === 'function' && (await messageRequests.isThreadOf(contactId, to)) !== true) return false; } catch { return false; }
     try { return (await rehydrateAll()).some((t) => t.contactId === contactId && t.origin === 'user'); } catch { return false; }
   };
   let requestDoor = null;
@@ -179,7 +181,7 @@ export function createContactThreadChannel({
     return Promise.resolve(onCard({ contactId: id, fromAddr: held.fromAddr, card: held.card })).catch(() => {});
   };
   const doorFor = () => (requestDoor ??= createMessageRequestDoor({
-    isKnown: (key) => messageRequests.isKnown(key),
+    isKnown: (key, to) => messageRequests.isKnown(key, to),
     iWrote: wroteTo,
     isMember: (m) => (typeof messageRequests.isMember === 'function' ? messageRequests.isMember(m) : false),
     coMember: typeof messageRequests.coMember === 'function' ? (m) => messageRequests.coMember(m) : null,
@@ -208,9 +210,9 @@ export function createContactThreadChannel({
     if (!messageRequests || typeof messageRequests.isKnown !== 'function') return true;
     if ((await policyNow(to)) === 'open') return true;
     for (const k of [fromAddr, contactId]) {
-      try { if (k && (await messageRequests.isKnown(k)) === true) return true; } catch { /* next */ }
+      try { if (k && (await messageRequests.isKnown(k, to)) === true) return true; } catch { /* next */ }
     }
-    if (await wroteTo(contactId)) return true;
+    if (await wroteTo(contactId, to)) return true;
     try { return typeof messageRequests.isMember === 'function' && (await messageRequests.isMember({ contactId, fromAddr, to })) === true; } catch { return false; }
   }
   /** On the person's block list (by either the sender's address or the person behind it)? Asked first, by every direct door. */
@@ -303,6 +305,13 @@ export function createContactThreadChannel({
     }
     if (known?.addresses?.has?.(fromAddr) && typeof known.circleId === 'string') return { send: true, circleId: known.circleId };
     return { send: false };
+  };
+  // which address of mine a turn arrived on: the persona it was written to, for the receipt (bounded, in memory)
+  const arrivedOn = new Map();
+  const noteArrivedOn = (fromAddr, messageId, to) => {
+    if (typeof messageId !== 'string' || !messageId || !to) return;
+    arrivedOn.set(`${fromAddr}\n${messageId}`, to);
+    while (arrivedOn.size > 200) arrivedOn.delete(arrivedOn.keys().next().value);
   };
   const noteHeardAsMessage = (fromAddr, messageId, extra) => {
     if (typeof messageId !== 'string' || !messageId) return;
@@ -583,9 +592,11 @@ export function createContactThreadChannel({
           // to a per-circle address is refused by their authorizer (measured 2026-11-07 on two web apps: "delivered",
           // never applied) AND hands the relay the link canonical-me ↔ their per-circle address, which that address
           // exists to withhold — so a per-circle address no pair roster explains gets NO receipt rather than that.
-          const scope = (await keptNow(who)) ? await receiptScopeFor({ who, fromAddr }) : { send: false };
+          const scope = (await keptNow(who, arrivedOn.get(`${fromAddr}\n${messageId}`) ?? null)) ? await receiptScopeFor({ who, fromAddr }) : { send: false };
+          // …said by the persona this contact is filed under; inside a circle the circle's own self speaks
+          const as = scope.send && !scope.circleId && typeof selfFor === 'function' ? (await Promise.resolve(selfFor(who)).catch(() => null))?.sendAs ?? null : null;
           if (scope.send) {
-            try { await landedHook({ msgId: messageId, fromPeerAddr: fromAddr, source: 'receiver', ...(scope.circleId ? { circleId: scope.circleId } : {}) }); } catch { /* best-effort, as the circle's */ }
+            try { await landedHook({ msgId: messageId, fromPeerAddr: fromAddr, source: 'receiver', ...(scope.circleId ? { circleId: scope.circleId } : {}), ...(as ? { sendAs: as } : {}) }); } catch { /* best-effort, as the circle's */ }
           }
         }
       }
@@ -808,6 +819,7 @@ export function createContactThreadChannel({
       if ((offering.offeringAsk || offering.offeringAnswer) && typeof offeringAsks?.arrived === 'function') {
         try { landed = (await offeringAsks.arrived({ ...offering, fromAddr, to: ctx?.to ?? null, text, sealed: !!payload.sealed, ts: payload.ts })) ?? {}; } catch { landed = {}; }
       }
+      noteArrivedOn(fromAddr, payload.messageId, ctx?.to ?? null);
       if (subtype === subtypes.out) noteHeardAsMessage(fromAddr, payload.messageId, { ...(admission ? { admission } : {}), ...(auth ? { auth } : {}) });
       cb({
         fromAddr,

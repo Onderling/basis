@@ -4124,7 +4124,7 @@ Limits for a person: unchanged
 
 ## 2026-12-25 — A line passed on from the "+" is one op, always a card, sent by the sends that exist (the coordinator ruled)
 
-**Status:** decided; built with this entry: the op and its card. "Next time without asking" came after it (the next entry). The
+**Status:** decided; built with this entry: the op and its card. "Next time without asking" came after it (its own entry below). The
 reply as a quote came last (rules 2 and 5 of 2026-12-23 on the "+").
 
 **Context:** a message to a circle had a card whose yes sent it outside the waist, so the person's model and the "/" list could

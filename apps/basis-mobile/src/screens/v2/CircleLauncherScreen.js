@@ -2501,10 +2501,10 @@ export default function CircleLauncherScreen({
     toldLog: eventLog,
     // who can read the route: on a company's, sensitive text is asked about first (`askSend`) — web twin: circleApp ownRoute
     ownRoute: () => ownRouteOf(userLlmCfg),
-    // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation) — web twin: circleApp
-    replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await bundle?.contactChannel?.rehydrate?.(id)) },
     // help's last line: the route that answers (the header's own line) — web twin: circleApp routeLine
     routeLine: () => plusRouteLine(ownRouteOf(userLlmCfg), { t }),
+    // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation) — web twin: circleApp
+    replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await bundle?.contactChannel?.rehydrate?.(id)) },
   });
 
   // THE "+" SHEET, on every tab (the person's own entry): its line, their own acts, their Me actions — one element the tab

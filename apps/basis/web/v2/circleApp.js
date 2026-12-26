@@ -5192,10 +5192,10 @@ function showVandaagPlus({ edit = null } = {}) {
         circles: plusCircles, contacts: () => loadAllContacts(), ownListsOf: () => ownLists(), runInCircle: (command, circleId, _asSelf, door) => runInCircle(command, circleId, door),
         // who can read the route: on a company's, sensitive text is asked about first (`askSend`)
         ownRoute: () => circleOwnRoute(),
-        // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation)
-        replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await circleContactChannel?.rehydrate?.(id)) },
         // help's last line: the route that answers (the header's own line), read when help is asked (last: it holds a brace)
-        routeLine: () => plusRouteLine(circleOwnRoute(), { t }) });
+        routeLine: () => plusRouteLine(circleOwnRoute(), { t }),
+        // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation)
+        replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await circleContactChannel?.rehydrate?.(id)) } });
     }
     return _door;
   };

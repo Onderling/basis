@@ -4242,3 +4242,28 @@ that follows:* the "+" would become a second inbox.
 **Not covered:** a reply that comes in while the sheet stands open shows after the next turn or the next opening.
 
 Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — An address its own person just rotated past is not given the key again, before anything says it was left (the coordinator ruled)
+
+**Status:** built, in the shared round every shell runs.
+
+**Context:** a removal cut off by a closing app rotates the circle's key past the lost device at the next start, before the
+hand-over and the retirement have reached the members. Another member's device then saw the old address on the row, vouched
+for, without the key, and granted it: the lost device got the new version and could open what was sealed under it until the
+next rotation.
+
+**Decision:**
+- The round does not grant a key that stood in a version before and that a rotation by the row's present address left out.
+- It is skipped, not banned, and only until a hand-over that names either address is on the row; from then on the existing
+  rules decide.
+- An address added after that rotation was in no version before it, so it is let in as before.
+
+**Alternatives:** *a ban at once:* a lost device that is the present address could put a good one out for good. *Only after the
+hand-over:* that is the gap itself.
+
+**Not covered:** in the same window a lost device that is the present address can keep a good device waiting for the key. A
+wait can be made up; a key that was handed out cannot be taken back.
+
+Limits for a person: unchanged

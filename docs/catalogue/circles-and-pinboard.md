@@ -73,6 +73,7 @@ catalogue baseline until it is.
   also runs when a person key lands. In a recipient-sealed (p3) circle only that grant runs; the rest is skipped out
   loud, once per circle per start. The round's line carries counts only. Holders another instance granted wait for a link proof that binds
   the person.
+  An address its person's present address just rotated past is not granted again while no hand-over is on the row yet.
 - **One invite's state** (`pinboard` op `getCurrentMembershipCode {groupId, code?}`): without `code`, the circle's
   current code (admins, and members when the circle's mode is peer-distributable); with `code`, that code's `state`
   (open · superseded · used · expired; `no-code` when the circle never issued it), admins only. The device that made

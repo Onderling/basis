@@ -19,7 +19,8 @@ import { signSpine, authorHead, frontier } from '@onderling/core';
 import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests, ROW_CLOCK_TOO_FAR } from '@onderling/item-store';
 import { itemsManifest, ITEMS_LANE } from './itemsManifest.js';
-import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
+import { rosterBindingVerifier, makeMembershipRail, actUnprovenOnRow } from './membershipRail.js';
+import { contentCutOn } from './retiredContentCut.js';
 import { keepLinesOfTheAddressLeft } from './linesOfTheAddressLeft.js';
 import { forkedActJudge, forkViewOf } from './forkedKeyActs.js';
 import { judgeItemStatement } from './contentJudge.js';
@@ -243,8 +244,16 @@ export function makeItemsRail({ eventLog, circleIdentityFor, myRef, callSkill, s
     if (!view?.forkedKeys?.size) return true;
     return forkedActJudge(view)({ ...body, authorKey: body.authorKey ?? body.author });
   }
+  // …and one signed by an address its person left counts only when it provably came before that (membershipRail.js)
+  const cut = contentCutOn(eventLog);
+  async function provenIfLeft(circleId, body) {
+    if (isOwn(circleId) || typeof body?.hash !== 'string') return true;
+    let rows = [];
+    try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
+    return !rows.some((m) => actUnprovenOnRow(m, body.authorKey ?? body.author, body.hash, (...a) => cut(circleId, ...a)));
+  }
   async function adminAuthority(circleId, author, body) {
-    if (!(await forkedKeyStands(circleId, body))) return false;
+    if (!(await forkedKeyStands(circleId, body)) || !(await provenIfLeft(circleId, body))) return false;
     const hash = body?.hash;
     const kept = judging && typeof hash === 'string' && hash ? judgmentsOf(circleId) : null;
     if (kept?.adminTaken?.(hash)) return true;

@@ -243,7 +243,9 @@ export async function applyPolicyUpdates({ rail, circleId, membersOf = null, adm
   for (let i = 0; i < skipped.length; i += 1) processRefusalLog().note({ tag: 'gate', lane: 'governance', check: 'settings', reason: 'not allowed by the circle rule' });
   if (!won) return { applied: false, ...(skipped.length ? { skipped: skipped.length } : {}) };
   const head = await headStore.read(circleId);
-  if (head && (won.version < head.version || (won.version === head.version && won.key === head.key))) return { applied: false };
+  if (head && won.version === head.version && won.key === head.key) return { applied: false };
+  // never below what it holds, unless what it holds does not count after all (`actWithdrawn`, governanceAppWiring.js)
+  if (head && won.version < head.version && (await rail.actWithdrawn?.(circleId, head.key)) !== true) return { applied: false };
   let statement = null;
   try { statement = rail.storedStatements(circleId).find((s) => s?.body?.hash === won.hash) ?? null; } catch { statement = null; }
   try { await writePolicy(circleId, won.policy); } catch { return { applied: false }; }

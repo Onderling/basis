@@ -1172,6 +1172,34 @@ export const basisManifest = {
   ],
 
   /**
+   * THE "+ ADD" WINDOWS of the two lists (Circles and Contacts are one kind of list, Frits 2026-11-20): one "+ Add"
+   * button in each list's header opens its window; the window is the shared window part (src/v2/uiParts.js), painted by
+   * both shells from this declaration through `addWindowFor` (src/v2/addWindows.js), never from a list in a screen.
+   *   rows  — what the window opens, each with a quiet line saying what it does. With no circle yet, the Circles rows
+   *           stand in the empty list itself.
+   *   field — Contacts only: a person's card, an invitation or a bot's address, pasted (or scanned, on the phone: web
+   *           has no camera, a listed exception) and routed by the one scan router for `for`.
+   */
+  addWindows: [
+    {
+      id: 'circles', buttonKey: 'circle.add_window.button', titleKey: 'circle.launcher.add_title',
+      rows: [
+        // the create wizard and the join (scan or paste an invite): views no op backs, as the Today card's doors
+        { id: 'new',  labelKey: 'circle.vandaag.onboarding_begin_create', subKey: 'circle.launcher.add_new_sub',  target: { kind: 'nav', to: 'createCircle' } },
+        { id: 'join', labelKey: 'circle.vandaag.onboarding_begin_join',   subKey: 'circle.launcher.add_join_sub', target: { kind: 'nav', to: 'joinCircle' } },
+      ],
+    },
+    {
+      id: 'contacts', buttonKey: 'circle.add_window.button', titleKey: 'circle.contacts.add_title',
+      field: { for: 'contacts-add', leadKey: 'circle.contacts.add_lead', scanKey: 'circle.contacts.add_scan', hintKey: 'circle.contacts.add_hint', submitKey: 'circle.contacts.add_submit' },
+      rows: [
+        // adding a contact takes two people: the own card is in the same window (the same view as Me's "Share my card")
+        { id: 'share-contact', labelKey: 'circle.contacts.show_my_card', subKey: 'circle.contacts.show_my_card_sub', target: { kind: 'nav', to: 'shareContact' } },
+      ],
+    },
+  ],
+
+  /**
    * THE "+" — docked IN the tab bar (Frits 2026-11-19), so it never floats over a Save button or a composer. One tap
    * opens it into round buttons; the button on the "+"'s own spot (`middle`) is what a second tap runs, so a double
    * tap lands in the person's own conversation. Declared here, once, so moving the "+" or changing its buttons is a

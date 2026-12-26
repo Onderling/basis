@@ -581,6 +581,18 @@
     "filter_none": {
       "text": "Geen kring heet ‘{{query}}’.",
       "doc": "The Circles list when the name filter leaves no circle: said instead of an empty list."
+    },
+    "add_title": {
+      "text": "Een kring toevoegen",
+      "doc": "Title of the Circles \"+ Add\" window."
+    },
+    "add_new_sub": {
+      "text": "Begin een nieuwe en nodig mensen uit",
+      "doc": "The quiet line under \"Make a circle\" in the Circles \"+ Add\" window and the empty list."
+    },
+    "add_join_sub": {
+      "text": "Scan de code of plak de link",
+      "doc": "The quiet line under \"I have an invitation\" in the Circles \"+ Add\" window and the empty list."
     }
   },
   "tile": {
@@ -7402,6 +7414,34 @@
     "add_bot_confirm_addr": {
       "text": "Bot toevoegen: {{addr}}?",
       "doc": "Before a bot is added from a peer address: its name, or the start of the address."
+    },
+    "add_title": {
+      "text": "Een contact toevoegen",
+      "doc": "Title of the Contacts \"+ Add\" window."
+    },
+    "add_lead": {
+      "text": "Een contactkaart, een uitnodiging of het adres van een bot.",
+      "doc": "The sentence above the paste field in the Contacts \"+ Add\" window: what the field takes."
+    },
+    "add_scan": {
+      "text": "Scan een code",
+      "doc": "The quiet button in the Contacts \"+ Add\" window that opens the scanner (phone only: web has no camera)."
+    },
+    "add_hint": {
+      "text": "Of plak het hier",
+      "doc": "Placeholder of the paste field in the Contacts \"+ Add\" window."
+    },
+    "add_submit": {
+      "text": "Toevoegen",
+      "doc": "The one primary button of the Contacts \"+ Add\" window, grey until something is pasted."
+    },
+    "show_my_card": {
+      "text": "Laat mijn eigen kaart zien",
+      "doc": "Row in the Contacts \"+ Add\" window: opens the own card (the share-my-card view)."
+    },
+    "show_my_card_sub": {
+      "text": "Om de ander te laten scannen",
+      "doc": "The quiet line under \"Show my own card\"."
     }
   },
   "pairedDevices": {
@@ -13030,6 +13070,12 @@
     "close": {
       "text": "Sluiten",
       "doc": "The close mark of every window (its spoken label): the window's ✕, the only way to close it besides a touch outside it, the back key and a swipe down."
+    }
+  },
+  "add_window": {
+    "button": {
+      "text": "+ Toevoegen",
+      "doc": "The one button in the Circles and Contacts headers: opens the list's \"+ Add\" window (manifest addWindows)."
     }
   }
 }

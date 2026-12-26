@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import basisManifest from '../../manifest.js';
+import { addWindowFor } from '../../src/v2/addWindows.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderCircleLauncher } from '../../web/v2/circleLauncher.js';
 
@@ -44,23 +46,20 @@ describe('renderCircleLauncher', () => {
     expect(byId.p1.querySelector('.circle-tile__meta')).toBeNull();
   });
 
-  it('renders the title + new-circle button via t()', () => {
+  it('renders the title + the one "+ Add" via t()', () => {
     const el = mount();
-    renderCircleLauncher(el, { circles, t });
+    renderCircleLauncher(el, { circles, t, addWindow: addWindowFor(basisManifest, 'circles'), onAddRow: () => {} });
     expect(el.querySelector('.circle-launcher__title').textContent).toBe('circle.title');
-    expect(el.querySelector('.circle-launcher__new').textContent).toBe('circle.vandaag.onboarding_begin_create');
+    expect(el.querySelector('.circle-launcher__add').textContent).toBe('circle.add_window.button');
   });
 
-  it('fires onOpenCircle(id) on tile click and onNewCircle on new click', () => {
+  it('fires onOpenCircle(id) on tile click', () => {
     const el = mount();
     const onOpenCircle = vi.fn();
-    const onNewCircle = vi.fn();
-    renderCircleLauncher(el, { circles, t, onOpenCircle, onNewCircle });
+    renderCircleLauncher(el, { circles, t, onOpenCircle });
     // Click the tile for g1 specifically (sort order isn't lexical).
     el.querySelector('.circle-tile[data-circle-id="g1"]').click();
-    el.querySelector('.circle-launcher__new').click();
     expect(onOpenCircle).toHaveBeenCalledWith('g1', circles[0]);
-    expect(onNewCircle).toHaveBeenCalledTimes(1);
   });
 
   it('shows the empty state with no circles', () => {

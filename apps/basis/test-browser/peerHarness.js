@@ -452,11 +452,10 @@ export async function getInvite(page, tag = 'invite') {
  */
 export async function joinFromInvite(page, inviteUri, { handle = 'joiner', tag = 'join' } = {}) {
   // The join button lives on the circles launcher; the app opens on Vandaag since 2026-10-15 — go there first
-  let joinBtn = page.locator('.circle-launcher__join');
-  if (!(await joinBtn.count())) { await gotoCircles(page); joinBtn = page.locator('.circle-launcher__join'); }
-  if (!(await joinBtn.count())) return { joined: false, outcome: 'no join button' };
+  if (await page.locator('.circle-launcher__title').count() === 0) await gotoCircles(page);
   page.once('dialog', (d) => d.accept(inviteUri));   // paste-prompt
-  await joinBtn.first().click();
+  // "I have an invitation": in the empty list itself, else in the "+ Add" window
+  if (!(await openCircleAdd(page, 'join'))) return { joined: false, outcome: 'no join button' };
   await page.waitForTimeout(2500);
 
   const card = page.locator('.cc-mydata-modal__card');

@@ -38,6 +38,8 @@ export function circleSourcesFromAgent({ callSkill, circlesStore, helpCircleName
       const res = await call('listMyCircles');
       const circles = Array.isArray(res?.circles) ? res.circles : [];
       const names = (res && typeof res.names === 'object' && res.names) ? res.names : {};
+      // how many members each circle has (its folded roster): the row's "N members"
+      const counts = (res && typeof res.memberCounts === 'object' && res.memberCounts) ? res.memberCounts : {};
       const helpName = resolveHelpName();
       return circles.map((b) => {
         // `names` carries what a PERSON called the circle (the rules item's text). Falling back to the
@@ -49,6 +51,7 @@ export function circleSourcesFromAgent({ callSkill, circlesStore, helpCircleName
         const real = typeof b === 'string' ? names[b] : (b?.name ?? names[b?.id]);
         const raw = (typeof b === 'string') ? { id: b, name: real || nameless(b) } : { ...b, name: real ?? nameless(id) };
         if (!real) raw.unnamed = true;
+        if (Number.isInteger(counts[id]) && raw.memberCount == null) raw.memberCount = counts[id];
         // The help circle is a system circle whose title is localised chrome, so its name comes from
         // the locale rather than from what anyone typed.
         if (helpName && raw.id === HELP_CIRCLE_ID) raw.name = helpName;

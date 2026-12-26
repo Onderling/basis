@@ -156,9 +156,6 @@
   "apps/basis/web/v2/guidedSetupPanel.js": {
     "button": 2
   },
-  "apps/basis/web/v2/listRow.js": {
-    "button": 1
-  },
   "apps/basis/web/v2/recipeConflictResolver.js": {
     "window": 1
   },

@@ -2,6 +2,8 @@
  * Circles and Contacts are one kind of list: one row, one header (title, name filter, add buttons), one filter.
  * @vitest-environment happy-dom
  */
+import basisManifest from '../../manifest.js';
+import { addWindowFor } from '../../src/v2/addWindows.js';
 import { describe, it, expect, vi } from 'vitest';
 import { renderCircleLauncher } from '../../web/v2/circleLauncher.js';
 import { renderContactsRoster } from '../../web/v2/contactsRoster.js';
@@ -27,7 +29,7 @@ const visibleNames = (el) => [...el.querySelectorAll('[data-row-name]')].filter(
 describe('one row, one header for Circles and Contacts', () => {
   it('both lists paint the same row parts: face, name, one line, under the same header', () => {
     const a = renderCircleLauncher(document.createElement('div'), { circles, t, onNewCircle: () => {} });
-    const b = renderContactsRoster(document.createElement('div'), { contacts: contacts.map((c) => ({ ...c, pairCircleId: 'p' })), t, onAdd: () => {} });
+    const b = renderContactsRoster(document.createElement('div'), { contacts: contacts.map((c) => ({ ...c, pairCircleId: 'p' })), t });
     for (const el of [a, b]) {
       const row = el.querySelector('.cc-row');
       expect(row.querySelector('.cc-row__face')).not.toBeNull();
@@ -38,17 +40,16 @@ describe('one row, one header for Circles and Contacts', () => {
     }
   });
 
-  it('"Make a circle" and "I have an invitation" sit in the header, also with no circles', () => {
-    const onNewCircle = vi.fn(); const onJoinCircle = vi.fn();
+  it('one "+ Add" sits in each header, also with no circles', () => {
+    const win = addWindowFor(basisManifest, 'circles');
     for (const list of [circles, []]) {
-      const el = renderCircleLauncher(document.createElement('div'), { circles: list, t, onNewCircle, onJoinCircle });
+      const el = renderCircleLauncher(document.createElement('div'), { circles: list, t, addWindow: win, onAddRow: () => {} });
       const head = el.querySelector('.cc-list-head');
-      expect(head.querySelector('.circle-launcher__new')).not.toBeNull();
-      expect(head.querySelector('.circle-launcher__join')).not.toBeNull();
-      expect(el.querySelectorAll('.circle-launcher__new')).toHaveLength(1);
+      expect(head.querySelectorAll('button')).toHaveLength(1);
+      expect(head.querySelector('.circle-launcher__add')).not.toBeNull();
     }
-    renderCircleLauncher(document.createElement('div'), { circles, t, onNewCircle, onJoinCircle }).querySelector('.circle-launcher__new').click();
-    expect(onNewCircle).toHaveBeenCalledTimes(1);
+    const c = renderContactsRoster(document.createElement('div'), { contacts: [], t, addWindow: addWindowFor(basisManifest, 'contacts'), onAddText: () => {} });
+    expect(c.querySelector('.cc-list-head').querySelectorAll('button')).toHaveLength(1);
   });
 
   it('an empty list has no filter field', () => {

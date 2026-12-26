@@ -16,7 +16,7 @@
  * Each step logs PASS / FAIL / BLOCKED + what was OBSERVED (quoted on-screen text).
  */
 import { test, expect } from '@playwright/test';
-import { createCircleViaWizard } from '../test-browser/helpers.js';
+import { createCircleViaWizard, openCircleAdd } from '../test-browser/helpers.js';
 
 // Screenshots land in Playwright's own output directory for this test — never a path from one
 // machine. (A hardcoded home directory here failed every run of this story in CI, 2026-09-13.)
@@ -185,10 +185,9 @@ test('two peers pair over the app transport + collaborate', async ({ browser }) 
   if (!inviteUri) { log('STEP3 pairing', 'BLOCKED', 'empty invite code on A'); await teardown(A, B); return; }
 
   // Peer B joins from the invite.
-  const joinBtn = b.locator('.circle-launcher__join');
-  if (!(await joinBtn.count())) { log('STEP3 pairing', 'BLOCKED', 'no join button on B'); await teardown(A, B); return; }
   b.once('dialog', (d) => d.accept(inviteUri));   // paste-prompt
-  await joinBtn.first().click();
+  // "I have an invitation": in the empty list itself, else in the "+ Add" window
+  if (!(await openCircleAdd(b, 'join'))) { log('STEP3 pairing', 'BLOCKED', 'no join button on B'); await teardown(A, B); return; }
   await b.waitForTimeout(2500);
 
   const card = b.locator('.cc-mydata-modal__card');

@@ -67,6 +67,8 @@ assistant-thread build.
   (`apps/basis/src/assistant/ownItems.js`).
 - The question before sending: `apps/basis/src/assistant/sendCheck.js` around the model call, with the patterns of
   `apps/basis/src/v2/presendFloor.js`; its words and the persona's row: `apps/basis/src/v2/sentUnaskedRow.js`.
+- Telegram has no such question, so the box takes only a confidential, attested route (`buildAssistantLlm` in
+  `apps/basis/src/telegram/assistantLlm.js`, held by `test/v2/assistantLlm.test.js`); on any other it answers without a model.
 - Other people's words in a circle's chat: the engine's `route` and `embedRoute` (`circleRoutesOf` in `userLlmRuntime.js`),
   what the bubble says and offers in `apps/basis/src/assistant/circleWords.js`.
 - The engine the household bot also runs: `apps/basis/src/v2/assistantEngine.js` and `circleDispatch.js` (the peek,

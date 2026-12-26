@@ -20,7 +20,7 @@ describe('buildAssistantLlm — the confidential route is optional at every step
   });
 
   it('a key and a provider that loads → a client on that provider, its model named', async () => {
-    const provider = { id: 'privatemode', model: 'kimi-k2.6', invoke: async () => ({ text: 'ok' }) };
+    const provider = { id: 'privatemode', confidential: true, attested: true, model: 'kimi-k2.6', invoke: async () => ({ text: 'ok' }) };
     const r = await buildAssistantLlm({ hasKey: () => true, makeProvider: async () => provider, warn: () => {} });
     expect(r?.model).toBe('kimi-k2.6');
     expect(r?.llm).toBeTruthy();
@@ -42,7 +42,7 @@ describe('buildAssistantLlm — the confidential route is optional at every step
 
   it('the model name from the environment reaches the provider', async () => {
     let seen = null;
-    await buildAssistantLlm({ hasKey: () => true, makeProvider: async (o) => { seen = o; return { model: o.model }; }, model: 'some-model', warn: () => {} });
+    await buildAssistantLlm({ hasKey: () => true, makeProvider: async (o) => { seen = o; return { confidential: true, attested: true, model: o.model }; }, model: 'some-model', warn: () => {} });
     expect(seen?.model).toBe('some-model');
     expect(seen?.timeoutMs).toBeGreaterThan(0);
   });
@@ -50,8 +50,8 @@ describe('buildAssistantLlm — the confidential route is optional at every step
   it('a timeout on the primary: the turn hears it is slow (its request\'s onSlow), then the fallback answers', async () => {
     const abort = () => Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
     const makeProvider = async ({ model }) => (model === 'second'
-      ? { id: 'pm', model, invoke: async () => ({ replyText: 'ok' }) }
-      : { id: 'pm', model: 'first', invoke: async () => { throw abort(); } });
+      ? { id: 'pm', confidential: true, attested: true, model, invoke: async () => ({ replyText: 'ok' }) }
+      : { id: 'pm', confidential: true, attested: true, model: 'first', invoke: async () => { throw abort(); } });
     const r = await buildAssistantLlm({ hasKey: () => true, makeProvider, fallbackModel: 'second', warn: () => {} });
     let slow = 0;
     const out = await r.llm.invoke({ messages: [{ role: 'user', content: 'hoi' }], onSlow: () => { slow += 1; } });
@@ -61,8 +61,37 @@ describe('buildAssistantLlm — the confidential route is optional at every step
 
   it('the model has 15 s (above the slowest healthy reply measured, 11.5 s) before the turn is told it is slow and the fallback is tried — not a minute', async () => {
     let seen = null;
-    await buildAssistantLlm({ hasKey: () => true, makeProvider: async (o) => { seen = o; return { id: 'pm', model: 'm', invoke: async () => ({}) }; }, warn: () => {} });
+    await buildAssistantLlm({ hasKey: () => true, makeProvider: async (o) => { seen = o; return { id: 'pm', confidential: true, attested: true, model: 'm', invoke: async () => ({}) }; }, warn: () => {} });
     expect(seen.timeoutMs).toBe(15_000);
   });
 });
 
+describe('no question can be asked on Telegram, so the box uses no route that needs one', () => {
+  const asked = [];
+  const provider = (said) => ({ id: 'cloud', model: 'm', invoke: async (req) => { asked.push(req); return { text: 'ok' }; }, ...said });
+
+  it.each([
+    ['a route that says nothing about itself', {}],
+    ['a route that is not confidential', { confidential: false, attested: true }],
+    ['a route that calls itself confidential while nobody checked it', { confidential: true, attested: false }],
+  ])('%s: no model, one warning, nothing sent', async (_what, said) => {
+    asked.length = 0;
+    const warned = [];
+    const r = await buildAssistantLlm({ hasKey: () => true, makeProvider: async () => provider(said), warn: (m) => warned.push(m) });
+    expect(r).toBeNull();
+    expect(warned.length).toBe(1);
+    expect(warned[0]).toMatch(/not confidential/i);
+    expect(asked).toEqual([]);
+  });
+
+  it('a fallback that is not confidential is not used either: the turn fails, nothing goes to it', async () => {
+    asked.length = 0;
+    const slow = async () => { throw Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }); };
+    const r = await buildAssistantLlm({
+      hasKey: () => true, fallbackModel: 'second', warn: () => {},
+      makeProvider: async ({ model }) => (model === 'second' ? provider({}) : provider({ confidential: true, attested: true, invoke: slow })),
+    });
+    await expect(r.llm.invoke({ messages: [{ role: 'user', content: 'mijn rekening' }] })).rejects.toThrow(/not confidential/i);
+    expect(asked).toEqual([]);
+  });
+});

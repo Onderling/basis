@@ -357,32 +357,6 @@
 }
 .circle-screens-picker__remove:hover { color: var(--danger); }
 
-/* β.5 — per-tile context menu (right-click on a circle tile).
-   Positioned absolutely by the renderer at the tile's right edge. */
-.circle-launcher__tile-menu {
-  position: absolute; z-index: 100;
-  min-width: 180px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 4px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .10);
-  font: inherit;
-}
-.circle-launcher__tile-menu-item {
-  display: block; width: 100%;
-  padding: 8px 12px;
-  background: none; border: 0;
-  text-align: left; cursor: pointer; font: inherit; font-size: 13px;
-  color: var(--ink);
-  border-radius: 6px;
-}
-.circle-launcher__tile-menu-item:hover,
-.circle-launcher__tile-menu-item:focus-visible {
-  background: var(--paper-2, var(--paper));
-  color: var(--accent-ink);
-  outline: none;
-}
 /* β.5 — pin indicator (📌 glyph in the top-right of pinned tiles). */
 .circle-tile__pin-indicator {
   position: absolute; top: 6px; right: 8px;
@@ -588,10 +562,6 @@
 .circle-view__title { flex: 1; margin: 0; font-family: var(--font-sans); font-size: 22px; font-weight: 800; color: var(--ink); }
 .circle-view__more { background: none; border: none; color: var(--ink-soft); font-size: 20px; cursor: pointer; padding: 4px 10px; }
 .circle-view__meta { font-size: 12px; color: var(--ink-soft); margin: -2px 0 8px; }
-.circle-view__more-menu { display: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); margin-bottom: 8px; }
-.circle-view__more-menu.is-open { display: block; }
-.circle-view__more-item { display: block; width: 100%; text-align: left; background: none; border: none; padding: 9px 12px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
-.circle-view__more-item:hover { background: var(--paper); }
 /* P1.7 — the viewer's conversation filter strip (kinds × people/agents). Sits above the stream, only
    in the conversation view. Quiet by default; the whole strip warms when a filter is active, so a
    narrowed conversation never looks like a missing one. */
@@ -683,9 +653,6 @@
 .circle-view__composer { position: relative; display: flex; gap: 8px; align-items: center; padding: 10px 0 4px; border-top: 1px solid var(--line); margin-top: 4px; }
 /* the composer's "+" opens as a SHEET above the composer — a card of its own that wraps its acts — never inline in the
    row, where it squeezed the input to a sliver (screen walk, 2026-10-22) */
-.circle-view__attach-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
-.circle-view__attach-menu[hidden] { display: none; }   /* flex would override [hidden] */
-.circle-view__attach-pin { margin-left: -6px; padding-left: 4px; padding-right: 4px; }
 /* Bulletin sketch composer: flat paper input + ink send block (mirror of the site's .chatbox form). */
 .circle-view__composer-input { flex: 1; padding: 9px 12px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink); }
 .circle-view__composer-input::placeholder { color: var(--ink-soft); }
@@ -1783,6 +1750,15 @@
 .cc-row__label { font-size: 15px; }
 .cc-row__sub { font-size: 13px; color: var(--ink-soft); }
 .cc-row__mark { font-size: 18px; color: var(--ink-soft); }
+/* a menu: the window with rows in it (web/v2/uiParts.js `menuRow`). A row may carry its own text button ("Pin to +");
+   Leave wears the danger colour; a row that cannot be used yet is grey and says why on its second line */
+.cc-menu__line { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.cc-menu__line > .cc-row { flex: 1 1 auto; border-bottom: 0; }
+.cc-menu__pin { flex: none; }
+.cc-row--danger .cc-row__label { color: var(--danger); }
+.cc-row--off > .cc-row { cursor: default; }
+.cc-row--off > .cc-row:hover { background: none; }
+.cc-row--off .cc-row__label { color: var(--ink-soft); }
 /* the short choice (the fifth part): small round shapes, the chosen one filled (SHORT_CHOICE_LOOK) */
 .cc-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .cc-pick__one { cursor: pointer; font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); }

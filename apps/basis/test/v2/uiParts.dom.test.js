@@ -12,7 +12,7 @@ import {
   BUTTON_LOOK, WINDOW_CLOSES_BY, WINDOW_SWIPE_CLOSE_PX, swipeCloses, headerParts, ROW_OPENS_MARK,
   SHORT_CHOICE_MAX, SHORT_CHOICE_LOOK, isShortChoice,
 } from '../../src/v2/uiParts.js';
-import { paintHeader, openWindow, sectionLabel, openRow, emptyLine, shortChoice } from '../../web/v2/uiParts.js';
+import { paintHeader, openWindow, sectionLabel, openRow, emptyLine, shortChoice, openMenu } from '../../web/v2/uiParts.js';
 
 const css = readFileSync(resolve(__dirname, '../../web/v2/circle.css'), 'utf8');
 const rule = (sel) => {
@@ -136,5 +136,36 @@ describe('the parts hold no colour of their own: a new palette is one change to 
     expect(parts.length).toBeGreaterThan(100);
     expect(parts).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expect(readFileSync(resolve(__dirname, '../../web/v2/uiParts.js'), 'utf8')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+  });
+});
+
+describe('a menu: the window with rows in it (web)', () => {
+  it('a row opens (›), destroys (danger), waits grey saying why, or has its own "Pin to +"; a tap closes the window first', () => {
+    const go = vi.fn(); const pin = vi.fn(); const leave = vi.fn();
+    const win = openMenu({ title: 'Club Zuid', className: 'test-menu', rows: [
+      { label: 'Circle settings', opens: true, onPress: go, dataset: { action: 'settings' } },
+      { label: 'Admin', opens: true, disabled: true, reason: 'Still reading who the admins are', onPress: go, dataset: { action: 'admin' } },
+      { label: 'Appointment', onPress: go, pin: { label: 'Pin to +', onPin: pin }, dataset: { action: 'time' } },
+      { label: 'Leave circle', danger: true, onPress: leave, dataset: { action: 'leave' } },
+    ] });
+    const at = (a) => win.sheet.querySelector(`.cc-menu__row[data-action="${a}"]`);
+    expect(win.sheet.querySelector('.cc-window__title').textContent).toBe('Club Zuid');
+    expect(at('settings').querySelector('.cc-row__mark').textContent).toBe('›');
+    expect(at('time').querySelector('.cc-row__mark')).toBeNull();
+    expect(at('admin').disabled).toBe(true);
+    expect(at('admin').querySelector('.cc-row__sub').textContent).toBe('Still reading who the admins are');
+    expect(at('admin').parentElement.classList.contains('cc-row--off')).toBe(true);
+    expect(at('leave').parentElement.classList.contains('cc-row--danger')).toBe(true);
+    const pinBtn = win.sheet.querySelector('.cc-menu__pin');
+    expect(pinBtn.textContent).toBe('Pin to +');
+    expect(pinBtn.classList.contains('cc-btn--ghost')).toBe(true);
+    pinBtn.click();
+    expect(pin).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.test-menu')).toBeNull();
+  });
+
+  it('the danger and grey rows read theme colours only', () => {
+    expect(rule('.cc-row--danger .cc-row__label')).toMatch(/var\(--danger\)/);
+    expect(rule('.cc-row--off .cc-row__label')).toMatch(/var\(--ink-soft\)/);
   });
 });

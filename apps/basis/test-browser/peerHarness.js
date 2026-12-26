@@ -346,7 +346,7 @@ export async function openMore(page, action) {
   await page.locator('.circle-view__more').click();
   await page.waitForTimeout(500);
   const item = page.locator(`.circle-view__more-item[data-action="${action}"]`);
-  if (!(await item.count())) return false;
+  if (!(await item.count())) { await page.keyboard.press('Escape'); return false; }   // the ⋯ window closes again
   await item.first().click();
   await page.waitForTimeout(1800);
   return true;

@@ -28,6 +28,33 @@ export const BACK_MARK = '‹';
 /** The window's close mark (its words for a screen reader come from the caller's locale). */
 export const CLOSE_MARK = '✕';
 
+/**
+ * A menu is the window with rows in it (a circle's "⋯", the composer's "+", a circle's long-press menu). A menu row:
+ * its words and an optional grey line, then
+ *   - "›" when a tap opens a place (`opens`), nothing for an act done in place;
+ *   - the danger colour for an act that destroys (`danger`: Leave);
+ *   - grey and not pressable while it cannot be used yet (`disabled`), its grey line saying why (`reason`);
+ *   - an optional text button of its own after the words (`pin`: the composer's "Pin to +"), dropped without words or
+ *     an act, and on a row that cannot be used.
+ * `tone` names the words' colour: 'ink', 'danger' (the theme's danger) or 'off' (inkSoft).
+ * @param {{ label?: string, sub?: string|null, opens?: boolean, danger?: boolean, disabled?: boolean, reason?: string|null,
+ *   pin?: { label?: string, onPin?: Function }|null }} [r]
+ */
+export function menuRowParts({ label = '', sub = null, opens = false, danger = false, disabled = false, reason = null, pin = null } = {}) {
+  const off = disabled === true;
+  const p = !off && pin && String(pin.label ?? '').trim() && typeof pin.onPin === 'function' ? { label: String(pin.label).trim(), onPin: pin.onPin } : null;
+  return {
+    label: String(label ?? ''),
+    sub: (off && reason) ? reason : (sub || null),
+    mark: opens && !off ? ROW_OPENS_MARK : null,
+    tone: off ? 'off' : (danger ? 'danger' : 'ink'),
+    live: !off,
+    pin: p,
+  };
+}
+/** The theme colour of a menu row's words, by its `tone`. */
+export const MENU_ROW_TONE = Object.freeze({ ink: 'ink', danger: 'danger', off: 'inkSoft' });
+
 /** A section label: small grey capitals. */
 export const SECTION_LABEL_LOOK = Object.freeze({ fg: 'inkSoft', size: 11, weight: '700', upper: true, spacing: 0.6 });
 /** An empty place says so in grey upright letters: no italics, no dash. */

@@ -5,7 +5,7 @@
  * SectionLabel, OpenRow, EmptyLine). Paint only: a part never decides what a screen does.
  */
 import { t as defaultT } from '../../src/localisation.js';
-import { ROW_OPENS_MARK, BACK_MARK, CLOSE_MARK, headerParts, swipeCloses, isShortChoice } from '../../src/v2/uiParts.js';
+import { ROW_OPENS_MARK, BACK_MARK, CLOSE_MARK, headerParts, swipeCloses, isShortChoice, menuRowParts } from '../../src/v2/uiParts.js';
 
 const el = (doc, tag, cls, text) => {
   const n = doc.createElement(tag);
@@ -125,6 +125,64 @@ export function openRow({ label, sub = null, onOpen, testId = null } = {}, { doc
   row.appendChild(mark);
   if (typeof onOpen === 'function') row.addEventListener('click', () => onOpen());
   return row;
+}
+
+/**
+ * A menu row (`menuRowParts`, src/v2/uiParts.js): its words, an optional grey line, then "›" for a row that opens a
+ * place, or its own text button (`pin`). Leave wears `.cc-row--danger`; a row that cannot be used yet is disabled and
+ * grey (`.cc-row--off`) with its reason as the line. The row is a `div` holding the press target, so the pin's
+ * button is not nested in another button. `className` and `dataset` stay on the press target for a screen's hooks.
+ */
+export function menuRow(r = {}, { doc = document } = {}) {
+  const p = menuRowParts(r);
+  const box = el(doc, 'div', `cc-menu__line cc-row--${p.tone}`);
+  const row = el(doc, 'button', `cc-row cc-menu__row${r.className ? ` ${r.className}` : ''}`);
+  row.type = 'button';
+  for (const [k, v] of Object.entries(r.dataset ?? {})) if (v != null) row.dataset[k] = String(v);
+  if (r.testId) row.dataset.testid = r.testId;
+  const words = el(doc, 'span', 'cc-row__words');
+  words.appendChild(el(doc, 'span', 'cc-row__label', p.label));
+  if (p.sub) words.appendChild(el(doc, 'span', 'cc-row__sub', p.sub));
+  row.appendChild(words);
+  if (p.mark) {
+    const mark = el(doc, 'span', 'cc-row__mark', p.mark);
+    mark.setAttribute('aria-hidden', 'true');
+    row.appendChild(mark);
+  }
+  if (!p.live) row.disabled = true;
+  else if (typeof r.onPress === 'function') row.addEventListener('click', () => r.onPress());
+  box.appendChild(row);
+  if (p.pin) {
+    const pin = el(doc, 'button', `cc-btn cc-btn--ghost cc-menu__pin${r.pinClassName ? ` ${r.pinClassName}` : ''}`, p.pin.label);
+    pin.type = 'button';
+    for (const [k, v] of Object.entries(r.dataset ?? {})) if (v != null) pin.dataset[k] = String(v);
+    pin.addEventListener('click', () => p.pin.onPin());
+    box.appendChild(pin);
+  }
+  return box;
+}
+
+/**
+ * Open a menu: the window with rows in it. A row's tap closes the window, then runs the row (its `onPress`, or its
+ * pin's `onPin`). Returns the window (`{ sheet, close, ... }`).
+ * @param {{ title: string, rows: object[], className?: string, testId?: string, onClose?: Function, t?: Function }} opts
+ */
+export function openMenu({ title = '', rows = [], className = '', testId = null, onClose, t = defaultT } = {}, { doc = document } = {}) {
+  const body = el(doc, 'div', 'cc-menu');
+  body.setAttribute('role', 'menu');
+  let win = null;
+  const closeThen = (fn) => () => { win?.close(); fn(); };
+  for (const r of rows) {
+    if (!r) continue;
+    body.appendChild(menuRow({
+      ...r,
+      onPress: typeof r.onPress === 'function' ? closeThen(r.onPress) : undefined,
+      pin: r.pin && typeof r.pin.onPin === 'function' ? { ...r.pin, onPin: closeThen(r.pin.onPin) } : null,
+    }, { doc }));
+  }
+  win = openWindow({ title, body, t, className, onClose }, { doc });
+  if (testId) win.sheet.dataset.testid = testId;
+  return win;
 }
 
 /**

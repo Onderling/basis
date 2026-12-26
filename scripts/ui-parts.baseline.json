@@ -112,7 +112,7 @@
     "button": 4
   },
   "apps/basis/web/v2/circleLauncher.js": {
-    "button": 2
+    "button": 1
   },
   "apps/basis/web/v2/circleMemberCard.js": {
     "button": 2
@@ -139,7 +139,7 @@
     "button": 2
   },
   "apps/basis/web/v2/circleView.js": {
-    "button": 12
+    "button": 11
   },
   "apps/basis/web/v2/circleViewAs.js": {
     "button": 1

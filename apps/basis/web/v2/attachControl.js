@@ -31,12 +31,13 @@
  * @param {string}   [o.fileAccept]               file-input `accept` for the picker.
  * @param {(suffix:string)=>string} o.cls         class namer (per-composer namespace).
  * @param {(key:string)=>string} [o.tr]           locale resolver (labels are keys, invariant #8).
- * @param {string}   [o.menuLabelKey]             aria/title locale key for the "+" trigger.
- * @param {boolean}  [o.open=false]               start with the menu open: the host repainting the same composer
- *   hands back what the person had open, so a render never closes the menu under their finger.
+ * @param {string}   [o.menuLabelKey]             aria/title locale key for the "+" trigger (and the window's title
+ *   when no `title` is given).
+ * @param {string}   [o.title]                    the window's title, already said ("Add to Club Zuid").
  * @returns {DocumentFragment|null}
  */
-import { attachEntryKey, attachEntryPinnable } from '../../src/v2/attachEntries.js';
+import { attachMenuRows } from '../../src/v2/menuWindows.js';
+import { openMenu } from './uiParts.js';
 import { PICKABLE_IMAGE_MIMES } from '../../src/v2/attachmentEncoder.js';
 
 export function buildAttachControl({
@@ -50,7 +51,7 @@ export function buildAttachControl({
   cls,
   tr = (k) => k,
   menuLabelKey,
-  open = false,
+  title = '',
 } = {}) {
   const t = typeof tr === 'function' ? tr : (k) => k;
   const namer = typeof cls === 'function' ? cls : (s) => s;
@@ -110,52 +111,24 @@ export function buildAttachControl({
     return frag;
   }
 
-  const menu = document.createElement('div');
-  menu.className = namer('attach-menu');
-  menu.hidden = open !== true;
-  menu.setAttribute('role', 'menu');
-  for (const entry of entries) {
-    const item = document.createElement('button');
-    item.type = 'button';
-    item.className = `cc-btn cc-btn--quiet ${namer('attach-item')}`;
-    item.setAttribute('role', 'menuitem');
-    item.dataset.opId = entry.opId;
-    item.dataset.entryKey = attachEntryKey(entry);
-    if (entry.itemType) item.dataset.itemType = entry.itemType;
-    item.textContent = t(entry.label ?? entry.opId);
-    item.addEventListener('click', () => { menu.hidden = true; syncExpanded(); runEntry(entry); });
-    menu.appendChild(item);
-    if (typeof onPinEntry === 'function' && entry.opId !== attachFileOpId && attachEntryPinnable(entry)) {
-      const pin = document.createElement('button');
-      pin.type = 'button';
-      pin.className = `cc-btn cc-btn--ghost ${namer('attach-pin')}`;
-      pin.dataset.opId = entry.opId;
-      pin.textContent = '📌';
-      pin.title = t('circle.vandaag.pin_to_plus');
-      pin.setAttribute('aria-label', t('circle.vandaag.pin_to_plus'));
-      pin.addEventListener('click', () => { menu.hidden = true; syncExpanded(); onPinEntry(entry); });
-      menu.appendChild(pin);
-    }
-  }
-
-  const syncExpanded = () => trigger.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
-  trigger.setAttribute('aria-haspopup', 'menu');
-  syncExpanded();
-  trigger.addEventListener('click', () => { menu.hidden = !menu.hidden; syncExpanded(); });
-
-  frag.appendChild(menu);
+  // the menu is the shared window with a row per entry (attachMenuRows), "Pin to +" as the row's own text button: on
+  // its own layer, so a repaint of the composer (a turn landing) leaves it open under the person's finger
+  const canPin = typeof onPinEntry === 'function';
+  const openAttachMenu = () => {
+    const rows = attachMenuRows(entries, { canPin, pinsFile: false }).map((r) => ({
+      label: t(r.labelKey),
+      className: namer('attach-item'),
+      pinClassName: namer('attach-pin'),
+      dataset: { opId: r.entry.opId, entryKey: r.id, itemType: r.entry.itemType ?? null },
+      onPress: () => runEntry(r.entry),
+      pin: r.pin ? { label: t('circle.vandaag.pin_to_plus'), onPin: () => onPinEntry(r.entry) } : null,
+    }));
+    const win = openMenu({ title: title || t(menuLabelKey ?? 'circle.view.attach'), rows, className: namer('attach-menu'), t, onClose: () => trigger.setAttribute('aria-expanded', 'false') });
+    trigger.setAttribute('aria-expanded', 'true');
+    return win;
+  };
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.addEventListener('click', () => { openAttachMenu(); });
   return frag;
-}
-
-/**
- * Was this composer's "+" menu open? Read from a container about to be repainted, BEFORE it is emptied, and handed to
- * `buildAttachControl({ open })`, so a repaint of the same conversation never closes the menu under the person's finger.
- * The host decides "the same conversation" (a circle's id, a contact's id); it never carries the menu into another.
- *
- * @param {Element|null} container
- * @param {(suffix: string) => string} cls  the same class namer the host passes to `buildAttachControl`
- * @returns {boolean}
- */
-export function attachMenuWasOpen(container, cls) {
-  return container?.querySelector?.(`.${cls('attach-menu')}`)?.hidden === false;
 }

@@ -74,7 +74,7 @@ test('a lists block for one circle on Vandaag shows its lists; an entry ticks of
   const plus = page.locator('.circle-view__attach').first();
   await expect(plus).toBeVisible({ timeout: 20_000 });
   const newList = page.locator('.circle-view__attach-item[data-op-id="createList"]');
-  await expect.poll(async () => { if (!(await newList.count())) { await plus.click(); await page.waitForTimeout(300); } return newList.count(); },
+  await expect.poll(async () => { if (!(await newList.count())) { await page.keyboard.press('Escape'); await plus.click(); await page.waitForTimeout(300); } return newList.count(); },
     { timeout: 20_000, message: 'the "+" offers a new list' }).toBeGreaterThan(0);
   expect(errs).toEqual([]);
 });

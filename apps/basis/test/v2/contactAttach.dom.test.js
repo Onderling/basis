@@ -26,7 +26,8 @@ describe('attach in a contact thread', () => {
     const onAttachCommand = vi.fn();
     const attachMenu = attachEntriesFor({ manifestsByOrigin: { basis: basisManifest }, scope: 'contact' });
     const el = renderContactThread(document.createElement('div'), { t, name: 'Tester B', messages: [], attachMenu, onAttachCommand });
-    const items = [...el.querySelectorAll('button, [role="menuitem"]')].filter((b) => b.textContent === 'circle.attach.file');
+    el.querySelector('.cc-cthread__attach').click();   // the "+" opens the shared window
+    const items = [...document.querySelectorAll('.cc-cthread__attach-menu .cc-cthread__attach-item')].filter((b) => b.textContent === 'circle.attach.file');
     expect(items.length, 'no file entry in the contact composer').toBeGreaterThan(0);
     items[0].click();
     expect(onAttachCommand).toHaveBeenCalledWith(expect.objectContaining({ opId: 'send-file' }));
@@ -42,21 +43,16 @@ describe('attach in a contact thread', () => {
 describe('the thread\'s "+" across a repaint', () => {
   const attachMenu = attachEntriesFor({ manifestsByOrigin: { basis: basisManifest }, scope: 'contact' });
   const paint = (el, contactId) => renderContactThread(el, { t, name: 'Tester B', contactId, messages: [], attachMenu, onAttachCommand: () => {} });
-  const menuOf = (el) => el.querySelector('.cc-cthread__attach-menu');
+  const win = () => document.querySelector('.cc-cthread__attach-menu');
 
-  it('an open menu stays open when the same thread repaints (a turn landing)', () => {
+  it('the open window stays open when the same thread repaints (a turn landing): it is on its own layer', () => {
     const el = document.createElement('div');
     paint(el, 'c1');
     el.querySelector('.cc-cthread__attach').click();
     paint(el, 'c1');
-    expect(menuOf(el).hidden).toBe(false);
-  });
-
-  it('it is not carried into another contact\'s thread', () => {
-    const el = document.createElement('div');
-    paint(el, 'c1');
-    el.querySelector('.cc-cthread__attach').click();
-    paint(el, 'c2');
-    expect(menuOf(el).hidden).toBe(true);
+    expect(win()).not.toBeNull();
+    expect(win().querySelector('.cc-window__title').textContent).toBe('circle.view.attach_title');
+    win().querySelector('.cc-window__close').click();
+    expect(win()).toBeNull();
   });
 });

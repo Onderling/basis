@@ -64,6 +64,9 @@ describe('renderAttachments(basisManifest) — the ATTACHMENT projector', () => 
   });
 });
 
+// the "+" opens the shared window (on its own layer at the end of the page); a row's tap closes it again
+const openAttach = (el, ns) => { el.querySelector(`.${ns}__attach`).click(); return document.querySelector(`.${ns}__attach-menu`); };
+
 describe('noticeboard composer — the projected "+" attach menu', () => {
   // a circle's composer offers the CIRCLE-scope entries (an own-scope one — feedback — is the "+" sheet's)
   const attachMenu = renderAttachments(basisManifest).attachMenu.filter((e) => (e.scopes ?? ['circle']).includes('circle'));
@@ -75,19 +78,26 @@ describe('noticeboard composer — the projected "+" attach menu', () => {
     const trigger = el.querySelector('.cc-noticeboard__attach');
     expect(trigger).not.toBeNull();
     expect(trigger.textContent).toBe('+');            // "+" affordance, no 📎
-    const items = [...el.querySelectorAll('.cc-noticeboard__attach-item')];
+    expect(document.querySelector('.cc-noticeboard__attach-menu')).toBeNull();
+    const win = openAttach(el, 'cc-noticeboard');
+    const items = [...win.querySelectorAll('.cc-noticeboard__attach-item')];
     expect(items.map((i) => i.dataset.opId)).toEqual(['embed-file', 'embed-time']);
     expect(items.map((i) => i.textContent)).toEqual(['Bestand', 'Afspraak']);
+    win.querySelector('.cc-window__close').click();
   });
 
-  it('the "+" toggles the menu open', () => {
+  it('the "+" opens the menu window, and its ✕ closes it', () => {
     const el = renderCircleNoticeboard(document.createElement('div'), {
       posts: [], t, attachMenu, onAttach: () => {}, onAttachCommand: () => {},
     });
-    const menu = el.querySelector('.cc-noticeboard__attach-menu');
-    expect(menu.hidden).toBe(true);
-    el.querySelector('.cc-noticeboard__attach').click();
-    expect(menu.hidden).toBe(false);
+    const trigger = el.querySelector('.cc-noticeboard__attach');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    const win = openAttach(el, 'cc-noticeboard');
+    expect(win).not.toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    win.querySelector('.cc-window__close').click();
+    expect(document.querySelector('.cc-noticeboard__attach-menu')).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('selecting the FILE entry routes through the media pipeline, NOT the dispatcher', () => {
@@ -98,7 +108,7 @@ describe('noticeboard composer — the projected "+" attach menu', () => {
     });
     const fileInput = el.querySelector('.cc-noticeboard__file');
     fileInput.click = vi.fn();   // the file entry opens the picker (media pipeline)
-    el.querySelector('.cc-noticeboard__attach-item[data-op-id="embed-file"]').click();
+    openAttach(el, 'cc-noticeboard').querySelector('.cc-noticeboard__attach-item[data-op-id="embed-file"]').click();
     expect(fileInput.click).toHaveBeenCalledTimes(1);
     expect(onAttachCommand).not.toHaveBeenCalled();
 
@@ -114,7 +124,7 @@ describe('noticeboard composer — the projected "+" attach menu', () => {
     const el = renderCircleNoticeboard(document.createElement('div'), {
       posts: [], t, attachMenu, onAttach: () => {}, onAttachCommand,
     });
-    el.querySelector('.cc-noticeboard__attach-item[data-op-id="embed-time"]').click();
+    openAttach(el, 'cc-noticeboard').querySelector('.cc-noticeboard__attach-item[data-op-id="embed-time"]').click();
     expect(onAttachCommand).toHaveBeenCalledWith(expect.objectContaining({ opId: 'embed-time' }));
   });
 });
@@ -131,15 +141,16 @@ describe('circle composer — the same projected "+" menu', () => {
       circle: CIRCLE, rows: [], t, onSend: () => {},
       attachMenu, onAttachMedia, onAttachCommand,
     });
-    const items = [...el.querySelectorAll('.circle-view__attach-item')];
+    const items = [...openAttach(el, 'circle-view').querySelectorAll('.circle-view__attach-item')];
     expect(items.map((i) => i.dataset.opId)).toEqual(['embed-file', 'embed-time']);
 
     const fileInput = el.querySelector('.circle-view__file');
     fileInput.click = vi.fn();
-    el.querySelector('.circle-view__attach-item[data-op-id="embed-file"]').click();
+    items[0].click();
     expect(fileInput.click).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.circle-view__attach-menu'), 'a choice closes the window').toBeNull();
 
-    el.querySelector('.circle-view__attach-item[data-op-id="embed-time"]').click();
+    openAttach(el, 'circle-view').querySelector('.circle-view__attach-item[data-op-id="embed-time"]').click();
     expect(onAttachCommand).toHaveBeenCalledWith(expect.objectContaining({ opId: 'embed-time' }));
   });
 });

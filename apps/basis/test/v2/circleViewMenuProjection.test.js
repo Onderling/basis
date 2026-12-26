@@ -33,8 +33,13 @@ function fullMore() {
   };
 }
 
-const menuActions = (el) =>
-  [...el.querySelectorAll('.circle-view__more-menu .circle-view__more-item')].map((b) => b.dataset.action);
+// the ⋯ opens the shared window (on its own layer at the end of the page): read its rows, then close it again
+const menuActions = (el) => {
+  el.querySelector('.circle-view__more').click();
+  const ids = [...document.querySelectorAll('.circle-view__more-menu .circle-view__more-item')].map((b) => b.dataset.action);
+  document.querySelector('.circle-view__more-menu .cc-window__close')?.click();
+  return ids;
+};
 
 describe('circle circle ⋯ menu — projected from manifest.actions (MORE_ITEMS gone)', () => {
   it('renders exactly the projected+gated web set, in manifest order (not a hardcoded list)', () => {
@@ -82,7 +87,9 @@ describe('circle circle ⋯ menu — projected from manifest.actions (MORE_ITEMS
     const more = fullMore();
     // As an ADMIN: settings is reserved for the circle's admins and waits greyed for anyone else (menuAdminOnly.test.js).
     renderCircleView(el, { circle, rows: [], t, policy: DEFAULT_CIRCLE_POLICY, more, viewerIsAdmin: true });
-    el.querySelector('.circle-view__more-menu [data-action="settings"]').click();
+    el.querySelector('.circle-view__more').click();
+    document.querySelector('.circle-view__more-menu [data-action="settings"]').click();
+    expect(document.querySelector('.circle-view__more-menu')).toBeNull();   // a choice closes the window
     expect(more.settings).toHaveBeenCalledTimes(1);
   });
 

@@ -2392,7 +2392,7 @@ async function buildCirclePod(circleId, policy) {
       ownsRoot,
       // only a device whose self may admit in the circle mints its first key (the key rail's own rule)
       mayEstablish: () => selfMayEstablishKey({ callSkill: rawCallSkill, circleId, selfRef: (_peerAgent?.circleSelf?.(circleId)?.webid ?? _peerAgent?.identity?.chat?.pubKey ?? null) }),
-      keyLane: keyLaneOf({ circleId, store: circleKeyEventStore, rail: _peerAgent?.keyRail ?? null, mayChain: _peerAgent?.restoreMayChain ?? null }),
+      keyLane: keyLaneOf({ circleId, store: circleKeyEventStore, rail: _peerAgent?.keyRail ?? null, mayChain: _peerAgent?.restoreMayChain ?? null, askFirst: _peerAgent?.askKeyLaneFirst ?? null }),
       keyEventLog,
     });
     circlePods.set(circleId, producer);

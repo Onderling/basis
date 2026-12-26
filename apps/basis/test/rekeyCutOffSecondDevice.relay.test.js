@@ -238,6 +238,29 @@ describe('a revoke cut off right after the move, with a second device that stays
     } finally { await c.close(); }
   }, 300_000);
 
+  it('Bea misses the rotation when it is sent: she asks before she changes the key herself, so there is no second key of that version', async () => {
+    const c = await cutOff({ introduced: false });
+    try {
+      const { bea, now } = c;
+      const deliver = bea._routerRef.fn; let missed = 0;
+      bea._routerRef.fn = (env) => {
+        const p = env?.payload;
+        if (p?.subtype === KEY_STATEMENT_BROADCAST && p.event?.body?.author === now) { missed += 1; return undefined; }
+        return deliver(env);
+      };
+      const again = await c.start(); await c.connect(again);
+      expect(await until(() => (missed > 0 ? true : null), { timeout: 30_000, step: 50 }), 'the rotation was sent to Bea and missed').toBe(true);
+      // two keys of one version are both true, and each device seals with the one of the lowest id: whoever lacks one of
+      // them reads the others or not by the toss of a coin
+      const ids = (n) => [...new Set(n.keyEventStore.list(c.G).filter((e) => e.version > 1).map((e) => `v${e.version}:${e.keyId}`))].sort();
+      const same = await until(() => ([c.box, bea].every((n) => ids(n).join() === ids(again).join()) ? true : null), { timeout: 40_000, step: 250 });
+      expect(same, `everyone who stays holds the same keys: phone ${ids(again).length}, box ${ids(c.box).length}, Bea ${ids(bea).length}`).toBe(true);
+      const versions = ids(bea).map((x) => x.split(':')[0]);
+      expect(new Set(versions).size, `one key per version: ${versions.join(' ')}`).toBe(versions.length);
+      await c.finished(again);
+    } finally { await c.close(); }
+  }, 300_000);
+
   it('what the box signs while the phone is gone counts, and still does when the phone is back: it stands at the next address', async () => {
     const c = await cutOff();
     try {

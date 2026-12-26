@@ -80,8 +80,10 @@ export async function selfMayEstablishKey({ callSkill, circleId, selfRef }) {
  *   `store` is the shell's key event store, `rail` the agent's key rail, `mayChain` its `restoreMayChain`; without the
  *   last (an agent without the hold): answered.
  */
-export function keyLaneOf({ circleId, store, rail = null, mayChain = null }) {
+export function keyLaneOf({ circleId, store, rail = null, mayChain = null, askFirst = null }) {
   return {
+    /** Before this device rotates by itself: the lane asked for a version it missed; true → judge again (keyLaneAsk.js). */
+    askFirst: async () => (typeof askFirst === 'function' ? (await askFirst(circleId)) === true : false),
     events: async () => { if (rail) await projectKeyEventsIntoStore({ rail, store, circleId }); return store.list(circleId) ?? []; },
     answered: async () => (typeof mayChain === 'function' ? (await mayChain(circleId, KEY_LANE)) === true : true),
     /** Every rotation on the lane: the ADDRESS that signed it, its version, and whom it went to. */

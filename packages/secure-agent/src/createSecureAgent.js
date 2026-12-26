@@ -2755,6 +2755,19 @@ export async function createSecureAgent(opts = {}) {
   }
 
   /**
+   * The same for a send of a second persona (`owner`, its key): only what the graph answers for THAT self
+   * (`addressesForSelf`). A graph that cannot tell whose an address is gives none, and the send keeps the id it was given:
+   * writing to an address another persona learned would show the receiver that the two are one person.
+   */
+  async function addressForSelf(peerId, name, owner) {
+    try {
+      const at = (await routing.peerGraph?.addressesForSelf?.(peerId, owner))?.[name];
+      if (typeof at === 'string' && at) return at;
+    } catch { /* fall through to peerId */ }
+    return peerId;
+  }
+
+  /**
    * Backward-compat shim: the pre-fold `pickTransport(addr)` returned just
    * the transport.  Kept as a thin wrapper over `route` so any incidental
    * caller keeps working; the send path now uses `route` directly.
@@ -2957,7 +2970,10 @@ export async function createSecureAgent(opts = {}) {
     // spoken as a circle address (a circle rides relays and pods); spoken as the client's OWN address (a hello answered
     // there), it is the one socket that holds it.
     const nkn = personaNkn.get(owner);
-    if (nkn && !lan.length && !points && (!speaksAs || speaksAs === nkn.tx.address)) sockets.push([`nkn@${owner}`, { tx: nkn.tx }]);
+    if (nkn && !lan.length && !points && (!speaksAs || speaksAs === nkn.tx.address)) {
+      // NKN reaches the peer at its own NKN address, never at its key: the one THIS persona knows
+      sockets.push([`nkn@${owner}`, { tx: nkn.tx, at: await addressForSelf(addr, 'nkn', owner) }]);
+    }
     const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
     await markOwnEcho(personaNkn.get(owner)?.tx?.address ?? null, addr, payload);
     // Not sendable now: held on hold-forward, exactly as the general persona's send would be — and every flush re-sends
@@ -2969,7 +2985,7 @@ export async function createSecureAgent(opts = {}) {
     let last = null;
     for (const [key, e] of sockets) {
       try {
-        const r = await _sendOverRoute(addr, payload, { name: key, transport: e.tx, address: addr }, opts);
+        const r = await _sendOverRoute(addr, payload, { name: key, transport: e.tx, address: e.at ?? addr }, opts);
         if (r?.delivered !== false) { routeTaken(opts, e.tx, key); return { held: false, delivered: true, msgId, result: r }; }
         last = { held: false, delivered: false, msgId, reason: r?.reason ?? 'not-delivered', persona: owner };
       } catch (err) {

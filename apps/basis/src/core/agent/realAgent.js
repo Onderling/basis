@@ -23,6 +23,7 @@
  * the wrapper at `src/web/realAgent.js` + `web/main.js`.
  */
 
+import { createPeerAddressView } from './peerAddressView.js';
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
 import { connectionCircleRefusal, callTokenOf } from '../../v2/connectionCircleHold.js';
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
@@ -1190,26 +1191,14 @@ export async function createRealHouseholdAgent(opts = {}) {
     }),
   });
   secureAgentRef.current = sa;
-  // THE ROUTER'S ONE VIEW OF PEER ADDRESSES (decision 2026-12-04): which wire address a peer has on each transport (the
-  // relay by its key, NKN by its own address), read by the send path (`addressesOf`) and filled by it (`upsert`). The
-  // shell's peer graph is handed LATE (`opts.peerGraph`, a getter: the graph is sealed with this agent's content key, so
-  // the shell builds it after the agent); every shell hands it, and no shell attaches one itself. Without a graph the
-  // view knows nothing and a send goes to the bare key, as before.
+  // THE SEND PATH'S ONE VIEW OF PEER ADDRESSES (decision 2026-12-04, peerAddressView.js). The shell's peer graph is handed
+  // LATE (`opts.peerGraph`, a getter: it is sealed with this agent's content key, so the shell builds it after the agent);
+  // every shell hands it, and no shell attaches one itself. Without a graph a send goes to the bare key.
   const shellPeerGraph = () => {
     try { return typeof opts.peerGraph === 'function' ? (opts.peerGraph() ?? null) : (opts.peerGraph ?? null); } catch { return null; }
   };
-  // A KEPT CONTACT'S NKN ADDRESS GOES FIRST: the one their card named and proved (the contact row's `nknAddr`), then
-  // whatever the shell's graph learned.
-  const contactNknAddr = async (id) => {
-    try { const a = (await keptContactOf(id))?.row?.nknAddr; return typeof a === 'string' && a ? a : null; } catch { return null; }
-  };
-  sa.attachPeerGraph?.(Object.freeze({
-    get: async (id) => (await shellPeerGraph()?.get?.(id)) ?? null,
-    addressesOf: async (id) => {
-      const learned = (await shellPeerGraph()?.addressesOf?.(id)) ?? {};
-      const nkn = await contactNknAddr(id);
-      return nkn ? { ...learned, nkn } : learned;
-    },
+  sa.attachPeerGraph?.(createPeerAddressView({
+    graph: shellPeerGraph, keptContactOf: (id) => keptContactOf(id), selfKeyOf: (pid) => personas.get(pid)?.chatId?.pubKey ?? null,
     upsert: (rec) => circleAddressPeers.upsert(rec),   // a member's circle address is written as one, never a contact
   }));
   // THE AGENT'S STOP is the secure agent's shutdown (the phone's agentBundle dispose and the box call it; the web shell

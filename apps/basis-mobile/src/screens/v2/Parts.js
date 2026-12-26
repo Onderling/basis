@@ -1,6 +1,6 @@
 /**
  * The phone's shared parts besides the window (PartWindow.js): the header, the section label, the row that opens
- * something, the empty line and the short choice, the twins of web's paintHeader, sectionLabel, openRow, emptyLine and
+ * something, the menu row, the empty line and the short choice, the twins of web's paintHeader, sectionLabel, openRow, emptyLine and
  * shortChoice (web/v2/uiParts.js). What each is comes from src/v2/uiParts.js, the look from partStyles.js. Paint only.
  */
 import React, { useMemo } from 'react';
@@ -8,7 +8,7 @@ import { View, Text, Pressable } from 'react-native';
 import { useTheme } from './themeContext.js';
 import { partStyles } from './partStyles.js';
 import Btn from './Btn.js';
-import { ROW_OPENS_MARK, BACK_MARK, headerParts, isShortChoice } from '../../../../basis/src/v2/uiParts.js';
+import { ROW_OPENS_MARK, BACK_MARK, headerParts, isShortChoice, menuRowParts } from '../../../../basis/src/v2/uiParts.js';
 
 const useParts = () => { const theme = useTheme(); return useMemo(() => partStyles(theme), [theme]); };
 
@@ -47,6 +47,31 @@ export function OpenRow({ label, sub = null, onOpen, testID }) {
       </View>
       <Text style={s.mark} importantForAccessibility="no" accessibilityElementsHidden>{ROW_OPENS_MARK}</Text>
     </Pressable>
+  );
+}
+
+/**
+ * A menu row, inside the window (the twin of web's menuRow): its words, an optional grey line, then "›" for a row that
+ * opens a place, or its own text button (`pin`: "Pin to +"). Leave in the danger colour; a row that cannot be used yet
+ * grey and not pressable, its line saying why. What each of these is: `menuRowParts` (src/v2/uiParts.js).
+ */
+export function MenuRow({ label, sub = null, opens = false, danger = false, disabled = false, reason = null, pin = null, onPress, testID, pinTestID }) {
+  const all = useParts();
+  const s = all.row;
+  const m = all.menu;
+  const p = menuRowParts({ label, sub, opens, danger, disabled, reason, pin });
+  return (
+    <View style={m.line}>
+      <Pressable style={m.press} onPress={p.live ? onPress : undefined} disabled={!p.live} accessibilityRole="button"
+        accessibilityState={{ disabled: !p.live }} testID={testID}>
+        <View style={s.words}>
+          <Text style={[s.label, m.tone[p.tone]]}>{p.label}</Text>
+          {p.sub ? <Text style={s.sub}>{p.sub}</Text> : null}
+        </View>
+        {p.mark ? <Text style={s.mark} importantForAccessibility="no" accessibilityElementsHidden>{p.mark}</Text> : null}
+      </Pressable>
+      {p.pin ? <Btn variant="ghost" label={p.pin.label} onPress={p.pin.onPin} testID={pinTestID} /> : null}
+    </View>
   );
 }
 

@@ -1,7 +1,7 @@
 /** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
  *  the empty line and the short choice, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
  *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
-import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE } from '../../../../basis/src/v2/uiParts.js';
 
 export function partStyles(theme) {
   const c = theme.color;
@@ -34,6 +34,12 @@ export function partStyles(theme) {
       label: { fontSize: 15, color: c.ink },
       sub: { fontSize: 13, color: c.inkSoft, marginTop: 2 },
       mark: { fontSize: 20, color: c.inkSoft, marginLeft: 8 },
+    },
+    // a menu row (MenuRow): the row, its words in the tone's colour, and room for its own text button ("Pin to +")
+    menu: {
+      line: { flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: c.line },
+      press: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: 12, minWidth: 0 },
+      tone: Object.fromEntries(Object.entries(MENU_ROW_TONE).map(([k, v]) => [k, { color: c[v] }])),
     },
     // the short choice (the fifth part): small round shapes, the chosen one in the primary's colours
     pick: {

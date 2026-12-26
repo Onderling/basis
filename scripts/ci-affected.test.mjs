@@ -35,21 +35,6 @@ const graph = packageGraph({
 });
 const run = (changed) => affected(changed, graph, { podDirs: ['packages/core'] });
 
-/** Packages whose own tests no CI suite runs, as found on 2026-12-26. A new package goes in SUITES, not here. */
-const NOT_RUN_BY_CI = [
-    'apps/archive', 'apps/folio-mobile', 'apps/import-bridge-v0', 'apps/mesh-demo', 'apps/presence-v0',
-    'apps/sdk-journeys', 'apps/sdk-smoke',
-  ...[
-    'agent-provisioning', 'agent-ui', 'app-scaffold', 'blob-gateway', 'calendar-emission', 'chat-agent', 'chat-nav',
-    'chat-p2p', 'confidential-llm', 'data-connectors', 'identity-resolver', 'interface-registry', 'kring-host',
-    'llm-client', 'local-store', 'logger', 'manifest-host', 'mcp-bridge', 'notifier', 'notify-envelope',
-    'offering-match', 'oidc-session', 'oidc-session-rn', 'online-cadence', 'params', 'pod-onboarding',
-    'pod-routing', 'pod-search', 'protocol', 'pseudo-pod', 'recipe-loader', 'redaction', 'sdk', 'secure-agent',
-    'substrate-stack', 'sync-engine', 'sync-engine-rn', 'transports', 'vault', 'versioning', 'web-adapter',
-    'webid-discovery',
-  ].map((p) => `packages/${p}`),
-];
-
 describe('ci-affected', () => {
   it('the graph reads package.json deps, an undeclared workspace import and a relative import from a test', () => {
     expect([...reach(graph, 'apps/basis')].sort()).toEqual(['apps/basis', 'apps/pinboard/src/lib/contactCard.js', 'packages/core', 'packages/item-store']);
@@ -151,12 +136,13 @@ describe('ci-affected', () => {
     }
   });
 
-  it('a package with tests is in a suite, or named here as one CI does not run; the list only shrinks', () => {
+  it('every package with tests is in a suite, and no two suites share a name', () => {
     const inASuite = new Set(SUITES.map((s) => s.dir));
     const tested = ['apps', 'packages'].flatMap((top) => readdirSync(path.join(ROOT, top)).map((d) => `${top}/${d}`)).filter((dir) => {
       try { return !!JSON.parse(readFileSync(path.join(ROOT, dir, 'package.json'), 'utf8')).scripts?.test; } catch { return false; }
     });
-    expect(tested.filter((dir) => !inASuite.has(dir)).sort()).toEqual([...NOT_RUN_BY_CI].sort());
+    expect(tested.filter((dir) => !inASuite.has(dir)), 'add it to SUITES (scripts/ci-affected.mjs)').toEqual([]);
+    expect(new Set(SUITES.map((s) => s.label)).size).toBe(SUITES.length);
   });
 
   it('on the real tree: core reaches nothing above it, and basis reaches core', () => {

@@ -4267,3 +4267,26 @@ hand-over:* that is the gap itself.
 wait can be made up; a key that was handed out cannot be taken back.
 
 Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — A device asks a circle's key lane before it changes the key by itself (the coordinator ruled)
+
+**Status:** built, in the shared round; web and phone hand it the ask.
+
+**Context:** a member's device that missed a key version, and then took the same lost device out by itself, made a second key
+of that version. Both are true and every device seals with the same one of the two; whoever lacks that one could not read
+what was sealed under it until their next pull of the lanes.
+
+**Decision:**
+- Before the round takes anyone out, or rotates past a late key, it asks the key lane once (own devices first, then the
+  members) and judges the whole round again with what came. The ask is the one that existed; nothing new is sent.
+- The wait ends at the first statement that lands, or after 2.5 seconds: a member with nothing newer stays silent.
+- A circle asked within the last minute is not asked again before a rotation, or a round that cannot write would never stop.
+- After a new version of its own a device asks once more, without waiting.
+- A person who removes a member or a device does not wait for the ask: that change is always needed. The ask after it covers it.
+
+**Alternatives:** *only after the rotation:* the second key is made each time and has to be carried by everybody. *Keep refused
+statements:* a store an outsider could fill.
+
+Limits for a person: unchanged

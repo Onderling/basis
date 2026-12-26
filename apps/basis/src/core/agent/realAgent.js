@@ -303,6 +303,7 @@ import { createRetireHandOver } from './retireHandOver.js';
 import { createDeviceRemoval } from './deviceRemoval.js';
 import { createOtherEpochs } from './otherEpochs.js';
 import { createHeldRotations } from './heldRotations.js';
+import { createKeyLaneAsk } from './keyLaneAsk.js';
 import { createOwedRetirements } from './owedRetirements.js';
 import { createActsWaitForMove, contentWaitsForMove } from './actsWaitForMove.js';
 import { createCaughtUpBeforeRekey } from './caughtUpBeforeRekey.js';
@@ -4988,8 +4989,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     circlesOf: async (pid) => circleIdsFrom(await callSkill('pinboard', 'listMyCircles', {})).filter((c) => pidOf(c) === pid),
   });
   // a held circle whose rotation did not come: its key lane asked again, the owed rotation tried again (heldRotations.js)
+  const keyLaneAsk = createKeyLaneAsk({ keyRail: () => keyRail, spineCatchUpRef, ownDevicesIn: (c) => deviceSiblingRowsOf(pidOf(c)) });
   const { pullHeldCircle, retryHeldRotation, retryHeldRotations, startHeldRotations, finishOwedNow } = createHeldRotations({
-    sealHold, keyRail: () => keyRail, spineCatchUpRef, deviceSiblingRowsOf: (pid) => deviceSiblingRowsOf(pid), pidOf, circleAddressFor, signsHere,
+    sealHold, keyRail: () => keyRail, askKeyLane: keyLaneAsk.ask, circleAddressFor, signsHere,
     loadSpineOutbox, spineOutbox, resendSpineOutboxRef, introduceLeftAgain, rotatePastLeft, owed: owedRetirements, unfinished: unfinishedMove,
   });
   finishOwedRef.current = finishOwedNow;
@@ -6827,7 +6829,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const keyEmitBare = makeKeyEmitter({ rail: keyRail });
   // …and reaches this device's OWN key store: a shell refreshes its store when a key statement ARRIVES, and one written
   // here (a rotation on the key lane, as a re-key that waited for its catch-up runs) arrives from nobody
-  const ownKeyStatementListeners = new Set();
+  const ownKeyStatementListeners = new Set([(c) => keyLaneAsk.askAfterOwn(c)]);
   const keyEmit = keyEmitBare ? async (circleId, event) => {
     const statement = await keyEmitBare(circleId, event);
     if (statement) for (const fn of [...ownKeyStatementListeners]) { try { await fn(circleId); } catch { /* a shell's refresh is its own */ } }
@@ -11254,7 +11256,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // as a test harness does, so it holds and then signs what it held exactly as the agent's own lane does
     restoreMayChain: mayChain,
     onRestoreAnswer: (fn) => restoreHold.onAnswer(fn),
-    setRestoreCatchUp: restoreAnswers.setCatchUp, circleLanesAsked: heldCircleAsk.asked,   // heldCircleHeard.js
+    askKeyLaneFirst: keyLaneAsk.askFirst, setRestoreCatchUp: restoreAnswers.setCatchUp, circleLanesAsked: heldCircleAsk.asked,   // heldCircleHeard.js
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
     setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed,   // membershipStored.js
     /** The one-circle pull of every lane, handed by the shared lane table (catchUpAfterRefusal.js). */

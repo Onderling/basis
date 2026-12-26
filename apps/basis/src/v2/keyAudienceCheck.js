@@ -77,7 +77,7 @@ const skippedOutLoud = new Set();   // circles whose p3 skip was said this start
  * @param {{info: Function, warn: Function}} [a.log]
  * @returns {Promise<{checked: boolean, revoked: number, reason?: string, counts?: object}>}
  */
-export async function checkKeyAudience({ circleId, producer, storagePosture, memberStatusOf, rowsOf = null, stayOf = null, keyOfAddress = sealingPublicKeyFromNetworkKey, refusals = null, log = structuredLog } = {}) {
+export async function checkKeyAudience({ circleId, producer, storagePosture, memberStatusOf, rowsOf = null, stayOf = null, keyOfAddress = sealingPublicKeyFromNetworkKey, refusals = null, log = structuredLog, asked = false } = {}) {
   const ca = producer?.controlAgent;
   if (!circleId || !ca || producer?.ownsRoot !== true) return { checked: false, revoked: 0, reason: 'not-the-key-owner' };
   // the key container is the owner's alone to write (L1371): a circle whose members were granted before that deny
@@ -94,7 +94,12 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
     return { checked: false, revoked: 0, reason: 'recipient-sealed' };
   }
   if (storagePosture !== 'p2') return { checked: false, revoked: 0, reason: 'not-group-key' };
-  const late = await settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyOfAddress, log });
+  // BEFORE THIS DEVICE ROTATES BY ITSELF it asks the lane once whether somebody rotated already, and judges the whole
+  // round again after the wait: what it read before is old, and the rotation may not be needed any more
+  const askFirst = async () => { if (asked) return false; try { return (await producer.keyLane?.askFirst?.()) === true; } catch { return false; } };
+  const again = () => checkKeyAudience({ circleId, producer, storagePosture, memberStatusOf, rowsOf, stayOf, keyOfAddress, refusals, log, asked: true });
+  const late = await settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyOfAddress, log, askFirst });
+  if (late.asked) return again();
   let cur = null;
   try { cur = await ca.keyStore?.read?.(); } catch { cur = null; }
   const recipients = Array.isArray(cur?.recipients) ? cur.recipients : [];
@@ -173,14 +178,16 @@ export async function checkKeyAudience({ circleId, producer, storagePosture, mem
     // taken it out, and the mark is what brings it the versions it missed. One that was never out has missed none: its
     // next look gives nothing and clears the mark.
   };
-  if (out.holders.length) await takeOut(out);
+  if (out.holders.length) { if (await askFirst()) return again(); await takeOut(out); }
   if (typeof rowsOf === 'function') {
     // no out holder this round: the old addresses of members who are in, whose keys this device granted to them
     const retired = out.holders.length ? [] : await oldKeys('retiredAddresses', [...ask, ...past], status);
+    if (retired.length && await askFirst()) return again();
     if (retired.length) await takeOut({ listed: 'retiredAddresses', holders: retired });
     // …and ALL that a person key dropped, in this round, whatever else it did: a lost device can have planted many, and
     // nothing says another round will come
     const dropped = await oldKeys('droppedAddresses', ask, status);
+    if (dropped.length && await askFirst()) return again();
     if (dropped.length) await takeOut({ listed: 'droppedAddresses', holders: dropped });
   }
   counts.granted = await grantVouched({ circleId, producer, rowsOf, memberStatusOf, stayOf, keyOfAddress, log, counts });
@@ -213,9 +220,9 @@ async function banLeftBehind({ circleId, producer, rowsOf, keyOfAddress, log }) 
 /**
  * The keys the lane holds that the file does not (the round's first step): taken into the file, or rotated past when one
  * of them reaches somebody who is out. Nothing while the lane has not answered, and nothing when a read fails.
- * @returns {Promise<{ takenOver: number, rotatedPast: number }>}
+ * @returns {Promise<{ takenOver: number, rotatedPast: number, asked?: true }>}  asked: nothing done, the round starts again
  */
-async function settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyOfAddress, log }) {
+async function settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyOfAddress, log, askFirst }) {
   const ca = producer.controlAgent; const notes = producer.keyHolders; const done = { takenOver: 0, rotatedPast: 0 };
   if (!producer.keyLane || typeof ca.lateKeys !== 'function' || typeof rowsOf !== 'function') return done;
   try {
@@ -242,6 +249,7 @@ async function settleLateKeys({ circleId, producer, rowsOf, memberStatusOf, keyO
     if (admin !== true && admin !== false) return done;   // cannot tell: neither, this round
     if (out.size && admin) {
       if (!producer.rotatePast.may([...out])) { log?.warn?.('key', 'audience-rotate-past-braked', { out: out.size }); return done; }
+      if (await askFirst()) return { ...done, asked: true };
       // whom each late key reaches, over all its wraps
       const reach = new Map();
       for (const r of rows) reach.set(r.keyId, new Set([...(reach.get(r.keyId) ?? []), ...r.recipients]));

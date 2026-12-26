@@ -3815,7 +3815,11 @@ export function buildSkills({
       // the device converges on. A signed statement of the SAME version replaces an unsigned head (the invite's copy, or
       // a head written before the making signed its v1); a signed head is never replaced by an equal version.
       const replacesUnsigned = version === localVersion && statement && !latest?.source?.statement;
-      if (version <= localVersion && !replacesUnsigned) return { applied: false, version: localVersion };
+      // …and a head whose own statement does not count after all (the caller judged it: signed with a key its person had left,
+      // or one that forked) gives way to a lower version. Named by its hash, so only that very head.
+      const headHash = latest?.source?.statement?.body?.hash ?? null;
+      const replacesWithdrawn = !!statement && !!headHash && statement.body.hash !== headHash && Array.isArray(a.insteadOf) && a.insteadOf.includes(headHash);
+      if (version <= localVersion && !replacesUnsigned && !replacesWithdrawn) return { applied: false, version: localVersion };
       const [item] = await store.addItems([{
         type:       'group-rules',
         text:       a.rules.name ?? a.groupId,

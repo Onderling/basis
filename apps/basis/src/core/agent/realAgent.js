@@ -76,7 +76,7 @@ import {
 import { MEMBERSHIP_LANE } from '../../v2/membershipManifest.js';
 import { forkedActJudge } from '../../v2/forkedKeyActs.js';
 import { GOVERNANCE_LANE } from '../../v2/governanceManifest.js';
-import { makeMembershipRail, makeMembershipEmitter, MEMBERSHIP_CATCHUP_SUBTYPES, MEMBERSHIP_BROADCAST, MEMBERSHIP_RAIL_KINDS, COMPACT_SUPERSEDED_PROPS, addressBindsOnRow, whenCreateStored, railHoldsCreate } from '../../v2/membershipRail.js';
+import { makeMembershipRail, makeMembershipEmitter, MEMBERSHIP_CATCHUP_SUBTYPES, MEMBERSHIP_BROADCAST, MEMBERSHIP_RAIL_KINDS, COMPACT_SUPERSEDED_PROPS, bindsOnRows, whenCreateStored, railHoldsCreate } from '../../v2/membershipRail.js';
 import { givenUpHooks } from '../../v2/membershipLateRecipient.js'; // the membership rider — statements ride the device log
 import { createLateRecipientWaits } from './lateRecipientWaits.js';
 import { makeItemsRail, makeItemsEmitter, routeItemsMirror, ITEMS_CATCHUP_SUBTYPES, OWN_ITEMS_CATCHUP_SUBTYPES, ITEMS_BROADCAST } from '../../v2/itemsRail.js';
@@ -144,7 +144,8 @@ import { unregisterCircleAddressesOnRelays, ridesPoints } from '../../v2/circleA
 import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle, signHeldJoins, creationStatement } from '@onderling/circles';
 // The rules-update rider: a rules-doc edit fans a signed statement on the governance lane so the
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
-import { makeGovernanceRail, bindCircleGovernance, makeGovernanceBroadcast } from '../../v2/governanceAppWiring.js';
+import { makeGovernanceRail, bindCircleGovernance, makeGovernanceBroadcast, decidesForOthers } from '../../v2/governanceAppWiring.js';
+import { contentCutOn } from '../../v2/retiredContentCut.js';
 import { makeRulesUpdateEmitter } from '../../v2/rulesUpdateLane.js';
 // …and the circle POLICY, the same way: a signed statement on the governance lane, caught up by joiners.
 import { makePolicyUpdateEmitter, denyWinsMerge, POLICY_UPDATE_KIND } from '../../v2/policyUpdateLane.js';
@@ -6590,7 +6591,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // NO CYCLE (found walking it, 2026-11-13): a content lane checks its statements' key↔member bindings against the
     // membership FOLD (rosterBindingVerifier), and this gate is asked FROM INSIDE that fold. So the gate never reads
     // the governance lane through the roster: the cheap check uses the signature alone (`checkSigned`, no binding),
-    // and the builder binds against the FIRST-PASS rows it is handed (the same set-aware rule, `addressBindsOnRow`).
+    // and the builder binds against the FIRST-PASS rows it is handed (the same set-aware rule, `bindsOnRows`).
     const signedRail = () => (gateRailMemo ??= makeGovernanceRail({
       mayChain,   // the restore's hold (restoreHold.js)
       eventLog: opts.deviceLog ?? new EventLog({ initial: [], muted: [] }),
@@ -6617,11 +6618,12 @@ export async function createRealHouseholdAgent(opts = {}) {
         const members = rows.map((r) => ({ ref: r.webid, role: r.role === 'admin' ? 'admin' : 'member', ...(r.adminVia ? { via: r.adminVia } : {}) }));
         const admins = new Set(members.filter((m) => m.role === 'admin').map((m) => m.ref));
         // the governance read for the gate, bound against the first-pass rows: never the roster (no re-entry)
+        const cut = opts.deviceLog ? contentCutOn(opts.deviceLog) : null;
         const bound = makeGovernanceRail({
           mayChain,   // the restore's hold (restoreHold.js)
           eventLog: opts.deviceLog ?? new EventLog({ initial: [], muted: [] }),
           circleIdentityFor, myRef: circleSelfRef, callSkill: (...a) => callSkill(...a),
-          verifyBinding: async ({ author, ref, atSeq = null }) => rows.some((m) => m.webid === ref && addressBindsOnRow(m, author, atSeq)),
+          verifyBinding: async ({ ref, ...s }) => bindsOnRows(rows.filter((m) => m.webid === ref), s, { needsProof: decidesForOthers, beforeCut: cut ? (...a) => cut(circleId, ...a) : null }),
           adminsOf: () => admins,   // a report's close is admitted from these rows too: the roster is being read right now
           // (no circleId: this rail is bound for this one circle's read)
         });

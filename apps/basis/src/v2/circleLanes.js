@@ -143,6 +143,28 @@ export function serveMembersOnly(agent) {
 }
 
 /**
+ * AN ADDRESS WAS RETIRED: what it decided for others is judged again (`actWithdrawn`, governanceAppWiring.js), so a rules or
+ * settings change forged with a lost device's key and applied here before gives way. Only when a retirement, or the
+ * statement it ends at, is new here: every other membership change leaves the settings as they are. The first change after
+ * a start asks once, for one that landed as the app closed.
+ */
+function retirementLanded(agent, govChange) {
+  const seen = new Map();   // circleId → what was held of its retirements at the last look
+  return (circleId) => {
+    try {
+      const bodies = (agent?.membershipRail?.storedStatements?.(circleId) ?? []).map((s) => s?.body).filter(Boolean);
+      const ends = bodies.filter((b) => b.kind === 'address-revoke');
+      if (!ends.length) return;
+      const held = new Set(bodies.map((b) => b.hash));
+      const now = `${ends.length}:${ends.filter((b) => held.has(b.payload?.upTo)).length}`;
+      if (seen.get(circleId) === now) return;
+      seen.set(circleId, now);
+      govChange(circleId);
+    } catch { /* the next governance statement judges it */ }
+  };
+}
+
+/**
  * WHAT EVERY DEVICE DOES WHEN A MEMBERSHIP CHANGE LANDS in a circle (live, by catch-up, or carried by a sibling): the
  * cached roster reads go, and who may speak in the circle is recorded again from the new fold, so a removed member's
  * key is refused at this device's sender check from then on and a joiner's admitted. Before, only the device that
@@ -151,15 +173,18 @@ export function serveMembersOnly(agent) {
  * default rather than a hook. The lane table uses it, and so does the test harness that composes the lanes itself.
  * @param {object} agent
  * @param {((circleId: string) => void)|null} [shellReaction]
+ * @param {{ govChange?: (circleId: string) => void }} [on]  the shell's reaction to a landed governance statement: run when an address was retired
  * @returns {(circleId: string, o?: { shell?: boolean }) => void}  `shell: false` leaves the shell's addition out
  */
-export function membershipLanded(agent, shellReaction = null) {
+export function membershipLanded(agent, shellReaction = null, { govChange = NOOP } = {}) {
+  const onRetirement = retirementLanded(agent, govChange);
   return (circleId, { shell = true } = {}) => {
     try { agent?.rosterReads?.invalidate(circleId); } catch { /* a cache that will not clear is not fatal */ }
     try { agent?.rereadCircleSenders?.(circleId)?.catch?.(() => {}); } catch { /* the next park or boot reads it again */ }
     // …and who this person shares a circle with (groupsIndex.js): a member removed elsewhere leaves it now
     reindexCircle({ agent, circleId }).catch(() => { /* the next circle-open or start reads it again */ });
     try { if (shell) shellReaction?.(circleId); } catch { /* the shell's reaction never breaks ingest */ }
+    onRetirement(circleId);
   };
 }
 
@@ -187,7 +212,7 @@ export function buildCircleLanes({
   // of it here, or the device that rotated keeps sealing from a key chain without its own new version
   if (keyChange !== NOOP) agent.onOwnKeyStatement?.(keyChange);
 
-  const onMembership = membershipLanded(agent, membershipChange);
+  const onMembership = membershipLanded(agent, membershipChange, { govChange });
   agent.setMembershipReaction?.(onMembership);   // for what is stored outside this table (membershipStored.js)
 
   // ── the catch-ups ────────────────────────────────────────────────────────────────────────────

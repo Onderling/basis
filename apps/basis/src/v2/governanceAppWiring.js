@@ -18,12 +18,13 @@ import { denyWinsMerge } from './policyUpdateLane.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests } from '@onderling/item-store';
 import { governanceManifest, GOVERNANCE_LANE } from './governanceManifest.js';
-import { rosterBindingVerifier, makeMembershipRail } from './membershipRail.js';
+import { rosterBindingVerifier, makeMembershipRail, actUnprovenOnRow } from './membershipRail.js';
 import { keepLinesOfTheAddressLeft } from './linesOfTheAddressLeft.js';
 import { MEMBERSHIP_LANE } from './membershipManifest.js';
 import { KEY_LANE } from './keyManifest.js';
 import { ITEMS_LANE } from './itemsManifest.js';
-import { forkViewOf } from './forkedKeyActs.js';
+import { forkViewOf, forkedActJudge } from './forkedKeyActs.js';
+import { contentCutOn } from './retiredContentCut.js';
 import { memberLabel } from './mandate.js';
 import { SETTINGS_ENUM_AXES } from './circlePolicy.js';
 import { policyChangeLines, policyChangeText } from './policyChangeWords.js';
@@ -42,6 +43,9 @@ const ENACTS_ON = Object.freeze([GOVERNANCE_KIND, MEMBERSHIP_LANE, KEY_LANE]);
  *  (the declared route: the manifest is the source; the rail enforces it at append AND ingest). They are the
  *  fold's own event vocabulary (propose/vote/resolve), so the projection needs no mapping table. */
 export const GOVERNANCE_RAIL_KINDS = entryKindRegistryFromManifests(governanceManifest).kindsFor(GOVERNANCE_LANE);
+
+/** What this lane carries that decides for others: all of it but a report being filed, which says something. */
+export const decidesForOthers = (kind) => kind !== REPORT_FILE_KIND;
 
 /**
  * Build the governance RAIL: signed, circle-scoped, chained entries on the device log.
@@ -75,7 +79,7 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
     declaredKinds: GOVERNANCE_RAIL_KINDS,
     // …and a REPORT statement lands only as its rule says (`reportLane.js`): a filed report's `by` is its author, a
     // resolution's author an admin — checked here, at ingest, so a live fan and a catch-up batch are held to it alike
-    verifyBinding: withReportAdmission(verifyBinding ?? rosterBindingVerifier(callSkill, { eventLog, onAwaitingCut: left.awaiting }), callSkill, adminsOf),
+    verifyBinding: withReportAdmission(verifyBinding ?? rosterBindingVerifier(callSkill, { eventLog, onAwaitingCut: left.awaiting, needsProof: decidesForOthers }), callSkill, adminsOf),
   });
   if (rail) left.on(rail);
   // A FORKED KEY'S ACTS ON OTHERS (forkedKeyActs.js): the rules and settings lanes judge what a key signed by its causal
@@ -86,6 +90,19 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
     rail.forkView = (circleId) => {
       membershipSide ??= makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, mayChain });
       return forkViewOf([rail, membershipSide], circleId);
+    };
+    // A CHANGE THIS DEVICE ALREADY APPLIED, AND THAT DOES NOT COUNT AFTER ALL: its statement stands on the lane here and its
+    // key is one the person left without proof that it came before, or forked before it. Only these two: an admin who lost
+    // the role since keeps what they changed.
+    const cut = contentCutOn(eventLog);
+    rail.actWithdrawn = async (circleId, hash) => {
+      const body = typeof hash === 'string' && hash ? (rail.storedStatements(circleId) ?? []).find((s) => s?.body?.hash === hash)?.body : null;
+      if (!body) return false;
+      try {
+        const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
+        if (rows.some((m) => (m?.webid ?? m?.addr ?? m?.ref) === body.payload?.authorRef && actUnprovenOnRow(m, body.author, hash, (...a) => cut(circleId, ...a)))) return true;
+        return !forkedActJudge(await rail.forkView(circleId))({ ...body, authorKey: body.author });
+      } catch { return false; }
     };
   }
   return rail;

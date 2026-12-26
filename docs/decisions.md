@@ -4293,7 +4293,7 @@ Limits for a person: unchanged
 
 ---
 
-## 2026-12-26 — A search for the members' epoch ends when they answered in both lanes, not in one (amends 2026-12-17, "A search asks from the likeliest addresses first")
+## 2026-12-26 — A search for the members' epoch ends when they answered in both lanes, not in one (amends 2026-12-17, "A search asks from the likeliest addresses first"; the coordinator ruled)
 
 **Status:** built with this entry.
 
@@ -4312,3 +4312,37 @@ short again for a slower member. *Keep the addresses open after the search:* the
 **Limits, named:** a member whose app answers in one lane only keeps each of its searches open for the full four windows.
 
 Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — What a retired address decided for others counts only when it is proven, not because it landed first (amends 2026-12-25, "What an address said before a re-key"; the coordinator ruled)
+
+**Status:** built with this entry.
+
+**Context:** a retired address binds what its own chain shows it signed before it stopped, and beside that whatever landed on a
+device before the retirement did. The second differs per device. A rules change forged with a lost device's key counted for the
+member who heard it before the retirement and not for the one who heard it after, and nothing brought them together. A device
+that had applied it never went below that version again. Walked with real agents.
+
+**Decision:**
+- As for a forked key (2026-12-06): what an address SAID stays by position; what it decides for OTHERS counts only when its chain
+  shows it came before the statement the retirement ends at. That is a rules or settings change, a proposal, a vote, a close, and
+  an admin's change or removal of someone else's item. A report being filed says something, so it stays.
+- An end that names no line means nothing was said there, so an act that turns up does not count. A retirement that names no
+  end proves nothing either way, and keeps the position rule.
+- A device goes back to the last rules or settings change that counts when the one it applied is an unproven act, or one of a
+  forked key past its fork. For no other reason: an admin who lost the role since keeps what they changed.
+- That is looked at when a retirement, or the statement it ends at, lands. The statement itself is kept, so a later proof
+  makes it count.
+
+**Measured first:** over the 32 test files with a removal or a restore, 218 addresses were retired; 81 of them had lines of
+their own on the removing device, and none of those was left unnamed.
+
+**Alternatives:** *the proof for everything said:* takes away messages members already have. *A named limit only:* members end
+with different rules for good.
+
+**Limits, named:** an act signed on the lost device that never reached the removing device stops counting. A forged one that did
+reach it before the removal is named with the rest, and counts. When no earlier change is held here any more, the applied one
+stays until an admin's next. An item an admin's forged act had already changed or removed here is not put back.
+
+Limits for a person: changed, Remove a lost device

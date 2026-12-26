@@ -412,7 +412,8 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   // The membership lane's catch-up pair (registered below when the node has the rail), exposed on the node so a
   // walk can run the pull a fresh joiner makes (`requestCircle`) instead of replaying the admin's spine by hand.
   // a membership change that lands, by fan or catch-up: what every shell's lane table does with it (circleLanes.js)
-  const onMembershipLanded = membershipLanded(agent);
+  const govChangeRef = { current: null };   // the reaction to a landed governance statement, composed below
+  const onMembershipLanded = membershipLanded(agent, null, { govChange: (cid) => govChangeRef.current?.(cid) });
   agent.setMembershipReaction?.(onMembershipLanded);
   const membershipCatchUp = agent.membershipRail
     ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onNew: onMembershipLanded, ownAnnouncementFor: (cid) => ownAnnouncementFor({ agent, circleId: cid }), ...missingAddressHooks({ agent, sendToPeer: sendPeer }), ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
@@ -569,6 +570,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
         applyRulesUpdates({ rail: govRail, callSkill, circleId: cid }).catch(() => {});
         settingsSeams.current?.lane.apply(cid, govRail).catch(() => {});
       };
+      govChangeRef.current = onChange;
       // …and the governance CATCH-UP pair the shells compose (circleLanes.js `gov`): a member who joins after a statement
       // was made (an admin's policy update before the invite) asks for it, and this node serves it. Without it a joiner
       // never received a policy signed before it joined (found 2026-11-13 by the phone's '+' walk: lists stayed off).

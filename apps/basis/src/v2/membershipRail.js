@@ -73,22 +73,41 @@ export function addressBindsOnRow(row, author, atSeq = null, { hash = null, chai
   });
 }
 
+/**
+ * AN ACT ON OTHERS NEEDS THE PROOF, NOT THE POSITION (docs/decisions.md 2026-12-26). Did `author`, an address its person left
+ * at a named statement (`upTo`), sign `hash` without the chain showing it came before? What it SAID stays by the position
+ * rule above; what it decides for others (a rules or settings change, a vote, an admin's hand on someone's item) does not
+ * count, or a line forged with a lost device's key counts for whoever heard it before the retirement and for nobody else.
+ * A retirement that names no end proves nothing either way: false.
+ */
+export function actUnprovenOnRow(row, author, hash, beforeCut) {
+  if (!row || row.circleAddress === author || (Array.isArray(row.circleAddresses) && row.circleAddresses.includes(author))) return false;
+  return (Array.isArray(row.retiredAddresses) ? row.retiredAddresses : [])
+    .some((r) => r?.address === author && typeof r.upTo === 'string' && r.upTo && !beforeCut(author, r.upTo, hash));
+}
+
+/** Does a content-lane statement bind to one of its person's rows? `needsProof(kind)`: the kinds that are acts on others. */
+export function bindsOnRows(rows, { author, atSeq = null, hash = null, kind = null }, { beforeCut = null, needsProof = null } = {}) {
+  if (beforeCut && typeof hash === 'string' && needsProof?.(kind) && rows.some((m) => actUnprovenOnRow(m, author, hash, beforeCut))) return false;
+  return rows.some((m) => addressBindsOnRow(m, author, atSeq, { hash, beforeCut }));
+}
+
 /** Is this address on the row as one its person left? */
 export const addressRetiredOnRow = (row, address) => Array.isArray(row?.retiredAddresses) && row.retiredAddresses.some((x) => x?.address === address);
 
 /**
  * The content lanes' binding. `eventLog`: the device log, to read where a retired address stopped (without it only the
  * position rule is left). `onAwaitingCut(circleId, hash)`: refused, but its address was a member's until it stopped at a
- * named statement, so a later arrival can still prove it.
+ * named statement, so a later arrival can still prove it. `needsProof(kind)`: the lane's kinds that are acts on others.
  */
-export function rosterBindingVerifier(callSkill, { eventLog = null, onAwaitingCut = null } = {}) {
+export function rosterBindingVerifier(callSkill, { eventLog = null, onAwaitingCut = null, needsProof = null } = {}) {
   const cut = eventLog ? contentCutOn(eventLog) : null;
   // NO re-entrancy breaker, BY CONSTRUCTION (2026-08-21): this verifier reads the roster
   // SPINELESS (trail + display only), so verifying a statement never re-enters the statement
   // fold — there is no recursion left to break. The old per-circle inFlight breaker could not
   // tell recursion from CONCURRENT SIBLING reads and refused valid statements nondeterministically
   // (roster stamps oscillated per read on a seeded device — the bug that forced this design).
-  return async ({ author, ref, circleId, atSeq = null, hash = null }) => {
+  return async ({ author, ref, circleId, kind = null, atSeq = null, hash = null }) => {
     try {
       // The DERIVED roster (`listGroupMembers`) is the projection that carries the address facts:
       // `webid` + the primary `circleAddress` + the proven `circleAddresses` SET (each entry
@@ -122,7 +141,7 @@ export function rosterBindingVerifier(callSkill, { eventLog = null, onAwaitingCu
       // statements on every rail.
       const rows = (Array.isArray(r?.members) ? r.members : []).filter((m) => m && (m.webid ?? m.addr ?? m.ref) === ref);
       const beforeCut = cut ? (...a) => cut(circleId, ...a) : null;
-      if (rows.some((m) => addressBindsOnRow(m, author, atSeq, { hash, beforeCut }))) return true;
+      if (bindsOnRows(rows, { author, atSeq, hash, kind }, { beforeCut, needsProof })) return true;
       if (cut && typeof hash === 'string' && rows.some((m) => addressRetiredOnRow(m, author))) onAwaitingCut?.(circleId, hash);
       return false;
     } catch { return false; }

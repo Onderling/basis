@@ -31,7 +31,8 @@ async function device(ref, roster, wire, { identity = null } = {}) {
   rail = makeItemsRail({
     eventLog, circleIdentityFor: async () => cid, myRef: ref, callSkill,
     storeFor: (c) => stores.getStore(c),
-    verifyBinding: async ({ author, ref: r }) => roster.some((m) => m.circleAddress === author && m.webid === r),
+    // an address its person left still binds what landed before (the position rule, a stand-in here)
+    verifyBinding: async ({ author, ref: r }) => roster.some((m) => m.webid === r && (m.circleAddress === author || (m.retiredAddresses ?? []).some((x) => x.address === author))),
     judge: { manifests: () => allManifests() },
     changedByOf: (type) => ({ note: 'author' })[type],
   });
@@ -61,7 +62,7 @@ async function setup() {
   const yara = await device('webid:yara', roster, wire);
   const note = await xavi.store.put({ type: 'note', text: 'mine', body: 'mine' }, { by: 'webid:xavi' });
   await settle(); await deliver(wire, yara);
-  return { wire, xavi, yara, note };
+  return { roster, wire, xavi, yara, note };
 }
 
 describe('an admin\'s removal of a member\'s note, by a key that forked', () => {
@@ -123,4 +124,20 @@ describe('an admin\'s removal of a member\'s note, by a key that forked', () => 
     await settle(); await deliver(wire, xavi);
     expect(await xavi.store.get(note.id), 'a multi-device admin lost her moderation').toBeNull();
   });
+});
+
+describe('an admin\'s removal of a member\'s note, by an address the admin left', () => {
+  const left = async (named) => {
+    const { roster, wire, xavi, yara, note } = await setup();
+    await yara.store.delete(note.id);
+    await settle();
+    const removal = wire.find((w) => w.from === 'webid:yara')?.statement?.body?.hash;
+    expect(removal, 'yara signed no removal').toBeTruthy();
+    const upTo = await yaraSays(yara, xavi, { displayName: 'Y', laneHeads: named ? [removal] : null });
+    Object.assign(roster.find((m) => m.webid === 'webid:yara'), { circleAddress: 'yara-next', retiredAddresses: [{ address: yara.cid.pubKey, atSeq: 99, upTo }] });
+    await deliver(wire, xavi);
+    return xavi.store.get(note.id);
+  };
+  it('not named where it stopped: it does not count', async () => { expect(await left(false)).not.toBeNull(); });
+  it('named there: it counts', async () => { expect(await left(true)).toBeNull(); });
 });

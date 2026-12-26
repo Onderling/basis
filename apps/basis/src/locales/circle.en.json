@@ -6965,14 +6965,6 @@
       "text": "No contacts yet. Add a bot, or a peer you meet over the mesh appears here.",
       "doc": "P5 — empty state of the contacts roster."
     },
-    "add": {
-      "text": "+ Add",
-      "doc": "Contacten → the ONE add button: a contact card, an invite or a bot's address; the scanned or pasted text says which (scanRoute 'contacts-add')."
-    },
-    "add_prompt": {
-      "text": "Paste a contact card, an invitation or a bot's address",
-      "doc": "The paste field behind Contacten's one add button: a person's card, a circle invite, or a bot (its peer address, or on this field its https agent-card address)."
-    },
     "add_failed": {
       "text": "Couldn’t add that bot — check the URL/address.",
       "doc": "P5 — shown when discoverA2A / add fails."

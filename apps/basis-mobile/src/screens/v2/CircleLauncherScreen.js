@@ -377,6 +377,8 @@ import { splitBySight, SIGHT } from '../../../../basis/src/v2/circleSight.js';
 import { circleRowView, filterByName } from '../../../../basis/src/v2/listRows.js';
 import { circleTint } from '../../../../basis/src/v2/theme.js';
 import { ListRow, ListHeader } from './ListRow.js';
+import AddWindow, { AddRows } from './AddWindow.js';
+import { addWindowFor } from '../../../../basis/src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
 import { makeSyncSelection } from '../../../../basis/src/v2/syncSelection.js';
 import CircleMijScreen from './CircleMijScreen.js';   // mij#personas — the "Mij → persona's" surface (replaces the single-persona About-me content, web parity with openAboutMePanel)
 import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven cards (web twin: web/v2/introDeck.js)
@@ -891,6 +893,8 @@ export default function CircleLauncherScreen({
   const [screenViewRefreshing, setScreenViewRefreshing] = useState(false);
   const [items, setItems] = useState([]);
   const [creating, setCreating] = useState(false);
+  // the Circles "+ Add" window (manifest `addWindows`): "Make a circle", "I have an invitation"
+  const [circlesAddOpen, setCirclesAddOpen] = useState(false);
   // OBJ-2 — join a circle: scan an invite QR → run the shared join wizard. Invite modal: show this
   // circle's membership QR. Both reuse the classic membership core; nothing new below the surface.
   const [joinScanOpen, setJoinScanOpen] = useState(false);
@@ -2194,6 +2198,15 @@ export default function CircleLauncherScreen({
     if (r.run) runPlusTarget(r.run);
   };
   const plusBar = { dial: plusDial, open: plusDialOpen, onPress: onPlusPress };
+  // A "+ Add" window row's declared target (manifest `addWindows`): an op through the waist, or the view this shell
+  // paints for its nav name — the same views the Today card's doors and the "+" open (web twin: circleApp runAddRow).
+  const runAddRow = (row) => {
+    const target = row?.target;
+    if (target?.kind === 'op') { Promise.resolve(bundle?.callSkill?.('basis', target.opId, {})).catch(() => null); return; }
+    const views = { createCircle: () => setCreating(true), joinCircle: () => setJoinScanOpen(true), shareContact: () => setView('shareContact') };
+    views[target?.to]?.();
+  };
+  const circlesAdd = addWindowFor(basisManifest, 'circles');
 
   // THE FIRST OPEN's door, once the app is up: the one scanner (the scanQr op, as Me's Scan) or the introduction's cards
   // over Today (marked seen as "Lees meer" does); "just continue" asks for nothing (web twin: showFirstOpen)
@@ -2856,6 +2869,7 @@ export default function CircleLauncherScreen({
           onOpen={(c) => { const target = contactOpenTarget(c); if (target.kind === 'circle') { const hc = circles.find((x) => x.id === target.circleId); if (hc) openCircle(hc); } else openContactThread(c); }}
           resolvePictureFor={(c) => circlePictureResolver(c?.pairCircleId)}
           onRouted={onScan} onBlocked={() => setView('blocked')}
+          onAddRow={runAddRow}
           circleNameOf={circleNameOf}
           keep={heldSelves.length > 1 ? (list) => contactsInSet(list, selvesOn, profileIdOfCircle) : null} />
       </WithTabBar>
@@ -3247,21 +3261,19 @@ export default function CircleLauncherScreen({
   return (
     <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active="circles" onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
       <View style={styles.page} testID="circle-launcher">
-        {/* THE HEADER, the same as Contacts' (one row, one header, web parity): the title, "Make a circle" and "I have
-            an invitation" in the same place whatever the number of circles (Frits 2026-11-27), the name filter.
-            One wording pair, one style, everywhere (Vandaag's Begin card says the same). Not while loading. */}
+        {/* THE HEADER, the same as Contacts' (one row, one header, web parity): the title, ONE "+ Add" that opens the
+            window with "Make a circle" and "I have an invitation" (Frits 2026-12-23: the two stacked buttons sat
+            awkwardly and took a quarter of the screen at the largest text size), the name filter. Not while loading,
+            nor while the create wizard is up (it opens over this view). */}
         <ListHeader
           title={t('circle.title')}
-          actions={listPaint === 'loading' ? [] : [
-            { label: t('circle.vandaag.onboarding_begin_create'), testID: 'launcher-new', onPress: () => setCreating(true) },
-            // the join stays out while the create wizard is up (it opens over this view)
-            ...(!creating ? [{ label: t('circle.vandaag.onboarding_begin_join'), testID: 'launcher-join', onPress: () => setJoinScanOpen(true) }] : []),
-          ]}
+          button={listPaint === 'loading' || creating || !circlesAdd ? null : { label: t(circlesAdd.buttonKey), testID: 'launcher-add', onPress: () => setCirclesAddOpen(true) }}
           filterHint={listPaint !== 'loading' && anyCircle ? t('circle.launcher.filter_hint') : null}
           query={nameQuery}
           onQuery={setNameQuery}
           filterTestID="launcher-filter"
         />
+        <AddWindow decl={circlesAdd} visible={circlesAddOpen} onClose={() => setCirclesAddOpen(false)} onRow={runAddRow} />
         {noneNamed ? <Text style={styles.muted} testID="launcher-filter-none">{t('circle.launcher.filter_none', { query: nameQuery.trim() })}</Text> : null}
 
         {/* A RELOAD MUST NOT REMOVE WHAT IS ALREADY ON SCREEN — this is the two-taps-to-open bug.
@@ -3330,7 +3342,11 @@ export default function CircleLauncherScreen({
               </Pressable>
             ) : null}
             {listPaint === 'empty' ? (
-              <Text style={styles.muted}>{t('circle.empty')}</Text>
+              <>
+                <Text style={styles.muted}>{t('circle.empty')}</Text>
+                {/* with no circle yet, the window's two choices stand in the empty list itself (web parity) */}
+                {circlesAdd && !creating ? <AddRows decl={circlesAdd} onRow={runAddRow} /> : null}
+              </>
             ) : (
               renderLauncherGroups(shownNamed, {
                 previews, proposalCounts, openCircle, openProposals,

@@ -10,7 +10,7 @@
 // Decisions screen, reached from the circle's menu (the alpha had trimmed that entry: L887 brought it back).
 // Runs against the RELEASE APK; deletes the app, so emulator only. The member's half: governanceProposal.test.js.
 
-const { tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
+const { tapCircleAdd, tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
 const { startPeer } = require('./support/peer');
 const { answerRelayQuestion } = require('./support/makeCircle');
 
@@ -45,7 +45,7 @@ describe('governance on the phone — the admin sees a signed report and removes
     let wizard = false;
     for (let i = 0; i < 5 && !wizard; i += 1) {
       await tapSoon(by.id('circle-tab-circles'), 30_000);
-      await tapSoon(by.id('launcher-new'), 30_000);
+      await tapCircleAdd('new');
       wizard = (await firstOf([by.id('create-group-wizard')], 8_000)) === 0;
     }
     if (!wizard) throw new Error('Make a circle never opened the wizard');

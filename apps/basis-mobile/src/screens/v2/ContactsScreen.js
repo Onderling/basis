@@ -2,8 +2,9 @@
  * basis-mobile v2 — Contacten roster (feedback-extension, mobile parity).
  *
  * RN mirror of web's `renderContactsRoster`. Reads the app-owned PeerGraph (`bundle.peerGraph`) via the SHARED
- * `listContacts`. Its ONE add button reads what is pasted or scanned through the scan router (the Contacts add field)
- * and hands it on routed: the host adds the card, joins the invite, or asks before it adds a bot.
+ * `listContacts`. Its ONE "+ Add" opens the window the manifest declares (`addWindows`, AddWindow.js): what is pasted
+ * or scanned there goes through the scan router (the Contacts add field) and is handed on routed: the host adds the
+ * card, joins the invite, or asks before it adds a bot. "Show my own card" is a row in the same window.
  * The roster + the conversation logic are shared web≡mobile; only this RN shell
  * (and the thread screen) is platform code.
  */
@@ -20,7 +21,9 @@ import { FEEDBACK_CARD } from '../../core/feedbackCard.js';
 // Circles and Contacts are one kind of list: one row, one header, one name filter (web parity: web/v2/listRow.js)
 import { contactRowView, filterByName } from '../../../../basis/src/v2/listRows.js';
 import { ListRow, ListHeader, LIST_FACE_SIZE } from './ListRow.js';
-import { routeScan, scanSayKey } from '../../../../basis/src/v2/scanRoute.js';   // the one router: the pasted text says what it is
+import { addWindowFor } from '../../../../basis/src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
+import { basisManifest } from '../../../../basis/src/index.js';
+import AddWindow from './AddWindow.js';
 import QrScannerModal from '../../rn/QrScannerModal.js';
 import { DEFAULT_PERSONA } from '../../../../basis/src/v2/contactPersona.js';
 import { onContactAdded } from '../../../../basis/src/v2/contactLens.js';   // an add through the sheet: this list reads again
@@ -41,6 +44,8 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   // ONE add button (Frits 2026-11-20): what is pasted or scanned goes through the router as the Contacts add field and is
   // handed here routed (`{kind, payload}`): the host's painters add the card, join the invite, or ask before a bot
   onRouted = null,
+  // a row of the "+ Add" window ("Show my own card"): the host runs its declared target (web parity: circleApp runAddRow)
+  onAddRow = null,
   // the people this device blocks, and the one place a block is undone (web: contactsRoster.js); absent = no door
   onBlocked = null,
   // the help circle is on this device: Contacten shows the help bot as one synthetic row (shared `withHelpContact`)
@@ -61,8 +66,7 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   const [answering, setAnswering] = useState(null);   // the question whose answer field is open
   const [answerText, setAnswerText] = useState('');
   const [addOpen, setAddOpen] = useState(false);
-  const [addText, setAddText] = useState('');
-  const [error, setError] = useState(false);
+  const addWindow = useMemo(() => addWindowFor(basisManifest, 'contacts'), []);
   // a device with no relay of its own adopts the point a scanned card brings (said once)
   const contactAdopter = useMemo(() => contactPointAdopter(bundle?.agent ?? null), [bundle]);
   const takeCardPoint = useMemo(() => cardPointTaker(bundle), [bundle]);   // the add sheet: her own tap on a left-out local point
@@ -110,16 +114,6 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   useEffect(() => onContactAdded(() => { reload(); }), [reload]);
 
   const [scanOpen, setScanOpen] = useState(false);
-  const submitAdd = useCallback(() => {
-    const input = addText.trim();
-    if (!input) return;
-    setError(false);
-    const r = routeScan(input, { for: 'contacts-add' });
-    const say = scanSayKey(r);
-    if (say) { setError(say); return; }   // unreadable, or a code for somewhere else: said, the text stays
-    setAddText(''); setAddOpen(false);
-    onRouted?.({ kind: r.kind, payload: r.payload });
-  }, [addText, onRouted]);
 
   // THE SHARED ROW (Circles and Contacts are one kind of list, web parity): the face or this person's own first
   // letter (a bot keeps its glyph: it is not a person and has no face), the name they say (never the key), the line
@@ -242,42 +236,25 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   return (
     <View style={styles.wrap} testID="contacts-screen">
       {lens.sheet}
-      {/* THE HEADER, the same as Circles' (one row, one header): the title, the add button, the name filter. ONE way
-          in: a card, an invite or a bot's address — pasted or scanned, the text says which */}
+      {/* THE HEADER, the same as Circles' (one row, one header): the title, the one "+ Add", the name filter. ONE way
+          in: a card, an invite or a bot's address — pasted or scanned in the window, the text says which */}
       <ListHeader
         title={t('circle.contacts.title')}
-        actions={[{ label: t('circle.contacts.add'), testID: 'contacts-add', onPress: () => setAddOpen((v) => !v) }]}
+        button={addWindow ? { label: t(addWindow.buttonKey), testID: 'contacts-add', onPress: () => setAddOpen(true) } : null}
         filterHint={contacts.length ? t('circle.contacts.filter_hint') : null}
         query={nameQuery}
         onQuery={setNameQuery}
         filterTestID="contacts-filter"
       />
-
-      {addOpen && (
-        <View style={styles.addRow}>
-          <ThemedTextInput
-            style={styles.addInput}
-            value={addText}
-            onChangeText={setAddText}
-            placeholder={t('circle.contacts.add_prompt')}
-            placeholderTextColor={theme.color.inkSoft}
-            autoCapitalize="none"
-            autoCorrect={false}
-            onSubmitEditing={submitAdd}
-            testID="contacts-add-input"
-          />
-          <Pressable style={styles.addSubmit} onPress={submitAdd} accessibilityRole="button" testID="contacts-add-submit">
-            <Text style={styles.addSubmitText}>{t('circle.contacts.send')}</Text>
-          </Pressable>
-          <Pressable style={styles.addSubmit} onPress={() => setScanOpen(true)} accessibilityRole="button" testID="contacts-add-scan">
-            <Text style={styles.addSubmitText}>{t('circle.profile.scan')}</Text>
-          </Pressable>
-        </View>
-      )}
+      {/* the "+ Add" window (Frits 2026-12-23: a window, not the paste bar in the list): the field with one "Add", Scan,
+          "Show my own card"; an unreadable text or a code for somewhere else is said in the window */}
+      <AddWindow decl={addWindow} visible={addOpen} onClose={() => setAddOpen(false)}
+        onText={({ route }) => onRouted?.({ kind: route.kind, payload: route.payload })}
+        onScan={() => setScanOpen(true)}
+        onRow={(row) => onAddRow?.(row)} />
       {/* the scanner opened FOR this field: a card, an invite or a bot; anything else is said there */}
-      <QrScannerModal visible={scanOpen} onClose={() => setScanOpen(false)} forKind="contacts-add" t={t}
-        onResult={(res) => { setAddOpen(false); onRouted?.(res); }} />
-      {error && <Text style={styles.error}>{t(typeof error === 'string' ? error : 'circle.contacts.add_failed')}</Text>}
+      <QrScannerModal visible={scanOpen} onClose={() => setScanOpen(false)} forKind={addWindow?.field?.for ?? 'contacts-add'} t={t}
+        onResult={(res) => { onRouted?.(res); }} />
       {requestsSection}
       {questionsSection}
 
@@ -320,9 +297,6 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   wrap: { flex: 1, padding: 16, paddingTop: 16 + (insets?.top ?? 0), backgroundColor: theme.color.paper },
   addRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   addInput: { flex: 1, fontSize: 14, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
-  addSubmit: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: theme.radius.md, backgroundColor: theme.color.accent, justifyContent: 'center' },
-  addSubmitText: { fontSize: 14, fontWeight: '600', color: theme.color.white },
-  error: { fontSize: 13, color: '#b3261e', marginBottom: 8 },
   empty: { fontSize: 14, color: theme.color.inkSoft, paddingVertical: 12 },
   row: { marginBottom: 8 },
   rowOffline: { opacity: 0.6 },

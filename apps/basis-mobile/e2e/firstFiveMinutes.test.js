@@ -6,7 +6,7 @@
 // and the phone's line arrives at Bram.
 // Runs against the RELEASE APK; deletes the app, so emulator only.
 
-const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, emulatorOnly } = require('./support/ui');
+const { tapCircleAdd, launch, isVisible, soon, tapSoon, firstOf, firstBoot, emulatorOnly } = require('./support/ui');
 const { startPeer } = require('./support/peer');
 const { answerRelayQuestion, fillCreateWizard } = require('./support/makeCircle');
 
@@ -56,7 +56,7 @@ describe("a stranger's first five minutes on the phone: the help circle, a first
   it('Make a circle on the Circles tab makes the first circle', async () => {
     // the empty Circles tab offers it first (Today's card is further down, below its key and name cards)
     await tapSoon(by.id('circle-tab-circles'), 30_000);
-    await tapSoon(by.id('launcher-new'), 30_000);
+    await tapCircleAdd('new');
     await soon(by.id('create-group-wizard'), 15_000);
     // the wizard is two steps (who you are here, then review); filled as every walk fills it (support/makeCircle.js)
     await fillCreateWizard(NAME, { handle: 'anna' });

@@ -6,7 +6,7 @@
 // opened again from the circle's menu, and Bram (e2e/support/relayPeer.mjs) redeems the link from that second card.
 // Deletes the app; Samsung or emulator only.
 
-const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
+const { tapCircleAdd, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly } = require('./support/ui');
 const { startPeer } = require('./support/peer');
 const { answerRelayQuestion } = require('./support/makeCircle');
 
@@ -17,7 +17,7 @@ async function makeCircle(name) {
   let wizard = false;
   for (let i = 0; i < 5 && !wizard; i += 1) {
     await tapSoon(by.id('circle-tab-circles'), 30_000);
-    await tapSoon(by.id('launcher-new'), 30_000);
+    await tapCircleAdd('new');
     wizard = (await firstOf([by.id('create-group-wizard')], 8_000)) === 0;
   }
   if (!wizard) throw new Error('Make a circle never opened the wizard');

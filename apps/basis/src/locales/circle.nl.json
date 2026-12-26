@@ -6970,14 +6970,6 @@
       "text": "Nog geen contacten. Voeg een bot toe, of een peer die je via het mesh tegenkomt verschijnt hier.",
       "doc": "P5 — empty state of the contacts roster."
     },
-    "add": {
-      "text": "+ Toevoegen",
-      "doc": "Contacten → the ONE add button: a contact card, an invite or a bot's address; the scanned or pasted text says which (scanRoute 'contacts-add')."
-    },
-    "add_prompt": {
-      "text": "Plak een contactkaart, een uitnodiging of het adres van een bot",
-      "doc": "The paste field behind Contacten's one add button: a person's card, a circle invite, or a bot (its peer address, or on this field its https agent-card address)."
-    },
     "add_failed": {
       "text": "Kon die bot niet toevoegen — controleer de URL/het adres.",
       "doc": "P5 — shown when discoverA2A / add fails."

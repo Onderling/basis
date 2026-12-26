@@ -3533,6 +3533,10 @@ export async function createSecureAgent(opts = {}) {
      */
     registerSelfIdentity(address, selfIdentity, { owner = null } = {}) { return registerSelf(address, selfIdentity, owner); },
 
+    /** Whose address this is: the chat key of the persona it was registered for, the default identity's when it named no
+     *  other; null when it is not one of ours. */
+    selfOwnerOf(address) { return selfOwners.get(address) ?? (agent.security?.selfIdentityFor?.(address) ? identity.pubKey : null); },
+
     /** Stop speaking as the identity at `address` — the circle was left. Idempotent. */
     forgetSelfIdentity(address) { return forgetSelf(address); },
 

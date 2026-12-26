@@ -43,8 +43,9 @@ function lru(cap) {
 /**
  * @param {object} a
  * @param {(who: object) => Promise<any>} a.admit   the door's admission: a refusal is `{ refused: reason }`, else the caller
- * @param {(key: string) => Promise<boolean>|boolean} [a.isKnown]     a peer this device knows (no stranger budgets)
- * @param {(key: string) => Promise<boolean>|boolean} [a.answered]    the person or persona already answered this key
+ * @param {(key: string, to: string|null) => Promise<boolean>|boolean} [a.isKnown]  a peer known to the persona written to
+ *   (`to`, the address the turn arrived on): no stranger budgets
+ * @param {(key: string, to: string|null) => Promise<boolean>|boolean} [a.answered]    the person or persona already answered this key
  * @param {(contactId: string, o: {linkedRoot?: string}) => Promise<boolean>|boolean} [a.held]  the door already admitted
  *   this person (a code, a bootstrap id, a linked root): someone it holds is no stranger, whatever book or roster says
  * @param {boolean} [a.open]   an open door: a stranger within budget is admitted without a code
@@ -62,7 +63,7 @@ export function createInboundAdmission({ admit, isKnown = null, answered = null,
                                         // through the door would read a used code as 'code-used'
   const told = lru(L.keysKept);         // key → true: told the refusal once
   let hourStart = 0; let hourCount = 0;
-  const yes = async (fn, key) => { try { return typeof fn === 'function' && (await fn(key)) === true; } catch { return false; } };
+  const yes = async (fn, key, to = null) => { try { return typeof fn === 'function' && (await fn(key, to)) === true; } catch { return false; } };
   const said = (reason) => { try { count?.({ kind: 'stranger-refused', reason }); } catch { /* a count never breaks a turn */ } };
 
   const refuse = (key, reason) => {
@@ -72,7 +73,7 @@ export function createInboundAdmission({ admit, isKnown = null, answered = null,
     return { admitted: false, reason, tell };
   };
 
-  return async function admitInbound({ contactId, fromAddr, text, admission, linkedRoot, displayName = null, channel = 'web', messageId = null, uncounted = false } = {}) {
+  return async function admitInbound({ contactId, fromAddr, text, admission, linkedRoot, displayName = null, channel = 'web', messageId = null, uncounted = false, to = null } = {}) {
     // the PERSON, not the address: one person's turns may come from several of their addresses (the box resolves them)
     const key = String(contactId || fromAddr || '');
     if (!key) return { admitted: false, reason: 'no-sender', tell: false };
@@ -82,7 +83,7 @@ export function createInboundAdmission({ admit, isKnown = null, answered = null,
     }
     const isHeld = async () => { try { return typeof held === 'function' && (await held(contactId, { linkedRoot })) === true; } catch { return false; } };
     // a stranger: not a peer this device knows, not someone it answered, and not someone the door already holds
-    const stranger = !(await yes(isKnown, key)) && !(await yes(isKnown, contactId)) && !(await yes(answered, contactId)) && !(await isHeld());
+    const stranger = !(await yes(isKnown, key, to)) && !(await yes(isKnown, contactId, to)) && !(await yes(answered, contactId, to)) && !(await isHeld());
 
     if (stranger) {
       let bytes = Infinity;

@@ -31,17 +31,18 @@ export function rosterRowNaming(rows, keys) {
  * @param {() => Promise<string[]>} [a.myCircleIds]                 the circles this device is in
  * @param {(circleId: string) => Promise<object[]>} [a.rosterOf]    a circle's member rows
  * @param {() => Promise<object[]>} [a.contacts]                    the contact book's rows
- * @returns {(key: string) => Promise<boolean>}
+ * @returns {(key: string, self?: string|null) => Promise<boolean>}  `self`: the persona asked about, handed to every
+ *   source; a source that reads it answers for that persona only
  */
 export function makeIsKnownPeer({ isSelf = null, ownDeviceAddresses = null, myCircleIds = null, rosterOf = null, contacts = null } = {}) {
   const safe = async (fn, fallback) => { try { return (await fn()) ?? fallback; } catch { return fallback; } };
-  return async function isKnownPeer(key) {
+  return async function isKnownPeer(key, self = null) {
     if (typeof key !== 'string' || !key) return false;
     try { if (typeof isSelf === 'function' && isSelf(key)) return true; } catch { /* the next source */ }
-    if (typeof ownDeviceAddresses === 'function' && (await safe(ownDeviceAddresses, [])).includes(key)) return true;
-    if (typeof contacts === 'function' && (await safe(contacts, [])).some((c) => keysOf(c, CONTACT_KEYS).includes(key))) return true;
+    if (typeof ownDeviceAddresses === 'function' && (await safe(() => ownDeviceAddresses(self), [])).includes(key)) return true;
+    if (typeof contacts === 'function' && (await safe(() => contacts(self), [])).some((c) => keysOf(c, CONTACT_KEYS).includes(key))) return true;
     if (typeof myCircleIds === 'function' && typeof rosterOf === 'function') {
-      for (const circleId of await safe(myCircleIds, [])) {
+      for (const circleId of await safe(() => myCircleIds(self), [])) {
         if (rosterRowNaming(await safe(() => rosterOf(circleId), []), key)) return true;
       }
     }

@@ -57,7 +57,7 @@ export function createMessageRequestDoor({ isKnown, iWrote = null, isMember = nu
 
   return async function decide({ contactId, fromAddr, text = '', card = null, messageId = null, ts = null, file = false, policy = 'request', to = null, linkToken = null, listed = false } = {}) {
     const mayWrite = async () => { try { return typeof isMember === 'function' && (await isMember({ contactId, fromAddr, to })) === true; } catch { return false; } };
-    const r = await admission({ contactId, fromAddr, text, messageId, channel: 'contact', uncounted: listed === true && await mayWrite() });
+    const r = await admission({ contactId, fromAddr, text, messageId, channel: 'contact', to, uncounted: listed === true && await mayWrite() });
     if (!r.admitted) return 'dropped';   // the admission said its own count line
     if (!r.stranger || policy === 'open') return 'known';
     // a shared link's first opener: their first turn uses the link, their later turns pass while its use names them

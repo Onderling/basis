@@ -9,6 +9,8 @@ catalogue's baseline and moves here as it is written up.
 - See first messages from people they did not choose, as requests: one per sender, with the sender's card held (its
   name shown as unverified) and the turns they sent. Known senders are let on as before: own devices, members of a
   circle the person is in, contacts in the book, and anyone the person wrote to first.
+  Known is asked of the persona written to: a contact of another persona is a stranger to it, whatever that one wrote,
+  and a delivery receipt is signed by the persona the contact is filed under (`personaWallContact.relay.test.js`).
 - Accept a request: the held card becomes a contact (as a scanned card does) and the held messages move into the
   thread, in order. A circle member's request has no card: Accept makes them a contact by the name they have in the
   circle (Accept is the choice). A stranger's request without a card adds no one to the book. (The Contacten section that offers it is still being built.)

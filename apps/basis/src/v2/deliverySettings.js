@@ -219,7 +219,7 @@ export function deliveryPresentation(state, { mine = true, reason = null, waitin
  * @returns {(stored: { msgId, fromPeerAddr, source, circleId?, via? }) => Promise<void>}
  */
 export function makeReceiptSender({ getSettings, sendTo, logger = console } = {}) {
-  return async function onStored({ msgId, fromPeerAddr, source, circleId = null, via = null } = {}) {
+  return async function onStored({ msgId, fromPeerAddr, source, circleId = null, sendAs = null, via = null } = {}) {
     if (source !== 'receiver' || !msgId || !fromPeerAddr) return;
     // If the settings cannot be READ, no receipt goes out. The store's default is ON, but "we could not
     // check" is not "on": a user who turned receipts off and then hit a broken store would otherwise start
@@ -237,7 +237,7 @@ export function makeReceiptSender({ getSettings, sendTo, logger = console } = {}
     const receipt = { subtype: RECEIPT_MESSAGE, messageId: msgId };
     try {
       if (typeof via === 'function') await via(fromPeerAddr, receipt);
-      else await sendTo(fromPeerAddr, receipt, circleId ? { circleId } : {});
+      else await sendTo(fromPeerAddr, receipt, circleId ? { circleId } : (sendAs ? { sendAs } : {}));   // `sendAs`: the persona a contact is filed under
     }
     catch (err) { logger?.warn?.('[delivery] receipt send failed (best-effort):', err?.message ?? err); }
   };

@@ -191,6 +191,11 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   names its last statement on each of those lanes, and its own chain leads back from there. A line that comes before that
   proof is kept in memory and judged again. Lives in `apps/basis/src/v2/retiredContentCut.js`, `keptToJudgeAgain.js` and
   `linesOfTheAddressLeft.js`; proven by `test/oldAddressActsReachTheOneAway.test.js` and `test/v2/retiredContentCut.test.js`.
+  An act on others (a rules or settings change, a proposal, a vote, a report's close, an admin's hand on someone's item) needs
+  that proof: having landed first is not enough. A rules or settings change a device had applied before it heard the
+  retirement goes back to the last one that counts, when a retirement lands. Lives in `membershipRail.js` (`actUnprovenOnRow`),
+  `governanceAppWiring.js` (`actWithdrawn`) and `circleLanes.js` (`membershipLanded`); proven by `test/forgedRulesGoBack.test.js`
+  and `test/v2/forgedActOfARetiredAddress.test.js`.
   The key lane adds one rule of its own: a version a retired address signed also binds when a version signed by a live address builds on
   it (through its parents). So a member whose catch-up brings the retirement before the key lane, and a device that
   hears its own rotations late, still hold every key the circle sealed with. A version the old address signs after its

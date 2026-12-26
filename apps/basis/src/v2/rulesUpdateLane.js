@@ -186,6 +186,12 @@ export async function applyRulesUpdates({ rail, callSkill, circleId, readPolicy 
   // the two-layers-one-fact drift). NB deliberately not `getGroupRules`: that op's answer is a
   // display projection on some compositions, not the raw item.
   try {
+    // a head whose own statement does not count after all gives way to a lower version (`actWithdrawn`)
+    let insteadOf = null;
+    for (const s of rail.storedStatements(circleId) ?? []) {
+      if (s?.body?.kind !== 'rules-update' || !((Number.parseInt(s.body.payload?.version, 10) || 0) >= winnerVersion) || s.body.hash === winner.hash) continue;
+      if ((await rail.actWithdrawn?.(circleId, s.body.hash)) === true) insteadOf = [...(insteadOf ?? []), s.body.hash];
+    }
     const rec = await callSkill('pinboard', 'recordGroupRulesUpdate', {
       // `updatedBy` = the statement's VERIFIED admin author (the rail resolved the binding, the
       // check above proved the role). The mirror item carries it so the roster's founder-authority
@@ -193,6 +199,7 @@ export async function applyRulesUpdates({ rail, callSkill, circleId, readPolicy 
       // authority fact from a signed, verified statement is exactly what that derivation wants.
       groupId: circleId, rules: winner.payload.rules, version: winnerVersion, updatedBy: winner.author,
       ...(rawStatement ? { statement: rawStatement } : {}),
+      ...(insteadOf ? { insteadOf } : {}),
     });
     if (rec?.error || rec?.applied !== true) return { applied: false };
     return { applied: true, version: winnerVersion };

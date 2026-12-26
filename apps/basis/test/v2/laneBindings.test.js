@@ -59,7 +59,8 @@ describe('the rails DEFAULT to the verifier the table names (the runtime side of
   const cases = [
     ['items', '../../src/v2/itemsRail.js', CONTENT],
     ['chat-message', '../../src/v2/chatRail.js', CONTENT],
-    ['governance', '../../src/v2/governanceAppWiring.js', CONTENT],
+    // …and names which of its kinds decide for others: those need the proof (membershipRail.js)
+    ['governance', '../../src/v2/governanceAppWiring.js', CONTENT.replace(' })', ', needsProof: decidesForOthers })')],
     ['membership', '../../src/v2/membershipRail.js', 'membershipBindingVerifier(callSkill'],
     ['key-event', '../../src/v2/keyRail.js', 'keyBindingVerifier(callSkill'],
   ];

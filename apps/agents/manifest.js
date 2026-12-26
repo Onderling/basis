@@ -247,7 +247,9 @@ export const agentsManifest = {
       appliesTo: { type: 'agent' },
       params: [
         { name: 'id',   kind: 'string', required: true, schema: { minLength: 1 } },
-        { name: 'kind', kind: 'enum',   required: true, of: ['iban', 'bsn', 'phone', 'email'] },
+        { name: 'kind', kind: 'enum',   required: false, of: ['iban', 'bsn', 'phone', 'email'] },
+        { name: 'to',   kind: 'string', required: false },   // …or a place: `circle:<id>` · `contact:<id>`
+        { name: 'name', kind: 'string', required: false },   // …and what it was called on the card
         { name: 'how',  kind: 'enum',   required: true, of: ['written', 'without', 'ask'] },
       ],
       surfaces: {},

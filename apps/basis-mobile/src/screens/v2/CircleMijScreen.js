@@ -33,6 +33,7 @@ import { MATCH_MODES } from '@onderling/agent-registry';
 import { setMayAsk } from '../../../../basis/src/v2/offeringAskList.js';   // "people may ask me" about a shown offering
 import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the labels stopped with "not for me" (this phone)   // the chips under the text: proposed labels, on until tapped
 import { shareOutcome, SHARING_NOW, mediaRefusedHere } from '../../../../basis/src/v2/shareOutcome.js';
+import { sentUnaskedLine } from '../../../../basis/src/v2/sentUnaskedRow.js';
 import {
   loadMijModel, setGeneralProperty, createPersona,
   toggleDisclosure, shareDisclosureToCircle,
@@ -449,14 +450,14 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                 <Text style={styles.inherit}>{t(row.hintKey)}</Text>
               </View>
             ))(p.plusCeiling) : null}
-            {/* what goes to a company's model without asking (sentUnaskedRow.js, web twin: circleMij's card): one line per
-                kind, each taken off by a tap */}
+            {/* what goes out without asking (sentUnaskedRow.js, web twin: circleMij's card): one line per kind of value
+                and per place, each taken off by a tap */}
             {p.sentUnasked ? ((row) => (
               <View style={styles.firstContact}>
                 <Text style={styles.entryKey}>{t(row.labelKey)}</Text>
                 {row.entries.map((e) => (
                   <View key={e.kind}>
-                    <Text style={styles.inherit}>{`${t(e.kindKey)}: ${t(e.howKey)}`}</Text>
+                    <Text style={styles.inherit}>{sentUnaskedLine(e, { t })}</Text>
                     <Pressable accessibilityRole="button" style={styles.choice} testID={`mij-sent-unasked-${p.id}-${e.kind}`}
                       onPress={async () => { try { await callSkill(e.remove.app, e.remove.opId, e.remove.args); } catch { /* the model shows what holds */ } await load(); }}>
                       <Text style={styles.choiceText}>{t(row.removeKey)}</Text>

@@ -1686,6 +1686,10 @@
       "text": "“{{text}}” naar de kring sturen?",
       "doc": "The \"+\" card for a message to a circle (\"stuur een bericht naar de kring: ik ben later\"): the message itself, one button per circle; it reaches everyone, so nothing is sent before a button."
     },
+    "plus_message_remember": {
+      "text": "Volgende keer zonder vragen, als ik het zelf typ",
+      "doc": "The \"+\" card for a message the person typed, to one place: a box; kept on the persona when the message went, taken off in Mij. A line a model worded never has it."
+    },
     "plus_message_ask_to": {
       "text": "“{{text}}” sturen?",
       "doc": "The \"+\" card for a message to a person or a bot: the message itself; who gets it is on each button. Nothing is sent before a button."
@@ -9449,16 +9453,20 @@
       "doc": "under the row: what the + never does, whatever the ceiling (a circle's members and settings)."
     },
     "sent_unasked": {
-      "text": "Gaat zonder vragen naar het model van een bedrijf",
-      "doc": "mij#personas: a persona card: heading of the kinds of value the person ticked \"do not ask again\" for."
+      "text": "Gaat de deur uit zonder te vragen",
+      "doc": "mij#personas: a persona card: heading of what the person ticked \"do not ask again\" for: kinds of value, and places a typed line goes to."
     },
     "sent_unasked_written": {
-      "text": "zoals het er staat",
+      "text": "naar het model van een bedrijf, zoals het er staat",
       "doc": "the same list: this kind is sent as it stands."
     },
     "sent_unasked_without": {
-      "text": "weggelaten",
+      "text": "naar het model van een bedrijf, maar weggelaten",
       "doc": "the same list: the model sees a placeholder for this kind."
+    },
+    "sent_unasked_to": {
+      "text": "{{name}}: wat je daarvoor typt gaat meteen",
+      "doc": "the same list: a circle, a person or a bot a line the person types in the \"+\" goes to at once."
     },
     "sent_unasked_remove": {
       "text": "Vraag het weer",

@@ -99,6 +99,7 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   // the question before sending, while a turn waits for its answer (the door's `askSend`), and its box
   const [sendCard, setSendCard] = useState(null);
   const [sendRemember, setSendRemember] = useState(false);
+  const [cardRemember, setCardRemember] = useState(false);   // "next time without asking" on a message's card
   const [done, setDone] = useState(null);
   const [opening, setOpening] = useState(null);
   // asked once per open, for the conversation's self; an edit of an own row is no conversation opening
@@ -153,6 +154,7 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   const showRead = (r) => {
     setSendCard(r?.askSend ?? null); setSendRemember(false);
     setCard(r?.card && Array.isArray(r.card.to) && r.card.to.length ? r.card : null);
+    setCardRemember(false);
     // the question gives way once the thread holds its answer (shared rule; the web repaints its line empty)
     setLine((cur) => assistantLineAfterRead(cur, r));
     if (r?.card || r?.askSend) { setError(null); if (r.askSend) setDone(null); }
@@ -172,7 +174,7 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
     const c = card;
     setCard(null);
     setBusy(true);
-    const r = await onCircleRun?.(c, circleId, asSelf);
+    const r = await onCircleRun?.(c, circleId, asSelf, { remember: cardRemember });
     setBusy(false);
     if (r?.error) setError(r.error); else { setDone(r?.done ?? null); setError(null); }
   };
@@ -317,6 +319,11 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
                   onPress={() => runIn(r.ref ?? r.circleId)} disabled={busy} testID={`vandaag-plus-card-in-${r.circleId ?? r.contactId}`} style={styles.btnAt} />
               ))}
               <Btn variant="ghost" label={plusCardNoLabel(card, { t })} onPress={() => { const c = card; setCard(null); onCircleCancel?.(c, asSelf); }} testID="vandaag-plus-card-no" style={styles.btnAt} />
+              {plusCardWords(card, { t }).remember ? (
+                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: cardRemember }} onPress={() => setCardRemember((on) => !on)} testID="vandaag-plus-card-remember">
+                  <Text style={styles.label}>{`${cardRemember ? '☑' : '☐'} ${plusCardWords(card, { t }).remember}`}</Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
           {/* the question before sending (shared words: sendCardWords; web twin: vandaagPlus.js) */}

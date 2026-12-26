@@ -28,11 +28,11 @@
     "params": {"id": "welke persona"}
   },
   "setSentUnasked": {
-    "what": "Kies wat voor een persona zonder vragen naar het model van een bedrijf gaat.",
-    "params": {"id": "welke persona", "kind": "rekeningnummer, burgerservicenummer, telefoonnummer of e-mailadres", "how": "zoals geschreven, zonder, of vragen"}
+    "what": "Kies wat voor een persona zonder vragen weggaat: naar het model van een bedrijf, een kring of een contact.",
+    "params": {"id": "welke persona", "kind": "rekeningnummer, burgerservicenummer, telefoonnummer of e-mailadres", "to": "of welke kring of welk contact", "name": "hoe die heet", "how": "zoals geschreven, zonder, of vragen"}
   },
   "getSentUnasked": {
-    "what": "Toon wat voor een persona zonder vragen naar het model van een bedrijf gaat.",
+    "what": "Toon wat voor een persona zonder vragen weggaat.",
     "params": {"id": "welke persona"}
   },
   "setProfileProperty": {

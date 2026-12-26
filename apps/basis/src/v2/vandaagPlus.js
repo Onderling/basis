@@ -511,7 +511,7 @@ export function plusCardWords(card, { t } = {}) {
   // a list nobody holds: ask to make it (the yes runs the card's createList on the own lists)
   if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: (to) => (to && !to.own ? plusCardLabel(t, to) : t('circle.confirm.accept')) };
   // a message: the message itself, who gets it on each button
-  if (card?.message?.text) return { question: t(to.some((r) => r?.contactId) ? 'circle.vandaag.plus_message_ask_to' : 'circle.vandaag.plus_message_ask', { text: card.message.text }), labelFor: (r) => plusCardLabel(t, r) };
+  if (card?.message?.text) return { question: t(to.some((r) => r?.contactId) ? 'circle.vandaag.plus_message_ask_to' : 'circle.vandaag.plus_message_ask', { text: card.message.text }), labelFor: (r) => plusCardLabel(t, r), ...(card.mayRemember ? { remember: t('circle.vandaag.plus_message_remember') } : {}) };
   // an appointment or a task for a circle: the line as that act, the circle (or the circles) on the buttons
   if (plusCardFirst(card?.command) && !isBoardPost(card?.command)) {
     const act = t(`circle.vandaag.plus_card_act.${card.command.appOrigin}_${card.command.opId}`);

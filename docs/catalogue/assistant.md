@@ -32,10 +32,12 @@ assistant-thread build.
   There is no free colour (looks are picked whole); a line asking for one is answered with what there is. Settings that
   decide who reaches what are not offered here. The box has no look, so its chat has no such command.
 - Send a message to a circle, a person or a bot: "/stuur Anna: ik ben later", "tell the circle I am late", or in their
-  own words through their model. `passLine` (`apps/basis/src/v2/passLine.js`) is the one op behind all three; it is always
-  a card with the words and a button per place, and only a button sends. It goes out by the sends the two composers use: a
+  own words through their model. `passLine` (`apps/basis/src/v2/passLine.js`) is the one op behind all three; it is
+  a card with the words and a button per place, and a button sends (without a card only for a place ticked for it, below). It goes out by the sends the two composers use: a
   circle line's, or the contact's thread with the filter that contact asked for. Whom a name means is looked up on the
   device; the model is not given the contacts. The box has no "+" and gives the op no send.
+  On a card for one place, for words the person typed, "next time without asking" puts that place on the persona's list
+  (`_send.unasked`, `to`); from then on such a line goes at once and the answer says so. A line a model worded is always asked.
 - Be answered in the language of the line they wrote, whatever language the turns before were in.
 - Type "/" for the same acts the buttons and the model have; picking one opens the same form.
 - Hear why the model did not answer: their own model refused (their key or credit, with where the setting is), was too

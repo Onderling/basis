@@ -52,5 +52,20 @@ describe('the list of what is sent without asking, on the real agent', () => {
     expect(await call('agents', 'setProfileProperty', { id: 'default', key: '_send.unasked', value: { kinds: { bsn: 'written' } } })).toMatchObject({ ok: false, reason: 'reserved-key' });
     // a kind the manifest does not name never reaches the list
     await expect(call('agents', 'setSentUnasked', { id: 'default', kind: 'shoe-size', how: 'written' })).rejects.toThrow(/must be one of/);
+
+    // a place a typed line goes to at once stands on the same list, beside the kinds, by the same op
+    const list = async (id) => { const { kinds: k, to } = await call('agents', 'getSentUnasked', { id }); return { kinds: k, to }; };
+    expect((await call('agents', 'setSentUnasked', { id: 'default', to: 'circle:c1', name: 'Thuis', how: 'written' })).ok).toBe(true);
+    expect(await list('default')).toEqual({ kinds: { iban: 'without' }, to: { 'circle:c1': 'Thuis' } });
+    const props = (await call('agents', 'getProfileProperties', { id: 'default' })).properties;
+    const place = sentUnaskedRow({ id: 'default', properties: props }).entries.at(-1);
+    expect(place.name).toBe('Thuis');
+    expect((await call(place.remove.app, place.remove.opId, place.remove.args)).ok).toBe(true);
+    expect(await list('default')).toEqual({ kinds: { iban: 'without' }, to: {} });
+    // what is no place, both at once, or neither: refused, and nothing changed
+    for (const bad of [{ to: 'c1' }, { to: 'circle:c1', kind: 'bsn' }, {}, { to: 'circle:c1', how: 'without' }]) {
+      expect((await call('agents', 'setSentUnasked', { id: 'default', how: 'written', ...bad })).ok, JSON.stringify(bad)).toBe(false);
+    }
+    expect(await list('default')).toEqual({ kinds: { iban: 'without' }, to: {} });
   }, 60_000);
 });

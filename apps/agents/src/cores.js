@@ -787,24 +787,28 @@ export async function getPlusCeiling(store, args = {}) {
 /**
  * setSentUnasked — put a kind of value (bank account, citizen number, phone number, e-mail address) on a persona's list
  * of what goes to a company's model without asking: `written` as it stands, `without` with a placeholder, or `ask` to
- * take it off. Weighs as the person's control, so the "+" never offers it.
+ * take it off. Or a place (`to`, with its `name`): a circle or a contact a line the person typed goes to at once
+ * (`written`), or is asked about (`ask`). Weighs as the person's control, so the "+" never offers it.
  */
 export async function setSentUnasked(store, args = {}) {
   const s = asStore(store);
   const id = typeof args?.id === 'string' ? args.id.trim() : '';
   if (typeof s.profiles?.setSentUnasked !== 'function' || !id) return { ok: false, reason: !id ? 'id-required' : 'profiles-unavailable' };
   if (!['written', 'without', 'ask'].includes(args.how)) return { ok: false, reason: 'invalid-how', id };
-  const r = await s.profiles.setSentUnasked({ profileId: id, kind: args.kind, how: args.how });
+  // one or the other: a kind of value, or a place
+  if ((args.kind === undefined) === (args.to === undefined)) return { ok: false, reason: 'kind-or-place', id };
+  const what = args.to === undefined ? { kind: args.kind } : { to: args.to, ...(args.name === undefined ? {} : { name: args.name }) };
+  const r = await s.profiles.setSentUnasked({ profileId: id, ...what, how: args.how });
   if (r && r.ok === false) return { ok: false, reason: r.reason ?? 'refused', id };
-  return { ok: true, id, kind: args.kind, how: args.how };
+  return { ok: true, id, ...what, how: args.how };
 }
 
-/** getSentUnasked — a persona's list as it holds: `{kinds: {iban: 'written', …}}`; a kind not on it is asked about. */
+/** getSentUnasked — a persona's list as it holds: `{kinds: {iban: 'written', …}, to: {'circle:…': its name}}`; what is not on it is asked about. */
 export async function getSentUnasked(store, args = {}) {
   const s = asStore(store);
   const id = typeof args?.id === 'string' ? args.id.trim() : '';
-  if (typeof s.profiles?.sentUnaskedOf !== 'function' || !id) return { ok: false, reason: !id ? 'id-required' : 'profiles-unavailable', kinds: {} };
-  return { ok: true, id, kinds: (await s.profiles.sentUnaskedOf({ profileId: id })) ?? {} };
+  if (typeof s.profiles?.sentUnaskedOf !== 'function' || !id) return { ok: false, reason: !id ? 'id-required' : 'profiles-unavailable', kinds: {}, to: {} };
+  return { ok: true, id, kinds: (await s.profiles.sentUnaskedOf({ profileId: id })) ?? {}, to: (await s.profiles.sentUnaskedToOf?.({ profileId: id })) ?? {} };
 }
 
 /**

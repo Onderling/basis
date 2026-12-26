@@ -320,13 +320,16 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     const words = plusCardWords(circleCard, { t: tr });
     q.textContent = words.question;
     box.appendChild(q);
+    // "next time without asking", where the card offers it (shared words; phone twin: the same box)
+    const again = words.remember ? document.createElement('input') : null;
+    if (again) again.type = 'checkbox';   // sets: op:setSentUnasked — with the button pressed, for its place
     for (const r of circleCard.to) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__card-in';
       b.dataset.circleId = r.circleId ?? r.contactId;
       b.textContent = words.labelFor(r);
-      b.addEventListener('click', () => onCircleRun?.(r.ref ?? r.circleId));
+      b.addEventListener('click', () => onCircleRun?.(r.ref ?? r.circleId, { remember: again?.checked === true }));
       box.appendChild(b);
     }
     const no = document.createElement('button');
@@ -335,6 +338,12 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     no.textContent = plusCardNoLabel(circleCard, { t: tr });
     no.addEventListener('click', () => onCircleCancel?.());
     box.appendChild(no);
+    if (again) {
+      const label = document.createElement('label');
+      again.className = 'circle-vandaag-plus__card-remember';
+      label.append(again, ` ${words.remember}`);
+      box.appendChild(label);
+    }
     container.appendChild(box);
   }
   // the question before sending (shared words: sendCardWords; phone twin: VandaagPlusModal)

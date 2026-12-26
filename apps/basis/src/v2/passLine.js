@@ -1,7 +1,7 @@
 /**
  * PASSING A LINE from the person's own "+" to a circle, a person or a bot. One op, `passLine` (./messagesManifest.js), for the
- * plain line ("tell the circle …"), the slash command and what the person's model proposes; always a card first, with the
- * words and a button per place, and only a button sends.
+ * plain line ("tell the circle …"), the slash command and what the person's model proposes: a card first, with the words and
+ * a button per place. Only the person's own typed words go without one, to a place they ticked for that (`passesUnasked`).
  *
  * There is no send here. The handler hands the words to the two that exist: a circle line's (`sendCircleLine`,
  * ./circleLine.js) and a contact thread's (`sendTurn`, by the address and with the filter that thread uses). A shell
@@ -64,6 +64,22 @@ export function passCard(line, args = {}, places = []) {
   const rows = to ? placesNamed(places, to) : places.filter((p) => p.circleId);
   if (!text || !rows.length) return null;
   return { line, to: rows, message: { text }, command: { appOrigin: PASS_LINE_APP, opId: PASS_LINE_OP, args: { text } } };
+}
+
+/** The words that would be sent are the person's own, as typed: only such a card offers "next time without asking". */
+export function typedLine(card, door) {
+  return (door === 'slash' || door === 'phrase') && !!card?.message?.text && String(card.line ?? '').includes(card.message.text);
+}
+/**
+ * MAY THIS LINE GO WITHOUT A CARD? Only the person's own words (`typedLine`), and only to one place, which the person ticked
+ * before. A line a model worded, a name that fits two and a way in nobody named are asked.
+ * @param {{line: string, to: object[], message: {text: string}}} card  @param {string|null} door  how the line came in
+ * @param {Record<string, string>} unasked  the places that take a line without asking
+ * @returns {string|null} the place, or null: ask
+ */
+export function passesUnasked(card, door, unasked = {}) {
+  const ref = card?.to?.length === 1 ? passRef(card.to[0]) : null;
+  return ref && typedLine(card, door) && Object.hasOwn(unasked ?? {}, ref) ? ref : null;
 }
 
 /**

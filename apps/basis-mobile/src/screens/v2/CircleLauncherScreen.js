@@ -331,6 +331,7 @@ import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/bo
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
 import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../../../basis/src/v2/circleLine.js';
 import { sendContactLine } from '../../../../basis/src/v2/passLine.js';
+import { circleReplyRows, contactReplyRows } from '../../../../basis/src/v2/passedReply.js';
 import { circleListsFor } from '../../../../basis/src/v2/circleGate.js';
 import { circleAvailabilityFor, viewerAdminState } from '../../../../basis/src/v2/opAvailability.js';
 import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
@@ -2464,7 +2465,7 @@ export default function CircleLauncherScreen({
   const plusSelf = bundle?.agent?.identity?.chat?.pubKey ?? null;
   const plusThread = useMemo(() => (eventLog?.append ? createPlusThread({ threads: createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: plusThreadId(plusSelf) }) : null), [eventLog, plusSelf]);
   // a turn kept or forgotten paints the sheet again (it asks the door for the conversation on render)
-  const [, setPlusTurnsTick] = useState(0);
+  const [plusTurnsTick, setPlusTurnsTick] = useState(0);
   // the conversation the sheet shows is the self's it is written as: asked of the door by the sheet (`turns(asSelf)`)
   // the circles the "+" line is read against (what each offers, its lists): the read uses them, and so does the pool of
   // suggestions, read when the sheet opens — a suggestion is a line the "+" reads here (web twin: circleApp.js plusCircles)
@@ -2500,6 +2501,8 @@ export default function CircleLauncherScreen({
     toldLog: eventLog,
     // who can read the route: on a company's, sensitive text is asked about first (`askSend`) — web twin: circleApp ownRoute
     ownRoute: () => ownRouteOf(userLlmCfg),
+    // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation) — web twin: circleApp
+    replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await bundle?.contactChannel?.rehydrate?.(id)) },
     // help's last line: the route that answers (the header's own line) — web twin: circleApp routeLine
     routeLine: () => plusRouteLine(ownRouteOf(userLlmCfg), { t }),
   });
@@ -2538,6 +2541,11 @@ export default function CircleLauncherScreen({
         // circle is clear, else the card asks which (plusLineOutcome); the own model reads only what the plain reading
         // missed (their settings' route only; none set = no model). Web twin: circleApp.js
         turns={(asSelf) => plusDoorNow().turns({ asSelf })}
+        repliesFor={(asSelf) => plusDoorNow().replies({ asSelf })} turnsTick={plusTurnsTick}
+        onOpenReply={(q) => {
+          setPlusOpen(false); setPlusEdit(null);
+          if (q.kind === 'circle') { const c = circles.find((x) => x.id === q.id); if (c) openCircle(c); } else openContactThreadById(q.id, { name: q.name }).catch(() => {});
+        }}
         // what the "+" says as it opens: the intro the first time, the circles joined since once (web twin: opening)
         openingFor={(asSelf) => plusDoorNow().opening({ asSelf })}
         routeLine={plusRouteLine(ownRouteOf(userLlmCfg), { t })}
@@ -2564,7 +2572,7 @@ export default function CircleLauncherScreen({
             let last = null;
             for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, card?.door); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)
             return last;
-          }, card, how);
+          }, card, { ...how, to: circleId });
           setPlusTurnsTick((n) => n + 1);
           return r;
         }}

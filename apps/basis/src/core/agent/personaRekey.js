@@ -140,7 +140,8 @@ export function createPersonaRekey({
           for (const { ahead, ...k } of kept) {
             if (k.circleId !== c) { next.push({ ...k, ...(ahead ? { ahead } : {}) }); continue; }
             const mine = { ...k, ...(k.address === before[c] ? cut : {}), introduced: true, early: true };
-            const statement = await signStatement(mine, { after });
+            // where another device signs, the retirement is handed to it: nothing of this device's own on that chain
+            const statement = signsHere(c) ? await signStatement(mine, { after }) : null;
             next.push({ ...mine, ...(statement ? { statement } : {}) });
             after = statement?.body?.hash ?? after;
           }

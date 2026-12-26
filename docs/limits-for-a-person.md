@@ -74,8 +74,9 @@ If the lost device was the one that last signed for you, the device you are usin
 removal waits a short while for that. If it takes longer, the screen says the removal is not finished: until then your
 circles can still take the lost device for you. It finishes by itself, without your recovery words, once that has come in.
 
-If another device you keep, such as an always-on one, signs for you, and the app closes while you are removing a device,
-the lost device can be taken for you until you open the app again.
+If another device you keep, such as an always-on one, signs for you, it does its part of the removal at once. When it is off
+or cannot be reached at that moment, the removal goes on without it. If the app then closes before the end, your circles can
+take the lost device for you until you open the app again.
 
 If the app closes while you are removing a device, the removal can be half done. It finishes by itself, without your
 recovery words, the next time you open the app and another member can be reached. In a circle whose members had heard of it

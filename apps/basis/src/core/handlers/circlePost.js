@@ -16,12 +16,14 @@ import { matchModesOf } from '../../v2/matchSteering.js';
  * @param {string} [args.personaId='default']  the persona whose drivers match a post outside any known circle
  * @param {(circleId: string) => string} [args.profileIdOf]  the self this device is in a circle (a persona's circle is
  *   the persona's) — a post resonates with THAT self's drivers; absent = `personaId` throughout
+ * @param {(circleId: string, post: object) => Promise<object>} [args.openPost]  opens a sealed post (`boardPostOpener`): its words
+ *   and its labels are what the driver match reads, and what the notification says
  * @param {Function} [args.t]  the shell's translator: the notification is stored worded, in the person's language
  * @param {{info?, warn?, error?}}                                         [args.logger]
  * @returns {(fromAddr: string, envelope: object) => Promise<void>}
  */
 export function makeHandleCirclePost({
-  callSkill, publishEvent, getDrivers, personaId = 'default', profileIdOf = null, getMatchDeclines = null, t, logger = console,
+  callSkill, publishEvent, getDrivers, personaId = 'default', profileIdOf = null, getMatchDeclines = null, openPost = null, t, logger = console,
 } = {}) {
   if (typeof callSkill !== 'function') throw new Error('makeHandleCirclePost: callSkill required');
   // Drivers #5 — load MY private drivers on-device to match incoming posts (default: the default persona).
@@ -32,7 +34,8 @@ export function makeHandleCirclePost({
     : async (groupId) => (await callSkill('agents', 'getProfileDrivers', { id: selfFor(groupId) }))?.drivers ?? {};
 
   return async function handleCirclePost(fromAddr, envelope) {
-    const { groupId, fromPubKey, payload } = envelope ?? {};
+    const { groupId, fromPubKey, payload: arrived } = envelope ?? {};
+    let payload = arrived;
     logger.info?.('[peer] circle-post received: groupId=' + groupId
       + ' from=' + String(fromAddr).slice(0, 16) + '… requestId=' + payload?.requestId);
     if (!payload?.requestId) {
@@ -47,6 +50,7 @@ export function makeHandleCirclePost({
     // the signature is the post's driverSignature if it carries one, else its text/tags (fallback), so
     // this already works on the existing feed. The user reaching out is their follow-up (existing channel).
     try {
+      if (typeof openPost === 'function' && groupId) payload = await openPost(groupId, arrived);
       await notifyIfResonant({
         item: { ...payload, id: result?.itemId ?? payload.requestId, title: payload.text },
         getDrivers: () => loadDrivers(groupId),

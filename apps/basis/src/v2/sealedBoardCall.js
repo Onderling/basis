@@ -24,6 +24,11 @@ function circleOfWrite(args) {
 
 const circleOfItem = (it) => it?.groupId || it?.source?.groupId || it?.source?.targets?.find?.((x) => x?.kind === 'group')?.groupId || null;
 
+/** A post that arrived, opened with its circle's key before it is matched: `(circleId, post) => post`. */
+export function boardPostOpener({ policyOf, strategyFor }) {
+  return async (circleId, post) => (await openItems([{ ...post, groupId: circleId }], { policyOf, strategyFor }))[0];
+}
+
 /** A list's items with their words opened, each by its own circle's key; one this device cannot open stays as it is. A
  *  key is asked for only when an item is sealed: building one reads lists through this same call. */
 async function openItems(items, { policyOf, strategyFor }) {

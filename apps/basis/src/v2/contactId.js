@@ -22,30 +22,17 @@ export function contactParts(id) {
 }
 
 /** The book row an id names, out of `rows`; null when none does. The person alone (no persona in the id) is the general
- *  persona's contact; when the general persona has none, the only one there is; of several, none. */
+ *  persona's contact, or nobody: another persona's contact is found by its own id only. */
 export function contactRowNamed(rows, id) {
   const { webid, persona } = contactParts(id);
-  const theirs = (Array.isArray(rows) ? rows : []).filter((c) => c?.webid && c.webid === webid);
-  const of = (self) => theirs.find((c) => contactIdOf(webid, c.persona) === contactIdOf(webid, self)) ?? null;
-  if (persona) return of(persona);
-  return of(null) ?? (theirs.length === 1 ? theirs[0] : null);
+  const named = contactIdOf(webid, persona);
+  return (Array.isArray(rows) ? rows : []).find((c) => c?.webid && c.webid === webid && contactIdOf(webid, c.persona) === named) ?? null;
 }
 
 /** An act's args with `webid` as a contact id: the person in `webid`, whose contact in `persona`. Anything else as given. */
 export function withContactNamed(args) {
   const { webid, persona } = contactParts(args?.webid);
   return persona ? { ...args, webid, persona: args.persona ?? persona } : args;
-}
-
-/**
- * The contact id an id OR AN ADDRESS of a person names in the book: as given when it names the persona, else the general
- * persona's contact, else the only one there is; of several other personas', as given (nobody's).
- */
-export function contactIdAmong(rows, id) {
-  if (typeof id !== 'string' || !id || contactParts(id).persona) return id;
-  const named = (Array.isArray(rows) ? rows : []).filter((c) => [c?.webid, c?.pubKey, c?.peerAddr, c?.personKey?.pubKey].includes(id));
-  const row = named.find((c) => contactIdOf('x', c.persona) === 'x') ?? (named.length === 1 ? named[0] : null);
-  return row ? (contactIdOf(row.webid, row.persona) === row.webid ? id : contactIdOf(row.webid, row.persona)) : id;
 }
 
 /**

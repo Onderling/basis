@@ -102,27 +102,22 @@ export function createContactBook({ store = null, selfFor = null } = {}) {
   const selfIdOf = (persona) => self(persona ?? null)?.id ?? null;
   /**
    * The row of a person, raw. A PERSON TWO PERSONAS KNOW IS TWO CONTACTS: `persona` names whose, and then only that
-   * self's row answers. Not named: the one row there is; of several the general persona's, and null when it has none
-   * (which of the others is meant is not for the book to guess).
+   * self's row answers. Not named: the general persona's, or none. Another persona's contact is never found without
+   * its name.
    */
   async function rowOf(webid, persona = null) {
     const st = await getStore();
     const rows = ((await st.listByType?.(TYPE)) ?? []).filter((r) => r?.webid === webid);
-    if (!persona && rows.length <= 1) return rows[0] ?? null;
     const id = selfIdOf(persona);
     return rows.find((r) => id && r.id === idOf(id, webid)) ?? null;
   }
   const read = async (webid, { persona = null } = {}) => { const r = await rowOf(webid, persona); return r ? normalise(r) : null; };
 
-  /** Whether any self here has this person. */
-  const held = async (webid) => ((await (await getStore()).listByType?.(TYPE)) ?? []).some((r) => r?.webid === webid);
-
-  /** Write `fields` into the row of `webid` that `persona` has (not named: `rowOf`'s one). `refile`: the row goes to the
+  /** Write `fields` into the row of `webid` that `persona` has (not named: the general persona). `refile`: the row goes to the
    *  self `fields.persona` names. */
   async function write(webid, fields, { persona = null, refile = false } = {}) {
     const st = await getStore();
     const before = await rowOf(webid, persona);
-    if (!before && !persona && (await held(webid))) throw new Error('contacts: persona needed, more than one has this contact');
     if (refile && selfIdOf(fields.persona) !== selfIdOf(before?.persona) && (await rowOf(webid, fields.persona))) throw new Error('contacts: already a contact there');
     // a null clears the field: the row keeps no null (the type's fields are typed; an absent field is the cleared one,
     // which the field-clock merge carries as such)
@@ -162,7 +157,7 @@ export function createContactBook({ store = null, selfFor = null } = {}) {
     }
     const fields = { ...args };
     if (args.trustLevel !== undefined) fields.trustLevel = VALID_TRUST.has(args.trustLevel) ? args.trustLevel : null;
-    // a persona named: that self's own contact, beside another self's; not named: the one there is, updated
+    // a persona named: that self's own contact, beside another self's; not named: the general persona's
     return write(args.webid, fields, { persona: args.persona ?? asSelf });
   }
 

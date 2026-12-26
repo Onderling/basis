@@ -75,7 +75,7 @@ export function createPairRoster({
   if (typeof callSkill !== 'function') throw new Error('pairRoster: callSkill required');
   const inFlight = new Map();   // circleId → the join in progress (a second invite while one runs joins nothing twice)
   // A CONTACT is named by its id (`contactId.js`: the person, and whose contact they are); the person alone is the general
-  // persona's contact, or the only one there is
+  // persona's contact
   const rowOf = async (contactId) => {
     try { return contactRowNamed(bookRowsOf(await callSkill('pinboard', 'listContacts', {})), contactId); } catch { return null; }
   };
@@ -266,12 +266,12 @@ export function createPairRoster({
       let webid = await webidOf(fromAddr);
       // The sender may speak as a person address this side cannot place yet (they rotated; the contact book still
       // holds the version before) — then the invite's own `adminPeerAddr` names the founder, and it counts only
-      // when it is a CONTACT of mine: the join is a redeem round-trip to that very contact, who alone holds the
+      // when it is a CONTACT of the persona written to: the join is a redeem round-trip to that very contact, who alone holds the
       // code, so a forged claim admits nobody anywhere.
       if (webid === fromAddr && typeof invite?.adminPeerAddr === 'string' && invite.adminPeerAddr && invite.adminPeerAddr !== selfWebid) {
         try {
           const rows = bookRowsOf(await callSkill('pinboard', 'listContacts', {}));
-          if (rows.some((c) => c?.webid === invite.adminPeerAddr)) webid = invite.adminPeerAddr;
+          if (contactRowNamed(rows, contactIdOf(invite.adminPeerAddr, asked))) webid = invite.adminPeerAddr;
         } catch { /* the address stands */ }
       }
       if (webid === selfWebid) return { joined: false, reason: 'not-our-pair' };

@@ -122,7 +122,7 @@ describe("a persona's contact book, per self", () => {
     const boxRows = ((await (await box.agent.ownStore()).list?.()) ?? []).filter((r) => r?.webid === friend);
     expect(boxRows, 'the box holds no row of the friend at all').toEqual([]);
     // …filed BACK under the general self on the phone: a new general row, which reaches the box once more
-    expect((await phone.agent.callSkill('pinboard', 'setContactPersona', { webid: friend, persona: 'default' }))?.contact?.persona).toBe('default');
+    expect((await phone.agent.callSkill('pinboard', 'setContactPersona', { webid: friend, from: w, persona: 'default' }))?.contact?.persona).toBe('default');
     await box.agent.ownStoreSync?.requestFromSiblings?.();
     const back = await until(async () => ((await contactsOf(box)).some((c) => c.webid === friend) ? true : null), { timeout: 30_000, step: 300 });
     expect(back, 'filed back under the general self, the friend is on the box again').toBe(true);

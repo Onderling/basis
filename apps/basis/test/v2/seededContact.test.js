@@ -36,6 +36,13 @@ describe('the seeded contact', () => {
     expect(r.calls[1].args).toEqual({ payload: FRITS });
   });
 
+  it('another persona\'s contact is not the general persona\'s: the card is added', async () => {
+    const calls = [];
+    const callSkill = async (app, op) => { calls.push(op); return op === 'listContacts' ? { contacts: [{ webid: 'frits-key', persona: 'p-club' }] } : {}; };
+    expect(await seedContactCard({ payload: FRITS, callSkill })).toEqual({ seeded: true, webid: 'frits-key' });
+    expect(calls).toEqual(['listContacts', 'addContactFromQr']);
+  });
+
   it('adds nothing when they are already there, when no card is configured, or when the card is malformed', async () => {
     const known = rig({ known: ['frits-key'] });
     expect(await seedContactCard({ payload: FRITS, callSkill: known.callSkill })).toEqual({ seeded: false, reason: 'already-known', webid: 'frits-key' });

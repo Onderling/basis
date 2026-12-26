@@ -131,7 +131,7 @@ import { createPersonKeyChain } from '../../v2/personKeyChain.js';
 import { createProfileFactsSync, routeProfileFactsBySender } from '../../v2/profileFactsSync.js';
 import { createKnownPeersSync, routeKnownPeersBySender } from '../../v2/knownPeersSync.js';
 import { backfillContactPersonas } from '../../v2/contactPersona.js';   // contacts from before the lens get `default`, where provable
-import { contactIdAmong, contactIdOf, contactMovesOf, contactParts, contactRowNamed, withContactNamed } from '../../v2/contactId.js';
+import { contactIdOf, contactMovesOf, contactParts, contactRowNamed, withContactNamed } from '../../v2/contactId.js';
 import { bookRowsOf } from '../../v2/contactsSource.js';   // a listContacts reply's rows, whole
 import { KEEP_DAYS_KEY, roomRetentionMs, makeRoomKeeper, earlierInTheRoom } from '../../v2/nearbyKept.js';
 import { recordOwnAction, ownRetentionMs, OWN_RECORD_KEY, OWN_KEEP_WEEKS_KEY, ownActionRows, ownActionsExport, OWN_ACTION_KIND, noteOwnOutcome } from '../../ownActions.js';   // the person's own acts, at the outer waist
@@ -5311,12 +5311,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     const p = personaId && personaId !== primaryId ? personas.get(personaId) : persona;
     return !p ? { ok: false, reason: 'no-such-persona' } : foundings.mint({ ...foundingSelfOf(p), prefix });
   };
-  /** The contact id (`contactId.js`) an id or an address of a person names: as given when it names the persona, else the
-   *  general persona's contact, else the only one there is. `circleId`: the persona I am in that circle. */
+  /** The contact id (`contactId.js`) an id or an address of a person names: as given; with no persona in it, the
+   *  general persona's contact. `circleId`: the persona I am in that circle. */
   const contactIdFor = async (id, { circleId = null } = {}) => {
     if (typeof id !== 'string' || !id || contactParts(id).persona) return id;
-    if (circleId) return contactIdOf(id, selfOfContactRow({ persona: profileIdOf(circleId) }));
-    return contactIdAmong(await rawContacts().catch(() => []), id);
+    return circleId ? contactIdOf(id, selfOfContactRow({ persona: profileIdOf(circleId) })) : id;
   };
   /**
    * WHO I AM TO A CONTACT: the persona its book row is filed under, when this device runs it —
@@ -8902,7 +8901,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const contacts = (await callSkill('pinboard', 'listContacts', {}).catch(() => null))?.contacts ?? [];
       const mine = await myCircleIds();
       const paired = await Promise.all(contacts.map(async (c) => (c?.webid && !c.hidden ? (await contactPairCircle(c, mine)).pairCircleId : null)));
-      const items = contacts.filter((c, i) => paired[i]).map((c) => ({ id: c.webid, label: c.displayName ?? c.handle ?? c.webid }));
+      const items = contacts.filter((c, i) => paired[i]).map((c) => ({ id: contactIdOf(c.webid, c.persona), label: c.displayName ?? c.handle ?? c.webid }));
       return { ok: true, items };
     };
     const shareOwnEvent = async (a) => {
@@ -8910,7 +8909,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const ev = await ownCalendarStore.get(String(a?.id ?? '')).catch(() => null);
       if (!ev || ev.type !== 'calendar-event') return { ok: false, code: 'not-found', error: tr('circle.calendar.no_event') };
       const contacts = (await callSkill('pinboard', 'listContacts', {}).catch(() => null))?.contacts ?? [];
-      const row = contacts.find((c) => c?.webid === a?.with || c?.pubKey === a?.with);
+      const row = contactRowNamed(contacts, a?.with);
       if (!row) return { ok: false, code: 'no-contact', error: tr('circle.calendar.share_no_contact') };
       // the self this contact knows and the pair circle of the two — the one answer the sheet's pick uses too
       const pc = await contactPairCircle(row, await myCircleIds());
@@ -9807,7 +9806,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         // the book and on no screen: the roster read `contacts`, found nothing, and said "No contacts yet".
         contacts: data.contacts,
         items: data.contacts.map((c) => ({
-          id:          c.webid,
+          id:          contactIdOf(c.webid, c.persona),   // whose contact too: an act on the row is about that one
           type:        'contact',
           webid:       c.webid,
           label:       c.displayName ?? c.handle ?? c.webid,

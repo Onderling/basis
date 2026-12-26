@@ -23,6 +23,8 @@ import { storageName } from '../v2/storageRegister.js';   // every storage name 
 import { feedbackTarget, feedbackDraft, feedbackScreenId } from '../v2/feedbackContact.js';
 import { readTransportMode } from '../v2/circleSettingsControls.js';
 import { seedContactCard } from '../v2/seededContact.js';
+import { contactRowNamed } from '../v2/contactId.js';
+import { bookRowsOf } from '../v2/contactsSource.js';
 import { PERSON_WEEK_OP, personWeekCard } from '../v2/personWeekOverview.js';
 import { buildFileShareEnvelope } from './handlers/fileShare.js';
 import { describeFilter }    from '../filter.js';
@@ -158,7 +160,7 @@ async function runFeedbackBuiltin(args, { openFeedback, feedbackCard, appVersion
   let inBook = false;
   try {
     const r = await callSkill?.('pinboard', 'listContacts', {});
-    inBook = (Array.isArray(r?.items) ? r.items : (Array.isArray(r?.contacts) ? r.contacts : [])).some((c) => c?.webid === webid);
+    inBook = !!contactRowNamed(bookRowsOf(r), webid);
   } catch { inBook = false; }
   if (!inBook) {
     if (typeof confirmFeedbackOffer !== 'function') return { ok: false, error: t('feedback.not_available') };

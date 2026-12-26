@@ -88,6 +88,30 @@ describe('one person, a contact of two personas', () => {
     }
   });
 
+  it('named without a persona, Cor is nobody: the general persona has no Cor', async () => {
+    const act = (op, args = {}) => phone.agent.callSkill('pinboard', op, { webid: cor.pubKey, ...args });
+    const before = (await cors()).map((c) => [c.persona, c.trustLevel]).sort();
+    expect((await act('setContactTrust', { level: 'trusted' }))?.error).toBeTruthy();
+    expect((await act('setContactPersona', { persona: bId }))?.error).toBeTruthy();
+    expect(await phone.agent.isKeptContact(cor.pubKey, phone.agent.pubKey), 'a turn to the general address is a stranger\'s').toBe(false);
+    expect((await cors()).map((c) => [c.persona, c.trustLevel]).sort()).toEqual(before);
+    // …and a list of contacts names each row by its own id, so an act on a row is about that one
+    const items = (await phone.agent.callSkill('pinboard', 'listContacts', {})).items.filter((i) => i.webid === cor.pubKey);
+    expect(items.map((i) => i.id).sort()).toEqual([contactIdOf(cor.pubKey, aId), contactIdOf(cor.pubKey, bId)].sort());
+  });
+
+  it('an appointment is shared by the persona whose contact was picked', async () => {
+    const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const made = await phone.agent.callSkill('calendar', 'addEvent', { title: 'Tandarts', startsAt: `${day}T10:00:00.000Z` });
+    expect(made?.itemId, JSON.stringify(made)).toBeTruthy();
+    const share = (who) => phone.agent.callSkill('calendar', 'shareEvent', { id: made.itemId, with: who });
+    expect((await share(cor.pubKey))?.code, 'the general persona has no Cor').toBe('no-contact');
+    const picks = ((await phone.agent.callSkill('calendar', 'shareTargets', {}))?.items ?? []).map((i) => i.id);
+    expect(picks).toContain(contactIdOf(cor.pubKey, bId));
+    expect(picks).not.toContain(cor.pubKey);
+    expect((await share(contactIdOf(cor.pubKey, bId)))?.ok).toBe(true);
+  }, 60_000);
+
   it('a contact given to another persona takes the thread along; the one who keeps it keeps its own', async () => {
     const C = await phone.agent.createPersona?.({ name: 'Cee' }).catch(() => null);
     const to = C?.id ?? 'default';

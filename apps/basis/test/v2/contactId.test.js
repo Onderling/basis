@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { contactIdOf, contactParts, contactRowNamed, contactIdAmong, contactMovesOf, withContactNamed } from '../../src/v2/contactId.js';
+import { contactIdOf, contactParts, contactRowNamed, contactMovesOf, withContactNamed } from '../../src/v2/contactId.js';
 import { movedFromMark } from '@onderling-app/pinboard/lib/movedFromMark';
 import { mergeContacts, pinboardContactToRow } from '../../src/v2/contactsSource.js';
 import { createContactDmStore } from '../../src/v2/contactDmStore.js';
@@ -17,14 +17,12 @@ describe('the contact id names the person and whose contact they are', () => {
     }
   });
 
-  it('the person alone: the general persona\'s row, else the only one, of several none', () => {
+  it('the person alone: the general persona\'s row, or none, also when one other persona has them', () => {
     expect(contactRowNamed([CLUB, MINE], 'cor')).toBe(MINE);
-    expect(contactRowNamed([CLUB], 'cor')).toBe(CLUB);
+    expect(contactRowNamed([CLUB], 'cor'), 'Cor is only Club\'s').toBeNull();
     expect(contactRowNamed([CLUB, BUURT], 'cor')).toBeNull();
     expect(contactRowNamed([CLUB, BUURT], contactIdOf('cor', 'p-buurt'))).toBe(BUURT);
     expect(contactRowNamed([CLUB], contactIdOf('cor', 'p-buurt')), 'another persona\'s row never answers').toBeNull();
-    expect(contactIdAmong([CLUB], 'cor')).toBe(contactIdOf('cor', 'p-club'));
-    expect(contactIdAmong([CLUB, BUURT], 'cor')).toBe('cor');
   });
 
   it('an act names the person and whose contact; any other act is untouched', () => {

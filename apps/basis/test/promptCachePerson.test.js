@@ -39,7 +39,7 @@ describe('the box\'s secret and its meter', () => {
       hasKey: () => 'k',
       cacheSalt: 'box-secret',
       meter: (u) => metered.push(u),
-      makeProvider: async (o) => { made.push(o); return { model: o.model ?? 'glm', invoke: async () => ({ raw: { usage: { prompt_tokens: 3000, completion_tokens: 20, prompt_tokens_details: { cached_tokens: 2700 } } } }) }; },
+      makeProvider: async (o) => { made.push(o); return { confidential: true, attested: true, model: o.model ?? 'glm', invoke: async () => ({ raw: { usage: { prompt_tokens: 3000, completion_tokens: 20, prompt_tokens_details: { cached_tokens: 2700 } } } }) }; },
     });
     await built.llm.invoke({ system: 's', messages: [{ role: 'user', content: 'x' }], cacheKey: 'telegram:1' });
     expect(made[0].cacheSalt).toBe('box-secret');

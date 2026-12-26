@@ -55,6 +55,7 @@ describe('one fallback on a timeout', () => {
     const built = await buildAssistantLlm({
       hasKey: () => 'k',
       makeProvider: async ({ model }) => ({
+        confidential: true, attested: true,
         model: model ?? 'primary-model',
         invoke: async () => { calls.push(model ?? 'primary-model'); if (!model || model === 'primary-model') throw abort; return { text: 'from the fallback' }; },
       }),
@@ -73,6 +74,7 @@ describe('one fallback on a timeout', () => {
     const built = await buildAssistantLlm({
       hasKey: () => 'k',
       makeProvider: async ({ model }) => ({
+        confidential: true, attested: true,
         model: model ?? 'kimi-k2.6',
         invoke: async () => { calls.push(model ?? 'kimi-k2.6'); if (!model) throw gone; return { text: 'from the fallback' }; },
       }),
@@ -88,7 +90,7 @@ describe('one fallback on a timeout', () => {
     const calls = [];
     const built = await buildAssistantLlm({
       hasKey: () => 'k',
-      makeProvider: async ({ model }) => ({ model: model ?? 'p', invoke: async () => { calls.push(model ?? 'p'); throw new Error('400 bad request'); } }),
+      makeProvider: async ({ model }) => ({ confidential: true, attested: true, model: model ?? 'p', invoke: async () => { calls.push(model ?? 'p'); throw new Error('400 bad request'); } }),
     });
     await expect(built.llm.invoke({ system: 's', messages: [] })).rejects.toThrow('400');
     expect(calls).toEqual(['p']);

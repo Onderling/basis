@@ -7,6 +7,11 @@
  * does not load is ONE warning naming the cause and a Telegram that answers without a model — measured
  * the other way round on the first personal box (2026-09-18), where a key without its SDK in the image
  * threw at boot and the container crash-looped: the device gone because a model was unavailable.
+ *
+ * ONLY A CONFIDENTIAL ROUTE: the person's own "+" asks before a bank account, a citizen or phone number or an e-mail
+ * address goes to a model somebody outside can read (`assistant/sendCheck.js`); Telegram has no such question. So the box
+ * takes no route that would need one: a provider that does not say it is confidential AND attested is refused, and
+ * Telegram answers without a model. A route that is to be allowed here needs the question first.
  */
 import { LlmClient } from '@onderling/llm-client';
 import { privatemodeProvider, readPrivatemodeKey } from '@onderling/llm-client/providers/privatemode';
@@ -21,6 +26,12 @@ export const ASSISTANT_FALLBACK_MODEL = param({ key: 'assistant.fallbackModel', 
  * timed-out call is billed and the fallback is billed again, against the org's one monthly token budget.
  */
 export const ASSISTANT_MODEL_TIMEOUT_MS = param({ key: 'assistant.modelTimeoutMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 15_000 });
+
+/** The provider, when nobody outside can read what is sent to it; else it throws. */
+function confidentialOnly(provider) {
+  if (provider?.confidential === true && provider?.attested === true) return provider;
+  throw new Error('this route is not confidential, and Telegram cannot ask before sensitive text is sent');
+}
 
 const isTimeout = (err) => err?.name === 'AbortError' || /\babort|timed? ?out\b/i.test(String(err?.message ?? ''));
 // the provider no longer serves the model (Privatemode retired kimi-k2.6 on 2026-10-03: "404 model … not found")
@@ -87,9 +98,10 @@ export async function buildAssistantLlm({
 } = {}) {
   if (!hasKey()) return null;
   try {
-    const primary = await makeProvider({ model: model || undefined, timeoutMs, ...(cacheSalt ? { cacheSalt } : {}) });
+    const make = async (m) => confidentialOnly(await makeProvider({ model: m, timeoutMs, ...(cacheSalt ? { cacheSalt } : {}) }));
+    const primary = await make(model || undefined);
     const provider = withTimeoutFallback(primary, {
-      fallbackModel, onFallback, onProviderError, makeFallback: () => makeProvider({ model: fallbackModel, timeoutMs, ...(cacheSalt ? { cacheSalt } : {}) }),
+      fallbackModel, onFallback, onProviderError, makeFallback: () => make(fallbackModel),
     });
     return {
       llm: new LlmClient({ provider, ...(typeof meter === 'function' ? { meter, model: primary?.model ?? undefined } : {}) }), model: primary?.model ?? null, fallbackModel,

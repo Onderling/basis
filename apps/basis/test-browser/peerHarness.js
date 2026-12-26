@@ -210,7 +210,7 @@ export function log(step, verdict, note) {
 
 /**
  * Navigate to the launcher ("Jouw circles"). In a circle view the bottom nav is
- * hidden, so leave via the "← circles" back button first (harness gotcha from the
+ * hidden, so leave via the "‹ Circles" back button first (harness gotcha from the
  * drive — the in-circle nav is NOT `[data-tab="circles"]`).
  */
 export async function gotoCircles(page) {

@@ -30,7 +30,7 @@ const PUSH_TOGGLES = [
   { key: 'onProposal',     i18n: 'on_proposal' },
 ];
 
-export function renderCircleOverride(container, { override, t, onChange, onBack, onSave, sources = [], policy = {} } = {}) {
+export function renderCircleOverride(container, { override, t, onChange, onBack, backLabel = '', onSave, sources = [], policy = {} } = {}) {
   const tr = translatorOr(t, 'circleOverride.js');
   const emit = (patch) => { if (typeof onChange === 'function') onChange(patch); };
   container.innerHTML = '';
@@ -39,7 +39,7 @@ export function renderCircleOverride(container, { override, t, onChange, onBack,
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'cc-btn cc-btn--quiet circle-override__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

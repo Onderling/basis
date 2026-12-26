@@ -73,7 +73,7 @@ function appendFileRow(list, file, { tr, onOpen, openTreatment = 'show' }) {
 export function renderCircleFolioBrowser(container, {
   files = [],
   t,
-  onBack,
+  onBack, backLabel = '',
   onOpen,
   filter = 'all',
   onFilter,
@@ -108,7 +108,7 @@ export function renderCircleFolioBrowser(container, {
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'cc-btn cc-btn--quiet circle-folio__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

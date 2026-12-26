@@ -16,17 +16,18 @@ import { translatorOr } from '../../src/locales/translatorOr.js';
 import { renderOfferingAsk } from './offeringAskForm.js';
 
 export function renderOfferingMatches(container, {
-  matches = [], t, onBack, onAsk, onSkip, onSendAsk = null, askStateOf = null,
+  matches = [], t, onBack, backLabel = '', onAsk, onSkip, onSendAsk = null, askStateOf = null,
 } = {}) {
   const tr = translatorOr(t, 'circleOfferingMatches.js');
   container.innerHTML = '';
   container.classList.add('circle-offering-matches');
 
-  if (typeof onBack === 'function') {
+  // inside a noticeboard post (its one user today) there is nowhere to go back to: no back link, never a dead one
+  if (typeof onBack === 'function' && backLabel) {
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'cc-btn cc-btn--quiet circle-offering-matches__back';
-    back.textContent = tr('circle.back');
+    back.textContent = backLabel;
     back.addEventListener('click', () => onBack());
     container.appendChild(back);
   }

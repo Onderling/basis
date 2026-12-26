@@ -1392,7 +1392,7 @@ export const basisManifest = {
    * Ids + locale keys preserved EXACTLY (the ones the hand-written rosters used).
    */
   actions: [
-    { id: 'back',     labelKey: 'circle.back',                 target: { kind: 'nav', to: 'back' } },
+    { id: 'back',     labelKey: 'circle.tab.circles',          target: { kind: 'nav', to: 'back' } },
     { id: 'invite',   labelKey: 'circle.invite.menu',          target: { kind: 'nav', to: 'invite' },     role: 'admin' },
     // settings + admin carry NO role: a member opens settings to adopt a pending policy, and the admin panel is the roster every
     // member reads (its controls are decided per viewer). Only invite is reserved — it refuses a member when opened.

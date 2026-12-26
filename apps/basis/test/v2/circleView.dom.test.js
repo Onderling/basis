@@ -46,7 +46,7 @@ describe('renderCircleView · SP-13.2 chat-style circle view', () => {
   it('renders header (back + title + members meta)', () => {
     const el = mount();
     renderCircleView(el, { circle, rows, t });
-    expect(el.querySelector('.circle-view__back').textContent).toBe('circle.back');
+    expect(el.querySelector('.circle-view__back').textContent).toBe('‹ circle.tab.circles');
     expect(el.querySelector('.circle-view__title').textContent).toBe('Selwerd');
     expect(el.querySelector('.circle-view__meta').textContent).toBe('circle.members:87');
   });

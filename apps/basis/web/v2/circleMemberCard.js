@@ -36,12 +36,12 @@ import { renderOfferingAsk } from './offeringAskForm.js';
  * @param {(offering: object) => object} [opts.askStateOf]  that button's state, the host's
  * @param {function} [opts.onOpenThread]  the conversation with them, offered once a question is sent
  */
-export function renderMemberPersonaCard(container, { member = {}, split = { sees: [], hides: [] }, t, onBack, resolvePicture, onReport, onSendAsk = null, askStateOf = null, onOpenThread = null } = {}) {
+export function renderMemberPersonaCard(container, { member = {}, split = { sees: [], hides: [] }, t, onBack, backLabel = '', resolvePicture, onReport, onSendAsk = null, askStateOf = null, onOpenThread = null } = {}) {
   const tr = translatorOr(t, 'circleMemberCard.js');
   container.innerHTML = '';
   container.classList.add('circle-membercard');
 
-  container.appendChild(backButton(tr, onBack));
+  container.appendChild(backButton(backLabel, onBack));
 
   const title = document.createElement('h2');
   title.className = 'circle-membercard__title';
@@ -91,14 +91,14 @@ export function renderMemberPersonaCard(container, { member = {}, split = { sees
  */
 export function renderSelfViewCard(container, {
   me = {}, members = [], viewer = { kind: 'stranger' }, split = { sees: [], hides: [] },
-  t, onPickViewer, onBack, resolvePicture,
+  t, onPickViewer, onBack, backLabel = '', resolvePicture,
 } = {}) {
   const tr = translatorOr(t, 'circleMemberCard.js');
   const pick = (v) => { if (typeof onPickViewer === 'function') onPickViewer(v); };
   container.innerHTML = '';
   container.classList.add('circle-membercard', 'circle-membercard--self');
 
-  container.appendChild(backButton(tr, onBack));
+  container.appendChild(backButton(backLabel, onBack));
 
   const title = document.createElement('h2');
   title.className = 'circle-membercard__title';
@@ -203,11 +203,11 @@ function offeringsColumn(tr, member, { onSendAsk, askStateOf, onOpenThread }) {
   return col;
 }
 
-function backButton(tr, onBack) {
+function backButton(backLabel, onBack) {
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'circle-membercard__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   return back;
 }

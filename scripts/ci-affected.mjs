@@ -63,6 +63,9 @@ export const SUITES = Object.freeze([
   // the type dictionary: absent from the matrix until 2026-09-03, which is how three container types shipped without
   // the `dec:` IRI every other canonical type carries
   { label: 'item-types', dir: 'packages/item-types', args: '' },
+  // how heavy an op is, what a peer may be handed, and the ceiling on trust passed on: a broken one passed CI until 2026-12-26
+  { label: 'app-manifest', dir: 'packages/app-manifest', args: '' },
+  { label: 'agent-registry', dir: 'packages/agent-registry', args: '' },
   { label: 'circles', dir: 'packages/circles', args: '' },
   { label: 'pod-client', dir: 'packages/pod-client', args: '' },
   { label: 'relay', dir: 'packages/relay', args: '' },

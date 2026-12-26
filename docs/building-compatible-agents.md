@@ -34,8 +34,8 @@ A Onderling agent advertises itself as a standards-shaped **A2A agent card** (`n
 `capabilities`, `authentication`, and an `x-onderling` block with `pubKey` / `groups` / `trustTiers`). Two things
 to read:
 
-- **`skills`** — the ops you can call, each already **filtered by your trust tier** (`public` /
-  `authenticated` / `trusted` / `private`): a lower tier simply sees fewer skills.
+- **`skills`** — the ops you can call, on an SDK agent's card **filtered by your trust tier** (`public` /
+  `authenticated` / `trusted` / `private`): a lower tier simply sees fewer skills. No Basis agent serves such a card.
 - **`properties`** *(planned facet)* — queryable attributes (see
   [`conventions/property-vocabulary.md`](./conventions/property-vocabulary.md)), filtered by your tier at a
   **rung** (a coarsened value), not binary show/hide.

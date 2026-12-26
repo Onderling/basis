@@ -4368,3 +4368,43 @@ answers both (`connectionCeiling.js`), from the weight and not from a list of na
 longer do. The household bot's screens are held to a person's role, not to this.
 
 Limits for a person: changed, What a connected screen may not do
+
+---
+
+## 2026-12-26 — Personas on one device are walled from each other; they meet only as contacts (Frits decided)
+
+**Status:** decided. Not built yet: the device today shares one contact book, one alias map, one peer graph and one "known" set
+across personas, and signs with the owner key when a sender is not registered. Each crossing is fixed in its own change.
+
+**Context:** a persona's own NKN client greeted contacts with the device's main key, and a second persona could send to an
+NKN address only another persona had learned. An audit then found the same root in more places: an incoming message is matched
+to the first contact row for its address in a book that holds every persona's rows, so a contact of one persona who writes to
+another can get a reply signed as the first. 2026-11-14 already said "a new persona is the real separation"; the code did not
+keep it.
+
+**Decision:** on one device, every lookup, send and answer acts for exactly one persona. It uses only that persona's contacts,
+peer keys and addresses, circles, items, grants and "known" set. To a persona, another persona's contact is a stranger. Nothing
+sent or answered is signed by, or names, another persona or the owner key. The general persona is a persona like any other.
+Personas meet only through named gates, as two contacts exchanging cards.
+
+- **A contact two personas know is two contacts,** each with its own row and its own thread.
+- **A block is per persona.** The block screen offers "all my personas" as an explicit choice.
+- **Named exceptions:** (1) the person's own screens may list across personas, read only; that view never feeds a door, a wire
+  check or a model. (2) The owner root keeps custody: derivation, restore, the recovery file, own-device sync, one sealed device
+  log and one pod space. (3) A model turn sees several personas only when the person ticked them. (4) The NKN switch and the
+  history mirror are per persona; "all my personas" only by the person's choice. (5) Settings may still inherit from the general
+  persona.
+- **A circle may mix relay, pod and NKN members.** At admission the admin's device checks that each member has a route. An NKN
+  member is reached at the persona's NKN address.
+
+**Alternatives:** *one block for the whole person:* a contact could test whether two personas are one person by being blocked by
+one and probing the other. *One contact row with a thread per persona:* the shared row is where the wrong-name reply came from.
+*The general persona as "you", seeing the others:* anything it sends could carry what the others know.
+
+**Limits, named:** one IP address or one relay socket can still tie personas together.
+
+Amends 2026-07-14 (a persona inherits contacts and circle memberships), 2026-07-28 and 2026-12-03 ("larger circles stay on relays
+and pods"), 2026-10-31 (one address per persona per circle: an NKN member has one address in all its circles) and 2026-11-12 (one
+block list per device). Sharpens 2026-11-14.
+
+Limits for a person: unchanged until it is built

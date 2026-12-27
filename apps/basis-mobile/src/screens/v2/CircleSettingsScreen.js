@@ -50,6 +50,8 @@ import { settingsSaveNeedsProposal } from '../../../../basis/src/v2/circlePolicy
 import { policySaveControlFor } from '../../../../basis/src/v2/circleRoleControl.js';
 import { policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../../../basis/src/v2/governanceAppWiring.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import { SettingsSearchField, useSettingsFoundStyle } from './Parts.js';
+import { circleSettingsSearch, SETTINGS_FOUND_MARK_MS } from '../../../../basis/src/v2/settingsSearch.js';   // "Find a setting" inside a circle's settings
 
 // Phase 4 §9 — the Connection & transport controls, read once from the static basisManifest.
 const SETTINGS_CONTROLS = settingsControlsFromManifest(basisManifest);
@@ -136,6 +138,32 @@ export default function CircleSettingsScreen({
   useEffect(() => { refreshPolicyProposals(); }, [refreshPolicyProposals]);
   // the alpha's "Geavanceerd" fold (alphaSurface.js ADVANCED_SETTINGS) — closed until tapped; web parity
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  // "Find a setting" (web parity): this circle's declared controls, searched; a result scrolls its row into view and
+  // marks it, opening the fold first when the row is folded there
+  const [findQuery, setFindQuery] = useState('');
+  const findResults = circleSettingsSearch(basisManifest, findQuery, { t });
+  const foundStyle = useSettingsFoundStyle();
+  const [foundCtl, setFoundCtl] = useState(null);
+  const scrollRef = useRef(null);
+  const connYRef = useRef(0);
+  const rowYRef = useRef({});
+  const pendingRef = useRef(null);
+  const scrollToRow = (id) => scrollRef.current?.scrollTo({ y: Math.max(0, connYRef.current + rowYRef.current[id] - theme.space.lg), animated: true });
+  const rowLayout = (id) => (e) => {
+    rowYRef.current[id] = e.nativeEvent.layout.y;
+    if (pendingRef.current === id) { pendingRef.current = null; scrollToRow(id); }
+  };
+  const chooseFound = (r) => {
+    setFindQuery('');
+    if (r.folded) setAdvancedOpen(true);
+    setFoundCtl(r.id);
+    if (rowYRef.current[r.id] === undefined) pendingRef.current = r.id; else scrollToRow(r.id);
+  };
+  useEffect(() => {
+    if (!foundCtl) return undefined;
+    const h = setTimeout(() => setFoundCtl(null), SETTINGS_FOUND_MARK_MS);
+    return () => clearTimeout(h);
+  }, [foundCtl]);
   const [guidedOpen, setGuidedOpen] = useState(false);   // Theme B — guided-setup chatbot modal
   const [storageNote, setStorageNote] = useState(null);  // §4 — pinboard storage-policy rejection note
   const baselinePodRef = useRef(undefined);              // §4 — pod tier at load (push only on change)
@@ -308,7 +336,11 @@ export default function CircleSettingsScreen({
           pageLabel → t(). Falls back to t('circle.settings.title') when no page. */}
       <Text style={styles.title}>{pageLabel(SETTINGS_PAGE, t, t('circle.settings.title'))}</Text>
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body} testID="circle-settings-scroll">
+      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body} testID="circle-settings-scroll">
+        {SETTINGS_CONTROLS.length ? (
+          <SettingsSearchField value={findQuery} onChange={setFindQuery} placeholder={t('circle.settings_search.field')} results={findResults}
+            noneText={t('circle.settings_search.none')} labelOf={t} onChoose={chooseFound} testID="circle-settings-search" />
+        ) : null}
         {/* Theme B — walk the basics in chat, then pre-fill the form below (the GUI hand-off). */}
         <Pressable
           style={styles.guided}
@@ -385,14 +417,14 @@ export default function CircleSettingsScreen({
         {/* Phase 4 §9 — Connection & transport controls (manifest-declared). The enabledWhen fold
             greys out incompatible options (route × capability); web parity with circleSettings.js. */}
         {SETTINGS_CONTROLS.length ? (
-          <View testID="circle-settings-connection">
+          <View testID="circle-settings-connection" onLayout={(e) => { connYRef.current = e.nativeEvent.layout.y; }}>
             <Text style={styles.section}>{t('circle.settings.connection')}</Text>
             {SETTINGS_CONTROLS.filter((ctl) => advancedOpen || !isAdvancedSetting(`control:${ctl.id}`)).map((ctl) => {
               const cs = controlEnable[ctl.id] || { enabled: true };
               if (ctl.kind === 'choice') {
                 const current = transport?.mode || (ctl.of && ctl.of[0]);
                 return (
-                  <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}`}>
+                  <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}`}>
                     <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                     <View style={styles.chipRow}>
                       {(ctl.of || []).map((opt) => {
@@ -415,7 +447,7 @@ export default function CircleSettingsScreen({
                 // Decision 3's admin control — same shared row model as web, so neither shell can offer a
                 // different set of kinds or compute a different next list (invariants #1/#2).
                 return (
-                  <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}`}>
+                  <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}`}>
                     <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                     <View style={styles.chipRow}>
                       {multiControlRows(ctl, working).map((r) => (
@@ -435,7 +467,7 @@ export default function CircleSettingsScreen({
               }
               if (ctl.kind === 'text') {
                 return (
-                  <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}`}>
+                  <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}`}>
                     <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                     <ThemedTextInput style={styles.input} value={relayInput} editable={cs.enabled}
                       placeholder={t('circle.settings.relayEndpoint_placeholder')} autoCapitalize="none"
@@ -458,7 +490,7 @@ export default function CircleSettingsScreen({
                 // Device-scoped toggle (wake-nudges): state lives on the DEVICE (`transport`),
                 // dispatches its op via runControl — never a circle-policy patch (web parity).
                 return (
-                  <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}${cs.enabled ? '' : '-disabled'}`}>
+                  <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}${cs.enabled ? '' : '-disabled'}`}>
                     <View style={styles.row}>
                       <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                       <Switch /* sets: op:* — the control's declared op */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
@@ -472,7 +504,7 @@ export default function CircleSettingsScreen({
               }
               // toggle → circle-policy field (patch), route-gated by enabledWhen.
               return (
-                <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}${cs.enabled ? '' : '-disabled'}`}>
+                <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}${cs.enabled ? '' : '-disabled'}`}>
                   <View style={styles.row}>
                     <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                     <Switch /* sets: policy:* — the control's declared policy field */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}

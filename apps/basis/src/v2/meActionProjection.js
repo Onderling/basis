@@ -1,6 +1,6 @@
 /**
  * The actions at the top of Me ("Share my card", "Scan") — a thin selector over renderWeb's `NavModel.meActions`, the
- * one module both shells read (web `circleProfile.js`, mobile `CircleProfileScreen.js`), exactly as the tab bar reads
+ * one module both Me panels read (through the shared `mePanelView`: web circleApp, mobile CircleLauncherScreen), exactly as the tab bar reads
  * `tabProjection.js`. The roster lives ONCE, in `manifest.meActions`.
  */
 import { renderWeb, renderMobile } from '@onderling/app-manifest';

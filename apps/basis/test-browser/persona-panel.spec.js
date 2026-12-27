@@ -24,7 +24,7 @@ test('the persona panel opens over the tab; the settings button comes back to th
   await page.locator('.cc-persona-button__button').click();
   const panel = page.locator('.cc-persona-panel');
   await expect(panel).toBeVisible({ timeout: 15_000 });
-  await expect(panel.locator('[data-block-type="identityLine"] .cc-profile__title')).toBeVisible({ timeout: 20_000 });
+  await expect(panel.locator('.cc-window__title')).toBeVisible({ timeout: 20_000 });
   await expect(panel.locator('.cc-profile__share-contact'), 'Deel mijn kaart').toBeVisible();
   await expect(panel.locator('.cc-profile__scan'), 'Scan is in the "+" only').toHaveCount(0);
   await expect(panel.locator('.cc-profile__gear'), 'no settings door in the panel').toHaveCount(0);
@@ -52,7 +52,7 @@ test('the persona panel opens over the tab; the settings button comes back to th
   await page.locator('.cc-persona-button').screenshot({ path: 'test-results/persona-button-ring.png' });
   await button.click();
   const words = page.locator('.cc-persona-panel__availability');
-  await expect(words, 'the availability row in the panel').toHaveText(/·/, { timeout: 15_000 });
+  await expect(words, 'the availability row in the panel: the state in words, with Change beside it').toHaveText(/not connected|niet verbonden/i, { timeout: 15_000 });
   await words.click();
   await expect(page.locator('.circle-availability__title')).toBeVisible({ timeout: 15_000 });
   expect(errs).toEqual([]);

@@ -4,7 +4,7 @@
  * Vitest can't render RN (see vitest.config.js), so — following the portable-vitest cadence — this
  * covers the two portable contracts the mobile nav entry rests on, rather than spinning up RN:
  *   • the entry's LABEL is the shared, localised `circle.profile.sharedWithMe` key (web ≡ mobile:
- *     the mobile CircleProfileScreen button + the web Mij button resolve the SAME key), and
+ *     the mobile and the web Me button resolve the SAME key), and
  *   • the view the entry routes to (SharedWithMeScreen) renders over the SAME shared selector +
  *     opener web's view uses — proven by barrel identity (no mobile fork).
  */

@@ -481,8 +481,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // for. `getCircleScope` below closes over it and only runs at op time, long after.)
   let householdDataSource;
   // Per-circle store registry (no-pod scoping). One shared DataSource; each circle gets an ItemStore
-  // rooted at mem://household/circles/<id>/ so its list is its OWN. A call that names no circle has no store (it is
-  // refused, `circleRequired`): there is no bucket that belongs to no circle.
+  // rooted at mem://household/circles/<id>/ so its list is its OWN; a call that names no circle has none (`circleRequired`).
   const householdStores = new Map();   // circleId → HouseholdStore
   function getCircleScope(id) {
     let store = householdStores.get(id);
@@ -497,8 +496,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // (read verbs like listOpen aren't auto-scoped by the dispatch). circleId in args still wins.
   const getActiveHouseholdCircleId = typeof opts.getActiveCircleId === 'function' ? opts.getActiveCircleId : () => null;
   // The circle a call means when it names none: a household bot's own circle (its id is minted at its first boot and kept, once
-  // the identity is up, below), else none: the call is refused (`circleRequired`), or lands in the own store for a noun
-  // declared there.
+  // the identity is up, below), else none: refused (`circleRequired`), or the own store for a noun declared there.
   let homeCircleId = null;
   function resolveCircleId(args) {
     return (circleArg(args) ?? getActiveHouseholdCircleId()) || homeCircleId;
@@ -1734,8 +1732,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       }
     }
   }
-  // No default circle is wired at boot: a person's node wires a circle when it is opened or joined, a household bot its own
-  // (as the tasks circle, below).
+  // No default circle is wired at boot: a circle is wired when opened or joined (a household bot's as its tasks circle, below).
 
   async function persistCirclePeers(circleId) {
     const m = circleMirrors.get(circleId);
@@ -1756,8 +1753,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // EXISTING list. When a GENUINELY new peer is added we re-publish that circle's current open items
   // (etag-deduped by the receiver), so both sides converge. Per-circle.
   async function republishCircleItemsToNewPeer(circleId) {
-    const id = circleId;
-    if (!id) return;
+    const id = circleId; if (!id) return;
     let items = [];
     try { items = await householdApp.listOpen(householdService.stores.getStore(id), {}); } catch { return; }
     // A catch-up republish rides the SIGNED lane only (the unsigned mirror carry is deleted). Without an
@@ -6192,8 +6188,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The household's demo items are DEMO data (ledger L1069): written only when a demo boot asks (`seedDemoData`;
   // `seedHousehold: false` still opts a demo fixture out). A real start writes none — and removes, once per device,
   // the copies earlier starts left behind (only the demo author's items with a demo text; `demoHouseholdSeed.js`).
-  // A person's node has no home circle: a demo boot seeds the circle the shell has open (none open: nothing), and the
-  // demo copies older starts left in the old bucket go with the bucket's move (below).
+  // A person's node has no home circle: a demo boot seeds the open circle (none: nothing); old demo copies go with the bucket.
   const seedCircleId = () => homeCircleId ?? getActiveHouseholdCircleId() ?? null;
   if (seedCircleId()) {
     const homeStore = householdService.stores.getStore(seedCircleId());
@@ -8089,8 +8084,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // household is the only app with a capability entry today; `by`/`circleId` are sourced
       // exactly like the bespoke household path below (chatId.pubKey actor · resolved circle).
       if (g?.app === 'household' && householdService) {
-        // no circle named and none open: a noun declared for the person's own place lands in their own store (never at a
-        // door); any other is refused
+        // no circle named, none open: a noun declared for the own place goes to the own store (never at a door), else refused
         const unscoped = !resolveCircleId(args);
         if (unscoped && (ctx?.caller || !opScopes(householdManifest.nouns?.[g.noun]).includes('own'))) return circleRequired(tr);
         if (unscoped) args = { ...(args ?? {}), circleId: OWN_DEVICES_SCOPE };
@@ -10588,8 +10582,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
     /** This circle's current fan-out recipients — what `feedHouseholdRoster` reconciles against. */
     listCirclePeers: async (circleId) => {
-      const id = (typeof circleId === 'string' && circleId) ? circleId : null;
-      if (!id) return [];
+      const id = (typeof circleId === 'string' && circleId) ? circleId : null; if (!id) return [];
       const mirror = await ensureCircleMirror(id);
       return mirror.listPeers?.() ?? [];
     },
@@ -10727,8 +10720,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         const pr = env?.payload?.__pairReq;
         if (pr && typeof pr.addr === 'string' && pr.addr && pr.addr !== chatId.pubKey) {
           const cid = (typeof pr.circleId === 'string' && pr.circleId) ? pr.circleId : null;
-          // a request that names no circle names nothing to add the peer to: counted, nothing added
-          if (!cid) { inboundRefused['pair-request-no-circle'] = (inboundRefused['pair-request-no-circle'] ?? 0) + 1; return undefined; }
+          if (!cid) { inboundRefused['pair-request-no-circle'] = (inboundRefused['pair-request-no-circle'] ?? 0) + 1; return undefined; }   // names no circle: nothing added
           // Honoured only from a member of that circle (by the roster the membership rail folds) or one of my own
           // devices — the sender AND the address it asks to add. A stranger's request would otherwise grow the
           // circle's persisted peer list on its say-so, and make this device re-fan every open item to every member
@@ -11620,8 +11612,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const pid of personas.keys()) writeDeviceLink(pid);
     onPersonaStarted = writeDeviceLink;   // …and a persona that starts later (created here, or handed) writes its own
   }
-  // a person's node: what an older version left in the old 'household' bucket moves once into the own store (riding the own
-  // lane, which is wired by now); a household bot's moved into its circle at its boot (`householdAtBoot`)
+  // a person's node: the old 'household' bucket moves once into the own store, on its wired lane (a bot's: `householdAtBoot`)
   api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore,
     markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) });
   // a move a re-key left unfinished, before anything of this start is signed: the address left may be retired at the members

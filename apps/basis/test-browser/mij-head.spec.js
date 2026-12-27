@@ -21,7 +21,7 @@ test('a second Mij landing reads nothing; a registry change while shown is read 
   for (let i = 0; i < 2; i += 1) {   // one round trip to settle, then the measured one
     await page.locator('.cc-persona-button__button').click();
     await page.waitForTimeout(2500);
-    await page.locator('.cc-persona-panel__close').click();
+    await page.locator('.cc-persona-panel .cc-window__close').click();
     await page.locator('[data-tab="circles"]').first().click();
     await page.waitForTimeout(1500);
   }

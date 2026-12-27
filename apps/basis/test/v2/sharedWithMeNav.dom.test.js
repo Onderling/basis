@@ -8,7 +8,7 @@
  * mobile: both paint the same item and open the same view through the SAME `buildSharedWithMe`.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { renderCircleProfile } from '../../web/v2/circleProfile.js';
+import { renderCircleScreen } from '../../web/v2/circleScreen.js';
 import { renderCircleMyData } from '../../web/v2/circleMyData.js';
 import { renderSharedWithMe } from '../../web/v2/sharedWithMe.js';
 import { buildSharedWithMe } from '../../src/v2/sharedWithMe.js';
@@ -18,22 +18,22 @@ function mount() { const el = document.createElement('div'); document.body.appen
 const tagT = (k) => `T:${k}`;
 const awaitingBlock = (items) => ({ blockId: 'aw', type: 'awaiting', status: items.length ? 'ok' : 'empty', content: { items } });
 
-describe('shared-with-me: a chip on Mij (no longer a door behind My data)', () => {
+describe('shared-with-me: a chip in "what waits for you" (no longer a door behind My data)', () => {
   it('the chip shows when something was shared, labelled via t(); none when nothing was', () => {
     const withChip = mount();
-    renderCircleProfile(withChip, { t: tagT, blocks: [awaitingBlock(awaitingItems({ sharedWithMe: 2 }))], onBlockAction: () => {} });
+    renderCircleScreen(withChip, { t: tagT, blocks: [awaitingBlock(awaitingItems({ sharedWithMe: 2 }))], onAction: () => {} });
     const chip = withChip.querySelector('.circle-screen__awaiting[data-kind="shared"]');
     expect(chip).not.toBeNull();
     expect(chip.textContent).toBe('T:circle.mij.awaiting_shared');
     const without = mount();
-    renderCircleProfile(without, { t: tagT, blocks: [awaitingBlock(awaitingItems({ sharedWithMe: 0 }))], onBlockAction: () => {} });
+    renderCircleScreen(without, { t: tagT, blocks: [awaitingBlock(awaitingItems({ sharedWithMe: 0 }))], onAction: () => {} });
     expect(without.querySelector('.circle-screen__awaiting[data-kind="shared"]')).toBeNull();
   });
 
   it('the chip opens the inbox (its action), and My data has no door to it any more', () => {
     const el = mount();
     const onBlockAction = vi.fn();
-    renderCircleProfile(el, { t: tagT, blocks: [awaitingBlock(awaitingItems({ sharedWithMe: 1 }))], onBlockAction });
+    renderCircleScreen(el, { t: tagT, blocks: [awaitingBlock(awaitingItems({ sharedWithMe: 1 }))], onAction: onBlockAction });
     el.querySelector('.circle-screen__awaiting[data-kind="shared"]').click();
     expect(onBlockAction).toHaveBeenCalledWith({ kind: 'open-shared-with-me' });
     const data = mount();

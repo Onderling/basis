@@ -53,7 +53,7 @@ test('a bank account number is asked about first, left out on request, remembere
 
   // Mij lists it, and one tap takes it off
   await page.locator('.cc-persona-button__button').click();
-  await page.locator('.circle-screen__identity-edit').click();
+  await page.locator('.cc-persona-panel__name').click();
   const off = page.locator('[data-testid="mij-sent-unasked-default-iban"]');
   await expect(off).toBeVisible({ timeout: 20_000 });
   await off.click();

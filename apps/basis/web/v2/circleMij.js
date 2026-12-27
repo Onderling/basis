@@ -1,15 +1,12 @@
 /**
- * basis v2 — "Mij → persona's" (web DOM renderer, bulletin design language).
+ * basis v2 — "Name and personas", the person's own editor (web DOM renderer), as ordinary cards: each part under a
+ * section label (the shared part), in a card of rows (PERSONA_CARD_LOOK, src/v2/uiParts.js, read as `--persona-*`).
  *
- * Three stacked sections over the shared read-model (`src/v2/personaView.js`
- * → buildMijViewModel; web ≡ mobile by construction):
- *   1. MIJN ALGEMENE PERSONA — the default profile's properties as rows
- *      (mono key · value · ladder hint) + offerings/drivers as chips with a
- *      dashed "+ vaardigheid of drijfveer" inline form,
- *   2. PERSONA'S — one card per profile; the root card is the truth layer
- *      (rust border); other cards show per key: volgt-algemeen / EIGEN / ∅,
- *   3. PER CIRCLE — the who-sees-what table (persona × key × rung × released
- *      value + a charter column), with dashed share-affordances.
+ * Three parts over the shared read-model (`src/v2/personaView.js` → buildMijViewModel; web ≡ mobile by construction):
+ *   1. About you, in general — the default profile's facts as rows (what it is · its value); a row opens its own
+ *      editor, which says in words how coarsely a circle may see it; the offerings and interests as chips,
+ *   2. Your personas — one card per profile; per fact: follows the general one / its own value / not shared,
+ *   3. What each circle sees — per circle: persona × fact × how coarse × what it shows, with the share acts.
  *
  * Pure render — the host (`circleApp.js`) owns the op calls:
  *   onSetProperty(key, value)                        → setProfileProperty (default profile)
@@ -28,7 +25,8 @@ import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // th
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sentUnaskedLine } from '../../src/v2/sentUnaskedRow.js';
 import { shareOutcome, mediaRefusedHere } from '../../src/v2/shareOutcome.js';
-import { personaPanelState } from '../../src/v2/personaView.js';
+import { personaPanelState, coarsenessLine } from '../../src/v2/personaView.js';
+import { sectionLabel } from './uiParts.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -37,21 +35,11 @@ function el(tag, className, text) {
   return node;
 }
 
-/** Bulletin section chrome: rust eyebrow + tagline above a 3px ink top-rule. */
-function section(tr, eyebrowKey, taglineKey) {
+/** A part of the editor: its section label (small grey capitals, the shared part), then its card. */
+function section(tr, labelKey) {
   const sec = el('section', 'cc-mij__section');
-  const head = el('div', 'cc-mij__head');
-  head.appendChild(el('span', 'cc-mij__eyebrow', tr(eyebrowKey)));
-  head.appendChild(el('span', 'cc-mij__tagline', tr(taglineKey)));
-  sec.appendChild(head);
+  sec.appendChild(sectionLabel(tr(labelKey)));
   return sec;
-}
-
-/** Localised finest→coarsest ladder hint, e.g. "ladder: wijk → gemeente → regio → ∅". */
-function ladderHint(tr, ladder) {
-  if (!Array.isArray(ladder) || !ladder.length) return '';
-  const rungs = ladder.map((r) => tr(`circle.mij.rung.${r}`, { defaultValue: r }));
-  return tr('circle.mij.ladder_hint', { ladder: rungs.join(' → ') });
 }
 
 export function renderMij(container, {
@@ -96,12 +84,12 @@ export function renderMij(container, {
   return container;
 }
 
-// ── 1 · MIJN ALGEMENE PERSONA — de waarheidslaag ────────────────────────────
+// ── 1 · About you, in general ───────────────────────────────────────────────
 // `lang` is threaded in rather than closed over: this is a module-level function, not nested inside
 // `renderMij`, so the `lang` it used to read resolved to NOTHING and the coarse-category chip threw a
 // ReferenceError — taking the persona screen down for anyone whose offering carries a category.
 function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver, onSetPicture, resolvePicture, currentPicture, lang = 'nl' }) {
-  const sec = section(tr, 'circle.mij.general_eyebrow', 'circle.mij.general_tagline');
+  const sec = section(tr, 'circle.mij.general_eyebrow');
   const panel = el('div', 'cc-mij__panel');
 
   // Profile picture — a media-typed persona attribute. Pick an image → the host
@@ -146,13 +134,14 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
     if (p.value == null) valueBtn.classList.add('cc-mij__value-btn--unset');
     row.appendChild(valueBtn);
 
-    row.appendChild(el('span', 'cc-mij__ladder', ladderHint(tr, p.ladder)));
-
     if (typeof onSetProperty === 'function') {
       valueBtn.addEventListener('click', () => {
         const open = row.querySelector('.cc-mij__editor');
         if (open) { open.remove(); return; }
         const editor = el('div', 'cc-mij__editor');
+        // the row's own page says how coarsely a circle may see this fact, in words (no ladder, no ∅)
+        const coarse = coarsenessLine(p.ladder, tr);
+        if (coarse) editor.appendChild(el('span', 'cc-mij__hint cc-mij__coarseness', coarse));
         if (p.free) {
           const input = el('input', 'cc-mij__input');
           input.type = 'text';
@@ -231,7 +220,6 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
       }
     }
     row.appendChild(chips);
-    row.appendChild(el('span', 'cc-mij__ladder', ladderHint(tr, ['all', 'none'])));
     panel.appendChild(row);
     if (typeof onSaveDriver !== 'function') continue;
 
@@ -303,9 +291,9 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
   return sec;
 }
 
-// ── 2 · PERSONA'S — filters + uitzonderingen op de algemene ────────────────
+// ── 2 · Your personas ───────────────────────────────────────────────────────
 function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }) {
-  const sec = section(tr, 'circle.mij.personas_eyebrow', 'circle.mij.personas_tagline');
+  const sec = section(tr, 'circle.mij.personas_eyebrow');
   const grid = el('div', 'cc-mij__grid');
 
   for (const p of (model.personas || [])) {
@@ -313,7 +301,6 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
     card.dataset.personaId = p.id;
     const head = el('div', 'cc-mij__card-head');
     head.appendChild(el('h4', 'cc-mij__card-name', p.name));
-    if (p.isDefault) head.appendChild(el('span', 'cc-mij__card-tag', tr('circle.mij.truth_tag')));
     card.appendChild(head);
 
     for (const entry of (p.entries || [])) {
@@ -321,7 +308,7 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
       line.dataset.key = entry.key;
       line.appendChild(el('span', 'cc-mij__entry-key', tr(`circle.aboutme.key.${entry.key}`, { defaultValue: entry.key })));
       if (entry.state === 'own') {
-        // The root card's own values ARE the general truth — no EIGEN mark there.
+        // The general persona's own values are the general ones: no "own" mark there.
         if (!p.isDefault) line.appendChild(el('span', 'cc-mij__own-mark', tr('circle.mij.own_mark')));
         // Value-localised keys (availability) show their localised token, not a raw one.
         const ownDisp = (entry.l10n && entry.value != null)
@@ -433,9 +420,9 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
   return sec;
 }
 
-// ── 3 · PER CIRCLE — wie ziet wat ────────────────────────────────────────────
+// ── 3 · What each circle sees ───────────────────────────────────────────────
 function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, onSetMayAsk = null, stoppedLabels = [], onResumeLabel = null, onShareToCircle, canCarryMedia = null }) {
-  const sec = section(tr, 'circle.mij.circles_eyebrow', 'circle.mij.circles_tagline');
+  const sec = section(tr, 'circle.mij.circles_eyebrow');
   const circles = model.circles || [];
   if (!circles.length) {
     sec.appendChild(el('p', 'cc-mij__empty-note', tr('circle.mij.no_circles')));

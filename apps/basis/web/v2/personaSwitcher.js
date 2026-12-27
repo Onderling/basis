@@ -1,49 +1,45 @@
 /**
- * basis v2 — the header switcher (web DOM renderer): which of this device's selves the app shows now. Painted from the
- * shared model (`switcherModel`): one row per self (a tick; the last one on cannot be turned off), "Alle", and each
- * self's own editor. Every act is the op the model compiles (`screen-set-personas`); the host runs it.
+ * basis v2 — which personas the app shows (web DOM renderer), in the shared window (`paintWindow`: its title is the
+ * words of the Me panel's row that opens it, ✕ closes). Painted from the shared model (`switcherModel`): one row per
+ * self (a tick; the last one on cannot be turned off) with its own "Edit", and "All" as the window's button. Every act
+ * is the op the model compiles (`screen-set-personas`); the host runs it. The phone's twin is PersonaSwitcherModal.js.
  */
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { paintWindow, menuRow } from './uiParts.js';
 
+/**
+ * Paint into `container` (a fixed layer the host placed). Returns the window (`{ sheet, body, foot, close }`).
+ * @param {HTMLElement} container
+ * @param {{ model: ReturnType<typeof import('../../src/v2/personaSet.js').switcherModel>, t?: Function, onAct?: Function,
+ *   onEdit?: (id: string) => void, onClose?: Function }} p
+ */
 export function renderPersonaSwitcher(container, { model, t, onAct, onEdit, onClose } = {}) {
-  if (!container || !model) return container;
+  if (!container || !model) return null;
   const tr = translatorOr(t, 'personaSwitcher.js');
-  container.innerHTML = '';
-  container.classList.add('cc-persona-switcher');   // ADD: it paints into a borrowed card whose class carries the theme's background
-  const title = document.createElement('h3');
-  title.textContent = tr('circle.switcher.title');
-  container.appendChild(title);
-  for (const row of model.rows) {
-    const line = document.createElement('div');
-    line.className = 'cc-persona-switcher__row';
-    line.dataset.self = row.id;
-    const tick = document.createElement('button');
-    tick.type = 'button';
-    tick.className = 'cc-btn cc-btn--quiet cc-persona-switcher__tick';
-    tick.setAttribute('aria-pressed', String(row.on));
-    tick.disabled = !row.canToggle;
-    tick.textContent = `${row.on ? '☑' : '☐'} ${row.id === 'default' ? tr('circle.switcher.you') : (row.name || row.id)}`;
-    tick.addEventListener('click', () => { const op = model.toggle(row.id); if (op) onAct?.(op); });
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'cc-btn cc-btn--quiet cc-persona-switcher__edit';
-    edit.textContent = `${tr('circle.switcher.edit')} ▸`;
-    edit.addEventListener('click', () => onEdit?.(row.id));
-    line.append(tick, edit);
-    container.appendChild(line);
-  }
-  const all = document.createElement('button');
+  const doc = container.ownerDocument ?? document;
+  const all = doc.createElement('button');
   all.type = 'button';
   all.className = 'cc-btn cc-btn--quiet cc-persona-switcher__all';
   all.disabled = model.allOn;
   all.textContent = tr('circle.switcher.all');
   all.addEventListener('click', () => onAct?.(model.all()));
-  container.appendChild(all);
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'cc-btn cc-btn--quiet cc-persona-switcher__close';
-  close.textContent = tr('circle.vandaag.done');
-  close.addEventListener('click', () => onClose?.());
-  container.appendChild(close);
-  return container;
+  const w = paintWindow(container, { title: tr('circle.switcher.title'), actions: [all], onClose, t: tr, className: 'cc-persona-switcher' });
+  w.closeButton.classList.add('cc-persona-switcher__close');
+  for (const row of model.rows) {
+    const line = menuRow({
+      label: `${row.on ? '☑' : '☐'} ${row.id === 'default' ? tr('circle.switcher.you') : (row.name || row.id)}`,
+      className: 'cc-persona-switcher__tick',
+      onPress: row.canToggle ? () => { const op = model.toggle(row.id); if (op) onAct?.(op); } : undefined,
+      pin: { label: tr('circle.switcher.edit'), onPin: () => onEdit?.(row.id) },
+      pinClassName: 'cc-persona-switcher__edit',
+    }, { doc });
+    line.classList.add('cc-persona-switcher__row');
+    line.dataset.self = row.id;
+    const tick = line.querySelector('.cc-persona-switcher__tick');
+    tick.setAttribute('aria-pressed', String(row.on));
+    // the last one on cannot be turned off; its "Edit" still opens it
+    tick.disabled = !row.canToggle;
+    w.body.appendChild(line);
+  }
+  return w;
 }

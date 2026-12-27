@@ -55,7 +55,7 @@ async function closePanel(page) {
 async function openPersonaPanel(page) {
   await closePanel(page);
   await page.locator('.cc-persona-button__button').click(); await page.waitForTimeout(1500);
-  await page.locator('.circle-screen__identity-edit').first().click(); await page.waitForTimeout(2000);
+  await page.locator('.cc-persona-panel__name').first().click(); await page.waitForTimeout(2000);
 }
 /** Press this circle's share / stop-sharing button in Mij's table. Names the branch it took. */
 async function pressShareFor(page, circleId) {

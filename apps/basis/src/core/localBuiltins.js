@@ -1388,8 +1388,8 @@ async function setRelay(args, { agent, t }) {
 }
 
 /**
- * `/relay-code <code> [--url <relay>]` — keep a relay operator's tester code for that relay (the one in use when no
- * url is given); `--clear` or a blank code removes it. The code goes to the vault (`relayCodes.js`), is sent on the
+ * `set-relay-code {code, url?, clear?}` — keep a relay operator's tester code for that relay (the one in use when no
+ * url is given); `clear` or a blank code removes it. No surface: the shells' field, the invite link and the box call it. The code goes to the vault (`relayCodes.js`), is sent on the
  * next register to that relay, and is never echoed: the answer names the relay, not the code. The relay in use is
  * asked again on its open socket, so the code is used at once.
  */

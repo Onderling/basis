@@ -99,3 +99,26 @@ describe('a real agent given its relay\'s tester code', () => {
     } finally { for (const s of spies) s.mockRestore(); await teardown(node); }
   }, 30_000);
 });
+
+/**
+ * No door sets a code: a person at a Telegram (or any) door, even the bot's admin, is refused `set-relay-code`, and
+ * nothing is kept. The op has no surface either, so no typed line carries a code into a thread, the history or a model.
+ */
+describe('a relay tester code is set by the device, never through a door', () => {
+  it('the bot\'s admin at its door is refused and nothing is kept; the op declares no surface', async () => {
+    const { bootRealAgentNode, teardown } = await import('./support/pairRealAgents.js');
+    const { botOpLevel, botRoleAllows } = await import('../src/v2/botOpMap.js');
+    const { default: manifest } = await import('../manifest.js');
+    const node = await bootRealAgentNode('door', { agentOpts: { doorOpLevel: botOpLevel, doorRoleAllows: botRoleAllows } });
+    try {
+      const { agent } = node;
+      await agent.setDoorCaller('telegram:2', 'admin');
+      const r = await agent.callSkill('basis', 'set-relay-code', { url: 'wss://relay.test', code: CODE }, { caller: 'telegram:2', threadId: 'telegram:2' });
+      expect(r?.ok, JSON.stringify(r)).toBe(false);
+      expect(agent.relayCodes.codeFor('wss://relay.test')).toBe(null);
+      const op = (manifest.operations ?? []).find((o) => o.id === 'set-relay-code');
+      expect(op?.visibility).toBe('private');
+      expect(Object.keys(op?.surfaces ?? {})).toEqual([]);
+    } finally { await teardown(node); }
+  }, 60_000);
+});

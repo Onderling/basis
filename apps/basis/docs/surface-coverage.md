@@ -21,7 +21,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `lookup-peer` | list | read | ✅ | ✅ | · | · | · | · | · |  |
 |  | `publish-peer` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
 |  | `security-status` | list | read | ✅ | ✅ | · | · | · | · | · |  |
-|  | `set-relay-code` | submit | · | · | ✅ | · | · | · | · | · |  |
+|  | `set-relay-code` | submit | · | · | · | · | · | · | · | · |  |
 |  | `set-relay` | submit | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
 |  | `transport-mode` | submit | · | ✅ | ✅ | · | · | · | · | hand-built |  |
 |  | `transports` | list | read | ✅ | ✅ | · | · | · | · | · |  |
@@ -359,7 +359,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `addToolbox` | add-toolbox | · | · | · | · | · | · | · | · |  |
 |  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · | · | · |  |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **totals** | 354 ops | | 121 | 231 | 194 | 29 | 10 | 146 | 70 | 7 hand-built | |
+| **totals** | 354 ops | | 121 | 231 | 193 | 29 | 10 | 146 | 70 | 7 hand-built | |
 
 ### Flows
 
@@ -378,7 +378,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 
 _An op that changes something, has a slash command, and no control: none generated, none declared hand-built (`control: { handBuilt }`), no declared reason for having none (`control: { none }`). Reads are not listed._
 
-**57**: basis:set-relay-code, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-personas, basis:screen-set-circles, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config, basis:screen-undo, tasks:setMyAvailability, tasks:setAvailabilityOptIn, tasks:pauseCircle, tasks:unpauseCircle, household:resumePersona, household:confirmAloneInCircles, household:setNknChoice, pinboard:leaveGroup, pinboard:setHolidayMode, pinboard:setContactTrust, pinboard:ignoreMessageRequest, pinboard:decideOfferingAsk, pinboard:withdrawSharedCard, lists:makeChore, lists:entryReminders, lists:restoreList, lists:restoreEntry, lists:editEntry, agents:setAgentSkillExposure, params:setAppearance, messages:passLine, assistant:assistant-memory, assistant:assistant-forget, assistant:assistant-reminders, assistant:cancelReminder, assistant:assistant-quiet, assistant:assistant-overview, assistant:assistant-language, assistant:assistant-apps, assistant:assistant-role, assistant:assistant-cohort, assistant:assistant-invite, assistant:assistant-rotate, assistant:assistant-circle, assistant:assistant-toolbox, assistant:assistant-revoke, assistant:assistant-view, assistant:assistant-agenda-link, assistant:assistant-screen, assistant:assistant-screen-paste, assistant:assistant-screen-confirm, assistant:assistant-link, assistant:assistant-link-confirm, assistant:assistant-inapp, assistant:assistant-unlink, assistant:assistant-screen-approve, assistant:assistant-screens, assistant:assistant-export
+**56**: basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-personas, basis:screen-set-circles, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config, basis:screen-undo, tasks:setMyAvailability, tasks:setAvailabilityOptIn, tasks:pauseCircle, tasks:unpauseCircle, household:resumePersona, household:confirmAloneInCircles, household:setNknChoice, pinboard:leaveGroup, pinboard:setHolidayMode, pinboard:setContactTrust, pinboard:ignoreMessageRequest, pinboard:decideOfferingAsk, pinboard:withdrawSharedCard, lists:makeChore, lists:entryReminders, lists:restoreList, lists:restoreEntry, lists:editEntry, agents:setAgentSkillExposure, params:setAppearance, messages:passLine, assistant:assistant-memory, assistant:assistant-forget, assistant:assistant-reminders, assistant:cancelReminder, assistant:assistant-quiet, assistant:assistant-overview, assistant:assistant-language, assistant:assistant-apps, assistant:assistant-role, assistant:assistant-cohort, assistant:assistant-invite, assistant:assistant-rotate, assistant:assistant-circle, assistant:assistant-toolbox, assistant:assistant-revoke, assistant:assistant-view, assistant:assistant-agenda-link, assistant:assistant-screen, assistant:assistant-screen-paste, assistant:assistant-screen-confirm, assistant:assistant-link, assistant:assistant-link-confirm, assistant:assistant-inapp, assistant:assistant-unlink, assistant:assistant-screen-approve, assistant:assistant-screens, assistant:assistant-export
 
 ## Gaps for the gate/LLM + inline-menu work
 

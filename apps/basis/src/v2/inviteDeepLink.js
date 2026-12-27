@@ -12,6 +12,11 @@ export function appBaseUrl(loc) {
 }
 
 /**
+ * The link parameter a relay's tester code rides in. Not `code`: that is the sign-in callback's (OIDC) on the same page.
+ */
+export const RELAY_CODE_PARAM = 'relaycode';
+
+/**
  * The deep link for an invite URI, optionally carrying the relay to dial and that relay's tester code. Same encoding the
  * reader expects. The code rides only WITH its relay: pass it only when the inviter uses that relay (the caller reads it
  * from its own `relayCodes` for exactly that address), and it is dropped when there is no relay.
@@ -19,11 +24,11 @@ export function appBaseUrl(loc) {
 export function inviteDeepLink(loc, inviteUri, relayUrl, relayCode = null) {
   return `${appBaseUrl(loc)}?join=${encodeURIComponent(inviteUri)}`
     + (relayUrl ? `&relay=${encodeURIComponent(relayUrl)}` : '')
-    + (relayUrl && typeof relayCode === 'string' && relayCode ? `&code=${encodeURIComponent(relayCode)}` : '');
+    + (relayUrl && typeof relayCode === 'string' && relayCode ? `&${RELAY_CODE_PARAM}=${encodeURIComponent(relayCode)}` : '');
 }
 
 /**
- * The relay and its tester code a link carries (`?relay=&code=`), read from the link's query (or a `URLSearchParams`):
+ * The relay and its tester code a link carries (`?relay=&relaycode=`), read from the link's query (or a `URLSearchParams`):
  * the code only beside a usable relay address, since a code means nothing without the relay it is for.
  * @returns {{relayUrl: string|null, relayCode: string|null}}
  */
@@ -36,8 +41,21 @@ export function linkRelayCode(textOrParams) {
   }
   const relay = params?.get('relay') ?? null;
   const relayUrl = isRelayUrl(relay) ? relay.trim() : null;
-  const code = (params?.get('code') ?? '').trim();
+  const code = (params?.get(RELAY_CODE_PARAM) ?? '').trim();
   return { relayUrl, relayCode: relayUrl && code ? code : null };
+}
+
+/**
+ * The address a page shows once it has read a link's tester code: the same, without `relaycode` (null when the address
+ * carried none, so nothing needs replacing). The shells put it in the address bar at once (never in the history).
+ */
+export function withoutRelayCode(href) {
+  try {
+    const u = new URL(href);
+    if (!u.searchParams.has(RELAY_CODE_PARAM)) return null;
+    u.searchParams.delete(RELAY_CODE_PARAM);
+    return u.pathname + u.search + u.hash;
+  } catch { return null; }
 }
 
 /**

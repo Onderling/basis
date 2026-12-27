@@ -67,7 +67,7 @@ import { PodClient, generateKeypair as podGenerateKeypair, createSealedPodClient
 // #36 pod-sync — the shared factory that builds the register's self-sealed, path-mapped settings pod inner
 // (kept in src/ so web ≡ mobile by construction; the shell only composes it, no routing logic — invariant 1).
 import { createSettingsPodMedium } from '../../src/v2/settingsPodMedium.js';
-import { inviteDeepLink, linkRelayCode, keepRelayCode } from '../../src/v2/inviteDeepLink.js';
+import { inviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode } from '../../src/v2/inviteDeepLink.js';
 import { alphaViewMode, isAlphaTab, ALPHA_FALLBACK_TAB } from '../../src/v2/alphaSurface.js';
 import { runPendingForget, markerVaultOver, circleIdsFrom } from '../../src/v2/enrolForgets.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks, wipeKeyValueStorage, deleteDatabases, restorePhraseWithoutAgent, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
@@ -1627,6 +1627,9 @@ let resolveSkill = null; // (opId, args) => Promise<object|null>
 // (`podAuth.handleRedirect`) strips `?code=…&state=…` on load (it treats `code` as an OIDC auth
 // code), which would wipe a boot parameter such as `?addbot` before we read it. Snapshot first.
 const _bootSearch = (typeof window !== 'undefined' && window.location) ? window.location.search : '';
+// a relay's tester code a link brought (`?relaycode=`) is read from `_bootSearch` once and taken out of the address bar
+// at once: never in the history, a bookmark, a shared screenshot or a later page's referrer
+scrubRelayCodeFromLocation();
 // the fragment the app was opened with, before any handler scrubs a link from it (the first open reads it: a link is
 // the scan door, already answered)
 const _bootHash = (typeof window !== 'undefined' && window.location) ? window.location.hash : '';
@@ -6256,6 +6259,13 @@ async function takeScannedText(text, { for: purpose = null } = {}) {
   const paint = r.target ? SCAN_PAINTERS[r.target.id] : undefined;
   if (paint === undefined) { globalThis.alert?.(t('scan_qr.scan_unknown')); return; }
   await paint(r.needs, text, r.target);
+}
+
+function scrubRelayCodeFromLocation() {
+  try {
+    const shown = withoutRelayCode(window.location.href);
+    if (shown) window.history.replaceState(window.history.state, '', shown);
+  } catch { /* no window (a test's import) */ }
 }
 
 async function showJoinCircle(inviteArg) {

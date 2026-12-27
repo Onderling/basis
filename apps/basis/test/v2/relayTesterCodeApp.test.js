@@ -4,7 +4,7 @@
  * names the reason, never the code; the reasons the words cover are the ones the transport and the relay give.
  */
 import { describe, it, expect } from 'vitest';
-import { inviteDeepLink, parseInviteDeepLink, linkRelayCode, keepRelayCode } from '../../src/v2/inviteDeepLink.js';
+import { inviteDeepLink, parseInviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode, RELAY_CODE_PARAM } from '../../src/v2/inviteDeepLink.js';
 import { relaySavedLine, ADMISSION_REFUSAL_WORDS } from '../../src/v2/relayPref.js';
 import { createRelayCodes, relayRefusalSince, RELAY_CODES_VAULT_KEY } from '../../src/v2/relayCodes.js';
 import { ADMISSION_REFUSALS as TRANSPORT_REFUSALS } from '@onderling/transports';
@@ -22,9 +22,19 @@ describe('the tester code in an invite link', () => {
     expect(parseInviteDeepLink(link)).toEqual({ inviteUri: 'onderling-invite://x', relayUrl: RELAY, relayCode: CODE });
   });
   it('is never written without a relay, and never read without one', () => {
-    expect(inviteDeepLink(LOC, 'onderling-invite://x', null, CODE)).not.toContain('code=');
-    expect(linkRelayCode(`https://onderling.org/basis/?join=a&code=${CODE}`)).toEqual({ relayUrl: null, relayCode: null });
-    expect(linkRelayCode(`https://onderling.org/basis/?join=a&relay=nonsense&code=${CODE}`).relayCode).toBe(null);
+    expect(inviteDeepLink(LOC, 'onderling-invite://x', null, CODE)).not.toContain('relaycode=');
+    expect(linkRelayCode(`https://onderling.org/basis/?join=a&relaycode=${CODE}`)).toEqual({ relayUrl: null, relayCode: null });
+    expect(linkRelayCode(`https://onderling.org/basis/?join=a&relay=nonsense&relaycode=${CODE}`).relayCode).toBe(null);
+  });
+  it('rides as `relaycode`, never `code` (the sign-in callback\'s), and leaves the address bar once read', () => {
+    expect(RELAY_CODE_PARAM).not.toBe('code');
+    const link = inviteDeepLink(LOC, 'onderling-invite://x', RELAY, CODE);
+    expect(new URL(link).searchParams.get('code')).toBe(null);
+    const shown = withoutRelayCode(`${link}#t`);
+    expect(shown).not.toContain(CODE);
+    expect(shown).toContain('join=');
+    expect(shown).toContain('#t');
+    expect(withoutRelayCode('https://onderling.org/basis/?join=a')).toBe(null);
   });
   it('a link\'s code is kept for its relay through set-relay-code, before anything dials', async () => {
     const calls = [];

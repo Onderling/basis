@@ -5,7 +5,8 @@
  * through a connection (`via`). With a `ctxFor`, `renderA2A` passes only the op's declared arguments (plus the circle
  * the act names, which the circle hold judges): the manifest is the contract.
  */
-import { callTokenOf } from './connectionCircleHold.js';
+import { callTokenOf, connectionCircleRefusal } from './connectionCircleHold.js';
+import { heavyConnectionOps } from './connectionCeiling.js';
 
 /**
  * @param {object} hctx  the handler context (the verified token rides on its envelope)
@@ -22,3 +23,30 @@ export function connectionActsAs(hctx, { isOwnSelf }) {
 
 /** The one argument a connection sends beyond the op's declared ones: where the act lands, judged by the circle hold. */
 export const CONNECTION_PASSES = Object.freeze(['circleId']);
+
+/**
+ * THE PERSON'S A2A DOOR: the declared ops of the shell's manifests, registered as kernel skills a connection can call
+ * with its token (2026-08-19). Registration is per op (`app.opId`), so a token for one op cannot name another; ops that
+ * must never be delegated, and those above a connection's weight, are `policy: 'never'` and refuse before a token is
+ * read. Each call is held to the circles ticked for it (the grant its token belongs to, on the issuing self's lane), runs
+ * as the self that granted it, and passes only the op's declared arguments and the circle it names.
+ * @param {object} a
+ * @param {object[]} a.manifests  the shell's manifests (`a2aManifests`)
+ * @param {Function} a.callSkill  the waist
+ * @param {(def: object) => void} a.register  registers one skill definition on the chat agent
+ * @param {(pubKey: string) => boolean} a.isOwnSelf  is this key the chat key of a self this device runs?
+ * @param {(issuer: string|undefined) => Promise<{activeEntryOf: Function}>} a.grantsOfIssuer  the issuing self's grants
+ * @returns {Promise<number>} how many ops were exposed
+ */
+export async function exposeConnectionDoor({ manifests, callSkill, register, isOwnSelf, grantsOfIssuer }) {
+  const { renderA2A } = await import('@onderling/app-manifest');
+  const refuseCall = async (hctx, op, args, manifest) => {
+    const token = callTokenOf(hctx);
+    const grants = await grantsOfIssuer(token?.issuer);
+    return connectionCircleRefusal({ entry: grants.activeEntryOf(token?.id), manifest, op, args });
+  };
+  const ctxFor = (hctx) => connectionActsAs(hctx, { isOwnSelf });
+  const skills = renderA2A(manifests, { callSkill }, { refuseCall, ctxFor, alsoPass: CONNECTION_PASSES, never: heavyConnectionOps(manifests) });
+  for (const def of skills) register(def);
+  return skills.length;
+}

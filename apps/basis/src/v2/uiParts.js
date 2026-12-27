@@ -154,3 +154,15 @@ export const CHAT_LINE_LOOK = Object.freeze({
   // the day between lines ("Today"): small grey upright letters, ordinary case
   day: Object.freeze({ size: 'meta', fg: 'inkSoft', padY: 'sm' }),
 });
+
+/**
+ * "Find a setting" (the search over the declared settings, src/v2/settingsSearch.js): the field at the top of the
+ * settings home and of a circle's settings, the quiet line when nothing is found, and the brief mark on the row a
+ * result opens. Every value names a theme token, as CHAT_LINE_LOOK does: web reads the `--settings-search-*`
+ * properties scripts/theme-css.mjs writes from this object, the phone `settingsSearchStyles` (partStyles.js).
+ */
+export const SETTINGS_SEARCH_LOOK = Object.freeze({
+  field: Object.freeze({ size: 'body', fg: 'ink', bg: 'card', border: 'line', radius: 'md', padY: 'sm', padX: 'md', gap: 'md' }),
+  none: Object.freeze({ size: 'small', fg: 'inkSoft', padY: 'md' }),
+  found: Object.freeze({ bg: 'paper2', radius: 'sm' }),
+});

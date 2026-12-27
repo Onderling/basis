@@ -22,6 +22,7 @@ import { basisManifest } from '../../src/index.js';
 import { deviceListWords } from '../../src/v2/mijWords.js';
 import { connectionOpOff, connectionGrantableOps, connectionAsksFirst } from '../../src/v2/connections.js';
 import { connectionCeilingChoices, ceilingOf } from '../../src/v2/connectionCeiling.js';   // an act greyed by the circles ticked
+import { markSettingsFound } from './settingsSearchField.js';   // the row "Find a setting" opened the screen at
 
 export function renderCircleMyData(container, {
   dataLocation = {},
@@ -139,6 +140,8 @@ export function renderCircleMyData(container, {
   // section is declared under the gear; nothing is painted outside a group.
   only = null,
   groupTitle = null,
+  // the section "Find a setting" opened this screen at: brought into view and marked briefly
+  focus = null,
 } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'circleMyData.js');
@@ -1294,6 +1297,7 @@ export function renderCircleMyData(container, {
     painters[id]?.();
     for (let k = before; k < container.children.length; k += 1) container.children[k].dataset.section = id;
   }
+  if (typeof focus === 'string') markSettingsFound(container.querySelector(`[data-section="${focus}"]`));
   return container;
 
   // ── helpers ──

@@ -32,6 +32,9 @@ import { SETTINGS_ENUM_AXES } from '../../src/v2/circlePolicy.js';
 import { isAdvancedSetting } from '../../src/v2/alphaSurface.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { capabilityLabel } from '../../src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup
+import { basisManifest } from '../../src/index.js';
+import { circleSettingsSearch } from '../../src/v2/settingsSearch.js';   // "Find a setting" inside a circle's settings
+import { settingsSearchField, markSettingsFound } from './settingsSearchField.js';
 
 // 5.9a — `view` is the per-circle default-pane axis ('chat' / 'screen' —
 // 'cross-stream' retired with the Stream view, batch 5); an admin picks which surface
@@ -115,6 +118,20 @@ export function renderCircleSettings(container, {
   // pre-existing tr('circle.settings.title') when no projected page is passed.
   head.textContent = pageLabel(settingsPage, tr, tr('circle.settings.title'));
   container.appendChild(head);
+
+  // "Find a setting": this circle's declared controls (the shared `circleSettingsSearch`); a result brings its row into
+  // view and marks it, opening "Advanced" first when the row is folded there
+  const finder = settingsSearchField({
+    tr,
+    search: (q) => (controls.length ? circleSettingsSearch(basisManifest, q, { t: tr }) : null),
+    onChoose: (r) => {
+      finder.field.value = '';
+      finder.field.dispatchEvent(new Event('input'));
+      if (r.folded) advanced.open = true;
+      markSettingsFound(container.querySelector(`[data-control="${r.id}"]`));
+    },
+  });
+  if (Array.isArray(controls) && controls.length) container.append(finder.field, finder.results);
 
   // Theme B — a chat-guided setup that walks you through the basics, then hands
   // off to these toggles (pre-filled). Opt-in; the manual form below always works.

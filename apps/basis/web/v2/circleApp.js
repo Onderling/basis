@@ -232,6 +232,7 @@ import { renderCircleAdminPanel } from './circleAdminPanel.js';
 import { renderCircleMyData, podIssuerField } from './circleMyData.js';
 import { renderSettingsHome, renderCircleSettingsChooser } from './circleSettingsHome.js';
 import { settingsGroupFor, settingsGroupForAction, settingsBackFor, SETTINGS_PAGE_CHROME } from '../../src/v2/settingsHome.js';
+import { SETTINGS_FOUND_MARK_MS } from '../../src/v2/settingsSearch.js';
 import { connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice, connectionCircles } from '../../src/v2/connections.js';
 import { createAppScreenPairing } from '../../src/v2/appScreenPairing.js';
 import {
@@ -5754,7 +5755,11 @@ async function showMyData(opts) {
   // every section lives in a group now: without one there is nothing to show but the groups themselves
   if (!group) { showSettingsHome(); return; }
   // a ceremony or wizard that closes comes back to the screen it was opened from (a scanned offer is taken once)
-  const again = () => showMyData({ ...opts, screenOffer: null });
+  const again = () => showMyData({ ...opts, screenOffer: null, focus: null });
+  // the row "Find a setting" opened this screen at: in view and marked while the screen first paints (its late
+  // repaints, as the assistant's state arrives, keep it in view for the mark's time)
+  const focusUntil = typeof opts?.focus === 'string' ? Date.now() + SETTINGS_FOUND_MARK_MS : 0;
+  const focusNow = () => (Date.now() < focusUntil ? opts.focus : null);
   let screenOffer = opts?.screenOffer ?? null;
   const takeScreenOffer = () => { const o = screenOffer; screenOffer = null; return o; };
   try { deliverySettingsCache = await deliverySettingsStore.get(); } catch { /* keep the defaults */ }
@@ -5860,7 +5865,7 @@ async function showMyData(opts) {
     labelOf: (scope, key) => { if (scope !== OWN_USAGE_SCOPE) return null; const a = PLUS_ACTS.find((x) => x.id === key); return a ? plusLabel(t, a) : key; },
   });
   const rerender = () => renderCircleMyData(rootEl, { screenOffer: takeScreenOffer(), dataLocation, podStatus, privacy, metrics, t, onBack: showSettingsHome,
-    only: group.sections.map((sec) => sec.id), groupTitle: t(group.labelKey),
+    only: group.sections.map((sec) => sec.id), groupTitle: t(group.labelKey), focus: focusNow(),
     frequent: frequentRows(), onClearFrequent: () => { actionFrequency.clear(); rerender(); },
     // the person's own record (ownActions.js): its switch (the registered param, set through the waist), how much is
     // kept, a file to save, the wipe — the agent's own methods, as the history export is
@@ -6110,7 +6115,7 @@ async function showSettingsHome({ from } = {}) {
     t, onBack: () => { const show = { screens: showScreens, circles: showLauncher, contacten: showContacts, nearby: showNearby }[back.tab] ?? showScreens; show(); },
     backLabel: t('circle.back_to', { place: t(back.labelKey) }),
     onAdvanced: developer ? showAdvanced : undefined,
-    onOpenGroup: (id) => showMyData({ group: id }),
+    onOpenGroup: (id, { focus } = {}) => showMyData({ group: id, focus }),
     onOpenPerCircle: showSettingsCircleChooser,
     // another door at the foot (feedback): its op, through the waist, naming this screen's id (never words)
     onOpenDoor: (d) => {

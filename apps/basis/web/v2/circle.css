@@ -1633,6 +1633,14 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .cc-settings__row:not(.cc-row)::after { content: '→'; color: var(--ink-soft); margin-left: 12px; }
 .cc-settings__row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cc-settings__list { display: flex; flex-direction: column; }
+/* "Find a setting" (SETTINGS_SEARCH_LOOK): the field at the top of the settings home and of a circle's settings, the quiet
+   no-match line, and the brief mark on the row a result opens (every value a theme token, set in src/v2/uiParts.js) */
+.cc-settings-search { display: block; width: 100%; box-sizing: border-box; margin-bottom: var(--settings-search-field-gap); padding: var(--settings-search-field-pad-y) var(--settings-search-field-pad-x); font: inherit; font-size: var(--settings-search-field-size); color: var(--settings-search-field-fg); background: var(--settings-search-field-bg); border: 1px solid var(--settings-search-field-border); border-radius: var(--settings-search-field-radius); }
+.cc-settings-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cc-settings-search__results { display: flex; flex-direction: column; }
+.cc-settings-search__results[hidden], .cc-settings__list[hidden] { display: none; }
+.cc-settings-search__none { margin: 0; padding: var(--settings-search-none-pad-y) 0; font-size: var(--settings-search-none-size); color: var(--settings-search-none-fg); }
+.is-settings-found { background: var(--settings-search-found-bg); border-radius: var(--settings-search-found-radius); }
 .cc-settings__fact { color: var(--ink-soft); font-size: 14px; margin: 0; }
 .cc-profile__gear { margin-left: auto; background: none; border: 0; cursor: pointer; font: inherit; font-size: 20px; line-height: 1; padding: 6px; color: var(--ink); }
 .cc-profile__gear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

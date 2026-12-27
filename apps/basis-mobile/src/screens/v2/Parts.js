@@ -6,7 +6,8 @@
 import React, { useMemo } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useTheme } from './themeContext.js';
-import { partStyles } from './partStyles.js';
+import { partStyles, settingsSearchStyles } from './partStyles.js';
+import ThemedTextInput from './ThemedTextInput.js';
 import Btn from './Btn.js';
 import { ROW_OPENS_MARK, backText, headerParts, isShortChoice, menuRowParts, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
@@ -125,4 +126,30 @@ export function ShortChoice({ options, value, label = '', onPick, testID }) {
 /** The line an empty place shows: grey, upright, no dash. */
 export function EmptyLine({ children }) {
   return <Text style={useParts().empty}>{children}</Text>;
+}
+
+/**
+ * "Find a setting" (the twin of web's settingsSearchField): the field, and under it the shared search's results, each
+ * a row that opens with its place as the grey line, or the quiet line when nothing is found. `results` null = no
+ * search (the screen shows its own rows). The words come from the screen; what is found from src/v2/settingsSearch.js.
+ */
+export function SettingsSearchField({ value, onChange, placeholder, results = null, noneText, labelOf, onChoose, testID = 'settings-search' }) {
+  const theme = useTheme();
+  const s = useMemo(() => settingsSearchStyles(theme), [theme]);
+  return (
+    <View testID={`${testID}-box`}>
+      <ThemedTextInput style={s.field} value={value} onChangeText={onChange} placeholder={placeholder} accessibilityLabel={placeholder}
+        autoCorrect={false} autoCapitalize="none" returnKeyType="search" testID={testID} />
+      {results && !results.length ? <Text style={s.none} testID={`${testID}-none`}>{noneText}</Text> : null}
+      {(results ?? []).map((r) => (
+        <OpenRow key={r.id} label={labelOf(r.labelKey)} sub={r.whereKey ? labelOf(r.whereKey) : null} onOpen={() => onChoose(r)} testID={`${testID}-result-${r.id}`} />
+      ))}
+    </View>
+  );
+}
+
+/** The brief mark on the row a result opened (the same on every settings page). */
+export function useSettingsFoundStyle() {
+  const theme = useTheme();
+  return useMemo(() => settingsSearchStyles(theme).found, [theme]);
 }

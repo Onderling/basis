@@ -1,7 +1,7 @@
 /** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
  *  the empty line and the short choice, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
  *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-tabs`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
-import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 export function partStyles(theme) {
   const c = theme.color;
@@ -93,5 +93,20 @@ export function chatLineStyles(theme) {
     chatFileName:    { fontSize: size(L.bubble.size), fontWeight: theme.weight[L.file.nameWeight], color: c[L.bubble.fg] },
     chatFileKind:    { fontSize: size(L.file.kindSize), color: c[L.file.kindFg] },
     dayDivider:      { alignSelf: 'center', fontSize: size(L.day.size), color: c[L.day.fg], paddingVertical: theme.space[L.day.padY] },
+  };
+}
+
+/**
+ * "Find a setting", from the one declaration (SETTINGS_SEARCH_LOOK, src/v2/uiParts.js) and the theme's tokens only: the
+ * field, the quiet no-match line, the brief mark on the row a result opens. Web twin: the `.cc-settings-search` rules
+ * of circle.css over the `--settings-search-*` properties written from the same look.
+ */
+export function settingsSearchStyles(theme) {
+  const c = theme.color, L = SETTINGS_SEARCH_LOOK;
+  return {
+    field: { fontSize: theme.type[L.field.size], color: c[L.field.fg], backgroundColor: c[L.field.bg], borderWidth: 1, borderColor: c[L.field.border],
+      borderRadius: theme.radius[L.field.radius], paddingVertical: theme.space[L.field.padY], paddingHorizontal: theme.space[L.field.padX], marginBottom: theme.space[L.field.gap] },
+    none: { fontSize: theme.type[L.none.size], color: c[L.none.fg], paddingVertical: theme.space[L.none.padY] },
+    found: { backgroundColor: c[L.found.bg], borderRadius: theme.radius[L.found.radius] },
   };
 }

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THEME } from '../src/v2/theme.js';
 import { LOOKS, DEFAULT_LOOK, LOOK_IDS, PERSON_COLOURS } from '../src/v2/looks.js';
-import { CHAT_LINE_LOOK } from '../src/v2/uiParts.js';
+import { CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK } from '../src/v2/uiParts.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'web/v2/theme.css');
@@ -95,7 +95,7 @@ const FAMILY = {
 const KEY_FAMILY = {
   radius: 'radius', padY: 'space', padX: 'space', gap: 'space', between: 'space',
   size: 'type', textSize: 'type', kindSize: 'type', leading: 'leading', weight: 'weight', nameWeight: 'weight',
-  box: 'avatar', fg: 'color', bg: 'color', mineBg: 'color', otherBg: 'color', otherBorder: 'color', kindFg: 'color', ring: 'color',
+  box: 'avatar', fg: 'color', bg: 'color', mineBg: 'color', otherBg: 'color', otherBorder: 'color', kindFg: 'color', ring: 'color', border: 'color',
 };
 const kebab = (s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 function lookVars(prefix, look) {
@@ -116,7 +116,10 @@ function lookVars(prefix, look) {
 }
 const partVars = `
   /* a line in a circle's chat (CHAT_LINE_LOOK, src/v2/uiParts.js) */
-${lookVars('chat', CHAT_LINE_LOOK)}`;
+${lookVars('chat', CHAT_LINE_LOOK)}
+
+  /* "Find a setting": its field, its no-match line, the found row's mark (SETTINGS_SEARCH_LOOK, src/v2/uiParts.js) */
+${lookVars('settings-search', SETTINGS_SEARCH_LOOK)}`;
 
 const css = `/* basis v2 — Onderling design tokens (web).
  *

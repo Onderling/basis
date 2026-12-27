@@ -35,7 +35,7 @@ test('the circle "+" offers the file entry, and a picked photo posts', async ({ 
   const pic = page.locator('.circle-view__bubble .circle-view__file').last();
   await expect(pic.locator('img.cc-media-thumb'), 'the photo posted with its thumbnail').toBeVisible({ timeout: 30_000 });
   await expect(pic.locator('.circle-view__file-name')).toHaveText('foto.png');
-  const bubble = page.locator('.circle-view__bubble').filter({ has: pic });
+  const bubble = page.locator('.circle-view__bubble').filter({ has: page.locator('.circle-view__file') }).last();
   const said = await bubble.innerText();
   expect(said.split('foto.png').length - 1, 'the name said once').toBe(1);
   expect(said, 'no mime, no pixel size, no kind icon').not.toMatch(/image\/png|\d+×\d+|📷|📎/);

@@ -32,7 +32,9 @@ export async function actAsConnection(agent, { callerPubKey, opId, args = {}, to
   }
   const skill = owner.skills.get(opId);
   if (!skill) return { ok: false, code: 'NOT_FOUND' };
-  return { ok: true, result: await skill.handler({ parts: [DataPart(args)], from: callerPubKey }) };
+  // the verified token rides on the envelope, as the wire hands it to the skill (the door acts as its issuer)
+  const envelope = { payload: { type: 'task', skillId: opId, _token: token } };
+  return { ok: true, result: await skill.handler({ parts: [DataPart(args)], from: callerPubKey, envelope }) };
 }
 
 /**

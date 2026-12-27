@@ -814,7 +814,8 @@ verified caller when `ctxFor` says so.
 - `[opts]` `object`
 - `[opts.isNeverDelegable]` `(opId:string)=>boolean` — override the withhold predicate (tests)
 - `[opts.readArgs]` `(parts:any)=>object` — how to read args off the inbound Parts
-- `[opts.ctxFor]` `(handlerCtx:object, op:{appOrigin:string, opId:string})=>Promise<object|null>|object|null` — who a peer's call runs AS: the waist's ctx, from the verified call (its token's `actingAs`). Returning nothing refuses the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent, as before (a person's own agent: its screen IS the owner).
+- `[opts.ctxFor]` `(handlerCtx:object, op:{appOrigin:string, opId:string})=>Promise<object|null>|object|null` — who a peer's call runs AS: the waist's ctx, from the verified call (its token's `actingAs`). Returning nothing refuses the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent.
+- `[opts.alsoPass]` `Iterable<string>` — with `ctxFor`: argument names that pass beside the declared params (a person's connection names the circle its act lands in, which `refuseCall` judges)
 - `[opts.never]` `Iterable<string>` — the shell's own withheld ops (`app.opId`), besides the kernel's
 - `[opts.refuseCall]` `(handlerCtx:object, op:object, args:object, manifest:object)=>Promise<object|null>|object|null` — the shell's own check of a verified call before the op runs (a connection held to its circles): a refusal `{layer, code}` refuses it, nothing lets it go on
 

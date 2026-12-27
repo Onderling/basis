@@ -68,7 +68,8 @@ describe('the A2A bridge — a peer invokes a declared op through the waist', ()
     // but that the op did what it says.
     const skill = owner.skills.get('params.setAppearance');
     expect(skill, 'the declared op was never registered as a kernel skill').toBeTruthy();
-    await skill.handler({ parts: [DataPart({ mode: 'dark' })] });
+    // the verified token rides on the envelope, as the wire hands it over: the door acts as the self that issued it
+    await skill.handler({ parts: [DataPart({ mode: 'dark' })], envelope: { payload: { _token: token } } });
     expect(A.getParamValue('display.theme'), 'the gate opened but the waist never ran').toBe('dark');
   }, 120_000);
 

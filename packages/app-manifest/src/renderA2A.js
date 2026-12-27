@@ -118,8 +118,9 @@ export function isDeviceOp(op) {
  * @param {(parts:any)=>object} [opts.readArgs] — how to read args off the inbound Parts
  * @param {(handlerCtx:object, op:{appOrigin:string, opId:string})=>Promise<object|null>|object|null} [opts.ctxFor] — who
  *   a peer's call runs AS: the waist's ctx, from the verified call (its token's `actingAs`). Returning nothing refuses
- *   the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent,
- *   as before (a person's own agent: its screen IS the owner).
+ *   the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent.
+ * @param {Iterable<string>} [opts.alsoPass] — with `ctxFor`: argument names that pass beside the declared params
+ *   (a person's connection names the circle its act lands in, which `refuseCall` judges)
  * @param {Iterable<string>} [opts.never] — the shell's own withheld ops (`app.opId`), besides the kernel's
  * @param {(handlerCtx:object, op:object, args:object, manifest:object)=>Promise<object|null>|object|null} [opts.refuseCall] — the shell's
  *   own check of a verified call before the op runs (a connection held to its circles): a refusal `{layer, code}`
@@ -135,6 +136,7 @@ export function renderA2A(manifestOrList, args, opts = {}) {
   const extraNever = new Set(opts.never ?? []);
   const isNever = opts.isNeverDelegable ?? ((opId) => NEVER_DELEGABLE.has(opId) || extraNever.has(opId));
   const ctxFor = typeof opts.ctxFor === 'function' ? opts.ctxFor : null;
+  const alsoPass = [...(opts.alsoPass ?? [])];
   const readArgs = opts.readArgs ?? defaultReadArgs;
   const refuseCall = typeof opts.refuseCall === 'function' ? opts.refuseCall : async () => null;
   const refused = (r) => ({ ok: false, error: r.code, refusal: r });
@@ -166,7 +168,7 @@ export function renderA2A(manifestOrList, args, opts = {}) {
           // the shell answers as a person: no person for this call → refused before the op, never run as the host
           const ctx = await ctxFor(hctx ?? {}, { appOrigin, opId: op.id });
           if (!ctx) return refused({ layer: 'admission', code: 'not-bound' });
-          const args = declaredOnly(readArgs(hctx?.parts), op);
+          const args = declaredOnly(readArgs(hctx?.parts), op, alsoPass);
           const r = await refuseCall(hctx ?? {}, op, args, manifest);
           return r ? refused(r) : callSkill(appOrigin, op.id, args, ctx);
         },
@@ -181,8 +183,8 @@ export function renderA2A(manifestOrList, args, opts = {}) {
  * someone else's code: a `circleId` would aim the op at another circle on this node, an `actor` or `threadId` at
  * another person, and the token says neither. `preview` passes where the op declares a confirm preview (a read).
  */
-function declaredOnly(args, op) {
-  const names = new Set((op.params ?? []).map((p) => p?.name).filter(Boolean));
+function declaredOnly(args, op, alsoPass = []) {
+  const names = new Set([...(op.params ?? []).map((p) => p?.name).filter(Boolean), ...alsoPass]);
   if (op.surfaces?.ui?.confirm?.preview === true) names.add('preview');
   return Object.fromEntries(Object.entries(args ?? {}).filter(([k]) => names.has(k)));
 }

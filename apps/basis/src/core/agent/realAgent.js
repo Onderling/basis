@@ -1621,8 +1621,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // roster restored from the vault per circle. S1d publish-on-write hook is wired here, per store.
   const circleMirrors = new Map();   // circleId → mirror
   async function ensureCircleMirror(circleId) {
-    const id = (typeof circleId === 'string' && circleId) ? circleId : null;
-    if (!id) throw new Error(CIRCLE_REQUIRED);
+    const id = (typeof circleId === 'string' && circleId) ? circleId : null; if (!id) throw new Error(CIRCLE_REQUIRED);
     let mirror = circleMirrors.get(id);
     if (!mirror) {
       const store = getCircleScope(id);
@@ -1660,8 +1659,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // further down — a circle opened before that is kept in `pending` and seeded when it binds
   const seedWaitingRef = { current: null, pending: new Set() };
   async function ensureCircleSync(circleId) {
-    const id = (typeof circleId === 'string' && circleId) ? circleId : null;
-    if (!id || circleSyncWired.has(id)) return;   // no circle named: nothing to wire (the op itself is refused)
+    const id = (typeof circleId === 'string' && circleId) ? circleId : null; if (!id || circleSyncWired.has(id)) return;   // none named: the op is refused
     // Provision the pod-cache MEDIUM FIRST — BEFORE the getStore below builds+caches this circle's store, so a
     // pod-backed circle's store runs over the cache-mode medium (write-through to the pod). Idempotent; a
     // no-pod circle (or a failure) → null → the shared local backing (honest degrade), never a broken op.
@@ -8048,8 +8046,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     let namedTask = null;   // the task's words, when the door named it by them
     if (appOrigin === 'tasks' && choresInHousehold && TASK_BY_ID_OPS.has(opId) && typeof args?.id === 'string' && args.id.trim()) {
-      const byIdCircle = resolveCircleId(args ?? {});
-      const store = byIdCircle ? householdService?.stores?.getStore?.(byIdCircle) : null;
+      const byIdCircle = resolveCircleId(args ?? {}); const store = byIdCircle ? householdService?.stores?.getStore?.(byIdCircle) : null;
       if (store && typeof store.listByType === 'function') {
         const open = ((await store.listByType('task')) ?? []).filter((it) => !it?.completedAt);
         const words = (it) => it?.text ?? it?.title;

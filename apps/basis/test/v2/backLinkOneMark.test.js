@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 // A back link looks the same everywhere (Frits 2026-12-27, phone walk: the Settings home said "← Circles" where a
 // circle's screen said "‹ Circles"). One mark, BACK_MARK (src/v2/uiParts.js `backText`), on both shells: no back
 // words in a locale start with another arrow, and no shell paints one of its own before a place's name.

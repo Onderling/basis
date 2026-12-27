@@ -12764,7 +12764,7 @@
       "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
     },
     "band_help": {
-      "text": "Help",
+      "text": "Help and feedback",
       "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
     },
     "band_developer": {

@@ -1384,8 +1384,9 @@ My data) · Help (Help, the introduction, Give feedback, Report a problem) — a
 with the developer switch on. The four screens of (b) stay, as rows in those bands; "Apparaten & sleutels" is two
 rows, Devices and Recovery. The bands are declared once in the manifest (`settingsBands`, each row's `band`) and both
 shells paint them. The settings pages show no gear and no lit tab; "Copy log / report a problem →" is "Report a
-problem" (the row draws its own mark). (The door itself had already moved: the settings button beside the persona
-button on every tab, not a gear on Mij.) Ledger: L1147.
+problem" (the row draws its own mark). On 2026-12-27 Frits named the third band "Help and feedback" (its first
+row stays "Help") and had web show the tab bar on these pages too, no tab lit, as the phone does. (The door itself had
+already moved: the settings button beside the persona button on every tab, not a gear on Mij.) Ledger: L1147.
 
 Limits for a person: unchanged
 

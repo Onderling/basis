@@ -81,7 +81,10 @@ describe('settings behind the settings button (web)', () => {
     expect(textOf(en)).toBe('Report a problem');
     expect(textOf(nl)).toBe('Meld een probleem');
     const lab = (json, k) => { const v = (json.circle ?? json).settings_home[k]; return typeof v === 'string' ? v : v.text; };
-    expect(['band_app', 'band_device', 'band_help', 'band_developer'].map((k) => lab(en, k))).toEqual(['This app', 'This device and your account', 'Help', 'Developer']);
+    expect(['band_app', 'band_device', 'band_help', 'band_developer'].map((k) => lab(en, k))).toEqual(['This app', 'This device and your account', 'Help and feedback', 'Developer']);
+    // the band is "Help and feedback"; its first row stays "Help" (Frits 2026-12-27)
+    expect(lab(nl, 'band_help')).toBe('Hulp en feedback');
+    expect(lab(en, 'help')).toBe('Help');
   });
 
   it('the chooser lists the circles, each opening that circle\'s own settings; none says so', () => {

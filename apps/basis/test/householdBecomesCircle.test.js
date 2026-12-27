@@ -23,7 +23,9 @@ const t = (k, p) => NAMES[k] ?? (p ? `${k} ${JSON.stringify(p)}` : k);
 const ADMIN = 'telegram:9';
 
 /** The store opts before this version: the household's rows under the bare `household` id. */
-const BEFORE = Object.freeze({ ...HOUSEHOLD_BOT_STORE_OPTS, householdBot: false, tasksCircleId: 'household' });
+// an older version: not yet a household bot, its calls that named no circle went to the old 'household' bucket (that
+// version's default; this one has none, so the bucket is named here as the circle it has open)
+const BEFORE = Object.freeze({ ...HOUSEHOLD_BOT_STORE_OPTS, householdBot: false, tasksCircleId: 'household', getActiveCircleId: () => 'household' });
 const HOUSE_ID = /^house-[0-9a-f]+$/;
 
 const dirs = [];

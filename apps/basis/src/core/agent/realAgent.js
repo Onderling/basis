@@ -11073,7 +11073,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** A household bot's circle id (minted at its first boot), and what its first boot of this version moved there. */
     householdCircleId: botHouseholdId,
     householdCircleMove,
-    householdItems: async () => (homeCircleId ? (await householdService.stores.getStore(homeCircleId).list()) ?? [] : []),
+    householdItems: async () => (seedCircleId() ? (await householdService.stores.getStore(seedCircleId()).list()) ?? [] : []),
     /** A household bot's reminders read the household's chores and appointments, whole (dates, who comes) — never a joined circle's. */
     /**
      * The circle stores this node holds, each under its circle id: what its planned-work book reads beside its own

@@ -458,6 +458,7 @@ export const basisManifest = {
       writes: { scope: 'circle', what: 'content' },   // delivered to another person: it leaves this person, the widest reach of the three
       params: [
         { name: 'peer', kind: 'string', required: true },
+        { name: 'contactId', kind: 'string', required: false },   // from a contact's thread: whose contact they are
       ],
       surfaces: {
         slash: { command: '/send-file', body: 'flags' },

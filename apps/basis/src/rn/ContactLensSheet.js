@@ -7,6 +7,7 @@
  * answers it — so a screen adds `{lens.sheet}` to its tree and calls `lens.addWithSheet(payload)` or
  * `lens.openLens(contactId, name)`. Closing the sheet any way but the primary button is a cancel.
  */
+import { contactRowNamed } from '../v2/contactId.js';
 import React, { useState, useCallback, useRef } from 'react';   // useRef: the ask counter
 import { Modal, View, ScrollView, Pressable, Text, StyleSheet, Alert } from 'react-native';
 import { RadioGroup, Actions, WizardTheme } from './wizards/_kit.js';
@@ -117,15 +118,15 @@ export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRel
     return r;
   }, [callSkill, pairCircleIdOf, askPerson, adoptPoint, cardPointOf, checkPoint, takeUpPoint, t]);
 
-  /** The thread header's control: the row's lens, changed in place; `{ saved, personaName }` or `null` (closed). */
+  /** The thread header's control: the row's lens, changed in place; `{ saved, contactId, personaName }` (`contactId`: the contact from here on) or `null` (closed). */
   const openLens = useCallback(async (contactId, name) => {
     let row = null;
-    try { row = ((await callSkill('pinboard', 'listContacts', {}))?.contacts ?? []).find((c) => c?.webid === contactId) ?? null; } catch { row = null; }
+    try { row = contactRowNamed((await callSkill('pinboard', 'listContacts', {}))?.contacts, contactId); } catch { row = null; }
     const model = await contactLensModel({ callSkill, row: row ?? { webid: contactId }, pairCircleIdOf });
     const choice = await askPerson('change', { ...model, name: name || row?.displayName || row?.handle || contactId });
     if (!choice) return null;
     const r = await changeContactLens({ callSkill, contactId, ...choice, shareRelease, pairCircleIdOf });
-    return { saved: !r?.error, personaName: model.personas.find((x) => x.id === choice.persona)?.name ?? choice.persona };
+    return { saved: !r?.error, contactId: r?.contactId ?? contactId, personaName: model.personas.find((x) => x.id === choice.persona)?.name ?? choice.persona };
   }, [callSkill, pairCircleIdOf, shareRelease, askPerson]);
 
   const sheet = (

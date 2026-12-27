@@ -43,20 +43,21 @@ export function makeHandleThreadedChat({ deliverToThread, notePeer, identityOf, 
     const contactId = contactIdFor(identityOf, fromAddr);
     if (typeof isKnownSender === 'function') {
       return Promise.resolve(isKnownSender(contactId, fromAddr, ctx?.to ?? null)).then((known) => {
-        if (known === true) land(contactId, fromAddr, payload, body);
+        if (known === true) land(contactId, fromAddr, payload, body, ctx?.to ?? null);
         else logger.info?.('[peer] a threaded turn from someone not known: not kept (a first message is a request)');
       }, () => { /* unknown: not kept */ });
     }
-    land(contactId, fromAddr, payload, body);
+    land(contactId, fromAddr, payload, body, ctx?.to ?? null);
   };
 
-  function land(contactId, fromAddr, payload, body) {
+  function land(contactId, fromAddr, payload, body, to) {
     try { notePeer?.(contactId); } catch { /* a row is a convenience; the thread persists regardless */ }
     const nonce = typeof payload.nonce === 'string' && payload.nonce ? payload.nonce : null;
     try {
       deliverToThread({
         contactId,
         fromAddr,
+        to,   // the address of mine it came to: whose thread it is
         text:      body,
         messageId: nonce ? `chat-${nonce}` : undefined,
         ts:        typeof payload.sentAt === 'number' ? payload.sentAt : Date.now(),

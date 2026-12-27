@@ -27,6 +27,12 @@ export function createContactDmStore({ dataSource = null, localActor = 'me' } = 
       return out;
     },
     listOpen: async () => store.list(),
+    /** Turns of thread `from` up to `at` go to thread `to` (a contact re-filed under another persona). @returns {Promise<number>} */
+    moveThread: async (from, to, at) => {
+      const rows = (await store.list()).filter((r) => r?.source?.dm === true && r.source.threadKey === from && (r.source.receivedAt ?? r.source.sentAt ?? 0) <= at);
+      for (const r of rows) await store.put({ ...r, source: { ...r.source, threadKey: to } }, { by: r.createdBy ?? localActor });
+      return rows.length;
+    },
     /** Take the remark off a stored turn, when it is one the person may put away. @returns {Promise<boolean>} */
     dropHeld: async (messageId, may) => {
       const row = (await store.list()).find((r) => r?.source?.nonce === messageId && may(r.source.held));

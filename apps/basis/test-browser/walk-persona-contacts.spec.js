@@ -152,6 +152,27 @@ test('persona on create · opbergen · the add sheet · the lens on the thread �
     await expect.poll(async () => ((await call(B.page, 'pinboard', 'listMyCircles', {}))?.circles ?? []).some((c) => String(typeof c === 'string' ? c : c?.groupId ?? c?.id).startsWith('pair-')),
       { timeout: 40_000, message: 'the SAME pair circle is re-joined' }).toBe(true);
     log('STEP7 L114 the return', 'PASS', 'shown again, marked, re-joined');
+
+    // ── a contact given to another persona takes the thread along; the general persona may have its own beside it ──
+    const club = (await call(B.page, 'agents', 'createProfile', { name: 'Club' }))?.id;
+    await openThread(B.page, aId);
+    await B.page.locator('.cc-cthread__self').click();
+    await expect(B.page.locator('[data-testid="contact-lens"]')).toBeVisible({ timeout: 10_000 });
+    await B.page.locator('.cc-lens__persona').selectOption(club);
+    await B.page.locator('.cc-lens__ok').click();
+    await expect.poll(async () => (await bookRow(B.page, aId))?.persona ?? null, { timeout: 20_000, message: 'the row is Club\'s' }).toBe(club);
+    const clubsAnna = `as:${club}:${aId}`;
+    await expect(B.page.locator('.cc-cthread'), 'the thread that is open is Club\'s now, with what was said').toContainText(back, { timeout: 15_000 });
+    const card = (await call(A.page, 'pinboard', 'getContactShareQr', {}))?.payload;
+    expect((await call(B.page, 'pinboard', 'addContactFromQr', { payload: card }))?.error ?? 'ok', 'the general persona adds Anna too').toBe('ok');
+    await openThread(B.page, aId);
+    await expect(B.page.locator('.cc-cthread'), 'its own thread, without Club\'s words').not.toContainText(back);
+    await openThread(B.page, clubsAnna);
+    await expect(B.page.locator('.cc-cthread'), 'Club\'s thread still has them').toContainText(back, { timeout: 15_000 });
+    await gotoCircles(B.page);
+    await B.page.locator('[data-tab="contacten"]').first().click();
+    await expect(B.page.locator(`.cc-contacts__row[data-contact-id="${clubsAnna}"] .cc-contacts__lookalike`), 'the list says whose').toHaveText('Club', { timeout: 15_000 });
+    log('STEP8 two personas, one person', 'PASS', 'two rows, two threads');
   } finally {
     await teardown([A, B].filter(Boolean));
   }

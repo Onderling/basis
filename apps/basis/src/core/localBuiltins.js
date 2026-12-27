@@ -17,11 +17,14 @@
  * `apps/basis/manifest.js`.
  */
 
+import { contactIdOf, contactParts } from '../v2/contactId.js';
 import { relayAddressRefusal } from '@onderling/core';
 import { storageName } from '../v2/storageRegister.js';   // every storage name from the one register
 import { feedbackTarget, feedbackDraft, feedbackScreenId } from '../v2/feedbackContact.js';
 import { readTransportMode } from '../v2/circleSettingsControls.js';
 import { seedContactCard } from '../v2/seededContact.js';
+import { contactRowNamed } from '../v2/contactId.js';
+import { bookRowsOf } from '../v2/contactsSource.js';
 import { PERSON_WEEK_OP, personWeekCard } from '../v2/personWeekOverview.js';
 import { buildFileShareEnvelope } from './handlers/fileShare.js';
 import { describeFilter }    from '../filter.js';
@@ -157,7 +160,7 @@ async function runFeedbackBuiltin(args, { openFeedback, feedbackCard, appVersion
   let inBook = false;
   try {
     const r = await callSkill?.('pinboard', 'listContacts', {});
-    inBook = (Array.isArray(r?.items) ? r.items : (Array.isArray(r?.contacts) ? r.contacts : [])).some((c) => c?.webid === webid);
+    inBook = !!contactRowNamed(bookRowsOf(r), webid);
   } catch { inBook = false; }
   if (!inBook) {
     if (typeof confirmFeedbackOffer !== 'function') return { ok: false, error: t('feedback.not_available') };
@@ -452,6 +455,9 @@ async function sendFile(args, {
   }
 
   // Resolve peer if it looks like a webid.
+  // `contactId` (a thread's own): whose contact they are, so the file leaves as that persona, as the words do
+  const contactId = contactIdOf(peerRaw, contactParts(args?.contactId).persona);
+  const self = (await agent.contactSelf?.(contactId)) ?? null;
   let peerAddr = peerRaw;
   if (peerRaw.startsWith('http') || peerRaw.startsWith('webid:')) {
     if (typeof lookupPeerAddrByWebid !== 'function') {
@@ -539,14 +545,14 @@ async function sendFile(args, {
     const envelope = await buildFileShareEnvelope({
       file: sentFile,
       peerAddr,
-      sealFor: agent?.contactSeal?.sealFor ?? null,
+      sealFor: agent?.contactSeal?.sealFor ? (a, content) => agent.contactSeal.sealFor(a, content, { contactId }) : null,
     });
     // Over the pair roster when one exists (their primary per-circle address, as my per-circle address); else as before.
     let route = null;
-    try { route = await agent.pairRouteFor?.(peerAddr); } catch { route = null; }
+    try { route = await agent.pairRouteFor?.(contactIdOf(peerAddr, contactParts(contactId).persona)); } catch { route = null; }
     const res = route?.to
       ? await agent.sendPeerMessage(route.to, envelope, { circleId: route.circleId })
-      : await agent.sendPeerMessage(peerAddr, envelope);
+      : (self?.sendAs ? await agent.sendPeerMessage(peerAddr, envelope, { sendAs: self.sendAs }) : await agent.sendPeerMessage(peerAddr, envelope));
     // Say what actually happened, not what was attempted. The façade's hold-forward answer
     // distinguishes delivered / held-for-later / given-up; reporting "sent" for all three is the
     // 2026-05-23 lesson repeating one layer up (sender-side OK, receiver never told otherwise).

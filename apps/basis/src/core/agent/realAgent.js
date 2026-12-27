@@ -131,6 +131,7 @@ import { createPersonKeyChain } from '../../v2/personKeyChain.js';
 import { createProfileFactsSync, routeProfileFactsBySender } from '../../v2/profileFactsSync.js';
 import { createKnownPeersSync, routeKnownPeersBySender } from '../../v2/knownPeersSync.js';
 import { backfillContactPersonas } from '../../v2/contactPersona.js';   // contacts from before the lens get `default`, where provable
+import { contactIdOf, contactMovesOf, contactParts, contactRowNamed, withContactNamed } from '../../v2/contactId.js';
 import { bookRowsOf } from '../../v2/contactsSource.js';   // a listContacts reply's rows, whole
 import { KEEP_DAYS_KEY, roomRetentionMs, makeRoomKeeper, earlierInTheRoom } from '../../v2/nearbyKept.js';
 import { recordOwnAction, ownRetentionMs, OWN_RECORD_KEY, OWN_KEEP_WEEKS_KEY, ownActionRows, ownActionsExport, OWN_ACTION_KIND, noteOwnOutcome } from '../../ownActions.js';   // the person's own acts, at the outer waist
@@ -3116,9 +3117,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     return turnFans.get(key);
   };
-  const contactRowFor = async (contactId) => (await rawContacts()).find((c) => c?.webid === contactId || c?.id === contactId) ?? null;
+  const contactRowFor = async (contactId) => { const rows = await rawContacts(); return contactRowNamed(rows, contactId) ?? rows.find((c) => c?.id === contactId) ?? null; };
   const contactTurnFan = async (turn) => {
-    const pid = selfOfContactRow(await contactRowFor(turn?.contactId));
+    const pid = selfOfContactRow(contactParts(turn?.contactId));
     // a persona this device does not run has no devices of it to tell from here
     if (pid && !personas.has(pid)) return { attempted: 0, outcomes: [] };
     return turnFanFor(pid)(turn);
@@ -3980,7 +3981,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
     // `circleId`: a turn inside that circle is sealed FROM the persona I am there, to the key that member's row there
     // names: another persona's key on it would tell them who else I am
-    sealFor: async (peerAddr, content, { circleId = null } = {}) => {
+    sealFor: async (peerAddr, content, { circleId = null, contactId = null } = {}) => {
       if (circleId) {
         const pk = personas.get(profileIdOf(circleId))?.personKey ?? null;
         const to = pk?.seed ? (await memberRowOf(circleId, peerAddr))?.personKey ?? null : null;
@@ -3989,7 +3990,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         return { to: { version: to.version, pubKey: to.pubKey }, from: { version: pk.version, pubKey: personKeyPubKeyB64(pk.seed) }, sealed: box.sealed, nonce: box.nonce };
       }
       // to a contact filed under a PERSONA: sealed FROM that persona's person key (never the default's)
-      const self = await contactSelf(peerAddr).catch(() => null);
+      const self = await contactSelf(contactId ?? peerAddr).catch(() => null);
       const pk = self?.personaId ? personas.get(self.personaId)?.personKey : null;
       if (self?.personaId) {
         const to = pk ? await contactPersonKeyOf(peerAddr) : null;
@@ -4028,16 +4029,10 @@ export async function createRealHouseholdAgent(opts = {}) {
   const contactTurnHandler = (applyTurn, onRefused = null) => {
     const refuse = (reason, from) => { try { onRefused?.(reason, from); } catch { /* observability never throws */ } };
     const landAs = (pid) => async (wire, ctx) => {
-      const row = await contactRowFor(wire?.contactId);
-      // the general persona's turns land as they always did (the thread is the general persona's book); one naming a
-      // contact filed under a persona is another self's — refused
-      if (!pid) {
-        if (row && selfOfContactRow(row)) { refuse('another-self', ctx?.fromAddr); return; }
-        return applyTurn(wire, ctx);
-      }
-      // a persona's turn lands only in a contact filed under that persona — never conjured, never another self's
-      if (!row) { refuse('no-such-contact', ctx?.fromAddr); return; }
-      if (selfOfContactRow(row) !== pid) { refuse('another-self', ctx?.fromAddr); return; }
+      // the contact id says whose thread it is: only that self's own devices may land a turn in it
+      if (selfOfContactRow(contactParts(wire?.contactId)) !== (pid ?? null)) { refuse('another-self', ctx?.fromAddr); return; }
+      // a persona's turn lands only in a contact it has, never conjured
+      if (pid && !(await contactRowFor(wire?.contactId))) { refuse('no-such-contact', ctx?.fromAddr); return; }
       return applyTurn(wire, ctx);
     };
     const handlerFor = (pid) => makeContactTurnPeerHandler({
@@ -5316,18 +5311,19 @@ export async function createRealHouseholdAgent(opts = {}) {
     const p = personaId && personaId !== primaryId ? personas.get(personaId) : persona;
     return !p ? { ok: false, reason: 'no-such-persona' } : foundings.mint({ ...foundingSelfOf(p), prefix });
   };
+  /** The contact id (`contactId.js`) an id or an address of a person names: as given; with no persona in it, the
+   *  general persona's contact. `circleId`: the persona I am in that circle. */
+  const contactIdFor = async (id, { circleId = null } = {}) => {
+    if (typeof id !== 'string' || !id || contactParts(id).persona) return id;
+    return circleId ? contactIdOf(id, selfOfContactRow({ persona: profileIdOf(circleId) })) : id;
+  };
   /**
    * WHO I AM TO A CONTACT: the persona its book row is filed under, when this device runs it —
    * `{ webid, sendAs }` (the persona's chat key); null for the default (and for a persona this device does not hold).
    */
-  const contactSelf = async (peerAddr) => {
-    if (typeof peerAddr !== 'string' || !peerAddr) return null;
-    let row = null;
-    try {
-      const rows = (await rawPinboard('listContacts', {}))?.contacts ?? [];
-      row = rows.find((c) => c?.webid === peerAddr || c?.pubKey === peerAddr || c?.peerAddr === peerAddr || c?.personKey?.pubKey === peerAddr) ?? null;
-    } catch { row = null; }
-    const pid = row?.persona;
+  const contactSelf = async (contactId) => {
+    if (typeof contactId !== 'string' || !contactId) return null;
+    const pid = contactParts(await contactIdFor(contactId)).persona;
     if (!pid || pid === 'default') return null;
     const rt = personas.get(pid);
     const me = rt?.chatId?.pubKey ?? null;
@@ -7964,7 +7960,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   const READER_READS = new Set(['tasks.listOpen', 'tasks.listMine', 'calendar.listEvents']);
   // Set by the outer waist when an op's result says `reloadRequired`; this process then writes nothing (restartRequired.js).
   const restartState = createRestartState();
-  const callSkillOnce = async (appOrigin, opId, args, ctx = {}) => {
+  const callSkillOnce = async (appOrigin, opId, given, ctx = {}) => {
+    // an act on a contact may name them by the contact's id (`contactId.js`): the person and whose contact, split here once
+    let args = appOrigin === 'pinboard' ? withContactNamed(given) : given;
     // this call's words: the language it carries (a door's `/taal`), else the bot's own
     const tr = translatorFor(ctx?.lang);
     // A local call made AS one of this device's selves (the kernel's `actAs`, at the waist): only a self this device runs,
@@ -8903,7 +8901,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const contacts = (await callSkill('pinboard', 'listContacts', {}).catch(() => null))?.contacts ?? [];
       const mine = await myCircleIds();
       const paired = await Promise.all(contacts.map(async (c) => (c?.webid && !c.hidden ? (await contactPairCircle(c, mine)).pairCircleId : null)));
-      const items = contacts.filter((c, i) => paired[i]).map((c) => ({ id: c.webid, label: c.displayName ?? c.handle ?? c.webid }));
+      const items = contacts.filter((c, i) => paired[i]).map((c) => ({ id: contactIdOf(c.webid, c.persona), label: c.displayName ?? c.handle ?? c.webid }));
       return { ok: true, items };
     };
     const shareOwnEvent = async (a) => {
@@ -8911,7 +8909,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const ev = await ownCalendarStore.get(String(a?.id ?? '')).catch(() => null);
       if (!ev || ev.type !== 'calendar-event') return { ok: false, code: 'not-found', error: tr('circle.calendar.no_event') };
       const contacts = (await callSkill('pinboard', 'listContacts', {}).catch(() => null))?.contacts ?? [];
-      const row = contacts.find((c) => c?.webid === a?.with || c?.pubKey === a?.with);
+      const row = contactRowNamed(contacts, a?.with);
       if (!row) return { ok: false, code: 'no-contact', error: tr('circle.calendar.share_no_contact') };
       // the self this contact knows and the pair circle of the two — the one answer the sheet's pick uses too
       const pc = await contactPairCircle(row, await myCircleIds());
@@ -9808,7 +9806,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         // the book and on no screen: the roster read `contacts`, found nothing, and said "No contacts yet".
         contacts: data.contacts,
         items: data.contacts.map((c) => ({
-          id:          c.webid,
+          id:          contactIdOf(c.webid, c.persona),   // whose contact too: an act on the row is about that one
           type:        'contact',
           webid:       c.webid,
           label:       c.displayName ?? c.handle ?? c.webid,
@@ -10445,8 +10443,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       },
       // …to the persona written to (`to`)
       isKnown: async (key, to = null) => (isKnownDirectRef.current ? isKnownDirectRef.current(key, await selfAddressed(to)) : false),
-      // the thread with this person is that persona's (their contact row is filed under it)
-      isThreadOf: async (contactId, to = null) => { const self = await selfAddressed(to); return sameSelf((await contactSelf(contactId))?.personaId, self); },
+      // THE CONTACT a turn belongs to: this person, as a contact of the persona it was written to (`to`)
+      contactIdAt: async (webid, to = null) => contactIdOf(webid, selfOfContactRow({ persona: await selfAddressed(to) })),
+      contactIdFor,   // …and the one a turn of mine goes to, for an id or address a surface hands in
+      contactMoves: async () => contactMovesOf(await rawContacts(), [...personas.keys()]),
+      threads: { read: null },   // the channel's every stored turn, for the contacts list
       // whether an address of mine a turn arrived on names a persona here yet, and hear when that may have changed
       placesAddress: async (to) => !!(await personaOwningAny(to)),
       onCircleChanged: (fn) => { circleChangedListeners.add(fn); return () => circleChangedListeners.delete(fn); },
@@ -10489,10 +10490,10 @@ export async function createRealHouseholdAgent(opts = {}) {
       },
       // THE OPENER'S SIDE: the token a contact row kept (it came from a shared link), for the first turn to them, and its
       // clearing once that turn left
-      linkTokenFor: async (peerAddr) => (await keptContactOf(peerAddr))?.row?.linkToken ?? null,
-      linkTokenSent: async (peerAddr) => {
-        const webid = (await keptContactOf(peerAddr))?.row?.webid ?? null;
-        if (webid) await callSkill('pinboard', 'clearContactLinkToken', { webid });
+      linkTokenFor: async (id) => (await keptContactOf(contactParts(id).webid, contactParts(id).persona ?? primaryId))?.row?.linkToken ?? null,
+      linkTokenSent: async (id) => {
+        const row = (await keptContactOf(contactParts(id).webid, contactParts(id).persona ?? primaryId))?.row;
+        if (row) await callSkill('pinboard', 'clearContactLinkToken', { webid: contactIdOf(row.webid, row.persona) });
       },
       // filed under the persona the turn was written to (its `to`), never another
       hold: async ({ to = null, ...turn } = {}) => {
@@ -11305,7 +11306,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** This device's own id among the person's devices (the delegation it holds), or null before one exists. */
     myDeviceId: () => enrolledDevice?.deviceId ?? custody.deviceId ?? null,
     /** Where a message to a contact goes once their pair roster exists (`pairRoster.js`): `{ to, circleId, personKey }` or null. */
-    pairRouteFor: (contactWebid) => pairRouteFor({ callSkill: (a, o, g) => callSkill(a, o, g), selfWebid: chatId.pubKey, contactWebid }),
+    pairRouteFor: async (id) => pairRouteFor({ callSkill: (a, o, g) => callSkill(a, o, g), selfWebid: (await contactSelf(id))?.webid ?? chatId.pubKey, contactWebid: contactParts(id).webid }),
     /** "Make this my main device": where direct messages land AND the point that signs the spine — the point only on a
      *  device that holds the persona's circle root (one without it signs with its own key and cannot be the point). */
     claimPrimaryDevice: async ({ personas: under = null } = {}) => {

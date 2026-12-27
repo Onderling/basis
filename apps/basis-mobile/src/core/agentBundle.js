@@ -27,6 +27,7 @@
  * The V0 'agent-not-booted' stub fell away in V1 (replaced by
  * boot-failure error or the real factory's reply).
  */
+import { contactRowNamed } from '../../../basis/src/v2/contactId.js';
 import { buildShellSealedDataSource } from '../../../basis/src/v2/shellSealedDataSource.js';   // a shell's own store: sealed, never before the key
 import { storageName } from '../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
 import { sealedNknChoiceStore } from '../../../basis/src/v2/nknSwitch.js';   // NKN per persona: the person's choices
@@ -877,8 +878,7 @@ export async function bootAgentBundle(opts = {}) {
     // the thread screen. Hiding is Contacten only: their circles, the thread and the pair roster never change.
     // For the seeded contact this is only ever a REPLY — the box never initiates.
     isHidden: async (contactId) => {
-      const rows = (await agent.callSkill('pinboard', 'listContacts', {}))?.contacts ?? [];
-      return rows.some((c) => (c.webid ?? c.pubKey) === contactId && c.hidden === true);
+      return contactRowNamed((await agent.callSkill('pinboard', 'listContacts', {}))?.contacts, contactId)?.hidden === true;
     },
     onReturned: async (contactId) => { await agent.callSkill('pinboard', 'setContactHidden', { webid: contactId, hidden: false }); },
     // the first message to a contact carries MY card; a card that arrives (naming its sender) goes into the book, so
@@ -886,7 +886,7 @@ export async function bootAgentBundle(opts = {}) {
     myCard: async (personaId = null) => { try { return (await agent.callSkill('pinboard', 'getContactShareQr', personaId ? { persona: personaId } : {}))?.payload ?? null; } catch { return null; } },
     // web parity (circleApp's contactCardArrived): a card riding a message has no moment to choose in, so
     // the default is recorded EXPLICITLY rather than left absent — "not recorded" is a different fact.
-    onCard: async ({ card }) => { await agent.callSkill('pinboard', 'addContactFromQr', { payload: card, persona: DEFAULT_PERSONA }); },
+    onCard: async ({ card, persona = null }) => { await agent.callSkill('pinboard', 'addContactFromQr', { payload: card, persona: persona ?? DEFAULT_PERSONA }); },
     // the route (a contact with a pair roster) rides as send options (web parity)
     sendToPeer: (addr, payload, opts) =>
       (typeof agent.sendPeerMessage === 'function'

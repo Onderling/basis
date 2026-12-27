@@ -8,6 +8,7 @@ import { isPairCircleId, pairFounderOf, createPairRoster, withoutPairCircles, pa
 import { loadCircles } from '../../src/v2/circleModel.js';
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
 import { encodeMembershipCodeUrl } from '../../src/core/wizards/createGroupState.js';
+import { contactIdOf } from '../../src/v2/contactId.js';
 
 const ANNA = 'anna-webid-aaaa', BEA = 'bea-webid-bbbb', CATO = 'cato-webid-cccc';
 // the id the fake create mints for Anna's first pair circle (`pair-<self>-<n>`): the real one is minted from the facts of
@@ -154,6 +155,16 @@ describe('the invite lands — the join', () => {
     expect(calls.filter((c) => c.op === 'setMyHandle'), 'the placeholder is not the person\'s handle').toEqual([]);
     expect(calls.find((c) => c.op === 'recordRemoteRedemption')?.args?.peerDisplay).toMatch(/^p[a-z0-9]{4,7}$/);
   });
+  it('the founder an invite names counts only as a contact of the persona written to', async () => {
+    const recordedOn = async (contacts) => {
+      const { callSkill, calls } = fakeSkills({ self: BEA, contacts });
+      const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem: vi.fn(async () => ({ ok: true, groupId: PAIR_AB })) });
+      await pr.onInvite('an-address-not-placed-yet', inviteFor(PAIR_AB));
+      return calls.filter((c) => c.op === 'addContact').map((c) => c.args.webid);
+    };
+    expect(await recordedOn([{ webid: ANNA }])).toEqual([ANNA]);
+    expect(await recordedOn([{ webid: ANNA, persona: 'club' }]), 'Club\'s Anna is not the general persona\'s').not.toContain(ANNA);
+  });
   it('a person WITH a handle joins the pair roster under it, and the profile keeps it (the ordinary join path)', async () => {
     const { callSkill, calls } = fakeSkills({ self: BEA });
     let resolveJoin;
@@ -284,7 +295,7 @@ describe('our pair circle is a LOOKUP, not an id summed from the two of us', () 
     const level = (calls) => calls.filter((c) => c.op === 'setProfileDisclosure').map((c) => c.args.contextId ?? c.args.circleId);
     const founder = fakeSkills({ self: ANNA, contacts: [{ webid: BEA, persona: 'werk', revealPreset: 'profile' }] });
     const pa = createPairRoster({ selfWebid: ANNA, callSkill: founder.callSkill, sendPeerRedeem: vi.fn() });
-    await pa.prepare(BEA);
+    await pa.prepare(contactIdOf(BEA, 'werk'));
     expect(new Set(level(founder.calls))).toEqual(new Set([PAIR_AB]));
     const joiner = fakeSkills({ self: BEA, contacts: [{ webid: ANNA, revealPreset: 'profile' }] });
     let resolveJoin;
@@ -315,7 +326,7 @@ describe('the channel carries it', () => {
     const got = [];
     const handler = ch.messageHandler((m) => got.push(m));
     await handler('anna', { subtype: sent[0].subtype, threadId: 'x', text: 'dag', messageId: 'm3', pairInvite: 'onderling-invite://Y' });
-    expect(pair.onInvite).toHaveBeenCalledWith('anna', 'onderling-invite://Y');
+    expect(pair.onInvite).toHaveBeenCalledWith('anna', 'onderling-invite://Y', { persona: null });
     expect(got.map((m) => m.text)).toEqual(['dag']);
     await handler('anna', { subtype: sent[0].subtype, threadId: 'x', text: 'dag2', messageId: 'm4', pairRequest: true });
     expect(pair.onRequest).toHaveBeenCalledWith('anna', expect.anything());
@@ -324,7 +335,7 @@ describe('the channel carries it', () => {
     const chO = createContactThreadChannel({ sendToPeer: async () => {}, pair, openFor, now: () => 1 });
     const got2 = [];
     await chO.messageHandler((m) => got2.push(m))('anna', { subtype: sent[0].subtype, threadId: 'x', text: '', messageId: 'm5', sealed: { to: { version: 1 }, sealed: JSON.stringify({ text: 'psst', pairInvite: 'onderling-invite://Z' }), nonce: 'n' } });
-    expect(pair.onInvite).toHaveBeenLastCalledWith('anna', 'onderling-invite://Z');
+    expect(pair.onInvite).toHaveBeenLastCalledWith('anna', 'onderling-invite://Z', { persona: null });
     expect(got2.map((m) => m.text)).toEqual(['psst']);
   });
 });
@@ -402,7 +413,7 @@ describe('the lens — the pair circle carries the persona the contact row names
     callSkill.mockImplementation(async (app, op, args) => (op === 'listContacts' ? { items: [{ webid: BEA, persona: 'club' }] } : base(app, op, args)));
     const shared = [];
     const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn(), shareRelease: async (c, pid) => { shared.push([c, pid]); } });
-    await pr.prepare(BEA);
+    await pr.prepare(contactIdOf(BEA, 'club'));
     expect(shared).toEqual([[PAIR_AB, 'club']]);
   });
 
@@ -418,7 +429,7 @@ describe('the lens — the pair circle carries the persona the contact row names
       : base(app, op, args)));
     const shared = [];
     const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn(), shareRelease: async (c, pid) => { shared.push([c, pid]); } });
-    await pr.prepare(BEA);
+    await pr.prepare(contactIdOf(BEA, 'club'));
     expect(shared).toEqual([[PAIR_AB, 'club']]);
   });
 });

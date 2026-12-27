@@ -1498,10 +1498,10 @@ export function buildSkills({
    * Returns what is now on record, or null when nothing could be recorded.
    */
   const linkKeyRefusedFor = new Set();
-  const adoptContactPersonKey = async (webid, claimed, links) => {
+  const adoptContactPersonKey = async (webid, claimed, links, persona = null) => {
     if (!bundle?.contacts || !claimed || !Number.isInteger(claimed.version) || claimed.version < 1 || typeof claimed.pubKey !== 'string' || !claimed.pubKey) return null;
     const claimedPin = (typeof claimed.linkKeyPub === 'string' && claimed.linkKeyPub) ? claimed.linkKeyPub : null;
-    const existing = (await bundle.contacts.get?.(webid))?.personKey ?? null;
+    const existing = (await bundle.contacts.get?.(webid, { persona }))?.personKey ?? null;
     let next = null;
     if (!existing) next = { version: claimed.version, pubKey: claimed.pubKey, ...(claimedPin ? { linkKeyPub: claimedPin } : {}) };
     else {
@@ -1518,7 +1518,7 @@ export function buildSkills({
       else return existing;   // nothing the chain vouches for beyond what is known — keep it
       if (next.version === existing.version && next.pubKey === existing.pubKey && (next.linkKeyPub ?? null) === (existing.linkKeyPub ?? null)) return existing;
     }
-    await bundle.contacts.addContact({ webid, personKey: next });
+    await bundle.contacts.addContact({ webid, personKey: next }, { self: persona });
     return next;
   };
   const emitSpine = (typeof membershipEmit === 'function')
@@ -1612,11 +1612,11 @@ export function buildSkills({
         // the shared link's one-time token, when the card came from a link (L806): the first turn to them carries it
         ...(typeof a.linkToken === 'string' && /^[A-Za-z0-9_-]{16,}$/.test(a.linkToken) ? { linkToken: a.linkToken } : {}),
         trustLevel,
-      });
+      }, { self: 'default' });   // no persona named: the general persona's own contact, beside another's
       metrics?.record?.('contact-added-from-qr');
       // The card's person key: the first one is taken on the card's word (the same trust as its profile key — the
       // person handed it over); a later card must chain from the version already known.
-      const pk = card.personKey ? await adoptContactPersonKey(card.webid, card.personKey, card.personKeyLinks) : null;
+      const pk = card.personKey ? await adoptContactPersonKey(card.webid, card.personKey, card.personKeyLinks, a.persona ?? 'default') : null;
       return { contact: m, ...(pk ? { personKey: pk } : {}) };
   }
 
@@ -4302,7 +4302,7 @@ export function buildSkills({
       const a = dataArgs(parts);
       if (!bundle?.contacts) return { error: 'no-contacts' };
       try {
-        const m = await bundle.contacts.setTrustLevel(a.webid, a.level ?? null);
+        const m = await bundle.contacts.setTrustLevel(a.webid, a.level ?? null, { persona: a.persona ?? null });
         return { contact: m };
       } catch (err) {
         return { error: err?.message ?? String(err) };
@@ -4321,6 +4321,7 @@ export function buildSkills({
         const m = await bundle.contacts.setHidden(a.webid, a.hidden === true, Number.isFinite(a.hiddenAt) ? a.hiddenAt : Date.now(), {
           // L114: a delete is a hide that also left the pair circle — recorded so a return can say so
           deleted: a.deleted === true, deletedAt: Number.isFinite(a.deletedAt) ? a.deletedAt : null,
+          persona: a.persona ?? null,   // whose contact: a person two personas know is two
         });
         return { contact: m };
       } catch (err) {
@@ -4389,7 +4390,7 @@ export function buildSkills({
             ...(persona ? { persona } : {}),
             ...(['handle', 'profile', 'full'].includes(a.revealPreset) ? { revealPreset: a.revealPreset, personaAt: Date.now() } : {}),
             trustLevel: 'bekend',
-          }) }
+          }, { self: 'default' }) }
           : { contact: null };
       if (added?.error) return added;
       await bundle.messageRequests.remove(a.from, { persona });
@@ -4481,7 +4482,7 @@ export function buildSkills({
       const a = dataArgs(parts);
       if (!bundle?.contacts) return { error: 'no-contacts' };
       if (typeof a.webid !== 'string' || !a.webid) return { error: 'webid-required' };
-      try { await bundle.contacts.clearLinkToken(a.webid); return { cleared: true }; } catch (err) { return { error: err?.message ?? String(err) }; }
+      try { await bundle.contacts.clearLinkToken(a.webid, { persona: a.persona ?? null }); return { cleared: true }; } catch (err) { return { error: err?.message ?? String(err) }; }
     }, {
       description: 'Drop the shared link token a contact row kept, once the first turn to them carried it (self only).',
       visibility:  'private',
@@ -4510,6 +4511,7 @@ export function buildSkills({
           revealPreset: a.revealPreset ?? null,
           // a landing carries the sibling's time; a person's own tap gets now
           personaAt: Number.isFinite(a.personaAt) ? a.personaAt : Date.now(),
+          from: a.from ?? null,   // whose contact it is now
         });
         return { contact: m };
       } catch (err) {
@@ -4525,7 +4527,7 @@ export function buildSkills({
       const a = dataArgs(parts);
       if (!bundle?.contacts) return { error: 'no-contacts' };
       try {
-        const m = await bundle.contacts.setTags(a.webid, a.tags ?? []);
+        const m = await bundle.contacts.setTags(a.webid, a.tags ?? [], { persona: a.persona ?? null });
         return { contact: m };
       } catch (err) {
         return { error: err?.message ?? String(err) };
@@ -4541,7 +4543,7 @@ export function buildSkills({
       if (!bundle?.contacts) return { error: 'no-contacts' };
       if (typeof a.webid !== 'string' || !a.webid) return { error: 'webid required' };
       try {
-        const pk = await adoptContactPersonKey(a.webid, a.personKey, a.links);
+        const pk = await adoptContactPersonKey(a.webid, a.personKey, a.links, a.persona ?? null);
         return pk ? { ok: true, personKey: pk } : { ok: false, reason: 'not-adopted' };
       } catch (err) { return { error: err?.message ?? String(err) }; }
     }, {
@@ -4553,7 +4555,7 @@ export function buildSkills({
       const a = dataArgs(parts);
       if (!bundle?.contacts) return { error: 'no-contacts' };
       try {
-        const m = await bundle.contacts.setFlag(a.webid, a.flag, !!a.value);
+        const m = await bundle.contacts.setFlag(a.webid, a.flag, !!a.value, { persona: a.persona ?? null });
         return { contact: m };
       } catch (err) {
         return { error: err?.message ?? String(err) };

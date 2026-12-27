@@ -13,6 +13,7 @@ import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, until, teardown, pairCircleWith } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
+import { contactIdOf } from '../src/v2/contactId.js';
 
 describe('a contact holding both personas of one person', () => {
   let relay; let anna; let cor; let werkId;
@@ -63,7 +64,7 @@ describe('a contact holding both personas of one person', () => {
     // Anna files Cor under Werk and writes; Cor answers Werk — the circle that forms is Werk's
     await anna.agent.callSkill('pinboard', 'addContact', { webid: cor.pubKey, pubKey: cor.pubKey, displayName: 'Cor' });
     expect((await anna.agent.callSkill('pinboard', 'setContactPersona', { webid: cor.pubKey, persona: werkId }))?.error ?? null).toBe(null);
-    await anna.contactThreadChannel.sendTurn({ peerAddr: cor.pubKey, threadId: cor.pubKey, text: 'hoi Cor, van het werk', messageId: 'w-1' }).sent;
+    await anna.contactThreadChannel.sendTurn({ peerAddr: cor.pubKey, threadId: contactIdOf(cor.pubKey, werkId), text: 'hoi Cor, van het werk', messageId: 'w-1' }).sent;
     await cor.contactThreadChannel.sendTurn({ peerAddr: w.chat, threadId: w.chat, text: 'hoi collega', messageId: 'w-2' }).sent;
     // found as the app finds it, AS each self: Werk holds one with Cor, the default self none
     const werkCircle = await pairCircleWith(anna, cor.pubKey, { self: w.chat });

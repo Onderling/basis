@@ -828,6 +828,8 @@ export default function CircleLauncherScreen({
   // words for when no row names them; `draft` goes into the composer.
   // `handed`: the row the opener had (a reply's key and address); the contacts list's row wins over it (threadRowFor).
   const openContactThreadById = useCallback(async (contactId, { draft = null, name = null, handed = null } = {}) => {
+    // whose contact, when the opener named only the person (web parity)
+    contactId = (await bundle?.contactChannel?.contactFor?.(contactId)) ?? contactId;
     let rows = null;
     try {
       rows = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD });
@@ -2851,6 +2853,8 @@ export default function CircleLauncherScreen({
       return (
         <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plusSheet={plusSheet} overlay={screenOverlay} active="contacten" onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
           <ContactThreadScreen
+            key={contactThread?.contactId}
+            onMoved={(id) => openContactThreadById(id)}
             deliveryStateMap={deliveryStateMap}
             bundle={bundle}
             contact={contactThread}
@@ -5265,7 +5269,7 @@ function CircleDetail({
             members={tabMembers}
             viewerId={mandateViewer?.viewerWebid ?? null}
             revealPolicy={policy?.revealPolicy ?? 'pairwise'}
-            onReplied={({ toPubKey }) => onOpenContact?.({ contactId: toPubKey, peerAddr: toPubKey, name: toPubKey })}
+            onReplied={({ toPubKey, contactId }) => onOpenContact?.({ contactId: contactId ?? toPubKey, peerAddr: toPubKey, name: toPubKey })}
             onOpenContact={onOpenContact}
             onPeerMuted={() => setMembersReloadTick((n) => n + 1)}
             onReportPost={onReportPost}
@@ -5548,7 +5552,7 @@ function CircleDetail({
                   ? (o, text) => sendOfferingAsk({ ask: askOffering, circleId: circle?.id, who: memberCard.member.id, offering: o.text, text }) : null}
                 onOpenThread={() => {
                   const m = memberCard.member;
-                  const contactId = askMatchThreadId({ address: m.circleAddress }, { identityOf });
+                  const contactId = askMatchThreadId({ address: m.circleAddress }, { identityOf, persona: selfProfileId });
                   setMemberCard(null);
                   if (contactId) onOpenContact?.({ contactId, peerAddr: m.circleAddress, name: m.handle ?? null });
                 }}

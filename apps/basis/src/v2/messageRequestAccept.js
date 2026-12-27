@@ -14,6 +14,7 @@
  * @param {'handle'|'profile'|'full'} [a.revealPreset] what the new contact sees of you
  * @returns {Promise<{ accepted: true, contact: object, turns: number } | { accepted: false, reason: string }>}
  */
+import { contactIdOf } from './contactId.js';
 import { heldNoteOf, heldNoteKey } from './heldNote.js';
 
 export { heldNoteOf, heldNoteKey };
@@ -27,7 +28,7 @@ export async function acceptMessageRequest({ callSkill, channel, from, persona =
   for (const t of turns) {
     // a turn held after a refusal keeps its note on the thread (what was not kept: the text cut, a file left off)
     const held = heldNoteOf(t.refused);
-    try { await channel.persistInbound({ contactId: from, fromAddr: from, text: t.text ?? '', messageId: t.messageId, ts: t.ts, ...(held ? { held } : {}) }); } catch { /* the next turn still lands; a lost held turn is the cost */ }
+    try { await channel.persistInbound({ contactId: contactIdOf(from, persona), fromAddr: from, text: t.text ?? '', messageId: t.messageId, ts: t.ts, ...(held ? { held } : {}) }); } catch { /* the next turn still lands; a lost held turn is the cost */ }
   }
   return { accepted: true, contact: r.contact ?? null, turns: turns.length };
 }

@@ -7,6 +7,7 @@
  * `contactReplyInbox` (ChatScreen's peer router pushes into it). Message state is
  * platform glue (React state); the channel contract is shared web≡mobile.
  */
+import { contactParts } from '../../../../basis/src/v2/contactId.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,7 +46,7 @@ import ThemedTextInput from './ThemedTextInput.js';   // every text input's colo
 
 // `onRead` — the host's seen-mark: called for every inbound turn painted while this thread is open (web parity).
 // `deliveryStateMap` — the SHARED per-message map (App.js owns it; receipts land there): my own bubbles read it.
-export default function ContactThreadScreen({ bundle, contact, onBack, onRead, resolvePicture = null, draft = '', deliveryStateMap = null, onOpenPoints = null }) {
+export default function ContactThreadScreen({ bundle, contact, onBack, onRead, resolvePicture = null, draft = '', deliveryStateMap = null, onOpenPoints = null, onMoved = null }) {
   const onReadRef = useRef(onRead); onReadRef.current = onRead;
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar, as the launcher does
@@ -53,7 +54,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const channel = bundle?.contactChannel ?? null;
   const registry = bundle?.contactSkills ?? null;
   const contactId = contact?.contactId;
-  const peerAddr = contact?.peerAddr ?? contactId;
+  const peerAddr = contact?.peerAddr ?? contactParts(contactId).webid;
   // where a turn goes: a co-member shown from the peer graph is written to at their circle address (the send gate)
   const sendTo = useMemo(() => contactSendRoute(contact, peerAddr), [contact, peerAddr]);
   // THE SAME "+" AS A CIRCLE'S COMPOSER (web parity): the projector's contact-scoped entries, each run as an op addressed
@@ -63,7 +64,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const runContactAttach = useCallback(async (entry) => {
     setAttachOpen(false);
     let r = null;
-    try { r = await bundle?.callSkill?.(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr }); } catch (err) { r = { error: err?.message ?? String(err) }; }
+    try { r = await bundle?.callSkill?.(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr, contactId }); } catch (err) { r = { error: err?.message ?? String(err) }; }
     // the shared settle step: the sent file joins our side of the thread; a line only when the bubble cannot say it
     const { file, messageId, state, say } = await settleContactAttach(r, { channel, contactId, peerAddr, t });
     // the sent file's state goes on the same map every own bubble reads, so its chip paints as a typed turn's does
@@ -114,18 +115,14 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   // A thread may open WITH its first lines — the ask that was answered and the answer (Nearby).
   const [messages, setMessages] = useState(() => (Array.isArray(contact?.seed) ? contact.seed : []));
   const seeded = Array.isArray(contact?.seed) ? contact.seed.length : 0;
-  // Rehydrate the DURABLE thread on open (web parity — showContactThread does the same): without it a
-  // received file existed in the store and the screen opened empty. BOTH keys, because an unsolicited
-  // inbound (a peer-wire file, a first DM) persists under the sender's ADDRESS while turns echo the
-  // contactId — for a saved contact those differ.
+  // Rehydrate the DURABLE thread on open (web parity: showContactThread does the same): the channel says what the
+  // thread holds.
   useEffect(() => {
     let alive = true;
     (async () => {
-      if (typeof channel?.rehydrate !== 'function') return;
+      if (typeof channel?.history !== 'function') return;
       try {
-        const a = await channel.rehydrate(contactId);
-        const b = (peerAddr && peerAddr !== contactId) ? await channel.rehydrate(peerAddr) : [];
-        const durable = [...a, ...b].sort((x, y) => (x.ts ?? 0) - (y.ts ?? 0));
+        const durable = await channel.history(contactId, peerAddr);
         // a Nearby visit this person's card linked: 'earlier, in the room', kept on this device only
         let earlier = [];
         try { earlier = earlierRoomMessages(bundle?.agent?.earlierInTheRoom?.(peerAddr ?? contactId) ?? [], t); } catch { earlier = []; }
@@ -212,7 +209,8 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const openLens = useCallback(async () => {
     const r = await lens.openLens(contactId, contact?.name).catch(() => ({ saved: false }));
     if (r && !r.saved) setError(true);
-  }, [lens, contactId, contact]);
+    else if (r && r.contactId !== contactId) onMoved?.(r.contactId);   // another persona's contact now: its thread, there
+  }, [lens, contactId, contact, onMoved]);
   // DELETE (L114): asked first — the confirm is the undo — then hide + leave the pair circle.
   const confirmDelete = useCallback(() => {
     const who = name;
@@ -250,7 +248,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
     return subscribeContactReplies((reply) => {
       // …by the PERSON the channel resolved (a turn over the pair route comes from their per-circle address), by
       // the echoed thread id (a bot), or by the sender address (an older wire).
-      const forThis = reply.contactId === contactId || (reply.threadId && reply.threadId === contactId) || reply.fromAddr === peerAddr;
+      const forThis = channel?.isOfThread?.(reply, contactId, peerAddr) === true;
       if (!forThis) return;
       // The turn that brought a hidden contact back says so (`returned`, web parity): the row is shown again,
       // and the marker paints above this bubble. A DIRECT arrival is pushed before its persist decides that, so
@@ -276,7 +274,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
         ...offeringFieldsOf(reply),
       }]);
     });
-  }, [contactId, peerAddr]);
+  }, [channel, contactId, peerAddr]);
 
   // the remark on a question that could not go to the list, put away: off the stored turn, then off the screen
   const dismissNote = useCallback((m) => {

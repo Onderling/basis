@@ -17,6 +17,7 @@
     "./lib/contactCard": "./src/lib/contactCard.js",
     "./lib/podPathMap": "./src/lib/podPathMap.js",
     "./lib/moveRenamedStore": "./src/lib/moveRenamedStore.js",
+    "./lib/movedFromMark": "./src/lib/movedFromMark.js",
     "./lib/existingPodProvisioner": "./src/lib/existingPodProvisioner.js",
     "./lib/derivePodRoot": "./src/lib/derivePodRoot.js",
     "./lib/attachPodToBundle": "./src/lib/attachPodToBundle.js",

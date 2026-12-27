@@ -25,6 +25,7 @@
  * injects `sendToPeer` + registers `replyHandler(onReply)` in its peer router.
  */
 
+import { contactIdOf, contactParts } from './contactId.js';
 import { createMessageRequestDoor } from './messageRequestDoor.js';
 import { heldNoteValid, heldNoteDismissable } from './heldNote.js';
 import { offeringFieldsOf, offeringFieldsOnWire } from './offeringAskTurn.js';
@@ -164,21 +165,25 @@ export function createContactThreadChannel({
   // …as the persona this turn was written to (`to`): what another persona of theirs wrote does not count here
   const wroteTo = async (contactId, to = null) => {
     if (!contactId) return false;
-    try { if (typeof messageRequests?.isThreadOf === 'function' && (await messageRequests.isThreadOf(contactId, to)) !== true) return false; } catch { return false; }
-    try { return (await rehydrateAll()).some((t) => t.contactId === contactId && t.origin === 'user'); } catch { return false; }
+    try { const id = await contactAt(contactId, to); return (await rehydrateAll()).some((t) => t.contactId === id && t.origin === 'user'); } catch { return false; }
   };
+  // WHICH CONTACT (`contactId.js`): the person as a contact of the persona a turn was written to, and the contact a turn
+  // of mine goes to. Without the agent's answer (no personas) the person is the contact.
+  const contactAt = async (id, to = null) => (contactParts(id).persona || typeof messageRequests?.contactIdAt !== 'function' ? id : messageRequests.contactIdAt(id, to));
+  const contactFor = async (id, scope = {}) => (typeof messageRequests?.contactIdFor === 'function' ? ((await messageRequests.contactIdFor(id, scope)) ?? id) : id);
   let requestDoor = null;
   // a circle member's card, held until the person answers them (answering makes the contact)
   const memberCards = new Map();
   const MEMBER_CARDS_MAX = 500;
   /** The person writes to `peerAddr`: a member's held card goes into the book now (their answer is the choice). The
    *  turn waits for it: the send gate asks the book, and an answer judged before the card landed was held as unknown. */
-  const adoptMemberCard = (peerAddr) => {
-    const id = resolveId(peerAddr);
-    const held = memberCards.get(id) ?? memberCards.get(peerAddr);
-    if (!held || typeof onCard !== 'function') return null;   // nothing to adopt: the send is not delayed a tick
-    memberCards.delete(id); memberCards.delete(peerAddr);
-    return Promise.resolve(onCard({ contactId: id, fromAddr: held.fromAddr, card: held.card })).catch(() => {});
+  const adoptMemberCard = async (peerAddr, contactId) => {
+    const { persona } = contactParts(contactId);
+    const id = contactIdOf(resolveId(peerAddr), persona);
+    const held = memberCards.get(id);
+    if (!held || typeof onCard !== 'function') return;
+    memberCards.delete(id);
+    try { await onCard({ contactId: id, fromAddr: held.fromAddr, card: held.card, ...(persona ? { persona } : {}) }); } catch { /* the words go regardless */ }
   };
   const doorFor = () => (requestDoor ??= createMessageRequestDoor({
     isKnown: (key, to) => messageRequests.isKnown(key, to),
@@ -241,6 +246,7 @@ export function createContactThreadChannel({
   // persona hears THAT persona's card on the next turn, not in a next session
   const cardSentTo = new Set();
   const cardKey = (peerAddr, self) => `${peerAddr}|${self?.personaId ?? ''}`;
+  const resolveContact = (id) => { const { webid, persona } = contactParts(id); return contactIdOf(resolveId(webid), persona); };
   const resolveId = (id) => { if (typeof identityOf !== 'function' || !id) return id; try { return identityOf(id) || id; } catch { return id; } };
   const holdsHere = () => (selection && typeof selection.holds === 'function' ? selection.holds('contacts') !== false : true);
   const keepsBytes = () => (selection && typeof selection.keepsBytes === 'function' ? selection.keepsBytes() !== false : true);
@@ -392,8 +398,6 @@ export function createContactThreadChannel({
     if (typeof sendToPeer !== 'function') throw new Error('contactThreadChannel: sendToPeer is required');
     const offering = offeringFieldsOf({ offeringAsk, offeringAnswer });
     if (!inCircle && (offering.offeringAsk || offering.offeringAnswer)) throw new Error('contactThreadChannel.sendTurn: a question about an offering, or its answer, names the circle it goes through');
-    // answering a circle member who wrote first is choosing them: their held card goes into the book
-    const adopted = adoptMemberCard(peerAddr);
     const id = messageId ?? mkId();
     rememberSentTo(id, threadId, peerAddr);
     // The pre-send floor: what a contact declared is applied HERE, the one place every shell's turn
@@ -408,8 +412,8 @@ export function createContactThreadChannel({
       author: sender?.webid ?? localActor ?? null,
       body:   floored.text,
       extras: {
-        threadId,
-        threadKey: threadId,     // the LOCAL thread group id (the contact id)
+        threadId: contactParts(threadId).webid,   // on the wire: the person, never which of mine they are a contact of
+        threadKey: threadId,     // the LOCAL thread group id (the contact id; settled below)
         replyTo,
         ...offering,
         ...(!inCircle && sender?.displayName ? { displayName: sender.displayName } : {}),
@@ -427,19 +431,27 @@ export function createContactThreadChannel({
       // a question about an offering, or an answer to one, names both: it never goes readable (there is no option for it)
       if (!envelope.extras.sealed && (offering.offeringAsk || offering.offeringAnswer)) return { held: false, delivered: false, refused: 'unsealed', reason: 'unsealed' };
       const res = await core.deliver(envelope, { to: peerAddr, sendOpts: { circleId: inCircle } });
-      if (!res?.deduped) await fanOwn({ direction: 'out', contactId: threadId, peerAddr, replyTo, text: floored.text, messageId: id, ts: envelope.ts, ...offering });
+      if (!res?.deduped) await fanOwn({ direction: 'out', contactId: contact, peerAddr, replyTo, text: floored.text, messageId: id, ts: envelope.ts, ...offering });
       return res?.sent?.refused ? { ...res, refused: res.sent.refused } : res;
     };
     // The fan rides the SEND's promise, after the turn has actually gone out and been stored — so a
     // sibling is never shown a message that this device failed to send. What it carries is the
     // redacted text, the same bytes the contact received and the same bytes stored here.
+    let contact = threadId;   // which contact this goes to: settled first, in the send
     const sent = (async () => {
-      if (adopted) await adopted;   // the answer's card is in the book before the gate judges the send
+      if (typeof messageRequests?.contactIdFor === 'function') contact = (await contactFor(threadId ?? peerAddr, { circleId: inCircle })) ?? threadId;
+      envelope.extras.threadKey = contact;
+      rememberSentTo(id, contact, peerAddr);
+      // the same contact by the address written to: what the reads below ask by
+      const them = contactIdOf(peerAddr, contactParts(contact).persona);
+      // answering a circle member who wrote first is choosing them: their held card goes into the book, before the gate
+      // judges the send
+      if (memberCards.size) await adoptMemberCard(peerAddr, contact);   // nothing held: the send is not delayed a tick
       // a person on the block list gets no direct message from this device: refused with its reason, nothing on the wire
       if (typeof messageRequests?.isBlocked === 'function' && await blockedNow(resolveId(peerAddr), peerAddr)) return { held: false, delivered: false, refused: 'blocked', reason: 'blocked' };
       if (inCircle) return sendInCircle();
       let self = null;
-      if (typeof selfFor === 'function') { try { self = (await selfFor(peerAddr)) ?? null; } catch { self = null; } }
+      if (typeof selfFor === 'function') { try { self = (await selfFor(them)) ?? null; } catch { self = null; } }
       if (self?.webid) {
         envelope.author = self.webid;
         envelope.extras.webid = self.webid;
@@ -448,7 +460,7 @@ export function createContactThreadChannel({
       // The pair roster: what THIS turn carries to make it (the founder's invite, or the other side's request).
       if (pair && typeof pair.prepare === 'function') {
         try {
-          const p = await pair.prepare(peerAddr, { name: sender?.displayName ?? null });
+          const p = await pair.prepare(them, { name: sender?.displayName ?? null });
           if (typeof p?.pairInvite === 'string') envelope.extras.pairInvite = p.pairInvite;
           if (p?.pairRequest === true) envelope.extras.pairRequest = true;
         } catch { /* the roster is made on a later turn; the message goes regardless */ }
@@ -456,7 +468,7 @@ export function createContactThreadChannel({
       // THE ROUTE: a contact with a pair roster is written to at their primary per-circle address there, over the
       // pair circle (as my per-circle address) — never at the profile address once the roster exists.
       let route = null;
-      if (pair && typeof pair.routeFor === 'function') { try { route = await pair.routeFor(peerAddr); } catch { route = null; } }
+      if (pair && typeof pair.routeFor === 'function') { try { route = await pair.routeFor(them); } catch { route = null; } }
       // My card rides on the FIRST message to this contact each session — the introduction: name, handle, where to
       // write back, the person key — inside the seal when there is one (below), in the clear otherwise. A name
       // changed later travels as my `member-props` on the pair roster's lane, which every device of theirs folds; the
@@ -475,7 +487,7 @@ export function createContactThreadChannel({
       // one-time token, INSIDE THE SEAL ONLY (never in the clear), and the row drops it once the turn has left.
       let linkToken = null;
       if (typeof messageRequests?.linkTokenFor === 'function' && typeof sealFor === 'function') {
-        try { const tk = await messageRequests.linkTokenFor(peerAddr); linkToken = typeof tk === 'string' && tk ? tk : null; } catch { linkToken = null; }
+        try { const tk = await messageRequests.linkTokenFor(them); linkToken = typeof tk === 'string' && tk ? tk : null; } catch { linkToken = null; }
       }
       let tokenSealed = false;
       // Sealed to the PERSON when their current key is known — the wire carries the box, not the text (and the
@@ -484,7 +496,7 @@ export function createContactThreadChannel({
       if (typeof sealFor === 'function') {
         try {
           const content = { text: floored.text, ...(linkToken ? { linkToken } : {}), ...(envelope.extras.pairInvite ? { pairInvite: envelope.extras.pairInvite } : {}), ...(envelope.extras.pairRequest ? { pairRequest: true } : {}), ...(envelope.extras.card ? { card: envelope.extras.card } : {}), ...(envelope.extras.admission ? { admission: envelope.extras.admission } : {}), ...(envelope.extras.auth ? { auth: envelope.extras.auth } : {}) };
-          const s = await sealFor(peerAddr, content);
+          const s = await sealFor(peerAddr, content, { contactId: them });
           // Sealed: the code travels inside the box only (it admits whoever holds it), and the turn's proof with it.
           if (s) { envelope.extras.sealed = s; delete envelope.extras.admission; delete envelope.extras.auth; tokenSealed = !!linkToken; }
         } catch { /* unsealed, as before */ }
@@ -495,13 +507,13 @@ export function createContactThreadChannel({
           : (self?.sendAs ? { sendOpts: { sendAs: self.sendAs } } : {})),
       });
       if (cardOnBoard) cardSentTo.add(cardKey(peerAddr, self));   // it left (delivered or held): they have it
-      if (tokenSealed && !res?.error) { try { await messageRequests.linkTokenSent?.(peerAddr); } catch { /* the next turn carries it again; the door lets the same opener on twice */ } }
+      if (tokenSealed && !res?.error) { try { await messageRequests.linkTokenSent?.(them); } catch { /* the next turn carries it again; the door lets the same opener on twice */ } }
       // A resend of a turn already stored has already been fanned once; fanning it again would put a
       // second copy on every sibling's wire for nothing.
       // the fan carries a persona's contact to THAT persona's devices only (the agent's fan is per self)
       if (!res?.deduped) {
         await fanOwn({
-          direction: 'out', contactId: threadId, peerAddr, replyTo,
+          direction: 'out', contactId: contact, peerAddr, replyTo,
           text: floored.text, messageId: id, ts: envelope.ts,
         });
       }
@@ -541,8 +553,11 @@ export function createContactThreadChannel({
     // THE THREAD IS THE PERSON'S: whatever key the caller hands in — an older shell passing the wire address, a
     // sibling's carry keyed as that device saw it — the turn is stored under the identity behind it, so the one
     // thread a row opens holds every message, whichever address the sender used. Unknown ⇒ the key as given.
-    const who = resolveId(contactId || fromAddr);
-    const key = who;
+    // …AS A CONTACT OF THE PERSONA IT WAS WRITTEN TO (the address it arrived on); a sibling's carry names it already
+    const to = arrivedOn.get(`${fromAddr}\n${messageId}`) ?? null;
+    const given = resolveContact(contactId || fromAddr);
+    const who = viaOwnDevice ? given : await contactAt(given, to);
+    const { webid: key } = contactParts(who);
     const isReturn = carriedReturned === true || (!viaOwnDevice && await hiddenNow(who));
     const envelope = {
       id:     messageId ?? mkId(),
@@ -592,7 +607,7 @@ export function createContactThreadChannel({
           // to a per-circle address is refused by their authorizer (measured 2026-11-07 on two web apps: "delivered",
           // never applied) AND hands the relay the link canonical-me ↔ their per-circle address, which that address
           // exists to withhold — so a per-circle address no pair roster explains gets NO receipt rather than that.
-          const scope = (await keptNow(who, arrivedOn.get(`${fromAddr}\n${messageId}`) ?? null)) ? await receiptScopeFor({ who, fromAddr }) : { send: false };
+          const scope = (await keptNow(key, to)) ? await receiptScopeFor({ who, fromAddr }) : { send: false };
           // …said by the persona this contact is filed under; inside a circle the circle's own self speaks
           const as = scope.send && !scope.circleId && typeof selfFor === 'function' ? (await Promise.resolve(selfFor(who)).catch(() => null))?.sendAs ?? null : null;
           if (scope.send) {
@@ -619,8 +634,9 @@ export function createContactThreadChannel({
    * @param {boolean} [turn.viaOwnDevice]  arrived from my own device's fan — store, do not re-send.
    * @returns {Promise<{ itemId: string|null, deduped?: boolean }>}
    */
-  function persistOutbound({ contactId, peerAddr, text, messageId, replyTo, ts, file, viaOwnDevice = false, offeringAsk, offeringAnswer } = {}) {
+  async function persistOutbound({ contactId: given, peerAddr, text, messageId, replyTo, ts, file, viaOwnDevice = false, offeringAsk, offeringAnswer } = {}) {
     const offering = offeringFieldsOf({ offeringAsk, offeringAnswer });
+    const contactId = viaOwnDevice ? given : await contactFor(given ?? peerAddr);
     if (!viaOwnDevice) rememberSentTo(messageId, contactId, peerAddr);   // a sent file (the "+") is mine too; a sibling's carry is not this device's send
     const envelope = {
       id:     messageId ?? mkId(),
@@ -630,9 +646,9 @@ export function createContactThreadChannel({
       body:   text ?? '',
       // A file this person sent from the thread's "+" (it went out by the send-file op) is kept on our side as a
       // received one is on theirs, so the thread shows what was sent.
-      extras: { threadId: contactId, threadKey: contactId, peerAddr, replyTo, ...(file && typeof file === 'object' ? { file: fileToKeep(file) } : {}), ...offering },
+      extras: { threadId: contactParts(contactId).webid, threadKey: contactId, peerAddr, replyTo, ...(file && typeof file === 'object' ? { file: fileToKeep(file) } : {}), ...offering },
     };
-    const persisted = holdsHere() ? Promise.resolve(core.persistOutbound(envelope, { to: peerAddr ?? contactId })) : Promise.resolve({ itemId: null, held: false });
+    const persisted = holdsHere() ? Promise.resolve(core.persistOutbound(envelope, { to: peerAddr ?? contactParts(contactId).webid })) : Promise.resolve({ itemId: null, held: false });
     return persisted.then(async (res) => {
       if (!viaOwnDevice && !res?.deduped) {
         await fanOwn({ direction: 'out', contactId, peerAddr, text, messageId: envelope.id, replyTo, ts: envelope.ts, ...(file ? { file } : {}), ...offering });
@@ -657,7 +673,7 @@ export function createContactThreadChannel({
    */
   async function applyOwnDeviceTurn(wire = {}) {
     const { direction, peerAddr, fromAddr, text = '', messageId, replyTo, ts, buttons, file } = wire;
-    const contactId = resolveId(wire.contactId);
+    const contactId = resolveContact(wire.contactId);
     const outbound = direction === 'out';
     const offering = offeringFieldsOf(wire);
     const res = outbound
@@ -678,6 +694,34 @@ export function createContactThreadChannel({
     };
   }
 
+  /** Every stored turn. A contact re-filed under another persona took its thread along: settled here, on whichever of
+   *  this person's devices reads it (the row says from whom, and when). */
+  async function storedTurns() {
+    const store = await (typeof itemStore === 'function' ? itemStore() : itemStore);
+    if (!store || typeof store.listOpen !== 'function') return [];
+    if (typeof store.moveThread === 'function' && typeof messageRequests?.contactMoves === 'function') {
+      try { for (const m of await messageRequests.contactMoves()) await store.moveThread(m.from, m.to, m.at); } catch { /* the next read settles it */ }
+    }
+    try { return (await store.listOpen({})) ?? []; } catch { return []; }
+  }
+
+  /**
+   * What an open thread shows: its own turns, and (the general persona's contact) those stored under the address they
+   * were written from. Never another persona's thread with the same person.
+   */
+  async function history(contactId, peerAddr = null) {
+    const id = await contactFor(contactId);
+    const own = await rehydrate(id);
+    if (!peerAddr || peerAddr === id || contactParts(id).persona) return own;
+    const byAddr = core.attachBytes(chatTurnsFromItems(await storedTurns(), { threadKey: peerAddr }));
+    return [...own, ...(await byAddr)].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0));
+  }
+
+  /** Whether an arrived turn belongs in the open thread `contactId` (a shell's live push). The contact the channel
+   *  resolved decides; only a push that names none goes by the echoed thread id or the sender's address. */
+  const isOfThread = (turn, contactId, peerAddr = null) => (turn?.contactId ? turn.contactId === contactId
+    : ((turn?.threadId && turn.threadId === contactId) || turn?.fromAddr === peerAddr));
+
   /**
    * Rehydrate a contact's durable thread from the itemStore — the ordered turns
    * (`{ origin:'user'|'bot', text, … }`) the contact-thread UI renders. Empty
@@ -687,14 +731,10 @@ export function createContactThreadChannel({
    * @returns {Promise<Array<object>>}
    */
   async function rehydrate(contactId) {
-    let store = typeof itemStore === 'function' ? itemStore() : itemStore;
-    store = await store;
-    if (!store || typeof store.listOpen !== 'function') return [];
-    let items = [];
-    try { items = await store.listOpen({}); } catch { return []; }
+    const items = await storedTurns();
     // Re-attach each file's bytes from the blob store, so a renderer reading `turn.file.dataB64`
     // is unchanged by the fact that the item never held them.
-    return core.attachBytes(chatTurnsFromItems(items, { threadKey: contactId }));
+    return core.attachBytes(chatTurnsFromItems(items, { threadKey: await contactFor(contactId) }));
   }
 
   /**
@@ -704,11 +744,7 @@ export function createContactThreadChannel({
    * @returns {Promise<Array<{contactId: string|null, origin: 'user'|'bot', ts: number, messageId: string}>>}
    */
   async function rehydrateAll() {
-    let store = typeof itemStore === 'function' ? itemStore() : itemStore;
-    store = await store;
-    if (!store || typeof store.listOpen !== 'function') return [];
-    let items = [];
-    try { items = await store.listOpen({}); } catch { return []; }
+    const items = await storedTurns();
     return chatTurnsFromItems(items);
   }
 
@@ -740,15 +776,16 @@ export function createContactThreadChannel({
   }
 
   /** The founder's answer to a pair request: a turn carrying the invite and no words (consumed, never shown). */
-  async function answerPairRequest(peerAddr, threadId, prepared) {
+  async function answerPairRequest(peerAddr, threadId, prepared, persona = null) {
     if (!prepared?.pairInvite) return;
     const envelope = { id: mkId(), kind: subtypes.out, ts: now(), author: localActor, body: '', extras: { threadKey: peerAddr, threadId: threadId ?? peerAddr, peerAddr, pairInvite: prepared.pairInvite } };
     try {
       // to a contact filed under a persona: as that persona, without the default's seal (as `sendTurn`)
       let self = null;
-      if (typeof selfFor === 'function') { try { self = (await selfFor(peerAddr)) ?? null; } catch { self = null; } }
+      const them = contactIdOf(peerAddr, persona);
+      if (typeof selfFor === 'function') { try { self = (await selfFor(them)) ?? null; } catch { self = null; } }
       if (self?.webid) envelope.author = self.webid;
-      if (typeof sealFor === 'function') { const s = await sealFor(peerAddr, { text: '', pairInvite: prepared.pairInvite }); if (s) envelope.extras.sealed = s; }
+      if (typeof sealFor === 'function') { const s = await sealFor(peerAddr, { text: '', pairInvite: prepared.pairInvite }, { contactId: them }); if (s) envelope.extras.sealed = s; }
       if (self?.sendAs) await sendToPeer(peerAddr, buildContactWire(envelope), { sendAs: self.sendAs });
       else await sendToPeer(peerAddr, buildContactWire(envelope));
     } catch { /* the next turn carries it again */ }
@@ -785,6 +822,9 @@ export function createContactThreadChannel({
         offering = subtype === subtypes.out ? offeringFieldsOnWire(content) : {};
       }
       noteArrivedOn(fromAddr, payload.messageId, ctx?.to ?? null);
+      // who wrote, as a contact of the persona they wrote to: the thread's key, and what their card and pair circle go by
+      const contact = typeof messageRequests?.contactIdAt === 'function' ? await contactAt(resolveId(fromAddr), ctx?.to ?? null) : resolveId(fromAddr);
+      const { persona } = contactParts(contact);
       // THE DOOR, before anything is kept: a sender the person did not choose is held as a request, and nothing below
       // runs for them (no card into the book, no pair roster, no thread turn, no receipt)
       if (messageRequests) {
@@ -798,7 +838,7 @@ export function createContactThreadChannel({
         // a circle member writing first: a thread, but NOT a contact until the person answers. Their card waits for that
         // answer (bounded, in memory: a later turn carries it again); the pair roster is left until they are a contact.
         if (verdict === 'member') {
-          if (card) memberCards.set(resolveId(fromAddr), { card, fromAddr });
+          if (card) memberCards.set(contact, { card, fromAddr });
           while (memberCards.size > MEMBER_CARDS_MAX) memberCards.delete(memberCards.keys().next().value);
           card = null; pairInvite = null; pairRequest = false;
         }
@@ -806,13 +846,12 @@ export function createContactThreadChannel({
       // The sender's card — taken only when it names the person this message is from (the shell's read of the
       // address); the shell adds it to the book. Never on the thread; the words go on regardless.
       if (card && typeof onCard === 'function') {
-        const contactId = resolveId(fromAddr);
-        if (cardNamesSender(card, contactId)) { Promise.resolve(onCard({ contactId, fromAddr, card })).catch(() => {}); }
+        if (cardNamesSender(card, contactParts(contact).webid)) { Promise.resolve(onCard({ contactId: contact, fromAddr, card, ...(persona ? { persona } : {}) })).catch(() => {}); }
       }
       // The pair roster's material lands on its seam (never on the thread); the turn's words go on as always.
       if (pair) {
-        if (pairInvite && typeof pair.onInvite === 'function') { Promise.resolve(pair.onInvite(fromAddr, pairInvite)).catch(() => {}); }
-        if (pairRequest && typeof pair.onRequest === 'function') { Promise.resolve(pair.onRequest(fromAddr, { name: payload.displayName ?? null })).then((r) => (r ? answerPairRequest(fromAddr, payload.threadId, r) : null)).catch(() => {}); }
+        if (pairInvite && typeof pair.onInvite === 'function') { Promise.resolve(pair.onInvite(fromAddr, pairInvite, { persona })).catch(() => {}); }
+        if (pairRequest && typeof pair.onRequest === 'function') { Promise.resolve(pair.onRequest(fromAddr, { name: payload.displayName ?? null, persona })).then((r) => (r ? answerPairRequest(fromAddr, payload.threadId, r, persona) : null)).catch(() => {}); }
       }
       if (!text && !Array.isArray(payload.buttons) && (pairInvite || pairRequest)) return;   // roster material only: nothing to show
       // …and where a question lands, or whether an answer is one: judged here, behind the door, by the agent's own reads
@@ -827,7 +866,7 @@ export function createContactThreadChannel({
         // A turn over the pair route arrives from the contact's per-circle address there; keyed by that address it
         // sat in a thread no row opens, since the roster folds the address under the person (measured on two web
         // apps, 2026-09-19: every message after the first was invisible). Unknown ⇒ the address, as before.
-        contactId: resolveId(fromAddr),
+        contactId: contact,
         threadId:  payload.threadId,
         text,
         buttons:   Array.isArray(payload.buttons) ? payload.buttons : undefined,
@@ -856,7 +895,7 @@ export function createContactThreadChannel({
     if (chosen === true) return 'known';
     const verdict = await decideAtDoor({ contactId: resolveId(contactId || fromAddr), fromAddr, text: '', card, messageId, to });
     if (verdict === 'member' && card) {
-      memberCards.set(resolveId(contactId || fromAddr), { card, fromAddr });
+      memberCards.set(await contactAt(resolveId(contactId || fromAddr), to), { card, fromAddr });
       while (memberCards.size > MEMBER_CARDS_MAX) memberCards.delete(memberCards.keys().next().value);
     }
     return verdict;
@@ -875,5 +914,8 @@ export function createContactThreadChannel({
   /** What runs when a contact's turn LANDS here (the shells hand it the delivery receipt sender). One; null unsets. */
   function setLandedHook(fn) { landedHook = typeof fn === 'function' ? fn : null; }
 
-  return { sendTurn, persistInbound, persistOutbound, applyOwnDeviceTurn, rehydrate, rehydrateAll, replyHandler, messageHandler, knownSender, cardAtDoor, setLandedHook, contactOfMessage, dismissNote, subtypes };
+  // the contacts list asks which threads there are (contactsSource.js), through the agent every shell hands it
+  if (messageRequests?.threads) messageRequests.threads.read = rehydrateAll;
+
+  return { contactFor, history, isOfThread, sendTurn, persistInbound, persistOutbound, applyOwnDeviceTurn, rehydrate, rehydrateAll, replyHandler, messageHandler, knownSender, cardAtDoor, setLandedHook, contactOfMessage, dismissNote, subtypes };
 }

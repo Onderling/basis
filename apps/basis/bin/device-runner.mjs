@@ -49,6 +49,7 @@
  * ceremony that asks for it, once (`--enrol`, on stdin, echo off on a terminal); storing it beside the
  * machine that runs unattended would hand the whole account to anyone who reads that machine's disk.
  */
+import { contactParts, contactRowNamed } from '../src/v2/contactId.js';
 import { storageName } from '../src/v2/storageRegister.js';   // every storage name from the one register
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, rmSync, statSync, readdirSync, renameSync } from 'node:fs';
@@ -679,8 +680,7 @@ if (relayUrl) {
     // marker themselves when the turn reaches them. Hiding is Contacten only — the thread, the pair roster
     // and their circles never change, so this device stores the turn exactly as it would any other.
     isHidden: async (contactId) => {
-      const rows = (await callSkill('pinboard', 'listContacts', {}))?.contacts ?? [];
-      return rows.some((c) => (c.webid ?? c.pubKey) === contactId && c.hidden === true);
+      return contactRowNamed((await callSkill('pinboard', 'listContacts', {}))?.contacts, contactId)?.hidden === true;
     },
     onReturned: async (contactId) => {
       await callSkill('pinboard', 'setContactHidden', { webid: contactId, hidden: false });
@@ -689,8 +689,8 @@ if (relayUrl) {
     // The first message to a contact carries the person's card; one that arrives (naming its sender) goes into the
     // book here — and the book carry names that person on the phone and the laptop (2026-09-21).
     myCard: async (personaId = null) => { try { return (await callSkill('pinboard', 'getContactShareQr', personaId ? { persona: personaId } : {}))?.payload ?? null; } catch { return null; } },
-    onCard: async ({ contactId, card }) => {
-      const r = await callSkill('pinboard', 'addContactFromQr', { payload: card });
+    onCard: async ({ contactId, card, persona = null }) => {
+      const r = await callSkill('pinboard', 'addContactFromQr', { payload: card, ...(persona ? { persona } : {}) });
       walkLog({ kind: 'contact-card', contactId: String(contactId).slice(0, 12), name: r?.contact?.displayName ?? r?.contact?.handle ?? null });
     },
     localActor: 'me',
@@ -800,8 +800,8 @@ if (relayUrl) {
   // per-circle address lands in the same thread as one from their profile address — and the key this device
   // carries to its siblings is one they open too (2026-09-19: keyed by the wire address, the carried turn sat
   // on the maker's web app under a key its Contacten row never opened).
-  const landTurn = ({ fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer }) => {
-    const contactId = agent.identityOfAddress?.(fromAddr) ?? fromAddr;
+  const landTurn = ({ contactId: named, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer }) => {
+    const contactId = named ?? agent.identityOfAddress?.(fromAddr) ?? fromAddr;   // (the channel names whose contact)
     return contactChannel.persistInbound({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer })
       ?.then((r) => { if (!r?.deduped) walkLog({ kind: 'contact-turn', from: String(fromAddr).slice(0, 12), text }); return r; })
       ?.catch(() => { /* durability is best-effort, as in the shells */ });
@@ -831,7 +831,7 @@ if (relayUrl) {
   // function profile: decided first, kept only when admitted; a refusal is counted by the admission (never who).
   const admitThenLand = ({ contactId, fromAddr, text, messageId }, land) => {
     if (!inboundAdmit) return land();
-    return inboundAdmit({ contactId, fromAddr, text, messageId })
+    return inboundAdmit({ contactId: contactParts(contactId).webid, fromAddr, text, messageId })
       .then((d) => (d?.admitted ? land() : null))
       .catch(() => null);
   };
@@ -931,7 +931,7 @@ if (relayUrl) {
       // an answer from a per-circle address the box can tie to a person its inbox admitted lands in THAT person's thread
       const person = admittedCoMemberOf ? await admittedCoMemberOf(fromAddr) : null;
       if (person) return landTurn({ fromAddr: person.id, text, messageId, ts, replyTo });
-      return admitThenLand({ contactId, fromAddr, text, messageId }, () => landTurn({ fromAddr: contactId ?? fromAddr, text, messageId, ts, replyTo }));
+      return admitThenLand({ contactId, fromAddr, text, messageId }, () => landTurn({ contactId, fromAddr: contactParts(contactId ?? fromAddr).webid, text, messageId, ts, replyTo }));
     },
     peerFiles: false,
   });

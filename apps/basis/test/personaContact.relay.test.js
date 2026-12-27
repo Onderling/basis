@@ -12,6 +12,7 @@ import { bootRealAgentNode, connectNodesOverRelay, until, teardown, pairCircleWi
 import { EventLog } from '../src/eventLog.js';
 import { decodeContactCard } from '../src/v2/contactCardLink.js';
 import { acceptMessageRequest } from '../src/v2/messageRequestAccept.js';
+import { contactIdOf } from '../src/v2/contactId.js';
 
 describe('a contact filed under a persona talks to that persona', () => {
   let relay; let phone; let cor; let B; let personaId;
@@ -52,7 +53,7 @@ describe('a contact filed under a persona talks to that persona', () => {
   it('Cor receives the turn from B — never from the default, and nothing of the default rides along', async () => {
     const A = phone.pubKey;
     const before = cor.received.length;   // (the harness's own connect greets everyone first — not the contact's doing)
-    await phone.contactThreadChannel.sendTurn({ peerAddr: cor.pubKey, threadId: cor.pubKey, text: 'hoi Cor, hier de buurman', messageId: 't-1' }).sent;
+    await phone.contactThreadChannel.sendTurn({ peerAddr: cor.pubKey, threadId: contactIdOf(cor.pubKey, personaId), text: 'hoi Cor, hier de buurman', messageId: 't-1' }).sent;
     // Cor never chose B: the first turn is a REQUEST from B (never from the default), and Cor accepts it
     const req = await until(async () => (((await cor.agent.callSkill('pinboard', 'listMessageRequests', {}))?.requests ?? []).find((q) => q.from === B.chatId.pubKey) ?? null), { timeout: 20_000, step: 200 });
     expect(req, 'Cor has a request from B').toBeTruthy();

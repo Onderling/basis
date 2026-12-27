@@ -44,7 +44,7 @@ describe('a contact row names only its own self', () => {
     expect([...store.rows.keys()]).toEqual([`${W}:w:bea`]);
     expectEachRowNamesOnlyItsSelf(store);
 
-    await book.setPersona('w:bea', 'default', { personaAt: 2 });
+    await book.setPersona('w:bea', 'default', { from: W, personaAt: 2 });
     expect([...store.rows.keys()], 'the persona\'s row is deleted, the general self\'s written').toEqual(['default:w:bea']);
     expectEachRowNamesOnlyItsSelf(store);
 

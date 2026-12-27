@@ -57,7 +57,7 @@
   },
   "send-file": {
     "what": "Stuur iemand een bestand.",
-    "params": {"peer": "wie"}
+    "params": {"peer": "wie", "contactId": "welk contact van je"}
   },
   "lookup-peer": {
     "what": "Zoek het adres van iemand op via hun pod.",

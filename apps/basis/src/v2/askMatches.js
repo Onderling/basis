@@ -8,6 +8,7 @@
  *
  * Ask sends that member a question about it (`offeringAskForm.js`), and opens the contact thread where it was sent; Skip hides that match on THIS device (`createAskMatchSkips`).
  */
+import { contactIdOf } from './contactId.js';
 import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { findOfferingMatches } from './offeringFit.js';   // the roster walk with the one comparison handed in
 import { noticeboardIntentOf } from '@onderling/item-types';
@@ -51,8 +52,8 @@ export function askMatchChoices(item, { viewerId = null, members = [], policy = 
  * The contact thread Ask opens: keyed by the PERSON behind the match's circle address (`identityOf`), so it is the
  * thread you already have with them when there is one — the same keying a reply to a post uses.
  */
-export function askMatchThreadId(choice, { identityOf = null } = {}) {
-  return choice?.address ? contactIdFor(identityOf, choice.address) : null;
+export function askMatchThreadId(choice, { identityOf = null, persona = null } = {}) {   // `persona`: who I am in that circle
+  return choice?.address ? contactIdOf(contactIdFor(identityOf, choice.address), persona) : null;
 }
 
 /**

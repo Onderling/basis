@@ -14,6 +14,7 @@ import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 import { decodeContactCard } from '../src/v2/contactCardLink.js';
 import { nknAlwaysOn } from './support/nknChoices.js';
 import { bootRealAgentNode, addCardOf, teardown } from './support/pairRealAgents.js';
+import { contactIdOf } from '../src/v2/contactId.js';
 
 /** One fake NKN network where a client's address is the one its seed derives, as on real NKN (no identifier). */
 function nknNetwork() {
@@ -169,7 +170,7 @@ describe('two people who swapped cards, NKN only', () => {
       await addCardOf(bo, null, { payload: werkCard });
       expect(await until(() => net.made.length === 3, 10_000), 'the persona has an NKN client of its own').toBe(true);
       const threadOf = async (n, id) => ((await n.contactThreadChannel.rehydrate?.(id)) ?? []).map((x) => x.text);
-      await ann.contactThreadChannel.sendTurn({ peerAddr: bo.pubKey, text: 'hoi Bo, van Werk', messageId: 'werk-1' }).sent;
+      await ann.contactThreadChannel.sendTurn({ peerAddr: bo.pubKey, threadId: contactIdOf(bo.pubKey, ann.personaId), text: 'hoi Bo, van Werk', messageId: 'werk-1' }).sent;
       expect(await until(async () => ((await threadOf(bo, werk)).includes('hoi Bo, van Werk') ? true : null), 10_000),
         `not in Bo's thread; sends went to: ${net.made.flatMap((c) => c.sent.map((x) => x.to.slice(0, 10))).join(' ')}`).toBe(true);
       const wire = net.made.flatMap((c) => c.sent.map((x) => Buffer.from(x.payload).toString()));

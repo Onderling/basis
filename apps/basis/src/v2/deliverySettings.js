@@ -19,6 +19,7 @@
  * receipts off is precisely the disclosure `deliveryState.js` refuses to make — it would let anyone spot
  * the setting by looking at a conversation.
  */
+import { contactParts } from './contactId.js';
 import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { jsonKv } from './localStoreSeal.js';
 import { CHAT_KIND } from './conversationKinds.js';
@@ -326,7 +327,7 @@ export function contactReceiptAddresses({ channel = null, pair = null } = {}) {
     let sent = null;
     try { sent = channel?.contactOfMessage?.(msgId) ?? null; } catch { sent = null; }
     if (!sent) return null;
-    const addresses = new Set([sent.contactId, sent.peerAddr].filter((v) => typeof v === 'string' && v));
+    const addresses = new Set([contactParts(sent.contactId).webid, sent.peerAddr].filter((v) => typeof v === 'string' && v));
     if (sent.contactId && typeof pair?.rosterAddressesFor === 'function') {
       try { const r = await pair.rosterAddressesFor(sent.contactId); for (const a of r?.addresses ?? []) addresses.add(a); } catch { /* the canonical addresses stand */ }
     }

@@ -31,6 +31,7 @@
  * needs the booted agent's callSkill/sendPeerMessage — is attached after boot). No
  * production code changed; this uses only already-exported seams.
  */
+import { contactRowNamed } from '../../src/v2/contactId.js';
 import { circleMediaDoors } from '../../src/v2/circleMediaFan.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { flushPendingSaves } from '@onderling/local-store';
@@ -369,11 +370,11 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
         // a hidden contact who writes again comes back (L106), composed as the shells do: the book says who is
         // hidden; the landing unhides the row. Recorded too, so a walk can assert the marker's moment.
         isKept: (id, to) => agent.isKeptContact?.(id, to) ?? false,   // as the shells compose it: receipts only to kept contacts
-        isHidden: async (contactId) => ((await agent.callSkill('pinboard', 'listContacts', {}))?.contacts ?? []).some((c) => (c.webid ?? c.pubKey) === contactId && c.hidden === true),
+        isHidden: async (contactId) => contactRowNamed((await agent.callSkill('pinboard', 'listContacts', {}))?.contacts, contactId)?.hidden === true,
         onReturned: async (contactId) => { await agent.callSkill('pinboard', 'setContactHidden', { webid: contactId, hidden: false }); returned.push(contactId); },
         // the first message carries my card; an arriving card goes into the book — as the shells compose it
         myCard: async (personaId = null) => { try { return (await agent.callSkill('pinboard', 'getContactShareQr', personaId ? { persona: personaId } : {}))?.payload ?? null; } catch { return null; } },
-        onCard: async ({ card }) => { await agent.callSkill('pinboard', 'addContactFromQr', { payload: card }); },
+        onCard: async ({ card, persona = null }) => { await agent.callSkill('pinboard', 'addContactFromQr', { payload: card, ...(persona ? { persona } : {}) }); },
         sealFor: agent.contactSeal?.sealFor ?? null,   // sealed to the person's current key, as the shells compose it
         openFor: agent.contactSeal?.openFor ?? null,
         authFor: agent.linkedTurnAuth ?? null,          // a turn to a linked bot carries this device's statement, as the shells compose it
@@ -387,10 +388,10 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
       })
     : null;
   /** A turn that arrived DIRECTLY (a contact's DM or a bot's reply): store it, which also fans it. */
-  const landContactTurn = ({ fromAddr, text, messageId, replyTo, ts, buttons, held, offeringAsk, offeringAnswer }) => {
+  const landContactTurn = ({ contactId: named, fromAddr, text, messageId, replyTo, ts, buttons, held, offeringAsk, offeringAnswer }) => {
     // the thread is keyed by IDENTITY (the shells' `identityOf`): a turn over the pair roster arrives from the
     // contact's per-circle address there, and must land in the same thread as one from their profile address
-    const contactId = agent.identityOfAddress?.(fromAddr) ?? fromAddr;
+    const contactId = named ?? agent.identityOfAddress?.(fromAddr) ?? fromAddr;
     contactThreadChannel?.persistInbound({ contactId, fromAddr, text, messageId, replyTo, ts, buttons, held, offeringAsk, offeringAnswer })
       ?.catch?.(() => { /* durability is best-effort here, as in the shells */ });
   };

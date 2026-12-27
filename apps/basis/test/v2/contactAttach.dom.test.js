@@ -36,7 +36,7 @@ describe('attach in a contact thread', () => {
   it('mobile: the contact composer reads the same contact-scoped entries and runs them for this contact', () => {
     const src = readFileSync(path.join(process.cwd(), '../basis-mobile/src/screens/v2/ContactThreadScreen.js'), 'utf8');
     expect(/attachEntriesFor\([\s\S]{0,120}scope:\s*'contact'/.test(src)).toBe(true);
-    expect(/\{\s*peer:\s*peerAddr\s*\}/.test(src)).toBe(true);
+    expect(/\{\s*peer:\s*peerAddr,\s*contactId\s*\}/.test(src)).toBe(true);
   });
 });
 

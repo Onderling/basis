@@ -71,7 +71,7 @@ export function buildPhoneInboundWiring({
     // keyed by the PERSON the channel resolved behind the sender address (a turn over the pair route comes
     // from their per-circle address; keyed by that it sat in a thread no row opens — 2026-09-19)
     contactChannel?.persistInbound?.({ contactId: contactId ?? fromAddr, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer })
-      ?.then?.((r) => { if (r?.returned) pushContactReply({ fromAddr, threadId: fromAddr, messageId, returned: true, markerOnly: true }); })
+      ?.then?.((r) => { if (r?.returned) pushContactReply({ contactId, fromAddr, threadId: fromAddr, messageId, returned: true, markerOnly: true }); })
       ?.catch?.(() => { /* durability is best-effort; the live push still lands */ });
   };
 
@@ -155,7 +155,7 @@ export function buildPhoneInboundWiring({
           const landed = await contactChannel.applyOwnDeviceTurn(wire);
           if (landed.deduped) return;
           pushContactReply({
-            fromAddr: landed.fromAddr ?? landed.peerAddr, threadId: landed.contactId,
+            contactId: landed.contactId, fromAddr: landed.fromAddr ?? landed.peerAddr, threadId: landed.contactId,
             text: landed.text, buttons: landed.buttons, replyTo: landed.replyTo,
             messageId: landed.messageId, file: landed.file, origin: landed.origin,
             ...(landed.returned ? { returned: true } : {}),
@@ -190,7 +190,7 @@ export function buildPhoneInboundWiring({
     deliverToContactThread: (turn) => {
       contactChannel?.persistInbound?.(turn)?.catch?.(() => { /* durability is best-effort; the live push below still lands */ });
       pushContactReply({
-        fromAddr: turn.fromAddr, threadId: turn.contactId, text: turn.text,
+        contactId: turn.contactId, fromAddr: turn.fromAddr, threadId: turn.contactId, text: turn.text,
         ...(turn.file ? { file: turn.file } : {}),
         ...(turn.sealed ? { sealed: turn.sealed } : {}),
         ...('replyTo' in turn ? { replyTo: turn.replyTo } : {}),

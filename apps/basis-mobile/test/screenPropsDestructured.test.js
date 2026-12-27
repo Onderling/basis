@@ -133,8 +133,9 @@ describe('the two props from the 2026-07-30 breakage in particular', () => {
  */
 describe('FITNESS: an affordance a screen gates on is actually passed by its host', () => {
   const HOSTED = [
-    { child: 'CircleProfileScreen', host: 'CircleLauncherScreen',
-      file: path.join(here, '..', 'src', 'screens', 'v2', 'CircleProfileScreen.js') },
+    // (the Me short view that first showed this went on 2026-12-27: the Me panel paints the shared rows now)
+    { child: 'CircleMyDataScreen', host: 'CircleLauncherScreen',
+      file: path.join(here, '..', 'src', 'screens', 'v2', 'CircleMyDataScreen.js') },
   ];
 
   /** Props the screen only draws a control for when they are functions. */

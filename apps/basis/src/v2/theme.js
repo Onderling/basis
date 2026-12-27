@@ -61,7 +61,7 @@ export const THEME = {
   type:    { meta: 12, small: 13, body: 15, lead: 17, title: 22 },
   leading: { tight: 1.25, body: 1.45 },           // line height, as a multiple of the letter size
   weight:  { regular: '400', medium: '600', bold: '700' },
-  avatar:  { chat: 24 },                           // a face's size, by where it stands (the small one beside a chat line)
+  avatar:  { chat: 24, picture: 56 },              // a face's size, by where it stands (beside a chat line; the own picture in Name and personas)
 };
 
 // Same structure on a dark ground (the site's dark variant): the action

@@ -1052,34 +1052,25 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .cc-noticeboard__chip--muted { border-color: var(--line); color: var(--ink-soft); }
 
 /* ── S2 — profile (Mij) editor ──────────────────────────────────────────── */
-.cc-profile { padding: 4px 2px 80px; display: flex; flex-direction: column; gap: 16px; }
-.cc-profile__title { font-size: 20px; font-weight: 700; color: var(--ink); margin: 6px 2px 0; }
-.cc-profile__section { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--paper); display: flex; flex-direction: column; gap: 10px; }
-.cc-profile__section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); margin: 0; }
-.cc-profile__field { display: flex; flex-direction: column; gap: 4px; }
-.cc-profile__field-label { font-size: 13px; color: var(--ink-soft); }
-.cc-profile__field input, .cc-profile__geo-input, .cc-profile__offering-select {
-  font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid var(--line);
-  border-radius: var(--radius); background: var(--paper); color: var(--ink);
+/* the person's own basics at the top of "Name and personas" (profileBasics.js): the same cards as the rest of it
+   (PERSONA_CARD_LOOK, the --persona-* properties); its buttons are the .cc-btn family (Save and "Use this" primary,
+   Search quiet, Clear a text button), so no button look here */
+.cc-profile { padding: var(--space-xs) 0 var(--space-xl); display: flex; flex-direction: column; gap: var(--persona-list-between); }
+.cc-profile__title { font-size: var(--type-title); font-weight: var(--weight-bold); color: var(--ink); margin: var(--space-xs) 0 0; }
+.cc-profile__section { border: 1px solid var(--persona-card-border); border-radius: var(--persona-card-radius); padding: var(--persona-card-pad-y) var(--persona-card-pad-x); background: var(--persona-card-bg); display: flex; flex-direction: column; gap: var(--persona-card-gap); }
+.cc-profile__section-title { font-size: var(--type-meta); font-weight: var(--weight-bold); text-transform: uppercase; color: var(--ink-soft); margin: 0; }
+.cc-profile__field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.cc-profile__field-label { font-size: var(--persona-key-size); color: var(--persona-key-fg); }
+.cc-profile__field input, .cc-profile__geo-input {
+  font: inherit; font-size: var(--persona-field-size); padding: var(--persona-field-pad-y) var(--persona-field-pad-x); border: 1px solid var(--persona-field-border);
+  border-radius: var(--persona-field-radius); background: var(--persona-field-bg); color: var(--persona-field-fg);
 }
-.cc-profile__save, .cc-profile__offering-add-btn, .cc-profile__geo-search, .cc-profile__geo-use {
-  align-self: flex-start; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600;
-  padding: 9px 16px; border-radius: var(--radius); background: var(--accent); border: 1px solid var(--accent); color: var(--accent-contrast);
-}
-.cc-profile__none { color: var(--ink-soft); font-size: 14px; margin: 0; }
-.cc-profile__offering-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.cc-profile__offering { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border: 1px solid var(--line); border-radius: 14px; font-size: 13px; color: var(--ink); }
-.cc-profile__offering-remove { cursor: pointer; font: inherit; font-size: 14px; line-height: 1; background: transparent; border: none; color: var(--ink-soft); padding: 0 4px; }
-.cc-profile__offering-remove:hover { color: var(--danger); }
-.cc-profile__offering-add { display: flex; gap: 8px; align-items: center; }
-.cc-profile__offering-select { flex: 1 1 auto; }
-.cc-profile__geo { display: flex; gap: 8px; }
+.cc-profile__save, .cc-profile__geo-use, .cc-profile__loc-clear { align-self: flex-start; }
+.cc-profile__geo { display: flex; gap: var(--space-sm); }
 .cc-profile__geo-input { flex: 1 1 auto; }
-.cc-profile__geo-result { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 14px; color: var(--ink); }
-.cc-profile__loc-current { font-size: 14px; color: var(--ink); margin: 0; }
-.cc-profile__loc-clear { align-self: flex-start; cursor: pointer; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: var(--radius); background: transparent; border: 1px solid var(--line); color: var(--ink-soft); }
-.cc-profile__availability { align-self: flex-start; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; padding: 10px 16px; border-radius: var(--radius); background: transparent; border: 1px solid var(--accent); color: var(--accent-ink); }
-.cc-profile__busy { font-size: 12px; color: var(--ink-soft); font-style: italic; }
+.cc-profile__geo-result { display: flex; align-items: center; gap: var(--space-md); padding: var(--space-sm) 0; font-size: var(--type-body); color: var(--ink); }
+.cc-profile__loc-current { font-size: var(--type-body); color: var(--ink); margin: 0; }
+.cc-profile__busy { font-size: var(--type-meta); color: var(--ink-soft); }
 
 /* ── S3 — circle admin panel ────────────────────────────────────────────── */
 .cc-admin { padding: 4px 2px 80px; display: flex; flex-direction: column; gap: 16px; }
@@ -1249,29 +1240,25 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .cc-page-status { font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
 .cc-page-status-error { color: var(--danger, #c33); }
 
-/* ── Mij → persona's (bulletin design language) ─────────────────────────────
- * Rust eyebrow labels above 3px ink top-rules; 2px ink-bordered white panels;
- * mono micro-labels; dashed = potential-action grammar. Buttons reuse .cc-btn. */
-.cc-mij { padding: 4px 2px 80px; display: flex; flex-direction: column; gap: 26px; }
-.cc-mij__section { display: flex; flex-direction: column; gap: 10px; }
-.cc-mij__head { border-top: 3px solid var(--ink); padding-top: 6px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.cc-mij__eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--accent-ink); }
-.cc-mij__tagline { font-size: 12px; font-style: italic; color: var(--ink-soft); }
-.cc-mij__panel { background: var(--card); border: 2px solid var(--ink); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
-.cc-mij__row { display: grid; grid-template-columns: minmax(90px, 1fr) 1.5fr 1.2fr; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+/* "Name and personas", the person's own editor, as ordinary cards (PERSONA_CARD_LOOK, src/v2/uiParts.js, read here as
+   the --persona-* properties theme.css writes): a section label, then a card of rows. Only hairline borders are
+   numbers of their own. */
+.cc-mij { padding: var(--space-xs) 0 var(--space-xl); display: flex; flex-direction: column; gap: var(--persona-list-between); }
+.cc-mij__section { display: flex; flex-direction: column; gap: var(--persona-list-gap); }
+.cc-mij__panel { background: var(--persona-card-bg); border: 1px solid var(--persona-card-border); border-radius: var(--persona-card-radius); padding: var(--persona-card-pad-y) var(--persona-card-pad-x); display: flex; flex-direction: column; gap: var(--persona-card-gap); }
+.cc-mij__row { display: grid; grid-template-columns: minmax(6em, 1fr) 2fr; gap: var(--persona-row-gap); align-items: baseline; padding: var(--persona-row-pad-y) 0; border-bottom: 1px solid var(--persona-row-border); }
 .cc-mij__row:last-child { border-bottom: none; }
-.cc-mij__key { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink); }
-.cc-mij__value-btn { cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--ink); background: transparent; border: none; padding: 0; text-align: left; }
+.cc-mij__key { font-size: var(--persona-key-size); font-weight: var(--persona-key-weight); color: var(--persona-key-fg); }
+.cc-mij__value-btn { cursor: pointer; font: inherit; font-size: var(--persona-value-size); font-weight: var(--persona-value-weight); color: var(--persona-value-fg); background: transparent; border: none; padding: 0; text-align: left; }
 .cc-mij__value-btn:hover { color: var(--accent-ink); }
-.cc-mij__value-btn--unset { font-weight: 400; font-style: italic; color: var(--ink-soft); }
-.cc-mij__ladder { font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); text-align: right; }
-.cc-mij__editor { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 6px; }
-.cc-mij__input { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); flex: 1 1 160px; min-width: 0; }
-.cc-mij__chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.cc-mij__chip { display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--ink); background: var(--paper); padding: 3px 8px; font-size: 12.5px; }
-.cc-mij__chip-text { font-weight: 700; }
-.cc-mij__chip-tag { font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); }
-.cc-mij__chip-badge { font-family: var(--font-mono); font-size: 10px; color: var(--accent-ink); }
+.cc-mij__value-btn--unset { font-weight: var(--weight-regular); color: var(--persona-value-unset-fg); }
+.cc-mij__editor { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--persona-chip-gap); padding: var(--space-xs) 0 var(--space-sm); }
+.cc-mij__input { font: inherit; font-size: var(--persona-field-size); padding: var(--persona-field-pad-y) var(--persona-field-pad-x); border: 1px solid var(--persona-field-border); border-radius: var(--persona-field-radius); background: var(--persona-field-bg); color: var(--persona-field-fg); flex: 1 1 10em; min-width: 0; }
+.cc-mij__chips { display: flex; flex-wrap: wrap; gap: var(--persona-chip-gap); }
+.cc-mij__chip { display: inline-flex; gap: var(--persona-chip-gap); align-items: baseline; border: 1px solid var(--persona-chip-border); border-radius: var(--persona-chip-radius); background: transparent; padding: var(--persona-chip-pad-y) var(--persona-chip-pad-x); font-size: var(--persona-chip-size); color: var(--persona-chip-fg); }
+.cc-mij__chip-text { font-weight: var(--weight-medium); }
+.cc-mij__chip-tag { font-size: var(--persona-hint-size); color: var(--persona-hint-fg); }
+.cc-mij__chip-badge { font-size: var(--persona-hint-size); color: var(--accent-ink); }
 .cc-noticeboard__labels { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 6px; }
 .cc-noticeboard__labels:empty { display: none; }
 .cc-noticeboard__labels-title, .cc-noticeboard__labels-cost { flex: 1 1 100%; font-size: 11.5px; color: var(--ink-soft); }
@@ -1281,55 +1268,53 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .cc-noticeboard__notforme-open, .cc-noticeboard__notforme-choice { font-size: 12px; padding: 3px 10px; }
 .cc-noticeboard__notforme-choices { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .cc-noticeboard__quiet-offer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; padding: 8px 10px; border: 1px solid var(--ink); margin-bottom: 8px; }
-.cc-mij__matching { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
-.cc-mij__matching-title { font-weight: 700; font-size: 13px; }
-.cc-mij__matching-note, .cc-mij__matching-usual { font-size: 11.5px; color: var(--ink-soft); margin: 0; }
-.cc-mij__matching-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
-.cc-mij__matching-what { flex: 1 1 160px; font-size: 13px; }
-.cc-mij__matching-modes { display: inline-flex; }
-.cc-mij__matching-mode { cursor: pointer; font: inherit; font-size: 12px; color: var(--ink); background: var(--paper); border: 1px solid var(--ink); border-radius: 0; padding: 3px 9px; margin-left: -1px; }
-.cc-mij__matching-mode.is-active { background: var(--ink); color: var(--paper); }
+.cc-mij__matching { margin-top: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-xs); }
+.cc-mij__matching-title { font-weight: var(--weight-bold); font-size: var(--type-small); }
+.cc-mij__matching-note, .cc-mij__matching-usual { font-size: var(--persona-hint-size); color: var(--persona-hint-fg); margin: 0; }
+.cc-mij__matching-row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; padding: var(--space-xs) 0; border-top: 1px solid var(--line); }
+.cc-mij__matching-what { flex: 1 1 10em; font-size: var(--type-small); }
+.cc-mij__matching-modes { display: inline-flex; gap: var(--space-xs); }
+.cc-mij__matching-mode { cursor: pointer; font: inherit; font-size: var(--persona-choice-size); color: var(--persona-choice-fg); background: transparent; border: 1px solid var(--persona-choice-border); border-radius: var(--persona-choice-radius); padding: var(--space-xs) var(--persona-choice-pad-x); }
+.cc-mij__matching-mode.is-active { border-color: var(--persona-choice-on-border); font-weight: var(--weight-medium); }
 .cc-mij__matching-mode:disabled { cursor: default; opacity: .6; }
-.cc-mij__labels { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cc-mij__labels { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--persona-chip-gap); align-items: center; }
 .cc-mij__labels:empty { display: none; }
-.cc-mij__labels-title, .cc-mij__labels-cost { flex: 1 1 100%; font-size: 11.5px; color: var(--ink-soft); }
-.cc-mij__label { font-size: 11px; padding: 3px 10px; }
+.cc-mij__labels-title, .cc-mij__labels-cost { flex: 1 1 100%; font-size: var(--persona-hint-size); color: var(--persona-hint-fg); }
+.cc-mij__label { font-size: var(--persona-hint-size); padding: var(--persona-chip-pad-y) var(--persona-chip-pad-x); }
 .cc-mij__label--off { color: var(--ink-soft); border-style: dashed; border-color: var(--ink-soft); text-decoration: line-through; }
-.cc-mij__add, .cc-mij__add-card, .cc-mij__add-share { cursor: pointer; font: inherit; font-size: 12.5px; color: var(--ink-soft); background: transparent; border: 1.5px dashed var(--ink-soft); border-radius: 0; padding: 8px 12px; text-align: left; align-self: flex-start; }
-.cc-mij__add:hover, .cc-mij__add-card:hover:not(:disabled), .cc-mij__add-share:hover { color: var(--accent-ink); border-color: var(--accent-ink); }
+.cc-mij__add, .cc-mij__add-card, .cc-mij__add-share { cursor: pointer; font: inherit; font-size: var(--type-small); color: var(--ink-soft); background: transparent; border: none; border-radius: var(--radius-pill); padding: var(--space-sm) var(--space-md); text-align: left; align-self: flex-start; }
+.cc-mij__add:hover, .cc-mij__add-card:hover:not(:disabled), .cc-mij__add-share:hover { color: var(--accent-ink); }
 .cc-mij__add-card:disabled { opacity: .5; cursor: default; }
-.cc-mij__form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.cc-mij__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; align-items: start; }
-.cc-mij__card { background: var(--card); border: 2px solid var(--ink); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-.cc-mij__card--root { border-color: var(--accent-ink); }
-.cc-mij__card-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
-.cc-mij__card-name { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink); }
-.cc-mij__card-tag { font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--card); background: var(--accent-ink); padding: 2px 6px; }
-.cc-mij__first-contact { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.cc-mij__choice { font: inherit; font-size: 12.5px; text-align: left; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
-.cc-mij__choice--on { border-color: var(--ink); font-weight: 600; cursor: default; }
-.cc-mij__entry { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.cc-mij__form { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+.cc-mij__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14em, 1fr)); gap: var(--space-md); align-items: start; }
+.cc-mij__card { background: var(--persona-card-bg); border: 1px solid var(--persona-card-border); border-radius: var(--persona-card-radius); padding: var(--persona-card-pad-y) var(--persona-card-pad-x); display: flex; flex-direction: column; gap: var(--persona-card-gap); }
+.cc-mij__card-head { display: flex; gap: var(--space-sm); align-items: baseline; justify-content: space-between; }
+.cc-mij__card-name { margin: 0; font-size: var(--persona-name-size); font-weight: var(--persona-name-weight); color: var(--persona-name-fg); }
+.cc-mij__first-contact { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--persona-row-pad-y) 0; border-bottom: 1px solid var(--persona-row-border); }
+.cc-mij__choice { font: inherit; font-size: var(--persona-choice-size); text-align: left; padding: var(--persona-choice-pad-y) var(--persona-choice-pad-x); border: 1px solid var(--persona-choice-border); border-radius: var(--persona-choice-radius); background: transparent; color: var(--persona-choice-fg); cursor: pointer; }
+.cc-mij__choice--on { border-color: var(--persona-choice-on-border); font-weight: var(--weight-medium); cursor: default; }
+.cc-mij__entry { display: flex; gap: var(--space-sm); align-items: baseline; font-size: var(--type-small); padding: var(--space-xs) 0; border-bottom: 1px solid var(--persona-row-border); }
 .cc-mij__entry:last-child { border-bottom: none; }
-.cc-mij__entry-key { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); flex: 0 0 38%; }
+.cc-mij__entry-key { font-size: var(--persona-key-size); color: var(--persona-key-fg); flex: 0 0 38%; }
 .cc-mij__inherit { color: var(--ink-soft); }
-.cc-mij__absent { font-family: var(--font-mono); color: var(--ink-soft); }
-.cc-mij__hint { display: block; flex-basis: 100%; color: var(--ink-soft); font-size: 0.85em; margin-top: 4px; }
-.cc-mij__own-mark { font-family: var(--font-mono); font-size: 9.5px; font-weight: 800; letter-spacing: .08em; color: var(--accent-ink); }
-.cc-mij__own-value { font-weight: 700; }
+.cc-mij__absent { color: var(--ink-soft); }
+.cc-mij__hint { display: block; flex-basis: 100%; color: var(--persona-hint-fg); font-size: var(--persona-hint-size); margin-top: var(--space-xs); }
+.cc-mij__own-mark { font-size: var(--persona-hint-size); font-weight: var(--weight-bold); color: var(--accent-ink); }
+.cc-mij__own-value { font-weight: var(--weight-bold); }
 .cc-mij__table-wrap { overflow-x: auto; }
-.cc-mij__table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
-.cc-mij__table th { font-family: var(--font-mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-soft); text-align: left; border-bottom: 2px solid var(--ink); padding: 4px 8px; }
-.cc-mij__table td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: baseline; }
-.cc-mij__cell-circle { font-weight: 700; }
-.cc-mij__called-here { font-weight: 400; font-size: 0.85em; opacity: 0.75; margin-top: 2px; }
-.cc-mij__cell-level, .cc-mij__cell-charter { font-family: var(--font-mono); font-size: 11px; }
-.cc-mij__cell-released { font-weight: 700; }
+.cc-mij__table { border-collapse: collapse; width: 100%; font-size: var(--type-small); }
+.cc-mij__table th { font-size: var(--type-meta); font-weight: var(--weight-medium); color: var(--ink-soft); text-align: left; border-bottom: 1px solid var(--line); padding: var(--space-xs) var(--space-sm); }
+.cc-mij__table td { padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.cc-mij__cell-circle { font-weight: var(--weight-bold); }
+.cc-mij__called-here { font-weight: var(--weight-regular); font-size: var(--type-meta); color: var(--ink-soft); margin-top: var(--space-xs); }
+.cc-mij__cell-level, .cc-mij__cell-charter { font-size: var(--type-meta); }
+.cc-mij__cell-released { font-weight: var(--weight-bold); }
 .cc-mij__cell-action { white-space: nowrap; text-align: right; }
-.cc-mij__row-remove { cursor: pointer; font: inherit; font-size: 13px; color: var(--ink-soft); background: transparent; border: none; padding: 0 4px; }
+.cc-mij__row-remove { cursor: pointer; font: inherit; font-size: var(--type-small); color: var(--ink-soft); background: transparent; border: none; padding: 0 var(--space-xs); }
 .cc-mij__row-remove:hover { color: var(--accent-ink); }
-.cc-mij__share-status { font-size: 11px; color: var(--ink-soft); margin-left: 6px; }
-.cc-mij__empty { color: var(--ink-soft); font-style: italic; }
-.cc-mij__empty-note { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.cc-mij__share-status { font-size: var(--type-meta); color: var(--ink-soft); margin-left: var(--space-xs); }
+.cc-mij__empty { color: var(--ink-soft); }
+.cc-mij__empty-note { margin: 0; font-size: var(--type-small); color: var(--ink-soft); }
 
 /* ── Wizards (join · create · settings · backup · restore · post-audience · dispute) ────────────────────
  *
@@ -1741,12 +1726,7 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 /* the availability ring around the persona button: its colour (a theme token) is set from availabilityRing; its label
    names the state */
 .cc-persona-button__button[data-availability] { border-radius: 50%; }
-/* the persona panel's availability row: the state in words, a tap to change it */
-.cc-persona-panel__availability { display: block; width: 100%; margin-bottom: 10px; text-align: left; }
-/* the persona panel behind it: one tab per persona when there are several, then the short view */
-.cc-persona-panel__tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.cc-persona-panel__tab.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
-.cc-persona-panel__foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+/* the Me panel behind it is the shared window (.cc-window) with the shared tabs and rows: no rules of its own */
 
 /* ── the shared parts (src/v2/uiParts.js; painted by web/v2/uiParts.js; the phone's twins in screens/v2) ── */
 /* the header: an optional back link, the title on one line, at most one button */

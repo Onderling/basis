@@ -22,7 +22,7 @@ test('A shares a link from the persona panel; B opens it, has A as a contact, wr
     // A gives itself a name, so B's row for A reads as a person, not a key.
     await A.page.locator('.cc-persona-button__button').click();
     await A.page.waitForTimeout(1200);
-    await A.page.locator('.circle-screen__identity-edit').click(); await A.page.locator('.cc-profile__display').fill('Anna');
+    await A.page.locator('.cc-persona-panel__name').click(); await A.page.locator('.cc-profile__display').fill('Anna');
     await A.page.locator('.cc-profile__save').click();
     await A.page.waitForTimeout(1500);
     await A.page.locator('.cc-screen-panel__close').click();
@@ -72,7 +72,7 @@ test('A shares a link from the persona panel; B opens it, has A as a contact, wr
     // ── B writes to Anna; A's screen shows it ─────────────────────────────────────────────────────
     // B names itself first, as a tester does in the persona panel: the first message carries B's card, so A's row for B reads "Bea".
     await B.page.locator('.cc-persona-button__button').click(); await B.page.waitForTimeout(1200);
-    await B.page.locator('.circle-screen__identity-edit').click(); await B.page.locator('.cc-profile__display').fill('Bea'); await B.page.locator('.cc-profile__save').click(); await B.page.waitForTimeout(1500); await B.page.locator('.cc-screen-panel__close').click();
+    await B.page.locator('.cc-persona-panel__name').click(); await B.page.locator('.cc-profile__display').fill('Bea'); await B.page.locator('.cc-profile__save').click(); await B.page.waitForTimeout(1500); await B.page.locator('.cc-screen-panel__close').click();
     await gotoCircles(B.page);
     const marker = `hoi Anna, via je link ${Date.now().toString(36)}`;
     // What B's send returned (route, verdict), kept for a red.
@@ -207,7 +207,7 @@ test('A shares a link from the persona panel; B opens it, has A as a contact, wr
     const bId = (await B.page.evaluate(async () => window.onderlingCall('pinboard', 'whoAmI', {})))?.webid;
     await gotoCircles(B.page);   // B sits in the thread after STEP4: back to the launcher (the persona button is on every tab)
     await B.page.locator('.cc-persona-button__button').click(); await B.page.waitForTimeout(1200);
-    await B.page.locator('.circle-screen__identity-edit').click();
+    await B.page.locator('.cc-persona-panel__name').click();
     // The editor paints at once (empty) and again when the profile arrives with "Bea". A fill between those two paints
     // selects the empty field, the repaint puts "Bea" in, and the typing lands behind it ("BeaBeatrix"): wait for the
     // loaded name first. A person cannot type that fast; the other walks fill a field that loads empty, so no wait there.

@@ -420,7 +420,7 @@ export const basisManifest = {
      * surfaces as the "Mij" (Me) profile screen, the top-level self
      * surface (handle · skills · location).  Declaring `surfaces.page`
      * makes the manifest the source of truth for that screen's header:
-     * the running profile renderer (renderCircleProfile) derives its
+     * the Me panel (the persona button's window) derives its
      * label from renderWeb(manifest).pages[].labelKey via t(), instead
      * of a hardcoded tr('circle.profile.title').  `kind: 'screen'` (a
      * full nav destination, not a side-panel/modal); `route` is the
@@ -1343,15 +1343,15 @@ export const basisManifest = {
   ],
 
   /**
-   * Me — the PERSONA PANEL behind the persona button (top right on every tab): ONE declared short view. Below the
-   * actions above, these blocks, in order — filled by the one screen materializer (`mijScreenBlocks`) and painted by
-   * each shell's block painter. No shell lists a section of the panel by hand.
-   *   identityLine — the person's (or the persona's) name with "Aanpassen" (the editor)
-   *   agents       — this person's devices, companions and linked bots, one row each (read-only; a tap opens the
-   *                  devices settings group)
+   * Me — the PERSONA PANEL behind the persona button (top right on every tab): ONE declared short view. These blocks
+   * are filled by the one screen materializer (`mijScreenBlocks`); what the panel lists from them is the shared
+   * `mePanelView` (src/v2/personaPanel.js), painted by both shells in the shared window. No shell lists a row by hand.
+   *   identityLine — the person's (or the persona's) name: the window's title
+   *   agents       — this person's devices, companions and linked bots: counted on the one "Your devices" row, which
+   *                  opens the devices settings group (the list itself lives there only)
    */
   meBlocks: [
-    // the name and "Aanpassen" only: the readings went (the availability to Vandaag; the counts were dropped)
+    // the name only: the readings went (the availability to the panel's own row; the counts were dropped)
     { type: 'identityLine', config: {} },
     { type: 'agents',       config: {} },
   ],

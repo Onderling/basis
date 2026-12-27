@@ -71,15 +71,16 @@ describe('what joins the hold during a flush that succeeds', () => {
     const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, notYetAttemptIntervalMs: 60_000 });
     const tx = new GatedTransport(bus, anna.identity.pubKey);
     await anna.addSecureTransport('relay', tx);
-    const B = await AgentIdentity.generate(new VaultMemory());
+    const bVault = new VaultMemory();   // bram's own key, there before bram is
+    const B = await AgentIdentity.generate(bVault);
     const order = [];
     const SEND = { firstSendTimeoutMs: 1500, retryDelays: [], guarantee: 'hold-forward' };
     const first = await anna.peer.sendTo(B.pubKey, { subtype: 'note', msgId: 'm1' }, { ...SEND, firstSendTimeoutMs: 200 });
     expect(first.held, 'm1 held: bram is not there yet').toBe(true);
-    return { bus, anna, tx, B, order, SEND };
+    return { bus, anna, tx, B, bVault, order, SEND };
   }
-  async function bramArrives({ bus, B, order }) {
-    const bram = await createSecureAgent({ vault: new VaultMemory(), identity: B, warnOnInsecure: false, onPeerMessage: (m) => order.push(m?.payload?.msgId) });
+  async function bramArrives({ bus, B, bVault, order }) {
+    const bram = await createSecureAgent({ vault: bVault, warnOnInsecure: false, onPeerMessage: (m) => order.push(m?.payload?.msgId) });
     await bram.addSecureTransport('relay', new InternalTransport(bus, B.pubKey));
     return bram;
   }

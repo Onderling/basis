@@ -26,6 +26,7 @@ import { mkEnvelope, P, canonicalize } from '../../src/Envelope.js';
 import { VaultMemory } from '@onderling/vault';
 import nacl from 'tweetnacl';
 import { decode as b64decode } from '../../src/crypto/b64.js';
+import { claiming } from '../support/claiming.js';
 
 const CIRCLE_A = 'circle-oosterpoort';
 const CIRCLE_B = 'huishouden-de-vries';
@@ -141,7 +142,7 @@ describe('ADVERSARIAL — what holding the wrong key buys you', () => {
     // key, so this succeeded by construction.
     const forger = new SecurityLayer({ identity: anna.canonical });
     forger.registerPeer(bram.addressIn(CIRCLE_A), bram.inCircle[CIRCLE_A].pubKey);
-    const forged = forger.encrypt(mkEnvelope(
+    const forged = claiming(forger).encrypt(mkEnvelope(
       P.OW, anna.addressIn(CIRCLE_A), bram.addressIn(CIRCLE_A), { text: 'ik ben Anna' },
     ));
     // Decision 1 — the envelope is validly signed (by the canonical key it carries), and refused
@@ -154,7 +155,7 @@ describe('ADVERSARIAL — what holding the wrong key buys you', () => {
   it("Anna's key in circle B cannot speak as Anna in circle A", () => {
     const forger = new SecurityLayer({ identity: anna.inCircle[CIRCLE_B] });
     forger.registerPeer(bram.addressIn(CIRCLE_A), bram.inCircle[CIRCLE_A].pubKey);
-    const forged = forger.encrypt(mkEnvelope(
+    const forged = claiming(forger).encrypt(mkEnvelope(
       P.OW, anna.addressIn(CIRCLE_A), bram.addressIn(CIRCLE_A), { text: 'ik ben Anna, elders' },
     ));
     expect(() => bram.layer.decryptAndVerify(forged)).toThrowError(
@@ -165,7 +166,7 @@ describe('ADVERSARIAL — what holding the wrong key buys you', () => {
   it('a co-member cannot make an HI install a different key for a proved circle address', () => {
     // The 07-30 substitution attack, now at the per-circle layer: Mallory HIs as Anna's circle
     // address carrying her own key. The binding survives and her envelope fails on its own merits.
-    const hi = mallory.layer.encrypt(mkEnvelope(
+    const hi = claiming(mallory.layer).encrypt(mkEnvelope(
       P.HI, anna.addressIn(CIRCLE_A), bram.addressIn(CIRCLE_A),
       { pubKey: mallory.inCircle[CIRCLE_A].pubKey },
     ));
@@ -175,15 +176,13 @@ describe('ADVERSARIAL — what holding the wrong key buys you', () => {
     expect(bram.layer.getPeerKey(anna.addressIn(CIRCLE_A))).toBe(anna.inCircle[CIRCLE_A].pubKey);
   });
 
-  it('an envelope claiming an address whose identity we do not hold is signed canonically, not silently', () => {
-    // The wiring mistake, not an attack: `_from` names an address this layer has no identity for.
-    // It must fall back to the canonical identity — an unsigned or wrongly-signed envelope would be
-    // worse — and the caller-visible consequence (a peer expecting the circle key rejects it) is what
-    // the substrate's warning is for.
+  it('an envelope claiming an address whose identity we do not hold is refused, never signed canonically', () => {
+    // The wiring mistake, not an attack: `_from` names an address this layer has no identity for. Signed with the
+    // canonical key it would hand the peer the link between that address and the person.
     const stranger = deriveCircleAddress(new Uint8Array(nacl.randomBytes(32)), CIRCLE_A);
     anna.layer.registerPeer(bram.addressIn(CIRCLE_A), bram.inCircle[CIRCLE_A].pubKey);
-    const env = anna.layer.encrypt(mkEnvelope(P.OW, stranger, bram.addressIn(CIRCLE_A), { text: 'x' }));
-    expect(verifiesAs(env, anna.canonical.pubKey)).toBe(true);
+    expect(() => anna.layer.encrypt(mkEnvelope(P.OW, stranger, bram.addressIn(CIRCLE_A), { text: 'x' })))
+      .toThrow(expect.objectContaining({ code: 'UNKNOWN_SPEAKER' }));
   });
 });
 

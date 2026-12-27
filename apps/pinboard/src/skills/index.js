@@ -84,7 +84,7 @@ import {
   verifyMembershipCodeForPeer as verifyMembershipCodeForPeerCore,
   leaveGroup as leaveGroupCore,
   acceptGroupRules as acceptGroupRulesCore,
-  removeMember as removeMemberCore,
+  removeMember as removeMemberCore, removalAddressesOf,
   circleNamesFromRules,
 } from '@onderling/circles';
 import { validatePinboardItem, intentToCanonicalDraft } from '../lib/canonicalAdapter.js';
@@ -4051,13 +4051,7 @@ export function buildSkills({
         // admin of everything.
         circleRoleOf: async ({ circleId, webid }) => circleRoleOfCore(circleId, webid),
         // every address the departing member's row ever named, and those the members who stay stand under
-        addressesOf: async ({ circleId, webid }) => {
-          const rows = (await listGroupMembersCore(scope, { groupId: circleId }, { from }))?.members ?? [];
-          const current = (r) => [r?.circleAddress, ...(r?.circleAddresses ?? []), ...(r?.vouchedAddresses ?? [])];
-          const all = (r) => [...current(r), ...(r?.droppedAddresses ?? []), ...(r?.retiredAddresses ?? []).map((x) => x?.address ?? x)];
-          const named = (list) => [...new Set(list.filter((x) => typeof x === 'string' && x))];
-          return { addresses: named(rows.filter((r) => r?.webid === webid).flatMap(all)), othersAddresses: named(rows.filter((r) => r?.webid !== webid).flatMap(current)) };
-        },
+        addressesOf: async ({ circleId, webid }) => removalAddressesOf((await listGroupMembersCore(scope, { groupId: circleId }, { from }))?.members ?? [], webid),
       }, { a: dataArgs(parts), from });
     }, {
       description: 'Admin-only: remove a member — record it + rotate the group key + drop them from the mesh (policy: graceful|ban).',

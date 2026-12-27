@@ -26,6 +26,12 @@ describe('buildAssistantLlm — the confidential route is optional at every step
     expect(r?.llm).toBeTruthy();
   });
 
+  it('the client comes with its route: confidential, checked here, so a circle\'s chat may hand it the circle\'s words', async () => {
+    const provider = { id: 'privatemode', endpoint: 'https://enclave.example/v1', confidential: true, attested: true, model: 'm', invoke: async () => ({}) };
+    const r = await buildAssistantLlm({ hasKey: () => true, makeProvider: async () => provider, warn: () => {} });
+    expect(r?.route).toEqual({ kind: 'confidential', confidential: true, host: 'enclave.example' });
+  });
+
   it('a key and a provider that fails to load → null and ONE warning that names the cause; nothing thrown', async () => {
     const warned = [];
     const r = await buildAssistantLlm({

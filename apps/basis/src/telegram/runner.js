@@ -26,7 +26,8 @@ import { confirmPreview } from '../v2/confirmGate.js';
 import { renderReply }     from '../renderer.js';
 import { thingCardGroups } from '../v2/thingCards.js';
 import { beginFollowUp, beginFormFollowUp, completeFollowUp, completeMultiFieldFollowUp } from '@onderling/kring-host/followUp';
-import { createAssistantEngine, assistantReplyText } from '../v2/assistantEngine.js';
+import { createAssistantEngine } from '../v2/assistantEngine.js';
+import { circleAssistantReply } from '../assistant/circleWords.js';
 import { householdListType, coerceListArgs } from '../v2/circleGate.js';
 import { replyFact, replyLines, isReadFamily } from '../v2/replyLine.js';
 import { createLastReads } from '../v2/lastRead.js';
@@ -64,6 +65,9 @@ const NO_WORDS = new Set(['nee', 'n', 'no', 'laat maar', 'nee, laat maar']);
  * @param {{evaluate:Function}|null} [a.gate]        (tests) an engine override — see `engine` below
  * @param {Function|null} [a.interpret]              the NL→op interpreter (`interpretToCommand`) — only with an LLM route
  * @param {object|null} [a.llm]                      the LlmClient the interpreter runs on (the confidential route); null → basic mode
+ * @param {{kind?: string, host?: string|null}|null} [a.llmRoute]  the route `llm` answers by (`buildAssistantLlm`'s `route`). Where
+ *                                                   somebody outside can read it (`routeAsksFirst`; absent counts as such),
+ *                                                   the circle's items and other people's words stay on this device
  * @param {Function} [a.loadItems]                   the items retrieval may draw on (`loadAssistantItems`)
  * @param {object} [a.engine]                        (tests) a pre-built assistant engine
  * @param {number} [a.collectMs]                     the engine's collect window (default `assistant.collectMs`)
@@ -73,7 +77,7 @@ const NO_WORDS = new Set(['nee', 'n', 'no', 'laat maar', 'nee, laat maar']);
  *   the turn took (slash · tap · form · confirm · gate rule · llm · hint), what was dispatched, what went
  *   back, how long it took — so a walk can be read afterwards instead of retold. Chat ids are shortened.
  */
-export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn, manifestsByOrigin: manifestsIn = {}, allowedChatIds = [], t, threadFor = (chatId) => `tg:${chatId}`, gate = null, interpret = null, llm = null, botName = 'assistant', walkLog = null, loadItems = null, engine: engineIn = null, lang = 'nl', collectMs, admit = null, threads = null, turnLogMode, promptLines = null, roleFor = null, scopeToRole = null, gateRules = null, hintsFor = null, expand = null, welcomeFor = null, basicHelpFor = null, helpLines = null } = {}) {
+export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn, manifestsByOrigin: manifestsIn = {}, allowedChatIds = [], t, threadFor = (chatId) => `tg:${chatId}`, gate = null, interpret = null, llm = null, llmRoute = null, botName = 'assistant', walkLog = null, loadItems = null, engine: engineIn = null, lang = 'nl', collectMs, admit = null, threads = null, turnLogMode, promptLines = null, roleFor = null, scopeToRole = null, gateRules = null, hintsFor = null, expand = null, welcomeFor = null, basicHelpFor = null, helpLines = null } = {}) {
   if (!bridge || typeof bridge.onMessage !== 'function' || typeof bridge.sendReply !== 'function') throw new TypeError('createTelegramRunner: a MessagingBridge is required');
   if (typeof callSkill !== 'function') throw new TypeError('createTelegramRunner: callSkill is required');
   if (!catalogueIn) throw new TypeError('createTelegramRunner: a catalogue is required');
@@ -365,6 +369,10 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
   // the turn before it; quick free-text lines are gathered into one turn by the engine's collect window.
   const engine = engineIn ?? createAssistantEngine({
     catalogue: catalogueOf, lang, llm, interpret, loadItems, botName,
+    // On a route somebody outside can read, the circle's items and other people's words stay here (the engine's rule,
+    // the one web and the phone follow); this door searches by words only (it hands the engine no embedder).
+    route: () => llmRoute,
+    embedRoute: () => null,
     ...(threads ? { memory: threads.memory, threadLang: (id) => threads.langOf(id) } : {}),
     ...(promptLines ? { promptLines } : {}),
     ...(Array.isArray(gateRules) ? { gateRules } : {}),
@@ -393,7 +401,8 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
       if (lines.length) return say(ctx.chatId, [tc(ctx.chatId)(down ?? 'circle.bot.basic_head'), ...(down ? [tc(ctx.chatId)('circle.bot.basic_head')] : []), ...lines].join('\n'));
       return say(ctx.chatId, tc(ctx.chatId)(down ?? 'circle.telegram.unknown'));
     },
-    onNoMatch: (_text, ctx, extra) => say(ctx.chatId, assistantReplyText(extra, t, 'circle.telegram.unknown')),
+    // when words stayed here, the reply says so (the offer to send them once is the shells' button; this door has none)
+    onNoMatch: (text, ctx, extra) => say(ctx.chatId, circleAssistantReply(extra, { line: text, route: llmRoute, t, fallbackKey: 'circle.telegram.unknown' }).text),
     claim: (text, ctx) => (claims(ctx.chatId, ctx.id, text) ? () => doorLine(ctx.chatId, ctx.id, text) : null),
     around: (turn, run) => aroundTurn(turn, run),
   });

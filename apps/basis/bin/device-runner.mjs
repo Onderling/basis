@@ -1164,7 +1164,7 @@ if (tgToken || inboxDoor.bridge) {
       usageCounts.add?.(u.subject ?? null, u);
     },
   });
-  const llm = built?.llm ?? null; const llmModel = built?.model ?? null;
+  const llm = built?.llm ?? null; const llmModel = built?.model ?? null; const llmRoute = built?.route ?? null;
   // The flag wins; the box's .env can set it without touching the container's command (a fixture-collecting week).
   // A long-poll that stopped or stalled (a sleep, a network change, an error Telegraf does not retry) leaves the bot
   // running and deaf: the box says so and exits, and the container's restart policy starts it fresh.
@@ -1480,7 +1480,7 @@ if (tgToken || inboxDoor.bridge) {
       // through the door's call (composed below; a runner is built on a circle's first line): it refuses the assistant's
       // own ops for a circle's call, and hands the rest to the agent's door gate
       circleId, bridge, roleOf, agentCall: (a, o, x, ctx) => doorCallRef.fn(a, o, x, ctx), catalogue: circleCatalogue,
-      t, lang: values.lang, ...(llm ? { llm, interpret: interpretToCommand } : {}), expand: expandAdds({ t }),
+      t, lang: values.lang, ...(llm ? { llm, llmRoute, interpret: interpretToCommand } : {}), expand: expandAdds({ t }),
     }),
     // what happened, never what was said
     log: walkLog,
@@ -1779,7 +1779,7 @@ if (tgToken || inboxDoor.bridge) {
     threads,
     // What the model may draw on: a household bot's list entries, a person's household items.
     loadItems: isFunctionProfile ? loadListItems({ callSkill }) : loadAssistantItems({ callSkill }),
-    ...(llm ? { llm, interpret: interpretToCommand } : {}),
+    ...(llm ? { llm, llmRoute, interpret: interpretToCommand } : {}),
     // Turns go into the walk log only when the operator asks, and then the people in the house are told.
     walkLog: turnLogFor(turnLogMode, walkLog),
     turnLogMode,

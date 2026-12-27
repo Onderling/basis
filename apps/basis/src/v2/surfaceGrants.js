@@ -74,9 +74,32 @@ export function compileReadFilter(reads) {
   return (entry) => {
     if (!entry) return false;
     if (kindSet && !kindSet.has(entry.kind ?? entry.type)) return false;
-    const circleId = entry.circleId ?? entry.payload?.groupId ?? entry.groupId ?? null;
+    const circleId = entryCircleOf(entry);
     if (circleId == null) return r.device;
     return circleSet === '*' || circleSet.has(circleId);
+  };
+}
+
+/** An entry's circle: its first-class `circleId`, else the legacy payload homes; null for a row with no circle. */
+function entryCircleOf(entry) {
+  return entry?.circleId ?? entry?.payload?.groupId ?? entry?.groupId ?? null;
+}
+
+/**
+ * A connection's lane filter: the read grant's sections, held to the self that made the grant. The device log is one
+ * log for every persona on the device; a connection is a door, and a door acts for one persona (decision 2026-12-26).
+ * A row passes only when its circle is that self's. A row with no circle names no self yet, so it never passes.
+ * @param {object} reads  the grant's sections (`normaliseReads`)
+ * @param {object} a
+ * @param {string} a.self                              the granting self's profile id ('default' for the general self)
+ * @param {(circleId: string) => string} a.selfOfCircle  the self a circle is held by on this device
+ * @returns {(entry: object) => boolean}
+ */
+export function connectionLaneFilter(reads, { self, selfOfCircle }) {
+  const sections = compileReadFilter(reads);
+  return (entry) => {
+    const circleId = entryCircleOf(entry);
+    return circleId != null && selfOfCircle(circleId) === self && sections(entry);
   };
 }
 

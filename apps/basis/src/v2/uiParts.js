@@ -128,3 +128,29 @@ export const TAB_LABEL_LOOK = Object.freeze({ maxScale: 1.3, lines: 1, minScale:
  * OS text size) the row scrolls sideways, so a word is never cut, wrapped or made smaller.
  */
 export const CIRCLE_TABS_LOOK = Object.freeze({ upper: false, lines: 1, shrink: false, overflow: 'scroll-sideways' });
+
+/**
+ * A line in a circle's chat (the filled chat): the bubble holds only what was said; who can read it, how far it got
+ * and when stand in ONE small grey line under it (`foot`, never pills); the small avatar (`face`) stands beside what
+ * someone else said; a file is its name and its kind in words (`file`). Every value names a theme token (theme.js:
+ * radius, space, type, weight, leading, avatar, color), so the chat's look is changed HERE, once, for both shells:
+ * web reads it as the `--chat-*` custom properties scripts/theme-css.mjs writes from this object, the phone through
+ * partStyles.js. What goes on the line is the projection in chatLine.js; this is only how it looks.
+ */
+export const CHAT_LINE_LOOK = Object.freeze({
+  // the list of lines: the room between one line and the next
+  list: Object.freeze({ between: 'md' }),
+  // the frame around what was said: mine a grey without an edge, someone else's a card with an edge
+  bubble: Object.freeze({ radius: 'lg', padY: 'sm', padX: 'md', size: 'body', leading: 'body', fg: 'ink',
+    mineBg: 'meBg', otherBg: 'botBg', otherBorder: 'botLine', maxWidthPct: 80 }),
+  // who said it, at the top of someone else's bubble
+  sender: Object.freeze({ size: 'meta', fg: 'inkSoft', weight: 'medium', gap: 'xs' }),
+  // the one grey line under the bubble; its parts are joined by `join`
+  foot: Object.freeze({ size: 'meta', fg: 'inkSoft', gap: 'xs', join: '·' }),
+  // the small avatar: an initial on the person's own colour (looks.js), a hairline ring for a light ground
+  face: Object.freeze({ box: 'chat', radius: 'pill', fg: 'onTint', textSize: 'meta', weight: 'bold', ring: 'line', gap: 'sm' }),
+  // a file in a bubble: its name, then what it is in words
+  file: Object.freeze({ nameWeight: 'bold', kindSize: 'small', kindFg: 'inkSoft' }),
+  // the day between lines ("Today"): small grey upright letters, ordinary case
+  day: Object.freeze({ size: 'meta', fg: 'inkSoft', padY: 'sm' }),
+});

@@ -325,6 +325,9 @@ export function stampSenderLabels(rows, { members = [], viewerId = null, policy 
     const label = revealedMemberLabel(member, { viewerId, policy });
     return {
       ...row,
+      // the seed of the small avatar's colour beside this line (chatLine.js): the member's own address, the one their
+      // own header colour comes from, whichever of their addresses this line was sent from
+      senderSeed: member.webid ?? member.id ?? actor,
       senderSelf: false,
       senderLabel: label.primary,
       senderLabelKey: label.primaryKey,   // a member with no name to show is "Onbekend", never their key

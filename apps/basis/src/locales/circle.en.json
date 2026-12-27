@@ -754,7 +754,7 @@
         "doc": "A message still sending after a while: it waits on this device until there is a connection, and goes by itself."
       },
       "maybe_received": {
-        "text": "Sent · not confirmed yet",
+        "text": "Sent, not confirmed yet",
         "doc": "It left this device. Whether it arrived is unknown unless the other person chose to confirm."
       },
       "stored": {
@@ -911,12 +911,12 @@
   },
   "scope": {
     "self": {
-      "text": "only you",
-      "doc": "Message scope badge — private to you (not shared with the circle)."
+      "text": "Only you",
+      "doc": "Who can read a chat line, first on the grey line under its bubble (chatLineFoot): kept to you, not shared with the circle."
     },
     "circle": {
-      "text": "whole circle",
-      "doc": "Message scope badge — reaches every member of the circle."
+      "text": "Whole circle",
+      "doc": "Who can read a chat line, first on the grey line under its bubble (chatLineFoot): every member of the circle."
     }
   },
   "calendar": {

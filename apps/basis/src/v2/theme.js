@@ -55,6 +55,13 @@ export const THEME = {
   },
   radius: { sm: 4, md: 8, lg: 10, pill: 999 },
   space:  { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 },
+  // The type scale: one name per letter size, so a size is changed here once for both shells (web reads them as
+  // --type-*, the phone as theme.type). meta = the small grey lines (a chat line's foot, a sender), small = a row's
+  // second line, body = what people wrote, lead = a window's title, title = a screen's title.
+  type:    { meta: 12, small: 13, body: 15, lead: 17, title: 22 },
+  leading: { tight: 1.25, body: 1.45 },           // line height, as a multiple of the letter size
+  weight:  { regular: '400', medium: '600', bold: '700' },
+  avatar:  { chat: 24 },                           // a face's size, by where it stands (the small one beside a chat line)
 };
 
 // Same structure on a dark ground (the site's dark variant): the action
@@ -84,9 +91,13 @@ export const THEME_DARK = {
     scrim:   'rgba(0,0,0,0.60)', // the dimming behind a window: darker on a dark ground
     shadow:  'rgba(0,0,0,0.50)',
   },
-  font:   THEME.font,
-  radius: THEME.radius,
-  space:  THEME.space,
+  font:    THEME.font,
+  radius:  THEME.radius,
+  space:   THEME.space,
+  type:    THEME.type,
+  leading: THEME.leading,
+  weight:  THEME.weight,
+  avatar:  THEME.avatar,
 };
 
 // Soft per-circle avatar tints (each circle gets its own shade),

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THEME } from '../src/v2/theme.js';
 import { LOOKS, DEFAULT_LOOK, LOOK_IDS, PERSON_COLOURS } from '../src/v2/looks.js';
+import { CHAT_LINE_LOOK } from '../src/v2/uiParts.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'web/v2/theme.css');
@@ -63,14 +64,59 @@ ${colorVars(L.light, '  ', 'light')}
 }
 
 const r = THEME.radius, f = THEME.font;
+// a radius token's CSS name (md is the plain --radius circle.css has always used)
+const RADIUS_VAR = { sm: '--radius-sm', md: '--radius', lg: '--radius-lg', pill: '--radius-pill' };
+const each = (obj, fn) => Object.entries(obj).map(([k, v]) => fn(k, v)).join('\n');
 const staticVars = `
   --radius-sm: ${r.sm}px;
   --radius:    ${r.md}px;
   --radius-lg: ${r.lg}px;
+  --radius-pill: ${r.pill}px;
+
+${each(THEME.space, (k, v) => `  --space-${k}: ${v}px;`)}
+
+  /* the type scale (theme.js type, leading, weight): a letter size is changed there, once */
+${each(THEME.type, (k, v) => `  --type-${k}: ${v}px;`)}
+${each(THEME.leading, (k, v) => `  --leading-${k}: ${v};`)}
+${each(THEME.weight, (k, v) => `  --weight-${k}: ${v};`)}
+${each(THEME.avatar, (k, v) => `  --avatar-${k}: ${v}px;`)}
 
   --font-serif: ${f.serif};
   --font-sans:  ${f.sans};
   --font-mono:  ${f.mono};`;
+
+// A part look (src/v2/uiParts.js) names theme tokens; on web each value becomes a custom property pointing at that
+// token, so the look is edited in ONE place for both shells. The key says which family a value is from.
+const FAMILY = {
+  radius: (v) => RADIUS_VAR[v],
+  space: (v) => `--space-${v}`, type: (v) => `--type-${v}`, leading: (v) => `--leading-${v}`,
+  weight: (v) => `--weight-${v}`, avatar: (v) => `--avatar-${v}`, color: (v) => NAME[v],
+};
+const KEY_FAMILY = {
+  radius: 'radius', padY: 'space', padX: 'space', gap: 'space', between: 'space',
+  size: 'type', textSize: 'type', kindSize: 'type', leading: 'leading', weight: 'weight', nameWeight: 'weight',
+  box: 'avatar', fg: 'color', bg: 'color', mineBg: 'color', otherBg: 'color', otherBorder: 'color', kindFg: 'color', ring: 'color',
+};
+const kebab = (s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+function lookVars(prefix, look) {
+  const out = [];
+  for (const [part, vals] of Object.entries(look)) {
+    for (const [k, v] of Object.entries(vals)) {
+      const name = `--${prefix}-${kebab(part)}-${kebab(k)}`;
+      const fam = KEY_FAMILY[k];
+      if (fam) {
+        const target = FAMILY[fam](v);
+        if (!target) throw new Error(`theme-css: ${prefix}.${part}.${k} names "${v}", no ${fam} token`);
+        out.push(`  ${name}: var(${target});`);
+      } else if (k.endsWith('Pct')) out.push(`  ${name.replace(/-pct$/, '')}: ${v}%;`);
+      else if (typeof v === 'string') out.push(`  ${name}: "${v}";`);
+    }
+  }
+  return out.join('\n');
+}
+const partVars = `
+  /* a line in a circle's chat (CHAT_LINE_LOOK, src/v2/uiParts.js) */
+${lookVars('chat', CHAT_LINE_LOOK)}`;
 
 const css = `/* basis v2 — Onderling design tokens (web).
  *
@@ -83,6 +129,7 @@ const css = `/* basis v2 — Onderling design tokens (web).
      without this they stay light in a dark app */
   color-scheme: light dark;
 ${staticVars}
+${partVars}
 }
 
 /* the looks (src/v2/looks.js): ${DEFAULT_LOOK} the standard; dark follows the OS unless data-theme overrides */
@@ -98,8 +145,8 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

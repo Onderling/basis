@@ -16,6 +16,7 @@ import { t, lang } from '../../core/localisation.js';
 import { PLUS_ACTS, plusLabel, actRunsAtOnce, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../../../basis/src/v2/vandaagPlus.js';
 import { sendCardWords } from '../../../../basis/src/v2/sentUnaskedRow.js';
 import { replyFor, replyQuoteWords } from '../../../../basis/src/v2/passedReply.js';
+import { heldCardOpen } from '../../../../basis/src/v2/connectionYes.js';   // a connected program's card (web twin)
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';   // the card's cap in window pixels, the scroll may shrink to it
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
@@ -45,6 +46,8 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   turns = [], onForget = null,
   // the replies to lines passed on, each a quote from its own thread (`passedReply.js`), read again after a turn (`turnsTick`)
   repliesFor = null, turnsTick = 0, onOpenReply = null,
+  // a connected program's card among the turns (`heldCardOpen`): its Yes / No → `onHeldAnswer(held, yes)` (web twin)
+  onHeldAnswer = null,
   // what the "+" says as it opens (the shared door's `opening`), asked once per open: `openingFor(asSelf)` →
   // `{intro: {lines, tryLabel, examples}}` the first time, `{news}` once for circles joined since — web twin: `opening`
   openingFor = null,
@@ -245,6 +248,12 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
                   <React.Fragment key={`${turn.ts ?? i}-${i}`}>
                     <Text testID={`vandaag-plus-turn-${turn.who === 'you' ? 'you' : 'assistant'}`}
                       style={[styles.turn, turn.who === 'you' ? styles.turnYou : null]}>{turn.text}</Text>
+                    {typeof onHeldAnswer === 'function' && heldCardOpen(turn, shownTurns) ? (
+                      <View testID="vandaag-plus-held" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Btn style={styles.btnAt} onPress={() => onHeldAnswer(turn.held, true)} testID="vandaag-plus-held-yes" label={t('circle.mydata.connection_yes_yes')} />
+                        <Btn variant="ghost" style={styles.btnAt} onPress={() => onHeldAnswer(turn.held, false)} testID="vandaag-plus-held-no" label={t('circle.mydata.connection_yes_no')} />
+                      </View>
+                    ) : null}
                     {words ? (
                       <View testID="vandaag-plus-reply">
                         <Text style={styles.label}>{words.from}</Text>

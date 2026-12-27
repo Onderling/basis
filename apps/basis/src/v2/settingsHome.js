@@ -65,6 +65,13 @@ export function settingsHomeBands(manifest, acts = {}) {
 }
 
 /**
+ * How a page under the settings button (its home, a group, the circle chooser, the log report, Advanced) stands in the
+ * frame, the same on both shells (Frits 2026-12-27, "parity, unless"): the tab bar shows, no tab is lit (Settings is on
+ * none), and the settings button is not shown on the screen it opens.
+ */
+export const SETTINGS_PAGE_CHROME = Object.freeze({ tabBar: true, activeTab: null, gear: false });
+
+/**
  * Where the settings home's back goes: the tab the person opened the settings button on, named by that tab's own word
  * ("← Contacten"). A place that is no tab (or none) goes to Vandaag, the home. Both shells read it; neither says "Mij".
  * @param {string|null} fromTab   the tab showing when the settings button was tapped

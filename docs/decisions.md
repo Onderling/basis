@@ -2606,6 +2606,9 @@ written yet; the fold and the writer are tested on their own.
 
 ## 2026-12-05 — A restored device does not keep the recovery phrase (Frits decided)
 
+**Status:** built; also when the ceremony's last step (the key door taking the device's own key) fails: the device
+is put back as it was before and the person is told the restore did not finish, never left holding the root.
+
 **Decision:** a device restored from the recovery phrase uses the words once and does not keep the seed behind them,
 like a device added from another device. It cannot show the words again; My data says so in plain words, and that
 the written-down words still work. Only a device that holds the owner root shows them (`revealOwnerPhrase`).

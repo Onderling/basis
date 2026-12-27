@@ -32,8 +32,8 @@
 import { AgentIdentity, Bootstrap, deriveCircleRoot, deriveDeviceSeed, wireDeviceId, deriveVaultAtRestKeyFrom, signDeviceDelegation, deviceDelegationPubKey, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, storePersonKey } from '@onderling/core';
 import { VaultEncrypted, migrateVaultToEncrypted, dropUnopenable, seedToString } from '@onderling/vault';
 import { loadProfile } from '@onderling/agent-registry';
-import { cutoverToDelegation } from './ownerRootCustody.js';
-import { markForgetPending } from '../../v2/enrolForgets.js';
+import { cutoverToDelegation, CUSTODY_MODE_KEY } from './ownerRootCustody.js';
+import { markForgetPending, FORGET_PENDING_KEY } from '../../v2/enrolForgets.js';
 
 /** The profile the chat identity is derived from. */
 export const DEFAULT_PROFILE = 'default';
@@ -115,7 +115,7 @@ export function newDeviceId({ crypto: c = globalThis.crypto } = {}) {
  *                                    and the ROOT IS NEVER PERSISTED — the phrase stays the only
  *                                    way to reconstruct it. Absent → the pre-cutover behaviour
  *                                    (root in the key door) so legacy callers keep working.
- * @returns {Promise<{ok: true, pubKey: string, deviceId?: string, custody?: string} | {ok: false, code: string, detail?: string}>}
+ * @returns {Promise<{ok: true, pubKey: string, deviceId?: string, custody?: string} | {ok: false, code: string, detail?: string}>}  `cutover`: the last step failed and the device is as it was before (no root kept)
  */
 export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enrollDevice, markerVault, throwawayCircleIds = [], personas = [], withDefault = true, epochs = {}, addedBeside = false } = {}) {
   if (typeof mnemonic !== 'string' || !mnemonic.trim()) return { ok: false, code: 'empty' };
@@ -131,6 +131,8 @@ export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enro
   const picked = (Array.isArray(personas) ? personas : []).filter((pid, i, all) => typeof pid === 'string' && /^p-[0-9a-f]{12}$/.test(pid) && all.indexOf(pid) === i);
   if (!withDefault && (!picked.length || !markerVault)) return { ok: false, code: 'no-persona' };
   const primaryId = withDefault ? DEFAULT_PROFILE : picked[0];
+  // what a failed cutover puts back: the key door and the notes the next start reads, as they are before the ceremony
+  const before = markerVault ? await snapshotBefore({ rootKeyStore, markerVault }) : null;
 
   try {
     // Every phrase ceremony ENROLLS (a restore is enrollment as this profile's next device); the
@@ -185,20 +187,48 @@ export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enro
 
     // 4. THE CUTOVER (delegation custody only): the door's seed becomes the delegation; the
     //    marker names it + carries the root fingerprint the sealed vaults' sentinel was bound to.
-    //    A failed cutover falls back to root custody so the ceremony never strands the device.
+    //    A FAILED CUTOVER KEEPS NO ROOT (2026-12-05: a restored device does not keep the seed behind the words): the
+    //    ceremony says it did not finish and the device is put back as it was before it, so the person tries again
+    //    with the words they hold. It used to write the root here and answer ok, and nobody was told.
     if (delegationCustody) {
       const ok = await cutoverToDelegation({
         rootKeyStore, markerVault, delegationSeed, deviceId, profileId: primaryId, fingerprint: root.fingerprint(),
       });
       if (!ok) {
-        await rootKeyStore.setSeed(root.secret);
-        return { ok: true, pubKey: identity?.pubKey ?? null, deviceId, custody: 'root' };
+        await putBack(before, { rootKeyStore, markerVault });
+        return { ok: false, code: 'cutover', detail: 'this device could not take its own key; nothing of the phrase was kept, and the written-down words still work' };
       }
       return { ok: true, pubKey: identity?.pubKey ?? null, deviceId, custody: 'delegation' };
     }
     return { ok: true, pubKey: identity?.pubKey ?? null, deviceId, custody: 'root' };
   } catch (err) {
     return { ok: false, code: 'storage', detail: err?.message ?? String(err) };
+  }
+}
+
+/** The notes in the owner-root vault the next start reads, which a ceremony writes and a failed cutover puts back. */
+const NOTES_PUT_BACK = [CUSTODY_MODE_KEY, RESTORE_PENDING_KEY, FORGET_PENDING_KEY];
+
+/**
+ * The key door's seed and the next start's notes before a ceremony. A seed that cannot be read is put back as none: a
+ * door left with a seed nothing names would boot as somebody nobody knows.
+ */
+async function snapshotBefore({ rootKeyStore, markerVault }) {
+  let seed = null;
+  try { seed = await rootKeyStore.getSeed(); } catch { seed = null; }
+  const notes = {};
+  for (const k of NOTES_PUT_BACK) { try { notes[k] = (await markerVault.get(k)) ?? null; } catch { notes[k] = null; } }
+  return { seed: seed instanceof Uint8Array ? new Uint8Array(seed) : null, notes };
+}
+
+/** Put the key door and the notes back as `snapshotBefore` read them; best effort, each on its own. */
+async function putBack(before, { rootKeyStore, markerVault }) {
+  try { if (before?.seed) await rootKeyStore.setSeed(before.seed); else await rootKeyStore.deleteSeed?.(); }
+  catch (err) { console.warn(`[ceremony] the key door could not be put back: ${err?.message ?? err}`); }
+  for (const k of NOTES_PUT_BACK) {
+    const was = before?.notes?.[k] ?? null;
+    try { if (was == null) await markerVault.delete?.(k); else await markerVault.set(k, was); }
+    catch { /* a note the vault will not take back: the next start reads what is there */ }
   }
 }
 

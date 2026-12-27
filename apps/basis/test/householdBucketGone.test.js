@@ -16,7 +16,7 @@ import { tEn } from './support/bundleTranslator.js';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 import { createOwnDevicesStore, lazyOwnStore } from '../src/v2/ownDevicesStore.js';
 import { OWN_DEVICES_SCOPE } from '../src/v2/grantsManifest.js';
-import { moveHouseholdBucketOnce, BUCKET_MOVED_KEY, CIRCLE_REQUIRED } from '../src/v2/householdBucketGone.js';
+import { moveHouseholdBucketOnce, BUCKET_MOVED_KEY, CIRCLE_REQUIRED, PERSONAL_LIST_ID } from '../src/v2/householdBucketGone.js';
 
 const dirs = [];
 const agents = [];
@@ -153,27 +153,102 @@ describe('what an older version left in the bucket', () => {
     expect(forgotLog).toEqual(['household']);
   });
 
-  it('the move keeps ids and makers, drops demo copies, lists a household noun under its maker, and runs once', async () => {
+  it('the move keeps ids, moves as the acting self with the maker kept, drops demo copies, and runs once', async () => {
     const stores = createCircleStores({ dataSource: memoryDataSource(), registry: { validate: () => ({ ok: true }) } });
     const bucket = stores.getStore('household');
-    await bucket.put({ id: 'a1', type: 'note', body: 'melk' }, { by: 'pk-me' });
+    await bucket.put({ id: 'a1', type: 'note', body: 'melk' }, { by: 'pk-other' });
     await bucket.put({ id: 'demo', type: 'note', text: 'Milk' }, { by: 'webid:local-demo-user' });
     await bucket.put({ id: 's1', type: 'shopping', text: 'brood', dueAt: '2026-12-28T09:00:00.000Z' }, { by: 'pk-me' });
     const own = createOwnDevicesStore();
     const marks = new Map();
     const markerVault = { get: async (k) => marks.get(k) ?? null, set: async (k, v) => { marks.set(k, v); } };
     const logger = { info: () => {}, warn: () => {} };
-    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault, listName: 'Mijn dingen', isDemo: (i) => i.createdBy === 'webid:local-demo-user', logger });
+    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault, self: 'pk-self', listName: 'Mijn dingen', isDemo: (i) => i.createdBy === 'webid:local-demo-user', logger });
     expect(r).toEqual({ ran: true, moved: 2, listed: 1, refused: 0, dropped: 1 });
     const rows = await own.list();
     const list = rows.find((i) => i.type === 'list');
-    expect([list.text, list.createdBy]).toEqual(['Mijn dingen', 'pk-me']);
+    expect([list.id, list.text, list.createdBy]).toEqual([PERSONAL_LIST_ID, 'Mijn dingen', 'pk-self']);
     const item = rows.find((i) => i.id === 's1');
-    expect(item).toMatchObject({ type: 'list-item', text: 'brood', kind: 'shopping', dueAt: '2026-12-28T09:00:00.000Z', createdBy: 'pk-me', completedAt: null });
+    expect(item).toMatchObject({ type: 'list-item', text: 'brood', kind: 'shopping', dueAt: '2026-12-28T09:00:00.000Z', createdBy: 'pk-self', madeBy: 'pk-me', completedAt: null });
     expect(item.containedBy).toEqual([list.id]);
-    expect(rows.find((i) => i.id === 'a1')?.createdBy).toBe('pk-me');
+    // another person's row does not ride this lane as theirs: it is the acting self's, their name kept as the maker
+    expect(rows.find((i) => i.id === 'a1')).toMatchObject({ createdBy: 'pk-self', madeBy: 'pk-other' });
     expect(await stores.count('household')).toBe(0);
+    expect(marks.get(BUCKET_MOVED_KEY)).toBeTruthy();
     await stores.getStore('household').put({ id: 'late', type: 'note', body: 'y' }, { by: 'pk-me' });
     expect((await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault, logger })).ran).toBe(false);
+  });
+});
+
+describe('the move never loses a row, and retries what it could not do', () => {
+  const quiet = { info: () => {}, warn: () => {} };
+  const marksOf = () => { const m = new Map(); return { m, vault: { get: async (k) => m.get(k) ?? null, set: async (k, v) => { m.set(k, v); } } }; };
+  async function bucketWith(rows, { unreadable = 0 } = {}) {
+    const ds = memoryDataSource();
+    const stores = createCircleStores({ dataSource: ds, registry: { validate: () => ({ ok: true }) } });
+    for (const [row, by] of rows) await stores.getStore('household').put(row, { by });
+    // a row the list cannot read (a sealed row that does not open reads the same way): it is on the backing all the same
+    for (let i = 0; i < unreadable; i += 1) await ds.write(`${stores.rootFor('household')}items/sealed-${i}.json`, 'not a row {');
+    return { ds, stores };
+  }
+
+  it('a row it cannot read keeps the bucket: what moved leaves it, the unread row stays, no mark', async () => {
+    const { stores } = await bucketWith([[{ id: 's1', type: 'shopping', text: 'melk' }, 'pk-me']], { unreadable: 1 });
+    const own = createOwnDevicesStore();
+    const { m, vault } = marksOf();
+    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault: vault, self: 'pk-self', logger: quiet });
+    expect(r).toMatchObject({ ran: true, moved: 1, listed: 1, refused: 0, left: 1 });
+    expect(await stores.count('household')).toBe(1);   // the unread row is still there
+    expect(((await stores.peek('household').list()) ?? []).map((i) => i.id)).toEqual([]);   // the moved one is not
+    expect(m.get(BUCKET_MOVED_KEY)).toBeFalsy();
+    // the next start: the moved row is not moved twice, the unread one still waits
+    const again = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault: vault, self: 'pk-self', logger: quiet });
+    expect(again).toMatchObject({ ran: true, moved: 0, left: 1 });
+    expect((await own.list()).filter((i) => i.type === 'list-item')).toHaveLength(1);
+  });
+
+  it('a dictionary row the own store refuses stays, is never turned into a list entry, and sets no mark; the next start retries', async () => {
+    const { stores } = await bucketWith([[{ id: 'n1', type: 'note', body: 'sleutel' }, 'pk-me'], [{ id: 's1', type: 'errand', text: '' }, 'pk-me']]);
+    const real = createOwnDevicesStore();
+    let refuseNotes = true;
+    const picky = new Proxy(real, { get: (t, k) => (k === 'put' ? async (item, o) => { if (refuseNotes && item?.type === 'note') throw new Error('refused'); return t.put(item, o); } : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) });
+    const { m, vault } = marksOf();
+    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => picky, markerVault: vault, self: 'pk-self', logger: quiet });
+    expect(r).toMatchObject({ ran: true, moved: 1, listed: 1, refused: 1 });
+    const ownRows = await real.list();
+    expect(ownRows.find((i) => i.id === 'n1')).toBeUndefined();
+    // a household noun with no words gets its old noun as its text, so it is not refused
+    expect(ownRows.find((i) => i.id === 's1')).toMatchObject({ type: 'list-item', text: 'errand', kind: 'errand' });
+    expect(((await stores.peek('household').list()) ?? []).map((i) => i.id)).toEqual(['n1']);
+    expect(m.get(BUCKET_MOVED_KEY)).toBeFalsy();
+    refuseNotes = false;
+    const again = await moveHouseholdBucketOnce({ stores, ownStore: async () => picky, markerVault: vault, self: 'pk-self', logger: quiet });
+    expect(again).toMatchObject({ ran: true, moved: 1, refused: 0 });
+    expect(await stores.count('household')).toBe(0);
+    expect(m.get(BUCKET_MOVED_KEY)).toBeTruthy();
+  });
+
+  it('every maker, a persona and an unknown one too, lands in the ONE personal list', async () => {
+    const { stores } = await bucketWith([[{ id: 'a', type: 'shopping', text: 'melk' }, 'pk-me'], [{ id: 'b', type: 'repair', text: 'lamp' }, 'pk-werk'], [{ id: 'c', type: 'schedule', text: 'tandarts' }, undefined], [{ id: 'd', type: 'some-old-noun', text: 'x' }, 'pk-other']]);
+    const own = createOwnDevicesStore();
+    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault: marksOf().vault, self: 'pk-self', logger: quiet });
+    expect(r).toMatchObject({ moved: 4, listed: 4, refused: 0 });
+    const rows = await own.list();
+    expect(rows.filter((i) => i.type === 'list').map((i) => i.id)).toEqual([PERSONAL_LIST_ID]);
+    const entries = rows.filter((i) => i.type === 'list-item');
+    expect(entries.every((i) => i.createdBy === 'pk-self' && i.containedBy?.[0] === PERSONAL_LIST_ID)).toBe(true);
+    expect(Object.fromEntries(entries.map((i) => [i.id, i.madeBy]))).toEqual({ a: 'pk-me', b: 'pk-werk', c: 'unknown', d: 'pk-other' });
+  });
+
+  it('an own store that fails, or a forget that fails, never throws, never blocks, and sets no mark', async () => {
+    const { stores } = await bucketWith([[{ id: 's1', type: 'shopping', text: 'melk' }, 'pk-me']]);
+    const { m, vault } = marksOf();
+    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => { throw new Error('disk gone'); }, markerVault: vault, logger: quiet });
+    expect(r.ran).toBe(false);
+    expect(await stores.count('household')).toBe(1);
+    const broken = new Proxy(stores, { get: (t, k) => (k === 'forget' ? async () => { throw new Error('forget failed'); } : t[k]) });
+    const r2 = await moveHouseholdBucketOnce({ stores: broken, ownStore: async () => createOwnDevicesStore(), markerVault: vault, logger: quiet });
+    expect(r2).toMatchObject({ ran: true, moved: 1 });
+    expect(m.get(BUCKET_MOVED_KEY)).toBeFalsy();
   });
 });

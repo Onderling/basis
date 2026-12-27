@@ -66,9 +66,29 @@ describe('a person\'s box with no circle open', () => {
     expect(circleId).toBeTruthy();
     expect((await own('household', 'addItem', { circleId, type: 'shopping', text: 'brood' }))?.ok).not.toBe(false);
 
-    const items = await loadAssistantItems({ callSkill: own, ownStore: () => agent.ownStore(), circles: () => agent.heldCircleStores() })();
+    expect((await agent.heldCircleStores()).find((c) => c.scope === circleId)?.self).toBe('default');
+    const items = await loadAssistantItems({ callSkill: own, circles: () => agent.heldCircleStores() })();
     const texts = items.map((i) => i.text);
     expect(texts).toContain('de sleutel ligt onder de mat');
     expect(texts).toContain('brood');
   }, 60_000);
+
+  it('the persona wall holds: a door bound to one self reads the notes and circles of that self, never of a persona', async () => {
+    const asked = [];
+    const callSkill = async (app, op, args) => {
+      asked.push(args?.circleId ?? '(own)');
+      const where = args?.circleId ?? 'own';
+      return { ok: true, items: [{ id: `${where}-1`, text: `in ${where}` }] };
+    };
+    const circles = async () => [{ scope: 'c-home', self: 'default' }, { scope: 'c-werk', self: 'p-0123456789ab' }];
+    const general = await loadAssistantItems({ callSkill, circles, self: 'default' })();
+    expect(general.map((i) => i.text)).toEqual(expect.arrayContaining(['in own', 'in c-home']));
+    expect(asked).not.toContain('c-werk');
+    asked.length = 0;
+    // a door bound to the persona: its circle only, and no own notes (the own scope is read as the general self)
+    const werk = await loadAssistantItems({ callSkill, circles, self: 'p-0123456789ab' })();
+    expect([...new Set(werk.map((i) => i.text))]).toEqual(['in c-werk']);
+    expect(asked).not.toContain('c-home');
+    expect(asked).not.toContain('(own)');
+  });
 });

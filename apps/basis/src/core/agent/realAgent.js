@@ -11091,7 +11091,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           if (typeof id === 'string' && id) ids.add(id);
         }
       } catch { /* the home circle alone still serves */ }
-      return [...ids].map((id) => ({ scope: id, store: householdService.stores.getStore(id) }));
+      return [...ids].map((id) => ({ scope: id, store: householdService.stores.getStore(id), self: profileIdOf(id) }));   // whose circle
     },
     reminderSources: async () => {
       if (!homeCircleId) return { chores: [], events: [], others: [], manifests: [] };   // a person's node: no home circle
@@ -11612,9 +11612,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const pid of personas.keys()) writeDeviceLink(pid);
     onPersonaStarted = writeDeviceLink;   // …and a persona that starts later (created here, or handed) writes its own
   }
-  // a person's node: the old 'household' bucket moves once into the own store, on its wired lane (a bot's: `householdAtBoot`)
-  api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore,
-    markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) });
+  // a person's node: the old 'household' bucket moves once into the own store, as the general self (a bot's: `householdAtBoot`)
+  api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null,
+    markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) })
+    .catch((err) => { console.warn(`[household-bucket] the move did not run, the next start tries again: ${err?.message ?? err}`); return null; });
   // a move a re-key left unfinished, before anything of this start is signed: the address left may be retired at the members
   await owedRetirements.load().catch((err) => { console.warn(`[ceremony] what a cut-off re-key still owes could not be read: ${err?.message ?? err}`); });
   await unfinishedMove.finishMoves();

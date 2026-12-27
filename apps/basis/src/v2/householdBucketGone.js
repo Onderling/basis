@@ -26,81 +26,114 @@ export function circleRequired(tr) {
 }
 
 import { addChildTo } from '@onderling/item-store';
+import { schema } from '@onderling/item-types';
+
+/** The household's own nouns: household words, never Basis item types. Their rows become entries of the personal list. */
+export const HOUSEHOLD_NOUNS = Object.freeze(['shopping', 'errand', 'repair', 'schedule']);
+
+/** The one personal list the moved rows of a household noun go into (one per device's acting self, never per maker). */
+export const PERSONAL_LIST_ID = 'household-moved';
+
+const isDictionaryType = (type) => { try { return typeof type === 'string' && !!schema(type); } catch { return false; } };
 
 /**
  * Move what an older version left in the 'household' bucket into the person's own store, once.
  *
- * Each row keeps its id and its maker (`createdBy`), so it rides the own lane of the self that made it (a row nobody
- * of a persona made is the default's). A row of a type the dictionary does not hold (the household's shopping, errand,
- * repair and schedule rows: household nouns, never Basis item types) becomes an item of ONE personal list of its maker
- * (`listName`): its words, its done-state and its date kept, the old noun only as `kind` (Frits 2026-12-27). A demo
- * copy (`isDemo`) is dropped, as the demo sweep drops it. Then the bucket goes whole (its rows, its log entries, its
- * peer roster) and the mark is set. A row that cannot go anywhere (not even as a list item) stays, said, and keeps the
- * bucket; nothing is dropped unasked. An unreadable mark: nothing is done this start.
+ * Every row moves AS the acting self (`self`: the device's general self), so a row another person made never rides
+ * this lane as theirs; who made it is kept as `madeBy`. A row of a dictionary type keeps its id and its shape. A row of
+ * a household noun (`HOUSEHOLD_NOUNS`), or of a type the dictionary does not hold, becomes an entry of ONE personal list
+ * (`listName`, Frits 2026-12-27): its words (none: the old noun), its done-state and its date kept, the old noun only as
+ * `kind`. A demo copy (`isDemo`) is dropped, as the demo sweep drops it.
+ *
+ * The bucket goes whole (its rows, its log entries, its peer roster) only when every row on the backing was handled:
+ * a row the list cannot read (a sealed row that does not open, a malformed one) is never seen here, so the rows on the
+ * backing are counted and must match. Otherwise the rows handled are taken out of the bucket one by one and the rest
+ * stays. The mark is set only after the bucket is verified empty; a row of a dictionary type the own store refuses, a
+ * row left unread, a failing own store or a failing forget: no mark, the next start tries again. Never throws.
  *
  * @param {object} a
  * @param {{peek: Function, forget: Function, count: Function}} a.stores   the household service's circle stores
  * @param {() => Promise<object>} a.ownStore    the person's own store (built on first use)
  * @param {{get: Function, set: Function}} a.markerVault
+ * @param {string|null} [a.self]   the acting self's key: the rows' `createdBy` in the own store
  * @param {string} [a.listName]   the personal list's name, in the person's words
  * @param {(row: object) => boolean} [a.isDemo]
  * @param {(circleId: string) => unknown} [a.forgetLog]   the device log's `forgetCircle`
  * @param {(circleId: string) => Promise<unknown>} [a.forgetPeers]   drops the bucket's persisted peer roster
  * @param {{info: Function, warn: Function}} [a.logger]
- * @returns {Promise<{ran: boolean, moved: number, listed: number, refused: number, dropped: number}>}
+ * @returns {Promise<{ran: boolean, moved: number, listed: number, refused: number, dropped: number, left?: number}>}
  */
-export async function moveHouseholdBucketOnce({ stores, ownStore, markerVault, listName = 'My things', isDemo = () => false, forgetLog = null, forgetPeers = null, logger = console }) {
+export async function moveHouseholdBucketOnce(a) {
+  try { return await moveOnce(a); } catch (err) {
+    a?.logger?.warn?.(`[household-bucket] the move failed, the next start tries again: ${err?.message ?? err}`);
+    return { ran: false, moved: 0, listed: 0, refused: 0, dropped: 0 };
+  }
+}
+
+async function moveOnce({ stores, ownStore, markerVault, self = null, listName = 'My things', isDemo = () => false, forgetLog = null, forgetPeers = null, logger = console }) {
   const none = { ran: false, moved: 0, listed: 0, refused: 0, dropped: 0 };
   if (!stores || !markerVault || typeof ownStore !== 'function') return none;
   try { if (await markerVault.get(BUCKET_MOVED_KEY)) return none; } catch { return none; }
   let rows = [];
-  try { rows = (await stores.peek(LEGACY_BUCKET_ID).list()) ?? []; } catch (err) {
+  let onBacking = 0;
+  try {
+    rows = ((await stores.peek(LEGACY_BUCKET_ID).list()) ?? []).filter((row) => row && typeof row === 'object');
+    onBacking = await stores.count(LEGACY_BUCKET_ID);
+  } catch (err) {
     logger?.warn?.(`[household-bucket] the old bucket could not be read, the move waits for the next start: ${err?.message ?? err}`);
     return none;
   }
-  let moved = 0;
-  let listed = 0;
-  let refused = 0;
-  let dropped = 0;
-  const bucket = stores.peek(LEGACY_BUCKET_ID);
-  const own = rows.length ? await ownStore() : null;
-  // the personal list of each maker, made on the first row it takes (its id from the maker: a sibling device moving its
-  // own copy of the bucket makes the same list, not a second one)
-  const lists = new Map();
-  const listOf = async (by) => {
-    const id = `household-moved:${by ?? 'unknown'}`;
-    if (!lists.has(id)) {
-      if (!(await own.get(id))) await own.put({ id, type: 'list', text: listName }, { by: by ?? undefined });
-      lists.set(id, id);
+  let own = null;
+  if (rows.length) {
+    try { own = await ownStore(); } catch (err) {
+      logger?.warn?.(`[household-bucket] the own store could not be opened, the move waits for the next start: ${err?.message ?? err}`);
+      return none;
     }
-    return id;
+  }
+  const by = self ?? undefined;
+  const asSelf = (row) => ({ ...row, ...(self ? { createdBy: self } : {}), madeBy: row.madeBy ?? row.createdBy ?? null });
+  let listMade = false;
+  const personalList = async () => {
+    if (!listMade && !(await own.get(PERSONAL_LIST_ID))) await own.put({ id: PERSONAL_LIST_ID, type: 'list', text: listName, ...(self ? { createdBy: self } : {}) }, { by });
+    listMade = true;
+    return PERSONAL_LIST_ID;
   };
   const asListItem = (row) => ({
-    id: row.id, type: 'list-item', text: String(row.text ?? row.title ?? row.body ?? ''), completedAt: row.completedAt ?? null,
-    ...(row.dueAt ? { dueAt: row.dueAt } : {}), kind: row.type, createdBy: row.createdBy, ...(row.createdAt ? { createdAt: row.createdAt } : {}),
+    id: row.id, type: 'list-item', text: String(row.text ?? row.title ?? row.body ?? '').trim() || String(row.type ?? listName),
+    completedAt: row.completedAt ?? null, ...(row.dueAt ? { dueAt: row.dueAt } : {}), kind: row.type ?? null,
+    ...(self ? { createdBy: self } : {}), madeBy: row.createdBy ?? null, ...(row.createdAt ? { createdAt: row.createdAt } : {}),
   });
+  let moved = 0; let listed = 0; let refused = 0; let dropped = 0;
+  const handled = [];
   for (const row of rows) {
-    if (!row || typeof row !== 'object') continue;
-    if (isDemo(row)) { dropped += 1; continue; }
-    try { await own.put(row, { by: row.createdBy ?? undefined }); moved += 1; } catch {
-      try { await addChildTo(own, await listOf(row.createdBy), asListItem(row)); moved += 1; listed += 1; } catch (err) {
-        refused += 1;
-        logger?.warn?.(`[household-bucket] a "${row.type ?? '?'}" row stays behind in the old bucket (the own store does not take it): ${err?.message ?? err}`);
-      }
+    if (isDemo(row)) { dropped += 1; handled.push(row.id); continue; }
+    const toList = HOUSEHOLD_NOUNS.includes(row.type) || !isDictionaryType(row.type);
+    try {
+      if (toList) { await addChildTo(own, await personalList(), asListItem(row)); listed += 1; } else await own.put(asSelf(row), { by });
+      moved += 1;
+      handled.push(row.id);
+    } catch (err) {
+      // a row of a dictionary type the own store refuses is never turned into something else: it stays, said
+      refused += 1;
+      logger?.warn?.(`[household-bucket] a "${row.type ?? '?'}" row stays behind in the old bucket (the own store does not take it): ${err?.message ?? err}`);
     }
   }
-  // nothing left: the bucket goes whole, with its log entries and its roster; a row that could go nowhere keeps it
-  if (!refused) {
-    try { await stores.forget(LEGACY_BUCKET_ID); } catch { return { ran: false, moved, listed, refused, dropped }; }
-    try { forgetLog?.(LEGACY_BUCKET_ID); } catch { /* the log's entries for it are only references */ }
-    try { await forgetPeers?.(LEGACY_BUCKET_ID); } catch { /* a roster of a bucket nothing reads */ }
-  } else {
-    for (const row of rows) {
-      if (!row) continue;
-      try { if (isDemo(row) || await own.get(row.id)) await bucket.delete(row.id, { sync: false }); } catch { /* read by nothing */ }
+  const left = onBacking - handled.length;
+  let gone = false;
+  if (!refused && left === 0) {
+    try { await stores.forget(LEGACY_BUCKET_ID); gone = (await stores.count(LEGACY_BUCKET_ID)) === 0; } catch { gone = false; }
+    if (gone) {
+      try { forgetLog?.(LEGACY_BUCKET_ID); } catch { /* the log's entries for it are only references */ }
+      try { await forgetPeers?.(LEGACY_BUCKET_ID); } catch { /* a roster of a bucket nothing reads */ }
+      try { await markerVault.set(BUCKET_MOVED_KEY, new Date().toISOString()); } catch { /* the next start finds the bucket empty */ }
     }
   }
-  try { await markerVault.set(BUCKET_MOVED_KEY, new Date().toISOString()); } catch { /* the next start moves what is left */ }
-  if (rows.length) logger?.info?.(`[household-bucket] moved ${moved} row(s) to the own store (${listed} into the personal list)${refused ? `, ${refused} left behind` : ''}${dropped ? `, ${dropped} demo copies dropped` : ''}`);
-  return { ran: true, moved, listed, refused, dropped };
+  if (!gone) {
+    // what moved leaves the bucket now, so a later start does not move it twice; what was refused or unread stays
+    const bucket = stores.peek(LEGACY_BUCKET_ID);
+    for (const id of handled) { try { await bucket.delete(id, { sync: false }); } catch { /* the next start sees it again */ } }
+    if (left > 0) logger?.warn?.(`[household-bucket] ${left} row(s) in the old bucket could not be read: they stay, and the next start tries again`);
+  }
+  if (rows.length || left) logger?.info?.(`[household-bucket] moved ${moved} row(s) to the own store (${listed} into the personal list)${refused ? `, ${refused} left behind` : ''}${dropped ? `, ${dropped} demo copies dropped` : ''}${gone ? '' : ', the bucket stays for the next start'}`);
+  return { ran: true, moved, listed, refused, dropped, ...(left > 0 ? { left } : {}) };
 }

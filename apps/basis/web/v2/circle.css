@@ -608,14 +608,14 @@
 /* a file in a bubble, said in words: its name, then what it is */
 /* a chat line's "⋯": opens its menu (Report message). Quiet and only on hover or focus where a pointer can hover; always
    there where none can (a touch screen, iOS Safari has no long-press menu). Tokens only (CHAT_LINE_LOOK.more). */
-.circle-view__line-more {
+.circle-view__bubble > .circle-view__line-more {
   flex: none; align-self: center; cursor: pointer; padding: 0 var(--chat-more-pad-x); border: none; background: none;
   font: inherit; font-size: var(--chat-more-size); color: var(--chat-more-fg); line-height: var(--leading-tight); border-radius: var(--chat-more-radius);
   opacity: 0;
 }
 .circle-view__bubble:hover > .circle-view__line-more, .circle-view__bubble:focus-within > .circle-view__line-more,
 .circle-view__line-more:focus-visible { opacity: 1; }
-@media (hover: none) { .circle-view__line-more { opacity: 1; } }
+@media (hover: none) { .circle-view__bubble > .circle-view__line-more { opacity: 1; } }
 .circle-view__file { display: flex; flex-direction: column; align-items: flex-start; gap: var(--chat-file-gap); }
 .circle-view__file .cc-media-thumb { border-radius: var(--chat-file-radius); }
 .circle-view__file-name { font-weight: var(--chat-file-name-weight); color: var(--chat-bubble-fg); padding: 0; text-align: left; }

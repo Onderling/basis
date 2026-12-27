@@ -5853,7 +5853,8 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
           onLongPress={onLongPress} disabled={!onLongPress} testID={`circle-bubble-body-${row.id}`}
           // reporting is a safety path: reachable without a long press too (a screen reader, a switch), same menu
           accessibilityActions={onLongPress ? [{ name: 'report', label: t('circle.governance.report_message') }] : undefined}
-          onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}>
+          onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}
+          accessibilityHint={onLongPress ? t('circle.message_menu.open') : undefined}>
           {sender && !isMine ? <Text style={styles.bubbleSender}>{sender}</Text> : null}
           {fileInWords ? (
             <Pressable disabled={!canOpenFile} accessibilityRole={canOpenFile ? 'button' : 'text'} testID={`circle-file-${row.id}`}

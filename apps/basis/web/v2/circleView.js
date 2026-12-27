@@ -1243,7 +1243,7 @@ function renderBubble(row, {
     });
     const more = document.createElement('button');
     more.type = 'button';
-    more.className = 'circle-view__line-more';
+    more.className = 'cc-btn cc-btn--ghost circle-view__line-more';   // a text button of the family (BUTTON_LOOK)
     more.textContent = '⋯';
     more.setAttribute('aria-label', tr('circle.message_menu.open'));
     more.addEventListener('click', openLineMenu);

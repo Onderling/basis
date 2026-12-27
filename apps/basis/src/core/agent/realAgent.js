@@ -26,6 +26,7 @@
 import { createPeerAddressView } from './peerAddressView.js';
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
 import { connectionCircleRefusal, callTokenOf } from '../../v2/connectionCircleHold.js';
+import { connectionActsAs, CONNECTION_PASSES } from '../../v2/connectionActing.js';
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
 import { CHUNK_TRANSFER_MAX_CHARS } from '../../v2/circleMediaFan.js';
@@ -7960,6 +7961,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const READER_READS = new Set(['tasks.listOpen', 'tasks.listMine', 'calendar.listEvents']);
   // Set by the outer waist when an op's result says `reloadRequired`; this process then writes nothing (restartRequired.js).
   const restartState = createRestartState();
+  const isSelfHere = (key) => key === chatId?.pubKey || [...personas.values()].some((p) => p?.chatId?.pubKey === key);
   const callSkillOnce = async (appOrigin, opId, given, ctx = {}) => {
     // an act on a contact may name them by the contact's id (`contactId.js`): the person and whose contact, split here once
     let args = appOrigin === 'pinboard' ? withContactNamed(given) : given;
@@ -7970,8 +7972,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // THIS is the check that binds: the kernel's invoke `actAs` refuses only a call that would leave the process — it does
     // not ask whether the identity is one held here.
     if (typeof ctx?.actAs === 'string' && ctx.actAs) {
-      const own = ctx.actAs === chatId?.pubKey || [...personas.values()].some((p) => p?.chatId?.pubKey === ctx.actAs);
-      if (!own || (typeof ctx?.caller === 'string' && ctx.caller)) return { ok: false, code: 'not-a-self-here', error: 'not-a-self-here' };
+      if (!isSelfHere(ctx.actAs) || (typeof ctx?.caller === 'string' && ctx.caller)) return { ok: false, code: 'not-a-self-here', error: 'not-a-self-here' };
     }
     // A door's call carries its person: check them first, and let tasks record who asked (the host vouches).
     if (typeof ctx?.caller === 'string' && ctx.caller) {
@@ -10173,7 +10174,9 @@ export async function createRealHouseholdAgent(opts = {}) {
         const grants = set ? (await set.ready, set.grants) : (await surfaceGrantsReady, surfaceGrants);
         return connectionCircleRefusal({ entry: grants.activeEntryOf(token?.id), manifest, op, args });
       };
-      const skills = renderA2A(opts.a2aManifests, { callSkill }, { refuseCall, never: heavyConnectionOps(opts.a2aManifests) });
+      // in the bot's shape: run as the self that granted it, with the op's declared arguments and the circle it names
+      const ctxFor = (hctx) => connectionActsAs(hctx, { isOwnSelf: isSelfHere });
+      const skills = renderA2A(opts.a2aManifests, { callSkill }, { refuseCall, ctxFor, alsoPass: CONNECTION_PASSES, never: heavyConnectionOps(opts.a2aManifests) });
       for (const def of skills) chatAgent.skills.register(def.id, def.handler, def);
       console.info(`[a2a] ${skills.length} declared ops exposed to peers (token-gated)`);
     } catch (e) {

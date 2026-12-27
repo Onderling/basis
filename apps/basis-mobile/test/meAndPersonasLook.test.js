@@ -65,7 +65,7 @@ describe('"Name and personas": the cards from the one look, the theme\'s tokens 
 
   it('personaCardStyles holds no number of its own but hairline borders', () => {
     const src = read('../src/screens/v2/partStyles.js');
-    expect(phoneLiterals(src.slice(src.indexOf('export function personaCardStyles')))).toEqual([]);
+    expect(phoneLiterals(src.slice(src.indexOf('export function personaCardStyles'), src.indexOf('export function chatLineStyles')))).toEqual([]);
   });
 
   it('the editor\'s screens hold none either (CircleMijScreen 113 → 0, ProfileBasics 24 → 0)', () => {

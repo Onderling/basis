@@ -28,7 +28,8 @@ import { storageName } from '../../v2/storageRegister.js';   // every storage na
 import { exposeConnectionDoor } from '../../v2/connectionActing.js';
 import { CONNECTION_YES_APP, CONNECTION_YES_OP } from '../../v2/connectionYes.js';
 import { STEP_UP_SUBTYPE } from '../../v2/stepUp.js';
-import { createBotThreads, memoryThreadStore } from '../../v2/botThreads.js';
+import { ASSISTANT_MEMORY_DEFAULT_KEY } from '../../v2/botThreads.js';
+import { openPlusThreads } from '../../v2/plusThreadsStore.js';
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
 import { CHUNK_TRANSFER_MAX_CHARS } from '../../v2/circleMediaFan.js';
@@ -965,7 +966,11 @@ export async function createRealHouseholdAgent(opts = {}) {
   const generalCircles = new Set();   // the general self's circles, from its memberships (its primary circles have none): a circle in neither is no self's
   let connectionYes = null;   // a connection's act held for the person's yes (connectionYes.js), set where the door opens
   // the "+" threads over this device's log: ONE store both shells paint and set the memory of, which a held card obeys
-  const plusThreads = opts.deviceLog ? createBotThreads({ eventLog: opts.deviceLog, store: memoryThreadStore() }) : null;
+  // kept sealed beside the settings store, failing closed (plusThreadsStore.js); a thread with no setting takes the
+  // admin's default: `paramsService` is declared further down (its register needs the settings store), so this reads
+  // it only when a thread asks, after boot; asked before, the try answers undefined → `short`
+  const plusThreads = opts.deviceLog ? await openPlusThreads({ deviceLog: opts.deviceLog, settingsPersistDb: opts.settingsPersistDb, strategy: contentSeal,
+    memoryDefault: () => { try { return paramsService.register.valueOf(ASSISTANT_MEMORY_DEFAULT_KEY); } catch { return undefined; } } }) : null;
   let onPersonaStarted = null;   // set once the own store exists: a persona that starts writes its device-map row
   let peerConnected = false;   // the transport is up (connectPeerTransport ran): a persona circle mapped later dials at once
   // every persona's NKN client following the person's choices; made at connect (`bringNkn`), looked at again when the

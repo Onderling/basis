@@ -61,6 +61,9 @@ export const STORAGE = Object.freeze({
   pushDevice:             row('basis.push-device', 'store', [W, M], 'throwaway', 'sealed', SNAP),
   // Settings, the pinboard and the household: one name on every shell (the box maps each to its file)
   settings:               row('basis.settings', 'store', [W, M], 'throwaway', 'sealed', SNAP),
+  // the person's "+" threads (each one's memory setting), kept BESIDE the settings store, local to the device
+  // (`plusThreadsStore.js`, `besidePersistDb`): the throwaway self's too
+  plusThreads:            row('basis.settings-plus-threads', 'store', [W, M], 'throwaway', 'sealed', SNAP),
   pinboard:               row('basis.pinboard', 'store', [W, M, B], 'throwaway', 'sealed', SNAP),
   household:              row('basis.household', 'store', [W, M], 'throwaway', 'sealed', SNAP),
   // the web keeps its tasks in the per-circle stores; only the phone has this one

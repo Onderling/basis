@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "High-level Solid pod-client for @onderling — read/write/list/patch with capability + OIDC auth",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "MPL-2.0",
   "homepage": "https://github.com/Onderling/basis/tree/master/packages/pod-client#readme",
   "repository": {
     "type": "git",

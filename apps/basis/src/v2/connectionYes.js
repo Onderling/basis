@@ -16,6 +16,7 @@
 import { createStepUp } from './stepUp.js';
 import { createBotThreads, memoryThreadStore } from './botThreads.js';
 import { plusThreadId } from './plusThread.js';
+import { opDescription } from './opDescriptions.js';
 
 /** The op that answers a held request: the bot's /bevestig, answered on this device for its own cards. */
 export const CONNECTION_YES_APP = 'assistant';
@@ -77,7 +78,7 @@ export function createConnectionYes({ deviceLog, selfKeys, tell, run, stillGrant
       // the card says what will happen: the act, where it lands, and what the program filled in
       const circleId = typeof args?.circleId === 'string' && args.circleId ? args.circleId : null;
       const circle = circleId ? ((await circleNameOf(circleId)) ?? t('circle.mydata.connection_yes_circle_unnamed')) : null;
-      const details = heldArgsSummary(args);
+      const details = heldArgsSummary(args, opDescription(app, op)?.params);
       const words = {
         program: program ?? t('circle.mydata.connection_yes_program_unnamed'), what,
         where: circle ? t('circle.mydata.connection_yes_card_where', { circle }) : '',
@@ -168,13 +169,15 @@ const SUMMARY_VALUE = 40;
 
 /**
  * What the program filled in, for the card: the held arguments but the circle (the card names that by its name), each
- * `name: value`, short. Null when there is nothing to say.
+ * `<the op's word for it>: value`, short. An argument the op has no word for is left out (`lint-op-descriptions` has
+ * every declared one worded), so a raw argument name never reaches the person. Null when there is nothing to say.
  * @param {object} args
+ * @param {Record<string, string>} [words]  the op's parameter words (`opDescription(app, op).params`)
  */
-export function heldArgsSummary(args) {
+export function heldArgsSummary(args, words = {}) {
   const rows = Object.entries(args ?? {})
-    .filter(([k, v]) => k !== 'circleId' && v != null && v !== '' && typeof v !== 'object')
+    .filter(([k, v]) => k !== 'circleId' && typeof words?.[k] === 'string' && v != null && v !== '' && typeof v !== 'object')
     .slice(0, SUMMARY_ARGS)
-    .map(([k, v]) => { const w = String(v).replace(/\s+/g, ' ').trim(); return `${k}: ${w.length > SUMMARY_VALUE ? `${w.slice(0, SUMMARY_VALUE - 1)}…` : w}`; });
+    .map(([k, v]) => { const w = String(v).replace(/\s+/g, ' ').trim(); return `${words[k]}: ${w.length > SUMMARY_VALUE ? `${w.slice(0, SUMMARY_VALUE - 1)}…` : w}`; });
   return rows.length ? rows.join(', ') : null;
 }

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Portable decentralised agent SDK — transport, security, identity, protocol",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "MPL-2.0",
   "homepage": "https://github.com/Onderling/basis/tree/master/packages/core#readme",
   "repository": {
     "type": "git",

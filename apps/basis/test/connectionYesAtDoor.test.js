@@ -51,7 +51,7 @@ describe('a connection\'s act above its ceiling waits for the person\'s yes', ()
     expect(card.text).toContain('boodschappen-app');
     // the card says where it lands and what the program filled in
     expect(card.text).toContain('circle.mydata.connection_yes_card_where');
-    expect(card.text).toContain('text: bananas');
+    expect(card.text).toContain('what goes on it: bananas');   // the op's own word for the argument, never its raw name
     await o.A.shutdown?.();
   }, 120_000);
 
@@ -178,8 +178,8 @@ describe('the card both shells paint', () => {
   });
   it('the card names what the program filled in, short, and never the circle id', async () => {
     const { heldArgsSummary } = await import('../src/v2/connectionYes.js');
-    expect(heldArgsSummary({ circleId: 'c-1', text: 'bananas', type: 'shopping' })).toBe('text: bananas, type: shopping');
+    expect(heldArgsSummary({ circleId: 'c-1', text: 'bananas', type: 'shopping' }, { text: 'what goes on it', type: 'on which list' })).toBe('what goes on it: bananas, on which list: shopping');
     expect(heldArgsSummary({ circleId: 'c-1' })).toBeNull();
-    expect(heldArgsSummary({ text: 'x'.repeat(60) })).toMatch(/^text: x{39}…$/);
+    expect(heldArgsSummary({ text: 'x'.repeat(60) }, { text: 'what' })).toMatch(/^what: x{39}…$/);
   });
 });

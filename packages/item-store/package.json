@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "description": "Open/closed items in a hybrid pod — attribution, audit, per-field merge contracts, pluggable role policy. Composes core.DataSource (no synthetic Backend).",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "MPL-2.0",
   "homepage": "https://github.com/Onderling/basis/tree/master/packages/item-store#readme",
   "repository": {
     "type": "git",

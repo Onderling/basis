@@ -87,6 +87,22 @@ check**. When you fix drift, add the test or lint that makes the same drift fail
 - App READMEs follow [`docs/conventions/app-readme-scheme.md`](docs/conventions/app-readme-scheme.md).
 - New dependencies at the top level need an explicit conversation first.
 
+## Licence and sign-off
+
+The code in this repo is under the [Mozilla Public License 2.0](LICENSE). By contributing, you agree that your
+contribution is under MPL-2.0 too. Third-party and vendored code keeps its own licence.
+
+We use the [Developer Certificate of Origin](https://developercertificate.org) (DCO) instead of a contributor licence
+agreement. Sign off each commit to say you have the right to submit it under the project's licence:
+
+```sh
+git commit -s
+```
+
+This adds a `Signed-off-by: Your Name <you@example.com>` line to the commit message. The name and address must match
+the commit's author. To sign off commits already on your branch, run `git rebase --signoff development` and push
+again.
+
 ## Where to start
 
 - Issues labeled **good first issue** are scoped to be doable without deep repo context.

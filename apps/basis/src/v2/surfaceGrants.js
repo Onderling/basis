@@ -270,6 +270,7 @@ export function createSurfaceGrants({ identity, agentId, onReadGrantChange, rail
           reads: normaliseReads(p.reads),
           actingAs: typeof p.actingAs === 'string' && p.actingAs ? p.actingAs : null,
           toolbox: typeof p.toolbox === 'string' && p.toolbox ? p.toolbox : null,
+          ceiling: Number.isInteger(p.ceiling) ? p.ceiling : null,
           tokens: Object.freeze((Array.isArray(p.tokens) ? p.tokens : [])
             .filter((t) => typeof t?.id === 'string' && t.id)
             .map((t) => Object.freeze({ id: t.id, expiresAt: t.expiresAt }))),
@@ -331,7 +332,7 @@ export function createSurfaceGrants({ identity, agentId, onReadGrantChange, rail
      * @param {string} [g.actingAs]   the PERSON this screen acts as, when the issuer answers for several (a household
      *   bot): stamped, signed, on every token, and kept on the lane entry. Omitted → the issuer itself (its own screen).
      */
-    async grant({ viewPubKey, ops, reads = null, label = null, expiresIn = SURFACE_GRANT_TTL_MS, actingAs = null, toolbox = null } = {}) {
+    async grant({ viewPubKey, ops, reads = null, label = null, expiresIn = SURFACE_GRANT_TTL_MS, actingAs = null, toolbox = null, ceiling = null } = {}) {
       if (typeof viewPubKey !== 'string' || viewPubKey.length === 0) {
         throw new Error('surfaceGrants.grant: viewPubKey required');
       }
@@ -356,6 +357,8 @@ export function createSurfaceGrants({ identity, agentId, onReadGrantChange, rail
           viewPubKey, label, ops: [...ops], reads: normReads, ...(person ? { actingAs: person } : {}),
           // a toolbox's page: the toolbox its useTool is for (L1049)
           ...(typeof toolbox === 'string' && toolbox ? { toolbox } : {}),
+          // a connection's ceiling: up to which weight its acts run without asking (connectionCeiling.js)
+          ...(Number.isInteger(ceiling) ? { ceiling } : {}),
           tokens: tokens.map((t) => ({ id: t.id, expiresAt: t.expiresAt })),
         }),
       });
@@ -429,14 +432,14 @@ export function createSurfaceGrants({ identity, agentId, onReadGrantChange, rail
     activeEntryOf(tokenId) {
       if (typeof tokenId !== 'string' || !tokenId || !ready || folded.revokedIds.has(tokenId)) return null;
       for (const [viewPubKey, e] of folded.granted) {
-        if (e.tokens.some((t) => t.id === tokenId)) return { viewPubKey, actingAs: e.actingAs ?? null, label: e.label ?? null, toolbox: e.toolbox ?? null, reads: e.reads ?? null };
+        if (e.tokens.some((t) => t.id === tokenId)) return { viewPubKey, actingAs: e.actingAs ?? null, label: e.label ?? null, toolbox: e.toolbox ?? null, reads: e.reads ?? null, ceiling: e.ceiling ?? null };
       }
       return null;
     },
 
     /** Current grants, for a settings surface: [{viewPubKey, label, ops, reads, actingAs}] (`actingAs` only when named). */
     list() {
-      return [...folded.granted.entries()].map(([viewPubKey, e]) => ({ viewPubKey, label: e.label, ops: [...e.ops], reads: e.reads ?? null, ...(e.actingAs ? { actingAs: e.actingAs } : {}), ...(e.toolbox ? { toolbox: e.toolbox } : {}) }));
+      return [...folded.granted.entries()].map(([viewPubKey, e]) => ({ viewPubKey, label: e.label, ops: [...e.ops], reads: e.reads ?? null, ...(e.actingAs ? { actingAs: e.actingAs } : {}), ...(e.toolbox ? { toolbox: e.toolbox } : {}), ...(e.ceiling ? { ceiling: e.ceiling } : {}) }));
     },
 
     /** The views holding a READ grant — what the mirror side reconciles its lanes against. */

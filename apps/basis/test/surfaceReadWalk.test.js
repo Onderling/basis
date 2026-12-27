@@ -150,6 +150,8 @@ describe('the agent wires it end to end — grant makes the lane, the switch gov
       surfaceNudge: (viewPubKey, laneId) => { nudges.push({ viewPubKey, laneId }); },
     });
 
+    // 'fam' is the general self's circle, recorded as every circle it creates or joins is (a lane holds only those)
+    expect((await A.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: 'fam', handle: 'f', address: 'fam-address' }))?.ok).toBe(true);
     // Content exists BEFORE the grant and the switch — the lane must backfill it later.
     log.append(famEntry('pre-fam', 'geheim vooraf'));
     log.append(werkEntry('pre-werk', 'ander geheim'));

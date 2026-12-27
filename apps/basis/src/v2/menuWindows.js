@@ -1,12 +1,14 @@
 /**
- * A circle's three menus, each the shared window with rows in it (src/v2/uiParts.js `menuRowParts`): the circle's
- * "⋯", the composer's "+" and the circle's long-press menu in the list (a right-click on web). Which rows each holds,
+ * A circle's menus, each the shared window with rows in it (src/v2/uiParts.js `menuRowParts`): the circle's
+ * "⋯", the composer's "+", the circle's long-press menu in the list (a right-click on web) and a chat line's long-press
+ * menu (`messageMenuRows`). Which rows each holds,
  * in what order and how each row reads is said here once; both shells paint these rows and wire what a row does
  * (web: web/v2/circleView.js, circleLauncher.js, attachControl.js; the phone: screens/v2/CircleLauncherScreen.js).
  *
  * Before, each shell listed the long-press rows itself, and they had drifted: the phone had Invite, web had not.
  */
 import { attachEntryKey, attachEntryPinnable } from './attachEntries.js';
+import { BOT_ACTOR } from './circleStream.js';
 
 /**
  * The "⋯" rows: the projected circle actions (`circleActions` / `circleActionsMobile`, which already gate them and
@@ -59,4 +61,25 @@ export function attachMenuRows(entries, { canPin = false, pinsFile = true } = {}
     opens: false,
     pin: canPin === true && attachEntryPinnable(e) && (pinsFile || e.via !== 'media'),
   }));
+}
+
+/**
+ * The long-press menu of a line in a circle's chat (a right-click on web): what a person can do with someone else's
+ * line. Today one row, "Report message": it files a `message` report to the circle's admins (the governance reports,
+ * the same write path as before). It moved here from under every bubble (Frits 2026-12-27: the bubble holds only what
+ * was said). Never on my own line, never on the app's, never on a notice the app renders, and only when the host can
+ * file a report. No rows = no menu.
+ * @param {object} row  a chat row (`chatRows` output)
+ * @param {{ mine?: boolean, canReport?: boolean }} [opts]
+ * @returns {Array<{ id: string, labelKey: string, subKey: string|null, opens: boolean, danger: boolean }>}
+ */
+export function messageMenuRows(row, { mine = false, canReport = false } = {}) {
+  if (!row || row.id == null || row.id === '') return [];
+  if (mine || row.senderSelf === true) return [];
+  if (row.actor === BOT_ACTOR || row.event?.actor === BOT_ACTOR) return [];
+  const kind = row.event?.payload?.kind ?? row.type ?? row.event?.type ?? null;
+  if (kind !== 'chat-message') return [];
+  const rows = [];
+  if (canReport === true) rows.push({ id: 'report', labelKey: 'circle.governance.report_message', subKey: null, opens: false, danger: false });
+  return rows;
 }

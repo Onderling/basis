@@ -60,16 +60,17 @@ describe('the three looks', () => {
 });
 
 describe('the person\'s own colour', () => {
-  it('eight colours, two forms each', () => {
-    expect(PERSON_COLOURS.map((c) => c.id)).toEqual(['teal', 'amber', 'coral', 'blue', 'violet', 'green', 'pink', 'grey']);
+  it('seven colours, two forms each; no grey (Frits 2026-12-27: a grey face read as no colour at all)', () => {
+    expect(PERSON_COLOURS.map((c) => c.id)).toEqual(['teal', 'amber', 'coral', 'blue', 'violet', 'green', 'pink']);
     for (const c of PERSON_COLOURS) expect(c.avatar).not.toBe(c.onLight);
   });
 
-  it('one seed always gets the same colour; seeds spread over all eight', () => {
+  it('one seed always gets the same colour; seeds spread over all seven', () => {
     expect(personColour('abc')).toBe(personColour('abc'));
     const seen = new Set();
     for (let i = 0; i < 200; i += 1) seen.add(personColour(`persona-${i}`).id);
-    expect(seen.size).toBe(8);
+    expect(seen.size).toBe(PERSON_COLOURS.length);
+    expect(seen.has('grey')).toBe(false);
     expect(personColour(null)).toBeNull();
     expect(personColour('')).toBeNull();
   });

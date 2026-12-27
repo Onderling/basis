@@ -147,10 +147,14 @@ export const CHAT_LINE_LOOK = Object.freeze({
   sender: Object.freeze({ size: 'meta', fg: 'inkSoft', weight: 'medium', gap: 'xs' }),
   // the one grey line under the bubble; its parts are joined by `join`
   foot: Object.freeze({ size: 'meta', fg: 'inkSoft', gap: 'xs', join: '·' }),
-  // the small avatar: an initial on the person's own colour (looks.js), a hairline ring for a light ground
-  face: Object.freeze({ box: 'chat', radius: 'pill', fg: 'onTint', textSize: 'meta', weight: 'bold', ring: 'line', gap: 'sm' }),
-  // a file in a bubble: its name, then what it is in words
-  file: Object.freeze({ nameWeight: 'bold', kindSize: 'small', kindFg: 'inkSoft' }),
+  // the avatar: an initial on the person's own colour (looks.js), a hairline ring for a light ground; as big as the
+  // composer's send and attach buttons (the one `box.control` token)
+  face: Object.freeze({ box: 'control', radius: 'pill', fg: 'onTint', textSize: 'body', weight: 'bold', ring: 'line', gap: 'sm' }),
+  // a file in a bubble: a picture's thumbnail, then its name, then what it is in words
+  file: Object.freeze({ nameWeight: 'bold', kindSize: 'small', kindFg: 'inkSoft', radius: 'md', gap: 'xs' }),
+  // the "⋯" on someone else's line that opens its menu (web; the phone opens the same menu by a long press or an
+  // accessibility action)
+  more: Object.freeze({ size: 'lead', fg: 'inkSoft', padX: 'xs', radius: 'sm' }),
   // the day between lines ("Today"): small grey upright letters, ordinary case
   day: Object.freeze({ size: 'meta', fg: 'inkSoft', padY: 'sm' }),
 });

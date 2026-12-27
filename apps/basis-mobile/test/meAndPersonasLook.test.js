@@ -17,7 +17,7 @@ import { THEME } from '../../basis/src/v2/theme.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel) => readFileSync(join(here, rel), 'utf8');
-const theme = { color: THEME.color, radius: THEME.radius, space: THEME.space, type: THEME.type, leading: THEME.leading, weight: THEME.weight, avatar: THEME.avatar };
+const theme = { color: THEME.color, radius: THEME.radius, space: THEME.space, type: THEME.type, leading: THEME.leading, weight: THEME.weight, box: THEME.box };
 
 // a number of its own in a style: a size, a room, a corner, a weight or the mono font (hairline borders, flex and
 // opacity are not looks)

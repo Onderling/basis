@@ -674,7 +674,7 @@
     "doc": "Shown while circles are being fetched."
   },
   "back_mydata": {
-    "text": "← My data",
+    "text": "‹ My data",
     "doc": "Back link from a screen behind My data (availability, shared with me, blocked) to My data — one key for all of them."
   },
   "persona_default_name": {
@@ -2503,7 +2503,7 @@
         "doc": "α.1d — add-recipe input placeholder."
       },
       "back_to_book": {
-        "text": "← all screens",
+        "text": "‹ all screens",
         "doc": "α.1d — go from recipe edit to book."
       },
       "recipe_missing": {
@@ -7076,7 +7076,7 @@
       "doc": "P5 — send button in the DM-thread composer."
     },
     "back": {
-      "text": "← Contacts",
+      "text": "‹ Contacts",
       "doc": "P5 — back link from a DM thread to the roster."
     },
     "sending": {
@@ -7890,7 +7890,7 @@
       "doc": "S5 — heading of the my-data screen."
     },
     "back": {
-      "text": "← Me",
+      "text": "‹ Me",
       "doc": "S5 — back to the profile."
     },
     "storage": {
@@ -8626,7 +8626,7 @@
       "doc": "S3 — group admin panel title + ⋯ menu entry."
     },
     "back": {
-      "text": "← Back",
+      "text": "‹ Back",
       "doc": "S3 — back from the admin panel."
     },
     "members": {
@@ -8880,7 +8880,7 @@
   },
   "aboutme": {
     "back": {
-      "text": "← Profiles",
+      "text": "‹ Profiles",
       "doc": "personas#1 — back to the profiles/agents list."
     },
     "title": {
@@ -9219,7 +9219,7 @@
     },
     "report_message": {
       "text": "Report message",
-      "doc": "Governance §8 — the per-bubble button to report a chat message to the admins."
+      "doc": "Governance §8 — the row in a chat line's menu (long press, right-click, ⋯ or the keyboard) that reports the message to the admins."
     },
     "report_member": {
       "text": "Report member",
@@ -11447,7 +11447,7 @@
   },
   "hostFrame": {
     "back": {
-      "text": "← back to {{site}}",
+      "text": "‹ back to {{site}}",
       "doc": "The one line at the top of a HOSTED web build, linking back to the site that hosts it (a build value; a self-built shell has no line). site = the site's name from the build, or its host."
     }
   },
@@ -12844,7 +12844,7 @@
       "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
     },
     "back": {
-      "text": "← Settings",
+      "text": "‹ Settings",
       "doc": "Back link from a settings group (and the Advanced screen) to the settings home."
     }
   },
@@ -13192,8 +13192,14 @@
       "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), plural."
     }
   },
+  "message_menu": {
+    "open": {
+      "text": "More for this message",
+      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+    }
+  },
   "back_to": {
-    "text": "← {{place}}",
+    "text": "‹ {{place}}",
     "doc": "Back link to the tab or settings group the person came from, named by it (the settings home, share my card, shared with me; the connection points screen names its settings group, Connection)."
   },
   "assistant": {

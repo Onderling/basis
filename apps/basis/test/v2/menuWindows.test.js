@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import basisManifest from '../../manifest.js';
 import { menuRowParts, ROW_OPENS_MARK } from '../../src/v2/uiParts.js';
-import { moreMenuRows, tileMenuRows, attachMenuRows } from '../../src/v2/menuWindows.js';
+import { moreMenuRows, tileMenuRows, attachMenuRows, messageMenuRows } from '../../src/v2/menuWindows.js';
 import { circleActions, circleActionsMobile } from '../../src/v2/actionProjection.js';
 import { initLocalisation, t } from '../../src/localisation.js';
 
@@ -116,5 +116,28 @@ describe('the composer\'s "+": one row per entry, "Pin to +" behind what can be 
 
   it('the window is titled for where it adds', () => {
     expect(t('circle.view.attach_title', { name: 'Club Zuid' })).toBe('Add to Club Zuid');
+  });
+});
+
+describe('a message\'s long-press menu (a right-click on web): what can be done with someone else\'s line', () => {
+  const line = (over = {}) => ({ id: 'm1', actor: 'addr-noa', type: 'chat-message', event: { actor: 'addr-noa', type: 'chat-message', payload: { kind: 'chat-message', text: 'hoi' } }, ...over });
+
+  it('another person\'s line: "Report message" (to the circle\'s admins, governance) — the bubble holds no button for it', () => {
+    const rows = messageMenuRows(line(), { mine: false, canReport: true });
+    expect(rows).toEqual([{ id: 'report', labelKey: 'circle.governance.report_message', subKey: null, opens: false, danger: false }]);
+    expect(t(rows[0].labelKey)).not.toBe(rows[0].labelKey);
+  });
+
+  it('never on my own line, never on the app\'s, never when the host cannot file a report', () => {
+    expect(messageMenuRows(line(), { mine: true, canReport: true })).toEqual([]);
+    expect(messageMenuRows(line({ senderSelf: true }), { canReport: true })).toEqual([]);
+    expect(messageMenuRows(line({ actor: 'bot' }), { canReport: true })).toEqual([]);
+    expect(messageMenuRows(line({ event: { actor: 'bot', payload: { kind: 'chat-message' } } }), { canReport: true })).toEqual([]);
+    expect(messageMenuRows(line(), { canReport: false })).toEqual([]);
+    expect(messageMenuRows(line({ id: null }), { canReport: true })).toEqual([]);
+  });
+
+  it('only a person\'s chat line: a notice the app renders is not a message to report', () => {
+    expect(messageMenuRows(line({ type: 'membership-notice', event: { payload: { kind: 'membership-notice' } } }), { canReport: true })).toEqual([]);
   });
 });

@@ -74,7 +74,7 @@ describe('the batch check fills the memo', () => {
     const sigs = msgs.map((m) => AgentIdentity.b64encode?.(id.sign(m)) ?? Buffer.from(id.sign(m)).toString('base64url'));
     let syncCalls = 0;
     const memo = createSignatureMemo({ verify: (m, s, k) => { syncCalls += 1; return AgentIdentity.verify(m, s, k); } });
-    const bad = sigs[1].slice(0, -2) + (sigs[1].endsWith('A') ? 'BA' : 'AA');
+    const bad = (sigs[1][0] === 'A' ? 'B' : 'A') + sigs[1].slice(1);   // always another signature than the real one
     const filled = await memo.checkBatch('spine', [
       { msg: msgs[0], sig: sigs[0], pubKey: id.pubKey },
       { msg: msgs[1], sig: bad, pubKey: id.pubKey },

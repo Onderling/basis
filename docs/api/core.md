@@ -4598,6 +4598,27 @@ the answer is null, not 'out' (there is no admission to place the exit after): s
 
 **Returns:** `{ status: ('in'|'out'|null), admission?: (string|null), reason?: string }`
 
+### `membershipGrounds`
+
+**Kind:** function · **Import:** `membershipGrounds` from `'@onderling/core'`
+
+```js
+membershipGrounds(bodies, { kind, subject, ref } = {})
+```
+
+What a membership act RESTS ON, for its signer to name in `deps`: the latest admission or exit and the latest role of
+the person it is about and of the person who signs it. The fold skips a parent it does not hold, so an act chained only
+to its author's previous statement sits at the start of the lane when that one never arrived: a leave before the join it
+ends, a removal before its author's rank. Named here, the order no longer hangs on a statement in between. They are
+ancestors already, so on a device that holds everything no depth changes.
+
+**Parameters**
+
+- `bodies` `Array<object>` — the lane's statement bodies the signer holds
+- `act` `{kind: string, subject: string, ref: string}` — `ref`: the member the signer is
+
+**Returns:** `string[]` — statement hashes; empty for a kind that changes nobody's standing
+
 ### `foldRoster`
 
 **Kind:** function · **Import:** `foldRoster` from `'@onderling/core'`

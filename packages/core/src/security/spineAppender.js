@@ -21,6 +21,7 @@
  * same causal order — that cross-author edge is what lets the fold order a promoted admin's later act correctly.
  */
 import { signSpine } from './spineStatement.js';
+import { membershipGrounds } from './rosterFold.js';
 import { authorHead, frontier } from './authorChain.js';
 
 /** The item type a signed spine statement is stored under on a circle's store (one filterable spine). */
@@ -85,7 +86,8 @@ export function createSpineAppender({ store, signer, signerFor } = {}) {
     const parent = authorHead(bodies, identity.pubKey);        // this author's own head (null for the first)
     // The cross-author frontier: the circle's current tips minus this author's own head (which is `parent`).
     // Normally empty; non-empty only when another author wrote concurrently and this device has seen it.
-    const deps = frontier(bodies).filter((h) => h !== parent);
+    // …and what the act rests on (`membershipGrounds`), so its place does not hang on a statement in between arriving.
+    const deps = [...frontier(bodies), ...membershipGrounds(bodies, { kind, subject, ref })].filter((h) => h !== parent);
     // Circle-scoped mode: the member ref rides the SIGNED payload (covered by hash + signature) so the read
     // side can verify the key↔ref binding and fold in ref space. Legacy mode adds nothing — byte-identical.
     const fullPayload = (ref && ref !== identity.pubKey) ? { ...(payload ?? {}), authorRef: ref } : payload;

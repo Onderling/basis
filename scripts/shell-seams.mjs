@@ -518,8 +518,12 @@ export const SEAMS = Object.freeze([
   // out, says something else about where the person's words go. The box's door has its own route line.
   // A CIRCLE'S CHAT FOLLOWS THE ROUTE: the shell names the route its model answers by (`circleRoutesOf`), and the engine keeps
   // other people's words here where somebody outside can read it. A shell that names none sends them. The box's
-  // Telegram door has one route, a confidential one checked on the box, and no circle chat of its own.
-  { id: 'circle-chat-route', pattern: /createAssistantEngine\(\{[\s\S]{0,1600}?\broute: \(\) =>[\s\S]{0,200}?\bembedRoute: \(\) =>/, shells: ['web', 'mobile'], why: 'a circle\'s items and other people\'s messages do not go to a company\'s model unless the person sends them for one question' },
+  // Telegram door names the route its model came with (`buildAssistantLlm`'s `route`, confidential and checked there).
+  { id: 'circle-chat-route', pattern: /createAssistantEngine\(\{[\s\S]{0,1600}?\broute: \(\) =>[\s\S]{0,200}?\bembedRoute: \(\) =>/, why: 'a circle\'s items and other people\'s messages do not go to a company\'s model unless the person sends them for one question' },
+  // SEARCH BY MEANING FOLLOWS THE ROUTE TOO: the embedder for a circle's items and for folio's notes comes from the shared
+  // `resolveCircleEmbedder`, which gives none on a route somebody outside can read; a shell that does not name the route
+  // gets none at all. The box searches by words only (it builds no embedder).
+  { id: 'search-by-meaning-route', pattern: /resolveCircleEmbedder\(\{[\s\S]{0,300}?\broute: /, shells: ['web', 'mobile'], why: 'search by meaning hands its model every item of the circle; on a company\'s route it would read other people\'s words' },
   { id: 'circle-chat-send-once', pattern: /sendOnceLine\([\s\S]{0,260}?\.sendOnce\b/, shells: ['web', 'mobile'], why: 'the offer to send them for one question does something when tapped' },
   { id: 'plus-asks-before-sensitive', pattern: /createPlusDoor\(\{[^}]*ownRoute:/, shells: ['web', 'mobile'], why: 'the "+" asks before text that looks like a bank account or a phone number goes to a company\'s model' },
   { id: 'plus-send-answer', pattern: /plusDoorNow\(\)\.answerSend\(/, shells: ['web', 'mobile'], why: 'the answer on that question goes back through the shared door, which covers only what the card showed' },

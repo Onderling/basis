@@ -4046,7 +4046,9 @@ Limits for a person: changed, What a company's model reads
 
 ## 2026-12-25 — A circle's chat keeps other people's words off a route somebody outside can read (builds rules 3 and 7 of 2026-12-23 for the circle's chat)
 
-**Status:** built, web and phone; the rule is Frits's (2026-12-23), the details below are the builder's and open to review.
+**Status:** built, web, phone and the box's Telegram door (its model's route comes with the model, confidential and
+checked on the box); search by meaning follows the route in one place (`resolveCircleEmbedder`), also folio's note search
+on web (the phone's is by words only). The rule is Frits's (2026-12-23), the details below are the builder's and open to review.
 
 **Decision:**
 - One rule for both doors, `routeAsksFirst`: a model on the person's own machine, or a confidential route this app checked

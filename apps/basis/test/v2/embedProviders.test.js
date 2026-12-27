@@ -47,16 +47,31 @@ describe('selectEmbedder', () => {
 
 describe('resolveCircleEmbedder', () => {
   const providers = { local: { id: 'L' }, cloud: { id: 'C' } };
+  const route = { kind: 'local' };   // a route this device keeps: the policy alone decides
   it('circle policy is authoritative; off is a hard-stop over the user default', () => {
-    expect(resolveCircleEmbedder({ circlePolicy: { embedTool: 'off' }, userDefault: { mode: 'cloud' }, providers })).toBeNull();
-    expect(resolveCircleEmbedder({ circlePolicy: { embedTool: 'cloud' }, providers })).toBe(providers.cloud);
+    expect(resolveCircleEmbedder({ route, circlePolicy: { embedTool: 'off' }, userDefault: { mode: 'cloud' }, providers })).toBeNull();
+    expect(resolveCircleEmbedder({ route, circlePolicy: { embedTool: 'cloud' }, providers })).toBe(providers.cloud);
   });
   it("'user' delegates to the member default", () => {
-    expect(resolveCircleEmbedder({ circlePolicy: { embedTool: 'user' }, userDefault: { mode: 'local' }, providers })).toBe(providers.local);
-    expect(resolveCircleEmbedder({ circlePolicy: { embedTool: 'user' }, userDefault: { mode: 'off' }, providers })).toBeNull();
-    expect(resolveCircleEmbedder({ circlePolicy: { embedTool: 'user' }, providers })).toBeNull();   // no default → off
+    expect(resolveCircleEmbedder({ route, circlePolicy: { embedTool: 'user' }, userDefault: { mode: 'local' }, providers })).toBe(providers.local);
+    expect(resolveCircleEmbedder({ route, circlePolicy: { embedTool: 'user' }, userDefault: { mode: 'off' }, providers })).toBeNull();
+    expect(resolveCircleEmbedder({ route, circlePolicy: { embedTool: 'user' }, providers })).toBeNull();   // no default → off
   });
   it('embedTool absent → rides llmTool', () => {
-    expect(resolveCircleEmbedder({ circlePolicy: { llmTool: 'cloud' }, providers })).toBe(providers.cloud);
+    expect(resolveCircleEmbedder({ route, circlePolicy: { llmTool: 'cloud' }, providers })).toBe(providers.cloud);
+  });
+});
+
+describe('resolveCircleEmbedder follows the route (decision 2026-12-25: search is by words on a route others can read)', () => {
+  const providers = { local: { id: 'L' }, cloud: { id: 'C' } };
+  const circlePolicy = { embedTool: 'cloud' };
+  it('a company\'s route, an asserted confidential one, an unknown one or none: no embedder', () => {
+    for (const route of [{ kind: 'cloud' }, { kind: 'confidential-asserted' }, { kind: 'none' }, null, undefined]) {
+      expect(resolveCircleEmbedder({ circlePolicy, providers, route }), JSON.stringify(route)).toBeNull();
+    }
+  });
+  it('a route on this machine or a confidential one this app checked: the policy decides, as before', () => {
+    expect(resolveCircleEmbedder({ circlePolicy, providers, route: { kind: 'local' } })).toBe(providers.cloud);
+    expect(resolveCircleEmbedder({ circlePolicy, providers, route: { kind: 'confidential' } })).toBe(providers.cloud);
   });
 });

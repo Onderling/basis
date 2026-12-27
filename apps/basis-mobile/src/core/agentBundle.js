@@ -76,6 +76,7 @@ import { createLocalStoragePeerBackend } from '../../../basis/src/web/localStora
 import { sealedKeyValue } from '../../../basis/src/v2/localStoreSeal.js';
 import { phoneConnectionPointsIo } from './connectionPointsRN.js';
 import { resolveRelayUrl, asyncStorageRelayIo } from '../../../basis/src/v2/relayPref.js';
+import { relayRefusalSince } from '../../../basis/src/v2/relayCodes.js';   // why a relay refused this device (its tester code)
 import { registerCircleAddressesOnRelays } from '../../../basis/src/v2/circleAddressRegistration.js';
 import { makeCircleReachable } from '../../../basis/src/v2/householdRosterPairing.js';
 import { pullCircleLanes } from '../../../basis/src/v2/circleLanes.js';
@@ -1050,6 +1051,7 @@ export async function bootAgentBundle(opts = {}) {
       if (r.ok) { registerCirclePresence(); return { ok: true, effective: override }; }
       return { ok: false, error: r.error, effective: _activeRelayUrl };
     }
+    const since = Date.now();   // a tester-code refusal from THIS connect is said (`refused`), not an older one
     try {
       await agent.connectPeerTransport({
         nknLib: _connNknLib ?? undefined,
@@ -1066,7 +1068,8 @@ export async function bootAgentBundle(opts = {}) {
       registerCirclePresence();   // G13 — a NEW socket starts with no aliases; re-register (fire-and-forget)
       // what the relay ANSWERED, when this connect waited for it (never "connected" because the call returned)
       const outcome = agent.relayConnectOutcome?.() ?? null;
-      return { ok: true, effective: relayUrl, ...(relayUrl && outcome?.waited ? { reached: outcome.ok === true } : {}) };
+      const refused = relayRefusalSince(agent, relayUrl, since);
+      return { ok: true, effective: relayUrl, ...(relayUrl && outcome?.waited ? { reached: outcome.ok === true } : {}), ...(refused ? { refused } : {}) };
     } catch (err) { return { ok: false, error: err?.message ?? String(err), effective: relayUrl }; }
   };
 

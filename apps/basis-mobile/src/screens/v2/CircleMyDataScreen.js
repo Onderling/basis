@@ -270,7 +270,7 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   const { askRelayIfNone, relayQuestionModal } = useRelayQuestion(useCallback(
     (url) => (typeof onSetRelay === 'function' ? onSetRelay({ url }) : relayStore.set(url)),
     [onSetRelay, relayStore],
-  ));
+  ), callSkill ?? null);
 
   // The connection-point LIST (Nearby step I) — the relay field above sets one url; this shows every point
   // the device knows, which circles ride each, and what removing one would cost.

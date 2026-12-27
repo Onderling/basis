@@ -218,6 +218,7 @@ import EnrollDeviceModal from './EnrollDeviceModal.js';
 import CeremonyFlowModal from './CeremonyFlowModal.js';
 import { useContactLensSheet } from '../../../../basis/src/rn/ContactLensSheet.js';
 import { SCAN_TARGETS, scanOpResultWords, botAddConfirm } from '../../../../basis/src/v2/scanRoute.js';
+import { keepRelayCode } from '../../../../basis/src/v2/inviteDeepLink.js';   // a scanned invite's relay tester code
 import { addBotToGraph } from '../../../../basis/src/v2/addBot.js';
 import { opFormOrRun } from '../../../../basis/src/forms/opFormOrRun.js';
 import { makePickerFetcher } from '../../../../basis/src/forms/pickerChoices.js';
@@ -777,6 +778,7 @@ export default function CircleLauncherScreen({
   // the same set-relay path the settings use.
   const { askRelayIfNone, relayQuestionModal } = useRelayQuestion(
     useCallback((url) => onCircleControl('set-relay', { url }), [onCircleControl]),
+    bundle?.callSkill ?? null,
   );
   // the contact (bot/peer) whose DM thread is open under the Contacten tab.
   const [contactThread, setContactThread] = useState(null);
@@ -2130,7 +2132,7 @@ export default function CircleLauncherScreen({
     if (!(res && res.kind === 'invite' && res.payload)) return;
     // A scanned code is either a bare invite URI (payload is the string) or the app's own deep link,
     // which the classifier has already read into `{inviteUri, relayUrl}` (2026-09-08).
-    const parsed = typeof res.payload === 'string' ? { inviteUri: res.payload, relayUrl: null } : res.payload;
+    const parsed = typeof res.payload === 'string' ? { inviteUri: res.payload, relayUrl: null, relayCode: null } : res.payload;
     if (parsed.relayUrl) {
       // BESIDE, not INSTEAD: scanning someone's invite must not move this device off its own relay.
       // Recorded first so it survives a restart even if the socket does not open now.
@@ -2139,6 +2141,8 @@ export default function CircleLauncherScreen({
           const io = phoneConnectionPointsIo(AsyncStorage);
           createConnectionPoints({ initial: await io.load(), save: (v) => { io.save(v); } }).addManually(parsed.relayUrl);
         } catch { /* the list is a convenience; never block a join on it */ }
+        // the relay's tester code, when the link brought one: kept for that relay before it is dialled
+        await keepRelayCode(bundle?.callSkill, parsed);
         try { await bundle?.agent?.addRelay?.(parsed.relayUrl, { awaitReady: true }); } catch { /* best-effort */ }
       })();
     }

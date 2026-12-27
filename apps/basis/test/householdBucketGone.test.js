@@ -240,6 +240,40 @@ describe('the move never loses a row, and retries what it could not do', () => {
     expect(Object.fromEntries(entries.map((i) => [i.id, i.madeBy]))).toEqual({ a: 'pk-me', b: 'pk-werk', c: 'unknown', d: 'pk-other' });
   });
 
+  it('the persona wall: a persona note and a persona shopping row land with the persona, never on the general lane', async () => {
+    const { stores } = await bucketWith([[{ id: 'pn', type: 'note', body: 'werk-sleutel' }, 'pk-werk'], [{ id: 'ps', type: 'shopping', text: 'printerpapier' }, 'pk-werk'], [{ id: 'gs', type: 'shopping', text: 'melk' }, 'pk-other']]);
+    const own = createOwnDevicesStore();
+    const { m, vault } = marksOf();
+    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault: vault, self: 'pk-self', personaSelves: async () => [{ key: 'pk-werk', here: true }], logger: quiet });
+    expect(r).toMatchObject({ ran: true, moved: 3, listed: 2, refused: 0 });
+    const rows = await own.list();
+    expect(rows.find((i) => i.id === 'pn')).toMatchObject({ type: 'note', createdBy: 'pk-werk' });
+    const werkList = rows.find((i) => i.type === 'list' && i.createdBy === 'pk-werk');
+    expect(werkList).toMatchObject({ id: `${PERSONAL_LIST_ID}:pk-werk`, text: 'My things' });
+    expect(rows.find((i) => i.id === 'ps')).toMatchObject({ type: 'list-item', createdBy: 'pk-werk', containedBy: [werkList.id] });
+    // the general self's list holds only the other person's row
+    const general = rows.filter((i) => i.containedBy?.[0] === PERSONAL_LIST_ID).map((i) => i.id);
+    expect(general).toEqual(['gs']);
+    expect(rows.filter((i) => i.createdBy === 'pk-self').map((i) => i.id).sort()).toEqual(['gs', PERSONAL_LIST_ID].sort());
+    expect(m.get(BUCKET_MOVED_KEY)).toBeTruthy();
+  });
+
+  it('a persona that does not run here: its rows wait in the bucket, the rest moves, no mark', async () => {
+    const { stores } = await bucketWith([[{ id: 'pn', type: 'note', body: 'werk-sleutel' }, 'pk-werk'], [{ id: 'gs', type: 'shopping', text: 'melk' }, 'pk-other']]);
+    const own = createOwnDevicesStore();
+    const { m, vault } = marksOf();
+    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault: vault, self: 'pk-self', personaSelves: async () => [{ key: 'pk-werk', here: false }], logger: quiet });
+    expect(r).toMatchObject({ ran: true, moved: 1, waiting: 1 });
+    expect((await own.list()).find((i) => i.id === 'pn')).toBeUndefined();
+    expect(((await stores.peek('household').list()) ?? []).map((i) => i.id)).toEqual(['pn']);
+    expect(m.get(BUCKET_MOVED_KEY)).toBeFalsy();
+    // the next start, the persona running: it moves, as the persona, and the mark is set
+    const again = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault: vault, self: 'pk-self', personaSelves: async () => [{ key: 'pk-werk', here: true }], logger: quiet });
+    expect(again).toMatchObject({ ran: true, moved: 1 });
+    expect((await own.list()).find((i) => i.id === 'pn')?.createdBy).toBe('pk-werk');
+    expect(m.get(BUCKET_MOVED_KEY)).toBeTruthy();
+  });
+
   it('an own store that fails, or a forget that fails, never throws, never blocks, and sets no mark', async () => {
     const { stores } = await bucketWith([[{ id: 's1', type: 'shopping', text: 'melk' }, 'pk-me']]);
     const { m, vault } = marksOf();

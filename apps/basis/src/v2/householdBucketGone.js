@@ -31,7 +31,7 @@ import { schema } from '@onderling/item-types';
 /** The household's own nouns: household words, never Basis item types. Their rows become entries of the personal list. */
 export const HOUSEHOLD_NOUNS = Object.freeze(['shopping', 'errand', 'repair', 'schedule']);
 
-/** The one personal list the moved rows of a household noun go into (one per device's acting self, never per maker). */
+/** The personal list the moved rows of a household noun go into: the general self's; a persona's is `…:<its key>`. */
 export const PERSONAL_LIST_ID = 'household-moved';
 
 const isDictionaryType = (type) => { try { return typeof type === 'string' && !!schema(type); } catch { return false; } };
@@ -39,8 +39,11 @@ const isDictionaryType = (type) => { try { return typeof type === 'string' && !!
 /**
  * Move what an older version left in the 'household' bucket into the person's own store, once.
  *
- * Every row moves AS the acting self (`self`: the device's general self), so a row another person made never rides
- * this lane as theirs; who made it is kept as `madeBy`. A row of a dictionary type keeps its id and its shape. A row of
+ * The persona wall holds: a row one of THIS person's personas made (`personaSelves`) moves as that persona, to its own
+ * place (its own lane; a household noun into its own personal list, made by it). A persona that does not run on this
+ * device at this start: its rows wait in the bucket (no mark; the next start tries again). Every other row (another
+ * person's, 'unknown') moves AS the general self (`self`), so it never rides this lane as theirs; who made it is kept as
+ * `madeBy`. A row of a dictionary type keeps its id and its shape. A row of
  * a household noun (`HOUSEHOLD_NOUNS`), or of a type the dictionary does not hold, becomes an entry of ONE personal list
  * (`listName`, Frits 2026-12-27): its words (none: the old noun), its done-state and its date kept, the old noun only as
  * `kind`. A demo copy (`isDemo`) is dropped, as the demo sweep drops it.
@@ -55,7 +58,8 @@ const isDictionaryType = (type) => { try { return typeof type === 'string' && !!
  * @param {{peek: Function, forget: Function, count: Function}} a.stores   the household service's circle stores
  * @param {() => Promise<object>} a.ownStore    the person's own store (built on first use)
  * @param {{get: Function, set: Function}} a.markerVault
- * @param {string|null} [a.self]   the acting self's key: the rows' `createdBy` in the own store
+ * @param {string|null} [a.self]   the general self's key: the rows' `createdBy` in the own store
+ * @param {() => Promise<Array<{key: string, here: boolean}>>} [a.personaSelves]   this person's personas: key, runs here
  * @param {string} [a.listName]   the personal list's name, in the person's words
  * @param {(row: object) => boolean} [a.isDemo]
  * @param {(circleId: string) => unknown} [a.forgetLog]   the device log's `forgetCircle`
@@ -70,7 +74,7 @@ export async function moveHouseholdBucketOnce(a) {
   }
 }
 
-async function moveOnce({ stores, ownStore, markerVault, self = null, listName = 'My things', isDemo = () => false, forgetLog = null, forgetPeers = null, logger = console }) {
+async function moveOnce({ stores, ownStore, markerVault, self = null, personaSelves = async () => [], listName = 'My things', isDemo = () => false, forgetLog = null, forgetPeers = null, logger = console }) {
   const none = { ran: false, moved: 0, listed: 0, refused: 0, dropped: 0 };
   if (!stores || !markerVault || typeof ownStore !== 'function') return none;
   try { if (await markerVault.get(BUCKET_MOVED_KEY)) return none; } catch { return none; }
@@ -83,6 +87,11 @@ async function moveOnce({ stores, ownStore, markerVault, self = null, listName =
     logger?.warn?.(`[household-bucket] the old bucket could not be read, the move waits for the next start: ${err?.message ?? err}`);
     return none;
   }
+  const personas = new Map();
+  try { for (const p of (await personaSelves()) ?? []) if (typeof p?.key === 'string' && p.key) personas.set(p.key, !!p.here); } catch (err) {
+    logger?.warn?.(`[household-bucket] this person's personas could not be read, the move waits for the next start: ${err?.message ?? err}`);
+    return none;
+  }
   let own = null;
   if (rows.length) {
     try { own = await ownStore(); } catch (err) {
@@ -90,26 +99,31 @@ async function moveOnce({ stores, ownStore, markerVault, self = null, listName =
       return none;
     }
   }
-  const by = self ?? undefined;
-  const asSelf = (row) => ({ ...row, ...(self ? { createdBy: self } : {}), madeBy: row.madeBy ?? row.createdBy ?? null });
-  let listMade = false;
-  const personalList = async () => {
-    if (!listMade && !(await own.get(PERSONAL_LIST_ID))) await own.put({ id: PERSONAL_LIST_ID, type: 'list', text: listName, ...(self ? { createdBy: self } : {}) }, { by });
-    listMade = true;
-    return PERSONAL_LIST_ID;
+  // who a row moves as: its persona (when it is this person's), else the general self
+  const writerOf = (row) => (personas.has(row.createdBy) ? row.createdBy : self);
+  const asWriter = (row, w) => ({ ...row, ...(w ? { createdBy: w } : {}), madeBy: row.madeBy ?? row.createdBy ?? null });
+  const listsMade = new Set();
+  const personalList = async (w) => {
+    const id = w && w !== self ? `${PERSONAL_LIST_ID}:${w}` : PERSONAL_LIST_ID;
+    if (!listsMade.has(id) && !(await own.get(id))) await own.put({ id, type: 'list', text: listName, ...(w ? { createdBy: w } : {}) }, { by: w ?? undefined });
+    listsMade.add(id);
+    return id;
   };
-  const asListItem = (row) => ({
+  const asListItem = (row, w) => ({
     id: row.id, type: 'list-item', text: String(row.text ?? row.title ?? row.body ?? '').trim() || String(row.type ?? listName),
     completedAt: row.completedAt ?? null, ...(row.dueAt ? { dueAt: row.dueAt } : {}), kind: row.type ?? null,
-    ...(self ? { createdBy: self } : {}), madeBy: row.createdBy ?? null, ...(row.createdAt ? { createdAt: row.createdAt } : {}),
+    ...(w ? { createdBy: w } : {}), madeBy: row.createdBy ?? null, ...(row.createdAt ? { createdAt: row.createdAt } : {}),
   });
-  let moved = 0; let listed = 0; let refused = 0; let dropped = 0;
+  let moved = 0; let listed = 0; let refused = 0; let dropped = 0; let waiting = 0;
   const handled = [];
   for (const row of rows) {
     if (isDemo(row)) { dropped += 1; handled.push(row.id); continue; }
+    // a persona that does not run here: its own place is not reachable this start, the row waits
+    if (personas.get(row.createdBy) === false) { waiting += 1; continue; }
+    const w = writerOf(row);
     const toList = HOUSEHOLD_NOUNS.includes(row.type) || !isDictionaryType(row.type);
     try {
-      if (toList) { await addChildTo(own, await personalList(), asListItem(row)); listed += 1; } else await own.put(asSelf(row), { by });
+      if (toList) { await addChildTo(own, await personalList(w), asListItem(row, w)); listed += 1; } else await own.put(asWriter(row, w), { by: w ?? undefined });
       moved += 1;
       handled.push(row.id);
     } catch (err) {
@@ -120,7 +134,7 @@ async function moveOnce({ stores, ownStore, markerVault, self = null, listName =
   }
   const left = onBacking - handled.length;
   let gone = false;
-  if (!refused && left === 0) {
+  if (!refused && !waiting && left === 0) {
     try { await stores.forget(LEGACY_BUCKET_ID); gone = (await stores.count(LEGACY_BUCKET_ID)) === 0; } catch { gone = false; }
     if (gone) {
       try { forgetLog?.(LEGACY_BUCKET_ID); } catch { /* the log's entries for it are only references */ }
@@ -132,8 +146,9 @@ async function moveOnce({ stores, ownStore, markerVault, self = null, listName =
     // what moved leaves the bucket now, so a later start does not move it twice; what was refused or unread stays
     const bucket = stores.peek(LEGACY_BUCKET_ID);
     for (const id of handled) { try { await bucket.delete(id, { sync: false }); } catch { /* the next start sees it again */ } }
-    if (left > 0) logger?.warn?.(`[household-bucket] ${left} row(s) in the old bucket could not be read: they stay, and the next start tries again`);
+    if (left - waiting - refused > 0) logger?.warn?.(`[household-bucket] ${left - waiting - refused} row(s) in the old bucket could not be read: they stay, and the next start tries again`);
+    if (waiting) logger?.info?.(`[household-bucket] ${waiting} row(s) of a persona that does not run here wait in the old bucket`);
   }
   if (rows.length || left) logger?.info?.(`[household-bucket] moved ${moved} row(s) to the own store (${listed} into the personal list)${refused ? `, ${refused} left behind` : ''}${dropped ? `, ${dropped} demo copies dropped` : ''}${gone ? '' : ', the bucket stays for the next start'}`);
-  return { ran: true, moved, listed, refused, dropped, ...(left > 0 ? { left } : {}) };
+  return { ran: true, moved, listed, refused, dropped, ...(waiting ? { waiting } : {}), ...(left > 0 ? { left } : {}) };
 }

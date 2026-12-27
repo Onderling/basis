@@ -403,6 +403,7 @@ import { createTimeSlice } from '@onderling/core';
 import { createInProcessSenderAuthorizer } from '@onderling/core';
 import { seedDemoHousehold, sweepDemoSeedOnce, isDemoSeedItem } from './demoHouseholdSeed.js';
 import { circleRequired, CIRCLE_REQUIRED, moveHouseholdBucketOnce } from '../../v2/householdBucketGone.js';   // no bucket for a call that names no circle
+import { heldCircleSelf } from '../../v2/heldCircleSelf.js';   // whose a held circle is, for a one-self read: unknown is no self's
 import { readLaneRetirements } from './laneRetirements.js';
 
 
@@ -1736,7 +1737,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
   }
   // No default circle is wired at boot: a circle is wired when opened or joined (a household bot's as its tasks circle, below).
-
   async function persistCirclePeers(circleId) {
     const m = circleMirrors.get(circleId);
     try { await householdVault?.set?.(circlePeersKey(circleId), JSON.stringify(m?.listPeers?.() ?? [])); }
@@ -6191,8 +6191,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The household's demo items are DEMO data (ledger L1069): written only when a demo boot asks (`seedDemoData`;
   // `seedHousehold: false` still opts a demo fixture out). A real start writes none — and removes, once per device,
   // the copies earlier starts left behind (only the demo author's items with a demo text; `demoHouseholdSeed.js`).
-  // A person's node has no home circle: a demo boot seeds the open circle (none: nothing); old demo copies go with the bucket.
-  const seedCircleId = () => homeCircleId ?? getActiveHouseholdCircleId() ?? null;
+  const seedCircleId = () => homeCircleId ?? getActiveHouseholdCircleId() ?? null;   // none open on a person's node: no demo seed
   if (seedCircleId()) {
     const homeStore = householdService.stores.getStore(seedCircleId());
     if (seedDemoData) {
@@ -11093,7 +11092,9 @@ export async function createRealHouseholdAgent(opts = {}) {
           if (typeof id === 'string' && id) ids.add(id);
         }
       } catch { /* the home circle alone still serves */ }
-      return [...ids].map((id) => ({ scope: id, store: householdService.stores.getStore(id), self: profileIdOf(id) }));   // whose circle
+      // whose circle, failing closed (`heldCircleSelf`): a persona's, the general self's when its memberships name it, else no self's
+      const selfOf = heldCircleSelf({ personaOf: (id) => circlePersonas.get(id), general: [...generalCircles, ...Object.keys(await readSelfCircleMemberships().catch(() => ({}))), homeCircleId, tasksPrimaryCircleId] });
+      return [...ids].map((id) => ({ scope: id, store: householdService.stores.getStore(id), self: selfOf(id) }));
     },
     reminderSources: async () => {
       if (!homeCircleId) return { chores: [], events: [], others: [], manifests: [] };   // a person's node: no home circle

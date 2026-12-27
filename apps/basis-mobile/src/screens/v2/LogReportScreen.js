@@ -1,5 +1,5 @@
 /**
- * "Copy log / report a problem" under My data — web≡mobile (web: circleApp's showLogReport over the same
+ * "Report a problem" on the settings home (Help band) — web≡mobile (web: circleApp's showLogReport over the same
  * `logReportView`). The person sees exactly the text Copy hands on; the phone's share sheet carries Copy,
  * and nothing is sent from here.
  */

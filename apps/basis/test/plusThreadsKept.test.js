@@ -6,7 +6,7 @@
  * parameter words, never the raw argument names.
  */
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventLog } from '../src/eventLog.js';
@@ -15,6 +15,10 @@ import { memoryDataSource } from '@onderling/item-store';
 import { createRealHouseholdAgent } from '../src/core/agent/realAgent.js';
 import { ASSISTANT_MEMORY_DEFAULT_KEY } from '../src/v2/botThreads.js';
 import { heldArgsSummary } from '../src/v2/connectionYes.js';
+import { PLUS_THREADS_SUFFIX } from '../src/v2/plusThreadsStore.js';
+import { STORAGE } from '../src/v2/storageRegister.js';
+import { besidePersistDb } from '../src/household/persist.js';
+import { notReadableStores, resetNotReadableStores } from '@onderling/local-store';
 
 const boot = (vaults, settingsPersistDb) => createRealHouseholdAgent({
   seedHousehold: false, settingsDataSource: memoryDataSource(), settingsPersistDb,
@@ -40,6 +44,27 @@ describe('the "+" threads the shells paint', () => {
     const r = await A.callSkill('params', 'set-param', { key: ASSISTANT_MEMORY_DEFAULT_KEY, value: 'off' });
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     expect(A.plusThreads().modeOf('own:someone'), 'the admin\'s default was ignored').toBe('off');
+    await A.shutdown?.();
+  }, 120_000);
+});
+
+describe('the "+" threads\' own store', () => {
+  it('is in the storage register under the name the agent opens, so a start-over and a fresh enrol remove it', () => {
+    // the shells hand the agent the settings store under its register name; the threads sit beside it
+    const opened = besidePersistDb({ dbName: STORAGE.settings.name }, PLUS_THREADS_SUFFIX).dbName;
+    const row = Object.values(STORAGE).find((r) => r.name === opened);
+    expect(row, `no register row for ${opened}`).toMatchObject({ kind: 'store', forget: 'throwaway', seal: 'sealed' });
+  });
+
+  it('that cannot be read fails closed: every thread off, and the notice names it as messages', async () => {
+    resetNotReadableStores();
+    const dir = mkdtempSync(join(tmpdir(), 'plus-threads-'));
+    const persist = { path: join(dir, 'settings.json') };
+    writeFileSync(besidePersistDb(persist, PLUS_THREADS_SUFFIX).path, 'not a snapshot this build reads');
+    const A = await boot({ owner: new VaultMemory(), chat: new VaultMemory() }, persist);
+    expect(A.plusThreads().modeOf('own:someone'), 'an unreadable store answered as if memory were on').toBe('off');
+    const said = notReadableStores().find((e) => e.name === besidePersistDb(persist, PLUS_THREADS_SUFFIX).path);
+    expect(said?.kind).toBe('messages');
     await A.shutdown?.();
   }, 120_000);
 });

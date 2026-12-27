@@ -1,6 +1,6 @@
 /**
  * Nearby's two tabs — what each tab shows and in what order, decided once in shared code so web and the phone paint
- * the same thing: Conversation (the room chat, or one line to join it) and Questions (the ask field, my asks, the
+ * the same thing: Chat (the room chat, or one line to join it) and Questions (the ask field, my asks, the
  * room's asks, who is here, circles offered here). A part with nothing in it is not in the list.
  */
 import { describe, it, expect } from 'vitest';
@@ -21,11 +21,11 @@ const full = {
 };
 
 describe('nearbyTabs', () => {
-  it('two tabs, Conversation then Questions, each named in both languages', () => {
+  it('two tabs, Chat then Questions, each named in both languages', () => {
     expect(NEARBY_TABS.map((x) => x.id)).toEqual(['conversation', 'questions']);
-    expect(text(circleNl, NEARBY_TABS[0].labelKey)).toBe('Gesprek');
+    expect(text(circleNl, NEARBY_TABS[0].labelKey)).toBe('Chat');
     expect(text(circleNl, NEARBY_TABS[1].labelKey)).toBe('Vragen');
-    expect(text(circleEn, NEARBY_TABS[0].labelKey)).toBe('Conversation');
+    expect(text(circleEn, NEARBY_TABS[0].labelKey)).toBe('Chat');
     expect(text(circleEn, NEARBY_TABS[1].labelKey)).toBe('Questions');
   });
 
@@ -46,7 +46,7 @@ describe('nearbyTabs', () => {
     expect(sectionsIn(nearbyTabs({ chat: [] }), 'conversation')).toEqual(['nearby-chat']);
   });
 
-  it('opens on Conversation when the person is in the chat, else on Questions', () => {
+  it('opens on Chat when the person is in the chat, else on Questions', () => {
     expect(nearbyTabs(full).defaultTab).toBe('conversation');
     expect(nearbyTabs({ ...full, chat: [] }).defaultTab).toBe('conversation');
     expect(nearbyTabs({ ...full, chat: null }).defaultTab).toBe('questions');

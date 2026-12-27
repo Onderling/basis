@@ -1264,7 +1264,8 @@ function paintFileInWords(file, card, { tr, media }) {
   const line = card?.snapshot?.source && typeof card.snapshot.source === 'object' ? card.snapshot.source : null;
   const canOpen = !!(line && typeof media?.openFull === 'function');
   const name = document.createElement(canOpen ? 'button' : 'span');
-  name.className = `circle-view__file-name${canOpen ? ' cc-btn cc-btn--ghost' : ''}`;
+  name.className = 'circle-view__file-name';
+  if (canOpen) name.classList.add('cc-btn', 'cc-btn--ghost');   // a text button: the ghost kind (uiParts.js BUTTON_LOOK)
   name.textContent = file.name || tr(file.kindKey);
   if (canOpen) {
     name.type = 'button';

@@ -249,7 +249,7 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
                     <Text testID={`vandaag-plus-turn-${turn.who === 'you' ? 'you' : 'assistant'}`}
                       style={[styles.turn, turn.who === 'you' ? styles.turnYou : null]}>{turn.text}</Text>
                     {typeof onHeldAnswer === 'function' && heldCardOpen(turn, shownTurns) ? (
-                      <View testID="vandaag-plus-held" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View testID="vandaag-plus-held" style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
                         <Btn style={styles.btnAt} onPress={() => onHeldAnswer(turn.held, true)} testID="vandaag-plus-held-yes" label={t('circle.mydata.connection_yes_yes')} />
                         <Btn variant="ghost" style={styles.btnAt} onPress={() => onHeldAnswer(turn.held, false)} testID="vandaag-plus-held-no" label={t('circle.mydata.connection_yes_no')} />
                       </View>

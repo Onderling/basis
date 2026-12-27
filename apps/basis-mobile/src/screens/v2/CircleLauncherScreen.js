@@ -2495,7 +2495,7 @@ export default function CircleLauncherScreen({
   // the "+" is the person's KEPT assistant thread: its turns are the bot's own turn entries on this device's log (the
   // chat retention class, never carried), one thread per person — web twin: circleApp.js `plusThreadNow`
   const plusSelf = bundle?.agent?.identity?.chat?.pubKey ?? null;
-  const plusThread = useMemo(() => (eventLog?.append ? createPlusThread({ threads: createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: plusThreadId(plusSelf) }) : null), [eventLog, plusSelf]);
+  const plusThread = useMemo(() => (eventLog?.append ? createPlusThread({ threads: bundle?.agent?.plusThreads?.() ?? createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: plusThreadId(plusSelf) }) : null), [eventLog, plusSelf, bundle?.agent]);   // the agent's threads: a held card obeys their memory (web twin)
   // a turn kept or forgotten paints the sheet again (it asks the door for the conversation on render)
   const [plusTurnsTick, setPlusTurnsTick] = useState(0);
   // the conversation the sheet shows is the self's it is written as: asked of the door by the sheet (`turns(asSelf)`)

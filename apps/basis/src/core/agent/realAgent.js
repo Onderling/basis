@@ -26,6 +26,9 @@
 import { createPeerAddressView } from './peerAddressView.js';
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
 import { exposeConnectionDoor } from '../../v2/connectionActing.js';
+import { CONNECTION_YES_APP, CONNECTION_YES_OP } from '../../v2/connectionYes.js';
+import { STEP_UP_SUBTYPE } from '../../v2/stepUp.js';
+import { createBotThreads, memoryThreadStore } from '../../v2/botThreads.js';
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
 import { CHUNK_TRANSFER_MAX_CHARS } from '../../v2/circleMediaFan.js';
@@ -962,6 +965,9 @@ export async function createRealHouseholdAgent(opts = {}) {
   // circles (and every circle while only the default runs) are the default's, as before.
   const circlePersonas = new Map();   // circleId → profileId (non-default only)
   const generalCircles = new Set();   // the general self's circles, from its memberships (its primary circles have none): a circle in neither is no self's
+  let connectionYes = null;   // a connection's act held for the person's yes (connectionYes.js), set where the door opens
+  // the "+" threads over this device's log: ONE store both shells paint and set the memory of, which a held card obeys
+  const plusThreads = opts.deviceLog ? createBotThreads({ eventLog: opts.deviceLog, store: memoryThreadStore() }) : null;
   let onPersonaStarted = null;   // set once the own store exists: a persona that starts writes its device-map row
   let peerConnected = false;   // the transport is up (connectPeerTransport ran): a persona circle mapped later dials at once
   // every persona's NKN client following the person's choices; made at connect (`bringNkn`), looked at again when the
@@ -7968,6 +7974,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const restartState = createRestartState();
   const isSelfHere = (key) => key === chatId?.pubKey || [...personas.values()].some((p) => p?.chatId?.pubKey === key);
   const callSkillOnce = async (appOrigin, opId, given, ctx = {}) => {
+    if (connectionYes && appOrigin === CONNECTION_YES_APP && opId === CONNECTION_YES_OP) return connectionYes.approve(given, ctx);   // a connection's card, this device's own
     // an act on a contact may name them by the contact's id (`contactId.js`): the person and whose contact, split here once
     let args = appOrigin === 'pinboard' ? withContactNamed(given) : given;
     // this call's words: the language it carries (a door's `/taal`), else the bot's own
@@ -10170,7 +10177,11 @@ export async function createRealHouseholdAgent(opts = {}) {
   if (Array.isArray(opts.a2aManifests) && opts.a2aManifests.length) {
     const grantsOfIssuer = async (issuer) => { const set = grantSetOfIssuer(issuer); return set ? (await set.ready, set.grants) : (await surfaceGrantsReady, surfaceGrants); };
     try {
-      const n = await exposeConnectionDoor({ manifests: opts.a2aManifests, callSkill, register: (def) => chatAgent.skills.register(def.id, def.handler, def), isOwnSelf: isSelfHere, grantsOfIssuer });
+      const selfOfIssuer = (k) => (k === chatId?.pubKey ? DEFAULT_PERSONA : ([...personas].find(([, p]) => p?.chatId?.pubKey === k)?.[0] ?? null));
+      const circleNameOf = async (cid) => (await callSkill('pinboard', 'listMyCircles', {}))?.names?.[cid] ?? null;
+      const heldIn = plusThreads ? { threads: plusThreads, circleNameOf, deviceLog: opts.deviceLog, selfKeys: () => [...new Set([chatId?.pubKey, ...[...personas.values()].map((p) => p?.chatId?.pubKey)].filter(Boolean))], t: agentT, selfOfIssuer, tell: (k, o) => peerSend(k, { subtype: STEP_UP_SUBTYPE, ...o }, { guarantee: 'hold-forward' }) } : null;
+      const { count: n, yes } = await exposeConnectionDoor({ manifests: opts.a2aManifests, callSkill, register: (def) => chatAgent.skills.register(def.id, def.handler, def), isOwnSelf: isSelfHere, grantsOfIssuer, heldIn });
+      connectionYes = yes; yes?.sweep().catch(() => { /* a card left open is closed at the next start */ });
       console.info(`[a2a] ${n} declared ops exposed to peers (token-gated)`);
     } catch (e) { console.warn('[a2a] surface NOT exposed:', e?.message ?? e); }
   }
@@ -10300,6 +10311,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     surfaceTokenEntry: async (tokenId) => { await surfaceGrantsReady; return surfaceGrants.activeEntryOf(tokenId); },
     /** Resolves once the durable surface registry has loaded (grants are refused until then). */
     surfaceGrantsReady: () => surfaceGrantsReady,
+    plusThreads: () => plusThreads,   // the "+" threads the shells paint (one store: its memory setting binds a held card too)
     /** The circle's VERIFIED membership statement bodies (the Decisions view counts the joins since a proposal from them). */
     membershipBodies: async (circleId) => { try { return (await membershipRail?.readVerifiedBodies?.(circleId))?.bodies ?? []; } catch { return []; } },
     llmProviders,

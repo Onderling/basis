@@ -122,9 +122,10 @@ export function isDeviceOp(op) {
  * @param {Iterable<string>} [opts.alsoPass] — with `ctxFor`: argument names that pass beside the declared params
  *   (a person's connection names the circle its act lands in, which `refuseCall` judges)
  * @param {Iterable<string>} [opts.never] — the shell's own withheld ops (`app.opId`), besides the kernel's
- * @param {(handlerCtx:object, op:object, args:object, manifest:object)=>Promise<object|null>|object|null} [opts.refuseCall] — the shell's
+ * @param {(handlerCtx:object, op:object, args:object, manifest:object, ctx?:object)=>Promise<object|null>|object|null} [opts.refuseCall] — the shell's
  *   own check of a verified call before the op runs (a connection held to its circles): a refusal `{layer, code}`
- *   refuses it, nothing lets it go on
+ *   refuses it, `{held}` holds it for the person's yes (the caller hears `held` now, the op has not run), nothing lets
+ *   it go on
  * @returns {Array<{id:string, handler:Function, visibility:string, policy:string, description:string}>}
  *   Skill definitions, ready for `SkillRegistry.register`. NOT registered here — this is a projector, and
  *   deciding WHICH agent exposes them is the composing app's call, not the manifest's.
@@ -169,7 +170,8 @@ export function renderA2A(manifestOrList, args, opts = {}) {
           const ctx = await ctxFor(hctx ?? {}, { appOrigin, opId: op.id });
           if (!ctx) return refused({ layer: 'admission', code: 'not-bound' });
           const args = declaredOnly(readArgs(hctx?.parts), op, alsoPass);
-          const r = await refuseCall(hctx ?? {}, op, args, manifest);
+          const r = await refuseCall(hctx ?? {}, op, args, manifest, ctx);
+          if (r?.held) return r.held;
           return r ? refused(r) : callSkill(appOrigin, op.id, args, ctx);
         },
       });

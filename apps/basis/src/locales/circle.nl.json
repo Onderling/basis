@@ -8413,6 +8413,54 @@
       "text": "vraagt het je eerst",
       "doc": "Naast een handeling boven het plafond: het programma moet het eerst vragen voordat het loopt."
     },
+    "connection_yes_card": {
+      "text": "'{{program}}' wil: {{what}}. Doen? (verzoek {{id}})",
+      "doc": "A card in the person's own '+': a connected program asks to do an act above the ceiling they gave it; Yes/No below it."
+    },
+    "connection_yes_program_unnamed": {
+      "text": "Een gekoppeld programma",
+      "doc": "The program's name on the card when the connection has no label."
+    },
+    "connection_yes_yes": {
+      "text": "Ja",
+      "doc": "The card's yes button."
+    },
+    "connection_yes_no": {
+      "text": "Nee",
+      "doc": "The card's no button."
+    },
+    "connection_yes_done": {
+      "text": "Gedaan: {{what}}.",
+      "doc": "The card closed: the act ran after the yes."
+    },
+    "connection_yes_declined": {
+      "text": "Niet gedaan: je zei nee.",
+      "doc": "The card closed: the person said no."
+    },
+    "connection_yes_expired": {
+      "text": "Niet gedaan: het verzoek wachtte te lang.",
+      "doc": "The card closed: no answer in time, or the app restarted."
+    },
+    "connection_yes_replaced": {
+      "text": "Niet gedaan: het programma vroeg iets nieuwers.",
+      "doc": "The card closed: the same program asked again."
+    },
+    "connection_yes_failed": {
+      "text": "Niet gedaan: het lukte niet, of de koppeling mag het niet meer.",
+      "doc": "The card closed: the act failed, or the connection was ended while it waited."
+    },
+    "connection_yes_nothing": {
+      "text": "Dat verzoek wacht niet meer.",
+      "doc": "A tap on a card that no longer waits."
+    },
+    "connection_yes_not_here": {
+      "text": "Een verzoek van een koppeling beantwoord je alleen in je eigen app.",
+      "doc": "The answer came from somewhere other than the person's own app."
+    },
+    "connection_yes_usage": {
+      "text": "Antwoord met ja of nee en de code van het verzoek.",
+      "doc": "The answer could not be read."
+    },
     "connection_device_section": {
       "text": "apparaatinstellingen",
       "doc": "De niet-circle sectie: je eigen instellingen."

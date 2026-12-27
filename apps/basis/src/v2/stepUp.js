@@ -37,7 +37,7 @@ export const STEP_UP_PRIVATE_CHAT = 'private-chat';
  * @param {object} a
  * @param {(person: string, q: {text: string, buttons: Array<{id: string, label: string}>}) => Promise<{ok: boolean}>} a.ask
  *   the question, to the person's door for that asker
- * @param {(viewPubKey: string, o: {outcome: string, op?: string}) => Promise<void>|void} a.tell  tells whoever asked
+ * @param {(viewPubKey: string, o: {outcome: string, op?: string}, req: object) => Promise<void>|void} a.tell  tells whoever asked
  * @param {() => number} [a.now]
  * @param {(fn: Function, ms: number) => any} [a.setTimer]
  * @param {() => string} [a.makeId]
@@ -47,7 +47,8 @@ export function createStepUp({ ask, tell, now = Date.now, makeId = newId, setTim
   const gone = new Map();      // (person, asker) → Map(id → 'replaced' | 'expired'): a late tap on an old question is told why
   const keyOf = (person, asker) => `${person}\u0000${asker ?? STEP_UP_PRIVATE_CHAT}`;
   // never awaited: a screen that does not greet back must not hold the person's reply (the 23 s handshake ladder)
-  const told = (req, outcome) => { Promise.resolve().then(() => tell?.(req.viewPubKey, { outcome, op: req.op })).catch(() => { /* the screen hears nothing; the person sees the chat */ }); };
+  // the request itself rides third (its id and asker), for a door that closes its own card; the wire carries `{outcome, op}` only
+  const told = (req, outcome) => { Promise.resolve().then(() => tell?.(req.viewPubKey, { outcome, op: req.op }, req)).catch(() => { /* the asker hears nothing; the person sees the door */ }); };
   const forget = (key, req, why) => {
     const m = gone.get(key) ?? new Map();
     m.set(req.id, why);

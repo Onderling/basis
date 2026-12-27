@@ -106,3 +106,19 @@ describe('the free line while a form is open', () => {
     expect(line).toMatch(/editable=\{!act\}/);
   });
 });
+
+describe('a connected program\'s card in the "+"', () => {
+  it('a waiting card has Yes and No that answer it; a closed card has none', () => {
+    const answered = [];
+    const ask = { who: 'assistant', text: "'app' wil: iets toevoegen. Doen? (verzoek AB12)", held: { id: 'AB12', asker: 'PROG', person: 'default' } };
+    const el = renderVandaagPlus(document.createElement('div'), { t, onRead: () => {}, turns: [ask], onHeldAnswer: (held, yes) => answered.push([held.id, yes]) });
+    const yes = el.querySelector('.circle-vandaag-plus__held-yes');
+    expect(yes?.textContent).toBe('circle.mydata.connection_yes_yes');
+    expect(el.querySelector('.circle-vandaag-plus__held-no')?.textContent).toBe('circle.mydata.connection_yes_no');
+    yes.click();
+    expect(answered).toEqual([['AB12', true]]);
+    const shut = { who: 'assistant', text: 'Gedaan', held: { id: 'AB12', asker: 'PROG', outcome: 'done' } };
+    const after = renderVandaagPlus(document.createElement('div'), { t, onRead: () => {}, turns: [ask, shut], onHeldAnswer: () => {} });
+    expect(after.querySelector('.circle-vandaag-plus__held-yes')).toBeNull();
+  });
+});

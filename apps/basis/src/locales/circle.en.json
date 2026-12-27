@@ -8411,6 +8411,54 @@
       "text": "asks you first",
       "doc": "Beside an act ticked above the ceiling: the program must ask the person before it runs."
     },
+    "connection_yes_card": {
+      "text": "'{{program}}' wants to: {{what}}. Go ahead? (request {{id}})",
+      "doc": "A card in the person's own '+': a connected program asks to do an act above the ceiling they gave it; Yes/No below it."
+    },
+    "connection_yes_program_unnamed": {
+      "text": "A connected program",
+      "doc": "The program's name on the card when the connection has no label."
+    },
+    "connection_yes_yes": {
+      "text": "Yes",
+      "doc": "The card's yes button."
+    },
+    "connection_yes_no": {
+      "text": "No",
+      "doc": "The card's no button."
+    },
+    "connection_yes_done": {
+      "text": "Done: {{what}}.",
+      "doc": "The card closed: the act ran after the yes."
+    },
+    "connection_yes_declined": {
+      "text": "Not done: you said no.",
+      "doc": "The card closed: the person said no."
+    },
+    "connection_yes_expired": {
+      "text": "Not done: the request waited too long.",
+      "doc": "The card closed: no answer in time, or the app restarted."
+    },
+    "connection_yes_replaced": {
+      "text": "Not done: the program asked something newer.",
+      "doc": "The card closed: the same program asked again."
+    },
+    "connection_yes_failed": {
+      "text": "Not done: it did not work, or the connection is no longer allowed.",
+      "doc": "The card closed: the act failed, or the connection was ended while it waited."
+    },
+    "connection_yes_nothing": {
+      "text": "That request is no longer waiting.",
+      "doc": "A tap on a card that no longer waits."
+    },
+    "connection_yes_not_here": {
+      "text": "A connection's request is answered only in your own app.",
+      "doc": "The answer came from somewhere other than the person's own app."
+    },
+    "connection_yes_usage": {
+      "text": "Answer with yes or no and the request's code.",
+      "doc": "The answer could not be read."
+    },
     "connection_device_section": {
       "text": "device settings",
       "doc": "The non-circle section: your own settings."

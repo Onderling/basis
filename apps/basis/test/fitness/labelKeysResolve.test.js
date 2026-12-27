@@ -185,11 +185,17 @@ function shellsFor(rel) {
   return ['web', 'mob'];
 }
 
-/** A key resolves when it lands on a `{text}` leaf (or a bare string) — a branch is not copy. */
+/** A key resolves when it lands on a `{text}` leaf (or a bare string) — a branch is not copy. A counted key resolves
+ *  through its plural pair (`<key>_one` / `<key>_other`), as both translators pick the form by `count`. */
 function resolvesIn(tree, key) {
   let node = tree;
-  for (const part of key.split('.')) {
-    if (!node || typeof node !== 'object' || !(part in node)) return false;
+  const parts = key.split('.');
+  for (const [i, part] of parts.entries()) {
+    if (!node || typeof node !== 'object') return false;
+    if (!(part in node)) {
+      const other = node[`${part}_other`];
+      return i === parts.length - 1 && (typeof other === 'string' || typeof other?.text === 'string');
+    }
     node = node[part];
   }
   return typeof node === 'string' || typeof node?.text === 'string';

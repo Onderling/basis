@@ -1245,7 +1245,6 @@ button.circle-view__bubble-delivery { cursor: pointer; }
    numbers of their own. */
 .cc-mij { padding: var(--space-xs) 0 var(--space-xl); display: flex; flex-direction: column; gap: var(--persona-list-between); }
 .cc-mij__section { display: flex; flex-direction: column; gap: var(--persona-list-gap); }
-.cc-mij__section > .cc-label { margin: 0; }
 .cc-mij__panel { background: var(--persona-card-bg); border: 1px solid var(--persona-card-border); border-radius: var(--persona-card-radius); padding: var(--persona-card-pad-y) var(--persona-card-pad-x); display: flex; flex-direction: column; gap: var(--persona-card-gap); }
 .cc-mij__row { display: grid; grid-template-columns: minmax(6em, 1fr) 2fr; gap: var(--persona-row-gap); align-items: baseline; padding: var(--persona-row-pad-y) 0; border-bottom: 1px solid var(--persona-row-border); }
 .cc-mij__row:last-child { border-bottom: none; }

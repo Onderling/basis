@@ -1,3 +1,4 @@
+import { translatorOr } from '../locales/translatorOr.js';
 import { presenceReading, presenceWords } from './mijWords.js';
 
 /**
@@ -59,7 +60,7 @@ export function personaPanelModel({ held = [], selected = null } = {}) {
  * @param {(k: string, v?: object) => string} a.t
  */
 export function mePanelView({ model, blocks = null, availability = null, connected = false, now = Date.now(), shown = null, actions = [], t } = {}) {
-  const tr = typeof t === 'function' ? t : (k) => k;
+  const tr = translatorOr(t, 'personaPanel.js');
   const m = model ?? personaPanelModel();
   const list = Array.isArray(blocks) ? blocks : null;
   const identity = list?.find((b) => b?.type === 'identityLine') ?? null;

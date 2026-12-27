@@ -18,7 +18,7 @@ const webHost = code(read('../../basis/web/v2/circleApp.js'));
 const fnOf = (src, name) => { const at = src.indexOf(`function ${name}(`); return at < 0 ? '' : src.slice(at, src.indexOf('\n}\n', at)); };
 const webProfile = code(read('../../basis/web/v2/personaPanel.js'));
 const mobileProfile = code(read('../src/screens/v2/PersonaPanelSheet.js'));
-const mobileReader = code(read('../src/screens/v2/useMijBlocks.js'));
+const mobileReader = code(read('../src/screens/v2/useMeBlocks.js'));
 const launcher = code(read('../src/screens/v2/CircleLauncherScreen.js'));
 
 describe('Mij — one declared screen on both shells', () => {

@@ -16,7 +16,7 @@ import { mijScreenBlocks } from '../../../../basis/src/v2/mijScreen.js';
  * @param {object|null} [p.head]   Mij's head (`createScreenHead`)
  * @param {{current: boolean}|null} [p.landedByTab]   a tab landing reads the head as it is
  */
-export function useMijBlocks({ open, callSkill, sources = {}, head = null, landedByTab = null }) {
+export function useMeBlocks({ open, callSkill, sources = {}, head = null, landedByTab = null }) {
   const [blocks, setBlocks] = useState(null);
   // a refold of Mij's head while it is shown (a circle's item, a log entry, a profile fact changed)
   useEffect(() => (open && head ? head.onUpdate((b) => setBlocks(b)) : undefined), [open, head]);

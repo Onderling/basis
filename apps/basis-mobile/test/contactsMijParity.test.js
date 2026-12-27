@@ -12,7 +12,7 @@ const read = (f) => readFileSync(resolve(__dirname, `../src/screens/v2/${f}`), '
 const contacts = read('ContactsScreen.js');
 const launcher = read('CircleLauncherScreen.js');
 const view = read('CircleScreenView.js');
-const profile = read('useMijBlocks.js');
+const profile = read('useMeBlocks.js');
 
 describe('Contacts and Me on the phone', () => {
   it('ONE add button: pasted or scanned, routed as the Contacts add field, handed to the host\'s painters', () => {

@@ -32,7 +32,7 @@ const phoneLiterals = (src) => {
 const fromStyles = (src) => src.slice(src.indexOf('const makeStyles'));
 
 describe('the Me panel and its switcher are the shared window, with no look of their own', () => {
-  for (const f of ['PersonaPanelSheet.js', 'PersonaSwitcherModal.js', 'useMijBlocks.js']) {
+  for (const f of ['PersonaPanelSheet.js', 'PersonaSwitcherModal.js', 'useMeBlocks.js']) {
     it(f, () => {
       const src = read(`../src/screens/v2/${f}`);
       expect(src).not.toMatch(/<Modal\b|StyleSheet\.create/);

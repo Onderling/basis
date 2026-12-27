@@ -361,7 +361,7 @@ import { showsBotActionsSetting } from '../../../../basis/src/v2/surfacePref.js'
 import CircleNoticeboard from './CircleNoticeboard.js';
 import CircleListsScreen from './CircleListsScreen.js';   // composable lists (web≡mobile)
 import CircleShareScreen from './CircleShareScreen.js';   // objective L — cross-circle share UI (web≡mobile)
-import { useMijBlocks } from './useMijBlocks.js';
+import { useMeBlocks } from './useMeBlocks.js';
 import { meActionsMobile } from '../../../../basis/src/v2/meActionProjection.js';
 import ShareMyContactScreen from './ShareMyContactScreen.js';
 import { bootMark } from '../../../../basis/src/log/bootTimeline.js';
@@ -1570,7 +1570,7 @@ export default function CircleLauncherScreen({
   // the circles-with-news block counts what is not yet seen, and the marks live in AsyncStorage, not in a store
   useEffect(() => { vandaagHead.current?.invalidate(); mijHead?.invalidate(); }, [seenAt, readTick, contactTurns]);   // eslint-disable-line react-hooks/exhaustive-deps
   // MIJ'S HEAD (web parity): Me's blocks kept current by the circles' items, the event log and the agent registry (a
-  // profile's facts are the registry's); the Me panel's reader (useMijBlocks) lands on it. Only a TAB landing reads
+  // profile's facts are the registry's); the Me panel's reader (useMeBlocks) lands on it. Only a TAB landing reads
   // the head as it is (`mijByTab`): every other way into Mij follows an act and reads again.
   const [mijHead, setMijHead] = useState(null);
   const mijByTab = useRef(false);
@@ -1592,7 +1592,7 @@ export default function CircleLauncherScreen({
     ? { mijSelf: { ...panelModel.mijSelf, deviceId: bundle?.agent?.persona?.(panelModel.mijSelf.id)?.enrolledDevice?.deviceId ?? null } }
     : { mijSelf: undefined }) }), [mijSources, panelModel.mijSelf?.id, bundle]);   // eslint-disable-line react-hooks/exhaustive-deps
   // the Me panel's rows: the shared projection over the declared Me blocks (web twin: circleApp showPersonaPanel)
-  const panelBlocks = useMijBlocks({ open: panelOpen, callSkill: bundle?.callSkill, sources: panelSources, head: mijHead, landedByTab: mijByTab });
+  const panelBlocks = useMeBlocks({ open: panelOpen, callSkill: bundle?.callSkill, sources: panelSources, head: mijHead, landedByTab: mijByTab });
   const panelView = mePanelView({ model: panelModel, blocks: panelBlocks, availability: availabilityNow, connected: connectedNow,
     shown: selvesOn, actions: meActionsMobile(basisManifest), t });
   const personaPanelSheet = (

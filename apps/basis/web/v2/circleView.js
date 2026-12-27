@@ -46,7 +46,8 @@ import { labelShown } from '../../src/v2/personLabel.js';
 import { renderMandateLegibility } from './mandatePicker.js';
 // media — the sealed media-card chip renders via the existing shared
 // domAdapter branch (renderToDom → renderMediaCard), NOT a re-implementation.
-import { renderToDom } from '../../src/web/domAdapter.js';
+import { renderToDom, openMediaLightbox } from '../../src/web/domAdapter.js';
+import { chatLineFoot, chatLineFace, chatLineFile } from '../../src/v2/chatLine.js';
 import { renderCircleScreen } from './circleScreen.js';
 import { renderCircleNoticeboard } from './circleNoticeboard.js';
 import { closeRemovedButton } from './closeRemovedButton.js';
@@ -68,7 +69,6 @@ import { circleHeadBack } from '../../src/v2/circleHead.js';
 import { basisManifest } from '../../src/index.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { paintFace } from './faceView.js';
-import { timeWords } from '../../src/v2/whenWords.js';
 
 export function renderCircleView(container, {
   circle = {},
@@ -870,7 +870,8 @@ export function buildDeliveryChip(state, { tr, onRetryDelivery = null, rowId = n
   el.dataset.deliveryState = p.state;
   el.setAttribute('aria-label', hint ? `${label} · ${hint}` : label);
   el.title = hint ? `${label} · ${hint}` : label;
-  el.textContent = p.glyph;
+  // the mark and its words: the grey line says how far it got in words, the mark (and its colour) only adds to them
+  el.textContent = `${p.glyph} ${label}`;
   if (hint) {
     el.dataset.deliveryHint = 'relay-gave-up';
     const words = document.createElement('span');
@@ -921,12 +922,14 @@ export function paintDeliveryChip(root, rowId, state, {
   const existing = bubble.querySelector('.circle-view__bubble-delivery');
   const next = buildDeliveryChip(state, { tr, onRetryDelivery, rowId, reason, waiting, relayGaveUp });
   if (!next) { existing?.remove(); return true; }   // a state that shows nothing must CLEAR the old chip
+  next.classList.add('circle-view__foot-part');
   if (existing) existing.replaceWith(next);
   else {
-    // No chip yet (the message was sent in a state that shows nothing). It belongs at the end of the
-    // bottom meta line, which is where the initial render puts it.
+    // No chip yet (the message was sent in a state that shows nothing). It belongs in the grey line under the bubble,
+    // before the time, which is where the initial render puts it (chatLineFoot's order).
     const meta = bubble.querySelector(`.${metaClass}`) ?? bubble;
-    meta.appendChild(next);
+    const time = meta.querySelector(':scope > .circle-view__bubble-time');
+    if (time) meta.insertBefore(next, time); else meta.appendChild(next);
   }
   return true;
 }
@@ -956,9 +959,17 @@ function renderBubble(row, {
   // §8 — report this message to the circle's admins (shown on others' human messages).
   onReportMessage = null,
 } = {}) {
+  // THE LINE (`.circle-view__bubble`, found by its row id): the small face beside someone else's line, then a column
+  // with the frame around what was said (`body`) and the one grey line under it (`meta`, chatLineFoot). The look is
+  // CHAT_LINE_LOOK (src/v2/uiParts.js) through the `--chat-*` properties; what goes where is src/v2/chatLine.js.
   const el = document.createElement('div');
   el.className = 'circle-view__bubble';
   el.dataset.rowId = row.id ?? '';
+  const col = document.createElement('div');
+  col.className = 'circle-view__bubble-col';
+  const body = document.createElement('div');
+  body.className = 'circle-view__bubble-body';
+  col.appendChild(body);
 
   // Bulletin restyle — the LLM-forward consent/handoff card. A bot bubble carrying
   // `payload.consent` styles as the reference card (dashed rust border, peach fill);
@@ -987,21 +998,21 @@ function renderBubble(row, {
     const sender = document.createElement('div');
     sender.className = 'circle-view__bubble-sender';
     sender.textContent = senderText;
-    el.appendChild(sender);
+    body.appendChild(sender);
   }
 
-  // "only you" vs "whole circle" scope — one presentation of the message's `scope`
-  // data property (messageScope.js). Only on real chat bubbles; absent → 'self'.
-  // Bulletin restyle: demoted from a top chip to the bottom meta line (appended
-  // there below, together with delivery state + timestamp).
-  const _payload = row.event?.payload;
-  let scopeEl = null;
-  if (_payload && _payload.kind === 'chat-message') {
-    const scope = _payload.scope === 'circle' ? 'circle' : 'self';
-    scopeEl = document.createElement('span');
-    scopeEl.className = `circle-view__scope circle-view__scope--${scope}`;
-    scopeEl.textContent = tr(`circle.scope.${scope}`);
+  // the small avatar beside what someone else said: their initial on their own colour (chatLineFace; none on mine,
+  // none for the app). The colour is the person's (looks.js), set here because it is theirs, not the theme's.
+  const face = chatLineFace(row, { mine: isMine, label: senderText });
+  if (face) {
+    const f = document.createElement('span');
+    f.className = 'circle-view__face';
+    f.setAttribute('aria-hidden', 'true');   // the name is in the bubble; a screen reader should not hear it twice
+    f.textContent = face.initial;
+    if (face.colour) { f.style.background = face.colour.avatar; f.dataset.colour = face.colour.id; }
+    el.appendChild(f);
   }
+  el.appendChild(col);
 
   // The item's small kind chip (the shared item-kind vocabulary, the same icon and word as an embed chip of that
   // type). Plain chat carries none.
@@ -1011,7 +1022,7 @@ function renderBubble(row, {
     tag.className = 'circle-view__bubble-kind';
     tag.dataset.kind = kindChip.type;
     tag.textContent = `${kindChip.icon} ${tr(kindChip.labelKey)}`;
-    el.appendChild(tag);
+    body.appendChild(tag);
   }
 
   // A row with no text of its own falls back to a label for its TYPE — and if no such label is declared,
@@ -1022,13 +1033,20 @@ function renderBubble(row, {
   const typeKey = `circle.streamAction.${row.type ?? 'unknown'}`;
   const typeLabel = tr(typeKey);
   const fullText = pickRowText(row) ?? (typeLabel === typeKey ? '' : typeLabel) ?? '';
+  // a file said in words (chatLineFile): its name, then what it is ("Text file"), in place of the line's own text and
+  // of a box inside the bubble. A picture keeps showing itself (its card, below).
+  const cardEmbed = row.event?.payload?.card;
+  const file = chatLineFile(cardEmbed, fullText);
+  const fileInWords = !!(file && !file.picture);
+  if (fileInWords) body.appendChild(paintFileInWords(file, cardEmbed, { tr, media: withPoster(media, row.event?.actor ?? null) }));
   const text = document.createElement('div');
   text.className = 'circle-view__bubble-text';
   // Chunk long BOT bubbles (verify-summary et al.) to a preview + a "Show more" toggle; short bubbles and
   // non-bot lines render whole. Same chunkBubble the mobile shell uses → identical truncation.
   const isBot = row.event?.actor === 'bot';
   const { head, rest } = isBot ? chunkBubble(fullText) : { head: fullText, rest: '' };
-  if (rest === '') { text.textContent = fullText; el.appendChild(text); }
+  if (fileInWords) { /* the file's words stand for the line */ }
+  else if (rest === '') { text.textContent = fullText; body.appendChild(text); }
   else {
     let open = false;
     const toggle = document.createElement('button');
@@ -1040,8 +1058,8 @@ function renderBubble(row, {
     };
     toggle.addEventListener('click', () => { open = !open; paint(); });
     paint();
-    el.appendChild(text);
-    el.appendChild(toggle);
+    body.appendChild(text);
+    body.appendChild(toggle);
   }
 
   // A message carrying an embed CARD (`payload.card`) renders it through the shared domAdapter
@@ -1050,10 +1068,9 @@ function renderBubble(row, {
   // explicitly, so the other three rendered as nothing — the adapter could paint them all along.
   // `media.opener` opens a photo's sealed inline thumbnail; no opener (or a wrong key) → the chip's
   // placeholder. Best-effort: a chip failure never eats the bubble.
-  const cardEmbed = row.event?.payload?.card;
-  if (cardEmbed && typeof cardEmbed.kind === 'string' && cardEmbed.kind.endsWith('-card')) {
+  if (!fileInWords && cardEmbed && typeof cardEmbed.kind === 'string' && cardEmbed.kind.endsWith('-card')) {
     try {
-      el.appendChild(renderToDom(
+      body.appendChild(renderToDom(
         { kind: 'embed-card', embed: cardEmbed, messageId: row.id, lifecycleState: 'live' },
         // the card's View asks the message's author for a file this device does not hold
         { doc: document, media: withPoster(media, row.event?.actor ?? null), t: tr },
@@ -1077,7 +1094,7 @@ function renderBubble(row, {
     } else {
       prov.textContent = tr(provenance.llmUsed ? 'circle.view.provenance_llm' : 'circle.view.provenance_direct');
     }
-    el.appendChild(prov);
+    body.appendChild(prov);
   }
 
   // Per-row action chips (Ik help / Negeer / Ik doe ze …).  Substrate
@@ -1101,7 +1118,7 @@ function renderBubble(row, {
       });
       actRow.appendChild(btn);
     }
-    el.appendChild(actRow);
+    body.appendChild(actRow);
   }
 
   // §8 — report affordance on ANOTHER member's human message (not own, not a bot). Files a
@@ -1112,7 +1129,7 @@ function renderBubble(row, {
     rep.className = 'cc-btn cc-btn--quiet circle-view__bubble-report';
     rep.textContent = tr('circle.governance.report_message');
     rep.addEventListener('click', () => onReportMessage(row.id, row));
-    el.appendChild(rep);
+    body.appendChild(rep);
   }
 
   // Mandate legibility — when a task row carries issued mandates
@@ -1123,7 +1140,7 @@ function renderBubble(row, {
     ?? row.event?.payload?.source?.taskGrants
     ?? null;
   if (Array.isArray(taskGrants) && taskGrants.length) {
-    el.appendChild(renderMandateLegibility(taskGrants, { t: tr }));
+    body.appendChild(renderMandateLegibility(taskGrants, { t: tr }));
   }
 
   // embeds[] — cross-object "See also" chips the message carries (a bot reply
@@ -1150,7 +1167,7 @@ function renderBubble(row, {
       if (tappable) chip.addEventListener('click', () => onEmbedOpen({ type: e.type, ref: e.ref, screen }));
       wrap.appendChild(chip);
     }
-    el.appendChild(wrap);
+    body.appendChild(wrap);
   }
 
   // S6.A — manifest-driven inline buttons (the resurrected "inline menu"): an op
@@ -1183,7 +1200,7 @@ function renderBubble(row, {
       btn.addEventListener('click', () => onEmbedButton(b));   // pass the whole button so a non-circle source survives
       bRow.appendChild(btn);
     }
-    if (bRow.childNodes.length) el.appendChild(bRow);
+    if (bRow.childNodes.length) body.appendChild(bRow);
   }
 
   // δ.2 — delivery-state icon for locally-sent chat messages.  Only
@@ -1196,44 +1213,72 @@ function renderBubble(row, {
   // Delivery state, driven by the SHARED presentation table (`deliverySettings.js`) rather than an
   // if/else per state. The chain this replaced knew three states and would have rendered the far-end ones
   // — `reached-device`, `stored` — as silence, in the one place they are worth showing.
-  let deliveryEl = null;
-  if (typeof deliveryStateFor === 'function' && isMine) {
-    // States marked `show: false` render nothing — the happy path stays clean.
-    deliveryEl = buildDeliveryChip(deliveryStateFor(row.id), {
-      tr, onRetryDelivery, rowId: row.id,
+  // THE ONE GREY LINE under the bubble (chatLineFoot): who can read it · how far my own line got · when. Always there,
+  // never pills; the separators are the look's (`--chat-foot-join`, between the parts). The delivery part is the ONE
+  // chip builder (`buildDeliveryChip`), so the in-place repaint below draws the same thing.
+  const foot = chatLineFoot(row, {
+    mine: isMine,
+    delivery: typeof deliveryStateFor === 'function' && isMine ? {
+      state: deliveryStateFor(row.id),
       reason: typeof deliveryReasonFor === 'function' ? deliveryReasonFor(row.id) : null,
       waiting: typeof deliveryWaitingFor === 'function' ? deliveryWaitingFor(row.id) : null,
       relayGaveUp: typeof deliveryRelayGaveUpFor === 'function' ? deliveryRelayGaveUpFor(row.id) : null,
-    });
-  }
-
-  // Bottom meta line (the site's `.msg .src` pattern): ONE small mono line with
-  // delivery state · audience scope · timestamp, in that order.
-  const metaChildren = [];
-  if (deliveryEl) metaChildren.push(deliveryEl);
-  if (scopeEl) metaChildren.push(scopeEl);
-  const timeText = formatTimeLabel(row.ts);
-  if (timeText) {
-    const time = document.createElement('span');
-    time.className = 'circle-view__bubble-time';
-    time.textContent = timeText;
-    metaChildren.push(time);
-  }
-  if (metaChildren.length) {
+    } : null,
+  });
+  if (foot.parts.length) {
     const meta = document.createElement('div');
-    meta.className = 'circle-view__bubble-meta';
-    for (const c of metaChildren) meta.appendChild(c);
-    el.appendChild(meta);
+    meta.className = `circle-view__bubble-meta circle-view__bubble-meta--${foot.align}`;
+    for (const part of foot.parts) {
+      let node = null;
+      if (part.part === 'audience') {
+        node = document.createElement('span');
+        node.className = `circle-view__scope circle-view__scope--${part.scope}`;
+        node.textContent = tr(part.key);
+      } else if (part.part === 'delivery') {
+        node = buildDeliveryChip(deliveryStateFor(row.id), {
+          tr, onRetryDelivery, rowId: row.id,
+          reason: typeof deliveryReasonFor === 'function' ? deliveryReasonFor(row.id) : null,
+          waiting: typeof deliveryWaitingFor === 'function' ? deliveryWaitingFor(row.id) : null,
+          relayGaveUp: typeof deliveryRelayGaveUpFor === 'function' ? deliveryRelayGaveUpFor(row.id) : null,
+        });
+      } else if (part.part === 'time') {
+        node = document.createElement('span');
+        node.className = 'circle-view__bubble-time';
+        node.textContent = part.text;
+      }
+      if (node) { node.classList.add('circle-view__foot-part'); meta.appendChild(node); }
+    }
+    col.appendChild(meta);
   }
 
   return el;
 }
 
-function formatTimeLabel(ts) {
-  if (typeof ts !== 'number' || !Number.isFinite(ts)) return '';
-  // The household's clock, the same on every shell ("23:22") — not the BROWSER's locale, which painted "11:22 PM"
-  // in a Dutch screen whenever the browser itself was English.
-  return timeWords(ts);
+/**
+ * A file in a bubble, said in words (chatLineFile): its name — a text button that opens it when this device can
+ * (the circle's gated read, `media.openFull`) — and under it what it is ("Text file").
+ */
+function paintFileInWords(file, card, { tr, media }) {
+  const box = document.createElement('div');
+  box.className = 'circle-view__file';
+  const line = card?.snapshot?.source && typeof card.snapshot.source === 'object' ? card.snapshot.source : null;
+  const canOpen = !!(line && typeof media?.openFull === 'function');
+  const name = document.createElement(canOpen ? 'button' : 'span');
+  name.className = `circle-view__file-name${canOpen ? ' cc-btn cc-btn--ghost' : ''}`;
+  name.textContent = file.name || tr(file.kindKey);
+  if (canOpen) {
+    name.type = 'button';
+    const mime = line.enc?.mime ?? card.snapshot?.mime;
+    name.addEventListener('click', () => openMediaLightbox(document, { openFull: media.openFull, line, mime, alt: file.name, t: tr }));
+  }
+  box.appendChild(name);
+  if (file.name) {
+    const kind = document.createElement('span');
+    kind.className = 'circle-view__file-kind';
+    kind.textContent = tr(file.kindKey);
+    box.appendChild(kind);
+  }
+  return box;
 }
 
 /**

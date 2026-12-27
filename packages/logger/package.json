@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest"
   },
-  "license": "Apache-2.0",
+  "license": "MPL-2.0",
   "publishConfig": {
     "access": "public"
   },

@@ -4504,3 +4504,29 @@ same roster as before: what is named was an ancestor already.
 **Consequences:** a few hashes more in each such statement. Statements signed before this keep their old place.
 
 **Limits for a person:** unchanged
+
+---
+
+## 2026-12-27 — The repo's licence is MPL-2.0, and contributions come under the DCO (Frits decided)
+
+**Status:** settled (`LICENSE`, every package `LICENSE`, the `license` field of each non-private `package.json`,
+`CONTRIBUTING.md`).
+
+**Context:** the tracked files said Apache-2.0, but no entry here recorded that choice. Before the first packages are
+published, Frits wanted to settle it: closed services built on the platform are fine, contributing should be encouraged,
+and a commercial party should not be able to take the code over by forking it closed.
+
+**Decision:** the repo's own code is under the Mozilla Public License 2.0. Contributions come under the Developer
+Certificate of Origin (each commit carries `Signed-off-by:`, `git commit -s`), not under a contributor licence agreement.
+
+**Alternatives / why:** MPL-2.0 is copyleft per file: a changed version of one of our files stays open under MPL-2.0, while
+others can still combine our files with their own code under any licence. Apache-2.0 (the unrecorded choice this
+replaces) lets a fork close our files too. A whole-work copyleft (GPL, AGPL) would close off combining with closed code,
+which Frits wants to allow. The DCO over a CLA: no agreement to sign, and each contributor keeps the copyright in their own
+change.
+
+**Consequences:** third-party and vendored code keeps its own licence. The licence does not protect the name; whether
+to register it as a trademark is a separate question, not decided here. A check that every PR commit is signed off is
+not built yet.
+
+**Limits for a person:** unchanged

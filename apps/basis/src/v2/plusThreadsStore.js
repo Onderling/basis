@@ -6,11 +6,12 @@
  *
  * FAILS CLOSED. A store that will not open, or holds what this device cannot read, keeps nothing: every thread is
  * `off` (so a held card is refused `not-asked`, never a card on a memory the person may have turned off), and the
- * notice names this store as `messages`, not the settings.
+ * notice names this store as `messages`, not the settings. One ROW that will not open (sealed under another key) is
+ * set aside by the seal, the rest read: that person counts as `off` too, never as having no setting.
  */
 import { reportNotReadable, notReadableStores } from '@onderling/local-store';
 import { buildHouseholdDataSource, besidePersistDb, persistNameOf } from '../household/persist.js';
-import { createBotThreads, memoryThreadStore, dataSourceRowStore } from './botThreads.js';
+import { createBotThreads, memoryThreadStore, dataSourceRowStore, THREAD_ROW_PREFIX } from './botThreads.js';
 
 /** What tells the store apart from the settings store it sits beside (`besidePersistDb`). */
 export const PLUS_THREADS_SUFFIX = 'plus-threads';
@@ -29,15 +30,17 @@ export async function openPlusThreads({ deviceLog, settingsPersistDb = null, str
   const name = persistDb ? persistNameOf(persistDb) : null;
   let rows = null;
   let unread = false;
+  const setAside = new Set();   // the threads whose row would not open
+  const onSetAside = (key) => { if (key.startsWith(THREAD_ROW_PREFIX)) setAside.add(decodeURIComponent(key.slice(THREAD_ROW_PREFIX.length))); };
   if (persistDb) {
-    rows = await buildHouseholdDataSource(persistDb, { strategy }).catch(() => null);
+    rows = await buildHouseholdDataSource(persistDb, { strategy, onSetAside }).catch(() => null);
     if (!rows) { unread = true; reportNotReadable({ name, kind: PLUS_THREADS_KIND, reason: 'open-failed' }); }
     else unread = notReadableStores().some((e) => e.name === name);
   }
   const threads = createBotThreads({
     eventLog: deviceLog,
     store: rows ? dataSourceRowStore(rows) : memoryThreadStore(),
-    memoryDefault: () => (unread ? 'off' : memoryDefault()),
+    memoryDefault: (id) => (unread || setAside.has(id) ? 'off' : memoryDefault()),
   });
   await threads.load();
   return threads;

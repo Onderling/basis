@@ -37,9 +37,11 @@
  *   this device's content-seal strategy. `null` returns the adapter UNCHANGED — a host with no key
  *   behaves as it did rather than half-sealing.
  * @param {(msg:string, err?:unknown)=>void} [onWarn]  where an unopenable value is reported.
+ * @param {(key:string)=>void} [onSetAside]  told the KEY of each value set aside at a load (never its content), for a
+ *   caller that must treat that row as unknown rather than absent (fail closed for it)
  * @returns the same adapter surface, sealing on the way out to storage.
  */
-export function sealedPersist(persist, strategy, onWarn = null) {
+export function sealedPersist(persist, strategy, onWarn = null, onSetAside = null) {
   if (!persist || typeof persist.load !== 'function') {
     throw new Error('sealedPersist: a persist adapter with load() is required');
   }
@@ -116,6 +118,7 @@ export function sealedPersist(persist, strategy, onWarn = null) {
       }
       catch (err) {
         unopened.set(k, stored);
+        try { onSetAside?.(k); } catch { /* a listener never breaks a load */ }
         if (!warned.has(k)) { warned.add(k); warn(`[at-rest] ${k}: stored here but not openable with this device's content key — kept as it is, not read`, err?.message ?? 'not openable'); }
       }
     }

@@ -2802,7 +2802,8 @@ function buildCircleBot(agent) {
   // degrades to LEXICAL-only with NO embed call (invariant #7 + llmTool gate).
   // eslint-disable-next-line no-func-assign -- published to module scope; see the declaration
   const resolveCircleRagEmbedder = async () => {
-    try { return resolveCircleEmbedder({ circlePolicy: await policyFor(), userDefault, providers: embedProviders }) || null; }
+    // the route the embedder sends to: on one somebody outside can read, search is by words (the shared rule decides)
+    try { return resolveCircleEmbedder({ circlePolicy: await policyFor(), userDefault, providers: embedProviders, route: circleRoutesOf(userDefault, { env: ENV_LLM }).embed }) || null; }
     catch { return null; }
   };
   circleResolveRagEmbedder = resolveCircleRagEmbedder;   // reachable from the agent boot (see declaration)

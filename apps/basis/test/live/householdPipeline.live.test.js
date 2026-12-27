@@ -100,7 +100,7 @@ async function buildBot() {
   if (EMBED_BASEURL) {
     const providers = buildCircleEmbedProviders({ localBaseUrl: EMBED_BASEURL, model: EMBED_MODEL, apiKey: EMBED_APIKEY });
     embed = async (texts) => {
-      const e = resolveCircleEmbedder({ circlePolicy: { embedTool: 'local' }, providers });
+      const e = resolveCircleEmbedder({ circlePolicy: { embedTool: 'local' }, providers, route: { kind: 'local' } });
       if (!e) throw new Error('no-embedder');
       return e.embed(texts);
     };

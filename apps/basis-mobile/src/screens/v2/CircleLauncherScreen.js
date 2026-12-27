@@ -4784,6 +4784,7 @@ function CircleDetail({
             circlePolicy: { llmTool: circleLlmPolicy },
             userDefault:  { mode: llmRuntime.mode },
             providers:    llmRuntime.embedProviders,
+            route:        llmRuntime.routes.embed,   // on a route somebody outside can read: by words (the shared rule)
           });
           if (!embedder) throw new Error('no-embedder');   // → graceful tier-1 lexical fallback
           return embedder.embed(texts);

@@ -33,6 +33,8 @@ function confidentialOnly(provider) {
   throw new Error('this route is not confidential, and Telegram cannot ask before sensitive text is sent');
 }
 
+const hostOf = (url) => { try { return new URL(String(url)).host || null; } catch { return null; } };
+
 const isTimeout = (err) => err?.name === 'AbortError' || /\babort|timed? ?out\b/i.test(String(err?.message ?? ''));
 // the provider no longer serves the model (Privatemode retired kimi-k2.6 on 2026-10-03: "404 model … not found")
 const isGone = (err) => Number(err?.status) === 404 || /\bmodel\b[^\n]*\bnot found\b/i.test(String(err?.message ?? ''));
@@ -105,6 +107,9 @@ export async function buildAssistantLlm({
     });
     return {
       llm: new LlmClient({ provider, ...(typeof meter === 'function' ? { meter, model: primary?.model ?? undefined } : {}) }), model: primary?.model ?? null, fallbackModel,
+      // the route its words take: confidential, checked here (`confidentialOnly` took only an attested provider), so a
+      // circle's chat may hand it other people's words (`routeAsksFirst`, decision 2026-12-25)
+      route: { kind: 'confidential', confidential: true, host: hostOf(primary?.endpoint) },
       // the provider's own list of served models, when it has one (a box watches its model against it)
       listModels: typeof primary?.listModels === 'function' ? () => primary.listModels() : null,
       // the key, used once: one one-token completion on the primary (a models list needs no key; this does)

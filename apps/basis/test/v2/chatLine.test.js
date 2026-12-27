@@ -117,3 +117,10 @@ describe('the web chat rules end on tokens (Frits 2026-12-27: fonts, sizes, shap
     }
   });
 });
+
+describe('chatLineFoot — the app\'s own answer', () => {
+  it('an answer of the app to me with no scope is mine alone: "Only you"', () => {
+    const foot = chatLineFoot({ id: 'b', actor: 'bot', event: { actor: 'bot', payload: { kind: 'chat-message' } } }, { mine: false });
+    expect(foot.parts[0]).toMatchObject({ part: 'audience', scope: 'self' });
+  });
+});

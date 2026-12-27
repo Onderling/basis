@@ -21,14 +21,16 @@ const BOT_ACTOR = 'bot';
 
 /**
  * A chat message's audience: 'circle' or 'self'; null for a row that is not a chat message. My own line without a scope
- * was kept to me. Someone else's line without one says nothing: "Only you" is the wrong guess for a line another person
+ * was kept to me, and so was the app's answer to me. Someone else's line without one says nothing: "Only you" is the wrong guess for a line another person
  * wrote (seen on the Samsung 2026-12-19, lines from a sender that stamps no scope).
  */
 function audienceOf(row, mine) {
   const p = row?.event?.payload;
   if (!p || p.kind !== 'chat-message') return null;
   if (p.scope === 'circle') return 'circle';
-  if (p.scope === 'self' || mine) return 'self';
+  // the app's own answer to me without a scope stays on this device: only I read it
+  const fromApp = row?.actor === BOT_ACTOR || row?.event?.actor === BOT_ACTOR;
+  if (p.scope === 'self' || mine || fromApp) return 'self';
   return null;
 }
 

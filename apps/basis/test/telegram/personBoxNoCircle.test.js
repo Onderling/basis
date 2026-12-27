@@ -17,6 +17,8 @@ import { createRealHouseholdAgent } from '../../src/core/agent/realAgent.js';
 import { createTelegramRunner } from '../../src/telegram/runner.js';
 import { composeAssistantCatalogue } from '../../src/assistant/assistantCatalogue.js';
 import { loadAssistantItems } from '../../src/v2/assistantEngine.js';
+import { heldCircleSelf } from '../../src/v2/heldCircleSelf.js';
+import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
 import { tEn, tNl } from '../support/bundleTranslator.js';
 
 const dirs = [];
@@ -91,4 +93,32 @@ describe('a person\'s box with no circle open', () => {
     expect(asked).not.toContain('c-home');
     expect(asked).not.toContain('(own)');
   });
+
+  it('the own lists of the bound self are read too: an open entry of "My things" is in the items, a done one is not', async () => {
+    const agent = await personBox(tEn);
+    const own = (a, o, x) => agent.callSkill(a, o, x);
+    expect((await own('lists', 'createList', { circleId: OWN_DEVICES_SCOPE, text: 'My things' }))?.ok).not.toBe(false);
+    await own('lists', 'addToList', { circleId: OWN_DEVICES_SCOPE, list: 'My things', text: 'melk' });
+    await own('lists', 'addToList', { circleId: OWN_DEVICES_SCOPE, list: 'My things', text: 'pakje posten' });
+    expect((await own('lists', 'markListItemDone', { circleId: OWN_DEVICES_SCOPE, list: 'My things', item: 'pakje posten' }))?.ok).not.toBe(false);
+    const texts = (await loadAssistantItems({ callSkill: own, circles: () => agent.heldCircleStores() })()).map((i) => i.text);
+    expect(texts).toContain('melk');
+    expect(texts.some((x) => /pakje/.test(x))).toBe(false);
+  }, 60_000);
+
+  it('fails closed: a circle whose self is not known is not read at all, never as the general self\'s', async () => {
+    const asked = [];
+    const callSkill = async (app, op, args) => { asked.push(args?.circleId ?? '(own)'); return { ok: true, items: [] }; };
+    const circles = async () => [{ scope: 'c-home', self: 'default' }, { scope: 'c-who', self: null }, { scope: 'c-blank' }];
+    await loadAssistantItems({ callSkill, circles, self: 'default' })();
+    expect(asked).toContain('c-home');
+    expect(asked).not.toContain('c-who');
+    expect(asked).not.toContain('c-blank');
+  });
+
+  it('a circle the agent holds but cannot place with a self is marked as no self\'s', () => {
+    const selfOf = heldCircleSelf({ personaOf: (id) => (id === 'c-werk' ? 'p-0123456789ab' : undefined), general: ['c-home'] });
+    expect(['c-home', 'c-werk', 'c-who'].map(selfOf)).toEqual(['default', 'p-0123456789ab', null]);
+  });
 });
+

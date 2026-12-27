@@ -40,6 +40,7 @@ import { makeCircleRetriever } from './circleRetriever.js';
 import { DEFAULT_INTERPRET_SYSTEM } from './interpretCommand.js';
 import { detectLang } from './assistantLanguage.js';
 import { chatHintFor } from './chatHints.js';
+import { OWN_DEVICES_SCOPE } from './grantsManifest.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 import { routeAsksFirst } from '../assistant/sendCheck.js';
@@ -314,8 +315,9 @@ export function interpretHintsFor(text) {
  * The items a headless node's assistant may draw on: every open household list item and note. Shaped for the
  * retriever (`{id, type, text}`); a shell with a circle uses `loadCircleItems` instead. A person's node has no default
  * circle: given `circles` (the circles it holds, `heldCircleStores`, each with the self it is `self`'s), it reads ONE
- * self — the one its door is bound to (`self`, the general self by default): that self's own notes (the own scope, read
- * as that self) and the circles that self is a member of, through the same ops, by name. A persona's notes and circles
+ * self — the one its door is bound to (`self`, the general self by default): that self's own notes and own lists' open
+ * entries (the own scope, read as that self) and the circles named as that self's (a circle of no known self: not read),
+ * through the same ops, by name. A persona's notes and circles
  * are never read (the persona wall); nothing is copied.
  * @param {{ callSkill: Function, circles?: () => Promise<Array<{scope: string, self?: string}>>, self?: string }} a
  */
@@ -328,15 +330,29 @@ export function loadAssistantItems({ callSkill, circles = null, self = 'default'
     } catch { return []; }
   };
   const notes = (args = {}) => read(encodeGenericOpId('household', 'list', 'note'), 'note', args);
+  // the own lists (read through the lists ops, as the general self): each list's open entries, a done one left out
+  const ownLists = async () => {
+    try {
+      const lists = (await callSkill('lists', 'listLists', { circleId: OWN_DEVICES_SCOPE }))?.items ?? [];
+      const out = [];
+      for (const l of Array.isArray(lists) ? lists : []) {
+        if (typeof l?.label !== 'string' || !l.label) continue;
+        const entries = (await callSkill('lists', 'listEntries', { circleId: OWN_DEVICES_SCOPE, list: l.label }))?.items ?? [];
+        for (const it of Array.isArray(entries) ? entries : []) if (!it?.done && it?.label) out.push({ id: String(it.id ?? ''), type: it.type ?? 'list-item', text: String(it.label) });
+      }
+      return out;
+    } catch { return []; }
+  };
   // the open list items, and the household's notes (weetjes: what its people wrote down for everyone to know) — the
   // model reads a note it is given here; it has no tool to write or change one
   if (typeof circles !== 'function') return async () => [...await read('listOpenItems', 'item'), ...await notes()];
   return async () => {
     let held = [];
     try { held = (await circles()) ?? []; } catch { held = []; }
-    const scopes = [...new Set(held.filter((c) => (c?.self ?? 'default') === self).map((c) => c?.scope).filter((id) => typeof id === 'string' && id))];
-    // no circle named: the own scope, read as the general self (only its own rows)
-    const own = self === 'default' ? await notes() : [];
+    // a circle is read only when it is named as this self's: one whose self is not known is not read (fails closed)
+    const scopes = [...new Set(held.filter((c) => typeof c?.self === 'string' && c.self === self).map((c) => c?.scope).filter((id) => typeof id === 'string' && id))];
+    // no circle named: the own scope, read as the general self (only its own rows): its notes and its own lists' open entries
+    const own = self === 'default' ? [...await notes(), ...await ownLists()] : [];
     return [...own, ...(await Promise.all(scopes.map(async (circleId) => [...await read('listOpenItems', 'item', { circleId }), ...await notes({ circleId })]))).flat()];
   };
 }

@@ -1777,8 +1777,8 @@ if (tgToken || inboxDoor.bridge) {
     callSkill: doorCall,
     admit: doorAdmit,
     threads,
-    // What the model may draw on: a household bot's list entries, a person's household items.
-    loadItems: isFunctionProfile ? loadListItems({ callSkill }) : loadAssistantItems({ callSkill }),
+    // What the model may draw on: a household bot's list entries; a person's own store and every circle they hold.
+    loadItems: isFunctionProfile ? loadListItems({ callSkill }) : loadAssistantItems({ callSkill, ownStore: () => agent.ownStore(), circles: () => agent.heldCircleStores() }),
     ...(llm ? { llm, llmRoute, interpret: interpretToCommand } : {}),
     // Turns go into the walk log only when the operator asks, and then the people in the house are told.
     walkLog: turnLogFor(turnLogMode, walkLog),

@@ -5294,10 +5294,6 @@
       "text": "Op de lijst {{name}}: {{text}}.",
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
     },
-    "no_circle": {
-      "text": "Open eerst een kring.",
-      "doc": "The composable lists feature, spoken from the waist."
-    },
     "need_item": {
       "text": "Zeg welk item.",
       "doc": "The composable lists feature, spoken from the waist."

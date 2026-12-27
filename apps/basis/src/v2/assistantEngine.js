@@ -310,20 +310,39 @@ export function interpretHintsFor(text) {
   return wrote ? [`The member wrote in: ${wrote}. Reply in that language, also when earlier turns were in another.`] : [];
 }
 
+/** What of the person's own store the assistant reads: their notes and the open entries of their own lists. */
+const OWN_READ_TYPES = new Set(['note', 'list-item', 'task']);
+
 /**
- * The items a headless node's assistant may draw on: every open household list item. Shaped for the
- * retriever (`{id, type, text}`); a shell with a circle uses `loadCircleItems` instead.
- * @param {{ callSkill: Function }} a
+ * The items a headless node's assistant may draw on: every open household list item and note. Shaped for the
+ * retriever (`{id, type, text}`); a shell with a circle uses `loadCircleItems` instead. A person's node has no default
+ * circle: given `ownStore` and `circles` (the circles it holds, `heldCircleStores`), it reads the person's own store
+ * plus each of those circles through the same ops, by name — no copy is made.
+ * @param {{ callSkill: Function, ownStore?: () => Promise<object>, circles?: () => Promise<Array<{scope: string}>> }} a
  */
-export function loadAssistantItems({ callSkill }) {
-  const read = async (op, type) => {
+export function loadAssistantItems({ callSkill, ownStore = null, circles = null }) {
+  const read = async (op, type, args = {}) => {
     try {
-      const r = await callSkill('household', op, {});
+      const r = await callSkill('household', op, args);
       const items = Array.isArray(r?.items) ? r.items : [];
       return items.map((it) => ({ id: String(it.id ?? ''), type: it.type ?? type, text: String(it.text ?? it.label ?? '') })).filter((it) => it.text);
     } catch { return []; }
   };
   // the open list items, and the household's notes (weetjes: what its people wrote down for everyone to know) — the
   // model reads a note it is given here; it has no tool to write or change one
-  return async () => [...await read('listOpenItems', 'item'), ...await read(encodeGenericOpId('household', 'list', 'note'), 'note')];
+  const ofCircle = async (args = {}) => [...await read('listOpenItems', 'item', args), ...await read(encodeGenericOpId('household', 'list', 'note'), 'note', args)];
+  if (typeof circles !== 'function') return () => ofCircle();
+  const ofOwn = async () => {
+    try {
+      const rows = (await (await ownStore?.())?.list?.()) ?? [];
+      return rows.filter((r) => OWN_READ_TYPES.has(r?.type) && !r.completedAt)
+        .map((r) => ({ id: String(r.id ?? ''), type: r.type, text: String(r.text ?? r.body ?? r.label ?? '') })).filter((it) => it.text);
+    } catch { return []; }
+  };
+  return async () => {
+    let held = [];
+    try { held = (await circles()) ?? []; } catch { held = []; }
+    const scopes = [...new Set(held.map((c) => c?.scope).filter((id) => typeof id === 'string' && id))];
+    return [...await ofOwn(), ...(await Promise.all(scopes.map((circleId) => ofCircle({ circleId })))).flat()];
+  };
 }

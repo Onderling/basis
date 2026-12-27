@@ -1,0 +1,74 @@
+/**
+ * A person's box with no circle open, composed as the box composes it (the real agent, the box's catalogue, the real
+ * Telegram runner, a typed line):
+ *  - a line that names no circle is answered in words that say a circle must be named (the locale's line, in the
+ *    language of the box), never with a bare code;
+ *  - what its assistant draws on is still there: the person's own store plus every circle they are a member of.
+ */
+import { describe, it, expect, afterAll } from 'vitest';
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { InMemoryBridge } from '@onderling/chat-agent';
+import { VaultNodeFs } from '@onderling/vault';
+import { encodeGenericOpId } from '@onderling/app-manifest';
+import { createRealHouseholdAgent } from '../../src/core/agent/realAgent.js';
+import { createTelegramRunner } from '../../src/telegram/runner.js';
+import { composeAssistantCatalogue } from '../../src/assistant/assistantCatalogue.js';
+import { loadAssistantItems } from '../../src/v2/assistantEngine.js';
+import { tEn, tNl } from '../support/bundleTranslator.js';
+
+const dirs = [];
+const agents = [];
+afterAll(async () => {
+  for (const a of agents) await a?.stop?.().catch(() => {});
+  for (const d of dirs) await rm(d, { recursive: true, force: true }).catch(() => {});
+});
+
+async function personBox(t) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'person-box-'));
+  dirs.push(dir);
+  await writeFile(path.join(dir, 'vault.passphrase'), randomBytes(32).toString('base64url'), { mode: 0o600 });
+  const pass = await readFile(path.join(dir, 'vault.passphrase'), 'utf8');
+  const agent = await createRealHouseholdAgent({
+    ownerRootVault: new VaultNodeFs(path.join(dir, 'vault.json'), pass), chatVault: new VaultNodeFs(path.join(dir, 'chat-vault.json'), pass),
+    householdPersistDb: { path: path.join(dir, 'household-items.json') }, seedDemoData: false, seedHousehold: false, t,
+  });
+  agents.push(agent);
+  return agent;
+}
+
+describe('a person\'s box with no circle open', () => {
+  for (const [lang, t] of [['en', tEn], ['nl', tNl]]) {
+    it(`a typed line that names no circle is told, in words (${lang}), that a circle must be named`, async () => {
+      const agent = await personBox(t);
+      const { catalogue, manifestsByOrigin } = composeAssistantCatalogue({});
+      const bridge = new InMemoryBridge({ id: 'telegram' });
+      const runner = createTelegramRunner({
+        bridge, catalogue, manifestsByOrigin, t, callSkill: (a, o, x, ctx) => agent.callSkill(a, o, x, ctx), allowedChatIds: '*',
+        llm: { invoke: async () => null }, interpret: async () => null,
+      });
+      await runner.start();
+      await bridge.simulateIncoming({ chatId: '42', text: '/add-to-list --list Boodschappen --text melk', sender: { bridgeUid: '42', displayName: 'Ann' } });
+      await runner.idle('42');
+      const said = bridge.outbox.map((m) => m.text).join('\n');
+      expect(said).toContain(t('circle.circle_required'));
+      expect(said).not.toMatch(/circle-required|circle\.circle_required/);
+    }, 60_000);
+  }
+
+  it('the assistant draws on the own store and on every circle the person is a member of', async () => {
+    const agent = await personBox(tEn);
+    const own = (a, o, x) => agent.callSkill(a, o, x);
+    expect((await own('household', encodeGenericOpId('household', 'add', 'note'), { body: 'de sleutel ligt onder de mat' }))?.ok).not.toBe(false);
+    const circleId = (await own('pinboard', 'createGroupV2', { name: 'Keuken', rules: { text: 'Keuken' } }))?.groupId;
+    expect(circleId).toBeTruthy();
+    expect((await own('household', 'addItem', { circleId, type: 'shopping', text: 'brood' }))?.ok).not.toBe(false);
+
+    const items = await loadAssistantItems({ callSkill: own, ownStore: () => agent.ownStore(), circles: () => agent.heldCircleStores() })();
+    const texts = items.map((i) => i.text);
+    expect(texts).toContain('de sleutel ligt onder de mat');
+    expect(texts).toContain('brood');
+  }, 60_000);
+});

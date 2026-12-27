@@ -5289,10 +5289,6 @@
       "text": "Added to {{name}}: {{text}}.",
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
     },
-    "no_circle": {
-      "text": "Open a circle first.",
-      "doc": "The composable lists feature, spoken from the waist."
-    },
     "need_item": {
       "text": "Say which item.",
       "doc": "The composable lists feature, spoken from the waist."

@@ -65,10 +65,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 describe('the circle screen: a tap on a file card opens it', () => {
   const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/openFileWithPhone\.test\.js$/, 'src/screens/v2/CircleLauncherScreen.js'), 'utf8');
-  it('the card is pressable for a media card and calls the delivery option', () => {
+  it('a media card (a picture too) is its words, pressable, and calls the delivery option', () => {
+    // every media card is said in words now (chatLineFile; a picture with its thumbnail above them, Frits 2026-12-27);
     // the message's author goes with the tap: a file this phone does not hold is asked of them
-    expect(src).toMatch(/<Pressable style=\{styles\.bubbleCard\}[^>]*onPress=\{\(\) => deliveryOpts\.onOpenCardFile\(payload\.card, text, row\.event\?\.actor \?\? null\)\}/s);
-    expect(src).toMatch(/disabled=\{!\(payload\.card\?\.kind === 'media-card'/);
+    expect(src).toMatch(/const fileInWords = !!file;/);
+    expect(src).toMatch(/const canOpenFile = fileInWords && typeof deliveryOpts\?\.onOpenCardFile === 'function';/);
+    expect(src).toMatch(/<Pressable disabled=\{!canOpenFile\}[^>]*onPress=\{\(\) => deliveryOpts\.onOpenCardFile\(payload\.card, text, row\.event\?\.actor \?\? null\)\}/s);
   });
   it('the option reads through the shared side and opens through the phone, and says why when it cannot', () => {
     expect(src).toMatch(/onOpenCardFile: async \(card, text, posterRef\) => \{\s*const read = await readCircleCardFile\(\{ card, media: circleMedia, text, circleId: circle\?\.id \?\? null, posterRef, callSkill: pinboardCall \}\);\s*const words = fileOpenWords\(read\.ok \? await openFileWithPhone\(read\) : read\);/);

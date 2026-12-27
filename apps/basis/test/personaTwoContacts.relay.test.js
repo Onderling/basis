@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, until, teardown, pairCircleWith } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 import { contactIdOf } from '../src/v2/contactId.js';
 import { loadContactRoster } from '../src/v2/contactsSource.js';
@@ -101,6 +101,8 @@ describe('one person, a contact of two personas', () => {
   });
 
   it('an appointment is shared by the persona whose contact was picked', async () => {
+    // the pair circle of Buurt and Cor forms behind their first turns; a share goes into it
+    expect(await pairCircleWith(phone, cor.pubKey, { self: B.chatId.pubKey, timeout: 30_000 })).toBeTruthy();
     const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     const made = await phone.agent.callSkill('calendar', 'addEvent', { title: 'Tandarts', startsAt: `${day}T10:00:00.000Z` });
     expect(made?.itemId, JSON.stringify(made)).toBeTruthy();

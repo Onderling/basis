@@ -102,4 +102,4 @@ platform below it, `deploy/` the relay and the box ([layout](docs/repository-lay
 - **AI that helps people find each other.** The matching there is now follows fixed rules.
 - **Third-party extensions** that run inside Basis: designed, not built.
 
-Made by [Onderling](https://github.com/Onderling). License: Apache-2.0. Formerly called *canopy*.
+Made by [Onderling](https://github.com/Onderling). License: MPL-2.0 (see [LICENSE](LICENSE)); contributions under the DCO (see [CONTRIBUTING.md](CONTRIBUTING.md)). Formerly called *canopy*.

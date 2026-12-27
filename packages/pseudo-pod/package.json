@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Solid-shaped local store with three operating modes (standalone, replication-ring, cache — the first two ship initially). Substrate-layer companion to @onderling/core's fetch-resource skill.",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "MPL-2.0",
   "homepage": "https://github.com/Onderling/basis/tree/master/packages/pseudo-pod#readme",
   "repository": {
     "type": "git",

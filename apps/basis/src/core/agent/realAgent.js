@@ -11053,7 +11053,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      * @returns {Promise<{ok: boolean, rows?: number, entries?: number, reason?: string}>}
      */
     forgetCircleContent: async (circleId) => {
-      if (typeof circleId !== 'string' || !circleId || circleId === homeCircleId) return { ok: false, reason: 'not-a-joined-circle' };
+      if (typeof circleId !== 'string' || !circleId || circleId === 'household' || circleId === homeCircleId) return { ok: false, reason: 'not-a-joined-circle' };
       let rows = await householdService.stores.forget(circleId);
       // …and the legacy per-circle bucket the peer mirror kept, if it ever held this circle
       if (householdDataSource) {

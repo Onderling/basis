@@ -42,10 +42,22 @@ describe('a SEE lane carries the granting self\'s rows only', () => {
     const { id: work } = await A.callSkill('agents', 'createProfile', { name: 'Werk' });
     const bound = await A.callSkill('household', 'bindCirclePersona', { circleId: 'werk', personaId: work });
     expect(bound?.ok, JSON.stringify(bound)).toBe(true);
+    // a circle the persona was in and LEFT: its old rows stay in the log, and the map no longer names its self
+    await A.callSkill('household', 'bindCirclePersona', { circleId: 'oud', personaId: work });
+    const joined = await A.callSkill('agents', 'setProfileCircleMembership', { id: work, circleId: 'oud', handle: 'w', address: 'oud-address' });
+    expect(joined?.ok, JSON.stringify(joined)).toBe(true);
+    const left = await A.callSkill('agents', 'removeProfileCircleMembership', { id: work, circleId: 'oud' });
+    expect(left?.ok, JSON.stringify(left)).toBe(true);
+    // the general self's own circle, recorded as such
+    const fam = await A.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: 'fam', handle: 'f', address: 'fam-address' });
+    expect(fam?.ok, JSON.stringify(fam)).toBe(true);
 
     log.append(entry('fam-row', 'fam'));
     log.append(entry('werk-row', 'werk'));
     log.append(entry('own-row', null));
+    log.append(entry('oud-row', 'oud'));
+    log.append(entry('vreemd-row', 'vreemd'));
+    log.append(entry('home-row', 'household'));   // the general self's primary circle: it has no membership record
 
     await A.callSkill('params', 'set-param', { key: 'history.mirror', value: true });
     const grant = await A.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.setAppearance'], reads: { circles: '*', device: true }, persona: 'default' });
@@ -62,8 +74,11 @@ describe('a SEE lane carries the granting self\'s rows only', () => {
     await r.tailDone;
     const ids = viewLog.query().map((e) => e.id);
     expect(ids).toContain('fam-row');
+    expect(ids, 'the general self\'s primary circle has no membership record and still is its own').toContain('home-row');
     expect(ids, 'a persona\'s circle reached the general self\'s connection').not.toContain('werk-row');
     expect(ids, 'a row that names no self reached a connection').not.toContain('own-row');
+    expect(ids, 'a circle a persona left fell back to the general self').not.toContain('oud-row');
+    expect(ids, 'a circle no self here is in reached the general self\'s connection').not.toContain('vreemd-row');
     await A.shutdown?.();
   }, 120_000);
 });

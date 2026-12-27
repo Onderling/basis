@@ -41,8 +41,9 @@ import { ownActionsLines, OWN_RECORD_KEY } from '../../../../basis/src/ownAction
 // drift on what a connection may see or do (invariant 2: web ≡ mobile by construction).
 import {
   connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice, connectionCircles,
-  connectionOpOff, connectionGrantableOps,
+  connectionOpOff, connectionGrantableOps, connectionAsksFirst,
 } from '../../../../basis/src/v2/connections.js';
+import { connectionCeilingChoices, ceilingOf } from '../../../../basis/src/v2/connectionCeiling.js';   // the form's ceiling (web twin)
 import { createAppScreenPairing } from '../../../../basis/src/v2/appScreenPairing.js';
 import QrScannerModal from '../../rn/QrScannerModal.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../../../basis/src/v2/syncSelection.js';
@@ -214,6 +215,7 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   const [pickedSelf, setPickedSelf] = useState(null);
   const [selfMissing, setSelfMissing] = useState(false);
   const [pickedSections, setPickedSections] = useState([]); // what it may SEE
+  const [pickedCeiling, setPickedCeiling] = useState(() => ceilingOf(null)); // up to which weight it runs without asking
   // The circles a connection can be granted sight of, and the sync choice per circle: the LAUNCHER's own list, handed
   // down, so this screen shows what the launcher shows and follows it when the circles change (web parity: the web
   // reads the launcher's `circlesCache` the same way). It used to load its own list once, at open and after a sign-in.
@@ -1116,6 +1118,12 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                 ) : null}
                 <Text style={[styles.privacyBody, { fontWeight: '600', marginTop: 6 }]}>{t('circle.mydata.connection_may_do')}</Text>
                 <Text style={styles.privacyBody}>{t('circle.mydata.connection_circles_hold')}</Text>
+                <Text style={styles.privacyBody}>{t('circle.mydata.connection_ceiling')}</Text>
+                {connectionCeilingChoices().map((c) => (
+                  <Pressable key={`ceiling-${c}`} testID={`mydata-ceiling-${c}`} onPress={() => setPickedCeiling(c)}>
+                    <Text style={styles.privacyBody}>{(pickedCeiling === c ? '◉ ' : '○ ') + t(`circle.mydata.connection_ceiling_${c}`)}</Text>
+                  </Pressable>
+                ))}
                 {opChoices.map((o) => {
                   // greyed with its one reason when the circles ticked leave it off (the door would refuse it)
                   const off = connectionOpOff(o, pickedSections);
@@ -1123,6 +1131,7 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                     <Pressable key={o.id} testID={`mydata-op-${o.id}`} disabled={!!off} onPress={() => toggle(pickedOps, setPickedOps, o.id)}>
                       <Text style={[styles.privacyBody, off ? { opacity: 0.5 } : null]}>{(pickedOps.includes(o.id) && !off ? '☑ ' : '☐ ') + (o.label || o.id)}</Text>
                       {off ? <Text style={[styles.privacyBody, { opacity: 0.7 }]}>{t(off)}</Text> : null}
+                      {!off && connectionAsksFirst(o, pickedCeiling) ? <Text style={[styles.privacyBody, { opacity: 0.7 }]}>{t('circle.mydata.connection_op_asks_first')}</Text> : null}
                     </Pressable>
                   );
                 })}
@@ -1140,11 +1149,11 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                     const persona = selfChoice.required ? (pickedSelf ?? selfChoice.preset) : null;
                     // no self chosen where one must be: say so, grant nothing
                     if (selfChoice.required && !persona) { setSelfMissing(true); return; }
-                    const r = await screenPairing.grant({ ops: connectionGrantableOps(opChoices, pickedOps, pickedSections), sections: pickedSections, persona });
+                    const r = await screenPairing.grant({ ops: connectionGrantableOps(opChoices, pickedOps, pickedSections), sections: pickedSections, ceiling: pickedCeiling, persona });
                     if (!r.ok) { setPairNote(t(`circle.mydata.connection_offer_${r.reason}`)); if (r.reason === 'nothing-picked') return; }
                     else setPairNote(null);
                     setOfferText(''); setPairCodes(null); setPairPicked(false);
-                    setPickedOps([]); setPickedSections([]); setPickedSelf(null);
+                    setPickedOps([]); setPickedSections([]); setPickedSelf(null); setPickedCeiling(ceilingOf(null));
                     load();
                   }}
                 >

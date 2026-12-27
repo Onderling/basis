@@ -8412,8 +8412,20 @@
       "doc": "Beside an act ticked above the ceiling: the program must ask the person before it runs."
     },
     "connection_yes_card": {
-      "text": "'{{program}}' wants to: {{what}}. Go ahead? (request {{id}})",
+      "text": "'{{program}}' wants to: {{what}}{{where}}{{details}}. Go ahead? (request {{id}})",
       "doc": "A card in the person's own '+': a connected program asks to do an act above the ceiling they gave it; Yes/No below it."
+    },
+    "connection_yes_card_where": {
+      "text": ", in {{circle}}",
+      "doc": "On the card, after the act: the circle it lands in."
+    },
+    "connection_yes_card_details": {
+      "text": " ({{details}})",
+      "doc": "On the card, after the act: what the program filled in (name: value, short)."
+    },
+    "connection_yes_circle_unnamed": {
+      "text": "a circle of yours",
+      "doc": "The circle on the card when its name is not known here."
     },
     "connection_yes_program_unnamed": {
       "text": "A connected program",

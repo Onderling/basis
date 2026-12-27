@@ -5134,7 +5134,7 @@ function runMeAction(id) {
 let _plusThread = null;
 function plusThreadNow() {
   const id = plusThreadId(circleHouseholdAgent?.identity?.chat?.pubKey ?? null);
-  if (!_plusThread || _plusThread.threadId !== id) _plusThread = createPlusThread({ threads: createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: id });
+  if (!_plusThread || _plusThread.threadId !== id) _plusThread = createPlusThread({ threads: circleHouseholdAgent?.plusThreads?.() ?? createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: id });   // the agent's: a held card obeys its memory
   return _plusThread;
 }
 

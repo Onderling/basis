@@ -69,7 +69,7 @@ export function createStepUp({ ask, tell, now = Date.now, makeId = newId, setTim
       if (before) { forget(key, before, 'replaced'); await told(before, 'replaced'); }
       let id = makeId();
       while (gone.get(key)?.has(id)) id = makeId();
-      const req = { id, app, op, args: { ...(args ?? {}) }, viewPubKey, asker, until: now() + STEP_UP_TTL_MS, timer: null };
+      const req = { id, person, app, op, args: { ...(args ?? {}) }, viewPubKey, asker, until: now() + STEP_UP_TTL_MS, timer: null };
       req.timer = setTimer(() => { if (pending.get(key) === req) { pending.delete(key); forget(key, req, 'expired'); told(req, 'expired'); } }, STEP_UP_TTL_MS);
       pending.set(key, req);
       const asked = await ask(person, typeof question === 'function' ? question(id) : question, { asker });

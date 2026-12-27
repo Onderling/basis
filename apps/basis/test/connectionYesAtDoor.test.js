@@ -32,7 +32,7 @@ async function owner() {
   if (!g?.ok) throw new Error(`grantSurface: ${JSON.stringify(g)}`);
   const turns = () => createBotThreads({ eventLog: deviceLog, store: memoryThreadStore() }).memory.turns(plusThreadId(A.identity?.chat?.pubKey ?? null), 50);
   const items = async () => ((await A.callSkill('household', 'listOpenItems', { circleId: 'family' }))?.items ?? []).map((i) => i.text ?? i.label);
-  return { A, caller, token: g.tokens[0], turns, items };
+  return { A, caller, token: g.tokens[0], turns, items, log: deviceLog };
 }
 
 const call = (A, token, op, args) => A.sa.agent.skills.get(op).handler({
@@ -49,6 +49,20 @@ describe('a connection\'s act above its ceiling waits for the person\'s yes', ()
     const card = o.turns().find((x) => x.held && !x.held.outcome);
     expect(card?.held).toMatchObject({ id: res.id, asker: o.caller.pubKey, person: 'default' });
     expect(card.text).toContain('boodschappen-app');
+    // the card says where it lands and what the program filled in
+    expect(card.text).toContain('circle.mydata.connection_yes_card_where');
+    expect(card.text).toContain('text: bananas');
+    await o.A.shutdown?.();
+  }, 120_000);
+
+  it('with the person\'s "+" memory off no card can be kept: refused, nothing held, nothing written', async () => {
+    const o = await owner();
+    // the person's own setting, in the one store both shells paint
+    o.A.plusThreads().setMode(plusThreadId(o.A.identity?.chat?.pubKey ?? null), 'off');
+    const res = await call(o.A, o.token, 'household.addItem', { circleId: 'family', type: 'shopping', text: 'bananas' });
+    expect(res, 'memory off still held the act (a card nobody can see)').toMatchObject({ ok: false, refusal: { code: 'not-asked' } });
+    expect(o.log.query({}).some((e) => e?.payload?.held)).toBe(false);
+    expect(await o.items()).not.toContain('bananas');
     await o.A.shutdown?.();
   }, 120_000);
 
@@ -116,6 +130,26 @@ describe('a card that waits', () => {
     expect(h.told).toEqual([expect.objectContaining({ k: 'PROG', outcome: 'expired' })]);
   });
 
+  it('two programs given the same short id: each answer reaches its own request, with its own grant', async () => {
+    const log = new EventLog({ initial: [], muted: [] });
+    const checked = [];
+    const ran = [];
+    const yes = createConnectionYes({
+      deviceLog: log, selfKeys: () => ['SELF'], t: (k) => k, tell: async () => {},
+      run: async (req, h) => { ran.push([req.op, h.viewPubKey]); return { ok: true }; },
+      stillGranted: async (g) => { checked.push(g.tokenId); return true; },
+      clock: { setTimer: () => null, makeId: () => 'SAME' },
+    });
+    await yes.hold({ person: 'default', asker: 'PROG-A', issuer: 'SELF', tokenId: 'tok-a', program: 'a', app: 'params', op: 'op-a', args: {}, what: 'a' });
+    await yes.hold({ person: 'default', asker: 'PROG-B', issuer: 'SELF', tokenId: 'tok-b', program: 'b', app: 'params', op: 'op-b', args: {}, what: 'b' });
+    await yes.approve({ answer: 'ja SAME', asker: 'PROG-B', person: 'default' });
+    expect(ran).toEqual([['op-b', 'PROG-B']]);
+    expect(checked, 'B\'s yes was judged by A\'s grant').toEqual(['tok-b']);
+    await yes.approve({ answer: 'ja SAME', asker: 'PROG-A', person: 'default' });
+    expect(ran).toEqual([['op-b', 'PROG-B'], ['op-a', 'PROG-A']]);
+    expect(checked).toEqual(['tok-b', 'tok-a']);
+  });
+
   it('a card a restart left open is closed at the next start, and its program told expired', async () => {
     const h = holder();
     await h.yes.hold({ person: 'default', asker: 'PROG', issuer: 'SELF', tokenId: 't1', program: 'p', app: 'params', op: 'set-param', args: {}, what: 'w' });
@@ -141,5 +175,11 @@ describe('the card both shells paint', () => {
     expect(heldCardOpen({ who: 'you', text: 'x' }, [])).toBe(false);
     expect(heldCardAnswer(ask.held, true)).toEqual({ app: CONNECTION_YES_APP, op: CONNECTION_YES_OP, args: { answer: 'ja AB12', asker: 'PROG', person: 'default' } });
     expect(heldCardAnswer(ask.held, false).args.answer).toBe('nee AB12');
+  });
+  it('the card names what the program filled in, short, and never the circle id', async () => {
+    const { heldArgsSummary } = await import('../src/v2/connectionYes.js');
+    expect(heldArgsSummary({ circleId: 'c-1', text: 'bananas', type: 'shopping' })).toBe('text: bananas, type: shopping');
+    expect(heldArgsSummary({ circleId: 'c-1' })).toBeNull();
+    expect(heldArgsSummary({ text: 'x'.repeat(60) })).toMatch(/^text: x{39}…$/);
   });
 });

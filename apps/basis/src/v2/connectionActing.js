@@ -43,7 +43,7 @@ export const CONNECTION_PASSES = Object.freeze(['circleId']);
  * @param {(def: object) => void} a.register  registers one skill definition on the chat agent
  * @param {(pubKey: string) => boolean} a.isOwnSelf  is this key the chat key of a self this device runs?
  * @param {(issuer: string|undefined) => Promise<{activeEntryOf: Function}>} a.grantsOfIssuer  the issuing self's grants
- * @param {object|null} [a.heldIn]  where an act above the ceiling waits for the yes: `{deviceLog, selfKeys, tell, t,
+ * @param {object|null} [a.heldIn]  where an act above the ceiling waits for the yes: `{deviceLog, threads, circleNameOf, selfKeys, tell, t,
  *   selfOfIssuer}` (connectionYes.js; `selfOfIssuer` says which self a chat key is). Absent: such an act is refused
  *   `needs-yes`.
  * @returns {Promise<{count: number, yes: object|null}>} how many ops were exposed, and the holder their yes answers
@@ -53,7 +53,7 @@ export async function exposeConnectionDoor({ manifests, callSkill, register, isO
   const stillGranted = async ({ issuer, tokenId }) => Boolean((await grantsOfIssuer(issuer))?.activeEntryOf?.(tokenId));
   // the yes runs the held call as the self that granted it, as the door would have
   const run = (req, h) => callSkill(req.app, req.op, req.args, { via: 'connection', actAs: h.actAs, viewPubKey: h.viewPubKey, steppedUp: true });
-  const yes = heldIn ? createConnectionYes({ deviceLog: heldIn.deviceLog, selfKeys: heldIn.selfKeys, tell: heldIn.tell, t: heldIn.t, run, stillGranted }) : null;
+  const yes = heldIn ? createConnectionYes({ deviceLog: heldIn.deviceLog, threads: heldIn.threads, circleNameOf: heldIn.circleNameOf, selfKeys: heldIn.selfKeys, tell: heldIn.tell, t: heldIn.t, run, stillGranted }) : null;
   const refuseCall = async (hctx, op, args, manifest, ctx) => {
     const token = callTokenOf(hctx);
     const grants = await grantsOfIssuer(token?.issuer);

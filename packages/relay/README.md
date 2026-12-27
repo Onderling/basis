@@ -93,6 +93,16 @@ identities opens many connections, and only the proxy in front of the relay sees
 connections per IP there (nginx: `limit_conn` on a `limit_conn_zone $binary_remote_addr`; Caddy and Traefik have the
 same), at a few dozen: a household behind one IP has a handful of devices.
 
+**A tester code: who may register at all.** An operator who hands out one shared code sets `RELAY_TESTER_CODE` (at
+least 12 characters). A device then registers only with it: without it the frame is refused `NEEDS_CODE`, with a wrong
+one `BAD_CODE`, and once the code has admitted `RELAY_TESTER_ADDRESSES` addresses (default 500) `CODE_FULL`; the socket
+stays, as with every register refusal. It binds at the proof, per proven address, and a reconnect does not take a new
+place. Each admitted address may send `RELAY_TESTER_MSGS_PER_DAY` messages a day (default 2000). `RELAY_WITHOUT_CODE`
+is `refuse` (the default) or `small`: an address without the code then gets in on `RELAY_SMALL_MSGS_PER_DAY` (default
+50) and `RELAY_SMALL_QUEUE_BYTES` held for it (default 256k). The code is the same for every tester, so it links
+nobody; what the relay learns is one bit per address (with the code or not). It is never logged. The count is in
+memory: a restart starts it again. Unset, the relay is open, as before.
+
 **The per-connection rate** (default 30/s, burst 60; the operator sets it with `MSG_RATE_PER_SEC` / `MSG_RATE_BURST`)
 against what a phone really sends:
 

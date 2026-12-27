@@ -35,6 +35,12 @@
  *                    proof of its address names the relay it dialled, and only these count: the Host header is written
  *                    by the caller, so it is never a source of a public name. Unset = only private names (localhost,
  *                    a LAN or loopback literal) as the Host they came in under: right for a relay on a home network.
+ *   RELAY_TESTER_CODE  one shared code the operator hands out (at least 12 characters): set, a device registers only
+ *                    with it (refused NEEDS_CODE / BAD_CODE / CODE_FULL). Unset = the relay is open, as before. Never
+ *                    logged. RELAY_TESTER_ADDRESSES (default 500: how many addresses the code admits in all),
+ *                    RELAY_TESTER_MSGS_PER_DAY (default 2000 a day from each), RELAY_WITHOUT_CODE (`refuse`, the
+ *                    default, or `small`: let an address without the code in on RELAY_SMALL_MSGS_PER_DAY, default 50,
+ *                    and RELAY_SMALL_QUEUE_BYTES, default 256k held for it). The count is in memory: a restart starts it again.
  *
  * Usage:
  *   npx @onderling/relay
@@ -46,6 +52,7 @@ import { readFileSync } from 'node:fs';
 import { startRelay, getLanIp } from '../src/server.js';
 import { ExpoPushSender, PushTokenRegistry, SqlitePushTokenStore } from '../src/push/index.js';
 import { SqliteForwardStore } from '../src/queueStores/SqliteForwardStore.js';
+import { testerCodeFromEnv } from '../src/testerAdmission.js';
 import { operatorBytes, operatorNumber } from '../src/operatorBytes.js';
 
 const port     = parseInt(process.argv[2] ?? process.env.PORT ?? '8787', 10);
@@ -99,6 +106,7 @@ const queueBytesPerSender  = operatorBytes(process.env.QUEUE_BYTES_PER_SENDER, '
 const msgRatePerSec        = operatorNumber(process.env.MSG_RATE_PER_SEC, 'MSG_RATE_PER_SEC');
 const msgRateBurst         = operatorNumber(process.env.MSG_RATE_BURST, 'MSG_RATE_BURST');
 const relayNamesList = (process.env.RELAY_NAMES ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+const testerCode = testerCodeFromEnv(process.env, { operatorBytes, operatorNumber });   // unset = open, as before
 const { tls, feeds: feedInfo } = await startRelay({
   port, host,
   tlsCert, tlsKey,
@@ -115,6 +123,7 @@ const { tls, feeds: feedInfo } = await startRelay({
     : {}),
   peerDiscovery: process.env.PEER_DISCOVERY === '1',
   relayNames: relayNamesList,
+  ...(testerCode ? { testerCode } : {}),
   // a person's agenda link, GET /feed/<node>/<id>.<k>.ics, forwarded to the node that holds it; nothing held here
   feeds: true,
   log: true,

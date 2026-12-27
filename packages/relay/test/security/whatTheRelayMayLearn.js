@@ -372,6 +372,12 @@ export const KNOWN_HOLES = Object.freeze([
  */
 export const DERIVABLE_FACTS = Object.freeze([
   {
+    id: 'tester-code',
+    fact: 'Whether an address came with the operator\'s tester code, when the operator set one (one bit per address). '
+        + 'The code is the SAME for every tester, so it links no address to another and names no circle or person; '
+        + 'the relay compares it in constant time and keeps only the bit, never the code.',
+  },
+  {
     id: 'socket-exists',
     fact: 'A connection opened at time T and closed at time T′. The relay is the endpoint; it cannot '
         + 'not know this.',
@@ -486,7 +492,7 @@ export const FORBIDDEN_KNOWLEDGE = Object.freeze([
  */
 export const WIRE_FRAMES = Object.freeze({
   // client → relay
-  'register':                   { fact: 'addresses-on-a-socket', allowedKeys: ['type', 'address', 'groupProof'] },
+  'register':                   { fact: 'addresses-on-a-socket', allowedKeys: ['type', 'address', 'groupProof', 'code'] },
   // Registration became two frames on 2026-07-31 (Decision 3). `register` now only ASKS; the relay
   // answers with a nonce and registers nothing until the answer verifies against the address. Both
   // new frames carry an address the relay was going to be told anyway plus opaque random bytes, so

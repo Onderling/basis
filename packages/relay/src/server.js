@@ -164,6 +164,7 @@ import { envelopeSuppressesWake, CONTENTLESS_WAKE } from './push/wakePayload.js'
 import { mountBlobGate }                     from './blobGateMount.js';
 import { mountFeedForward, createFeedSeat }  from './feedForward.js';
 import { logHop }                            from './verbose.js';
+import { createTesterAdmission, ADMISSION_REFUSALS } from './testerAdmission.js';
 import { parseUntrustedJson } from '@onderling/core';
 
 const DEFAULT_PORT             = 8787;
@@ -245,6 +246,15 @@ export const RELAY_MSG_RATE = Object.freeze({ perSec: DEFAULT_MSG_RATE_PER_SEC, 
 // Parameter register (#36) — per-connection address registration ceiling (scope:device, kind:internal).
 export const DEFAULT_MAX_ADDRESSES_PER_CONNECTION = param({ key: 'relay.maxAddressesPerConnection', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 64 });
 
+// The tester code (`testerAdmission.js`): what one shared code admits, when the operator sets one. How many addresses
+// in all (the cap that keeps a leaked code from opening the relay to everyone), and a day's messages from each; then
+// the small caps an address WITHOUT the code gets, when the operator lets it in at all.
+export const DEFAULT_TESTER_ADDRESSES = param({ key: 'relay.testerAddresses', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 500 });
+export const DEFAULT_TESTER_SENDS_PER_DAY = param({ key: 'relay.testerSendsPerDay', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2000 });
+export const DEFAULT_SMALL_SENDS_PER_DAY = param({ key: 'relay.smallSendsPerDay', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 50 });
+export const DEFAULT_SMALL_ADDRESSES = param({ key: 'relay.smallAddresses', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 1000 });
+export const DEFAULT_SMALL_QUEUE_BYTES = param({ key: 'relay.smallQueueBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 256 * 1024 });
+
 /**
  * Minimal O(1) token bucket. `take()` returns true and consumes one token
  * when available, else false (no token consumed on reject). Refills
@@ -317,6 +327,10 @@ const MIME = {
  *   Per-connection ceiling on registered addresses (a device registers one per circle).  Over-cap
  *   `register` frames are refused with `TOO_MANY_ADDRESSES`; the socket and the addresses it already
  *   owns stay.  Replaces the removed per-group `quotas.maxConnections` — see the file header.
+ * @param {object} [opts.testerCode]  one shared code the operator hands out (`testerAdmission.js`): `{code, addresses?,
+ *   sendsPerDay?, withoutCode?: 'refuse'|'small', smallSendsPerDay?, smallQueueBytes?}`. Absent → the relay is open,
+ *   as before. Set → a `register` must carry the code (`NEEDS_CODE` · `BAD_CODE` · `CODE_FULL`, the frame refused and
+ *   the socket kept), binding at the proof, per proven address.
  * @param {Record<string, number>} [opts.roleRanks]
  *   Optional role-rank override for `requiredRole` checks (e.g. when an
  *   app registers custom roles via `Roles.registerCustomRole`).  Merged
@@ -376,6 +390,7 @@ export async function startRelay(opts = {}) {
     acceptedGroups,
     roleRanks,
     maxAddressesPerConnection = DEFAULT_MAX_ADDRESSES_PER_CONNECTION,
+    testerCode                = null,
     // push wake-up.  When `pushSender` is null/undefined, the relay
     // ignores `register-push-token` envelopes and never attempts wake — fully
     // backward compatible with existing tests and deployments.
@@ -620,6 +635,16 @@ export async function startRelay(opts = {}) {
    * relay (made-up addresses, second opinion 2026-12-22). Seeded below from what a restarted relay still holds.
    */
   const knownAddresses = new Map();
+  // the operator's tester code, when one is set: null leaves the relay open (and nothing below asks it)
+  const admission = testerCode ? createTesterAdmission({
+    code: testerCode.code,
+    maxAddresses: testerCode.addresses ?? DEFAULT_TESTER_ADDRESSES,
+    sendsPerDay: testerCode.sendsPerDay === undefined ? DEFAULT_TESTER_SENDS_PER_DAY : testerCode.sendsPerDay,
+    withoutCode: testerCode.withoutCode ?? 'refuse',
+    smallSendsPerDay: testerCode.smallSendsPerDay === undefined ? DEFAULT_SMALL_SENDS_PER_DAY : testerCode.smallSendsPerDay,
+    smallQueueBytes: testerCode.smallQueueBytes === undefined ? DEFAULT_SMALL_QUEUE_BYTES : testerCode.smallQueueBytes,
+    smallAddresses: testerCode.smallAddresses ?? DEFAULT_SMALL_ADDRESSES,
+  }) : null;
   const forwardQueue = new ForwardQueue({
     ttlMs:         queueTtlMs,
     topicAware:    true,
@@ -630,6 +655,8 @@ export async function startRelay(opts = {}) {
     queueBytesPerSender,
     queueBytesUnknownPerSender,
     acceptsFor:    (to) => knownAddresses.has(to),
+    // an address in on the tester code's small caps has less held for it
+    ...(admission ? { queueBytesFor: (to) => admission.queueBytesFor(to) } : {}),
     evictOnWrite:  false,
     onWake:        (to) => tryWakePush(to),
     // Deferred by an arrow: tellSenderWeGaveUp is declared below, and only ever CALLED later.
@@ -920,6 +947,15 @@ export async function startRelay(opts = {}) {
           return;
         }
 
+        // The operator's tester code, when one is set: checked here, admitted only at the proof (per proven
+        // address). The code itself is never logged, never stored, never echoed.
+        const admitted = admission ? admission.check(address, msg.code) : null;
+        if (admitted && !admitted.ok) {
+          socket.send(JSON.stringify({ type: 'error', message: admitted.refusal, address }));
+          logLine(`[relay] code-refused ${shortId(address)} (${admitted.refusal})`);
+          return;   // the frame, not the socket: the addresses already on it stay
+        }
+
         // Expired challenges are swept here rather than on a timer: this is the only place new ones
         // appear, and the whole map dies with the socket anyway.
         for (const [n, c] of openChallenges) if (c.expiresAt <= Date.now()) openChallenges.delete(n);
@@ -963,6 +999,7 @@ export async function startRelay(opts = {}) {
           // The operator's serving policy, decided above and carried to step 2 so the answer is not
           // re-litigated between the two frames. Never re-read as an accept/reject input.
           meterGroupId: auth.group?.groupId ?? null,
+          admissionClass: admitted?.cls ?? null,   // the tester code's answer, bound at the proof
         });
         socket.send(JSON.stringify({ type: 'challenge', address, nonce }));
         return;
@@ -1005,6 +1042,12 @@ export async function startRelay(opts = {}) {
           return;
         }
 
+        // the tester code binds here, on the proven address; the count is rechecked (two proofs racing for the last place)
+        if (admission && !admission.admit(address, challenge.admissionClass)) {
+          socket.send(JSON.stringify({ type: 'error', message: ADMISSION_REFUSALS.codeFull, address }));
+          logLine(`[relay] code-refused ${shortId(address)} (${ADMISSION_REFUSALS.codeFull})`);
+          return;
+        }
         if (registeredAddress === null) registeredAddress = address;   // first one is the socket's own
         registeredAddresses.add(address);
         knownAddresses.set(address, Date.now());
@@ -1079,6 +1122,17 @@ export async function startRelay(opts = {}) {
         // Phase 2A — enforce per-group msgsPerDay quota when the sender
         // is registered to a group with a quota.  Open-mode senders and
         // group-less registrations are unaffected.
+        // With a tester code set, only an ADMITTED socket sends (an envelope naming no `_from` would otherwise pass the
+        // sender binding from a socket that never registered); then its day allowance, per admitted address.
+        if (admission && !(registeredAddress && admission.isAdmitted(registeredAddress))) {
+          socket.send(JSON.stringify({ type: 'error', message: 'SENDER_NOT_REGISTERED' }));
+          return;
+        }
+        if (admission && !admission.countSend(registeredAddress)) {
+          socket.send(JSON.stringify({ type: 'error', message: 'OVER_QUOTA_MSGS_PER_DAY' }));
+          logLine(`[relay] quota-rejected ${shortId(registeredAddress)} send (tester code)`);
+          return;
+        }
         const senderGroup = registeredAddress ? groupByAddress.get(registeredAddress) : null;
         if (senderGroup) {
           const cfg = groupAuth.acceptedGroups.find(g => g.groupId === senderGroup);
@@ -1177,6 +1231,11 @@ export async function startRelay(opts = {}) {
         const { targets, payload, timeoutMs } = msg;
         if (!Array.isArray(targets)) {
           socket.send(JSON.stringify({ type: 'error', message: 'multi-request: targets must be an array' }));
+          return;
+        }
+        // the tester code: an admitted socket only, and one send per target against its day allowance
+        if (admission && (!admission.isAdmitted(registeredAddress) || !admission.countSends(registeredAddress, targets.length))) {
+          socket.send(JSON.stringify({ type: 'error', message: admission.isAdmitted(registeredAddress) ? 'OVER_QUOTA_MSGS_PER_DAY' : 'SENDER_NOT_REGISTERED' }));
           return;
         }
 

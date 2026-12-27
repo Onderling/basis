@@ -53,7 +53,10 @@ function checkLayer(layer) {
   return { mode: layer.mode, rules: [...new Set(rules)] };
 }
 
-export function dataSourceRowStore(ds, prefix = 'mem://basis/bot-threads/') {
+/** Where a thread's row sits in a data source (`dataSourceRowStore`): the prefix, then the thread id URI-encoded. */
+export const THREAD_ROW_PREFIX = 'mem://basis/bot-threads/';
+
+export function dataSourceRowStore(ds, prefix = THREAD_ROW_PREFIX) {
   const pathOf = (id) => `${prefix}${encodeURIComponent(id)}`;
   const parse = (v) => { if (v == null) return null; try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; } };
   return {
@@ -83,7 +86,8 @@ export function memoryThreadStore() {
  * @param {object} a
  * @param {{append:Function, query:Function}} a.eventLog  the device log the turns are kept on
  * @param {{get:Function, put:Function, list:Function}} [a.store]  the thread rows
- * @param {() => unknown} [a.memoryDefault]  the admin's default mode (the parameter's value); invalid → `short`
+ * @param {(threadId: string) => unknown} [a.memoryDefault]  the default mode for a thread with no setting (the admin's
+ *   parameter); invalid → `short`
  * @param {number} [a.memoryTurns]
  * @param {() => number} [a.now]
  * @param {(msg: string, err?: unknown) => void} [a.onWarn]
@@ -108,7 +112,7 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
   const modeOf = (id) => {
     const own = rows.get(id)?.memory;
     if (isMode(own)) return own;
-    const d = memoryDefault();
+    const d = memoryDefault(id);   // the default may differ per thread (a row set aside: `plusThreadsStore.js`)
     return isMode(d) ? d : DEFAULT_MEMORY_MODE;
   };
 

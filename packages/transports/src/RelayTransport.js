@@ -377,6 +377,18 @@ export class RelayTransport extends Transport {
   get connected() { return this.#ws?.readyState === 1; }
 
   /**
+   * Ask the relay again, on the open socket, for this socket's own address when it is not registered yet: after a
+   * tester code was entered for a relay that refused for want of it. The code is read afresh (`admissionCode`).
+   * @returns whether a register was sent
+   */
+  askAgain() {
+    if (!this.connected || this.#primaryAcked) return false;
+    this.#admissionSaid = false;
+    this.#sendRegister(this.address, this.#primaryDevice() === true);
+    return true;
+  }
+
+  /**
    * Routing hint (Group EE): a relay can reach any peer *only if* its own
    * WebSocket is open.  When the WS is null/closed/closing, RoutingStrategy
    * should skip this transport instead of trying it and cascading the

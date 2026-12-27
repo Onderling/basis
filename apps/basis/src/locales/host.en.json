@@ -364,6 +364,18 @@
     }
   },
   "relay": {
+    "code_kept": {
+      "text": "✓ Tester code kept for {{url}}. It is sent only there.",
+      "doc": "/relay-code succeeded: the code is kept for that relay (never shown again)."
+    },
+    "code_cleared": {
+      "text": "✓ Tester code removed for {{url}}.",
+      "doc": "/relay-code --clear (or a blank code) succeeded."
+    },
+    "code_no_relay": {
+      "text": "Which connection point is this code for? Give its address, or connect to it first.",
+      "doc": "/relay-code without a url while no relay is in use."
+    },
     "no_substrate": {
       "text": "Connection points are not supported in this build.",
       "doc": "/set-relay called but agent.relay isn't exposed (test workspace or old build)."

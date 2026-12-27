@@ -94,6 +94,7 @@
     "vaultOwnerRootSeed": "opaque",
     "vaultPeerTrust": "opaque",
     "vaultPinboardId": "opaque",
+    "vaultRelayCodes": "opaque",
     "vaultRelayUrl": "opaque",
     "vaultTasksId": "opaque",
     "welcomed": {"v":"none","value":"flag"}

@@ -535,6 +535,28 @@ export const basisManifest = {
      *   /connection-point <ws://ip:port>   persist + connect to a relay
      *   /connection-point --clear          disconnect + clear persisted URL
      */
+    /**
+     * A relay operator's tester code, kept with that relay's address (`src/v2/relayCodes.js`, the device vault):
+     * sent on every register to that relay and to no other. Never shown after entry, never in a log or an error, and
+     * never through the chat (no chat surface: a model never carries it). The relay question, the invite link and
+     * the box's ONDERLING_RELAY_CODE reach it here; blank or `clear` removes it.
+     */
+    {
+      id:    'set-relay-code', visibility: 'private',
+      group: 'device',
+      verb:  'submit',
+      writes: { scope: 'device', what: 'control' },
+      params: [
+        { name: 'code',  kind: 'string',  required: false },
+        { name: 'url',   kind: 'string',  required: false },
+        { name: 'clear', kind: 'boolean', required: false },
+      ],
+      // one device's own value, not a synced item: the last write on this device is the code
+      resolves: [{ field: 'code', policy: 'content' }],
+      surfaces: {
+        slash: { command: '/relay-code', body: 'flags' },
+      },
+    },
     {
       id:    'set-relay', visibility: 'private',
       group: 'device',

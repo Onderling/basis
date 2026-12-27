@@ -11,10 +11,42 @@ export function appBaseUrl(loc) {
   return `${loc.origin}${dir.endsWith('/') ? dir : `${dir}/`}`;
 }
 
-/** The deep link for an invite URI, optionally carrying the relay to dial. Same encoding the reader expects. */
-export function inviteDeepLink(loc, inviteUri, relayUrl) {
+/**
+ * The deep link for an invite URI, optionally carrying the relay to dial and that relay's tester code. Same encoding the
+ * reader expects. The code rides only WITH its relay: pass it only when the inviter uses that relay (the caller reads it
+ * from its own `relayCodes` for exactly that address), and it is dropped when there is no relay.
+ */
+export function inviteDeepLink(loc, inviteUri, relayUrl, relayCode = null) {
   return `${appBaseUrl(loc)}?join=${encodeURIComponent(inviteUri)}`
-    + (relayUrl ? `&relay=${encodeURIComponent(relayUrl)}` : '');
+    + (relayUrl ? `&relay=${encodeURIComponent(relayUrl)}` : '')
+    + (relayUrl && typeof relayCode === 'string' && relayCode ? `&code=${encodeURIComponent(relayCode)}` : '');
+}
+
+/**
+ * The relay and its tester code a link carries (`?relay=&code=`), read from the link's query (or a `URLSearchParams`):
+ * the code only beside a usable relay address, since a code means nothing without the relay it is for.
+ * @returns {{relayUrl: string|null, relayCode: string|null}}
+ */
+export function linkRelayCode(textOrParams) {
+  let params = null;
+  if (textOrParams instanceof URLSearchParams) params = textOrParams;
+  else if (typeof textOrParams === 'string' && textOrParams.includes('?')) {
+    const raw = textOrParams.trim();
+    params = new URLSearchParams(raw.slice(raw.indexOf('?') + 1).split('#')[0]);
+  }
+  const relay = params?.get('relay') ?? null;
+  const relayUrl = isRelayUrl(relay) ? relay.trim() : null;
+  const code = (params?.get('code') ?? '').trim();
+  return { relayUrl, relayCode: relayUrl && code ? code : null };
+}
+
+/**
+ * Keep the tester code a link brought, for the relay it came with, through the one op (`set-relay-code`) — before that
+ * relay is dialled, so the first register carries it. Nothing when the link brought none.
+ */
+export async function keepRelayCode(callSkill, { relayUrl, relayCode } = {}) {
+  if (!relayUrl || !relayCode || typeof callSkill !== 'function') return false;
+  try { return (await callSkill('basis', 'set-relay-code', { url: relayUrl, code: relayCode }))?.ok === true; } catch { return false; }
 }
 
 /**
@@ -26,14 +58,14 @@ export function inviteDeepLink(loc, inviteUri, relayUrl) {
  * both shells, so what one writes the other can always read.
  *
  * @param {string} text  a scanned code, a pasted link, or a bare invite URI
- * @returns {{inviteUri: string, relayUrl: string|null}|null}  null when it is not an invite at all
+ * @returns {{inviteUri: string, relayUrl: string|null, relayCode: string|null}|null}  null when it is not an invite at all
  */
 export function parseInviteDeepLink(text) {
   if (typeof text !== 'string') return null;
   const raw = text.trim();
   if (!raw) return null;
   // A bare invite URI (the scheme, or the JSON it wraps) — nothing to unpack, and no relay to learn.
-  if (/^onderling-invite[:/]/i.test(raw) || raw.startsWith('{')) return { inviteUri: raw, relayUrl: null };
+  if (/^onderling-invite[:/]/i.test(raw) || raw.startsWith('{')) return { inviteUri: raw, relayUrl: null, relayCode: null };
 
   const q = raw.indexOf('?');
   if (q < 0) return null;
@@ -41,10 +73,7 @@ export function parseInviteDeepLink(text) {
   // `join` is what this file writes; `invite` is the older web-onboarding form. Either is the invite.
   const invite = params.get('join') ?? params.get('invite');
   if (!invite) return null;
-  const relay = params.get('relay');
-  return {
-    inviteUri: invite,
-    // Only a usable relay address is a relay (wss, or plain ws on the own network). A link that names anything else names nothing.
-    relayUrl: isRelayUrl(relay) ? relay.trim() : null,
-  };
+  // Only a usable relay address is a relay (wss, or plain ws on the own network). A link that names anything else names
+  // nothing; and its tester code only rides with it.
+  return { inviteUri: invite, ...linkRelayCode(params) };
 }

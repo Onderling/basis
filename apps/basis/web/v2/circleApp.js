@@ -67,7 +67,7 @@ import { PodClient, generateKeypair as podGenerateKeypair, createSealedPodClient
 // #36 pod-sync — the shared factory that builds the register's self-sealed, path-mapped settings pod inner
 // (kept in src/ so web ≡ mobile by construction; the shell only composes it, no routing logic — invariant 1).
 import { createSettingsPodMedium } from '../../src/v2/settingsPodMedium.js';
-import { inviteDeepLink } from '../../src/v2/inviteDeepLink.js';
+import { inviteDeepLink, linkRelayCode, keepRelayCode } from '../../src/v2/inviteDeepLink.js';
 import { alphaViewMode, isAlphaTab, ALPHA_FALLBACK_TAB } from '../../src/v2/alphaSurface.js';
 import { runPendingForget, markerVaultOver, circleIdsFrom } from '../../src/v2/enrolForgets.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks, wipeKeyValueStorage, deleteDatabases, restorePhraseWithoutAgent, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
@@ -137,6 +137,7 @@ import { createClarifyingDispatch } from '../../src/v2/clarifyingDispatch.js';
 import { runConfirmGate } from '../../src/v2/confirmGate.js';
 import { renderConfirmDialog } from './confirmDialog.js';
 import { renderRelayQuestionDialog } from './relayQuestionDialog.js';
+import { relayRefusalSince } from '../../src/v2/relayCodes.js';   // why a relay refused this device (its tester code)
 // …and the confirmation the roster's role control puts in front of a promotion / a step-back, built
 // from the op's own declaration + the consequence THIS change carries (shared; mobile builds the same).
 import { roleChangeConfirm, removeMemberConfirm, roleChangeNoticeWords, ownSpineOutboxLine, policySaveControlFor } from '../../src/v2/circleRoleControl.js';
@@ -1194,10 +1195,13 @@ async function applyRelayUrl(url) {
   await saveRelaySetting(url);
   if (_peerAgent) {
     // the person pressed "Save & connect": wait for the relay's socket (bounded), so the line says what it answered
+    const since = Date.now();
     try { await tryConnectPeerTransport(_peerAgent, _peerRouter, { awaitRelayReady: true }); }
     catch (err) { return { ok: false, error: err?.message ?? String(err), effective: CIRCLE_RELAY_URL }; }
     const outcome = _peerAgent.relayConnectOutcome?.() ?? null;
-    if (CIRCLE_RELAY_URL && outcome?.waited) return { ok: true, effective: CIRCLE_RELAY_URL, reached: outcome.ok === true };
+    // …and when the relay turned this device away for its operator's tester code, that reason (never the code)
+    const refused = relayRefusalSince(_peerAgent, CIRCLE_RELAY_URL, since);
+    if (CIRCLE_RELAY_URL && outcome?.waited) return { ok: true, effective: CIRCLE_RELAY_URL, reached: outcome.ok === true, ...(refused ? { refused } : {}) };
   }
   return { ok: true, effective: CIRCLE_RELAY_URL };
 }
@@ -1221,9 +1225,9 @@ async function askRelayIfNone() {
     document.body.appendChild(container);
     renderRelayQuestionDialog(container, {
       t,
-      onResolve: (u) => { try { container.remove(); } catch { /* already gone */ } resolve(u); },
+      onResolve: (u, code) => { try { container.remove(); } catch { /* already gone */ } resolve(u ? { u, code } : null); },
     });
-  });
+  }).then((a) => { if (a?.code) return keepRelayCode(rawCallSkill, { relayUrl: a.u, relayCode: a.code }).then(() => a.u); return a?.u ?? null; });
   if (!url) { relayQuestion.later(); return; }
   const r = await applyRelayUrl(url);
   refreshRelayKnown();
@@ -2745,6 +2749,8 @@ function buildCircleBot(agent) {
             try { getConnectionPoints().addManually(relayParam); }
             catch { /* the list is a convenience; never block a join on it */ }
             for (let i = 0; i < 40 && !_peerAgent; i++) await new Promise((r) => setTimeout(r, 500));
+            // the relay's tester code, when the link brought one: kept for that relay before it is dialled
+            await keepRelayCode(rawCallSkill, linkRelayCode(params));
             try { await dialRelayUrl(relayParam); } catch { /* relay best-effort */ }
           }
           if (joinParam) {
@@ -6260,11 +6266,13 @@ async function showJoinCircle(inviteArg) {
   // tolerate a full deep-link (https://…/?join=<invite>&relay=…): pull the invite out of it
   if (/^https?:\/\//i.test(invite)) {
     let relay = null;
+    const pastedLink = invite;
     try { const u = new URL(invite); const j = u.searchParams.get('join'); relay = u.searchParams.get('relay'); if (j) invite = j; } catch { /* keep as-is */ }
     // …and the relay the app's own link names, BESIDE this device's own (as the `?join=&relay=` landing and mobile's
     // scan do): a relay-only admin is reachable only there.
     if (relay) {
       try { getConnectionPoints().addManually(relay); } catch { /* the list is a convenience */ }
+      await keepRelayCode(rawCallSkill, linkRelayCode(pastedLink));
       try { await dialRelayUrl(relay); } catch { /* best-effort */ }
     }
   }
@@ -6410,7 +6418,8 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   // Scannable deep-link: a phone camera opens the hosted app with ?join=<invite> (+ the admin's current
   // relay, so one scan configures transport AND joins). showJoinCircle tolerates the raw invite too (paste).
   const relayForLink = resolveRelayUrl(localStorageRelayIo().load(), CIRCLE_RELAY_ENV);
-  const deepLink = inviteDeepLink(location, r.uri, relayForLink);   // wherever THIS app is served (a path under a site too)
+  // …and that relay's tester code beside it, only for the relay this device uses (never shown: it rides the QR only)
+  const deepLink = inviteDeepLink(location, r.uri, relayForLink, relayForLink ? (_peerAgent?.relayCodes?.codeFor(relayForLink) ?? null) : null);   // wherever THIS app is served (a path under a site too)
   const canvas = document.createElement('canvas');
   canvas.width = 220; canvas.height = 220;
   canvas.style.cssText = 'display:block;margin:10px auto;background:#fff;max-width:220px'; // hex-ok: QR scanner contrast

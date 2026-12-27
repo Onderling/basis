@@ -1,0 +1,67 @@
+/**
+ * A RELAY'S TESTER CODE, kept with that relay's address. An operator who hands out one shared code makes their relay
+ * take only devices that carry it (`@onderling/relay` testerAdmission.js); this keeps the codes a person was given, in
+ * the device vault (sealed), one per relay address, so a code is sent to its own relay and never to another.
+ *
+ * Read by the transport at each register (`relayAdmissionCode`, the secure agent). Never shown after entry: the
+ * surfaces see only WHETHER a relay has a code (`has`), never the code; it is never logged and never part of an error.
+ * The agent holds the one store; the shells and the box reach it through the `set-relay-code` op.
+ */
+import { storageName } from './storageRegister.js';
+import { normalizeRelayUrl } from './relayPref.js';
+
+/** The vault key the codes sit under (one JSON map: relay address → code). */
+export const RELAY_CODES_VAULT_KEY = storageName('vaultRelayCodes');
+
+/**
+ * The relay's refusal of THIS url, recorded at or after `since` (the connect a save just made), or null: what the
+ * shells put on a save's result as `refused` (`relaySavedLine` says it). The reason only, never the code.
+ */
+export function relayRefusalSince(agent, url, since = 0) {
+  const r = agent?.relayAdmissionRefusal?.() ?? null;
+  if (!r || !url || normalizeRelayUrl(String(r.relayUrl ?? '')) !== normalizeRelayUrl(String(url))) return null;
+  return (r.at ?? 0) >= since ? r.reason ?? null : null;
+}
+
+/** The shortest code worth sending: a relay refuses one shorter than its own minimum anyway. */
+const MIN_CODE = 1;
+
+/**
+ * @param {object} a
+ * @param {{get: Function, set: Function, delete?: Function}|null} a.vault  the device vault (sealed)
+ */
+export function createRelayCodes({ vault }) {
+  const codes = new Map();   // normalised relay address → code
+  const keyOf = (url) => normalizeRelayUrl(String(url ?? '')) || null;
+  const persist = async () => {
+    if (!vault?.set) return;
+    await vault.set(RELAY_CODES_VAULT_KEY, JSON.stringify(Object.fromEntries(codes)));
+  };
+  return {
+    /** Read the stored codes once, before a relay is dialled. */
+    async load() {
+      let raw = null;
+      try { raw = await vault?.get?.(RELAY_CODES_VAULT_KEY); } catch { raw = null; }
+      let parsed = {};
+      try { parsed = typeof raw === 'string' && raw ? JSON.parse(raw) : {}; } catch { parsed = {}; }
+      for (const [url, code] of Object.entries(parsed ?? {})) {
+        const k = keyOf(url);
+        if (k && typeof code === 'string' && code.length >= MIN_CODE) codes.set(k, code);
+      }
+      return codes.size;
+    },
+    /** The code for this relay, or null. For the transport only: never put it on a screen or in a log. */
+    codeFor(url) { const k = keyOf(url); return k ? codes.get(k) ?? null : null; },
+    /** Does this relay have a code here (what a surface may say)? */
+    has(url) { const k = keyOf(url); return !!(k && codes.has(k)); },
+    /** Keep `code` for this relay; an empty code clears it. @returns whether a code is now kept */
+    async set(url, code) {
+      const k = keyOf(url);
+      if (!k) return false;
+      const c = typeof code === 'string' ? code.trim() : '';
+      if (c.length >= MIN_CODE) codes.set(k, c); else codes.delete(k);
+      await persist();
+      return codes.has(k);
+    },
+  };
+}

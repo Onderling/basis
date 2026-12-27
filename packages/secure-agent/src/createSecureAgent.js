@@ -3656,6 +3656,8 @@ export async function createSecureAgent(opts = {}) {
       },
       get address() { return relayState.address; },
       get url()     { return relayState.url;     },
+      /** Ask the relay in use again, on its open socket (a tester code was just entered for it). */
+      askAgain: () => relayTransport?.askAgain?.() === true,
       get error()   { return relayState.error;   },
       // G13 — the alias half of the transport PORT, surfaced here so a host registers per-circle
       // addresses through the facade it already holds instead of reaching for the transport (the

@@ -29,8 +29,8 @@
     "circle-recipe-broadcast": {"home":"circle","v":2,"fields":"circleId:string fromActor:string? msgId:string recipe:object subtype:string ts:number","additive":"the sender already sent fromActor (the register named it late); a receiver never reads it"},
     "circle-report-broadcast": {"home":"circle","v":1,"fields":"circleId:string event:object msgId:string? noWake:boolean? subtype:string ts:number?"},
     "companion-grant": {"home":"direct","blockList":true,"v":1,"fields":"subtype:string tokens:list"},
-    "contact-msg": {"home":"direct","blockList":true,"v":1,"fields":"auth:object? card:string? displayName:string? messageId:string pairInvite:string? pairRequest:boolean? replyTo:string? sealed:object? subtype:string text:string threadId:string? ts:number webid:string?"},
-    "contact-reply": {"home":"direct","blockList":true,"v":1,"fields":"auth:object? card:string? displayName:string? messageId:string pairInvite:string? pairRequest:boolean? replyTo:string? sealed:object? subtype:string text:string threadId:string? ts:number webid:string?"},
+    "contact-msg": {"home":"direct","blockList":true,"v":2,"fields":"auth:object? card:string? displayName:string? messageId:string offeringAnswer:object? offeringAsk:object? pairInvite:string? pairRequest:boolean? replyTo:string? sealed:object? subtype:string text:string threadId:string? ts:number webid:string?","additive":"two optional fields, a question about an offering and its answer; an older build ignores them and shows the words as a plain message"},
+    "contact-reply": {"home":"direct","blockList":true,"v":2,"fields":"auth:object? card:string? displayName:string? messageId:string offeringAnswer:object? offeringAsk:object? pairInvite:string? pairRequest:boolean? replyTo:string? sealed:object? subtype:string text:string threadId:string? ts:number webid:string?","additive":"two optional fields, a question about an offering and its answer; an older build ignores them and shows the words as a plain message"},
     "delivery-receipt": {"home":"direct","blockList":true,"v":1,"fields":"messageId:string subtype:string"},
     "device-circle-joined": {"home":"own","v":1,"fields":"circle:object subtype:string"},
     "device-circle-left": {"home":"own","v":1,"fields":"circle:object statement:object? subtype:string"},
@@ -76,11 +76,11 @@
     "screen-nudge": {"home":"direct","blockList":true,"v":1,"fields":"subtype:string"},
     "screen-offer": {"home":"direct","blockList":true,"v":1,"fields":"launch:object? offer:object? subtype:string"},
     "screen-offer-refused": {"home":"direct","blockList":false,"v":1,"fields":"subtype:string"},
-    "step-up": {"home":"direct","blockList":false,"v":1,"fields":"op:string? outcome:string subtype:string"},
     "screen-waiting": {"home":"direct","blockList":true,"v":1,"fields":"subtype:string"},
     "shared-copy": {"home":"direct","blockList":true,"v":1,"fields":"from:string itemMeta:object sealed:object subtype:string"},
     "spine-point-carry": {"home":"own","v":1,"fields":"at:number deviceId:string subtype:string"},
     "spine-point-request": {"home":"own","v":1,"fields":"subtype:string"},
+    "step-up": {"home":"direct","blockList":false,"v":1,"fields":"op:string? outcome:string subtype:string"},
     "surface-grant-offer": {"home":"direct","blockList":false,"v":1,"fields":"label:string? nonce:string subtype:string tokens:list"},
     "surface-lane-nudge": {"home":"direct","blockList":true,"v":1,"fields":"laneId:string subtype:string"}
   }

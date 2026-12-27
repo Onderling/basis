@@ -368,6 +368,7 @@ import { buildHouseholdDataSource, besidePersistDb } from '../../household/persi
 import { memberShown }                     from '../../v2/personLabel.js';
 import { householdManifest }               from '../../../../household/manifest.js';
 import { basisManifest }                   from '../../../manifest.js';                  // basis's own op contract — the gate on the waist branch below
+import { createRelayCodes } from '../../v2/relayCodes.js';
 import { createLocalBuiltins }             from '../localBuiltins.js';                   // basis's own handlers: the table every shell has been dispatching around
 import { mergeManifests }                  from '../../manifestMerge.js';
 import { sharedCopyIdFor, sharedFieldsOf, withSharedMark } from '../../v2/sharedAppointment.js';
@@ -1043,8 +1044,13 @@ export async function createRealHouseholdAgent(opts = {}) {
   const closeSpineAfterMoveRef = { current: null };
   const askSpineCatchUpRef = { current: null };
   const addressReinstatedRef = { current: null };   // an address is given up on, or shows life again: the fan keeps what was refused, and retells it
+  const relayCodes = createRelayCodes({ vault: persona.vault });   // a relay operator's tester code, per relay address
+  await relayCodes.load();
+  let relayAdmission = null;   // the last relay that refused this device's register for its code (`relayAdmissionRefusal`)
   const sa = await createSecureMeshAgent({
     bus,
+    relayAdmissionCode: (url) => relayCodes.codeFor(url),
+    onRelayAdmissionRefused: (info) => { relayAdmission = { relayUrl: info?.relayUrl ?? null, reason: info?.reason ?? null, at: Date.now() }; },
     // Other agents' kernel task requests over the relay (a connected screen calling the door's ops): only where the
     // composition asks — a household bot. A person's agent takes none until its door allows only lane-active tokens.
     ...(opts.acceptPeerSkillCalls ? { acceptPeerSkillCalls: opts.acceptPeerSkillCalls } : {}),
@@ -10689,6 +10695,8 @@ export async function createRealHouseholdAgent(opts = {}) {
      * `waited: false`. A line that says "Connected via" reads this, never the call's return.
      */
     relayConnectOutcome: () => (relayOutcome ? { ...relayOutcome } : null),
+    relayAdmissionRefusal: () => (relayAdmission ? { ...relayAdmission } : null),   // why a relay refused us (never the code)
+    relayCodes,   // the `set-relay-code` op's store; read the code only to send it
     async connectPeerTransport({ nknLib, onPeerMessage, relayUrl, extraRelayUrls = [], rendezvous = false, rtcLib = null, awaitRelayReady = false }) {
       if (!nknLib && !relayUrl) {
         throw new Error('connectPeerTransport: provide nknLib and/or relayUrl (nothing to connect)');

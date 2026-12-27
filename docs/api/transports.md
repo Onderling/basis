@@ -267,6 +267,14 @@ slow connects: transient send retries, a soft warning, and a hard timeout with s
 
 ## `src/RelayTransport.js`
 
+### `ADMISSION_REFUSALS`
+
+**Kind:** constant · **Import:** `ADMISSION_REFUSALS` from `'@onderling/transports'`
+
+A relay whose operator hands out a tester code refuses a `register` without it (`NEEDS_CODE`), with a wrong one
+(`BAD_CODE`), or when the code's places are taken (`CODE_FULL`) — `@onderling/relay` testerAdmission.js. Each settles
+that address's bind and is told once per socket as `admission-refused`, for the app to say.
+
 ### `RELAY_SEND_RATE`
 
 **Kind:** constant · **Import:** `RELAY_SEND_RATE` from `'@onderling/transports'`
@@ -288,7 +296,7 @@ backoff (capped at 30s) until `disconnect()`. Also supports the relay's opt-in p
 protocol (`registerPushToken`/`unregisterPushToken`). Uses `ws` in Node.js and falls back to
 `globalThis.WebSocket` in browsers.
 
-**Methods:** `addAddress()` · `_bindAddress()` · `setPrimaryDevice()` · `_unbindAddress()` · `canReach()` · `connect()` · `renewSocket()` · `disconnect()` · `_put()` · `registerPushToken()` · `unregisterPushToken()` · `forgetPeer()`
+**Methods:** `addAddress()` · `_bindAddress()` · `setPrimaryDevice()` · `_unbindAddress()` · `askAgain()` · `canReach()` · `connect()` · `renewSocket()` · `disconnect()` · `_put()` · `registerPushToken()` · `unregisterPushToken()` · `forgetPeer()`
 
 ## `src/RendezvousTransport.js`
 

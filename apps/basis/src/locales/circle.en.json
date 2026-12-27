@@ -7965,6 +7965,22 @@
       "text": "Connected via {{url}}",
       "doc": "Relay saved + reconnected."
     },
+    "relay_refused_NEEDS_CODE": {
+      "text": "This connection point asks for a tester code. Ask whoever runs it for one, and enter it with the address.",
+      "doc": "The Connection field after a save whose relay refused this device for want of its operator's tester code (relaySavedLine: refused)."
+    },
+    "relay_refused_BAD_CODE": {
+      "text": "That tester code is not right for this connection point ({{url}}).",
+      "doc": "The Connection field after a save whose relay refused the tester code this device sent (relaySavedLine: refused)."
+    },
+    "relay_refused_CODE_FULL": {
+      "text": "All tester places at this connection point are taken ({{url}}).",
+      "doc": "The Connection field after a save whose relay's tester code admits no more devices (relaySavedLine: refused)."
+    },
+    "relay_code_placeholder": {
+      "text": "Tester code (only if you were given one)",
+      "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."
+    },
     "relay_not_reached": {
       "text": "Saved, but nothing answered at {{url}}. The app keeps trying.",
       "doc": "The Connection field after a save whose relay did not answer within the wait (relaySavedLine: reached false)."

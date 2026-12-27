@@ -219,10 +219,23 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   (`apps/basis/web/v2/circleApp.js`, `apps/basis-mobile/src/core/circlePods.js`) over `apps/basis/src/v2/keyEventStore.js`.
   Proof: `apps/basis/test/sealHold.test.js`.
 
+## A connection point's tester code
+
+- A connection point whose operator hands out one shared tester code takes only devices that bring it. A device keeps
+  the code it was given for that point's address only, in its vault (sealed), and sends it there at every register and
+  nowhere else. It is entered with the address in the question asked when a device knows no connection point, arrives
+  beside the address in an invite link (`?relay=&code=`, only when the inviter uses that point), is given to the box as
+  `ONDERLING_RELAY_CODE`, or typed as `/relay-code`; all four go through the `set-relay-code` op. It is never shown
+  after entry and never logged. A point that turns the device away says why on the Connection line (no code, a wrong
+  code, no places left). Lives in `apps/basis/src/v2/relayCodes.js` and `apps/basis/src/v2/inviteDeepLink.js`, sent by
+  `packages/transports/src/RelayTransport.js`, checked by `packages/relay/src/testerAdmission.js`. Proof:
+  `apps/basis/test/relayTesterCode.relay.test.js`, `apps/basis/test/v2/relayTesterCodeApp.test.js`.
+
 <!-- catalogue-ops
 household: revealOwnerPhrase confirmOwnerPhrase restoreOwnerPhrase restoreFromMnemonicWizard
 household: podSessionReady
 household: flushHistoryMirror
 household: confirmAloneInCircles
 membership: membership.address
+basis: set-relay-code
 -->

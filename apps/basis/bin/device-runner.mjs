@@ -19,6 +19,8 @@
  *
  * Env:
  *   ONDERLING_RELAY_URL      the relay to dial. Absent → local-only (no wire; useful for a first boot)
+ *   ONDERLING_RELAY_CODE     that relay's tester code, when its operator set one: kept in the vault for that relay
+ *                            (`set-relay-code`), never logged. Absent → the code kept earlier, if any
  *   BASIS_VAULT_PASSPHRASE   the vault key, REQUIRED (on a box: BOX_VAULT_PASSPHRASE in its .env); never a file in the data dir
  *   TG_BOT_TOKEN             optional — also answer on Telegram (from the environment only; empty = no Telegram)
  *   TG_ALLOWED_CHAT_IDS      Telegram ids let in without a code (a bootstrap); everyone else needs an admin's code
@@ -954,6 +956,9 @@ if (relayUrl) {
     logger: quiet,
   });
 
+  // the relay operator's tester code, through the same op a person's shell uses; the vault keeps it for the next boot
+  const relayCode = (process.env.ONDERLING_RELAY_CODE ?? '').trim();
+  if (relayCode) await callSkill('basis', 'set-relay-code', { url: relayUrl, code: relayCode }).catch(() => null);
   await agent.connectPeerTransport({ relayUrl, onPeerMessage: (env) => router(env) });
 
   // ── Presence in every circle: the per-circle addresses on the relay, then the announce ─────────
@@ -1452,7 +1457,7 @@ if (tgToken || inboxDoor.bridge) {
   // invited, and is then present in it as a function (its kind on its own row), as after a join.
   const householdInApp = isFunctionProfile && agent.householdCircleId ? createHouseholdInApp({
     callSkill, circleId: agent.householdCircleId, selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey,
-    name: () => t('circle.bot.household_circle_name'), relayUrl: () => relayUrl || null,
+    name: () => t('circle.bot.household_circle_name'), relayUrl: () => relayUrl || null, relayCodeFor: (url) => agent.relayCodes?.codeFor(url) ?? null,
     identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
     // the invite as a link that opens the app (where it is served) with it
     appUrl: () => appUrl || null,

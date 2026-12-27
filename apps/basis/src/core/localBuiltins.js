@@ -123,6 +123,7 @@ export function createLocalBuiltins({
     'test-peer':        async (args) => testPeer(args, { agent, t }),
     'security-status':  async (args) => securityStatus(args, { agent, t }),
     'set-relay':        async (args) => setRelay(args, { agent, t }),
+    'set-relay-code':   async (args) => setRelayCode(args, { agent, t }),
     'transport-mode':   async (args) => transportMode(args, { agent, t }),
     'transports':       async ()     => transportsStatus({ agent, t }),
     'settings':         async (args) => settingsHandler(args, { t }),
@@ -1384,6 +1385,23 @@ async function setRelay(args, { agent, t }) {
   } catch (err) {
     return { ok: false, error: t('relay.connect_failed', { reason: err.message ?? String(err) }) };
   }
+}
+
+/**
+ * `/relay-code <code> [--url <relay>]` — keep a relay operator's tester code for that relay (the one in use when no
+ * url is given); `--clear` or a blank code removes it. The code goes to the vault (`relayCodes.js`), is sent on the
+ * next register to that relay, and is never echoed: the answer names the relay, not the code. The relay in use is
+ * asked again on its open socket, so the code is used at once.
+ */
+async function setRelayCode(args, { agent, t }) {
+  const codes = agent?.relayCodes;
+  if (!codes?.set) return { ok: false, error: t('relay.no_substrate') };
+  const url = String(args?.url ?? '').trim() || (agent.relay?.url ?? agent.relayConnectOutcome?.()?.url ?? '');
+  if (!url) return { ok: false, error: t('relay.code_no_relay') };
+  const kept = await codes.set(url, args?.clear ? '' : String(args?.code ?? ''));
+  // the relay in use is asked again on its open socket, now with the code (a refusal there was for want of it)
+  if (agent.relay?.url === url) { try { agent.relay.askAgain?.(); } catch { /* the next connect sends it */ } }
+  return { ok: true, message: t(kept ? 'relay.code_kept' : 'relay.code_cleared', { url }) };
 }
 
 /**

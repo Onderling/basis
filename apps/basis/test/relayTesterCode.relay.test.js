@@ -4,7 +4,7 @@
  * (`admission-refused`, never the code); with it the socket is registered. The code is read at each register, so one
  * entered later is used at the next connect. The secure agent hands each relay its own code by address.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { startRelay } from '@onderling/relay';
 import { RelayTransport, ADMISSION_REFUSALS } from '@onderling/transports';
 import { AgentIdentity } from '@onderling/core';
@@ -59,4 +59,43 @@ describe('a relay that asks for its tester code', () => {
     expect(await until(() => seen.refused.length > 0)).toBe(true);
     expect(seen.refused[0].reason).toBe('BAD_CODE');
   }, 20_000);
+});
+
+/**
+ * The agent end of it: a real agent on a relay that asks for its code, refused; the person enters the code through the
+ * `set-relay-code` op (what the relay question, the invite link and the box's ONDERLING_RELAY_CODE all call); the relay
+ * in use is asked again on the open socket and registers it. The code is kept in the vault for that relay only, and
+ * neither the op's answer nor the agent's refusal record carries it.
+ */
+describe('a real agent given its relay\'s tester code', () => {
+  it('refused, then the code through set-relay-code: registered, kept for that relay only, never echoed', async () => {
+    const { bootRealAgentNode, teardown } = await import('./support/pairRealAgents.js');
+    const { RELAY_CODES_VAULT_KEY } = await import('../src/v2/relayCodes.js');
+    relay = await startRelay({ port: 0, testerCode: { code: CODE } });
+    const url = `ws://127.0.0.1:${relay.port}`;
+    const { EventLog } = await import('../src/eventLog.js');
+    const deviceLog = new EventLog({ initial: [], muted: [] });
+    const node = await bootRealAgentNode('tester', { agentOpts: { deviceLog } });
+    const printed = [];   // every console line of the run: the code is never in one
+    const spies = ['log', 'info', 'warn', 'error', 'debug'].map((m) => vi.spyOn(console, m).mockImplementation((...a) => { printed.push(a.map(String).join(' ')); }));
+    try {
+      const agent = node.agent;
+      await agent.connectPeerTransport({ relayUrl: url, onPeerMessage: () => {} });
+      expect(await until(() => agent.relayAdmissionRefusal?.()?.reason === 'NEEDS_CODE'), 'the refusal never reached the agent').toBe(true);
+      let registered = false;   // the transport's `connect` fires on the relay's register answer, not the socket's open
+      agent.relay.onSocketOpen(() => { registered = true; });
+
+      const r = await agent.callSkill('basis', 'set-relay-code', { code: CODE });
+      expect(r?.ok, JSON.stringify(r)).toBe(true);
+      expect(JSON.stringify(r)).not.toContain(CODE);
+      expect(JSON.stringify(agent.relayAdmissionRefusal())).not.toContain(CODE);
+
+      expect(await until(() => registered), 'the relay did not register the agent after the code').toBe(true);
+      expect(agent.relayCodes.codeFor(url)).toBe(CODE);
+      expect(agent.relayCodes.codeFor('wss://other.relay.test')).toBe(null);
+      expect(String(await agent.vault.get(RELAY_CODES_VAULT_KEY))).toContain(url);
+      expect(printed.filter((l) => l.includes(CODE)), 'the code was printed').toEqual([]);
+      expect(JSON.stringify(deviceLog.query())).not.toContain(CODE);
+    } finally { for (const s of spies) s.mockRestore(); await teardown(node); }
+  }, 30_000);
 });

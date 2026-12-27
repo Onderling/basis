@@ -520,9 +520,12 @@ The order matters. A projector asks the manifest whether the op appears on its s
 `opAvailability` whether it may happen; the authorisation layer applies at the door, to a caller, and
 never to the local person's own affordances.
 
-A household bot's things live in ONE circle store under the bot's own circle id, `household:<16 hex of its chat key>` —
-derived, never a fixed name, because a circle id is the scope key on every device and two households under one name
-would merge on the phone of someone in both. The circle's rules exist once someone takes the household into their own
+A household bot's things live in ONE circle store under the bot's own circle id, `house-<24 hex>`, minted from the
+facts of its founding at the bot's first boot and kept (`householdBotStore.js`, core `foundingId.js`) —
+never a fixed name, because a circle id is the scope key on every device and two households under one name
+would merge on the phone of someone in both. A person's node has no such default: an act that names no circle while
+none is open is refused (`circle-required`), unless its noun is declared for the person's own place, which is their
+own store. The circle's rules exist once someone takes the household into their own
 app (`/in-app`, behind the admin's setting): the bot founds it, and the invite is bound to the person's chat key.
 
 A door that acts for people (a household bot) adds checks of its own, and so will grants and the realm's

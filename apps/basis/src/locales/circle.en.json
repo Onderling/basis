@@ -1,4 +1,8 @@
 {
+  "circle_required": {
+    "text": "Which circle is this for? Open the circle, or name it.",
+    "doc": "The answer to an act that names no circle while none is open: there is no default place it could go."
+  },
   "title": {
     "text": "Your circles",
     "doc": "Heading of the circle launcher (board 1B)."

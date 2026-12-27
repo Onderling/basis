@@ -415,17 +415,20 @@ describe('createRealHouseholdAgent — OBJ-2 household no-pod sync (S1a/S1c)', (
     expect(typeof a.addCirclePeer).toBe('function');
     expect(typeof a.removeHouseholdPeer).toBe('function');
     expect(typeof a.householdSync?.handleInbound).toBe('function');
-    expect(typeof a.householdSync?.mirror?.publishItem).toBe('function');
-    expect(a.householdSync.circleId).toBe('household');
+    // no default circle: the seam names none, and holds no mirror of a bucket that belongs to no circle
+    expect(a.householdSync.circleId).toBeUndefined();
+    expect(a.householdSync.mirrorFor('household')).toBe(null);
   });
 
   it('addCirclePeer / removeHouseholdPeer feed the mirror roster + return it', async () => {
     const a = await createRealHouseholdAgent();
-    const after = await a.addCirclePeer('peerB');
+    const after = await a.addCirclePeer('c1', 'peerB');
     expect(after).toContain('peerB');
-    expect(a.listHouseholdPeers()).toContain('peerB');
-    await a.removeHouseholdPeer('peerB');
-    expect(a.listHouseholdPeers()).not.toContain('peerB');
+    expect(a.listHouseholdPeers('c1')).toContain('peerB');
+    await a.removeHouseholdPeer('c1', 'peerB');
+    expect(a.listHouseholdPeers('c1')).not.toContain('peerB');
+    // a peer for no circle is refused: there is no bucket to pair it into
+    await expect(a.addCirclePeer('peerC')).rejects.toThrow(/circle-required/);
   });
 
   it('exposes householdSelfAddr — this device\'s shareable household address', async () => {
@@ -442,23 +445,24 @@ describe('createRealHouseholdAgent — OBJ-2 household no-pod sync (S1a/S1c)', (
     // the vault-at-rest layer deliberately starts such a vault clean (the fingerprint-bound sentinel).
     const ownerRootVault = new VaultMemory();
     const a = await createRealHouseholdAgent({ chatVault, ownerRootVault });
-    await a.addCirclePeer('peerPersisted');
-    expect(a.listHouseholdPeers()).toContain('peerPersisted');
-    // "reload": a fresh agent on the SAME vaults re-feeds the saved pairing on boot.
+    await a.addCirclePeer('c1', 'peerPersisted');
+    expect(a.listHouseholdPeers('c1')).toContain('peerPersisted');
+    // "reload": a fresh agent on the SAME vaults re-feeds the saved pairing when the circle's mirror opens.
     const a2 = await createRealHouseholdAgent({ chatVault, ownerRootVault });
-    expect(a2.listHouseholdPeers()).toContain('peerPersisted');
+    expect(await a2.listCirclePeers('c1')).toContain('peerPersisted');
     // remove persists too.
-    await a2.removeHouseholdPeer('peerPersisted');
+    await a2.removeHouseholdPeer('c1', 'peerPersisted');
     const a3 = await createRealHouseholdAgent({ chatVault, ownerRootVault });
-    expect(a3.listHouseholdPeers()).not.toContain('peerPersisted');
+    expect(await a3.listCirclePeers('c1')).not.toContain('peerPersisted');
   });
 
   it('an inbound household-item envelope mirrors into the household store', async () => {
     const a = await createRealHouseholdAgent();
+    await a.listCirclePeers('c1');   // the circle's mirror is open (a circle is wired when it is opened)
     const consumed = a.householdSync.handleInbound('peerB', {
       __ntfyEnv: {
         kind:      'household-item',
-        ref:       'pseudo-pod://peerB/household/circles/household/items/REMOTE1',
+        ref:       'pseudo-pod://peerB/household/circles/c1/items/REMOTE1',
         etag:      'e1',
         _v:        1,
         fromActor: 'peerB',
@@ -467,7 +471,7 @@ describe('createRealHouseholdAgent — OBJ-2 household no-pod sync (S1a/S1c)', (
     });
     expect(consumed).toBe(true);
     await new Promise((r) => setTimeout(r, 15));
-    const open = await a.callSkill('household', 'listOpenItems', {});
+    const open = await a.callSkill('household', 'listOpenItems', { circleId: 'c1' });
     expect(open.items.some((i) => i.label === 'Synced eggs')).toBe(true);
   });
 
@@ -483,9 +487,9 @@ describe('createRealHouseholdAgent — OBJ-2 household no-pod sync (S1a/S1c)', (
     // regress HERE is the closure itself: even with a hand-paired transport peer, a write on a
     // no-lane composition calls no mirror publish — there is no unsigned fallback left to take.
     const a = await createRealHouseholdAgent();
-    a.addCirclePeer('peerB');
-    const spy = vi.spyOn(a.householdSync.mirror, 'publishItem');
-    await a.callSkill('household', 'addItem', { type: 'shopping', text: 'Buy milk' });
+    await a.addCirclePeer('c1', 'peerB');
+    const spy = vi.spyOn(a.householdSync.mirrorFor('c1'), 'publishItem');
+    await a.callSkill('household', 'addItem', { circleId: 'c1', type: 'shopping', text: 'Buy milk' });
     expect(spy).not.toHaveBeenCalled();
   });
 });

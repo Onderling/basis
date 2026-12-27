@@ -74,7 +74,7 @@ export function persistNameOf(persistDb) {
   return persistDb?.dbName ?? null;
 }
 
-export async function buildHouseholdDataSource(persistDb, { strategy = null } = {}) {
+export async function buildHouseholdDataSource(persistDb, { strategy = null, onSetAside = null } = {}) {
   if (!persistDb || typeof persistDb !== 'object') return null;
 
   const picked = await pickPersist(persistDb);
@@ -83,7 +83,7 @@ export async function buildHouseholdDataSource(persistDb, { strategy = null } = 
   // At rest, the adapter writes ciphertext; the cache above it stays plaintext, so `query()` still
   // parses and filters. Without a strategy the adapter is returned unchanged — a host with no content
   // key behaves exactly as it did, rather than half-sealing. See `sealedPersist`.
-  const persist = sealedPersist(picked.persist, strategy);
+  const persist = sealedPersist(picked.persist, strategy, null, onSetAside);   // a row that will not open: its key told
   const localStore = await persist.load();
 
   return new CachingDataSource({

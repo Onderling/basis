@@ -69,6 +69,22 @@ describe('the "+" threads\' own store', () => {
   }, 120_000);
 });
 
+describe('one "+" row this device cannot open', () => {
+  it('is set aside, and that person counts as memory off; everyone else keeps the default', async () => {
+    const persist = { path: join(mkdtempSync(join(tmpdir(), 'plus-threads-')), 'settings.json'), saveDelayMs: 1 };
+    const first = await boot({ owner: new VaultMemory(), chat: new VaultMemory() }, persist);
+    const id = `own:${first.identity?.chat?.pubKey}`;
+    first.plusThreads().setMode(id, 'off');
+    await new Promise((r) => setTimeout(r, 200));   // the row's write, then the file's save
+    await first.shutdown?.();
+    // the same file read by a device with another content key: the row will not open, so it is set aside
+    const other = await boot({ owner: new VaultMemory(), chat: new VaultMemory() }, persist);
+    expect(other.plusThreads().modeOf(id), 'a row set aside fell back to the default: that person\'s off was lost').toBe('off');
+    expect(other.plusThreads().modeOf('own:someone-else')).toBe('short');
+    await other.shutdown?.();
+  }, 120_000);
+});
+
 describe('the card\'s words for what a program filled in', () => {
   it('uses the op\'s parameter words and leaves out an argument that has none', () => {
     const words = { type: 'on which list', text: 'what goes on it' };

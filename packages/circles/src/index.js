@@ -60,4 +60,6 @@ export {
   emitMemberProps, memberPropsPerCircle, MEMBER_PROPS_FIELDS,
 } from './circleMembershipWriters.js';
 export { hasHumanRules } from './circleRulesDoc.js';
+// the addresses a removal takes the key from, and those of who stays (decision 2026-12-18), for every removal path
+export { removalAddressesOf } from './removalAddresses.js';
 export { circleNamesFromRules } from './circleName.js';

@@ -3471,7 +3471,9 @@ The sender's memory says it on the log (`delivery-state`) and the bubble follows
 
 ## 2026-12-18 — A removal takes the key from every device of the removed member (Fable ruled)
 
-**Status:** decided; built with this entry.
+**Status:** decided; built with this entry, also for the removal the point carries out for another device of the person
+(the act carries the addresses that device read from the member's row; the point adds its own roster's, one shared
+reading, `removalAddressesOf`).
 
 **Limits for a person:** changed, A member you removed
 

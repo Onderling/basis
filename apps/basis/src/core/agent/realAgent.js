@@ -142,6 +142,7 @@ import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
 import { makeSyncSelection } from '../../v2/syncSelection.js';
 import { leaveCircleLocally } from '../../v2/circleMembershipHygiene.js';
 import { unregisterCircleAddressesOnRelays, ridesPoints } from '../../v2/circleAddressRegistration.js';
+import { removeKeyAct, removeOnThePoint } from '../../v2/pointKeyRemoval.js';
 import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle, signHeldJoins, creationStatement } from '@onderling/circles';
 // The rules-update rider: a rules-doc edit fans a signed statement on the governance lane so the
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
@@ -3487,8 +3488,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         }
         if (prop === 'removeMember') {
           return async (a = {}) => (signsHere(a.groupId)
-            ? (spineOpen(a.groupId) ? target.removeMember(a) : queueOwnSpineAct('key', { op: 'remove', circleId: a.groupId, webId: a.webId, policy: a.policy ?? null, force: a.force === true }))
-            : forwardKeyAct({ op: 'remove', circleId: a.groupId, webId: a.webId, policy: a.policy ?? null, force: a.force === true }));
+            ? (spineOpen(a.groupId) ? target.removeMember(a) : queueOwnSpineAct('key', removeKeyAct(a)))
+            : forwardKeyAct(removeKeyAct(a)));
         }
         const v = target[prop];
         return typeof v === 'function' ? v.bind(target) : v;
@@ -3593,7 +3594,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (!row?.circleAddress) return;   // not a current member of this circle here: nothing to grant
         await ctl.addMember({ webId: act.webId, publicKey: sealingPublicKeyFromNetworkKey(row.circleAddress), role: act.role ?? row.role ?? 'member', groupId: act.circleId });
       } else {
-        await ctl.removeMember({ webId: act.webId, groupId: act.circleId, ...(act.policy ? { policy: act.policy } : {}), ...(act.force ? { force: true } : {}) });
+        await removeOnThePoint(ctl, act, rows);   // every address of the member, as the admin's own removal
       }
       return;
     }

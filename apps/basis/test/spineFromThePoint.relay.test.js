@@ -223,6 +223,24 @@ describe('spine statements only from the point', () => {
     expect(calls[0].publicKey).not.toBe('ATTACKER-SEALING-KEY');
   }, 30_000);
 
+  it('a REMOVE act from the box: the point takes out every address on the member\'s row, and keeps those of who stays apart (decision 2026-12-18)', async () => {
+    const ctl = A.circleControlAgentRouter;
+    const calls = [];
+    const orig = ctl.removeMember;
+    ctl.removeMember = async (a) => { calls.push(a); return null; };   // recorded only: Bea stays for the tests below
+    const from = A2.agent.ownDeviceAddress('default');
+    const carried = 'z6Mk-an-old-device-of-bea';
+    try {
+      await A.agent.spineActHandler(from, { subtype: A.agent.spineActSubtype, lane: 'key', act: { op: 'remove', circleId: GROUP, webId: B.pubKey, addresses: [carried] } });
+    } finally { ctl.removeMember = orig; }
+    expect(calls.length, 'the point carried out the removal').toBe(1);
+    const beaAddr = B.agent.circleAddressFor(GROUP);
+    expect(calls[0].addresses, 'the address on Bea\'s row, read from the point\'s own roster').toContain(beaAddr);
+    expect(calls[0].addresses, 'the address the removing device read before the removal').toContain(carried);
+    expect(calls[0].othersAddresses, 'who stays is named apart').toContain(C.agent.circleAddressFor(GROUP));
+    expect(calls[0].othersAddresses).not.toContain(beaAddr);
+  }, 30_000);
+
   it('a BAN act names an address: the point bans only an old address on the person\'s own row — never the persona\'s, never another member\'s', async () => {
     const { ownCircleAddressAnnouncementFromSeed } = await import('@onderling/core');
     const ctl = A.circleControlAgentRouter;

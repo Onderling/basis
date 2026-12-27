@@ -1219,23 +1219,35 @@ function renderBubble(row, {
       relayGaveUp: typeof deliveryRelayGaveUpFor === 'function' ? deliveryRelayGaveUpFor(row.id) : null,
     } : null,
   });
-  // the line's long-press menu (a right-click here; a long press on a touch screen fires the same event): the rows the
-  // shared menu module says (`messageMenuRows`: "Report message" on someone else's line, to the circle's admins). No
-  // rows = the browser's own menu stays.
+  // the line's menu: the rows the shared menu module says (`messageMenuRows`: "Report message" on someone else's line,
+  // to the circle's admins). Reporting is a safety path, so it is reached four ways: a right-click (a long press in
+  // Chrome on Android fires the same event; iOS Safari does not), the "⋯" button on the line (always shown where there
+  // is no hover), and the keyboard: the line takes focus, the ContextMenu key or Shift+F10 opens it. No rows = no menu,
+  // no button, no focus stop; the browser's own menu stays.
   const menuRows = messageMenuRows(row, { mine: rowIsOwn || isMine, canReport: typeof onReportMessage === 'function' });
   if (menuRows.length) {
     const acts = { report: () => onReportMessage(row.id, row) };
-    el.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      openMenu({
-        title: senderText ?? '',
-        className: 'circle-view__message-menu', t: tr,
-        rows: menuRows.filter((r) => typeof acts[r.id] === 'function').map((r) => ({
-          label: tr(r.labelKey), sub: r.subKey ? tr(r.subKey) : null, opens: r.opens, danger: r.danger,
-          className: 'circle-view__message-menu-item', dataset: { action: r.id }, onPress: acts[r.id],
-        })),
-      });
+    const openLineMenu = () => openMenu({
+      title: senderText ?? '',
+      className: 'circle-view__message-menu', t: tr,
+      rows: menuRows.filter((r) => typeof acts[r.id] === 'function').map((r) => ({
+        label: tr(r.labelKey), sub: r.subKey ? tr(r.subKey) : null, opens: r.opens, danger: r.danger,
+        className: 'circle-view__message-menu-item', dataset: { action: r.id }, onPress: acts[r.id],
+      })),
     });
+    el.tabIndex = 0;
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); openLineMenu(); });
+    el.addEventListener('keydown', (e) => {
+      if (e.target !== el) return;   // a button inside the line keeps its own keys
+      if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); openLineMenu(); }
+    });
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'circle-view__line-more';
+    more.textContent = '⋯';
+    more.setAttribute('aria-label', tr('circle.message_menu.open'));
+    more.addEventListener('click', openLineMenu);
+    el.appendChild(more);
   }
 
   if (foot.parts.length) {

@@ -9155,7 +9155,7 @@
     },
     "report_message": {
       "text": "Report message",
-      "doc": "Governance §8 — the per-bubble button to report a chat message to the admins."
+      "doc": "Governance §8 — the row in a chat line's menu (long press, right-click, ⋯ or the keyboard) that reports the message to the admins."
     },
     "report_member": {
       "text": "Report member",
@@ -13126,6 +13126,12 @@
     "helpers_count_other": {
       "text": "{{count}} helpers",
       "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), plural."
+    }
+  },
+  "message_menu": {
+    "open": {
+      "text": "More for this message",
+      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {

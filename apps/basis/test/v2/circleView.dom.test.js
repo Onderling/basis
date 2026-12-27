@@ -813,6 +813,48 @@ describe('renderCircleView · §8 message report affordance', () => {
     expect(onReportMessage).toHaveBeenCalledWith('m1', expect.objectContaining({ id: 'm1' }));
   });
 
+  // reporting is a safety path: it must be reachable without a pointer and without a long press
+  const menuItem = () => document.querySelector('.circle-view__message-menu-item[data-action="report"]');
+  const shut = () => document.querySelectorAll('.circle-view__message-menu').forEach((n) => n.remove());
+
+  it('the keyboard reaches it: the line takes focus, and the ContextMenu key or Shift+F10 opens its menu', () => {
+    for (const init of [{ key: 'ContextMenu' }, { key: 'F10', shiftKey: true }]) {
+      shut();
+      const el = mount();
+      const onReportMessage = vi.fn();
+      renderCircleView(el, { circle, rows: chatRows, t, localActor: 'me', onReportMessage });
+      const line = el.querySelector('.circle-view__bubble[data-row-id="m1"]');
+      expect(line.tabIndex).toBe(0);
+      const ev = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+      line.dispatchEvent(ev);
+      expect(ev.defaultPrevented, init.key).toBe(true);
+      menuItem().click();
+      expect(onReportMessage).toHaveBeenCalledWith('m1', expect.objectContaining({ id: 'm1' }));
+    }
+    shut();
+  });
+
+  it('a "⋯" button on the line opens the same menu (iOS Safari fires no contextmenu on a long press)', () => {
+    shut();
+    const el = mount();
+    const onReportMessage = vi.fn();
+    renderCircleView(el, { circle, rows: chatRows, t, localActor: 'me', onReportMessage });
+    const more = el.querySelector('.circle-view__bubble[data-row-id="m1"] button.circle-view__line-more');
+    expect(more).toBeTruthy();
+    expect(more.getAttribute('aria-label')).toBe('circle.message_menu.open');
+    more.click();
+    menuItem().click();
+    expect(onReportMessage).toHaveBeenCalledWith('m1', expect.objectContaining({ id: 'm1' }));
+    shut();
+  });
+
+  it('no "⋯" and no focus stop on a line whose menu has no rows', () => {
+    const own = mount();
+    renderCircleView(own, { circle, rows: chatRows, t, localActor: 'Pieter', onReportMessage: () => {} });
+    expect(own.querySelector('.circle-view__line-more')).toBeNull();
+    expect(own.querySelector('.circle-view__bubble').hasAttribute('tabindex')).toBe(false);
+  });
+
   it('no report row (and the browser keeps its own menu) on your OWN line, on a bot line, or when unwired', () => {
     const own = mount();
     renderCircleView(own, { circle, rows: chatRows, t, localActor: 'Pieter', onReportMessage: () => {} });

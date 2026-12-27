@@ -70,6 +70,10 @@
   --chat-file-kind-fg: var(--ink-soft);
   --chat-file-radius: var(--radius);
   --chat-file-gap: var(--space-xs);
+  --chat-more-size: var(--type-lead);
+  --chat-more-fg: var(--ink-soft);
+  --chat-more-pad-x: var(--space-xs);
+  --chat-more-radius: var(--radius-sm);
   --chat-day-size: var(--type-meta);
   --chat-day-fg: var(--ink-soft);
   --chat-day-pad-y: var(--space-sm);

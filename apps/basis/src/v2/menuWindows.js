@@ -8,6 +8,7 @@
  * Before, each shell listed the long-press rows itself, and they had drifted: the phone had Invite, web had not.
  */
 import { attachEntryKey, attachEntryPinnable } from './attachEntries.js';
+import { BOT_ACTOR } from './circleStream.js';
 
 /**
  * The "⋯" rows: the projected circle actions (`circleActions` / `circleActionsMobile`, which already gate them and
@@ -75,7 +76,7 @@ export function attachMenuRows(entries, { canPin = false, pinsFile = true } = {}
 export function messageMenuRows(row, { mine = false, canReport = false } = {}) {
   if (!row || row.id == null || row.id === '') return [];
   if (mine || row.senderSelf === true) return [];
-  if (row.actor === 'bot' || row.event?.actor === 'bot') return [];
+  if (row.actor === BOT_ACTOR || row.event?.actor === BOT_ACTOR) return [];
   const kind = row.event?.payload?.kind ?? row.type ?? row.event?.type ?? null;
   if (kind !== 'chat-message') return [];
   const rows = [];

@@ -922,18 +922,6 @@ function renderFileCard(rendered, state, ctx) {
 }
 
 /**
- * Media (2026-07) — media-card embed renderer (the sealed-media chip).
- *
- * The embed's snapshot is a canonical `media` item; `snapshot.source` is
- * blob-gateway's manifest line. Chip = `openThumbnail(line, opener)` FIRST
- * (the sealed inline thumbnail ships in the line — no gate, no fetch);
- * fallback = a mime/dims placeholder. When the line's `enc` hints and the
- * item's top-level hints disagree, `enc` WINS (decided: the enc fields were
- * written at upload time, next to the bytes). Both are writer-asserted
- * layout hints, not truth. The FULL image (openBlob behind the gate) is a
- * later affordance — the chip already carries the line it will need.
- */
-/**
  * A media card's sealed inline thumbnail as an `<img class="cc-media-thumb">`, opened with the circle's `opener`; null
  * when there is no line, no opener, or the thumb does not open (a wrong key, a plaintext one refused). The card below
  * and a chat line's picture (web/v2/circleView.js) both draw it.
@@ -953,6 +941,18 @@ export function mediaThumbnail(doc, embed, { opener = null, alt = null } = {}) {
   } catch { return null; /* wrong key / plaintext-refused thumb → placeholder */ }
 }
 
+/**
+ * Media (2026-07) — media-card embed renderer (the sealed-media chip).
+ *
+ * The embed's snapshot is a canonical `media` item; `snapshot.source` is
+ * blob-gateway's manifest line. Chip = `openThumbnail(line, opener)` FIRST
+ * (the sealed inline thumbnail ships in the line — no gate, no fetch);
+ * fallback = a mime/dims placeholder. When the line's `enc` hints and the
+ * item's top-level hints disagree, `enc` WINS (decided: the enc fields were
+ * written at upload time, next to the bytes). Both are writer-asserted
+ * layout hints, not truth. The FULL image (openBlob behind the gate) is a
+ * later affordance — the chip already carries the line it will need.
+ */
 function renderMediaCard(rendered, state, ctx) {
   const { doc } = ctx;
   const embed = rendered.embed;

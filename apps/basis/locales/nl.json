@@ -210,7 +210,7 @@
     },
     "nav": {
       "backToChat": {
-        "text": "← terug naar chat",
+        "text": "‹ terug naar chat",
         "doc": "E4 — chat-nav floating button: return to the thread a side-panel was opened from."
       }
     }

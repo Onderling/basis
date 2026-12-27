@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { BACK_MARK, backText } from '../../src/v2/uiParts.js';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
-const LOCALES = ['circle.en.json', 'circle.nl.json', 'host.en.json', 'host.nl.json'];
+const LOCALES = ['src/locales/circle.en.json', 'src/locales/circle.nl.json', 'src/locales/host.en.json', 'src/locales/host.nl.json', 'locales/en.json', 'locales/nl.json'];
 
 function strings(obj, path = '', out = []) {
   if (obj && typeof obj === 'object') for (const [k, v] of Object.entries(obj)) strings(v, path ? `${path}.${k}` : k, out);
@@ -23,7 +23,7 @@ describe('one back mark, both shells', () => {
 
   it('no locale string starts with another arrow: a back link wears BACK_MARK', () => {
     for (const f of LOCALES) {
-      const bad = strings(JSON.parse(read(`../../src/locales/${f}`))).filter(([, s]) => /^\s*[←⟵⬅]/.test(s));
+      const bad = strings(JSON.parse(read(`../../${f}`))).filter(([, s]) => /^\s*[←⟵⬅]/.test(s));
       expect(bad, f).toEqual([]);
     }
   });

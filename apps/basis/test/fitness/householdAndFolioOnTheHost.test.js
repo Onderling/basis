@@ -20,8 +20,8 @@ describe('household and folio fold onto the host', () => {
     expect(shared?.ok, shared?.error).toBe(true);
     expect(shared.share.issuer).toBe(agent.inProcessPubKeys().host);
     // ...and a household write still lands and reads back through the host
-    await agent.callSkill('household', 'addItem', { type: 'shopping', text: 'melk' });
-    const open = await agent.callSkill('household', 'listOpenItems', { type: 'shopping' });
+    await agent.callSkill('household', 'addItem', { circleId: 'c-home', type: 'shopping', text: 'melk' });
+    const open = await agent.callSkill('household', 'listOpenItems', { circleId: 'c-home', type: 'shopping' });
     expect(JSON.stringify(open)).toContain('melk');
   });
 });

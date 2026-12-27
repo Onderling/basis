@@ -6186,9 +6186,11 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The household's demo items are DEMO data (ledger L1069): written only when a demo boot asks (`seedDemoData`;
   // `seedHousehold: false` still opts a demo fixture out). A real start writes none — and removes, once per device,
   // the copies earlier starts left behind (only the demo author's items with a demo text; `demoHouseholdSeed.js`).
-  // A person's node has no home circle: its demo copies sat in the old bucket, and the bucket's move drops them (below).
-  if (homeCircleId) {
-    const homeStore = householdService.stores.getStore(homeCircleId);
+  // A person's node has no home circle: a demo boot seeds the circle the shell has open (none open: nothing), and the
+  // demo copies older starts left in the old bucket go with the bucket's move (below).
+  const seedCircleId = () => homeCircleId ?? getActiveHouseholdCircleId() ?? null;
+  if (seedCircleId()) {
+    const homeStore = householdService.stores.getStore(seedCircleId());
     if (seedDemoData) {
       if (opts.seedHousehold !== false) await seedDemoHousehold(homeStore, householdApp.addItem);
     } else {
@@ -10308,8 +10310,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     // L3 — reset/state operate on the wired per-circle CircleItemStore (the live household data).
     // `reset()` wipes every open item + reseeds the demo items on a demo boot; `state()` returns the current open items.
     async reset() {
-      if (!homeCircleId) return;
-      const store = householdService.stores.getStore(homeCircleId);
+      if (!seedCircleId()) return;
+      const store = householdService.stores.getStore(seedCircleId());
       const open = await householdApp.listOpen(store, {});
       for (const it of open) {
         try { await store.delete(it.id); } catch { /* defensive */ }
@@ -10317,7 +10319,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (seedDemoData && opts.seedHousehold !== false) await seedDemoHousehold(store, householdApp.addItem);
     },
     async state() {
-      try { return homeCircleId ? await householdApp.listOpen(householdService.stores.getStore(homeCircleId), {}) : []; }
+      try { return seedCircleId() ? await householdApp.listOpen(householdService.stores.getStore(seedCircleId()), {}) : []; }
       catch { return []; }
     },
     meta: {

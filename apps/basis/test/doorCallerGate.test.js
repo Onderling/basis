@@ -27,11 +27,14 @@ describe('the door caller gate', () => {
     await agent.setDoorCaller('telegram:222', 'admin');
 
     const refused = (r) => r && r.ok === false && typeof r.error === 'string';
+    // past the gate: on a node with no household circle the read is refused for naming none, not for who asks
+    const pastGate = (r) => r?.code === 'circle-required';
 
     // a stranger: not admitted, so public — refused even an ordinary household read
-    expect(refused(await agent.callSkill('household', 'listOpenItems', { type: 'shopping' }, { caller: 'telegram:999' }))).toBe(true);
+    const stranger = await agent.callSkill('household', 'listOpenItems', { type: 'shopping' }, { caller: 'telegram:999' });
+    expect(refused(stranger) && !pastGate(stranger)).toBe(true);
     // a member reaches the household's ops…
-    expect(refused(await agent.callSkill('household', 'listOpenItems', { type: 'shopping' }, { caller: 'telegram:111' }))).toBe(false);
+    expect(pastGate(await agent.callSkill('household', 'listOpenItems', { type: 'shopping' }, { caller: 'telegram:111' }))).toBe(true);
     // …and never the owner's own
     const memberPhrase = await agent.callSkill('household', 'revealOwnerPhrase', {}, { caller: 'telegram:111' });
     expect(refused(memberPhrase)).toBe(true);
@@ -86,9 +89,11 @@ describe('the door caller gate', () => {
     await admit({ channel: 'telegram', uid: '111' });
     expect(await users.list()).toHaveLength(2);
     // and the gate knows them: the member reaches the household, a stranger does not
-    const refused = (r) => r && r.ok === false;
-    expect(refused(await agent.callSkill('household', 'listOpenItems', { type: 'shopping' }, { caller: ann }))).toBe(false);
-    expect(refused(await agent.callSkill('household', 'listOpenItems', { type: 'shopping' }, { caller: 'telegram:999' }))).toBe(true);
+    // past the gate: on a node with no household circle the read is refused for naming none, not for who asks
+    const pastGate = (r) => r?.code === 'circle-required';
+    expect(pastGate(await agent.callSkill('household', 'listOpenItems', { type: 'shopping' }, { caller: ann }))).toBe(true);
+    const stranger = await agent.callSkill('household', 'listOpenItems', { type: 'shopping' }, { caller: 'telegram:999' });
+    expect(stranger?.ok === false && !pastGate(stranger)).toBe(true);
   }, 90_000);
 
   it('the door\'s own admin ops: the admin passes `trusted`, a member does not, a stranger nothing', async () => {
@@ -113,6 +118,7 @@ describe('the door caller gate', () => {
     expect(await agent.doorRefusal('tasks.listOpen', 'telegram:111')).toBeTruthy();
     const r = await agent.callSkill('household', 'listOpenItems', { type: 'shopping' }, { caller: 'telegram:111' });
     expect(r).toMatchObject({ ok: false });
+    expect(r.code).not.toBe('circle-required');   // refused at the gate, before the dispatch
   }, 90_000);
 
   it('a door can never raise anyone to the owner\'s level', async () => {

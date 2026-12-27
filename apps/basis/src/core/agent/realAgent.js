@@ -4543,6 +4543,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         ...(typeof d.actingAs === 'string' && d.actingAs ? { actingAs: d.actingAs } : {}),
         // a toolbox's page: the toolbox its useTool is for (L1049)
         ...(typeof d.toolbox === 'string' && d.toolbox ? { toolbox: d.toolbox } : {}),
+        ...(Number.isInteger(d.ceiling) ? { ceiling: d.ceiling } : {}),   // a connection's: when it asks first
       });
       // The lane reconciler runs on the grant hook; surface its honest state: a read grant with
       // the mirror OFF (or no backend) yields no lane until the mirror runs.

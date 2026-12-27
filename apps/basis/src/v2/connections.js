@@ -24,9 +24,9 @@
  * Pure projections. The shells paint and dispatch; every write goes through the waist
  * (`grantSurface` · `revokeSurface` · `listSurfaceGrants`).
  */
-import { NEVER_DELEGABLE, isDeviceOp } from '@onderling/app-manifest';
+import { NEVER_DELEGABLE, isDeviceOp, opWeight } from '@onderling/app-manifest';
 import { opReach } from './connectionCircleHold.js';
-import { tooHeavyForConnection } from './connectionCeiling.js';
+import { tooHeavyForConnection, ceilingOf } from './connectionCeiling.js';
 
 /** Sections a person can grant, beyond their circles. Kept tiny on purpose — a section is a thing
  *  someone can picture, not an entry-kind taxonomy. */
@@ -46,7 +46,7 @@ export const ALL_CIRCLES_SECTION = '*';
  *
  * @param {object} a
  * @param {object[]} a.manifests  the composed manifests (appId + operations[])
- * @returns {Array<{id:string, app:string, op:string, label:string, description:string}>} sorted
+ * @returns {Array<{id:string, app:string, op:string, label:string, description:string, reach:string, weight:number}>} sorted
  */
 export function connectionOpChoices({ manifests = [] } = {}) {
   // ONE withhold list, shared with the A2A surface. It used to be a second copy here, and the copies
@@ -72,6 +72,8 @@ export function connectionOpChoices({ manifests = [] } = {}) {
         description: o.description ?? '',
         // what the act ranges over, for the hold at the door: one circle, several, or the person's own / this device
         reach: opReach(m, o),
+        // how much it can change (1 read … 5 circle control): above the grant's ceiling it asks the person first
+        weight: opWeight(m, o),
       });
     }
   }
@@ -121,6 +123,17 @@ export function connectionOpOff(row, sections = []) {
 }
 
 /**
+ * Whether a ticked act asks the person first, at the ceiling picked on the form: its weight is above it (up to circle
+ * control; heavier acts are not on the menu at all). The form marks it, and the door holds it for the person's yes.
+ * @param {{weight?: number}} row  a row of `connectionOpChoices`
+ * @param {number} ceiling  the ceiling picked (`connectionCeilingChoices`)
+ * @returns {boolean}
+ */
+export function connectionAsksFirst(row, ceiling) {
+  return typeof row?.weight === 'number' && row.weight > ceilingOf({ ceiling });
+}
+
+/**
  * The picked acts a grant is made of: those the sections ticked leave on (`connectionOpOff`). An act ticked and then
  * greyed by unticking a circle is not granted, so the grant never holds an act the door would refuse.
  * @param {Array<{id: string, reach?: string}>} rows  `connectionOpChoices`
@@ -143,9 +156,10 @@ export function connectionGrantableOps(rows, picked = [], sections = []) {
  * @param {string[]} a.ops            picked op ids (`app.op`)
  * @param {string[]} a.sections       picked section ids (circle ids and/or DEVICE_SECTION)
  * @param {string} [a.label]
+ * @param {number} [a.ceiling]  up to which weight its acts run without asking (`connectionCeilingChoices`)
  * @returns {object|null} args for `callSkill('household','grantSurface', …)`
  */
-export function compileConnectionGrant({ viewPubKey, ops = [], sections = [], label = null, persona = null } = {}) {
+export function compileConnectionGrant({ viewPubKey, ops = [], sections = [], label = null, persona = null, ceiling = null } = {}) {
   const pickedOps = [...new Set(ops.filter((o) => typeof o === 'string' && o))];
   const all = sections.includes(ALL_CIRCLES_SECTION);
   const circles = all ? ALL_CIRCLES_SECTION
@@ -161,6 +175,7 @@ export function compileConnectionGrant({ viewPubKey, ops = [], sections = [], la
     ...(label ? { label } : {}),
     // the self that issues it (a persona issues its grants as itself); absent on a device with one self
     ...(typeof persona === 'string' && persona ? { persona } : {}),
+    ...(Number.isInteger(ceiling) ? { ceiling } : {}),
   };
 }
 

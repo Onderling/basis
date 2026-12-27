@@ -8391,6 +8391,26 @@
       "text": "needs a circle: tick one below",
       "doc": "Beside a greyed act that works in one circle, while no circle is ticked."
     },
+    "connection_ceiling": {
+      "text": "Runs without asking you",
+      "doc": "Above the ceiling choice on the pairing form: up to which weight the program's acts run without asking the person first."
+    },
+    "connection_ceiling_1": {
+      "text": "only reading",
+      "doc": "Ceiling 1: only acts that read run without asking."
+    },
+    "connection_ceiling_2": {
+      "text": "reading, and changes to your own things",
+      "doc": "Ceiling 2: reading and the person's own content run without asking."
+    },
+    "connection_ceiling_3": {
+      "text": "also changes in the circles you tick",
+      "doc": "Ceiling 3: circle content too runs without asking."
+    },
+    "connection_op_asks_first": {
+      "text": "asks you first",
+      "doc": "Beside an act ticked above the ceiling: the program must ask the person before it runs."
+    },
     "connection_device_section": {
       "text": "device settings",
       "doc": "The non-circle section: your own settings."

@@ -1,7 +1,8 @@
 /**
- * A CONNECTION DOES NO HEAVY ACT. Until there is a yes per act, an act above the ceiling (`connectionCeiling.js`), or one
- * that says no weight, cannot be ticked for a connection and is refused at the person's own device, also for a grant made
- * before: a screen paired earlier still holds a good token for it. A real agent and a real grant on the lane.
+ * A CONNECTION DOES NO HEAVY ACT WITHOUT ITS PERSON. An act above the grant's ceiling (`connectionCeiling.js`), up to circle
+ * control, waits for the person's yes (refused `needs-yes` until the yes exists); keys and an act that says no weight are
+ * never offered and refused before a token is read, also for a grant made before: a screen paired earlier still holds a
+ * good token for it. A real agent and a real grant on the lane.
  */
 import { describe, it, expect } from 'vitest';
 import { AgentIdentity } from '@onderling/core';
@@ -26,22 +27,23 @@ describe('a connection and a heavy act', () => {
     await trustForGrant(A, view.pubKey);
     await A.surfaceGrantsReady?.();
     const ops = ['params.set-param', 'params.get-param', 'params.setAppearance', 'tasks.issueInvite'];
-    const granted = await A.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops });
+    const granted = await A.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops, reads: { circles: '*' } });
     expect(granted?.ok, JSON.stringify(granted)).toBe(true);
     const act = (opId, args) => actAsConnection(A, { callerPubKey: view.pubKey, opId, args, token: granted.tokens[ops.indexOf(opId)] });
     const theme = async () => (await act('params.get-param', { key: 'display.theme' })).result;
 
     const before = await theme();
-    expect(await act('params.set-param', { key: 'display.theme', value: 'dark' })).toEqual({ ok: false, code: 'POLICY_NEVER' });
+    const needsYes = { ok: true, result: expect.objectContaining({ ok: false, refusal: expect.objectContaining({ code: 'needs-yes' }) }) };
+    expect(await act('params.set-param', { key: 'display.theme', value: 'dark' })).toEqual(needsYes);
     expect(await theme(), 'the setting changed').toEqual(before);
-    expect(await act('tasks.issueInvite', { role: 'admin' })).toEqual({ ok: false, code: 'POLICY_NEVER' });
+    expect(await act('tasks.issueInvite', { role: 'admin' })).toEqual(needsYes);
     expect((await act('params.setAppearance', { mode: 'dark' })).ok, 'a light act is refused too: this proves nothing').toBe(true);
     expect(await theme()).not.toEqual(before);
   }, 60_000);
 
-  it('the form offers none, and still offers the light ones', () => {
+  it('the form offers no keys, and still offers the light ones', () => {
     const offered = connectionOpChoices({ manifests }).map((r) => r.id);
-    expect(offered.filter((id) => !(weightOf(id) <= 3))).toEqual([]);
+    expect(offered.filter((id) => !(weightOf(id) <= 5))).toEqual([]);
     expect(offered).toEqual(expect.arrayContaining(['params.setAppearance', 'params.get-param']));
   });
 

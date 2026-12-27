@@ -8393,6 +8393,26 @@
       "text": "heeft een kring nodig: vink er hieronder een aan",
       "doc": "Naast een grijze handeling die in één kring werkt, terwijl er geen kring is aangevinkt."
     },
+    "connection_ceiling": {
+      "text": "Werkt zonder het je te vragen",
+      "doc": "Boven de keuze voor het plafond op het koppelformulier: tot welk gewicht de handelingen van het programma lopen zonder het eerst te vragen."
+    },
+    "connection_ceiling_1": {
+      "text": "alleen lezen",
+      "doc": "Plafond 1: alleen handelingen die lezen lopen zonder vragen."
+    },
+    "connection_ceiling_2": {
+      "text": "lezen, en wijzigingen in je eigen dingen",
+      "doc": "Plafond 2: lezen en je eigen inhoud lopen zonder vragen."
+    },
+    "connection_ceiling_3": {
+      "text": "ook wijzigingen in de kringen die je aanvinkt",
+      "doc": "Plafond 3: ook kringinhoud loopt zonder vragen."
+    },
+    "connection_op_asks_first": {
+      "text": "vraagt het je eerst",
+      "doc": "Naast een handeling boven het plafond: het programma moet het eerst vragen voordat het loopt."
+    },
     "connection_device_section": {
       "text": "apparaatinstellingen",
       "doc": "De niet-circle sectie: je eigen instellingen."

@@ -12771,6 +12771,38 @@
       "doc": "Back link from a settings group (and the Advanced screen) to the settings home."
     }
   },
+  "settings_search": {
+    "field": {
+      "text": "Instelling zoeken",
+      "doc": "The search field at the top of the settings home and of a circle's settings (Frits 2026-12-24): searches what the manifest declares as settings."
+    },
+    "none": {
+      "text": "Geen instelling gevonden",
+      "doc": "Said under the settings search field when nothing declared matches."
+    },
+    "kw": {
+      "theme": {
+        "text": "donker, licht, kleuren, uiterlijk",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "language": {
+        "text": "Engels, Nederlands, English",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "relay": {
+        "text": "relay, server, adres",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "recovery_phrase": {
+        "text": "woorden, back-up, sleutel",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "storage": {
+        "text": "pod, opslag, gegevens",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      }
+    }
+  },
   "feedback": {
     "contact_name": {
       "text": "Feedback",

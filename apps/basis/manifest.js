@@ -1243,33 +1243,35 @@ export const basisManifest = {
    *   control — a picker or a small form (theme, language)  fact    — plain text, nothing to do
    * `custody: true` marks a section of the owner's keys, devices or sign-in: its painter reaches only `private` ops, and
    * only through the waist (the fitness test reads both shells). A step-up before it paints is a later design.
+   * Each section's `labelKey` is the name its painters show (`settingsSectionNames` fitness pins it) and what "Find a
+   * setting" searches (`src/v2/settingsSearch.js`), with its `keywordsKey` (other words a person may look for it by).
    */
   settingsGroups: [
     // how the app looks and where it opens
     {
       id: 'appearance', band: 'app', labelKey: 'circle.settings_home.appearance',
       sections: [
-        { id: 'theme',         kind: 'control' },
-        { id: 'language',      kind: 'control' },
-        { id: 'start-screen',  kind: 'control' },
+        { id: 'theme',         kind: 'control', labelKey: 'circle.mydata.theme', keywordsKey: 'circle.settings_search.kw.theme' },
+        { id: 'language',      kind: 'control', labelKey: 'circle.mydata.language', keywordsKey: 'circle.settings_search.kw.language' },
+        { id: 'start-screen',  kind: 'control', labelKey: 'circle.mydata.start_title' },
         // which round button sits on the "+"'s own spot (or none: a second tap closes it) — the `plus.middle` setting
-        { id: 'plus-middle',   kind: 'control' },
+        { id: 'plus-middle',   kind: 'control', labelKey: 'circle.params.key.plus_middle' },
       ],
     },
     // what the app tells me, and when
     {
       id: 'notifications', band: 'app', labelKey: 'circle.settings_home.notifications',
       sections: [
-        { id: 'notifications', kind: 'switch'  },
-        { id: 'week-overview', kind: 'switch'  },
+        { id: 'notifications', kind: 'switch', labelKey: 'circle.mydata.notifications' },
+        { id: 'week-overview', kind: 'switch', labelKey: 'circle.profile.week_switch' },
       ],
     },
     // the assistant: my own model endpoint, and how the bot shows actions
     {
       id: 'assistant', band: 'app', labelKey: 'circle.settings_home.assistant',
       sections: [
-        { id: 'assistant',     kind: 'control' },
-        { id: 'bot-actions',   kind: 'control' },
+        { id: 'assistant',     kind: 'control', labelKey: 'circle.userLlm.title' },
+        { id: 'bot-actions',   kind: 'control', labelKey: 'circle.mydata.surface_pref' },
       ],
     },
     // the circles' own settings: a door to the chooser, never a copy (it ends the app's band, as drawn)
@@ -1278,54 +1280,54 @@ export const basisManifest = {
     {
       id: 'connection', band: 'device', labelKey: 'circle.settings_home.connection',
       sections: [
-        { id: 'connection-points', kind: 'door', target: { kind: 'nav', to: 'points' } },
-        { id: 'relay',             kind: 'control' },
-        { id: 'address-sharing',   kind: 'switch'  },
-        { id: 'delivery',          kind: 'control' },
+        { id: 'connection-points', kind: 'door', target: { kind: 'nav', to: 'points' }, labelKey: 'circle.nearbyScreen.points_open' },
+        { id: 'relay',             kind: 'control', labelKey: 'circle.mydata.relay', keywordsKey: 'circle.settings_search.kw.relay' },
+        { id: 'address-sharing',   kind: 'switch', labelKey: 'circle.mydata.address_sharing' },
+        { id: 'delivery',          kind: 'control', labelKey: 'circle.nearbyScreen.delivery_section' },
       ],
     },
     // my devices, screens, agents and bots
     {
       id: 'devices', band: 'device', labelKey: 'circle.settings_home.devices',
       sections: [
-        { id: 'devices',         kind: 'control', custody: true },
-        { id: 'device-add',      kind: 'control', custody: true },
-        { id: 'device-replace',  kind: 'control', custody: true },
-        { id: 'device-primary',  kind: 'control', custody: true },
-        { id: 'connections',     kind: 'control' },
-        { id: 'connection-add',  kind: 'control' },
-        { id: 'agents',          kind: 'control' },
-        { id: 'companion-claim', kind: 'control', custody: true },
-        { id: 'bot-link',        kind: 'control', custody: true },
+        { id: 'devices',         kind: 'control', custody: true, labelKey: 'circle.mydata.devices' },
+        { id: 'device-add',      kind: 'control', custody: true, labelKey: 'circle.mydata.enroll_device' },
+        { id: 'device-replace',  kind: 'control', custody: true, labelKey: 'circle.mydata.replace_device' },
+        { id: 'device-primary',  kind: 'control', custody: true, labelKey: 'circle.mydata.make_primary' },
+        { id: 'connections',     kind: 'control', labelKey: 'circle.mydata.connections' },
+        { id: 'connection-add',  kind: 'control', labelKey: 'circle.mydata.connection_add' },
+        { id: 'agents',          kind: 'control', labelKey: 'circle.companionGrant.nodes' },
+        { id: 'companion-claim', kind: 'control', custody: true, labelKey: 'circle.companionClaim.button' },
+        { id: 'bot-link',        kind: 'control', custody: true, labelKey: 'circle.identityLink.open' },
       ],
     },
     // the way back: what a person looks for in a panic, in a group of its own
     {
       id: 'recovery', band: 'device', labelKey: 'circle.settings_home.recovery',
       sections: [
-        { id: 'recovery-phrase',  kind: 'control', custody: true },
-        { id: 'restore',          kind: 'control', custody: true },
-        { id: 'recovery-file',    kind: 'control', custody: true },
-        { id: 'personas-receive', kind: 'control', custody: true },
+        { id: 'recovery-phrase',  kind: 'control', custody: true, labelKey: 'circle.mydata.view_mnemonic', keywordsKey: 'circle.settings_search.kw.recovery_phrase' },
+        { id: 'restore',          kind: 'control', custody: true, labelKey: 'circle.mydata.restore' },
+        { id: 'recovery-file',    kind: 'control', custody: true, labelKey: 'circle.mydata.recovery_export' },
+        { id: 'personas-receive', kind: 'control', custody: true, labelKey: 'circle.mydata.receive_personas' },
         // the person's own lock on this browser (a code or passphrase wraps the key door; the web paints the switch and
         // "lock now", the phone says its own screen lock does this job, the box has no settings page)
-        { id: 'app-lock',         kind: 'control', custody: true },
+        { id: 'app-lock',         kind: 'control', custody: true, labelKey: 'circle.lock.section_title' },
       ],
     },
     {
       id: 'my-data', band: 'device', labelKey: 'circle.settings_home.my_data',
       sections: [
-        { id: 'history-mirror',  kind: 'control' },
-        { id: 'message-cleanup', kind: 'control' },
-        { id: 'privacy',         kind: 'fact'    },
-        { id: 'usage',           kind: 'fact'    },
-        { id: 'frequent',        kind: 'control' },
+        { id: 'history-mirror',  kind: 'control', labelKey: 'circle.mydata.history' },
+        { id: 'message-cleanup', kind: 'control', labelKey: 'circle.mydata.cleanup' },
+        { id: 'privacy',         kind: 'fact', labelKey: 'circle.mydata.privacy' },
+        { id: 'usage',           kind: 'fact', labelKey: 'circle.mydata.usage' },
+        { id: 'frequent',        kind: 'control', labelKey: 'circle.mydata.frequent' },
         // the person's own record of what they do in the app (ownActions.js): its switch, how much is kept, export, wipe
-        { id: 'own-actions',     kind: 'control' },
+        { id: 'own-actions',     kind: 'control', labelKey: 'circle.params.key.ownActions_record' },
         // what this device keeps of what the person's devices sync
-        { id: 'device-keeps',    kind: 'control' },
+        { id: 'device-keeps',    kind: 'control', labelKey: 'circle.mydata.sync' },
         // where the data lives: the pod (status, sign in, disconnect)
-        { id: 'storage',         kind: 'control', custody: true },
+        { id: 'storage',         kind: 'control', custody: true, labelKey: 'circle.mydata.storage', keywordsKey: 'circle.settings_search.kw.storage' },
       ],
     },
     // help: the Help circle, where the Onderling bot answers questions about the app (walk row 78: findable from Settings)

@@ -11,6 +11,8 @@ export { WsServerTransport }    from './src/WsServerTransport.js';
 export { RelayAgent }           from './src/RelayAgent.js';
 export { startRelay, getLanIp, RELAY_MSG_RATE, DEFAULT_MAX_ADDRESSES_PER_CONNECTION } from './src/server.js';
 export { ForwardQueue }         from './src/ForwardQueue.js';
+export { createTesterAdmission, testerCodeFromEnv, ADMISSION_REFUSALS, ADMISSION_CLASS } from './src/testerAdmission.js';
+export { operatorBytes, operatorNumber } from './src/operatorBytes.js';
 export { GroupAuthVerifier }    from './src/GroupAuthVerifier.js';
 export { MultiRecipientQueue }  from './src/MultiRecipientQueue.js';
 export { QueueStore }           from './src/queueStores/QueueStore.js';

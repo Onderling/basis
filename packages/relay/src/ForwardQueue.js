@@ -71,6 +71,7 @@ export class ForwardQueue {
   #queueCap;
   #queueCapTotal;
   #queueBytesPerAddress;
+  #queueBytesFor;
   #queueBytesTotal;
   #bytesTotal = 0;
   /** @type {Map<string, number>} what each offline address's held envelopes weigh */
@@ -94,6 +95,8 @@ export class ForwardQueue {
    * @param {number|null} [opts.queueCap=null]        per-bucket cap (topic-aware)
    * @param {number|null} [opts.queueCapTotal=null]   global per-address cap
    * @param {number|null} [opts.queueBytesPerAddress=null]  bytes one offline address may have held
+   * @param {(to: string) => number|null} [opts.queueBytesFor]  a smaller cap for one address (the tester code's small
+   *   caps); null from it = `queueBytesPerAddress`
    * @param {number|null} [opts.queueBytesTotal=null]       bytes the whole queue may hold
    * @param {boolean}  [opts.evictOnWrite=false]      lazy-purge on enqueue
    * @param {((to: string) => void)|null} [opts.onWake=null]
@@ -104,6 +107,7 @@ export class ForwardQueue {
     queueCap      = null,
     queueCapTotal = null,
     queueBytesPerAddress = null,
+    queueBytesFor = null,
     queueBytesTotal      = null,
     queueBytesPerSender  = null,
     queueBytesUnknownPerSender = null,
@@ -118,6 +122,7 @@ export class ForwardQueue {
     this.#queueCap      = queueCap;
     this.#queueCapTotal = queueCapTotal;
     this.#queueBytesPerAddress = queueBytesPerAddress;
+    this.#queueBytesFor = typeof queueBytesFor === 'function' ? queueBytesFor : null;
     this.#queueBytesTotal      = queueBytesTotal;
     this.#queueBytesPerSender  = queueBytesPerSender;
     this.#queueBytesUnknownPerSender = queueBytesUnknownPerSender;
@@ -176,7 +181,8 @@ export class ForwardQueue {
     if (this.#acceptsFor && !this.#acceptsFor(to) && this.#queueBytesUnknownPerSender != null
       && (this.#unknownBySender.get(sender) ?? 0) + bytes > this.#queueBytesUnknownPerSender) return 'address-unknown';
     if (this.#queueBytesPerSender != null && sender && (this.#bytesBySender.get(sender) ?? 0) + bytes > this.#queueBytesPerSender) return 'sender-bytes-full';
-    if (this.#queueBytesPerAddress != null && (this.#bytesOf.get(to) ?? 0) + bytes > this.#queueBytesPerAddress) return 'address-bytes-full';
+    const perAddress = this.#queueBytesFor?.(to) ?? this.#queueBytesPerAddress;
+    if (perAddress != null && (this.#bytesOf.get(to) ?? 0) + bytes > perAddress) return 'address-bytes-full';
     return null;
   }
 

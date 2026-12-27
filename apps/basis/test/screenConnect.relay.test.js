@@ -186,7 +186,7 @@ describe('a person connects a screen to the bot over the relay', () => {
       const id = /\/bevestig ja ([A-Z2-9]{4})/.exec(question)?.[1];
       expect(id, `no request id in the question: ${question}`).toBeTruthy();
       await send(`/bevestig ja ${id}`);
-      const notice = await until(async () => view.received.find((m) => m.payload?.subtype === 'screen-step-up')?.payload ?? null, { timeout: 30_000, step: 500 });
+      const notice = await until(async () => view.received.find((m) => m.payload?.subtype === 'step-up')?.payload ?? null, { timeout: 30_000, step: 500 });
       expect(notice, `the screen heard nothing:\n${walkTail()}`).toMatchObject({ outcome: 'done', op: 'assistant-rotate' });
 
       // the person drops the screen: its next call is refused

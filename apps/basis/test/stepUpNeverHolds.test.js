@@ -3,7 +3,7 @@
  * send to a screen that does not greet back runs the 23 s handshake ladder. The screen is still told, after.
  */
 import { describe, it, expect } from 'vitest';
-import { createScreenStepUp } from '../src/v2/screenStepUp.js';
+import { createStepUp } from '../src/v2/stepUp.js';
 
 describe('the step-up tells the screen, never waiting on it', () => {
   it('replace and decline answer at once; the screen hears both after', async () => {
@@ -11,7 +11,7 @@ describe('the step-up tells the screen, never waiting on it', () => {
     const held = new Promise((r) => { release = r; });
     const told = [];
     let n = 0;
-    const stepUp = createScreenStepUp({
+    const stepUp = createStepUp({
       ask: async () => ({ ok: true }),
       tell: async (viewPubKey, o) => { await held; told.push([viewPubKey, o.outcome]); },
       makeId: () => `ID${++n}`,

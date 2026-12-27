@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { withAssistantOps } from '../src/v2/assistantOps.js';
 import { assistantManifest } from '../src/v2/assistantManifest.js';
-import { createScreenStepUp, SCREEN_STEP_UP_TTL_MS } from '../src/v2/screenStepUp.js';
+import { createStepUp, STEP_UP_TTL_MS } from '../src/v2/stepUp.js';
 import { screenColumnFor, screenActsAs, BOT_SCREEN_NEVER } from '../src/v2/screenActing.js';
 import { composeAssistantCatalogue } from '../src/assistant/assistantCatalogue.js';
 
@@ -28,7 +28,7 @@ function door({ catalogue = null, callSkill = async () => ({ ok: true }) } = {})
   const roles = [];
   const asked = [];
   const told = [];
-  const stepUp = createScreenStepUp({
+  const stepUp = createStepUp({
     ask: async (person, q) => { asked.push({ person, ...q }); return { ok: true }; },
     tell: async (viewPubKey, outcome) => { told.push({ viewPubKey, ...outcome }); },
     now: () => clock.now,
@@ -137,7 +137,7 @@ describe('the admin\'s step-up ops from a screen', () => {
     expect(d.told.at(-1)).toMatchObject({ viewPubKey: 'VIEW', outcome: 'declined' });
 
     await d.call('assistant', 'assistant-revoke', { who: 'Bert' }, d.fromScreen);
-    d.clock.now += SCREEN_STEP_UP_TTL_MS + 1;
+    d.clock.now += STEP_UP_TTL_MS + 1;
     const late = await d.call('assistant', 'assistant-screen-approve', { answer: `ja ${d.idOf()}` }, PRIVATE);
     expect(late.ok).toBe(false);
     expect(d.revoked).toEqual([]);

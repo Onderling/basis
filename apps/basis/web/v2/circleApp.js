@@ -213,6 +213,7 @@ import { meActionsFor } from '../../src/v2/meActionProjection.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '../../src/v2/plusDial.js';
 import { addWindowFor } from '../../src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
+import { heldCardAnswer } from '../../src/v2/connectionYes.js';
 import { createPlusDoor, conversationSelf, plusRouteLine } from '../../src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
@@ -5134,7 +5135,7 @@ function runMeAction(id) {
 let _plusThread = null;
 function plusThreadNow() {
   const id = plusThreadId(circleHouseholdAgent?.identity?.chat?.pubKey ?? null);
-  if (!_plusThread || _plusThread.threadId !== id) _plusThread = createPlusThread({ threads: createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: id });
+  if (!_plusThread || _plusThread.threadId !== id) _plusThread = createPlusThread({ threads: circleHouseholdAgent?.plusThreads?.() ?? createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: id });   // the agent's: a held card obeys its memory
   return _plusThread;
 }
 
@@ -5278,6 +5279,13 @@ function showVandaagPlus({ edit = null } = {}) {
     turns: conversationSelf(asSelf, selves.length) ? plusDoorNow().turns({ asSelf: conversationSelf(asSelf, selves.length) }) : [],
     replies,
     onOpenReply: (q) => { leave(); if (q.kind === 'circle') showDetail(q.id); else showContactThread(q.id); },
+    // a connected program's card: Yes / No answer it on this device (the one op), then the thread shows how it ended
+    onHeldAnswer: async (held, yes) => {
+      const c = heldCardAnswer(held, yes);
+      const r = await rawCallSkill(c.app, c.op, c.args).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
+      if (r?.ok === false) error = typeof r.error === 'string' ? r.error : (r.error?.message ?? null);
+      paint();
+    },
     // under the line: on "/" the door's commands (the "/" list), else the lines it reads here (the shared door; phone twin)
     suggestFor: (typed) => plusDoorNow().suggest(typed, { pool: suggestionPool }),
     // forgetting the conversation is the door's own op (`assistant-forget`), as in a private Telegram chat

@@ -76,7 +76,7 @@
     "screen-nudge": {"home":"direct","blockList":true,"v":1,"fields":"subtype:string"},
     "screen-offer": {"home":"direct","blockList":true,"v":1,"fields":"launch:object? offer:object? subtype:string"},
     "screen-offer-refused": {"home":"direct","blockList":false,"v":1,"fields":"subtype:string"},
-    "screen-step-up": {"home":"direct","blockList":false,"v":1,"fields":"op:string? outcome:string subtype:string"},
+    "step-up": {"home":"direct","blockList":false,"v":1,"fields":"op:string? outcome:string subtype:string"},
     "screen-waiting": {"home":"direct","blockList":true,"v":1,"fields":"subtype:string"},
     "shared-copy": {"home":"direct","blockList":true,"v":1,"fields":"from:string itemMeta:object sealed:object subtype:string"},
     "spine-point-carry": {"home":"own","v":1,"fields":"at:number deviceId:string subtype:string"},

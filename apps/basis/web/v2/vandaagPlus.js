@@ -7,6 +7,7 @@
 import { PLUS_ACTS, plusLabel, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
 import { sendCardWords } from '../../src/v2/sentUnaskedRow.js';
 import { replyFor, replyQuoteWords } from '../../src/v2/passedReply.js';
+import { heldCardOpen } from '../../src/v2/connectionYes.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
 import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf } from '../../src/v2/assistantTabs.js';
@@ -28,6 +29,8 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   pinned = [], onOpenPin, onUnpin, pinnedActIds = [], onTogglePin,
   // the kept conversation (`createPlusThread(...).turns()`: `{who, text}`, oldest first) and how to empty it
   turns = [], onForget,
+  // a connected program's card among the turns (`heldCardOpen`): its Yes / No → `onHeldAnswer(held, yes)`
+  onHeldAnswer,
   // the replies to lines passed on, each a quote from its own thread (`passedReply.js`), and the way there
   replies = [], onOpenReply,
   // what the "+" says as it opens (the door's `opening()`): `{intro: {lines, tryLabel, examples}}` the first time, `{news}`
@@ -133,6 +136,7 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
         li.className = `circle-vandaag-plus__turn circle-vandaag-plus__turn--${turn.who === 'you' ? 'you' : 'assistant'}`;
         li.textContent = turn.text;
         list.appendChild(li);
+        if (typeof onHeldAnswer === 'function' && heldCardOpen(turn, turns)) list.appendChild(heldCardButtons(turn.held, { tr, onHeldAnswer }));
         const q = replyFor(turn, replies);
         if (q) list.appendChild(replyQuote(q, { tr, onOpenReply }));
       }
@@ -425,3 +429,18 @@ function replyQuote(q, { tr, onOpenReply }) {
   return li;
 }
 
+
+/** A waiting card's Yes and No (phone twin: VandaagPlusModal's card row). */
+function heldCardButtons(held, { tr, onHeldAnswer }) {
+  const row = document.createElement('li');
+  row.className = 'circle-vandaag-plus__held';
+  for (const [yes, key] of [[true, 'circle.mydata.connection_yes_yes'], [false, 'circle.mydata.connection_yes_no']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `cc-btn ${yes ? 'cc-btn--primary' : 'cc-btn--ghost'} circle-vandaag-plus__held-${yes ? 'yes' : 'no'}`;
+    b.textContent = tr(key);
+    b.addEventListener('click', () => { for (const x of row.querySelectorAll('button')) x.disabled = true; onHeldAnswer(held, yes); });
+    row.appendChild(b);
+  }
+  return row;
+}

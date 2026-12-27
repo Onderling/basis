@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { withAssistantOps } from '../src/v2/assistantOps.js';
 import { assistantManifest } from '../src/v2/assistantManifest.js';
-import { createScreenStepUp } from '../src/v2/screenStepUp.js';
+import { createStepUp } from '../src/v2/stepUp.js';
 import { createExportKeyFile } from '../src/v2/exportKeyFile.js';
 import { EXPORT_KEY_FILE, UNLOCKED_KEY_FILE, unlockedSecret } from '../src/v2/householdExportShelf.js';
 import { sealExport, openExport } from '../src/v2/householdExportSeal.js';
@@ -26,7 +26,7 @@ function box({ memberCaller = null } = {}) {
   const files = { read: (n) => m.get(n) ?? null, write: (n, x) => { m.set(n, x); }, remove: (n) => { m.delete(n); } };
   const asked = [];
   const told = [];
-  const stepUp = createScreenStepUp({
+  const stepUp = createStepUp({
     ask: async (person, q) => { asked.push({ person, ...q }); return { ok: true }; },
     tell: async (viewPubKey, o) => { told.push({ viewPubKey, ...o }); },
   });

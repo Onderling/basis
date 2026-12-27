@@ -91,7 +91,7 @@ import { createExportKeyFile } from '../src/v2/exportKeyFile.js';
 import { createScreenNudge } from '../src/v2/screenNudge.js';
 import { HOUSEHOLD_BOT_STORE_OPTS } from '../src/v2/householdBotStore.js';
 import { createHouseholdInApp } from '../src/v2/householdInApp.js';
-import { createScreenStepUp, SCREEN_STEP_UP_SUBTYPE } from '../src/v2/screenStepUp.js';
+import { createStepUp, STEP_UP_SUBTYPE } from '../src/v2/stepUp.js';
 import { SCREEN_OFFER_SUBTYPE, SCREEN_REFUSED_SUBTYPE, SCREEN_WAITING_SUBTYPE } from '../src/v2/screenView.js';
 import { SURFACE_GRANT_TTL_MS } from '../src/v2/surfaceGrants.js';
 import { screenColumnFor, exposeDoorToScreens, screenToolboxRefusal } from '../src/v2/screenActing.js';
@@ -1423,9 +1423,9 @@ if (tgToken || inboxDoor.bridge) {
   }) : null;
   // What admits, removes or re-roles people runs from a screen only after a yes in the person's private chat; the
   // screen hears the outcome (the answer itself — an invite link — is said in that chat).
-  const stepUp = screens ? createScreenStepUp({
+  const stepUp = screens ? createStepUp({
     ask: (person, { text, buttons }) => reach.sendToPerson(person, { text, buttons, rememberAs: text }),
-    tell: (viewPubKey, o) => agent.sendPeerMessage(viewPubKey, { subtype: SCREEN_STEP_UP_SUBTYPE, ...o }),
+    tell: (viewPubKey, o) => agent.sendPeerMessage(viewPubKey, { subtype: STEP_UP_SUBTYPE, ...o }),
   }) : null;
   // A Telegram person links their Basis identity (`/koppel`): their app offers, their private chat confirms by the code.
   // Identity only: the row records their ROOT, and a turn from their app is theirs when a device statement chains to

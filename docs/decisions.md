@@ -4429,7 +4429,7 @@ one and probing the other. *One contact row with a thread per persona:* the shar
 
 Amends 2026-07-14 (a persona inherits contacts and circle memberships), 2026-07-28 and 2026-12-03 ("larger circles stay on relays
 and pods"), 2026-10-31 (one address per persona per circle: an NKN member has one address in all its circles) and 2026-11-12 (one
-block list per device). Sharpens 2026-11-14.
+block list per device). Sharpens 2026-11-14. Sharpened 2026-12-27: the wall stands at the outward edge; to the person, personas are masks of one self.
 
 Limits for a person: unchanged
 
@@ -4528,5 +4528,36 @@ change.
 **Consequences:** third-party and vendored code keeps its own licence. The licence does not protect the name; whether
 to register it as a trademark is a separate question, not decided here. A check that every PR commit is signed off is
 not built yet.
+
+**Limits for a person:** unchanged
+
+---
+
+## 2026-12-27 — The persona wall stands at the outward edge; to the person, personas are masks of one self (Frits decided)
+
+**Status:** decided (direction). It sharpens 2026-12-26 "Personas on one device are walled from each other". Before
+anything is built on it, a second opinion and a design note come first.
+
+**Context:** 2026-12-26 walled personas from each other after an audit found leaks: a persona greeting with the device's
+main key, a second persona sending to an address only another had learned, a reply signed as the wrong persona. Every
+one of those is a leak towards OTHER people: it lets someone outside link two personas or see the wrong mask. From the
+person's own side, personas are not different agents: one agent, one owner, one device log and one pod space, with
+several masks.
+
+**Decision:** the wall stands at the outward edge. Whatever goes OUT under a persona (a send, an answer, a door, a
+connected program, a model turn, a device that holds only that persona) carries only that persona's keys, contacts,
+circles and data. Inside, for the person, the personas are one self: the person sees and holds what all of them have,
+without copies between them. Which masks an outward act may draw from is a rule the person sets (for example: the
+work persona's contacts, assistant and a work device never get the private persona's files).
+
+**Alternatives / why:** *a circle of one's own personas:* it would make copies between personas and devices, and it
+would need circle rules (invites, admission, reports) that mean nothing among one's own selves. *A master persona the
+others write to:* rejected 2026-12-26; anything it sends could carry what the others know. *The person split as
+strictly as the outward edge:* the person would have to share with themself.
+
+**Consequences:** the 2026-12-26 named exceptions still hold, and exception (1) (the person's own screens across
+personas) is the rule, not an exception: still never feeding a door, a wire check or a model unless the person picked
+those masks. Data a persona made stays that persona's at the edge, so moves keep a row with the persona that made it.
+How the "which masks may this draw from" rule looks is not designed yet.
 
 **Limits for a person:** unchanged

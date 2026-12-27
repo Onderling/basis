@@ -11090,7 +11090,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       return [...ids].map((id) => ({ scope: id, store: householdService.stores.getStore(id) }));
     },
     reminderSources: async () => {
-      if (!homeCircleId) return [];
+      if (!homeCircleId) return { chores: [], events: [], others: [], manifests: [] };   // a person's node: no home circle
       const store = householdService.stores.getStore(homeCircleId);
       const [chores, raw, answers] = await Promise.all([store.listByType('task'), store.listByType('calendar-event'), store.listByType(RSVP_TYPE).catch(() => [])]);
       // who comes is read from the answers, which are their own items (never a field on the event)

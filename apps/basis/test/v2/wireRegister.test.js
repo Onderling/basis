@@ -20,7 +20,7 @@ import { COMPANION_GRANT_SUBTYPE } from '../../src/v2/companionGrant.js';
 import { IDENTITY_LINK_SUBTYPE, IDENTITY_LINK_REVOKE_SUBTYPE } from '../../src/v2/identityLink.js';
 import { SCREEN_NUDGE_SUBTYPE } from '../../src/v2/screenNudge.js';
 import { SURFACE_NUDGE_SUBTYPE } from '../../src/v2/surfaceNudge.js';
-import { SCREEN_STEP_UP_SUBTYPE } from '../../src/v2/screenStepUp.js';
+import { STEP_UP_SUBTYPE } from '../../src/v2/stepUp.js';
 import { CONNECTION_GRANT_SUBTYPE } from '../../src/v2/connectionPairing.js';
 import { NEARBY_ROOM_SUBTYPES } from '../../src/v2/nearbyRoomBinding.js';
 import { NOT_UNDERSTOOD_SUBTYPE } from '../../src/v2/notUnderstood.js';
@@ -72,7 +72,7 @@ describe('the register', () => {
     const named = [
       CHAT_STATEMENT_BROADCAST, KEY_STATEMENT_BROADCAST, ITEMS_BROADCAST, MEMBERSHIP_BROADCAST, GRANTS_BROADCAST,
       SCREEN_OFFER_SUBTYPE, SCREEN_WAITING_SUBTYPE, SCREEN_REFUSED_SUBTYPE, COMPANION_GRANT_SUBTYPE, IDENTITY_LINK_SUBTYPE,
-      IDENTITY_LINK_REVOKE_SUBTYPE, SCREEN_NUDGE_SUBTYPE, SURFACE_NUDGE_SUBTYPE, SCREEN_STEP_UP_SUBTYPE, CONNECTION_GRANT_SUBTYPE,
+      IDENTITY_LINK_REVOKE_SUBTYPE, SCREEN_NUDGE_SUBTYPE, SURFACE_NUDGE_SUBTYPE, STEP_UP_SUBTYPE, CONNECTION_GRANT_SUBTYPE,
       NOT_UNDERSTOOD_SUBTYPE, CONTACT_TURN_BROADCAST, ...NEARBY_ROOM_SUBTYPES, ...Object.values(PERSON_KEY_CHAIN_SUBTYPES),
       ...Object.values(OWN_ITEMS_CATCHUP_SUBTYPES), ...Object.values(PRIMARY_DEVICE_SUBTYPES), ...Object.values(SPINE_POINT_SUBTYPES),
       ...Object.values(CIRCLE_FOLLOW_SUBTYPES), ...Object.values(DEFAULT_CONTACT_SUBTYPES),

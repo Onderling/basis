@@ -333,6 +333,7 @@ import CircleRecipeEditorScreen from './CircleRecipeEditorScreen.js';
 import VandaagCustomiseModal from './VandaagCustomiseModal.js';
 import VandaagPlusModal from './VandaagPlusModal.js';
 import { createPlusThread, plusThreadId } from '../../../../basis/src/v2/plusThread.js';
+import { heldCardAnswer } from '../../../../basis/src/v2/connectionYes.js';   // a connected program's card (web twin)
 import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
@@ -2494,7 +2495,7 @@ export default function CircleLauncherScreen({
   // the "+" is the person's KEPT assistant thread: its turns are the bot's own turn entries on this device's log (the
   // chat retention class, never carried), one thread per person — web twin: circleApp.js `plusThreadNow`
   const plusSelf = bundle?.agent?.identity?.chat?.pubKey ?? null;
-  const plusThread = useMemo(() => (eventLog?.append ? createPlusThread({ threads: createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: plusThreadId(plusSelf) }) : null), [eventLog, plusSelf]);
+  const plusThread = useMemo(() => (eventLog?.append ? createPlusThread({ threads: bundle?.agent?.plusThreads?.() ?? createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: plusThreadId(plusSelf) }) : null), [eventLog, plusSelf, bundle?.agent]);   // the agent's threads: a held card obeys their memory (web twin)
   // a turn kept or forgotten paints the sheet again (it asks the door for the conversation on render)
   const [plusTurnsTick, setPlusTurnsTick] = useState(0);
   // the conversation the sheet shows is the self's it is written as: asked of the door by the sheet (`turns(asSelf)`)
@@ -2573,6 +2574,13 @@ export default function CircleLauncherScreen({
         // missed (their settings' route only; none set = no model). Web twin: circleApp.js
         turns={(asSelf) => plusDoorNow().turns({ asSelf })}
         repliesFor={(asSelf) => plusDoorNow().replies({ asSelf })} turnsTick={plusTurnsTick}
+        // a connected program's card: Yes / No answer it on this device (the one op), then the thread shows how it ended (web twin)
+        onHeldAnswer={async (held, yes) => {
+          const c = heldCardAnswer(held, yes);
+          const r = await Promise.resolve(bundle?.callSkill?.(c.app, c.op, c.args)).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
+          if (r?.ok === false) Alert.alert('', typeof r.error === 'string' ? r.error : String(r.error?.message ?? ''));
+          setPlusTurnsTick((n) => n + 1);
+        }}
         onOpenReply={(q) => {
           setPlusOpen(false); setPlusEdit(null);
           if (q.kind === 'circle') { const c = circles.find((x) => x.id === q.id); if (c) openCircle(c); } else openContactThreadById(q.id, { name: q.name }).catch(() => {});

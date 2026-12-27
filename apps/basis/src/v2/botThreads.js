@@ -250,18 +250,23 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
     },
     /** The engine's memory: what a thread remembers, and the last turns it reads. */
     memory: {
-      /** `passed`: this turn sent the person's line somewhere (`{to, name, at}`), for the sheet to find the reply; the model never gets it. */
-      remember(threadId, who, text, { passed = null } = {}) {
+      /**
+       * `passed`: this turn sent the person's line somewhere (`{to, name, at}`), for the sheet to find the reply; `held`: it
+       * asks the person's yes for a program's act (`{id, asker}`, its answer `{id, asker, outcome}`), for the sheet's
+       * buttons. The model gets neither. Returns whether the turn was kept (memory off keeps nothing).
+       */
+      remember(threadId, who, text, { passed = null, held = null } = {}) {
         const words = String(text ?? '').trim();
-        if (!threadId || !words || modeOf(threadId) === 'off') return;
+        if (!threadId || !words || modeOf(threadId) === 'off') return false;
         const ts = now();
         const voice = who === 'assistant' ? 'assistant' : who === 'system' ? 'system' : 'you';
         seq += 1;
         eventLog.append({
           id: `bot-turn:${ts.toString(36)}:${seq}:${Math.random().toString(36).slice(2, 8)}`,
           type: ASSISTANT_TURN_KIND, app: 'basis', ts, actor: voice === 'you' ? threadId : 'bot',
-          payload: { kind: ASSISTANT_TURN_KIND, threadId, who: voice, text: words, ...(passed ? { passed } : {}) },
+          payload: { kind: ASSISTANT_TURN_KIND, threadId, who: voice, text: words, ...(passed ? { passed } : {}), ...(held ? { held } : {}) },
         });
+        return true;
       },
       recent(threadId) {
         if (!threadId || modeOf(threadId) === 'off') return [];
@@ -284,7 +289,7 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
         for (const e of eventLog.query({})) {   // most recent first
           const p = e?.payload;
           if (e?.type !== ASSISTANT_TURN_KIND || p?.threadId !== threadId || typeof p.text !== 'string') continue;
-          out.push({ who: p.who, text: p.text, ts: e.ts, ...(p.passed ? { passed: p.passed } : {}) });
+          out.push({ who: p.who, text: p.text, ts: e.ts, ...(p.passed ? { passed: p.passed } : {}), ...(p.held ? { held: p.held } : {}) });
           if (out.length >= n) break;
         }
         return out.reverse();

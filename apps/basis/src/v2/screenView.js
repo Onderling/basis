@@ -25,7 +25,7 @@ import { encodePairingOffer, acceptConnectionGrant, CONNECTION_GRANT_SUBTYPE } f
 import { parseScreenLink, parseScreenStartLink, parseScreenLaunchLink, screenAddressFor } from './botScreens.js';
 import { screenCode, SCREEN_PAIRING_TTL_MS } from './screenDoor.js';
 import { launchDataFrom } from './telegramLaunch.js';
-import { SCREEN_STEP_UP_SUBTYPE, SCREEN_STEP_UP_TTL_MS, SCREEN_STEP_UP_UNANSWERED } from './screenStepUp.js';
+import { STEP_UP_SUBTYPE, STEP_UP_TTL_MS, STEP_UP_UNANSWERED } from './stepUp.js';
 import { SCREEN_NUDGE_SUBTYPE } from './screenNudge.js';
 
 /** The peer-message subtype a screen's offer travels as (the bot's router takes it). */
@@ -120,7 +120,7 @@ export function createScreenView({ link, makeAgent, storage, setTimer = (fn, ms)
       for (const fn of nudges) { try { fn(); } catch { /* a listener's fault is its own */ } }
       return true;
     }
-    if (from !== parsed.botAddress || payload?.subtype !== SCREEN_STEP_UP_SUBTYPE) return false;
+    if (from !== parsed.botAddress || payload?.subtype !== STEP_UP_SUBTYPE) return false;
     stopWaiting();
     emit({ outcome: String(payload.outcome ?? ''), op: typeof payload.op === 'string' ? payload.op : null });
     return true;
@@ -254,7 +254,7 @@ export function createScreenView({ link, makeAgent, storage, setTimer = (fn, ms)
       const data = (parts ?? []).map((p) => p?.data ?? p?.content).find((d) => d && typeof d === 'object');
       if (data?.pending === true) {
         stopWaiting();
-        waiting = setTimer(() => { waiting = null; emit({ outcome: SCREEN_STEP_UP_UNANSWERED, op: skill.split('.').pop() }); }, SCREEN_STEP_UP_TTL_MS);
+        waiting = setTimer(() => { waiting = null; emit({ outcome: STEP_UP_UNANSWERED, op: skill.split('.').pop() }); }, STEP_UP_TTL_MS);
       }
       return data ?? null;
     },

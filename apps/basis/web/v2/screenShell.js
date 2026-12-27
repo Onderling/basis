@@ -19,7 +19,7 @@ import { readHousehold } from '../../src/v2/screenHousehold.js';
 import { buildFormSpec } from '../../src/forms/buildFormSpec.js';
 import { renderForm } from '../../src/web/domForm.js';
 import { confirmApplies } from '../../src/confirmApplies.js';
-import { SCREEN_STEP_UP_OUTCOMES, SCREEN_STEP_UP_UNANSWERED } from '../../src/v2/screenStepUp.js';
+import { STEP_UP_OUTCOMES, STEP_UP_UNANSWERED } from '../../src/v2/stepUp.js';
 
 const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -177,7 +177,7 @@ export async function startScreenShell(win = window) {
   view.onNudge(() => { if (household.isConnected) paintSoon(); });
   // what became of a request that waited for a yes in the person's own chat: said on that op's own line
   view.onNotice(({ outcome, op }) => {
-    if (!SCREEN_STEP_UP_OUTCOMES.includes(outcome) && outcome !== SCREEN_STEP_UP_UNANSWERED) return;
+    if (!STEP_UP_OUTCOMES.includes(outcome) && outcome !== STEP_UP_UNANSWERED) return;
     const at = [...root.querySelectorAll('[data-result-op]')].find((n) => n.getAttribute('data-result-op') === op);
     if (at) { at.textContent = t(`circle.connectScreen.stepup_${outcome}`); at.setAttribute('data-outcome', outcome); }
   });

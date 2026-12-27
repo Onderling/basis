@@ -1035,6 +1035,12 @@ export async function createSecureAgent(opts = {}) {
   // Read at every relay socket open; `relays.setPrimaryDevice` moves it at runtime. A function so the host's choice
   // store answers live; absent → plain registrations, as before.
   let primaryDevice = typeof opts.primaryDevice === 'function' ? opts.primaryDevice : () => opts.primaryDevice === true;
+  // A relay operator's tester code, per relay ADDRESS (the code is that relay's, never sent to another): read at each
+  // register by the transport. A refusal of it (`NEEDS_CODE` · `BAD_CODE` · `CODE_FULL`) is handed to the host to say.
+  const relayAdmissionCode = typeof opts.relayAdmissionCode === 'function' ? opts.relayAdmissionCode : () => null;
+  const onRelayAdmissionRefused = typeof opts.onRelayAdmissionRefused === 'function' ? opts.onRelayAdmissionRefused : null;
+  const admissionOf = (url) => () => { try { return relayAdmissionCode(url) ?? null; } catch { return null; } };
+  const sayAdmission = (tx) => { if (onRelayAdmissionRefused) tx.on('admission-refused', (info) => { try { onRelayAdmissionRefused(info); } catch { /* the host's notice never breaks the socket */ } }); };
   /** address → consecutive failed delivery attempts. Cleared by a success or a presence signal. */
   const deliveryFailures = new Map();
   /** peer address → the transport an envelope from it last arrived on (where that peer is). Overwritten per peer. */
@@ -2205,9 +2211,11 @@ export async function createSecureAgent(opts = {}) {
         identity,
         relayUrl,
         primaryDevice: () => primaryDevice() === true,
+        admissionCode: admissionOf(relayUrl),
         onUndelivered: (info) => relayGaveUp(box.tx, info),
       });
       box.tx = tx;
+      sayAdmission(tx);
       makeReceiveHandler(tx);
       // A send made before this socket opened was HELD — nothing could carry it, and no peer event
       // would ever flush it (presence flushes are per peer, on THEIR inbound). The socket opening is the
@@ -2444,9 +2452,11 @@ export async function createSecureAgent(opts = {}) {
       identity,
       relayUrl: url,
       primaryDevice: () => primaryDevice() === true,
+      admissionCode: admissionOf(url),
       onUndelivered: (info) => relayGaveUp(box.tx, info),
     });
     box.tx = tx;
+    sayAdmission(tx);
     if (forContact) contactOnlyRelays.add(tx);   // before the socket opens: nothing may take it for one of the person's own
     makeReceiveHandler(tx);                 // the secure receive wiring — same as the primary
     await tx.connect();                     // requests the socket; never blocks boot (see connectRelay)
@@ -2468,8 +2478,10 @@ export async function createSecureAgent(opts = {}) {
       identity: socketIdentity,
       relayUrl: url,
       primaryDevice: () => false,
+      admissionCode: admissionOf(url),
       onUndelivered: (info) => relayGaveUp(null, info),
     });
+    sayAdmission(tx);
     makeReceiveHandler(tx);                 // inbound for the persona lands in this one agent
     // what the persona could not send while it had no socket goes out now, on this socket (`resendHeld` keeps a
     // persona's held message on that persona's sockets) — as the primary socket's connect does for the default's

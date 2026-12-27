@@ -1,7 +1,7 @@
 /** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
  *  the empty line and the short choice, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
  *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-tabs`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
-import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 export function partStyles(theme) {
   const c = theme.color;
@@ -60,5 +60,38 @@ export function partStyles(theme) {
       textOn: { color: c[SHORT_CHOICE_LOOK.on.fg] },
     },
     empty: { fontSize: EMPTY_LINE_LOOK.size, fontStyle: EMPTY_LINE_LOOK.italic ? 'italic' : 'normal', color: c[EMPTY_LINE_LOOK.fg], marginVertical: 8 },
+  };
+}
+
+/**
+ * A line in a circle's chat, from the one declaration (CHAT_LINE_LOOK, src/v2/uiParts.js) and the theme's tokens only:
+ * the bubble, the small face beside someone else's line, the one grey line under it, a file in words, the day. The web
+ * twin is the `.circle-view__bubble*` rules of circle.css over the `--chat-*` properties written from the same look.
+ * Flat names, so the circle screen spreads them into its own styles.
+ */
+export function chatLineStyles(theme) {
+  const c = theme.color, L = CHAT_LINE_LOOK;
+  const size = (k) => theme.type[k];
+  const lh = (k, lead = 'body') => Math.round(theme.type[k] * theme.leading[lead]);
+  const face = theme.avatar[L.face.box];
+  return {
+    chatLine:        { flexDirection: 'row', alignItems: 'flex-end', gap: theme.space[L.face.gap], marginBottom: theme.space[L.list.between], maxWidth: `${L.bubble.maxWidthPct}%`, alignSelf: 'flex-start' },
+    chatLineMine:    { alignSelf: 'flex-end' },
+    chatLineConsent: { alignSelf: 'stretch', maxWidth: '100%' },
+    chatLineCol:     { flexShrink: 1, minWidth: 0 },
+    chatLineColMine: { alignItems: 'flex-end' },
+    bubble:          { paddingVertical: theme.space[L.bubble.padY], paddingHorizontal: theme.space[L.bubble.padX], borderWidth: 1, borderColor: c[L.bubble.otherBorder], borderRadius: theme.radius[L.bubble.radius], backgroundColor: c[L.bubble.otherBg], alignSelf: 'flex-start' },
+    bubbleMine:      { backgroundColor: c[L.bubble.mineBg], borderWidth: 0, alignSelf: 'flex-end' },
+    bubbleConsent:   { alignSelf: 'stretch', backgroundColor: c.consentBg, borderWidth: 1.5, borderColor: c.accentInk, borderStyle: 'dashed' },
+    bubbleSender:    { fontSize: size(L.sender.size), fontWeight: theme.weight[L.sender.weight], color: c[L.sender.fg], marginBottom: theme.space[L.sender.gap] },
+    bubbleText:      { fontSize: size(L.bubble.size), lineHeight: lh(L.bubble.size, L.bubble.leading), color: c[L.bubble.fg] },
+    chatFace:        { width: face, height: face, borderRadius: theme.radius[L.face.radius], borderWidth: 1, borderColor: c[L.face.ring], backgroundColor: c.paper2, alignItems: 'center', justifyContent: 'center', marginBottom: lh(L.foot.size) + theme.space[L.foot.gap] },
+    chatFaceText:    { fontSize: size(L.face.textSize), fontWeight: theme.weight[L.face.weight], color: c[L.face.fg] },
+    chatFoot:        { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space[L.foot.gap], marginTop: theme.space[L.foot.gap] },
+    chatFootEnd:     { justifyContent: 'flex-end' },
+    chatFootText:    { fontSize: size(L.foot.size), lineHeight: lh(L.foot.size), color: c[L.foot.fg] },
+    chatFileName:    { fontSize: size(L.bubble.size), fontWeight: theme.weight[L.file.nameWeight], color: c[L.bubble.fg] },
+    chatFileKind:    { fontSize: size(L.file.kindSize), color: c[L.file.kindFg] },
+    dayDivider:      { alignSelf: 'center', fontSize: size(L.day.size), color: c[L.day.fg], paddingVertical: theme.space[L.day.padY] },
   };
 }

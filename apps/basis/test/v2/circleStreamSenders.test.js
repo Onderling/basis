@@ -56,6 +56,10 @@ describe('one member, every address they can speak from (Frits 2026-09-03: keyed
   const stampAnna = (actor) =>
     stampSenderLabels([{ actor, text: 'hoi' }], { members: [member], viewerId: ME, policy: 'open' })[0];
 
+  it('gives her one avatar colour seed however she reaches the circle (the small face beside her lines)', () => {
+    for (const actor of ['circle-addr-1', 'circle-addr-2', 'key-anna']) expect(stampAnna(actor).senderSeed).toBe('webid:anna');
+  });
+
   it('labels her the same however she reaches the circle', () => {
     for (const actor of ['webid:anna', 'circle-addr-1', 'circle-addr-2', 'key-anna', 'stable-anna']) {
       const row = stampAnna(actor);

@@ -754,7 +754,7 @@
         "doc": "Een bericht dat na een tijdje nog verstuurd wordt: het wacht op dit apparaat tot er een verbinding is, en gaat dan vanzelf."
       },
       "maybe_received": {
-        "text": "Verzonden · nog niet bevestigd",
+        "text": "Verzonden, nog niet bevestigd",
         "doc": "Het is van dit apparaat vertrokken. Of het is aangekomen weten we niet, tenzij de ander dat zelf laat weten."
       },
       "stored": {
@@ -911,12 +911,12 @@
   },
   "scope": {
     "self": {
-      "text": "alleen jij",
-      "doc": "Message scope badge — private to you (not shared with the circle)."
+      "text": "Alleen jij",
+      "doc": "Who can read a chat line, first on the grey line under its bubble (chatLineFoot): kept to you, not shared with the circle."
     },
     "circle": {
-      "text": "hele kring",
-      "doc": "Message scope badge — reaches every member of the circle."
+      "text": "Hele kring",
+      "doc": "Who can read a chat line, first on the grey line under its bubble (chatLineFoot): every member of the circle."
     }
   },
   "calendar": {

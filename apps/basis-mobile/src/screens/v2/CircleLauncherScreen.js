@@ -194,7 +194,9 @@ import { createOnboardingFlags, asyncStorageOnboardingIo, keyCardPending } from 
 import { alphaViewModes, alphaViewMode, isAlphaTab } from '../../../../basis/src/v2/alphaSurface.js';
 import { chatComposerVisible } from '../../../../basis/src/v2/circleTabs.js';
 import { circleHeadBack, backToCircle } from '../../../../basis/src/v2/circleHead.js';
-import { backText } from '../../../../basis/src/v2/uiParts.js';
+import { backText, CHAT_LINE_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { chatLineFoot, chatLineFace, chatLineFile } from '../../../../basis/src/v2/chatLine.js';
+import { chatLineStyles } from './partStyles.js';
 import { buildOnboardingTemplate } from '../../../../basis/src/v2/onboardingTemplate.js';
 import { startGuidedSetup } from '../../../../basis/src/v2/guidedSetup.js';
 import { onboardingTurn, answerOnboarding, parseOnboardingAction } from '../../../../basis/src/v2/onboardingChat.js';
@@ -5787,156 +5789,187 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
   // lights up when payload.consent is stamped. No backend consent logic is invented.
   const isConsent = !!payload.consent;
   const isBotRow = row.event?.actor === 'bot' || row.actor === 'bot';
+  // THE LINE (the filled chat, shared projection src/v2/chatLine.js): the small face beside someone else's line, the
+  // frame holding only what was said, and the one grey line under it (who can read it · how far it got · when)
+  const face = chatLineFace(row, { mine: isMine, label: sender });
+  const foot = chatLineFoot(row, { mine: isMine, delivery: isLocalChat ? { state: deliveryState, reason: deliveryReason, waiting: deliveryWaiting, relayGaveUp: deliveryRelayGaveUp } : null });
+  // a file said in words (its name, then what it is), in place of the line's text and a box; a picture keeps its card
+  const file = chatLineFile(payload.card, text);
+  const fileInWords = !!(file && !file.picture);
+  const canOpenFile = fileInWords && typeof deliveryOpts?.onOpenCardFile === 'function';
   return (
     <View
       key={row.id}
-      style={[styles.bubble, isMine && styles.bubbleMine, isConsent && styles.bubbleConsent]}
+      style={[styles.chatLine, isMine && styles.chatLineMine, isConsent && styles.chatLineConsent]}
       testID={`circle-bubble-${row.id}`}
     >
-      {sender && !isMine ? <Text style={styles.bubbleSender}>{sender}</Text> : null}
-      {/* "only you" vs "whole circle" scope badge — one presentation of payload.scope. */}
-      {payload.kind === 'chat-message' ? (
-        <Text
-          style={[styles.bubbleScope, payload.scope === 'circle' ? styles.bubbleScopeCircle : styles.bubbleScopeSelf]}
-          testID={`circle-scope-${payload.scope === 'circle' ? 'circle' : 'self'}-${row.id}`}
-        >
-          {payload.scope === 'circle' ? `👥 ${t('circle.scope.circle')}` : `👤 ${t('circle.scope.self')}`}
-        </Text>
-      ) : null}
-      {(() => {
-        // Long BOT bubbles (verify-summary et al.) chunk to a preview + a Show more/less toggle so a long
-        // summary isn't hard-truncated at 4 lines; short bot bubbles + non-bot bubbles keep the 4-line cap.
-        const isBot = row.event?.actor === 'bot' || row.actor === 'bot';
-        const { head, rest } = isBot ? chunkBubble(text) : { head: text, rest: '' };
-        const chunked = rest !== '';
-        const shown = !chunked || deliveryOpts?.isBubbleExpanded?.(row.id) ? text : `${head}…`;
-        const expanded = chunked && deliveryOpts?.isBubbleExpanded?.(row.id);
-        return (
-          <>
-            <Text style={styles.bubbleText} numberOfLines={chunked ? undefined : 4}>
-              {kind ? (<Text style={styles.bubbleKind}>{kind}  </Text>) : null}
-              {shown}
-            </Text>
-            {chunked ? (
-              <Pressable onPress={() => deliveryOpts?.onToggleBubble?.(row.id)} hitSlop={6} testID={`circle-more-${row.id}`}>
-                <Text style={styles.bubbleMore}>{expanded ? t('circle.bubble.show_less') : t('circle.bubble.show_more')}</Text>
-              </Pressable>
-            ) : null}
-          </>
-        );
-      })()}
-      {/* A card riding this message — an appointment, a shared item, a file, a photo. Web paints this
-          through the shared dom adapter, which RN cannot use; both shells read the SAME `cardSummary`
-          so a card cannot say different things on the two platforms. The message's own text is the
-          caption, so a card that fails to summarise still leaves a readable line. */}
-      {(() => {
-        const summary = cardSummary(payload.card);
-        if (!summary) return null;
-        // a picture draws: its sealed inline thumbnail, opened with THIS circle's key (web's chip does the same)
-        const picture = payload.card?.kind === 'media-card' && typeof deliveryOpts?.mediaOpener === 'function'
-          ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
-        return (
-          <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
-            disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
-            onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)}>
-            {picture?.thumbUri ? (
-              <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
-                accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />
-            ) : null}
-            {/* a file with no caption is titled by what it is ("PDF document"): the same word web's card shows */}
-            <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title || (summary.kindKey ? t(summary.kindKey) : '')}</Text>
-            {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
-          </Pressable>
-        );
-      })()}
-      {/* Per-answer transparency badge (web parity, site .msg .src) — how a BOT
-          answer came about. Only when a bot row carries payload.provenance: a string
-          renders verbatim (pipeline-stamped, already localized), an object {llmUsed}
-          localizes here. SEAM: nothing stamps provenance onto circle replies yet, so
-          it stays dormant until the answer pipeline carries it. Never fabricated. */}
-      {payload.provenance != null && isBotRow ? (
-        <Text style={styles.bubbleProvenance} testID={`circle-provenance-${row.id}`}>
-          {typeof payload.provenance === 'string'
-            ? payload.provenance
-            : t(payload.provenance.llmUsed ? 'circle.view.provenance_llm' : 'circle.view.provenance_direct')}
-        </Text>
-      ) : null}
-      {embedChipsOf(payload).length > 0 ? (
-        <View style={styles.bubbleEmbeds}>
-          {embedChipsOf(payload).map((e) => {
-            const typeKey = embedTypeLabelKey(e.type);
-            const typeLabel = t(typeKey);
-            const typeText = (typeLabel && typeLabel !== typeKey) ? typeLabel : e.type;
-            const screen = screenForEmbedType(e.type);
-            const onEmbedOpen = deliveryOpts?.onEmbedOpen;
-            const tappable = !!(screen && !e.locked && typeof onEmbedOpen === 'function');
-            const label = `${e.icon} ${typeText}: ${e.label ?? shortRef(e.ref)}`;
-            return tappable ? (
-              <Pressable key={e.ref} style={styles.bubbleEmbed} testID={`circle-embed-${e.ref}`}
-                onPress={() => onEmbedOpen({ type: e.type, ref: e.ref, screen })}>
-                <Text style={styles.bubbleEmbedText}>{label}</Text>
-              </Pressable>
-            ) : (
-              <View key={e.ref} style={styles.bubbleEmbed} testID={`circle-embed-${e.ref}`}>
-                <Text style={styles.bubbleEmbedText}>{label}</Text>
-              </View>
-            );
-          })}
+      {face ? (
+        <View style={[styles.chatFace, face.colour ? { backgroundColor: face.colour.avatar } : null]} testID={`circle-face-${row.id}`}
+          accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={styles.chatFaceText}>{face.initial}</Text>
         </View>
       ) : null}
-      {actions.length > 0 ? (
-        <View style={styles.rowActions}>
-          {actions.map((a) => (
-            <Pressable
-              key={a.id}
-              style={[styles.rowActionBtn, a.disabled ? { opacity: 0.45 } : null]}
-              disabled={a.disabled === true}   // greyed by the one fold
-              testID={`circle-rowaction-${a.action}`}
-              onPress={() => { if (onRowAction) onRowAction(a, row); else console.info('[circle] action', a.action, row.id); }}
-            >
-              <Text style={styles.rowActionText}>{t(a.label)}</Text>
+      <View style={[styles.chatLineCol, isMine && styles.chatLineColMine]}>
+        <View style={[styles.bubble, isMine && styles.bubbleMine, isConsent && styles.bubbleConsent]}>
+          {sender && !isMine ? <Text style={styles.bubbleSender}>{sender}</Text> : null}
+          {fileInWords ? (
+            <Pressable disabled={!canOpenFile} accessibilityRole={canOpenFile ? 'button' : 'text'} testID={`circle-file-${row.id}`}
+              onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)}>
+              <Text style={styles.chatFileName}>{file.name || t(file.kindKey)}</Text>
+              {file.name ? <Text style={styles.chatFileKind}>{t(file.kindKey)}</Text> : null}
             </Pressable>
-          ))}
-        </View>
-      ) : null}
-      {/* §8 — report another member's human message (a governance `message` report). */}
-      {typeof deliveryOpts?.onReportMessage === 'function' && !isMine && !isBotRow && payload.kind === 'chat-message' ? (
-        <Pressable onPress={() => deliveryOpts.onReportMessage(row)} hitSlop={6} testID={`circle-report-${row.id}`}>
-          <Text style={styles.bubbleReport}>{t('circle.governance.report_message')}</Text>
-        </Pressable>
-      ) : null}
-      {msgButtons.length > 0 ? (
-        <View style={styles.rowActions}>
-          {msgButtons.map((b) => {
-            // Bulletin restyle — a consent-card button carries `variant` so the
-            // "ja, doorsturen" (primary, filled ink) / "nee, ik kies zelf"
-            // (secondary, ink-outline) pair reads right (web parity).
-            const primary = b.variant === 'primary';
-            const secondary = b.variant === 'secondary';
+          ) : null}
+          {fileInWords ? null : (() => {
+            // Long BOT bubbles (verify-summary et al.) chunk to a preview + a Show more/less toggle so a long
+            // summary isn't hard-truncated at 4 lines; short bot bubbles + non-bot bubbles keep the 4-line cap.
+            const isBot = row.event?.actor === 'bot' || row.actor === 'bot';
+            const { head, rest } = isBot ? chunkBubble(text) : { head: text, rest: '' };
+            const chunked = rest !== '';
+            const shown = !chunked || deliveryOpts?.isBubbleExpanded?.(row.id) ? text : `${head}…`;
+            const expanded = chunked && deliveryOpts?.isBubbleExpanded?.(row.id);
             return (
-              <Pressable
-                key={b.id}
-                style={[styles.rowActionBtn, primary && styles.consentBtnPrimary, secondary && styles.consentBtnSecondary, b.disabled ? { opacity: 0.45 } : null]}
-                accessibilityRole="button"
-                disabled={b.disabled === true}   // an inline button whose op the circle greys
-                testID={`circle-msgbtn-${b.id}`}
-                onPress={() => { if (onBubbleButton) onBubbleButton(b); }}
-              >
-                <Text style={[styles.rowActionText, primary && styles.consentBtnPrimaryText]}>
-                  {/* web parity: a declared `labelKey` is resolved, a literal `label` printed as given. */}
-                  {b.labelKey ? t(b.labelKey) : b.label}
+              <>
+                <Text style={styles.bubbleText} numberOfLines={chunked ? undefined : 4}>
+                  {kind ? (<Text style={styles.bubbleKind}>{kind}  </Text>) : null}
+                  {shown}
                 </Text>
+                {chunked ? (
+                  <Pressable onPress={() => deliveryOpts?.onToggleBubble?.(row.id)} hitSlop={6} testID={`circle-more-${row.id}`}>
+                    <Text style={styles.bubbleMore}>{expanded ? t('circle.bubble.show_less') : t('circle.bubble.show_more')}</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            );
+          })()}
+          {/* A card riding this message — an appointment, a shared item, a file, a photo. Web paints this
+              through the shared dom adapter, which RN cannot use; both shells read the SAME `cardSummary`
+              so a card cannot say different things on the two platforms. The message's own text is the
+              caption, so a card that fails to summarise still leaves a readable line. */}
+          {(() => {
+            const summary = fileInWords ? null : cardSummary(payload.card);
+            if (!summary) return null;
+            // a picture draws: its sealed inline thumbnail, opened with THIS circle's key (web's chip does the same)
+            const picture = payload.card?.kind === 'media-card' && typeof deliveryOpts?.mediaOpener === 'function'
+              ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
+            return (
+              <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
+                disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
+                onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)}>
+                {picture?.thumbUri ? (
+                  <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
+                    accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />
+                ) : null}
+                {/* a file with no caption is titled by what it is ("PDF document"): the same word web's card shows */}
+                <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title || (summary.kindKey ? t(summary.kindKey) : '')}</Text>
+                {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
               </Pressable>
             );
-          })}
+          })()}
+          {/* Per-answer transparency badge (web parity, site .msg .src) — how a BOT
+              answer came about. Only when a bot row carries payload.provenance: a string
+              renders verbatim (pipeline-stamped, already localized), an object {llmUsed}
+              localizes here. SEAM: nothing stamps provenance onto circle replies yet, so
+              it stays dormant until the answer pipeline carries it. Never fabricated. */}
+          {payload.provenance != null && isBotRow ? (
+            <Text style={styles.bubbleProvenance} testID={`circle-provenance-${row.id}`}>
+              {typeof payload.provenance === 'string'
+                ? payload.provenance
+                : t(payload.provenance.llmUsed ? 'circle.view.provenance_llm' : 'circle.view.provenance_direct')}
+            </Text>
+          ) : null}
+          {embedChipsOf(payload).length > 0 ? (
+            <View style={styles.bubbleEmbeds}>
+              {embedChipsOf(payload).map((e) => {
+                const typeKey = embedTypeLabelKey(e.type);
+                const typeLabel = t(typeKey);
+                const typeText = (typeLabel && typeLabel !== typeKey) ? typeLabel : e.type;
+                const screen = screenForEmbedType(e.type);
+                const onEmbedOpen = deliveryOpts?.onEmbedOpen;
+                const tappable = !!(screen && !e.locked && typeof onEmbedOpen === 'function');
+                const label = `${e.icon} ${typeText}: ${e.label ?? shortRef(e.ref)}`;
+                return tappable ? (
+                  <Pressable key={e.ref} style={styles.bubbleEmbed} testID={`circle-embed-${e.ref}`}
+                    onPress={() => onEmbedOpen({ type: e.type, ref: e.ref, screen })}>
+                    <Text style={styles.bubbleEmbedText}>{label}</Text>
+                  </Pressable>
+                ) : (
+                  <View key={e.ref} style={styles.bubbleEmbed} testID={`circle-embed-${e.ref}`}>
+                    <Text style={styles.bubbleEmbedText}>{label}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+          {actions.length > 0 ? (
+            <View style={styles.rowActions}>
+              {actions.map((a) => (
+                <Pressable
+                  key={a.id}
+                  style={[styles.rowActionBtn, a.disabled ? { opacity: 0.45 } : null]}
+                  disabled={a.disabled === true}   // greyed by the one fold
+                  testID={`circle-rowaction-${a.action}`}
+                  onPress={() => { if (onRowAction) onRowAction(a, row); else console.info('[circle] action', a.action, row.id); }}
+                >
+                  <Text style={styles.rowActionText}>{t(a.label)}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {/* §8 — report another member's human message (a governance `message` report). */}
+          {typeof deliveryOpts?.onReportMessage === 'function' && !isMine && !isBotRow && payload.kind === 'chat-message' ? (
+            <Pressable onPress={() => deliveryOpts.onReportMessage(row)} hitSlop={6} testID={`circle-report-${row.id}`}>
+              <Text style={styles.bubbleReport}>{t('circle.governance.report_message')}</Text>
+            </Pressable>
+          ) : null}
+          {msgButtons.length > 0 ? (
+            <View style={styles.rowActions}>
+              {msgButtons.map((b) => {
+                // Bulletin restyle — a consent-card button carries `variant` so the
+                // "ja, doorsturen" (primary, filled ink) / "nee, ik kies zelf"
+                // (secondary, ink-outline) pair reads right (web parity).
+                const primary = b.variant === 'primary';
+                const secondary = b.variant === 'secondary';
+                return (
+                  <Pressable
+                    key={b.id}
+                    style={[styles.rowActionBtn, primary && styles.consentBtnPrimary, secondary && styles.consentBtnSecondary, b.disabled ? { opacity: 0.45 } : null]}
+                    accessibilityRole="button"
+                    disabled={b.disabled === true}   // an inline button whose op the circle greys
+                    testID={`circle-msgbtn-${b.id}`}
+                    onPress={() => { if (onBubbleButton) onBubbleButton(b); }}
+                  >
+                    <Text style={[styles.rowActionText, primary && styles.consentBtnPrimaryText]}>
+                      {/* web parity: a declared `labelKey` is resolved, a literal `label` printed as given. */}
+                      {b.labelKey ? t(b.labelKey) : b.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
         </View>
-      ) : null}
-      {/* Delivery state: the ONE chip (rn/DeliveryChip.js) that the contact thread's own bubbles paint too, over the
-          SHARED presentation table (deliverySettings.js) the web bubble reads. */}
-      <DeliveryChip state={deliveryState} reason={deliveryReason} waiting={deliveryWaiting} relayGaveUp={deliveryRelayGaveUp} rowId={row.id} onRetry={onRetryDelivery} />
+        {foot.parts.length ? (
+          <View style={[styles.chatFoot, foot.align === 'end' && styles.chatFootEnd]} testID={`circle-foot-${row.id}`}>
+            {foot.parts.flatMap((part, i) => {
+              // the parts joined by the look's mark (CHAT_LINE_LOOK.foot.join), as web's ::before
+              const sep = i > 0 ? [<Text key={`j${i}`} style={styles.chatFootText}>{CHAT_LINE_JOIN}</Text>] : [];
+              if (part.part === 'audience') {
+                return [...sep, <Text key="a" style={styles.chatFootText} testID={`circle-scope-${part.scope}-${row.id}`}>{t(part.key)}</Text>];
+              }
+              if (part.part === 'delivery') {
+                // the ONE chip (rn/DeliveryChip.js) the contact thread paints too, over the SHARED presentation table
+                return [...sep, <DeliveryChip key="d" inline state={deliveryState} reason={deliveryReason} waiting={deliveryWaiting} relayGaveUp={deliveryRelayGaveUp} rowId={row.id} onRetry={onRetryDelivery} />];
+              }
+              return [...sep, <Text key="t" style={styles.chatFootText}>{part.text}</Text>];
+            })}
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
+
+const CHAT_LINE_JOIN = CHAT_LINE_LOOK.foot.join;
 
 function dayKeyOf(ts) {
   if (typeof ts !== 'number' || !Number.isFinite(ts)) return 'unknown';
@@ -7255,20 +7288,11 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   chatName:  { fontSize: 12.5, fontWeight: '700', color: theme.color.ink },
   chatScroll:{ flex: 1 },
   chatListPad:{ paddingHorizontal: 2, paddingVertical: 8 },
-  // chat bubbles + composer (v2 §1+§5). Others'/bot = --bot-bg + --bot-line (left);
-  // mine = --me-bg block (right, no border) — web parity.
-  bubble:           { padding: 10, borderWidth: 1, borderColor: theme.color.botLine, borderRadius: theme.radius.md, backgroundColor: theme.color.botBg, marginBottom: 6, maxWidth: '78%', alignSelf: 'flex-start' },
-  bubbleMine:       { backgroundColor: theme.color.meBg, borderWidth: 0, alignSelf: 'flex-end', maxWidth: '74%' },
-  // LLM-forward consent/handoff card — a bot bubble variant: dashed rust border, peach fill, full width.
-  bubbleConsent:    { alignSelf: 'stretch', maxWidth: '100%', backgroundColor: theme.color.consentBg, borderWidth: 1.5, borderColor: theme.color.accentInk, borderStyle: 'dashed' },
-  // No uppercase on a sender: a handle is a name, not a heading — and it made a raw key SHOUT (W10).
-  bubbleSender:     { fontSize: 11, color: theme.color.inkSoft, letterSpacing: 0.3, marginBottom: 2 },
+  // a line in the chat: the bubble, the small face, the one grey line under it, a file in words, the day — all from the
+  // shared look (CHAT_LINE_LOOK through partStyles.js, theme tokens only), the one web's --chat-* properties come from
+  ...chatLineStyles(theme),
   // Per-answer transparency badge (web parity, site .msg .src) — one small mono line.
   bubbleProvenance: { marginTop: 5, fontFamily: theme.font.mono, fontSize: 10.5, color: theme.color.inkSoft },
-  bubbleScope:      { alignSelf: 'flex-start', fontSize: 10, fontWeight: '600', paddingHorizontal: 7, paddingVertical: 1, borderRadius: 9, marginBottom: 3, overflow: 'hidden' },
-  bubbleScopeSelf:  { backgroundColor: theme.color.paper, color: theme.color.inkSoft },
-  bubbleScopeCircle: { backgroundColor: theme.color.blueBg, color: theme.color.blue },
-  bubbleText:       { fontSize: 14, color: theme.color.ink },
   bubbleKind:       { fontSize: 11, fontWeight: '700', color: theme.color.accent },
   bubbleMore:       { marginTop: 4, fontSize: 12, fontWeight: '700', color: theme.color.accent },
   bubbleReport:     { marginTop: 4, fontSize: 11, color: theme.color.inkSoft },
@@ -7276,7 +7300,6 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   bubbleEmbeds:     { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   bubbleEmbed:      { borderWidth: 1, borderColor: theme.color.line, backgroundColor: theme.color.card, borderRadius: 999, paddingVertical: 2, paddingHorizontal: 9 },
   bubbleEmbedText:  { fontSize: 12, color: theme.color.ink },
-  dayDivider:       { alignSelf: 'center', fontSize: 11, color: theme.color.inkSoft, fontStyle: 'italic', paddingVertical: 8 },
   composer:         { flexDirection: 'row', gap: 8, alignItems: 'center', paddingTop: 8, paddingBottom: 4, borderTopWidth: 1, borderTopColor: theme.color.line, marginTop: 4 },
   // The "+" affordance and its menu — the composer's attach control (web parity: `circle-view__attach`).
   composerAttach:     { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: theme.color.inkSoft, alignItems: 'center', justifyContent: 'center' },

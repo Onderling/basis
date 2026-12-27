@@ -35,8 +35,8 @@ test('the circle "+" offers the file entry, and a picked photo posts', async ({ 
   expect(errs).toEqual([]);
 });
 
-// A PDF in a circle (the alpha file types): it posts, its card says what it is, and View opens it as itself (a link the
-// browser opens), never as a broken picture.
+// A PDF in a circle (the alpha file types): it posts, its line says its name and what it is, and a tap on the name opens
+// it as itself (a link the browser opens), never as a broken picture.
 test('a picked PDF posts, says "PDF document", and opens as itself', async ({ page }) => {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
@@ -51,9 +51,11 @@ test('a picked PDF posts, says "PDF document", and opens as itself', async ({ pa
   await fileEntry.first().click();
   const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
   await (await chooser).setFiles({ name: 'notes.pdf', mimeType: 'application/pdf', buffer: pdf });
-  const card = page.locator('.circle-view__bubble .cc-media-card').last();
-  await expect(card.locator('.cc-media-placeholder'), 'the card says what the file is').toContainText(/PDF/, { timeout: 30_000 });
-  await card.locator('.cc-media-view').click();
+  // the filled chat: a file is said in words in the bubble — its name, then what it is — and its name opens it
+  const file = page.locator('.circle-view__bubble .circle-view__file').last();
+  await expect(file.locator('.circle-view__file-kind'), 'the line says what the file is').toContainText(/PDF/, { timeout: 30_000 });
+  await expect(file.locator('.circle-view__file-name'), 'the line says the file\'s name, not its media id').toHaveText('notes.pdf');
+  await file.locator('.circle-view__file-name').click();
   const open = page.locator('.cc-media-lightbox a.cc-media-lightbox__open');
   await expect(open, 'View opens the PDF as itself').toBeVisible({ timeout: 15_000 });
   expect(await page.locator('.cc-media-lightbox img').count()).toBe(0);

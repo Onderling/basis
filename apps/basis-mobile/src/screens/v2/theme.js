@@ -32,11 +32,16 @@ const FONT = {
   mono:      'monospace',
 };
 
+// the type scale, line heights, weights and avatar sizes are the shared ones (src/v2/theme.js): one edit, both shells
 const wrap = (tokens) => ({
-  color:  tokens.color,
-  radius: tokens.radius,
-  space:  tokens.space,
-  font:   FONT,
+  color:   tokens.color,
+  radius:  tokens.radius,
+  space:   tokens.space,
+  type:    THEME.type,
+  leading: THEME.leading,
+  weight:  THEME.weight,
+  avatar:  THEME.avatar,
+  font:    FONT,
 });
 
 /**

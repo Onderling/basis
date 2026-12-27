@@ -1043,7 +1043,7 @@ function renderMediaCard(rendered, state, ctx) {
  * @param {(k: string) => string} [a.t]  translate fn (chrome strings)
  * @returns {{ close: () => void }}
  */
-function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
+export function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
   const tt = (k, fb) => (t ? t(k) : fb);
   const container = doc.createElement('div');
   container.className = 'cc-media-lightbox';

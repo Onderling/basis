@@ -164,6 +164,16 @@ describe('the tester code from the operator\'s environment', () => {
     a.admit('d3', 'tester'); a.countSend('d3');
     expect(a.dayEntries(), 'old day counts were kept').toBe(1);
   });
+  it('a small address that later brings the code frees its small place', () => {
+    const a = createTesterAdmission({ code: CODE, maxAddresses: 5, sendsPerDay: 10, withoutCode: 'small', smallAddresses: 1 });
+    expect(a.admit('s1', 'small')).toBe(true);
+    expect(a.check('s2', undefined).ok).toBe(false);
+    expect(a.admit('s1', 'tester')).toBe(true);
+    expect(a.check('s2', undefined)).toMatchObject({ ok: true, cls: 'small' });
+  });
+  it('RELAY_SMALL_ADDRESSES sets the small cap', () => {
+    expect(testerCodeFromEnv({ RELAY_TESTER_CODE: CODE, RELAY_SMALL_ADDRESSES: '7' }, parse)).toMatchObject({ smallAddresses: 7 });
+  });
   it('the admission itself: no code set → no admission (the relay asks nothing)', () => {
     expect(createTesterAdmission({ code: '', maxAddresses: 1, sendsPerDay: 1 })).toBeNull();
   });

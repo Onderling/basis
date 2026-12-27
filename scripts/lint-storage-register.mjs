@@ -35,6 +35,7 @@ const REGISTER = 'apps/basis/src/v2/storageRegister.js';
 
 /** Rows opened somewhere rule 2 cannot see by id: the place, and why. */
 export const OPENED_ELSEWHERE = Object.freeze({
+  plusThreads: "beside the settings store under a derived name (besidePersistDb(settingsPersistDb, PLUS_THREADS_SUFFIX), plusThreadsStore.js); test/plusThreadsKept.test.js pins the name to this row",
   helpCircleStore: "by the per-circle name (circleStorageName) for the help circle, whose id is the literal 'cc-help'",
   helpCircleCache: "by the per-circle cache name (circleStorageName) for the help circle, whose id is the literal 'cc-help'",
   vaultOwnerRootKey: "a key inside the device vault ('owner-root', ownerRootRestore.js / personaRuntime.js); the vault adds the prefix",

@@ -606,7 +606,8 @@
 .circle-view__bubble-meta--end { justify-content: flex-end; }
 .circle-view__foot-part + .circle-view__foot-part::before { content: var(--chat-foot-join); margin-right: var(--chat-foot-gap); color: var(--chat-foot-fg); }
 /* a file in a bubble, said in words: its name, then what it is */
-.circle-view__file { display: flex; flex-direction: column; align-items: flex-start; }
+.circle-view__file { display: flex; flex-direction: column; align-items: flex-start; gap: var(--chat-file-gap); }
+.circle-view__file .cc-media-thumb { border-radius: var(--chat-file-radius); }
 .circle-view__file-name { font-weight: var(--chat-file-name-weight); color: var(--chat-bubble-fg); padding: 0; text-align: left; }
 .circle-view__file-kind { font-size: var(--chat-file-kind-size); color: var(--chat-file-kind-fg); }
 .circle-view__bubble-kind { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--paper); color: var(--accent-ink); margin-right: 6px; vertical-align: middle; }
@@ -671,16 +672,17 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .circle-view__composer-input { flex: 1; padding: 9px 12px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink); }
 .circle-view__composer-input::placeholder { color: var(--ink-soft); }
 .circle-view__composer-input:focus { outline: none; border-color: var(--accent); }
-/* send and attach are one square family (quiet: line border, paper, ink) — they were two looks side by side */
+/* send and attach are one square family (quiet: line border, paper, ink) — they were two looks side by side. Their size
+   is the theme's `box.control`, the same token as the face beside a chat line (Frits 2026-12-27: equal sizes) */
 .circle-view__composer-send {
-  cursor: pointer; font: inherit; font-size: 16px; font-weight: 700; line-height: 1; width: 36px; height: 36px; padding: 0; flex: 0 0 auto;
+  cursor: pointer; font: inherit; font-size: 16px; font-weight: 700; line-height: 1; width: var(--box-control); height: var(--box-control); padding: 0; flex: 0 0 auto;
   border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink);
 }
 .circle-view__composer-send:hover { border-color: var(--accent); }
 
 /* media P1 — sealed-media attach button (only rendered when the circle has a seal strategy). */
 .circle-view__attach {   /* "Add something": outlined like the send button, the sign heavier so it reads as a button */
-  cursor: pointer; font-size: 20px; font-weight: 600; line-height: 1; width: 36px; height: 36px; padding: 0; flex: 0 0 auto;
+  cursor: pointer; font-size: 20px; font-weight: 600; line-height: 1; width: var(--box-control); height: var(--box-control); padding: 0; flex: 0 0 auto;
   border: 1.5px solid var(--ink-soft); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink);
 }
 .circle-view__attach:hover { border-color: var(--accent); }

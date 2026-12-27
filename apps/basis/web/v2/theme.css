@@ -31,7 +31,7 @@
   --weight-regular: 400;
   --weight-medium: 600;
   --weight-bold: 700;
-  --avatar-chat: 24px;
+  --box-control: 36px;
 
   --font-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
   --font-sans:  "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
@@ -57,16 +57,18 @@
   --chat-foot-fg: var(--ink-soft);
   --chat-foot-gap: var(--space-xs);
   --chat-foot-join: "·";
-  --chat-face-box: var(--avatar-chat);
+  --chat-face-box: var(--box-control);
   --chat-face-radius: var(--radius-pill);
   --chat-face-fg: var(--on-tint);
-  --chat-face-text-size: var(--type-meta);
+  --chat-face-text-size: var(--type-body);
   --chat-face-weight: var(--weight-bold);
   --chat-face-ring: var(--line);
   --chat-face-gap: var(--space-sm);
   --chat-file-name-weight: var(--weight-bold);
   --chat-file-kind-size: var(--type-small);
   --chat-file-kind-fg: var(--ink-soft);
+  --chat-file-radius: var(--radius);
+  --chat-file-gap: var(--space-xs);
   --chat-day-size: var(--type-meta);
   --chat-day-fg: var(--ink-soft);
   --chat-day-pad-y: var(--space-sm);

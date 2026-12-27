@@ -792,28 +792,39 @@ describe('renderCircleView · §8 message report affordance', () => {
     event: { id: 'b1', type: 'chat-message', payload: { text: 'hoi' } },
   }];
 
-  it("shows a report button on ANOTHER member's message and fires onReportMessage", () => {
+  // the menu a right-click (or a long press) on a line opens: the shared window, rows from messageMenuRows
+  const openLineMenu = (el, id) => {
+    document.querySelectorAll('.circle-view__message-menu').forEach((n) => n.remove());
+    const ev = new Event('contextmenu', { bubbles: true, cancelable: true });
+    el.querySelector(`.circle-view__bubble[data-row-id="${id}"]`).dispatchEvent(ev);
+    return { prevented: ev.defaultPrevented, item: document.querySelector('.circle-view__message-menu-item[data-action="report"]') };
+  };
+
+  it("the bubble holds no report button; ANOTHER member's line has it in its long-press menu, which files the report", () => {
     const el = mount();
     const onReportMessage = vi.fn();
     renderCircleView(el, { circle, rows: chatRows, t, localActor: 'me', onReportMessage });
-    const rep = el.querySelector('.circle-view__bubble-report');
-    expect(rep).toBeTruthy();
-    rep.click();
+    expect(el.querySelector('.circle-view__bubble-report')).toBeNull();
+    expect(el.querySelector('.circle-view__bubble').textContent).not.toContain('circle.governance.report_message');
+    const { prevented, item } = openLineMenu(el, 'm1');
+    expect(prevented).toBe(true);
+    expect(item.textContent).toContain('circle.governance.report_message');
+    item.click();
     expect(onReportMessage).toHaveBeenCalledWith('m1', expect.objectContaining({ id: 'm1' }));
   });
 
-  it('no report button on your OWN message, or on a bot message, or when unwired', () => {
+  it('no report row (and the browser keeps its own menu) on your OWN line, on a bot line, or when unwired', () => {
     const own = mount();
     renderCircleView(own, { circle, rows: chatRows, t, localActor: 'Pieter', onReportMessage: () => {} });
-    expect(own.querySelector('.circle-view__bubble-report')).toBeNull();
+    expect(openLineMenu(own, 'm1')).toEqual({ prevented: false, item: null });
 
     const bot = mount();
     renderCircleView(bot, { circle, rows: botRows, t, localActor: 'me', onReportMessage: () => {} });
-    expect(bot.querySelector('.circle-view__bubble-report')).toBeNull();
+    expect(openLineMenu(bot, 'b1')).toEqual({ prevented: false, item: null });
 
     const unwired = mount();
     renderCircleView(unwired, { circle, rows: chatRows, t, localActor: 'me' });
-    expect(unwired.querySelector('.circle-view__bubble-report')).toBeNull();
+    expect(openLineMenu(unwired, 'm1')).toEqual({ prevented: false, item: null });
   });
 });
 

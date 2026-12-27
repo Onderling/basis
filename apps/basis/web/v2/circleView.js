@@ -46,8 +46,9 @@ import { labelShown } from '../../src/v2/personLabel.js';
 import { renderMandateLegibility } from './mandatePicker.js';
 // media — the sealed media-card chip renders via the existing shared
 // domAdapter branch (renderToDom → renderMediaCard), NOT a re-implementation.
-import { renderToDom, openMediaLightbox } from '../../src/web/domAdapter.js';
+import { renderToDom, openMediaLightbox, mediaThumbnail } from '../../src/web/domAdapter.js';
 import { chatLineFoot, chatLineFace, chatLineFile } from '../../src/v2/chatLine.js';
+import { messageMenuRows } from '../../src/v2/menuWindows.js';
 import { renderCircleScreen } from './circleScreen.js';
 import { renderCircleNoticeboard } from './circleNoticeboard.js';
 import { closeRemovedButton } from './closeRemovedButton.js';
@@ -81,7 +82,7 @@ export function renderCircleView(container, {
   onAction,
   onEmbedButton = null,   // S6.A — tap an inline manifest button on a bot reply
   onEmbedOpen = null,     // tap a "See also" embed chip → open the item's screen
-  onReportMessage = null, // §8 — report a message to the circle's admins (per-bubble affordance)
+  onReportMessage = null, // §8 — report a message to the circle's admins (a row of the line's long-press menu, messageMenuRows)
   more = null,
   composerPlaceholder = null,
   composerPrefill = null,   // convergence — the ✏ edit opens the composer with the point's current text
@@ -926,10 +927,9 @@ export function paintDeliveryChip(root, rowId, state, {
   if (existing) existing.replaceWith(next);
   else {
     // No chip yet (the message was sent in a state that shows nothing). It belongs in the grey line under the bubble,
-    // before the time, which is where the initial render puts it (chatLineFoot's order).
+    // last, after the time and who can read it, which is where the initial render puts it (chatLineFoot's order).
     const meta = bubble.querySelector(`.${metaClass}`) ?? bubble;
-    const time = meta.querySelector(':scope > .circle-view__bubble-time');
-    if (time) meta.insertBefore(next, time); else meta.appendChild(next);
+    meta.appendChild(next);
   }
   return true;
 }
@@ -1037,7 +1037,9 @@ function renderBubble(row, {
   // of a box inside the bubble. A picture keeps showing itself (its card, below).
   const cardEmbed = row.event?.payload?.card;
   const file = chatLineFile(cardEmbed, fullText);
-  const fileInWords = !!(file && !file.picture);
+  // every file is said in words, a picture too (its thumbnail above them): its name once, never its mime, its size in
+  // pixels or a kind icon (Frits 2026-12-27). What the line says beside the file (`file.text`) stays under it.
+  const fileInWords = !!file;
   if (fileInWords) body.appendChild(paintFileInWords(file, cardEmbed, { tr, media: withPoster(media, row.event?.actor ?? null) }));
   const text = document.createElement('div');
   text.className = 'circle-view__bubble-text';
@@ -1045,7 +1047,10 @@ function renderBubble(row, {
   // non-bot lines render whole. Same chunkBubble the mobile shell uses → identical truncation.
   const isBot = row.event?.actor === 'bot';
   const { head, rest } = isBot ? chunkBubble(fullText) : { head: fullText, rest: '' };
-  if (fileInWords) { /* the file's words stand for the line */ }
+  if (fileInWords) {
+    // the file's words stand for the line; words said beside it stay
+    if (file.text) { text.textContent = file.text; body.appendChild(text); }
+  }
   else if (rest === '') { text.textContent = fullText; body.appendChild(text); }
   else {
     let open = false;
@@ -1119,17 +1124,6 @@ function renderBubble(row, {
       actRow.appendChild(btn);
     }
     body.appendChild(actRow);
-  }
-
-  // §8 — report affordance on ANOTHER member's human message (not own, not a bot). Files a
-  // `message` report into the governance report host (→ the admin Reports section).
-  if (typeof onReportMessage === 'function' && !rowIsOwn && row?.actor !== 'bot' && row?.id) {
-    const rep = document.createElement('button');
-    rep.type = 'button';
-    rep.className = 'cc-btn cc-btn--quiet circle-view__bubble-report';
-    rep.textContent = tr('circle.governance.report_message');
-    rep.addEventListener('click', () => onReportMessage(row.id, row));
-    body.appendChild(rep);
   }
 
   // Mandate legibility — when a task row carries issued mandates
@@ -1225,6 +1219,25 @@ function renderBubble(row, {
       relayGaveUp: typeof deliveryRelayGaveUpFor === 'function' ? deliveryRelayGaveUpFor(row.id) : null,
     } : null,
   });
+  // the line's long-press menu (a right-click here; a long press on a touch screen fires the same event): the rows the
+  // shared menu module says (`messageMenuRows`: "Report message" on someone else's line, to the circle's admins). No
+  // rows = the browser's own menu stays.
+  const menuRows = messageMenuRows(row, { mine: rowIsOwn || isMine, canReport: typeof onReportMessage === 'function' });
+  if (menuRows.length) {
+    const acts = { report: () => onReportMessage(row.id, row) };
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openMenu({
+        title: senderText ?? '',
+        className: 'circle-view__message-menu', t: tr,
+        rows: menuRows.filter((r) => typeof acts[r.id] === 'function').map((r) => ({
+          label: tr(r.labelKey), sub: r.subKey ? tr(r.subKey) : null, opens: r.opens, danger: r.danger,
+          className: 'circle-view__message-menu-item', dataset: { action: r.id }, onPress: acts[r.id],
+        })),
+      });
+    });
+  }
+
   if (foot.parts.length) {
     const meta = document.createElement('div');
     meta.className = `circle-view__bubble-meta circle-view__bubble-meta--${foot.align}`;
@@ -1255,22 +1268,30 @@ function renderBubble(row, {
 }
 
 /**
- * A file in a bubble, said in words (chatLineFile): its name — a text button that opens it when this device can
- * (the circle's gated read, `media.openFull`) — and under it what it is ("Text file").
+ * A file in a bubble, said in words (chatLineFile): a picture's thumbnail first (the sealed inline one, opened with the
+ * circle's key by the shared card renderer's `mediaThumbnail`), then its name — a text button that opens it when this
+ * device can (the circle's gated read, `media.openFull`) — and under it what it is ("Text file", "Picture").
  */
 function paintFileInWords(file, card, { tr, media }) {
   const box = document.createElement('div');
   box.className = 'circle-view__file';
   const line = card?.snapshot?.source && typeof card.snapshot.source === 'object' ? card.snapshot.source : null;
   const canOpen = !!(line && typeof media?.openFull === 'function');
+  const open = () => openMediaLightbox(document, { openFull: media.openFull, line, mime: line.enc?.mime ?? card.snapshot?.mime, alt: file.name, t: tr });
+  if (file.picture) {
+    const thumb = mediaThumbnail(document, card, { opener: media?.opener, alt: file.name });
+    if (thumb) {
+      if (canOpen) { thumb.classList.add('cc-media-thumb--clickable'); thumb.addEventListener('click', open); }
+      box.appendChild(thumb);
+    }
+  }
   const name = document.createElement(canOpen ? 'button' : 'span');
   name.className = 'circle-view__file-name';
   if (canOpen) name.classList.add('cc-btn', 'cc-btn--ghost');   // a text button: the ghost kind (uiParts.js BUTTON_LOOK)
   name.textContent = file.name || tr(file.kindKey);
   if (canOpen) {
     name.type = 'button';
-    const mime = line.enc?.mime ?? card.snapshot?.mime;
-    name.addEventListener('click', () => openMediaLightbox(document, { openFull: media.openFull, line, mime, alt: file.name, t: tr }));
+    name.addEventListener('click', open);
   }
   box.appendChild(name);
   if (file.name) {

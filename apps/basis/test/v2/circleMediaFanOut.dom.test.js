@@ -143,14 +143,17 @@ describe('media over the signed lane — sender seals, the statement carries the
       circle: CIRCLE, rows, t, onSend: () => {},
       media: { opener: strategy.open },   // the receiver's own circle opener (gateway-cached per circle)
     });
-    const chip = el.querySelector('.circle-view__bubble .cc-media-card');
+    const chip = el.querySelector('.circle-view__bubble .circle-view__file');
     expect(chip).not.toBeNull();
     const img = chip.querySelector('img.cc-media-thumb');
     expect(img).not.toBeNull();           // sealed thumb OPENED — not the placeholder
     expect(img.src.length).toBeGreaterThan(0);
     expect(img.getAttribute('width')).toBe('640');
-    // The text line still renders alongside the chip.
-    expect(el.textContent).toContain('📷 photo.jpg');
+    // The file's name is said once, without the kind icon its older text line carried.
+    const bubble = el.querySelector('.circle-view__bubble');
+    expect(bubble.querySelector('.circle-view__file-name').textContent).toBe('photo.jpg');
+    expect(bubble.textContent).not.toContain('📷');
+    expect(bubble.textContent.split('photo.jpg').length - 1).toBe(1);
   });
 
   it('a WRONG circle key degrades to the placeholder (sealed stays sealed), never a crash', async () => {
@@ -164,10 +167,10 @@ describe('media over the signed lane — sender seals, the statement carries the
       circle: CIRCLE, rows, t, onSend: () => {},
       media: { opener: circleKeyPair().open },   // a DIFFERENT circle's key
     });
-    const chip = el.querySelector('.circle-view__bubble .cc-media-card');
+    const chip = el.querySelector('.circle-view__bubble .circle-view__file');
     expect(chip).not.toBeNull();
     expect(chip.querySelector('img.cc-media-thumb')).toBeNull();
-    expect(chip.querySelector('.cc-media-placeholder')).not.toBeNull();
+    expect(chip.querySelector('.circle-view__file-kind')).not.toBeNull();   // its words stand
   });
 
   it('a message WITHOUT media renders exactly as today — no chip, no media key on the wire', async () => {
@@ -183,7 +186,7 @@ describe('media over the signed lane — sender seals, the statement carries the
     const rows = buildCircleStream({ events, circles: [CIRCLE], circleId: CIRCLE.id });
     const el = mount();
     renderCircleView(el, { circle: CIRCLE, rows, t, onSend: () => {} });
-    expect(el.querySelector('.cc-media-card')).toBeNull();      // no chip
+    expect(el.querySelector('.cc-media-card, .circle-view__file')).toBeNull();      // no chip
     expect(el.textContent).toContain('Hoi circle!');             // the bubble is untouched
   });
 });

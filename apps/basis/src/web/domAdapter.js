@@ -933,6 +933,26 @@ function renderFileCard(rendered, state, ctx) {
  * layout hints, not truth. The FULL image (openBlob behind the gate) is a
  * later affordance — the chip already carries the line it will need.
  */
+/**
+ * A media card's sealed inline thumbnail as an `<img class="cc-media-thumb">`, opened with the circle's `opener`; null
+ * when there is no line, no opener, or the thumb does not open (a wrong key, a plaintext one refused). The card below
+ * and a chat line's picture (web/v2/circleView.js) both draw it.
+ */
+export function mediaThumbnail(doc, embed, { opener = null, alt = null } = {}) {
+  const snap  = embed?.snapshot ?? {};
+  const line  = (snap.source && typeof snap.source === 'object') ? snap.source : null;
+  if (!line || typeof opener !== 'function') return null;
+  const enc = line.enc ?? {};
+  try {
+    const bytes = openThumbnail({ ref: line, opener });
+    if (!bytes || bytes.length === 0) return null;
+    // the poster's mime clamped here too: a blob URL opened from the image ("open in new tab") runs in Basis's origin
+    return mediaImageFromBytes(doc, bytes, {
+      mime: openableMime(enc.mime ?? snap.mime), width: enc.width ?? snap.width, height: enc.height ?? snap.height, alt: alt ?? snap.caption,
+    });
+  } catch { return null; /* wrong key / plaintext-refused thumb → placeholder */ }
+}
+
 function renderMediaCard(rendered, state, ctx) {
   const { doc } = ctx;
   const embed = rendered.embed;
@@ -952,17 +972,7 @@ function renderMediaCard(rendered, state, ctx) {
   const body = doc.createElement('div');
   body.className = 'cc-media-card-body';
 
-  let thumbEl = null;
-  const opener = ctx.media?.opener;
-  if (line && typeof opener === 'function') {
-    try {
-      const bytes = openThumbnail({ ref: line, opener });
-      if (bytes && bytes.length > 0) {
-        // the poster's mime clamped here too: a blob URL opened from the image ("open in new tab") runs in Basis's origin
-        thumbEl = mediaImageFromBytes(doc, bytes, { mime: openableMime(mime), width, height, alt: snap.caption });
-      }
-    } catch { thumbEl = null; /* wrong key / plaintext-refused thumb → placeholder */ }
-  }
+  const thumbEl = mediaThumbnail(doc, embed, { opener: ctx.media?.opener, alt: snap.caption });
 
   if (thumbEl) {
     body.appendChild(thumbEl);

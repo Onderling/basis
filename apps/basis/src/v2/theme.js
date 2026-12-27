@@ -61,7 +61,9 @@ export const THEME = {
   type:    { meta: 12, small: 13, body: 15, lead: 17, title: 22 },
   leading: { tight: 1.25, body: 1.45 },           // line height, as a multiple of the letter size
   weight:  { regular: '400', medium: '600', bold: '700' },
-  avatar:  { chat: 24 },                           // a face's size, by where it stands (the small one beside a chat line)
+  // a square thing's side, by what it is: `control` = the composer's send and attach buttons AND the face beside someone
+  // else's chat line (Frits 2026-12-27: the face as big as those buttons), so the two stay equal
+  box:     { control: 36 },
 };
 
 // Same structure on a dark ground (the site's dark variant): the action
@@ -97,7 +99,7 @@ export const THEME_DARK = {
   type:    THEME.type,
   leading: THEME.leading,
   weight:  THEME.weight,
-  avatar:  THEME.avatar,
+  box:     THEME.box,
 };
 
 // Soft per-circle avatar tints (each circle gets its own shade),

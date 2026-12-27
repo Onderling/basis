@@ -960,6 +960,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // per-circle keys — address, signing identity, sealing keys, commitment, link proofs — are that persona's. Unrecorded
   // circles (and every circle while only the default runs) are the default's, as before.
   const circlePersonas = new Map();   // circleId → profileId (non-default only)
+  const generalCircles = new Set();   // the general self's circles, from its memberships (its primary circles have none): a circle in neither is no self's
   let onPersonaStarted = null;   // set once the own store exists: a persona that starts writes its device-map row
   let peerConnected = false;   // the transport is up (connectPeerTransport ran): a persona circle mapped later dials at once
   // every persona's NKN client following the person's choices; made at connect (`bringNkn`), looked at again when the
@@ -2302,7 +2303,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (chosenName != null) record.chosenName = chosenName;   // the name for this circle only: a dated mark, the newer wins
         await agentsRegistry.register({ ...cur, properties: registrySetCircleMembership(cur.properties ?? {}, circleId, record) });
         // the circle is now this persona's: its keys and its traffic follow (the default is the map's absence)
-        if (profileId === 'default') circlePersonas.delete(circleId); else circlePersonas.set(circleId, profileId);
+        if (profileId === 'default') { circlePersonas.delete(circleId); generalCircles.add(circleId); } else { circlePersonas.set(circleId, profileId); generalCircles.delete(circleId); }
         // …and the persona is on that circle's relay on its own socket: a circle can become the persona's AFTER the
         // connect (its record lands later than the boot), and the connect's reopen did not see it then
         if (peerConnected && circlePersonas.get(circleId) === profileId) reopenPersonaSockets({ only: circleId }).catch(() => { /* said inside */ });
@@ -2327,6 +2328,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (!circleMembershipsOf(cur)[circleId]) return { ok: true, removed: false };
         await agentsRegistry.register({ ...cur, properties: registryRemoveCircleMembership(cur.properties ?? {}, circleId) });
         if (circlePersonas.get(circleId) === profileId) circlePersonas.delete(circleId);
+        if (profileId === DEFAULT_PERSONA) generalCircles.delete(circleId);
         return { ok: true, removed: true };
       },
       // Personas — the PERSISTED per-context disclosure policy ("what this persona shares in circle X").
@@ -10087,6 +10089,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const mirrorOn = paramsService.register.valueOf(HISTORY_MIRROR_PARAM_KEY) === true;
       const wanted = mirrorOn ? surfaceGrants.readGrants() : [];
       const wantedBy = new Map(wanted.map((w) => [w.viewPubKey, w]));
+      if (wanted.length) for (const cid of Object.keys(await readSelfCircleMemberships().catch(() => ({})))) generalCircles.add(cid);
       // Stop lanes whose grant is gone, or whose sections changed (a re-grant rewires the filter).
       for (const [key, running] of [...viewLaneMirrors]) {
         const w = wantedBy.get(key);
@@ -10108,7 +10111,7 @@ export async function createRealHouseholdAgent(opts = {}) {
             source,
             laneId: w.laneId,
             // held to the granting self: the general self's grant never carries a row of a persona's circle (the wall)
-            filter: connectionLaneFilter(w.reads, { self: 'default', selfOfCircle: profileIdOf }),
+            filter: connectionLaneFilter(w.reads, { self: DEFAULT_PERSONA, selfOfCircle: (cid) => circlePersonas.get(cid) ?? (generalCircles.has(cid) || cid === 'household' || cid === tasksPrimaryCircleId ? DEFAULT_PERSONA : null) }),
             // The CONTENTLESS re-pull nudge, per durable flush: lane id only, best-effort over
             // the reliable peer choke (hold-forward — an offline view gets it on reconnect).
             // Tests inject `opts.surfaceNudge`; production sends to the view's own address.

@@ -98,6 +98,8 @@ describe('the reading half over a REAL relay — the nudge crosses, the view re-
       return prev?.(env);
     };
 
+    // 'fam' is the general self's circle, recorded as every circle it creates or joins is (a lane holds only those)
+    expect((await A.agent.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: 'fam', handle: 'f', address: 'fam-address' }))?.ok).toBe(true);
     const grant = await A.agent.callSkill('household', 'grantSurface', {
       viewPubKey: view.pubKey, ops: ['params.setAppearance'], reads: { circles: ['fam'] }, label: 'relay-editie',
     });

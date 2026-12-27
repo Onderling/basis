@@ -2676,7 +2676,7 @@ export default function CircleLauncherScreen({
               accessibilityLabel={expandedBlockId ? t('circle.screen.more_back') : t('circle.vandaag.customise')}
               testID={expandedBlockId ? 'vandaag-more-back' : 'vandaag-customise'}>
               <Text style={{ color: theme.color.inkSoft, fontSize: 13, marginBottom: 8 }}>
-                {expandedBlockId ? `← ${t('circle.screen.more_back')}` : t('circle.vandaag.customise')}
+                {expandedBlockId ? backText(t('circle.screen.more_back')) : t('circle.vandaag.customise')}
               </Text>
             </Pressable>
             {/* the "+" is the floating button on every tab now (WithTabBar) */}

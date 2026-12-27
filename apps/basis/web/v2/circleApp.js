@@ -465,6 +465,7 @@ import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWat
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
 import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
 import { openWindow } from './uiParts.js';
+import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹ <place>", both shells
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
 import { renderCircleView, paintDeliveryChip } from './circleView.js';
@@ -4936,7 +4937,7 @@ async function _showVandaag({ landing = false } = {}) {
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'circle-vandaag__back';
-    back.textContent = `← ${t('circle.screen.more_back')}`;
+    back.textContent = backText(t('circle.screen.more_back'));
     back.addEventListener('click', () => { _expandedBlockId = null; _showVandaag(); });
     head.appendChild(back);
   } else {
@@ -6713,7 +6714,7 @@ function renderListsInto(body, circleId) {
     body.replaceChildren();
     if (openListId) {
       const back = document.createElement('button');
-      back.type = 'button'; back.className = 'cc-lists-panel__back'; back.textContent = `← ${t('circle.lists.title')}`;
+      back.type = 'button'; back.className = 'cc-lists-panel__back'; back.textContent = backText(t('circle.lists.title'));
       back.addEventListener('click', () => { openListId = null; pendingAddTo = null; pendingPick = null; pendingText = ''; pendingLine = null; draw(); });
       body.appendChild(back);
       const tree = await svc.tree(circleId, openListId);

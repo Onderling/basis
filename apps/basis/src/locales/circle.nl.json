@@ -670,7 +670,7 @@
     "doc": "Shown while circles are being fetched."
   },
   "back_mydata": {
-    "text": "← Mijn gegevens",
+    "text": "‹ Mijn gegevens",
     "doc": "Back link from a screen behind My data (availability, shared with me, blocked) to My data — one key for all of them."
   },
   "persona_default_name": {
@@ -2504,7 +2504,7 @@
         "doc": "α.1d — add input."
       },
       "back_to_book": {
-        "text": "← alle schermen",
+        "text": "‹ alle schermen",
         "doc": "α.1d — back to book."
       },
       "recipe_missing": {
@@ -7077,7 +7077,7 @@
       "doc": "P5 — send button in the DM-thread composer."
     },
     "back": {
-      "text": "← Contacten",
+      "text": "‹ Contacten",
       "doc": "P5 — back link from a DM thread to the roster."
     },
     "sending": {
@@ -7888,7 +7888,7 @@
       "doc": "S5 — heading of the my-data screen."
     },
     "back": {
-      "text": "← Mij",
+      "text": "‹ Mij",
       "doc": "S5 — back to the profile."
     },
     "storage": {
@@ -8564,7 +8564,7 @@
       "doc": "S3 — group admin panel title + ⋯ menu entry."
     },
     "back": {
-      "text": "← Terug",
+      "text": "‹ Terug",
       "doc": "S3 — back from the admin panel."
     },
     "members": {
@@ -8818,7 +8818,7 @@
   },
   "aboutme": {
     "back": {
-      "text": "← Profielen",
+      "text": "‹ Profielen",
       "doc": "personas#1 — terug naar de profielen-/agents-lijst."
     },
     "title": {
@@ -11390,7 +11390,7 @@
   },
   "hostFrame": {
     "back": {
-      "text": "← terug naar {{site}}",
+      "text": "‹ terug naar {{site}}",
       "doc": "The one line at the top of a HOSTED web build, linking back to the site that hosts it (a build value; a self-built shell has no line). site = the site's name from the build, or its host."
     }
   },
@@ -12787,7 +12787,7 @@
       "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
     },
     "back": {
-      "text": "← Instellingen",
+      "text": "‹ Instellingen",
       "doc": "Back link from a settings group (and the Advanced screen) to the settings home."
     }
   },
@@ -13075,7 +13075,7 @@
     }
   },
   "back_to": {
-    "text": "← {{place}}",
+    "text": "‹ {{place}}",
     "doc": "Back link to the tab or settings group the person came from, named by it (the settings home, share my card, shared with me; the connection points screen names its settings group, Connection)."
   },
   "assistant": {

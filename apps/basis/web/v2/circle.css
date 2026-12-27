@@ -1563,6 +1563,8 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 /* the "+" sheet's fields: the theme's paper and ink, so they follow dark mode (the browser default is a light box) */
 .circle-vandaag-plus input, .circle-vandaag-plus textarea, .circle-vandaag-plus select { font: inherit; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 8px; }
 .circle-vandaag-plus__line { width: 100%; box-sizing: border-box; }
+/* a connected program's held act: its Yes / No under the card (phone twin: VandaagPlusModal vandaag-plus-held) */
+.circle-vandaag-plus__held { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
 /* which route answers the "+" conversation, and whether it is confidential: a quiet line above it */
 .circle-vandaag-plus__route { margin: 0 0 6px; font-size: 0.9em; color: var(--ink-soft, inherit); }
 /* each section is a wrapping row of pills with room between them (they sat flush against each other and against the

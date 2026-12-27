@@ -361,7 +361,8 @@ import { showsBotActionsSetting } from '../../../../basis/src/v2/surfacePref.js'
 import CircleNoticeboard from './CircleNoticeboard.js';
 import CircleListsScreen from './CircleListsScreen.js';   // composable lists (web≡mobile)
 import CircleShareScreen from './CircleShareScreen.js';   // objective L — cross-circle share UI (web≡mobile)
-import CircleProfileScreen from './CircleProfileScreen.js';
+import { useMeBlocks } from './useMeBlocks.js';
+import { meActionsMobile } from '../../../../basis/src/v2/meActionProjection.js';
 import ShareMyContactScreen from './ShareMyContactScreen.js';
 import { bootMark } from '../../../../basis/src/log/bootTimeline.js';
 import CircleBlockedScreen from './CircleBlockedScreen.js';
@@ -371,7 +372,7 @@ import CircleAdminPanelScreen from './CircleAdminPanelScreen.js';
 import CircleMyDataScreen from './CircleMyDataScreen.js';
 import SettingsHomeScreen, { CircleSettingsChooserScreen } from './SettingsHomeScreen.js';
 import { settingsGroupFor, settingsGroupForAction, settingsBackFor, SETTINGS_PAGE_CHROME } from '../../../../basis/src/v2/settingsHome.js';
-import { personaPanelModel } from '../../../../basis/src/v2/personaPanel.js';
+import { personaPanelModel, mePanelView } from '../../../../basis/src/v2/personaPanel.js';
 import PersonaPanelSheet from './PersonaPanelSheet.js';
 import { todayTopBlocks } from '../../../../basis/src/v2/mijScreen.js';
 import { resolveMobileRelayUrl } from '../../core/agentBundle.js';
@@ -679,6 +680,7 @@ export default function CircleLauncherScreen({
   const [relayKnown, setRelayKnown] = useState(true);
   useEffect(() => { relayQuestion.knows().then(setRelayKnown).catch(() => {}); }, [view]);
   const [settingsGroupId, setSettingsGroupId] = useState(null);   // which settings group's screen is open (the gear on Mij)
+  const [settingsFocus, setSettingsFocus] = useState(null);   // the section "Find a setting" opened that screen at (marked briefly)
   // the screen state for the feedback prefill; the builtin names its kind (feedbackScreenId), never a circle's name
   const feedbackScreenRef = useRef(null);
   feedbackScreenRef.current = () => ({ inCircle: view === 'detail', screen: view, settingsGroup: settingsGroupId });
@@ -1569,7 +1571,7 @@ export default function CircleLauncherScreen({
   // the circles-with-news block counts what is not yet seen, and the marks live in AsyncStorage, not in a store
   useEffect(() => { vandaagHead.current?.invalidate(); mijHead?.invalidate(); }, [seenAt, readTick, contactTurns]);   // eslint-disable-line react-hooks/exhaustive-deps
   // MIJ'S HEAD (web parity): Me's blocks kept current by the circles' items, the event log and the agent registry (a
-  // profile's facts are the registry's); CircleProfileScreen lands on it with its own reader. Only a TAB landing reads
+  // profile's facts are the registry's); the Me panel's reader (useMeBlocks) lands on it. Only a TAB landing reads
   // the head as it is (`mijByTab`): every other way into Mij follows an act and reads again.
   const [mijHead, setMijHead] = useState(null);
   const mijByTab = useRef(false);
@@ -1590,19 +1592,22 @@ export default function CircleLauncherScreen({
   const panelSources = useMemo(() => ({ ...mijSources, ...(panelModel.mijSelf
     ? { mijSelf: { ...panelModel.mijSelf, deviceId: bundle?.agent?.persona?.(panelModel.mijSelf.id)?.enrolledDevice?.deviceId ?? null } }
     : { mijSelf: undefined }) }), [mijSources, panelModel.mijSelf?.id, bundle]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // the Me panel's rows: the shared projection over the declared Me blocks (web twin: circleApp showPersonaPanel)
+  const panelBlocks = useMeBlocks({ open: panelOpen, callSkill: bundle?.callSkill, sources: panelSources, head: mijHead, landedByTab: mijByTab });
+  const panelView = mePanelView({ model: panelModel, blocks: panelBlocks, availability: availabilityNow, connected: connectedNow,
+    shown: selvesOn, actions: meActionsMobile(basisManifest), t });
   const personaPanelSheet = (
-    <PersonaPanelSheet visible={panelOpen} model={panelModel} availability={availabilityNow} connected={connectedNow}
-      onAvailability={() => { setPanelOpen(false); setView('availability'); }}
+    <PersonaPanelSheet visible={panelOpen} view={panelView}
+      onRow={(id) => {
+        setPanelOpen(false);
+        if (id === 'availability') setView('availability');
+        else if (id === 'name') setMyPersona(panelModel.selected);
+        else if (id === 'show-as') setSwitcherOpen(true);
+        else if (id === 'devices') { setSettingsGroupId(settingsGroupForAction({ kind: 'open-my-data' })); setView('settingsGroup'); }
+      }}
       onTab={(id) => setPanelSelf(id)}
-      onShowAs={() => { setPanelOpen(false); setSwitcherOpen(true); }}
-      onClose={() => setPanelOpen(false)}>
-      {panelOpen ? (
-        <CircleProfileScreen callSkill={bundle?.callSkill} sources={panelSources} head={mijHead} landedByTab={mijByTab}
-          onSettingsGroup={(id) => { setPanelOpen(false); setSettingsGroupId(id); setView('settingsGroup'); }}
-          onEditMe={() => { setPanelOpen(false); setMyPersona(panelModel.selected); }}
-          onMeAction={(id) => { setPanelOpen(false); onMeAction(id); }} />
-      ) : null}
-    </PersonaPanelSheet>
+      onAction={(id) => { setPanelOpen(false); onMeAction(id); }}
+      onClose={() => setPanelOpen(false)} />
   );
   const personaEditor = (
     <PersonaEditor
@@ -2808,7 +2813,7 @@ export default function CircleLauncherScreen({
         <SettingsHomeScreen onBack={() => onTab(settingsBackFor(settingsFromRef.current, basisManifest).tab)}
           backLabel={t('circle.back_to', { place: t(settingsBackFor(settingsFromRef.current, basisManifest).labelKey) })}
           onAdvanced={developerOn ? () => setView('advanced') : undefined}
-          onOpenGroup={(id) => { setSettingsGroupId(id); setView('settingsGroup'); }}
+          onOpenGroup={(id, { focus } = {}) => { setSettingsGroupId(id); setSettingsFocus(focus ?? null); setView('settingsGroup'); }}
           onOpenPerCircle={() => setView('settingsCircles')}
           onOpenDoor={(d) => {
             // help: the Help circle, where the Onderling bot answers (the intro's "more" opens the same; web parity)
@@ -2829,7 +2834,8 @@ export default function CircleLauncherScreen({
     const group = settingsGroupFor(basisManifest, settingsGroupId);
     return (
       <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} {...settingsPageBar(openSettings)} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
-        {myDataScreen({ only: group ? group.sections.map((sec) => sec.id) : [], groupTitle: group ? t(group.labelKey) : null, onBack: () => setView('settingsHome') })}
+        {myDataScreen({ only: group ? group.sections.map((sec) => sec.id) : [], groupTitle: group ? t(group.labelKey) : null, onBack: () => { setSettingsFocus(null); setView('settingsHome'); },
+          focus: settingsFocus, onFocusShown: () => setSettingsFocus(null) })}
       </WithTabBar>
     );
   }

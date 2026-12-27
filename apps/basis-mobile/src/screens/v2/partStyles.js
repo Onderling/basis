@@ -1,7 +1,7 @@
 /** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
  *  the empty line and the short choice, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
  *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-tabs`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
-import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 export function partStyles(theme) {
   const c = theme.color;
@@ -64,6 +64,36 @@ export function partStyles(theme) {
 }
 
 /**
+ * "Name and personas", the person's own editor, as ordinary cards: from the one declaration (PERSONA_CARD_LOOK,
+ * src/v2/uiParts.js) and the theme's tokens only. The web twin is the `.cc-mij*` rules of circle.css over the
+ * `--persona-*` properties written from the same look. Flat names, so CircleMijScreen spreads them into its styles.
+ */
+export function personaCardStyles(theme) {
+  const c = theme.color, L = PERSONA_CARD_LOOK, sp = theme.space, ty = theme.type, w = theme.weight;
+  const box = (part) => ({ borderWidth: 1, borderColor: c[part.border], borderRadius: theme.radius[part.radius], paddingVertical: sp[part.padY], paddingHorizontal: sp[part.padX] });
+  return {
+    root:        { gap: sp[L.list.between], paddingBottom: sp.xl },
+    section:     { gap: sp[L.list.gap] },
+    panel:       { backgroundColor: c[L.card.bg], borderWidth: 1, borderColor: c[L.card.border], borderRadius: theme.radius[L.card.radius], paddingVertical: sp[L.card.padY], paddingHorizontal: sp[L.card.padX], gap: sp[L.card.gap] },
+    propRow:     { paddingVertical: sp[L.row.padY], borderBottomWidth: 1, borderBottomColor: c[L.row.border], gap: sp.xs },
+    propLine:    { flexDirection: 'row', alignItems: 'baseline', gap: sp[L.row.gap], flexWrap: 'wrap' },
+    key:         { fontSize: ty[L.key.size], fontWeight: w[L.key.weight], color: c[L.key.fg] },
+    value:       { fontSize: ty[L.value.size], fontWeight: w[L.value.weight], color: c[L.value.fg] },
+    valueUnset:  { fontWeight: w.regular, color: c[L.value.unsetFg] },
+    hint:        { fontSize: ty[L.hint.size], color: c[L.hint.fg] },
+    chip:        { ...box(L.chip), flexDirection: 'row', alignItems: 'baseline', gap: sp[L.chip.gap] },
+    chipText:    { fontSize: ty[L.chip.size], fontWeight: w.medium, color: c[L.chip.fg] },
+    chipTag:     { fontSize: ty[L.hint.size], color: c[L.hint.fg] },
+    choice:      box(L.choice),
+    choiceOn:    { borderColor: c[L.choice.onBorder] },
+    choiceText:  { fontSize: ty[L.choice.size], color: c[L.choice.fg] },
+    choiceTextOn: { fontWeight: w.medium },
+    input:       { ...box(L.field), flexGrow: 1, fontSize: ty[L.field.size], backgroundColor: c[L.field.bg], color: c[L.field.fg] },
+    cardName:    { fontSize: ty[L.name.size], fontWeight: w[L.name.weight], color: c[L.name.fg] },
+  };
+}
+
+/**
  * A line in a circle's chat, from the one declaration (CHAT_LINE_LOOK, src/v2/uiParts.js) and the theme's tokens only:
  * the bubble, the small face beside someone else's line, the one grey line under it, a file in words, the day. The web
  * twin is the `.circle-view__bubble*` rules of circle.css over the `--chat-*` properties written from the same look.
@@ -93,5 +123,20 @@ export function chatLineStyles(theme) {
     chatFileName:    { fontSize: size(L.bubble.size), fontWeight: theme.weight[L.file.nameWeight], color: c[L.bubble.fg] },
     chatFileKind:    { fontSize: size(L.file.kindSize), color: c[L.file.kindFg] },
     dayDivider:      { alignSelf: 'center', fontSize: size(L.day.size), color: c[L.day.fg], paddingVertical: theme.space[L.day.padY] },
+  };
+}
+
+/**
+ * "Find a setting", from the one declaration (SETTINGS_SEARCH_LOOK, src/v2/uiParts.js) and the theme's tokens only: the
+ * field, the quiet no-match line, the brief mark on the row a result opens. Web twin: the `.cc-settings-search` rules
+ * of circle.css over the `--settings-search-*` properties written from the same look.
+ */
+export function settingsSearchStyles(theme) {
+  const c = theme.color, L = SETTINGS_SEARCH_LOOK;
+  return {
+    field: { fontSize: theme.type[L.field.size], color: c[L.field.fg], backgroundColor: c[L.field.bg], borderWidth: 1, borderColor: c[L.field.border],
+      borderRadius: theme.radius[L.field.radius], paddingVertical: theme.space[L.field.padY], paddingHorizontal: theme.space[L.field.padX], marginBottom: theme.space[L.field.gap] },
+    none: { fontSize: theme.type[L.none.size], color: c[L.none.fg], paddingVertical: theme.space[L.none.padY] },
+    found: { backgroundColor: c[L.found.bg], borderRadius: theme.radius[L.found.radius] },
   };
 }

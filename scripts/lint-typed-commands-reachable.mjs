@@ -90,7 +90,7 @@ const circleSet = new Set(
 const shellSrc = [
   'apps/basis/web/v2/circleApp.js',
   'apps/basis/web/v2/circleSettings.js',
-  'apps/basis/web/v2/circleProfile.js',
+  'apps/basis/web/v2/personaPanel.js',
   'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js',
   'apps/basis-mobile/src/screens/v2/CircleSettingsScreen.js',
   'apps/basis-mobile/src/core/wizardRegistry.js',

@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test';
 
 test.setTimeout(90_000);
 
-test('the persona panel shows the name and the devices; Edit and the settings button hold the rest (the moved doors have their own homes)', async ({ page }) => {
+test('the persona panel shows the name and counts the devices; Name and personas and the settings button hold the rest (the moved doors have their own homes)', async ({ page }) => {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
   await page.goto('/');
@@ -22,14 +22,16 @@ test('the persona panel shows the name and the devices; Edit and the settings bu
   expect(made?.ok, JSON.stringify(made)).toBe(true);
 
   await page.locator('.cc-persona-button__button').click();
-  await expect(page.locator('[data-block-type="identityLine"] .cc-profile__title')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.cc-persona-panel .cc-window__title')).toBeVisible({ timeout: 20_000 });
   // no readings any more: what is about now is on Vandaag (availability, "Wacht op jou"); the counts were dropped
   await expect(page.locator('.circle-screen__identity-readings')).toHaveCount(0);
-  await expect(page.locator('.circle-screen__agents-row[data-kind="device"]').first(), 'this device is listed').toBeVisible();
+  // the devices box became one row: "Your devices" with the count, opening Devices under the gear
+  await expect(page.locator('.circle-screen__agents-row'), 'no devices box in the panel').toHaveCount(0);
+  await expect(page.locator('.cc-persona-panel__devices .cc-row__sub'), 'this device is counted').toHaveText(/1 (device|apparaat)/, { timeout: 20_000 });
   await expect(page.locator('.cc-profile__share-contact')).toBeVisible();
   await expect(page.locator('.cc-profile__section'), 'no section listed by hand').toHaveCount(0);
 
-  await page.locator('.circle-screen__identity-edit').click();
+  await page.locator('.cc-persona-panel__name').click();
   await expect(page.locator('.cc-screen-panel .cc-profile__handle'), 'the handle is in the person\'s own editor').toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.cc-screen-panel .cc-profile__geo-input')).toBeVisible();
   await page.locator('.cc-screen-panel__close').click();

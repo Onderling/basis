@@ -154,3 +154,43 @@ export const CHAT_LINE_LOOK = Object.freeze({
   // the day between lines ("Today"): small grey upright letters, ordinary case
   day: Object.freeze({ size: 'meta', fg: 'inkSoft', padY: 'sm' }),
 });
+
+/**
+ * "Find a setting" (the search over the declared settings, src/v2/settingsSearch.js): the field at the top of the
+ * settings home and of a circle's settings, the quiet line when nothing is found, and the brief mark on the row a
+ * result opens. Every value names a theme token, as CHAT_LINE_LOOK does: web reads the `--settings-search-*`
+ * properties scripts/theme-css.mjs writes from this object, the phone `settingsSearchStyles` (partStyles.js).
+ */
+export const SETTINGS_SEARCH_LOOK = Object.freeze({
+  field: Object.freeze({ size: 'body', fg: 'ink', bg: 'card', border: 'line', radius: 'md', padY: 'sm', padX: 'md', gap: 'md' }),
+  none: Object.freeze({ size: 'small', fg: 'inkSoft', padY: 'md' }),
+  found: Object.freeze({ bg: 'paper2', radius: 'sm' }),
+});
+
+/**
+ * The person's own editor ("Name and personas": the general facts, the personas, what each circle sees), as ordinary
+ * cards: each part under a section label (SECTION_LABEL_LOOK), in a card of rows. The old bulletin look (a heavy ink
+ * frame, mono capitals, a rust tag) went on 2026-12-24 (the design's choice of 2026-12-23). Every value names a theme
+ * token, so this look is changed HERE once for both shells: web reads it as the `--persona-*` custom properties
+ * scripts/theme-css.mjs writes, the phone through partStyles.js (`personaCardStyles`).
+ */
+export const PERSONA_CARD_LOOK = Object.freeze({
+  // the room between one part (label + card) and the next
+  list: Object.freeze({ between: 'xl', gap: 'sm' }),
+  // the card: the theme's card colour, a hairline edge, round corners
+  card: Object.freeze({ bg: 'card', border: 'line', radius: 'lg', padY: 'sm', padX: 'md', gap: 'sm' }),
+  // a row in a card: what it is (grey), then its value
+  row: Object.freeze({ padY: 'sm', gap: 'md', border: 'line' }),
+  key: Object.freeze({ size: 'small', fg: 'inkSoft', weight: 'regular' }),
+  value: Object.freeze({ size: 'body', fg: 'ink', weight: 'medium', unsetFg: 'inkSoft' }),
+  // a persona's name on its card
+  name: Object.freeze({ size: 'body', fg: 'ink', weight: 'bold' }),
+  // a grey line under a row (the coarseness in words, a hint)
+  hint: Object.freeze({ size: 'meta', fg: 'inkSoft' }),
+  // a tag a person added or a label on an offering, taken off by its own ✕
+  chip: Object.freeze({ radius: 'pill', padY: 'xs', padX: 'sm', size: 'small', fg: 'ink', border: 'line', gap: 'xs' }),
+  // a choice among a few inside a row (who may write first, how far the "+" goes, the matching modes)
+  choice: Object.freeze({ radius: 'md', padY: 'sm', padX: 'md', size: 'small', fg: 'ink', border: 'line', onBorder: 'ink' }),
+  // a field in a card
+  field: Object.freeze({ radius: 'md', padY: 'sm', padX: 'md', size: 'small', fg: 'ink', bg: 'paper', border: 'line' }),
+});

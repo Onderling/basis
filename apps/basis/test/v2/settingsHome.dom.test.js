@@ -6,7 +6,6 @@
  * sections is painted on the old My data page.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { renderCircleProfile } from '../../web/v2/circleProfile.js';
 import { renderSettingsHome, renderCircleSettingsChooser } from '../../web/v2/circleSettingsHome.js';
 import { renderCircleMyData } from '../../web/v2/circleMyData.js';
 import { settingsHomeFor, settingsSectionIds } from '../../src/v2/settingsHome.js';
@@ -48,10 +47,6 @@ const allSettingsProps = () => ({
 });
 
 describe('settings behind the settings button (web)', () => {
-  it('the persona panel\'s short view carries no gear: the settings button sits beside the persona button', () => {
-    expect(renderCircleProfile(div(), { t, onSettings: vi.fn() }).querySelector('.cc-profile__gear')).toBeNull();
-  });
-
   it('the home paints the declared bands, each under its label, every row a door ending in the shared "›"', () => {
     const onOpenGroup = vi.fn(); const onOpenPerCircle = vi.fn(); const onOpenDoor = vi.fn();
     const el = renderSettingsHome(div(), { t, onOpenGroup, onOpenPerCircle, onOpenDoor });

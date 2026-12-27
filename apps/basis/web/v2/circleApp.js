@@ -203,13 +203,13 @@ import { addBotToGraph } from '../../src/v2/addBot.js';
 import { createLocalStoragePeerBackend } from '../../src/web/localStoragePeerBackend.js';
 import { renderContactsRoster } from './contactsRoster.js';
 import { withHelpContact, contactOpenTarget, tileCircles, helpDoorTarget } from '../../src/v2/helpContact.js';
-import { renderCircleProfile } from './circleProfile.js';
 import { renderProfileBasics } from './profileBasics.js';
 import { newPersonaArgs } from '../../src/v2/newPersona.js';
 import { renderVandaagPlus } from './vandaagPlus.js';
 import { sealBoardWrites, boardPostOpener } from '../../src/v2/sealedBoardCall.js';
 import { renderPersonaPanel } from './personaPanel.js';
-import { personaPanelModel } from '../../src/v2/personaPanel.js';
+import { personaPanelModel, mePanelView } from '../../src/v2/personaPanel.js';
+import { meActionsFor } from '../../src/v2/meActionProjection.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '../../src/v2/plusDial.js';
 import { addWindowFor } from '../../src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
@@ -232,6 +232,7 @@ import { renderCircleAdminPanel } from './circleAdminPanel.js';
 import { renderCircleMyData, podIssuerField } from './circleMyData.js';
 import { renderSettingsHome, renderCircleSettingsChooser } from './circleSettingsHome.js';
 import { settingsGroupFor, settingsGroupForAction, settingsBackFor, SETTINGS_PAGE_CHROME } from '../../src/v2/settingsHome.js';
+import { SETTINGS_FOUND_MARK_MS } from '../../src/v2/settingsSearch.js';
 import { connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice, connectionCircles } from '../../src/v2/connections.js';
 import { createAppScreenPairing } from '../../src/v2/appScreenPairing.js';
 import {
@@ -3371,17 +3372,24 @@ async function refreshPersonaButton() {
 }
 // the switcher: tick selves (an op on the book: logged, undoable), "alle", or open a self's own editor
 function showPersonaSwitcher() {
-  const { card, close } = _restoreOverlay();
-  const paint = () => renderPersonaSwitcher(card, {
-    model: switcherModel({ book: _screensBook ?? {}, held: _selfSet.held }), t,
-    onAct: async ({ opId, args }) => {
-      await rawCallSkill('basis', opId, args).catch(() => null);
-      await refreshPersonaButton();
-      paint();
-    },
-    onEdit: (id) => { close(); openAboutMePanel(id); },
-    onClose: () => { close(); repaintActiveTab(); },
-  });
+  // the shared window; after a tick it is painted again with the new model (the old one goes without closing the flow)
+  let w = null;
+  let repainting = false;
+  const paint = () => {
+    if (w) { repainting = true; w.close(); repainting = false; }
+    const layer = document.createElement('div');
+    document.body.appendChild(layer);
+    w = renderPersonaSwitcher(layer, {
+      model: switcherModel({ book: _screensBook ?? {}, held: _selfSet.held }), t,
+      onAct: async ({ opId, args }) => {
+        await rawCallSkill('basis', opId, args).catch(() => null);
+        await refreshPersonaButton();
+        paint();
+      },
+      onEdit: (id) => { w.close(); openAboutMePanel(id); },
+      onClose: () => { layer.remove(); if (!repainting) repaintActiveTab(); },
+    });
+  };
   paint();
 }
 /** Repaint whichever top-level tab is showing (after the switcher changed what it shows). */
@@ -5467,41 +5475,38 @@ function mijHead() {
   return _mijHead;
 }
 
-/** Mij from its tab: the one way in that reads the head as it is. */
-// THE PERSONA PANEL (`src/v2/personaPanel.js`): what the persona button opens, over the tab that is showing — the
-// declared Me's short view (the name with "Aanpassen", "Deel mijn kaart", my devices and helpers), one tab per persona
-// when the device holds several, and the "Laat zien als" switcher as a door. Read through Mij's head, as the tab did.
+// THE ME PANEL (`src/v2/personaPanel.js`): what the persona button opens, over the tab that is showing, in the shared
+// window (title = the name, ✕): a tab per persona when the device holds several, then the rows the shared `mePanelView`
+// lists (the availability with "Change", "Name and personas" ›, "Which personas the app shows" › with several, "Your
+// devices" ›) and "Share my card" as its primary button. The name and the device count come from the declared Me
+// blocks, read through Mij's head.
 let _panelClose = null;
 async function showPersonaPanel(selected = null) {
   _panelClose?.();
   await refreshSelfSet();
   // the tab it opens on: the one asked for, else the one persona the switcher shows, else the general self
   const model = personaPanelModel({ held: _selfSet.held, selected: selected ?? writeAs(_selfSet.on) });
-  const { card, close } = _restoreOverlay();
   let open = true;
-  const shut = () => { if (!open) return; open = false; _mijPaint = null; _panelClose = null; close(); };
-  _panelClose = shut;
-  card.parentElement?.addEventListener('click', (e) => { if (e.target === card.parentElement) shut(); });   // a touch outside closes
-  const body = renderPersonaPanel(card, { model, t,
-    // the availability row: the state in words, a tap to change it; saved, the ring follows and the tab is back
-    availability: _availabilityNow, connected: connectedNow(),
-    onAvailability: () => { shut(); showAvailability({ onDone: () => { refreshPersonaButton(); backToTab(); } }); },
-    onTab: (id) => showPersonaPanel(id),
-    onShowAs: () => { shut(); showPersonaSwitcher(); },
-    onClose: shut,
-  });
   let blocks = null;
-  const profilePage = pageForOp(basisManifest, 'me');
-  const rerender = () => { if (open) renderCircleProfile(body, {
-    t, blocks, profilePage,
-    onBlockAction: (a) => {
-      if (a?.kind === 'edit-me') { shut(); openAboutMePanel(model.selected); }
-      else if (settingsGroupForAction(a)) { shut(); showMyData({ group: settingsGroupForAction(a) }); }   // devices, agents
+  const view = () => mePanelView({ model, blocks, availability: _availabilityNow, connected: connectedNow(),
+    shown: _selfSet.on, actions: meActionsFor(basisManifest), t });
+  const layer = document.createElement('div');
+  document.body.appendChild(layer);
+  const w = renderPersonaPanel(layer, { view: view(), t,
+    onRow: (id) => {
+      if (id === 'availability') { shut(); showAvailability({ onDone: () => { refreshPersonaButton(); backToTab(); } }); }   // saved, the ring follows
+      else if (id === 'name') { shut(); openAboutMePanel(model.selected); }
+      else if (id === 'show-as') { shut(); showPersonaSwitcher(); }
+      else if (id === 'devices') { shut(); showMyData({ group: settingsGroupForAction({ kind: 'open-my-data' }) }); }
     },
+    onTab: (id) => showPersonaPanel(id),
     // the Me actions are DECLARED (manifest `meActions`); this is what each id does here
-    onMeAction: (id) => { shut(); runMeAction(id); },
-  }); };
-  rerender();
+    onAction: (id) => { shut(); runMeAction(id); },
+    onClose: () => { open = false; _mijPaint = null; _panelClose = null; layer.remove(); },
+  });
+  function shut() { if (open) w.close(); }
+  _panelClose = shut;
+  const rerender = () => { if (open) w.repaint(view()); };
   const mijSelf = model.mijSelf ? { ...model.mijSelf, deviceId: circleHouseholdAgent?.persona?.(model.mijSelf.id)?.enrolledDevice?.deviceId ?? null } : null;
   _mijPaint = (b) => { blocks = b; rerender(); };
   const counted = (...a) => { _mijReads.ops += 1; return rawCallSkill(...a); };
@@ -5754,7 +5759,11 @@ async function showMyData(opts) {
   // every section lives in a group now: without one there is nothing to show but the groups themselves
   if (!group) { showSettingsHome(); return; }
   // a ceremony or wizard that closes comes back to the screen it was opened from (a scanned offer is taken once)
-  const again = () => showMyData({ ...opts, screenOffer: null });
+  const again = () => showMyData({ ...opts, screenOffer: null, focus: null });
+  // the row "Find a setting" opened this screen at: in view and marked while the screen first paints (its late
+  // repaints, as the assistant's state arrives, keep it in view for the mark's time)
+  const focusUntil = typeof opts?.focus === 'string' ? Date.now() + SETTINGS_FOUND_MARK_MS : 0;
+  const focusNow = () => (Date.now() < focusUntil ? opts.focus : null);
   let screenOffer = opts?.screenOffer ?? null;
   const takeScreenOffer = () => { const o = screenOffer; screenOffer = null; return o; };
   try { deliverySettingsCache = await deliverySettingsStore.get(); } catch { /* keep the defaults */ }
@@ -5860,7 +5869,7 @@ async function showMyData(opts) {
     labelOf: (scope, key) => { if (scope !== OWN_USAGE_SCOPE) return null; const a = PLUS_ACTS.find((x) => x.id === key); return a ? plusLabel(t, a) : key; },
   });
   const rerender = () => renderCircleMyData(rootEl, { screenOffer: takeScreenOffer(), dataLocation, podStatus, privacy, metrics, t, onBack: showSettingsHome,
-    only: group.sections.map((sec) => sec.id), groupTitle: t(group.labelKey),
+    only: group.sections.map((sec) => sec.id), groupTitle: t(group.labelKey), focus: focusNow(),
     frequent: frequentRows(), onClearFrequent: () => { actionFrequency.clear(); rerender(); },
     // the person's own record (ownActions.js): its switch (the registered param, set through the waist), how much is
     // kept, a file to save, the wipe — the agent's own methods, as the history export is
@@ -6110,7 +6119,7 @@ async function showSettingsHome({ from } = {}) {
     t, onBack: () => { const show = { screens: showScreens, circles: showLauncher, contacten: showContacts, nearby: showNearby }[back.tab] ?? showScreens; show(); },
     backLabel: t('circle.back_to', { place: t(back.labelKey) }),
     onAdvanced: developer ? showAdvanced : undefined,
-    onOpenGroup: (id) => showMyData({ group: id }),
+    onOpenGroup: (id, { focus } = {}) => showMyData({ group: id, focus }),
     onOpenPerCircle: showSettingsCircleChooser,
     // another door at the foot (feedback): its op, through the waist, naming this screen's id (never words)
     onOpenDoor: (d) => {

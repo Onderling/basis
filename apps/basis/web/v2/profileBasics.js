@@ -37,9 +37,10 @@ export function renderProfileBasics(container, {
   const display = labelledInput(tr('circle.profile.displayName'), profile.displayName ?? '', 'cc-profile__display', prevDisplay);
   idSection.appendChild(handle.wrap);
   idSection.appendChild(display.wrap);
+  // Save is the window's one primary act; Search is quiet, "Use this" on a found place its primary, Clear a text button
   const save = button(tr('circle.profile.save'), 'cc-profile__save', () => {
     if (typeof onSaveProfile === 'function') onSaveProfile({ handle: handle.input.value.trim(), displayName: display.input.value.trim() });
-  });
+  }, 'primary');
   idSection.appendChild(save);
   container.appendChild(idSection);
   if (focused) focused.focus();
@@ -70,11 +71,11 @@ export function renderProfileBasics(container, {
     const lbl = document.createElement('span');
     lbl.textContent = geocodeResult.label;
     res.appendChild(lbl);
-    res.appendChild(button(tr('circle.profile.geo_use'), 'cc-profile__geo-use', () => { if (typeof onSaveLocation === 'function') onSaveLocation(); }));
+    res.appendChild(button(tr('circle.profile.geo_use'), 'cc-profile__geo-use', () => { if (typeof onSaveLocation === 'function') onSaveLocation(); }, 'primary'));
     locSection.appendChild(res);
   }
   if (profile.location?.label) {
-    locSection.appendChild(button(tr('circle.profile.loc_clear'), 'cc-profile__loc-clear', () => { if (typeof onClearLocation === 'function') onClearLocation(); }));
+    locSection.appendChild(button(tr('circle.profile.loc_clear'), 'cc-profile__loc-clear', () => { if (typeof onClearLocation === 'function') onClearLocation(); }, 'ghost'));
   }
   // WHO sees the location is a disclosure on the persona layer — in this same editor, below
   const locHint = document.createElement('p');
@@ -118,10 +119,10 @@ export function renderProfileBasics(container, {
     wrap.appendChild(input);
     return { wrap, input };
   }
-  function button(text, cls, onClick) {
+  function button(text, cls, onClick, kind = 'quiet') {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `cc-btn cc-btn--quiet ${cls}`;
+    b.className = `cc-btn cc-btn--${kind} ${cls}`;
     b.textContent = text;
     b.addEventListener('click', onClick);
     return b;

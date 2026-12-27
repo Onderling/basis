@@ -148,7 +148,7 @@ export const WIRE = Object.freeze({
   'person-key-chain-request': row('direct', { since: 'number' }, { blockList: false, serves: 'contact' }),
   'person-key-chain':      row('direct', { current: 'object', links: 'list' }, { blockList: false }),
   'screen-offer-refused':  row('direct', {}, { blockList: false }),
-  'screen-step-up':        row('direct', { outcome: 'string', op: 'string?' }, { blockList: false }),
+  'step-up':        row('direct', { outcome: 'string', op: 'string?' }, { blockList: false }),
   'surface-grant-offer':   row('direct', { nonce: 'string', tokens: 'list', label: 'string?' }, { blockList: false }),
 
   // ── circle: a circle's traffic ──────────────────────────────────────────────────────────────────────────────────

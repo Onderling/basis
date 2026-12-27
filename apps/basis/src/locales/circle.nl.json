@@ -12790,7 +12790,7 @@
         "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
       },
       "relay": {
-        "text": "relay, server, adres",
+        "text": "server, adres, verbindingspunt",
         "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
       },
       "recovery_phrase": {

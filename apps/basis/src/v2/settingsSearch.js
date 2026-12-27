@@ -10,6 +10,7 @@
 import { settingsHomeFor, settingsHomeBands } from './settingsHome.js';
 import { settingsControlsFromManifest } from './circleSettingsControls.js';
 import { isAdvancedSetting } from './alphaSurface.js';
+import { translatorOr } from '../locales/translatorOr.js';
 
 /** How long the found row stays marked after its page opens, in ms (both shells). */
 export const SETTINGS_FOUND_MARK_MS = 1600;
@@ -64,7 +65,7 @@ function ranked(entries, query, t) {
  */
 export function settingsSearch(manifest, query, { t, acts = {} } = {}) {
   if (!wordsOf(query).length) return null;
-  const tr = typeof t === 'function' ? t : (k) => k;
+  const tr = translatorOr(t, 'settingsSearch.js');
   const groups = new Map(settingsHomeFor(manifest, { developer: !!acts.advanced }).groups.map((g) => [g.id, g]));
   const declared = new Map((Array.isArray(manifest?.settingsGroups) ? manifest.settingsGroups : []).map((g) => [g?.id, g]));
   const entries = [];
@@ -98,7 +99,7 @@ export function settingsSearch(manifest, query, { t, acts = {} } = {}) {
  */
 export function circleSettingsSearch(manifest, query, { t } = {}) {
   if (!wordsOf(query).length) return null;
-  const tr = typeof t === 'function' ? t : (k) => k;
+  const tr = translatorOr(t, 'settingsSearch.js');
   const entries = settingsControlsFromManifest(manifest).filter((c) => c?.labelKey).map((c) => {
     const folded = isAdvancedSetting(`control:${c.id}`);
     const whereKey = folded ? 'circle.settings.advanced' : 'circle.settings.connection';

@@ -1,3 +1,4 @@
+// @reads-source: this test reads the locale files as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * "Find a setting" (all-tabs slice F, Frits 2026-12-24 13:09): ONE search over what the manifest DECLARES as settings —
  * the settings home's rows and each group's sections, and a circle's declared controls — that both shells paint. It

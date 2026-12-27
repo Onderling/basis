@@ -63,7 +63,7 @@ describe('the developer switch', () => {
 });
 
 // Frits 2026-12-26 (the all-tabs drawing): the settings home paints the declared bands with the shared parts, and a page
-// under the settings button lights no tab and shows no gear (web draws no bar on them)
+// under the settings button shows the bar, lights no tab and shows no gear (web the same, Frits 2026-12-27)
 describe('the settings pages', () => {
   it('the home paints the shared bands, each under the shared label, every row the shared row', () => {
     const src = read('SettingsHomeScreen.js');
@@ -81,13 +81,14 @@ describe('the settings pages', () => {
   });
   it('the home, a group, the chooser, the log report and Advanced light no tab and carry no gear', () => {
     const launcher = read('CircleLauncherScreen.js');
-    expect(launcher).toMatch(/const SETTINGS_PAGE_TAB = null;/);
+    // the rule is the shared SETTINGS_PAGE_CHROME (basis src/v2/settingsHome.js), web's too
+    expect(launcher).toMatch(/const settingsPageBar = \(openSettings\) => \(\{ active: SETTINGS_PAGE_CHROME\.activeTab, onSettings: SETTINGS_PAGE_CHROME\.gear \? openSettings : null \}\);/);
     for (const v of ['settingsHome', 'settingsGroup', 'settingsCircles', 'logReport', 'advanced']) {
       const at = launcher.indexOf(`  if (view === '${v}') {\n`);
       expect(at, v).toBeGreaterThan(-1);
       const bar = launcher.slice(at, launcher.indexOf('>', launcher.indexOf('<WithTabBar', at)));
-      expect(bar, v).toMatch(/active=\{SETTINGS_PAGE_TAB\}/);
-      expect(bar, v).not.toMatch(/onSettings=/);
+      expect(bar, v).toMatch(/\{\.\.\.settingsPageBar\(openSettings\)\}/);
+      expect(bar, v).not.toMatch(/onSettings=|active=/);
     }
   });
 });

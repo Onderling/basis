@@ -8,7 +8,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { startRelay } from '../src/server.js';
 import { createTesterAdmission, testerCodeFromEnv, ADMISSION_REFUSALS } from '../src/testerAdmission.js';
 import { operatorBytes, operatorNumber } from '../src/operatorBytes.js';
-import { openClient, send, addr } from './helpers/provenClient.js';
+import { openClient, send, addr, proveAddress } from './helpers/provenClient.js';
 
 const CODE = 'alpha-testers-2026';
 async function waitFor(pred, ms = 2_000) {
@@ -85,6 +85,51 @@ describe('a relay with a tester code', () => {
     ws.close(); peer.close();
   });
 
+  it('two proofs racing for the last place: one gets it, the other CODE_FULL', async () => {
+    const url = await start({ code: CODE, addresses: 1 });
+    const ws = await openClient(url, { autoProve: false });
+    const [one, two] = [addr('race-1'), addr('race-2')];
+    send(ws, { type: 'register', address: one, code: CODE });
+    send(ws, { type: 'register', address: two, code: CODE });
+    await waitFor(() => ws.messages.filter((m) => m.type === 'challenge').length === 2);
+    for (const c of ws.messages.filter((m) => m.type === 'challenge')) {
+      send(ws, { type: 'register-proof', address: c.address, nonce: c.nonce, proof: proveAddress(c.address, c.nonce, ws.relayName), relay: ws.relayName });
+    }
+    await waitFor(() => (registered(ws, one) || refused(ws, one)) && (registered(ws, two) || refused(ws, two)));
+    expect([registered(ws, one), registered(ws, two)].filter(Boolean)).toHaveLength(1);
+    expect([refused(ws, one), refused(ws, two)]).toContain(ADMISSION_REFUSALS.codeFull);
+    ws.close();
+  });
+
+  it('a socket that never registered cannot send, even naming no sender', async () => {
+    const url = await start({ code: CODE });
+    const to = await openClient(url);
+    await register(to, addr('unreg-to'), CODE);
+    const stranger = await openClient(url);
+    send(stranger, { type: 'send', to: addr('unreg-to'), envelope: { _id: 'u1', _p: 'x' } });
+    await waitFor(() => stranger.messages.some((m) => m.message === 'SENDER_NOT_REGISTERED'));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(to.messages.some((m) => m.envelope?._id === 'u1'), 'the stranger\'s message was delivered').toBe(false);
+    to.close(); stranger.close();
+  });
+
+  it('a multi-request counts one send per target against the day', async () => {
+    const url = await start({ code: CODE, sendsPerDay: 2 });
+    const from = await openClient(url);
+    await register(from, addr('mr-from'), CODE);
+    send(from, { type: 'multi-request', targets: [addr('mr-1'), addr('mr-2'), addr('mr-3')], payload: { x: 1 }, timeoutMs: 100 });
+    await waitFor(() => from.messages.some((m) => m.message === 'OVER_QUOTA_MSGS_PER_DAY'));
+    from.close();
+  });
+
+  it('the small caps admit so many addresses in all, then ask for the code', async () => {
+    const url = await start({ code: CODE, withoutCode: 'small', smallAddresses: 1 });
+    const ws = await openClient(url);
+    expect(await register(ws, addr('sm-1'))).toBe('registered');
+    expect(await register(ws, addr('sm-2'))).toBe(ADMISSION_REFUSALS.needsCode);
+    ws.close();
+  });
+
   it('never writes the code to the log', async () => {
     const lines = [];
     vi.spyOn(console, 'log').mockImplementation((...a) => { lines.push(a.join(' ')); });
@@ -109,6 +154,15 @@ describe('the tester code from the operator\'s environment', () => {
   it('a code too short, or a mode that is not one, stops the start', () => {
     expect(() => testerCodeFromEnv({ RELAY_TESTER_CODE: 'short' }, parse)).toThrow(/12/);
     expect(() => testerCodeFromEnv({ RELAY_TESTER_CODE: CODE, RELAY_WITHOUT_CODE: 'maybe' }, parse)).toThrow(/refuse/);
+  });
+  it('the day counts of addresses that stopped sending are dropped after a day', () => {
+    let t = 0;
+    const a = createTesterAdmission({ code: CODE, maxAddresses: 5, sendsPerDay: 10, now: () => t });
+    for (const x of ['d1', 'd2']) { a.admit(x, 'tester'); a.countSend(x); }
+    expect(a.dayEntries()).toBe(2);
+    t = 25 * 60 * 60 * 1000;
+    a.admit('d3', 'tester'); a.countSend('d3');
+    expect(a.dayEntries(), 'old day counts were kept').toBe(1);
   });
   it('the admission itself: no code set → no admission (the relay asks nothing)', () => {
     expect(createTesterAdmission({ code: '', maxAddresses: 1, sendsPerDay: 1 })).toBeNull();

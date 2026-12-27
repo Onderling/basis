@@ -252,6 +252,7 @@ export const DEFAULT_MAX_ADDRESSES_PER_CONNECTION = param({ key: 'relay.maxAddre
 export const DEFAULT_TESTER_ADDRESSES = param({ key: 'relay.testerAddresses', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 500 });
 export const DEFAULT_TESTER_SENDS_PER_DAY = param({ key: 'relay.testerSendsPerDay', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2000 });
 export const DEFAULT_SMALL_SENDS_PER_DAY = param({ key: 'relay.smallSendsPerDay', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 50 });
+export const DEFAULT_SMALL_ADDRESSES = param({ key: 'relay.smallAddresses', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 1000 });
 export const DEFAULT_SMALL_QUEUE_BYTES = param({ key: 'relay.smallQueueBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 256 * 1024 });
 
 /**
@@ -642,6 +643,7 @@ export async function startRelay(opts = {}) {
     withoutCode: testerCode.withoutCode ?? 'refuse',
     smallSendsPerDay: testerCode.smallSendsPerDay === undefined ? DEFAULT_SMALL_SENDS_PER_DAY : testerCode.smallSendsPerDay,
     smallQueueBytes: testerCode.smallQueueBytes === undefined ? DEFAULT_SMALL_QUEUE_BYTES : testerCode.smallQueueBytes,
+    smallAddresses: testerCode.smallAddresses ?? DEFAULT_SMALL_ADDRESSES,
   }) : null;
   const forwardQueue = new ForwardQueue({
     ttlMs:         queueTtlMs,
@@ -1120,8 +1122,13 @@ export async function startRelay(opts = {}) {
         // Phase 2A — enforce per-group msgsPerDay quota when the sender
         // is registered to a group with a quota.  Open-mode senders and
         // group-less registrations are unaffected.
-        // The tester code's day allowance, per admitted address (the socket's own, as the group quota below).
-        if (admission && registeredAddress && !admission.countSend(registeredAddress)) {
+        // With a tester code set, only an ADMITTED socket sends (an envelope naming no `_from` would otherwise pass the
+        // sender binding from a socket that never registered); then its day allowance, per admitted address.
+        if (admission && !(registeredAddress && admission.isAdmitted(registeredAddress))) {
+          socket.send(JSON.stringify({ type: 'error', message: 'SENDER_NOT_REGISTERED' }));
+          return;
+        }
+        if (admission && !admission.countSend(registeredAddress)) {
           socket.send(JSON.stringify({ type: 'error', message: 'OVER_QUOTA_MSGS_PER_DAY' }));
           logLine(`[relay] quota-rejected ${shortId(registeredAddress)} send (tester code)`);
           return;
@@ -1224,6 +1231,11 @@ export async function startRelay(opts = {}) {
         const { targets, payload, timeoutMs } = msg;
         if (!Array.isArray(targets)) {
           socket.send(JSON.stringify({ type: 'error', message: 'multi-request: targets must be an array' }));
+          return;
+        }
+        // the tester code: an admitted socket only, and one send per target against its day allowance
+        if (admission && (!admission.isAdmitted(registeredAddress) || !admission.countSends(registeredAddress, targets.length))) {
+          socket.send(JSON.stringify({ type: 'error', message: admission.isAdmitted(registeredAddress) ? 'OVER_QUOTA_MSGS_PER_DAY' : 'SENDER_NOT_REGISTERED' }));
           return;
         }
 

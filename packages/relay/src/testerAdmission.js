@@ -37,17 +37,23 @@ const digest = (s) => createHash('sha256').update(String(s)).digest();
  * @param {'refuse'|'small'} [a.withoutCode='refuse']  what an address without the code meets
  * @param {number|null} [a.smallSendsPerDay]  messages a day from an address admitted without the code
  * @param {number|null} [a.smallQueueBytes]  bytes the relay holds for an address admitted without the code
+ * @param {number} [a.smallAddresses]  how many addresses the small caps admit in all (a new key is free, so without a
+ *   bound the relay's memory would be the stranger's to fill); then `NEEDS_CODE`
  * @param {() => number} [a.now]
  * @returns {null | {check: Function, admit: Function, classOf: Function, countSend: Function, queueBytesFor: Function, admitted: () => number}}
  */
-export function createTesterAdmission({ code, maxAddresses, sendsPerDay, withoutCode = 'refuse', smallSendsPerDay = null, smallQueueBytes = null, now = Date.now }) {
+export function createTesterAdmission({ code, maxAddresses, sendsPerDay, withoutCode = 'refuse', smallSendsPerDay = null, smallQueueBytes = null, smallAddresses = maxAddresses, now = Date.now }) {
   if (typeof code !== 'string' || !code) return null;
   if (code.length < MIN_CODE_LENGTH) throw new TypeError(`the relay's tester code is shorter than ${MIN_CODE_LENGTH} characters`);
   if (withoutCode !== 'refuse' && withoutCode !== 'small') throw new TypeError(`without a code the relay can 'refuse' or admit on 'small' caps, not "${withoutCode}"`);
   const want = digest(code);
   const classes = new Map();   // address → ADMISSION_CLASS
   let testers = 0;
+  let smalls = 0;
   const day = new Map();       // address → { start, count }
+  let swept = now();
+  // a day's counts older than a day are dropped, at most once an hour (an address that stopped sending leaves no entry)
+  const sweep = (t) => { if (t - swept < DAY_MS / 24) return; swept = t; for (const [a, d] of day) if (t - d.start >= DAY_MS) day.delete(a); };
 
   const matches = (given) => typeof given === 'string' && given !== '' && timingSafeEqual(digest(given), want);
 
@@ -61,7 +67,8 @@ export function createTesterAdmission({ code, maxAddresses, sendsPerDay, without
       const had = classes.get(address);
       if (presented == null || presented === '') {
         if (had) return { ok: true, cls: had };   // a reconnect of an address already in
-        return withoutCode === 'small' ? { ok: true, cls: ADMISSION_CLASS.small } : { ok: false, refusal: ADMISSION_REFUSALS.needsCode };
+        if (withoutCode !== 'small' || smalls >= smallAddresses) return { ok: false, refusal: ADMISSION_REFUSALS.needsCode };
+        return { ok: true, cls: ADMISSION_CLASS.small };
       }
       if (!matches(presented)) return { ok: false, refusal: ADMISSION_REFUSALS.badCode };
       if (had === ADMISSION_CLASS.tester) return { ok: true, cls: had };   // counted once, however often it reconnects
@@ -74,27 +81,35 @@ export function createTesterAdmission({ code, maxAddresses, sendsPerDay, without
       if (cls === ADMISSION_CLASS.tester) {
         if (testers >= maxAddresses) return false;
         testers += 1;
+      } else if (cls === ADMISSION_CLASS.small && classes.get(address) !== ADMISSION_CLASS.small) {
+        if (smalls >= smallAddresses) return false;
+        smalls += 1;
       }
       classes.set(address, cls);
       return true;
     },
     classOf: (address) => classes.get(address) ?? null,
     /** One message sent from this address: false when its day's allowance is spent (nothing counted then). */
-    countSend(address) {
+    countSend(address) { return this.countSends(address, 1); },
+    /** `n` messages at once (a multi-request, one per target): all of them, or none when they do not fit. */
+    countSends(address, n) {
       const cls = classes.get(address);
       const cap = cls === ADMISSION_CLASS.tester ? sendsPerDay : cls === ADMISSION_CLASS.small ? smallSendsPerDay : null;
       if (cap == null) return true;
       const t = now();
+      sweep(t);
       const d = day.get(address);
       const cur = d && t - d.start < DAY_MS ? d : { start: t, count: 0 };
-      if (cur.count >= cap) { day.set(address, cur); return false; }
-      cur.count += 1;
+      if (cur.count + n > cap) { day.set(address, cur); return false; }
+      cur.count += n;
       day.set(address, cur);
       return true;
     },
     /** The bytes held for this address when it is in on the small caps; null = the relay's usual cap. */
     queueBytesFor: (address) => (classes.get(address) === ADMISSION_CLASS.small ? smallQueueBytes : null),
     admitted: () => testers,
+    isAdmitted: (address) => classes.has(address),
+    dayEntries: () => day.size,   // for the test of the sweep
   };
 }
 

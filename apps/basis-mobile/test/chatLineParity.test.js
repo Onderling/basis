@@ -37,6 +37,9 @@ describe('a chat line — one projection, both shells', () => {
       expect(src, name).toMatch(/messageMenuRows\(row, \{ mine: /);
     }
     expect(launcher).toMatch(/onLongPress=\{onLongPress\}/);
+    // without a long press (a screen reader, a switch): the same menu as an accessibility action on the line
+    expect(launcher).toMatch(/accessibilityActions=\{onLongPress \? \[\{ name: 'report', label: t\('circle\.governance\.report_message'\) \}\] : undefined\}/);
+    expect(launcher).toMatch(/onAccessibilityAction=\{onLongPress \? \(\) => onLongPress\(\) : undefined\}/);
     expect(webView).toMatch(/addEventListener\('contextmenu'/);
   });
 

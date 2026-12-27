@@ -58,9 +58,9 @@ export function createAppScreenPairing({ callSkill, relays = null, door = null, 
     },
     /** Whether a right pick has released the ticks. */
     get picked() { return picked != null; },
-    async grant({ ops = [], sections = [], persona = null } = {}) {
+    async grant({ ops = [], sections = [], persona = null, ceiling = null } = {}) {
       if (!picked) return { ok: false, reason: 'pairing-no-pick' };
-      const args = compileConnectionGrant({ viewPubKey: picked.viewPubKey, ops, sections, label: picked.label, persona });
+      const args = compileConnectionGrant({ viewPubKey: picked.viewPubKey, ops, sections, label: picked.label, persona, ceiling });
       if (!args) return { ok: false, reason: 'nothing-picked' };
       const offer = picked;
       picked = null;   // one grant per pick

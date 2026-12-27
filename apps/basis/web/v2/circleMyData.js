@@ -20,7 +20,8 @@ import { podStatusLine } from '../../src/v2/podStatusLine.js';
 import { relaySavedLine, RELAY_URL_PLACEHOLDER } from '../../src/v2/relayPref.js';
 import { basisManifest } from '../../src/index.js';
 import { deviceListWords } from '../../src/v2/mijWords.js';
-import { connectionOpOff, connectionGrantableOps } from '../../src/v2/connections.js';   // an act greyed by the circles ticked
+import { connectionOpOff, connectionGrantableOps, connectionAsksFirst } from '../../src/v2/connections.js';
+import { connectionCeilingChoices, ceilingOf } from '../../src/v2/connectionCeiling.js';   // an act greyed by the circles ticked
 
 export function renderCircleMyData(container, {
   dataLocation = {},
@@ -1007,6 +1008,22 @@ export function renderCircleMyData(container, {
         holdLine.style.cssText = 'font-size:.9em;opacity:.75;';
         holdLine.textContent = tr('circle.mydata.connection_circles_hold');
         opsBox.insertBefore(holdLine, opsBox.children[1] ?? null);
+        // up to which weight its acts run without asking; a ticked act above it asks the person first
+        const ceilingWrap = document.createElement('label');
+        ceilingWrap.className = 'cc-mydata__connection-ceiling';
+        ceilingWrap.style.cssText = 'display:block;margin:.3rem 0;';
+        ceilingWrap.append(document.createTextNode(`${tr('circle.mydata.connection_ceiling')} `));
+        const ceilingSelect = document.createElement('select');
+        for (const c of connectionCeilingChoices()) {
+          const opt = document.createElement('option');
+          opt.value = String(c);
+          opt.textContent = tr(`circle.mydata.connection_ceiling_${c}`);
+          ceilingSelect.appendChild(opt);
+        }
+        ceilingSelect.value = String(ceilingOf(null));
+        ceilingWrap.appendChild(ceilingSelect);
+        opsBox.insertBefore(ceilingWrap, holdLine.nextSibling);
+        const ceiling = () => Number(ceilingSelect.value);
         const secBox = tickList(tr('circle.mydata.connection_may_see'), connectionChoices.sections ?? [],
           (x) => x.id, (x) => x.label || tr(x.kind === 'all-circles' ? 'circle.mydata.connection_all_circles' : 'circle.mydata.connection_device_section'));
         picker.append(opsBox, secBox);
@@ -1023,9 +1040,15 @@ export function renderCircleMyData(container, {
             let why = line.querySelector('.cc-mydata__connection-op-off');
             if (off && !why) { why = document.createElement('span'); why.className = 'cc-mydata__connection-op-off'; why.style.cssText = 'font-size:.85em;'; line.appendChild(why); }
             if (why) why.textContent = off ? tr(off) : '';
+            // above the ceiling: it asks first (the door holds it for the person's yes)
+            const asks = !off && connectionAsksFirst(opRows.find((o) => o.id === cb.value), ceiling());
+            let ask = line.querySelector('.cc-mydata__connection-op-asks');
+            if (asks && !ask) { ask = document.createElement('span'); ask.className = 'cc-mydata__connection-op-asks'; ask.style.cssText = 'font-size:.85em;margin-left:.4rem;'; line.appendChild(ask); }
+            if (ask) ask.textContent = asks ? tr('circle.mydata.connection_op_asks_first') : '';
           }
         };
         secBox.addEventListener('change', paintOff);
+        ceilingSelect.addEventListener('change', paintOff);
         paintOff();
 
         const confirm = document.createElement('button');
@@ -1080,6 +1103,7 @@ export function renderCircleMyData(container, {
           if (selfSelect && !selfSelect.value) { note.textContent = tr('circle.mydata.connection_pick_self'); return; }
           const r = await screenPairing.grant({
             ops: connectionGrantableOps(opRows, picked(opsBox), picked(secBox)), sections: picked(secBox),
+            ceiling: ceiling(),
             ...(selfSelect ? { persona: selfSelect.value } : {}),
           });
           if (!r.ok) { refused(r.reason); if (r.reason === 'nothing-picked') return; }

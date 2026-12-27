@@ -53,6 +53,8 @@ describe('who an outbound envelope is signed as', () => {
     };
     expect(await hello({ identity: main })).toEqual({ error: null, signedBy: [main.pubKey] });
     expect(await hello({ identity: persona })).toEqual({ error: 'UNKNOWN_SPEAKER', signedBy: [] });
+    expect(await hello({}), 'a transport that does not say whose it is speaks as nobody').toEqual({ error: 'UNKNOWN_SPEAKER', signedBy: [] });
+    expect(refused(() => sec.encrypt(mkEnvelope(P.OW, 'network-addr', peer.pubKey, {}), { address: 'network-addr', pubKey: null }))).toBe('UNKNOWN_SPEAKER');
   });
 
   it('after the main identity is replaced, its earlier address speaks as the new one', async () => {

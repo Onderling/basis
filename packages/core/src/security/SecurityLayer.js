@@ -776,7 +776,7 @@ export class SecurityLayer {
   #isMain(address, carrier) {
     const mainKey = (k) => k === this.#identity.pubKey || this.#formerKeys.has(k);
     if (mainKey(address)) return true;
-    return !!address && address === carrier?.address && (carrier.pubKey == null || mainKey(carrier.pubKey));
+    return !!address && address === carrier?.address && mainKey(carrier.pubKey);
   }
 
   /**

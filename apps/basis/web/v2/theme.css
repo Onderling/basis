@@ -70,6 +70,52 @@
   --chat-day-size: var(--type-meta);
   --chat-day-fg: var(--ink-soft);
   --chat-day-pad-y: var(--space-sm);
+
+  /* the person's own editor as ordinary cards (PERSONA_CARD_LOOK, src/v2/uiParts.js) */
+  --persona-list-between: var(--space-xl);
+  --persona-list-gap: var(--space-sm);
+  --persona-card-bg: var(--card);
+  --persona-card-border: var(--line);
+  --persona-card-radius: var(--radius-lg);
+  --persona-card-pad-y: var(--space-sm);
+  --persona-card-pad-x: var(--space-md);
+  --persona-card-gap: var(--space-sm);
+  --persona-row-pad-y: var(--space-sm);
+  --persona-row-gap: var(--space-md);
+  --persona-row-border: var(--line);
+  --persona-key-size: var(--type-small);
+  --persona-key-fg: var(--ink-soft);
+  --persona-key-weight: var(--weight-regular);
+  --persona-value-size: var(--type-body);
+  --persona-value-fg: var(--ink);
+  --persona-value-weight: var(--weight-medium);
+  --persona-value-unset-fg: var(--ink-soft);
+  --persona-name-size: var(--type-body);
+  --persona-name-fg: var(--ink);
+  --persona-name-weight: var(--weight-bold);
+  --persona-hint-size: var(--type-meta);
+  --persona-hint-fg: var(--ink-soft);
+  --persona-chip-radius: var(--radius-pill);
+  --persona-chip-pad-y: var(--space-xs);
+  --persona-chip-pad-x: var(--space-sm);
+  --persona-chip-size: var(--type-small);
+  --persona-chip-fg: var(--ink);
+  --persona-chip-border: var(--line);
+  --persona-chip-gap: var(--space-xs);
+  --persona-choice-radius: var(--radius);
+  --persona-choice-pad-y: var(--space-sm);
+  --persona-choice-pad-x: var(--space-md);
+  --persona-choice-size: var(--type-small);
+  --persona-choice-fg: var(--ink);
+  --persona-choice-border: var(--line);
+  --persona-choice-on-border: var(--ink);
+  --persona-field-radius: var(--radius);
+  --persona-field-pad-y: var(--space-sm);
+  --persona-field-pad-x: var(--space-md);
+  --persona-field-size: var(--type-small);
+  --persona-field-fg: var(--ink);
+  --persona-field-bg: var(--paper);
+  --persona-field-border: var(--line);
 }
 
 /* the looks (src/v2/looks.js): neutral the standard; dark follows the OS unless data-theme overrides */

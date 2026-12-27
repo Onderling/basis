@@ -1,5 +1,5 @@
 /**
- * The availability (the persona button's ring and label, the panel's row) and Me's agents rows in words — said once, for both shells' painters.
+ * The availability (the persona button's ring and label, the Me panel's row) and Me's agents rows in words — said once, for both shells' painters.
  * Kept apart from `mijScreen.js` so a painter does not pull in the materializer.
  */
 
@@ -44,7 +44,7 @@ const RING_TOKEN = Object.freeze({ available: 'green', offline: 'inkSoft', quiet
 /**
  * The person's presence as a RING around the persona button (Frits 2026-11-20: availability left Vandaag): the state
  * now (`presenceReading`) and the theme colour token that rings the button. Colour is never the only signal: the
- * button's label (`personaButtonLabel`) names the state, and the persona panel says it in words (`availabilityRow`).
+ * button's label (`personaButtonLabel`) names the state, and the Me panel says it in words (its availability row, `mePanelView`).
  * @returns {{state: 'away'|'quiet'|'available'|'offline', token: 'blue'|'amber'|'green'|'inkSoft'}}
  */
 export function availabilityRing(record, { now = Date.now(), connected = false } = {}) {
@@ -58,15 +58,6 @@ export function presenceWords(reading, { t } = {}) {
   if (reading.state === 'available') return t('circle.profile.reading_available_connected');
   if (reading.state === 'offline') return t('circle.profile.reading_available_offline');
   return availabilityWords(reading, { t });
-}
-
-/**
- * The persona panel's one availability row: the presence now in words, and that a tap changes it ("beschikbaar, niet
- * verbonden · tik om te wijzigen"). A tap opens the availability screen.
- */
-export function availabilityRow(record, { now = Date.now(), connected = false, t } = {}) {
-  if (typeof t !== 'function') return '';
-  return t('circle.persona_panel.availability_row', { state: presenceWords(presenceReading(record, { now, connected }), { t }) });
 }
 
 /** The persona button's spoken name with the state its ring shows ("Persona, beschikbaar, verbonden"). */

@@ -9346,8 +9346,8 @@
       "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."
     },
     "title": {
-      "text": "Me — personas",
-      "doc": "mij#personas — heading of the Me→personas overview (replaces the About-me overlay)."
+      "text": "Name and personas",
+      "doc": "The title of the person's own editor: the words of the Me panel's row that opens it."
     },
     "profilePicture": {
       "text": "Profile picture",
@@ -9362,16 +9362,8 @@
       "doc": "mij#personas — the profiles couldn't be loaded (registry unreachable)."
     },
     "general_eyebrow": {
-      "text": "My general persona",
-      "doc": "mij#personas — section 1 eyebrow label (bulletin style, rust, mono)."
-    },
-    "general_tagline": {
-      "text": "the truth layer",
-      "doc": "mij#personas — section 1 tagline: the default profile is the truth layer."
-    },
-    "ladder_hint": {
-      "text": "ladder: {{ladder}}",
-      "doc": "mij#personas — mono hint with a property's coarseness ladder (finest → ∅)."
+      "text": "About you, in general",
+      "doc": "The person's own editor: the label over the general persona's facts (place, age, role, household) and what they offer."
     },
     "rung": {
       "district": {
@@ -9419,8 +9411,8 @@
         "doc": "mij#personas — ladder rung: the whole item (a driver/skill shares whole or not at all)."
       },
       "none": {
-        "text": "∅",
-        "doc": "mij#personas — ladder rung: share nothing (the empty rung)."
+        "text": "hidden",
+        "doc": "How coarsely a circle may see a fact: not at all (the fact is hidden from it)."
       }
     },
     "availability": {
@@ -9474,12 +9466,8 @@
       "doc": "mij#personas — subtle badge: the coarse category this item coarsens to when shared."
     },
     "personas_eyebrow": {
-      "text": "Personas",
-      "doc": "mij#personas — section 2 eyebrow label."
-    },
-    "personas_tagline": {
-      "text": "filters + exceptions on the general one",
-      "doc": "mij#personas — section 2 tagline: personas are filters/exceptions on the truth layer."
+      "text": "Your personas",
+      "doc": "The person's own editor: the label over the personas, one card each."
     },
     "plus_ceiling": {
       "text": "What the + may do for me",
@@ -9549,10 +9537,6 @@
       "text": "Ask first, like anyone else: their message waits as a request",
       "doc": "mij#personas — off: a co-member's first private message is a request like a stranger's."
     },
-    "truth_tag": {
-      "text": "truth layer",
-      "doc": "mij#personas — tag on the root persona card (rust border)."
-    },
     "follows_general": {
       "text": "↑ follows general",
       "doc": "mij#personas — card line: this property inherits from the general persona."
@@ -9562,8 +9546,8 @@
       "doc": "mij#personas — rust mark: an own (overriding) value on this persona."
     },
     "absent": {
-      "text": "∅",
-      "doc": "mij#personas — card line: property absent (no value anywhere)."
+      "text": "not shared",
+      "doc": "A persona's card: this fact is not shared by this persona."
     },
     "new_persona": {
       "text": "+ new persona",
@@ -9586,12 +9570,8 @@
       "doc": "mij#personas — title text on the disabled add card (no createProfile op)."
     },
     "circles_eyebrow": {
-      "text": "Per circle",
-      "doc": "mij#personas — section 3 eyebrow label."
-    },
-    "circles_tagline": {
-      "text": "who sees what",
-      "doc": "mij#personas — section 3 tagline."
+      "text": "What each circle sees",
+      "doc": "The person's own editor: the label over what each circle sees of the person."
     },
     "col_circle": {
       "text": "circle",
@@ -9734,6 +9714,14 @@
     "awaiting_title_last": {
       "text": "{{list}} and {{last}}",
       "doc": "The \"Wacht op jou\" block title: the kinds before the last ({{list}}) and the last one ({{last}})."
+    },
+    "coarseness": {
+      "text": "A circle can see this as: {{choices}}",
+      "doc": "The person's own editor, on a fact's own page (opened from its row): how coarsely a circle may see it, in words ({{choices}}: the choices, finest first)."
+    },
+    "coarseness_or": {
+      "text": "{{rest}} or {{last}}",
+      "doc": "Joins the last choice of the coarseness line to the others ('district, municipality, region or hidden')."
     }
   },
   "attach": {
@@ -12289,8 +12277,8 @@
   },
   "switcher": {
     "title": {
-      "text": "Show as",
-      "doc": "The header switcher: which of this device's selves (personas) the app shows now."
+      "text": "Which personas the app shows",
+      "doc": "Which of this device's selves (personas) the app shows now: the Me panel's row and the title of the window it opens."
     },
     "all": {
       "text": "All",
@@ -13051,13 +13039,41 @@
     }
   },
   "persona_panel": {
-    "close": {
-      "text": "Close",
-      "doc": "The persona panel (behind the persona button): its close button."
+    "availability_sub": {
+      "text": "Whether others can reach you now",
+      "doc": "The Me panel (behind the persona button): the grey line under the availability row, which says the presence now and has a Change button."
     },
-    "availability_row": {
-      "text": "{{state}} · tap to change",
-      "doc": "The persona panel: the one availability row, the state now ({{state}}, the shared reading words) and that a tap changes it; a tap opens the availability screen."
+    "change": {
+      "text": "Change",
+      "doc": "The Me panel: the availability row's own text button; it opens the availability screen."
+    },
+    "name_row": {
+      "text": "Name and personas",
+      "doc": "The Me panel: the row that opens the person's own editor (the name, the place, the personas and what each circle sees). Also the title of that window."
+    },
+    "name_row_sub": {
+      "text": "Who you are, per circle",
+      "doc": "The Me panel: the grey line under 'Name and personas'."
+    },
+    "devices_row": {
+      "text": "Your devices",
+      "doc": "The Me panel: one row that opens Devices under the gear (the list lives there only; devices are the person's, not one persona's)."
+    },
+    "devices_count_one": {
+      "text": "{{count}} device",
+      "doc": "The Me panel: the grey line under 'Your devices', the number of devices (singular)."
+    },
+    "devices_count_other": {
+      "text": "{{count}} devices",
+      "doc": "The Me panel: the grey line under 'Your devices', the number of devices (plural)."
+    },
+    "helpers_count_one": {
+      "text": "{{count}} helper",
+      "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), singular."
+    },
+    "helpers_count_other": {
+      "text": "{{count}} helpers",
+      "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), plural."
     }
   },
   "back_to": {

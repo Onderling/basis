@@ -75,10 +75,10 @@ export function valueL10nFor(key) { return VALUE_L10N[key] ?? null; }
 export const LOCATION_KEY = 'location';
 const LOCATION_DISPLAY_LADDER = Object.freeze(['coords', 'district', 'municipality', 'region', 'in-area', 'none']);
 
-/* ── Ladder labels (Mij → persona's) ─────────────────────────────────────────
- * Rung KEYS per charter attribute, shown finest→coarsest ending in the empty
- * rung ('none' → "∅"). The shells translate each rung via
- * t('circle.mij.rung.<rung>') so the labels localise like everything else.
+/* ── How coarse (Mij → persona's) ────────────────────────────────────────────
+ * Rung KEYS per charter attribute, finest→coarsest ending in the empty rung
+ * ('none': hidden). The shells say them in words on a fact's own page
+ * (`coarsenessLine`), each rung through t('circle.mij.rung.<rung>').
  *
  * TODO(vocabulary): source these from a registered `propertyVocabulary`
  * (createVocabulary + descriptors) once the base descriptors for the charter
@@ -100,6 +100,20 @@ export const DRIVER_LADDER = Object.freeze(['all', 'none']);
 
 /** The ladder rung keys for a charter attribute, or null when none is known. */
 export function ladderFor(key) { return PROPERTY_LADDERS[key] ?? null; }
+
+/**
+ * How coarsely a circle may see a fact, in words, finest first, on the fact's own page (both shells): "A circle can see
+ * this as: district, municipality, region or hidden". No ladder, no arrow, no ∅ (the design of 2026-12-24, rule 9).
+ * Empty for a fact with fewer than two choices.
+ * @param {string[]|null} ladder   the rung keys (`ladderFor`)
+ * @param {(k: string, v?: object) => string} t
+ */
+export function coarsenessLine(ladder, t) {
+  if (!Array.isArray(ladder) || ladder.length < 2 || typeof t !== 'function') return '';
+  const words = ladder.map((r) => t(`circle.mij.rung.${r}`));
+  const last = words.pop();
+  return t('circle.mij.coarseness', { choices: t('circle.mij.coarseness_or', { rest: words.join(', '), last }) });
+}
 
 /* ── own / inherit resolution ────────────────────────────────────────────────
  * The registry stores a profile's properties as MODE ENTRIES:

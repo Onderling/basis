@@ -679,6 +679,7 @@ export default function CircleLauncherScreen({
   const [relayKnown, setRelayKnown] = useState(true);
   useEffect(() => { relayQuestion.knows().then(setRelayKnown).catch(() => {}); }, [view]);
   const [settingsGroupId, setSettingsGroupId] = useState(null);   // which settings group's screen is open (the gear on Mij)
+  const [settingsFocus, setSettingsFocus] = useState(null);   // the section "Find a setting" opened that screen at (marked briefly)
   // the screen state for the feedback prefill; the builtin names its kind (feedbackScreenId), never a circle's name
   const feedbackScreenRef = useRef(null);
   feedbackScreenRef.current = () => ({ inCircle: view === 'detail', screen: view, settingsGroup: settingsGroupId });
@@ -2808,7 +2809,7 @@ export default function CircleLauncherScreen({
         <SettingsHomeScreen onBack={() => onTab(settingsBackFor(settingsFromRef.current, basisManifest).tab)}
           backLabel={t('circle.back_to', { place: t(settingsBackFor(settingsFromRef.current, basisManifest).labelKey) })}
           onAdvanced={developerOn ? () => setView('advanced') : undefined}
-          onOpenGroup={(id) => { setSettingsGroupId(id); setView('settingsGroup'); }}
+          onOpenGroup={(id, { focus } = {}) => { setSettingsGroupId(id); setSettingsFocus(focus ?? null); setView('settingsGroup'); }}
           onOpenPerCircle={() => setView('settingsCircles')}
           onOpenDoor={(d) => {
             // help: the Help circle, where the Onderling bot answers (the intro's "more" opens the same; web parity)
@@ -2829,7 +2830,8 @@ export default function CircleLauncherScreen({
     const group = settingsGroupFor(basisManifest, settingsGroupId);
     return (
       <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} {...settingsPageBar(openSettings)} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
-        {myDataScreen({ only: group ? group.sections.map((sec) => sec.id) : [], groupTitle: group ? t(group.labelKey) : null, onBack: () => setView('settingsHome') })}
+        {myDataScreen({ only: group ? group.sections.map((sec) => sec.id) : [], groupTitle: group ? t(group.labelKey) : null, onBack: () => { setSettingsFocus(null); setView('settingsHome'); },
+          focus: settingsFocus, onFocusShown: () => setSettingsFocus(null) })}
       </WithTabBar>
     );
   }

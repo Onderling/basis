@@ -8,12 +8,17 @@
  * The restore flow reuses the existing RN wizard modal — no reimpl.
  */
 import Btn from './Btn.js';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Modal, Alert, Share, Switch } from 'react-native';
 import { t, lang, setLang } from '../../core/localisation.js';
 import { saveFileToChosenPlace, fileSaveWords } from '../../core/fileSave.js';   // the recovery file, kept where the person chooses
 import { useTheme, useThemePref } from './themeContext.js';
 import { FAB_CLEARANCE } from './fab.js';
+import { useSettingsFoundStyle } from './Parts.js';
+import { SETTINGS_FOUND_MARK_MS } from '../../../../basis/src/v2/settingsSearch.js';
+
+// the section "Find a setting" opened this screen at: its Section wears the brief mark (web: .is-settings-found)
+const FoundSection = createContext(false);
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { surfacePrefStore } from '../../core/surfacePrefStore.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -85,6 +90,8 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   // a settings group's screen: the section ids to paint, in order (`settingsGroupFor`), and its title; absent ⇒ the
   // old My data page, which paints every section NOT declared under the gear
   only = null, groupTitle = null,
+  // the section "Find a setting" opened this screen at: scrolled into view and marked briefly; `onFocusShown` once done
+  focus = null, onFocusShown = null,
   // the switcher's set — this device's selves and the ones ticked — so the pairing form asks which self a screen is for
   selfSet = null }) {
   // Reactive theme — reading it at render time is what lets the display-theme
@@ -94,14 +101,36 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [themePref, setThemePref] = useThemePref();
   // Section / KV close over the render-time `styles` so they recolour with the theme.
-  const Section = useCallback(({ title, children }) => (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {children}
-    </View>
-  ), [styles]);
+  const foundStyle = useSettingsFoundStyle();
+  const Section = useCallback(function Section({ title, children }) {
+    const marked = useContext(FoundSection);
+    return (
+      <View style={[styles.section, marked && foundStyle]}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        {children}
+      </View>
+    );
+  }, [styles, foundStyle]);
   // a section of one act or two: the button says what it does, so no heading
-  const ActSection = useCallback(({ children }) => <View style={styles.section}>{children}</View>, [styles]);
+  const ActSection = useCallback(function ActSection({ children }) {
+    const marked = useContext(FoundSection);
+    return <View style={[styles.section, marked && foundStyle]}>{children}</View>;
+  }, [styles, foundStyle]);
+  // "Find a setting": the found section is marked for a moment, and the page scrolls to it once it is laid out
+  const scrollRef = useRef(null);
+  const [found, setFound] = useState(null);
+  const scrolledRef = useRef(false);
+  useEffect(() => {
+    if (typeof focus !== 'string') return undefined;
+    setFound(focus); scrolledRef.current = false;
+    const h = setTimeout(() => { setFound(null); onFocusShown?.(); }, SETTINGS_FOUND_MARK_MS);
+    return () => clearTimeout(h);
+  }, [focus]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const onSlotLayout = (id) => (id === focus ? (e) => {
+    if (scrolledRef.current) return;
+    scrolledRef.current = true;
+    scrollRef.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - theme.space.lg), animated: true });
+  } : undefined);
   const KV = useCallback(({ k, v }) => (
     <View style={styles.kv}>
       <Text style={styles.k}>{k}</Text>
@@ -1356,12 +1385,20 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
 
   // every section lives in a settings group: this screen paints the group's declared sections, nothing else
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" style={styles.wrap} contentContainerStyle={[styles.content, { paddingTop: 16 + insets.top }, { paddingBottom: FAB_CLEARANCE }]} testID="circle-settings-group">
+    <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" style={styles.wrap} contentContainerStyle={[styles.content, { paddingTop: 16 + insets.top }, { paddingBottom: FAB_CLEARANCE }]} testID="circle-settings-group">
       <View style={styles.header}>
         {typeof onBack === 'function' && <Pressable onPress={onBack} testID="mydata-back"><Text style={styles.back}>{t('circle.settings_home.back')}</Text></Pressable>}
         <Text style={styles.title}>{groupTitle ?? t('circle.settings_home.title')}</Text>
       </View>
-      {(Array.isArray(only) ? only : []).map((id) => <React.Fragment key={id}>{painters[id]?.() ?? null}</React.Fragment>)}
+      {(Array.isArray(only) ? only : []).map((id) => {
+        // each section in a slot of its own, so "Find a setting" can scroll to it and mark it (web: data-section)
+        const painted = painters[id]?.() ?? null;
+        return painted ? (
+          <View key={id} onLayout={onSlotLayout(id)} testID={`settings-section-${id}`}>
+            <FoundSection.Provider value={found === id}>{painted}</FoundSection.Provider>
+          </View>
+        ) : null;
+      })}
       {overlays}
     </ScrollView>
   );

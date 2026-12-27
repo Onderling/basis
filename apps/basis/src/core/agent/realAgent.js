@@ -25,8 +25,7 @@
 
 import { createPeerAddressView } from './peerAddressView.js';
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
-import { connectionCircleRefusal, callTokenOf } from '../../v2/connectionCircleHold.js';
-import { connectionActsAs, CONNECTION_PASSES } from '../../v2/connectionActing.js';
+import { exposeConnectionDoor } from '../../v2/connectionActing.js';
 import { withAnswers, RSVP_TYPE, rosterAnswerRule, ownAgendaAnswerRule } from '../../v2/rsvpItems.js';
 import { THREAD_LANGS } from '../../v2/threadLangs.js';
 import { CHUNK_TRANSFER_MAX_CHARS } from '../../v2/circleMediaFan.js';
@@ -110,7 +109,7 @@ const CATCHUP_REPLY_SUBTYPES = new Set([
   CHAT_CATCHUP_SUBTYPES.offer,
   KEY_CATCHUP_SUBTYPES.batch,
 ]);
-import { createSurfaceGrants, compileReadFilter, ownGrantsAllowList } from '../../v2/surfaceGrants.js';   // pair-a-view standing grants (the surface role) + the section→lane-filter compiler
+import { createSurfaceGrants, connectionLaneFilter, ownGrantsAllowList } from '../../v2/surfaceGrants.js';   // pair-a-view standing grants (the surface role) + the section→lane-filter compiler
 // The grants LANE (V1 closing wave row 1): grant/revoke statements ride the device log between the
 // owner's own devices; the registry above is a projection of this lane.
 import {
@@ -149,7 +148,6 @@ import { isLaneCarriedItem, emitMemberProps, memberPropsPerCircle, signHeldJoins
 // new doc + version reach every member peer-to-peer (pod-free — V1 closing wave row 2).
 import { makeGovernanceRail, bindCircleGovernance, makeGovernanceBroadcast, decidesForOthers } from '../../v2/governanceAppWiring.js';
 import { contentCutOn } from '../../v2/retiredContentCut.js';
-import { heavyConnectionOps } from '../../v2/connectionCeiling.js';
 import { makeRulesUpdateEmitter } from '../../v2/rulesUpdateLane.js';
 // …and the circle POLICY, the same way: a signed statement on the governance lane, caught up by joiners.
 import { makePolicyUpdateEmitter, denyWinsMerge, POLICY_UPDATE_KIND } from '../../v2/policyUpdateLane.js';
@@ -10109,7 +10107,8 @@ export async function createRealHouseholdAgent(opts = {}) {
             eventLog: opts.deviceLog,
             source,
             laneId: w.laneId,
-            filter: compileReadFilter(w.reads),
+            // held to the granting self: the general self's grant never carries a row of a persona's circle (the wall)
+            filter: connectionLaneFilter(w.reads, { self: 'default', selfOfCircle: profileIdOf }),
             // The CONTENTLESS re-pull nudge, per durable flush: lane id only, best-effort over
             // the reliable peer choke (hold-forward — an offline view gets it on reconnect).
             // Tests inject `opts.surfaceNudge`; production sends to the view's own address.
@@ -10151,40 +10150,14 @@ export async function createRealHouseholdAgent(opts = {}) {
   try { opts.deviceLog?.setRetention?.({ room: roomRetentionMs(paramsService.register.valueOf(KEEP_DAYS_KEY)) }); } catch { /* the default stands */ }
   try { opts.deviceLog?.setRetention?.({ own: ownRetentionMs(paramsService.register.valueOf(OWN_KEEP_WEEKS_KEY)) }); } catch { /* the default stands */ }
 
-  // THE A2A SURFACE — the declared ops, projected onto the agent peers can reach (2026-08-19).
-  //
-  // An agent could already invoke another agent's skill over A2A, with capability tokens and revocation,
-  // and this app already does it in-process. What was missing was narrow: no manifest op was ever
-  // REGISTERED as a kernel skill, so that path could not reach the waist. `renderA2A` is the projection
-  // that closes it — the same declaration that becomes chat tools and slash commands becomes the ops
-  // another agent may call, gated by the engine composed above.
-  //
-  // Registration is per-op (`app.opId`), so a CapabilityToken for one op cannot name another — the
-  // existing token scoping does the work, with nothing new invented. Ops that must never be delegated
-  // are `policy: 'never'` and refuse before a token is even read: a UI that simply did not offer them
-  // was a convention, and a different client would have asked anyway.
-  //
-  // Inert without `a2aManifests` — the SHELLS own manifest composition, so they pass the list they
-  // already build. Nothing is exposed to a peer until one does.
+  // THE A2A SURFACE: the declared ops a person's connection may call with its token (connectionActing.js). Inert
+  // without `a2aManifests`: the SHELLS own manifest composition. Never break boot over it, but say so.
   if (Array.isArray(opts.a2aManifests) && opts.a2aManifests.length) {
+    const grantsOfIssuer = async (issuer) => { const set = grantSetOfIssuer(issuer); return set ? (await set.ready, set.grants) : (await surfaceGrantsReady, surfaceGrants); };
     try {
-      const { renderA2A } = await import('@onderling/app-manifest');
-      // held to the circles ticked for it: the grant the call's token belongs to, on the issuing self's lane
-      const refuseCall = async (hctx, op, args, manifest) => {
-        const token = callTokenOf(hctx); const set = grantSetOfIssuer(token?.issuer);
-        const grants = set ? (await set.ready, set.grants) : (await surfaceGrantsReady, surfaceGrants);
-        return connectionCircleRefusal({ entry: grants.activeEntryOf(token?.id), manifest, op, args });
-      };
-      // in the bot's shape: run as the self that granted it, with the op's declared arguments and the circle it names
-      const ctxFor = (hctx) => connectionActsAs(hctx, { isOwnSelf: isSelfHere });
-      const skills = renderA2A(opts.a2aManifests, { callSkill }, { refuseCall, ctxFor, alsoPass: CONNECTION_PASSES, never: heavyConnectionOps(opts.a2aManifests) });
-      for (const def of skills) chatAgent.skills.register(def.id, def.handler, def);
-      console.info(`[a2a] ${skills.length} declared ops exposed to peers (token-gated)`);
-    } catch (e) {
-      // Never break boot over a surface nobody has asked for yet — but say so, because a silently
-      // missing A2A surface looks exactly like a working one from the outside.
-      console.warn('[a2a] surface NOT exposed:', e?.message ?? e);
-    }
+      const n = await exposeConnectionDoor({ manifests: opts.a2aManifests, callSkill, register: (def) => chatAgent.skills.register(def.id, def.handler, def), isOwnSelf: isSelfHere, grantsOfIssuer });
+      console.info(`[a2a] ${n} declared ops exposed to peers (token-gated)`);
+    } catch (e) { console.warn('[a2a] surface NOT exposed:', e?.message ?? e); }
   }
 
   const api = {

@@ -5,10 +5,12 @@
  * getMyProfile and dispatches the pinboard mutations through the injected `callSkill`.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { fieldAfterLoad } from '@onderling-app/basis';
+import Btn from './Btn.js';
+import { personaCardStyles } from './partStyles.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 export default function ProfileBasics({ callSkill }) {
@@ -66,11 +68,8 @@ export default function ProfileBasics({ callSkill }) {
         <Text style={styles.sectionTitle}>{t('circle.profile.identity')}</Text>
         <Field styles={styles} label={t('circle.profile.handle')} value={handle} onChangeText={setHandle} editable={profileLoaded} testID="profile-handle" />
         <Field styles={styles} label={t('circle.profile.displayName')} value={display} onChangeText={setDisplay} editable={profileLoaded} testID="profile-display" />
-        <Pressable
-          style={[styles.primary, (!profileLoaded || busy) && styles.primaryDisabled]}
-          onPress={saveIdentity} disabled={!profileLoaded || busy}
-          accessibilityState={{ disabled: !profileLoaded || busy }} testID="profile-save"
-        ><Text style={styles.primaryText}>{t('circle.profile.save')}</Text></Pressable>
+        {/* Save is the one primary act here; Search is quiet, "Use this" on a found place its primary, Clear a text button */}
+        <Btn variant="primary" label={t('circle.profile.save')} onPress={saveIdentity} disabled={!profileLoaded || busy} style={styles.start} testID="profile-save" />
       </View>
 
       <View style={styles.section}>
@@ -78,15 +77,15 @@ export default function ProfileBasics({ callSkill }) {
         <Text style={styles.locCurrent}>{profile.location?.label ? t('circle.profile.loc_current', { label: profile.location.label }) : t('circle.profile.loc_none')}</Text>
         <View style={styles.row}>
           <ThemedTextInput style={styles.input} value={geoQuery} onChangeText={setGeoQuery} placeholder={t('circle.profile.geo_placeholder')} placeholderTextColor={theme.color.inkSoft} testID="profile-geo" />
-          <Pressable style={styles.primary} onPress={geocode}><Text style={styles.primaryText}>{t('circle.profile.geo_search')}</Text></Pressable>
+          <Btn variant="quiet" label={t('circle.profile.geo_search')} onPress={geocode} testID="profile-geo-search" />
         </View>
         {geoResult?.label && (
           <View style={styles.row}>
             <Text style={styles.locResult}>{geoResult.label}</Text>
-            <Pressable style={styles.primary} onPress={saveLocation}><Text style={styles.primaryText}>{t('circle.profile.geo_use')}</Text></Pressable>
+            <Btn variant="primary" label={t('circle.profile.geo_use')} onPress={saveLocation} testID="profile-geo-use" />
           </View>
         )}
-        {profile.location?.label && <Pressable style={styles.secondary} onPress={clearLocation}><Text style={styles.secondaryText}>{t('circle.profile.loc_clear')}</Text></Pressable>}
+        {profile.location?.label && <Btn variant="ghost" label={t('circle.profile.loc_clear')} onPress={clearLocation} style={styles.start} testID="profile-loc-clear" />}
         {/* WHO sees the location is a disclosure per circle — further down in this same editor */}
         <Text style={styles.muted} testID="profile-loc-disclosure">{t('circle.profile.loc_disclosure_hint')}</Text>
       </View>
@@ -104,21 +103,22 @@ function Field({ styles, label, value, onChangeText, editable = true, testID }) 
   );
 }
 
-const makeStyles = (theme) => StyleSheet.create({
-  wrap: { gap: 16, marginBottom: 16 },
-  section: { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 12, gap: 10, backgroundColor: theme.color.paper },
-  sectionTitle: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: theme.color.inkSoft },
-  field: { gap: 4 },
-  fieldLabel: { fontSize: 13, color: theme.color.inkSoft },
-  input: { flex: 1, fontSize: 14, paddingVertical: 9, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
-  inputWaiting: { opacity: 0.5 },
-  row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  primary: { paddingVertical: 9, paddingHorizontal: 16, borderRadius: theme.radius.md, backgroundColor: theme.color.accent, justifyContent: 'center', alignSelf: 'flex-start' },
-  primaryDisabled: { opacity: 0.4 },
-  primaryText: { fontSize: 14, fontWeight: '600', color: theme.color.white },
-  secondary: { paddingVertical: 9, paddingHorizontal: 16, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.accent, alignSelf: 'flex-start' },
-  secondaryText: { fontSize: 14, fontWeight: '600', color: theme.color.accent },
-  muted: { fontSize: 13, color: theme.color.inkSoft },
-  locCurrent: { fontSize: 14, color: theme.color.ink },
-  locResult: { flex: 1, fontSize: 14, color: theme.color.ink },
-});
+// the same cards as the rest of "Name and personas" (PERSONA_CARD_LOOK through personaCardStyles); the theme's tokens only
+const makeStyles = (theme) => {
+  const c = theme.color, sp = theme.space, ty = theme.type, w = theme.weight;
+  const card = personaCardStyles(theme);
+  return StyleSheet.create({
+    wrap: { gap: sp.lg, marginBottom: sp.lg },
+    section: { ...card.panel, gap: sp.md },
+    sectionTitle: { fontSize: ty.meta, fontWeight: w.bold, textTransform: 'uppercase', color: c.inkSoft },
+    field: { gap: sp.xs },
+    fieldLabel: card.key,
+    input: { ...card.input, flex: 1 },
+    inputWaiting: { opacity: 0.5 },
+    row: { flexDirection: 'row', gap: sp.sm, alignItems: 'center' },
+    start: { alignSelf: 'flex-start' },
+    muted: { fontSize: ty.small, color: c.inkSoft },
+    locCurrent: { fontSize: ty.body, color: c.ink },
+    locResult: { flex: 1, fontSize: ty.body, color: c.ink },
+  });
+};

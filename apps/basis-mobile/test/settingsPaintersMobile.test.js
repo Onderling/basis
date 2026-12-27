@@ -102,8 +102,7 @@ describe('the two moves out of My data, on mobile (web: contactsRoster.js, the a
     expect(read('CircleLauncherScreen.js')).toMatch(/onBlocked=\{\(\) => setView\('blocked'\)\}/);
   });
   it('the persona panel opens Apparaten for its device and agent rows, through the shared settingsGroupForAction', () => {
-    expect(read('CircleProfileScreen.js')).toMatch(/else if \(settingsGroupForAction\(a\)\)/);
-    expect(read('CircleLauncherScreen.js')).toMatch(/onSettingsGroup=\{\(id\) => \{ setPanelOpen\(false\); setSettingsGroupId\(id\); setView\('settingsGroup'\); \}\}/);
+    expect(read('CircleLauncherScreen.js')).toMatch(/else if \(id === 'devices'\) \{ setSettingsGroupId\(settingsGroupForAction\(\{ kind: 'open-my-data' \}\)\); setView\('settingsGroup'\); \}/);
   });
   it('Vandaag opens shared-with-me from its "Wacht op jou" chip, with the count handed in as a source', () => {
     const launcher = read('CircleLauncherScreen.js');

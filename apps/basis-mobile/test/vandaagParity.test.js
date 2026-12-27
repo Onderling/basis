@@ -16,7 +16,7 @@ const read = (f) => readFileSync(resolve(__dirname, `../src/screens/v2/${f}`), '
 const launcher = read('CircleLauncherScreen.js');
 const sheet = read('VandaagCustomiseModal.js');
 const view = read('CircleScreenView.js');
-const profile = read('CircleProfileScreen.js');
+const profile = read('useMijBlocks.js');
 
 describe('Vandaag on the phone', () => {
   it('the customise trigger is the word, not ⋯', () => {

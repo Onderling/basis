@@ -36,6 +36,8 @@ async function boot(dir, extra = {}) {
     ownerRootVault: new VaultNodeFs(path.join(dir, 'vault.json'), pass),
     chatVault: new VaultNodeFs(path.join(dir, 'chat-vault.json'), pass),
     householdPersistDb: { path: path.join(dir, 'household-items.json') },
+    // a circle open, as in a shell: a person's node has no default store, so the demo items go to the open circle
+    getActiveCircleId: () => 'c-home',
     ...extra,
   });
   agents.push(agent);
@@ -59,13 +61,13 @@ describe('a start writes no demo items', () => {
   it('a default start writes none, and a second start holds no more than the first', async () => {
     const dir = await deviceDir();
     const first = await boot(dir);
-    const afterFirst = await first.householdItems();
+    const afterFirst = await first.state();
     expect(demoCopies(afterFirst)).toEqual([]);
     expect((await first.state()).length).toBe(0);
     await restart(first, dir);
 
     const second = await boot(dir);
-    const afterSecond = await second.householdItems();
+    const afterSecond = await second.state();
     expect(afterSecond.length).toBeLessThanOrEqual(afterFirst.length);
     expect(demoCopies(afterSecond)).toEqual([]);
     await restart(second, dir);
@@ -92,14 +94,14 @@ describe('a start writes no demo items', () => {
     {
       // the copies are there before the sweep, and the person's own item is by someone else (a demo start sweeps nothing)
       const probe = await boot(dir, { seedDemoData: true, seedHousehold: false });
-      const before = await probe.householdItems();
+      const before = await probe.state();
       expect(demoCopies(before)).toHaveLength(9);
       expect(before.filter((i) => i.text === 'Milk' && i.createdBy !== DEMO_AUTHOR)).toHaveLength(1);
       await restart(probe, dir);
     }
 
     const now = await boot(dir);
-    const after = await now.householdItems();
+    const after = await now.state();
     expect(demoCopies(after)).toEqual([]);
     expect(after.map((i) => i.text)).toEqual(['Milk']);
     expect(after[0].createdBy).not.toBe(DEMO_AUTHOR);
@@ -108,7 +110,7 @@ describe('a start writes no demo items', () => {
     // a start with nothing to remove writes nothing: the store's bytes are what the last start left
     const bytes = await readFile(path.join(dir, 'household-items.json'), 'utf8');
     const later = await boot(dir);
-    expect((await later.householdItems()).map((i) => i.text)).toEqual(['Milk']);
+    expect((await later.state()).map((i) => i.text)).toEqual(['Milk']);
     await restart(later, dir);
     expect(await readFile(path.join(dir, 'household-items.json'), 'utf8')).toBe(bytes);
   }, 180_000);

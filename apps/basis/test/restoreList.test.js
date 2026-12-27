@@ -75,7 +75,7 @@ describe('through a real agent\'s waist', () => {
   it('remove, then /list-restore puts the list and its line back', async () => {
     const node = await bootRealAgentNode('lists-restore');
     nodes.push(node);
-    const call = (a, o, x) => node.agent.callSkill(a, o, x);
+    const call = (a, o, x) => node.agent.callSkill(a, o, { circleId: 'c-home', ...x });   // acts in a circle (none named: refused)
     await call('lists', 'createList', { text: 'Feest' });
     await call('lists', 'addToList', { list: 'Feest', text: 'slingers' });
     expect((await call('lists', 'removeList', { list: 'Feest' })).ok).toBe(true);

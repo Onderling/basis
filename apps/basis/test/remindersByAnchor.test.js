@@ -36,10 +36,10 @@ describe('reminders by a type\'s anchor', () => {
 describe('the bot\'s reminder sources carry an installed extension\'s scheduled rows', () => {
   it('a plant in the home circle comes with its declaration, and the bot\'s pass reminds of it', async () => {
     const { createRealHouseholdAgent } = await import('../src/core/agent/realAgent.js');
-    const { PERSON_NODE_STORE_OPTS } = await import('../src/v2/personNodeStore.js');
+    const { HOUSEHOLD_BOT_STORE_OPTS } = await import('../src/v2/householdBotStore.js');
     const { encodeGenericOpId } = await import('@onderling/app-manifest');
     const { dueReminders } = await import('../src/v2/botReminders.js');
-    const a = await createRealHouseholdAgent({ seedHousehold: false, ...PERSON_NODE_STORE_OPTS, extensions: [{ origin: 'plants', manifest: plantsManifest }] });
+    const a = await createRealHouseholdAgent({ seedHousehold: false, ...HOUSEHOLD_BOT_STORE_OPTS, extensions: [{ origin: 'plants', manifest: plantsManifest }] });
     const made = await a.callSkill('plants', encodeGenericOpId('plants', 'add', 'plants.plant'), { body: 'Monstera', waterAt: '2026-10-20T14:00:00Z' });
     expect(made?.ok, JSON.stringify(made)).not.toBe(false);
     const src = await a.reminderSources();

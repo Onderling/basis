@@ -1,4 +1,8 @@
 {
+  "circle_required": {
+    "text": "Which circle is this for? Open the circle, or name it.",
+    "doc": "The answer to an act that names no circle while none is open: there is no default place it could go."
+  },
   "title": {
     "text": "Your circles",
     "doc": "Heading of the circle launcher (board 1B)."
@@ -5233,6 +5237,10 @@
     }
   },
   "lists": {
+    "personal_list": {
+      "text": "My things",
+      "doc": "The name of the person's own list that what an older version kept in its default household store (shopping, errands, repairs, schedule) moved into."
+    },
     "no_self": {
       "text": "Not saved: this device holds no self in this circle.",
       "doc": "A lists write in a circle this device holds no self for: refused, nothing written (a row names its maker by the circle's self, never the local 'me')."
@@ -5280,10 +5288,6 @@
     "added": {
       "text": "Added to {{name}}: {{text}}.",
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
-    },
-    "no_circle": {
-      "text": "Open a circle first.",
-      "doc": "The composable lists feature, spoken from the waist."
     },
     "need_item": {
       "text": "Say which item.",

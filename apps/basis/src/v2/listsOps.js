@@ -18,6 +18,7 @@ import { calendarManifest } from '../../../calendar/manifest.js';
 import { matchEntry, choicesOf } from './entryRef.js';
 import { childIdsOf, deleteContainer, contain, RETAIN, retentionWindowFor } from '@onderling/item-store';
 import { LOCAL_ME } from './rowAuthor.js';
+import { circleRequired } from './householdBucketGone.js';   // the one answer to an act that names no circle
 
 /**
  * @param {object} a
@@ -174,7 +175,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
    */
   const locate = async (args) => {
     const circleId = circleOf(args);
-    if (!circleId) return { error: t('circle.lists.no_circle') };
+    if (!circleId) return circleRequired(t);
     const item = String(args?.item ?? '').trim();
     if (!item) return { error: t('circle.lists.need_item') };
     const ref = String(args?.list ?? '').trim();
@@ -201,7 +202,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
     createList: async (args, ctx) => {
       const circleId = circleOf(args);
       const text = String(args?.text ?? '').trim();
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       if (!text) return { ok: false, error: t('circle.lists.need_name') };
       // What a bare add to it makes (a chores list: `task`) — one of the kinds a list accepts, else ignored.
       const defaultChild = typeof args?.defaultChild === 'string' && args.defaultChild.trim() ? args.defaultChild.trim() : undefined;
@@ -213,7 +214,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       const circleId = circleOf(args);
       const text = String(args?.text ?? '').trim();
       const ref = String(args?.list ?? '').trim();
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       if (!text || !ref) return { ok: false, error: t('circle.lists.need_list_and_text') };
       const thingIn = readThing(args);
       if (thingIn.badRef) return { ok: false, error: t('circle.lists.bad_ref') };
@@ -254,7 +255,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
 
     listLists: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const containers = await svc.listContainers(circleId);
       return { ok: true, items: containers.map((c) => ({ id: c.id, label: c.text ?? c.id, type: c.type })) };
     },
@@ -284,7 +285,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
      */
     shopVisit: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const shop = String(args?.shop ?? '').trim();
       if (!shop) return { ok: false, error: t('circle.lists.need_list_and_text') };
       const containers = (await svc.listContainers(circleId)).filter((c) => c.type === 'list');
@@ -322,7 +323,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
      */
     listDone: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const days = Math.min(31, Math.max(1, Math.round(Number(args?.days) || 7)));
       const since = now() - days * 86_400_000;
       // this device's own ticks name no doer (as before: they were stamped 'me'; now the circle's self)
@@ -348,7 +349,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
 
     listEntries: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const ref = String(args?.list ?? '').trim();
       const target = ref ? await findList(circleId, ref) : null;
       if (!target) return { ok: false, error: await noSuchList(circleId, ref) };
@@ -379,7 +380,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
 
     removeList: async (args, ctx) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const ref = String(args?.list ?? '').trim();
       const target = ref ? await findList(circleId, ref) : null;
       // a fixed code beside the words: a toolbox's page (and any caller) tells "no such list" from other refusals
@@ -429,7 +430,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
      */
     restoreList: async (args, ctx) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       await dropExpired(circleId);
       const removed = (await removedOf(circleId)).sort((a, b) => b.removedAt - a.removedAt);
       const ref = String(args?.list ?? '').trim();
@@ -482,7 +483,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
      */
     restoreEntry: async (args, ctx) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       await dropExpired(circleId);
       const me = doorPersonOf(ctx);
       const all = await seesAllTrash(ctx);

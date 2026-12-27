@@ -311,19 +311,32 @@ export function interpretHintsFor(text) {
 }
 
 /**
- * The items a headless node's assistant may draw on: every open household list item. Shaped for the
- * retriever (`{id, type, text}`); a shell with a circle uses `loadCircleItems` instead.
- * @param {{ callSkill: Function }} a
+ * The items a headless node's assistant may draw on: every open household list item and note. Shaped for the
+ * retriever (`{id, type, text}`); a shell with a circle uses `loadCircleItems` instead. A person's node has no default
+ * circle: given `circles` (the circles it holds, `heldCircleStores`, each with the self it is `self`'s), it reads ONE
+ * self — the one its door is bound to (`self`, the general self by default): that self's own notes (the own scope, read
+ * as that self) and the circles that self is a member of, through the same ops, by name. A persona's notes and circles
+ * are never read (the persona wall); nothing is copied.
+ * @param {{ callSkill: Function, circles?: () => Promise<Array<{scope: string, self?: string}>>, self?: string }} a
  */
-export function loadAssistantItems({ callSkill }) {
-  const read = async (op, type) => {
+export function loadAssistantItems({ callSkill, circles = null, self = 'default' }) {
+  const read = async (op, type, args = {}) => {
     try {
-      const r = await callSkill('household', op, {});
+      const r = await callSkill('household', op, args);
       const items = Array.isArray(r?.items) ? r.items : [];
-      return items.map((it) => ({ id: String(it.id ?? ''), type: it.type ?? type, text: String(it.text ?? it.label ?? '') })).filter((it) => it.text);
+      return items.map((it) => ({ id: String(it.id ?? ''), type: it.type ?? type, text: String(it.text ?? it.label ?? it.body ?? '') })).filter((it) => it.text);
     } catch { return []; }
   };
+  const notes = (args = {}) => read(encodeGenericOpId('household', 'list', 'note'), 'note', args);
   // the open list items, and the household's notes (weetjes: what its people wrote down for everyone to know) — the
   // model reads a note it is given here; it has no tool to write or change one
-  return async () => [...await read('listOpenItems', 'item'), ...await read(encodeGenericOpId('household', 'list', 'note'), 'note')];
+  if (typeof circles !== 'function') return async () => [...await read('listOpenItems', 'item'), ...await notes()];
+  return async () => {
+    let held = [];
+    try { held = (await circles()) ?? []; } catch { held = []; }
+    const scopes = [...new Set(held.filter((c) => (c?.self ?? 'default') === self).map((c) => c?.scope).filter((id) => typeof id === 'string' && id))];
+    // no circle named: the own scope, read as the general self (only its own rows)
+    const own = self === 'default' ? await notes() : [];
+    return [...own, ...(await Promise.all(scopes.map(async (circleId) => [...await read('listOpenItems', 'item', { circleId }), ...await notes({ circleId })]))).flat()];
+  };
 }

@@ -680,7 +680,7 @@ const makeStyles = (theme) => {
   /* the general persona's picture row */
   picRow: { flexDirection: 'row', alignItems: 'center', gap: sp.md, paddingVertical: sp.sm, borderBottomWidth: 1, borderBottomColor: c.line },
   picBtn: { marginLeft: 'auto' },
-  picPreview: { width: theme.avatar.picture, height: theme.avatar.picture, borderRadius: r.md, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper },
+  picPreview: { width: theme.box.picture, height: theme.box.picture, borderRadius: r.md, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper },
   picPlaceholder: { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: c.inkSoft },
   picPlaceholderText: { fontSize: ty.meta, color: c.inkSoft, textAlign: 'center' },
   valueBtn: { flexShrink: 1 },

@@ -66,7 +66,7 @@ export const LOOKS = Object.freeze({
   }),
 });
 
-/** The eight colours a person (or persona) has: `avatar` on the avatar and as the accent on a dark ground, `onLight`
+/** The seven colours a person (or persona) has (no grey since 2026-12-27: a grey face read as no colour): `avatar` on the avatar and as the accent on a dark ground, `onLight`
  *  as the accent on a light one. Each was measured against every ground of the three looks: 4.6 or more. */
 export const PERSON_COLOURS = Object.freeze([
   { id: 'teal', avatar: '#7fb7a3', onLight: '#2a6b58' },
@@ -76,7 +76,6 @@ export const PERSON_COLOURS = Object.freeze([
   { id: 'violet', avatar: '#c39ad6', onLight: '#7d4a9a' },
   { id: 'green', avatar: '#a3c66b', onLight: '#486a14' },
   { id: 'pink', avatar: '#e79ab8', onLight: '#b03a6b' },
-  { id: 'grey', avatar: '#9aa3ad', onLight: '#5a636d' },
 ].map((c) => Object.freeze(c)));
 
 /**

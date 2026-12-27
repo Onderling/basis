@@ -189,8 +189,8 @@ describe('the live path — pick → sealed upload → payload.card → chip →
     for (const stored of bucket.store.values()) expect(isSealed(stored)).toBe(true);
     expect(JSON.stringify([...bucket.store.values()])).not.toContain(b64(encoded));
 
-    // The chip renders in the thread via the shared domAdapter branch, thumbnail open.
-    const chip = el.querySelector('.circle-view__bubble .cc-media-card');
+    // The picture is said in words in the thread, its thumbnail (the shared renderer's) open above them.
+    const chip = el.querySelector('.circle-view__bubble .circle-view__file');
     expect(chip).not.toBeNull();
     const img = chip.querySelector('img.cc-media-thumb');
     expect(img).not.toBeNull();
@@ -214,7 +214,7 @@ describe('the live path — pick → sealed upload → payload.card → chip →
     })).rejects.toThrow(/denied/);
   });
 
-  it('circleView threads media.openFull to the chip → the "[View]" affordance appears + opens', async () => {
+  it('circleView threads media.openFull to the picture → its name is the button that opens it', async () => {
     const comp = await createCircleMediaGateway({
       circleId: CIRCLE.id, getSealStrategy: async () => groupStrategy(), localActor: ACTOR, bucket: makeDevMediaBucket(),
     });
@@ -233,11 +233,10 @@ describe('the live path — pick → sealed upload → payload.card → chip →
         openFull: (line) => { opened = line; return { bytes: fullBytes(), media: { mime: 'image/jpeg' } }; },
       },
     });
-    const chip = el.querySelector('.circle-view__bubble .cc-media-card');
-    const view = chip.querySelector('.cc-media-view');
+    const chip = el.querySelector('.circle-view__bubble .circle-view__file');
+    const view = chip.querySelector('button.circle-view__file-name');
     expect(view).not.toBeNull();
-    // `t: tr` threads through circleView → the label is localised (identity t → the key).
-    expect(view.textContent).toBe('circle.media.view.label');
+    expect(chip.querySelector('img.cc-media-thumb--clickable')).not.toBeNull();   // the thumbnail opens it too
 
     view.click();
     await Promise.resolve(); await Promise.resolve();
@@ -247,7 +246,7 @@ describe('the live path — pick → sealed upload → payload.card → chip →
     document.querySelector('.cc-media-lightbox')?.remove();
   });
 
-  it('no openFull → the chip has NO View control (thumbnail-only degradation)', async () => {
+  it('no openFull → the name is no button (thumbnail-only degradation)', async () => {
     const comp = await createCircleMediaGateway({
       circleId: CIRCLE.id, getSealStrategy: async () => groupStrategy(), localActor: ACTOR, bucket: makeDevMediaBucket(),
     });
@@ -260,12 +259,12 @@ describe('the live path — pick → sealed upload → payload.card → chip →
       circle: CIRCLE, rows: [mediaRow(embed)], t, onSend: () => {},
       media: { opener: comp.mediaGateway.opener },   // opener but NO openFull
     });
-    const chip = el.querySelector('.circle-view__bubble .cc-media-card');
+    const chip = el.querySelector('.circle-view__bubble .circle-view__file');
     expect(chip.querySelector('img.cc-media-thumb')).not.toBeNull();   // thumbnail still renders
-    expect(chip.querySelector('.cc-media-view')).toBeNull();           // but no View affordance
+    expect(chip.querySelector('button')).toBeNull();                   // but nothing to open it with
   });
 
-  it('without an opener in ctx the chip degrades to the mime placeholder (no crash)', async () => {
+  it('without an opener in ctx the picture is its words only: no thumbnail, no mime, no pixel size (no crash)', async () => {
     const comp = await createCircleMediaGateway({
       circleId: CIRCLE.id, getSealStrategy: async () => groupStrategy(), localActor: ACTOR, bucket: makeDevMediaBucket(),
     });
@@ -275,9 +274,11 @@ describe('the live path — pick → sealed upload → payload.card → chip →
     });
     const el = mount();
     renderCircleView(el, { circle: CIRCLE, rows: [mediaRow(embed)], t, onSend: () => {} });   // no media ctx
-    const chip = el.querySelector('.circle-view__bubble .cc-media-card');
+    const chip = el.querySelector('.circle-view__bubble .circle-view__file');
     expect(chip).not.toBeNull();
     expect(chip.querySelector('img.cc-media-thumb')).toBeNull();
-    expect(chip.querySelector('.cc-media-placeholder .cc-media-details').textContent).toContain('image/jpeg');
+    expect(chip.querySelector('.circle-view__file-kind').textContent).toBe('media.kind.picture');
+    const bubble = el.querySelector('.circle-view__bubble').textContent;
+    expect(bubble).not.toMatch(/image\/jpeg|\d+×\d+|📷|📎/);
   });
 });

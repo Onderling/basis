@@ -79,7 +79,7 @@ ${each(THEME.space, (k, v) => `  --space-${k}: ${v}px;`)}
 ${each(THEME.type, (k, v) => `  --type-${k}: ${v}px;`)}
 ${each(THEME.leading, (k, v) => `  --leading-${k}: ${v};`)}
 ${each(THEME.weight, (k, v) => `  --weight-${k}: ${v};`)}
-${each(THEME.avatar, (k, v) => `  --avatar-${k}: ${v}px;`)}
+${each(THEME.box, (k, v) => `  --box-${k}: ${v}px;`)}
 
   --font-serif: ${f.serif};
   --font-sans:  ${f.sans};
@@ -90,12 +90,12 @@ ${each(THEME.avatar, (k, v) => `  --avatar-${k}: ${v}px;`)}
 const FAMILY = {
   radius: (v) => RADIUS_VAR[v],
   space: (v) => `--space-${v}`, type: (v) => `--type-${v}`, leading: (v) => `--leading-${v}`,
-  weight: (v) => `--weight-${v}`, avatar: (v) => `--avatar-${v}`, color: (v) => NAME[v],
+  weight: (v) => `--weight-${v}`, box: (v) => `--box-${v}`, color: (v) => NAME[v],
 };
 const KEY_FAMILY = {
   radius: 'radius', padY: 'space', padX: 'space', gap: 'space', between: 'space',
   size: 'type', textSize: 'type', kindSize: 'type', leading: 'leading', weight: 'weight', nameWeight: 'weight',
-  box: 'avatar', fg: 'color', bg: 'color', mineBg: 'color', otherBg: 'color', otherBorder: 'color', kindFg: 'color', ring: 'color', border: 'color', unsetFg: 'color', onBorder: 'color',
+  box: 'box', fg: 'color', bg: 'color', mineBg: 'color', otherBg: 'color', otherBorder: 'color', kindFg: 'color', ring: 'color', border: 'color', unsetFg: 'color', onBorder: 'color',
 };
 const kebab = (s) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 function lookVars(prefix, look) {

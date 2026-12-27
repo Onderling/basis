@@ -2,11 +2,13 @@
  * A LINE IN A CIRCLE'S CHAT, decided once for both shells (the filled chat of the all-tabs design): the bubble holds only
  * what was said, and three things around it are read here.
  *
- *  - `chatLineFoot` — the one small grey line under the bubble: who can read it (the message's scope), how far it got
- *    (only on my own line: someone else's sending is not mine to report) and when. Always there; never pills.
+ *  - `chatLineFoot` — the one small grey line under the bubble: when, who can read it (the message's scope) and how far
+ *    it got (only on my own line: someone else's sending is not mine to report). The time first, "08:07 · Whole circle"
+ *    (Frits 2026-12-27). Always there; never pills.
  *  - `chatLineFace` — the small avatar beside what someone else said: their initial on their own colour (looks.js).
  *    None on my own lines and none for the app speaking (it has no colour and no avatar).
- *  - `chatLineFile` — a file said in words: its name and what it is ("Text file"), never its media id or its mime.
+ *  - `chatLineFile` — a file said in words: its name once and what it is ("Text file", "Picture"), never its media id,
+ *    its mime, its pixel size or a kind icon. A picture keeps its thumbnail above those words.
  *
  * This does not change WHAT is shown about who reads a line, only how: the scope words, the delivery presentation
  * (deliverySettings.js) and the file kinds (fileKind.js) are the ones the bubble had. How it looks is CHAT_LINE_LOOK in
@@ -36,9 +38,9 @@ function audienceOf(row, mine) {
 
 /**
  * The grey line under a bubble, as parts in the order they are said, joined by CHAT_LINE_LOOK.foot.join:
+ *   { part: 'time', text }             when, on the household's clock (first: "08:07 · Whole circle")
  *   { part: 'audience', scope, key }   who can read it (a locale key)
  *   { part: 'delivery', presentation } how far my own line got (the shells draw it with their delivery chip)
- *   { part: 'time', text }             when, on the household's clock
  * A delivery state that shows nothing leaves no part, so no empty gap between two separators.
  * @param {object} row  a chat row (`chatRows` output)
  * @param {{ mine?: boolean, delivery?: { state?: string|null, reason?: string|null, waiting?: object|null, relayGaveUp?: any }|null }} [o]
@@ -46,6 +48,10 @@ function audienceOf(row, mine) {
  */
 export function chatLineFoot(row, { mine = false, delivery = null } = {}) {
   const parts = [];
+  if (typeof row?.ts === 'number' && Number.isFinite(row.ts)) {
+    const text = timeWords(row.ts);
+    if (text) parts.push({ part: 'time', text });
+  }
   const scope = audienceOf(row, mine);
   if (scope) parts.push({ part: 'audience', scope, key: `circle.scope.${scope}` });
   if (mine && delivery) {
@@ -53,10 +59,6 @@ export function chatLineFoot(row, { mine = false, delivery = null } = {}) {
       reason: delivery.reason ?? null, waiting: delivery.waiting ?? null, relayGaveUp: delivery.relayGaveUp ?? null,
     });
     if (presentation) parts.push({ part: 'delivery', presentation });
-  }
-  if (typeof row?.ts === 'number' && Number.isFinite(row.ts)) {
-    const text = timeWords(row.ts);
-    if (text) parts.push({ part: 'time', text });
   }
   return { parts, align: mine ? 'end' : 'start' };
 }
@@ -71,7 +73,8 @@ function initialOf(label) {
 /**
  * The small avatar beside someone else's line, or null where none stands.
  * The colour's seed is the sender's own address (`senderSeed`, stamped by `stampSenderLabels` from the roster: the
- * persona's webid, the same seed their own header colour comes from), else the line's actor.
+ * persona's webid, the same seed their own header colour comes from), else the line's actor. An empty one is no seed:
+ * it gave no colour, so the face fell back to the plain ground, a grey.
  * @param {object} row
  * @param {{ mine?: boolean, label?: string|null }} [o]  `label`: the sender's name as the shell shows it (the reveal
  *   ladder has already decided it; the initial is taken from what is shown, never from a name not revealed)
@@ -80,7 +83,7 @@ function initialOf(label) {
 export function chatLineFace(row, { mine = false, label = null } = {}) {
   if (mine || row?.senderSelf) return null;
   if (row?.actor === BOT_ACTOR || row?.event?.actor === BOT_ACTOR) return null;
-  const seed = row?.senderSeed ?? row?.actor ?? null;
+  const seed = [row?.senderSeed, row?.actor].find((v) => typeof v === 'string' && v.trim() !== '') ?? null;
   if (seed == null) return null;
   return { initial: initialOf(label), colour: personColour(seed) };
 }
@@ -97,9 +100,10 @@ function nameFromText(text) {
 }
 
 /**
- * A file riding a line (`payload.card`, a media card), said in words: `{ name, kindKey, picture }`, or null when the
- * line carries no file. `kindKey` is the locale key of what it is (fileKind.js); `picture` tells a shell to keep
- * showing the picture itself (its thumbnail) rather than only its words.
+ * A file riding a line (`payload.card`, a media card), said in words: `{ name, kindKey, picture, text }`, or null when
+ * the line carries no file. `kindKey` is the locale key of what it is (fileKind.js); `picture` tells a shell to show
+ * the picture itself (its thumbnail) above the words; `text` is what the line says beside the file, '' when its text is
+ * only the file's name (with or without a kind icon), so the name is said once.
  * @param {object|null} card
  * @param {string} [text]  the line's own text (an older file line has its name only there)
  */
@@ -108,6 +112,7 @@ export function chatLineFile(card, text = '') {
   const snap = card.snapshot && typeof card.snapshot === 'object' ? card.snapshot : {};
   const mime = snap.source?.enc?.mime ?? snap.mime;
   const kind = fileKindOf(mime);
-  const name = String(snap.caption ?? snap.name ?? snap.title ?? '').trim() || nameFromText(text);
-  return { name, kindKey: kind.key, picture: kind.kind === 'picture' };
+  const said = nameFromText(text);
+  const name = String(snap.caption ?? snap.name ?? snap.title ?? '').trim() || said;
+  return { name, kindKey: kind.key, picture: kind.kind === 'picture', text: said === name ? '' : said };
 }

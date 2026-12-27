@@ -103,7 +103,7 @@ export function chatLineStyles(theme) {
   const c = theme.color, L = CHAT_LINE_LOOK;
   const size = (k) => theme.type[k];
   const lh = (k, lead = 'body') => Math.round(theme.type[k] * theme.leading[lead]);
-  const face = theme.avatar[L.face.box];
+  const face = theme.box[L.face.box];
   return {
     chatLine:        { flexDirection: 'row', alignItems: 'flex-end', gap: theme.space[L.face.gap], marginBottom: theme.space[L.list.between], maxWidth: `${L.bubble.maxWidthPct}%`, alignSelf: 'flex-start' },
     chatLineMine:    { alignSelf: 'flex-end' },
@@ -122,6 +122,7 @@ export function chatLineStyles(theme) {
     chatFootText:    { fontSize: size(L.foot.size), lineHeight: lh(L.foot.size), color: c[L.foot.fg] },
     chatFileName:    { fontSize: size(L.bubble.size), fontWeight: theme.weight[L.file.nameWeight], color: c[L.bubble.fg] },
     chatFileKind:    { fontSize: size(L.file.kindSize), color: c[L.file.kindFg] },
+    chatFileThumb:   { borderRadius: theme.radius[L.file.radius], marginBottom: theme.space[L.file.gap] },
     dayDivider:      { alignSelf: 'center', fontSize: size(L.day.size), color: c[L.day.fg], paddingVertical: theme.space[L.day.padY] },
   };
 }

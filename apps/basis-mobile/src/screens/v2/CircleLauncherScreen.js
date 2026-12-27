@@ -17,7 +17,7 @@ import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
 import PartWindow from './PartWindow.js';
 import { MenuRow, ScreenHeader, CircleTabs } from './Parts.js';
-import { moreMenuRows, tileMenuRows, attachMenuRows } from '../../../../basis/src/v2/menuWindows.js';
+import { moreMenuRows, tileMenuRows, attachMenuRows, messageMenuRows } from '../../../../basis/src/v2/menuWindows.js';
 import { GOVERNANCE_OPEN_ACTION } from '../../../../basis/src/v2/governanceNotices.js';
 import { pendingEnrollOffer } from '../../../../basis/src/v2/enrollOffer.js';
 import { pinsOf, pinKey, paintablePins, openPin } from '../../../../basis/src/v2/plusPins.js';
@@ -5127,6 +5127,8 @@ function CircleDetail({
   // re-surfacing it later is just re-adding the row. See REMAINING-WORK.md "Proof-of-Location (parked)".
 
   const [menuOpen, setMenuOpen] = useState(false);
+  // a chat line's long-press menu: { row, title, rows } (`messageMenuRows`), null while shut
+  const [lineMenu, setLineMenu] = useState(null);
 
   return (
     <View style={styles.page} testID="circle-detail">
@@ -5206,6 +5208,19 @@ function CircleDetail({
                 onPress={() => { setMenuOpen(false); on?.(); }} testID={`circle-detail-${token}`} />
             );
           }) : null}
+      </PartWindow>
+
+      {/* A chat line's long-press menu: the shared window, a row per `messageMenuRows` row (web: a right-click on the
+          line opens the same rows). */}
+      <PartWindow visible={!!lineMenu} title={lineMenu?.title ?? ''} onClose={() => setLineMenu(null)} testID="circle-line-menu">
+        {lineMenu ? lineMenu.rows.map((r) => {
+          const acts = { report: typeof onReportMessage === 'function' ? () => onReportMessage(lineMenu.row) : null };
+          if (typeof acts[r.id] !== 'function') return null;
+          return (
+            <MenuRow key={r.id} label={t(r.labelKey)} sub={r.subKey ? t(r.subKey) : null} opens={r.opens} danger={r.danger}
+              onPress={() => { setLineMenu(null); acts[r.id](); }} testID={`circle-line-menu-${r.id}`} />
+          );
+        }) : null}
       </PartWindow>
 
       {/* Proof-of-Location row removed 2026-06-25 (parked — see REMAINING-WORK.md). */}
@@ -5474,8 +5489,10 @@ function CircleDetail({
             onRowAction,
             // The circle's one fold — a chip or button whose op the circle withholds is left out or greyed.
             availability: circleAvailability,
-            // §8 — report another member's message (a governance `message` report).
-            onReportMessage,
+            // a line's long-press menu (`messageMenuRows`: "Report message" on someone else's line, a governance
+            // `message` report to the circle's admins); the bubble itself holds no button for it
+            canReport: typeof onReportMessage === 'function',
+            onLineMenu: (row, rows, title) => setLineMenu({ row, rows, title }),
           }, styles)
         )}
       </ScrollView>
@@ -5794,10 +5811,17 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
   // frame holding only what was said, and the one grey line under it (who can read it · how far it got · when)
   const face = chatLineFace(row, { mine: isMine, label: sender });
   const foot = chatLineFoot(row, { mine: isMine, delivery: isLocalChat ? { state: deliveryState, reason: deliveryReason, waiting: deliveryWaiting, relayGaveUp: deliveryRelayGaveUp } : null });
-  // a file said in words (its name, then what it is), in place of the line's text and a box; a picture keeps its card
+  // a file said in words (its name once, then what it is), in place of the line's text and a box; a picture with its
+  // thumbnail above those words; never its mime, its pixel size or a kind icon (Frits 2026-12-27)
   const file = chatLineFile(payload.card, text);
-  const fileInWords = !!(file && !file.picture);
+  const fileInWords = !!file;
   const canOpenFile = fileInWords && typeof deliveryOpts?.onOpenCardFile === 'function';
+  const picture = file?.picture && typeof deliveryOpts?.mediaOpener === 'function'
+    ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
+  // the line's long-press menu: the rows the shared menu module says (none on my own line or the app's)
+  const menuRows = messageMenuRows(row, { mine: isMine, canReport: deliveryOpts?.canReport === true });
+  const onLongPress = menuRows.length && typeof deliveryOpts?.onLineMenu === 'function'
+    ? () => deliveryOpts.onLineMenu(row, menuRows, sender && !isMine ? sender : '') : undefined;
   return (
     <View
       key={row.id}
@@ -5811,15 +5835,21 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
         </View>
       ) : null}
       <View style={[styles.chatLineCol, isMine && styles.chatLineColMine]}>
-        <View style={[styles.bubble, isMine && styles.bubbleMine, isConsent && styles.bubbleConsent]}>
+        <Pressable style={[styles.bubble, isMine && styles.bubbleMine, isConsent && styles.bubbleConsent]}
+          onLongPress={onLongPress} disabled={!onLongPress} testID={`circle-bubble-body-${row.id}`}>
           {sender && !isMine ? <Text style={styles.bubbleSender}>{sender}</Text> : null}
           {fileInWords ? (
             <Pressable disabled={!canOpenFile} accessibilityRole={canOpenFile ? 'button' : 'text'} testID={`circle-file-${row.id}`}
-              onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)}>
+              onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)} onLongPress={onLongPress}>
+              {picture?.thumbUri ? (
+                <Image source={{ uri: picture.thumbUri }} style={[styles.chatFileThumb, picture.thumbBox]} resizeMode="cover"
+                  accessibilityLabel={file.name || t(file.kindKey)} testID={`circle-card-thumb-${row.id}`} />
+              ) : null}
               <Text style={styles.chatFileName}>{file.name || t(file.kindKey)}</Text>
               {file.name ? <Text style={styles.chatFileKind}>{t(file.kindKey)}</Text> : null}
             </Pressable>
           ) : null}
+          {fileInWords && file.text ? <Text style={styles.bubbleText}>{file.text}</Text> : null}
           {fileInWords ? null : (() => {
             // Long BOT bubbles (verify-summary et al.) chunk to a preview + a Show more/less toggle so a long
             // summary isn't hard-truncated at 4 lines; short bot bubbles + non-bot bubbles keep the 4-line cap.
@@ -5847,23 +5877,14 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
               so a card cannot say different things on the two platforms. The message's own text is the
               caption, so a card that fails to summarise still leaves a readable line. */}
           {(() => {
+            // a card that is no file (an appointment, a shared item): the shared `cardSummary`, as web's card renderer
             const summary = fileInWords ? null : cardSummary(payload.card);
             if (!summary) return null;
-            // a picture draws: its sealed inline thumbnail, opened with THIS circle's key (web's chip does the same)
-            const picture = payload.card?.kind === 'media-card' && typeof deliveryOpts?.mediaOpener === 'function'
-              ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
             return (
-              <Pressable style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`} accessibilityRole="button"
-                disabled={!(payload.card?.kind === 'media-card' && typeof deliveryOpts?.onOpenCardFile === 'function')}
-                onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)}>
-                {picture?.thumbUri ? (
-                  <Image source={{ uri: picture.thumbUri }} style={[styles.bubbleCardThumb, picture.thumbBox]} resizeMode="cover"
-                    accessibilityLabel={picture.alt} testID={`circle-card-thumb-${row.id}`} />
-                ) : null}
-                {/* a file with no caption is titled by what it is ("PDF document"): the same word web's card shows */}
+              <View style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`}>
                 <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title || (summary.kindKey ? t(summary.kindKey) : '')}</Text>
                 {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
-              </Pressable>
+              </View>
             );
           })()}
           {/* Per-answer transparency badge (web parity, site .msg .src) — how a BOT
@@ -5916,12 +5937,6 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
               ))}
             </View>
           ) : null}
-          {/* §8 — report another member's human message (a governance `message` report). */}
-          {typeof deliveryOpts?.onReportMessage === 'function' && !isMine && !isBotRow && payload.kind === 'chat-message' ? (
-            <Pressable onPress={() => deliveryOpts.onReportMessage(row)} hitSlop={6} testID={`circle-report-${row.id}`}>
-              <Text style={styles.bubbleReport}>{t('circle.governance.report_message')}</Text>
-            </Pressable>
-          ) : null}
           {msgButtons.length > 0 ? (
             <View style={styles.rowActions}>
               {msgButtons.map((b) => {
@@ -5948,7 +5963,7 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
               })}
             </View>
           ) : null}
-        </View>
+        </Pressable>
         {foot.parts.length ? (
           <View style={[styles.chatFoot, foot.align === 'end' && styles.chatFootEnd]} testID={`circle-foot-${row.id}`}>
             {foot.parts.flatMap((part, i) => {
@@ -7296,23 +7311,22 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   bubbleProvenance: { marginTop: 5, fontFamily: theme.font.mono, fontSize: 10.5, color: theme.color.inkSoft },
   bubbleKind:       { fontSize: 11, fontWeight: '700', color: theme.color.accent },
   bubbleMore:       { marginTop: 4, fontSize: 12, fontWeight: '700', color: theme.color.accent },
-  bubbleReport:     { marginTop: 4, fontSize: 11, color: theme.color.inkSoft },
   // embeds[] — cross-object "See also" chips on a circle message.
   bubbleEmbeds:     { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   bubbleEmbed:      { borderWidth: 1, borderColor: theme.color.line, backgroundColor: theme.color.card, borderRadius: 999, paddingVertical: 2, paddingHorizontal: 9 },
   bubbleEmbedText:  { fontSize: 12, color: theme.color.ink },
   composer:         { flexDirection: 'row', gap: 8, alignItems: 'center', paddingTop: 8, paddingBottom: 4, borderTopWidth: 1, borderTopColor: theme.color.line, marginTop: 4 },
   // The "+" affordance and its menu — the composer's attach control (web parity: `circle-view__attach`).
-  composerAttach:     { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: theme.color.inkSoft, alignItems: 'center', justifyContent: 'center' },
+  // send and attach: the theme's `box.control`, the same token as the face beside a chat line (Frits 2026-12-27)
+  composerAttach:     { width: theme.box.control, height: theme.box.control, borderRadius: theme.radius.pill, borderWidth: 1.5, borderColor: theme.color.inkSoft, alignItems: 'center', justifyContent: 'center' },
   composerAttachText: { fontSize: 22, lineHeight: 24, fontWeight: '600', color: theme.color.ink },
   // A card riding a message — the shared `cardSummary` reading, painted.
-  bubbleCardThumb:    { borderRadius: theme.radius.md, marginBottom: 6 },
   bubbleCard:         { marginTop: 6, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 8, backgroundColor: theme.color.card },
   bubbleCardTitle:    { fontSize: 14, fontWeight: '600', color: theme.color.ink },
   bubbleCardDetail:   { fontSize: 12, color: theme.color.inkSoft, marginTop: 2 },
   // Bulletin restyle — composer input on the card fill with a soft placeholder (web parity).
   composerInput:    { flex: 1, paddingHorizontal: 14, paddingVertical: 9, borderWidth: 1, borderColor: theme.color.line, borderRadius: 22, backgroundColor: theme.color.card, fontSize: 14, color: theme.color.ink },
-  composerSend:     { width: 36, height: 36, borderRadius: 18, backgroundColor: theme.color.accent, alignItems: 'center', justifyContent: 'center' },
+  composerSend:     { width: theme.box.control, height: theme.box.control, borderRadius: theme.radius.pill, backgroundColor: theme.color.accent, alignItems: 'center', justifyContent: 'center' },
   composerSendText: { color: theme.color.white, fontSize: 18, fontWeight: '700' },
   // Slash-command auto-suggest list above the composer (web↔mobile parity with the classic dropdown).
   suggest:          { borderWidth: 1, borderColor: theme.color.line, borderRadius: 12, backgroundColor: theme.color.card, paddingVertical: 4, marginBottom: 6 },

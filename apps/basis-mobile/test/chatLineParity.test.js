@@ -14,7 +14,7 @@ const read = (rel) => readFileSync(join(here, rel), 'utf8');
 const launcher = read('../src/screens/v2/CircleLauncherScreen.js');
 const webView = read('../../basis/web/v2/circleView.js');
 const chip = read('../src/rn/DeliveryChip.js');
-const theme = { color: THEME.color, radius: THEME.radius, space: THEME.space, type: THEME.type, leading: THEME.leading, weight: THEME.weight, avatar: THEME.avatar };
+const theme = { color: THEME.color, radius: THEME.radius, space: THEME.space, type: THEME.type, leading: THEME.leading, weight: THEME.weight, box: THEME.box };
 
 describe('a chat line — one projection, both shells', () => {
   it('both shells ask the shared projection for the grey line, the face and the file', () => {
@@ -31,6 +31,27 @@ describe('a chat line — one projection, both shells', () => {
     expect(chip).not.toMatch(/borderRadius|borderWidth|paddingHorizontal/);
   });
 
+  it('"Report message" left the bubble on both shells: it is a row of the line\'s long-press menu (messageMenuRows)', () => {
+    for (const [name, src] of [['phone', launcher], ['web', webView]]) {
+      expect(src, name).not.toMatch(/bubbleReport|circle-view__bubble-report|circle-report-\$\{/);
+      expect(src, name).toMatch(/messageMenuRows\(row, \{ mine: /);
+    }
+    expect(launcher).toMatch(/onLongPress=\{onLongPress\}/);
+    expect(webView).toMatch(/addEventListener\('contextmenu'/);
+  });
+
+  it('a picture is said in words on both shells: no mime, no pixel size, no kind icon from a card summary', () => {
+    for (const [name, src] of [['phone', launcher], ['web', webView]]) {
+      expect(src, name).toMatch(/const fileInWords = !!file;/);
+    }
+  });
+
+  it('the composer\'s send and attach are the face\'s size: the one theme.box.control token', () => {
+    expect(launcher).toMatch(/composerAttach: +\{ width: theme\.box\.control, height: theme\.box\.control/);
+    expect(launcher).toMatch(/composerSend: +\{ width: theme\.box\.control, height: theme\.box\.control/);
+    expect(CHAT_LINE_LOOK.face.box).toBe('control');
+  });
+
   it('the phone joins the line\'s parts with the look\'s mark, as web does with --chat-foot-join', () => {
     expect(launcher).toMatch(/CHAT_LINE_LOOK\.foot\.join/);
   });
@@ -44,7 +65,8 @@ describe('the phone chat line styles are the theme\'s tokens', () => {
     expect(s.bubble.borderRadius).toBe(THEME.radius[CHAT_LINE_LOOK.bubble.radius]);
     expect(s.bubble.paddingHorizontal).toBe(THEME.space[CHAT_LINE_LOOK.bubble.padX]);
     expect(s.bubbleText.fontSize).toBe(THEME.type[CHAT_LINE_LOOK.bubble.size]);
-    expect(s.chatFace.width).toBe(THEME.avatar[CHAT_LINE_LOOK.face.box]);
+    expect(s.chatFace.width).toBe(THEME.box[CHAT_LINE_LOOK.face.box]);
+    expect(s.chatFileThumb.borderRadius).toBe(THEME.radius[CHAT_LINE_LOOK.file.radius]);
     expect(s.chatFileKind.fontSize).toBe(THEME.type[CHAT_LINE_LOOK.file.kindSize]);
     expect(s.chatFileName.fontWeight).toBe(THEME.weight[CHAT_LINE_LOOK.file.nameWeight]);
   });

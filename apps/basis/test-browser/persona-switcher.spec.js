@@ -29,7 +29,7 @@ test('the switcher narrows what the app shows to the ticked selves, and "Alle" b
 
   await page.locator('.cc-persona-button__button').click();
   await expect(page.locator('.cc-persona-panel__tab'), 'a tab per persona, the general self first').toHaveCount(2);
-  await expect(page.locator('.cc-persona-panel__tab').first()).toHaveAttribute('data-self', 'default');
+  await expect(page.locator('.cc-persona-panel__tab').first()).toHaveAttribute('data-tab', 'default');
   await page.locator('.cc-persona-panel__show-as').click();
   await expect(page.locator('.cc-persona-switcher__row'), 'one row per self').toHaveCount(2);
   await page.locator('.cc-persona-switcher__row[data-self="default"] .cc-persona-switcher__tick').click();
@@ -41,10 +41,10 @@ test('the switcher narrows what the app shows to the ticked selves, and "Alle" b
   await expect(tiles, 'Kringen shows only the persona\'s circles (it has none yet)').toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator('.cc-persona-button__initials'), 'the avatar is the persona\'s').toHaveText('W');
   await page.locator('.cc-persona-button__button').click();
-  await expect(page.locator('[data-block-type="identityLine"] .cc-profile__title'), 'the panel opens on the persona shown').toHaveText('Werk', { timeout: 20_000 });
+  await expect(page.locator('.cc-persona-panel .cc-window__title'), 'the panel opens on the persona shown').toHaveText('Werk', { timeout: 20_000 });
   // its tab for the general self shows the person's own
-  await page.locator('.cc-persona-panel__tab[data-self="default"]').click();
-  await expect(page.locator('.cc-persona-panel__tab[data-self="default"]')).toHaveAttribute('aria-selected', 'true', { timeout: 15_000 });
+  await page.locator('.cc-persona-panel__tab[data-tab="default"]').click();
+  await expect(page.locator('.cc-persona-panel__tab[data-tab="default"]')).toHaveAttribute('aria-current', 'page', { timeout: 15_000 });
 
   await page.locator('.cc-persona-panel__show-as').click();
   await page.locator('.cc-persona-switcher__all').click();

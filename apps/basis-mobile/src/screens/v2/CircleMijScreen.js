@@ -1,18 +1,13 @@
 /**
- * basis-mobile v2 — "Mij → persona's" (RN, bulletin design language).
+ * basis-mobile v2 — "Name and personas", the person's own editor (RN; web: circleMij.js), as ordinary cards: each part
+ * under a section label (the shared part), in a card of rows (PERSONA_CARD_LOOK, src/v2/uiParts.js, through
+ * partStyles.js `personaCardStyles`).
  *
- * RN mirror of web's circleMij.js over the SHARED read-model
- * (apps/basis/src/v2/personaView.js → buildMijViewModel; web ≡ mobile by
- * construction). Three stacked sections:
- *   1. MIJN ALGEMENE PERSONA — the default profile's properties as rows
- *      (mono key · value · ladder hint) + offerings/drivers as chips with a
- *      dashed "+ vaardigheid of drijfveer" inline form,
- *   2. PERSONA'S — one card per profile; the root card is the truth layer
- *      (rust border); other cards show per key: volgt-algemeen / EIGEN / ∅,
- *   3. PER CIRCLE — who sees what, as stacked cards per circle (a table is
- *      cramped on mobile — listed web/mobile idiom difference): persona ·
- *      key · niveau · released value · charter line, with the share/withdraw
- *      actions and the dashed share-affordance.
+ * Three parts over the shared read-model (`src/v2/personaView.js` → buildMijViewModel; web ≡ mobile by construction):
+ *   1. About you, in general — the default profile's facts as rows; a row opens its own editor, which says in words how
+ *      coarsely a circle may see it (`coarsenessLine`); the offerings and interests as chips,
+ *   2. Your personas — one card per profile; per fact: follows the general one / its own value / not shared,
+ *   3. What each circle sees — per circle: persona × fact × how coarse × what it shows, with the share acts.
  *
  * Thin shell: ALL model logic lives in the shared read-model; ALL op wiring
  * (the listAgents → getProfileProperties/getProfileDisclosure →
@@ -41,6 +36,9 @@ import {
   setProfilePicture, loadCurrentPicture, resolveSealedThumbUri,
 } from '../../core/mijHost.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import { SectionLabel } from './Parts.js';
+import { personaCardStyles } from './partStyles.js';
+import { coarsenessLine } from '../../../../basis/src/v2/personaView.js';
 
 /* Mobile t() falls back to the FULL key on a miss (no defaultValue param like
  * web's t) — resolve with an explicit fallback so raw driver keys render as
@@ -52,21 +50,13 @@ const trOr = (key, fallback, params) => {
 const keyLabel = (key) => trOr(`circle.aboutme.key.${key}`, key);
 const rungLabel = (rung) => trOr(`circle.mij.rung.${rung}`, rung);
 
-/** Localised finest→coarsest ladder hint, e.g. "ladder: wijk → gemeente → regio → ∅". */
-const ladderHint = (ladder) => (Array.isArray(ladder) && ladder.length
-  ? t('circle.mij.ladder_hint', { ladder: ladder.map(rungLabel).join(' → ') })
-  : '');
-
-/** Bulletin section chrome: rust mono eyebrow + italic tagline over a 3px ink top-rule. */
-function Section({ eyebrowKey, taglineKey, children }) {
+/** A part of the editor: its section label (small grey capitals, the shared part), then its card. */
+function Section({ labelKey, children }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   return (
     <View style={styles.section}>
-      <View style={styles.sectionHead}>
-        <Text style={styles.eyebrow}>{t(eyebrowKey)}</Text>
-        <Text style={styles.tagline}>{t(taglineKey)}</Text>
-      </View>
+      <SectionLabel>{t(labelKey)}</SectionLabel>
       {children}
     </View>
   );
@@ -198,8 +188,8 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.root} testID="mij-scroll">
       {/* the person's own basics on top (handle, name, location) — Mij's "Edit" leads here (web: profileBasics.js) */}
       {personaId === 'default' || personaId === model.defaultId ? <ProfileBasics callSkill={callSkill} /> : null}
-      {/* ── 1 · MIJN ALGEMENE PERSONA — de waarheidslaag ─────────────────── */}
-      <Section eyebrowKey="circle.mij.general_eyebrow" taglineKey="circle.mij.general_tagline">
+      {/* ── 1 · About you, in general ─────────────────────────────────────── */}
+      <Section labelKey="circle.mij.general_eyebrow">
         <View style={styles.panel}>
           {/* profile picture (media attribute) — sealed to the owner's own key; the
               per-circle re-seal happens later on disclosure (option (a)). */}
@@ -234,10 +224,11 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                     {valLabel(p.value) ?? t('circle.mij.not_set')}
                   </Text>
                 </Pressable>
-                <Text style={styles.ladder}>{ladderHint(p.ladder)}</Text>
               </View>
               {openEditor === p.key ? (
                 <View style={styles.editorRow}>
+                  {/* the row's own page says how coarsely a circle may see this fact, in words (no ladder, no ∅) */}
+                  {coarsenessLine(p.ladder, t) ? <Text style={styles.coarseness} testID={`mij-coarseness-${p.key}`}>{coarsenessLine(p.ladder, t)}</Text> : null}
                   {p.free ? (
                     <>
                       <ThemedTextInput
@@ -303,7 +294,6 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
             <View key={ds.id} style={styles.propRow} testID={`mij-drivers-${ds.id}`}>
               <View style={styles.propLine}>
                 <Text style={styles.key}>{t(ds.labelKey)}</Text>
-                <Text style={styles.ladder}>{ladderHint(['all', 'none'])}</Text>
               </View>
               <View style={styles.chips}>
                 {ds.id === 'interests'
@@ -390,20 +380,19 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
         </View>
       </Section>
 
-      {/* ── 2 · PERSONA'S — filters + uitzonderingen op de algemene ───────── */}
-      <Section eyebrowKey="circle.mij.personas_eyebrow" taglineKey="circle.mij.personas_tagline">
+      {/* ── 2 · Your personas ─────────────────────────────────────────────── */}
+      <Section labelKey="circle.mij.personas_eyebrow">
         {(model.personas || []).map((p) => (
-          <View key={p.id} style={[styles.card, p.isDefault && styles.cardRoot]} testID={`mij-persona-${p.id}`}>
+          <View key={p.id} style={styles.card} testID={`mij-persona-${p.id}`}>
             <View style={styles.cardHead}>
               <Text style={styles.cardName}>{p.name}</Text>
-              {p.isDefault ? <Text style={styles.cardTag}>{t('circle.mij.truth_tag')}</Text> : null}
             </View>
             {(p.entries || []).map((entry) => (
               <View key={entry.key} style={styles.entry}>
                 <Text style={styles.entryKey}>{keyLabel(entry.key)}</Text>
                 {entry.state === 'own' ? (
                   <View style={styles.entryOwn}>
-                    {/* the root card's own values ARE the general truth — no EIGEN mark there */}
+                    {/* the general persona's own values are the general ones: no "own" mark there */}
                     {!p.isDefault ? <Text style={styles.ownMark}>{t('circle.mij.own_mark')}</Text> : null}
                     {/* value-localised keys (availability) show their localised token, not a raw one */}
                     <Text style={styles.ownValue}>
@@ -507,7 +496,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
       </Section>
 
       {/* ── 3 · PER CIRCLE — wie ziet wat (stacked cards, mobile idiom) ────── */}
-      <Section eyebrowKey="circle.mij.circles_eyebrow" taglineKey="circle.mij.circles_tagline">
+      <Section labelKey="circle.mij.circles_eyebrow">
         {!(model.circles || []).length ? (
           <Text style={styles.empty}>{t('circle.mij.no_circles')}</Text>
         ) : null}
@@ -678,106 +667,86 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   );
 }
 
+// Every size, room, corner, weight and colour is a theme token: the cards' own look is PERSONA_CARD_LOOK (src/v2/uiParts.js,
+// through partStyles.js `personaCardStyles`); the rest names the theme directly. Only hairline borders are numbers.
 const makeStyles = (theme) => {
-  const c = theme.color;
+  const c = theme.color, sp = theme.space, ty = theme.type, w = theme.weight, r = theme.radius;
+  const card = personaCardStyles(theme);
+  const pill = (pad) => ({ borderWidth: 1, borderColor: c.line, borderRadius: r.pill, paddingVertical: sp.xs, paddingHorizontal: sp[pad] });
   return StyleSheet.create({
-  root: { gap: theme.space.xl, paddingBottom: theme.space.xl * 2, paddingHorizontal: 2 },
-  empty: { fontSize: 13, color: c.inkSoft, fontStyle: 'italic' },
+  ...card,
+  empty: { fontSize: ty.small, color: c.inkSoft },
 
-  /* bulletin section chrome */
-  section: { gap: theme.space.sm + 2 },
-  sectionHead: { borderTopWidth: 3, borderTopColor: c.ink, paddingTop: 6, flexDirection: 'row', alignItems: 'baseline', gap: theme.space.sm + 2, flexWrap: 'wrap' },
-  eyebrow: { fontFamily: theme.font.mono, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.3, color: c.accentInk },
-  tagline: { fontSize: 12, fontStyle: 'italic', color: c.inkSoft },
-
-  /* section-1 panel */
-  panel: { backgroundColor: c.card, borderWidth: 2, borderColor: c.ink, paddingVertical: theme.space.md, paddingHorizontal: theme.space.md + 2, gap: theme.space.sm },
-  propRow: { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.line, gap: 6 },
-  /* section-1 profile picture row */
-  picRow: { flexDirection: 'row', alignItems: 'center', gap: theme.space.sm + 2, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.line },
+  /* the general persona's picture row */
+  picRow: { flexDirection: 'row', alignItems: 'center', gap: sp.md, paddingVertical: sp.sm, borderBottomWidth: 1, borderBottomColor: c.line },
   picBtn: { marginLeft: 'auto' },
-  picPreview: { width: 56, height: 56, borderRadius: 4, borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper },
+  picPreview: { width: theme.box.picture, height: theme.box.picture, borderRadius: r.md, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper },
   picPlaceholder: { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: c.inkSoft },
-  picPlaceholderText: { fontSize: 10, color: c.inkSoft, textAlign: 'center' },
-  propLine: { flexDirection: 'row', alignItems: 'baseline', gap: theme.space.sm + 2, flexWrap: 'wrap' },
-  key: { fontFamily: theme.font.mono, fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, color: c.ink },
+  picPlaceholderText: { fontSize: ty.meta, color: c.inkSoft, textAlign: 'center' },
   valueBtn: { flexShrink: 1 },
-  value: { fontSize: 13.5, fontWeight: '700', color: c.ink },
-  valueUnset: { fontWeight: '400', fontStyle: 'italic', color: c.inkSoft },
-  ladder: { fontFamily: theme.font.mono, fontSize: 10, color: c.inkSoft, marginLeft: 'auto' },
-  editorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', paddingVertical: 4 },
-  input: { minWidth: 140, flexGrow: 1, fontSize: 13, paddingVertical: 6, paddingHorizontal: theme.space.sm, borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, color: c.ink },
-  bucket: { paddingVertical: 5, paddingHorizontal: 10, borderWidth: 1, borderColor: c.line, backgroundColor: c.paper },
+  coarseness: { ...card.hint, width: '100%' },
+  editorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.xs, alignItems: 'center', paddingVertical: sp.xs },
+  bucket: pill('md'),
   bucketActive: { borderColor: c.accent, backgroundColor: c.accent },
-  bucketText: { fontSize: 12, color: c.ink },
-  bucketTextActive: { color: c.accentContrast, fontWeight: '600' },
-  btnPrimary: { paddingVertical: 6, paddingHorizontal: theme.space.md, backgroundColor: c.accent, borderWidth: 1, borderColor: c.accent },
-  btnPrimaryText: { fontSize: 12, fontWeight: '700', color: c.accentContrast },
-  btnGhost: { paddingVertical: 6, paddingHorizontal: theme.space.md, borderWidth: 1, borderColor: c.line },
-  btnGhostText: { fontSize: 12, color: c.inkSoft },
-  btnQuiet: { paddingVertical: 3, paddingHorizontal: theme.space.sm, borderWidth: 1, borderColor: c.line },
-  btnQuietText: { fontSize: 11, color: c.ink },
+  bucketText: { fontSize: ty.small, color: c.ink },
+  bucketTextActive: { color: c.accentContrast, fontWeight: w.medium },
+  btnPrimary: { paddingVertical: sp.xs, paddingHorizontal: sp.md, borderRadius: r.pill, backgroundColor: c.accent },
+  btnPrimaryText: { fontSize: ty.small, fontWeight: w.bold, color: c.accentContrast },
+  btnGhost: { paddingVertical: sp.xs, paddingHorizontal: sp.md, borderRadius: r.pill },
+  btnGhostText: { fontSize: ty.small, color: c.inkSoft },
+  btnQuiet: pill('sm'),
+  btnQuietText: { fontSize: ty.meta, color: c.ink },
 
   /* offerings/driver chips */
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { flexDirection: 'row', alignItems: 'baseline', gap: 6, borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 3, paddingHorizontal: theme.space.sm },
-  chipText: { fontSize: 12.5, fontWeight: '700', color: c.ink },
-  chipTag: { fontFamily: theme.font.mono, fontSize: 10, color: c.inkSoft },
-  chipBadge: { fontFamily: theme.font.mono, fontSize: 10, color: c.accentInk },
-  matching: { marginTop: theme.space.sm, gap: 6 },
-  matchingTitle: { fontSize: 13, fontWeight: '700', color: c.ink },
-  matchingNote: { fontSize: 11.5, color: c.inkSoft },
-  matchingRow: { paddingVertical: 4, borderTopWidth: 1, borderTopColor: c.line, gap: 4 },
-  matchingWhat: { fontSize: 13, color: c.ink },
-  matchingModes: { flexDirection: 'row' },
-  matchingMode: { borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 4, paddingHorizontal: 10, marginRight: -1 },
-  matchingModeActive: { backgroundColor: c.ink },
-  matchingModeText: { fontSize: 12, color: c.ink },
-  matchingModeTextActive: { color: c.paper },
-  labels: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  labelsNote: { width: '100%', fontSize: 11.5, color: c.inkSoft },
-  label: { borderWidth: 1, borderColor: c.ink, backgroundColor: c.paper, paddingVertical: 3, paddingHorizontal: theme.space.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.xs },
+  chipBadge: { fontSize: ty.meta, color: c.accentInk },
+  matching: { marginTop: sp.sm, gap: sp.xs },
+  matchingTitle: { fontSize: ty.small, fontWeight: w.bold, color: c.ink },
+  matchingNote: { fontSize: ty.meta, color: c.inkSoft },
+  matchingRow: { paddingVertical: sp.xs, borderTopWidth: 1, borderTopColor: c.line, gap: sp.xs },
+  matchingWhat: { fontSize: ty.small, color: c.ink },
+  matchingModes: { flexDirection: 'row', gap: sp.xs },
+  matchingMode: { ...card.choice, paddingVertical: sp.xs },
+  matchingModeActive: { borderColor: c.ink },
+  matchingModeText: { fontSize: ty.small, color: c.ink },
+  matchingModeTextActive: { fontWeight: w.medium },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.xs },
+  labelsNote: { width: '100%', fontSize: ty.meta, color: c.inkSoft },
+  label: pill('sm'),
   labelOff: { borderStyle: 'dashed', borderColor: c.inkSoft },
-  labelText: { fontFamily: theme.font.mono, fontSize: 11, color: c.ink },
+  labelText: { fontSize: ty.meta, color: c.ink },
   labelTextOff: { color: c.inkSoft, textDecorationLine: 'line-through' },
 
-  /* dashed add-affordances (potential-action grammar) */
-  addDashed: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.inkSoft, paddingVertical: theme.space.sm, paddingHorizontal: theme.space.md, alignSelf: 'flex-start' },
-  addDashedText: { fontSize: 12.5, color: c.inkSoft },
-  form: { gap: 6 },
-  formActions: { flexDirection: 'row', gap: 6 },
+  /* the add acts: a text button */
+  addDashed: { paddingVertical: sp.sm, paddingHorizontal: sp.md, borderRadius: r.pill, alignSelf: 'flex-start' },
+  addDashedText: { fontSize: ty.small, color: c.inkSoft },
+  form: { gap: sp.xs },
+  formActions: { flexDirection: 'row', gap: sp.xs },
 
-  /* section-2 persona cards */
-  card: { backgroundColor: c.card, borderWidth: 2, borderColor: c.ink, paddingVertical: 10, paddingHorizontal: theme.space.md, gap: 6 },
-  cardRoot: { borderColor: c.accentInk },
-  cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: theme.space.sm },
-  cardName: { fontSize: 14, fontWeight: '800', color: c.ink },
-  calledHere: { fontSize: 12, color: c.ink, opacity: 0.75, marginTop: 2 },
-  cardTag: { fontFamily: theme.font.mono, fontSize: 9.5, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, color: c.card, backgroundColor: c.accentInk, paddingVertical: 2, paddingHorizontal: 6, overflow: 'hidden' },
-  entry: { flexDirection: 'row', alignItems: 'baseline', gap: theme.space.sm, paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: c.line },
-  firstContact: { gap: 4, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.line },
-  choice: { paddingVertical: 8, paddingHorizontal: 10, borderWidth: 1, borderColor: c.line, borderRadius: 6 },
-  choiceOn: { borderColor: c.ink },
-  choiceText: { fontSize: 13, color: c.ink },
-  choiceTextOn: { fontWeight: '600' },
-  entryKey: { fontFamily: theme.font.mono, fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.6, color: c.inkSoft, flexBasis: '38%' },
-  entryOwn: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexShrink: 1 },
-  ownMark: { fontFamily: theme.font.mono, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.8, color: c.accentInk },
-  ownValue: { fontSize: 12.5, fontWeight: '700', color: c.ink },
-  inherit: { fontSize: 12.5, color: c.inkSoft },
-  absent: { fontFamily: theme.font.mono, fontSize: 12.5, color: c.inkSoft },
+  /* the persona cards */
+  card: card.panel,
+  cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: sp.sm },
+  calledHere: { fontSize: ty.meta, color: c.inkSoft, marginTop: sp.xs },
+  entry: { flexDirection: 'row', alignItems: 'baseline', gap: sp.sm, paddingVertical: sp.xs, borderBottomWidth: 1, borderBottomColor: c.line },
+  firstContact: { gap: sp.xs, paddingVertical: sp.sm, borderBottomWidth: 1, borderBottomColor: c.line },
+  entryKey: { ...card.key, flexBasis: '38%' },
+  entryOwn: { flexDirection: 'row', alignItems: 'baseline', gap: sp.xs, flexShrink: 1 },
+  ownMark: { fontSize: ty.meta, fontWeight: w.bold, color: c.accentInk },
+  ownValue: { fontSize: ty.small, fontWeight: w.bold, color: c.ink },
+  inherit: { fontSize: ty.small, color: c.inkSoft },
+  absent: { fontSize: ty.small, color: c.inkSoft },
 
-  /* section-3 per-circle share cards */
-  shareRow: { gap: 2, paddingVertical: 3, borderBottomWidth: 1, borderBottomColor: c.line },
-  sharePersonaLine: { flexDirection: 'row', alignItems: 'center', gap: theme.space.sm, flexWrap: 'wrap' },
-  sharePersona: { fontSize: 12.5, fontWeight: '700', color: c.ink },
-  shareKeyLine: { flexDirection: 'row', alignItems: 'baseline', gap: theme.space.sm, flexWrap: 'wrap' },
-  levelCell: { fontFamily: theme.font.mono, fontSize: 11, color: c.ink },
-  released: { fontSize: 12.5, fontWeight: '700', color: c.ink },
-  releasedEmpty: { fontSize: 12.5, fontStyle: 'italic', color: c.inkSoft },
-  charterCell: { fontFamily: theme.font.mono, fontSize: 11, color: c.inkSoft },
-  removeBtn: { marginLeft: 'auto', paddingHorizontal: 4 },
-  removeText: { fontSize: 13, color: c.inkSoft },
-  shareStatus: { fontSize: 11, color: c.inkSoft, flexShrink: 1 },
+  /* what each circle sees */
+  shareRow: { gap: sp.xs, paddingVertical: sp.xs, borderBottomWidth: 1, borderBottomColor: c.line },
+  sharePersonaLine: { flexDirection: 'row', alignItems: 'center', gap: sp.sm, flexWrap: 'wrap' },
+  sharePersona: { fontSize: ty.small, fontWeight: w.bold, color: c.ink },
+  shareKeyLine: { flexDirection: 'row', alignItems: 'baseline', gap: sp.sm, flexWrap: 'wrap' },
+  levelCell: { fontSize: ty.meta, color: c.ink },
+  released: { fontSize: ty.small, fontWeight: w.bold, color: c.ink },
+  releasedEmpty: { fontSize: ty.small, color: c.inkSoft },
+  charterCell: { fontSize: ty.meta, color: c.inkSoft },
+  removeBtn: { marginLeft: 'auto', paddingHorizontal: sp.xs },
+  removeText: { fontSize: ty.small, color: c.inkSoft },
+  shareStatus: { fontSize: ty.meta, color: c.inkSoft, flexShrink: 1 },
   });
 };

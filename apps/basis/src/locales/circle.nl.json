@@ -9361,8 +9361,8 @@
       "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."
     },
     "title": {
-      "text": "Mij — persona's",
-      "doc": "mij#personas — kop van het Mij→persona's-overzicht (vervangt de Over-mij-overlay)."
+      "text": "Naam en persona's",
+      "doc": "The title of the person's own editor: the words of the Me panel's row that opens it."
     },
     "profilePicture": {
       "text": "Profielfoto",
@@ -9377,16 +9377,8 @@
       "doc": "mij#personas — de profielen konden niet geladen worden (registry niet bereikbaar)."
     },
     "general_eyebrow": {
-      "text": "Mijn algemene persona",
-      "doc": "mij#personas — sectie 1 eyebrow-label (bulletin-stijl, roest, mono)."
-    },
-    "general_tagline": {
-      "text": "de waarheidslaag",
-      "doc": "mij#personas — sectie 1 tagline: het standaardprofiel is de waarheidslaag."
-    },
-    "ladder_hint": {
-      "text": "ladder: {{ladder}}",
-      "doc": "mij#personas — mono hint met de grofheids-ladder van een eigenschap (fijnst → ∅)."
+      "text": "Over jou, in het algemeen",
+      "doc": "The person's own editor: the label over the general persona's facts (place, age, role, household) and what they offer."
     },
     "rung": {
       "district": {
@@ -9434,8 +9426,8 @@
         "doc": "mij#personas — laddersport: het hele item (drijfveer/vaardigheid deelt heel of niet)."
       },
       "none": {
-        "text": "∅",
-        "doc": "mij#personas — laddersport: niets delen (de lege sport)."
+        "text": "verborgen",
+        "doc": "How coarsely a circle may see a fact: not at all (the fact is hidden from it)."
       }
     },
     "availability": {
@@ -9489,12 +9481,8 @@
       "doc": "mij#personas — subtiele badge: de grove categorie waar dit item onder delen toe vergrofd."
     },
     "personas_eyebrow": {
-      "text": "Persona's",
-      "doc": "mij#personas — sectie 2 eyebrow-label."
-    },
-    "personas_tagline": {
-      "text": "filters + uitzonderingen op de algemene",
-      "doc": "mij#personas — sectie 2 tagline: persona's zijn filters/uitzonderingen op de waarheidslaag."
+      "text": "Je persona's",
+      "doc": "The person's own editor: the label over the personas, one card each."
     },
     "plus_ceiling": {
       "text": "Wat de + voor me mag doen",
@@ -9564,10 +9552,6 @@
       "text": "Eerst vragen, zoals ieder ander: hun bericht wacht als verzoek",
       "doc": "mij#personas — uit: het eerste privébericht van een kringlid is een verzoek, zoals van een vreemde."
     },
-    "truth_tag": {
-      "text": "waarheidslaag",
-      "doc": "mij#personas — tag op de root-persona-kaart (roest rand)."
-    },
     "follows_general": {
       "text": "↑ volgt algemeen",
       "doc": "mij#personas — kaartregel: deze eigenschap erft van de algemene persona."
@@ -9577,8 +9561,8 @@
       "doc": "mij#personas — roest merkteken: eigen (afwijkende) waarde op deze persona."
     },
     "absent": {
-      "text": "∅",
-      "doc": "mij#personas — kaartregel: eigenschap ontbreekt (nergens een waarde)."
+      "text": "niet gedeeld",
+      "doc": "A persona's card: this fact is not shared by this persona."
     },
     "new_persona": {
       "text": "+ nieuwe persona",
@@ -9601,12 +9585,8 @@
       "doc": "mij#personas — title-tekst op de uitgeschakelde toevoeg-kaart (geen createProfile op)."
     },
     "circles_eyebrow": {
-      "text": "Per kring",
-      "doc": "mij#personas — sectie 3 eyebrow-label."
-    },
-    "circles_tagline": {
-      "text": "wie ziet wat",
-      "doc": "mij#personas — sectie 3 tagline."
+      "text": "Wat elke kring ziet",
+      "doc": "The person's own editor: the label over what each circle sees of the person."
     },
     "col_circle": {
       "text": "kring",
@@ -9749,6 +9729,14 @@
     "awaiting_title_last": {
       "text": "{{list}} en {{last}}",
       "doc": "The \"Wacht op jou\" block title: the kinds before the last ({{list}}) and the last one ({{last}})."
+    },
+    "coarseness": {
+      "text": "Een kring kan dit zien als: {{choices}}",
+      "doc": "The person's own editor, on a fact's own page (opened from its row): how coarsely a circle may see it, in words ({{choices}}: the choices, finest first)."
+    },
+    "coarseness_or": {
+      "text": "{{rest}} of {{last}}",
+      "doc": "Joins the last choice of the coarseness line to the others ('district, municipality, region or hidden')."
     }
   },
   "attach": {
@@ -12304,8 +12292,8 @@
   },
   "switcher": {
     "title": {
-      "text": "Laat zien als",
-      "doc": "The header switcher: which of this device's selves (personas) the app shows now."
+      "text": "Welke persona's de app laat zien",
+      "doc": "Which of this device's selves (personas) the app shows now: the Me panel's row and the title of the window it opens."
     },
     "all": {
       "text": "Alle",
@@ -12791,6 +12779,38 @@
       "doc": "Back link from a settings group (and the Advanced screen) to the settings home."
     }
   },
+  "settings_search": {
+    "field": {
+      "text": "Instelling zoeken",
+      "doc": "The search field at the top of the settings home and of a circle's settings (Frits 2026-12-24): searches what the manifest declares as settings."
+    },
+    "none": {
+      "text": "Geen instelling gevonden",
+      "doc": "Said under the settings search field when nothing declared matches."
+    },
+    "kw": {
+      "theme": {
+        "text": "donker, licht, kleuren, uiterlijk",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "language": {
+        "text": "Engels, Nederlands, English",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "relay": {
+        "text": "server, adres, verbindingspunt",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "recovery_phrase": {
+        "text": "woorden, back-up, sleutel",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "storage": {
+        "text": "pod, opslag, gegevens",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      }
+    }
+  },
   "feedback": {
     "contact_name": {
       "text": "Feedback",
@@ -13065,13 +13085,41 @@
     }
   },
   "persona_panel": {
-    "close": {
-      "text": "Sluiten",
-      "doc": "The persona panel (behind the persona button): its close button."
+    "availability_sub": {
+      "text": "Of anderen je nu kunnen bereiken",
+      "doc": "The Me panel (behind the persona button): the grey line under the availability row, which says the presence now and has a Change button."
     },
-    "availability_row": {
-      "text": "{{state}} · tik om te wijzigen",
-      "doc": "The persona panel: the one availability row, the state now ({{state}}, the shared reading words) and that a tap changes it; a tap opens the availability screen."
+    "change": {
+      "text": "Wijzigen",
+      "doc": "The Me panel: the availability row's own text button; it opens the availability screen."
+    },
+    "name_row": {
+      "text": "Naam en persona's",
+      "doc": "The Me panel: the row that opens the person's own editor (the name, the place, the personas and what each circle sees). Also the title of that window."
+    },
+    "name_row_sub": {
+      "text": "Wie je bent, per kring",
+      "doc": "The Me panel: the grey line under 'Name and personas'."
+    },
+    "devices_row": {
+      "text": "Je apparaten",
+      "doc": "The Me panel: one row that opens Devices under the gear (the list lives there only; devices are the person's, not one persona's)."
+    },
+    "devices_count_one": {
+      "text": "{{count}} apparaat",
+      "doc": "The Me panel: the grey line under 'Your devices', the number of devices (singular)."
+    },
+    "devices_count_other": {
+      "text": "{{count}} apparaten",
+      "doc": "The Me panel: the grey line under 'Your devices', the number of devices (plural)."
+    },
+    "helpers_count_one": {
+      "text": "{{count}} helper",
+      "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), singular."
+    },
+    "helpers_count_other": {
+      "text": "{{count}} helpers",
+      "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), plural."
     }
   },
   "back_to": {

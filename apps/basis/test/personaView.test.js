@@ -243,24 +243,31 @@ describe('renderMij', () => {
     return vals ? `${k} ${vals}` : k;
   };
 
-  it('renders the three bulletin sections', () => {
-    const el = renderMij(document.createElement('div'), { model: build(), t });
-    const eyebrows = [...el.querySelectorAll('.cc-mij__eyebrow')].map((e) => e.textContent);
+  it('renders the three parts as labelled cards', () => {
+    const el = renderMij(document.createElement('div'), { model: build(), t, onSetProperty: () => {} });
+    const eyebrows = [...el.querySelectorAll('.cc-mij__section > .cc-label')].map((e) => e.textContent);
     expect(eyebrows).toEqual(['circle.mij.general_eyebrow', 'circle.mij.personas_eyebrow', 'circle.mij.circles_eyebrow']);
     expect(el.querySelectorAll('.cc-mij__section')).toHaveLength(3);
-    // section 1: a property row with a ladder hint, and the skill chip
+    // section 1: under its section label (no tagline), a fact's row (no ladder); its own page says how coarse in words
+    expect(el.querySelectorAll('.cc-mij__section > .cc-label')).toHaveLength(3);
+    expect(el.querySelector('.cc-mij__tagline, .cc-mij__eyebrow')).toBeNull();
     const placeRow = el.querySelector('.cc-mij__row[data-key="place"]');
     expect(placeRow.querySelector('.cc-mij__value-btn').textContent).toBe('Amsterdam');
-    expect(placeRow.querySelector('.cc-mij__ladder').textContent).toContain('circle.mij.rung.municipality');
+    expect(placeRow.querySelector('.cc-mij__ladder')).toBeNull();
+    placeRow.querySelector('.cc-mij__value-btn').click();
+    const coarse = placeRow.querySelector('.cc-mij__coarseness');
+    expect(coarse.textContent).toContain('circle.mij.coarseness');
+    expect(coarse.textContent).toContain('circle.mij.rung.municipality');
+    expect(coarse.textContent).not.toMatch(/→|∅|ladder/);
     // the drivers in three sections; the fixture's hobby shows under Goals (never hidden while it still matches)
     expect([...el.querySelectorAll('.cc-mij__row--drivers')].map((r) => r.dataset.section)).toEqual(['offerings', 'interests', 'goals']);
     const chip = el.querySelector('.cc-mij__row--goals .cc-mij__chip');
     expect(chip.querySelector('.cc-mij__chip-text').textContent).toBe('leren zeilen');
     expect([...chip.querySelectorAll('.cc-mij__chip-tag')].map((x) => x.textContent)).toEqual(['zeilen', 'water']);
-    // section 2: the root card is marked; the werk card shows OWN + follows-general
+    // section 2: the general persona's card carries no "truth layer" tag; the werk card shows its own + follows-general
     const root = el.querySelector('.cc-mij__card--root');
     expect(root.dataset.personaId).toBe('default');
-    expect(root.querySelector('.cc-mij__card-tag').textContent).toBe('circle.mij.truth_tag');
+    expect(root.querySelector('.cc-mij__card-tag')).toBeNull();
     const werk = el.querySelector('.cc-mij__card[data-persona-id="werk"]');
     expect(werk.querySelector('.cc-mij__entry[data-key="place"] .cc-mij__own-mark').textContent).toBe('circle.mij.own_mark');
     expect(werk.querySelector('.cc-mij__entry[data-key="place"] .cc-mij__own-value').textContent).toBe('Utrecht');

@@ -3,10 +3,13 @@
  * on every tab): the home paints the declared bands, each under its label (This app · This device and your account ·
  * Help, and Developer only with the switch on), each row a door; the chooser lists the person's circles, each opening
  * that circle's settings screen. What is listed, in which band and order, is the manifest's (`settingsHomeBands`); this
- * only paints, with the shared parts (a section label, a row that opens).
+ * only paints, with the shared parts (a section label, a row that opens). "Find a setting" stands at the top: while
+ * something is typed its results (the shared `settingsSearch`) stand in place of the bands.
  */
 import { versionLine } from '../../src/v2/versionLine.js';
 import { settingsHomeBands } from '../../src/v2/settingsHome.js';
+import { settingsSearch } from '../../src/v2/settingsSearch.js';
+import { settingsSearchField } from './settingsSearchField.js';
 import { basisManifest } from '../../src/index.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sectionLabel, openRow } from './uiParts.js';
@@ -33,6 +36,14 @@ export function renderSettingsHome(container, { t, onBack, backLabel = null, onO
     advanced: typeof onAdvanced === 'function' ? () => onAdvanced() : null,
     door: typeof onOpenDoor === 'function' ? (r) => onOpenDoor({ id: r.id, labelKey: r.labelKey, target: r.target }) : null,
   };
+  // "Find a setting": what the home shows, searched; a section's result opens its group's screen at that row
+  const search = settingsSearchField({
+    tr,
+    search: (q) => settingsSearch(basisManifest, q, { t: tr, acts: act }),
+    onChoose: (r) => (r.sectionId ? onOpenGroup(r.groupId, { focus: r.sectionId }) : act[r.opens](r.row)),
+    onIdle: (idle) => { list.hidden = !idle; },
+  });
+  container.append(search.field, search.results);
   for (const band of settingsHomeBands(basisManifest, act)) {
     const label = sectionLabel(tr(band.labelKey));
     label.classList.add('cc-settings__band');

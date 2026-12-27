@@ -62,8 +62,9 @@ export const THEME = {
   leading: { tight: 1.25, body: 1.45 },           // line height, as a multiple of the letter size
   weight:  { regular: '400', medium: '600', bold: '700' },
   // a square thing's side, by what it is: `control` = the composer's send and attach buttons AND the face beside someone
-  // else's chat line (Frits 2026-12-27: the face as big as those buttons), so the two stay equal
-  box:     { control: 36 },
+  // else's chat line (Frits 2026-12-27: the face as big as those buttons), so the two stay equal; `picture` = the own
+  // picture in Name and personas
+  box:     { control: 36, picture: 56 },
 };
 
 // Same structure on a dark ground (the site's dark variant): the action

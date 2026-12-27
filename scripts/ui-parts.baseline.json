@@ -47,12 +47,6 @@
   "apps/basis-mobile/src/screens/v2/OwnerPhraseTypeBack.js": {
     "window": 1
   },
-  "apps/basis-mobile/src/screens/v2/PersonaPanelSheet.js": {
-    "window": 1
-  },
-  "apps/basis-mobile/src/screens/v2/PersonaSwitcherModal.js": {
-    "window": 1
-  },
   "apps/basis-mobile/src/screens/v2/ReceivePersonasModal.js": {
     "window": 1
   },

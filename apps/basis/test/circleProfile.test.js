@@ -98,13 +98,14 @@ describe('renderProfileBasics — location', () => {
 });
 
 describe('My data — the doors Mij gave up', () => {
-  it('the log report is a door at the foot of the settings home, right after Feedback geven; it fires its own view', () => {
+  it('the log report is a door in the settings home\'s Help band, right after Give feedback; it fires its own view', () => {
     const onOpenDoor = vi.fn();
     const el = renderSettingsHome(document.createElement('div'), { t, onOpenDoor });
     const ids = [...el.querySelectorAll('.cc-settings__door-row')].map((b) => b.dataset.id);
     expect(ids.slice(ids.indexOf('feedback'), ids.indexOf('feedback') + 2)).toEqual(['feedback', 'log-report']);
     const door = el.querySelector('.cc-settings__door-row--log-report');
-    expect(door.textContent).toBe('circle.profile.logReport');
+    // its words are the locale's, and the "›" is the row's own mark (the shared row part), never part of the text
+    expect(door.querySelector('.cc-row__label').textContent).toBe('circle.profile.logReport');
     door.click();
     expect(onOpenDoor).toHaveBeenCalledWith(expect.objectContaining({ id: 'log-report', target: { kind: 'nav', to: 'logReport' } }));
     expect(renderCircleMyData(document.createElement('div'), { t, only: MY_DATA, doors: { logReport: vi.fn() } }).querySelector('.cc-settings__door--log-report')).toBeNull();

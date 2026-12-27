@@ -7848,8 +7848,8 @@
       "doc": "Mij → the door beside the name that opens the person's own editor (name, handle, location, picture, what each circle sees)."
     },
     "logReport": {
-      "text": "Kopieer logboek / Meld een probleem →",
-      "doc": "The door on My data that shows this device's log (event codes and numbers only) and lets the person copy it."
+      "text": "Meld een probleem",
+      "doc": "The settings home's door (Help band) to this device's log (event codes and numbers only), which the person may copy. No arrow in the text: the row draws its own mark."
     },
     "no_name_yet": {
       "text": "Nog geen naam",
@@ -12750,6 +12750,22 @@
     "assistant": "Assistent",
     "devices": "Apparaten",
     "recovery": "Herstel",
+    "band_app": {
+      "text": "Deze app",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
+    "band_device": {
+      "text": "Dit apparaat en je account",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
+    "band_help": {
+      "text": "Hulp en feedback",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
+    "band_developer": {
+      "text": "Ontwikkelaar",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
     "back": {
       "text": "← Instellingen",
       "doc": "Back link from a settings group (and the Advanced screen) to the settings home."

@@ -1,5 +1,5 @@
 /**
- * basis v2 — the "Copy log / report a problem" screen (web DOM renderer).
+ * basis v2 — the "Report a problem" screen (web DOM renderer).
  *
  * A thin projector: the text is `logReportView` (src/log/logReport.js), which the mobile shell paints too.
  * The person sees exactly what Copy puts on the clipboard; nothing is sent from here.

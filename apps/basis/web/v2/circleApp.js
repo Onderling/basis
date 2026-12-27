@@ -231,7 +231,7 @@ import { renderPersonaSwitcher } from './personaSwitcher.js';
 import { renderCircleAdminPanel } from './circleAdminPanel.js';
 import { renderCircleMyData, podIssuerField } from './circleMyData.js';
 import { renderSettingsHome, renderCircleSettingsChooser } from './circleSettingsHome.js';
-import { settingsGroupFor, settingsGroupForAction, settingsBackFor } from '../../src/v2/settingsHome.js';
+import { settingsGroupFor, settingsGroupForAction, settingsBackFor, SETTINGS_PAGE_CHROME } from '../../src/v2/settingsHome.js';
 import { connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice, connectionCircles } from '../../src/v2/connections.js';
 import { createAppScreenPairing } from '../../src/v2/appScreenPairing.js';
 import {
@@ -3233,7 +3233,11 @@ function feedbackScreenState() {
 let _contactUnread = {};           // the last computed unread map (contactId → {unread, lastTs}); the bar reads its sum
 // A screen behind a tab (a settings group, a sub-screen) hides the tab bar: the tab's head is not shown any more, so a
 // change it hears waits for the next landing instead of painting the tab over the screen that is open.
+// a page under the settings button (its home, a group, the chooser, the log report, Advanced) stands in the frame by
+// the shared rule (`SETTINGS_PAGE_CHROME`, the phone's too): the bar shows, no tab is lit, and no gear
+let _onSettingsPage = false;
 function hideTabBar() {
+  if (_onSettingsPage) { _onSettingsPage = false; if (_personaButtonEl) paintPersonaButton(); }
   _vandaagHead?.hide();
   _mijHead?.hide();
   _mijShown += 1;
@@ -3242,10 +3246,18 @@ function hideTabBar() {
   leaveStartLine();   // the start's logo goes at once: this screen does not stand on the bar
 }
 
+function showSettingsPage() {
+  hideTabBar();   // what leaving a tab does: the heads hide, the "+" folds, the start's line goes
+  _onSettingsPage = true;
+  if (SETTINGS_PAGE_CHROME.tabBar) paintTabBar();
+  if (_personaButtonEl) paintPersonaButton();
+}
+
 function showTabBar(active) {
   // Every top-level screen passes here; a DM thread is no longer on screen once one does, so a turn arriving for
   // it must not repaint the thread over whatever is showing.
   _activeContactThread = null;
+  _onSettingsPage = false;   // a tab again: the gear comes back (paintPersonaButton below)
   if (active !== 'screens') _vandaagHead?.hide();   // Vandaag is not shown: a change waits for the next landing
   _activeTab = active;
   paintTabBar();
@@ -3258,7 +3270,7 @@ function showTabBar(active) {
 /** The bar as it stands: the active tab, its counts, and the docked "+" (open or closed). */
 function paintTabBar() {
   renderCircleTabBar(tabBarEl, {
-    active: _activeTab, t,
+    active: _onSettingsPage ? SETTINGS_PAGE_CHROME.activeTab : _activeTab, t,
     onScreens: showScreens,
     onCircles: showLauncher,
     onNearby: showNearby,
@@ -3339,7 +3351,7 @@ function paintPersonaButton() {
   placePersonaButton();
   // the persona button opens the persona panel over the tab; the settings button beside it, the settings home
   renderPersonaButton(_personaButtonEl, { avatar: _personaButton, pictureUrl: _personaButtonUrl, colour: _lookColour, availability: _availabilityNow, connected: connectedNow(), t,
-    onOpen: () => showPersonaPanel(), onSettings: () => showSettingsHome({ from: _activeTab }) });
+    onOpen: () => showPersonaPanel(), onSettings: _onSettingsPage && !SETTINGS_PAGE_CHROME.gear ? undefined : () => showSettingsHome({ from: _activeTab }) });
 }
 async function refreshPersonaButton() {
   try {
@@ -3400,6 +3412,8 @@ async function refreshContactUnread() {
   return _contactUnread;
 }
 function repaintContactBadge() {
+  // on a settings page the bar shows with no tab lit: only its count is painted again (showTabBar would light a tab)
+  if (_onSettingsPage) { if (tabBarEl?.childElementCount) paintTabBar(); return; }
   if (_activeTab && tabBarEl?.childElementCount) showTabBar(_activeTab);
 }
 // A turn from a contact landed and is STORED (the count reads the store): if its thread is not on screen, the row
@@ -5588,7 +5602,7 @@ async function showBlocked() {
 
 /** This device's log as the person may copy it (codes + numbers only); nothing is sent from here. */
 function showLogReport() {
-  hideTabBar();
+  showSettingsPage();
   const { text, n } = logReportView({ version: APP_VERSION || null, at: Date.now() });
   renderLogReport(rootEl, { text, n, t, onBack: () => showSettingsHome() });   // its door is at the foot of the settings home
 }
@@ -5603,7 +5617,7 @@ function showLogReport() {
  * surface-less opId lands here automatically; nothing can be invisible by omission.
  */
 async function showAdvanced() {
-  hideTabBar();
+  showSettingsPage();
   const ops = advancedOpRows({ manifests: Object.values(circleManifestsByOrigin) });
   let params = [];
   try { params = (await rawCallSkill('params', 'list-user-params', {}))?.params ?? []; } catch { /* register absent → ops only */ }
@@ -5745,7 +5759,7 @@ async function showMyData(opts) {
   try { deliverySettingsCache = await deliverySettingsStore.get(); } catch { /* keep the defaults */ }
   // the selves this device holds now (a persona made since the last refresh): the pairing form asks which one a screen is for
   try { await refreshSelfSet(); } catch { /* the set as held stands */ }
-  hideTabBar();
+  showSettingsPage();
   let dataLocation = {}; let podStatus = {}; let privacy = []; let metrics = {}; let devices = []; let companions = []; let companionsPending = null;
   // 'How the bot shows actions' only for a person with a bot that acts (a contact bot other than Help)
   let showBotActions = false;
@@ -6087,10 +6101,10 @@ let _settingsFrom = null;
 async function showSettingsHome({ from } = {}) {
   if (from !== undefined) _settingsFrom = from;
   const back = settingsBackFor(_settingsFrom, basisManifest);
-  // Advanced (raw parameter keys) at the foot, only behind the developer switch
+  // Advanced (raw parameter keys) in the Developer band, only behind the developer switch
   let developer = false;
   try { developer = (await circleHouseholdAgent?.callSkill?.('params', 'get-param', { key: DEVELOPER_PARAM_KEY }))?.value === true; } catch { /* off */ }
-  hideTabBar();
+  showSettingsPage();
   renderSettingsHome(rootEl, {
     t, onBack: () => { const show = { screens: showScreens, circles: showLauncher, contacten: showContacts, nearby: showNearby }[back.tab] ?? showScreens; show(); },
     backLabel: t('circle.back_to', { place: t(back.labelKey) }),
@@ -6116,7 +6130,7 @@ async function showSettingsHome({ from } = {}) {
 
 /** "Per kring": the person's circles, each opening that circle's own settings screen (a door, never a copy). */
 function showSettingsCircleChooser() {
-  hideTabBar();
+  showSettingsPage();
   renderCircleSettingsChooser(rootEl, {
     t, onBack: showSettingsHome,
     circles: (circlesCache ?? []).map((c) => ({ id: c.id, name: c.name ?? '' })),

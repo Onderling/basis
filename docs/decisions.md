@@ -1378,6 +1378,18 @@ screen — a door, never a copy; (d) "Met mij gedeeld" is an inbox and becomes a
 Contacten. Both shells paint the groups from one manifest declaration (no shell lists a section by hand); rows are
 styled by kind (door · switch · fact). Custody-guarded sections stay guarded. Ledger: L436.
 
+*Amended 2026-12-26 (Frits):* the settings home follows the all-tabs drawing: one page with three labelled bands — This
+app (Appearance, Notifications, Assistant, Per circle) · This device and your account (Connection, Devices, Recovery,
+My data) · Help (Help, the introduction, Give feedback, Report a problem) — and a Developer band (Advanced) shown only
+with the developer switch on. The four screens of (b) stay, as rows in those bands; "Apparaten & sleutels" is two
+rows, Devices and Recovery. The bands are declared once in the manifest (`settingsBands`, each row's `band`) and both
+shells paint them. The settings pages show no gear and no lit tab; "Copy log / report a problem →" is "Report a
+problem" (the row draws its own mark). On 2026-12-27 Frits named the third band "Help and feedback" (its first
+row stays "Help") and had web show the tab bar on these pages too, no tab lit, as the phone does. (The door itself had
+already moved: the settings button beside the persona button on every tab, not a gear on Mij.) Ledger: L1147.
+
+Limits for a person: unchanged
+
 ## 2026-10-23 — The help bot is a contact, not a circle tile (Frits)
 
 The help circle "Uitleg" (`cc-help`, `helpCircle.js`) is a real 1:1 circle whose only other member is the

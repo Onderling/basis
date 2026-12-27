@@ -61,3 +61,34 @@ describe('the developer switch', () => {
     expect(web).toMatch(/onAdvanced: developer \? showAdvanced : undefined/);
   });
 });
+
+// Frits 2026-12-26 (the all-tabs drawing): the settings home paints the declared bands with the shared parts, and a page
+// under the settings button shows the bar, lights no tab and shows no gear (web the same, Frits 2026-12-27)
+describe('the settings pages', () => {
+  it('the home paints the shared bands, each under the shared label, every row the shared row', () => {
+    const src = read('SettingsHomeScreen.js');
+    expect(src).toMatch(/settingsHomeBands\(basisManifest, act\)/);
+    expect(src).toMatch(/<SectionLabel>\{t\(b\.labelKey\)\}<\/SectionLabel>/);
+    expect(src).toMatch(/<OpenRow key=\{r\.id\}/);
+    expect(src).not.toMatch(/function Door/);
+  });
+  // a walk found the floating "+" over the own-model page's Save (2026-11-17). The "+" is docked in the bar; each settings page also ends with room for it
+  it('every settings page keeps room at its foot, so its last button never sits under the "+"', () => {
+    expect(read('SettingsHomeScreen.js')).toMatch(/paddingBottom: FAB_CLEARANCE/);
+    expect(read('CircleMyDataScreen.js')).toMatch(/\{ paddingBottom: FAB_CLEARANCE \}\]\} testID="circle-settings-group"/);
+    expect(read('LogReportScreen.js')).toMatch(/paddingBottom: FAB_CLEARANCE/);
+    expect(read('CircleAdvancedScreen.js')).toMatch(/paddingBottom: FAB_CLEARANCE/);
+  });
+  it('the home, a group, the chooser, the log report and Advanced light no tab and carry no gear', () => {
+    const launcher = read('CircleLauncherScreen.js');
+    // the rule is the shared SETTINGS_PAGE_CHROME (basis src/v2/settingsHome.js), web's too
+    expect(launcher).toMatch(/const settingsPageBar = \(openSettings\) => \(\{ active: SETTINGS_PAGE_CHROME\.activeTab, onSettings: SETTINGS_PAGE_CHROME\.gear \? openSettings : null \}\);/);
+    for (const v of ['settingsHome', 'settingsGroup', 'settingsCircles', 'logReport', 'advanced']) {
+      const at = launcher.indexOf(`  if (view === '${v}') {\n`);
+      expect(at, v).toBeGreaterThan(-1);
+      const bar = launcher.slice(at, launcher.indexOf('>', launcher.indexOf('<WithTabBar', at)));
+      expect(bar, v).toMatch(/\{\.\.\.settingsPageBar\(openSettings\)\}/);
+      expect(bar, v).not.toMatch(/onSettings=|active=/);
+    }
+  });
+});

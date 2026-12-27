@@ -528,6 +528,31 @@ export function validateManifest(manifest, opts = {}) {
     }
   }
 
+  // The settings home's labelled bands — `manifest.settingsBands`: `{id, labelKey, developerOnly?}` in the order the home
+  // paints them. With bands declared, every row of `settingsGroups` names one (`band`), so no row falls between labels.
+  if (manifest.settingsBands !== undefined) {
+    if (!Array.isArray(manifest.settingsBands)) {
+      errors.push({ path: '/settingsBands', message: 'settingsBands must be an array if present' });
+    } else {
+      const bandIds = new Set();
+      manifest.settingsBands.forEach((b, i) => {
+        const at = `/settingsBands/${i}`;
+        if (!b || typeof b.id !== 'string' || b.id === '') { errors.push({ path: `${at}/id`, message: 'a settings band needs a non-empty id' }); return; }
+        if (bandIds.has(b.id)) errors.push({ path: `${at}/id`, message: `settings band "${b.id}" declared twice` });
+        bandIds.add(b.id);
+        if (typeof b.labelKey !== 'string' || b.labelKey === '') errors.push({ path: `${at}/labelKey`, message: `settings band "${b.id}" needs a labelKey` });
+        if (b.developerOnly !== undefined && typeof b.developerOnly !== 'boolean') {
+          errors.push({ path: `${at}/developerOnly`, message: `settings band "${b.id}": developerOnly must be a boolean if present` });
+        }
+      });
+      (Array.isArray(manifest.settingsGroups) ? manifest.settingsGroups : []).forEach((g, i) => {
+        if (!bandIds.has(g?.band)) {
+          errors.push({ path: `/settingsGroups/${i}/band`, message: `settings row "${g?.id}" must name one of the declared bands (${[...bandIds].join(' · ')})` });
+        }
+      });
+    }
+  }
+
   // Nav-chrome (D / Surface 2) — `manifest.actions` declares the ordered
   // DETAIL ACTION BAR: the per-detail nav buttons to sibling screens (the
   // circle detail bar's back/settings/viewAs/advisor/skills/files/rules/…).

@@ -62,4 +62,34 @@ describe('settingsGroups', () => {
     // strict, as for a tab: the op the door dispatches must resolve in the manifest
     expect((validateManifest(m, { strict: true }).errors ?? []).some((e) => e.path === '/settingsGroups/2/target/opId')).toBe(true);
   });
+
+});
+
+// the settings home's labelled bands (Frits 2026-12-26): every row names a declared band
+describe('settingsBands', () => {
+  const banded = () => {
+    const m = good();
+    m.settingsBands = [{ id: 'app', labelKey: 'a.bandApp' }, { id: 'dev', labelKey: 'a.bandDev', developerOnly: true }];
+    m.settingsGroups[0].band = 'app';
+    m.settingsGroups[1].band = 'app';
+    return m;
+  };
+  const bandErrors = (m) => (validateManifest(m).errors ?? []).filter((e) => /^\/settings(Bands|Groups)/.test(String(e.path)));
+  it('accepts bands with a label, and rows that each name one', () => {
+    expect(bandErrors(banded())).toEqual([]);
+  });
+  it('refuses a band without a label, a band declared twice, or a non-boolean developerOnly', () => {
+    const a = banded(); delete a.settingsBands[0].labelKey;
+    expect(bandErrors(a).some((e) => e.path === '/settingsBands/0/labelKey')).toBe(true);
+    const b = banded(); b.settingsBands[1].id = 'app';
+    expect(bandErrors(b).some((e) => /declared twice/.test(e.message))).toBe(true);
+    const c = banded(); c.settingsBands[1].developerOnly = 'yes';
+    expect(bandErrors(c).some((e) => /developerOnly/.test(e.message))).toBe(true);
+  });
+  it('with bands declared, every row names one of them (a group and a door alike)', () => {
+    const a = banded(); delete a.settingsGroups[0].band;
+    expect(bandErrors(a).some((e) => e.path === '/settingsGroups/0/band')).toBe(true);
+    const b = banded(); b.settingsGroups[1].band = 'nowhere';
+    expect(bandErrors(b).some((e) => e.path === '/settingsGroups/1/band')).toBe(true);
+  });
 });

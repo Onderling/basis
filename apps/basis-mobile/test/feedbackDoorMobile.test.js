@@ -23,7 +23,7 @@ describe('the feedback door on mobile', () => {
     expect(read('../src/screens/v2/ContactThreadScreen.js')).toMatch(/useState\(typeof draft === 'string' \? draft : ''\)/);
   });
   it('the settings home paints the foot doors; the "+" runs a field-less act through the host', () => {
-    expect(read('../src/screens/v2/SettingsHomeScreen.js')).toMatch(/doors\.map\(\(d\) => <Door/);
+    expect(read('../src/screens/v2/SettingsHomeScreen.js')).toMatch(/door: typeof onOpenDoor === 'function' \? \(r\) => onOpenDoor\(/);
     expect(read('../src/screens/v2/VandaagPlusModal.js')).toMatch(/actRunsAtOnce\(a\) && typeof onRunAct === 'function' \? onRunAct\(a\)/);
   });
 });

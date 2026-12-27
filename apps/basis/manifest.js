@@ -1221,8 +1221,21 @@ export const basisManifest = {
   },
 
   /**
+   * The settings home's labelled bands (Frits 2026-12-26: the drawing's three groups, and a developer one): each row of
+   * `settingsGroups` below names its band, and the home paints the bands in this order, each under its label. A band
+   * marked `developerOnly` shows only with the developer switch on (`app.developer`).
+   */
+  settingsBands: [
+    { id: 'app',       labelKey: 'circle.settings_home.band_app' },
+    { id: 'device',    labelKey: 'circle.settings_home.band_device' },
+    { id: 'help',      labelKey: 'circle.settings_home.band_help' },
+    { id: 'developer', labelKey: 'circle.settings_home.band_developer', developerOnly: true },
+  ],
+
+  /**
    * The person's settings, behind the settings button beside the persona button ("Instellingen"): groups of sections,
-   * then the doors at the foot (the circles' own settings, help, the introduction, feedback, the copy-log report).
+   * and doors (the circles' own settings, help, the introduction, feedback, the copy-log report, Advanced), each in a
+   * band of `settingsBands` above, in the order they stand here.
    * Both shells paint the home and each group from this declaration (`settingsHomeFor`), one painter per section id;
    * no shell lists a section by hand. A section lives in exactly one place: once declared here it is gone from the old
    * My data page. Kinds say how a row behaves, so it looks like what it is:
@@ -1234,7 +1247,7 @@ export const basisManifest = {
   settingsGroups: [
     // how the app looks and where it opens
     {
-      id: 'appearance', labelKey: 'circle.settings_home.appearance',
+      id: 'appearance', band: 'app', labelKey: 'circle.settings_home.appearance',
       sections: [
         { id: 'theme',         kind: 'control' },
         { id: 'language',      kind: 'control' },
@@ -1245,7 +1258,7 @@ export const basisManifest = {
     },
     // what the app tells me, and when
     {
-      id: 'notifications', labelKey: 'circle.settings_home.notifications',
+      id: 'notifications', band: 'app', labelKey: 'circle.settings_home.notifications',
       sections: [
         { id: 'notifications', kind: 'switch'  },
         { id: 'week-overview', kind: 'switch'  },
@@ -1253,15 +1266,17 @@ export const basisManifest = {
     },
     // the assistant: my own model endpoint, and how the bot shows actions
     {
-      id: 'assistant', labelKey: 'circle.settings_home.assistant',
+      id: 'assistant', band: 'app', labelKey: 'circle.settings_home.assistant',
       sections: [
         { id: 'assistant',     kind: 'control' },
         { id: 'bot-actions',   kind: 'control' },
       ],
     },
+    // the circles' own settings: a door to the chooser, never a copy (it ends the app's band, as drawn)
+    { id: 'per-circle', band: 'app', kind: 'door', labelKey: 'circle.settings_home.per_circle', target: { kind: 'nav', to: 'circleSettingsChooser' } },
     // how this device reaches the others (availability is on Vandaag: its screen opens from that block)
     {
-      id: 'connection', labelKey: 'circle.settings_home.connection',
+      id: 'connection', band: 'device', labelKey: 'circle.settings_home.connection',
       sections: [
         { id: 'connection-points', kind: 'door', target: { kind: 'nav', to: 'points' } },
         { id: 'relay',             kind: 'control' },
@@ -1271,7 +1286,7 @@ export const basisManifest = {
     },
     // my devices, screens, agents and bots
     {
-      id: 'devices', labelKey: 'circle.settings_home.devices',
+      id: 'devices', band: 'device', labelKey: 'circle.settings_home.devices',
       sections: [
         { id: 'devices',         kind: 'control', custody: true },
         { id: 'device-add',      kind: 'control', custody: true },
@@ -1286,7 +1301,7 @@ export const basisManifest = {
     },
     // the way back: what a person looks for in a panic, in a group of its own
     {
-      id: 'recovery', labelKey: 'circle.settings_home.recovery',
+      id: 'recovery', band: 'device', labelKey: 'circle.settings_home.recovery',
       sections: [
         { id: 'recovery-phrase',  kind: 'control', custody: true },
         { id: 'restore',          kind: 'control', custody: true },
@@ -1298,7 +1313,7 @@ export const basisManifest = {
       ],
     },
     {
-      id: 'my-data', labelKey: 'circle.settings_home.my_data',
+      id: 'my-data', band: 'device', labelKey: 'circle.settings_home.my_data',
       sections: [
         { id: 'history-mirror',  kind: 'control' },
         { id: 'message-cleanup', kind: 'control' },
@@ -1313,15 +1328,16 @@ export const basisManifest = {
         { id: 'storage',         kind: 'control', custody: true },
       ],
     },
-    { id: 'per-circle', kind: 'door', labelKey: 'circle.settings_home.per_circle', target: { kind: 'nav', to: 'circleSettingsChooser' } },
     // help: the Help circle, where the Onderling bot answers questions about the app (walk row 78: findable from Settings)
-    { id: 'help', kind: 'door', labelKey: 'circle.settings_home.help', target: { kind: 'nav', to: 'help' } },
+    { id: 'help', band: 'help', kind: 'door', labelKey: 'circle.settings_home.help', target: { kind: 'nav', to: 'help' } },
     // the introduction's seven cards again (src/v2/introDeck.js): once seen, Today's card is gone, so this is the way back
-    { id: 'intro', kind: 'door', labelKey: 'circle.introDeck.reopen', target: { kind: 'nav', to: 'intro' } },
+    { id: 'intro', band: 'help', kind: 'door', labelKey: 'circle.introDeck.reopen', target: { kind: 'nav', to: 'intro' } },
     // feedback about the app: the feedback op (its thread to Onderling, prefilled), the same act /feedback and the "+" run
-    { id: 'feedback', kind: 'door', labelKey: 'circle.feedback.plus', target: { kind: 'op', opId: 'feedback' } },
-    // …and beside it "Meld een probleem": this device's log to copy (codes and numbers only; nothing is sent from it)
-    { id: 'log-report', kind: 'door', labelKey: 'circle.profile.logReport', target: { kind: 'nav', to: 'logReport' } },
+    { id: 'feedback', band: 'help', kind: 'door', labelKey: 'circle.feedback.plus', target: { kind: 'op', opId: 'feedback' } },
+    // …and beside it "Report a problem": this device's log to copy (codes and numbers only; nothing is sent from it)
+    { id: 'log-report', band: 'help', kind: 'door', labelKey: 'circle.profile.logReport', target: { kind: 'nav', to: 'logReport' } },
+    // Advanced: raw parameter keys and values, a developer tool — in a band of its own, shown only with the switch on
+    { id: 'advanced', band: 'developer', kind: 'door', labelKey: 'circle.advanced.title', target: { kind: 'nav', to: 'advanced' } },
   ],
 
   /**

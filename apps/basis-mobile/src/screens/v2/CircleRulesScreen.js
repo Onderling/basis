@@ -17,7 +17,7 @@ import { t } from '../../core/localisation.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 export default function CircleRulesScreen({
-  doc, onSave, onBack, onPreview,
+  doc, onSave, onBack, backLabel = '', onPreview,
   notice = null,   // what the last save came to, in words (a proposal opened · refused)
 }) {
   const theme = useTheme();
@@ -31,7 +31,7 @@ export default function CircleRulesScreen({
       <View style={styles.page} testID="circle-rules">
         <View style={styles.bar}>
           <Pressable onPress={onBack} accessibilityRole="button" testID="circle-rules-back">
-            <Text style={styles.back}>{t('circle.back')}</Text>
+            <Text style={styles.back}>{backLabel}</Text>
           </Pressable>
         </View>
         <Text style={styles.title}>{t('circle.rules.title')}</Text>

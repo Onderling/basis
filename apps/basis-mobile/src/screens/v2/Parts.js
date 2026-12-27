@@ -4,30 +4,54 @@
  * shortChoice (web/v2/uiParts.js). What each is comes from src/v2/uiParts.js, the look from partStyles.js. Paint only.
  */
 import React, { useMemo } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useTheme } from './themeContext.js';
 import { partStyles } from './partStyles.js';
 import Btn from './Btn.js';
-import { ROW_OPENS_MARK, BACK_MARK, headerParts, isShortChoice, menuRowParts } from '../../../../basis/src/v2/uiParts.js';
+import { ROW_OPENS_MARK, backText, headerParts, isShortChoice, menuRowParts, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 const useParts = () => { const theme = useTheme(); return useMemo(() => partStyles(theme), [theme]); };
 
-/** The header: an optional back link named for the place it returns to, the title on one line, at most one button. */
-export function ScreenHeader({ back = null, title = '', button = null, testID = 'screen-header' }) {
+/** The header: an optional back link named for the place it returns to, the title on one line, at most one button.
+ *  `backTestID` / `buttonTestID` keep a screen's own ids on those two (its walks find them by those). */
+export function ScreenHeader({ back = null, title = '', button = null, testID = 'screen-header', backTestID = null, buttonTestID = null }) {
   const s = useParts().header;
   const p = headerParts({ back, title, button });
   return (
     <View style={s.box} testID={testID}>
       {p.back ? (
-        <Pressable style={s.back} onPress={p.back.onBack} accessibilityRole="button" testID={`${testID}-back`}>
-          <Text style={s.backText}>{`${BACK_MARK} ${p.back.label}`}</Text>
+        <Pressable style={s.back} onPress={p.back.onBack} accessibilityRole="button" testID={backTestID ?? `${testID}-back`}>
+          <Text style={s.backText}>{backText(p.back.label)}</Text>
         </Pressable>
       ) : null}
       <View style={s.row}>
         <Text style={s.title} numberOfLines={1} accessibilityRole="header">{p.title}</Text>
-        {p.button ? <Btn variant={p.button.variant} label={p.button.label} onPress={p.button.onPress} testID={`${testID}-button`} /> : null}
+        {p.button ? <Btn variant={p.button.variant} label={p.button.label} accessibilityLabel={p.button.a11yLabel} onPress={p.button.onPress} testID={buttonTestID ?? `${testID}-button`} /> : null}
       </View>
     </View>
+  );
+}
+
+/**
+ * A circle's tabs under its title (CIRCLE_TABS_LOOK): ordinary letters, one line each, never shrunk. While they fit they
+ * share the row; when they do not (five at a large text size) the row scrolls sideways. A tap on the open tab calls
+ * `onTab` too (it re-reads that tab). The twin of web's paintTabs.
+ */
+export function CircleTabs({ tabs = [], active = null, onTab, testID = 'circle-tabs', tabTestID = (id) => `${testID}-${id}` }) {
+  const s = useParts().tabs;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.row} contentContainerStyle={s.content}
+      accessibilityRole="tablist" testID={testID}>
+      {tabs.map((tab) => {
+        const on = tab.id === active;
+        return (
+          <Pressable key={tab.id} style={[s.tab, on && s.tabOn]} onPress={() => onTab?.(tab.id)} accessibilityRole="tab"
+            accessibilityState={{ selected: on }} testID={tabTestID(tab.id)}>
+            <Text style={[s.text, on && s.textOn]} numberOfLines={CIRCLE_TABS_LOOK.lines}>{tab.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
   );
 }
 

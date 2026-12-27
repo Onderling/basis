@@ -75,7 +75,7 @@ const ENUM_AXES = SETTINGS_ENUM_AXES;
 const SETTINGS_PAGE = pageForOpMobile(basisManifest, 'settings');
 
 export default function CircleSettingsScreen({
-  store, onProposePolicy, circleId, onBack,
+  store, onProposePolicy, circleId, onBack, backLabel = '',
   // the circle's OPEN policy proposals (`openPolicyProposals` over the host's governance handle): their state shows under the fields
   loadPolicyProposals = null,
   // an admin's answer to an open proposal (the governance vote): `(circleId, proposalId, 'yes'|'no')`
@@ -300,7 +300,7 @@ export default function CircleSettingsScreen({
     <View style={styles.page} testID="circle-settings">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-settings-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{backLabel}</Text>
         </Pressable>
       </View>
       {/* D / consumer-switch (MOBILE) — header label FROM the manifest

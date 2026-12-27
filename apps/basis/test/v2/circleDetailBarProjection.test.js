@@ -60,7 +60,7 @@ describe('circle detail bar — projected from manifest.actions', () => {
       onBack: () => calls.push('back'), onSettings: () => calls.push('settings'),
     });
     const back = el.querySelector('[data-action="back"]');
-    expect(back.textContent).toBe('circle.back');
+    expect(back.textContent).toBe('circle.tab.circles');
     back.click();
     el.querySelector('[data-action="settings"]').click();
     expect(calls).toEqual(['back', 'settings']);

@@ -96,16 +96,23 @@ export function swipeCloses({ dy = 0, vy = 0 } = {}) {
   return down >= FLICK_MIN_PX && speed >= WINDOW_FLICK_CLOSE_SPEED;
 }
 
+/** A back link's words: the mark, then the name of the place it returns to ("‹ Circles", "‹ Club Zuid"). */
+export function backText(place) {
+  return `${BACK_MARK} ${String(place ?? '').trim()}`;
+}
+
 /**
  * The header's parts, from what a screen hands it: an optional back link (named for the place it returns to), the
  * title on one line, and at most one button. A back link without a label, or a button without words or an act, is
- * dropped rather than painted empty.
- * @param {{ back?: { label?: string, onBack?: Function }|null, title?: string, button?: { label?: string, onPress?: Function, variant?: string }|null }} [p]
+ * dropped rather than painted empty. A button whose words are a mark ("⋯") carries `a11yLabel`, the words a screen
+ * reader says for it.
+ * @param {{ back?: { label?: string, onBack?: Function }|null, title?: string, button?: { label?: string, onPress?: Function, variant?: string, a11yLabel?: string }|null }} [p]
  */
 export function headerParts({ back = null, title = '', button = null } = {}) {
   const b = back && String(back.label ?? '').trim() && typeof back.onBack === 'function' ? { label: String(back.label).trim(), onBack: back.onBack } : null;
   const btn = button && String(button.label ?? '').trim() && typeof button.onPress === 'function'
-    ? { label: String(button.label).trim(), onPress: button.onPress, variant: button.variant ?? 'primary' } : null;
+    ? { label: String(button.label).trim(), onPress: button.onPress, variant: button.variant ?? 'primary',
+      a11yLabel: String(button.a11yLabel ?? '').trim() || String(button.label).trim() } : null;
   return { back: b, title: String(title ?? ''), button: btn };
 }
 
@@ -114,3 +121,10 @@ export function headerParts({ back = null, title = '', button = null } = {}) {
  * on one line and shrink to fit rather than break mid-word. The rest of the app follows the OS size fully.
  */
 export const TAB_LABEL_LOOK = Object.freeze({ maxScale: 1.3, lines: 1, minScale: 0.75 });
+
+/**
+ * A circle's tabs, the row under its title (Chat, Noticeboard, Lists, Tasks, Members): ordinary letters, never capitals;
+ * each word on one line and never shrunk. While the tabs fit they share the row; when they do not (five tabs at a large
+ * OS text size) the row scrolls sideways, so a word is never cut, wrapped or made smaller.
+ */
+export const CIRCLE_TABS_LOOK = Object.freeze({ upper: false, lines: 1, shrink: false, overflow: 'scroll-sideways' });

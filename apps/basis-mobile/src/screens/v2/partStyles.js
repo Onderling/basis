@@ -1,7 +1,7 @@
 /** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
  *  the empty line and the short choice, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
- *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
-import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE } from '../../../../basis/src/v2/uiParts.js';
+ *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-tabs`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 export function partStyles(theme) {
   const c = theme.color;
@@ -12,6 +12,16 @@ export function partStyles(theme) {
       backText: { fontSize: 14, color: c.inkSoft },
       row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
       title: { flex: 1, fontSize: 22, fontWeight: '700', color: c.ink },
+    },
+    // a circle's tabs under its title (CircleTabs): ordinary letters, never shrunk; the row grows to the width and
+    // scrolls sideways past it
+    tabs: {
+      row: { flexGrow: 0, borderBottomWidth: 1, borderBottomColor: c.line, marginBottom: 8 },
+      content: { flexGrow: 1 },
+      tab: { flexGrow: 1, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 14, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
+      tabOn: { borderBottomColor: c.accent },
+      text: { fontSize: 14, fontWeight: '600', color: c.inkSoft, textTransform: CIRCLE_TABS_LOOK.upper ? 'uppercase' : 'none' },
+      textOn: { color: c.ink },
     },
     window: {
       backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'flex-end' },

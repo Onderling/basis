@@ -37,7 +37,7 @@ export default function CircleRecipeEditorScreen({
   mode = 'book',
   editingRecipeId = null,
   policy,   // the circle's policy: a feature's block is offered only where that feature is on (absent: every block)
-  onBack,
+  onBack, backLabel = '',
   onOpenRecipe, onBackToBook,
   onAddRecipe, onRenameRecipe, onRemoveRecipe, onSetActive,
   onAddBlock, onRemoveBlock, onMoveBlock, onUpdateBlock,
@@ -145,6 +145,7 @@ export default function CircleRecipeEditorScreen({
       <BookMode
         book={book}
         onBack={onBack}
+        backLabel={backLabel}
         onOpenRecipe={onOpenRecipe}
         onAddRecipe={onAddRecipe}
         onRenameRecipe={onRenameRecipe}
@@ -178,7 +179,7 @@ async function persistMerged({ recipeStore, circleId, merged }) {
 /* BOOK mode                                                              */
 /* ─────────────────────────────────────────────────────────────────────── */
 
-function BookMode({ book, onBack, onOpenRecipe, onAddRecipe, onRenameRecipe, onRemoveRecipe, onSetActive }) {
+function BookMode({ book, onBack, backLabel, onOpenRecipe, onAddRecipe, onRenameRecipe, onRemoveRecipe, onSetActive }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [newName, setNewName] = useState('');
@@ -192,7 +193,7 @@ function BookMode({ book, onBack, onOpenRecipe, onAddRecipe, onRenameRecipe, onR
     <View style={styles.page} testID="circle-recipe-editor-book">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="recipe-editor-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{backLabel}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.recipe.editor.book_title')}</Text>

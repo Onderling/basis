@@ -25,7 +25,7 @@ import { translatorOr } from '../../src/locales/translatorOr.js';
  * @param {string|null} [args.notice]          what the last save came to, in words (a proposal opened · refused)
  */
 export function renderRulesEditor(container, {
-  doc = {}, t, onChange, onBack, onSave, notice = null,
+  doc = {}, t, onChange, onBack, backLabel = '', onSave, notice = null,
 } = {}) {
   const tr = translatorOr(t, 'circleRulesEditor.js');
   const emit = (patch) => { if (typeof onChange === 'function') onChange(patch); };
@@ -35,7 +35,7 @@ export function renderRulesEditor(container, {
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'cc-btn cc-btn--quiet circle-rules__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

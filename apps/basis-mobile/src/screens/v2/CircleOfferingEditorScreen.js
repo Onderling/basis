@@ -15,7 +15,7 @@ import { t } from '../../core/localisation.js';
 
 const AXES = ['openness', 'posture', 'status', 'radius'];
 
-export default function CircleOfferingEditorScreen({ skill, onSave, onBack }) {
+export default function CircleOfferingEditorScreen({ skill, onSave, onBack, backLabel = '' }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [working, setWorking] = useState(() => normalizeOffering(skill ?? DEFAULT_OFFERING));
@@ -28,7 +28,7 @@ export default function CircleOfferingEditorScreen({ skill, onSave, onBack }) {
     <View style={styles.page} testID="circle-offering">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-offering-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{backLabel}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.offerings.editor_title')}</Text>

@@ -673,10 +673,6 @@
     "text": "← My data",
     "doc": "Back link from a screen behind My data (availability, shared with me, blocked) to My data — one key for all of them."
   },
-  "back": {
-    "text": "← circles",
-    "doc": "Back link from a circle detail view to the launcher."
-  },
   "persona_default_name": {
     "text": "Your default persona",
     "doc": "The default persona's name where it has none of its own (the create wizard's Review: \"Started as …\") — a persona id never meets a person."
@@ -855,8 +851,8 @@
   },
   "tabs": {
     "conversation": {
-      "text": "Conversation",
-      "doc": "SP-13.3 — circle bottom-tab label (board examples 1-3, always first)."
+      "text": "Chat",
+      "doc": "A circle's first tab, under its name (always there, always first): the circle's chat. The same word as its switch in circle settings."
     },
     "noticeboard": {
       "text": "Noticeboard",
@@ -4130,7 +4126,7 @@
       "doc": "Cancel removal."
     },
     "tab_conversation": {
-      "text": "Conversation",
+      "text": "Chat",
       "doc": "Nearby's first tab: the room chat (or, when not in it, one line and the way to join)."
     },
     "tab_questions": {
@@ -13070,7 +13066,7 @@
   },
   "assistant": {
     "tab_conversation": {
-      "text": "Conversation",
+      "text": "Chat",
       "doc": "The assistant panel's first tab: the conversation with the person's own assistant (its thread and its line)."
     },
     "tab_make": {

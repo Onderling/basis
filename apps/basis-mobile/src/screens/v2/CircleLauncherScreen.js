@@ -16,7 +16,7 @@ import { storageName } from '../../../../basis/src/v2/storageRegister.js';   // 
 import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
 import PartWindow from './PartWindow.js';
-import { MenuRow } from './Parts.js';
+import { MenuRow, ScreenHeader, CircleTabs } from './Parts.js';
 import { moreMenuRows, tileMenuRows, attachMenuRows } from '../../../../basis/src/v2/menuWindows.js';
 import { GOVERNANCE_OPEN_ACTION } from '../../../../basis/src/v2/governanceNotices.js';
 import { pendingEnrollOffer } from '../../../../basis/src/v2/enrollOffer.js';
@@ -193,6 +193,8 @@ import {
 import { createOnboardingFlags, asyncStorageOnboardingIo, keyCardPending } from '../../../../basis/src/v2/onboardingFlags.js';
 import { alphaViewModes, alphaViewMode, isAlphaTab } from '../../../../basis/src/v2/alphaSurface.js';
 import { chatComposerVisible } from '../../../../basis/src/v2/circleTabs.js';
+import { circleHeadBack, backToCircle } from '../../../../basis/src/v2/circleHead.js';
+import { backText } from '../../../../basis/src/v2/uiParts.js';
 import { buildOnboardingTemplate } from '../../../../basis/src/v2/onboardingTemplate.js';
 import { startGuidedSetup } from '../../../../basis/src/v2/guidedSetup.js';
 import { onboardingTurn, answerOnboarding, parseOnboardingAction } from '../../../../basis/src/v2/onboardingChat.js';
@@ -2886,6 +2888,8 @@ export default function CircleLauncherScreen({
   // long ago; nothing could `setView('stream')` since). The LOG is untouched; every remaining surface
   // projects it via `circleRows`/`chatRows`. Web's `showStream` retired in the same batch (web≡mobile).
   // S3 — group admin panel (member roster + remove + announcements + moderation).
+  // a screen inside the circle goes back to it, and its back link names it (circleHead.js)
+  const toCircle = selected ? backToCircle(selected).text : '';
   if (selected && view === 'admin') {
     return (
       <CircleAdminPanelScreen
@@ -2913,7 +2917,7 @@ export default function CircleLauncherScreen({
         governance={govPolicy}   // the phone's one governance binding
         selfIn={(cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } }}
         circleId={selected.id}
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
         onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
       />
     );
@@ -2983,16 +2987,16 @@ export default function CircleLauncherScreen({
         onControl={onCircleControl}
         // #80 — re-read the just-saved policy so CircleDetail's gate/tabs/catalogue update live
         // (the settings onSave awaits store.update before calling onBack, so this sees the new value).
-        onBack={() => { refreshProposals.now(); reloadSelectedPolicy(); setView('detail'); }}
+        onBack={() => { refreshProposals.now(); reloadSelectedPolicy(); setView('detail'); }} backLabel={toCircle}
       />
     );
   }
   if (selected && view === 'override') {
-    return <CircleOverrideScreen store={overrideStore} policyStore={policyStore} circleId={selected.id} onBack={() => setView('detail')} />;
+    return <CircleOverrideScreen store={overrideStore} policyStore={policyStore} circleId={selected.id} onBack={() => setView('detail')} backLabel={toCircle} />;
   }
   if (selected && view === 'viewas') {
     // F-5.1 — real member directory loaded in onViewAs via listGroupMembers.
-    return <CircleViewAsScreen members={viewAsMembers} policy={viewAsPolicy} onBack={() => setView('detail')} />;
+    return <CircleViewAsScreen members={viewAsMembers} policy={viewAsPolicy} onBack={() => setView('detail')} backLabel={toCircle} />;
   }
   if (view === 'points') {
     // Connection points (Nearby step I). The store is hydrated + migrated by the host component below.
@@ -3028,7 +3032,7 @@ export default function CircleLauncherScreen({
     );
   }
   if (selected && view === 'advisor') {
-    return <CircleAdvisorScreen eventLog={eventLog} circleId={selected.id} onBack={() => setView('detail')} />;
+    return <CircleAdvisorScreen eventLog={eventLog} circleId={selected.id} onBack={() => setView('detail')} backLabel={toCircle} />;
   }
   if (selected && view === 'skills') {
     return (
@@ -3039,7 +3043,7 @@ export default function CircleLauncherScreen({
           setSkillDraft(s);
           setView('detail');
         }}
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
       />
     );
   }
@@ -3053,7 +3057,7 @@ export default function CircleLauncherScreen({
         myCircles={circles}
         capabilityMatrix={folioCapMatrix}
         appOrigin="folio"
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
       />
     );
   }
@@ -3064,7 +3068,7 @@ export default function CircleLauncherScreen({
       <CircleRulesScreen
         doc={rulesDoc}
         notice={rulesNotice}
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
         onPreview={(working) => { setRulesPreview(working); setView('rulesconsent'); }}
         onSave={async (doc) => {
           let r;
@@ -3086,7 +3090,7 @@ export default function CircleLauncherScreen({
     return (
       <CircleRulesConsentScreen
         doc={rulesPreview}
-        onBack={() => setView('rules')}
+        onBack={() => setView('rules')} backLabel={backText(t('circle.rules.title'))}
         onAgree={() => setView('rules')}
         onDecline={() => setView('rules')}
       />
@@ -3107,7 +3111,7 @@ export default function CircleLauncherScreen({
         circleId={selected.id}
         onIncomingApplied={clearIncomingRecipe}
         onIncomingDiscarded={clearIncomingRecipe}
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
         onOpenRecipe={(rid) => { setRecipeEditingId(rid); setRecipeEditorMode('recipe'); }}
         onBackToBook={() => { setRecipeEditorMode('book'); setRecipeEditingId(null); }}
         onAddRecipe={(name) => applyRecipeMutation(selected.id, (cur) => addRecipe(cur, name))}
@@ -5119,50 +5123,58 @@ function CircleDetail({
 
   return (
     <View style={styles.page} testID="circle-detail">
-      <View style={styles.bar}>
-        <Pressable onPress={onBack} accessibilityRole="button">
-          <Text style={styles.back}>{t('circle.back')}</Text>
-        </Pressable>
-        {/* Chat ↔ Screen pill (v2 §4).
-            React Native's accessibilityRole vocabulary doesn't include
-            'group' (that's a web-only ARIA role).  The buttons inside
-            carry their own role + accessibilityState; the wrapper just
-            needs a label for screen-reader context. */}
-        {alphaViewModes().length > 1 ? (
-        <View
-          style={styles.viewToggle}
-          accessibilityLabel={t('circle.view.view_toggle_label')}
-          testID="circle-detail-view-toggle"
-        >
-          {alphaViewModes().map((mode) => (
-            <Pressable
-              key={mode}
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === viewMode }}
-              testID={`circle-detail-view-${mode}`}
-              onPress={() => { if (mode !== viewMode) setViewMode(mode); }}
-              style={[styles.viewToggleBtn, mode === viewMode && styles.viewToggleBtnActive]}
-            >
-              <Text style={[styles.viewToggleText, mode === viewMode && styles.viewToggleTextActive]}>
-                {t(`circle.view.view_${mode}`)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('circle.view.more')}
-          testID="circle-detail-more"
-          onPress={() => setMenuOpen(true)}
-          style={styles.moreBtn}
-        >
-          <Text style={styles.moreBtnText}>⋯</Text>
-        </Pressable>
+      {/* The head: the shared header part — the back link above ("‹ Circles": circleHead.js says where it goes and what it
+          says), the circle's name with the "⋯" beside it; the tabs follow right under it. */}
+      <ScreenHeader
+        back={{ label: circleHeadBack(t).place, onBack }}
+        title={circle.name || circle.id}
+        button={{ label: '⋯', variant: 'ghost', a11yLabel: t('circle.view.more'), onPress: () => setMenuOpen(true) }}
+        testID="circle-detail-head" backTestID="circle-detail-back" buttonTestID="circle-detail-more" />
+      {/* Chat ↔ Screen pill (v2 §4).
+          React Native's accessibilityRole vocabulary doesn't include
+          'group' (that's a web-only ARIA role).  The buttons inside
+          carry their own role + accessibilityState; the wrapper just
+          needs a label for screen-reader context. */}
+      {alphaViewModes().length > 1 ? (
+      <View
+        style={styles.viewToggle}
+        accessibilityLabel={t('circle.view.view_toggle_label')}
+        testID="circle-detail-view-toggle"
+      >
+        {alphaViewModes().map((mode) => (
+          <Pressable
+            key={mode}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mode === viewMode }}
+            testID={`circle-detail-view-${mode}`}
+            onPress={() => { if (mode !== viewMode) setViewMode(mode); }}
+            style={[styles.viewToggleBtn, mode === viewMode && styles.viewToggleBtnActive]}
+          >
+            <Text style={[styles.viewToggleText, mode === viewMode && styles.viewToggleTextActive]}>
+              {t(`circle.view.view_${mode}`)}
+            </Text>
+          </Pressable>
+        ))}
       </View>
-      <Text style={styles.title}>{circle.name || circle.id}</Text>
+      ) : null}
       {circle.memberCount != null ? (
         <Text style={styles.tileMeta}>{t('circle.members', { count: circle.memberCount })}</Text>
+      ) : null}
+      {/* the circle's tabs, under its name (derived from policy.features by the shared buildCircleTabs). Only with ≥ 2
+          tabs (a single-tab circle has nothing to switch between), never in screen mode. */}
+      {tabs.length >= 2 && viewMode !== 'screen' ? (
+        <CircleTabs
+          tabs={tabs}
+          active={activeTab}
+          testID="circle-detail-tabs"
+          tabTestID={(id) => `circle-detail-tab-${id}`}
+          onTab={(id) => {
+            if (id === activeTab) { setTabRetap((n) => n + 1); return; }
+            setActiveTab(id);
+            // count tab use so the often-used row reflects reality
+            const f = featureForTabId(id);
+            if (f && circle?.id) actionFrequency.bump(circle.id, f);
+          }} />
       ) : null}
 
       {/* The "⋯" menu: the shared window, titled with the circle's name, a row per projected action (`moreMenuRows`
@@ -5688,34 +5700,6 @@ function CircleDetail({
       </>
       ) : null}
 
-      {/* per-circle bottom tab bar (derived from policy.features).
-          Only renders when there are ≥ 2 tabs (a single-tab circle has
-          nothing to switch between).
-          also suppress in screen-mode. */}
-      {tabs.length >= 2 && viewMode !== 'screen' ? (
-        <View style={styles.circleTabs} testID="circle-detail-tabs">
-          {tabs.map((tab) => (
-            <Pressable
-              key={tab.id}
-              accessibilityRole="button"
-              testID={`circle-detail-tab-${tab.id}`}
-              onPress={() => {
-                if (tab.id === activeTab) { setTabRetap((n) => n + 1); return; }
-                setActiveTab(tab.id);
-                // D1 — count tab use so the Veel-gebruikt row reflects reality.
-                const f = featureForTabId(tab.id);
-                if (f && circle?.id) actionFrequency.bump(circle.id, f);
-              }}
-              style={[styles.circleTab, tab.id === activeTab && styles.circleTabActive]}
-            >
-              {/* one line, shrunk to fit: "CONVERSATION" letter-spaced broke onto two lines at phone width */}
-              <Text style={[styles.circleTabText, tab.id === activeTab && styles.circleTabTextActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                {tab.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -7167,7 +7151,7 @@ function MyThingsScreen({ files = [], onBack }) {
     <View style={styles.page} testID="circle-mythings">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-mythings-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{circleHeadBack(t).text}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.folio.my_things_title')}</Text>

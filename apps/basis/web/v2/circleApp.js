@@ -417,6 +417,7 @@ import {
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
 import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
+import { circleHeadBack, backToCircle } from '../../src/v2/circleHead.js';
 import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 // D1 (§5A) — per-circle action-frequency counter behind the quickActions block.
 import { createActionFrequencyStore, actionFrequencyIo } from '../../src/v2/actionFrequency.js';
@@ -4810,7 +4811,7 @@ async function showMyThings() {
   hideTabBar();
   let files = [];
   const rerender = () => renderCircleMyThings(rootEl, {
-    files, t, onBack: showLauncher,
+    files, t, onBack: showLauncher, backLabel: circleHeadBack(t).text,
   });
   rerender();
   if (resolveSkill) {
@@ -8203,6 +8204,11 @@ async function runHelpLlm(id, query) {
 
 let _openOverride = {};   // the open circle's member override (my private per-circle choices), read at open
 
+/** A screen inside a circle goes back to the circle, and its back link names it (circleHead.js). */
+function circleBackLabel(id) {
+  return backToCircle(circlesCache.find((c) => c.id === id) || removedCirclesCache.find((c) => c.id === id) || { id }).text;
+}
+
 async function showDetail(id) {
   await refreshRelayKnown();   // the composer says when a message would wait (no connection point)
   hideTabBar();
@@ -9509,7 +9515,7 @@ async function showSkills(id) {
     skill,
     t,
     onChange: (patch) => { skill = mergeOffering(skill, patch); rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     onSave: async () => {
       await offeringDrafts.save(id, skill);
       showDetail(id);
@@ -9576,7 +9582,7 @@ function showRecipeEditor(circleId) {
       circleId,
       onIncomingApplied: () => clearPending(),
       onIncomingDiscarded: () => clearPending(),
-      onBack:         () => showDetail(circleId),
+      onBack:         () => showDetail(circleId), backLabel: circleBackLabel(circleId),
       onOpenRecipe:   (rid) => { mode = 'recipe'; editingRecipeId = rid; rerender(); },
       onBackToBook:   () => { mode = 'book'; editingRecipeId = null; rerender(); },
       onAddRecipe:    (name) => apply((cur) => addRecipe(cur, name)),
@@ -9718,7 +9724,7 @@ function showFolio(id) {
     },
     // descend into / climb out of folders derived from file paths.
     onNavigate: (path) => { currentPath = path; rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
   });
   rerender();
   load();
@@ -9739,7 +9745,7 @@ async function showRules(id) {
     t,
     notice,
     onChange: (patch) => { doc = normalizeRulesDoc({ ...doc, ...patch }); rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     onSave: async () => {
       let r;
       try { r = await changeRulesDoor({ governance: shellGovernance(), circleId: id, rules: rulesForSave(head, doc), actorRef: mySelfIn(id) ?? null }); }
@@ -9770,7 +9776,7 @@ function showAdvisor(id) {
         try { localStorage.setItem(advisorShownKey(id), String(Date.now())); } catch { /* ignore */ }
         rerender();
       },
-      onBack: () => showDetail(id),
+      onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     });
   };
   rerender();
@@ -9793,7 +9799,7 @@ async function showMemberPersona(id, member) {
   const _comp = await getCircleMediaComposition(id, policy).catch(() => null);
   const resolvePicture = makeCirclePictureResolver(_comp?.mediaGateway?.opener);
   renderMemberPersonaCard(rootEl, {
-    member, split, t, onBack: () => showDetail(id), resolvePicture,
+    member, split, t, onBack: () => showDetail(id), backLabel: circleBackLabel(id), resolvePicture,
     ...(_peerAgent?.offeringAsks?.ask && member.circleAddress && member.id !== myWebid ? {
       onSendAsk: (o, text) => sendOfferingAsk({ ask: _peerAgent.offeringAsks.ask, circleId: id, who: member.id, offering: o.text, text }),
       askStateOf: (o) => askStateIn(offeringAskStates, `${id}|card|${member.id}|${o.key}`),
@@ -9886,7 +9892,7 @@ async function showGovernance(id) {
   const gov = shellGovernance({ myWebid });
   rootEl.innerHTML = '';
   const back = document.createElement('button');
-  back.type = 'button'; back.className = 'cc-btn cc-btn--quiet cc-governance__back'; back.textContent = t('circle.back');   // the key carries its own arrow
+  back.type = 'button'; back.className = 'cc-btn cc-btn--quiet cc-governance__back'; back.textContent = circleBackLabel(id);   // back to the circle, named (it said "← ← circles": the button added an arrow to the key's)
   back.addEventListener('click', () => { showDetail(id); });
   rootEl.appendChild(back);
   const host = document.createElement('div');
@@ -9977,7 +9983,7 @@ async function showSelfView(id) {
     split: selfViewSplit({ me, viewer, policy, circleId: id }),
     t,
     onPickViewer: (v) => { viewer = v; rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     resolvePicture,
   });
   rerender();
@@ -9992,7 +9998,7 @@ async function showViewAs(id) {
   const rerender = () => renderCircleViewAs(rootEl, {
     members, policy, viewer, t,
     onPickViewer: (v) => { viewer = v; rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
   });
   rerender();
   if (resolveSkill) {
@@ -10014,7 +10020,7 @@ async function showOverride(id) {
     sources: circleBaseSources,
     policy: circlePolicy,
     onChange: (patch) => { working = mergeMemberOverride(working, patch); rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     onSave: async () => { _openOverride = await overrideStore.update(id, working); showDetail(id); },
   });
   rerender();
@@ -10295,7 +10301,7 @@ async function showSettings(id) {
       rerender();
       return t('circle.recipeApply.applied');
     },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     onSave: async () => {
       if (!asProposal()) {
         // Save says what happened (the walk: it said nothing). The policy save is not an op — a local store and the

@@ -63,7 +63,8 @@ import { chunkBubble } from '../../src/v2/chunkBubble.js';
 // the shared selector (platform + feature gated), NOT a hardcoded MORE_ITEMS list.
 import { circleActions } from '../../src/v2/actionProjection.js';
 import { moreMenuRows } from '../../src/v2/menuWindows.js';
-import { openMenu } from './uiParts.js';
+import { openMenu, paintHeader, paintTabs } from './uiParts.js';
+import { circleHeadBack } from '../../src/v2/circleHead.js';
 import { basisManifest } from '../../src/index.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { paintFace } from './faceView.js';
@@ -235,21 +236,28 @@ export function renderCircleView(container, {
   container.classList.add('circle-view');
   container.dataset.circleId = String(circle?.id ?? '');
 
-  // Header — back · title · more.
-  const header = document.createElement('div');
-  header.className = 'circle-view__header';
-
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'circle-view__back';
-  back.textContent = tr('circle.back');
-  back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
-  header.appendChild(back);
-
-  const title = document.createElement('h2');
-  title.className = 'circle-view__title';
-  title.textContent = circle.name || circle.id || '';
-  header.appendChild(title);
+  // The head: the shared header part — the back link above ("‹ Circles": circleHead.js says where it goes and what it
+  // says), the circle's name with the "⋯" beside it. The tabs follow right under it.
+  const moreActions = collectMoreActions(more, tr, policy, availability, viewerIsAdmin);
+  const headBack = circleHeadBack(tr);
+  const header = paintHeader({
+    back: { label: headBack.place, onBack: () => { if (typeof onBack === 'function') onBack(); } },
+    title: circle.name || circle.id || '',
+    // the menu is the shared window, titled with the circle's name, a row per action (moreMenuRows): on its own layer,
+    // so a change landing between the tap and the choice repaints the view under it and leaves the window open
+    button: moreActions.length > 0 ? {
+      label: '⋯', variant: 'ghost', a11yLabel: tr('circle.view.more'),
+      onPress: () => openMenu({
+        title: circle?.name || String(circle?.id ?? ''),
+        className: 'circle-view__more-menu',
+        t: tr,
+        rows: moreActions.map((a) => ({
+          label: a.label, opens: a.opens, disabled: a.disabled === true, reason: a.reason ?? null,
+          className: 'circle-view__more-item', dataset: { action: a.id }, onPress: a.run,
+        })),
+      }),
+    } : null,
+  }, { hooks: { head: 'circle-view__header', back: 'circle-view__back', title: 'circle-view__title', button: 'circle-view__more' } });
 
   // Chat ↔ Screen pill (v2 §4 board "De mode switch").
   // Only renders when the host wires `onViewMode`; otherwise the
@@ -274,31 +282,9 @@ export function renderCircleView(container, {
       });
       toggle.appendChild(btn);
     }
-    header.appendChild(toggle);
+    header.querySelector('.cc-header__row').insertBefore(toggle, header.querySelector('.cc-header__button'));
   }
 
-  const moreActions = collectMoreActions(more, tr, policy, availability, viewerIsAdmin);
-  if (moreActions.length > 0) {
-    const moreBtn = document.createElement('button');
-    moreBtn.type = 'button';
-    moreBtn.className = 'circle-view__more';
-    moreBtn.setAttribute('aria-label', tr('circle.view.more'));
-    moreBtn.textContent = '⋯';
-    // the menu is the shared window, titled with the circle's name, a row per action (moreMenuRows): on its own layer,
-    // so a change landing between the tap and the choice repaints the view under it and leaves the window open
-    moreBtn.addEventListener('click', () => {
-      openMenu({
-        title: circle?.name || String(circle?.id ?? ''),
-        className: 'circle-view__more-menu',
-        t: tr,
-        rows: moreActions.map((a) => ({
-          label: a.label, opens: a.opens, disabled: a.disabled === true, reason: a.reason ?? null,
-          className: 'circle-view__more-item', dataset: { action: a.id }, onPress: a.run,
-        })),
-      });
-    });
-    header.appendChild(moreBtn);
-  }
   container.appendChild(header);
 
   if (circle.memberCount != null) {
@@ -319,26 +305,17 @@ export function renderCircleView(container, {
   // no-tabs case ends up on 'conversation' (the CONVERSATION render path).
   const firstTabId = Array.isArray(tabs) && tabs.length > 0 ? tabs[0].id : null;
   const effectiveTab = activeTab || firstTabId || 'conversation';
-  // the circle's tab row, directly under its name and sticky there (on the web; the phone keeps a bottom bar for
-  // thumb reach). It used to come AFTER the pane, so a short pane left it floating mid-screen and a long one hid it
-  // at the end. Only with ≥ 2 tabs (a single-tab circle has nothing to switch), never in screen mode (one page).
+  // the circle's tab row, directly under its name and sticky there, on both shells (the shared tabs part: ordinary
+  // letters, scrolling sideways when five do not fit). Only with ≥ 2 tabs (a single-tab circle has nothing to switch),
+  // never in screen mode (one page).
   if (Array.isArray(tabs) && tabs.length >= 2 && viewMode !== 'screen') {
-    const bar = document.createElement('nav');
-    bar.className = 'circle-view__tabs';
-    bar.setAttribute('aria-label', tr('circle.view.tabs_label'));
-    for (const tab of tabs) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'circle-view__tab';
-      btn.dataset.tab = tab.id;
-      if (tab.id === effectiveTab) btn.classList.add('is-active');
-      btn.textContent = tab.label ?? tr(tab.labelKey);
-      btn.addEventListener('click', () => {
-        if (typeof onTab === 'function') onTab(tab.id);   // the open tab too: a tap re-reads it
-      });
-      bar.appendChild(btn);
-    }
-    container.appendChild(bar);
+    container.appendChild(paintTabs({
+      tabs: tabs.map((tab) => ({ id: tab.id, label: tab.label ?? tr(tab.labelKey) })),
+      active: effectiveTab,
+      label: tr('circle.view.tabs_label'),
+      onTab: (id) => { if (typeof onTab === 'function') onTab(id); },   // the open tab too: a tap re-reads it
+      hooks: { row: 'circle-view__tabs', tab: 'circle-view__tab' },
+    }));
   }
   // S1 #1 — in the noticeboard tab the body owns its own composer, so the chat
   // composer + inline form below are suppressed.

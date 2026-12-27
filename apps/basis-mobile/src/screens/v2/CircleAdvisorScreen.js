@@ -15,7 +15,7 @@ import { computeAdvice, makeTooBusyEvent, advisorShownKey } from '@onderling-app
 import { t } from '../../core/localisation.js';
 
 
-export default function CircleAdvisorScreen({ eventLog, circleId, onBack }) {
+export default function CircleAdvisorScreen({ eventLog, circleId, onBack, backLabel = '' }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [advice, setAdvice] = useState(null);
@@ -44,7 +44,7 @@ export default function CircleAdvisorScreen({ eventLog, circleId, onBack }) {
     <View style={styles.page} testID="circle-advisor">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-advisor-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{backLabel}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.advisor.title')}</Text>

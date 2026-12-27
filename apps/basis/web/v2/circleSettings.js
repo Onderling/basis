@@ -60,7 +60,7 @@ export { SETTINGS_ENUM_AXES as ENUM_AXES } from '../../src/v2/circlePolicy.js';
  * @param {string} [args.note]
  */
 export function renderCircleSettings(container, {
-  policy, t, onChange, onBack, onSave, saveLabel, note, saveControl = null, proposalAnswer = null,
+  policy, t, onChange, onBack, backLabel = '', onSave, saveLabel, note, saveControl = null, proposalAnswer = null,
   // Display theme — surfaced HERE as well as in "Mijn gegevens", where nobody looked for it (2026-07-22
   // demo feedback). Same shared renderer, so the two can't drift; absent deps ⇒ the block is simply omitted.
   themePref, onSetTheme,
@@ -103,7 +103,7 @@ export function renderCircleSettings(container, {
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'circle-settings__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

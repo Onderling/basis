@@ -14,7 +14,7 @@ import { translatorOr } from '../../src/locales/translatorOr.js';
 const AXES = ['openness', 'posture', 'status', 'radius'];
 
 export function renderOfferingEditor(container, {
-  skill, t, onChange, onBack, onSave,
+  skill, t, onChange, onBack, backLabel = '', onSave,
 } = {}) {
   const tr = translatorOr(t, 'circleOfferingEditor.js');
   const emit = (patch) => { if (typeof onChange === 'function') onChange(patch); };
@@ -24,7 +24,7 @@ export function renderOfferingEditor(container, {
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'cc-btn cc-btn--quiet circle-offering__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

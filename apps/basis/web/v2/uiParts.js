@@ -5,7 +5,7 @@
  * SectionLabel, OpenRow, EmptyLine). Paint only: a part never decides what a screen does.
  */
 import { t as defaultT } from '../../src/localisation.js';
-import { ROW_OPENS_MARK, BACK_MARK, CLOSE_MARK, headerParts, swipeCloses, isShortChoice, menuRowParts } from '../../src/v2/uiParts.js';
+import { ROW_OPENS_MARK, CLOSE_MARK, headerParts, backText, swipeCloses, isShortChoice, menuRowParts } from '../../src/v2/uiParts.js';
 
 const el = (doc, tag, cls, text) => {
   const n = doc.createElement(tag);
@@ -18,20 +18,23 @@ const el = (doc, tag, cls, text) => {
  * The header: an optional back link named for the place it returns to, the title on one line, at most one button.
  * @param {{ back?: { label: string, onBack: Function }, title: string, button?: { label: string, onPress: Function, variant?: string } }} p
  */
-export function paintHeader(p = {}, { doc = document } = {}) {
+export function paintHeader(p = {}, { doc = document, hooks = {} } = {}) {
   const parts = headerParts(p);
-  const head = el(doc, 'header', 'cc-header');
+  // `hooks`: extra class names a screen keeps on the head's pieces (its own tests and walks find them by those)
+  const hook = (name) => (hooks?.[name] ? ` ${hooks[name]}` : '');
+  const head = el(doc, 'header', `cc-header${hook('head')}`);
   if (parts.back) {
-    const back = el(doc, 'button', 'cc-header__back cc-btn cc-btn--ghost', `${BACK_MARK} ${parts.back.label}`);
+    const back = el(doc, 'button', `cc-header__back cc-btn cc-btn--ghost${hook('back')}`, backText(parts.back.label));
     back.type = 'button';
     back.addEventListener('click', () => parts.back.onBack());
     head.appendChild(back);
   }
   const row = el(doc, 'div', 'cc-header__row');
-  row.appendChild(el(doc, 'h1', 'cc-header__title', parts.title));
+  row.appendChild(el(doc, 'h1', `cc-header__title${hook('title')}`, parts.title));
   if (parts.button) {
-    const b = el(doc, 'button', `cc-header__button cc-btn cc-btn--${parts.button.variant}`, parts.button.label);
+    const b = el(doc, 'button', `cc-header__button cc-btn cc-btn--${parts.button.variant}${hook('button')}`, parts.button.label);
     b.type = 'button';
+    if (parts.button.a11yLabel !== parts.button.label) b.setAttribute('aria-label', parts.button.a11yLabel);
     b.addEventListener('click', () => parts.button.onPress());
     row.appendChild(b);
   }
@@ -212,4 +215,24 @@ export function shortChoice({ options, value, label = '', onPick, testId = null 
 /** The line an empty place shows: grey, upright, no dash. */
 export function emptyLine(text, { doc = document } = {}) {
   return el(doc, 'p', 'cc-empty', text);
+}
+
+/**
+ * A circle's tabs, the row under its title (CIRCLE_TABS_LOOK): ordinary letters, one line each, never shrunk; when
+ * they do not fit (five at a large text size) the row scrolls sideways. A tap on the open tab calls `onTab` too (it
+ * re-reads that tab). `hooks.row` / `hooks.tab`: extra class names the screen keeps on the row and its tabs.
+ * @param {{ tabs: Array<{id: string, label: string}>, active?: string|null, onTab?: Function, label?: string, hooks?: { row?: string, tab?: string } }} p
+ */
+export function paintTabs({ tabs = [], active = null, onTab, label = '', hooks = {} } = {}, { doc = document } = {}) {
+  const row = el(doc, 'nav', `cc-tabs${hooks?.row ? ` ${hooks.row}` : ''}`);
+  if (label) row.setAttribute('aria-label', label);
+  for (const tab of tabs) {
+    const b = el(doc, 'button', `cc-tabs__tab${hooks?.tab ? ` ${hooks.tab}` : ''}`, tab.label ?? '');
+    b.type = 'button';
+    b.dataset.tab = tab.id;
+    if (tab.id === active) { b.classList.add('is-active'); b.setAttribute('aria-current', 'page'); }
+    b.addEventListener('click', () => { if (typeof onTab === 'function') onTab(tab.id); });
+    row.appendChild(b);
+  }
+  return row;
 }

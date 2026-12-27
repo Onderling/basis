@@ -557,10 +557,8 @@
 
 /* ───────────────────── circle view (SP-13.2 · v2 §1+§5) ───────────────────── */
 .circle-view { display: flex; flex-direction: column; min-height: 100%; padding: 0 14px 12px; }
-.circle-view__header { display: flex; align-items: center; gap: 12px; padding: 10px 44px 4px 0; }   /* the ⋯ menu clear of the fixed persona button (34px + its .75rem inset; same room as .cc-contacts__head) */
-.circle-view__back { background: none; border: none; color: var(--ink-soft); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; }
-.circle-view__title { flex: 1; margin: 0; font-family: var(--font-sans); font-size: 22px; font-weight: 800; color: var(--ink); }
-.circle-view__more { background: none; border: none; color: var(--ink-soft); font-size: 20px; cursor: pointer; padding: 4px 10px; }
+.circle-view__header { padding: 10px 44px 0 0; margin-bottom: 4px; }   /* the head is the header part (.cc-header); the ⋯ beside the title clear of the fixed persona button (34px + its .75rem inset; same room as .cc-contacts__head) */
+.circle-view__more { font-size: 20px; letter-spacing: 2px; }
 .circle-view__meta { font-size: 12px; color: var(--ink-soft); margin: -2px 0 8px; }
 /* P1.7 — the viewer's conversation filter strip (kinds × people/agents). Sits above the stream, only
    in the conversation view. Quiet by default; the whole strip warms when a filter is active, so a
@@ -733,9 +731,7 @@
 .circle-view__form-submit:disabled { background: var(--line); color: var(--ink-soft); cursor: not-allowed; }
 
 /* the circle's tab row (web: under its name, sticky; the phone keeps a bottom bar) + tab-coming placeholder. */
-.circle-view__tabs { display: flex; justify-content: space-around; align-items: stretch; border-bottom: 1px solid var(--line); margin: 4px 0 10px; position: sticky; top: 0; z-index: 5; background: var(--paper); }
-.circle-view__tab { flex: 1; padding: 12px 6px; background: none; border: none; font: inherit; font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--ink-soft); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.circle-view__tab.is-active { color: var(--accent-ink); border-bottom-color: var(--accent-ink); }
+.circle-view__tabs { margin: 4px 0 10px; position: sticky; top: 0; z-index: 5; background: var(--paper); }   /* the tabs part (.cc-tabs), kept under the name while the pane scrolls */
 
 /* SP-13.4 — Chat ↔ Screen header pill (v2 §4 "De mode switch"). */
 .circle-view__view-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--paper); }
@@ -1734,6 +1730,12 @@
 .cc-header__back { padding-left: 0; }
 .cc-header__row { display: flex; align-items: center; gap: 12px; width: 100%; }
 .cc-header__title { flex: 1; min-width: 0; margin: 0; font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A circle's tabs under its title (CIRCLE_TABS_LOOK, src/v2/uiParts.js): ordinary letters, one line each, never shrunk;
+   while they fit they share the row, when they do not (five at a large text size) the row scrolls sideways. */
+.cc-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.cc-tabs::-webkit-scrollbar { display: none; }
+.cc-tabs__tab { flex: 1 0 auto; padding: 10px 14px; background: none; border: none; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; color: var(--ink-soft); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.cc-tabs__tab.is-active { color: var(--ink); border-bottom-color: var(--accent); }
 /* the window: title left, ✕ right, the primary button last; closes by ✕, outside, Escape, a swipe down */
 .cc-window { position: fixed; inset: 0; z-index: 210; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
 .cc-window__sheet { width: min(440px, 100%); max-height: 88vh; overflow: auto; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px 18px; box-shadow: 0 12px 40px var(--shadow); }

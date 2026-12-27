@@ -18,7 +18,7 @@ import OfferingAskForm from './OfferingAskForm.js';
 import { buildOfferingMatches } from '@onderling-app/basis';
 import { t } from '../../core/localisation.js';
 
-export default function CircleOfferingMatchesScreen({ matches = [], onBack, onAsk, onSkip, onSendAsk = null, askText = '' }) {
+export default function CircleOfferingMatchesScreen({ matches = [], onBack, backLabel = '', onAsk, onSkip, onSendAsk = null, askText = '' }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const rows = useMemo(() => buildOfferingMatches({ matches }), [matches]);
@@ -52,11 +52,14 @@ export default function CircleOfferingMatchesScreen({ matches = [], onBack, onAs
 
   return (
     <View style={styles.page} testID="circle-offering-matches">
-      <View style={styles.bar}>
-        <Pressable onPress={onBack} accessibilityRole="button" testID="circle-offering-matches-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
-        </Pressable>
-      </View>
+      {/* inside a noticeboard post (its one user today) there is nowhere to go back to: no back link, never a dead one */}
+      {typeof onBack === 'function' && backLabel ? (
+        <View style={styles.bar}>
+          <Pressable onPress={onBack} accessibilityRole="button" testID="circle-offering-matches-back">
+            <Text style={styles.back}>{backLabel}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <Text style={styles.title}>{t('circle.offerings.matches_title')}</Text>
 
       {rows.length === 0 ? (

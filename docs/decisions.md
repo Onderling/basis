@@ -4477,3 +4477,22 @@ word is found by trying words.
 device is not matched later. A device on an older version shows no labels on a new post.
 
 **Limits for a person:** unchanged
+
+## 2026-12-26: A membership act names what it rests on
+
+**Status:** built (`membershipGrounds`, `packages/core/src/security/rosterFold.js`).
+
+**Context:** the roster fold orders statements by their parents and skips a parent it does not hold. An act chained only to its
+author's previous statement sat at the start of the lane when that one never arrived. A leave then came before the join it
+ends, and the person stayed a member on that device: seen in CI, repeated on two real agents. A removal, a role change
+and an admission after an exit had the same hole.
+
+**Decision:** a join, a leave, a removal and a role change name in `deps` the latest admission or exit and the latest role
+of the person they are about and of the person who signs. The fold is unchanged. Whoever holds everything computes the
+same roster as before: what is named was an ancestor already.
+
+**Not chosen:** a fold that puts an act with a missing parent at the end. It would let an old leave undo a newer join.
+
+**Consequences:** a few hashes more in each such statement. Statements signed before this keep their old place.
+
+**Limits for a person:** unchanged

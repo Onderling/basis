@@ -14,7 +14,7 @@ export function renderCircleAdvisor(container, {
   t,
   onTooBusy,
   onDismiss,
-  onBack,
+  onBack, backLabel = '',
 } = {}) {
   const tr = translatorOr(t, 'circleAdvisor.js');
   container.innerHTML = '';
@@ -23,7 +23,7 @@ export function renderCircleAdvisor(container, {
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'cc-btn cc-btn--quiet circle-advisor__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

@@ -12,7 +12,7 @@ import { selfRefIn } from './selfRef.js';
 import { inAuthorChainUpTo, earliestCut } from './authorChainCut.js';
 import { contentCutOn } from './retiredContentCut.js';
 import { CHAT_LANE } from './chatManifest.js';
-import { verifyCeremonyReveal, isCeremonyKind, ceremonyRevealFacts, PERSON_KEY_KIND } from '@onderling/core';
+import { membershipGrounds, verifyCeremonyReveal, isCeremonyKind, ceremonyRevealFacts, PERSON_KEY_KIND } from '@onderling/core';
 import { creationBindsItself } from './creationProof.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
@@ -305,6 +305,7 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     eventLog,
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
     entryKind: MEMBERSHIP_LANE,
+    groundsOf: membershipGrounds,
     declaredKinds: MEMBERSHIP_RAIL_KINDS,
     // the only statements the roster fold calls dead (`superseded`: member properties a later one replaced)
     compactableKinds: ['member-props'],

@@ -34,6 +34,11 @@ export const SEAMS = Object.freeze([
   // THE SETTINGS HOME PAINTS THE DECLARED BANDS: both homes paint what the shared `settingsHomeBands` gives (the manifest's
   // `settingsBands`, the developer band only with its switch on); a shell that lists its own rows drifts. No box page.
   { id: 'settings-home-declared-bands', shells: ['web', 'mobile'], pattern: /settingsHomeBands\(basisManifest, act\)/, why: 'without it one shell\'s settings home lists rows or labels of its own, and a group or Advanced shows on one shell only' },
+  // A CIRCLE'S BACK LINKS SAY WHERE THEY GO: the circle's own back names the Circles tab it returns to, a screen inside
+  // the circle names the circle (src/v2/circleHead.js); both said "← circles", also where the tap went back to the
+  // circle. The box paints no back link.
+  { id: 'circle-head-back-shared', shells: ['web', 'mobile'], pattern: /circleHeadBack\(t/, why: 'without it the circle\'s back link says a word of the shell\'s own, not the tab it returns to' },
+  { id: 'circle-inner-back-names-circle', shells: ['web', 'mobile'], pattern: /backToCircle\(/, why: 'without it a screen inside a circle (settings, decisions, files) says "circles" while it returns to the circle' },
   { id: 'circle-long-press-menu-shared-rows', shells: ['web', 'mobile'], pattern: /tileMenuRows\(/, why: 'without it a circle\'s long-press menu lists rows of the shell\'s own, and one shell misses Invite or Put away' },
   { id: 'circle-more-menu-shared-rows', shells: ['web', 'mobile'], pattern: /moreMenuRows\(circleActions/, why: 'without it the "⋯" reads the projected actions its own way, and a greyed row loses the line that says why' },
   { id: 'composer-plus-menu-shared-rows', shells: ['web', 'mobile'], pattern: /attachMenuRows\(/, why: 'without it the composer\'s "+" decides on its own which rows get "Pin to +"' },

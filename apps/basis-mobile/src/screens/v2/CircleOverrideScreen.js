@@ -30,7 +30,7 @@ const PUSH_TOGGLES = [
   { key: 'onProposal',     i18n: 'on_proposal' },
 ];
 
-export default function CircleOverrideScreen({ store, circleId, onBack, policyStore }) {
+export default function CircleOverrideScreen({ store, circleId, onBack, backLabel = '', policyStore }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [working, setWorking] = useState(null);
@@ -71,7 +71,7 @@ export default function CircleOverrideScreen({ store, circleId, onBack, policySt
     <View style={styles.page} testID="circle-override">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-override-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{backLabel}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.override.title')}</Text>

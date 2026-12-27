@@ -221,6 +221,33 @@ function depthOf(stmts) {
 }
 
 /**
+ * What a membership act RESTS ON, for its signer to name in `deps`: the latest admission or exit and the latest role of
+ * the person it is about and of the person who signs it. The fold skips a parent it does not hold, so an act chained only
+ * to its author's previous statement sits at the start of the lane when that one never arrived: a leave before the join it
+ * ends, a removal before its author's rank. Named here, the order no longer hangs on a statement in between. They are
+ * ancestors already, so on a device that holds everything no depth changes.
+ * @param {Array<object>} bodies  the lane's statement bodies the signer holds
+ * @param {{kind: string, subject: string, ref: string}} act  `ref`: the member the signer is
+ * @returns {string[]} statement hashes; empty for a kind that changes nobody's standing
+ */
+export function membershipGrounds(bodies, { kind, subject, ref } = {}) {
+  const standing = ['join', 'leave', 'evict', 'role'];
+  if (!standing.includes(kind)) return [];
+  const list = (Array.isArray(bodies) ? bodies : []).filter((b) => typeof b?.hash === 'string');
+  const depth = depthOf(list);
+  const latest = new Map();   // person + (role | in-or-out) → the deepest such statements (concurrent ones all)
+  for (const b of list) {
+    if (!standing.includes(b.kind) || (b.subject !== subject && b.subject !== ref)) continue;
+    const key = `${b.kind === 'role' ? 'role' : 'place'}\n${b.subject}`;
+    const had = latest.get(key);
+    const d = depth.get(b.hash);
+    if (!had || d > had.d) latest.set(key, { d, hashes: [b.hash] });
+    else if (d === had.d) had.hashes.push(b.hash);
+  }
+  return [...new Set([...latest.values()].flatMap((x) => x.hashes))];
+}
+
+/**
  * Fold spine membership statements into the roster head.
  *
  * @param {Array<object>} statements  VERIFIED spine bodies (verifySpine passed) for ONE circle.

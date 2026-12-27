@@ -42,7 +42,7 @@ async function bootPeer(browser, label) {
 }
 
 // Navigate to the launcher ("Jouw circles"). In a circle view the bottom nav is
-// hidden, so leave via the "← circles" back button first.
+// hidden, so leave via the "‹ Circles" back button first.
 async function gotoCircles(page) {
   const back = page.locator('.circle-view__back');
   if (await back.count()) { await back.first().click(); await page.waitForTimeout(1500); }

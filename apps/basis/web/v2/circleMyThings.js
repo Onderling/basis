@@ -11,7 +11,7 @@ import { translatorOr } from '../../src/locales/translatorOr.js';
 export function renderCircleMyThings(container, {
   files = [],
   t,
-  onBack,
+  onBack, backLabel = '',
   onOpen,
   loading = false,
 } = {}) {
@@ -22,7 +22,7 @@ export function renderCircleMyThings(container, {
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'cc-btn cc-btn--quiet circle-my-things__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

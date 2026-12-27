@@ -17,7 +17,7 @@ export function renderCircleViewAs(container, {
   viewer = { kind: 'stranger' },
   t,
   onPickViewer,
-  onBack,
+  onBack, backLabel = '',
 } = {}) {
   const tr = translatorOr(t, 'circleViewAs.js');
   const pick = (v) => { if (typeof onPickViewer === 'function') onPickViewer(v); };
@@ -27,7 +27,7 @@ export function renderCircleViewAs(container, {
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'cc-btn cc-btn--quiet circle-viewas__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

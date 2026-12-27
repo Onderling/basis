@@ -12,8 +12,10 @@ import path from 'node:path';
 import { VaultNodeFs } from '@onderling/vault';
 import { createCircleStores, memoryDataSource } from '@onderling/item-store';
 import { createRealHouseholdAgent } from '../src/core/agent/realAgent.js';
+import { tEn } from './support/bundleTranslator.js';
 import { encodeGenericOpId } from '@onderling/app-manifest';
-import { createOwnDevicesStore } from '../src/v2/ownDevicesStore.js';
+import { createOwnDevicesStore, lazyOwnStore } from '../src/v2/ownDevicesStore.js';
+import { OWN_DEVICES_SCOPE } from '../src/v2/grantsManifest.js';
 import { moveHouseholdBucketOnce, BUCKET_MOVED_KEY, CIRCLE_REQUIRED } from '../src/v2/householdBucketGone.js';
 
 const dirs = [];
@@ -33,8 +35,8 @@ const vaults = async (dir) => {
   const pass = await readFile(path.join(dir, 'vault.passphrase'), 'utf8');
   return { ownerRootVault: new VaultNodeFs(path.join(dir, 'vault.json'), pass), chatVault: new VaultNodeFs(path.join(dir, 'chat-vault.json'), pass) };
 };
-async function boot(dir) {
-  const agent = await createRealHouseholdAgent({ ...(await vaults(dir)), householdPersistDb: { path: path.join(dir, 'household-items.json') } });
+async function boot(dir, extra = {}) {
+  const agent = await createRealHouseholdAgent({ ...(await vaults(dir)), householdPersistDb: { path: path.join(dir, 'household-items.json') }, t: tEn, ...extra });
   agents.push(agent);
   return agent;
 }
@@ -91,61 +93,86 @@ describe('an op that names no circle, with none open', () => {
 });
 
 describe('what an older version left in the bucket', () => {
-  it('moves once into the own store at the next start, and the bucket is gone', async () => {
-    const dir = await deviceDir();
-    const first = await boot(dir);
-    // an older version wrote here when a call named no circle; naming the old id is the one way left to write it
+  // an older version wrote here when a call named no circle; naming the old id is the one way left to write it
+  async function olderVersionWrote(dir, extra) {
+    const first = await boot(dir, extra);
     await first.callSkill('household', encodeGenericOpId('household', 'add', 'note'), { circleId: 'household', body: 'de sleutel ligt onder de mat' });
     await first.callSkill('lists', 'createList', { circleId: 'household', text: 'Klusjes' });
     await first.callSkill('household', 'addItem', { circleId: 'household', type: 'shopping', text: 'melk' });
+    await first.callSkill('household', 'addItem', { circleId: 'household', type: 'errand', text: 'pakje posten' });
+    await first.callSkill('household', 'markComplete', { circleId: 'household', match: 'pakje' });
     await saved(dir);
     await first.stop?.().catch(() => {});
     // the start that wrote it already holds the mark (its bucket was empty then): take it away, as a device on an older
     // version never had it
     await (await vaults(dir)).ownerRootVault.set(BUCKET_MOVED_KEY, '');
-    const second = await boot(dir);
-    // the note and the list move; a shopping row is a type the own store does not take: it stays behind, said
-    expect(second.householdBucketMove).toMatchObject({ ran: true, moved: 2, refused: 1 });
-    const own = ((await (await second.ownStore()).list()) ?? []);
-    expect(own.filter((i) => i.type === 'note').map((i) => i.body)).toEqual(['de sleutel ligt onder de mat']);
-    expect(own.filter((i) => i.type === 'list').map((i) => i.text)).toEqual(['Klusjes']);
-    const left = await second.callSkill('household', 'listOpenItems', { circleId: 'household' });
-    expect((left?.items ?? []).map((i) => i.text ?? i.label)).toEqual(['melk']);
-    await saved(dir);
-    await second.stop?.().catch(() => {});
-    const third = await boot(dir);
-    expect(third.householdBucketMove).toMatchObject({ ran: false });
-  }, 90_000);
+  }
+  const personalList = async (agent) => agent.callSkill('lists', 'listEntries', { circleId: OWN_DEVICES_SCOPE, list: 'My things' });
+  const doneOf = async (agent) => ((await (await agent.ownStore()).list()) ?? []).filter((i) => i.type === 'list-item' && i.kind === 'errand');
 
-  it('a bucket the own store takes whole goes whole', async () => {
+  for (const [shell, extra] of [
+    ['a shell (the own store the shell hands in memory)', () => ({})],
+    // the box: its own store on a sealed file beside the household file, as bin/device-runner.mjs composes it
+    ['the box (the own store on its sealed file)', (dir) => ({ ownStore: lazyOwnStore({ path: path.join(dir, 'own-devices.json') }) })],
+  ]) {
+    it(`on ${shell}: moves once into the own store at the next start; a household noun becomes an item of the personal list`, async () => {
+      const dir = await deviceDir();
+      await olderVersionWrote(dir, extra(dir));
+      const second = await boot(dir, extra(dir));
+      expect(second.householdBucketMove).toMatchObject({ ran: true, moved: 4, listed: 2, refused: 0 });
+      const own = ((await (await second.ownStore()).list()) ?? []);
+      expect(own.filter((i) => i.type === 'note').map((i) => i.body)).toEqual(['de sleutel ligt onder de mat']);
+      expect(own.filter((i) => i.type === 'list').map((i) => i.text).sort()).toEqual(['Klusjes', 'My things']);
+      // the shopping row is an open entry of the personal list, its old noun only as its kind; the errand kept its done
+      const entries = await personalList(second);
+      expect(entries?.ok, JSON.stringify(entries)).toBe(true);
+      // an own list keeps a done entry until it is taken off (decision 2026-11-16), marked done
+      expect(entries.items.map((i) => i.label)).toEqual(['melk', expect.stringMatching(/^pakje posten .*done/)]);
+      const errand = await doneOf(second);
+      expect(errand.map((i) => [i.text, !!i.completedAt])).toEqual([['pakje posten', true]]);
+      // nothing stays behind: the bucket is gone
+      const left = await second.callSkill('household', 'listOpenItems', { circleId: 'household' });
+      expect(left?.items ?? []).toEqual([]);
+      await saved(dir);
+      await second.stop?.().catch(() => {});
+      const third = await boot(dir, extra(dir));
+      expect(third.householdBucketMove).toMatchObject({ ran: false });
+      if (extra(dir).ownStore) expect((await personalList(third)).items.map((i) => i.label)[0]).toBe('melk');
+    }, 120_000);
+  }
+
+  it('a bucket the own store takes goes whole', async () => {
     const stores = createCircleStores({ dataSource: memoryDataSource(), registry: { validate: () => ({ ok: true }) } });
     await stores.getStore('household').put({ id: 'n1', type: 'note', body: 'melk' }, { by: 'pk-me' });
     const own = createOwnDevicesStore();
     const markerVault = { get: async () => null, set: async () => {} };
     const forgotLog = [];
     const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault, forgetLog: (id) => forgotLog.push(id), logger: { info: () => {}, warn: () => {} } });
-    expect(r).toEqual({ ran: true, moved: 1, refused: 0, dropped: 0 });
+    expect(r).toEqual({ ran: true, moved: 1, listed: 0, refused: 0, dropped: 0 });
     expect(await stores.count('household')).toBe(0);
     expect(forgotLog).toEqual(['household']);
   });
 
-  it('the move keeps ids and makers, drops demo copies, leaves what the own store refused, and runs once', async () => {
+  it('the move keeps ids and makers, drops demo copies, lists a household noun under its maker, and runs once', async () => {
     const stores = createCircleStores({ dataSource: memoryDataSource(), registry: { validate: () => ({ ok: true }) } });
     const bucket = stores.getStore('household');
     await bucket.put({ id: 'a1', type: 'note', body: 'melk' }, { by: 'pk-me' });
     await bucket.put({ id: 'demo', type: 'note', text: 'Milk' }, { by: 'webid:local-demo-user' });
-    await bucket.put({ id: 'bad', type: 'not-a-type', text: 'x' }, { by: 'pk-me' });
+    await bucket.put({ id: 's1', type: 'shopping', text: 'brood', dueAt: '2026-12-28T09:00:00.000Z' }, { by: 'pk-me' });
     const own = createOwnDevicesStore();
     const marks = new Map();
     const markerVault = { get: async (k) => marks.get(k) ?? null, set: async (k, v) => { marks.set(k, v); } };
-    const warned = [];
-    const logger = { info: () => {}, warn: (m) => warned.push(m) };
-    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault, isDemo: (i) => i.createdBy === 'webid:local-demo-user', logger });
-    expect(r).toEqual({ ran: true, moved: 1, refused: 1, dropped: 1 });
-    expect((await own.list()).map((i) => [i.id, i.createdBy])).toEqual([['a1', 'pk-me']]);
-    // the refused row stays behind (never dropped unasked); the moved one and the demo copy are gone from it
-    expect((await stores.peek('household').list()).map((i) => i.id)).toEqual(['bad']);
-    expect(warned.join(' ')).toMatch(/not-a-type/);
+    const logger = { info: () => {}, warn: () => {} };
+    const r = await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault, listName: 'Mijn dingen', isDemo: (i) => i.createdBy === 'webid:local-demo-user', logger });
+    expect(r).toEqual({ ran: true, moved: 2, listed: 1, refused: 0, dropped: 1 });
+    const rows = await own.list();
+    const list = rows.find((i) => i.type === 'list');
+    expect([list.text, list.createdBy]).toEqual(['Mijn dingen', 'pk-me']);
+    const item = rows.find((i) => i.id === 's1');
+    expect(item).toMatchObject({ type: 'list-item', text: 'brood', kind: 'shopping', dueAt: '2026-12-28T09:00:00.000Z', createdBy: 'pk-me', completedAt: null });
+    expect(item.containedBy).toEqual([list.id]);
+    expect(rows.find((i) => i.id === 'a1')?.createdBy).toBe('pk-me');
+    expect(await stores.count('household')).toBe(0);
     await stores.getStore('household').put({ id: 'late', type: 'note', body: 'y' }, { by: 'pk-me' });
     expect((await moveHouseholdBucketOnce({ stores, ownStore: async () => own, markerVault, logger })).ran).toBe(false);
   });

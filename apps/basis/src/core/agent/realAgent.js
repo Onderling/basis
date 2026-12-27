@@ -11611,7 +11611,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // a person's node: what an older version left in the old 'household' bucket moves once into the own store (riding the own
   // lane, which is wired by now); a household bot's moved into its circle at its boot (`householdAtBoot`)
   api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore,
-    markerVault: ownerRootVault, isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) });
+    markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) });
   // a move a re-key left unfinished, before anything of this start is signed: the address left may be retired at the members
   await owedRetirements.load().catch((err) => { console.warn(`[ceremony] what a cut-off re-key still owes could not be read: ${err?.message ?? err}`); });
   await unfinishedMove.finishMoves();

@@ -5242,6 +5242,10 @@
     }
   },
   "lists": {
+    "personal_list": {
+      "text": "Mijn dingen",
+      "doc": "The name of the person's own list that what an older version kept in its default household store (shopping, errands, repairs, schedule) moved into."
+    },
     "no_self": {
       "text": "Niet bewaard: dit apparaat heeft geen eigen ik in deze kring.",
       "doc": "A lists write in a circle this device holds no self for: refused, nothing written (a row names its maker by the circle's self, never the local 'me')."

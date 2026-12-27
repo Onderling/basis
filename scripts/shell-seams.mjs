@@ -34,6 +34,12 @@ export const SEAMS = Object.freeze([
   // A CIRCLE'S BACK LINKS SAY WHERE THEY GO: the circle's own back names the Circles tab it returns to, a screen inside
   // the circle names the circle (src/v2/circleHead.js); both said "← circles", also where the tap went back to the
   // circle. The box paints no back link.
+  // A LINE IN A CIRCLE'S CHAT IS THE SHARED READING: the grey line under the bubble (who can read it · how far it got ·
+  // when), the small face beside someone else's line and a file said in words come from src/v2/chatLine.js; a shell
+  // that paints its own puts pills back in the bubble or a media id in place of a name. The box paints no chat.
+  { id: 'chat-line-foot-shared', shells: ['web', 'mobile'], pattern: /chatLineFoot\(row/, why: 'without it a bubble says who reads it and how far it got its own way, as pills inside it' },
+  { id: 'chat-line-face-shared', shells: ['web', 'mobile'], pattern: /chatLineFace\(row/, why: 'without it someone else\'s line has no face beside it, or a face of another colour than on the other shell' },
+  { id: 'chat-line-file-in-words', shells: ['web', 'mobile'], pattern: /chatLineFile\(/, why: 'without it a file in the chat shows its media id and its mime instead of its name and kind' },
   { id: 'circle-head-back-shared', shells: ['web', 'mobile'], pattern: /circleHeadBack\(t/, why: 'without it the circle\'s back link says a word of the shell\'s own, not the tab it returns to' },
   { id: 'circle-inner-back-names-circle', shells: ['web', 'mobile'], pattern: /backToCircle\(/, why: 'without it a screen inside a circle (settings, decisions, files) says "circles" while it returns to the circle' },
   { id: 'circle-long-press-menu-shared-rows', shells: ['web', 'mobile'], pattern: /tileMenuRows\(/, why: 'without it a circle\'s long-press menu lists rows of the shell\'s own, and one shell misses Invite or Put away' },

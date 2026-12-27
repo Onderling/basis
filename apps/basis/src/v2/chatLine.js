@@ -19,11 +19,17 @@ import { timeWords } from './whenWords.js';
 
 const BOT_ACTOR = 'bot';
 
-/** A chat message's audience: 'circle' or 'self' (no scope = kept to oneself); null for a row that is not a chat message. */
-function audienceOf(row) {
+/**
+ * A chat message's audience: 'circle' or 'self'; null for a row that is not a chat message. My own line without a scope
+ * was kept to me. Someone else's line without one says nothing: "Only you" is the wrong guess for a line another person
+ * wrote (seen on the Samsung 2026-12-19, lines from a sender that stamps no scope).
+ */
+function audienceOf(row, mine) {
   const p = row?.event?.payload;
   if (!p || p.kind !== 'chat-message') return null;
-  return p.scope === 'circle' ? 'circle' : 'self';
+  if (p.scope === 'circle') return 'circle';
+  if (p.scope === 'self' || mine) return 'self';
+  return null;
 }
 
 /**
@@ -38,7 +44,7 @@ function audienceOf(row) {
  */
 export function chatLineFoot(row, { mine = false, delivery = null } = {}) {
   const parts = [];
-  const scope = audienceOf(row);
+  const scope = audienceOf(row, mine);
   if (scope) parts.push({ part: 'audience', scope, key: `circle.scope.${scope}` });
   if (mine && delivery) {
     const presentation = deliveryPresentation(delivery.state ?? null, {

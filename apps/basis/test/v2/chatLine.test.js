@@ -30,6 +30,11 @@ describe('chatLineFoot — the one grey line under a bubble', () => {
     expect(foot.parts[0].key).toBe('circle.scope.self');
   });
 
+  it('someone else\'s line without a scope is not guessed to be "Only you"', () => {
+    const foot = chatLineFoot(chat({ actor: 'did:other', event: { payload: { kind: 'chat-message' } } }), { mine: false });
+    expect(foot.parts.map((p) => p.part)).toEqual(['time']);
+  });
+
   it('is always there: a row without a time still has its line when it has an audience, and nothing for a bare row', () => {
     expect(chatLineFoot(chat({ ts: undefined }), { mine: false }).parts.map((p) => p.part)).toEqual(['audience']);
     expect(chatLineFoot({ id: 'x' }, { mine: false }).parts).toEqual([]);

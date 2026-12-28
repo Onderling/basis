@@ -47,7 +47,11 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
  *
  * A new entry here needs a sentence saying why a person should not be able to type that op.
  */
-const UNREACHED = new Set([]);
+const UNREACHED = new Set([
+  // a relay's tester code: a typed line is written to the thread, the screen and the history before it runs (and a
+  // contact thread sends it on), so the code is entered in the shells' own field, an invite link or the box's env only
+  'set-relay-code',
+]);
 
 /**
  * Does this shell still dispatch ANY declared basis command, or only the hand-written five? Two things

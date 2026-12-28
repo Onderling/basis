@@ -174,6 +174,8 @@ export const STORAGE = Object.freeze({
   vaultTasksId:           row('basis.tasks-id:', 'vault', [W, M], 'keep', 'sealed', OPAQUE),
   vaultCirclePod:         row('basis.circle-pod:', 'vault', [M], 'keep', 'sealed', OPAQUE),
   vaultRelayUrl:          row('basis.relay-url', 'vault', [W, M], 'keep', 'sealed', OPAQUE),
+  // a relay operator's tester code, per relay address (`relayCodes.js`): kept with the relay setting it belongs to
+  vaultRelayCodes:        row('basis.relay-codes', 'vault', [W, M, B], 'keep', 'sealed', OPAQUE),
   circleGroupKey:         row('basis.circle-groupkey', 'vault', [W, M], 'keep', 'sealed', OPAQUE),
   circleOwnKey:           row('basis.circle-own-key', 'vault', [W, M], 'keep', 'sealed', OPAQUE),
   circleControllerKey:    row('basis.circle-controller-key', 'vault', [W, M], 'keep', 'sealed', OPAQUE),

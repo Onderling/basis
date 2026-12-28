@@ -79,6 +79,9 @@ export function asyncStorageRelayIo(AsyncStorage) {
   };
 }
 
+/** The reasons a relay gives for refusing a device its tester code, each with words (`circle.mydata.relay_refused_*`). */
+export const ADMISSION_REFUSAL_WORDS = Object.freeze(['NEEDS_CODE', 'BAD_CODE', 'CODE_FULL']);
+
 /** The Connection field's placeholder, both shells: a secure address (wss is required off one's own machine). */
 export const RELAY_URL_PLACEHOLDER = 'wss://relay.example.org';
 
@@ -87,7 +90,9 @@ export const RELAY_URL_PLACEHOLDER = 'wss://relay.example.org';
  * An emptied field has NO connection point (never "connected via" nothing); `reload` is a host that applies the
  * address at the next start.
  * `reached: false` is a save whose relay did not answer within the wait (said as such, the app keeps trying).
- * @param {{ ok?: boolean, effective?: string|null, error?: string, reload?: boolean, reached?: boolean }|null} r  the set-relay result
+ * `refused` is the relay's reason for turning this device away at its register (its operator's tester code:
+ * NEEDS_CODE · BAD_CODE · CODE_FULL), said before "not reached" because it says what to do.
+ * @param {{ ok?: boolean, effective?: string|null, error?: string, reload?: boolean, reached?: boolean, refused?: string|null }|null} r  the set-relay result
  * @returns {{ key: string, vars?: object }}
  */
 export function relaySavedLine(r) {
@@ -95,6 +100,7 @@ export function relaySavedLine(r) {
   if (!r.effective) return { key: 'circle.mydata.relay_cleared' };
   // saved, dialled, and NOTHING ANSWERED within the wait: said as such, never "Connected via" (a closed port, or an adb
   // reverse with nothing behind it, answered the dial and not the relay)
+  if (ADMISSION_REFUSAL_WORDS.includes(r.refused)) return { key: `circle.mydata.relay_refused_${r.refused}`, vars: { url: r.effective } };
   if (r.reached === false) return { key: 'circle.mydata.relay_not_reached', vars: { url: r.effective } };
   return r.reload
     ? { key: 'circle.mydata.relay_saved_reload', vars: { url: r.effective } }

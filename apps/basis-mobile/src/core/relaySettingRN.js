@@ -39,7 +39,7 @@ export async function applyRelaySetting(bundle, url, AsyncStorage) {
     try { reconnect = (await bundle?.reconnectPeer?.({ awaitReady: true })) ?? { ok: true }; }
     catch (err) { reconnect = { ok: false, error: err?.message ?? String(err) }; }
   }
-  return { ok: !saveError && reconnect?.ok !== false, effective, error: saveError ?? reconnect?.error ?? null, ...(typeof reconnect?.reached === 'boolean' ? { reached: reconnect.reached } : {}) };
+  return { ok: !saveError && reconnect?.ok !== false, effective, error: saveError ?? reconnect?.error ?? null, ...(typeof reconnect?.reached === 'boolean' ? { reached: reconnect.reached } : {}), ...(reconnect?.refused ? { refused: reconnect.refused } : {}) };
 }
 
 /**

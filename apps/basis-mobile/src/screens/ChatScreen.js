@@ -116,6 +116,7 @@ import QrWithNote         from './v2/QrWithNote.js';
 import QrScannerModal     from '../rn/QrScannerModal.js';
 // L125 — a scanned contact card asks first what the contact will see of you (web parity)
 import { routeScan, scanSayKey } from '../../../basis/src/v2/scanRoute.js';   // the one scan router (lint-scan-schemes)
+import { keepRelayCode } from '../../../basis/src/v2/inviteDeepLink.js';   // a link's relay tester code
 // Extension install (feedback-extension mobile parity) — consent sheet + controller.
 import ExtensionConsentSheet from './v2/ExtensionConsentSheet.js';
 import { useExtensionInstall } from '../core/extensionInstallRN.js';
@@ -1609,6 +1610,8 @@ export default function ChatScreen({
       // and a mismatch silently renders nothing (the bug: /scan-qr of
       // a onderling-invite:// did nothing because 'joinGroup' wasn't a
       // registered wizard).
+      // a relay tester code the link brought (`?relay=&code=`) is kept for that relay first, as the launcher's scan does
+      if (payload && typeof payload === 'object') await keepRelayCode(bootState?.bundle?.callSkill, payload);
       setPendingWizard({ opId: 'joinGroupWizard', args: { invite: payload } });
       return;
     }

@@ -7971,6 +7971,22 @@
       "text": "Verbonden via {{url}}",
       "doc": "Relay saved + reconnected."
     },
+    "relay_refused_NEEDS_CODE": {
+      "text": "Dit verbindingspunt vraagt om een testcode. Vraag de beheerder om een code en vul die in bij het adres.",
+      "doc": "The Connection field after a save whose relay refused this device for want of its operator's tester code (relaySavedLine: refused)."
+    },
+    "relay_refused_BAD_CODE": {
+      "text": "Die testcode klopt niet voor dit verbindingspunt ({{url}}).",
+      "doc": "The Connection field after a save whose relay refused the tester code this device sent (relaySavedLine: refused)."
+    },
+    "relay_refused_CODE_FULL": {
+      "text": "De testplaatsen van dit verbindingspunt zijn allemaal bezet ({{url}}).",
+      "doc": "The Connection field after a save whose relay's tester code admits no more devices (relaySavedLine: refused)."
+    },
+    "relay_code_placeholder": {
+      "text": "Testcode (alleen als je er een kreeg)",
+      "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."
+    },
     "relay_not_reached": {
       "text": "Opgeslagen, maar op {{url}} antwoordde niets. De app blijft het proberen.",
       "doc": "The Connection field after a save whose relay did not answer within the wait (relaySavedLine: reached false)."

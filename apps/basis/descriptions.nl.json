@@ -71,6 +71,10 @@
     "what": "Laat zien of je berichten getekend en versleuteld gaan.",
     "params": {}
   },
+  "set-relay-code": {
+    "what": "Bewaar de testcode van een verbindingspunt, alleen voor dat punt.",
+    "params": {"code": "de testcode", "url": "het verbindingspunt waarvoor hij is", "clear": "haal hem weg"}
+  },
   "set-relay": {
     "what": "Kies het verbindingspunt, of haal het weg.",
     "params": {"url": "het adres", "clear": "weghalen"}

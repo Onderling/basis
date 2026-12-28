@@ -404,4 +404,16 @@ export async function projectKeyEventsIntoStore({ rail, store, circleId }) {
 }
 const refreshes = new WeakMap();   // store → Map(circleId → the refresh in flight)
 
+/**
+ * The refresh of a circle's key store that is running now, or null when none is. A seal asks this before it picks the
+ * key version: a rotation's statement can be in the lane while the store still shows the version before it (the refresh
+ * verifies every statement), and a seal in that moment would use the version the removed member holds.
+ * @param {{ store: object, circleId: string }} a
+ * @returns {Promise<number>|null}
+ */
+export function keyRefreshInFlight({ store, circleId } = {}) {
+  if (!store || typeof store !== 'object') return null;
+  return refreshes.get(store)?.get(circleId)?.done ?? null;
+}
+
 export default makeKeyRail;

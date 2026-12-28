@@ -35,7 +35,7 @@ const keyFanRoster = async (circleId) => {
   } catch { return []; }
 };
 import { createKeyEventStore, circleContentStrategy } from '../../../basis/src/v2/keyEventStore.js';
-import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf } from '../../../basis/src/v2/keyRail.js';
+import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf, keyRefreshInFlight } from '../../../basis/src/v2/keyRail.js';
 import { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, memberStatusReader } from '../../../basis/src/v2/circlePodProducer.js';
 import { createSingleFlight } from '../../../basis/src/v2/singleFlight.js';
 import { realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot } from '../../../basis/src/v2/circleRealPod.js';
@@ -405,6 +405,8 @@ async function buildCircleSealStrategy(circleId, policy) {
       extraChain: () => circleHistoryKeys.get(circleId) ?? null,
       heldAbove: () => (_keyEventWiring?.sealHeldAbove?.(circleId) ?? null),
       onRefused: () => _keyEventWiring?.retryHeldRotation?.(circleId),
+      // a seal waits for the store's refresh from the lane that runs now (a rotation not yet in the store)
+      refreshInFlight: () => keyRefreshInFlight({ store: circleKeyEventStore, circleId }),
     });
   } catch { strat = null; }
   // "none" is the plaintext answer, so it is kept only for a circle that does not seal (web parity)

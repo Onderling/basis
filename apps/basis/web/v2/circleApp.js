@@ -430,7 +430,7 @@ import { makePeerRouter } from '../../src/core/handlers/peerRouter.js';
 // No-pod group-key rotation, RECEIVE side: record a fanned key-event into the local per-circle log +
 // fold the recorded events into the key chain on a content read (the counterpart to the key-event log sink).
 import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEventStore.js';
-import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf } from '../../src/v2/keyRail.js';
+import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf, keyRefreshInFlight } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
 import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handlers/groupRedeem.js';
@@ -2193,6 +2193,8 @@ async function buildCircleSealStrategy(circleId, policy) {
       extraChain: () => circleHistoryKeys.get(circleId) ?? null,
       heldAbove: () => (_peerAgent?.sealHeldAbove?.(circleId) ?? null),
       onRefused: () => _peerAgent?.retryHeldRotation?.(circleId),
+      // a seal waits for the store's refresh from the lane that runs now (a rotation not yet in the store)
+      refreshInFlight: () => keyRefreshInFlight({ store: circleKeyEventStore, circleId }),
     });
   } catch { strat = null; }
   // "none" is the plaintext answer, so it is kept only for a circle that does not seal; a sealed circle without a strategy

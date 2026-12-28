@@ -19,6 +19,7 @@ import {
   podStorageBackend, writeSealedMessage, readSealedMessage, readSealedMessagesSince,
 } from '@onderling/pod-client';
 import { resolveCircleDataPolicy, circleHasPod } from './circleDataPolicy.js';
+import { settleKeyRefresh, KEY_REFRESH_NONE, KEY_REFRESH_SETTLED, KEY_REFRESH_TIMED_OUT, SEALED_KEY_NOT_READY } from './keyEventStore.js';
 
 /**
  * Build the per-circle pod custody-resolution surface over injected platform deps.
@@ -71,8 +72,13 @@ export function createCirclePodCustody({ ensureCirclePod, policyFor, sealStrateg
    * chat read-back never meets an item statement and the items read-back never meets a chat line.
    */
   async function circlePodWrite(circleId, envelope) {
-    const c = await resolveCirclePodCustody(circleId);
+    let c = await resolveCirclePodCustody(circleId);
     if (!c) throw new Error(`circlePodWrite: no shared pod for circle ${circleId}`);                       // → fan-out-full degrade
+    // a refresh of the circle's key store that runs now is waited for, and the strategy asked again after it: a rotation
+    // in the lane the store did not show yet is not sealed past (a refresh that does not end refuses the write)
+    const settled = c.strategy ? await settleKeyRefresh(c.strategy) : KEY_REFRESH_NONE;
+    if (settled === KEY_REFRESH_TIMED_OUT) throw new Error(`circlePodWrite: sealed circle ${circleId}: ${SEALED_KEY_NOT_READY}`);
+    if (settled === KEY_REFRESH_SETTLED) c = (await resolveCirclePodCustody(circleId)) ?? c;
     if (c.sealed && !c.strategy) throw new Error(`circlePodWrite: sealed circle ${circleId} has no group key — refusing to write plaintext`);
     const ref = await writeSealedMessage(c.backend, c.strategy?.seal ?? null, envelope, { lane: envelope?.lane ?? null });
     return { ref };

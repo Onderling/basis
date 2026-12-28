@@ -29,7 +29,7 @@ import { PINBOARD_OP_ALIAS } from './pinboardOpAliases.js';
 import { memberLabelFor } from './circleStream.js';
 import { SOMEONE_LABEL_KEY } from './personLabel.js';
 import { isSealed } from '@onderling/pod-client/sealing';
-import { SEALED_KEY_NOT_READY, sealWithNewest } from './keyEventStore.js';
+import { SEALED_KEY_NOT_READY, sealWithNewest, settleKeyRefresh, KEY_REFRESH_TIMED_OUT } from './keyEventStore.js';
 import { gateRefusalKey } from './circleActGate.js';
 import { RESTART_REQUIRED_CODE } from './restartRequired.js';
 
@@ -288,6 +288,9 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
       // clear: "no strategy" is the plaintext answer only for a circle known not to seal. Every scoped write, not only a
       // post with text: a member whose key does not open can do nothing in a sealed circle, which is right.
       if (!strategy && typeof sealed === 'function' && sealed(live) !== false) throw new Error(SEALED_KEY_NOT_READY);
+      // A KEY REFRESH THAT RUNS IS WAITED FOR before anything is sealed, the words and the pictures alike: a rotation in the
+      // lane that the store does not show yet would otherwise be sealed past (the media composition is built again after it)
+      if (strategy && await settleKeyRefresh(strategy) === KEY_REFRESH_TIMED_OUT) throw new Error(SEALED_KEY_NOT_READY);
       if (strategy && typeof scoped.text === 'string' && scoped.text) {
         // a strategy kept from before a rotation refuses; the getter is asked once more and the text is sealed under
         // the newest version (sealWithNewest)

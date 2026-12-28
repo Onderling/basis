@@ -108,9 +108,18 @@ export function makeHandleGroupRedeemRequest({
       // Nobody is admitted into a circle that cannot reach them. Asked over NKN, the joiner is reached afterwards only
       // through the circle's shared pod (NKN carries no circle address), so without one the request is refused before
       // the code is spent: the same condition the joiner's own redeem applies (`redeemMayAskOverNkn`).
-      if (overNkn && !redeemMayAskOverNkn({ podBacked: circleKeepsSharedPod(await loadCircleStoragePod({ callSkill, circleId: groupId })) })) {
-        logger.warn?.('[group-redeem] a request over NKN for a circle with no shared pod: refused, nothing would reach them');
-        throw Object.assign(new Error('unreachable'), { refusal: 'circle-cannot-reach-you' });
+      if (overNkn) {
+        const storage = await loadCircleStoragePod({ callSkill, circleId: groupId });
+        // a device that does not hold this circle (a sibling on the persona's NKN address) stays silent, as for no code
+        // here: its refusal could overtake the real admin's answer
+        if (storage === null) {
+          logger.info?.(`[group-redeem] ${String(groupId).slice(0, 12)}… is not on this device: left to the device that holds it`);
+          return;
+        }
+        if (!redeemMayAskOverNkn({ podBacked: circleKeepsSharedPod(storage) })) {
+          logger.warn?.('[group-redeem] a request over NKN for a circle with no shared pod: refused, nothing would reach them');
+          throw Object.assign(new Error('unreachable'), { refusal: 'circle-cannot-reach-you' });
+        }
       }
       const result = await callSkill('pinboard', 'verifyMembershipCodeForPeer', {
         groupId, code,

@@ -17,7 +17,7 @@ const SIGNER = 'joiner-person-key';
 /** The admin's skills: the circle's storage as `getCircleStoragePolicy` says it, and a code that always holds. */
 function adminSkills(policy) {
   return vi.fn(async (_app, opId) => {
-    if (opId === 'getCircleStoragePolicy') return { policy, groupPodUri: policy === 'none' ? null : 'https://pod.test/c/' };
+    if (opId === 'getCircleStoragePolicy') return policy === null ? { error: 'not-found' } : { policy, groupPodUri: policy === 'none' ? null : 'https://pod.test/c/' };
     if (opId === 'verifyMembershipCodeForPeer') return { ok: true, codeId: 'c1', validUntil: 9 };
     return null;
   });
@@ -43,6 +43,11 @@ describe('the admin admits over NKN only into a circle that can reach the joiner
       expect(verified, policy).toBe(true);
       expect(answer?.ok, policy).toBe(true);
     }
+  });
+  it('a device that does not hold the circle (a sibling on the same NKN address) stays silent', async () => {
+    const { verified, answer } = await ask({ policy: null, via: 'nkn' });
+    expect(verified).toBe(false);
+    expect(answer, 'it answered, and could overtake the real admin').toBeUndefined();
   });
   it('over a connection point, a circle with no pod is not touched', async () => {
     const { verified, answer } = await ask({ policy: 'none', via: null });

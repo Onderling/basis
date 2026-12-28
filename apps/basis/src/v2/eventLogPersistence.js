@@ -165,6 +165,9 @@ export function backendSnapshotIo(backend, ref = REF) {
         // key, another store's row) just as for none. Taken for "none", the first save wrote segment 0 over the old
         // log's oldest segment before the manifest write was refused: the record lost from the front. So a manifest
         // that reads null while its row is listed is a log this build cannot read, and the caller attaches no save.
+        // That includes a sealed manifest read before this device has its content key (the sealing backend answers
+        // null for it too): it reads as not-opened, that run saves nothing over it, and a later start with the key
+        // reads it as before.
         if (typeof backend.list === 'function') {
           let listed = [];
           try { listed = await backend.list(ref); } catch { /* a listing that fails proves nothing either way */ }

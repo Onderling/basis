@@ -46,6 +46,29 @@ describe('the device log keeps a stored log it could not read', () => {
     });
   }
 
+  it('a manifest that is listed but reads as nothing (not opened): no save, the segments stay, said as not-opened', async () => {
+    const backend = memoryBackend({ [REF]: 'sealed-elsewhere', [`${REF}/seg/0000`]: '[{"id":"e1"}]' });
+    const unopened = { ...backend, get: async (k) => (k === REF ? null : backend.get(k)) };   // a sealing backend's answer
+    const said = [];
+    const log = fakeLog();
+    const r = await wireEventLogPersistence({ eventLog: log, io: backendSnapshotIo(unopened), onNotReadable: (x) => said.push(x) });
+    expect(r).toEqual({ hydrated: 0, notReadable: 'not-opened' });
+    expect(log.persist, 'a save was attached').toBeNull();
+    expect(backend.m.get(REF)).toBe('sealed-elsewhere');
+    expect(backend.m.get(`${REF}/seg/0000`)).toBe('[{"id":"e1"}]');
+    expect(said).toEqual([{ name: 'device-log', kind: 'messages', reason: 'not-opened' }]);
+  });
+
+  it('a backend that cannot list: a manifest reading as nothing is taken as none (it cannot tell), and saves as before', async () => {
+    const backend = memoryBackend();
+    const { list: _list, ...noList } = backend;
+    const io = backendSnapshotIo(noList);
+    expect(await io.load()).toBeNull();
+    const log = fakeLog();
+    await wireEventLogPersistence({ eventLog: log, io, debounceMs: 1 });
+    expect(typeof log.persist).toBe('function');
+  });
+
   it('a readable log saves as before', async () => {
     const backend = memoryBackend();
     const log = fakeLog();

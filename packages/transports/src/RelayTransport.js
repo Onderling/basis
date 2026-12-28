@@ -48,6 +48,12 @@ import { parseUntrustedJson } from '@onderling/core';
 
 /** Error frames that refuse ONE frame (a send) rather than a registration — never a reason to fail a pending bind. */
 const PER_FRAME_REFUSALS = new Set(['SENDER_NOT_REGISTERED', 'OVER_RATE', 'OVER_QUOTA_MSGS_PER_DAY']);
+/**
+ * A relay whose operator hands out a tester code refuses a `register` without it (`NEEDS_CODE`), with a wrong one
+ * (`BAD_CODE`), or when the code's places are taken (`CODE_FULL`) — `@onderling/relay` testerAdmission.js. Each settles
+ * that address's bind and is told once per socket as `admission-refused`, for the app to say.
+ */
+export const ADMISSION_REFUSALS = Object.freeze(['NEEDS_CODE', 'BAD_CODE', 'CODE_FULL']);
 
 // Parameter register (#36) — reconnect backoff ceiling + push-ack timeout (scope:device, kind:internal).
 const MAX_BACKOFF_MS = param({ key: 'transports.maxBackoffMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });
@@ -133,6 +139,8 @@ export class RelayTransport extends Transport {
   #primaryAcked = false;
   /** What this node serves the relay's seat (its own address only), sent on its own register frame. */
   #serves = [];
+  #admissionCode = () => null;   // the relay operator's tester code, read at each register (never logged)
+  #admissionSaid = false;
   /** Every address the relay acked on THIS socket, removed since or not: each holds its place there until it closes. */
   #taken             = new Set();
   /** The push token the relay took, `{token, platform}`. */
@@ -201,6 +209,9 @@ export class RelayTransport extends Transport {
     // What this node serves the relay's own seat, said by the node ITSELF on its own register frame (`['feed']`: the
     // relay may forward a person's agenda link here). The relay asks no node that did not say so. Absent → nothing.
     this.#serves = Array.isArray(opts.serves) ? opts.serves.filter((x) => typeof x === 'string') : [];
+    // The tester code this relay's operator handed out, when it asks for one: sent on every `register`, read each time
+    // (a function, so a code entered later is used at the next one). Absent → none sent, as before.
+    this.#admissionCode = typeof opts.admissionCode === 'function' ? opts.admissionCode : () => (typeof opts.admissionCode === 'string' ? opts.admissionCode : null);
     // Called when the relay reports it gave up on a message we sent (see the 'undelivered' frame below).
     // A plain assignable property rather than an event emitter — this class has no emitter, and one
     // consumer is all this has ever needed.
@@ -364,6 +375,18 @@ export class RelayTransport extends Transport {
 
   /** True when the WebSocket is open and registered with the relay. */
   get connected() { return this.#ws?.readyState === 1; }
+
+  /**
+   * Ask the relay again, on the open socket, for this socket's own address when it is not registered yet: after a
+   * tester code was entered for a relay that refused for want of it. The code is read afresh (`admissionCode`).
+   * @returns whether a register was sent
+   */
+  askAgain() {
+    if (!this.connected || this.#primaryAcked) return false;
+    this.#admissionSaid = false;
+    this.#sendRegister(this.address, this.#primaryDevice() === true);
+    return true;
+  }
 
   /**
    * Routing hint (Group EE): a relay can reach any peer *only if* its own
@@ -685,7 +708,10 @@ export class RelayTransport extends Transport {
     // `serves` rides only the socket's OWN address — an alias never opts the node into anything
     const serves = address === this.address && this.#serves.length ? { serves: this.#serves } : {};
     const standby = !primary && this.#standbyFlags.get(address) === true ? { standby: true } : {};
-    this.#ws.send(JSON.stringify({ type: 'register', address, ...(primary ? { primary: true } : {}), ...standby, ...serves }));
+    let code = null;
+    try { code = this.#admissionCode(); } catch { code = null; }
+    const admission = typeof code === 'string' && code ? { code } : {};
+    this.#ws.send(JSON.stringify({ type: 'register', address, ...(primary ? { primary: true } : {}), ...standby, ...serves, ...admission }));
     this.#openRegister(address);   // every frame is answered once, in order: its entry keeps the count true
   }
 
@@ -828,6 +854,7 @@ export class RelayTransport extends Transport {
     this.#ws = ws;
 
     ws.onopen = () => {
+      this.#admissionSaid = false;   // a new socket may be told again
       this.#backoffMs = 1_000;
       // A new socket has proved nothing, and the relay behind it has demanded nothing — the audit
       // starts again from zero on every connect, or a proof from the last socket would excuse this
@@ -936,6 +963,11 @@ export class RelayTransport extends Transport {
         // does not is taken to have refused whatever we last asked for, which is the safe reading
         // (it can only ever report a bind as failed that might later succeed, never the reverse).
         const refusal = new Error(`Relay: ${msg.message}`);
+        // the relay asks for its operator's tester code: told once per socket, for the app to say (never the code)
+        if (ADMISSION_REFUSALS.includes(String(msg.message ?? '')) && !this.#admissionSaid) {
+          this.#admissionSaid = true;
+          this.emit('admission-refused', { reason: msg.message, relayUrl: this.#relayUrl });
+        }
         // A refusal of ONE FRAME (an unregistered sender, a rate or quota cap) says nothing about a registration in
         // flight — settling the pending binds on it made a bind fail because a send was refused (2026-09-16).
         const perFrame = PER_FRAME_REFUSALS.has(String(msg.message ?? ''));

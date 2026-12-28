@@ -71,6 +71,10 @@
     "what": "Show whether your messages go signed and encrypted.",
     "params": {}
   },
+  "set-relay-code": {
+    "what": "Keep a connection point's tester code, for that point only.",
+    "params": {"code": "the tester code", "url": "the connection point it is for", "clear": "remove it"}
+  },
   "set-relay": {
     "what": "Choose the connection point, or remove it.",
     "params": {"url": "the address", "clear": "remove it"}

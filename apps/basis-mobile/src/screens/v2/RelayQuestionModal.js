@@ -14,6 +14,7 @@ import { phonePointTakeUp } from '../../core/relaySettingRN.js';
 import { phoneConnectionPointsIo } from '../../core/connectionPointsRN.js';   // sealed at rest on the phone
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';
 import { asyncStorageRelayIo, normalizeRelayUrl } from '../../../../basis/src/v2/relayPref.js';
+import { keepRelayCode } from '../../../../basis/src/v2/inviteDeepLink.js';   // the tester code typed with the address
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
@@ -64,19 +65,23 @@ export async function currentRelayUrl() {
 
 /**
  * @param {(url: string) => Promise<any>} apply  the screen's relay-setting path (saves + reconnects)
+ * @param {Function} [callSkill]  the bundle's call path: a tester code typed with the address is kept for that relay
+ *   (`set-relay-code`) BEFORE the setting dials it
  * @returns {{ askRelayIfNone: () => Promise<void>, relayQuestionModal: React.ReactNode }}
  */
-export function useRelayQuestion(apply) {
+export function useRelayQuestion(apply, callSkill = null) {
   const [open, setOpen] = useState(false);
   const resolveRef = useRef(null);
   const askRelayIfNone = useCallback(async () => {
     if (!(await relayQuestion.check()).ask) return;
-    const url = await new Promise((resolve) => { resolveRef.current = resolve; setOpen(true); });
+    const answer = await new Promise((resolve) => { resolveRef.current = resolve; setOpen(true); });
     setOpen(false);
+    const url = answer?.url ?? null;
     if (!url) { relayQuestion.later(); return; }
+    if (answer.code) await keepRelayCode(callSkill, { relayUrl: url, relayCode: answer.code });
     try { await apply?.(url); } catch { /* the setting path reports its own failure */ }
-  }, [apply]);
-  const onResolve = useCallback((url) => { const r = resolveRef.current; resolveRef.current = null; r?.(url); }, []);
+  }, [apply, callSkill]);
+  const onResolve = useCallback((url, code = null) => { const r = resolveRef.current; resolveRef.current = null; r?.(url ? { url, code } : null); }, []);
   const relayQuestionModal = open ? <RelayQuestionModal onResolve={onResolve} /> : null;
   return { askRelayIfNone, relayQuestionModal };
 }
@@ -85,11 +90,12 @@ export default function RelayQuestionModal({ onResolve }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [value, setValue] = useState('');
+  const [code, setCode] = useState('');   // the relay operator's tester code, if they gave one: never shown back
   const [invalid, setInvalid] = useState(false);
   const save = () => {
     const url = normalizeRelayUrl(value);
     if (!url) { setInvalid(true); return; }
-    onResolve?.(url);
+    onResolve?.(url, code.trim() || null);
   };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => onResolve?.(null)}>
@@ -107,6 +113,17 @@ export default function RelayQuestionModal({ onResolve }) {
             keyboardType="url"
             onSubmitEditing={save}
             testID="relay-question-input"
+          />
+          <ThemedTextInput
+            style={styles.input}
+            value={code}
+            onChangeText={setCode}
+            placeholder={t('circle.mydata.relay_code_placeholder')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            onSubmitEditing={save}
+            testID="relay-question-code"
           />
           {invalid ? <Text style={styles.error}>{t('circle.settings.relayAsk_invalid')}</Text> : null}
           <View style={styles.row}>

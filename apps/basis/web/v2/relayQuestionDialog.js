@@ -12,7 +12,8 @@ import { normalizeRelayUrl } from '../../src/v2/relayPref.js';
  * @param {HTMLElement} container
  * @param {object} args
  * @param {(key: string) => string} args.t
- * @param {(url: string|null) => void} args.onResolve  called exactly once: the relay to save, or null for "Later"
+ * @param {(url: string|null, code?: string|null) => void} args.onResolve  called exactly once: the relay to save and
+ *   the tester code its operator gave (or null), or null for "Later"
  */
 export function renderRelayQuestionDialog(container, { t, onResolve } = {}) {
   const resolved = typeof onResolve === 'function' ? onResolve : () => {};
@@ -30,7 +31,7 @@ export function renderRelayQuestionDialog(container, { t, onResolve } = {}) {
     if (settled) return;
     settled = true;
     try { document.removeEventListener('keydown', onKeydown); } catch { /* defensive */ }
-    try { resolved(url || null); } catch { /* the host decides */ }
+    try { resolved(url || null, url ? (code.value.trim() || null) : null); } catch { /* the host decides */ }
   }
   function onKeydown(e) {
     if (e?.key === 'Escape') { e.preventDefault(); settle(null); }
@@ -67,6 +68,15 @@ export function renderRelayQuestionDialog(container, { t, onResolve } = {}) {
   input.style.cssText = 'width: 100%; box-sizing: border-box; margin: 0 0 6px;';
   sheet.appendChild(input);
 
+  // the relay operator's tester code, when they gave one: hidden as it is typed, kept for this relay only, never shown again
+  const code = document.createElement('input');
+  code.type = 'password';
+  code.autocomplete = 'off';
+  code.className = 'cc-relay-question__code';
+  code.placeholder = t('circle.mydata.relay_code_placeholder');
+  code.style.cssText = 'width: 100%; box-sizing: border-box; margin: 0 0 6px;';
+  sheet.appendChild(code);
+
   const error = document.createElement('p');
   error.className = 'cc-relay-question__error';
   error.style.cssText = 'margin: 0 0 10px; font-size: 13px; color: var(--danger, #a33); min-height: 1em;';
@@ -92,7 +102,7 @@ export function renderRelayQuestionDialog(container, { t, onResolve } = {}) {
     settle(url);
   };
   save.addEventListener('click', trySave);
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); trySave(); } });
+  for (const field of [input, code]) field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); trySave(); } });
   footer.appendChild(save);
 
   sheet.appendChild(footer);

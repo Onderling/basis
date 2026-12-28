@@ -14,7 +14,7 @@ export { NknTransport }        from './NknTransport.js';
 export { nknSenderVerdict, nknAuthenticatedSender, stripSubClientPrefix } from './nknSenderBinding.js';
 export { nknClientSeed } from './nknSeed.js';
 export { MqttTransport }       from './MqttTransport.js';
-export { RelayTransport, RELAY_SEND_RATE } from './RelayTransport.js';
+export { RelayTransport, RELAY_SEND_RATE, ADMISSION_REFUSALS } from './RelayTransport.js';
 export { RendezvousTransport } from './RendezvousTransport.js';
 
 // Inject-a-channel A2A transport across a network boundary (the #63 network

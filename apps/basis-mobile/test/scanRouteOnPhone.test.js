@@ -35,7 +35,7 @@ describe('the phone\'s scanner, through the one router', () => {
     // `?invite=` only, so scanning the app's own QR with the app did nothing at all.
     const r = routeScan('https://onderling.org/basis/?join=onderling-invite%3A%2F%2Fabc&relay=wss%3A%2F%2Frelay.test');
     expect(r.kind).toBe('invite');
-    expect(r.payload).toEqual({ inviteUri: 'onderling-invite://abc', relayUrl: 'wss://relay.test' });
+    expect(r.payload).toEqual({ inviteUri: 'onderling-invite://abc', relayUrl: 'wss://relay.test', relayCode: null });
   });
 
   it('a scheme URI still comes back as the bare string the wizard has always decoded', () => {

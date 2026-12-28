@@ -106,6 +106,7 @@ The relay is the linchpin — everything else points at it. Deploy in this order
    address must be stable across restarts, so devices keep trusting it).
 3. Set env from `companion-node/.env.example`:
    - `COMPANION_RELAY_URL=wss://<relay-domain>` — the relay from step 1.
+   - `COMPANION_RELAY_CODE=<code>` — only when that relay's operator set a tester code (`RELAY_TESTER_CODE`).
    - `COMPANION_NODE_CONFIG_DIR=/data/companion` (matches the volume).
 
 ### 4. Wire the clients

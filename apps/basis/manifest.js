@@ -535,6 +535,28 @@ export const basisManifest = {
      *   /connection-point <ws://ip:port>   persist + connect to a relay
      *   /connection-point --clear          disconnect + clear persisted URL
      */
+    /**
+     * A relay operator's tester code, kept with that relay's address (`src/v2/relayCodes.js`, the device vault):
+     * sent on every register to that relay and to no other. Never shown after entry, never in a log or an error.
+     * NO surface at all: a typed slash line is written to the thread, the screen and the history before it runs (and a
+     * contact thread sends it on), and a chat surface would hand it to a model. Only the shells' own field, the invite
+     * link and the box's ONDERLING_RELAY_CODE call it; a door is refused (not on any door's map). Blank or `clear`
+     * removes it.
+     */
+    {
+      id:    'set-relay-code', visibility: 'private',
+      group: 'device',
+      verb:  'submit',
+      writes: { scope: 'device', what: 'control' },
+      params: [
+        { name: 'code',  kind: 'string',  required: false },
+        { name: 'url',   kind: 'string',  required: false },
+        { name: 'clear', kind: 'boolean', required: false },
+      ],
+      // one device's own value, not a synced item: the last write on this device is the code
+      resolves: [{ field: 'code', policy: 'content' }],
+      surfaces: {},
+    },
     {
       id:    'set-relay', visibility: 'private',
       group: 'device',

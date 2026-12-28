@@ -99,7 +99,8 @@ one `BAD_CODE`, and once the code has admitted `RELAY_TESTER_ADDRESSES` addresse
 stays, as with every register refusal. It binds at the proof, per proven address, and a reconnect does not take a new
 place. Each admitted address may send `RELAY_TESTER_MSGS_PER_DAY` messages a day (default 2000). `RELAY_WITHOUT_CODE`
 is `refuse` (the default) or `small`: an address without the code then gets in on `RELAY_SMALL_MSGS_PER_DAY` (default
-50) and `RELAY_SMALL_QUEUE_BYTES` held for it (default 256k). The code is the same for every tester, so it links
+50) and `RELAY_SMALL_QUEUE_BYTES` held for it (default 256k), for at most `RELAY_SMALL_ADDRESSES` addresses
+(default 1000; one that later brings the code moves to a tester place and frees its small one). The code is the same for every tester, so it links
 nobody; what the relay learns is one bit per address (with the code or not). It is never logged. The count is in
 memory: a restart starts it again. Unset, the relay is open, as before.
 

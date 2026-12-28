@@ -36,7 +36,8 @@
  *                    logged. RELAY_TESTER_ADDRESSES (default 500: how many addresses the code admits in all),
  *                    RELAY_TESTER_MSGS_PER_DAY (default 2000 a day from each), RELAY_WITHOUT_CODE (`refuse`, the
  *                    default, or `small`: let an address without the code in on RELAY_SMALL_MSGS_PER_DAY, default 50,
- *                    and RELAY_SMALL_QUEUE_BYTES, default 256k held for it). The count is in memory: a restart starts it again.
+ *                    and RELAY_SMALL_QUEUE_BYTES, default 256k held for it, for at most RELAY_SMALL_ADDRESSES, default
+ *                    1000). The count is in memory: a restart starts it again.
  *   RELAY_NAMES              comma-separated names (host, with a port when not the default) this relay answers
  *                            to: a device's address proof names the relay it dialled, and only these count (the
  *                            Host header is the caller's, never a source of a name). Unset = only private names

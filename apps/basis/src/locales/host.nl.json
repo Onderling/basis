@@ -364,6 +364,18 @@
     }
   },
   "relay": {
+    "code_kept": {
+      "text": "✓ Testcode bewaard voor {{url}}. Hij gaat alleen daarheen.",
+      "doc": "set-relay-code succeeded: the code is kept for that relay (never shown again)."
+    },
+    "code_cleared": {
+      "text": "✓ Testcode weggehaald voor {{url}}.",
+      "doc": "set-relay-code with clear (or a blank code) succeeded."
+    },
+    "code_no_relay": {
+      "text": "Voor welk verbindingspunt is deze code? Geef het adres, of maak eerst verbinding.",
+      "doc": "set-relay-code without a url while no relay is in use."
+    },
     "no_substrate": {
       "text": "Verbindingspunten worden in deze build niet ondersteund.",
       "doc": "/set-relay aangeroepen maar agent.relay ontbreekt."

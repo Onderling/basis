@@ -19,12 +19,13 @@ import { inviteDeepLink } from './inviteDeepLink.js';
  * @param {string} a.selfWebid          the bot's address (the invite names it as the admin to redeem with)
  * @param {() => string} a.name         the household's name, for the circle a joiner sees
  * @param {() => string|null} [a.relayUrl]  where the bot is, put on the invite
+ * @param {(url: string) => string|null} [a.relayCodeFor]  that relay's tester code, put on the link beside it (never logged)
  * @param {(a: {circleId: string}) => any} [a.onCreated]  after founding: the bot's presence in the circle (as after a join)
  * @param {number} [a.hours]            how long an invite is good for
  * @param {(addr: string) => string} [a.identityOf]  an address → the person's canonical (chat) key
  * @param {() => string|null} [a.appUrl]  where the app is served: the invite is then also a link that opens it (`?join=`)
  */
-export function createHouseholdInApp({ callSkill, circleId, selfWebid, name, relayUrl = null, onCreated = null, hours = 24, identityOf = (a) => a, appUrl = null } = {}) {
+export function createHouseholdInApp({ callSkill, circleId, selfWebid, name, relayUrl = null, relayCodeFor = null, onCreated = null, hours = 24, identityOf = (a) => a, appUrl = null } = {}) {
   if (typeof callSkill !== 'function' || !circleId || !selfWebid) throw new TypeError('createHouseholdInApp: callSkill, circleId and selfWebid are required');
 
   /** The household's circle rules, made once (the bot its founder and admin). */
@@ -51,7 +52,7 @@ export function createHouseholdInApp({ callSkill, circleId, selfWebid, name, rel
     let link = null;
     // the configured address names the app's FOLDER (`…/basis`, with or without a trailing slash): never read its last
     // part as a file name, which would send the link to the site's root instead of the app
-    if (base) { try { const u = new URL(base); const dir = u.pathname.endsWith('/') ? u.pathname : `${u.pathname}/`; link = inviteDeepLink({ origin: u.origin, pathname: dir }, inv.uri, typeof relayUrl === 'function' ? relayUrl() : null); } catch { link = null; } }
+    if (base) { try { const u = new URL(base); const dir = u.pathname.endsWith('/') ? u.pathname : `${u.pathname}/`; link = inviteDeepLink({ origin: u.origin, pathname: dir }, inv.uri, typeof relayUrl === 'function' ? relayUrl() : null, typeof relayUrl === 'function' && relayUrl() && typeof relayCodeFor === 'function' ? relayCodeFor(relayUrl()) : null); } catch { link = null; } }
     return { ok: true, uri: inv.uri, ...(link ? { link } : {}), expiresAt: inv.expiresAt ?? null };
   }
 

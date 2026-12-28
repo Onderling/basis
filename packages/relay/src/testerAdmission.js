@@ -81,6 +81,8 @@ export function createTesterAdmission({ code, maxAddresses, sendsPerDay, without
       if (cls === ADMISSION_CLASS.tester) {
         if (testers >= maxAddresses) return false;
         testers += 1;
+        // an address that came in small and now brings the code moves up: its small place is free again
+        if (classes.get(address) === ADMISSION_CLASS.small) smalls -= 1;
       } else if (cls === ADMISSION_CLASS.small && classes.get(address) !== ADMISSION_CLASS.small) {
         if (smalls >= smallAddresses) return false;
         smalls += 1;
@@ -116,7 +118,7 @@ export function createTesterAdmission({ code, maxAddresses, sendsPerDay, without
 /**
  * The operator's tester code from the environment, read the same way by both boot doors (`bin/relay.js`,
  * `deploy/relay/entrypoint.mjs`): RELAY_TESTER_CODE (unset = the relay is open, returns null), RELAY_TESTER_ADDRESSES,
- * RELAY_TESTER_MSGS_PER_DAY, RELAY_WITHOUT_CODE (`refuse` · `small`), RELAY_SMALL_MSGS_PER_DAY, RELAY_SMALL_QUEUE_BYTES.
+ * RELAY_TESTER_MSGS_PER_DAY, RELAY_WITHOUT_CODE (`refuse` · `small`), RELAY_SMALL_MSGS_PER_DAY, RELAY_SMALL_QUEUE_BYTES, RELAY_SMALL_ADDRESSES.
  * A value the operator set that is not valid stops the start (`operatorBytes` / `operatorNumber`), as every relay limit.
  * @param {Record<string, string|undefined>} env
  * @param {{operatorBytes: Function, operatorNumber: Function}} parse
@@ -135,6 +137,7 @@ export function testerCodeFromEnv(env, { operatorBytes, operatorNumber }) {
       sendsPerDay: operatorNumber(env.RELAY_TESTER_MSGS_PER_DAY, 'RELAY_TESTER_MSGS_PER_DAY'),
       smallSendsPerDay: operatorNumber(env.RELAY_SMALL_MSGS_PER_DAY, 'RELAY_SMALL_MSGS_PER_DAY'),
       smallQueueBytes: operatorBytes(env.RELAY_SMALL_QUEUE_BYTES, 'RELAY_SMALL_QUEUE_BYTES'),
+      smallAddresses: operatorNumber(env.RELAY_SMALL_ADDRESSES, 'RELAY_SMALL_ADDRESSES'),
     }),
   };
 }

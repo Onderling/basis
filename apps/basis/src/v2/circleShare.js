@@ -88,6 +88,25 @@ export function shareFailureKey(reply, { toPerson = false } = {}) {
   return toPerson && reply?.error !== 'seal-unavailable' ? 'circle.share.to_person_failed' : shareErrorStatusKey(reply?.error);
 }
 
+/**
+ * A CIRCLE'S STORE FROM ITS LISTS SERVICE, however the service was composed: over the circle's own store (`storeFor`,
+ * every shell) or a private registry (`stores`, a test or a composition with no circle stores). Null when there is none
+ * yet: a service over the circle store throws before the agent is up, and a share then says the circle could not be
+ * opened ('no-stores') instead of throwing. One answer for every share op, the screens included.
+ * @param {{storeFor?: Function, stores?: {getStore: Function}}|null} svc
+ * @param {string} circleId
+ * @returns {object|null}
+ */
+export function circleStoreOf(svc, circleId) {
+  if (!svc || !circleId) return null;
+  try {
+    if (typeof svc.storeFor === 'function') return svc.storeFor(circleId) ?? null;
+    return svc.stores?.getStore?.(circleId) ?? null;
+  } catch { return null; }
+}
+/** A `{ getStore }` over one circle's store, the shape `listShared` reads. */
+const oneStore = (store) => ({ getStore: () => store });
+
 export function shareErrorStatusKey(code) {
   const known = new Set([
     'seal-unavailable', 'sharing-closed', 'sharing-admin-only', 'share-prohibited',
@@ -163,7 +182,7 @@ export function makeCrossCircleStores(storeByCircle) {
  *
  * @param {object} args
  * @param {(circleId:string)=>Promise<{stores:{getStore:Function}}|null>} args.resolveService  resolve a
- *        circle's lists service (its `.stores` is a createCircleStores registry). Sealed-pod when active,
+ *        circle's lists service (its store is read through `circleStoreOf`: `storeFor`, or a private `stores` registry). Sealed-pod when active,
  *        else the memory/IDB default.
  * @param {string} args.itemId
  * @param {string} args.fromCircleId
@@ -213,11 +232,13 @@ export async function shareItemAcrossCircles({
   // SAME copy re-seal mechanism below (usesCopyReseal); the posture only decided WHO could initiate.
 
   const [fromSvc, toSvc] = await Promise.all([resolveService(fromCircleId), resolveService(toCircleId)]);
-  if (!fromSvc?.stores || !toSvc?.stores) return { ok: false, error: 'no-stores' };
+  const fromStore = circleStoreOf(fromSvc, fromCircleId);
+  const toStore = circleStoreOf(toSvc, toCircleId);
+  if (!fromStore || !toStore) return { ok: false, error: 'no-stores' };
 
   const stores = makeCrossCircleStores(new Map([
-    [fromCircleId, fromSvc.stores.getStore(fromCircleId)],
-    [toCircleId,   toSvc.stores.getStore(toCircleId)],
+    [fromCircleId, fromStore],
+    [toCircleId,   toStore],
   ]));
 
   // Pod-active source? build the WRITE-side onShare (ACP grant + optional re-seal) for the SOURCE item's pod.
@@ -380,11 +401,13 @@ export async function shareContainerAcrossCircles({
   }
 
   const [fromSvc, toSvc] = await Promise.all([resolveService(fromCircleId), resolveService(toCircleId)]);
-  if (!fromSvc?.stores || !toSvc?.stores) return { ok: false, error: 'no-stores' };
+  const fromStore = circleStoreOf(fromSvc, fromCircleId);
+  const toStore = circleStoreOf(toSvc, toCircleId);
+  if (!fromStore || !toStore) return { ok: false, error: 'no-stores' };
 
   const stores = makeCrossCircleStores(new Map([
-    [fromCircleId, fromSvc.stores.getStore(fromCircleId)],
-    [toCircleId,   toSvc.stores.getStore(toCircleId)],
+    [fromCircleId, fromStore],
+    [toCircleId,   toStore],
   ]));
 
   const enforcement = typeof enforcementFor === 'function' ? await enforcementFor(fromCircleId) : null;
@@ -484,12 +507,14 @@ export async function shareItemToPublishedKey({
   if (outOfCircle === 'prohibit') return { ok: false, error: 'share-prohibited' };
 
   const fromSvc = await resolveService(fromCircleId);
-  if (!fromSvc?.stores) return { ok: false, error: 'no-stores' };
+  const fromStore = circleStoreOf(fromSvc, fromCircleId);
+  if (!fromStore) return { ok: false, error: 'no-stores' };
   const toSvc = toCircleId ? await resolveService(toCircleId) : null;
-  if (toCircleId && !toSvc?.stores) return { ok: false, error: 'no-stores' };
+  const toStore = toCircleId ? circleStoreOf(toSvc, toCircleId) : null;
+  if (toCircleId && !toStore) return { ok: false, error: 'no-stores' };
 
-  const storeMap = new Map([[fromCircleId, fromSvc.stores.getStore(fromCircleId)]]);
-  if (toCircleId) storeMap.set(toCircleId, toSvc.stores.getStore(toCircleId));
+  const storeMap = new Map([[fromCircleId, fromStore]]);
+  if (toCircleId) storeMap.set(toCircleId, toStore);
   const stores = makeCrossCircleStores(storeMap);
 
   const enforcement = typeof enforcementFor === 'function' ? await enforcementFor(fromCircleId) : null;
@@ -733,9 +758,9 @@ export async function revokeItemShare({
   if (toCircleId) {
     try {
       const toSvc = await resolveService(toCircleId);
-      const store = toSvc?.stores?.getStore?.(toCircleId);
+      const store = circleStoreOf(toSvc, toCircleId);
       if (store && typeof store.delete === 'function') {
-        const refs = await listShared({ getStore: () => store }, toCircleId);
+        const refs = await listShared(oneStore(store), toCircleId);
         for (const r of refs) {
           if (r?.sourceCircle === fromCircleId && r?.sourceId === itemId) await store.delete(r.id);
         }
@@ -769,9 +794,10 @@ export async function listOutboundShares({ resolveService, fromCircleId, circleI
     if (!toCircleId || toCircleId === fromCircleId) continue;
     let svc;
     try { svc = await resolveService(toCircleId); } catch { svc = null; }
-    if (!svc?.stores) continue;
+    const store = circleStoreOf(svc, toCircleId);
+    if (!store) continue;
     let refs;
-    try { refs = await listShared(svc.stores, toCircleId); } catch { refs = []; }
+    try { refs = await listShared(oneStore(store), toCircleId); } catch { refs = []; }
     for (const ref of refs) {
       if (ref?.sourceCircle !== fromCircleId || !ref?.sourceId) continue;
       const key = `${toCircleId}\u0000${ref.sourceId}`;
@@ -885,17 +911,19 @@ export async function listSharedResolved({
 } = {}) {
   if (typeof resolveService !== 'function' || !circleId) return [];
   const svc = await resolveService(circleId);
-  if (!svc?.stores) return [];
+  const store = circleStoreOf(svc, circleId);
+  if (!store) return [];
 
-  const refs = await listShared(svc.stores, circleId);
+  const refs = await listShared(oneStore(store), circleId);
   const out = [];
   for (const ref of refs) {
     if (!ref?.sourceCircle) continue;
     const srcSvc = await resolveService(ref.sourceCircle);
-    if (!srcSvc?.stores) continue;
+    const srcStore = circleStoreOf(srcSvc, ref.sourceCircle);
+    if (!srcStore) continue;
     const stores = makeCrossCircleStores(new Map([
-      [circleId,          svc.stores.getStore(circleId)],
-      [ref.sourceCircle,  srcSvc.stores.getStore(ref.sourceCircle)],
+      [circleId,          store],
+      [ref.sourceCircle,  srcStore],
     ]));
     const enforcement = typeof enforcementFor === 'function' ? await enforcementFor(ref.sourceCircle) : null;
     // compose the reader's own opener so a copy re-sealed to the reader's key decrypts.

@@ -40,6 +40,13 @@ The script:
 Walk and test builds are not affected. Without `ONDERLING_RELEASE_KEYSTORE`, a release build is signed with the debug
 key as before, and a phone walk build is re-signed with the test key afterwards.
 
+A build with the release key is made with a `wss://` relay: its relay setting (`EXPO_PUBLIC_CIRCLE_RELAY_URL`) must
+be `wss://` or unset, and `app.config.js` stops the bundle otherwise (`releaseRelayGuard.cjs`). Off the person's own
+network its connections are then encrypted in transit, except NKN: the network security config still allows plain
+text, as every build's does, only because NKN needs plain ws (its nodes take no wss on the main network). A connection
+point added in the Connection setting may be `ws://` to a home-network host. `scripts/lint-android-release-surface.mjs`
+pins the NKN reason, and the permissions the app asks for.
+
 ## Making and keeping the key
 
 Make it once, with a long validity (Play asks for a key valid well past 2033):

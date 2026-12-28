@@ -1,16 +1,19 @@
 /**
  * basis v2 — the person's own basics (web DOM renderer): "Your name" (one field: what is typed is what members see, as
  * typed; the shared `yourName.js` saves it), and the coarse location. Painted at
- * the top of the person's own editor (`openAboutMePanel`), where Mij's "Edit" door leads; Mij itself is the declared
+ * the top of the person's own editor (`openAboutMePanel`), where Mij's "Edit" door leads, with how coarsely a circle
+ * may see the place (`coarsenessLine` over the shared view model's `general.place`); Mij itself is the declared
  * screen (name, readings, devices) and lists no section by hand. Pure render — the host loads `getMyProfile` and
  * dispatches the pinboard mutations behind the callbacks (`onSaveName(name)` → the shared `saveYourName`).
  */
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { fieldAfterLoad } from '../../src/v2/fieldAfterLoad.js';
 import { yourNameOf } from '../../src/v2/yourName.js';
+import { coarsenessLine } from '../../src/v2/personaView.js';
 
 export function renderProfileBasics(container, {
   profile = {},
+  place = null,       // the general persona's place row of the shared view model (`buildMijViewModel().general.place`)
   geocodeResult = null,
   busy = false,
   nameError = null,   // a locale key: why the last name save did not go (the shared saveYourName's answer)
@@ -59,6 +62,14 @@ export function renderProfileBasics(container, {
     ? tr('circle.profile.loc_current', { label: profile.location.label })
     : tr('circle.profile.loc_none');
   locSection.appendChild(current);
+  // how coarsely a circle may see the place, in words: the place has no row of its own under "About you" to say it
+  const coarse = coarsenessLine(place?.ladder, tr);
+  if (coarse) {
+    const line = document.createElement('p');
+    line.className = 'cc-profile__hint cc-profile__loc-coarseness';
+    line.textContent = coarse;
+    locSection.appendChild(line);
+  }
   const geoRow = document.createElement('div');
   geoRow.className = 'cc-profile__geo';
   const geoInput = document.createElement('input');

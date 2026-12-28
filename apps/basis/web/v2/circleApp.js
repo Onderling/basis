@@ -481,7 +481,7 @@ import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachm
 import {
   outOfCircleShareOffered,
   shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
-  shareErrorStatusKey,
+  shareErrorStatusKey, circleStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
 import { renderRecipientPicker } from './recipientPicker.js';
@@ -717,7 +717,7 @@ async function shareItemToContact({ itemId, fromCircleId, toCircleId, by, recipi
     post: async (taggedPost) => {
       try {
         const svc = await _circleServiceFor(taggedPost.fromCircleId);
-        const store = svc?.stores?.getStore?.(taggedPost.fromCircleId);
+        const store = circleStoreOf(svc, taggedPost.fromCircleId);
         if (store && typeof store.put === 'function') await store.put(taggedPost, { by: taggedPost.by });
       } catch { /* best-effort */ }
     },
@@ -7864,12 +7864,13 @@ async function openAboutMePanel(personaId) {
   let geocodeResult = null;
   let busy = false;
   let nameError = null;
+  let generalPlace = null;   // the shared view model's general.place: under "Your place", how coarsely a circle sees it
   const loadBasics = async () => {
     try { profile = (await rawCallSkill('pinboard', 'getMyProfile', {}).catch(() => null))?.entry ?? {}; } catch { /* keep */ }
     drawBasics();
   };
   const drawBasics = () => renderProfileBasics(basicsEl, {
-    profile, geocodeResult, busy, nameError, t,
+    profile, place: generalPlace, geocodeResult, busy, nameError, t,
     // "Your name": one field, both facts as typed, no uniqueness question (the shared saveYourName)
     onSaveName: async (value) => {
       busy = true; nameError = null; drawBasics();
@@ -7906,6 +7907,8 @@ async function openAboutMePanel(personaId) {
       callSkill: rawCallSkill, personaId: id, circles: circlesCache,
       activeCircleId: getActiveCircle(),
     }).catch(() => ({ ok: false }));
+    generalPlace = model?.general?.place ?? null;
+    if (basicsEl.parentNode) drawBasics();
     // Profile picture (media persona attribute). The Mij editor edits the GENERAL
     // persona — the truth layer — so the picture is sealed to the OWNER'S OWN key
     // (the self-sealed source copy), never to a circle. The per-circle RE-SEAL on

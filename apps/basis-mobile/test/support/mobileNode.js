@@ -101,6 +101,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
   const { feedHouseholdRoster } = await import('../../../basis/src/v2/householdRosterPairing.js');
   const { subscribeContactReplies } = await import('../../src/core/contactReplyInbox.js');
   const pods = await import('../../src/core/circlePods.js');
+  const shareScreen = await import('../../src/core/circleShareScreen.js');
   const { asyncStorageMappingsStore, MAPPINGS_DEVICE } = await import('../../src/core/mappingsStoreRN.js');
   const { makeMemberOverrideStoreRN, makeCirclePolicyStoreRN } = await import('../../src/core/circleStoresRN.js');
   const { makeCircleRecipePendingStoreRN } = await import('../../src/core/circleRecipePendingStorageRN.js');
@@ -334,6 +335,14 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     comeToFront: () => podReadBack?.onForeground?.() ?? Promise.resolve({ ingested: 0 }),
     agent: bundle.agent,
     callSkill: bundle.callSkill,
+    /** The lists service the phone's share ops and share screen use for a circle (circlePods' `getCircleLists`). */
+    circleLists: async (circleId) => pods.getCircleLists(circleId, (await policyStore.get?.(circleId)) ?? null),
+    /** The phone's own share doors, from THIS phone's module graph: the share screen's loader and the share wrappers. */
+    share: {
+      loadShareableItems: (a) => shareScreen.loadShareableItems(a),
+      shareItemIntoCircle: (a) => pods.shareItemIntoCircle(a),
+      listSharedItems: (circleId, a) => pods.listSharedItems(circleId, a),
+    },
     address: bundle.agent?.identity?.chat?.pubKey ?? null,
     // the same key under the name the relay-test helpers read (`createCircle`, `joinExistingCircle`), so a phone can
     // stand in any of their roles

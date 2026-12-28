@@ -702,7 +702,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
     // the shared window (PartWindow) scrolls; this is its body
     <View style={styles.root}>
       {/* the person's own basics on top (your name, the place) — Mij's "Edit" leads here (web: profileBasics.js) */}
-      {personaId === 'default' || personaId === model.defaultId ? <ProfileBasics callSkill={callSkill} /> : null}
+      {personaId === 'default' || personaId === model.defaultId ? <ProfileBasics callSkill={callSkill} place={model.general?.place ?? null} /> : null}
       {PERSONA_EDITOR_CARDS.map((card) => <React.Fragment key={card.id}>{paintCard[card.id]()}</React.Fragment>)}
     </View>
   );

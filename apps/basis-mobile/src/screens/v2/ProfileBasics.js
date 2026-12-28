@@ -1,6 +1,7 @@
 /**
  * basis-mobile v2 — the person's own basics (RN; web: profileBasics.js): "Your name" (one field: what is typed is what
- * members see, as typed; the shared `saveYourName` writes it), and the coarse location. Painted at the top of the person's own editor (CircleMijScreen, the default persona), where Mij's "Edit"
+ * members see, as typed; the shared `saveYourName` writes it), and the coarse location, with how coarsely a circle may see
+ * it (`coarsenessLine` over the shared view model's `general.place`, handed in as `place`). Painted at the top of the person's own editor (CircleMijScreen, the default persona), where Mij's "Edit"
  * door leads; Mij itself is the declared screen (name, readings, devices) and lists no section by hand. Loads
  * getMyProfile and dispatches the pinboard mutations through the injected `callSkill`.
  */
@@ -8,12 +9,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, StyleSheet } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
-import { fieldAfterLoad, yourNameOf, saveYourName } from '@onderling-app/basis';
+import { fieldAfterLoad, yourNameOf, saveYourName, coarsenessLine } from '@onderling-app/basis';
 import Btn from './Btn.js';
 import { personaCardStyles } from './partStyles.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
-export default function ProfileBasics({ callSkill }) {
+export default function ProfileBasics({ callSkill, place = null }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [profile, setProfile] = useState({});
@@ -77,6 +78,8 @@ export default function ProfileBasics({ callSkill }) {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t('circle.profile.location')}</Text>
         <Text style={styles.locCurrent}>{profile.location?.label ? t('circle.profile.loc_current', { label: profile.location.label }) : t('circle.profile.loc_none')}</Text>
+        {/* how coarsely a circle may see the place, in words: it has no row of its own under "About you" to say it */}
+        {coarsenessLine(place?.ladder, t) ? <Text style={styles.muted} testID="profile-loc-coarseness">{coarsenessLine(place?.ladder, t)}</Text> : null}
         <View style={styles.row}>
           <ThemedTextInput style={styles.input} value={geoQuery} onChangeText={setGeoQuery} placeholder={t('circle.profile.geo_placeholder')} placeholderTextColor={theme.color.inkSoft} testID="profile-geo" />
           <Btn variant="quiet" label={t('circle.profile.geo_search')} onPress={geocode} testID="profile-geo-search" />

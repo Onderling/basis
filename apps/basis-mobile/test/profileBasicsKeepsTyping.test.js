@@ -10,9 +10,8 @@ import { fileURLToPath } from 'node:url';
 const src = readFileSync(fileURLToPath(new URL('../src/screens/v2/ProfileBasics.js', import.meta.url)), 'utf8');
 
 describe('the phone profile form: a load never wipes what was typed', () => {
-  it('sets the handle and the name through fieldAfterLoad', () => {
-    expect(src).toMatch(/setHandle\(\(cur\) => fieldAfterLoad\(/);
-    expect(src).toMatch(/setDisplay\(\(cur\) => fieldAfterLoad\(/);
-    expect(src).not.toMatch(/setDisplay\(entry\.displayName/);
+  it('sets the one name field through fieldAfterLoad', () => {
+    expect(src).toMatch(/setName\(\(cur\) => fieldAfterLoad\(/);
+    expect(src).not.toMatch(/setName\(yourNameOf\(entry\)\)/);
   });
 });

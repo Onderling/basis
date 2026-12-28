@@ -1957,11 +1957,11 @@
     },
     "onboarding_handle_failed": {
       "text": "Your name could not be saved. Please try again.",
-      "doc": "The name card could not save (any refusal other than a taken name)."
+      "doc": "A name could not be saved (Today's name card, or \"Your name\" in the person's own editor)."
     },
     "onboarding_handle_unusable": {
       "text": "Use letters or digits in your name.",
-      "doc": "What was typed holds nothing a name can be made of (only symbols)."
+      "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
     },
     "onboarding_intro_title": {
       "text": "New to Basis?",
@@ -7669,6 +7669,14 @@
       "text": "Display name",
       "doc": "S2 — display-name field label."
     },
+    "your_name": {
+      "text": "Your name",
+      "doc": "The person's own editor: the one name field. What is typed is what members see, as typed (the card's name and the name in circles); no uniqueness question."
+    },
+    "your_name_hint": {
+      "text": "Members see this name as you type it.",
+      "doc": "The person's own editor: the line under the one name field."
+    },
     "save": {
       "text": "Save",
       "doc": "S2 — save the profile identity."
@@ -9519,8 +9527,8 @@
         "doc": "mij#personas — ladder rung: the whole item (a driver/skill shares whole or not at all)."
       },
       "none": {
-        "text": "hidden",
-        "doc": "How coarsely a circle may see a fact: not at all (the fact is hidden from it)."
+        "text": "not shared",
+        "doc": "How coarsely a circle may see a fact: not at all (the fact is not shared with it). Not 'hidden': that is the word for a person hidden from a room."
       }
     },
     "availability": {
@@ -9829,7 +9837,7 @@
     },
     "coarseness_or": {
       "text": "{{rest}} or {{last}}",
-      "doc": "Joins the last choice of the coarseness line to the others ('district, municipality, region or hidden')."
+      "doc": "Joins the last choice of the coarseness line to the others ('district, municipality, region or not shared')."
     }
   },
   "attach": {

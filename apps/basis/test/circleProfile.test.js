@@ -74,17 +74,19 @@ describe('the Me panel on web — the shared window, painted from mePanelView', 
   });
 });
 
-describe('renderProfileBasics — identity (the person\'s own editor)', () => {
-  it('prefills handle + displayName and saves the trimmed values', () => {
-    const onSaveProfile = vi.fn();
+describe('renderProfileBasics — your name (the person\'s own editor)', () => {
+  it('one field "Your name": the card\'s name shown, no handle field, and Save hands on what was typed', () => {
+    const onSaveName = vi.fn();
     const el = renderProfileBasics(document.createElement('div'), {
-      profile: { handle: 'jan', displayName: 'Jan de Buur' }, t, onSaveProfile,
+      profile: { handle: 'jan', displayName: 'Jan de Buur' }, t, onSaveName,
     });
-    expect(el.querySelector('.cc-profile__handle').value).toBe('jan');
-    expect(el.querySelector('.cc-profile__display').value).toBe('Jan de Buur');
-    el.querySelector('.cc-profile__handle').value = '  janb  ';
+    expect(el.querySelectorAll('input[type="text"]:not(.cc-profile__geo-input)')).toHaveLength(1);
+    expect(el.querySelector('.cc-profile__handle')).toBeNull();
+    expect(el.querySelector('.cc-profile__section-title').textContent).toBe('circle.profile.your_name');
+    expect(el.querySelector('.cc-profile__name').value).toBe('Jan de Buur');
+    el.querySelector('.cc-profile__name').value = 'Jan B';
     el.querySelector('.cc-profile__save').click();
-    expect(onSaveProfile).toHaveBeenCalledWith({ handle: 'janb', displayName: 'Jan de Buur' });
+    expect(onSaveName).toHaveBeenCalledWith('Jan B');
   });
 });
 

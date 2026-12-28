@@ -220,6 +220,7 @@ import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js'
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../src/v2/circleGate.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../src/v2/onboardingStrip.js';
+import { saveYourName } from '../../src/v2/yourName.js';   // "Your name" in the person's own editor: one field, both facts
 import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
 import { paintQr } from '../../src/web/paintQr.js';
 import { renderPersonaButton } from './personaButton.js';
@@ -7854,7 +7855,7 @@ async function openAboutMePanel(personaId) {
   close.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } refreshPersonaButton(); });
   head.appendChild(title); head.appendChild(close);
   card.appendChild(head);
-  // the person's own basics on top (handle, name, location) — Mij's "Edit" leads here; the persona layer below
+  // the person's own basics on top (your name, the place) — Mij's "Edit" leads here; the persona layer below
   const basicsEl = document.createElement('div');
   if (id === 'default' || id === '') card.appendChild(basicsEl);
   const body = document.createElement('div');
@@ -7863,18 +7864,18 @@ async function openAboutMePanel(personaId) {
   let profile = {};
   let geocodeResult = null;
   let busy = false;
+  let nameError = null;
   const loadBasics = async () => {
     try { profile = (await rawCallSkill('pinboard', 'getMyProfile', {}).catch(() => null))?.entry ?? {}; } catch { /* keep */ }
     drawBasics();
   };
   const drawBasics = () => renderProfileBasics(basicsEl, {
-    profile, geocodeResult, busy, t,
-    onSaveProfile: async ({ handle, displayName }) => {
-      busy = true; drawBasics();
-      try {
-        if (handle && handle !== profile.handle) await rawCallSkill('pinboard', 'setMyHandle', { handle });
-        if (displayName !== (profile.displayName ?? '')) await rawCallSkill('pinboard', 'setMyDisplayName', { displayName });
-      } catch { /* surfaced on reload */ }
+    profile, geocodeResult, busy, nameError, t,
+    // "Your name": one field, both facts as typed, no uniqueness question (the shared saveYourName)
+    onSaveName: async (value) => {
+      busy = true; nameError = null; drawBasics();
+      const r = await saveYourName(value, { callSkill: rawCallSkill, profile });
+      nameError = r.ok ? null : r.error;
       busy = false; await loadBasics();
     },
     onGeocode: async (query) => {

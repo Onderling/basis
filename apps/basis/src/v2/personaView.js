@@ -77,7 +77,7 @@ const LOCATION_DISPLAY_LADDER = Object.freeze(['coords', 'district', 'municipali
 
 /* ── How coarse (Mij → persona's) ────────────────────────────────────────────
  * Rung KEYS per charter attribute, finest→coarsest ending in the empty rung
- * ('none': hidden). The shells say them in words on a fact's own page
+ * ('none': not shared). The shells say them in words on a fact's own page
  * (`coarsenessLine`), each rung through t('circle.mij.rung.<rung>').
  *
  * TODO(vocabulary): source these from a registered `propertyVocabulary`
@@ -103,7 +103,7 @@ export function ladderFor(key) { return PROPERTY_LADDERS[key] ?? null; }
 
 /**
  * How coarsely a circle may see a fact, in words, finest first, on the fact's own page (both shells): "A circle can see
- * this as: district, municipality, region or hidden". No ladder, no arrow, no ∅ (the design of 2026-12-24, rule 9).
+ * this as: district, municipality, region or not shared". No ladder, no arrow, no ∅ (the design of 2026-12-24, rule 9).
  * Empty for a fact with fewer than two choices.
  * @param {string[]|null} ladder   the rung keys (`ladderFor`)
  * @param {(k: string, v?: object) => string} t

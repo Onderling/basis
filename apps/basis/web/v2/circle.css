@@ -1071,13 +1071,15 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .cc-profile__title { font-size: var(--type-title); font-weight: var(--weight-bold); color: var(--ink); margin: var(--space-xs) 0 0; }
 .cc-profile__section { border: 1px solid var(--persona-card-border); border-radius: var(--persona-card-radius); padding: var(--persona-card-pad-y) var(--persona-card-pad-x); background: var(--persona-card-bg); display: flex; flex-direction: column; gap: var(--persona-card-gap); }
 .cc-profile__section-title { font-size: var(--type-meta); font-weight: var(--weight-bold); text-transform: uppercase; color: var(--ink-soft); margin: 0; }
-.cc-profile__field { display: flex; flex-direction: column; gap: var(--space-xs); }
-.cc-profile__field-label { font-size: var(--persona-key-size); color: var(--persona-key-fg); }
-.cc-profile__field input, .cc-profile__geo-input {
+.cc-profile__geo-input, .cc-profile__name {
   font: inherit; font-size: var(--persona-field-size); padding: var(--persona-field-pad-y) var(--persona-field-pad-x); border: 1px solid var(--persona-field-border);
   border-radius: var(--persona-field-radius); background: var(--persona-field-bg); color: var(--persona-field-fg);
 }
-.cc-profile__save, .cc-profile__geo-use, .cc-profile__loc-clear { align-self: flex-start; }
+.cc-profile__geo-use, .cc-profile__loc-clear { align-self: flex-start; }
+.cc-profile__line { display: flex; gap: var(--space-sm); align-items: center; }
+.cc-profile__name { flex: 1 1 auto; min-width: 0; }
+.cc-profile__hint { font-size: var(--type-meta); color: var(--ink-soft); margin: 0; }
+.cc-profile__hint--error { color: var(--danger); }
 .cc-profile__geo { display: flex; gap: var(--space-sm); }
 .cc-profile__geo-input { flex: 1 1 auto; }
 .cc-profile__geo-result { display: flex; align-items: center; gap: var(--space-md); padding: var(--space-sm) 0; font-size: var(--type-body); color: var(--ink); }

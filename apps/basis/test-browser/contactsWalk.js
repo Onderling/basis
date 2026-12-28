@@ -20,7 +20,7 @@ export async function nameMe(page, name) {
   // fill selects the field and then inserts as two steps: when the load paints the stored name in between (the field
   // was still empty, so nothing was typed yet and the panel rightly shows the stored value), the new name lands after
   // it ('FritsFrits de Vries', seen in CI 2026-11-25). A person cannot hit this: their first keystroke counts as typed.
-  const display = page.locator('.cc-profile__display');
+  const display = page.locator('.cc-profile__name');
   await expect(async () => {
     await display.fill(name);
     await expect(display).toHaveValue(name, { timeout: 1000 });

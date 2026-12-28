@@ -52,12 +52,15 @@ export const LISTS_ACCEPTS_MANIFEST = Object.freeze({
 /**
  * A self-contained lists service: per-circle store + policy-driven create/add/complete/remove + render tree.
  *
+ * `openForWrite` (optional, with `storeFor`) opens a circle before a write from outside the lists' ops (a share), so
+ * the circle's sync runs: the agent's `ensureCircleSync`. Exposed as `openForWrite(circleId)`.
+ *
  * `rootPrefix` (optional) is the logical root the per-circle stores namespace under. It's the seam for the
  * L1b pod tier: pass `podGroupPrefix(podRoot)` (`<podRoot>/group/`) alongside a sealed pod DataSource so the
  * store's physical keys BE the canonical `resourceUriFor` pod URIs (`<podRoot>/group/<circleId>/items/<id>.json`).
  * Omitted → `createCircleStores`' `mem://circles/` default (the no-pod memory/IDB path).
  */
-export function makeCircleLists({ storeFor, dataSource, manifests, rootPrefix } = {}) {
+export function makeCircleLists({ storeFor, openForWrite = null, dataSource, manifests, rootPrefix } = {}) {
   // WHICH STORE. A composition that has one — every production shell — passes `storeFor`, the circle's
   // own `CircleItemStore`, and lists then live where every other item lives: one store per circle, on the
   // one fan-out path, obeying the circle's data-move branch (fan-out · pod-signal · pod-only · ref+blob)
@@ -108,6 +111,12 @@ export function makeCircleLists({ storeFor, dataSource, manifests, rootPrefix } 
     stores: own,
     /** The circle's store, however this service was composed. One place that answers "which store". */
     storeFor: s,
+    /**
+     * Before a write that does not come through the lists' own ops (a share): open the circle, so its sync runs and the
+     * write fans to the members. A composition over the circle store passes `openForWrite` (the agent's
+     * `ensureCircleSync`); without one there is nothing to open (a private registry syncs nothing).
+     */
+    openForWrite: async (circleId) => { if (typeof openForWrite === 'function') await openForWrite(circleId); },
     /**
      * A new list. `opts.defaultChild` — one of the kinds a list accepts — is what a bare add to THIS list makes (a
      * chores list: `task`); one the list type does not accept is not stored, so the type's default applies.

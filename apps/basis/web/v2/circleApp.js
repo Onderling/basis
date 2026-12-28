@@ -472,7 +472,7 @@ import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
 import { renderCircleView, paintDeliveryChip } from './circleView.js';
-import { makeCircleLists } from '@onderling/kring-host/circleLists';  // composable lists (shared web≡mobile)
+import { circleListsOverAgent } from '../../src/v2/circleListsService.js';   // a circle's lists over the agent's circle store
 // the app-level cross-circle SHARE op. The {onShare, policy} binder + resource-URI resolver are
 // pod-layer, composed at the pod site below; the op logic itself is shared (web≡mobile) in circleShare.js.
 import { sealItem, memoryDataSource } from '@onderling/item-store';
@@ -528,7 +528,8 @@ let _circleListsPromise = null;
 function getDefaultCircleLists() {
   if (!_circleListsPromise) {
     _circleListsPromise = (async () => {
-      return makeCircleLists({ storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId) });
+      // the one composition every shell uses (circleListsService.js): the circle's own store, opened before a share writes
+      return circleListsOverAgent(() => circleHouseholdAgent);
     })();
   }
   return _circleListsPromise;

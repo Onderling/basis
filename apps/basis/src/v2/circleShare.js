@@ -104,6 +104,18 @@ export function circleStoreOf(svc, circleId) {
     return svc.stores?.getStore?.(circleId) ?? null;
   } catch { return null; }
 }
+/**
+ * The store a share WRITES into: the circle opened first (`svc.openForWrite`, the agent's `ensureCircleSync`), so its sync
+ * runs and the write fans to the members. A share made before the boot's reopen reached the circle, or into a circle
+ * whose reopen failed, would otherwise stay on this device. An open that fails leaves the store as it is (the write
+ * still lands here; the circle's catch-up carries it later).
+ * @returns {Promise<object|null>}
+ */
+export async function writableStoreOf(svc, circleId) {
+  if (!svc || !circleId) return null;
+  try { await svc.openForWrite?.(circleId); } catch { /* the write still lands locally */ }
+  return circleStoreOf(svc, circleId);
+}
 /** A `{ getStore }` over one circle's store, the shape `listShared` reads. */
 const oneStore = (store) => ({ getStore: () => store });
 
@@ -232,8 +244,8 @@ export async function shareItemAcrossCircles({
   // SAME copy re-seal mechanism below (usesCopyReseal); the posture only decided WHO could initiate.
 
   const [fromSvc, toSvc] = await Promise.all([resolveService(fromCircleId), resolveService(toCircleId)]);
-  const fromStore = circleStoreOf(fromSvc, fromCircleId);
-  const toStore = circleStoreOf(toSvc, toCircleId);
+  const fromStore = await writableStoreOf(fromSvc, fromCircleId);
+  const toStore = await writableStoreOf(toSvc, toCircleId);
   if (!fromStore || !toStore) return { ok: false, error: 'no-stores' };
 
   const stores = makeCrossCircleStores(new Map([
@@ -401,8 +413,8 @@ export async function shareContainerAcrossCircles({
   }
 
   const [fromSvc, toSvc] = await Promise.all([resolveService(fromCircleId), resolveService(toCircleId)]);
-  const fromStore = circleStoreOf(fromSvc, fromCircleId);
-  const toStore = circleStoreOf(toSvc, toCircleId);
+  const fromStore = await writableStoreOf(fromSvc, fromCircleId);
+  const toStore = await writableStoreOf(toSvc, toCircleId);
   if (!fromStore || !toStore) return { ok: false, error: 'no-stores' };
 
   const stores = makeCrossCircleStores(new Map([
@@ -507,10 +519,10 @@ export async function shareItemToPublishedKey({
   if (outOfCircle === 'prohibit') return { ok: false, error: 'share-prohibited' };
 
   const fromSvc = await resolveService(fromCircleId);
-  const fromStore = circleStoreOf(fromSvc, fromCircleId);
+  const fromStore = await writableStoreOf(fromSvc, fromCircleId);
   if (!fromStore) return { ok: false, error: 'no-stores' };
   const toSvc = toCircleId ? await resolveService(toCircleId) : null;
-  const toStore = toCircleId ? circleStoreOf(toSvc, toCircleId) : null;
+  const toStore = toCircleId ? await writableStoreOf(toSvc, toCircleId) : null;
   if (toCircleId && !toStore) return { ok: false, error: 'no-stores' };
 
   const storeMap = new Map([[fromCircleId, fromStore]]);
@@ -758,7 +770,7 @@ export async function revokeItemShare({
   if (toCircleId) {
     try {
       const toSvc = await resolveService(toCircleId);
-      const store = circleStoreOf(toSvc, toCircleId);
+      const store = await writableStoreOf(toSvc, toCircleId);
       if (store && typeof store.delete === 'function') {
         const refs = await listShared(oneStore(store), toCircleId);
         for (const r of refs) {

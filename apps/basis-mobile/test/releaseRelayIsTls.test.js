@@ -1,7 +1,8 @@
 // @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
- * A build signed with the release key refuses plain-text connections, so its relay setting must be wss://:
- * app.config.js stops such a bundle otherwise (releaseRelayGuard.cjs). Dev and walk builds are not asked.
+ * A build signed with the release key is one a person installs: its relay setting must be wss://, so the relay is
+ * reached encrypted in transit; app.config.js stops such a bundle otherwise (releaseRelayGuard.cjs). Dev and walk
+ * builds are not asked.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

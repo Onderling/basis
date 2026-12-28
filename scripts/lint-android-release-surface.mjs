@@ -4,11 +4,12 @@
  *
  * Two rules, for Google Play's data-safety form and for the person (ledger L2031):
  *
- * 1. NO PLAIN TEXT IN A BUILD THAT SHIPS. A build signed with the release key takes the strict network security config
- *    (`res/xml/network_security_config.xml`: no cleartext to any host). The manifest names the config by a placeholder,
- *    and build.gradle fills it: the strict one when `ONDERLING_RELEASE_KEYSTORE` is set, the open one
- *    (`network_security_config_open.xml`) for dev and walk builds, whose relay runs on the laptop at ws://. Red when the
- *    strict file allows cleartext anywhere, when the manifest names a fixed config, or when the gradle mapping is gone.
+ * 1. PLAIN TEXT ONLY WHILE NKN NEEDS PLAIN WS. Every build, also the one a person installs, takes one network security
+ *    config (`res/xml/network_security_config.xml`). It may allow plain text for one reason only: NKN still dials its
+ *    nodes at ws://<ip> (on the main network most nodes take no wss, so the client opens without `tls`). The adapter the
+ *    phone runs is `packages/transports/src/NknTransport.js` (through @onderling/secure-agent). Red when the manifest
+ *    names another config, or when the config allows plain text while that adapter opens with `tls: true`: then the
+ *    allowance has no reason left and the config must say cleartextTrafficPermitted="false".
  *
  * 2. NO DANGEROUS PERMISSION NOBODY DECLARED. Every permission the app's own manifest asks for is on the list below,
  *    with why; storage only up to Android 12 (maxSdkVersion ≤ 32), and draw-over-apps and the microphone only as
@@ -39,6 +40,12 @@ export const ALLOWED = Object.freeze({
   'android.permission.USE_FINGERPRINT': "the same, on older phones (expo-local-authentication)",
   'android.permission.ACCESS_NETWORK_STATE': 'knowing whether the phone is online (netinfo)',
   'android.permission.ACCESS_WIFI_STATE': 'the same (netinfo)',
+  // Not android.permission.*: both come from an Android library's own manifest (an AAR, not node_modules), so only the
+  // merged manifest shows them (build/outputs/logs/manifest-merger-release-report.txt says where from).
+  'org.onderling.basis.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION':
+    "androidx.core's own signature permission, so a broadcast receiver it registers takes nothing from another app",
+  'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE':
+    "Play's install-referrer library (com.android.installreferrer), which expo-application depends on; Basis never asks the referrer",
 });
 
 /** Permissions the app's manifest must REMOVE (a library merges them in; nothing in Basis uses them). */
@@ -68,14 +75,15 @@ export function permissionsIn(xml) {
   return out;
 }
 
-/** Rule 1 over the three texts. @returns {string[]} red lines */
-export function judgeCleartext({ strictXml, manifestXml, gradle }) {
+/** Rule 1 over the config, the manifest and the NKN adapter's source. @returns {string[]} red lines */
+export function judgeCleartext({ configXml, manifestXml, nknSrc }) {
   const red = [];
-  const strict = String(strictXml).replace(/<!--[\s\S]*?-->/g, '');
-  if (/cleartextTrafficPermitted\s*=\s*"true"/.test(strict)) red.push('res/xml/network_security_config.xml allows cleartext: the config of a build that ships allows none');
-  if (!/<base-config\b[^>]*cleartextTrafficPermitted\s*=\s*"false"/.test(strict)) red.push('res/xml/network_security_config.xml: its base-config must say cleartextTrafficPermitted="false"');
-  if (!/android:networkSecurityConfig\s*=\s*"\$\{networkSecurityConfig\}"/.test(manifestXml)) red.push('AndroidManifest.xml: android:networkSecurityConfig must be "${networkSecurityConfig}" (build.gradle picks the strict config for a release-key build)');
-  if (!/networkSecurityConfig:\s*System\.getenv\('ONDERLING_RELEASE_KEYSTORE'\)\s*\?\s*'@xml\/network_security_config'\s*:/.test(gradle)) red.push("android/app/build.gradle: the release build type must map ONDERLING_RELEASE_KEYSTORE to '@xml/network_security_config'");
+  const config = String(configXml).replace(/<!--[\s\S]*?-->/g, '');
+  const code = String(nknSrc).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+  if (!/android:networkSecurityConfig\s*=\s*"@xml\/network_security_config"/.test(manifestXml)) red.push('AndroidManifest.xml: android:networkSecurityConfig must be "@xml/network_security_config" (one config, pinned here)');
+  if (!/<base-config\b/.test(config)) red.push('res/xml/network_security_config.xml has no base-config: say cleartextTrafficPermitted outright');
+  const allowsCleartext = /cleartextTrafficPermitted\s*=\s*"true"/.test(config);
+  if (allowsCleartext && /\btls\s*:\s*true\b/.test(code)) red.push('res/xml/network_security_config.xml allows plain text, but packages/transports/src/NknTransport.js opens NKN with tls: the only reason for the allowance is gone; set cleartextTrafficPermitted="false"');
   return red;
 }
 
@@ -124,9 +132,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const libs = libraryManifests();
   const red = [
     ...judgeCleartext({
-      strictXml: readFileSync(path.join(MAIN, 'res/xml/network_security_config.xml'), 'utf8'),
+      configXml: readFileSync(path.join(MAIN, 'res/xml/network_security_config.xml'), 'utf8'),
       manifestXml,
-      gradle: readFileSync(path.join(APP, 'android/app/build.gradle'), 'utf8'),
+      nknSrc: readFileSync(path.join(ROOT, 'packages/transports/src/NknTransport.js'), 'utf8'),
     }),
     ...judgePermissions({ manifestXml, libraries: libs ?? new Map() }),
   ];
@@ -134,5 +142,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.error(`lint-android-release-surface: ${red.length} problem(s)\n  ${red.join('\n  ')}`);
     process.exit(1);
   }
-  console.log(`lint-android-release-surface: a release-key build allows no cleartext; every permission is declared${libs ? ` (${libs.size} library manifests read)` : ' (library manifests skipped: no node_modules in apps/basis-mobile)'}`);
+  console.log(`lint-android-release-surface: plain text only while NKN needs plain ws; every permission is declared${libs ? ` (${libs.size} library manifests read)` : ' (library manifests skipped: no node_modules in apps/basis-mobile)'}`);
 }

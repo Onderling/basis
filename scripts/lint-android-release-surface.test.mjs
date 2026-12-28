@@ -3,8 +3,9 @@ import { permissionsIn, judgeCleartext, judgePermissions } from './lint-android-
 
 const STRICT = '<network-security-config><base-config cleartextTrafficPermitted="false" /></network-security-config>';
 const OPEN = '<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>';
-const GRADLE = "manifestPlaceholders += [networkSecurityConfig: System.getenv('ONDERLING_RELEASE_KEYSTORE') ? '@xml/network_security_config' : '@xml/network_security_config_open']";
-const APP = (perms, cfg = 'android:networkSecurityConfig="${networkSecurityConfig}"') =>
+const NKN_WS = "const clientOpts = seed ? { seed } : {}; // tls: true would need wss nodes";
+const NKN_TLS = 'const clientOpts = { ...(seed ? { seed } : {}), tls: true };';
+const APP = (perms, cfg = 'android:networkSecurityConfig="@xml/network_security_config"') =>
   `<manifest xmlns:tools="t">${perms}<application ${cfg}/></manifest>`;
 const GOOD = [
   '<uses-permission android:name="android.permission.INTERNET"/>',
@@ -14,20 +15,19 @@ const GOOD = [
   '<uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>',
 ].join('');
 
-describe('lint-android-release-surface: no cleartext in a build that ships', () => {
-  it('is green on the strict config, the placeholder and the gradle mapping', () => {
-    expect(judgeCleartext({ strictXml: STRICT, manifestXml: APP(''), gradle: GRADLE })).toEqual([]);
+describe('lint-android-release-surface: plain text only while NKN needs plain ws', () => {
+  it('is green on plain text while NKN opens without tls (a tls in a comment does not count), and on no plain text', () => {
+    expect(judgeCleartext({ configXml: OPEN, manifestXml: APP(''), nknSrc: NKN_WS })).toEqual([]);
+    expect(judgeCleartext({ configXml: STRICT, manifestXml: APP(''), nknSrc: NKN_TLS })).toEqual([]);
   });
 
-  it('is red when the strict config allows cleartext, also for one domain', () => {
-    expect(judgeCleartext({ strictXml: OPEN, manifestXml: APP(''), gradle: GRADLE }).join()).toMatch(/allows cleartext/);
-    const oneDomain = '<network-security-config><base-config cleartextTrafficPermitted="false" /><domain-config cleartextTrafficPermitted="true"><domain>192.0.2.1</domain></domain-config></network-security-config>';
-    expect(judgeCleartext({ strictXml: oneDomain, manifestXml: APP(''), gradle: GRADLE }).join()).toMatch(/allows cleartext/);
+  it('is red when plain text is allowed but NKN opens with tls: the reason is gone', () => {
+    expect(judgeCleartext({ configXml: OPEN, manifestXml: APP(''), nknSrc: NKN_TLS }).join()).toMatch(/reason for the allowance is gone/);
   });
 
-  it('is red when the manifest names a fixed config, or the gradle mapping is gone', () => {
-    expect(judgeCleartext({ strictXml: STRICT, manifestXml: APP('', 'android:networkSecurityConfig="@xml/network_security_config_open"'), gradle: GRADLE }).join()).toMatch(/placeholder|networkSecurityConfig/);
-    expect(judgeCleartext({ strictXml: STRICT, manifestXml: APP(''), gradle: "manifestPlaceholders += [networkSecurityConfig: '@xml/network_security_config_open']" }).join()).toMatch(/build\.gradle/);
+  it('is red when the manifest names another config, or the config has no base-config', () => {
+    expect(judgeCleartext({ configXml: OPEN, manifestXml: APP('', 'android:networkSecurityConfig="@xml/other"'), nknSrc: NKN_WS }).join()).toMatch(/networkSecurityConfig/);
+    expect(judgeCleartext({ configXml: '<network-security-config/>', manifestXml: APP(''), nknSrc: NKN_WS }).join()).toMatch(/no base-config/);
   });
 });
 

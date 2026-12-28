@@ -1,13 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The config of a build a person installs (signed with the release key; build.gradle picks it): no plain-text
-  connection to any host. Everything such a build dials is encrypted in transit:
-    - the relay: wss:// only (app.config.js refuses a release-key build whose relay setting is not wss://);
-    - NKN: the client is opened with tls (packages/react-native/src/transport/NknTransport.js), so its seed RPC is
-      https:// and its nodes are reached at wss:// (nkn-sdk's getWssAddr); it then never falls back to an http:// node RPC;
-    - the place search, a pod, a model service: https:// addresses.
-  Dev and walk builds use network_security_config_open.xml. Pinned by scripts/lint-android-release-surface.mjs.
+  Network security config: one for every build, also the one a person installs.
+
+  Plain text is allowed for every host, ONLY because NKN still needs plain ws. Its nodes are IP addresses that change
+  (they cannot be named in a domain list), and on the main network most nodes do not take wss: with nkn-sdk's
+  `tls: true` the client got "predecessor node doesn't support WSS protocol" and did not connect (2026-12-28), and a
+  client is served by its address's node, so a person's NKN address could stay unreachable. So the client dials
+  ws://<node ip>:30002 and that node's http:// RPC. What it carries is sealed end to end; the node sees which addresses
+  talk.
+
+  Everything else is encrypted in transit: the relay is wss:// in a release-key build (app.config.js refuses another),
+  and the place search, a pod and a model service are https:// addresses. Dev and walk builds also dial Metro and a
+  walk's relay on the laptop at ws://.
+
+  The day NKN opens with tls (packages/transports/src/NknTransport.js), set this to "false" for a build that ships:
+  scripts/lint-android-release-surface.mjs turns red then, so the allowance cannot outlive its reason.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

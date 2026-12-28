@@ -26,9 +26,14 @@ describe('Me — the identity fields wait for the profile', () => {
     expect(BASICS).toMatch(/const \[profileLoaded, setProfileLoaded\] = useState\(false\)/);
     expect(BASICS).toMatch(/if \(prof\) setProfileLoaded\(true\)/);
   });
-  it('both fields are editable only once loaded', () => {
-    expect(BASICS).toMatch(/testID="profile-handle"/);
-    expect((BASICS.match(/editable=\{profileLoaded\}/g) ?? []).length).toBe(2);
+  it('the one name field ("Your name") is editable only once loaded; no handle field beside it', () => {
+    expect(BASICS).toMatch(/testID="profile-name"/);
+    expect(BASICS).not.toMatch(/testID="profile-handle"|testID="profile-display"/);
+    expect((BASICS.match(/editable=\{profileLoaded\}/g) ?? []).length).toBe(1);
+  });
+  it('the save goes through the shared "Your name" save, never the two pinboard ops by hand', () => {
+    expect(BASICS).toMatch(/saveYourName\(name, \{ callSkill, profile \}\)/);
+    expect(BASICS).not.toMatch(/setMyHandle|setMyDisplayName/);
   });
   it('Save is disabled until loaded (and while saving)', () => {
     expect(BASICS).toMatch(/disabled=\{!profileLoaded \|\| busy\}/);

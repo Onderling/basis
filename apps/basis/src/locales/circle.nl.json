@@ -7659,18 +7659,6 @@
       "text": "Mij",
       "doc": "S2 — heading of the profile (Mij) screen."
     },
-    "identity": {
-      "text": "Identiteit",
-      "doc": "S2 — profile identity section."
-    },
-    "handle": {
-      "text": "Gebruikersnaam",
-      "doc": "S2 — handle field label."
-    },
-    "displayName": {
-      "text": "Weergavenaam",
-      "doc": "S2 — display-name field label."
-    },
     "your_name": {
       "text": "Je naam",
       "doc": "The person's own editor: the one name field. What is typed is what members see, as typed (the card's name and the name in circles); no uniqueness question."

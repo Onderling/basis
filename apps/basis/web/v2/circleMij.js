@@ -321,7 +321,7 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
     const card = el('article', p.isDefault ? 'cc-mij__card cc-mij__card--root' : 'cc-mij__card');
     card.dataset.personaId = p.id;
     const head = el('div', 'cc-mij__card-head');
-    head.appendChild(el('h4', 'cc-mij__card-name', p.name));
+    head.appendChild(el('h4', 'cc-mij__card-name', p.name ?? tr(p.nameKey)));
     card.appendChild(head);
 
     for (const entry of (p.entries || [])) {
@@ -515,7 +515,7 @@ function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, o
       trEl.dataset.key = r.key;
       trEl.appendChild(i === 0 ? circleCell(c) : el('td', 'cc-mij__cell-circle', ''));
       const firstOfGroup = r.personaId !== prevPersona;
-      trEl.appendChild(el('td', null, firstOfGroup ? r.personaName : ''));
+      trEl.appendChild(el('td', null, firstOfGroup ? (r.personaName ?? tr(r.personaNameKey)) : ''));
       prevPersona = r.personaId;
       const keyCell = el('td', 'cc-mij__key', tr(`circle.aboutme.key.${r.key}`, { defaultValue: r.key }));
       // a picture disclosed to a circle that cannot carry it: the row stays (it is the person's intent), and says so

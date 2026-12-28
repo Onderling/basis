@@ -346,6 +346,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     selfWebidOf: (personaId) => agent.personaWebid?.(personaId) ?? null,   // as the shells compose it
     // a pair circle founded through the point: its invite waits for the creation to land here (as every shell composes it)
     createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
+    ownAddresses: () => agent.ownAddresses?.() ?? [],   // every self of this person, as the shells compose it
     callSkill: (app, op, args) => callSkill(app, op, args),
     sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
     circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,

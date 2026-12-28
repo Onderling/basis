@@ -12,7 +12,7 @@ const leaving = new WeakMap();   // agent → the pair circles a leave is runnin
 /**
  * @param {{ callSkill: Function, ownAddresses?: Function }} agent
  * @param {string} circleId
- * @returns {Promise<'left'|null>}  null: not a pair circle, not held, only the two of us, or unreadable
+ * @returns {Promise<'left'|null>}  null: not a pair circle, not held, only the two of us, unreadable, or no row of mine on it
  */
 export async function leavePairPastTwo(agent, circleId, { logger = console } = {}) {
   if (!isPairCircleId(circleId) || typeof agent?.callSkill !== 'function') return null;
@@ -26,7 +26,11 @@ export async function leavePairPastTwo(agent, circleId, { logger = console } = {
     if (!held.includes(circleId)) return null;
     try { rows = (await agent.callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? null; } catch { return null; }
     try { own = typeof agent.ownAddresses === 'function' ? [...((await agent.ownAddresses()) ?? [])] : []; } catch { own = []; }
-    if (!rows || pairOthersCount(rows, own) < 2) return null;
+    if (!rows) return null;
+    // ONLY WHEN I CAN PLACE MYSELF ON IT: own addresses that cannot be read (or lack the self this roster names) would
+    // count my own row as an other, and an honest pair would be left. No row of mine found = no verdict
+    const others = pairOthersCount(rows, own);
+    if (others === pairOthersCount(rows, []) || others < 2) return null;
     logger?.warn?.(`[pair-roster] ${circleId.slice(0, 12)}… now names a third person: leaving it`);
     try { await agent.callSkill('pinboard', 'leaveGroup', { groupId: circleId, confirm: true }); } catch (err) { logger?.warn?.(`[pair-roster] could not leave: ${err?.message ?? err}`); return null; }
     return 'left';

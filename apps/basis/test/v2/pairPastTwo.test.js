@@ -47,4 +47,19 @@ describe('an honest member of a pair circle whose roster grows past two', () => 
     expect(held.leaves()).toEqual([]);
     expect(unreadable.agent.callSkill.mock.calls.filter((c) => c[1] === 'leaveGroup')).toEqual([]);
   });
+  it('never leaves a pair it cannot place itself on: own addresses that throw, are missing, are empty, or lack the persona on the roster', async () => {
+    const cases = {
+      throws: async () => { throw new Error('not ready'); },
+      missing: undefined,
+      empty: async () => [],
+      'persona not in the set': async () => [ME],
+    };
+    for (const [name, own] of Object.entries(cases)) {
+      const { agent, leaves } = agentWith({ [PAIR]: name === 'persona not in the set' ? [ANNA, ME_WORK] : [ANNA, ME] });
+      if (own === undefined) delete agent.ownAddresses; else agent.ownAddresses = own;
+      membershipLanded(agent)(PAIR);
+      await settle();
+      expect(leaves(), name).toEqual([]);
+    }
+  });
 });

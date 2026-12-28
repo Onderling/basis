@@ -285,7 +285,7 @@
   },
   "verifyMembershipCodeForPeer": {
     "what": "Controleer als beheerder de code van wie wil meedoen.",
-    "params": {"groupId": "welke kring", "code": "de code", "requesterWebid": "wie wil meedoen", "circleAddress": "het adres in de kring", "circleAddressProof": "het bewijs bij dat adres"}
+    "params": {"groupId": "welke kring", "code": "de code", "requesterWebid": "wie wil meedoen", "circleAddress": "het adres in de kring", "circleAddressProof": "het bewijs bij dat adres", "mustKeepSharedPod": "alleen als de pod hen bereikt", "refuseWith": "de weigering om te geven"}
   },
   "recordRemoteRedemption": {
     "what": "Leg vast dat een beheerder je toetreden bevestigde.",

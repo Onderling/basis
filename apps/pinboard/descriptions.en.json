@@ -285,7 +285,7 @@
   },
   "verifyMembershipCodeForPeer": {
     "what": "As admin, check the code of someone who wants to join.",
-    "params": {"groupId": "which circle", "code": "the code", "requesterWebid": "who wants to join", "circleAddress": "the address in the circle", "circleAddressProof": "the proof for that address"}
+    "params": {"groupId": "which circle", "code": "the code", "requesterWebid": "who wants to join", "circleAddress": "the address in the circle", "circleAddressProof": "the proof for that address", "mustKeepSharedPod": "only if its pod reaches them", "refuseWith": "the refusal to give"}
   },
   "recordRemoteRedemption": {
     "what": "Record that an admin confirmed your joining.",

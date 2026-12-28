@@ -204,7 +204,9 @@ describe('J2 — Add task with details', () => {
     expect(added.text).toBe('Set up bedroom');
   });
 
-  it("/mytasks shows the seed open + claimed tasks", async () => {
+  it("/mytasks shows the open tasks of the open circle", async () => {
+    // a person's node has no tasks circle of its own, so the demo seeds none: the tasks are added in the open one
+    for (const text of ['Fix the leaky tap', 'Order groceries', 'Take out the bins']) await ws.userInput(`/addtask ${text}`);
     const reply = await ws.userInput('/mytasks');
     expect(reply.shape).toBe('list');
     expect(reply.payload.items.length).toBeGreaterThanOrEqual(3);

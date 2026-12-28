@@ -23,6 +23,8 @@
  */
 
 /** The refusal code — a peer that is not the host named an actor, or the actor is not a usable id. */
+import { CIRCLE_ID_REQUIRED } from '../circleIdRequired.js';
+
 export const ACTOR_REFUSED = 'actor-refused';
 
 /**
@@ -42,6 +44,8 @@ export function vouchedActor(circle, args, from) {
   if (typeof args.actor !== 'string' || args.actor.length === 0) {
     return { error: ACTOR_REFUSED, reason: 'actor must be a non-empty contact id' };
   }
+  // routing missed (no circle named, none to fall back to): said as that, so the host can name it, never as a host fault
+  if (!circle) return { error: CIRCLE_ID_REQUIRED, reason: 'the call reached no circle, so nobody may name an actor' };
   const host = circle?.hostKey ?? null;
   if (!host) {
     return { error: ACTOR_REFUSED, reason: 'no host is known for this circle, so nobody may name an actor' };

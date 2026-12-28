@@ -96,7 +96,7 @@ describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   // A task is the tasks app's (one owner per op): it is claimed by its id. (Household's claim-by-words, which asked
   // which one when two matched, went with household's task noun; claiming by words is its own row.)
   it("two tasks with the same word: claiming one by its id claims that one only", async () => {
-    const a = await createRealHouseholdAgent({ t: tEn });
+    const a = await createRealHouseholdAgent({ ...OPEN, t: tEn });   // tasks go to the open circle: there is no default one
     const paint = await a.callSkill('tasks', 'addTask', { text: 'paint the fence' });
     await a.callSkill('tasks', 'addTask', { text: 'mend the fence' });
     const items = (await a.callSkill('tasks', 'listOpen', { text: 'fence' })).items;
@@ -109,7 +109,7 @@ describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   });
 
   it("addItem + a task (the tasks app's addTask) + its claim round-trip through the real skills", async () => {
-    const a = await createRealHouseholdAgent({ t: tEn });
+    const a = await createRealHouseholdAgent({ ...OPEN, t: tEn });
     const add = await a.callSkill('household', 'addItem', { circleId: 'c-home', type: 'shopping', text: 'Bread' });
     expect(add).toMatchObject({ ok: true, text: 'Bread' });
     expect(add.message).toMatch(/Bread/);

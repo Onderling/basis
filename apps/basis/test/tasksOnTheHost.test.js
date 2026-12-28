@@ -67,7 +67,11 @@ describe('tasks on the host', () => {
 
   it('a door\'s person reaches a tasks op by the host registry: a member lists, a stranger does not', async () => {
     await agent.setDoorCaller('telegram:1', 'member');
-    expect(refused(await agent.callSkill('tasks', 'listOpen', {}, { caller: 'telegram:1' }))).toBe(false);
-    expect(refused(await agent.callSkill('tasks', 'listOpen', {}, { caller: 'telegram:999' }))).toBe(true);
+    // past the gate: a member's read that names no circle is refused for that alone (a person's node has no default
+    // circle, and a door never takes the open one); a stranger is turned away before it
+    const pastGate = (r) => r?.code === 'circle-required';
+    expect(pastGate(await agent.callSkill('tasks', 'listOpen', {}, { caller: 'telegram:1' }))).toBe(true);
+    const stranger = await agent.callSkill('tasks', 'listOpen', {}, { caller: 'telegram:999' });
+    expect(refused(stranger) && !pastGate(stranger)).toBe(true);
   });
 });

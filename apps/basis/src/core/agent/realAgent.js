@@ -184,7 +184,7 @@ import { paramsManifest } from '../../v2/paramsManifest.js';   // #36 — the pa
 import { VaultMemory, VaultLocalStorage, VaultEncrypted, migrateVaultToEncrypted, resealVault, dropUnopenable, seedFromString, createKeyHolder } from '@onderling/vault';
 import { wireSkill } from '@onderling/sdk';
 import { createSecureMeshAgent, samePoint } from '@onderling/secure-agent';
-import { createBrowserMultiCircleTasksAgent } from '@onderling-app/tasks/browser';
+import { createBrowserMultiCircleTasksAgent, isCircleIdRequired } from '@onderling-app/tasks/browser';
 import { createBrowserPinboardAgent } from '@onderling-app/pinboard/browser';
 import { assertPinboardHostBindings } from './pinboardHostBindings.js';
 import { createChatReplyAdapters } from './chatReplyAdapters.js';   // the skills' answers in the shape the chat shells render
@@ -6228,9 +6228,17 @@ export async function createRealHouseholdAgent(opts = {}) {
   // by RolePolicy.
   // WHICH CIRCLE the tasks engine runs in when the shell names none. An engine is verbs over the circle's ONE store,
   // not a store of its own: on the bot (`householdBot`, the box) its tasks are the household circle's, so a task
-  // on a list (Klusjes) is the engine's to list, claim and complete. The painting shells keep their own default.
+  // on a list (Klusjes) is the engine's to list, claim and complete. A person's node has no such circle: a task that
+  // names no circle is refused (`circleRequired`), never put in a circle of its own.
   const choresInHousehold = Boolean(opts.householdBot || opts.tasksCircleId);   // a bot's chores are its household's (lists, reads, the gate below)
-  const tasksDefaultCircleId = botHouseholdId ?? ((typeof opts.tasksCircleId === 'string' && opts.tasksCircleId) ? opts.tasksCircleId : 'cc-default');
+  const tasksDefaultCircleId = botHouseholdId ?? ((typeof opts.tasksCircleId === 'string' && opts.tasksCircleId) ? opts.tasksCircleId : null);
+  // tasks-v0 sees the host's key as `from`: admin of every circle it opens. Demo names (Anne/Karl/Maria) only with the
+  // opt-in seedDemoData flag (OFF by default), so a real circle's roster holds only real members.
+  const tasksMembers = [{ webid: chatId.pubKey, role: 'admin' }, ...(seedDemoData ? [
+    { webid: 'webid:anne', displayName: 'Anne', role: 'coordinator' },
+    { webid: 'webid:karl', displayName: 'Karl', role: 'member' },
+    { webid: 'webid:maria', displayName: 'Maria', role: 'member' },
+  ] : [])];
   const tasksCircle = await createBrowserMultiCircleTasksAgent({
     bus,
     agent: hostAgent,
@@ -6251,26 +6259,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         return rows.find((m) => (m?.webid ?? m?.pubKey) === webid)?.role ?? null;
       } catch { return null; }
     },
-    primaryCircleConfig: opts.tasksCircleConfig ?? {
-      circleId:  tasksDefaultCircleId,
-      name:    'Onderling tasks',
-      kind:    'household',
-      members: [
-        // chatAgent's pubKey is what tasks-v0 sees as `from`; bind
-        // it to the local-demo-user webid + admin role. This is the
-        // only real member of a fresh circle — the creator.
-        { webid: chatId.pubKey, role: 'admin' },
-        // Demo-only aliases (Anne/Karl/Maria) — gated behind the opt-in
-        // seedDemoData flag (OFF by default) so a fresh REAL circle's roster
-        // holds only real members. With the flag on they let the demo +
-        // journey fixtures that mention these webids resolve to circle members.
-        ...(seedDemoData ? [
-          { webid: 'webid:anne',  displayName: 'Anne',  role: 'coordinator' },
-          { webid: 'webid:karl',  displayName: 'Karl',  role: 'member'      },
-          { webid: 'webid:maria', displayName: 'Maria', role: 'member'      },
-        ] : []),
-      ],
-    },
+    circleMembers: tasksMembers,
+    // the circle an unscoped task call goes to: a bot's own (or one the caller names); a person's node has none
+    primaryCircleConfig: opts.tasksCircleConfig
+      ?? (tasksDefaultCircleId ? { circleId: tasksDefaultCircleId, name: 'Onderling tasks', kind: 'household', members: tasksMembers } : null),
     // Mirrors `opts.pinboardPersistDb` below.  Browser passes
     // `{dbName:'cc-tasks-state', storeName:'items'}` (IDB); mobile
     // gets `{dbName:'basis.tasks', asyncStorage}` (AsyncStorage)
@@ -6309,11 +6301,10 @@ export async function createRealHouseholdAgent(opts = {}) {
   try { for (const key of await retiredTasksVault.list()) await retiredTasksVault.delete(key); }
   catch (e) { console.warn('[realAgent] could not forget the retired tasks key:', e?.message ?? e); }
 
-  // The primary tasks circle's single store needs its store<->mirror sync wired
-  // so unscoped task ops (which don't carry a circleId, so the per-op wiring at
-  // dispatch is skipped) still fan out. Idempotent with the dispatch-time wire.
+  // A bot's tasks circle needs its store<->mirror sync wired so unscoped task ops (no circleId, so the per-op wiring at
+  // dispatch is skipped) still fan out. Idempotent with the dispatch-time wire. A person's node has none (null).
   const tasksPrimaryCircleId = opts.tasksCircleConfig?.circleId ?? tasksDefaultCircleId;
-  await ensureCircleSync(tasksPrimaryCircleId);
+  if (tasksPrimaryCircleId) await ensureCircleSync(tasksPrimaryCircleId);
 
   // Registry restore-and-open — the READ side of the circle-membership registry, the consumer that
   // was missing (the writer records {handle,address} per circle on the default profile at join, but
@@ -6395,24 +6386,30 @@ export async function createRealHouseholdAgent(opts = {}) {
   // has tasks (warm-boot after persisted storage).  One cheap listOpen
   // probe avoids 4 sequential addTask round-trips that were blocking
   // every boot on mobile.  Fail-open: if the probe errors, seed anyway.
-  if (seedDemoData && opts.seedTasks !== false) {
+  // Seeded into the bot's own tasks circle only: on a person's node the open circle's store is the household's, and
+  // demo tasks there would join its lists; a person's node has no tasks circle of its own, so it gets no demo tasks.
+  const taskSeedCircle = tasksPrimaryCircleId;
+  if (seedDemoData && opts.seedTasks !== false && taskSeedCircle) {
+    const SEED_TASKS = [
+      { text: "Set up Anne's bedroom", requiredSkill: 'household' },
+      { text: 'Fix the leaky tap',     requiredSkill: 'plumbing'  },
+      { text: 'Order groceries',       assignee: 'webid:anne'     },
+      { text: 'Take out the bins',     assignee: 'webid:karl'     },
+    ];
     let alreadySeeded = false;
+    await ensureCircleSync(taskSeedCircle);
+    await tasksCircle.ensureCircle(taskSeedCircle);
     try {
-      const probe  = await chatAgent.invoke(tasksCircle.address, 'listOpen', [DataPart({})]);
+      // seeded already = one of THESE tasks is there (the circle's store holds the household demo's items too)
+      const probe  = await chatAgent.invoke(tasksCircle.address, 'listOpen', [DataPart({ circleId: taskSeedCircle })]);
       const data   = Array.isArray(probe) ? probe[0]?.data : null;
       const items  = Array.isArray(data?.items) ? data.items : [];
-      alreadySeeded = items.length > 0;
+      alreadySeeded = items.some((t) => SEED_TASKS.some((seed) => seed.text === (t?.text ?? t?.title)));
     } catch { /* fall through — seed anyway */ }
     if (!alreadySeeded) {
-      const SEED_TASKS = [
-        { text: "Set up Anne's bedroom", requiredSkill: 'household' },
-        { text: 'Fix the leaky tap',     requiredSkill: 'plumbing'  },
-        { text: 'Order groceries',       assignee: 'webid:anne'     },
-        { text: 'Take out the bins',     assignee: 'webid:karl'     },
-      ];
       for (const seed of SEED_TASKS) {
         try {
-          await chatAgent.invoke(tasksCircle.address, 'addTask', [DataPart(seed)]);
+          await chatAgent.invoke(tasksCircle.address, 'addTask', [DataPart({ ...seed, circleId: taskSeedCircle })]);
         } catch (err) {
           if (typeof console !== 'undefined') {
             console.warn('[realAgent] seed task failed:', err.message ?? err);
@@ -8375,30 +8372,21 @@ export async function createRealHouseholdAgent(opts = {}) {
           ? Number(realArgs['ttl-hours']) : 24;
         realArgs = { ...realArgs, ttlMs: hours * 60 * 60 * 1000 };
       }
-      // (B3) — circle admin skills require circleId; auto-inject
-      // from the configured circle so the user doesn't have to type it.
-      const CIRCLE_AUTO_INJECT = new Set([
-        'getCircleConfig', 'pauseCircle', 'unpauseCircle',
-        'archiveCircle',   'unarchiveCircle', 'issueInvite',
-        'listAwaitingApproval', 'getMyCircles',
-        'suggestSchedule', 'acceptSchedule',
-        'getMyAvailability', 'setMyAvailability', 'setAvailabilityOptIn',
-        'getCircleAvailability', 'listCircleMembers',
-      ]);
       // 2026-05-24 — listCircleMembers is a derived op (no real skill);
       // dispatch to getCircleConfig + the adapter unpacks members[].
       if (realOpId === 'listCircleMembers') {
-        realArgs = { ...realArgs, _derivedFromGetCircleConfig: true };
+        // one circle's members: the named one, else the open one, else refused
+        const circleId = realArgs.circleId || resolveCircleId({});
+        if (!circleId) return circleRequired(tr);
+        realArgs = { ...realArgs, circleId, _derivedFromGetCircleConfig: true };
+        await ensureCircleSync(circleId);
+        await tasksCircle.ensureCircle(circleId);
         // Swap to the real skill name; adapter inspects opId (not
         // realOpId) so it still hits the listCircleMembers branch.
         const parts = [DataPart({ circleId: realArgs.circleId })];
         const result = await chatAgent.invoke(tasksCircle.address, 'getCircleConfig', parts);
         const first = Array.isArray(result) ? result[0] : null;
         return adaptTasksReply('listCircleMembers', first?.data ?? null);
-      }
-      if (CIRCLE_AUTO_INJECT.has(realOpId) && !realArgs.circleId) {
-        const circleId = opts.tasksCircleConfig?.circleId ?? tasksDefaultCircleId;
-        realArgs = { ...realArgs, circleId };
       }
       if (realOpId === 'archiveCircle' && realArgs.confirm !== true) {
         // two-step confirm.
@@ -8461,12 +8449,9 @@ export async function createRealHouseholdAgent(opts = {}) {
           }
         }
       }
-      // F1 multi-circle (5.3) — when the dispatch carries a circle scope
-      // (circleId injected by scopeReadyDispatch, or an explicit circle),
-      // make sure that circle's circle exists before routing.  Unscoped
-      // calls leave circleId unset → resolver falls back to the primary
-      // circle (legacy single-circle behaviour).  ensureCircle is idempotent.
-      if (typeof realArgs.circleId === 'string' && realArgs.circleId) {
+      // F1 multi-circle (5.3) — a call in a circle (named, or injected by scopeReadyDispatch) makes sure that circle is
+      // open in the engine before routing; ensureCircle is idempotent.
+      const openInEngine = async (circleId) => {
         // ORDER IS LOAD-BEARING: sync FIRST, then the tasks circle.
         //
         // `ensureCircleSync` provisions this circle's pod-cache MEDIUM, and the store is bound to
@@ -8479,13 +8464,22 @@ export async function createRealHouseholdAgent(opts = {}) {
         // One-store-per-circle (G-C1): this circle's tasks live in the SAME CircleItemStore as its
         // other items, so the household store<->mirror sync is the single fan-out path — no separate
         // tasks mirror. Both calls are idempotent per circle.
-        await ensureCircleSync(realArgs.circleId);
-        await tasksCircle.ensureCircle(realArgs.circleId);
+        await ensureCircleSync(circleId);
+        await tasksCircle.ensureCircle(circleId);
+      };
+      const ask = async () => (await chatAgent.invoke(tasksCircle.address, realOpId, [DataPart(realArgs)]))?.[0]?.data ?? null;
+      if (typeof realArgs.circleId === 'string' && realArgs.circleId) await openInEngine(realArgs.circleId);
+      let data = await ask();
+      // A call that named no circle and needs one (an op that picks its own, an invite's or a list across circles,
+      // answers at once): the circle that is open, as for every other circle call (`resolveCircleId`), else refused.
+      // A person's node has no default circle of its own, and a door's call never borrows the open one.
+      if (!realArgs.circleId && !realArgs._scope && isCircleIdRequired(data)) {
+        const open = ctx?.caller ? null : resolveCircleId({});
+        if (!open) return circleRequired(tr);
+        realArgs = { ...realArgs, circleId: open };
+        await openInEngine(open);
+        data = await ask();
       }
-      const parts = [DataPart(realArgs)];
-      const result = await chatAgent.invoke(tasksCircle.address, realOpId, parts);
-      const first = Array.isArray(result) ? result[0] : null;
-      const data  = first?.data ?? null;
       if (data && noteHint) data.noteHint = noteHint;
       const adapted = adaptTasksReply(opId, data, { actor: realArgs?.actor ?? args?.actor ?? null, named: namedTask, givenTo, args: realArgs ?? args ?? {} });
       // On a household bot "wat moet ik nog doen" is MINE: the open chores this person claimed (the chat-shell reading of

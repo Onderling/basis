@@ -58,6 +58,13 @@ describe('the door caller gate', () => {
     expect(added?.code, JSON.stringify(added)).toBe('circle-required');
     const open = await agent.callSkill('tasks', 'listOpen', { circleId: 'c-open' });
     expect(JSON.stringify(open)).not.toContain('fietsband plakken');
+    // a door's READS are run again as the host (to word who holds what), and still never borrow the open circle
+    await agent.callSkill('tasks', 'addTask', { circleId: 'c-open', text: 'alleen voor de kring' });
+    for (const op of ['listOpen', 'listMine', 'listCircleMembers']) {
+      const read = await agent.callSkill('tasks', op, {}, { caller: 'telegram:111' });
+      expect(read?.code, `${op}: ${JSON.stringify(read)}`).toBe('circle-required');
+      expect(JSON.stringify(read)).not.toContain('alleen voor de kring');
+    }
   }, 90_000);
 
   it('a door\'s task is recorded as the person\'s: the host vouches for them as its actor (a household bot: its own circle)', async () => {

@@ -8010,8 +8010,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (p.self || !p.id) args = rest;
       else {
         // the read itself, as the host (the door's gate ran above), for the one named; then put through the reader's eyes
-        const { caller: _caller, ...asHost } = ctx ?? {};
-        const r = await callSkill('tasks', 'listMine', { ...rest, actor: p.id }, asHost);
+        const { caller: _caller, ...asHost } = ctx ?? {};   // still a door's read: `atDoor` (it never borrows a circle)
+        const r = await callSkill('tasks', 'listMine', { ...rest, actor: p.id }, { ...asHost, atDoor: true });
         if (!Array.isArray(r?.items)) return r;
         const theirs = r.items.filter((it) => holdersOfTask(it).includes(p.id));
         return { ...r, items: reader ? await choresForReader(theirs, reader, inCircle) : theirs, whose: p.name ?? who.trim() };
@@ -8023,7 +8023,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const reader = actorOf(ctx);
       const inCircle = doorCircleOf(ctx);
       const { caller: _caller, ...asHost } = ctx;
-      const r = await callSkill(appOrigin, opId, args, asHost);
+      const r = await callSkill(appOrigin, opId, args, { ...asHost, atDoor: true });   // still a door's: never borrows a circle
       if (!Array.isArray(r?.items)) return r;
       return { ...r, items: appOrigin === 'calendar' ? await eventsForReader(r.items, reader, inCircle) : await choresForReader(r.items, reader, inCircle) };
     }
@@ -8376,7 +8376,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // dispatch to getCircleConfig + the adapter unpacks members[].
       if (realOpId === 'listCircleMembers') {
         // one circle's members: the named one, else the open one, else refused
-        const circleId = realArgs.circleId || resolveCircleId({});
+        const circleId = realArgs.circleId || (ctx?.caller || ctx?.atDoor ? null : resolveCircleId({}));
         if (!circleId) return circleRequired(tr);
         realArgs = { ...realArgs, circleId, _derivedFromGetCircleConfig: true };
         await ensureCircleSync(circleId);
@@ -8474,7 +8474,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // answers at once): the circle that is open, as for every other circle call (`resolveCircleId`), else refused.
       // A person's node has no default circle of its own, and a door's call never borrows the open one.
       if (!realArgs.circleId && !realArgs._scope && isCircleIdRequired(data)) {
-        const open = ctx?.caller ? null : resolveCircleId({});
+        const open = ctx?.caller || ctx?.atDoor ? null : resolveCircleId({});   // a door's call, also re-run as the host
         if (!open) return circleRequired(tr);
         realArgs = { ...realArgs, circleId: open };
         await openInEngine(open);

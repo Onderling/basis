@@ -4590,3 +4590,26 @@ hers:* a stranger's address would carry all her circles. A relay's owner decides
 role) is an idea for after the alpha.
 
 **Limits for a person:** unchanged
+
+## 2026-12-28 — A person's node has no tasks circle of its own; a task names its circle
+
+**Status:** decided by Frits 2026-12-27 (no default store keeps a person's things; claimed tasks go to the person's own
+list). This entry records the data that is no longer read.
+
+**Context:** the tasks engine gave every node a circle of its own, 'cc-default' ("Onderling tasks"). A task call that
+named no circle landed there, an invite or a pause named it by itself, and the "Tasks → My things" switch copied claimed
+tasks into it. No decision kept it.
+
+**Decision:** on a person's node (web, phone, a person's box) the engine has no such circle. A task call that names no
+circle is asked in the circle that is open, as a household call is, and refused with `circle-required` ("Which circle is
+this for?") when none is open. A door's call (a Telegram line on a person's box) never borrows the open circle, also
+when the host reads again on the door's behalf. A household bot keeps its own circle. The tasks kept in 'cc-default' are
+not read (declared in `apps/tasks-v0/src/browser.data-break.json`). One step stays: until the claim mirror writes to
+the person's own personal list, a copy made with the switch on still goes to 'cc-default', and nothing shows it.
+
+**Alternatives / why:** *move the old tasks into the own store once, as the household rows moved:* nothing asked for it,
+and the household move was decided for rows a person's box held from Telegram. *Keep 'cc-default' as the person's
+"mine":* that is the private home circle Frits said he did not intend.
+
+**Limits for a person:** unchanged
+

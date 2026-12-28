@@ -73,5 +73,9 @@ describe('tasks on the host', () => {
     expect(pastGate(await agent.callSkill('tasks', 'listOpen', {}, { caller: 'telegram:1' }))).toBe(true);
     const stranger = await agent.callSkill('tasks', 'listOpen', {}, { caller: 'telegram:999' });
     expect(refused(stranger) && !pastGate(stranger)).toBe(true);
+    // a person's box opens no circle: a Telegram task line that names none is refused with the question, and kept nowhere
+    const line = await agent.callSkill('tasks', 'addTask', { text: 'band oppompen' }, { caller: 'telegram:1' });
+    expect(line).toMatchObject({ ok: false, code: 'circle-required' });
+    expect(line.error).toMatch(/circle|kring/i);
   });
 });

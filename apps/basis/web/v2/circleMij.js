@@ -10,7 +10,8 @@
  *
  * Pure render — the host (`circleApp.js`) owns the op calls:
  *   onSetProperty(key, value)                        → setProfileProperty (default profile)
- *   onSaveDriver(section, {text, tags, labels, categoryId})                 → the shared saveDriver (setProfileDriver / removeProfileDriver)
+ *   onSaveDriver(section, {text, tags, labels, categoryId, matchMode?})     → the shared saveDriver (setProfileDriver / removeProfileDriver);
+ *                                                    matchMode only when the person tapped one in the form
  *   onRemoveDriver(key)                                 → the shared removeDriver (removeProfileDriver)
  *   onCreatePersona(name, { takeOfferings })         → createProfile (newPersonaArgs)
  *   onToggleDisclosure(circleId, key, on, personaId) → setProfileDisclosure
@@ -19,7 +20,7 @@
  *   onShareToCircle(circleId, personaId)             → push the release to the roster
  */
 
-import { driverSections, interestTagsAfter } from '../../src/v2/driversSection.js';
+import { driverSections, interestTagsAfter, addFormMatchChoice } from '../../src/v2/driversSection.js';
 import { MATCH_MODES } from '@onderling/agent-registry';   // off · quiet · notify, in the order the control shows them
 import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, off until tapped
 import { translatorOr } from '../../src/locales/translatorOr.js';
@@ -40,6 +41,35 @@ function section(tr, labelKey) {
   const sec = el('section', 'cc-mij__section');
   sec.appendChild(sectionLabel(tr(labelKey)));
   return sec;
+}
+
+/**
+ * The add form's "use for matching" (the shared `addFormMatchChoice`): three buttons, the usual one pre-pressed, a tap
+ * kept in the form. Returns null when the form does not ask; else the node and `picked()` (null until tapped).
+ */
+function addFormMatching(tr, ds) {
+  let picked = null;
+  if (!addFormMatchChoice(ds)) return null;
+  const box = el('div', 'cc-mij__matching cc-mij__add-matching');
+  box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.mij.add_matching_title')));
+  const modes = el('span', 'cc-mij__matching-modes');
+  modes.setAttribute('role', 'group');
+  modes.setAttribute('aria-label', tr('circle.mij.add_matching_title'));
+  const paint = () => {
+    const choice = addFormMatchChoice(ds, picked);
+    modes.replaceChildren();
+    for (const mode of choice.modes) {
+      const btn = el('button', `cc-mij__matching-mode${mode === choice.mode ? ' is-active' : ''}`, tr(`circle.mij.match_mode.${mode}`));
+      btn.type = 'button';
+      btn.dataset.mode = mode;
+      btn.setAttribute('aria-pressed', String(mode === choice.mode));
+      btn.addEventListener('click', () => { picked = mode; paint(); });
+      modes.appendChild(btn);
+    }
+  };
+  paint();
+  box.append(modes, el('p', 'cc-mij__matching-note', tr('circle.mij.add_matching_note')));
+  return { node: box, picked: () => (addFormMatchChoice(ds, picked).chosen ? picked : null) };
 }
 
 export function renderMij(container, {
@@ -231,11 +261,13 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
       tag.placeholder = tr('circle.mij.interest_add_ph');
       const save = el('button', 'cc-btn cc-btn--primary', tr('circle.mij.offering_save'));
       save.type = 'button';
+      const matching = addFormMatching(tr, ds);   // asked while the interests driver is new
       save.addEventListener('click', () => {
         const v = tag.value.trim();
-        if (v) onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { add: v }) });
+        const matchMode = matching?.picked() ?? null;
+        if (v) onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { add: v }), ...(matchMode ? { matchMode } : {}) });
       });
-      form.append(tag, save);
+      form.append(tag, ...(matching ? [matching.node] : []), save);
       panel.appendChild(form);
       continue;
     }
@@ -270,17 +302,19 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
         if (costKey) labels.appendChild(el('span', 'cc-mij__labels-cost', tr(costKey)));
       };
       text.addEventListener('input', paintLabels);
+      const matching = addFormMatching(tr, ds);
       const save = el('button', 'cc-btn cc-btn--primary', tr('circle.mij.offering_save'));
       save.type = 'button';
       save.addEventListener('click', () => {
         if (!text.value.trim() && !tags.value.trim()) return;   // nothing to match on
         const { labels: accepted, categoryId } = proposed();
-        onSaveDriver(ds.id, { text: text.value.trim(), tags: tags.value.trim(), labels: accepted, categoryId });
+        const matchMode = matching?.picked() ?? null;
+        onSaveDriver(ds.id, { text: text.value.trim(), tags: tags.value.trim(), labels: accepted, categoryId, ...(matchMode ? { matchMode } : {}) });
       });
       const cancel = el('button', 'cc-btn cc-btn--ghost', tr('circle.mij.offering_cancel'));
       cancel.type = 'button';
       cancel.addEventListener('click', () => form.remove());
-      form.append(text, tags, labels, save, cancel);
+      form.append(text, tags, labels, ...(matching ? [matching.node] : []), save, cancel);
       add.after(form);
       text.focus();
     });

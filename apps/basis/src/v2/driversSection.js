@@ -9,7 +9,9 @@
  * Other driver kinds (hobby, desire, motivation, …) show in Goals, so nothing that still matches is hidden; an add there
  * is a goal.
  */
+import { MATCH_MODES, defaultMatchMode } from '@onderling/agent-registry';
 import { offeringKeyFor } from './offeringKey.js';
+import { setMatchMode } from './matchSteering.js';
 /** Interests are ONE driver under this key; its tags carry the meaning. */
 export const INTERESTS_DRIVER_KEY = 'interests';
 
@@ -82,12 +84,49 @@ export function interestTagsAfter(current = [], { add = null, remove = null } = 
  * Save an add or an edit through the waist. Interests with no tags left are REMOVED (an empty driver is not one).
  * @returns {Promise<{ok: boolean, reason?: string}>}
  */
-export async function saveDriver({ callSkill, personaId = 'default', section, input = {} } = {}) {
+export async function saveDriver({ callSkill, personaId = 'default', section, input = {}, matchTargets = [] } = {}) {
   const args = driverWriteArgs(section, input);
   if (!args) return { ok: false, reason: 'empty' };
   if (section === 'interests' && !args.tags) return removeDriver({ callSkill, personaId, key: args.key });
-  try { return (await callSkill('agents', 'setProfileDriver', { id: personaId, ...args })) ?? { ok: false }; }
+  let res;
+  try { res = (await callSkill('agents', 'setProfileDriver', { id: personaId, ...args })) ?? { ok: false }; }
   catch (e) { return { ok: false, reason: e?.message ?? 'failed' }; }
+  // the add form's "use for matching", when the person tapped one: the existing choice per driver per circle, written
+  // for each circle they are in now (`matchChoiceTargets`). Untouched, nothing is written: the usual value holds as
+  // "not chosen", as it does in a circle joined later.
+  if (res?.ok !== false && MATCH_MODES.includes(input?.matchMode)) {
+    for (const tg of Array.isArray(matchTargets) ? matchTargets : []) {
+      if (tg?.circleId && tg?.personaId) await setMatchMode({ callSkill, personaId: tg.personaId, circleId: tg.circleId, key: args.key, mode: input.matchMode });
+    }
+  }
+  return res;
+}
+
+/**
+ * "Use for matching" as the add form of a driver asks it: the three values with the kind's usual one pre-selected.
+ * `picked` is what the person tapped (null: nothing yet); a tap is a choice, also of the usual value. Interests are ONE
+ * driver: asked when it is new, not when a tag is added to it (its line per circle is in the Circles section then).
+ * @param {{id: string, kind: string, tags?: string[]}} ds  a section from `driverSections`
+ * @param {string|null} [picked]
+ * @returns {{modes: readonly string[], preset: string, mode: string, chosen: boolean}|null}  null: the form does not ask
+ */
+export function addFormMatchChoice(ds, picked = null) {
+  if (!ds || !SECTIONS[ds.id]) return null;
+  if (ds.id === 'interests' && (ds.tags?.length ?? 0) > 0) return null;
+  const preset = defaultMatchMode(ds.kind);
+  const chosen = MATCH_MODES.includes(picked);
+  return { modes: MATCH_MODES, preset, mode: chosen ? picked : preset, chosen };
+}
+
+/**
+ * The circles the person is in now, each with the self that is in it (whose disclosure holds the choice there), off the
+ * Me view model (`buildMijViewModel`). What the add form's choice is written for.
+ * @returns {Array<{circleId: string, personaId: string}>}
+ */
+export function matchChoiceTargets(model) {
+  return (Array.isArray(model?.circles) ? model.circles : [])
+    .filter((c) => c?.circleId && c?.matchingPersonaId)
+    .map((c) => ({ circleId: c.circleId, personaId: c.matchingPersonaId }));
 }
 
 /** Take a driver off the persona, by key, through the waist. */

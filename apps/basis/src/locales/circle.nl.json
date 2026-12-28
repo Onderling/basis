@@ -9470,6 +9470,14 @@
       "text": "niet gekozen: dit is het gebruikelijke",
       "doc": "mij#circles — small note on a row whose value the person never chose (the kind's default)."
     },
+    "add_matching_title": {
+      "text": "Gebruiken om te matchen",
+      "doc": "mij#drivers — the add form of an offering, interest or goal: heading of the three-way matching choice, the kind's usual value pre-selected."
+    },
+    "add_matching_note": {
+      "text": "Vooraf gekozen: het gebruikelijke. Wat je kiest geldt in de kringen waar je nu in zit; een kring waar je later bij komt begint met het gebruikelijke. Per kring pas je het aan bij de kringen.",
+      "doc": "mij#drivers — the add form: under the three-way matching choice, what a pick does now and what a circle joined later gets."
+    },
     "match_mode": {
       "off": {
         "text": "uit",

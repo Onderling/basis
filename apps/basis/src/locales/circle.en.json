@@ -9475,6 +9475,14 @@
       "text": "not chosen: this is the usual for it",
       "doc": "mij#circles — small note on a row whose value the person never chose (the kind's default)."
     },
+    "add_matching_title": {
+      "text": "Use for matching",
+      "doc": "mij#drivers — the add form of an offering, interest or goal: heading of the three-way matching choice, the kind's usual value pre-selected."
+    },
+    "add_matching_note": {
+      "text": "Pre-selected: the usual for it. What you pick holds in the circles you are in now; a circle you join later starts with the usual one. You can change it per circle under the circles.",
+      "doc": "mij#drivers — the add form: under the three-way matching choice, what a pick does now and what a circle joined later gets."
+    },
     "match_mode": {
       "off": {
         "text": "off",

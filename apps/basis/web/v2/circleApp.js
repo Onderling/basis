@@ -175,7 +175,7 @@ import { renderRecordScreen } from './recordScreen.js';
 // personas#1 — the "Mij → persona's" surface (general persona + persona cards + per-circle sharing)
 // + its shared read-model; the one "About me" on both shells (the single-persona About-me it replaced is retired).
 import { renderMij } from './circleMij.js';
-import { saveDriver, removeDriver } from '../../src/v2/driversSection.js';
+import { saveDriver, removeDriver, matchChoiceTargets } from '../../src/v2/driversSection.js';
 import { loadMijModel } from '../../src/v2/mijLoader.js';
 // feedback-extension P2c — load downloadable extension mappings + the load-time sandbox gate.
 import { loadMappings } from '@onderling/pod-routing/mappings';
@@ -7958,7 +7958,7 @@ async function openAboutMePanel(personaId) {
       },
       // The drivers (offerings · interests · goals) on the general persona, through the one shared write path.
       onSaveDriver: async (section, input) => {
-        await saveDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', section, input });
+        await saveDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', section, input, matchTargets: matchChoiceTargets(model) });
         await draw();
       },
       onRemoveDriver: async (key) => {

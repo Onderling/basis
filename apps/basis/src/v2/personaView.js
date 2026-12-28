@@ -372,6 +372,7 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
         chosenName,
         rows,
         matching,
+        matchingPersonaId: self?.id ?? null,   // the self whose disclosure holds the matching choice here
         asking,
         addable,
         canWithdraw: rows.length === 0 && onLane,

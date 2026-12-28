@@ -21,7 +21,7 @@
  * (p0-p3 — the at-rest sealing posture the per-circle pod PRODUCER reads). Orthogonal, set
  * independently.
  */
-import { normaliseCircleStoragePosture } from '@onderling/pod-routing';
+import { normaliseCircleStoragePosture, postureHasSharedPod } from '@onderling/pod-routing';
 
 /**
  * Read the circle's current storage tier from pinboard and return it as a `pod`
@@ -45,15 +45,13 @@ export async function loadCircleStoragePod({ callSkill, circleId } = {}) {
 }
 
 /**
- * Whether the circle keeps its data in a pod its members share (`shared`, `hybrid`), as `loadCircleStoragePod` reads it.
- * The one answer for both sides of a join: the invite says `podBacked` from it, and the admin asks it again before it
- * admits someone who asked over NKN, because then the pod is the only thing that reaches them afterwards (NKN carries
- * no circle address).
+ * Whether the circle keeps its data in a pod its members share, as `loadCircleStoragePod` reads it: pod-routing's
+ * `postureHasSharedPod`, the answer the admin's code check reads too. The invite says `podBacked` from it.
  * @param {{pod?:string}|null} storage
  * @returns {boolean}
  */
 export function circleKeepsSharedPod(storage) {
-  return storage?.pod === 'shared' || storage?.pod === 'hybrid';
+  return postureHasSharedPod(storage?.pod);
 }
 
 /**

@@ -33,7 +33,6 @@
  */
 
 import { inviteRefusalOf } from '../../v2/inviteRefusals.js';
-import { loadCircleStoragePod, circleKeepsSharedPod } from '../../v2/circleStoragePolicy.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 /** How long a joiner waits for the admin's answer to its redeem; no try of it is made after the wait. */
@@ -105,26 +104,15 @@ export function makeHandleGroupRedeemRequest({
     const joiner = overNkn ? signer : fromAddr;
     let reply;
     try {
-      // Nobody is admitted into a circle that cannot reach them. Asked over NKN, the joiner is reached afterwards only
-      // through the circle's shared pod (NKN carries no circle address), so without one the request is refused before
-      // the code is spent: the same condition the joiner's own redeem applies (`redeemMayAskOverNkn`).
-      if (overNkn) {
-        const storage = await loadCircleStoragePod({ callSkill, circleId: groupId });
-        // a device that does not hold this circle (a sibling on the persona's NKN address) stays silent, as for no code
-        // here: its refusal could overtake the real admin's answer
-        if (storage === null) {
-          logger.info?.(`[group-redeem] ${String(groupId).slice(0, 12)}… is not on this device: left to the device that holds it`);
-          return;
-        }
-        if (!redeemMayAskOverNkn({ podBacked: circleKeepsSharedPod(storage) })) {
-          logger.warn?.('[group-redeem] a request over NKN for a circle with no shared pod: refused, nothing would reach them');
-          throw Object.assign(new Error('unreachable'), { refusal: 'circle-cannot-reach-you' });
-        }
-      }
       const result = await callSkill('pinboard', 'verifyMembershipCodeForPeer', {
         groupId, code,
         requesterWebid: joiner,
         requesterKey: (!overNkn && typeof identityOf === 'function' ? identityOf(fromAddr) : null) || joiner,
+        // Nobody is admitted into a circle that cannot reach them. Asked over NKN, the joiner is reached afterwards only
+        // through the circle's shared pod (NKN carries no circle address): the code check refuses `circle-cannot-reach-you`
+        // without one, after its "no code here" (a sibling that does not hold the circle stays silent) and before it
+        // spends the code. The same condition the joiner's own redeem applies (`redeemMayAskOverNkn`).
+        ...(overNkn ? { mustKeepSharedPod: true } : {}),
         ...(shareCard   ? { shareCard: true } : {}),
         ...(peerDisplay ? { peerDisplay }     : {}),
         // Identity 5B/C — the JOINER's per-circle address + its cross-circle link PROOF,
@@ -186,13 +174,9 @@ export function makeHandleGroupRedeemRequest({
         if (result.joinStatement?.body && result.joinStatement?.sig) reply.joinStatement = result.joinStatement;
       }
     } catch (err) {
-      // the exception stays on this device (its text can carry internals); the joiner hears the catch-all code, or the
-      // named refusal this handler threw itself
-      if (err?.refusal) reply = { error: inviteRefusalOf(err.refusal) };
-      else {
-        logger.warn?.('[group-redeem] the admitting step threw', err?.message ?? err);
-        reply = { error: 'join-refused' };
-      }
+      // the exception stays on this device (its text can carry internals); the joiner hears the catch-all code
+      logger.warn?.('[group-redeem] the admitting step threw', err?.message ?? err);
+      reply = { error: 'join-refused' };
     }
     try {
       // the one reply on the person key: the answer when the request proved its code, else the refusal (the request was
@@ -268,8 +252,9 @@ export function makeHandleGroupRedeemRequest({
  */
 /**
  * Whether a redeem may be asked over NKN: only when the circle keeps a shared pod, because after the join the pod is
- * what reaches a member NKN brought in (NKN carries no circle address). One condition for every persona, and the admin
- * checks it again on the way in. A circle may mix members on a connection point and members on NKN.
+ * what reaches a member NKN brought in (NKN carries no circle address). One condition for every persona; the admin's
+ * code check applies it again on the way in (`mustKeepSharedPod`, read from pod-routing's `postureHasSharedPod`, the
+ * same answer the invite's `podBacked` comes from). A circle may mix members on a connection point and members on NKN.
  * @param {{podBacked?: boolean}} a
  * @returns {boolean}
  */

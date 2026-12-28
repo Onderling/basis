@@ -30,4 +30,5 @@ export {
   isCircleStoragePosture,
   normaliseCircleStoragePosture,
   posturePodUriRequired,
+  postureHasSharedPod,
 }                                       from './src/circleStoragePosture.js';

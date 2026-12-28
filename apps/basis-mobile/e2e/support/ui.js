@@ -1,6 +1,7 @@
 /* global device, element, by, expect */
 // The phone walks' shared moves: launch, poll for a screen, tap through the moment one RN modal closes as the next
 // opens, and the first boot of a fresh install. One copy, so a fix to a flake lands in every walk.
+const { execFileSync } = require('child_process');
 const { mayWipe } = require('./wipeOk');
 
 async function launch({ fresh = false } = {}) {
@@ -69,7 +70,7 @@ async function backToLauncher(tries = 4) {
 }
 
 /** The person's own editor (the About-me panel), as a person opens it: the persona button opens the persona panel, and
- *  "Edit" beside the name (`mij-edit`) opens the editor. With several selves the panel has a tab per self: the general
+ *  a tap on the name there (`persona-panel-name`) opens the editor. With several selves the panel has a tab per self: the general
  *  self's is picked first, so the editor is the general self's. */
 async function openAboutMe() {
   await backToLauncher();
@@ -79,8 +80,10 @@ async function openAboutMe() {
     await element(by.id('persona-panel-tab-default')).tap();
     await new Promise((r) => setTimeout(r, 600));
   }
-  await tapSoon(by.id('mij-edit'), 15_000);
+  await tapSoon(by.id('persona-panel-name'), 15_000);
   await soon(by.id('circle-aboutme-panel'), 20_000);
+  // the window shows "Loading…" until the personas are read; its scroll view exists only after that
+  await soon(by.id('circle-aboutme-panel-scroll'), 30_000);
 }
 
 /** A walk that deletes the app must never run on a person's phone: an emulator, or an agreed test device the run names
@@ -109,6 +112,45 @@ async function tapAlertButton(word, ms = 20_000) {
  */
 const adbSerial = () => process.env.ANDROID_SERIAL || process.env.DETOX_ADB_NAME || null;
 
+/** The device's screen in pixels, by adb (`wm size`: an override, when set, is the one in force), cached per serial. */
+const screenSizes = new Map();
+function screenSize(serial) {
+  if (!screenSizes.has(serial)) {
+    const out = execFileSync('adb', [...(serial ? ['-s', serial] : []), 'shell', 'wm', 'size'], { encoding: 'utf8' });
+    const all = [...out.matchAll(/(\d+)x(\d+)/g)];
+    const m = all[all.length - 1];
+    if (!m) throw new Error(`no screen size from adb: ${out.trim()}`);
+    screenSizes.set(serial, { w: Number(m[1]), h: Number(m[2]) });
+  }
+  return screenSizes.get(serial);
+}
+
+/**
+ * Scroll until `matcher` is visible, by a finger's swipe through adb (`input swipe`), not Detox's `scroll()`: a
+ * ScrollView inside an RN Modal (the editor's PartWindow) does not move under `whileElement(...).scroll()` (measured
+ * 2026-12-28: the walk scrolled nothing, an adb swipe moved it). The swipe runs down the middle of the screen, from 70%
+ * to 35% of its height (`up` the other way), where a bottom sheet's content is; a swipe that moves taps nothing.
+ * @param {object} matcher        what must come into view
+ * @param {object} [o]
+ * @param {'down'|'up'} [o.direction='down']  which way the content goes (down = towards its end)
+ * @param {number} [o.swipes=12]  how many swipes before it gives up (with a screenshot of what showed)
+ */
+async function scrollUntilVisible(matcher, { direction = 'down', swipes = 12 } = {}) {
+  const serial = adbSerial() || device.id;
+  const { w, h } = screenSize(serial);
+  const x = Math.round(w / 2);
+  const [from, to] = direction === 'up' ? [0.35, 0.7] : [0.7, 0.35];
+  for (let i = 0; i <= swipes; i += 1) {
+    if (await isVisible(matcher)) return;
+    if (i === swipes) break;
+    execFileSync('adb', [...(serial ? ['-s', serial] : []), 'shell', 'input', 'swipe',
+      String(x), String(Math.round(h * from)), String(x), String(Math.round(h * to)), '400']);
+    await new Promise((r) => setTimeout(r, 700));   // let the fling settle before reading the screen
+  }
+  try { await device.takeScreenshot(`not-scrolled-into-view-${Date.now()}`); } catch { /* the device may be gone */ }
+  throw new Error(`not visible after ${swipes} swipes ${direction}: ${JSON.stringify(matcher)}`);
+}
+
 /**
  * A row of the Circles "+ Add" window (`new`: Make a circle, `join`: I have an invitation): in the empty list itself,
  * else behind the header's one "+ Add" (testID launcher-add).
@@ -119,4 +161,4 @@ async function tapCircleAdd(id, ms = 30_000) {
   await tapSoon(row, ms);
 }
 
-module.exports = { tapCircleAdd, adbSerial, tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };
+module.exports = { tapCircleAdd, adbSerial, scrollUntilVisible, tapAlertButton, launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openOnboardingStrip, openAboutMe };

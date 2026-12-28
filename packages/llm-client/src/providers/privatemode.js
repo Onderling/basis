@@ -67,9 +67,10 @@ function oneAtATime(fn, signal) {
  * completions are served; anything else answers 404 in the same shape.
  *
  * @param {object} client   a `PrivatemodeAI` instance (or any object with `chat.completions.create`)
- * @param {{ extraBody?: object }} [a]  fields merged into every body (e.g. `{ reasoning_effort: 'low' }`)
+ * @param {{ extraBody?: object, secret?: string|null }} [a]  fields merged into every body (e.g. `{ reasoning_effort: 'low' }`);
+ *   `secret`: the key, cut out of any reason passed on
  */
-export function privatemodeFetch(client, { extraBody = null } = {}) {
+export function privatemodeFetch(client, { extraBody = null, secret = null } = {}) {
   const respond = (status, payload) => ({
     ok: status >= 200 && status < 300, status,
     headers: { get: () => null },
@@ -88,10 +89,31 @@ export function privatemodeFetch(client, { extraBody = null } = {}) {
       );
       return respond(200, result);
     } catch (err) {
-      const status = Number(err?.status) || 502;
-      return respond(status, String(err?.message ?? err));
+      const { status, reason } = sdkFailure(err, { secret });
+      return respond(status, reason);
     }
   };
+}
+
+/**
+ * What a failed SDK call answered, as a status and one line. The SDK's OpenAI client wraps every failure of its own
+ * transport (attestation, the key at the secret service, the network) as "Connection error." with no status, and keeps
+ * the real answer in `err.cause` — a refused key reads "… doing attest request: Unauthorized (status code: 401)"
+ * (measured 2026-12-28). Without the cause a refused key and a dead route looked alike, and the box blamed neither.
+ * So: the error's own status, else the cause's "status code: NNN", else 502; the reason is the message, with the
+ * cause's last line after it. The key, should a message ever carry it, is cut out.
+ * @param {any} err  @param {{ secret?: string|null }} [o]
+ * @returns {{ status: number, reason: string }}
+ */
+export function sdkFailure(err, { secret = null } = {}) {
+  const causeText = err?.cause ? String(err.cause?.message ?? err.cause) : '';
+  const fromCause = Number(/status code:?\s*(\d{3})/i.exec(causeText)?.[1]) || 0;
+  const status = Number(err?.status) || (fromCause >= 400 && fromCause < 600 ? fromCause : 502);
+  const lastLine = causeText.split('\n').map((l) => l.trim().replace(/^#\d+:\s*/, '')).filter(Boolean).pop() ?? '';
+  const message = String(err?.message ?? err ?? 'failed').trim();
+  let reason = lastLine && !message.includes(lastLine) ? `${message} (${lastLine})` : message;
+  if (secret) reason = reason.split(String(secret)).join('…');
+  return { status, reason: reason.slice(0, 300) };
 }
 
 /**
@@ -127,8 +149,9 @@ export function cacheSaltFor(secret, cacheKey = null) {
  */
 export async function privatemodeProvider({ apiKey, auth, model = PRIVATEMODE_DEFAULT_MODEL, thinking = 'off', client = null, sdk = null, timeoutMs, defaultOptions, cacheSalt = null } = {}) {
   let c = client;
+  let key = null;
   if (!c) {
-    const key = apiKey ?? (auth ? null : readPrivatemodeKey());
+    key = apiKey ?? (auth ? null : readPrivatemodeKey());
     if (!key && !auth) {
       throw Object.assign(new Error('privatemode: no key — set PRIVATEMODE_API_KEY, or PRIVATEMODE_API_KEY_FILE, or ~/.privatemode-apikey'), { code: 'NO_KEY' });
     }
@@ -138,7 +161,7 @@ export async function privatemodeProvider({ apiKey, auth, model = PRIVATEMODE_DE
   const extraBody = reasoningBodyFor(model, thinking);
   const base = ollamaProvider({
     baseUrl: PRIVATEMODE_ENDPOINT, model, timeoutMs, defaultOptions, label: 'privatemode',
-    fetchFn: privatemodeFetch(c, { extraBody }),
+    fetchFn: privatemodeFetch(c, { extraBody, secret: key }),
     ...(cacheSalt ? { bodyFor: ({ cacheKey }) => ({ cache_salt: cacheSaltFor(cacheSalt, cacheKey) }) } : {}),
   });
   return {

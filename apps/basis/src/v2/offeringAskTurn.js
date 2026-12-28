@@ -17,6 +17,8 @@ import { offeringKeyFor } from './offeringKey.js';
 import { isPairCircleId } from './pairCircleId.js';
 
 const NAME_LENGTH = 128;
+/** How many questions told "not delivered" this device remembers, so a repeat of one is not told again. */
+const TOLD_KEPT = 500;
 const nameOf = (v) => (typeof v === 'string' && v.trim() && v.trim().length <= NAME_LENGTH ? v.trim() : null);
 /** An offering's name on the wire: its key, however the sender wrote it. */
 const keyOf = (v) => (typeof v === 'string' && v.trim() ? offeringKeyFor({ text: v }) : null);
@@ -95,6 +97,7 @@ export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn,
   }
   let send = null;   // the contact channel's `sendTurn`, handed over when the shell composes the channel
   let notice = null;   // …and its `sendNotice`: sent, never stored as a turn
+  const toldUndelivered = new Set();   // the questions already told "not delivered" (sender, circle, question id), oldest first
   const say = (reason) => { try { refused?.(reason); } catch { /* the log never breaks a turn */ } };
   const mkId = typeof genId === 'function' ? genId : () => `oa-${now()}-${Math.random().toString(36).slice(2, 10)}`;
   const addressIn = (circleId) => { try { return myAddressIn(circleId) ?? null; } catch { return null; } };
@@ -154,6 +157,11 @@ export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn,
       const row = (await fromMemberOf(ask.circleId, m)).row;
       const to = typeof row?.circleAddress === 'string' && row.circleAddress ? row.circleAddress : null;
       if (!to) return false;
+      // told once PER QUESTION: an earlier refused turn of theirs (another question, a plain turn) never silences this one
+      const key = `${row.webid}|${ask.circleId}|${ask.id}`;
+      if (toldUndelivered.has(key)) return false;
+      toldUndelivered.add(key);
+      if (toldUndelivered.size > TOLD_KEPT) toldUndelivered.delete(toldUndelivered.values().next().value);
       // a notice, not a turn: answering with a stored turn would count them as written to, and the door would let on
       // everything they send after it
       const res = await notice({ peerAddr: to, threadId: row.webid, inCircle: ask.circleId, text: undeliveredWords(ask.offering), offeringAnswer: { id: ask.id, verdict: 'undelivered', offering: ask.offering } });

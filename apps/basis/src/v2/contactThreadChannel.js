@@ -800,6 +800,7 @@ export function createContactThreadChannel({
   async function sendNotice({ peerAddr, threadId, inCircle, text = '', offeringAnswer } = {}) {
     const offering = offeringFieldsOf({ offeringAnswer });
     if (!peerAddr || !inCircle || !offering.offeringAnswer || typeof sendToPeer !== 'function') return { refused: 'invalid' };
+    if (await blockedNow(resolveId(peerAddr), peerAddr)) return { refused: 'blocked' };   // nothing to a blocked person
     const envelope = { id: mkId(), kind: subtypes.out, ts: now(), author: localActor ?? null, body: String(text ?? ''), extras: { threadId: contactParts(threadId).webid, threadKey: threadId, ...offering } };
     if (typeof sealFor === 'function') {
       try { const sealed = await sealFor(peerAddr, { text: envelope.body, ...offeringFieldsOnWire(offering) }, { circleId: inCircle }); if (sealed) envelope.extras.sealed = sealed; } catch { /* unsealed: refused below */ }
@@ -855,7 +856,7 @@ export function createContactThreadChannel({
         // its sender as not delivered, once per sender as the door says (`tell`)
         let refused = null;
         const verdict = await decideAtDoor({ ...(question ? { question, onDropped: (r) => { refused = r; } } : {}), contactId: resolveId(fromAddr), fromAddr, text, card, messageId: payload.messageId ?? null, ts: Number.isFinite(payload.ts) ? payload.ts : null, to: ctx?.to ?? null, linkToken });
-        if (verdict === 'dropped' && question && refused?.tell === true) Promise.resolve(offeringAsks?.undelivered?.(asked)).catch(() => {});
+        if (verdict === 'dropped' && question && refused && refused.reason !== 'duplicate') Promise.resolve(offeringAsks?.undelivered?.(asked)).catch(() => {});
         if (verdict !== 'known' && verdict !== 'member') { try { onDoor?.({ verdict }); } catch { /* a count never breaks a turn */ } return; }
         // a circle member writing first: a thread, but NOT a contact until the person answers. Their card waits for that
         // answer (bounded, in memory: a later turn carries it again); the pair roster is left until they are a contact.

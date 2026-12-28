@@ -7636,7 +7636,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     return perLang(defaultListsByLang, lang, (tLang) => ({
       manifest: listsManifest,
       ops: makeListsOps({
-        storeFor: (circleId) => householdService.stores.getStore(circleId),
+        storeFor: (circleId) => householdService.stores.getStore(circleId), openForWrite: ensureCircleSync,   // a write opens its circle
         // No localisation on a bare agent: a key IS the message (the basis default table's rule); a call's language wins.
         t: tLang,
         activeCircle: () => resolveCircleId({}),

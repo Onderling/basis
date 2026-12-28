@@ -481,7 +481,7 @@ import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachm
 import {
   outOfCircleShareOffered,
   shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
-  shareErrorStatusKey, circleStoreOf,
+  shareErrorStatusKey, writableStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
 import { renderRecipientPicker } from './recipientPicker.js';
@@ -718,7 +718,7 @@ async function shareItemToContact({ itemId, fromCircleId, toCircleId, by, recipi
     post: async (taggedPost) => {
       try {
         const svc = await _circleServiceFor(taggedPost.fromCircleId);
-        const store = circleStoreOf(svc, taggedPost.fromCircleId);
+        const store = await writableStoreOf(svc, taggedPost.fromCircleId);   // a write: the circle opened first
         if (store && typeof store.put === 'function') await store.put(taggedPost, { by: taggedPost.by });
       } catch { /* best-effort */ }
     },
@@ -983,6 +983,8 @@ function circleComposerCommands() {
 function listsOpsForShell() {
   return makeListsOps({
     storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId),
+    // an op that writes into a circle opens it first, so its sync runs (the phone's twin in phoneAppOps)
+    openForWrite: (circleId) => circleHouseholdAgent?.ensureCircleSync?.(circleId),
     t,
     activeCircle: () => getActiveCircle(),
     // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the phone's twin in phoneAppOps)

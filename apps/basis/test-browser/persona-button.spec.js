@@ -25,8 +25,8 @@ test('the persona button is on every tab with the settings button, opens the pan
   await expect(page.locator('.cc-persona-panel'), 'the panel opens over the tab').toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-tab="circles"]')).toHaveClass(/is-active/);
   await page.locator('.cc-persona-panel__name').click();
-  await expect(page.locator('.cc-screen-panel .cc-profile__display'), 'the editor opens from any tab').toBeVisible({ timeout: 15_000 });
-  await page.locator('.cc-screen-panel .cc-profile__display').fill('Anna Bakker');
+  await expect(page.locator('.cc-screen-panel .cc-profile__name'), 'the editor opens from any tab').toBeVisible({ timeout: 15_000 });
+  await page.locator('.cc-screen-panel .cc-profile__name').fill('Anna Bakker');
   await page.locator('.cc-screen-panel .cc-profile__save').click();
   await page.waitForTimeout(1500);
   await page.locator('.cc-screen-panel__close').click();

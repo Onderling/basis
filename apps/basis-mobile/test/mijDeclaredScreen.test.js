@@ -51,12 +51,13 @@ describe('Mij — one declared screen on both shells', () => {
 
 
 
-  it('the identity fields and the location live in the person\'s own editor on both shells', () => {
+  it('the one name field and the location live in the person\'s own editor on both shells', () => {
     const webEditor = code(read('../../basis/web/v2/profileBasics.js'));
     expect(fnOf(webHost, 'openAboutMePanel')).toMatch(/renderProfileBasics\(/);
     const mobileEditor = code(read('../src/screens/v2/ProfileBasics.js'));
     expect(code(read('../src/screens/v2/CircleMijScreen.js'))).toMatch(/<ProfileBasics\b/);
-    for (const src of [webEditor, mobileEditor]) expect(src).toMatch(/circle\.profile\.(handle|location)/);
-    for (const src of [fnOf(webHost, 'openAboutMePanel'), mobileEditor]) expect(src).toMatch(/setMyHandle[\s\S]*setMyLocation|setMyLocation[\s\S]*setMyHandle/);
+    for (const src of [webEditor, mobileEditor]) expect(src).toMatch(/circle\.profile\.your_name[\s\S]*circle\.profile\.location/);
+    // the name through the one shared save (both facts, as typed), the place by its own op
+    for (const src of [fnOf(webHost, 'openAboutMePanel'), mobileEditor]) expect(src).toMatch(/saveYourName\([\s\S]*setMyLocation/);
   });
 });

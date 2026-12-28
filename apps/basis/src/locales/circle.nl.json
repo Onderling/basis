@@ -1964,11 +1964,11 @@
     },
     "onboarding_handle_failed": {
       "text": "Je naam kon niet worden opgeslagen. Probeer het nog eens.",
-      "doc": "The name card could not save (any refusal other than a taken name)."
+      "doc": "A name could not be saved (Today's name card, or \"Your name\" in the person's own editor)."
     },
     "onboarding_handle_unusable": {
       "text": "Gebruik letters of cijfers in je naam.",
-      "doc": "What was typed holds nothing a name can be made of (only symbols)."
+      "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
     },
     "onboarding_intro_title": {
       "text": "Nieuw bij Basis?",
@@ -7687,17 +7687,13 @@
       "text": "Mij",
       "doc": "S2 — heading of the profile (Mij) screen."
     },
-    "identity": {
-      "text": "Identiteit",
-      "doc": "S2 — profile identity section."
+    "your_name": {
+      "text": "Je naam",
+      "doc": "The person's own editor: the one name field. What is typed is what members see, as typed (the card's name and the name in circles); no uniqueness question."
     },
-    "handle": {
-      "text": "Gebruikersnaam",
-      "doc": "S2 — handle field label."
-    },
-    "displayName": {
-      "text": "Weergavenaam",
-      "doc": "S2 — display-name field label."
+    "your_name_hint": {
+      "text": "Leden zien deze naam zoals je hem typt.",
+      "doc": "The person's own editor: the line under the one name field."
     },
     "save": {
       "text": "Opslaan",
@@ -9554,8 +9550,8 @@
         "doc": "mij#personas — laddersport: het hele item (drijfveer/vaardigheid deelt heel of niet)."
       },
       "none": {
-        "text": "verborgen",
-        "doc": "How coarsely a circle may see a fact: not at all (the fact is hidden from it)."
+        "text": "niet gedeeld",
+        "doc": "How coarsely a circle may see a fact: not at all (the fact is not shared with it). Not 'hidden': that is the word for a person hidden from a room."
       }
     },
     "availability": {
@@ -9864,7 +9860,7 @@
     },
     "coarseness_or": {
       "text": "{{rest}} of {{last}}",
-      "doc": "Joins the last choice of the coarseness line to the others ('district, municipality, region or hidden')."
+      "doc": "Joins the last choice of the coarseness line to the others ('district, municipality, region or not shared')."
     }
   },
   "attach": {

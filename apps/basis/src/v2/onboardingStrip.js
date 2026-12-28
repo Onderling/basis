@@ -21,7 +21,7 @@
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { HELP_CIRCLE_ID } from './helpCircle.js';
-import { isValidName } from '../core/wizards/joinGroupState.js';
+import { saveYourName } from './yourName.js';   // the one "Your name" save, shared with the person's own editor
 
 /** How long "Later" puts the key card away. */
 export const KEY_CARD_SNOOZE_DAYS = param({ key: 'onboarding.keyCardSnoozeDays', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 3 });
@@ -108,30 +108,18 @@ export async function materializeOnboarding(block, { callSkill, circles = [], al
 
 /**
  * THE NAME CARD'S SAVE. The card asks for a NAME ("Zo heet je hier"), and a person types one: "Tester B". That is
- * their display name AND the name they use in circles, both as typed; a name someone else holds gets a number
- * ("Tester B 2") rather than a refusal the person would have to understand. Before this the card saved the typed
- * text as a lowercase handle: "Tester B" was refused, both shells dropped the refusal, and the card came back empty
- * (walk, 2026-11-05).
+ * their display name AND the name they use in circles, both as typed, through the one "Your name" save
+ * (`saveYourName`): no uniqueness question, two people may share a name (docs/decisions.md 2026-11-09). Before this
+ * the card saved the typed text as a lowercase handle: "Tester B" was refused, both shells dropped the refusal, and
+ * the card came back empty (walk, 2026-11-05).
  *
  * @param {string} value  what was typed
  * @param {{ callSkill: (app: string, op: string, args?: object) => Promise<any> }} host
  * @returns {Promise<{ ok: true, name: string, handle: string } | { ok: false, error: string }>}  `error` is a locale key
  */
 export async function saveNameCard(value, { callSkill } = {}) {
-  const name = typeof value === 'string' ? value.trim() : '';
-  if (!name) return { ok: false, error: 'circle.vandaag.onboarding_handle_empty' };
-  const base = isValidName(name) ? name : null;
-  if (!base) return { ok: false, error: 'circle.vandaag.onboarding_handle_unusable' };
-  if (typeof callSkill !== 'function') return { ok: false, error: 'circle.vandaag.onboarding_handle_failed' };
-  const shown = await Promise.resolve(callSkill('pinboard', 'setMyDisplayName', { displayName: name })).catch(() => null);
-  if (!shown || shown.error) return { ok: false, error: 'circle.vandaag.onboarding_handle_failed' };
-  // the name in circles: the name itself, else the same with a number, the first one nobody holds
-  for (const candidate of [base, ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${base} ${n}`)].filter(isValidName)) {
-    const r = await Promise.resolve(callSkill('pinboard', 'setMyHandle', { handle: candidate })).catch(() => null);
-    if (r && !r.error) return { ok: true, name, handle: candidate };
-    if (r?.reason !== 'handle-taken') return { ok: false, error: 'circle.vandaag.onboarding_handle_failed' };
-  }
-  return { ok: false, error: 'circle.vandaag.onboarding_handle_failed' };
+  const r = await saveYourName(value, { callSkill });
+  return r.ok ? { ok: true, name: r.name, handle: r.name } : r;
 }
 
 /** What the card says after its save — never silence: "Opgeslagen. Je heet hier Tester B", or why not. */

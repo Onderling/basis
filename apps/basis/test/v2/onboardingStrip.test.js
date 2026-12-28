@@ -71,10 +71,6 @@ describe('the name card', () => {
     expect(h.calls).toEqual([['setMyDisplayName', { displayName: 'Tester B' }], ['setMyHandle', { handle: 'Tester B' }]]);
     expect(nameCardWords(r, t)).toBe('Opgeslagen. Je heet hier Tester B');
   });
-  it('a taken name gets a number, silently, never a refusal the person has to understand', async () => {
-    const r = await saveNameCard('Tester B', host({ taken: ['Tester B'] }));
-    expect(r).toEqual({ ok: true, name: 'Tester B', handle: 'Tester B 2' });
-  });
   it('nothing typed, or nothing a name can be made of, says why', async () => {
     expect(await saveNameCard('  ', host())).toEqual({ ok: false, error: 'circle.vandaag.onboarding_handle_empty' });
     expect(await saveNameCard('a\u0007b', host())).toEqual({ ok: false, error: 'circle.vandaag.onboarding_handle_unusable' });

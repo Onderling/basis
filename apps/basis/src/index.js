@@ -431,6 +431,7 @@ export {
 // Shared locale blocks (`circle.*`, `consequence.*`, `role.*`) — both shells merge these so they can't drift.
 export { sharedCircleLocale, sharedConsequenceLocale, sharedRoleLocale, sharedHostLocale, sharedNounLocale, sharedLocale, mergeShared } from './locales/index.js';
 export { fieldAfterLoad } from './v2/fieldAfterLoad.js';
+export { yourNameOf, saveYourName } from './v2/yourName.js';   // "Your name": the one name field (the person's own editor)
 export { itemKindChip } from './v2/embedChips.js';
 
 // an admin's settings save: stated to the circle, written here only when that went out (web and phone)

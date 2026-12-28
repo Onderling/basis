@@ -1,18 +1,21 @@
 /**
- * basis v2 — the person's own basics (web DOM renderer): handle + display name, and the coarse location. Painted at
+ * basis v2 — the person's own basics (web DOM renderer): "Your name" (one field: what is typed is what members see, as
+ * typed; the shared `yourName.js` saves it), and the coarse location. Painted at
  * the top of the person's own editor (`openAboutMePanel`), where Mij's "Edit" door leads; Mij itself is the declared
  * screen (name, readings, devices) and lists no section by hand. Pure render — the host loads `getMyProfile` and
- * dispatches the pinboard mutations behind the callbacks.
+ * dispatches the pinboard mutations behind the callbacks (`onSaveName(name)` → the shared `saveYourName`).
  */
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { fieldAfterLoad } from '../../src/v2/fieldAfterLoad.js';
+import { yourNameOf } from '../../src/v2/yourName.js';
 
 export function renderProfileBasics(container, {
   profile = {},
   geocodeResult = null,
   busy = false,
+  nameError = null,   // a locale key: why the last name save did not go (the shared saveYourName's answer)
   t,
-  onSaveProfile,
+  onSaveName,
   onGeocode,
   onSaveLocation,
   onClearLocation,
@@ -24,24 +27,27 @@ export function renderProfileBasics(container, {
   // It keeps the field ITSELF too, focus included: a new element swapped in mid-typing lost every keystroke after the
   // swap to the old, detached one.
   const prevField = (cls) => container.querySelector(`.${cls}`);
-  const prevHandle = prevField('cc-profile__handle');
-  const prevDisplay = prevField('cc-profile__display');
-  const focused = [prevHandle, prevDisplay].find((f) => f && f === f.ownerDocument?.activeElement) ?? null;
+  const prevName = prevField('cc-profile__name');
+  const focused = prevName && prevName === prevName.ownerDocument?.activeElement ? prevName : null;
   container.innerHTML = '';
   container.className = 'cc-profile';
 
-  // ── identity (handle + display name) ────────────────────────────────────
-  const idSection = section(tr('circle.profile.identity'));
-
-  const handle = labelledInput(tr('circle.profile.handle'), profile.handle ?? '', 'cc-profile__handle', prevHandle);
-  const display = labelledInput(tr('circle.profile.displayName'), profile.displayName ?? '', 'cc-profile__display', prevDisplay);
-  idSection.appendChild(handle.wrap);
-  idSection.appendChild(display.wrap);
+  // ── your name: ONE field, its own Save beside it (the only fact here saved by a button) ──
+  const idSection = section(tr('circle.profile.your_name'));
+  const nameInput = keptInput(yourNameOf(profile), 'cc-profile__name', prevName);
+  nameInput.setAttribute('aria-label', tr('circle.profile.your_name'));
+  const nameLine = document.createElement('div');
+  nameLine.className = 'cc-profile__line';
+  nameLine.appendChild(nameInput);
   // Save is the window's one primary act; Search is quiet, "Use this" on a found place its primary, Clear a text button
-  const save = button(tr('circle.profile.save'), 'cc-profile__save', () => {
-    if (typeof onSaveProfile === 'function') onSaveProfile({ handle: handle.input.value.trim(), displayName: display.input.value.trim() });
-  }, 'primary');
-  idSection.appendChild(save);
+  nameLine.appendChild(button(tr('circle.profile.save'), 'cc-profile__save', () => {
+    if (typeof onSaveName === 'function') onSaveName(nameInput.value);
+  }, 'primary'));
+  idSection.appendChild(nameLine);
+  const nameHint = document.createElement('p');
+  nameHint.className = nameError ? 'cc-profile__hint cc-profile__hint--error' : 'cc-profile__hint';
+  nameHint.textContent = tr(nameError ?? 'circle.profile.your_name_hint');
+  idSection.appendChild(nameHint);
   container.appendChild(idSection);
   if (focused) focused.focus();
 
@@ -103,21 +109,16 @@ export function renderProfileBasics(container, {
     s.appendChild(h);
     return s;
   }
-  function labelledInput(labelText, value, cls, prev = null) {
-    const wrap = document.createElement('label');
-    wrap.className = 'cc-profile__field';
-    const span = document.createElement('span');
-    span.className = 'cc-profile__field-label';
-    span.textContent = labelText;
+  // the field, kept across a repaint (see above): what the person typed stays, a field still showing the last loaded
+  // value takes the new one
+  function keptInput(value, cls, prev = null) {
     const input = prev ?? document.createElement('input');
     input.type = 'text';
     input.className = cls;
     const kept = fieldAfterLoad({ current: prev?.value ?? null, drawn: prev?.dataset?.drawn ?? null, loaded: value });
     input.dataset.drawn = value;   // what was painted: a value that differs from it is the person's own typing
     if (input.value !== kept) input.value = kept;
-    wrap.appendChild(span);
-    wrap.appendChild(input);
-    return { wrap, input };
+    return input;
   }
   function button(text, cls, onClick, kind = 'quiet') {
     const b = document.createElement('button');

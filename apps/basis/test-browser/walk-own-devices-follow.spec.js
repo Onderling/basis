@@ -25,7 +25,7 @@ const bookRow = async (page, webid) => ((await call(page, 'pinboard', 'listConta
 const hasPair = async (page) => (await myCircles(page)).some((id) => String(id).startsWith('pair-'));
 async function nameMe(page, name) {
   await page.locator('.cc-persona-button__button').click(); await page.waitForTimeout(1200);
-  await page.locator('.cc-persona-panel__name').click(); await page.locator('.cc-profile__display').fill(name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close').click();
+  await page.locator('.cc-persona-panel__name').click(); await page.locator('.cc-profile__name').fill(name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close').click();
 }
 async function openThread(page, contactId) {
   await gotoCircles(page);

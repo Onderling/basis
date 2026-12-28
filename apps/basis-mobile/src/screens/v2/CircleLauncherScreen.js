@@ -1817,23 +1817,26 @@ export default function CircleLauncherScreen({
 
   // the claim mirror ("Tasks → My things"): the agent writes a claimed task's copy into the person's own personal list
   // (claimMirror.js, shared, web alike); this screen hands only the circle's switch and its name
+  const [onYourListRev, setOnYourListRev] = useState(0);   // a landed copy: "On your list" reads again
   useEffect(() => {
     if (typeof bundle?.agent?.useClaimMirror !== 'function') return;
     bundle.agent.useClaimMirror({
       getOverride:       (id) => overrideStore.get(id),
       resolveCircleName: async (id) => circles.find((c) => c.id === id)?.name ?? null,
+      onChanged: () => setOnYourListRev((n) => n + 1),   // the copy landed: "On your list" reads again
     });
   }, [bundle, overrideStore, circles]);
 
   // "ON YOUR LIST": what the person claimed in the selected circle, read back from their own personal list
-  // (`agent.onYourList`, shared, web alike). Refreshed when `selected` changes.
+  // (`agent.onYourList`, shared, web alike). Read again when the circle, its items (a claim given back, done or removed)
+  // or a landed copy change.
   const [myListTasks, setMyListTasks] = useState([]);
   useEffect(() => {
     if (!selected?.id || typeof bundle?.agent?.onYourList !== 'function') { setMyListTasks([]); return; }
     let alive = true;
     bundle.agent.onYourList(selected.id).then((items) => { if (alive) setMyListTasks(items); }, () => { if (alive) setMyListTasks([]); });
     return () => { alive = false; };
-  }, [selected, bundle]);
+  }, [selected, bundle, items, onYourListRev]);
 
   // a tile's proposals badge leads to where a proposal is answered: the circle's settings
   const openProposals = useCallback((c) => { setSelected(c); setView('settings'); }, []);
@@ -7384,10 +7387,10 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   nearbyAction:      { paddingVertical: 6, paddingHorizontal: 10, marginRight: 6, marginTop: 4, borderRadius: 6, borderWidth: 1, borderColor: theme.color.line },
   nearbyActionText:  { fontSize: 13, color: theme.color.ink },
   // "ON YOUR LIST" section on CircleDetail.
-  onYourList:       { marginTop: 8, paddingHorizontal: 2, paddingVertical: 8 },
-  onYourListTitle:  { fontSize: 11, letterSpacing: 1.0, color: theme.color.inkSoft, textTransform: 'uppercase', marginBottom: 6 },
-  onYourListRow:    { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.color.line },
-  onYourListText:   { fontSize: 13, color: theme.color.ink },
+  onYourList:       { marginTop: theme.space.sm, paddingHorizontal: theme.space.xs, paddingVertical: theme.space.sm },
+  onYourListTitle:  { fontSize: theme.type.meta, fontWeight: '600', letterSpacing: 1.0, color: theme.color.inkSoft, textTransform: 'uppercase', marginBottom: theme.space.xs },
+  onYourListRow:    { paddingVertical: theme.space.xs, borderBottomWidth: 1, borderBottomColor: theme.color.line },
+  onYourListText:   { fontSize: theme.type.small, color: theme.color.ink },
   // β.5 — per-tile context menu (Modal-backed sheet).  Backdrop catches
   // outside-tap to dismiss; sheet hugs the bottom for thumb reach.
 });

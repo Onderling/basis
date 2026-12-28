@@ -28,7 +28,7 @@ import { replyToPost } from '../../../../basis/src/v2/replyToPost.js';
 import { askMatchChoices, askMatchThreadId, createAskMatchSkips, asyncStorageAskMatchSkipsIo } from '../../../../basis/src/v2/askMatches.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CircleOfferingMatchesScreen from './CircleOfferingMatchesScreen.js';
-import { annotateResonantPosts } from '../../../../basis/src/core/handlers/driverMatchNotify.js';
+import { annotateResonantPosts, judgeDropSilentlyOf } from '../../../../basis/src/core/handlers/driverMatchNotify.js';
 import { matchModesOf, setMatchMode } from '../../../../basis/src/v2/matchSteering.js';
 import { notForMeChoices, sayNotForMe } from '../../../../basis/src/v2/matchDeclines.js';   // "not for me" under a match
 import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the persona's "use for matching" choice per driver in a circle
@@ -137,6 +137,8 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
           getMatchModes: () => matchModesOf({ callSkill, personaId: selfProfileId, circleId }),
           // a post or a label I said "not for me" to is not shown as a match again
           getDeclines: () => matchDeclines.read(),
+          // a model's unusable answer about a post is said under it, unless the person chose silence
+          dropSilently: judgeDropSilentlyOf(callSkill),
           t,
         });
       } catch { /* resonance is a nicety; never block the board */ }
@@ -394,6 +396,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
               ))}
             </View>
           )}
+          {p.judgeNote ? <Text style={styles.judgeNote}>{p.judgeNote}</Text> : null}
           {p.resonance?.reason ? (
             <Text style={styles.resonance}>{`✨ ${t('circle.noticeboard.resonates', { reason: p.resonance.reason })}`}</Text>
           ) : null}
@@ -511,6 +514,7 @@ const makeStyles = (theme) => StyleSheet.create({
   viewerImage: { width: '100%', height: '85%' },
   viewerNote: { color: theme.color.white, fontSize: 13, opacity: 0.85 },
   resonance: { fontSize: 12, color: theme.color.accent, marginTop: 4, fontWeight: '600' },
+  judgeNote: { fontSize: 12, color: theme.color.inkSoft, marginTop: 4 },
   notForMe: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   quietOffer: { borderWidth: 1, borderColor: theme.color.ink, padding: 10, marginBottom: 8, gap: 4 },
   quietOfferText: { fontSize: 13, color: theme.color.ink },

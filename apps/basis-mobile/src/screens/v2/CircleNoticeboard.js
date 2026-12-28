@@ -108,6 +108,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
         // locale key as its badge on both shells (web≡mobile with circleApp's projection).
         id: it.id, text: it.text ?? it.label ?? '',
         type: noticeboardIntentOf(it),   // the shared canonical→badge translator (web ≡ mobile)
+        postType: it.postType ?? it.type ?? null,   // the stored type: what the matcher reads (postSide)
         addedBy: it.addedBy, mine: !!(meHere && it.addedBy === meHere),
         // the people who answered my request, each an Accept (the shared projection — web ≡ mobile)
         responders: responderChoices(it, { viewerId: meHere, members: members ?? [], policy: revealPolicy }),
@@ -514,7 +515,7 @@ const makeStyles = (theme) => StyleSheet.create({
   viewerImage: { width: '100%', height: '85%' },
   viewerNote: { color: theme.color.white, fontSize: 13, opacity: 0.85 },
   resonance: { fontSize: 12, color: theme.color.accent, marginTop: 4, fontWeight: '600' },
-  judgeNote: { fontSize: 12, color: theme.color.inkSoft, marginTop: 4 },
+  judgeNote: { fontSize: theme.type.meta, color: theme.color.inkSoft, marginTop: theme.space.xs },
   notForMe: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   quietOffer: { borderWidth: 1, borderColor: theme.color.ink, padding: 10, marginBottom: 8, gap: 4 },
   quietOfferText: { fontSize: 13, color: theme.color.ink },

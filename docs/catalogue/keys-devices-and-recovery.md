@@ -28,6 +28,13 @@ belonging here: start over, the recovery file, and enrolling, replacing and reti
 - Check my words, at any time and on any device: type them, and the device says whether they are right. Nothing goes
   over the network.
 - Restore from the phrase on a device, or bring this device back to the person the phrase names.
+- Remove everything from this device: in Instellingen → Mijn gegevens, a button, then a confirm that says what goes
+  (what Basis keeps here: the key, the circles, messages and files, this device's settings) and what stays (what the
+  other members have, the person's things on their other devices; only the recovery phrase brings them back). The app
+  stops at once, the way it stops after a restore; its next start removes everything before it opens a store and goes
+  on as a first start. A start that cannot finish (a browser tab holding a database) says so, and the next start goes
+  on. There is no server account to delete: the account is made on the device. On the box the op says it has no
+  screen to do this from; a box is removed by deleting its data folder.
 - Read what the account cannot do for them, in plain words: [`limits-for-a-person.md`](../limits-for-a-person.md) (a
   found paper, a lost paper, a removed device, a box). Every later decision says whether it changes that page.
 
@@ -45,6 +52,14 @@ belonging here: start over, the recovery file, and enrolling, replacing and reti
   phone by `apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js` (the fact line).
 - **Words**: `circle.lock.*` in the shared locale (`apps/basis/src/locales/`).
 
+The removal is one op, `remove-everything-here` in the basis manifest (`apps/basis/manifest.js`), private, in its
+`device` group (so never delegable) and with no chat or slash surface; refused without `confirmed`. It marks (the
+start-over's own mark, with the stage `remove`) and answers `reloadRequired`; the shells hand in only their marker vault
+and, at the start, their clear (the start-over's clear). The order is decided once, in
+`apps/basis/src/v2/removeEverythingHere.js`; the section `remove-everything` is in the my-data group, painted by
+`apps/basis/web/v2/circleMyData.js` and `apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js`; the start runs it in
+`circleApp.js` (`boot`) and `apps/basis-mobile/App.js` (the first-run probe). Words: `circle.remove_everything.*`.
+
 The lock has no op. The recovery phrase has four, in the household manifest (`apps/household/manifest.js`), all
 private, in its `device` group and never delegable (`NEVER_DELEGABLE`, `packages/app-manifest/src/renderA2A.js`):
 `revealOwnerPhrase` (the words; `lockCode` where the door has a lock), `confirmOwnerPhrase` (the words typed back: the
@@ -54,6 +69,11 @@ person's, and whether the device's lock lets the words be shown, are decided onc
 `apps/basis/src/core/agent/ownerPhrase.js`.
 
 ## Proof
+
+- `apps/basis/test/v2/removeEverythingHere.test.js`: without `confirmed` nothing is marked; a shell with no device (the
+  box) says so; confirmed, the mark lands and the restart is asked while nothing is cleared; a mark that does not land
+  asks no restart; at the start the clear runs and then the mark goes; a refused clear (another tab) or a shell that
+  cannot list its databases keeps the mark; a start-over's own mark is left to the start-over page.
 
 - `apps/basis/test/firstDeviceDropsTheRoot.test.js`: a device whose words were typed back starts again as the same
   person and cannot show them; one that was not still can; one wrong word or another person's phrase changes nothing;
@@ -238,4 +258,5 @@ household: flushHistoryMirror
 household: confirmAloneInCircles
 membership: membership.address
 basis: set-relay-code
+basis: remove-everything-here
 -->

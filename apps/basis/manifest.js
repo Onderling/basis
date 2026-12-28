@@ -19,7 +19,7 @@ export const basisManifest = {
 
   // B · Layer 1 — domain (non-atom) verb: `help` (meta / shell command).
   // Every other op maps to an SDK atom.
-  domainVerbs: { help: 'read', undo: 'write' },
+  domainVerbs: { help: 'read', undo: 'write', 'remove-everything-here': 'write' },
 
   // §1a (declared-authoritative capability surface): INTENTIONALLY no `nouns` block.
   // This is the shell/unifier manifest — every op is an app-level command (help/settings/
@@ -613,6 +613,24 @@ export const basisManifest = {
         slash: { command: '/transports' },
         chat:  { reply: 'record', hint: 'show NKN + relay transport status' },
       },
+    },
+
+    /**
+     * REMOVE EVERYTHING FROM THIS DEVICE: the person's own way to take Basis off a device (no server account exists to
+     * delete). Asked twice in the shell (the button, then the confirm that says what goes and what stays), and refused
+     * here without `confirmed`. It marks and restarts; the next start clears before any store opens
+     * (`src/v2/removeEverythingHere.js`). No chat or slash surface: a clear of everything is a tap, never a typed or
+     * suggested line. The box hands in no device and says so.
+     */
+    {
+      id:    'remove-everything-here', visibility: 'private',
+      group: 'device',
+      verb:  'remove-everything-here',
+      writes: { scope: 'device', what: 'keys' },   // the widest of what goes: this device's keys, stores and files
+      params: [
+        { name: 'confirmed', kind: 'boolean', required: true },
+      ],
+      surfaces: {},
     },
 
     /**
@@ -1350,6 +1368,8 @@ export const basisManifest = {
         { id: 'device-keeps',    kind: 'control', labelKey: 'circle.mydata.sync' },
         // where the data lives: the pod (status, sign in, disconnect)
         { id: 'storage',         kind: 'control', custody: true, labelKey: 'circle.mydata.storage', keywordsKey: 'circle.settings_search.kw.storage' },
+        // take everything off this device (`remove-everything-here`, after a confirm): any device, not only the keeper
+        { id: 'remove-everything', kind: 'control', labelKey: 'circle.remove_everything.title', keywordsKey: 'circle.settings_search.kw.remove_everything' },
       ],
     },
     // help: the Help circle, where the Onderling bot answers questions about the app (walk row 78: findable from Settings)

@@ -12961,6 +12961,10 @@
       "storage": {
         "text": "pod, storage, data",
         "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "remove_everything": {
+        "text": "delete, remove, erase, reset, account, uninstall",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
       }
     }
   },
@@ -13279,7 +13283,7 @@
   "message_menu": {
     "open": {
       "text": "More for this message",
-      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {
@@ -13316,6 +13320,48 @@
     "button": {
       "text": "+ Add",
       "doc": "The one button in the Circles and Contacts headers: opens the list's \"+ Add\" window (manifest addWindows)."
+    }
+  },
+  "remove_everything": {
+    "title": {
+      "text": "Remove everything from this device",
+      "doc": "Settings section and button: take Basis off this device (there is no server account; everything is on the device)."
+    },
+    "lede": {
+      "text": "Removes what Basis keeps on this device: your key, your circles, messages and files here, and this device's settings. What the other members of your circles have stays with them. With your recovery phrase you can come back, on this device or another.",
+      "doc": "Under the section title: what the act removes and what stays."
+    },
+    "confirm_title": {
+      "text": "Remove everything from this device?",
+      "doc": "The confirm before the removal."
+    },
+    "confirm_body": {
+      "text": "Basis starts again and removes everything it keeps on this device before it opens anything.\n\nWhat stays: what the other members of your circles have, and your own things on your other devices.\n\nWithout your recovery phrase you cannot come back as yourself.",
+      "doc": "The confirm's body: when it happens, what stays, and that only the phrase brings the person back."
+    },
+    "confirm_yes": {
+      "text": "Remove everything",
+      "doc": "Confirm button: the removal goes ahead."
+    },
+    "confirm_no": {
+      "text": "Keep it",
+      "doc": "Cancel button: nothing is removed."
+    },
+    "not_here": {
+      "text": "This device has no settings screen to remove it from. A box is removed by deleting its data folder.",
+      "doc": "Said where the op runs on a box: it has no screen, and whoever runs it removes its folder."
+    },
+    "failed": {
+      "text": "Basis could not prepare the removal on this device; nothing was removed. Try again.",
+      "doc": "The mark could not be written: nothing happened."
+    },
+    "blocked": {
+      "text": "Not everything could be removed yet: Basis is open in another tab. Close the other tabs and open Basis again; it goes on by itself.",
+      "doc": "At the start after a removal: a database another tab holds. The next start tries again."
+    },
+    "retry": {
+      "text": "Not everything could be removed yet. Open Basis again; it goes on by itself.",
+      "doc": "At the start after a removal: the clear did not finish. The next start tries again."
     }
   }
 }

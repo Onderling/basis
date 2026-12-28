@@ -33,6 +33,7 @@ different gesture.
 
 | what | platform | why | since | exit path |
 |---|---|---|---|---|
+| A removal of everything that **another tab** keeps from finishing at the start (`circle.remove_everything.blocked`) | web only; the phone says the plain retry line | only a browser has other tabs holding its databases open; a phone's clear has nothing that can hold it | 2026-12-28 | none needed: the phone has no tabs |
 | The **browser lock** (a code wraps the key door; the lock screen, the settings switch, "lock now"; words `circle.lock.*`) | web only; the phone paints one fact line in the same settings section, the box has none | the phone's key sits in the OS keystore behind the phone's own screen lock (the fact line says so, and to set one); the box starts unattended with nobody to ask | 2026-11-26 | a passkey or the phone's own biometric prompt, if ever wanted (the full key-door design) |
 | The **file picker's button** (`circle.wizard.restore.file_pick`) | mobile only | web uses the browser's own file input, which paints its own button; the phone opens the system document picker from a button of ours | 2026-12-14 | none needed: an idiom, the step and its words are the same on both |
 | QR **scanning** | mobile only | no camera API parity on desktop web; web shows the QR + paste-a-code path | 2026-05 | WebRTC camera capture, when worth it |

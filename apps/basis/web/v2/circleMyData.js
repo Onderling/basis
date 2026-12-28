@@ -45,6 +45,7 @@ export function renderCircleMyData(container, {
   appLock = null,
   onRestore,
   onEnroll, onReceivePersonas,
+  onRemoveEverything = null,   // () => the `remove-everything-here` op's answer; it marks, and the app starts again
   onExportRecovery,
   onImportRecovery,
   onReplaceDevice,
@@ -730,6 +731,45 @@ export function renderCircleMyData(container, {
         });
         sec.appendChild(wipe);
       }
+      container.appendChild(sec);
+    },
+    'remove-everything': () => {
+      // ── take everything off this device: the op, after a confirm that says what goes and what stays ──
+      if (typeof onRemoveEverything !== 'function') return;
+      const sec = section(tr('circle.remove_everything.title'));
+      sec.dataset.testid = 'mydata-remove-everything';
+      const p = (cls, text) => { const n = document.createElement('p'); n.className = cls; n.textContent = text; return n; };
+      sec.appendChild(p('cc-mydata__note', tr('circle.remove_everything.lede')));
+      const button = (cls, key, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `cc-btn ${cls}`;
+        b.textContent = tr(key);
+        b.addEventListener('click', fn);
+        return b;
+      };
+      const said = p('cc-mydata__note cc-mydata__remove-said', '');
+      said.setAttribute('role', 'alert');
+      const open = button('cc-btn--danger cc-mydata__remove-open', 'circle.remove_everything.title', () => {
+        open.hidden = true;
+        const ask = document.createElement('div');
+        ask.className = 'cc-mydata__remove-confirm';
+        const h = document.createElement('h4');
+        h.textContent = tr('circle.remove_everything.confirm_title');
+        ask.appendChild(h);
+        for (const para of tr('circle.remove_everything.confirm_body').split('\n\n')) ask.appendChild(p('cc-mydata__note', para));
+        const no = button('cc-btn--quiet cc-mydata__remove-no', 'circle.remove_everything.confirm_no', () => { ask.remove(); open.hidden = false; });
+        const yes = button('cc-btn--danger cc-mydata__remove-yes', 'circle.remove_everything.confirm_yes', async () => {
+          yes.disabled = true; no.disabled = true;
+          const r = await Promise.resolve(onRemoveEverything()).catch(() => null);
+          if (r?.ok) return;   // the app starts again: the next start removes everything before it opens anything
+          said.textContent = r?.error ?? tr('circle.remove_everything.failed');
+          yes.disabled = false; no.disabled = false;
+        });
+        ask.append(yes, no);
+        sec.insertBefore(ask, said);
+      });
+      sec.append(open, said);
       container.appendChild(sec);
     },
     'devices': () => {

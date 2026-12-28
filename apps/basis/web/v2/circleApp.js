@@ -70,6 +70,7 @@ import { createSettingsPodMedium } from '../../src/v2/settingsPodMedium.js';
 import { inviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode } from '../../src/v2/inviteDeepLink.js';
 import { alphaViewMode, isAlphaTab, ALPHA_FALLBACK_TAB } from '../../src/v2/alphaSurface.js';
 import { runPendingForget, markerVaultOver, circleIdsFrom } from '../../src/v2/enrolForgets.js';
+import { finishRemoveEverythingAtBoot } from '../../src/v2/removeEverythingHere.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks, wipeKeyValueStorage, deleteDatabases, restorePhraseWithoutAgent, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
 import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2/basisStorageNames.js';
 import { pickRootKeyStore, openKeyDoorAtBoot } from '../../src/core/agent/ownerRootCustody.js';
@@ -1018,6 +1019,8 @@ function mountBasisOpsOnAgent(agent) {
     encodeImage: encodeImageFile,
     briefRunner: (o) => runBrief({ catalogue: circleCatalogue, callSkill: rawCallSkill, cache: _briefCache, bypassCache: o?.bypassCache }),
     findRunner:  (o) => runFind({ catalogue: circleCatalogue, callSkill: rawCallSkill, query: o?.query }),
+    // remove everything from this device: the op marks here and asks the restart (the page reloads); the start clears
+    removeEverythingDevice: { markerVault: markerVaultOver(window.localStorage) },
     connectPeer: async () => {
       if (!_peerAgent) throw new Error('no peer transport on this composition');
       await tryConnectPeerTransport(_peerAgent, _peerRouter, { awaitRelayReady: true });
@@ -5948,7 +5951,7 @@ async function showMyData(opts) {
       // the door key leaves this tab's memory, and every other tab's; the reload opens on the lock screen
       lockNow: () => { tellOtherTabsLocked(); keyDoor.lock(); window.location.reload(); },
     } : null,
-    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onCheckMnemonic, onRestore, onEnroll, onReceivePersonas, devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
+    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onCheckMnemonic, onRestore, onEnroll, onReceivePersonas, onRemoveEverything: () => rawCallSkill('basis', 'remove-everything-here', { confirmed: true }), devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
     // MY AGENTS — the nodes this person owns, and what another agent (their household bot) may do there. The picker's
     // rows come from the node itself and the shared projection; the grant is one op through the waist.
     companions,
@@ -10474,6 +10477,20 @@ async function wipeThisBrowser() {
 async function canClearThisBrowser() {
   return typeof globalThis.indexedDB?.databases === 'function' ? { ok: true } : { ok: false, code: 'cannot-list' };
 }
+// A removal of everything that did not finish at this start: what to do, in words; the mark stays, so it goes on by itself.
+function showRemoveNotFinished(code) {
+  const root = document.getElementById('circle-root') ?? document.body;
+  const page = document.createElement('section');
+  page.className = 'start-over';
+  page.dataset.testid = 'remove-not-finished';
+  const h = document.createElement('h2');
+  h.textContent = t('circle.remove_everything.title');
+  const p = document.createElement('p');
+  p.setAttribute('role', 'alert');
+  p.textContent = t(code === 'blocked' ? 'circle.remove_everything.blocked' : 'circle.remove_everything.retry');
+  page.append(h, p);
+  root.replaceChildren(page);
+}
 function showStartOver({ mark = null } = {}) {
   const root = document.getElementById('circle-root') ?? document.body;
   const markerVault = markerVaultOver(window.localStorage);
@@ -10541,7 +10558,14 @@ async function boot() {
   // FIRST OF ALL (L1115): a start-over cut short, or the start-over page asked for, opens its phrase page before anything
   // reads or opens a store. A mark clears nothing by itself: the phrase is asked again.
   try {
-    const mark = await readStartOverMark(markerVaultOver(window.localStorage));
+    let mark = await readStartOverMark(markerVaultOver(window.localStorage));
+    // REMOVE EVERYTHING FROM THIS DEVICE, asked in Settings: the clear runs here, before anything opens a store, and the
+    // start goes on as a first start. Not finished (another tab holds a database): said, and the next start tries again.
+    if (mark?.stage === 'remove') {
+      const gone = await finishRemoveEverythingAtBoot({ mark, markerVault: markerVaultOver(window.localStorage), canClear: canClearThisBrowser, wipe: wipeThisBrowser });
+      if (!gone.ok) { await initAppLocale().catch(() => {}); leaveStartLine(); showRemoveNotFinished(gone.code); return; }
+      mark = null;
+    }
     let asked = false;
     try { asked = window.sessionStorage.getItem(START_OVER_PAGE_KEY) === '1'; window.sessionStorage.removeItem(START_OVER_PAGE_KEY); } catch { /* no page asked */ }
     if (mark || asked) { await initAppLocale().catch(() => {}); leaveStartLine(); showStartOver({ mark }); return; }

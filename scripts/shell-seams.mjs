@@ -81,6 +81,12 @@ export const SEAMS = Object.freeze([
   { id: 'your-name-shared-save', shells: ['web', 'mobile'], pattern: /saveYourName\(/, why: 'without it one shell writes the two names by hand, and the card\'s name and the name in circles drift apart' },
   { id: 'persona-editor-cards', shells: ['web', 'mobile'], pattern: /PERSONA_EDITOR_CARDS\b/, why: 'without it one shell orders or groups the editor\'s cards its own way' },
   { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
+  // A DRIVER'S ADD FORM ASKS "USE FOR MATCHING": both add forms paint the shared `addFormMatchChoice` (the kind's usual
+  // value pre-selected), and both hosts hand a tapped value to `saveDriver` with the circles the person is in now
+  // (`matchChoiceTargets`); a circle joined later keeps the usual value, not chosen. The box has no add form.
+  { id: 'add-form-asks-matching', shells: ['web', 'mobile'], pattern: /addFormMatchChoice\(ds/, why: 'without it one shell adds a driver without asking how it is used for matching' },
+  { id: 'add-form-matching-refusal-said', shells: ['web', 'mobile'], pattern: /matchUnwrittenNote\(model, section, res, t\)/, why: 'without it a circle that refused the add form\'s matching choice is silent on one shell, and shows the usual value' },
+  { id: 'add-form-matching-written-per-circle', shells: ['web', 'mobile'], pattern: /matchTargets: matchChoiceTargets\(model\)/, why: 'without it the matching value picked in one shell\'s add form is dropped, and the circles show the usual one' },
   { id: 'left-address-never-let-in', shells: ['web', 'mobile'], pattern: /leftKeys: \(\) =>/, why: 'without it a lost phone can get the circle\'s new key back after a retire that was cut off' },
   // AN INVITE THAT NAMES NO RELAY SAYS SO beside "Also announce": nobody nearby can join it yet (a join leaves as the
   // joiner's circle address, which a local network does not carry). Painted under the invite; the box shows no invite.

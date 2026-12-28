@@ -9318,8 +9318,8 @@
   },
   "labels": {
     "title": {
-      "text": "Labels other people's phones find this by. Tap one to leave it out.",
-      "doc": "the label chips under an offering, a goal or an ask being written: what they are for and how to drop one."
+      "text": "Labels other people's phones can find this by. None is used until you tap it.",
+      "doc": "the label chips under an offering, a goal or an ask being written: what they are for, and that each starts off until tapped."
     },
     "none_cost": {
       "text": "Without a label, a phone can only find this with a model on its owner's own machine.",

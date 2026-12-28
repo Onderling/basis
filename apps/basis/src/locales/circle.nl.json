@@ -9313,8 +9313,8 @@
   },
   "labels": {
     "title": {
-      "text": "Labels waarmee de telefoon van een ander dit vindt. Tik op een label om het weg te laten.",
-      "doc": "the label chips under an offering, a goal or an ask being written: what they are for and how to drop one."
+      "text": "Labels waarmee de telefoon van een ander dit kan vinden. Er wordt er geen gebruikt tot je erop tikt.",
+      "doc": "the label chips under an offering, a goal or an ask being written: what they are for, and that each starts off until tapped."
     },
     "none_cost": {
       "text": "Zonder label vindt een telefoon dit alleen met een model op het eigen apparaat van de eigenaar.",

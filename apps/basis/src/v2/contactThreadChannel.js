@@ -29,13 +29,16 @@ import { contactIdOf, contactParts } from './contactId.js';
 import { createMessageRequestDoor } from './messageRequestDoor.js';
 import { heldNoteValid, heldNoteDismissable } from './heldNote.js';
 import { offeringFieldsOf, offeringFieldsOnWire } from './offeringAskTurn.js';
-import { createAddressedDeliver, chatTurnsFromItems } from '@onderling/item-store';
+import { createAddressedDeliver, chatTurnsFromItems, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { cardNamesSender } from './contactCardLink.js';
 import { applyPresendFloor } from './presendFloor.js';
 import { createUnplacedTurns } from './unplacedTurns.js';
 
 /** Generic platform subtypes for a contact-thread turn / reply. */
 export const DEFAULT_CONTACT_SUBTYPES = { out: 'contact-msg', in: 'contact-reply' };
+
+/** How many circle members' cards this device holds until the person answers them (oldest dropped first). */
+const MEMBER_CARDS_MAX = param({ key: 'basis.contacts.memberCardsKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 500 });
 
 /**
  * @param {object} deps
@@ -174,7 +177,6 @@ export function createContactThreadChannel({
   let requestDoor = null;
   // a circle member's card, held until the person answers them (answering makes the contact)
   const memberCards = new Map();
-  const MEMBER_CARDS_MAX = 500;
   /** The person writes to `peerAddr`: a member's held card goes into the book now (their answer is the choice). The
    *  turn waits for it: the send gate asks the book, and an answer judged before the card landed was held as unknown. */
   const adoptMemberCard = async (peerAddr, contactId) => {
@@ -853,7 +855,7 @@ export function createContactThreadChannel({
           try { question = (await offeringAsks.isMemberQuestion(asked)) === true; } catch { question = false; }
         }
         // a member's question the door refused for real (too large, too busy, nowhere to hold it; not a repeat) is told to
-        // its sender as not delivered, once per sender as the door says (`tell`)
+        // its sender as not delivered, once per question (`offeringAsks.undelivered` keeps which)
         let refused = null;
         const verdict = await decideAtDoor({ ...(question ? { question, onDropped: (r) => { refused = r; } } : {}), contactId: resolveId(fromAddr), fromAddr, text, card, messageId: payload.messageId ?? null, ts: Number.isFinite(payload.ts) ? payload.ts : null, to: ctx?.to ?? null, linkToken });
         if (verdict === 'dropped' && question && refused && refused.reason !== 'duplicate') Promise.resolve(offeringAsks?.undelivered?.(asked)).catch(() => {});

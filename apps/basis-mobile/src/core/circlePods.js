@@ -19,7 +19,6 @@ import { createAsBackend } from '@onderling/react-native/pseudo-pod-adapter';
 import { sealedNamedBackend, circleStorageName, sealedLocalVault } from '../../../basis/src/v2/localStoreSeal.js';   // every local store seals at rest — one shared call, web ≡ mobile
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
 import { PodClient, generateKeypair as podGenerateKeypair, SolidOidcAuth,
-  createSealedPodDataSource, podGroupPrefix,
   recipientStrategy as podRecipientStrategy,
   sealingPublicKeyFromNetworkKey as podSealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { sealItem } from '@onderling/item-store';
@@ -439,34 +438,14 @@ function getDefaultCircleLists() {
   return _defaultListsPromise;
 }
 
-// A SEALED, POD-BACKED lists service per circle (opt-in). Present only when signed in (real-pod routing +
-// authed fetch) AND the circle resolves a sealing strategy (p2/p3 with a group key). Absent → null and the
-// caller keeps the default lists, so nothing breaks with no pod session (additive). Mirrors web getPodCircleLists.
-const _podCircleListsByCircle = new Map();   // circleId → Promise<listsSvc | null>
-export async function getPodCircleLists(circleId, policy) {
-  const routing = getActiveRealPodRouting();
-  const authedFetch = getCirclePodFetch();
-  if (!circleId || !authedFetch || !routing?.podRoot) return null;
-  if (!_podCircleListsByCircle.has(circleId)) {
-    _podCircleListsByCircle.set(circleId, (async () => {
-      try {
-        const strategy = await getCircleSealStrategy(circleId, policy);
-        if (!strategy) return null;   // p0/p1 or no group key → decline rather than write plaintext to the pod
-        const dataSource = createSealedPodDataSource({ fetch: authedFetch, podUrl: routing.podRoot, strategy });
-        return makeCircleLists({ dataSource, rootPrefix: podGroupPrefix(routing.podRoot) });
-      } catch (err) {
-        if (typeof console !== 'undefined') console.warn('[circlePods] pod-backed lists unavailable:', err?.message ?? err);
-        return null;
-      }
-    })());
-  }
-  return _podCircleListsByCircle.get(circleId);
-}
-
-/** Resolve a circle's lists service: the sealed pod-backed one when available, else the app default. */
-export async function getCircleLists(circleId, policy) {
-  const pod = await getPodCircleLists(circleId, policy);
-  return pod || getDefaultCircleLists();
+/**
+ * The lists service for a circle: ONE service, the default one (web parity, `getCircleLists` in circleApp.js). There is
+ * no pod-backed lists path of its own: a circle whose data lives on a pod has that as its data-move branch, and a
+ * lists-only pod store kept a seal strategy of its own, which after a rotation sealed under the old version (a removed
+ * member read it) and then refused every write until the app restarted.
+ */
+export async function getCircleLists() {
+  return getDefaultCircleLists();
 }
 
 // The POD-TIER enforcement binder for a circle's cross-circle SHARE — built from the SHARED assembly. Returns

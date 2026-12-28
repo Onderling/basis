@@ -106,6 +106,8 @@ export function renderCircleMyData(container, {
   historyMirror = null,
   onToggleHistoryMirror = null,
   onExportHistory = null,       // one-shot sealed archive download ("mirror to a file")
+  // The member lists on the pod (`pod.carriesMemberLists`): { on, onToggle(next) } — absent ⇒ no switch.
+  podMemberLists = null,
   // The two delivery settings (2026-07-28). One object, because they are two knobs on one question.
   delivery,               // { sendReceipts, allowFallback } — absent ⇒ the section is omitted
   onSetDelivery,          // (patch) => void
@@ -556,6 +558,17 @@ export function renderCircleMyData(container, {
           exp.textContent = tr('circle.mydata.history_export');
           exp.addEventListener('click', () => onExportHistory());
           sec2.appendChild(exp);
+        }
+        // the circles' member lists on the pod too, so a restore brings them back: a plain switch (Frits 2026-12-27)
+        if (podMemberLists && typeof podMemberLists.onToggle === 'function') {
+          const row = document.createElement('label');
+          row.className = 'cc-mydata__sync-row cc-mydata__pod-member-lists';
+          const box = document.createElement('input');
+          box.type = 'checkbox'; box.checked = podMemberLists.on === true;   // sets: param:pod.carriesMemberLists
+          box.addEventListener('change', () => podMemberLists.onToggle(box.checked));
+          const txt = document.createElement('span'); txt.textContent = tr('circle.mydata.pod_member_lists');
+          row.appendChild(box); row.appendChild(txt);
+          sec2.appendChild(row);
         }
         container.appendChild(sec2);
       }

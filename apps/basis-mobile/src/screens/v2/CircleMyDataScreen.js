@@ -55,6 +55,7 @@ import RestoreFromMnemonicWizardModal from '../../../../basis/src/rn/wizards/res
 import { DEFAULT_ISSUER } from '@onderling/oidc-session-rn';   // the one provider list (the settings wizard reads it too)
 import RecoveryFileWizardModal from '../../../../basis/src/rn/wizards/recoveryFileWizardModal.js';
 import { historyStatusLine } from '../../../../basis/src/v2/historyMirror.js';
+import { POD_MEMBER_LISTS_PARAM_KEY } from '../../../../basis/src/v2/paramsService.js';
 import { podStatusLine } from '../../../../basis/src/v2/podStatusLine.js';
 import { START_SCREEN_CHOICES } from '../../../../basis/src/v2/startScreen.js';
 import { plusDialFor, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES, PLUS_MIDDLE_NONE } from '../../../../basis/src/v2/plusDial.js';
@@ -802,6 +803,19 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                 }}>
                 <Text style={styles.actionLabel}>{on ? t('circle.mydata.history_disable') : t('circle.mydata.history_enable')}</Text>
               </Pressable>
+              {/* the member lists on the pod too, so a restore brings them back (web twin: circleMyData.js podMemberLists) */}
+              {(() => {
+                const lists = agent.getParamValue?.(POD_MEMBER_LISTS_PARAM_KEY) === true;
+                return (
+                  <Pressable style={styles.action} testID="mydata-pod-member-lists" accessibilityRole="checkbox" accessibilityState={{ checked: lists }}
+                    onPress={async () => {
+                      try { await callSkill('params', 'set-param', { key: POD_MEMBER_LISTS_PARAM_KEY, value: !lists }); } catch { /* the row re-reads the truth */ }
+                      setHistoryTick((n) => n + 1);
+                    }}>
+                    <Text style={styles.actionLabel}>{`${lists ? '☑' : '☐'} ${t('circle.mydata.pod_member_lists')}`}</Text>
+                  </Pressable>
+                );
+              })()}
               {typeof agent.exportHistoryArchive === 'function' ? (
                 <Pressable style={styles.action} testID="mydata-history-export"
                   onPress={async () => {

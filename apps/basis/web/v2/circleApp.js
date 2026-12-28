@@ -98,7 +98,7 @@ import { discoverPodRoot, createPodWriter } from '../../src/web/podStorage.js';
 import { catalogueManifests } from '../../src/v2/manifestSources.js';
 import { buildCircleLlmProviders } from '../../src/v2/circleLlmProviders.js';
 import { interpretToCommand } from '../../src/v2/interpretCommand.js';
-import { DEVELOPER_PARAM_KEY } from '../../src/v2/paramsService.js';
+import { DEVELOPER_PARAM_KEY, POD_MEMBER_LISTS_PARAM_KEY } from '../../src/v2/paramsService.js';
 import { createRelayPrefStore, localStorageRelayIo, resolveRelayUrl } from '../../src/v2/relayPref.js';
 import { flushOnLeave } from '../../src/v2/flushOnLeave.js';
 import { followCircleChanges } from '../../src/v2/followCircleChanges.js';
@@ -6040,6 +6040,14 @@ async function showMyData(opts) {
       try { await circleHouseholdAgent.callSkill('params', 'set-param', { key: 'history.mirror', value: !on }); } catch { /* the row re-reads the truth */ }
       setTimeout(rerender, 400);   // give the live flip a beat, then show the real state
       rerender();
+    },
+    // the member lists on the pod: the same one kind-gated write as every setting (the next pod copy reads it)
+    podMemberLists: {
+      on: circleHouseholdAgent?.getParamValue?.(POD_MEMBER_LISTS_PARAM_KEY) === true,
+      onToggle: async (next) => {
+        try { await circleHouseholdAgent.callSkill('params', 'set-param', { key: POD_MEMBER_LISTS_PARAM_KEY, value: next === true }); } catch { /* the row re-reads the truth */ }
+        rerender();
+      },
     },
     onExportHistory: async () => {
       try {

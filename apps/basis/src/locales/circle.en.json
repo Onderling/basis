@@ -8213,6 +8213,10 @@
       "text": "Download sealed archive",
       "doc": "history mirror export button — one-shot sealed archive of the whole device log."
     },
+    "pod_member_lists": {
+      "text": "Keep my circles' member lists on my pod, so a restore brings them back",
+      "doc": "My data, pod section: the switch for whether the registry's pod copy also carries each circle's member list (param pod.carriesMemberLists)."
+    },
     "notif_on": {
       "text": "Push notifications are on for this device.",
       "doc": "S5 — push subscribed state."

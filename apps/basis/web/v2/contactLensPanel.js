@@ -51,9 +51,9 @@ export function renderContactLensPanel({ container, doc = document, t, onClose, 
       };
       say(model.point);
       wrap.appendChild(point);
-      // a point left out as local: her own tap takes it up (the shared `takeUpCardPointOnSheet`), the line then says
-      // what is true now
-      if (model.point.state === 'local' && model.takeUpPoint) {
+      // a point left out as local: her own tap chooses it for this contact only (the shared `takeUpCardPointOnSheet`),
+      // the line then says what is true now
+      if (model.point.state === 'local' && model.canChoosePoint) {
         const take = doc.createElement('button');
         take.type = 'button';
         take.className = 'cc-btn cc-btn--quiet cc-lens__take-point';

@@ -7,10 +7,9 @@
  * it. One question per app session: "Later" on any screen holds for all of them.
  */
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
+import { Modal, View, Text, Pressable, StyleSheet, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createRelayQuestion, knownRelayUrl, createConnectionPoints, adoptInheritedPoint, takeUpPointByHand } from '../../../../basis/src/v2/connectionPoints.js';
-import { phonePointTakeUp } from '../../core/relaySettingRN.js';
+import { createRelayQuestion, knownRelayUrl, createConnectionPoints, adoptInheritedPoint, adoptPointQuestion } from '../../../../basis/src/v2/connectionPoints.js';
 import { phoneConnectionPointsIo } from '../../core/connectionPointsRN.js';   // sealed at rest on the phone
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';
 import { asyncStorageRelayIo, normalizeRelayUrl } from '../../../../basis/src/v2/relayPref.js';
@@ -37,16 +36,6 @@ export const relayQuestion = createRelayQuestion({ read: readKnownRelay });
  * @param {object} agent  the bundle's agent (its `addRelay` dials)
  * @returns {(contact: object) => Promise<{adopted: string|null, say: string|null}>}
  */
-/**
- * The add-contact sheet's "use this connection point": the person takes a card's left-out local point up herself, the
- * way the points screen's Add does (the shared `takeUpPointByHand`). Web parity: circleApp's addContactWithSheet.
- * @param {object} bundle
- * @returns {(url: string) => Promise<{ok: boolean, listed: boolean, errorKey: string|null}>}
- */
-export function cardPointTaker(bundle) {
-  return async (url) => takeUpPointByHand(url, await phonePointTakeUp(bundle, AsyncStorage));
-}
-
 export function contactPointAdopter(agent) {
   return async (contact) => {
     const io = phoneConnectionPointsIo(AsyncStorage);
@@ -54,6 +43,14 @@ export function contactPointAdopter(agent) {
     return adoptInheritedPoint({
       store, knowsRelay: await relayQuestion.knows(), points: contact?.points ?? [],
       dial: (url) => agent?.addRelay?.(url, { awaitReady: true }), name: nameShown(contact, t), t,
+      // only with her yes to the shared question (web twin: circleApp's adoptContactPoint)
+      accept: (q) => new Promise((resolve) => {
+        const w = adoptPointQuestion(q);
+        Alert.alert('', t(w.ask.key, w.ask.params), [
+          { text: t(w.noKey), style: 'cancel', onPress: () => resolve(false) },
+          { text: t(w.yesKey), onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) });
+      }),
     });
   };
 }

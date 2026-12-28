@@ -1594,6 +1594,9 @@ export function buildSkills({
         ...(typeof card.peerAddr === 'string' && card.peerAddr ? { peerAddr: card.peerAddr } : {}),
         // The card's relays become the contact's POINTS — where a message to them goes first.
         ...(Array.isArray(card.relays) && card.relays.length ? { points: card.relays.filter((u) => typeof u === 'string' && u) } : {}),
+        // …and those of them the person chose on the add sheet although they name her own network: for this contact only
+        ...(Array.isArray(a.pointsChosen) && Array.isArray(card.relays) && a.pointsChosen.some((u) => card.relays.includes(u))
+          ? { pointsChosen: a.pointsChosen.filter((u) => typeof u === 'string' && card.relays.includes(u)) } : {}),
         // The card's own NKN address, proven by the card's key (decodeContactCard keeps it only then): where a line to
         // them goes over NKN. The newest card is their word: one without it (their publication lock on) clears it.
         nknAddr: typeof card.nknAddr === 'string' && card.nknAddr ? card.nknAddr : null,

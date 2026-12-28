@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import {
   contactAddSheetModel, addContactAs, changeContactLens, contactLensModel, presetFromDisclosure, cardPointLine, takeUpCardPointOnSheet, onContactAdded,
 } from '../../src/v2/contactLens.js';
-import { cardPointOnAddSheet, createConnectionPoints, takeUpPointByHand } from '../../src/v2/connectionPoints.js';
+import { cardPointOnAddSheet } from '../../src/v2/connectionPoints.js';
 // a pair circle's id is the founder's to mint: the lens FINDS it among the circles held, it never sums one
 const PAIR = 'pair-0123456789abcdef01234567';
 import { personaPresetKeys } from '../../src/v2/memberCards.js';
@@ -75,39 +75,46 @@ describe('the add sheet', () => {
     expect((await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill, cardPointOf: () => { throw new Error('agent down'); } })).point).toBeNull();
   });
 
-  it('her own tap on a left-out local point: taken up by hand, then the line says it is hers; a failure is said, the point stays offered', async () => {
-    const { callSkill } = fakeSkills();
+  it('her own tap on a left-out local point holds it for THIS contact only: nothing of hers changes, the add carries the choice', async () => {
+    const { callSkill, calls } = fakeSkills();
     const LOCAL = 'ws://192.168.1.20:8787';
-    const ridden = [];
-    const cardPointOf = (points) => cardPointOnAddSheet({ points, ridden });
-    const store = createConnectionPoints();
-    const dialled = [];
-    const takeUpPoint = (url) => takeUpPointByHand(url, { points: store, addRelay: async (u) => { dialled.push(u); ridden.push(u); return { ok: true }; }, primaryUrl: 'wss://mine.example', saved: 'wss://mine.example' });
-    const m = await contactAddSheetModel({ payload: card({ relays: [LOCAL] }), callSkill, cardPointOf, takeUpPoint });
+    const asked = [];
+    const cardPointOf = (points, o = {}) => { asked.push(o); return cardPointOnAddSheet({ points, ...o }); };
+    const m = await contactAddSheetModel({ payload: card({ relays: [LOCAL] }), callSkill, cardPointOf });
     expect(m.point.state).toBe('local');
+    expect(m.canChoosePoint, 'the tap is offered for a left-out point').toBe(true);
     const r = await takeUpCardPointOnSheet(m);
-    expect(dialled).toEqual([LOCAL]);
-    expect(store.list().find((p) => p.url === LOCAL)?.source, 'listed as a point she added herself').toBe('manual');
-    expect(r).toEqual({ point: { url: LOCAL, host: '192.168.1.20:8787', state: 'known' }, errorKey: null });
+    expect(r).toEqual({ point: { url: LOCAL, host: '192.168.1.20:8787', state: 'chosen' }, errorKey: null });
+    expect(m.chosen).toEqual([LOCAL]);
+    expect(asked.at(-1)).toEqual({ chosen: [LOCAL] });
+    // the add records the choice on the contact, and the try after it is for that point, for this contact
+    const tried = [];
+    await addContactAs({ callSkill, payload: m.payload, pointsChosen: m.chosen, checkPoint: async (points, o) => { tried.push({ points, o }); return null; } });
+    expect(calls.find((c) => c.op === 'addContactFromQr').args.pointsChosen).toEqual([LOCAL]);
+    await Promise.resolve(); await Promise.resolve();
+    expect(tried).toEqual([{ points: [LOCAL], o: { chosen: [LOCAL] } }]);
+    // not offered for a point that is not left out
+    const plain = await contactAddSheetModel({ payload: card({ relays: ['wss://relay.anne.example'] }), callSkill, cardPointOf });
+    expect(plain.canChoosePoint).toBe(false);
+    expect(await takeUpCardPointOnSheet(plain)).toEqual({ point: plain.point, errorKey: null });
+    expect(plain.chosen).toEqual([]);
+  });
 
-    // the dial fails: listed, said, still offered
-    const failing = await contactAddSheetModel({
-      payload: card({ relays: ['ws://10.0.0.9:1'] }), callSkill, cardPointOf,
-      takeUpPoint: (url) => takeUpPointByHand(url, { points: createConnectionPoints(), addRelay: async () => ({ ok: false }), primaryUrl: 'wss://mine.example', saved: 'wss://mine.example' }),
-    });
-    const f = await takeUpCardPointOnSheet(failing);
-    expect(f.errorKey).toBe('circle.nearbyScreen.point_add_failed');
-    expect(f.point.state).toBe('local');
-    // not offered for a point that is not left out, or by a host that hands no take-up
-    expect(await takeUpCardPointOnSheet({ point: { state: 'new', url: 'wss://x.example' }, takeUpPoint: () => { throw new Error('never'); } })).toEqual({ point: { state: 'new', url: 'wss://x.example' }, errorKey: null });
-    expect((await contactAddSheetModel({ payload: card({ relays: [LOCAL] }), callSkill, cardPointOf })).takeUpPoint).toBeNull();
+  it('the line for a new point names the moment it is dialled: right after the add, not at the first message', () => {
+    const en = JSON.parse(readFileSync(new URL('../../src/locales/circle.en.json', import.meta.url), 'utf8'));
+    const nl = JSON.parse(readFileSync(new URL('../../src/locales/circle.nl.json', import.meta.url), 'utf8'));
+    const line = (b) => (b.circle ?? b).contacts.add_sheet.point_new.text;
+    expect(line(en)).toContain('right after you add {{name}}');
+    expect(line(en)).not.toContain('when you write');
+    expect(line(nl)).toContain('direct nadat je {{name}} toevoegt');
+    expect(line(nl)).not.toContain('als je {{name}} schrijft');
   });
 
   it('one line per state, in both languages, with the point\'s host and the contact\'s name', () => {
     const en = JSON.parse(readFileSync(new URL('../../src/locales/circle.en.json', import.meta.url), 'utf8'));
     const nl = JSON.parse(readFileSync(new URL('../../src/locales/circle.nl.json', import.meta.url), 'utf8'));
     const at = (bundle, key) => key.split('.').slice(1).reduce((o, k) => o?.[k], bundle.circle ?? bundle);
-    for (const state of ['known', 'new', 'local']) {
+    for (const state of ['known', 'new', 'local', 'chosen']) {
       const line = cardPointLine({ url: 'wss://x.example', host: 'x.example', state }, 'Anne');
       expect(line.params).toEqual({ point: 'x.example', name: 'Anne' });
       for (const bundle of [en, nl]) expect(at(bundle, line.key)?.text, `${line.key}`).toContain('{{point}}');

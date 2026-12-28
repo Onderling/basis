@@ -1602,6 +1602,8 @@ export const pinboardManifest = {
         { name: 'persona', kind: 'string', required: false },
         // …and the level that persona discloses to them (`handle` · `profile` · `full`), chosen in the add sheet.
         { name: 'revealPreset', kind: 'enum', of: ['handle', 'profile', 'full'], required: false },
+        // the card's points on the own network the person chose for this contact only, on the add sheet
+        { name: 'pointsChosen', kind: 'object', required: false, schema: { type: 'array', items: { type: 'string' } } },
       ],
       resolves: [{ field: 'contact', policy: 'content' }],
       surfaces: {

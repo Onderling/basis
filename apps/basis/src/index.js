@@ -298,7 +298,7 @@ export {
   // the invite's relay and a removed point that was the relay setting (the phone launcher reads both through this entry)
   inviteRelayUrl, removingForgetsRelaySetting,
   takeUpPoint,           // the one way a point is taken up: by hand, and the point a restore or an offer names
-  takeUpPointByHand,     // recorded as the person's own, then taken up: the points screen's add and the add-contact sheet's tap
+  takeUpPointByHand,     // recorded as the person's own, then taken up: the points screen's add
 } from './v2/connectionPoints.js';
 export {
   createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION, OFFER_AFTER_PEERS, OFFER_COOLDOWN_MS,

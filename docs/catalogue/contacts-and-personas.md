@@ -61,6 +61,10 @@ catalogue's baseline and moves here as it is written up.
   (`nknFollow.js`). Screens read and flip them through `household.getNknChoices` and `household.setNknChoice`, which also
   say when nobody can reach the person (no connection point and NKN off). Sharing a card, each route on it is a tick and
   one stays (`cardRoutes.js`, `getContactShareQr`'s `routes`).
+- A card's connection points: named on the add sheet before the add (`cardPointOnAddSheet`) and tried right after it
+  (`agent.cardPointAnswers`). A point on the person's own network is left out unless she chooses it for that contact
+  only (`takeUpCardPointOnSheet`, kept on the row as `pointsChosen`, read by `contactRelayScope`); a device without a
+  point of its own takes the card's point as its own only with her yes (`adoptInheritedPoint`, `adoptPointQuestion`).
 - Requests: `message-request` rows on the same store, beside the book and never in it, one per (self, sender):
   `apps/pinboard/src/lib/MessageRequests.js`. The type (`packages/item-types/src/types/messageRequest.js`) is an
   own-devices type; its held turns are a set that grows by union between the person's devices (keyed by message id,

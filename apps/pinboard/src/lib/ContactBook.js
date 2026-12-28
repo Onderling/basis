@@ -33,7 +33,7 @@ const FIELDS = Object.freeze([
   'webid', 'handle', 'displayName', 'avatarUrl', 'persona', 'revealPreset', 'personaAt', 'movedFrom', 'deletedAt', 'stableId',
   'pubKey', 'peerAddr', 'points', 'serves', 'bot', 'linkedRow', 'linkedRoot', 'linkedAt', 'personKey', 'pairCircleId',
   'channel', 'role', 'trustLevel', 'tags', 'shareLocation', 'allowAutomatching', 'hidden', 'hiddenAt', 'label',
-  'externalIds', 'linkToken', 'nknAddr',
+  'externalIds', 'linkToken', 'nknAddr', 'pointsChosen',
 ]);
 
 /** A row as the book reads it: every field present, defaults as the MemberMap book gave them. */
@@ -52,6 +52,8 @@ function normalise(r = {}) {
     pubKey:       r.pubKey ?? null,
     peerAddr:     r.peerAddr ?? null,
     points:       Array.isArray(r.points) ? r.points : [],
+    // the card's local points the person chose for THIS contact on the add sheet: they serve this contact only
+    pointsChosen: Array.isArray(r.pointsChosen) ? r.pointsChosen : [],
     serves:       r.serves ?? null,
     bot:          r.bot === true,
     linkedRow:    r.linkedRow ?? null,

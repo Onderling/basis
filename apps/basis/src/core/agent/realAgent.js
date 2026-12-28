@@ -6912,22 +6912,21 @@ export async function createRealHouseholdAgent(opts = {}) {
    * per-circle alias, so the unlinkability the circle path protects is not in play — and leaving it off
    * keeps NKN eligible, which is what an unscoped send could always use.
    */
-  const contactScope = (to, contactPoints = []) => contactRelayScope({
-    to,
-    circlesForPeer:  (addr) => opts.circlesForPeer?.(addr) ?? [],
-    circlePointsFor: (cid) => opts.circlePointsFor?.(cid) ?? [],
-    contactPoints,
-    // a card's point on the own machine or network is used only when this device rides it as its own already
+  const contactScope = (to, { points: contactPoints = [], chosen = [] } = {}) => contactRelayScope({
+    to, circlesForPeer: (addr) => opts.circlesForPeer?.(addr) ?? [], circlePointsFor: (cid) => opts.circlePointsFor?.(cid) ?? [],
+    contactPoints, chosen,
+    // a card's point on the own machine or network is used only when this device rides it as its own already, or the
+    // person chose it for this contact on the add sheet (`chosen`, the row's `pointsChosen`)
     ridden: (() => { try { return ownRelaySockets(sa.relays?.list?.() ?? []).map((r) => r?.url).filter(Boolean); } catch { return []; } })(),
     same: samePoint,
     cardPointsMayBeLocal: opts.cardPointsMayBeLocal === true,
   });
-  /** The points the person's own card named, kept on their contact — by any address of theirs. */
+  /** The points the person's own card named, kept on their contact — by any address of theirs — and those chosen. */
   const contactPointsFor = async (to) => {
     try {
       const c = (await rawContacts()).find((x) => x && (x.webid === to || x.pubKey === to || x.peerAddr === to));
-      return Array.isArray(c?.points) ? c.points : [];
-    } catch { return []; }
+      return { points: Array.isArray(c?.points) ? c.points : [], chosen: Array.isArray(c?.pointsChosen) ? c.pointsChosen : [] };
+    } catch { return {}; }
   };
 
   /** Speak as the PERSON key of the circle's self (the general persona's, or the persona the circle belongs to) — never
@@ -10518,20 +10517,20 @@ export async function createRealHouseholdAgent(opts = {}) {
      * read against the relays this device rides as its own and the same boot option the send reads, so the screen and
      * the first message cannot disagree about which point is used.
      */
-    cardPointFor(points) {
+    cardPointFor(points, { chosen = [] } = {}) {
       let ridden = [];
       try { ridden = ownRelaySockets(sa.relays?.list?.() ?? []).map((r) => r?.url).filter(Boolean); } catch { ridden = []; }
-      return cardPointOnAddSheet({ points, ridden, same: samePoint, cardPointsMayBeLocal: opts.cardPointsMayBeLocal === true });
+      return cardPointOnAddSheet({ points, ridden, chosen, same: samePoint, cardPointsMayBeLocal: opts.cardPointsMayBeLocal === true });
     },
     /**
      * Whether the card's point answers, tried right AFTER the contact is added (the add is the approval): this device
      * comes beside it the way the first message would, held for that contact only, so a dead address shows before the
      * first message and a live one is already open for it. A point this device rides is only read; one left out as
-     * local is not dialled. `answers`: true, false, or null when nothing was tried.
+     * local is not dialled (one she chose for this contact is). `answers`: true, false, or null when nothing was tried.
      * @returns {Promise<{point: object|null, answers: boolean|null}>}
      */
-    async cardPointAnswers(points) {
-      const point = api.cardPointFor(points);
+    async cardPointAnswers(points, o = {}) {
+      const point = api.cardPointFor(points, o);
       if (!point || point.state === 'local') return { point, answers: null };
       try { return { point, answers: (await sa.relays.add(point.url, { awaitReady: true, forContact: true }))?.connected === true }; }
       catch { return { point, answers: false }; }

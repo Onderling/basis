@@ -48,7 +48,7 @@ export function ContactLensSheet({ visible, mode = 'change', model, t, theme, on
               </Text>
               {mode === 'add' ? <Text style={styles.intro}>{t('circle.contacts.add_sheet.intro', { name: model.name })}</Text> : null}
               {mode === 'add' && pointLine ? <Text style={styles.intro} testID={`contact-add-point-${point.state}`}>{t(pointLine.key, pointLine.params)}</Text> : null}
-              {mode === 'add' && point?.state === 'local' && model.takeUpPoint ? (
+              {mode === 'add' && point?.state === 'local' && model.canChoosePoint ? (
                 <Pressable onPress={takePoint} disabled={taking} accessibilityRole="button" testID="contact-add-take-point">
                   <Text style={styles.takePoint}>{t('circle.contacts.add_sheet.point_take_up')}</Text>
                 </Pressable>
@@ -93,7 +93,7 @@ export function ContactLensSheet({ visible, mode = 'change', model, t, theme, on
  * @param {Function} a.t
  * @param {object} [a.theme]
  */
-export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRelease = null, adoptPoint = null, cardPointOf = null, checkPoint = null, takeUpPoint = null, t, theme } = {}) {
+export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRelease = null, adoptPoint = null, cardPointOf = null, checkPoint = null, t, theme } = {}) {
   const [ask, setAsk] = useState(null);   // { id, mode, model, resolve }
   const seq = useRef(0);
   const answer = useCallback((choice) => {
@@ -106,17 +106,17 @@ export function useContactLensSheet({ callSkill, pairCircleIdOf = null, shareRel
 
   /** Add a card AFTER the sheet: the pinboard reply, or `null` when the person closed it (nothing added). */
   const addWithSheet = useCallback(async (payload) => {
-    const model = await contactAddSheetModel({ payload, callSkill, cardPointOf, takeUpPoint });
+    const model = await contactAddSheetModel({ payload, callSkill, cardPointOf });
     if (!model) return callSkill('pinboard', 'addContactFromQr', { payload, persona: DEFAULT_PERSONA });
     const choice = await askPerson('add', model);
     if (!choice) return null;
-    const r = await addContactAs({ callSkill, payload, ...choice, pairCircleIdOf, adoptPoint, checkPoint });
+    const r = await addContactAs({ callSkill, payload, ...choice, pointsChosen: model.chosen, pairCircleIdOf, adoptPoint, checkPoint });
     // a device with no relay of its own now uses the card's point: said once
     if (r?.adoptedSay) Alert.alert('', r.adoptedSay);
     // the card's point was tried at the add: one that did not answer is said, once
     r?.pointChecked?.then((line) => { if (line) Alert.alert('', t(line.key, line.params)); });
     return r;
-  }, [callSkill, pairCircleIdOf, askPerson, adoptPoint, cardPointOf, checkPoint, takeUpPoint, t]);
+  }, [callSkill, pairCircleIdOf, askPerson, adoptPoint, cardPointOf, checkPoint, t]);
 
   /** The thread header's control: the row's lens, changed in place; `{ saved, contactId, personaName }` (`contactId`: the contact from here on) or `null` (closed). */
   const openLens = useCallback(async (contactId, name) => {

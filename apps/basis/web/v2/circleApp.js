@@ -117,7 +117,7 @@ import { removeMemberDoor, doorNoticeKey, afterRemovalNotice, changeRulesDoor, c
 // routing fallback: a global address seen in two contexts collapses two personas into one person.
 import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../src/v2/addressSharing.js';
 import {
-  createConnectionPoints, adoptExistingRelay, adoptInheritedPoint, localStorageConnectionPointsIo, recordJoinedCirclePoints,
+  createConnectionPoints, adoptExistingRelay, adoptInheritedPoint, adoptPointQuestion, localStorageConnectionPointsIo, recordJoinedCirclePoints,
   // Used at module scope to pick the boot relay; it was never imported, so loading the web shell threw
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
@@ -3687,25 +3687,27 @@ function openLensForm(extra) { mountMyDataWizard(renderContactLensPanel, { t, ..
 onContactAdded(() => { if (rootEl?.querySelector?.('.cc-contacts')) showContacts().catch(() => {}); });
 /** Add a card AFTER the sheet: the chosen lens, or `null` when the person closed it (nothing added). */
 async function addContactWithSheet(payload, { linkToken = null } = {}) {
-  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points) => _peerAgent?.cardPointFor?.(points) ?? null, takeUpPoint: (url) => takeUpPointByHand(url, pointTakeUp()) });
+  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points, o) => _peerAgent?.cardPointFor?.(points, o) ?? null });
   // not a card this decoder reads: hand it to pinboard as before, which refuses it with its own reason
   if (!model) return rawCallSkill('pinboard', 'addContactFromQr', { payload, persona: DEFAULT_PERSONA });
   const choice = await new Promise((resolve) => openLensForm({
     mode: 'add', model, onSubmit: (c) => resolve(c), onCancel: () => resolve(null),
   }));
   if (!choice) return null;
-  const r = await addContactAs({ callSkill: rawCallSkill, payload, ...choice, linkToken, pairCircleIdOf: circlePairRoster?.pairCircleIdFor, adoptPoint: adoptContactPoint, checkPoint: (points) => _peerAgent?.cardPointAnswers?.(points) ?? null });
+  const r = await addContactAs({ callSkill: rawCallSkill, payload, ...choice, linkToken, pointsChosen: model.chosen, pairCircleIdOf: circlePairRoster?.pairCircleIdFor, adoptPoint: adoptContactPoint, checkPoint: (points, o) => _peerAgent?.cardPointAnswers?.(points, o) ?? null });
   if (r?.adoptedSay) globalThis.alert?.(r.adoptedSay);
   // the card's point was tried at the add (the shared `addContactAs`): one that did not answer is said, once
   r?.pointChecked?.then((line) => { if (line) globalThis.alert?.(t(line.key, line.params)); });
   return r;
 }
-/** A device with no relay of its own adopts the point a scanned card brought (the shared `adoptInheritedPoint`). */
+/** A device with no relay of its own adopts the point a scanned card brought (the shared `adoptInheritedPoint`), only
+ *  with the person's yes to the shared question (`adoptPointQuestion`; phone twin: RelayQuestionModal's adopter). */
 async function adoptContactPoint(contact) {
   const r = await adoptInheritedPoint({
     store: getConnectionPoints(), knowsRelay: await refreshRelayKnown(), points: contact?.points ?? [],
     dial: (url) => _peerAgent?.addRelay?.(url, { awaitReady: true }), name: nameShown(contact, t), t,
     cardPointsMayBeLocal: CARD_POINTS_MAY_BE_LOCAL,
+    accept: async (q) => { const w = adoptPointQuestion(q); return globalThis.confirm?.(t(w.ask.key, w.ask.params)) === true; },
   });
   if (r.adopted) refreshRelayKnown();
   return r;

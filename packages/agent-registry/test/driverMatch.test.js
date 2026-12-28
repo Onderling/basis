@@ -127,7 +127,7 @@ describe('driver matcher (#5) — profile + item bridge', () => {
       goals: createDriver({ kind: 'goal', text: 'learn to sail', tags: ['sailing', 'learning'] }),
     };
     const item = { title: 'anyone up for sailing lessons?', driverSignature: { tags: ['sailing'] } };
-    const matches = await matchProfileDrivers({ properties, item });
+    const matches = await matchProfileDrivers({ properties, item, side: 'offers' });
     expect(matches).toHaveLength(1);
     expect(matches[0].key).toBe('goals');
     expect(matches[0].reason).toEqual({ kind: 'tags', tags: ['sailing'] });
@@ -198,9 +198,9 @@ describe('the taxonomy category is one tag on both sides', () => {
   it('a post with a category and no tags matches an offering of that category; another category does not', async () => {
     const { matchProfileDrivers } = await import('../src/driverMatch.js');
     const properties = { fiets: { kind: 'offering', text: 'Fietsen maken', tags: ['fiets'], categoryId: 'vervoer' } };
-    expect((await matchProfileDrivers({ properties, item: { text: 'iemand?', categoryId: 'vervoer' } })).length).toBe(1);
-    expect((await matchProfileDrivers({ properties, item: { text: 'iemand?', source: { categoryId: 'vervoer' } } })).length).toBe(1);
-    expect((await matchProfileDrivers({ properties, item: { text: 'iemand?', categoryId: 'tuin' } })).length).toBe(0);
+    expect((await matchProfileDrivers({ properties, item: { text: 'iemand?', categoryId: 'vervoer' }, side: 'seeks' })).length).toBe(1);
+    expect((await matchProfileDrivers({ properties, item: { text: 'iemand?', source: { categoryId: 'vervoer' } }, side: 'seeks' })).length).toBe(1);
+    expect((await matchProfileDrivers({ properties, item: { text: 'iemand?', categoryId: 'tuin' }, side: 'seeks' })).length).toBe(0);
   });
 });
 
@@ -245,9 +245,9 @@ describe('a match on the category alone is weaker', () => {
   it('says the category, not a label, and is marked weak; a shared label is not', async () => {
     const { matchProfileDrivers } = await import('../src/driverMatch.js');
     const properties = { fiets: { kind: 'offering', text: 'Fietsen maken', tags: ['fiets'], categoryId: 'vervoer' } };
-    const [onCategory] = await matchProfileDrivers({ properties, item: { text: 'iemand?', categoryId: 'vervoer' } });
+    const [onCategory] = await matchProfileDrivers({ properties, item: { text: 'iemand?', categoryId: 'vervoer' }, side: 'seeks' });
     expect(onCategory).toMatchObject({ weak: true, reason: { kind: 'category', categoryId: 'vervoer' } });
-    const [onLabel] = await matchProfileDrivers({ properties, item: { text: 'band lek', tags: ['fiets'], categoryId: 'vervoer' } });
+    const [onLabel] = await matchProfileDrivers({ properties, item: { text: 'band lek', tags: ['fiets'], categoryId: 'vervoer' }, side: 'seeks' });
     expect(onLabel.reason).toEqual({ kind: 'tags', tags: ['fiets'] });
     expect(onLabel.weak).toBeUndefined();
   });
@@ -280,5 +280,54 @@ describe('fits compares LABELS: the accepted ones plus the word table\'s labels 
 
   it('a label found in the text is no evidence of the category: no weak match from it', () => {
     expect(fits(deriveSignature({ text: 'wie heeft een auto', side: 'seeks' }), offering('Ik repareer fietsen'))).toBe(null);
+  });
+});
+
+describe('an item that states no kind meets nobody', () => {
+  it('a post with no side (not an ask, offer or topic) matches no driver; the same post with a side does', async () => {
+    const { matchProfileDrivers } = await import('../src/driverMatch.js');
+    const properties = {
+      wants: createDriver({ kind: 'desire', text: 'looking for a hammer', tags: ['hamer'] }),
+      offers: createDriver({ kind: 'offering', text: 'I lend my hammer', tags: ['hamer'] }),
+    };
+    expect(await matchProfileDrivers({ properties, item: { text: 'hamer?', tags: ['hamer'] } })).toEqual([]);
+    expect((await matchProfileDrivers({ properties, item: { text: 'hamer?', tags: ['hamer'] }, side: 'seeks' })).map((m) => m.key)).toEqual(['offers']);
+  });
+  it('the judge is not asked about an untyped item either', async () => {
+    const { matchProfileDrivers } = await import('../src/driverMatch.js');
+    const judge = vi.fn(async () => ({ match: true, reason: 'both about tools' }));
+    const properties = { wants: createDriver({ kind: 'desire', text: 'a drill', tags: ['boor'] }) };
+    expect(await matchProfileDrivers({ properties, item: { text: 'zaag?' }, judge, modelConsent: true })).toEqual([]);
+    expect(judge).not.toHaveBeenCalled();
+  });
+});
+
+describe('a judge match needs a reason; an unusable answer is dropped and heard', () => {
+  const drivers = { hobby: createDriver({ kind: 'hobby', text: 'woodwork', tags: ['hout'] }) };
+  const sig = { text: 'a carpentry evening', tags: ['timmeren'], side: 'topic' };
+  const run = async (answer) => {
+    const heard = [];
+    const out = await matchDriversSemantic({ drivers, signature: sig, judge: async () => answer, modelConsent: true, onUnusable: (x) => heard.push(x) });
+    return { out, heard };
+  };
+  it('a loose reason is enough (a related word)', async () => {
+    const { out, heard } = await run({ match: true, reason: 'carpentry is like woodwork' });
+    expect(out).toEqual([expect.objectContaining({ key: 'hobby', reason: { kind: 'llm', text: 'carpentry is like woodwork' } })]);
+    expect(heard).toEqual([]);
+  });
+  it('a yes with an empty or wordless reason is dropped and heard', async () => {
+    for (const answer of [{ match: true }, { match: true, reason: '  ' }, { match: true, reason: '…?!' }, { match: true, reason: 42 }]) {
+      const { out, heard } = await run(answer);
+      expect(out).toEqual([]);
+      expect(heard).toEqual([{ key: 'hobby', kind: 'hobby' }]);
+    }
+  });
+  it('a garbled answer (no yes/no) is dropped and heard; a plain no is neither', async () => {
+    for (const answer of [null, 'yes', { match: 'yes', reason: 'tools' }]) {
+      const { out, heard } = await run(answer);
+      expect(out).toEqual([]);
+      expect(heard).toHaveLength(1);
+    }
+    expect(await run({ match: false })).toEqual({ out: [], heard: [] });
   });
 });

@@ -24,6 +24,26 @@ import { postSide } from '../../v2/postSide.js';
 export { postSide };
 
 /**
+ * The person's setting: a model's answer this phone cannot use (a yes with no reason, or no answer at all) is dropped
+ * WITHOUT telling them. Off by default: they are told, so they can judge the model they set.
+ */
+export const JUDGE_DROP_SILENTLY_KEY = 'match.judge.dropUnusableSilently';
+
+/** Read that setting through the waist (`get-param`); unreadable = told (the default). */
+export function judgeDropSilentlyOf(callSkill) {
+  return async () => {
+    try { return (await callSkill?.('params', 'get-param', { key: JUDGE_DROP_SILENTLY_KEY }))?.value === true; }
+    catch { return false; }
+  };
+}
+
+/** Whether the person is told about a dropped model answer: not when they chose silence. */
+async function toldOfUnusable(dropSilently) {
+  try { return !(typeof dropSilently === 'function' ? await dropSilently() : dropSilently === true); }
+  catch { return true; }
+}
+
+/**
  * Annotate noticeboard posts with driver RESONANCE for render (#5, item b). Each post that matches the
  * user's drivers gets `resonance: { reason, matches }`; the rest pass through unchanged. Reuses the same
  * on-device matcher; the private drivers never leave the device. The reach-out itself is the EXISTING
@@ -39,21 +59,28 @@ export { postSide };
  * @param {Function} [a.t]  the shell's translator: the reason is worded in the person's language
  * @param {() => Promise<(key: string, kind: string) => string>} [a.getMatchModes]  the persona's "use for matching"
  *   choice per driver in this circle (`matchModesOf`); absent = the kind's default
- * @returns {Promise<Array<object>>}  posts, each optionally carrying `resonance`
+ * @param {(() => Promise<boolean>)|boolean} [a.dropSilently]  the person's "drop unusable model answers silently"
+ *   (`judgeDropSilentlyOf`); without it they are told
+ * @returns {Promise<Array<object>>}  posts, each optionally carrying `resonance`, and `judgeNote` (worded) when a
+ *   model's answer about it was dropped
  */
-export async function annotateResonantPosts({ posts, getDrivers, getMatchModes, getDeclines, judge, modelConsent = false, minShared = 1, t } = {}) {
+export async function annotateResonantPosts({ posts, getDrivers, getMatchModes, getDeclines, judge, modelConsent = false, minShared = 1, dropSilently, t } = {}) {
   const list = Array.isArray(posts) ? posts : [];
   let drivers = {};
   // a driver switched off for matching is not compared; a quiet one is, and shows here like any other
   try { drivers = (await steered(getDrivers, getMatchModes)).drivers; } catch { drivers = {}; }
   if (!drivers || Object.keys(drivers).length === 0) return list;
   const declines = await declinesOr(getDeclines);
+  const tell = typeof judge === 'function' && modelConsent === true ? await toldOfUnusable(dropSilently) : false;
   return Promise.all(list.map(async (p) => {
     let matches = [];
-    try { matches = await matchProfileDrivers({ properties: drivers, item: p, side: postSide(p) ?? undefined, judge, modelConsent, minShared }); }
+    let unusable = 0;
+    try { matches = await matchProfileDrivers({ properties: drivers, item: p, side: postSide(p) ?? undefined, judge, modelConsent, minShared, onUnusable: () => { unusable += 1; } }); }
     catch { matches = []; }
     matches = withoutDeclined(matches, p?.id ?? null, declines);
-    return matches.length ? { ...p, resonance: { reason: matchReasonText(matches[0], t), matches } } : p;
+    const out = matches.length ? { ...p, resonance: { reason: matchReasonText(matches[0], t), matches } } : p;
+    // a model's answer that could not be used was dropped; the person is told under the post, unless they chose not to be
+    return unusable > 0 && tell ? { ...out, judgeNote: translatorOr(t, 'driverMatchNotify.js')('circle.match.judge_unusable') } : out;
   }));
 }
 
@@ -85,8 +112,8 @@ export function matchReasonParts(match) {
   const reason = match?.reason;
   if (reason?.kind === 'tags') return { key: 'circle.match.reason_labels', vars: { labels: reason.tags.join(', ') } };
   if (reason?.kind === 'category') return { key: 'circle.match.reason_category', vars: {} };
-  if (reason?.kind === 'llm' && reason.text) return { key: 'circle.match.reason_model', vars: { text: reason.text } };
-  return { key: 'circle.match.reason_model_unsaid', vars: {} };
+  // a model's match always carries its sentence: one without is dropped before it gets here (`judgeVerdict`)
+  return { key: 'circle.match.reason_model', vars: { text: String(reason?.text ?? '') } };
 }
 
 /** The reason of a single match in the person's language: under a post, on a nearby ask, in the notification. */
@@ -109,12 +136,12 @@ export function matchReasonText(match, t) {
  * @param {number} [a.minShared=1]
  * @returns {Promise<Array<object>>}
  */
-export async function evaluateItemForDrivers({ item, side, getDrivers, getMatchModes, judge, modelConsent = false, minShared = 1 } = {}) {
+export async function evaluateItemForDrivers({ item, side, getDrivers, getMatchModes, judge, modelConsent = false, minShared = 1, onUnusable } = {}) {
   if (!item || typeof getDrivers !== 'function') return [];
   let drivers = {};
   try { drivers = (await steered(getDrivers, getMatchModes)).drivers; } catch { return []; }
   if (!drivers || Object.keys(drivers).length === 0) return [];
-  try { return await matchProfileDrivers({ properties: drivers, item, side: side ?? postSide(item) ?? undefined, judge, modelConsent, minShared }); }
+  try { return await matchProfileDrivers({ properties: drivers, item, side: side ?? postSide(item) ?? undefined, judge, modelConsent, minShared, onUnusable }); }
   catch { return []; }
 }
 
@@ -134,20 +161,33 @@ export async function evaluateItemForDrivers({ item, side, getDrivers, getMatchM
  * @param {number} [a.minShared=1]
  * @returns {Promise<{notified:boolean, matches:Array<object>}>}
  */
-export async function notifyIfResonant({ item, getDrivers, getMatchModes, getDeclines, notify, judge, modelConsent = false, minShared = 1, t } = {}) {
+export async function notifyIfResonant({ item, getDrivers, getMatchModes, getDeclines, notify, judge, modelConsent = false, minShared = 1, dropSilently, t } = {}) {
   // the modes are read once and used for both: which drivers are compared, and which of the matches may notify
   let modeOf = (_key, kind) => defaultMatchMode(kind);
   try { const m = typeof getMatchModes === 'function' ? await getMatchModes() : null; if (typeof m === 'function') modeOf = m; } catch { /* the defaults hold */ }
-  const found = await evaluateItemForDrivers({ item, getDrivers, getMatchModes: async () => modeOf, judge, modelConsent, minShared });
+  // the drivers a model's unusable answer was about, of those that would notify
+  let unusable = 0;
+  const onUnusable = ({ key, kind }) => { if (modeOf(key, kind) === 'notify') unusable += 1; };
+  const found = await evaluateItemForDrivers({ item, getDrivers, getMatchModes: async () => modeOf, judge, modelConsent, minShared, onUnusable });
   // a post or a label the person said "not for me" to is not matched again
   const matches = withoutDeclined(found, item?.id ?? item?.source?.requestId ?? null, await declinesOr(getDeclines));
   // a match on the category alone is shown under the post, it never notifies; nor does a driver set to quiet
   const strong = matches.filter((m) => !m.weak && modeOf(m.key, m.kind) === 'notify');
+  const itemTitle = item?.title ?? item?.text ?? '';
+  const title = String(itemTitle ?? '').slice(0, 48);
+  if (!strong.length && unusable > 0 && typeof notify === 'function' && await toldOfUnusable(dropSilently)) {
+    // nothing to show, but a model answered about it in a way this phone could not use: the person hears it once
+    try {
+      notify({
+        itemId: item?.id ?? item?.source?.requestId ?? null, itemTitle, matches, topReason: null, judgeUnusable: true,
+        message: translatorOr(t, 'driverMatchNotify.js')(title ? 'circle.match.judge_unusable_notify' : 'circle.match.judge_unusable_notify_untitled', { title }),
+      });
+    } catch { /* a notify failure must not break feed ingestion */ }
+    return { notified: true, matches };
+  }
   if (!strong.length || typeof notify !== 'function') return { notified: false, matches };
   const top = strong[0];
-  const itemTitle = item?.title ?? item?.text ?? '';
   const reason = matchReasonText(top, t);
-  const title = String(itemTitle ?? '').slice(0, 48);
   try {
     notify({
       itemId: item?.id ?? item?.source?.requestId ?? null,

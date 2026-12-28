@@ -23,7 +23,7 @@ function world() {
   });
   return { handle, notices };
 }
-const post = (groupId, tags) => ({ groupId, fromPubKey: 'x', payload: { requestId: `r-${groupId}-${tags[0]}`, text: 'iemand?', skillTags: tags } });
+const post = (groupId, tags) => ({ groupId, fromPubKey: 'x', payload: { requestId: `r-${groupId}-${tags[0]}`, type: 'request', text: 'iemand?', skillTags: tags } });
 
 describe('a circle post resonates with that circle\'s self', () => {
   it('Buurt\'s own driver resonates in Buurt\'s circle, and not in a default circle', async () => {

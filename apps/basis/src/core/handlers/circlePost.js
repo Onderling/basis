@@ -1,4 +1,4 @@
-import { notifyIfResonant } from './driverMatchNotify.js';
+import { notifyIfResonant, judgeDropSilentlyOf } from './driverMatchNotify.js';
 import { matchModesOf } from '../../v2/matchSteering.js';
 
 /**
@@ -58,6 +58,8 @@ export function makeHandleCirclePost({
         getMatchModes: () => matchModesOf({ callSkill, personaId: selfFor(groupId), circleId: groupId ?? null }),
         // this device's "not for me" list (the shell's sealed store): a label the person stopped does not notify
         getDeclines: getMatchDeclines,
+        // a model's answer this device could not use is told, unless the person chose to drop such answers silently
+        dropSilently: judgeDropSilentlyOf(callSkill),
         t,
         notify: (p) => publishEvent?.({
           app: 'pinboard', type: 'notification', actor: payload.from ?? fromAddr,

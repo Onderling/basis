@@ -47,6 +47,7 @@ import { OWN_RECORD_KEY, OWN_RECORD, OWN_KEEP_WEEKS_KEY, OWN_KEEP_WEEKS } from '
 import { NOTIFY_POLICY_PARAMS } from './notifyBanner.js';
 import { ASSIGN_POLICY, ASSIGN_POLICY_KEY, NAMES_KEY, NAMES_POLICY, PASSED_KEY, PASSED_POLICY, PASSED_DAYS_KEY, PASSED_KEEP_DAYS, CANCEL_KEY, CANCEL_POLICY, REMINDERS_KEY, REMINDERS_DEFAULT, QUIET_KEY, QUIET_DEFAULT, USAGE_VISIBLE_KEY, USAGE_VISIBLE, MONTHLY_TOKEN_LIMIT_KEY, MONTHLY_TOKEN_LIMIT, ROLES_KEY, ROLES_PRESET, HOUSEHOLD_IN_APP_KEY, IN_APP_MODE, CALENDAR_FEED_KEY, CALENDAR_FEED_MODE, ASSIGN_POLICIES, NAMES_POLICIES, PASSED_POLICIES, CANCEL_POLICIES, REMINDERS_MODES, USAGE_VISIBILITY, ROLES_PRESETS, IN_APP_MODES, CALENDAR_FEED_MODES } from './botSettings.js';
 import { REMINDER_RULES_KEY, REMINDER_RULES_PARAM } from './reminderWords.js';
+import { JUDGE_DROP_SILENTLY_KEY } from '../core/handlers/driverMatchNotify.js';
 
 /**
  * The settable (kind:user) params basis governs — the worked-example cluster. Grows as more clusters migrate;
@@ -144,6 +145,8 @@ export const BASIS_USER_PARAMS = [
   // the person's own acts on this device: whether they are written (on), and for how many weeks (13; 0 keeps everything)
   { key: OWN_RECORD_KEY,                        scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: OWN_RECORD },
   { key: OWN_KEEP_WEEKS_KEY,                    scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: OWN_KEEP_WEEKS },
+  // a model's match answer with no usable reason is dropped; off = the person is told, on = dropped without a word
+  { key: JUDGE_DROP_SILENTLY_KEY,               scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: false },
   // which kinds of news show a banner while the app is open (banner · list · off), one setting per kind
   ...NOTIFY_POLICY_PARAMS,
   // How much a door's assistant remembers of a person's conversation when they have not chosen (off · short · long);

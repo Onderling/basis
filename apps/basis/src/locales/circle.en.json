@@ -9375,10 +9375,6 @@
       "text": "a model says: {{text}}",
       "doc": "a match's reason when a model the person set judged it: the model's own sentence."
     },
-    "reason_model_unsaid": {
-      "text": "a model sees a likeness and gave no reason",
-      "doc": "a match a model judged without giving a sentence."
-    },
     "notify": {
       "text": "Something that may fit you: “{{title}}” ({{reason}})",
       "doc": "the notification when a post fits what the person offers or cares about; title = the start of the post, reason = one of the reason_* lines."
@@ -9386,6 +9382,18 @@
     "notify_untitled": {
       "text": "Something that may fit you ({{reason}})",
       "doc": "the same notification for a post with no text (a picture only)."
+    },
+    "judge_unusable": {
+      "text": "A model answered about this post, but without a reason this phone can use; that answer was left out.",
+      "doc": "under a board post: the model the person set said 'match' without a reason, or gave no usable answer; the match is dropped. The person can turn this note off in Settings."
+    },
+    "judge_unusable_notify": {
+      "text": "A model answered about “{{title}}”, but without a reason this phone can use; that answer was left out.",
+      "doc": "the notification for the same, for an arriving post; title = the start of the post."
+    },
+    "judge_unusable_notify_untitled": {
+      "text": "A model answered about a new post, but without a reason this phone can use; that answer was left out.",
+      "doc": "the same notification for a post with no text."
     }
   },
   "mij": {
@@ -12500,6 +12508,10 @@
       "relay_url": {
         "text": "Connection point",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_dropUnusableSilently": {
+        "text": "Leave out a model's unusable match answers without telling me",
+        "doc": "A setting's label (projected from the parameter register): off = the person is told when a model's match answer had no usable reason."
       },
       "app_developer": {
         "text": "Developer view",

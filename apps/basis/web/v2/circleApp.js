@@ -437,7 +437,7 @@ import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handler
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
 // drivers #5 (b) — flag noticeboard posts that resonate with my private drivers (on-device match).
-import { annotateResonantPosts } from '../../src/core/handlers/driverMatchNotify.js';
+import { annotateResonantPosts, judgeDropSilentlyOf } from '../../src/core/handlers/driverMatchNotify.js';
 import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';
 import { createMatchDeclines, localStorageMatchDeclinesIo, sayNotForMe } from '../../src/v2/matchDeclines.js';   // the persona's "use for matching" choice per driver in a circle
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
@@ -8589,6 +8589,8 @@ function showCircle(id, circle, policy) {
           getMatchModes: () => matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id }),
           // a post or a label I said "not for me" to is not shown as a match again
           getDeclines: () => matchDeclines.read(),
+          // a model's unusable answer about a post is said under it, unless the person chose silence
+          dropSilently: judgeDropSilentlyOf(rawCallSkill),
           t,
         });
       } catch { /* resonance is a nicety; never block the board */ }

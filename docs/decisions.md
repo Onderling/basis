@@ -3728,9 +3728,13 @@ model reads it only as rule 5 says.
 **Decision:**
 1. Every match is shown with the reason it was made: the shared label, or the judging model's own sentence. A score is
    never a reason.
+   *Amended 2026-12-27 (Frits): a model's reason may be loose (a synonym, a related word), but there must be one. A
+   model's yes without a reason, or an answer that is not a yes or a no, is dropped, and the person is told, so they
+   can judge their model; a setting of theirs (`match.judge.dropUnusableSilently`) drops such answers without a word.*
 2. What meets what follows the two sides of a thing: an ask meets an offering; an offer meets something the person is
    looking for; a post on a hobby or an interest meets the people who share it. Two people looking for the same thing
    do not meet.
+   *Amended 2026-12-27 (Frits): a post that states neither side, nor that it is on a topic, meets nobody.*
 3. A match on the category alone is weaker than one on a label: it is worded differently and never notifies.
 4. The person steers it per offering or interest, per circle: off, quietly, or with a notification; and every match
    can be dismissed, for this post or for that label. All of it stays on the person's own device.

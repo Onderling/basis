@@ -106,6 +106,9 @@ export async function createBrowserTasksAgent({
   };
 }
 
+/** What a call that reaches no circle answers, for the host to tell it apart (its own module: the actor gate gives it too). */
+export { CIRCLE_ID_REQUIRED, isCircleIdRequired } from './circleIdRequired.js';
+
 /**
  * Build a MULTI-circle tasks-v0 runtime on basis's shared bus.
  *
@@ -119,16 +122,18 @@ export async function createBrowserTasksAgent({
  *
  * basis addition over the CLI runtime:
  *   - `ensureCircle(circleId)` lazily spawns a circle the first time a circle
- *     is touched (no pre-saved config needed — it inherits the primary
- *     circle's members so the local actor stays recognised).
- *   - the resolver falls back to the PRIMARY circle for unscoped calls,
- *     preserving the legacy single-circle behaviour every existing
- *     chat-shell flow + test relies on.
+ *     is touched (no pre-saved config needed — it inherits `circleMembers`
+ *     so the local actor stays recognised).
+ *   - A PRIMARY circle only when the host names one (a household bot: its own circle). An unscoped call goes there;
+ *     without one it reaches no circle and every circle skill answers `CIRCLE_ID_REQUIRED` (a person's node: there is
+ *     no default place a task could go).
  *
  * @param {object} args
  * @param {InternalBus} args.bus               shared bus (basis owns it)
  * @param {object}      args.identityVault      Vault for the mesh agent identity
- * @param {object}      args.primaryCircleConfig  {circleId, name, kind, members}
+ * @param {object}      [args.primaryCircleConfig]  {circleId, name, kind, members}: the circle an unscoped call goes to
+ * @param {Array<object>} [args.circleMembers]   the members a spawned circle starts with (the host as admin); default:
+ *                                              the primary circle's
  * @param {object}      [args.persistDb]        Pass-through to `buildBundle`'s
  *                                              `persistDb` opt for restart-
  *                                              survival.  All circles — primary
@@ -155,7 +160,8 @@ export async function createBrowserTasksAgent({
 export async function createBrowserMultiCircleTasksAgent({
   bus,
   identityVault,
-  primaryCircleConfig,
+  primaryCircleConfig = null,
+  circleMembers = null,
   persistDb,
   contentSeal = null,   // this device's content-seal strategy — the persisted copy is unreadable without it
   label = 'TasksMeshAgent(cc)',
@@ -189,8 +195,8 @@ export async function createBrowserMultiCircleTasksAgent({
 }) {
   if (!bus) throw new TypeError('createBrowserMultiCircleTasksAgent: bus required');
   if (!identityVault) throw new TypeError('createBrowserMultiCircleTasksAgent: identityVault required');
-  if (!primaryCircleConfig?.circleId) {
-    throw new TypeError('createBrowserMultiCircleTasksAgent: primaryCircleConfig.circleId required');
+  if (primaryCircleConfig && !primaryCircleConfig.circleId) {
+    throw new TypeError('createBrowserMultiCircleTasksAgent: primaryCircleConfig.circleId required when it is given');
   }
 
   const identity = hostAgent ? hostAgent.identity : await (async () => {
@@ -220,7 +226,7 @@ export async function createBrowserMultiCircleTasksAgent({
     isRevokedAlso,
   });
 
-  const primaryBundle = await createCircleAgent({
+  const primaryBundle = primaryCircleConfig ? await createCircleAgent({
     circleConfig:           primaryCircleConfig,
     localStoreBundle,
     vault:                  identityVault,   // persistent on both shells — the grant managers' durable store
@@ -234,14 +240,13 @@ export async function createBrowserMultiCircleTasksAgent({
     onBotTokenRevoked,
     retiredBotIssuer,
     hostKey,
-  });
-  const primaryCircleState = primaryBundle._circleState;
-  const circlesMap = new Map([[primaryCircleState.circleId, primaryCircleState]]);
+  }) : null;
+  const primaryCircleState = primaryBundle?._circleState ?? null;
+  const circlesMap = new Map(primaryCircleState ? [[primaryCircleState.circleId, primaryCircleState]] : []);
 
-  // Members inherited by lazily-spawned circle circles so the local actor
-  // (chat agent pubKey, registered admin on the primary circle) is
-  // recognised — and not denied by RolePolicy — in every circle.
-  const inheritedMembers = primaryCircleConfig.members ?? [];
+  // Members inherited by lazily-spawned circles so the local actor (the host's key, as admin) is recognised — and not
+  // denied by RolePolicy — in every circle.
+  const inheritedMembers = circleMembers ?? primaryCircleConfig?.members ?? [];
 
   async function ensureCircle(circleId, cfg = {}) {
     if (typeof circleId !== 'string' || !circleId) return null;
@@ -250,7 +255,7 @@ export async function createBrowserMultiCircleTasksAgent({
       circleConfig: {
         circleId,
         name:    cfg.name    ?? circleId,
-        kind:    cfg.kind    ?? primaryCircleConfig.kind ?? 'circle',
+        kind:    cfg.kind    ?? primaryCircleConfig?.kind ?? 'circle',
         members: cfg.members ?? inheritedMembers,
       },
       localStoreBundle,
@@ -272,8 +277,8 @@ export async function createBrowserMultiCircleTasksAgent({
   }
 
   // cc dispatch resolver: a scoped call (circleId/_scope) routes to that
-  // circle; an unscoped call falls back to the primary circle (the legacy
-  // single-circle path).  A scoped-but-unspawned circleId returns null —
+  // circle; an unscoped call goes to the primary circle when there is one, else to none (its skill answers
+  // `CIRCLE_ID_REQUIRED`).  A scoped-but-unspawned circleId returns null —
   // the caller `ensureCircle()`s before dispatch, so this stays a guard
   // against silent cross-circle leaks rather than a hot path.
   const baseResolver = multiCircleResolver(circlesMap);
@@ -291,7 +296,6 @@ export async function createBrowserMultiCircleTasksAgent({
     meshAgent,
     bundleResolver: ccBundleResolver,
     circlesProvider:  () => circlesMap.values(),
-    members:        primaryBundle.members,
     circleRoleOf,
   });
 

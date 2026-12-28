@@ -14,6 +14,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
 import { createBotUsers, contactBookStore, createDoorAdmit } from '../src/v2/botUsers.js';
+import { HOUSEHOLD_BOT_STORE_OPTS } from '../src/v2/householdBotStore.js';
 
 const nodes = [];
 afterAll(() => teardown(nodes));
@@ -48,8 +49,26 @@ describe('the door caller gate', () => {
     expect(refused(own)).toBe(false);
   }, 90_000);
 
-  it('a door\'s task is recorded as the person\'s: the host vouches for them as its actor', async () => {
-    const node = await bootRealAgentNode('bot3');
+  it('on a person\'s node a door\'s task that names no circle is refused for that, and never takes the open circle', async () => {
+    const node = await bootRealAgentNode('bot5', { agentOpts: { getActiveCircleId: () => 'c-open' } });
+    nodes.push(node);
+    const { agent } = node;
+    await agent.setDoorCaller('telegram:111', 'member');
+    const added = await agent.callSkill('tasks', 'addTask', { text: 'fietsband plakken' }, { caller: 'telegram:111' });
+    expect(added?.code, JSON.stringify(added)).toBe('circle-required');
+    const open = await agent.callSkill('tasks', 'listOpen', { circleId: 'c-open' });
+    expect(JSON.stringify(open)).not.toContain('fietsband plakken');
+    // a door's READS are run again as the host (to word who holds what), and still never borrow the open circle
+    await agent.callSkill('tasks', 'addTask', { circleId: 'c-open', text: 'alleen voor de kring' });
+    for (const op of ['listOpen', 'listMine', 'listCircleMembers']) {
+      const read = await agent.callSkill('tasks', op, {}, { caller: 'telegram:111' });
+      expect(read?.code, `${op}: ${JSON.stringify(read)}`).toBe('circle-required');
+      expect(JSON.stringify(read)).not.toContain('alleen voor de kring');
+    }
+  }, 90_000);
+
+  it('a door\'s task is recorded as the person\'s: the host vouches for them as its actor (a household bot: its own circle)', async () => {
+    const node = await bootRealAgentNode('bot3', { agentOpts: { ...HOUSEHOLD_BOT_STORE_OPTS } });
     nodes.push(node);
     const { agent } = node;
     await agent.setDoorCaller('telegram:111', 'member');
@@ -60,8 +79,9 @@ describe('the door caller gate', () => {
     const row = (all?.items ?? []).find((t) => (t.text ?? t.title) === 'fietsband plakken');
     expect(row, JSON.stringify(all)).toBeTruthy();
     expect(row.actor).toBe('telegram:111');
-    // …and the person's own read of it carries the task, never anyone's id (the people reads' names ceiling)
-    const mine = await agent.callSkill('tasks', 'listMine', {}, { caller: 'telegram:111' });
+    // …and the person's own read of it carries the task, never anyone's id (the people reads' names ceiling). On a bot
+    // `listMine` is what they claimed, so the read of the open chores is the one that shows an unclaimed task.
+    const mine = await agent.callSkill('tasks', 'listOpen', {}, { caller: 'telegram:111' });
     expect((mine?.items ?? []).some((t) => (t.text ?? t.title) === 'fietsband plakken'), JSON.stringify(mine)).toBe(true);
     expect(JSON.stringify(mine)).not.toContain('telegram:111');
     // a stranger adds nothing

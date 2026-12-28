@@ -12511,7 +12511,7 @@
       },
       "match_judge_dropUnusableSilently": {
         "text": "Leave out a model's unusable match answers without telling me",
-        "doc": "A setting's label (projected from the parameter register): off = the person is told when a model's match answer had no usable reason."
+        "doc": "A setting's label (projected from the parameter register), shown in Advanced settings: off = the person is told when a model's match answer had no usable reason."
       },
       "app_developer": {
         "text": "Developer view",

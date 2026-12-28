@@ -18,6 +18,8 @@ import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderl
 import { VaultMemory } from '@onderling/vault';
 
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { matchProfileDrivers } from '@onderling/agent-registry';
+import { postSide } from '../../basis/src/v2/postSide.js';
 import {
   resolve as resolveTargets,
   validateTarget,
@@ -52,7 +54,10 @@ async function buildBundle({ peers = [] } = {}) {
   return bundle;
 }
 
-async function buildPair({ bobBlocks, bobOffers = null } = {}) {
+// the host's own judgement, as realAgent's `matchesMine` makes it: the driver matcher over Bob's offerings, by the post's side
+const realMatchesMine = (drivers) => async (_circleId, post) => (await matchProfileDrivers({ properties: drivers, item: post, side: postSide(post) ?? undefined })).length > 0;
+
+async function buildPair({ bobBlocks, bobOffers = null, bobDrivers = null } = {}) {
   const bus = new InternalBus();
   const anneId = await AgentIdentity.generate(new VaultMemory());
   const bobId  = await AgentIdentity.generate(new VaultMemory());
@@ -70,6 +75,7 @@ async function buildPair({ bobBlocks, bobOffers = null } = {}) {
     mutedSet: bobBlocks,
     // what Bob offers, as the host judges it on Bob's device (his drivers; here: a category)
     ...(bobOffers ? { matchesMine: async (_circleId, post) => post?.categoryId === bobOffers } : {}),
+    ...(bobDrivers ? { matchesMine: realMatchesMine(bobDrivers) } : {}),
   });
   anne.agent.addPeer(bobId.pubKey, bobId.pubKey);
   bob.agent.addPeer(anneId.pubKey, anneId.pubKey);
@@ -256,6 +262,22 @@ describe('Pinboard V2 Phase 27.4/27.7 — broadcast-post receiver filter', () =>
     const post = (await bob.itemStore.listOpen({})).find(i => i?.source?.requestId === '01HX-TEST-3');
     expect(post.source.notifyWorthy).toBe(true);    // skill match
     expect(post.source.viaAutoMatch).toBe(true);    // sender NOT a contact
+  });
+
+  it('the real matcher: an ask from a non-contact that meets what I offer notifies; an offer of the same does not', async () => {
+    const { anne, bob } = await buildPair({ bobDrivers: { fiets: { kind: 'offering', text: 'Fietsen maken', tags: ['fiets'], categoryId: 'vervoer' } } });
+    // the extras as the sender sends them (pinboard postRequest's fanout): the stored type and kind ride along, and are kept
+    const fan = (postId, type, kind) => anne.chat.send({ toWebid: BOB, subtype: 'broadcast-post', extras: {
+      postId, text: 'wie kan mijn fiets repareren?', postType: type, kind, categoryId: 'vervoer', skillTags: ['fiets'],
+      targets: [{ kind: 'contacts', minTrust: 'bekend' }], requiredSkills: ['fiets'],
+    } });
+    await fan('01HX-REAL-ASK', 'request', 'help');
+    await fan('01HX-REAL-OFFER', 'offer', 'give');
+    await new Promise(r => setTimeout(r, 50));
+    const open = await bob.itemStore.listOpen({});
+    expect(open.find(i => i?.source?.requestId === '01HX-REAL-ASK')?.source?.notifyWorthy, 'an ask meets my offering').toBe(true);
+    expect(open.find(i => i?.source?.requestId === '01HX-REAL-OFFER')?.source?.notifyWorthy, 'an offer does not').toBe(false);
+    expect(open.find(i => i?.source?.requestId === '01HX-REAL-OFFER')?.type, 'stored as the offer it is').toBe('offer');
   });
 
   it('blocked senders get filtered out (no item stored)', async () => {

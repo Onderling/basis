@@ -122,6 +122,15 @@ describe('wireChat — byte-identity after routing through the shared deliver co
     expect(h.addItemsCalls).toHaveLength(0);
   });
 
+  it('an extra cannot replace the message\'s own type or subtype (a receiver drops a type it does not take)', async () => {
+    const h = buildHarness();
+    await h.ctrl.send({ toPubKey: 'peer-1', subtype: 'broadcast-post', extras: { type: 'request', subtype: 'chat-message', postType: 'request' } });
+    const data = h.oneWayCalls[0].env.parts[0].data;
+    expect(data.type).not.toBe('request');
+    expect(data.subtype).toBe('broadcast-post');
+    expect(data.postType).toBe('request');
+  });
+
   it('carries caller extras onto the wire byte-for-byte (a broadcast post)', async () => {
     const h = buildHarness();
     await h.ctrl.send({

@@ -8550,6 +8550,7 @@ function showCircle(id, circle, policy) {
         // translator does the conversion (web ≡ mobile) — reading `kind` straight into the badge is
         // what printed `CIRCLE.NOTICEBOARD.INTENT.BORROW` on both shells.
         type:         noticeboardIntentOf(it),
+        postType:     it.postType ?? it.type ?? null,   // the stored type: what the matcher reads (postSide)
         addedBy:      it.addedBy,
         // The roster label, through the same reveal ladder the conversation and the screen-mode
         // noticeboard block use — this tab showed a shortened raw address at every post while the

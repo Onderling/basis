@@ -12506,7 +12506,7 @@
       },
       "match_judge_dropUnusableSilently": {
         "text": "Onbruikbare match-antwoorden van een model weglaten zonder het te zeggen",
-        "doc": "Het label van een instelling (uit het parameterregister)."
+        "doc": "Het label van een instelling (uit het parameterregister), te zien bij Geavanceerde instellingen: uit = de persoon hoort het als het match-antwoord van een model geen bruikbare reden had."
       },
       "app_developer": {
         "text": "Ontwikkelaarsweergave",

@@ -1899,7 +1899,8 @@ export function buildSkills({
               attachments:   toBroadcastShape(persistedAttachments),
               text:          item.text,
               // Phase 52.7.2 cut-over — canonical type + kind.
-              type:          item.type,
+              // the item's type as `postType`: `type` is the wire message's own
+              postType:      item.type,
               kind:          item.kind ?? null,
               dueAt:         item.dueAt ?? null,
               targets,

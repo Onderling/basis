@@ -946,7 +946,8 @@ mayMeet(side, kind)
 
 WHICH THINGS MEET. Opposite sides meet (an ask meets my offering; an offer meets what I look for); a post on a topic
 meets what I care about, whatever its side; two seekers never meet, nor two offerers. A signature with no side stated
-meets every kind.
+meets every kind: the profile path, which compares two people's drivers. An item states its side or meets nothing
+(`matchProfileDrivers`).
 
 **Parameters**
 

@@ -113,6 +113,15 @@ describe('the seam reads the post\'s intent: which things meet', () => {
     expect(postSide({ text: 'no type at all', tags: ['x'] })).toBeNull();
   });
 
+  it('postSide on a board row reads the stored type it carries, not the badge word (which says ask for an untyped row)', async () => {
+    const { postSide } = await import('../src/core/handlers/driverMatchNotify.js');
+    // the row both shells build: `type` the badge (noticeboardIntentOf, 'ask' when the store said none), `postType` the stored one
+    expect(postSide({ type: 'ask', postType: null }), 'an untyped stored row').toBeNull();
+    expect(postSide({ type: 'ask', postType: 'announcement' })).toBe('topic');
+    expect(postSide({ type: 'ask', postType: 'request' })).toBe('seeks');
+    expect(postSide({ type: 'offer', postType: 'offer' })).toBe('offers');
+  });
+
   it('an ask for a hammer meets my offering and my hobby, never my own wish for one (two seekers)', async () => {
     expect(await keysFor({ id: 'p1', type: 'request', kind: 'borrow', text: 'hamer te leen?', tags: ['hamer'] })).toEqual(['lend', 'wood']);
   });

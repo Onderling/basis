@@ -24,8 +24,9 @@ import { postSide } from '../../v2/postSide.js';
 export { postSide };
 
 /**
- * The person's setting: a model's answer this phone cannot use (a yes with no reason, or no answer at all) is dropped
- * WITHOUT telling them. Off by default: they are told, so they can judge the model they set.
+ * The person's setting: a model's answer this phone cannot use (a yes with no reason, or an answer that is no verdict)
+ * is dropped WITHOUT telling them. Off by default: they are told, so they can judge the model they set. A judge that
+ * fails outright (throws) is skipped, not reported.
  */
 export const JUDGE_DROP_SILENTLY_KEY = 'match.judge.dropUnusableSilently';
 

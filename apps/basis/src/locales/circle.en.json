@@ -418,6 +418,10 @@
       "text": "This is a conversation between two people, and it has two already. Nobody else can join it.",
       "doc": "A join refused: the invite is into a pair circle (a contact conversation) that already holds two people."
     },
+    "cannot_reach_you": {
+      "text": "This circle cannot reach you this way: it keeps no shared pod, and you asked without a connection point. Ask for an invite with a connection point, or set one, and try again.",
+      "doc": "A join refused by the admin: asked over NKN, into a circle with no shared pod that would reach the joiner afterwards."
+    },
     "join_refused": {
       "text": "The circle did not let you in with this invite. Ask whoever invited you for a new one.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
@@ -1852,16 +1856,16 @@
       "doc": "The \"+\": a read it ran (one the model picked) answered no items and carries no name to say it by."
     },
     "plus_model_refused": {
-      "text": "Your own model refuses the question (your key or your credit?). Your setting: {{path}}. The fixed phrases and the buttons still work.",
-      "doc": "The \"+\": the person's OWN model refused the call (their key, their credit, a 4xx); {{path}} is the way to their model setting. Never \"the admin knows\": it is their own route."
+      "text": "Your own model refuses the question: {{reason}}. Your setting: {{path}}. The fixed phrases and the buttons still work.",
+      "doc": "The \"+\": the person's OWN model refused the call (a 4xx); {{reason}} is what the provider answered (its own words, else its status), {{path}} the way to their model setting. Never \"the admin knows\": it is their own route."
     },
     "plus_model_slow": {
       "text": "Your own model is too slow to answer in time right now. Try again in a moment; the fixed phrases and the buttons still work.",
       "doc": "The \"+\": the person's own model did not answer in time (a timeout, after the retries)."
     },
     "plus_model_unreachable": {
-      "text": "Your own model cannot be reached right now. Try again later; the fixed phrases and the buttons still work.",
-      "doc": "The \"+\": the person's own model is set but could not be reached for this line."
+      "text": "Your own model cannot be reached right now: {{reason}}. Your setting: {{path}}. Try again later; the fixed phrases and the buttons still work.",
+      "doc": "The \"+\": the person's own model is set but could not be reached for this line; {{reason}} is the provider's or the connection's own words, {{path}} the way to their model setting."
     },
     "plus_route_none": {
       "text": "No model of your own is set (this test version offers none): the fixed phrases and the buttons work.",
@@ -4665,6 +4669,18 @@
       "text": "You can now be reached through {{name}}'s connection point.",
       "doc": "Said once after a scan when this device had no relay and now uses the card's; {{name}} is the contact."
     },
+    "point_adopt_ask": {
+      "text": "{{name}}'s card uses the connection point {{point}}. This device has no connection point of its own yet. Use {{point}} as yours too, so people can reach you through it?",
+      "doc": "Asked after adding a contact when this device has no connection point of its own: may it use the card's point as its own? Nothing changes without a yes. {{name}} the contact, {{point}} the host."
+    },
+    "point_adopt_yes": {
+      "text": "Use it",
+      "doc": "The yes to point_adopt_ask."
+    },
+    "point_adopt_no": {
+      "text": "Not now",
+      "doc": "The no to point_adopt_ask: the point still serves that contact."
+    },
     "header_one": {
       "text": "{{name}} shows what they offer",
       "doc": "Nearby's top line when one person here shows what they offer; {{name}} is their label."
@@ -7187,16 +7203,20 @@
         "doc": "Add sheet — the card's connection point is one this device already rides; only named. {{point}} is the host."
       },
       "point_new": {
-        "text": "Reachable through {{point}}. That connection point is new to you: when you write to {{name}} it sees your chat address and your IP address. Adding {{name}} approves that.",
-        "doc": "Add sheet — the card's connection point is new to this device; says what it will see; adding the contact is the approval."
+        "text": "Reachable through {{point}}. That connection point is new to you: right after you add {{name}}, this device connects to it once to check that it answers, and from then on it sees your chat address and your IP address. Adding {{name}} approves that.",
+        "doc": "Add sheet — the card's connection point is new to this device; says when it is dialled (right after the add, the check that the card works) and what it then sees; adding the contact is the approval."
       },
       "point_local": {
         "text": "{{name}}'s card names {{point}}, an address on your own device or network. A card from someone else cannot make your device connect there, so it is not used unless you choose it yourself.",
         "doc": "Add sheet — the card names only an address on the own machine or network; left out, and why."
       },
       "point_take_up": {
-        "text": "Use this connection point",
-        "doc": "Add sheet — button under the left-out local point: the person takes the point up herself, as one of her own."
+        "text": "Use this connection point for this contact only",
+        "doc": "Add sheet — button under the left-out local point: the person chooses it for this contact only; nothing else of hers uses it."
+      },
+      "point_chosen": {
+        "text": "{{name}}'s card names {{point}}, an address on your own device or network. You chose to use it for {{name}} only: nothing else of yours goes there.",
+        "doc": "Add sheet — the left-out local point after the person chose it for this contact only. {{point}} is the host, {{name}} the contact."
       },
       "point_silent": {
         "text": "{{point}} did not answer just now. A message to {{name}} waits until it does.",
@@ -7316,11 +7336,19 @@
         "answered": {
           "text": "Answer about: {{offering}}",
           "doc": "Line above the words of the message that answers a question."
+        },
+        "undelivered": {
+          "text": "Not delivered: {{offering}}",
+          "doc": "The line above the turn that tells the asker their question about an offering never got through the other side's door."
         }
       },
       "decline_words": {
         "text": "No, sorry: {{offering}}.",
         "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "undelivered_words": {
+        "text": "Your question could not be delivered: {{offering}}. Nothing about it was kept.",
+        "doc": "The words a device sends back, in its owner's language, when its door could not let a member's question in (too large, too busy, nowhere to hold it); says nothing about the offering."
       },
       "accept_words": {
         "text": "Yes, that is fine: {{offering}}.",
@@ -7985,6 +8013,14 @@
       "text": "All tester places at this connection point are taken ({{url}}).",
       "doc": "The Connection field after a save whose relay's tester code admits no more devices (relaySavedLine: refused)."
     },
+    "relay_code_kept": {
+      "text": "A tester code is kept for this connection point. Type a new one to replace it.",
+      "doc": "The Connection field, under the tester code box: this device keeps a code for the address shown (never the code itself)."
+    },
+    "relay_code_not_kept": {
+      "text": "Saved {{url}}, but the tester code was not kept: this screen cannot keep it. Enter it in the question when no connection point is known, or use the invite link.",
+      "doc": "The Connection field after a save on a host that cannot keep the tester code typed beside it (relaySavedLine: codeNotKept)."
+    },
     "relay_code_placeholder": {
       "text": "Tester code (only if you were given one)",
       "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."
@@ -8184,6 +8220,10 @@
     "history_export": {
       "text": "Download sealed archive",
       "doc": "history mirror export button — one-shot sealed archive of the whole device log."
+    },
+    "pod_member_lists": {
+      "text": "Keep my circles' member lists on my pod, so a restore brings them back",
+      "doc": "My data, pod section: the switch for whether the registry's pod copy also carries each circle's member list (param pod.carriesMemberLists)."
     },
     "notif_on": {
       "text": "Push notifications are on for this device.",

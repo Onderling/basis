@@ -222,7 +222,7 @@ import { keepRelayCode } from '../../../../basis/src/v2/inviteDeepLink.js';   //
 import { addBotToGraph } from '../../../../basis/src/v2/addBot.js';
 import { opFormOrRun } from '../../../../basis/src/forms/opFormOrRun.js';
 import { makePickerFetcher } from '../../../../basis/src/forms/pickerChoices.js';
-import { contactPointAdopter, cardPointTaker, useRelayQuestion, relayQuestion, readKnownRelay } from './RelayQuestionModal.js';
+import { contactPointAdopter, useRelayQuestion, relayQuestion, readKnownRelay } from './RelayQuestionModal.js';
 // basis's own ops on the agent's waist. Mobile has ASSEMBLED this table since the chat era
 // (`hostOps.js`) but only ChatScreen ever held one, so the v2 drawer's rows dispatched
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
@@ -380,7 +380,7 @@ import { todayTopBlocks } from '../../../../basis/src/v2/mijScreen.js';
 import { resolveMobileRelayUrl } from '../../core/agentBundle.js';
 // invite parity (J-NP3 + the invite-carries-endpoint decision) — the same policy/storage reads web's
 // showCircleInvite does, so a mobile-built invite carries the SAME disclosure + endpoint fields.
-import { loadCircleStoragePod } from '../../../../basis/src/v2/circleStoragePolicy.js';
+import { loadCircleStoragePod, circleKeepsSharedPod } from '../../../../basis/src/v2/circleStoragePolicy.js';
 // OPBERGEN (Frits 2026-09-24): out of sight — put away by the person, or not held on this device — one fact (web parity)
 import { splitBySight, SIGHT } from '../../../../basis/src/v2/circleSight.js';
 // Circles and Contacts are one kind of list: one row, one header, one name filter (web parity: web/v2/listRow.js)
@@ -927,9 +927,8 @@ export default function CircleLauncherScreen({
   // The "what will they see of you" sheet — the painter of the add-contact flow's needs (persona + reveal), asked first.
   // a device with no relay of its own adopts the point a scanned card brings (said once)
   const contactAdopter = useMemo(() => contactPointAdopter(bundle?.agent ?? null), [bundle]);
-  const takeCardPoint = useMemo(() => cardPointTaker(bundle), [bundle]);   // the add sheet: her own tap on a left-out local point
   const contactLens = useContactLensSheet({
-    callSkill: bundle?.callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, checkPoint: bundle?.agent?.cardPointAnswers, takeUpPoint: takeCardPoint, t, theme,
+    callSkill: bundle?.callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, checkPoint: bundle?.agent?.cardPointAnswers, t, theme,
   });
   // a card opened as a link: the same add sheet the scanner's path opens, once per handed link
   useEffect(() => {
@@ -2259,7 +2258,7 @@ export default function CircleLauncherScreen({
       try { pol = (await policyStore.get(circleId)) ?? {}; } catch { pol = {}; }
       let storage = null;
       try { storage = await loadCircleStoragePod({ callSkill: bundle?.callSkill, circleId }); } catch { storage = null; }
-      const podBacked = storage?.pod === 'shared' || storage?.pod === 'hybrid';
+      const podBacked = circleKeepsSharedPod(storage);
       // The relay THIS circle rides per the points mapping, else the device's live relay (web parity).
       // A point added by hand counts (shared `inviteRelayUrl`): the stored setting alone said "no connection point".
       let relayUrl = null;

@@ -87,6 +87,17 @@ export function normaliseCircleStoragePosture(value) {
   return isCircleStoragePosture(value) ? value : DEFAULT_CIRCLE_STORAGE_POSTURE;
 }
 
+/**
+ * Whether the circle keeps ONE pod its members share (`shared`, `hybrid`): the posture whose pod reaches every member,
+ * a member no circle traffic reaches otherwise included (one brought in over NKN, which carries no circle address).
+ * `personal` is each member's own pod and reaches nobody else. The same rows as `needsGroupPodUri`: a shared pod is
+ * the one that has to be named.
+ * @returns {boolean}
+ */
+export function postureHasSharedPod(value) {
+  return CIRCLE_STORAGE_POSTURES[normaliseCircleStoragePosture(value)].needsGroupPodUri;
+}
+
 /** @returns {boolean} whether this posture requires a `groupPodUri` alongside it. */
 export function posturePodUriRequired(value) {
   return CIRCLE_STORAGE_POSTURES[normaliseCircleStoragePosture(value)].needsGroupPodUri;

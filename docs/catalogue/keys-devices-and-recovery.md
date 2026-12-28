@@ -224,7 +224,7 @@ person's, and whether the device's lock lets the words be shown, are decided onc
 - A connection point whose operator hands out one shared tester code takes only devices that bring it. A device keeps
   the code it was given for that point's address only, in its vault (sealed), and sends it there at every register and
   nowhere else. It is entered with the address in the question asked when a device knows no connection point, arrives
-  beside the address in an invite link (`?relay=&relaycode=`, only when the inviter uses that point), and is given to the box as
+  beside the address in an invite link (`?relay=…#relaycode=…`, the code in the fragment so no server log holds it; only when the inviter uses that point), and is given to the box as
   `ONDERLING_RELAY_CODE`. All three go through the `set-relay-code` op, which has no surface (a typed line would land
   in a thread) and which no door reaches. It is never shown after entry and never logged. A point that turns the device away says why on the Connection line (no code, a wrong
   code, no places left). Lives in `apps/basis/src/v2/relayCodes.js` and `apps/basis/src/v2/inviteDeepLink.js`, sent by

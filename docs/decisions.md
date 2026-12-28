@@ -3912,6 +3912,13 @@ that circle who asked whom, because a circle's store syncs to all of them.
    someone the person never wrote to; there is one open question per member per offering, and a second one updates the
    first. A member who keeps asking is blocked, the whole person, per device. A question the list does not take is an
    ordinary message and counts as one; otherwise naming anything at all would be a way past the budget.
+   *Amended 2026-12-27 (Frits): no question counts. A question from a member of the circle it names, to my address
+   there, never counts against that budget, whether the list takes it or not; a turn that only claims to be a question
+   (its sender is no member there) is an ordinary message and counts. The device's own cap on turns per hour from people
+   it does not know still holds for these questions: it protects the device, whoever writes. A member's question the
+   door refuses for real (too large, over that cap, nowhere to hold it; never a repeat of one already decided) is told
+   to its sender as not delivered, once per sender, by a notice that is not stored as a turn (so the sender does not
+   count as written to), with fixed words that say nothing about the offering.*
 9. The setting does not travel. Ask on something a member shows always sends the question; the asker's phone does not know,
    and does not say, whether questions about it are on. Switching it on for something not shown is refused by the op. An
    offering shown as a category only has no Ask button.
@@ -3930,7 +3937,7 @@ with accept, counter and decline; that keeps the 2026-07-18 idea that a request 
 the person has said yes. Not built.
 
 **Consequences:** a device on an older version shows a question's words as a plain message. The door's daily budget for
-someone the person never wrote to holds for messages, and not for questions the list takes. A function profile (a bot) keeps no such list: the words
+someone the person never wrote to holds for messages, and not for members' questions (amended 2026-12-27). A function profile (a bot) keeps no such list: the words
 reach its assistant as any message's. `requestableBridge.js` is deleted from
 `packages/item-store`: only tests reached it.
 
@@ -4559,5 +4566,27 @@ strictly as the outward edge:* the person would have to share with themself.
 personas) is the rule, not an exception: still never feeding a door, a wire check or a model unless the person picked
 those masks. Data a persona made stays that persona's at the edge, so moves keep a row with the persona that made it.
 How the "which masks may this draw from" rule looks is not designed yet.
+
+**Limits for a person:** unchanged
+
+## 2026-12-27 — A card's connection point serves that contact only, and a card changes no setting without a yes (Frits decided)
+
+**Status:** decided. It narrows 2026-10-30 "the relay travels with every share and a device without one adopts it".
+
+**Context:** a contact card names the connection points its writer chose. Two paths let a card change something of the
+person's own: a device with no point of its own saved the card's point as its own at the add, silently; and the add
+sheet's tap on a card's point on the person's own network made it one of her own points, where all her circle
+addresses were then registered.
+
+**Decision:** Frits, 2026-12-27: "it's all about choice, so changing settings should always ask the user to accept", and
+a stranger's point serves that one contact only. (1) The device without a point is asked first (`adoptInheritedPoint`'s
+`accept`, the words in `adoptPointQuestion`); no yes, nothing is saved or dialled. (2) The sheet's tap on a left-out
+local point chooses it for that contact only: it is kept on that contact's row (`pointsChosen`), the send to them may
+use it (`contactRelayScope`'s `chosen`), it is not listed as one of the person's points and no circle address is
+registered there. (3) The add sheet says that a new point is dialled right after the add, to check that the card works.
+
+**Alternatives / why:** *keep the silent adoption:* a card would reconfigure the device. *Keep the tap making the point
+hers:* a stranger's address would carry all her circles. A relay's owner decides who uses it; a personal relay (a box
+role) is an idea for after the alpha.
 
 **Limits for a person:** unchanged

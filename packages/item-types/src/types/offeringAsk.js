@@ -3,7 +3,8 @@
  * question, in the own-devices scope of the self it is for (sealed, carried between the person's own devices), never
  * in a circle: a circle's store syncs to every member, which would show all of them who asked whom.
  *
- * What the person does with it is state ON this row: open, accepted, answered (with the answer's words) or declined.
+ * What the person does with it is state ON this row: open, accepted, answered (with the answer's words) or declined;
+ * a question I asked can also come back `undelivered` (the other side's door could not let it on).
  * Nothing about it is written to the circle: no task, no post, no field on the roster.
  *
  * A question I put to someone else is the same row with `to`: the address in that circle it was sent to. Its state is
@@ -17,7 +18,7 @@
 import { BASE_PROPERTIES, BASE_REQUIRED, NAMESPACE } from '../baseSchema.js';
 
 /** The states a question can be in. */
-export const OFFERING_ASK_STATES = Object.freeze(['open', 'accepted', 'answered', 'declined']);
+export const OFFERING_ASK_STATES = Object.freeze(['open', 'accepted', 'answered', 'declined', 'undelivered']);
 
 export const OFFERING_ASK_SCHEMA = {
   iri:         `${NAMESPACE}OfferingAsk`,

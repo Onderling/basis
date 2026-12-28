@@ -13,6 +13,7 @@
  */
 
 import { isPodUrl } from './connectionPoints.js';
+import { circleKeepsSharedPod } from './circleStoragePolicy.js';
 
 /** Derive a pod ROOT from a WebID (`https://me.pod/profile/card#me` → `https://me.pod/`).
  *  Heuristic FALLBACK only — prefer the host passing a `podRoot` resolved via the canonical
@@ -82,7 +83,7 @@ export function ownsCircleRoot({ podRoot = null, circleRootUri = null } = {}) {
  * @returns {string|null}
  */
 export function circleRootFor({ pod, recordedPodUri = null, ownCircleRoot = null } = {}) {
-  if (pod === 'shared' || pod === 'hybrid') {
+  if (circleKeepsSharedPod({ pod })) {
     if (typeof recordedPodUri !== 'string' || !/^https?:\/\//.test(recordedPodUri.trim())) return null;
     return recordedPodUri.trim().replace(/\/+$/, '');
   }

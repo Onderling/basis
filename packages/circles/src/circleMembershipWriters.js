@@ -288,7 +288,7 @@ export async function redeemMembershipCode({
 export async function verifyMembershipCodeForPeer({
   store, members, metrics, simulateSync, grantKey, emitSpine,
   codeRedeemableNow, inviteRedemptionVerdict, INVITE_LIMIT_REACHED, verifyCircleLink,
-  withHandleClaim, deriveSealingKey = null, botNamesIn = null, admitterMayNot = null,
+  withHandleClaim, deriveSealingKey = null, botNamesIn = null, admitterMayNot = null, keepsSharedPod = null,
 }, { a, from } = {}) {
   if (typeof a.groupId !== 'string' || !a.groupId)
     return { error: 'groupId required' };
@@ -316,6 +316,12 @@ export async function verifyMembershipCodeForPeer({
   // still holds its code. A join signed by one who is out is taken by no other member, so the joiner would read "joined"
   // in a circle that never sees them.
   if (typeof admitterMayNot === 'function' && await admitterMayNot(a.groupId)) return { error: 'invalid-or-expired-code' };
+  // NOBODY JOINS A CIRCLE THAT CANNOT REACH THEM. A joiner who asked over NKN is reached afterwards only through the
+  // circle's shared pod (NKN carries no circle address), so the admin's handler asks for one (`mustKeepSharedPod`).
+  // Here, on the device that holds the code, and before anything is spent; fail closed when nobody can say.
+  if (a.mustKeepSharedPod === true && !(typeof keepsSharedPod === 'function' && await keepsSharedPod(a.groupId))) {
+    return { error: 'circle-cannot-reach-you' };
+  }
   // Rules-gated admission (task #80) — refused BEFORE any row, key grant, announce or spine entry exists.
   const rulesRefusal = await rulesAcceptanceRefusal(store, a.groupId, a.rulesAccepted);
   if (rulesRefusal) return rulesRefusal;

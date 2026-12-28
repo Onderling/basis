@@ -12,7 +12,9 @@ export function appBaseUrl(loc) {
 }
 
 /**
- * The link parameter a relay's tester code rides in. Not `code`: that is the sign-in callback's (OIDC) on the same page.
+ * The name a relay's tester code rides under, in the link's FRAGMENT (`#relaycode=`), never its query: a fragment is not
+ * sent with the first page request, nor in a same-origin Referer, so no server log holds it. Not `code` either: that is
+ * the sign-in callback's (OIDC) on the same page.
  */
 export const RELAY_CODE_PARAM = 'relaycode';
 
@@ -24,37 +26,41 @@ export const RELAY_CODE_PARAM = 'relaycode';
 export function inviteDeepLink(loc, inviteUri, relayUrl, relayCode = null) {
   return `${appBaseUrl(loc)}?join=${encodeURIComponent(inviteUri)}`
     + (relayUrl ? `&relay=${encodeURIComponent(relayUrl)}` : '')
-    + (relayUrl && typeof relayCode === 'string' && relayCode ? `&${RELAY_CODE_PARAM}=${encodeURIComponent(relayCode)}` : '');
+    + (relayUrl && typeof relayCode === 'string' && relayCode ? `#${RELAY_CODE_PARAM}=${encodeURIComponent(relayCode)}` : '');
 }
 
 /**
- * The relay and its tester code a link carries (`?relay=&relaycode=`), read from the link's query (or a `URLSearchParams`):
- * the code only beside a usable relay address, since a code means nothing without the relay it is for.
+ * The relay and its tester code a link carries (`?relay=…#relaycode=…`): the relay from the query, the code from the
+ * fragment, and the code only beside a usable relay address, since a code means nothing without the relay it is for.
+ * @param {string} text  a link, or a page's own `search + hash`
  * @returns {{relayUrl: string|null, relayCode: string|null}}
  */
-export function linkRelayCode(textOrParams) {
-  let params = null;
-  if (textOrParams instanceof URLSearchParams) params = textOrParams;
-  else if (typeof textOrParams === 'string' && textOrParams.includes('?')) {
-    const raw = textOrParams.trim();
-    params = new URLSearchParams(raw.slice(raw.indexOf('?') + 1).split('#')[0]);
-  }
-  const relay = params?.get('relay') ?? null;
+export function linkRelayCode(text) {
+  const raw = typeof text === 'string' ? text.trim() : '';
+  const hashAt = raw.indexOf('#');
+  const before = hashAt >= 0 ? raw.slice(0, hashAt) : raw;
+  const query = before.includes('?') ? new URLSearchParams(before.slice(before.indexOf('?') + 1)) : null;
+  const fragment = hashAt >= 0 ? new URLSearchParams(raw.slice(hashAt + 1)) : null;
+  const relay = query?.get('relay') ?? null;
   const relayUrl = isRelayUrl(relay) ? relay.trim() : null;
-  const code = (params?.get(RELAY_CODE_PARAM) ?? '').trim();
+  const code = (fragment?.get(RELAY_CODE_PARAM) ?? '').trim();
   return { relayUrl, relayCode: relayUrl && code ? code : null };
 }
 
 /**
- * The address a page shows once it has read a link's tester code: the same, without `relaycode` (null when the address
- * carried none, so nothing needs replacing). The shells put it in the address bar at once (never in the history).
+ * The address a page shows once it has read a link's tester code: the same, without `relaycode` in its fragment, nor in
+ * its query (a link written before the code moved to the fragment), or null when it carried none, so nothing needs
+ * replacing. The shells put it in the address bar at once (never in the history).
  */
 export function withoutRelayCode(href) {
   try {
     const u = new URL(href);
-    if (!u.searchParams.has(RELAY_CODE_PARAM)) return null;
+    const fragment = new URLSearchParams(u.hash.replace(/^#/, ''));
+    if (!fragment.has(RELAY_CODE_PARAM) && !u.searchParams.has(RELAY_CODE_PARAM)) return null;
+    fragment.delete(RELAY_CODE_PARAM);
     u.searchParams.delete(RELAY_CODE_PARAM);
-    return u.pathname + u.search + u.hash;
+    const rest = fragment.toString();
+    return u.pathname + u.search + (rest ? `#${rest}` : '');
   } catch { return null; }
 }
 
@@ -93,5 +99,5 @@ export function parseInviteDeepLink(text) {
   if (!invite) return null;
   // Only a usable relay address is a relay (wss, or plain ws on the own network). A link that names anything else names
   // nothing; and its tester code only rides with it.
-  return { inviteUri: invite, ...linkRelayCode(params) };
+  return { inviteUri: invite, ...linkRelayCode(raw) };
 }

@@ -418,6 +418,10 @@
       "text": "Dit is een gesprek tussen twee mensen, en die zijn er al. Niemand anders kan erbij.",
       "doc": "A join refused: the invite is into a pair circle (a contact conversation) that already holds two people."
     },
+    "cannot_reach_you": {
+      "text": "Deze kring kan je zo niet bereiken: hij heeft geen gedeelde pod, en je vroeg zonder verbindingspunt. Vraag een uitnodiging met een verbindingspunt, of stel er een in, en probeer het opnieuw.",
+      "doc": "A join refused by the admin: asked over NKN, into a circle with no shared pod that would reach the joiner afterwards."
+    },
     "join_refused": {
       "text": "De kring liet je niet binnen met deze uitnodiging. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
@@ -1855,16 +1859,16 @@
       "doc": "The \"+\": a read it ran (one the model picked) answered no items and carries no name to say it by."
     },
     "plus_model_refused": {
-      "text": "Je eigen model weigert de vraag (je sleutel of je tegoed?). Je instelling: {{path}}. De vaste woorden en de knoppen werken wel.",
-      "doc": "The \"+\": the person's OWN model refused the call (their key, their credit, a 4xx); {{path}} is the way to their model setting. Never \"the admin knows\": it is their own route."
+      "text": "Je eigen model weigert de vraag: {{reason}}. Je instelling: {{path}}. De vaste woorden en de knoppen werken wel.",
+      "doc": "The \"+\": the person's OWN model refused the call (a 4xx); {{reason}} is what the provider answered (its own words, else its status), {{path}} the way to their model setting. Never \"the admin knows\": it is their own route."
     },
     "plus_model_slow": {
       "text": "Je eigen model is nu te traag om op tijd te antwoorden. Probeer het zo nog eens; de vaste woorden en de knoppen werken wel.",
       "doc": "The \"+\": the person's own model did not answer in time (a timeout, after the retries)."
     },
     "plus_model_unreachable": {
-      "text": "Je eigen model is nu niet bereikbaar. Probeer het straks opnieuw; de vaste woorden en de knoppen werken wel.",
-      "doc": "The \"+\": the person's own model is set but could not be reached for this line."
+      "text": "Je eigen model is nu niet bereikbaar: {{reason}}. Je instelling: {{path}}. Probeer het straks opnieuw; de vaste woorden en de knoppen werken wel.",
+      "doc": "The \"+\": the person's own model is set but could not be reached for this line; {{reason}} is the provider's or the connection's own words, {{path}} the way to their model setting."
     },
     "plus_route_none": {
       "text": "Geen eigen model ingesteld (deze testversie biedt er geen): de vaste woorden en de knoppen werken.",
@@ -4670,6 +4674,18 @@
       "text": "Je bent nu bereikbaar via het verbindingspunt van {{name}}.",
       "doc": "Said once after a scan when this device had no relay and now uses the card's; {{name}} is the contact."
     },
+    "point_adopt_ask": {
+      "text": "De kaart van {{name}} gebruikt het verbindingspunt {{point}}. Dit apparaat heeft nog geen eigen verbindingspunt. Wil je {{point}} ook als het jouwe gebruiken, zodat mensen je erlangs kunnen bereiken?",
+      "doc": "Asked after adding a contact when this device has no connection point of its own: may it use the card's point as its own? Nothing changes without a yes. {{name}} the contact, {{point}} the host."
+    },
+    "point_adopt_yes": {
+      "text": "Gebruiken",
+      "doc": "The yes to point_adopt_ask."
+    },
+    "point_adopt_no": {
+      "text": "Niet nu",
+      "doc": "The no to point_adopt_ask: the point still serves that contact."
+    },
     "header_one": {
       "text": "{{name}} laat zien wat hij aanbiedt",
       "doc": "Nearby's top line when one person here shows what they offer; {{name}} is their label."
@@ -7192,16 +7208,20 @@
         "doc": "Add sheet — the card's connection point is one this device already rides; only named. {{point}} is the host."
       },
       "point_new": {
-        "text": "Bereikbaar via {{point}}. Dat verbindingspunt is nieuw voor jou: als je {{name}} schrijft, ziet het je chatadres en je IP-adres. Met het toevoegen van {{name}} keur je dat goed.",
-        "doc": "Add sheet — the card's connection point is new to this device; says what it will see; adding the contact is the approval."
+        "text": "Bereikbaar via {{point}}. Dat verbindingspunt is nieuw voor jou: direct nadat je {{name}} toevoegt, maakt dit apparaat er één keer verbinding mee om te kijken of het antwoordt, en vanaf dan ziet het je chatadres en je IP-adres. Met het toevoegen van {{name}} keur je dat goed.",
+        "doc": "Add sheet — the card's connection point is new to this device; says when it is dialled (right after the add, the check that the card works) and what it then sees; adding the contact is the approval."
       },
       "point_local": {
         "text": "De kaart van {{name}} noemt {{point}}, een adres op je eigen apparaat of netwerk. Een kaart van iemand anders kan je apparaat daar niet mee laten verbinden; het wordt dus niet gebruikt tenzij je er zelf voor kiest.",
         "doc": "Add sheet — the card names only an address on the own machine or network; left out, and why."
       },
       "point_take_up": {
-        "text": "Dit verbindingspunt gebruiken",
-        "doc": "Add sheet — button under the left-out local point: the person takes the point up herself, as one of her own."
+        "text": "Dit verbindingspunt alleen voor dit contact gebruiken",
+        "doc": "Add sheet — button under the left-out local point: the person chooses it for this contact only; nothing else of hers uses it."
+      },
+      "point_chosen": {
+        "text": "De kaart van {{name}} noemt {{point}}, een adres op je eigen apparaat of netwerk. Je koos ervoor het alleen voor {{name}} te gebruiken: verder gaat er niets van jou heen.",
+        "doc": "Add sheet — the left-out local point after the person chose it for this contact only. {{point}} is the host, {{name}} the contact."
       },
       "point_silent": {
         "text": "{{point}} gaf zojuist geen antwoord. Een bericht aan {{name}} wacht tot het dat wel doet.",
@@ -7318,11 +7338,19 @@
         "answered": {
           "text": "Antwoord over: {{offering}}",
           "doc": "Line above the words of the message that answers a question."
+        },
+        "undelivered": {
+          "text": "Niet bezorgd: {{offering}}",
+          "doc": "The line above the turn that tells the asker their question about an offering never got through the other side's door."
         }
       },
       "decline_words": {
         "text": "Nee, helaas: {{offering}}.",
         "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "undelivered_words": {
+        "text": "Je vraag kon niet worden bezorgd: {{offering}}. Er is niets van bewaard.",
+        "doc": "The words a device sends back, in its owner's language, when its door could not let a member's question in (too large, too busy, nowhere to hold it); says nothing about the offering."
       },
       "accept_words": {
         "text": "Ja, dat is goed: {{offering}}.",
@@ -7987,6 +8015,14 @@
       "text": "De testplaatsen van dit verbindingspunt zijn allemaal bezet ({{url}}).",
       "doc": "The Connection field after a save whose relay's tester code admits no more devices (relaySavedLine: refused)."
     },
+    "relay_code_kept": {
+      "text": "Voor dit verbindingspunt is een testcode bewaard. Typ een nieuwe om hem te vervangen.",
+      "doc": "The Connection field, under the tester code box: this device keeps a code for the address shown (never the code itself)."
+    },
+    "relay_code_not_kept": {
+      "text": "{{url}} is opgeslagen, maar de testcode niet: dit scherm kan hem niet bewaren. Vul hem in bij de vraag als er geen verbindingspunt bekend is, of gebruik de uitnodigingslink.",
+      "doc": "The Connection field after a save on a host that cannot keep the tester code typed beside it (relaySavedLine: codeNotKept)."
+    },
     "relay_code_placeholder": {
       "text": "Testcode (alleen als je er een kreeg)",
       "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."
@@ -8186,6 +8222,10 @@
     "history_export": {
       "text": "Verzegeld archief downloaden",
       "doc": "spiegel-exportknop — eenmalig verzegeld archief van het hele apparaatlog."
+    },
+    "pod_member_lists": {
+      "text": "De ledenlijsten van mijn kringen op mijn pod bewaren, zodat een herstel ze terugbrengt",
+      "doc": "My data, pod section: the switch for whether the registry's pod copy also carries each circle's member list (param pod.carriesMemberLists)."
     },
     "notif_on": {
       "text": "Push-meldingen staan aan op dit apparaat.",

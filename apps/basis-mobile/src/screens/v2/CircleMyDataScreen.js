@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { surfacePrefStore } from '../../core/surfacePrefStore.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createRelayPrefStore, asyncStorageRelayIo, relaySavedLine, RELAY_URL_PLACEHOLDER } from '../../../../basis/src/v2/relayPref.js';
+import { saveRelayWithCode } from '../../../../basis/src/v2/relayCodes.js';   // the tester code typed beside the address
 // The two delivery settings — one store, because they are two knobs on the same question (how much does
 // the network learn in exchange for the message arriving). web≡mobile via deliverySettings.js.
 import {
@@ -54,6 +55,7 @@ import RestoreFromMnemonicWizardModal from '../../../../basis/src/rn/wizards/res
 import { DEFAULT_ISSUER } from '@onderling/oidc-session-rn';   // the one provider list (the settings wizard reads it too)
 import RecoveryFileWizardModal from '../../../../basis/src/rn/wizards/recoveryFileWizardModal.js';
 import { historyStatusLine } from '../../../../basis/src/v2/historyMirror.js';
+import { POD_MEMBER_LISTS_PARAM_KEY } from '../../../../basis/src/v2/paramsService.js';
 import { podStatusLine } from '../../../../basis/src/v2/podStatusLine.js';
 import { START_SCREEN_CHOICES } from '../../../../basis/src/v2/startScreen.js';
 import { plusDialFor, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES, PLUS_MIDDLE_NONE } from '../../../../basis/src/v2/plusDial.js';
@@ -238,6 +240,7 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   // (web≡mobile via relayPref.js). agentBundle/hostOps read this at connect; applies on the next app open.
   const relayStore = React.useMemo(() => createRelayPrefStore(asyncStorageRelayIo(AsyncStorage)), []);
   const [relayInput, setRelayInput] = useState('');
+  const [relayCode, setRelayCode] = useState('');   // the relay operator's tester code, typed hidden; cleared once kept
   const [relayNote, setRelayNote] = useState('');
   useEffect(() => { relayStore.get().then(setRelayInput).catch(() => {}); }, [relayStore]);
   const saveRelay = useCallback(async () => {
@@ -250,7 +253,9 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
       // implementation did, or it reports fiction.
       if (typeof onSetRelay === 'function') {
         setRelayNote(t('circle.mydata.relay_saving'));
-        const r = await onSetRelay(relayInput.trim() ? { url: relayInput.trim() } : { clear: true });
+        // a tester code typed beside the address is kept for it first (`saveRelayWithCode`, web parity)
+        const r = await saveRelayWithCode({ callSkill, url: relayInput, code: relayCode,
+          apply: (url) => onSetRelay(url ? { url } : { clear: true }) });
         if (typeof r?.effective === 'string') setRelayInput(r.effective);
         const line = relaySavedLine(r);
         setRelayNote(t(line.key, line.vars));
@@ -261,10 +266,12 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
       callSkill?.('params', 'set-param', { key: 'relay.url', value: saved ?? '' })
         ?.catch?.(() => { /* the cache stands */ });
       setRelayInput(saved);
-      const line = relaySavedLine({ ok: true, effective: saved, reload: true });
+      // this host keeps no tester code: a typed one is said to be refused, never dropped in silence
+      const line = relaySavedLine({ ok: true, effective: saved, reload: true, ...(relayCode.trim() ? { codeNotKept: true } : {}) });
       setRelayNote(t(line.key, line.vars));
     } catch (e) { setRelayNote(t('circle.mydata.relay_error', { msg: e?.message ?? '' })); }
-  }, [callSkill, relayStore, relayInput, onSetRelay]);
+    finally { setRelayCode(''); }   // the hidden box is emptied after every save, a failed one too
+  }, [callSkill, relayStore, relayInput, relayCode, onSetRelay]);
   // The relay question (there is no default relay): an add-device offer asks when this device knows none, and the
   // answer goes through the same one set-relay implementation as the field above.
   const { askRelayIfNone, relayQuestionModal } = useRelayQuestion(useCallback(
@@ -727,6 +734,17 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
               <Text style={styles.relaySaveText}>{t('circle.mydata.relay_save')}</Text>
             </Pressable>
           </View>
+          <ThemedTextInput
+            style={[styles.relayInput, styles.relayCode]}
+            value={relayCode}
+            onChangeText={setRelayCode}
+            placeholder={t('circle.mydata.relay_code_placeholder')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            testID="relay-code"
+          />
+          {agent?.relayCodes?.has?.(relayInput.trim()) ? <Text style={styles.relayHint}>{t('circle.mydata.relay_code_kept')}</Text> : null}
           {relayNote ? <Text style={styles.relayNote}>{relayNote}</Text> : null}
           <Text style={styles.relayHint}>{t('circle.mydata.relay_hint')}</Text>
         </Section>
@@ -785,6 +803,19 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                 }}>
                 <Text style={styles.actionLabel}>{on ? t('circle.mydata.history_disable') : t('circle.mydata.history_enable')}</Text>
               </Pressable>
+              {/* the member lists on the pod too, so a restore brings them back (web twin: circleMyData.js podMemberLists) */}
+              {(() => {
+                const lists = agent.getParamValue?.(POD_MEMBER_LISTS_PARAM_KEY) === true;
+                return (
+                  <Pressable style={styles.action} testID="mydata-pod-member-lists" accessibilityRole="checkbox" accessibilityState={{ checked: lists }}
+                    onPress={async () => {
+                      try { await callSkill('params', 'set-param', { key: POD_MEMBER_LISTS_PARAM_KEY, value: !lists }); } catch { /* the row re-reads the truth */ }
+                      setHistoryTick((n) => n + 1);
+                    }}>
+                    <Text style={styles.actionLabel}>{`${lists ? '☑' : '☐'} ${t('circle.mydata.pod_member_lists')}`}</Text>
+                  </Pressable>
+                );
+              })()}
               {typeof agent.exportHistoryArchive === 'function' ? (
                 <Pressable style={styles.action} testID="mydata-history-export"
                   onPress={async () => {
@@ -1439,6 +1470,7 @@ const makeStyles = (theme) => StyleSheet.create({
   retentionChoiceText:  { fontSize: 12.5, color: theme.color.inkSoft },
   retentionChoiceTextOn:{ color: theme.color.ink, fontWeight: '600' },
   relayEdit: { marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  relayCode: { flex: 0, marginTop: 8 },
   relayInput: { flex: 1, fontSize: 14, paddingVertical: 9, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
   // the theme's primary button (ink on light, light on dark): `terracotta` was the retired linen theme's and has no value now
   relaySave: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: theme.radius.md, backgroundColor: theme.color.accent },

@@ -58,7 +58,7 @@ describe('at the contact door: a member\'s question before this device knows the
       hold: async (turn) => { holds.push(turn); return { held: true }; },
       onCircleChanged: (fn) => { changed = fn; },
     };
-    const asks = { arrived: vi.fn(async (m) => ({ offeringAsk: m.offeringAsk })), wouldList: vi.fn(async () => known && member), sendWith: vi.fn() };
+    const asks = { arrived: vi.fn(async (m) => ({ offeringAsk: m.offeringAsk })), isMemberQuestion: vi.fn(async () => known && member), sendWith: vi.fn() };
     const ch = createContactThreadChannel({ sendToPeer: vi.fn(async () => ({ delivered: true })), messageRequests, offeringAsks: asks });
     const landed = vi.fn();
     const handler = ch.messageHandler(landed);

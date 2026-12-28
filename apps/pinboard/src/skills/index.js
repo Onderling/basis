@@ -72,7 +72,7 @@ import { changedReleaseKeys } from '@onderling/agent-registry';
 import { itemTreeFor, toWireRefEnvelope } from '@onderling/item-store';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 // The circle storage postures — one vocabulary, in the package that owns the persisted shape.
-import { isCircleStoragePosture, normaliseCircleStoragePosture, posturePodUriRequired } from '@onderling/pod-routing';
+import { isCircleStoragePosture, normaliseCircleStoragePosture, posturePodUriRequired, postureHasSharedPod } from '@onderling/pod-routing';
 // The circle fan-out CORE lives in the circles substrate now; pinboard injects its deps + helpers.
 // The per-circle ADDRESS announce/record logic lives there too (same DI lift), as does the
 // roster read (the persona-property write + the roster-updated fan retired 2026-09-22: the release is the member's own statement on the membership lane).
@@ -1436,6 +1436,17 @@ export function buildSkills({
   const verdictWithRoster = () => (args) => inviteRedemptionVerdict({ ...args, memberStatus });
   /** This device's own person left the circle, was removed, or is no admin of it any more, by the roster folded here.
    *  `outside` is not enough: a device that has read only part of a circle (just restored) may still hold a good invite. */
+  // The circle's storage policy `{policy, groupPodUri}`: the live config first, then the latest group-rules item, then
+  // `none` (never assume a pod). One lookup for `getCircleStoragePolicy` and the code check of a join asked over NKN.
+  const circleStoragePolicyOf = async (gid) => {
+    const live = bundle?.podRouting?.circlePolicy?.(gid);
+    if (live && typeof live === 'object' && typeof live.policy === 'string') {
+      return { policy: live.policy, groupPodUri: live.groupPodUri ?? null };
+    }
+    const stored = (await _findLatestGroupRules(store, gid))?.source?.rules?.storage;
+    if (stored && typeof stored === 'object') return { policy: stored.policy ?? 'none', groupPodUri: stored.groupPodUri ?? null };
+    return { policy: 'none', groupPodUri: null };
+  };
   const admitterMayNot = async (gid) => {
     const { status, demoted } = await standingOf(gid, localActorIn(gid));
     return status === 'removed' || status === 'left' || demoted === true;
@@ -1594,6 +1605,9 @@ export function buildSkills({
         ...(typeof card.peerAddr === 'string' && card.peerAddr ? { peerAddr: card.peerAddr } : {}),
         // The card's relays become the contact's POINTS — where a message to them goes first.
         ...(Array.isArray(card.relays) && card.relays.length ? { points: card.relays.filter((u) => typeof u === 'string' && u) } : {}),
+        // …and those of them the person chose on the add sheet although they name her own network: for this contact only
+        ...(Array.isArray(a.pointsChosen) && Array.isArray(card.relays) && a.pointsChosen.some((u) => card.relays.includes(u))
+          ? { pointsChosen: a.pointsChosen.filter((u) => typeof u === 'string' && card.relays.includes(u)) } : {}),
         // The card's own NKN address, proven by the card's key (decodeContactCard keeps it only then): where a line to
         // them goes over NKN. The newest card is their word: one without it (their publication lock on) clears it.
         nknAddr: typeof card.nknAddr === 'string' && card.nknAddr ? card.nknAddr : null,
@@ -2370,16 +2384,7 @@ export function buildSkills({
     defineSkill('getCircleStoragePolicy', async ({ parts }) => {
       const a = dataArgs(parts);
       if (typeof a.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
-      const live = bundle?.podRouting?.circlePolicy?.(a.groupId);
-      if (live && typeof live === 'object' && typeof live.policy === 'string') {
-        return { policy: live.policy, groupPodUri: live.groupPodUri ?? null };
-      }
-      const rulesItem = await _findLatestGroupRules(store, a.groupId);
-      const stored    = rulesItem?.source?.rules?.storage;
-      if (stored && typeof stored === 'object') {
-        return { policy: stored.policy ?? 'none', groupPodUri: stored.groupPodUri ?? null };
-      }
-      return { policy: 'none', groupPodUri: null };
+      return circleStoragePolicyOf(a.groupId);
     }, {
       description: "A3: read the circle's storage policy (§II.2: no-pod / centralised / decentralised / hybrid).",
       visibility:  'authenticated',
@@ -2642,6 +2647,8 @@ export function buildSkills({
         deriveSealingKey: deriveSealingKeyFromAddress,
         codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink,
         withHandleClaim, admitterMayNot,
+        // a join asked over NKN needs the pod the members share: the same storage answer `getCircleStoragePolicy` gives
+        keepsSharedPod: async (gid) => postureHasSharedPod((await circleStoragePolicyOf(gid)).policy),
         // the circle's current bots, from the folded roster (provenKind: the admitting admin's word, never a member's
         // own claim): a joiner may not take a bot's name
         botNamesIn: async (gid) => {

@@ -212,12 +212,14 @@ and the asker does not see "Their app has it" for a question.
 A question goes only when it can be sealed to the person it is for. When that is not possible the app says so and sends
 nothing.
 
-There is no daily number for questions that come into your list. Each member has one open question per offering: a new one
-takes the place of the one before. "No daily number" means this: a member who may write to you first can put any number
-of questions before you through one offering people may ask about, also again right after you declined. Until you have
-written to someone, at most three of their messages a day reach you. A
-question that does not come into your list counts as a message. A message past the three is lost, and the app tells
-neither of you.
+There is no daily number for questions. Each member has one open question per offering: a new one takes the place of the
+one before. "No daily number" means this: a member of a circle can put any number of questions before you, also again
+right after you declined, and also by naming something you do not offer or do not show (those arrive among your
+messages, with a remark). Until you have written to someone, at most three of their messages a day reach you; a
+question from a member is never one of those three. A message past the three is lost, and the app tells neither of you.
+Your device also has a cap on how many turns it takes in an hour from people it does not know, and questions from members
+count toward that cap: it protects the device. A member's question your app cannot take in at all (too large, or over
+that cap) is told to its sender as not delivered, once.
 
 Blocking someone stops their private messages and their questions on the device where you blocked them. If you also use
 a box or a second phone, block them there too in this test version.

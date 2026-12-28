@@ -341,7 +341,7 @@
   },
   "addContactFromQr": {
     "what": "Add a contact with a scanned code.",
-    "params": {"linkToken": "through which link", "payload": "what the code holds", "persona": "through which persona", "revealPreset": "how much they see of you"}
+    "params": {"linkToken": "through which link", "payload": "what the code holds", "persona": "through which persona", "revealPreset": "how much they see of you", "pointsChosen": "their local points you chose for them"}
   },
   "acceptResponder": {
     "what": "Choose someone who responded to your post.",

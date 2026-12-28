@@ -22,9 +22,9 @@
  *   - NOT KNOWN, a member of one of the persona's circles, but the persona does NOT let them write first (the person
  *     switched it off after they wrote, never having answered them: `coMember`) → HELD as a request WITHOUT a card (their
  *     card rode only their first message), shown by the name they have in the circle (Fable's ruling, 2026-11-14).
- *   - past the budgets → 'dropped', with a count line (kind + reason, never who). A question about an offering that the
- *     person's list takes (`listed`), from a member who may write first, is not counted (Frits 2026-12-23: no number for
- *     questions; one open question per member per offering, and a member who keeps asking is blocked).
+ *   - past the budgets → 'dropped', with a count line (kind + reason, never who). A question about an offering from a
+ *     member of the circle it names (`question`, the caller's check of that circle's roster) is never counted, whether
+ *     or not the list takes it (Frits 2026-12-23: no number for questions; 2026-12-27: no question counts).
  *   - a turn the hold REFUSES (no card on a new request, a card naming someone else, a file, too large, or the hold
  *     failing) is NEVER dropped silently: the refusal is written to the refusal log with its reason code (`refusal`), and
  *     the turn is held anyway on a second call marked `refused` (the hold leaves off what it cannot keep). Only when
@@ -55,10 +55,12 @@ export function createMessageRequestDoor({ isKnown, iWrote = null, isMember = nu
   // a request, below), and a known peer is admitted without a question
   const admission = createInboundAdmission({ admit: async () => ({ known: true }), isKnown, answered: iWrote, open: true, count, now });
 
-  return async function decide({ contactId, fromAddr, text = '', card = null, messageId = null, ts = null, file = false, policy = 'request', to = null, linkToken = null, listed = false } = {}) {
+  return async function decide({ contactId, fromAddr, text = '', card = null, messageId = null, ts = null, file = false, policy = 'request', to = null, linkToken = null, question = false, onDropped = null } = {}) {
+    // why a turn was dropped, for a caller that answers its sender (`{reason, tell}`: tell once per sender; never a repeat)
+    const dropped = (reason, tell) => { try { onDropped?.({ reason, tell: tell === true && reason !== 'duplicate' }); } catch { /* never breaks a turn */ } return 'dropped'; };
     const mayWrite = async () => { try { return typeof isMember === 'function' && (await isMember({ contactId, fromAddr, to })) === true; } catch { return false; } };
-    const r = await admission({ contactId, fromAddr, text, messageId, channel: 'contact', to, uncounted: listed === true && await mayWrite() });
-    if (!r.admitted) return 'dropped';   // the admission said its own count line
+    const r = await admission({ contactId, fromAddr, text, messageId, channel: 'contact', to, uncounted: question === true });
+    if (!r.admitted) return dropped(r.reason, r.tell);   // the admission said its own count line
     if (!r.stranger || policy === 'open') return 'known';
     // a shared link's first opener: their first turn uses the link, their later turns pass while its use names them
     const by = contactId || fromAddr;
@@ -90,6 +92,6 @@ export function createMessageRequestDoor({ isKnown, iWrote = null, isMember = nu
     if (again.held) return 'held';
     refused(typeof again.reason === 'string' && again.reason ? again.reason : 'not-held');
     said(why);
-    return 'dropped';
+    return dropped(why, true);
   };
 }

@@ -22,22 +22,24 @@ const base = (over = {}) => {
 };
 const turn = { contactId: 'cas', fromAddr: 'cas-addr', text: 'tweede', messageId: 'cas-2', ts: 900 };
 
-describe('a question the list takes does not count as a stranger\'s turn', () => {
+describe('no member\'s question counts as a stranger\'s turn', () => {
   it('a member\'s questions pass beyond the daily number and leave it for messages; the number holds for messages', async () => {
     const { door } = base(() => ({ isMember: () => true }));
     let n = 0; const send = (more = {}) => door({ ...turn, messageId: `m${n += 1}`, ...more });
-    for (let i = 0; i < 6; i += 1) expect(await send({ listed: true })).toBe('member');
+    for (let i = 0; i < 6; i += 1) expect(await send({ question: true })).toBe('member');
     for (let i = 0; i < 3; i += 1) expect(await send()).toBe('member');
     expect(await send()).toBe('dropped');
-    expect(await send({ listed: true })).toBe('member');
+    expect(await send({ question: true })).toBe('member');
   });
-  it('someone who may not write first is counted, whatever the turn says it is; and the size holds for everyone', async () => {
-    const { door } = base(() => ({}));
-    let n = 0; const send = () => door({ ...turn, messageId: `h${n += 1}`, listed: true });
+  it('also from a member the person does not let write first: held as requests, never counted; the size holds for everyone', async () => {
+    const { door, holds } = base(() => ({}));
+    let n = 0; const send = (more = {}) => door({ ...turn, messageId: `h${n += 1}`, ...more });
+    for (let i = 0; i < 5; i += 1) expect(await send({ question: true })).toBe('held');
+    expect(holds).toHaveLength(5);
     for (let i = 0; i < 3; i += 1) expect(await send()).toBe('held');
-    expect(await send()).toBe('dropped');
+    expect(await send(), 'a plain message still counts').toBe('dropped');
     const big = base(() => ({ isMember: () => true }));
-    expect(await big.door({ ...turn, messageId: 'b', listed: true, text: 'x'.repeat(17 * 1024) })).toBe('dropped');
+    expect(await big.door({ ...turn, messageId: 'b', question: true, text: 'x'.repeat(17 * 1024) })).toBe('dropped');
   });
 });
 

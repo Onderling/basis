@@ -198,7 +198,8 @@ export function createOfferingAsks({ store, selfFor = null, now = Date.now } = {
    * @returns {Promise<object|null>}
    */
   async function takeAnswer({ askId, fromAddr, verdict, text = '' } = {}) {
-    const state = { accept: 'accepted', answer: 'answered', decline: 'declined' }[verdict] ?? null;
+    // `undelivered`: the door on their side could not let the question on, so it never reached them
+    const state = { accept: 'accepted', answer: 'answered', decline: 'declined', undelivered: 'undelivered' }[verdict] ?? null;
     if (!state || !named(askId) || !named(fromAddr)) return null;
     const its = (r) => !!r?.to && r.askId === askId && r.to === fromAddr;
     const found = (await allRows()).find(its);

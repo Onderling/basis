@@ -64,6 +64,10 @@ catalogue's baseline and moves here as it is written up.
   (`nknFollow.js`). Screens read and flip them through `household.getNknChoices` and `household.setNknChoice`, which also
   say when nobody can reach the person (no connection point and NKN off). Sharing a card, each route on it is a tick and
   one stays (`cardRoutes.js`, `getContactShareQr`'s `routes`).
+- A card's connection points: named on the add sheet before the add (`cardPointOnAddSheet`) and tried right after it
+  (`agent.cardPointAnswers`). A point on the person's own network is left out unless she chooses it for that contact
+  only (`takeUpCardPointOnSheet`, kept on the row as `pointsChosen`, read by `contactRelayScope`); a device without a
+  point of its own takes the card's point as its own only with her yes (`adoptInheritedPoint`, `adoptPointQuestion`).
 - Requests: `message-request` rows on the same store, beside the book and never in it, one per (self, sender):
   `apps/pinboard/src/lib/MessageRequests.js`. The type (`packages/item-types/src/types/messageRequest.js`) is an
   own-devices type; its held turns are a set that grows by union between the person's devices (keyed by message id,
@@ -94,7 +98,8 @@ catalogue's baseline and moves here as it is written up.
   `listOfferingAsks`. Never in a circle's store, which syncs to every member. A question arrives as a field on a
   private turn, behind the contact door: `apps/basis/src/v2/offeringAskTurn.js` (`agent.offeringAsks`, handed to the
   contact channel by every shell) keeps it, or leaves it among the messages with a remark. An accept or an answer goes
-  back as a turn; what the person asked others is a row with `to` on it. No screen asks yet: `offeringAsks.ask` has no
+  back as a turn; what the person asked others is a row with `to` on it. A member's question never counts against the
+  stranger budgets; one the door still cannot let on comes back to its sender as `undelivered`. No screen asks yet: `offeringAsks.ask` has no
   button. Proof: `apps/basis/test/v2/offeringAskArrives.relay.test.js`.
 - The block set: the secure agent's (`packages/secure-agent/src/mute.js`, enforced in `createSecureAgent.js` at the
   hello gate, on receive and on send), reached through basis's `mute` / `unmute` / `muted` ops.

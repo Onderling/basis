@@ -98,7 +98,7 @@ import { discoverPodRoot, createPodWriter } from '../../src/web/podStorage.js';
 import { catalogueManifests } from '../../src/v2/manifestSources.js';
 import { buildCircleLlmProviders } from '../../src/v2/circleLlmProviders.js';
 import { interpretToCommand } from '../../src/v2/interpretCommand.js';
-import { DEVELOPER_PARAM_KEY } from '../../src/v2/paramsService.js';
+import { DEVELOPER_PARAM_KEY, POD_MEMBER_LISTS_PARAM_KEY } from '../../src/v2/paramsService.js';
 import { createRelayPrefStore, localStorageRelayIo, resolveRelayUrl } from '../../src/v2/relayPref.js';
 import { flushOnLeave } from '../../src/v2/flushOnLeave.js';
 import { followCircleChanges } from '../../src/v2/followCircleChanges.js';
@@ -117,7 +117,7 @@ import { removeMemberDoor, doorNoticeKey, afterRemovalNotice, changeRulesDoor, c
 // routing fallback: a global address seen in two contexts collapses two personas into one person.
 import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../src/v2/addressSharing.js';
 import {
-  createConnectionPoints, adoptExistingRelay, adoptInheritedPoint, localStorageConnectionPointsIo, recordJoinedCirclePoints,
+  createConnectionPoints, adoptExistingRelay, adoptInheritedPoint, adoptPointQuestion, localStorageConnectionPointsIo, recordJoinedCirclePoints,
   // Used at module scope to pick the boot relay; it was never imported, so loading the web shell threw
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
@@ -137,7 +137,7 @@ import { createClarifyingDispatch } from '../../src/v2/clarifyingDispatch.js';
 import { runConfirmGate } from '../../src/v2/confirmGate.js';
 import { renderConfirmDialog } from './confirmDialog.js';
 import { renderRelayQuestionDialog } from './relayQuestionDialog.js';
-import { relayRefusalSince } from '../../src/v2/relayCodes.js';   // why a relay refused this device (its tester code)
+import { relayRefusalSince, saveRelayWithCode } from '../../src/v2/relayCodes.js';   // why a relay refused this device (its tester code)
 // …and the confirmation the roster's role control puts in front of a promotion / a step-back, built
 // from the op's own declaration + the consequence THIS change carries (shared; mobile builds the same).
 import { roleChangeConfirm, removeMemberConfirm, roleChangeNoticeWords, ownSpineOutboxLine, policySaveControlFor } from '../../src/v2/circleRoleControl.js';
@@ -441,7 +441,7 @@ import { annotateResonantPosts } from '../../src/core/handlers/driverMatchNotify
 import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';
 import { createMatchDeclines, localStorageMatchDeclinesIo, sayNotForMe } from '../../src/v2/matchDeclines.js';   // the persona's "use for matching" choice per driver in a circle
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
-import { loadCircleStoragePod } from '../../src/v2/circleStoragePolicy.js';
+import { loadCircleStoragePod, circleKeepsSharedPod } from '../../src/v2/circleStoragePolicy.js';
 // connectivity — populate the app PeerGraph with the admin's per-transport
 // addresses from a decoded invite BEFORE the redeem, so the secure router resolves
 // the relay/nkn wire address (`addressesOf`) instead of degrading to the bare pubKey.
@@ -1220,16 +1220,17 @@ refreshRelayKnown();
 
 async function askRelayIfNone() {
   if (!(await relayQuestion.check()).ask) return;
-  const url = await new Promise((resolve) => {
+  const answer = await new Promise((resolve) => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     renderRelayQuestionDialog(container, {
       t,
-      onResolve: (u, code) => { try { container.remove(); } catch { /* already gone */ } resolve(u ? { u, code } : null); },
+      onResolve: (u, code) => { try { container.remove(); } catch { /* already gone */ } resolve(u ? { url: u, code } : null); },
     });
-  }).then((a) => { if (a?.code) return keepRelayCode(rawCallSkill, { relayUrl: a.u, relayCode: a.code }).then(() => a.u); return a?.u ?? null; });
-  if (!url) { relayQuestion.later(); return; }
-  const r = await applyRelayUrl(url);
+  });
+  if (!answer?.url) { relayQuestion.later(); return; }
+  // the code typed with it is kept for that address before the setting dials it (the Connection field's same save)
+  const r = await saveRelayWithCode({ callSkill: rawCallSkill, apply: applyRelayUrl, url: answer.url, code: answer.code });
   refreshRelayKnown();
   if (!r?.ok) console.warn('[circleApp] the relay was saved but did not connect:', r?.error);
 }
@@ -1627,12 +1628,12 @@ let resolveSkill = null; // (opId, args) => Promise<object|null>
 // (`podAuth.handleRedirect`) strips `?code=…&state=…` on load (it treats `code` as an OIDC auth
 // code), which would wipe a boot parameter such as `?addbot` before we read it. Snapshot first.
 const _bootSearch = (typeof window !== 'undefined' && window.location) ? window.location.search : '';
-// a relay's tester code a link brought (`?relaycode=`) is read from `_bootSearch` once and taken out of the address bar
-// at once: never in the history, a bookmark, a shared screenshot or a later page's referrer
-scrubRelayCodeFromLocation();
 // the fragment the app was opened with, before any handler scrubs a link from it (the first open reads it: a link is
 // the scan door, already answered)
 const _bootHash = (typeof window !== 'undefined' && window.location) ? window.location.hash : '';
+// a relay's tester code a link brought (`#relaycode=`) is read from `_bootHash` once and taken out of the address bar
+// at once: never in the history, a bookmark or a shared screenshot
+scrubRelayCodeFromLocation();
 let rawCallSkill = null;     // (appOrigin, opId, args) — for createGroupV2
 // THE SHARED ACT STATE (actState.js): every act the person just took paints pending · done · failed through ONE strip,
 // whatever screen dispatched it — the waist is wrapped once where `rawCallSkill` is made (below, at agent boot). The
@@ -2753,7 +2754,7 @@ function buildCircleBot(agent) {
             catch { /* the list is a convenience; never block a join on it */ }
             for (let i = 0; i < 40 && !_peerAgent; i++) await new Promise((r) => setTimeout(r, 500));
             // the relay's tester code, when the link brought one: kept for that relay before it is dialled
-            await keepRelayCode(rawCallSkill, linkRelayCode(params));
+            await keepRelayCode(rawCallSkill, linkRelayCode(_bootSearch + _bootHash));
             try { await dialRelayUrl(relayParam); } catch { /* relay best-effort */ }
           }
           if (joinParam) {
@@ -3687,25 +3688,27 @@ function openLensForm(extra) { mountMyDataWizard(renderContactLensPanel, { t, ..
 onContactAdded(() => { if (rootEl?.querySelector?.('.cc-contacts')) showContacts().catch(() => {}); });
 /** Add a card AFTER the sheet: the chosen lens, or `null` when the person closed it (nothing added). */
 async function addContactWithSheet(payload, { linkToken = null } = {}) {
-  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points) => _peerAgent?.cardPointFor?.(points) ?? null, takeUpPoint: (url) => takeUpPointByHand(url, pointTakeUp()) });
+  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points, o) => _peerAgent?.cardPointFor?.(points, o) ?? null });
   // not a card this decoder reads: hand it to pinboard as before, which refuses it with its own reason
   if (!model) return rawCallSkill('pinboard', 'addContactFromQr', { payload, persona: DEFAULT_PERSONA });
   const choice = await new Promise((resolve) => openLensForm({
     mode: 'add', model, onSubmit: (c) => resolve(c), onCancel: () => resolve(null),
   }));
   if (!choice) return null;
-  const r = await addContactAs({ callSkill: rawCallSkill, payload, ...choice, linkToken, pairCircleIdOf: circlePairRoster?.pairCircleIdFor, adoptPoint: adoptContactPoint, checkPoint: (points) => _peerAgent?.cardPointAnswers?.(points) ?? null });
+  const r = await addContactAs({ callSkill: rawCallSkill, payload, ...choice, linkToken, pointsChosen: model.chosen, pairCircleIdOf: circlePairRoster?.pairCircleIdFor, adoptPoint: adoptContactPoint, checkPoint: (points, o) => _peerAgent?.cardPointAnswers?.(points, o) ?? null });
   if (r?.adoptedSay) globalThis.alert?.(r.adoptedSay);
   // the card's point was tried at the add (the shared `addContactAs`): one that did not answer is said, once
   r?.pointChecked?.then((line) => { if (line) globalThis.alert?.(t(line.key, line.params)); });
   return r;
 }
-/** A device with no relay of its own adopts the point a scanned card brought (the shared `adoptInheritedPoint`). */
+/** A device with no relay of its own adopts the point a scanned card brought (the shared `adoptInheritedPoint`), only
+ *  with the person's yes to the shared question (`adoptPointQuestion`; phone twin: RelayQuestionModal's adopter). */
 async function adoptContactPoint(contact) {
   const r = await adoptInheritedPoint({
     store: getConnectionPoints(), knowsRelay: await refreshRelayKnown(), points: contact?.points ?? [],
     dial: (url) => _peerAgent?.addRelay?.(url, { awaitReady: true }), name: nameShown(contact, t), t,
     cardPointsMayBeLocal: CARD_POINTS_MAY_BE_LOCAL,
+    accept: async (q) => { const w = adoptPointQuestion(q); return globalThis.confirm?.(t(w.ask.key, w.ask.params)) === true; },
   });
   if (r.adopted) refreshRelayKnown();
   return r;
@@ -6010,7 +6013,10 @@ async function showMyData(opts) {
     surfacePref: circleSurfacePref.get(), onSetSurfacePref: showBotActions ? onSetSurfacePref : null, appLang: currentLang(), onSetAppLang, themePref: getThemePref(), onSetTheme: (v) => { if (setThemePref(v)) rerender(); }, chatAi, userLlm: userLlmCfg, onSaveUserLlm, validateUserLlm: validateUserLlmConfig,
     // in-app relay setting (no rebuild): the field shows the saved setting; env is the placeholder fallback. Edited
     // inline, as on the phone (the set-relay op's own handler, `applyRelayUrl`)
-    relayUrl: resolveRelayUrl(localStorageRelayIo().load(), ''), relayEnvUrl: CIRCLE_RELAY_ENV, onSaveRelay: applyRelayUrl,
+    relayUrl: resolveRelayUrl(localStorageRelayIo().load(), ''), relayEnvUrl: CIRCLE_RELAY_ENV,
+    // a tester code typed beside the address is kept for it first (`saveRelayWithCode`); the field says only THAT one is kept
+    onSaveRelay: (url, code) => saveRelayWithCode({ callSkill: rawCallSkill, apply: applyRelayUrl, url, code }),
+    relayCodeKept: (url) => !!_peerAgent?.relayCodes?.has(url),
     // The personal history mirror — live health from the agent + the switch through the one
     // kind-gated write (the agent starts/stops the sink LIVE on the flip).
     // where the app opens on this device (a user param; the same write as every setting)
@@ -6034,6 +6040,14 @@ async function showMyData(opts) {
       try { await circleHouseholdAgent.callSkill('params', 'set-param', { key: 'history.mirror', value: !on }); } catch { /* the row re-reads the truth */ }
       setTimeout(rerender, 400);   // give the live flip a beat, then show the real state
       rerender();
+    },
+    // the member lists on the pod: the same one kind-gated write as every setting (the next pod copy reads it)
+    podMemberLists: {
+      on: circleHouseholdAgent?.getParamValue?.(POD_MEMBER_LISTS_PARAM_KEY) === true,
+      onToggle: async (next) => {
+        try { await circleHouseholdAgent.callSkill('params', 'set-param', { key: POD_MEMBER_LISTS_PARAM_KEY, value: next === true }); } catch { /* the row re-reads the truth */ }
+        rerender();
+      },
     },
     onExportHistory: async () => {
       try {
@@ -6389,7 +6403,7 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   let inviteStorage = null;
   try { inviteStorage = await loadCircleStoragePod({ callSkill: rawCallSkill, circleId }); }
   catch { inviteStorage = null; }
-  const invitePodBacked = inviteStorage?.pod === 'shared' || inviteStorage?.pod === 'hybrid';
+  const invitePodBacked = circleKeepsSharedPod(inviteStorage);
   // The RELAY endpoint (invite-carries-endpoint decision): the relay THIS circle rides per the
   // connection-points mapping, else the device's live relay. A pasted invite has no deep-link context,
   // so this is how the joiner learns where the circle lives; rule 1 records it on their device at join.

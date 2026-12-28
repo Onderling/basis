@@ -9,6 +9,7 @@
  */
 import { storageName } from './storageRegister.js';
 import { normalizeRelayUrl } from './relayPref.js';
+import { keepRelayCode } from './inviteDeepLink.js';
 
 /** The vault key the codes sit under (one JSON map: relay address → code). */
 export const RELAY_CODES_VAULT_KEY = storageName('vaultRelayCodes');
@@ -94,4 +95,18 @@ export async function openRelayAnswers({ vault }) {
     },
   };
   return answers;
+}
+
+/**
+ * The Connection field's save, both shells: a tester code typed beside the address is kept for THAT address first (the
+ * one op, `set-relay-code`), then the relay setting is applied (`apply`: saves, dials, says what answered), so the
+ * first register already carries it. A blank code leaves a kept one as it is; an emptied address keeps no code.
+ * @param {{callSkill: Function, apply: (url: string) => Promise<object>, url: string, code?: string|null}} a
+ * @returns {Promise<object>} what `apply` answered
+ */
+export async function saveRelayWithCode({ callSkill, apply, url, code = null }) {
+  const address = String(url ?? '').trim();
+  const typed = typeof code === 'string' ? code.trim() : '';
+  if (address && typed) await keepRelayCode(callSkill, { relayUrl: address, relayCode: typed });
+  return apply(address);
 }

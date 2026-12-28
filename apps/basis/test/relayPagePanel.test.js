@@ -36,7 +36,37 @@ describe('the relay control in Verbinding — edited inline, as on the phone (le
     input.value = 'ws://new:8787';
     container.querySelector('.cc-mydata__relay-save').click();
     await tick();
-    expect(onSaveRelay).toHaveBeenCalledWith('ws://new:8787');
+    expect(onSaveRelay).toHaveBeenCalledWith('ws://new:8787', '');
+  });
+
+  it('a tester code typed beside the address goes with it, hidden, and is cleared once saved; a kept one is said, never shown', async () => {
+    const onSaveRelay = vi.fn(async () => ({ ok: true, effective: 'wss://relay.test' }));
+    const kept = new Set();
+    const container = document.createElement('div');
+    renderCircleMyData(container, { t: (k) => k, onSaveRelay, relayUrl: 'wss://relay.test', relayEnvUrl: '', only: ['relay'],
+      relayCodeKept: (url) => kept.has(url) });
+    const code = container.querySelector('.cc-mydata__relay-code');
+    expect(code.type).toBe('password');
+    expect(container.querySelector('.cc-mydata__relay-code-kept').textContent).toBe('');
+    code.value = 'alpha-testers-2026';
+    kept.add('wss://relay.test');
+    container.querySelector('.cc-mydata__relay-save').click();
+    await tick();
+    expect(onSaveRelay).toHaveBeenCalledWith('wss://relay.test', 'alpha-testers-2026');
+    expect(code.value).toBe('');
+    expect(container.querySelector('.cc-mydata__relay-code-kept').textContent).toBe('circle.mydata.relay_code_kept');
+    expect(container.textContent).not.toContain('alpha-testers-2026');
+  });
+
+  it('a failed save empties the hidden code box as well', async () => {
+    const onSaveRelay = vi.fn(async () => { throw new Error('no network'); });
+    const container = document.createElement('div');
+    renderCircleMyData(container, { t: (k) => k, onSaveRelay, relayUrl: 'wss://relay.test', relayEnvUrl: '', only: ['relay'] });
+    const code = container.querySelector('.cc-mydata__relay-code');
+    code.value = 'alpha-testers-2026';
+    container.querySelector('.cc-mydata__relay-save').click();
+    await tick();
+    expect(code.value).toBe('');
   });
 });
 

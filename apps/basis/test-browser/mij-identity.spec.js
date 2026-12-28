@@ -32,7 +32,7 @@ test('the persona panel shows the name and counts the devices; Name and personas
   await expect(page.locator('.cc-profile__section'), 'no section listed by hand').toHaveCount(0);
 
   await page.locator('.cc-persona-panel__name').click();
-  await expect(page.locator('.cc-screen-panel .cc-profile__handle'), 'the handle is in the person\'s own editor').toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.cc-screen-panel .cc-profile__name'), 'the one name field is in the person\'s own editor').toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.cc-screen-panel .cc-profile__geo-input')).toBeVisible();
   await page.locator('.cc-screen-panel__close').click();
 

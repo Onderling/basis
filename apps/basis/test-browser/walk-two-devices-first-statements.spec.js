@@ -76,7 +76,7 @@ test('a rename on one device and a disclosure on the other, each its first state
     const newName = `Anna ${Date.now().toString(36).slice(-4)}`;
     await gotoCircles(A1.page);
     await A1.page.locator('.cc-persona-button__button').click(); await A1.page.waitForTimeout(1200);
-    await A1.page.locator('.cc-persona-panel__name').click(); await A1.page.locator('.cc-profile__display').fill(newName);
+    await A1.page.locator('.cc-persona-panel__name').click(); await A1.page.locator('.cc-profile__name').fill(newName);
     const renamed = A1.page.locator('.cc-profile__save').click();
     const disclosed = (async () => {
       await call(A2.page, 'agents', 'setProfileProperty', { id: 'default', key: 'place', value: 'Groningen' });

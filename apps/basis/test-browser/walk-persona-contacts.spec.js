@@ -22,7 +22,7 @@ const call = (page, app, op, args = {}) => page.evaluate(([a, o, x]) => window.o
 const bookRow = async (page, webid) => ((await call(page, 'pinboard', 'listContacts', {}))?.contacts ?? []).find((c) => c.webid === webid) ?? null;
 async function nameMe(page, name) {
   await page.locator('.cc-persona-button__button').click(); await page.waitForTimeout(1200);
-  await page.locator('.cc-persona-panel__name').click(); await page.locator('.cc-profile__display').fill(name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close').click();
+  await page.locator('.cc-persona-panel__name').click(); await page.locator('.cc-profile__name').fill(name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close').click();
 }
 async function openThread(page, contactId) {
   await gotoCircles(page);

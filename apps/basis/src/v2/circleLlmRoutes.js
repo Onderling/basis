@@ -16,6 +16,18 @@ export const CIRCLE_LLM_ROUTE_PRESETS = Object.freeze({
   'openai-compatible':  { label: 'Cloud (OpenAI-compatible)',        mode: 'cloud', baseUrl: null, model: undefined, needsEndpoint: true },
 });
 
+/**
+ * The address a preset's form suggests (a placeholder, never a value saved unasked). Confidential: the Privatemode
+ * proxy on a device you hold, at the proxy's own default port — the provider's API refuses a completion sent to it
+ * directly ("The minimum client version is v1.46. Please upgrade the proxy", 2026-12-27), and a loopback address is
+ * what the confidential guard accepts without an attestation. Local: Ollama's own address. Others: none.
+ * @param {string} name  @returns {string}
+ */
+export function presetAddressHint(name) {
+  if (name === 'confidential-proxy') return 'http://127.0.0.1:8080';
+  return CIRCLE_LLM_ROUTE_PRESETS[name]?.mode === 'local' ? (CIRCLE_LLM_ROUTE_PRESETS[name].baseUrl ?? '') : '';
+}
+
 /** Resolve a preset name (+ optional `{baseUrl, model}` overrides) → a concrete route config. */
 export function resolveRoutePreset(name, overrides = {}) {
   const base = CIRCLE_LLM_ROUTE_PRESETS[name] || CIRCLE_LLM_ROUTE_PRESETS.off;

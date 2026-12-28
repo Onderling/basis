@@ -129,7 +129,8 @@ export function renderCircleMyData(container, {
   validateUserLlm,        // (cfg) => string|null           — confidential-route guard for inline display
   relayUrl,               // in-app relay setting: the saved URL ('' / null = unset ⇒ env fallback)
   relayEnvUrl,            // the build-time env relay URL, shown as the placeholder fallback
-  onSaveRelay,            // (url) => Promise<{ok, effective, error?}> — persist + live-reconnect the transport
+  onSaveRelay,            // (url, code?) => Promise<{ok, effective, error?}> — keep the code typed beside it, persist + reconnect
+  relayCodeKept = null,   // (url) => boolean — does this device keep a tester code for that address (never the code)
   // The doors a group's sections open (connection points): the view each opens → what opens it here. A door without
   // one is omitted.
   doors = {},
@@ -440,20 +441,34 @@ export function renderCircleMyData(container, {
         save.textContent = tr('circle.mydata.relay_save');
         const note = document.createElement('span');
         note.className = 'cc-mydata__relay-note';
+        // the relay operator's tester code, when they gave one: typed hidden, kept for the address beside it, never shown
+        const code = document.createElement('input');
+        code.type = 'password';
+        code.autocomplete = 'off';
+        code.className = 'cc-mydata__relay-code';
+        code.placeholder = tr('circle.mydata.relay_code_placeholder');
+        code.setAttribute('aria-label', tr('circle.mydata.relay_code_placeholder'));
+        const kept = document.createElement('p');
+        kept.className = 'cc-mydata__relay-code-kept';
+        const sayKept = () => { kept.textContent = typeof relayCodeKept === 'function' && relayCodeKept(input.value.trim()) ? tr('circle.mydata.relay_code_kept') : ''; };
+        sayKept();
         save.addEventListener('click', async () => {
           save.disabled = true; note.textContent = tr('circle.mydata.relay_saving');
           try {
-            const r = await onSaveRelay(input.value);
+            const r = await onSaveRelay(input.value, code.value);
             const line = relaySavedLine(r && r.ok ? r : { ...(r ?? {}), ok: false });
             note.textContent = tr(line.key, line.vars);
           } catch (e) { note.textContent = tr('circle.mydata.relay_error', { msg: e?.message ?? '' }); }
+          code.value = '';   // the hidden box is emptied after every save, a failed one too
+          sayKept();
           save.disabled = false;
         });
         const hint = document.createElement('p');
         hint.className = 'cc-mydata__relay-hint';
         hint.textContent = tr('circle.mydata.relay_hint');
-        row.appendChild(input); row.appendChild(save); row.appendChild(note);
+        row.appendChild(input); row.appendChild(code); row.appendChild(save); row.appendChild(note);
         relaySec.appendChild(row);
+        relaySec.appendChild(kept);
         relaySec.appendChild(hint);
       }
       if (relaySec.children.length > 1) container.appendChild(relaySec);

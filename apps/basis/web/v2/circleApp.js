@@ -137,7 +137,7 @@ import { createClarifyingDispatch } from '../../src/v2/clarifyingDispatch.js';
 import { runConfirmGate } from '../../src/v2/confirmGate.js';
 import { renderConfirmDialog } from './confirmDialog.js';
 import { renderRelayQuestionDialog } from './relayQuestionDialog.js';
-import { relayRefusalSince } from '../../src/v2/relayCodes.js';   // why a relay refused this device (its tester code)
+import { relayRefusalSince, saveRelayWithCode } from '../../src/v2/relayCodes.js';   // why a relay refused this device (its tester code)
 // …and the confirmation the roster's role control puts in front of a promotion / a step-back, built
 // from the op's own declaration + the consequence THIS change carries (shared; mobile builds the same).
 import { roleChangeConfirm, removeMemberConfirm, roleChangeNoticeWords, ownSpineOutboxLine, policySaveControlFor } from '../../src/v2/circleRoleControl.js';
@@ -1220,16 +1220,17 @@ refreshRelayKnown();
 
 async function askRelayIfNone() {
   if (!(await relayQuestion.check()).ask) return;
-  const url = await new Promise((resolve) => {
+  const answer = await new Promise((resolve) => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     renderRelayQuestionDialog(container, {
       t,
-      onResolve: (u, code) => { try { container.remove(); } catch { /* already gone */ } resolve(u ? { u, code } : null); },
+      onResolve: (u, code) => { try { container.remove(); } catch { /* already gone */ } resolve(u ? { url: u, code } : null); },
     });
-  }).then((a) => { if (a?.code) return keepRelayCode(rawCallSkill, { relayUrl: a.u, relayCode: a.code }).then(() => a.u); return a?.u ?? null; });
-  if (!url) { relayQuestion.later(); return; }
-  const r = await applyRelayUrl(url);
+  });
+  if (!answer?.url) { relayQuestion.later(); return; }
+  // the code typed with it is kept for that address before the setting dials it (the Connection field's same save)
+  const r = await saveRelayWithCode({ callSkill: rawCallSkill, apply: applyRelayUrl, url: answer.url, code: answer.code });
   refreshRelayKnown();
   if (!r?.ok) console.warn('[circleApp] the relay was saved but did not connect:', r?.error);
 }
@@ -1627,12 +1628,12 @@ let resolveSkill = null; // (opId, args) => Promise<object|null>
 // (`podAuth.handleRedirect`) strips `?code=…&state=…` on load (it treats `code` as an OIDC auth
 // code), which would wipe a boot parameter such as `?addbot` before we read it. Snapshot first.
 const _bootSearch = (typeof window !== 'undefined' && window.location) ? window.location.search : '';
-// a relay's tester code a link brought (`?relaycode=`) is read from `_bootSearch` once and taken out of the address bar
-// at once: never in the history, a bookmark, a shared screenshot or a later page's referrer
-scrubRelayCodeFromLocation();
 // the fragment the app was opened with, before any handler scrubs a link from it (the first open reads it: a link is
 // the scan door, already answered)
 const _bootHash = (typeof window !== 'undefined' && window.location) ? window.location.hash : '';
+// a relay's tester code a link brought (`#relaycode=`) is read from `_bootHash` once and taken out of the address bar
+// at once: never in the history, a bookmark or a shared screenshot
+scrubRelayCodeFromLocation();
 let rawCallSkill = null;     // (appOrigin, opId, args) — for createGroupV2
 // THE SHARED ACT STATE (actState.js): every act the person just took paints pending · done · failed through ONE strip,
 // whatever screen dispatched it — the waist is wrapped once where `rawCallSkill` is made (below, at agent boot). The
@@ -2753,7 +2754,7 @@ function buildCircleBot(agent) {
             catch { /* the list is a convenience; never block a join on it */ }
             for (let i = 0; i < 40 && !_peerAgent; i++) await new Promise((r) => setTimeout(r, 500));
             // the relay's tester code, when the link brought one: kept for that relay before it is dialled
-            await keepRelayCode(rawCallSkill, linkRelayCode(params));
+            await keepRelayCode(rawCallSkill, linkRelayCode(_bootSearch + _bootHash));
             try { await dialRelayUrl(relayParam); } catch { /* relay best-effort */ }
           }
           if (joinParam) {
@@ -6010,7 +6011,10 @@ async function showMyData(opts) {
     surfacePref: circleSurfacePref.get(), onSetSurfacePref: showBotActions ? onSetSurfacePref : null, appLang: currentLang(), onSetAppLang, themePref: getThemePref(), onSetTheme: (v) => { if (setThemePref(v)) rerender(); }, chatAi, userLlm: userLlmCfg, onSaveUserLlm, validateUserLlm: validateUserLlmConfig,
     // in-app relay setting (no rebuild): the field shows the saved setting; env is the placeholder fallback. Edited
     // inline, as on the phone (the set-relay op's own handler, `applyRelayUrl`)
-    relayUrl: resolveRelayUrl(localStorageRelayIo().load(), ''), relayEnvUrl: CIRCLE_RELAY_ENV, onSaveRelay: applyRelayUrl,
+    relayUrl: resolveRelayUrl(localStorageRelayIo().load(), ''), relayEnvUrl: CIRCLE_RELAY_ENV,
+    // a tester code typed beside the address is kept for it first (`saveRelayWithCode`); the field says only THAT one is kept
+    onSaveRelay: (url, code) => saveRelayWithCode({ callSkill: rawCallSkill, apply: applyRelayUrl, url, code }),
+    relayCodeKept: (url) => !!_peerAgent?.relayCodes?.has(url),
     // The personal history mirror — live health from the agent + the switch through the one
     // kind-gated write (the agent starts/stops the sink LIVE on the flip).
     // where the app opens on this device (a user param; the same write as every setting)

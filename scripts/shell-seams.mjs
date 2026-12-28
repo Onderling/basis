@@ -36,6 +36,14 @@ export const SEAMS = Object.freeze([
   // "FIND A SETTING" IS THE ONE SHARED SEARCH: the settings home's field and the one in a circle's settings paint what
   // src/v2/settingsSearch.js finds over the manifest's declaration; a shell that searches a list of its own finds a
   // setting on one shell only, or names it with a word its page does not show. No box page.
+  // A RELAY'S TESTER CODE: the Connection field and the relay question keep a typed code for its address before the
+  // setting dials it (`saveRelayWithCode`), a link's code is kept the same way (`keepRelayCode`), and a save's result says
+  // a refusal (`relayRefusalSince`). The box takes its code from ONDERLING_RELAY_CODE through the same op. The box paints
+  // no field and opens no link.
+  { id: 'relay-code-save-shared', shells: ['web', 'mobile'], pattern: /saveRelayWithCode\(\{/, why: 'without it a code typed on one shell is sent after the dial (or never), and that relay refuses the device' },
+  { id: 'relay-code-from-link', shells: ['web', 'mobile'], pattern: /keepRelayCode\(/, why: 'without it an invite link\'s tester code is dropped on one shell, and the joiner is refused by the inviter\'s relay' },
+  { id: 'relay-refusal-said', shells: ['web', 'mobile'], pattern: /relayRefusalSince\(/, why: 'without it one shell says "nothing answered" where the relay said why it refused' },
+  { id: 'relay-code-box-env', shells: ['box'], pattern: /ONDERLING_RELAY_CODE/, why: 'without it a box on a relay with a tester code is refused at every start' },
   { id: 'settings-search-shared', shells: ['web', 'mobile'], pattern: /\bsettingsSearch\(basisManifest, /, why: 'without it one shell\'s "Find a setting" searches rows of its own, and a setting is found on one shell only' },
   { id: 'circle-settings-search-shared', shells: ['web', 'mobile'], pattern: /circleSettingsSearch\(basisManifest, /, why: 'without it the search inside a circle\'s settings finds controls of the shell\'s own, not the declared ones' },
   { id: 'settings-home-declared-bands', shells: ['web', 'mobile'], pattern: /settingsHomeBands\(basisManifest, act\)/, why: 'without it one shell\'s settings home lists rows or labels of its own, and a group or Advanced shows on one shell only' },

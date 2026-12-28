@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { inviteDeepLink, parseInviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode, RELAY_CODE_PARAM } from '../../src/v2/inviteDeepLink.js';
 import { relaySavedLine, ADMISSION_REFUSAL_WORDS } from '../../src/v2/relayPref.js';
-import { createRelayCodes, relayRefusalSince, RELAY_CODES_VAULT_KEY } from '../../src/v2/relayCodes.js';
+import { createRelayCodes, relayRefusalSince, saveRelayWithCode, RELAY_CODES_VAULT_KEY } from '../../src/v2/relayCodes.js';
 import { ADMISSION_REFUSALS as TRANSPORT_REFUSALS } from '@onderling/transports';
 import { ADMISSION_REFUSALS as RELAY_REFUSALS } from '@onderling/relay';
 import en from '../../src/locales/circle.en.json' with { type: 'json' };
@@ -23,17 +23,20 @@ describe('the tester code in an invite link', () => {
   });
   it('is never written without a relay, and never read without one', () => {
     expect(inviteDeepLink(LOC, 'onderling-invite://x', null, CODE)).not.toContain('relaycode=');
-    expect(linkRelayCode(`https://onderling.org/basis/?join=a&relaycode=${CODE}`)).toEqual({ relayUrl: null, relayCode: null });
-    expect(linkRelayCode(`https://onderling.org/basis/?join=a&relay=nonsense&relaycode=${CODE}`).relayCode).toBe(null);
+    expect(linkRelayCode(`https://onderling.org/basis/?join=a#relaycode=${CODE}`)).toEqual({ relayUrl: null, relayCode: null });
+    expect(linkRelayCode(`https://onderling.org/basis/?join=a&relay=nonsense#relaycode=${CODE}`).relayCode).toBe(null);
   });
-  it('rides as `relaycode`, never `code` (the sign-in callback\'s), and leaves the address bar once read', () => {
+  it('rides as `#relaycode` in the fragment, never in the query and never as `code` (the sign-in callback\'s), and leaves the address bar once read', () => {
     expect(RELAY_CODE_PARAM).not.toBe('code');
     const link = inviteDeepLink(LOC, 'onderling-invite://x', RELAY, CODE);
     expect(new URL(link).searchParams.get('code')).toBe(null);
-    const shown = withoutRelayCode(`${link}#t`);
+    // in the FRAGMENT: never sent with the page request or a Referer, so no server log holds it
+    expect(new URL(link).search).not.toContain(CODE);
+    expect(new URL(link).hash).toContain(`relaycode=${CODE}`);
+    const shown = withoutRelayCode(`${link}&t=1`);
     expect(shown).not.toContain(CODE);
     expect(shown).toContain('join=');
-    expect(shown).toContain('#t');
+    expect(shown).toContain('#t=1');
     expect(withoutRelayCode('https://onderling.org/basis/?join=a')).toBe(null);
   });
   it('a link\'s code is kept for its relay through set-relay-code, before anything dials', async () => {
@@ -83,5 +86,35 @@ describe('a relay that refused: said, by its reason', () => {
     expect(relayRefusalSince(agent, RELAY, 50)).toBe('BAD_CODE');
     expect(relayRefusalSince(agent, RELAY, 200)).toBe(null);
     expect(relayRefusalSince(agent, 'wss://other.relay.test', 0)).toBe(null);
+  });
+});
+
+describe('the Connection field\'s save, both shells', () => {
+  it('keeps the code typed beside the address before the setting dials it; a blank code or no address keeps none', async () => {
+    const seen = [];
+    const callSkill = async (app, op, args) => { seen.push(['keep', args]); return { ok: true }; };
+    const apply = async (url) => { seen.push(['apply', url]); return { ok: true, effective: url }; };
+    expect(await saveRelayWithCode({ callSkill, apply, url: ` ${RELAY} `, code: ` ${CODE} ` })).toEqual({ ok: true, effective: RELAY });
+    expect(seen).toEqual([['keep', { url: RELAY, code: CODE }], ['apply', RELAY]]);
+    seen.length = 0;
+    await saveRelayWithCode({ callSkill, apply, url: RELAY, code: '' });
+    await saveRelayWithCode({ callSkill, apply, url: '', code: CODE });
+    expect(seen).toEqual([['apply', RELAY], ['apply', '']]);
+  });
+});
+
+describe('the follow-ups: an old link, a host that keeps no code', () => {
+  it('a link written with the code in its query (before the fragment) leaves the address bar too', () => {
+    const shown = withoutRelayCode(`https://onderling.org/basis/?join=a&relay=${encodeURIComponent(RELAY)}&relaycode=${CODE}#t=1`);
+    expect(shown).not.toContain(CODE);
+    expect(shown).toContain('join=a');
+    expect(shown).toContain('#t=1');
+  });
+  it('a save whose host kept no typed code says so, in en and nl', () => {
+    const line = relaySavedLine({ ok: true, effective: RELAY, reload: true, codeNotKept: true });
+    expect(line).toEqual({ key: 'circle.mydata.relay_code_not_kept', vars: { url: RELAY } });
+    expect(en.mydata?.relay_code_not_kept?.text).toBeTruthy();
+    expect(nl.mydata?.relay_code_not_kept?.text).toBeTruthy();
+    expect(relaySavedLine({ ok: true, effective: RELAY, reload: true }).key).toBe('circle.mydata.relay_saved_reload');
   });
 });

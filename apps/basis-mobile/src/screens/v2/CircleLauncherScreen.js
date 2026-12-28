@@ -380,7 +380,7 @@ import { todayTopBlocks } from '../../../../basis/src/v2/mijScreen.js';
 import { resolveMobileRelayUrl } from '../../core/agentBundle.js';
 // invite parity (J-NP3 + the invite-carries-endpoint decision) — the same policy/storage reads web's
 // showCircleInvite does, so a mobile-built invite carries the SAME disclosure + endpoint fields.
-import { loadCircleStoragePod } from '../../../../basis/src/v2/circleStoragePolicy.js';
+import { loadCircleStoragePod, circleKeepsSharedPod } from '../../../../basis/src/v2/circleStoragePolicy.js';
 // OPBERGEN (Frits 2026-09-24): out of sight — put away by the person, or not held on this device — one fact (web parity)
 import { splitBySight, SIGHT } from '../../../../basis/src/v2/circleSight.js';
 // Circles and Contacts are one kind of list: one row, one header, one name filter (web parity: web/v2/listRow.js)
@@ -2258,7 +2258,7 @@ export default function CircleLauncherScreen({
       try { pol = (await policyStore.get(circleId)) ?? {}; } catch { pol = {}; }
       let storage = null;
       try { storage = await loadCircleStoragePod({ callSkill: bundle?.callSkill, circleId }); } catch { storage = null; }
-      const podBacked = storage?.pod === 'shared' || storage?.pod === 'hybrid';
+      const podBacked = circleKeepsSharedPod(storage);
       // The relay THIS circle rides per the points mapping, else the device's live relay (web parity).
       // A point added by hand counts (shared `inviteRelayUrl`): the stored setting alone said "no connection point".
       let relayUrl = null;

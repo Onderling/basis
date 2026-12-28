@@ -441,7 +441,7 @@ import { annotateResonantPosts } from '../../src/core/handlers/driverMatchNotify
 import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';
 import { createMatchDeclines, localStorageMatchDeclinesIo, sayNotForMe } from '../../src/v2/matchDeclines.js';   // the persona's "use for matching" choice per driver in a circle
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
-import { loadCircleStoragePod } from '../../src/v2/circleStoragePolicy.js';
+import { loadCircleStoragePod, circleKeepsSharedPod } from '../../src/v2/circleStoragePolicy.js';
 // connectivity — populate the app PeerGraph with the admin's per-transport
 // addresses from a decoded invite BEFORE the redeem, so the secure router resolves
 // the relay/nkn wire address (`addressesOf`) instead of degrading to the bare pubKey.
@@ -6403,7 +6403,7 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   let inviteStorage = null;
   try { inviteStorage = await loadCircleStoragePod({ callSkill: rawCallSkill, circleId }); }
   catch { inviteStorage = null; }
-  const invitePodBacked = inviteStorage?.pod === 'shared' || inviteStorage?.pod === 'hybrid';
+  const invitePodBacked = circleKeepsSharedPod(inviteStorage);
   // The RELAY endpoint (invite-carries-endpoint decision): the relay THIS circle rides per the
   // connection-points mapping, else the device's live relay. A pasted invite has no deep-link context,
   // so this is how the joiner learns where the circle lives; rule 1 records it on their device at join.

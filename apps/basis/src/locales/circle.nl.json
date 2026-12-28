@@ -414,6 +414,10 @@
       "text": "Je zit nu niet in deze kring, en deze uitnodiging is op je eigen apparaat gemaakt, dus daarmee kom je er niet in. Vraag een andere beheerder om een uitnodiging.",
       "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
     },
+    "cannot_reach_you": {
+      "text": "Deze kring kan je zo niet bereiken: hij heeft geen gedeelde pod, en je vroeg zonder verbindingspunt. Vraag een uitnodiging met een verbindingspunt, of stel er een in, en probeer het opnieuw.",
+      "doc": "A join refused by the admin: asked over NKN, into a circle with no shared pod that would reach the joiner afterwards."
+    },
     "join_refused": {
       "text": "De kring liet je niet binnen met deze uitnodiging. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."

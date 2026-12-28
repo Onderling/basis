@@ -2987,8 +2987,11 @@ export async function createSecureAgent(opts = {}) {
     // above NKN: an NKN send cannot tell whether the address is on NKN. Not for a send held to named relays, nor one
     // spoken as a circle address (a circle rides relays and pods); spoken as the client's OWN address (a hello answered
     // there), it is the one socket that holds it.
+    // …nor one that must carry the circle address (`requireAliasCapable`), as the general route's `no-aliases` rule: NKN
+    // speaks as its own native address, so a join asked over it would admit an address no circle traffic reaches.
     const nkn = personaNkn.get(owner);
-    if (nkn && !lan.length && !points && (!speaksAs || speaksAs === nkn.tx.address)) {
+    const nknScopedOut = !!nkn && opts?.scope?.requireAliasCapable === true;
+    if (nkn && !nknScopedOut && !lan.length && !points && (!speaksAs || speaksAs === nkn.tx.address)) {
       // NKN reaches the peer at its own NKN address, never at its key: the one the
       // caller names (`nknAddr`, from the invite this persona answers), else the one THIS persona knows
       sockets.push([`nkn@${owner}`, { tx: nkn.tx, at: opts?.nknAddr ?? await addressForSelf(addr, 'nkn', owner) }]);
@@ -3000,7 +3003,8 @@ export async function createSecureAgent(opts = {}) {
     // The owner rides in the held entry: a restored outbox can flush before the personas register again, and a held
     // message whose owner is unknown at that moment must still never leave on the general persona's sockets.
     const holdOr = (r) => (wantsHold(opts) ? { ...enqueueHold(addr, payload, { ...opts, personaOwner: owner }, r.reason), persona: owner } : r);
-    if (!sockets.length) return holdOr({ held: false, delivered: false, msgId, reason: 'persona-no-connection', persona: owner });
+    // the reason names a route that was there but could not carry the address, as the general route says it
+    if (!sockets.length) return holdOr({ held: false, delivered: false, msgId, reason: nknScopedOut ? 'no-eligible-route' : 'persona-no-connection', persona: owner });
     let last = null;
     for (const [key, e] of sockets) {
       try {

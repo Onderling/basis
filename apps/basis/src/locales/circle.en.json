@@ -414,6 +414,10 @@
       "text": "You are not in this circle now, and this invite was made on your own device, so it cannot let you in. Ask another admin for an invite.",
       "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
     },
+    "cannot_reach_you": {
+      "text": "This circle cannot reach you this way: it keeps no shared pod, and you asked without a connection point. Ask for an invite with a connection point, or set one, and try again.",
+      "doc": "A join refused by the admin: asked over NKN, into a circle with no shared pod that would reach the joiner afterwards."
+    },
     "join_refused": {
       "text": "The circle did not let you in with this invite. Ask whoever invited you for a new one.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."

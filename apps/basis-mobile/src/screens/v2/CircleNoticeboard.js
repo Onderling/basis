@@ -37,7 +37,7 @@ import { getCirclePodFetch } from '../../core/circlePods.js';
 // RN media-card helper — no second encoder).
 import { viewCircleFile, forgetPostFiles } from '../../../../basis/src/v2/circleFileView.js';
 import { attachRefusal } from '../../../../basis/src/v2/attachmentEncoder.js';
-import { labelChips, toggleLabel, postLabelArgs } from '../../../../basis/src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
+import { labelChips, toggleLabel, postLabelArgs } from '../../../../basis/src/v2/labelProposal.js';   // the chips under the text: proposed labels, off until tapped
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const INTENTS = NOTICEBOARD_INTENTS;
@@ -63,7 +63,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
   const [posts, setPosts] = useState([]);
   const [intent, setIntent] = useState('ask');
   const [text, setText] = useState('');
-  const [labelsOff, setLabelsOff] = useState([]);   // the proposed labels the person tapped away
+  const [labelsOn, setLabelsOn] = useState([]);   // the proposed labels the person tapped on
   const [notForMeOpen, setNotForMeOpen] = useState(null);   // the matched post whose "not for me" answers are open
   const [quietOffer, setQuietOffer] = useState(null);       // {driverKey, label, word} after a few on one label
   const [busy, setBusy] = useState(false);
@@ -183,14 +183,14 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
     const { landed, failureKey } = await sendKeepingWords(() => callSkill('pinboard', 'postRequest', {
       intent, text: body,
       ...(Number.isFinite(dueAt) ? { dueAt } : {}),
-      ...postLabelArgs({ text: body, off: labelsOff }),   // the labels left on and their category
+      ...postLabelArgs({ text: body, on: labelsOn }),   // the labels switched on and their category
       ...(pending ? { attachments: [pending] } : {}),
     }));
-    if (landed) { setText(''); setDueText(''); setAttachment(null); setLabelsOff([]); }
+    if (landed) { setText(''); setDueText(''); setAttachment(null); setLabelsOn([]); }
     else setError(failureKey);
     setBusy(false);
     reload();
-  }, [text, intent, dueText, attachment, labelsOff, callSkill, reload]);
+  }, [text, intent, dueText, attachment, labelsOn, callSkill, reload]);
 
   // A tap on a circle file (`viewCircleFile`, the one decision web and phone call): it opens when this device holds the
   // bytes; else the sealed thumbnail shows, marked waiting, the poster is asked, and the picture replaces it when it comes.
@@ -302,8 +302,8 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
         <Pressable style={styles.post} onPress={submitPost} testID="nb-post"><Text style={styles.postText}>{t('circle.noticeboard.post')}</Text></Pressable>
       </View>
       {(() => {
-        // the proposed labels as chips (the shared `labelChips`): on until tapped; the post carries the ones left on
-        const { chips, costKey } = labelChips({ text, off: labelsOff });
+        // the proposed labels as chips (the shared `labelChips`): off until tapped; the post carries the ones switched on
+        const { chips, costKey } = labelChips({ text, on: labelsOn });
         if (!chips.length && !costKey) return null;
         return (
           <View style={styles.labels} testID="nb-labels">
@@ -312,7 +312,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
               <Pressable key={c.label} style={[styles.label, !c.on && styles.labelOff]} accessibilityRole="button"
                 accessibilityState={{ selected: c.on }}
                 accessibilityLabel={t(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label })}
-                onPress={() => setLabelsOff((off) => toggleLabel(off, c.label))} testID={`nb-label-${c.label}`}>
+                onPress={() => setLabelsOn((on) => toggleLabel(on, c.label))} testID={`nb-label-${c.label}`}>
                 <Text style={[styles.labelText, !c.on && styles.labelTextOff]}>{c.label}</Text>
               </Pressable>
             ))}

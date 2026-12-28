@@ -64,23 +64,38 @@ describe('where a question lands', () => {
     expect(REFUSAL_CODES).toContain(reason);
   });
 
-  it('what the list would take is known before the door counts it, and only that', async () => {
+  it('a member\'s question is known before the door counts it, whether or not the list would take it', async () => {
     const { s, asks, refused } = sides({ policy: both });
-    expect(await s.wouldList(turn())).toBe(true);
-    expect(await s.wouldList(turn({ sealed: false }))).toBe(false);
-    expect(await s.wouldList(turn({}, { offering: 'iets anders' }))).toBe(false);
-    expect(await s.wouldList({ fromAddr: 'addr-ann', to: 'addr-me', text: 'hoi', sealed: true })).toBe(false);
+    expect(await s.isMemberQuestion(turn())).toBe(true);
+    expect(await s.isMemberQuestion(turn({ sealed: false })), 'unsealed: still a member\'s question').toBe(true);
+    expect(await s.isMemberQuestion(turn({}, { offering: 'iets anders' })), 'an offering I do not have').toBe(true);
+    expect(await s.isMemberQuestion(turn({ fromAddr: 'addr-zed' })), 'someone not in that circle').toBe(false);
+    expect(await s.isMemberQuestion(turn({}, { circleId: 'k2' })), 'a circle I am not in').toBe(false);
+    expect(await s.isMemberQuestion({ fromAddr: 'addr-ann', to: 'addr-me', text: 'hoi', sealed: true })).toBe(false);
     expect(asks.keep).not.toHaveBeenCalled();
     expect(refused).not.toHaveBeenCalled();
   });
 
-  it('a question the list cannot keep is not passed as one it takes: the door counts it', async () => {
-    const { s, asks } = sides({ policy: both, ready: false });
-    expect(await s.wouldList(turn())).toBe(false);
-    expect(asks.ready).toHaveBeenCalledWith({ persona: 'default' });
-    const broken = sides({ policy: both });
-    broken.asks.ready.mockRejectedValue(new Error('no store'));
-    expect(await broken.s.wouldList(turn())).toBe(false);
+  it('a member\'s question the door could not let on is told to its sender as not delivered, naming no offering state', async () => {
+    const { s } = sides({ policy: both, undeliveredWords: (x) => `niet bezorgd: ${x}` });
+    const sent = []; const turns = [];
+    // a notice, never a stored turn: a stored turn would count them as written to, and let on all they send after it
+    s.sendWith((t) => { turns.push(t); return { sent: Promise.resolve({ delivered: true }) }; }, async (t) => { sent.push(t); return { delivered: true }; });
+    expect(await s.undelivered(turn())).toBe(true);
+    expect(turns, 'not through sendTurn').toEqual([]);
+    expect(sent).toEqual([{ peerAddr: 'addr-ann', threadId: 'pk-ann', inCircle: 'k1', text: 'niet bezorgd: fietsen maken', offeringAnswer: { id: 'q1', verdict: 'undelivered', offering: 'fietsen maken' } }]);
+    expect(await s.undelivered(turn({ fromAddr: 'addr-zed' })), 'no member there: nobody to tell').toBe(false);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('the asker takes a not-delivered answer for the question it closes, with its own line', async () => {
+    const { s, asks } = sides();
+    asks.takeAnswer.mockResolvedValue({ offering: 'fietsen maken' });
+    expect(await s.arrived({ fromAddr: 'addr-ann', to: 'addr-me', text: 'x', sealed: true, offeringAnswer: { id: 'q1', verdict: 'undelivered' } }))
+      .toEqual({ offeringAnswer: { id: 'q1', verdict: 'undelivered', offering: 'fietsen maken' } });
+    expect(asks.takeAnswer).toHaveBeenCalledWith({ askId: 'q1', fromAddr: 'addr-ann', verdict: 'undelivered', text: 'x' });
+    expect(offeringTurnLine({ offeringAnswer: { id: 'q1', verdict: 'undelivered', offering: 'fietsen maken' } })).toEqual({ key: 'circle.contacts.questions.turn.undelivered', params: { offering: 'fietsen maken' } });
+    for (const tree of [en, nl]) expect(at(tree, 'circle.contacts.questions.turn.undelivered')?.text).toMatch(/\{\{offering\}\}/);
   });
 
   it('an answer that came unsealed closes nothing', async () => {

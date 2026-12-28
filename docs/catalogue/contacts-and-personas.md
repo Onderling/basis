@@ -91,7 +91,8 @@ catalogue's baseline and moves here as it is written up.
   `listOfferingAsks`. Never in a circle's store, which syncs to every member. A question arrives as a field on a
   private turn, behind the contact door: `apps/basis/src/v2/offeringAskTurn.js` (`agent.offeringAsks`, handed to the
   contact channel by every shell) keeps it, or leaves it among the messages with a remark. An accept or an answer goes
-  back as a turn; what the person asked others is a row with `to` on it. No screen asks yet: `offeringAsks.ask` has no
+  back as a turn; what the person asked others is a row with `to` on it. A member's question never counts against the
+  stranger budgets; one the door still cannot let on comes back to its sender as `undelivered`. No screen asks yet: `offeringAsks.ask` has no
   button. Proof: `apps/basis/test/v2/offeringAskArrives.relay.test.js`.
 - The block set: the secure agent's (`packages/secure-agent/src/mute.js`, enforced in `createSecureAgent.js` at the
   hello gate, on receive and on send), reached through basis's `mute` / `unmute` / `muted` ops.

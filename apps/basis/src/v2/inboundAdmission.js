@@ -89,14 +89,17 @@ export function createInboundAdmission({ admit, isKnown = null, answered = null,
       let bytes = Infinity;
       try { bytes = new TextEncoder().encode(String(text ?? '')).length; } catch { /* unmeasurable → too large */ }
       if (bytes > L.maxBytes) return refuse(key, 'too-large');
-      // `uncounted`: the caller's own rule says this turn is not one of a stranger's few (the size holds all the same)
-      if (uncounted === true && open) return { admitted: true, result: { id: contactId, open: true }, stranger: true };
       const t = now();
-      const recent = (turnsByKey.get(key) ?? []).filter((ts) => t - ts < L.perKey.windowMs);
-      if (recent.length >= L.perKey.turns) { turnsByKey.set(key, recent); return refuse(key, 'over-budget'); }
+      // `uncounted`: the caller's own rule says this turn is not one of a stranger's few; the size and the device's
+      // own cap per hour hold all the same (the cap protects the device, whoever writes)
+      const few = !(uncounted === true && open);
+      const recent = few ? (turnsByKey.get(key) ?? []).filter((ts) => t - ts < L.perKey.windowMs) : null;
+      if (few && recent.length >= L.perKey.turns) { turnsByKey.set(key, recent); return refuse(key, 'over-budget'); }
       if (t - hourStart >= HOUR) { hourStart = t; hourCount = 0; }
       if (hourCount >= L.globalPerHour) return refuse(key, 'busy');
-      recent.push(t); turnsByKey.set(key, recent); hourCount += 1;
+      hourCount += 1;
+      if (!few) return { admitted: true, result: { id: contactId, open: true }, stranger: true };
+      recent.push(t); turnsByKey.set(key, recent);
       if (open) return { admitted: true, result: { id: contactId, open: true }, stranger: true };
     }
 

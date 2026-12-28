@@ -1019,7 +1019,7 @@ function mountBasisOpsOnAgent(agent) {
     encodeImage: encodeImageFile,
     briefRunner: (o) => runBrief({ catalogue: circleCatalogue, callSkill: rawCallSkill, cache: _briefCache, bypassCache: o?.bypassCache }),
     findRunner:  (o) => runFind({ catalogue: circleCatalogue, callSkill: rawCallSkill, query: o?.query }),
-    // remove everything from this device: the op marks here and asks the restart (the page reloads); the start clears
+    // remove everything from this device: the op marks here and asks the restart (the stop's reload); the start clears
     removeEverythingDevice: { markerVault: markerVaultOver(window.localStorage) },
     connectPeer: async () => {
       if (!_peerAgent) throw new Error('no peer transport on this composition');

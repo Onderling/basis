@@ -1,6 +1,6 @@
 /**
  * REMOVE EVERYTHING FROM THIS DEVICE, on real browser storage. The unit test pins the order (removeEverythingHere.test.js);
- * what only a browser shows: that the op through the real waist stops the page and reloads it, that the start clears
+ * what only a browser shows: that the op through the real waist stops the page (its stop starts it again), that the start clears
  * Basis's whole part of the origin before it opens anything (the databases a running app held open included), that the
  * rest of the origin stays, and that what starts is a first start: another person, no circles.
  */
@@ -28,7 +28,7 @@ test.describe('remove everything from this device', () => {
   let A = null;
   test.afterAll(async () => { await teardown([A].filter(Boolean)); });
 
-  test('the op stops and reloads the page; the start clears Basis\'s part of the origin and starts as someone new', async ({ browser }) => {
+  test('the op stops the page; the next start clears Basis\'s part of the origin and starts as someone new', async ({ browser }) => {
     A = await bootPeer(browser, 'A');
     await gotoCircles(A.page);
     const name = `Remove ${Date.now().toString(36).slice(-4)}`;
@@ -43,18 +43,23 @@ test.describe('remove everything from this device', () => {
     expect(await call(A.page, 'basis', 'remove-everything-here', {})).toMatchObject({ ok: false, code: 'not-confirmed' });
     expect((await storageNow(A.page)).keys).not.toContain(MARK);
 
-    // confirmed: the page reloads (the restart the op asks), and the start finishes the removal
+    // confirmed: the op answers, the app stops (the waist's restart stop) and nothing is cleared yet
+    const answer = await call(A.page, 'basis', 'remove-everything-here', { confirmed: true });
+    expect(answer, 'the op marks and asks the restart').toEqual({ ok: true, reloadRequired: true });
+    await expect(A.page.locator('#cc-restart-stop'), 'the stop is painted').toBeVisible({ timeout: 30_000 });
+    expect((await storageNow(A.page)).keys, 'the mark is there; nothing is cleared while the app runs').toContain(MARK);
+    // the person starts again from the stop; the start finishes the removal
     const reloaded = A.page.waitForEvent('framenavigated', { timeout: 60_000 }).then(() => 'reloaded');
-    const answer = await call(A.page, 'basis', 'remove-everything-here', { confirmed: true }).catch((e) => ({ navigated: String(e?.message ?? e) }));
-    expect(answer?.ok === true || !!answer?.navigated, `the op answered ok or the page went (${JSON.stringify(answer)?.slice(0, 160)})`).toBe(true);
+    await A.page.locator('#cc-restart-stop button').click();
     expect(await reloaded).toBe('reloaded');
     await A.page.waitForFunction(() => typeof window.onderlingCall === 'function', null, { timeout: 90_000 });
 
+    // the start answers only once it booted, so the clear is over (the page loads its waist first)
+    const whoAfter = await whoAmI(A.page);
+    expect(whoAfter, 'a new person starts').toBeTruthy();
     const after = await storageNow(A.page);
     for (const k of Object.keys(FOREIGN)) expect(after.keys, `${k} stays (not Basis's)`).toContain(k);
     expect(after.keys, 'the mark goes once the clear finished').not.toContain(MARK);
-    const whoAfter = await whoAmI(A.page);
-    expect(whoAfter, 'a new person starts').toBeTruthy();
     expect(whoAfter, 'not the removed person').not.toBe(who);
     const circles = await call(A.page, 'household', 'listMyCircles', {}).catch(() => null);
     const names = JSON.stringify(circles ?? '');

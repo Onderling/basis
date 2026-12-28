@@ -5,7 +5,7 @@
  * The clear never runs while the app runs. A running app holds its databases open (a delete waits on them, or is
  * refused) and has saves pending that would write rows again after the clear, sealed under a key that is gone. So
  * the op only MARKS and answers `reloadRequired`, so every shell stops the way it stops after a restore
- * (`restartRequired.js`: the waist refuses every write from then on, the web reloads, the phone says to start again);
+ * (`restartRequired.js`: the waist refuses every write from then on; the web's stop and the phone's say to start again);
  * the next start clears before anything reads or opens a store,
  * the way a start-over cut short is finished (`startOver.js`). The mark is the start-over's own key with its own stage,
  * so the clear that keeps the mark is the start-over's clear, unchanged.

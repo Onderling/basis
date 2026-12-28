@@ -14,7 +14,7 @@ import { phonePointTakeUp } from '../../core/relaySettingRN.js';
 import { phoneConnectionPointsIo } from '../../core/connectionPointsRN.js';   // sealed at rest on the phone
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';
 import { asyncStorageRelayIo, normalizeRelayUrl } from '../../../../basis/src/v2/relayPref.js';
-import { keepRelayCode } from '../../../../basis/src/v2/inviteDeepLink.js';   // the tester code typed with the address
+import { saveRelayWithCode } from '../../../../basis/src/v2/relayCodes.js';   // the tester code typed with the address
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
@@ -78,8 +78,8 @@ export function useRelayQuestion(apply, callSkill = null) {
     setOpen(false);
     const url = answer?.url ?? null;
     if (!url) { relayQuestion.later(); return; }
-    if (answer.code) await keepRelayCode(callSkill, { relayUrl: url, relayCode: answer.code });
-    try { await apply?.(url); } catch { /* the setting path reports its own failure */ }
+    // the code typed with it is kept for that address before the setting dials it (the Connection field's same save)
+    try { await saveRelayWithCode({ callSkill, apply: (u) => apply?.(u), url, code: answer.code }); } catch { /* the setting path reports its own failure */ }
   }, [apply, callSkill]);
   const onResolve = useCallback((url, code = null) => { const r = resolveRef.current; resolveRef.current = null; r?.(url ? { url, code } : null); }, []);
   const relayQuestionModal = open ? <RelayQuestionModal onResolve={onResolve} /> : null;

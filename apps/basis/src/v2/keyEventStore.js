@@ -15,6 +15,7 @@
  */
 import { KEY_EVENT_KIND, readKeyChain, openAcrossKeyChain, makeOpener, collapseKeyEvents, foldKeyEvents, resolveCircleStorage } from '@onderling/pod-client';
 import { heldNow, highestKeyVersion } from './sealHold.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 /** What a seal in a sealed circle answers while this device holds no key it may seal under (a scoped write's refusal). */
 export const SEALED_KEY_NOT_READY = 'sealed-circle-key-not-ready';
@@ -148,17 +149,56 @@ export function openViaKeyEvents(env, { events, groupId, opener } = {}) {
  * @param {string} o.privateKey                    this device's per-circle sealing PRIVATE key.
  * @param {(() => (number|null))|null} [o.heldAbove]  the seal hold: the key version the address this device left held (the agent's `sealHeldAbove`), null when none.
  * @param {(() => any)|null} [o.onRefused]          called when the hold refused a seal (the agent's `retryHeldRotation`).
+ * @param {(() => (Promise<any>|null))|null} [o.refreshInFlight]  the refresh of this circle's key store running now, null when none.
  * @returns {{seal:Function, open:Function}}
  */
+/** How long a seal waits for the refresh of its circle's key store that is running (the lane verifies every statement). */
+export const SEAL_WAITS_FOR_KEY_REFRESH_MS = param({ key: 'keys.sealWaitsForRefreshMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 10_000 });
+/** What `settleKeyRefresh` answers: no refresh ran, the one that ran ended (also by failing), or it did not end in time. */
+export const KEY_REFRESH_NONE = 'none';
+export const KEY_REFRESH_SETTLED = 'settled';
+export const KEY_REFRESH_TIMED_OUT = 'timed-out';
+
+/**
+ * BEFORE A SEAL PICKS ITS VERSION: wait for the refresh of the circle's key store that runs now (`keyRefreshInFlight` on
+ * the strategy). A rotation's statement is in the lane a while before the store shows it; a seal in that moment would use
+ * the version a just-removed member still holds. No refresh running: answered at once, nothing waited for. A refresh that
+ * does not end within `waitMs` is TIMED OUT, and the caller refuses the seal (fail-closed: the old version is never the
+ * answer to a slow lane).
+ * @param {{keyRefreshInFlight?: Function}|null} strategy
+ * @param {{ waitMs?: number }} [o]
+ * @returns {Promise<'none'|'settled'|'timed-out'>}
+ */
+export async function settleKeyRefresh(strategy, { waitMs } = {}) {
+  let running = null;
+  try { running = typeof strategy?.keyRefreshInFlight === 'function' ? strategy.keyRefreshInFlight() : null; } catch { running = null; }
+  if (!running || typeof running.then !== 'function') return KEY_REFRESH_NONE;
+  const limit = Number.isFinite(waitMs) ? waitMs : SEAL_WAITS_FOR_KEY_REFRESH_MS;
+  let timer = null;
+  const outcome = await Promise.race([
+    Promise.resolve(running).then(() => KEY_REFRESH_SETTLED, () => KEY_REFRESH_SETTLED),
+    new Promise((res) => { timer = setTimeout(() => res(KEY_REFRESH_TIMED_OUT), limit); }),
+  ]);
+  clearTimeout(timer);
+  if (outcome === KEY_REFRESH_TIMED_OUT && typeof console !== 'undefined') {
+    console.warn(`[keyEventStore] the key store's refresh did not end within ${limit} ms: the seal is refused, not made under the old version`);
+  }
+  return outcome;
+}
+
 /**
  * Seal under the NEWEST key version: with the strategy in hand, and when it answers that a newer version was stored since
  * it was built (`SEALED_KEY_OUTDATED`), with one built again. One rebuild, no loop: a second refusal is passed on.
  * @param {{seal: Function}} strategy
  * @param {string} text
  * @param {() => (Promise<{seal: Function}|null>|{seal: Function}|null)} rebuild  the caller's getter, after it dropped what it kept
+ * @param {{ waitMs?: number }} [o]  how long to wait for a key refresh that runs (default `SEAL_WAITS_FOR_KEY_REFRESH_MS`)
  * @returns {Promise<string>}
  */
-export async function sealWithNewest(strategy, text, rebuild) {
+export async function sealWithNewest(strategy, text, rebuild, { waitMs } = {}) {
+  // a refresh of the circle's key store that runs now may carry a newer version: waited for first, so the version below is
+  // the newest the lane gave this device (the kept strategy then refuses with OUTDATED and is built again)
+  if (await settleKeyRefresh(strategy, { waitMs }) === KEY_REFRESH_TIMED_OUT) throw new Error(SEALED_KEY_NOT_READY);
   try { return strategy.seal(text); }
   catch (err) {
     if (err?.message !== SEALED_KEY_OUTDATED || typeof rebuild !== 'function') throw err;
@@ -168,7 +208,7 @@ export async function sealWithNewest(strategy, text, rebuild) {
   }
 }
 
-export function wrapStrategyWithKeyEventFold(strat, { listEvents, groupId, privateKey, extraChain = null, heldAbove = null, onRefused = null } = {}) {
+export function wrapStrategyWithKeyEventFold(strat, { listEvents, groupId, privateKey, extraChain = null, heldAbove = null, onRefused = null, refreshInFlight = null } = {}) {
   if (!strat || typeof listEvents !== 'function' || !privateKey) return strat;
   const opener = makeOpener(privateKey);
   // the key version this device's store showed when the strategy was built: the strategy seals under a SNAPSHOT of the
@@ -176,6 +216,9 @@ export function wrapStrategyWithKeyEventFold(strat, { listEvents, groupId, priva
   const builtAt = highestKeyVersion(listEvents());
   return {
     ...strat,
+    // the refresh of this circle's key store running now (null when none): a seal waits for it before it picks the version
+    // (`settleKeyRefresh`), so a rotation already in the lane is not sealed past
+    keyRefreshInFlight: () => (typeof refreshInFlight === 'function' ? (refreshInFlight() ?? null) : null),
     // THE SEAL HOLD (sealHold.js): after this device's address moved in the circle (a re-key), it seals nothing until
     // its key store shows a version newer than the one the left address held. Asked at EVERY seal, so a strategy a
     // caller kept from before the move is held too. Answered as a write with no key yet is.
@@ -249,9 +292,10 @@ export function strategyFromKeyLog({ events, groupId, posture, privateKey }) {
  * @param {(() => (object[]|null))|null} [a.extraChain]  the history sidecar's snapshot, read lazily
  * @param {(() => (number|null))|null} [a.heldAbove]     the agent's `sealHeldAbove` for this circle
  * @param {(() => any)|null} [a.onRefused]               the agent's `retryHeldRotation` for this circle
+ * @param {(() => (Promise<any>|null))|null} [a.refreshInFlight]  the refresh of this device's key store for the circle running now (`keyRefreshInFlight`)
  * @returns {Promise<{seal:Function, open:Function}|null>}
  */
-export async function circleContentStrategy({ producer, circleId, posture, listEvents, extraChain = null, heldAbove = null, onRefused = null } = {}) {
+export async function circleContentStrategy({ producer, circleId, posture, listEvents, extraChain = null, heldAbove = null, onRefused = null, refreshInFlight = null } = {}) {
   if (!producer?.controlAgent || !producer.sealingIdentity || typeof listEvents !== 'function') return null;
   const idKey = await producer.sealingIdentity.ensure();
   if (!idKey?.privateKey) return null;
@@ -259,5 +303,5 @@ export async function circleContentStrategy({ producer, circleId, posture, listE
     ? strategyFromKeyLog({ events: listEvents(), groupId: circleId, posture, privateKey: idKey.privateKey })
     : await producer.controlAgent.sealingStrategy(idKey.privateKey);
   if (!strat) return null;
-  return wrapStrategyWithKeyEventFold(strat, { listEvents, groupId: circleId, privateKey: idKey.privateKey, extraChain, heldAbove, onRefused });
+  return wrapStrategyWithKeyEventFold(strat, { listEvents, groupId: circleId, privateKey: idKey.privateKey, extraChain, heldAbove, onRefused, refreshInFlight });
 }

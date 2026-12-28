@@ -21,7 +21,7 @@
 
 import { driverSections, interestTagsAfter } from '../../src/v2/driversSection.js';
 import { MATCH_MODES } from '@onderling/agent-registry';   // off · quiet · notify, in the order the control shows them
-import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, on until tapped
+import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, off until tapped
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sentUnaskedLine } from '../../src/v2/sentUnaskedRow.js';
 import { shareOutcome, mediaRefusedHere } from '../../src/v2/shareOutcome.js';
@@ -251,9 +251,9 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
       const tags = el('input', 'cc-mij__input');
       tags.type = 'text';
       tags.placeholder = tr('circle.mij.offering_tags_ph');
-      // the proposed labels as chips (the shared `labelChips`): on until tapped; what is left on is saved
-      let off = [];
-      const proposed = () => labelChips({ text: text.value, kind: ds.kind, off });
+      // the proposed labels as chips (the shared `labelChips`): off until tapped; what is switched on is saved
+      let on = [];
+      const proposed = () => labelChips({ text: text.value, kind: ds.kind, on });
       const labels = el('div', 'cc-mij__labels');
       const paintLabels = () => {
         const { chips, costKey } = proposed();
@@ -264,7 +264,7 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
           chip.type = 'button';
           chip.setAttribute('aria-pressed', String(c.on));
           chip.setAttribute('aria-label', tr(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label }));
-          chip.addEventListener('click', () => { off = toggleLabel(off, c.label); paintLabels(); });
+          chip.addEventListener('click', () => { on = toggleLabel(on, c.label); paintLabels(); });
           labels.appendChild(chip);
         }
         if (costKey) labels.appendChild(el('span', 'cc-mij__labels-cost', tr(costKey)));

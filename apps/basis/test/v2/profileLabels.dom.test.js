@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * The label chips in the web's offering form: they appear as the person types, a tap leaves one out, and what is left
- * on is what the form saves, with the category. The deciding is `labelChips` (shared with the phone); this checks the
+ * The label chips in the web's offering form: they appear as the person types, each OFF until tapped, and what is
+ * switched on is what the form saves, with the category. The deciding is `labelChips` (shared with the phone); this checks the
  * form paints it and hands it on.
  */
 import { describe, it, expect } from 'vitest';
@@ -28,17 +28,18 @@ describe('the offering form proposes labels as chips', () => {
     expect(form.querySelector('.cc-mij__labels-title').textContent).toBe('circle.labels.title');
   });
 
-  it('saves the labels left on and the category; a tapped chip is left out', () => {
+  it('saves only the labels tapped on, and the category; an untouched chip is left out', () => {
     const saved = [];
     const { form, type, save } = openOfferingForm((section, input) => saved.push([section, input]));
     type('Ik repareer fietsen');
-    form.querySelector('.cc-mij__label').click();   // "repareer" off
     expect(form.querySelector('.cc-mij__label').getAttribute('aria-pressed')).toBe('false');
+    form.querySelectorAll('.cc-mij__label')[1].click();   // "bicycle" on
+    expect(form.querySelectorAll('.cc-mij__label')[1].getAttribute('aria-pressed')).toBe('true');
     save();
     expect(saved).toEqual([['offerings', { text: 'Ik repareer fietsen', tags: '', labels: ['bicycle'], categoryId: 'vervoer' }]]);
   });
 
-  it('says what it costs when no label is left', () => {
+  it('says what it costs while no label is on', () => {
     const { form, type } = openOfferingForm(() => {});
     type('ik help graag');
     expect(form.querySelector('.cc-mij__labels-cost').textContent).toBe('circle.labels.none_cost');

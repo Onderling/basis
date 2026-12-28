@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * The label chips on the board's composer (the ask card): the labels proposed for what is being typed, a tap leaves
- * one out, and the post carries the ones left on with the category. `postLabelArgs` is what both shells hand to the
+ * The label chips on the board's composer (the ask card): the labels proposed for what is being typed, each OFF until
+ * tapped, and the post carries the ones switched on with the category. `postLabelArgs` is what both shells hand to the
  * post op; the web composer is driven here.
  */
 import { describe, it, expect } from 'vitest';
@@ -14,9 +14,10 @@ const type = (el, value) => { const input = el.querySelector('.cc-noticeboard__i
 const submit = (el) => el.querySelector('.cc-noticeboard__composer').dispatchEvent(new Event('submit'));
 
 describe('postLabelArgs — what a post carries of its labels', () => {
-  it('the labels left on as required skills, and the category', () => {
-    expect(postLabelArgs({ text: 'Mijn fietsband is lek' })).toEqual({ requiredSkills: ['bicycle', 'lek'], categoryId: 'vervoer' });
-    expect(postLabelArgs({ text: 'Mijn fietsband is lek', off: ['lek'] })).toEqual({ requiredSkills: ['bicycle'], categoryId: 'vervoer' });
+  it('the labels switched on as required skills, and the category; none switched on is nothing', () => {
+    expect(postLabelArgs({ text: 'Mijn fietsband is lek' })).toEqual({});
+    expect(postLabelArgs({ text: 'Mijn fietsband is lek', on: ['bicycle', 'lek'] })).toEqual({ requiredSkills: ['bicycle', 'lek'], categoryId: 'vervoer' });
+    expect(postLabelArgs({ text: 'Mijn fietsband is lek', on: ['bicycle'] })).toEqual({ requiredSkills: ['bicycle'], categoryId: 'vervoer' });
   });
 
   it('nothing at all for a text with no label: the post goes as it went before', () => {
@@ -25,7 +26,7 @@ describe('postLabelArgs — what a post carries of its labels', () => {
   });
 
   it('a label without a category carries no category', () => {
-    expect(postLabelArgs({ text: 'Wie wil schaken?' })).toEqual({ requiredSkills: ['chess'] });
+    expect(postLabelArgs({ text: 'Wie wil schaken?', on: ['chess'] })).toEqual({ requiredSkills: ['chess'] });
   });
 });
 
@@ -37,12 +38,20 @@ describe('the board composer proposes labels as chips', () => {
     expect([...el.querySelectorAll('.cc-noticeboard__label')].map((b) => b.textContent)).toEqual(['hammer']);
   });
 
-  it('posts the labels left on and the category; a tapped chip is left out', () => {
+  it('posts only the labels tapped on, with the category; untouched chips stay off and do not travel', () => {
     const posted = [];
     const el = mount({ intent: 'ask', draft: 'Mijn fietsband is lek', onPost: (p) => posted.push(p) });
-    el.querySelectorAll('.cc-noticeboard__label')[1].click();   // "lek" off
+    expect([...el.querySelectorAll('.cc-noticeboard__label')].map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    el.querySelectorAll('.cc-noticeboard__label')[0].click();   // "bicycle" on
     submit(el);
     expect(posted).toEqual([{ intent: 'ask', text: 'Mijn fietsband is lek', requiredSkills: ['bicycle'], categoryId: 'vervoer' }]);
+  });
+
+  it('a post whose chips nobody tapped carries no label', () => {
+    const posted = [];
+    const el = mount({ intent: 'ask', draft: 'Mijn fietsband is lek', onPost: (p) => posted.push(p) });
+    submit(el);
+    expect(posted).toEqual([{ intent: 'ask', text: 'Mijn fietsband is lek' }]);
   });
 
   it('says what it costs when what is typed has no label, and posts it as before', () => {

@@ -70,7 +70,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const [picUri, setPicUri] = useState(null);             // current profile picture as a data: URI (or null)
   const [openEditor, setOpenEditor] = useState(null);     // property key whose inline editor is open
   const [propDrafts, setPropDrafts] = useState({});       // free-text property edits before save
-  const [driverForm, setDriverForm] = useState(null);           // {section, text, tags, off} | null — a section's add form (`off` = the proposed labels tapped away)
+  const [driverForm, setDriverForm] = useState(null);           // {section, text, tags, on} | null — a section's add form (`on` = the proposed labels tapped on)
   const [interestDraft, setInterestDraft] = useState('');        // the interest being typed (one tag)
   const [personaForm, setPersonaForm] = useState(null);   // {name} | null — the dashed new-persona form
   const [addShareFor, setAddShareFor] = useState(null);   // circleId whose share-affordance is open
@@ -337,8 +337,8 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                   <ThemedTextInput style={styles.input} value={driverForm.tags} placeholder={t('circle.mij.offering_tags_ph')}
                     placeholderTextColor={theme.color.inkSoft} onChangeText={(v) => setDriverForm((f) => ({ ...f, tags: v }))} />
                   {(() => {
-                    // the proposed labels as chips (the shared `labelChips`): on until tapped; what is left on is saved
-                    const { chips, costKey } = labelChips({ text: driverForm.text, kind: ds.kind, off: driverForm.off });
+                    // the proposed labels as chips (the shared `labelChips`): off until tapped; what is switched on is saved
+                    const { chips, costKey } = labelChips({ text: driverForm.text, kind: ds.kind, on: driverForm.on });
                     if (!chips.length && !costKey) return null;
                     return (
                       <View style={styles.labels} testID={`mij-labels-${ds.id}`}>
@@ -347,7 +347,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                           <Pressable key={c.label} style={[styles.label, !c.on && styles.labelOff]} accessibilityRole="button"
                             accessibilityState={{ selected: c.on }}
                             accessibilityLabel={t(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label })}
-                            onPress={() => setDriverForm((f) => ({ ...f, off: toggleLabel(f.off, c.label) }))} testID={`mij-label-${c.label}`}>
+                            onPress={() => setDriverForm((f) => ({ ...f, on: toggleLabel(f.on, c.label) }))} testID={`mij-label-${c.label}`}>
                             <Text style={[styles.labelText, !c.on && styles.labelTextOff]}>{c.label}</Text>
                           </Pressable>
                         ))}
@@ -359,7 +359,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                     <Pressable style={styles.btnPrimary} accessibilityRole="button"
                       onPress={() => {
                         if (!driverForm.text.trim() && !driverForm.tags.trim()) return;
-                        const { labels, categoryId } = labelChips({ text: driverForm.text, kind: ds.kind, off: driverForm.off });
+                        const { labels, categoryId } = labelChips({ text: driverForm.text, kind: ds.kind, on: driverForm.on });
                         onSaveDriver(ds.id, { text: driverForm.text.trim(), tags: driverForm.tags.trim(), labels, categoryId });
                       }}>
                       <Text style={styles.btnPrimaryText}>{t('circle.mij.offering_save')}</Text>
@@ -371,7 +371,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                 </View>
               ) : (
                 <Pressable style={styles.addDashed} accessibilityRole="button" testID={`mij-add-${ds.id}`}
-                  onPress={() => setDriverForm({ section: ds.id, text: '', tags: '', off: [] })}>
+                  onPress={() => setDriverForm({ section: ds.id, text: '', tags: '', on: [] })}>
                   <Text style={styles.addDashedText}>{t(ds.id === 'goals' ? 'circle.mij.goal_add' : 'circle.mij.offering_add')}</Text>
                 </Pressable>
               )}

@@ -26,37 +26,37 @@ export function proposeLabels({ text = '', kind } = {}) {
 export const NO_LABEL_COST_KEY = 'circle.labels.none_cost';
 
 /**
- * THE CHIPS a form shows under the text, and what it saves. Every proposed label is a chip that is ON; a tap switches
- * it off (`toggleLabel`), another tap on again. Both shells paint this and save `labels` and `categoryId`; neither
- * decides anything.
- * @param {{text?: string, kind?: string, off?: string[]}} [input]  `off` = the labels the person switched off
+ * THE CHIPS a form shows under the text, and what it saves. Every proposed label is a chip that starts OFF: nothing the
+ * person did not pick is saved or travels with a post. A tap switches it on (`toggleLabel`), another tap off again. Both
+ * shells paint this and save `labels` and `categoryId`; neither decides anything.
+ * @param {{text?: string, kind?: string, on?: string[]}} [input]  `on` = the labels the person switched on
  * @returns {{chips: Array<{label: string, on: boolean}>, labels: string[], categoryId: string|null, costKey: string|null}}
- *   `labels` are the ones still on; `costKey` is set when something was typed and no label is left
+ *   `labels` are the ones switched on; `costKey` is set when something was typed and no label is on
  */
-export function labelChips({ text = '', kind, off = [] } = {}) {
+export function labelChips({ text = '', kind, on = [] } = {}) {
   const proposal = proposeLabels({ text, kind });
-  const dropped = new Set(Array.isArray(off) ? off : []);
-  const chips = proposal.labels.map((label) => ({ label, on: !dropped.has(label) }));
+  const picked = new Set(Array.isArray(on) ? on : []);
+  const chips = proposal.labels.map((label) => ({ label, on: picked.has(label) }));
   const labels = chips.filter((c) => c.on).map((c) => c.label);
   const typed = typeof text === 'string' && text.trim().length > 0;
   return { chips, labels, categoryId: proposal.categoryId, costKey: typed && labels.length === 0 ? NO_LABEL_COST_KEY : null };
 }
 
-/** The switched-off labels after a tap on one chip. */
-export function toggleLabel(off = [], label) {
-  const list = Array.isArray(off) ? off : [];
+/** The switched-on labels after a tap on one chip. */
+export function toggleLabel(on = [], label) {
+  const list = Array.isArray(on) ? on : [];
   return list.includes(label) ? list.filter((l) => l !== label) : [...list, label];
 }
 
 /**
- * What a POST carries of its labels: the labels left on as its required skills (the field a post already has and the
+ * What a POST carries of its labels: the labels switched on as its required skills (the field a post already has and the
  * matcher already reads), and the category. Nothing at all when the text has no label, so such a post goes as before.
  * Both composers hand this to the post op.
- * @param {{text?: string, off?: string[]}} [input]
+ * @param {{text?: string, on?: string[]}} [input]
  * @returns {{requiredSkills?: string[], categoryId?: string}}
  */
-export function postLabelArgs({ text = '', off = [] } = {}) {
-  const { labels, categoryId } = labelChips({ text, off });
+export function postLabelArgs({ text = '', on = [] } = {}) {
+  const { labels, categoryId } = labelChips({ text, on });
   if (!labels.length) return {};
   return { requiredSkills: labels, ...(categoryId ? { categoryId } : {}) };
 }

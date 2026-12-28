@@ -50,24 +50,24 @@ describe('proposeLabels — the chips a person accepts, changes or skips', () =>
 });
 
 describe('labelChips — what the form shows and what is saved', () => {
-  it('every proposed label is a chip that is on; the person switches one off by a tap, and on again', () => {
+  it('every proposed label is a chip that starts off; the person switches one on by a tap, and off again', () => {
     const first = labelChips({ text: 'Ik repareer fietsen', kind: 'offering' });
-    expect(first.chips).toEqual([{ label: 'repareer', on: true }, { label: 'bicycle', on: true }]);
-    expect(first.labels).toEqual(['repareer', 'bicycle']);
-    const off = toggleLabel([], 'repareer');
-    expect(labelChips({ text: 'Ik repareer fietsen', kind: 'offering', off })).toMatchObject({ chips: [{ label: 'repareer', on: false }, { label: 'bicycle', on: true }], labels: ['bicycle'] });
-    expect(toggleLabel(off, 'repareer')).toEqual([]);
+    expect(first.chips).toEqual([{ label: 'repareer', on: false }, { label: 'bicycle', on: false }]);
+    expect(first.labels).toEqual([]);
+    const on = toggleLabel([], 'bicycle');
+    expect(labelChips({ text: 'Ik repareer fietsen', kind: 'offering', on })).toMatchObject({ chips: [{ label: 'repareer', on: false }, { label: 'bicycle', on: true }], labels: ['bicycle'] });
+    expect(toggleLabel(on, 'bicycle')).toEqual([]);
   });
 
-  it('with no label left it says what that costs; with one it says nothing', () => {
-    expect(labelChips({ text: 'Ik repareer fietsen', kind: 'offering' }).costKey).toBe(null);
-    expect(labelChips({ text: 'Ik repareer fietsen', kind: 'offering', off: ['repareer', 'bicycle'] }).costKey).toBe('circle.labels.none_cost');
+  it('with no label on it says what that costs; with one it says nothing', () => {
+    expect(labelChips({ text: 'Ik repareer fietsen', kind: 'offering', on: ['bicycle'] }).costKey).toBe(null);
+    expect(labelChips({ text: 'Ik repareer fietsen', kind: 'offering' }).costKey).toBe('circle.labels.none_cost');
     expect(labelChips({ text: 'ik help graag', kind: 'offering' }).costKey).toBe('circle.labels.none_cost');
     expect(labelChips({ text: '', kind: 'offering' }).costKey).toBe(null);   // nothing typed yet: nothing to say
   });
 
   it('the category comes with the labels, also when every chip is off (the text still says it)', () => {
-    expect(labelChips({ text: 'Ik repareer fietsen', kind: 'offering', off: ['repareer', 'bicycle'] }).categoryId).toBe('vervoer');
+    expect(labelChips({ text: 'Ik repareer fietsen', kind: 'offering' }).categoryId).toBe('vervoer');
   });
 });
 

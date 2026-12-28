@@ -85,6 +85,8 @@ async function makeAdminAndJoiner({ verifyResult, profileKind = null }) {
   // Admin: verifyMembershipCodeForPeer stubbed to the test's result.
   const adminVerify = vi.fn(async () => verifyResult);
   const adminCallSkill = vi.fn(async (_origin, op, args) => {
+    // the request rides the loopback NKN, so the circle keeps a shared pod: the admin admits over NKN only into one
+    if (op === 'getCircleStoragePolicy') return { policy: 'shared', groupPodUri: 'https://pod.test/c/' };
     if (op === 'verifyMembershipCodeForPeer') return adminVerify(args);
     return { ok: true };
   });

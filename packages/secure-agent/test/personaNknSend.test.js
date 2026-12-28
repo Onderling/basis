@@ -210,4 +210,21 @@ describe("a persona's send leaves on its own NKN client", () => {
       await sa.shutdown();
     }
   }, 15_000);
+
+  it('a send that must carry the circle address (a join) does not take the NKN client either, and says why', async () => {
+    const lib = fakeNkn();
+    const sa = await createSecureAgent({ vault: new VaultMemory(), nknLib: lib, warnOnInsecure: false });
+    const persona = await AgentIdentity.generate(new VaultMemory());
+    try {
+      sa.registerSelfIdentity(persona.pubKey, persona, { owner: persona.pubKey });
+      await sa.peer.personas.add(persona, { seed: new Uint8Array(32).fill(8) });
+      const peer = (await AgentIdentity.generate(new VaultMemory())).pubKey;
+      const r = await sa.peer.sendTo(peer, { subtype: 'note', msgId: 'm3' }, { ...FAST, guarantee: 'now', sendAs: persona.pubKey, nknAddr: 'nkn.peer.test', scope: { requireAliasCapable: true } }).catch((e) => ({ error: e?.message }));
+      expect(lib.made[0].sent.length, 'it left on NKN').toBe(0);
+      expect(r?.delivered).not.toBe(true);
+      expect(r?.reason, JSON.stringify(r)).toBe('no-eligible-route');
+    } finally {
+      await sa.shutdown();
+    }
+  }, 15_000);
 });

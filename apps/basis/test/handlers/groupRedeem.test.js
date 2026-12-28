@@ -107,7 +107,12 @@ describe('who a request over NKN is from: the key that signed it, never the addr
   const host = () => {
     const seen = { asked: [], sent: [], named: [] };
     const handle = makeHandleGroupRedeemRequest({
-      callSkill: async (_app, op, args) => { if (op === 'verifyMembershipCodeForPeer') seen.asked.push(args); return { ok: true, codeId: 'k' }; },
+      // a circle with a shared pod: the one kind the admin admits a request over NKN into (the pod reaches them afterwards)
+      callSkill: async (_app, op, args) => {
+        if (op === 'getCircleStoragePolicy') return { policy: 'shared', groupPodUri: 'https://pod.test/c/' };
+        if (op === 'verifyMembershipCodeForPeer') seen.asked.push(args);
+        return { ok: true, codeId: 'k' };
+      },
       sendPeer: async (addr) => { seen.sent.push(addr); return { delivered: true }; },
       identityOf: (addr) => `linked-${addr}`,
       onAdmitted: (a) => { seen.named.push(a.newMemberWebid); },

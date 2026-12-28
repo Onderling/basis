@@ -45,6 +45,18 @@ export async function loadCircleStoragePod({ callSkill, circleId } = {}) {
 }
 
 /**
+ * Whether the circle keeps its data in a pod its members share (`shared`, `hybrid`), as `loadCircleStoragePod` reads it.
+ * The one answer for both sides of a join: the invite says `podBacked` from it, and the admin asks it again before it
+ * admits someone who asked over NKN, because then the pod is the only thing that reaches them afterwards (NKN carries
+ * no circle address).
+ * @param {{pod?:string}|null} storage
+ * @returns {boolean}
+ */
+export function circleKeepsSharedPod(storage) {
+  return storage?.pod === 'shared' || storage?.pod === 'hybrid';
+}
+
+/**
  * Push a circle's chosen `pod` value to pinboard's circle storage policy. Admin-only
  * + one-way (no downgrade to no-pod) are enforced BY THE SKILL — this surfaces
  * the result/error verbatim so the shell can show a localized notice.

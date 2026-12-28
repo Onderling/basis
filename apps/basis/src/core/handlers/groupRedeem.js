@@ -33,6 +33,7 @@
  */
 
 import { inviteRefusalOf } from '../../v2/inviteRefusals.js';
+import { loadCircleStoragePod, circleKeepsSharedPod } from '../../v2/circleStoragePolicy.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 /** How long a joiner waits for the admin's answer to its redeem; no try of it is made after the wait. */
@@ -104,6 +105,13 @@ export function makeHandleGroupRedeemRequest({
     const joiner = overNkn ? signer : fromAddr;
     let reply;
     try {
+      // Nobody is admitted into a circle that cannot reach them. Asked over NKN, the joiner is reached afterwards only
+      // through the circle's shared pod (NKN carries no circle address), so without one the request is refused before
+      // the code is spent: the same condition the joiner's own redeem applies (`redeemMayAskOverNkn`).
+      if (overNkn && !redeemMayAskOverNkn({ podBacked: circleKeepsSharedPod(await loadCircleStoragePod({ callSkill, circleId: groupId })) })) {
+        logger.warn?.('[group-redeem] a request over NKN for a circle with no shared pod: refused, nothing would reach them');
+        throw Object.assign(new Error('unreachable'), { refusal: 'circle-cannot-reach-you' });
+      }
       const result = await callSkill('pinboard', 'verifyMembershipCodeForPeer', {
         groupId, code,
         requesterWebid: joiner,
@@ -169,9 +177,13 @@ export function makeHandleGroupRedeemRequest({
         if (result.joinStatement?.body && result.joinStatement?.sig) reply.joinStatement = result.joinStatement;
       }
     } catch (err) {
-      // the exception stays on this device (its text can carry internals); the joiner hears the catch-all code
-      logger.warn?.('[group-redeem] the admitting step threw', err?.message ?? err);
-      reply = { error: 'join-refused' };
+      // the exception stays on this device (its text can carry internals); the joiner hears the catch-all code, or the
+      // named refusal this handler threw itself
+      if (err?.refusal) reply = { error: inviteRefusalOf(err.refusal) };
+      else {
+        logger.warn?.('[group-redeem] the admitting step threw', err?.message ?? err);
+        reply = { error: 'join-refused' };
+      }
     }
     try {
       // the one reply on the person key: the answer when the request proved its code, else the refusal (the request was
@@ -245,6 +257,17 @@ export function makeHandleGroupRedeemRequest({
  * @param {{circleAddressFor?: Function, signCircleAddress?: Function}} seams
  * @returns {{circleAddress: string, circleAddressProof: string}|null}
  */
+/**
+ * Whether a redeem may be asked over NKN: only when the circle keeps a shared pod, because after the join the pod is
+ * what reaches a member NKN brought in (NKN carries no circle address). One condition for every persona, and the admin
+ * checks it again on the way in. A circle may mix members on a connection point and members on NKN.
+ * @param {{podBacked?: boolean}} a
+ * @returns {boolean}
+ */
+export function redeemMayAskOverNkn({ podBacked } = {}) {
+  return podBacked === true;
+}
+
 export function ownProvenCircleAddress(groupId, { circleAddressFor, signCircleAddress } = {}) {
   if (typeof circleAddressFor !== 'function' || typeof signCircleAddress !== 'function') return null;
   try {
@@ -432,9 +455,12 @@ export function makeSendGroupRedeemRequest({
       // Nobody joins a circle that cannot reach them. For a joiner who asks over NKN the pod is what reaches them
       // afterwards, so the invite's NKN address is used when the circle has one; members on a relay may be in it too.
       // An invite that names a relay is still asked over that relay (`points` below), so there the address does nothing yet.
-      const overNkn = typeof nknAddr === 'string' && !!nknAddr && podBacked === true;
+      const overNkn = typeof nknAddr === 'string' && !!nknAddr && redeemMayAskOverNkn({ podBacked });
       const points = typeof relayUrl === 'string' && relayUrl ? { points: [relayUrl] } : {};
-      const sendOpts = { guarantee: 'now', scope: { ...points, requireAliasCapable: true }, ...as, ...(asPersona && overNkn ? { nknAddr } : {}) };
+      // Only a persona asks over NKN so far (it holds its own NKN client); the general self waits for a walk through a pod.
+      // Everywhere else the route must carry the circle address: no NKN, for a persona too.
+      const nknAsked = !!asPersona && overNkn;
+      const sendOpts = { guarantee: 'now', scope: { ...points, requireAliasCapable: !nknAsked }, ...as, ...(nknAsked ? { nknAddr } : {}) };
       // one try: true when the request left; false when it did not leave (tried again within the wait), and
       // `noOwnRoute` says whether that was for want of a route carrying this self's address; a thrown failure other
       // than "no route" throws, as a send failure always did

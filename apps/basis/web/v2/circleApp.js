@@ -61,7 +61,6 @@ import { initLocalisation, t, setLang, detectDeviceLang, currentLang,
 // pseudo-pod machinery is web-layer (kept out of the shared src so it stays portable);
 // the producer just consumes the injected makePodClient/generateKeypair.
 import { PodClient, generateKeypair as podGenerateKeypair, createSealedPodClient, SolidOidcAuth,
-  createSealedPodDataSource, podGroupPrefix,
   recipientStrategy as podRecipientStrategy,
   sealingPublicKeyFromNetworkKey as podSealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 // #36 pod-sync — the shared factory that builds the register's self-sealed, path-mapped settings pod inner
@@ -6765,8 +6764,7 @@ function renderListsInto(body, circleId) {
   const typeLabel = (type) => t(`circle.container.type.${type}`, undefined, type);
 
   async function draw() {
-    // sealed pod-backed lists for this circle when a pod session + sealing strategy exist
-    // (else the memoised IDB/memory default). policyStore holds the circle's storagePosture.
+    // the circle's lists service (one, over the circle's own store); policyStore holds the circle's storagePosture
     let listsPolicy = null;
     try { listsPolicy = (await policyStore.get(circleId)) ?? {}; } catch { /* default posture */ }
     const svc = await getCircleLists(circleId, listsPolicy);

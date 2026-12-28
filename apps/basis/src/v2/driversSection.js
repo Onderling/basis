@@ -48,7 +48,7 @@ export function driverSections(drivers = []) {
  * nothing to write. Interests write their whole tag list (see `interestTagsAfter`).
  * @param {'offerings'|'interests'|'goals'} section
  * @param {{text?: string, tags?: string|string[], labels?: string[], categoryId?: string|null}} input
- *   `labels` = the proposed labels the person left on (`labelChips`), written with the typed tags, none twice;
+ *   `labels` = the proposed labels the person tapped on (`labelChips`), written with the typed tags, none twice;
  *   `categoryId` = the proposal's category, kept on an offering only
  */
 export function driverWriteArgs(section, { text = '', tags = '', labels = [], categoryId = null } = {}) {

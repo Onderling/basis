@@ -54,6 +54,21 @@ describe('the board composer proposes labels as chips', () => {
     expect(posted).toEqual([{ intent: 'ask', text: 'Mijn fietsband is lek' }]);
   });
 
+  it('a tapped label survives a repaint: the host keeps it (`labelsOn` / `onLabels`), as it keeps the words', () => {
+    let kept = [];
+    const posted = [];
+    const props = () => ({ intent: 'ask', draft: 'Mijn fietsband is lek', labelsOn: kept, onLabels: (v) => { kept = v; }, onPost: (p) => posted.push(p) });
+    const el = mount(props());
+    el.querySelectorAll('.cc-noticeboard__label')[0].click();   // "bicycle" on
+    expect(kept).toEqual(['bicycle']);
+    // the host repaints the board (a post landed elsewhere, a sync): the same container, drawn again
+    el.replaceChildren();
+    renderCircleNoticeboard(el, { t, posts: [], ...props() });
+    expect([...el.querySelectorAll('.cc-noticeboard__label')].map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    submit(el);
+    expect(posted).toEqual([{ intent: 'ask', text: 'Mijn fietsband is lek', requiredSkills: ['bicycle'], categoryId: 'vervoer' }]);
+  });
+
   it('says what it costs when what is typed has no label, and posts it as before', () => {
     const posted = [];
     const el = mount({ intent: 'ask', draft: 'ik zoek hulp', onPost: (p) => posted.push(p) });

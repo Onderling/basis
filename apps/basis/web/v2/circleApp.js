@@ -8476,6 +8476,7 @@ function showCircle(id, circle, policy) {
   let noticeboardBusy = false;
   let noticeboardQuietOffer = null;   // {driverKey, label, word} after a few "not for me" on one label, until answered
   let noticeboardDraft = '';   // what the person typed, kept until the post lands (sendKeepingWords)
+  let noticeboardLabelsOn = [];   // the label chips the person tapped on, kept with the words
   // Taken (tasks) tab — the circle's tasks, projected to stream rows via the shared
   // `buildTaskRows`. Loaded from the composed tasks agent's `listOpen` (scoped to THIS
   // circle by the explicit `circleId` arg the tasks resolver reads). Refreshed on open,
@@ -8751,13 +8752,13 @@ function showCircle(id, circle, policy) {
     const { landed, failureKey } = await sendKeepingWords(() => pinboardCall('pinboard', 'postRequest', {
       intent, text,
       ...(dueAt ? { dueAt } : {}),
-      // the labels the person left on and their category (the composer's chips, `postLabelArgs`)
+      // the labels the person tapped on and their category (the composer's chips, `postLabelArgs`)
       ...(Array.isArray(requiredSkills) && requiredSkills.length ? { requiredSkills } : {}),
       ...(categoryId ? { categoryId } : {}),
       ...(pending ? { attachments: [pending.encoded] } : {}),
     }));
     // consumed when it landed; on a refusal the words and the image stay so the person can post again
-    if (landed) { noticeboardDraft = ''; noticeboardPendingAttachment = null; }
+    if (landed) { noticeboardDraft = ''; noticeboardLabelsOn = []; noticeboardPendingAttachment = null; }
     else globalThis.alert?.(t(failureKey));
     noticeboardBusy = false;
     await loadNoticeboard();
@@ -9105,6 +9106,8 @@ function showCircle(id, circle, policy) {
         onPost:   noticeboardPost,
         draft:    noticeboardDraft,
         onDraft:  (v) => { noticeboardDraft = v; },
+        labelsOn: noticeboardLabelsOn,
+        onLabels: (v) => { noticeboardLabelsOn = v; },
         onAction: noticeboardAction,
         quietOffer: noticeboardQuietOffer,
         // Ask under a match: a question to that member about what they offer, my ask's own words to start with

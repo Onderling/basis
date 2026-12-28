@@ -149,8 +149,9 @@ One **runner** (`createFlowRunner`) executes any flow as a resumable instance (p
 `awaiting-input` when a step's declared required params aren't satisfied; restarting on version drift),
 and one **projector** (`renderFlow`) turns flow + instance into the view model both shells paint — a step
 gets a bespoke form only the way a screen does, as a registered override beside the generic one. A
-**verifier** (`verifyFlows`) checks the whole grammar — acyclicity, binding resolvability, the secrets
-rule — loud at declare time, cheap at run time.
+**verifier** (`verifyFlow`) checks the whole grammar — acyclicity, binding resolvability, the secrets
+rule — over every manifest that declares flows, in the guards' own tests (`scripts/flowIntegrity.test.mjs`), so a bad
+declaration is red before it merges; nothing checks it again when an app starts.
 
 Composite ops (an op whose `steps` chain existing ops — the extension arc's linear mini-pipelines) are the
 **linear sugar** over this: a composite compiles to a flow and executes on the same runner. There is
@@ -187,8 +188,9 @@ circle bot's answers are grounded, and how the two surface families compose.*
 does is a job on its tick (`apps/basis/src/v2/hostTick.js`) — a name, a period, what to run — started in a fixed order,
 never two runs of one job at once, one job's failure never stopping another's (`lint-host-tick` refuses an interval
 beside it). The clock has no powers of its own: it only says *when to ask*; what is due is each job's own projection,
-and what it does goes through the same calls a tap would. Today the box's jobs are the reminders, the nightly export,
-the model watch, the unlocked-key sweep, and planned work. A person's own app has a clock too (`src/v2/personClock.js`, web and
+and what it does goes through the same calls a tap would. The box's jobs (`apps/basis/bin/device-runner.mjs`) are the
+reminders, the nightly export and the export a person asks for, the model watch, the unlocked-key sweep, and planned
+work. A person's own app has a clock too (`src/v2/personClock.js`, web and
 mobile): the same tick with one job, planned work over the person's own rows, whose timer is the foreground cadence
 (`foregroundTimers`, from `@onderling/online-cadence`) — it ticks while the app is in front and stops behind it. A phone
 does not keep a loop alive in the background, so the app PAINTS what came due while it is open (the person's week
@@ -323,7 +325,9 @@ away):
 - **The single-writer claim fold** (`causalMerge`'s immutable-once-set path) — for a field that must have **ONE
   first-come winner** across devices: a task's `assignee`, an offering's reservation, a lend's borrower. An
   item type **declares** a field uses this fold — it is **pluggable, not task-specific**: any dev item can opt
-  a field into single-writer semantics (generalising the fold beyond tasks — offerings, lending — is planned).
+  a field into single-writer semantics. The ops that declare it (`resolves: [{ field, policy: 'claim' }]`) are a
+  task's and a post's `assignee`, a list item's done `state`, and the responder a post accepts; an offering's
+  reservation and a lend's borrower do not use it yet.
 
 Plus, **not a dev channel: the audit chain** (`auditLog`, `@onderling/secure-agent`) — the security layer's
 own signed LINEAR record of key ceremonies/crypto (one author, per-entry signatures, `verify()` walks every
@@ -350,8 +354,10 @@ So the per-circle chat is `scope = this circle, content = the conversation kinds
 stream is `scope = all, content = everything`. A combine-and-filter surface is just a control that sets those
 two arguments — not a new query path.
 
-*(Being completed: the projector functions and the kind registry are converging on exactly this shape — see
-the private roadmap. The principle above is the design of record.)*
+*(The shape in code: the kind table is `ENTRY_KINDS` (`packages/item-store/src/entryKinds.js`), and the log is read
+through `query` (a filter over any field, a time window, muted kinds left out) and `entriesOf(type, circleId)`
+(`apps/basis/src/eventLog.js`). No single projector takes scope and content as its two arguments by name yet; the
+principle above is the design of record.)*
 
 ### The personal history mirror — the record, kept and portable
 
@@ -441,8 +447,9 @@ Two rules make the bot honest and unobtrusive:
 Both bots live on the conversational side of the waist — which is only one of the two surface *families* over
 it, and the two are not independent. There is **conversational** (chat/gate/slash) and **screen** (the
 web/mobile GUI), and they don't merely render the same op in parallel — they **compose and trigger each
-other**. Today, in the web shell: an op that declares `surfaces.ui.screen` gets an **"Open" button** that opens
-a full-screen panel (`openCircleScreenPanel`); conversely a **row action inside a screen posts `{opId, args}`
+other**. On both shells an op that declares `surfaces.ui.screen` gets an **"Open" button** that opens
+a full-screen panel (web `openCircleScreenPanel`; the phone's twin in `CircleLauncherScreen.js` over the shared
+drill-down, `src/v2/screenDrilldown.js`); conversely a **row action inside a screen posts `{opId, args}`
 back through the same waist** (`dispatchReady`). So a chat command can open a screen, and a screen action can
 drive a chat flow. Three treatments — **inline menu · full-screen panel · chat** — are chosen per user.
 
@@ -453,7 +460,7 @@ hardcoded `LIST_SCREENS` map is **retired**; `openCircleScreenPanel` reads its c
 `manifest.actions[]` → `NavModel.actions[]`, a small shared `NavItem`/`NavTarget` vocabulary (`tabProjection.js`
 · `actionProjection.js`) that both shells render from. Every consumer reads the *same* roster: web's tab bar
 (`web/v2/circleTabBar.js`), web's circle detail *and* the **live web kring (circle) ⋯ menu** (`circleDetail.js` ·
-`circleKring.js`), and the mobile tab bar + **live mobile kring ⋯ menu** (`CircleTabBar.js` ·
+`circleView.js`), and the mobile tab bar + **live mobile kring ⋯ menu** (`CircleTabBar.js` ·
 `CircleLauncherScreen.js` via `circleTabsMobile`/`circleActionsMobile`) — the duplicated `TABS`/action literals
 are gone, and each shell only *filters* the identical roster by an action's `platforms` + `requires` gate.
 A tested generic side-panel (`openPagePanel`) is the live renderer for simple `surfaces.page` ops on **web**
@@ -461,8 +468,8 @@ A tested generic side-panel (`openPagePanel`) is the live renderer for simple `s
 which paints the same `surfaces.page` op over the same `buildFormSpec` — so an argument-taking op is a form
 on both shells, and neither depends on a chat route to run it.
 Still bespoke **by design**: the settings-hub panels (my-data, advisor) and the **circleFolio browser** (a
-separate surface KIND, parked). The compose/trigger loop (open-screen button ↔ `dispatchReady`) is wired in
-**web**; mobile now shares the projected nav chrome but keeps its own screen renderers.
+separate surface KIND, parked). The compose/trigger loop (open-screen button ↔ `dispatchReady`) is wired on both
+shells; each paints the panel with its own renderer over the shared drill-down.
 
 ---
 
@@ -599,9 +606,13 @@ a device came to refuse everything its sibling signed (2026-09-13).
 **Store → items.** Items are typed, and the types are declared, not implied — `packages/item-types`
 carries a schema per canonical type:
 
-> `task` · `note` · `chat-message` · `chat-thread` · `offer` · `request` · `claim` · `contact` ·
-> `calendar-event` · `announcement` · `media` · `view` · `circle` · `shared-ref` · `neighbourhood-job` ·
-> `reveal-request`
+> `task` · `note` · `chat-message` · `chat-thread` · `offer` · `request` · `claim` · `calendar-event` ·
+> `announcement` · `reveal-request` · `neighbourhood-job` · `view` · `circle` · `shared-ref` · `removed-list` ·
+> `removed-entry` · `media` · `inbox-item` · `intention` · `rsvp` · `membership-redemption` · `group-rules` · `list` ·
+> `list-item` · `board`, and in a person's own scope (`OWN_SCOPE_TYPES`) `contact` · `message-request` · `shared-card` ·
+> `offering-ask` · `device-link` · `membership-code` · `post-answers` · `read-marks`
+
+(`CANONICAL_TYPES`, `packages/item-types/src/canonical.js`; a plugin adds its own nouns, below.)
 
 **A message and a task are siblings.** Both are typed items in a circle's store; `chatEnvelope.js` sits
 beside `taskLifecycle.js` in the same package. Neither is privileged, and neither belongs to an "app".
@@ -691,7 +702,9 @@ the honest tail is named below the table rather than dropped.
 | `household` names circle-level machinery throughout (`addHouseholdPeer`, `getHouseholdScope`) | ✅ RESOLVED (wave 2) — the circle-infra was renamed (`addCirclePeer`, `getCircleScope`, `ensureCircleSync`, …); the remaining `household` is a legitimate template/app name, not circle machinery |
 | Five **in-process agents** (host, household, tasks, pinboard, folio), each with its own key and vault, two with their own policy engine and trust registry | ◐ PARTLY (found 2026-10-23; decided the same day: two agents, the peer façade and the host) — household, tasks and folio are folded onto the host. **The circle engine's agent (pinboard) is the last one beside the host**, with its own key; until it folds, its ops are judged by its own engine. `scripts/lint-agent-count.mjs` holds the count and only lets it shrink, and checks that the Agent home names the same agents |
 | A send to the **person key** is allowed only for the reasons on one list (`PERSON_ALLOWLIST`, `src/v2/peerSendGate.js`) | ✅ ENFORCED (2026-11-13) — a person-key send that matches no entry does not leave: it is held as `unknown-address` (`createHeldSends`, bounded in count and lifetime) and judged again when a roster read lands; every send still records which entry let it through (`allowedBy`) |
-| The **inbound handler map** (which subtype goes to which handler) is one shared composition (`src/v2/inboundWiring.js`) | ◐ MOBILE ONLY — the phone composes it; web (`circleApp.js`) and the box still build their own through `makePeerRouter`. That they route the same subtypes is pinned by `shellsRouteTheSameSubtypes`, not by construction |
+| The **inbound handler map** (which subtype goes to which handler) is one shared composition (`src/v2/inboundWiring.js`) | ✅ RESOLVED — all three shells build it with `buildInboundWiring`: the phone (`phoneInboundWiring.js`), web (`circleApp.js`) and the box (`bin/device-runner.mjs`); `makePeerRouter` is only the router each hands that table to |
+| An item **shared across circles** is read from the circle's own store | ◐ BROKEN ON WEB since 2026-09-01 — when web's lists moved onto the circle's one store (`b02db13a4`), the lists service had no private registry any more (`stores: null`), and every share op in `src/v2/circleShare.js` still reads only `svc.stores`: a share from web answers `no-stores` and its lists are empty. The fix reads the store through one helper on both shells (PR #2190, not merged when this was written) |
+| **NKN** carries the same sealed envelopes as a relay | ◐ OVER PLAIN `ws://` — mainnet NKN nodes refuse a TLS client ("predecessor node doesn't support WSS protocol", three tries of three on 2026-12-28; without TLS two of two connected), so `NknTransport` dials without TLS. What rides it is sealed and signed by the secure layer, so a node sees addresses and sizes, not content; but the connection itself is plain text, which an Android release build has to allow for NKN |
 | Every peer send leaves through the one send gate | ◐ ONE DECLARED EXCEPTION — the screen view (a granted screen on another device) runs its own secure agent and sends outside `peerSend`; `oneSendGate.test.js` names it as the only exception |
 | A member removed from a circle stops being that circle's address at once | ◐ LAGS ONE READ — the gate's circle-address index (`createCircleAddressIndex`) drops a removed member's address at that circle's next non-empty roster read, not at the removal |
 | Everything a shell writes to the device is **sealed with the content key** (`localStoreSeal.js`) | ✅ ENFORCED (2026-11-20) — the stores and the small key-value stores of a person's content are sealed on every shell; what stays readable is named with its reason on its row of the storage register (`lint-storage-register`); none of it as debt (the Agent home lists it) |
@@ -914,9 +927,9 @@ usually means y is simply not its dependency, not that resolution is broken.
 
 **A fourth region the diagram omits: the deployment / hosting layer.** Client apps host nothing. Server-side
 services — **pod-HOSTING**, relay/proxy, the private-LLM enclave, rollout — form a separate layer, placed by
-trust + latency (below), that sits *outside* the client apps. The `feedback` deployment occupies it today (it
-runs a live Solid-pod host, HTTP services, and a container stack that no client app has). This is where the
-eventual repo split's server side lives.
+trust + latency (below), that sits *outside* the client apps. The `feedback` deployment occupies it (a live Solid-pod
+host, HTTP services and a container stack that no client app has); it is split out of this repo into its own
+(github.com/Onderling/feedback). In this repo the server-side piece is the relay (`packages/relay`).
 
 ### Placement by trust + latency
 
@@ -1183,7 +1196,10 @@ its socket closed (`transports.unansweredAtCloseMs`) may have lost its refusal w
 the next socket, never twice for a close; a receiver drops a copy it already holds by its id. Order is kept among re-sent
 frames, not between a re-sent frame and a newer one. A relay that names no frame in `OVER_RATE` gets no re-send. The
 second limit is the hold for a receiver that is not connected: the relay keeps the frame for up to 24 h
-(`relay.queueTtlMs`, capped in count per address) and, when it gives up, sends the sender an `undelivered` frame with
+(`relay.queueTtlMs`), at most 50 per address and bucket, the oldest given up first (`relay.queueCap`), and within byte
+caps per address, per sender, for addresses not yet seen and for the whole queue (`relay.queueBytesPerAddress` 5 MB,
+`relay.queueBytesPerSender`, `relay.queueBytesUnknownPerSender`, `relay.queueBytesTotal`; over one the frame is
+refused at once). When it gives up or refuses, it sends the sender an `undelivered` frame with
 the envelope id if that sender is still connected. It reports only that give-up, never "queued" or "delivered" now:
 that answer on demand would tell anyone whether an address is online.
 

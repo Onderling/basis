@@ -12,7 +12,6 @@
     "availability": {"v":"none","value":"json"},
     "circleControllerKey": "opaque",
     "circleGroupKey": "opaque",
-    "circleLists": {"v":1,"carrier":"snapshot"},
     "circleOverride": {"v":"none","value":"json"},
     "circleOwnKey": "opaque",
     "circlePinned": {"v":"none","value":"json"},

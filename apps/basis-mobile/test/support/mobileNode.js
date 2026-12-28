@@ -334,6 +334,8 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     comeToFront: () => podReadBack?.onForeground?.() ?? Promise.resolve({ ingested: 0 }),
     agent: bundle.agent,
     callSkill: bundle.callSkill,
+    /** The lists service the phone's share ops and share screen use for a circle (circlePods' `getCircleLists`). */
+    circleLists: async (circleId) => pods.getCircleLists(circleId, (await policyStore.get?.(circleId)) ?? null),
     address: bundle.agent?.identity?.chat?.pubKey ?? null,
     // the same key under the name the relay-test helpers read (`createCircle`, `joinExistingCircle`), so a phone can
     // stand in any of their roles

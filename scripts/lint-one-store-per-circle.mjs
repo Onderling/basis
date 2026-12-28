@@ -79,6 +79,30 @@ for (const file of callSites()) {
   }
 }
 
+// A LISTS SERVICE IN AN APP IS HANDED A STORE. `makeCircleLists` without `storeFor` builds the fallback registry above
+// (allowed for a composition with no circle store), and in an app that HAS one it is a second store for the circle: the
+// phone's share lists were one, and nothing a share wrote there reached a member. Every call in app source names the
+// store it writes to (the circle's, or a scope of its own such as a person's own calendar).
+{
+  const out = execSync(
+    'grep -rln "makeCircleLists(" --include=*.js --include=*.mjs apps | grep -v node_modules || true',
+    { cwd: ROOT, encoding: 'utf8' },
+  ).trim();
+  for (const file of (out ? out.split('\n') : []).filter((f) => !/\/test\/|\.test\.|__tests__|\/e2e\//.test(f))) {
+    const lines = read(file).split('\n');
+    lines.forEach((line, i) => {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line) || !/makeCircleLists\s*\(/.test(line)) return;
+      const call = lines.slice(i, i + 3).join(' ');   // the argument object may run onto the next line
+      if (!/\bstoreFor\b/.test(call)) {
+        problems.push(
+          `${file}:${i + 1}: makeCircleLists without \`storeFor\` builds a lists store of its own, beside the circle's.\n`
+          + '    Fix: pass `storeFor: (circleId) => agent.circleStoreFor(circleId)` (or the scope\'s own store).',
+        );
+      }
+    });
+  }
+}
+
 /** Where ALLOWED names a file, as `guard:line`, so a stale entry points at the line to delete. */
 function allowedAt(file) {
   const lines = readFileSync(SELF, 'utf8').split('\n');

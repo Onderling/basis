@@ -68,7 +68,6 @@ export const STORAGE = Object.freeze({
   household:              row('basis.household', 'store', [W, M], 'throwaway', 'sealed', SNAP),
   // the web keeps its tasks in the per-circle stores; only the phone has this one
   tasks:                  row('basis.tasks', 'store', [M], 'throwaway', 'sealed', SNAP),
-  circleLists:            row('basis.circle-lists-state', 'store', [M], 'throwaway', 'sealed', SNAP),
   circleRag:              row('basis.circle-rag', 'store', [W, M], 'throwaway', 'sealed', ROWS),
   // the phone's object-version snapshots (a circle's policy and recipe as they were): the throwaway self's too
   objectVersionsPhone:    row('basis.object-versions', 'store', [M], 'throwaway', 'sealed', ROWS),

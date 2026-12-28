@@ -11,7 +11,6 @@
  * can import this without an AsyncStorage native module); the group-key resource persists
  * there for durability across reloads.
  */
-import { buildShellSealedDataSource } from '../../../basis/src/v2/shellSealedDataSource.js';   // a shell's own store: sealed, never before the key
 import { storageName } from '../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
 import { onPolicyPostureChange } from '../../../basis/src/v2/circlePolicyStore.js';
 import { VaultAsyncStorage } from '@onderling/react-native/identity/VaultAsyncStorage';
@@ -64,7 +63,7 @@ import { circleVersioningFor } from './circleVersioning.js';
 
 let circleVault = null;                       // VaultAsyncStorage (durable) — set by initCirclePods
 let podSessionRef = null;                     // App-owned OidcSessionRN ref — set by setCirclePodSession
-let asyncStorageRef = null;                   // raw RN AsyncStorage — for the default (non-pod) lists DataSource
+let asyncStorageRef = null;                   // raw RN AsyncStorage — the pseudo-pods, connection points and policy store
 const circlePods = new Map();                 // circleId → producer
 const circleSealStrategies = new Map();       // circleId → {seal,open} | null
 
@@ -421,26 +420,19 @@ async function buildCircleSealStrategy(circleId, policy) {
 
 // The app-wide DEFAULT lists service, persistent via an AsyncStorage-backed DataSource (in-memory fallback).
 // Lazy + memoised. Mirrors web's getDefaultCircleLists (IDB there).
+// The circle's lists over the circle's OWN store (web parity, circleApp.js): what a share writes there is in the store
+// the circle's members sync, read through `agent.circleStoreFor` (handed over in the agent's wiring, so read lazily).
 let _defaultListsPromise = null;
 function getDefaultCircleLists() {
   if (!_defaultListsPromise) {
-    _defaultListsPromise = (async () => {
-      let dataSource;
-      try {
-        // AsyncStorage-backed on device (durable); in-memory when no store is wired (SSR/tests).
-        dataSource = asyncStorageRef
-          ? await buildShellSealedDataSource({ dbName: storageName('circleLists'), asyncStorage: asyncStorageRef, kind: 'lists' })   // sealed at rest, built once the key is there
-          : undefined;
-      } catch { dataSource = undefined; }   // no store → in-memory (makeCircleLists' default)
-      return makeCircleLists({ dataSource });
-    })();
+    _defaultListsPromise = (async () => makeCircleLists({ storeFor: (circleId) => _keyEventWiring?.circleStoreFor?.(circleId) }))();
   }
   return _defaultListsPromise;
 }
 
 /**
- * The lists service for a circle: ONE service, the default one (web parity, `getCircleLists` in circleApp.js). There is
- * no pod-backed lists path of its own: a circle whose data lives on a pod has that as its data-move branch, and a
+ * The lists service for a circle: ONE service, over the circle's own store (web parity, `getCircleLists` in
+ * circleApp.js). There is no pod-backed lists path of its own: a circle whose data lives on a pod has that as its data-move branch, and a
  * lists-only pod store kept a seal strategy of its own, which after a rotation sealed under the old version (a removed
  * member read it) and then refused every write until the app restarted.
  */

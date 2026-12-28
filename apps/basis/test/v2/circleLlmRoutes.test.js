@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CIRCLE_LLM_ROUTE_PRESETS, resolveRoutePreset, buildProvidersFromRoutes,
+  CIRCLE_LLM_ROUTE_PRESETS, resolveRoutePreset, buildProvidersFromRoutes, presetAddressHint,
 } from '../../src/v2/circleLlmRoutes.js';
 import { buildCircleLlmProviders } from '../../src/v2/circleLlmProviders.js';
 
@@ -70,5 +70,20 @@ describe('circleLlmRoutes — presets', () => {
       expect(typeof p.label).toBe('string');
       expect(['off', 'local', 'cloud']).toContain(p.mode);
     }
+  });
+});
+
+describe('the address a preset suggests', () => {
+  it('Confidential suggests the Privatemode proxy on a device you hold, never the provider\'s own host (it wants its proxy)', () => {
+    const hint = presetAddressHint('confidential-proxy');
+    expect(hint).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(hint).not.toMatch(/privatemode\.ai/);
+    // the suggested address passes the confidential route's own guard as it stands
+    expect(() => buildProvidersFromRoutes([resolveRoutePreset('confidential-proxy', { baseUrl: hint })])).not.toThrow();
+  });
+  it('Local suggests Ollama\'s own address; a preset without one suggests nothing', () => {
+    expect(presetAddressHint('local-ollama')).toBe(CIRCLE_LLM_ROUTE_PRESETS['local-ollama'].baseUrl);
+    expect(presetAddressHint('openai-compatible')).toBe('');
+    expect(presetAddressHint('nonsense')).toBe('');
   });
 });

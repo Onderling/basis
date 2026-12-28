@@ -17,7 +17,7 @@
  *   `{ error }` what went wrong or could not be read (a circle act run at once answers `{done}` or `{error}` too).
  */
 import { createAssistantEngine } from '../v2/assistantEngine.js';
-import { modelDownClass } from '../v2/modelWatch.js';
+import { modelDownClass, providerReason } from '../v2/modelWatch.js';
 import { createLastReads } from '../v2/lastRead.js';
 import { composeAssistantCatalogue } from './assistantCatalogue.js';
 import { catalogueManifests } from '../v2/manifestSources.js';
@@ -57,19 +57,22 @@ export function plusNoModelAnswer({ t }) {
 
 /** The way to the person's own model setting, in the screens' own labels. */
 export function ownModelSettingPath({ t }) {
-  return ['circle.settings_home.title', 'circle.settings_home.appearance', 'circle.userLlm.title'].map((k) => t(k)).join(' → ');
+  return ['circle.settings_home.title', 'circle.settings_home.assistant', 'circle.userLlm.title'].map((k) => t(k)).join(' → ');
 }
 
 /**
- * The own model did not answer, said by its cause (`modelDownClass`, the household bot's classes): refused (the
- * person's own key or credit: where their setting is), too slow, or not reachable. Never "the admin knows".
+ * The own model did not answer, said by its cause (`modelDownClass`, the household bot's classes): refused or not
+ * reachable (the provider's own reason, and where the person's setting is), or too slow. Never "the admin knows".
  * @param {object|null} info  what the engine hands `onLlmUnavailable`
  */
 export function plusModelDownAnswer(info, { t }) {
   const cls = modelDownClass(info) ?? 'unreachable';
-  if (cls === 'refused') return t('circle.vandaag.plus_model_refused', { path: ownModelSettingPath({ t }) });
   if (cls === 'slow') return t('circle.vandaag.plus_model_slow');
-  return t('circle.vandaag.plus_model_unreachable');
+  // what the provider itself answered (else its status), and where the person's own setting is
+  const status = Number(info?.error?.status) || 0;
+  const reason = providerReason(info?.error) || (status ? `HTTP ${status}` : '—');
+  const key = cls === 'refused' ? 'circle.vandaag.plus_model_refused' : 'circle.vandaag.plus_model_unreachable';
+  return t(key, { reason, path: ownModelSettingPath({ t }) });
 }
 
 /**

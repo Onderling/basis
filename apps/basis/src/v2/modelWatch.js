@@ -29,7 +29,8 @@ export const isOverLimit = (err) => /\b(exceeded|over)\b[^\n]*\blimit\b/i.test(S
 /**
  * The Privatemode SDK's shape for an answer it could not get: '502 Connection error'. An expired key gives exactly this
  * (2026-10-30: weeks after a key expired, the smoke failed so, not with a 401), and so does a route that does not reach
- * the enclave — the shape cannot tell them apart, so neither is blamed alone.
+ * the enclave — the shape cannot tell them apart, so neither is blamed alone. The provider now carries the SDK's cause
+ * (its status, `sdkFailure`), so this shape is left only for a failure whose cause names no status.
  */
 const isKeyOrRoute = (err) => (Number(err?.status) || 0) === 502 && /\bconnection error\b/i.test(String(err?.message ?? ''));
 const isSlow = (err) => err?.name === 'AbortError' || /\babort|timed? ?out\b/i.test(String(err?.message ?? ''));
@@ -62,6 +63,21 @@ export function troubleCause(err) {
  */
 export function modelDownClass(info) {
   return info?.reason === 'unreachable' ? replyClass(troubleCause(info?.error)) : null;
+}
+
+/**
+ * The provider's own words for a failure, one line: an error's message without the route label and status the
+ * provider wrapper puts in front ("cloud: 400 …"), and from a JSON answer its `error.message`. '' for no error. Said
+ * only where the route is the person's OWN (their "+"), never in a household's chat or the alert chat.
+ * @param {any} err
+ * @returns {string}
+ */
+export function providerReason(err) {
+  if (err == null) return '';
+  const raw = String(err?.message ?? err).trim().replace(/^[\w.-]+:\s+\d{3}\s+/, '');
+  let said = raw;
+  try { const j = JSON.parse(raw); said = j?.error?.message ?? j?.message ?? (typeof j?.error === 'string' ? j.error : raw); } catch { /* not JSON */ }
+  return String(said).replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
 export const replyClass = (cause) => (cause === 'key' || cause === 'limit' || cause === 'refused' ? 'refused' : cause === 'slow' ? 'slow' : 'unreachable');

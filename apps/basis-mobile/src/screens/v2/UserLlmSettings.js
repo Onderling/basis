@@ -10,6 +10,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import { presetAddressHint } from '../../../../basis/src/v2/circleLlmRoutes.js';
 
 const PRESETS = ['off', 'local-ollama', 'confidential-proxy', 'openai-compatible'];
 
@@ -72,7 +73,7 @@ export default function UserLlmSettings({ current = {}, onSave, validate }) {
 
       {cfg.preset !== 'off' && (
         <View>
-          {field('llmBaseUrl', 'circle.userLlm.llmBaseUrl', { placeholder: 'http://localhost:11434' })}
+          {field('llmBaseUrl', 'circle.userLlm.llmBaseUrl', { placeholder: presetAddressHint(cfg.preset) })}
           {field('llmModel', 'circle.userLlm.llmModel', { placeholder: 'qwen2.5:7b-instruct' })}
           {field('embedBaseUrl', 'circle.userLlm.embedBaseUrl', { placeholder: t('circle.userLlm.embedBaseUrl_ph') })}
           {field('embedModel', 'circle.userLlm.embedModel', { placeholder: 'qwen3-embedding-4b' })}

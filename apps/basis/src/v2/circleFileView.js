@@ -7,12 +7,14 @@
  * device answers to this member alone (circleMediaFan.js). The shells only paint what `show` is handed.
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
-import { circleMediaAskArgs } from './circleMediaFan.js';
+import { circleMediaAskArgs, circleBoxRefs } from './circleMediaFan.js';
 import { openableMime, openableFile } from './fileKind.js';
 
 /** How long an opened viewer waits for the bytes it asked the poster for, and how often it looks. */
 export const CIRCLE_FILE_WAIT_MS = param({ key: 'circleMedia.viewWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });
 export const CIRCLE_FILE_LOOK_EVERY_MS = param({ key: 'circleMedia.viewLookEveryMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 1_500 });
+/** How long a tap waits for the poster before it also asks the circle's box, which keeps the circle's files. */
+export const CIRCLE_FILE_ASK_BOX_AFTER_MS = param({ key: 'circleMedia.askBoxAfterMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6_000 });
 
 /** Uint8Array → standard base64, chunked (a big spread would blow the argument limit); btoa is on web and Hermes. */
 export function bytesToStdB64(bytes) {
@@ -35,7 +37,7 @@ export const postAuthor = (post) => post?.source?.from ?? post?.createdBy ?? nul
  * @returns {Promise<'opened'|'arrived'|'asked'|'thumbnail'|'none'>} which branch it took
  */
 export async function viewCircleFile({ media, att, post, circleId, callSkill, show,
-  waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
+  waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, boxAfterMs = CIRCLE_FILE_ASK_BOX_AFTER_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
   const line = att?.source;
   // the receiver's type, never the poster's: an svg or a page declared by the poster is no picture here (openableMime)
   const paint = ({ bytes, media: meta }) => show(`data:${openableMime(meta?.mime || att?.mime || 'image/jpeg')};base64,${bytesToStdB64(bytes)}`, { pending: false });
@@ -46,7 +48,7 @@ export async function viewCircleFile({ media, att, post, circleId, callSkill, sh
   show(att.thumbnail, { pending: true });
   const args = openable ? circleMediaAskArgs({ circleId, line, posterRef: postAuthor(post) }) : null;
   if (!args) return 'thumbnail';
-  const got = await askAndWait({ media, line, args, callSkill, waitMs, stepMs, sleep });
+  const got = await askAndWait({ media, line, args, callSkill, waitMs, stepMs, boxAfterMs, sleep });
   if (got === null) return 'thumbnail';
   if (!got) return 'asked';
   paint(got);
@@ -60,24 +62,39 @@ export async function viewCircleFile({ media, att, post, circleId, callSkill, sh
  * @returns {Promise<{res: {bytes: Uint8Array, media?: object}} | {error: 'not-here'|'asked'}>}
  */
 export async function openCircleCardLine({ media, line, circleId, posterRef, callSkill,
-  waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
+  waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, boxAfterMs = CIRCLE_FILE_ASK_BOX_AFTER_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
   try { const res = await media.openFullImage(line); if (res?.bytes?.length) return { res }; } catch { /* not held here: asked below */ }
   const args = typeof callSkill === 'function' ? circleMediaAskArgs({ circleId, line, posterRef }) : null;
-  const got = args ? await askAndWait({ media, line, args, callSkill, waitMs, stepMs, sleep }) : null;
+  const got = args ? await askAndWait({ media, line, args, callSkill, waitMs, stepMs, boxAfterMs, sleep }) : null;
   if (got === false) return { error: 'asked' };
   return got ? { res: got } : { error: 'not-here' };
 }
 
 /**
- * ASK THE POSTER AND LOOK AGAIN, the one way a tap gets a file this device does not hold (the board's picture, the
- * conversation's card): the ask noted first, because this device keeps a file over the fan's cap only as the answer to
- * its own ask (circleMediaFan.js); then `askCircleMedia` at the waist; then the bytes are looked for until the wait is
- * over. Answers what opened, `false` when the ask went out and nothing came in time, `null` when the ask itself failed.
+ * ASK THE POSTER, THEN THE BOX, AND LOOK AGAIN, the one way a tap gets a file this device does not hold (the board's
+ * picture, the conversation's card): the ask noted first, because this device keeps a file over the fan's cap only as
+ * the answer to its own ask (circleMediaFan.js); then `askCircleMedia` at the waist, to the poster; then the bytes are
+ * looked for until the wait is over. When the poster has not answered after `boxAfterMs` (away, or their device off),
+ * the circle's box members are asked too (`circleBoxRefs`: the box keeps a circle's files and answers a member's ask,
+ * decision 2026-12-23), once per tap, as the poster was. Each answering device keeps its own rate per asker and key.
+ * Answers what opened, `false` when the asks went out and nothing came in time, `null` when the first ask failed.
  */
-async function askAndWait({ media, line, args, callSkill, waitMs, stepMs, sleep }) {
-  try { media.mediaGateway?.bucket?.expect?.(args.key, args.to[0]); } catch { /* a bucket without asks keeps what fits the fan */ }
+async function askAndWait({ media, line, args, callSkill, waitMs, stepMs, boxAfterMs, sleep }) {
+  const note = (refs) => { try { media.mediaGateway?.bucket?.expect?.(args.key, refs); } catch { /* a bucket without asks keeps what fits the fan */ } };
+  note(args.to);
   try { await callSkill('pinboard', 'askCircleMedia', args, { door: 'tap' }); } catch { return null; }
+  let boxAsked = false;
   for (let waited = 0; waited < waitMs; waited += stepMs) {
+    if (!boxAsked && waited >= boxAfterMs) {
+      boxAsked = true;
+      let members = null;
+      try { members = (await callSkill('pinboard', 'listGroupMembers', { groupId: args.groupId }))?.members ?? null; } catch { members = null; }
+      const boxes = circleBoxRefs(members, { except: args.to });
+      if (boxes.length) {
+        note(boxes);
+        try { await callSkill('pinboard', 'askCircleMedia', { ...args, to: boxes }, { door: 'tap' }); } catch { /* the poster may still answer */ }
+      }
+    }
     await sleep(stepMs);
     try { const res = await media.openFullImage(line); if (res?.bytes?.length) return res; } catch { /* not yet */ }
   }
@@ -96,12 +113,12 @@ async function askAndWait({ media, line, args, callSkill, waitMs, stepMs, sleep 
  * @returns {Promise<{ok: true, dataB64: string, mime: string, name: string} | {ok: false, error: 'no-media'|'no-line'|'not-here'|'asked'}>}
  */
 export async function readCircleCardFile({ card, media, text, circleId, posterRef, callSkill,
-  waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
+  waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, boxAfterMs = CIRCLE_FILE_ASK_BOX_AFTER_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
   if (typeof media?.openFullImage !== 'function') return { ok: false, error: 'no-media' };
   const snap = card?.snapshot ?? {};
   const line = snap.source && typeof snap.source === 'object' ? snap.source : null;
   if (!line) return { ok: false, error: 'no-line' };
-  const { res, error } = await openCircleCardLine({ media, line, circleId, posterRef, callSkill, waitMs, stepMs, sleep });
+  const { res, error } = await openCircleCardLine({ media, line, circleId, posterRef, callSkill, waitMs, stepMs, boxAfterMs, sleep });
   if (error) return { ok: false, error };
   const { mime, name } = openableFile({ mime: res.media?.mime ?? line.enc?.mime ?? snap.mime, caption: snap.caption || text });
   return { ok: true, dataB64: bytesToStdB64(res.bytes), mime, name };

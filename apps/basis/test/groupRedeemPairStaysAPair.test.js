@@ -1,3 +1,4 @@
+// @reads-source: the two locale files are read as text for the refusal's words, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * A PAIR STAYS A PAIR (Frits 2026-12-27: "keep a pair a pair"). The admitting device of a pair circle that already holds
  * two people refuses a third, before any code is checked or any redemption is written; a member who is already one of

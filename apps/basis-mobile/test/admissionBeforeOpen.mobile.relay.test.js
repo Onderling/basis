@@ -195,12 +195,22 @@ describe('an admission on a founder phone that has not opened the circle since i
       // the control, while Cato is still in: his phone holds the policy and opens Bram's post (his opener works)
       const sealedOf = (r) => String(r?.message ?? '').replace(/^.*Posted:\s*/, '');
       expect(await until(async () => ((await cato.openSealed(G5, sealedOf(before))) === 'voor de wissel' ? true : null), { timeout: 30_000, step: 500 }), 'Cato opens the post from before the removal').toBe(true);
+      // A SLOW KEY STORE ON BRAM'S PHONE (what load does): the store his seal reads is refreshed from the key lane, and
+      // the refresh verifies every statement, so it lands a while after the rotation's statement is in his event log.
+      // Held here for a few seconds, so the order is the slow one every run, not only under load.
+      const rail = bram.agent.keyRail;
+      const readVerifiedBodies = rail.readVerifiedBodies.bind(rail);
+      rail.readVerifiedBodies = async (...a) => { const out = await readVerifiedBodies(...a); await new Promise((res) => { setTimeout(res, 3_000); }); return out; };
       // Anna removes Cato: the key rotates
       const catoWebid = cato.agent.circleSelf?.(G5)?.webid ?? cato.pubKey;
       const removed = await anna.callSkill('pinboard', 'removeMember', { groupId: G5, memberWebid: catoWebid, reason: 'test' });
       expect(removed?.ok ?? !removed?.error, `the removal: ${JSON.stringify(removed)}`).toBeTruthy();
       const keyVersions = (n) => n.eventLog.query({}).filter((e) => e?.type === 'key-event' && JSON.stringify(e).includes(G5)).map((e) => (e.payload?.event ?? e.payload?.body?.payload?.event ?? e.payload)?.version ?? null);
       expect(await until(() => keyVersions(bram).includes(2), { timeout: 30_000, step: 500 }), `Bram holds version 2: ${JSON.stringify(keyVersions(bram))}`).toBe(true);
+      // …and his KEY STORE holds it, which is what his seal reads (the event log has the statement before the store is
+      // refreshed from the lane; a post in between is sealed under the version the store still shows, as one made before
+      // the rotation reached his phone at all)
+      expect(await until(() => bram.keyStoreVersion(G5) === 2, { timeout: 30_000, step: 250 }), `Bram's key store holds version 2: ${bram.keyStoreVersion(G5)}`).toBe(true);
 
       const after = await postAs(bram, 'na de wissel');
       expect(after?.ok, 'Bram posts after the removal').toBe(true);
@@ -209,7 +219,15 @@ describe('an admission on a founder phone that has not opened the circle since i
       expect(await cato.openSealed(G5, sealedOf(after)), 'Cato cannot open Bram\'s next post: it is sealed under the new version').toBeNull();
       const texts = async (node) => ((await (await node.circleCall(G5))('pinboard', 'listFeed', { groupId: G5 }).catch(() => null))?.items ?? []).map((i) => i?.text ?? '').filter(Boolean);
       expect(await until(async () => ((await texts(anna)).includes('na de wissel') ? true : null), { timeout: 20_000, step: 500 }), `Anna reads it: ${JSON.stringify(await texts(anna))}`).toBe(true);
-      expect(keyVersions(cato).includes(2), 'the removed member is not given version 2').toBe(false);
+      // not GIVEN version 2: no version above 1 that reached his phone is wrapped to his key. The rotation's statement
+      // itself may reach him (the key lane is signed, not secret; its wraps open only for their recipients), so "his
+      // event log shows a version 2" is not the question.
+      const catoKey = await cato.sealingPublicKey(G5);
+      expect(catoKey, 'Cato\'s phone has a sealing key for the circle').toBeTruthy();
+      const wrappedTo = (n) => n.eventLog.query({}).filter((e) => e?.type === 'key-event' && JSON.stringify(e).includes(G5))
+        .map((e) => e.payload?.body?.payload?.event ?? e.payload?.event ?? null).filter((ev) => Number.isInteger(ev?.version));
+      expect(wrappedTo(cato).some((ev) => ev.version === 1 && (ev.recipients ?? []).includes(catoKey)), 'the control: version 1 was wrapped to Cato').toBe(true);
+      expect(wrappedTo(cato).filter((ev) => ev.version >= 2 && (ev.recipients ?? []).includes(catoKey)), 'the removed member is not given version 2').toEqual([]);
     } finally { try { await cato.dispose(); } catch { /* */ } }
   }, 240_000);
 });

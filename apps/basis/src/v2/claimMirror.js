@@ -9,9 +9,15 @@
  *
  * Whose list: the self the person is in that circle (a persona keeps its own list; the persona wall), else the
  * general self. A second claim of the same task adds nothing.
+ *
+ * The copy lasts as long as the claim: a read asks the tasks engine for the circle's tasks that are the person's
+ * (`tasksHere`) and keeps a copy only while its task is not done and the self that claimed it still holds it;  an entry whose task was given back, done or removed is ticked off in the own list, so
+ * neither "On your list" nor "My things" keeps it. When the engine cannot be asked, the read shows nothing and ticks
+ * nothing.
  */
 import { addChildTo } from '@onderling/item-store';
 import { ensurePersonalList } from './householdBucketGone.js';
+import { makeAfterClaimHook } from './claimRouter.js';
 
 /** The tag an entry carries for the circle it was claimed in. */
 export const viaTag = (circleId) => `via:${circleId}`;
@@ -22,12 +28,16 @@ export const viaTag = (circleId) => `via:${circleId}`;
  * @param {(circleId: string) => string|null} a.writerFor   the self the person is in that circle (null: the general self)
  * @param {string|null} a.general   the general self's key
  * @param {() => string} a.listName   the personal list's name, in the person's words
- * @returns {{ add: Function, from: Function }}
- *   `add` is the claim router's sink (`addToPersonalCircle`); `from(circleId)` the open entries claimed in that circle.
+ * @param {(circleId: string) => Promise<object[]|null>} [a.tasksHere]   that circle's tasks the tasks engine counts as
+ *        the person's (its `listMine`: made or held by them); null when it cannot be asked
+ * @param {() => number} [a.now]
+ * @returns {{ add: Function, from: Function, hookFor: Function }}
+ *   `add` is the claim router's sink (`addToPersonalCircle`); `from(circleId)` the entries claimed there that still
+ *   hold; `hookFor({getOverride, resolveCircleName, onChanged})` the after-claim hook a shell wires.
  */
-export function makeClaimMirror({ ownStore, writerFor = () => null, general = null, listName = () => 'My things' } = {}) {
+export function makeClaimMirror({ ownStore, writerFor = () => null, general = null, listName = () => 'My things', tasksHere = async () => null, now = Date.now } = {}) {
   const entries = async () => ((await (await ownStore()).list()) ?? []).filter((r) => r?.type === 'list-item' && Array.isArray(r.tags));
-  return {
+  const api = {
     async add({ text, originCircleId, originCircleName, originTaskId, tag }) {
       const own = await ownStore();
       const writer = writerFor(originCircleId) ?? general;
@@ -43,7 +53,32 @@ export function makeClaimMirror({ ownStore, writerFor = () => null, general = nu
     },
     async from(circleId) {
       if (!circleId) return [];
-      try { return (await entries()).filter((r) => r.tags.includes(viaTag(circleId)) && !r.completedAt); } catch { return []; }
+      try {
+        const here = (await entries()).filter((r) => r.tags.includes(viaTag(circleId)) && !r.completedAt);
+        if (!here.length) return [];
+        const tasks = await tasksHere(circleId);
+        if (!Array.isArray(tasks)) return [];
+        // still claimed by the self the copy was made as: not done, and that self holds it
+        const holds = (t, self) => t?.state !== 'done' && [t?.assignee, ...(Array.isArray(t?.assignees) ? t.assignees : []), ...(Array.isArray(t?.heldBy) ? t.heldBy : [])].includes(self);
+        const held = (r) => tasks.some((t) => (t?.id ?? t?.itemId) === r.originTaskId && holds(t, r.createdBy ?? general));
+        const own = await ownStore();
+        const kept = [];
+        for (const r of here) {
+          if (!r.originTaskId || held(r)) { kept.push(r); continue; }
+          // given back, done or removed: the copy goes off the list too (as the self that made it)
+          try { await own.put({ ...r, completedAt: new Date(now()).toISOString() }, { by: r.createdBy ?? undefined }); } catch { /* the next read tries again */ }
+        }
+        return kept;
+      } catch { return []; }
+    },
+    hookFor({ getOverride, resolveCircleName, onChanged = null } = {}) {
+      const hook = makeAfterClaimHook({ getOverride, resolveCircleName, addToPersonalCircle: api.add });
+      return async (claim) => {
+        const r = await hook(claim);
+        if (r?.routed) { try { onChanged?.(claim?.circleId ?? null); } catch { /* a listener never breaks a claim */ } }
+        return r;
+      };
     },
   };
+  return api;
 }

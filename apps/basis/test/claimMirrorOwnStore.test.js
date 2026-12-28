@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
+import { makeClaimMirror } from '../src/v2/claimMirror.js';
 
 const nodes = [];
 afterAll(async () => { await teardown(...nodes); });
@@ -61,3 +62,57 @@ describe('the claim mirror writes to the own store', () => {
     expect(await agent.onYourList('c-werk')).toEqual([]);
   }, 60_000);
 });
+
+describe('the copy lasts as long as the claim', () => {
+  for (const [how, end] of [
+    ['handed to someone else', (agent, id) => agent.callSkill('tasks', 'reassignTask', { circleId: 'c-buurt', id, newAssignee: 'webid:maria' })],
+    ['done', (agent, id) => agent.callSkill('tasks', 'completeTask', { circleId: 'c-buurt', id })],
+    ['removed', (agent, id) => agent.callSkill('tasks', 'removeTask', { circleId: 'c-buurt', id })],
+  ]) {
+    it(`a task ${how} leaves "On your list", and its copy is ticked off in the own list`, async () => {
+      const node = await bootRealAgentNode(`c${how.length}`); nodes.push(node);
+      const { agent } = node;
+      agent.useClaimMirror({ getOverride: async () => ({ flowThrough: { tasksToPersonal: true } }) });
+      const id = await claimIn(agent, 'c-buurt', `klus ${how}`);
+      await until(() => agent.onYourList('c-buurt'), (l) => l.length > 0);
+      const ended = await end(agent, id);
+      expect(ended?.ok, JSON.stringify(ended)).not.toBe(false);
+      expect(await agent.onYourList('c-buurt')).toEqual([]);
+      expect(await agent.onYourList('c-buurt')).toEqual([]);   // and stays off: the tick was written, not only hidden
+    }, 60_000);
+  }
+});
+
+describe('whose list', () => {
+  const memStore = () => {
+    const rows = new Map();
+    return { rows,
+      get: async (id) => rows.get(id) ?? null,
+      put: async (row) => { const r = { ...row, id: row.id ?? `r${rows.size + 1}` }; rows.set(r.id, r); return r; },
+      list: async () => [...rows.values()] };
+  };
+
+  it("a claim made as a persona goes into that persona's own list, never the general one; the general self's into its own", async () => {
+    const own = memStore();
+    const mirror = makeClaimMirror({ ownStore: async () => own, general: 'gen-key', writerFor: (cid) => (cid === 'c-werk' ? 'werk-key' : null),
+      tasksHere: async (cid) => (cid === 'c-werk' ? [{ id: 't1', state: 'claimed', assignee: 'werk-key' }] : [{ id: 't2', state: 'claimed', assignee: 'gen-key' }]) });
+    await mirror.add({ text: 'rapport', originCircleId: 'c-werk', originTaskId: 't1', tag: 'via:c-werk' });
+    await mirror.add({ text: 'heg', originCircleId: 'c-buurt', originTaskId: 't2', tag: 'via:c-buurt' });
+    const [werk] = await mirror.from('c-werk');
+    const [buurt] = await mirror.from('c-buurt');
+    expect(werk).toMatchObject({ createdBy: 'werk-key' });
+    expect(werk.containedBy).toEqual(['household-moved:werk-key']);
+    expect((await own.get('household-moved:werk-key'))?.createdBy).toBe('werk-key');
+    expect(buurt).toMatchObject({ createdBy: 'gen-key' });
+    expect(buurt.containedBy).toEqual(['household-moved']);
+  });
+
+  it('when the tasks engine cannot be asked, the read shows nothing and ticks nothing', async () => {
+    const own = memStore();
+    const mirror = makeClaimMirror({ ownStore: async () => own, general: 'gen-key', tasksHere: async () => null });
+    await mirror.add({ text: 'heg', originCircleId: 'c-buurt', originTaskId: 't2', tag: 'via:c-buurt' });
+    expect(await mirror.from('c-buurt')).toEqual([]);
+    expect([...own.rows.values()].filter((r) => r.type === 'list-item').every((r) => !r.completedAt)).toBe(true);
+  });
+});
+

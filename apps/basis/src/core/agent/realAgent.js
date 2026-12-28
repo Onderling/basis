@@ -403,7 +403,7 @@ import { createTimeSlice } from '@onderling/core';
 import { createInProcessSenderAuthorizer } from '@onderling/core';
 import { seedDemoHousehold, sweepDemoSeedOnce, isDemoSeedItem } from './demoHouseholdSeed.js';
 import { circleRequired, CIRCLE_REQUIRED, moveHouseholdBucketOnce } from '../../v2/householdBucketGone.js';   // no bucket for a call that names no circle
-import { makeAfterClaimHook } from '../../v2/claimRouter.js'; import { makeClaimMirror } from '../../v2/claimMirror.js';
+import { makeClaimMirror } from '../../v2/claimMirror.js';   // a claimed task's copy in the person's own list
 import { heldCircleSelf } from '../../v2/heldCircleSelf.js';   // whose a held circle is, for a one-self read: unknown is no self's
 import { readLaneRetirements } from './laneRetirements.js';
 
@@ -9425,7 +9425,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     } catch (e) { console.warn('[a2a] surface NOT exposed:', e?.message ?? e); }
   }
 
-  const claimMirror = makeClaimMirror({ ownStore: getOwnStore, general: chatId?.pubKey ?? null, listName: () => agentT('circle.lists.personal_list'), writerFor: (cid) => { try { return circleSelf(cid)?.webid ?? null; } catch { return null; } } });
+  const claimMirror = makeClaimMirror({ ownStore: getOwnStore, general: chatId?.pubKey ?? null, listName: () => agentT('circle.lists.personal_list'), writerFor: (cid) => { try { return circleSelf(cid)?.webid ?? null; } catch { return null; } },
+    tasksHere: async (cid) => { const r = await api.callSkill('tasks', 'listMine', { circleId: cid }); return Array.isArray(r?.items) ? r.items : null; } });
   const api = {
     // The in-process agents' PUBLIC keys, read-only — for checks that none of them is the root's or the chat's.
     // Each agent's CURRENT identity key (an identity can be swapped in place while its bus address stays).
@@ -9557,7 +9558,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     llmProviders,
     // the claim router: after a claim in a circle whose "Tasks → My things" switch is on, the task's copy goes into the
     // claimer's own personal list (claimMirror.js); a shell hands only its switch and the circle's name
-    useClaimMirror({ getOverride, resolveCircleName } = {}) { claimRouterRef.hook = makeAfterClaimHook({ getOverride, resolveCircleName, addToPersonalCircle: claimMirror.add }); },
+    useClaimMirror(o = {}) { claimRouterRef.hook = claimMirror.hookFor(o); },   // o: getOverride, resolveCircleName, onChanged
     onYourList: (circleId) => claimMirror.from(circleId),   // what was claimed in that circle, read from the own personal list
     setAfterClaimHook(fn) { claimRouterRef.hook = typeof fn === 'function' ? fn : null; },
     // L3 — reset/state operate on the wired per-circle CircleItemStore (the live household data).

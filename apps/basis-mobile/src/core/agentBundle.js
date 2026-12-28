@@ -998,6 +998,8 @@ export async function bootAgentBundle(opts = {}) {
     onRestoreAnswer: (fn) => agent.onRestoreAnswer?.(fn),
     // The history sidecar (the replace ceremony's absorbed keys), read by the open path.
     historyKeyChainFor: (gid) => agent.historyKeyChainFor?.(gid) ?? null,
+    // the circle's ONE store: the lists service the share ops and the share screen use is built over it (web parity)
+    circleStoreFor: (gid) => agent.circleStoreFor?.(gid) ?? null,
   });
 
   // OBJ-2 membership — ONE shared peer-redeem pending-map + sender. ChatScreen wires the response

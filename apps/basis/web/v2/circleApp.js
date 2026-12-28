@@ -481,7 +481,7 @@ import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachm
 import {
   outOfCircleShareOffered,
   shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
-  shareErrorStatusKey,
+  shareErrorStatusKey, circleStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
 import { renderRecipientPicker } from './recipientPicker.js';
@@ -717,7 +717,7 @@ async function shareItemToContact({ itemId, fromCircleId, toCircleId, by, recipi
     post: async (taggedPost) => {
       try {
         const svc = await _circleServiceFor(taggedPost.fromCircleId);
-        const store = svc?.stores?.getStore?.(taggedPost.fromCircleId);
+        const store = circleStoreOf(svc, taggedPost.fromCircleId);
         if (store && typeof store.put === 'function') await store.put(taggedPost, { by: taggedPost.by });
       } catch { /* best-effort */ }
     },

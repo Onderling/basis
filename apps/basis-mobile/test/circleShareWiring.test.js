@@ -24,7 +24,7 @@ import { buildCircleShareEnforcement } from '../../basis/src/v2/circleShareEnfor
 import {
   shareItemIntoCircle, listSharedItems, unshareItemFromCircle,
   getCircleShareEnforcement, getCircleLists,
-  setCirclePodSession,
+  setCirclePodSession, setCircleKeyEventWiring,
 } from '../src/core/circlePods.js';
 
 const POD_ROOT = 'https://pod.example/';
@@ -154,10 +154,12 @@ describe('mobile cross-circle share wiring (objective L)', () => {
 
   it('additive fallback: no pod session → null enforcement, the default lists work', async () => {
     setCirclePodSession(null);
+    const circleStores = makeCircleLists().stores;   // the agent's circle stores, as a booted phone hands them over
+    setCircleKeyEventWiring({ circleStoreFor: (id) => circleStores.getStore(id) });
     expect(await getCircleShareEnforcement('np', { storagePosture: 'p2' })).toBeNull();
     const svc = await getCircleLists('np', {});
     expect(svc).toBeTruthy();
     const item = await svc.createList('np', 'local only', 'me');
-    expect((await svc.stores.getStore('np').list()).some((it) => it.id === item.id)).toBe(true);
+    expect((await circleStores.getStore('np').list()).some((it) => it.id === item.id), 'the list is in the circle\'s own store').toBe(true);
   });
 });

@@ -27,7 +27,11 @@ vi.mock('../../basis/src/v2/keyEventStore.js', async (importOriginal) => {
   };
 });
 
-const { setCirclePodSession, getCircleLists, recordCircleKeyEvent, refreshCircleKeyEventsFromLane } = await import('../src/core/circlePods.js');
+const { setCirclePodSession, setCircleKeyEventWiring, getCircleLists, recordCircleKeyEvent, refreshCircleKeyEventsFromLane } = await import('../src/core/circlePods.js');
+const { makeCircleLists } = await import('@onderling/kring-host/circleLists');
+// the agent's circle stores, as a booted phone hands them over (its wiring's `circleStoreFor`)
+const circleStores = makeCircleLists().stores;
+setCircleKeyEventWiring({ circleStoreFor: (id) => circleStores.getStore(id) });
 
 const POD = 'https://pod.example/anna/';
 const keyEvent = (circleId, version) => ({ kind: KEY_EVENT_KIND, sealed: `sealed-${version}`, version, groupId: circleId, recipients: ['a'] });

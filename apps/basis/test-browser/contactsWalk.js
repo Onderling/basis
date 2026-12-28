@@ -25,7 +25,7 @@ export async function nameMe(page, name) {
     await display.fill(name);
     await expect(display).toHaveValue(name, { timeout: 1000 });
   }).toPass({ timeout: 15_000 });
-  await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close').click();
+  await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close, .cc-window__close').click();
   await gotoCircles(page);
 }
 

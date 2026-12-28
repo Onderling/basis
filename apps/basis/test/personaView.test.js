@@ -243,13 +243,12 @@ describe('renderMij', () => {
     return vals ? `${k} ${vals}` : k;
   };
 
-  it('renders the three parts as labelled cards', () => {
+  it('renders the five parts as labelled cards', () => {
     const el = renderMij(document.createElement('div'), { model: build(), t, onSetProperty: () => {} });
     const eyebrows = [...el.querySelectorAll('.cc-mij__section > .cc-label')].map((e) => e.textContent);
-    expect(eyebrows).toEqual(['circle.mij.general_eyebrow', 'circle.mij.personas_eyebrow', 'circle.mij.circles_eyebrow']);
-    expect(el.querySelectorAll('.cc-mij__section')).toHaveLength(3);
+    expect(eyebrows).toEqual(['circle.mij.general_eyebrow', 'circle.mij.interests_label', 'circle.mij.offers_eyebrow', 'circle.mij.personas_eyebrow', 'circle.mij.circles_eyebrow']);
+    expect(el.querySelectorAll('.cc-mij__section')).toHaveLength(5);
     // section 1: under its section label (no tagline), a fact's row (no ladder); its own page says how coarse in words
-    expect(el.querySelectorAll('.cc-mij__section > .cc-label')).toHaveLength(3);
     expect(el.querySelector('.cc-mij__tagline, .cc-mij__eyebrow')).toBeNull();
     const placeRow = el.querySelector('.cc-mij__row[data-key="place"]');
     expect(placeRow.querySelector('.cc-mij__value-btn').textContent).toBe('Amsterdam');
@@ -259,8 +258,8 @@ describe('renderMij', () => {
     expect(coarse.textContent).toContain('circle.mij.coarseness');
     expect(coarse.textContent).toContain('circle.mij.rung.municipality');
     expect(coarse.textContent).not.toMatch(/→|∅|ladder/);
-    // the drivers in three sections; the fixture's hobby shows under Goals (never hidden while it still matches)
-    expect([...el.querySelectorAll('.cc-mij__row--drivers')].map((r) => r.dataset.section)).toEqual(['offerings', 'interests', 'goals']);
+    // the drivers in their two cards; the fixture's hobby shows under Goals (never hidden while it still matches)
+    expect([...el.querySelectorAll('.cc-mij__row--drivers')].map((r) => r.dataset.section)).toEqual(['interests', 'offerings', 'goals']);
     const chip = el.querySelector('.cc-mij__row--goals .cc-mij__chip');
     expect(chip.querySelector('.cc-mij__chip-text').textContent).toBe('leren zeilen');
     expect([...chip.querySelectorAll('.cc-mij__chip-tag')].map((x) => x.textContent)).toEqual(['zeilen', 'water']);
@@ -343,7 +342,7 @@ describe('renderMij', () => {
     const noCircles = renderMij(document.createElement('div'), {
       model: buildMijViewModel({ personas: mijPersonas, circles: [] }), t,
     });
-    expect(noCircles.querySelectorAll('.cc-mij__section')).toHaveLength(3);
+    expect(noCircles.querySelectorAll('.cc-mij__section')).toHaveLength(5);
     expect(noCircles.querySelector('.cc-mij__empty-note').textContent).toBe('circle.mij.no_circles');
   });
 });

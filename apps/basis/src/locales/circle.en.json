@@ -7726,8 +7726,8 @@
       "doc": "S2 — a11y label for the per-offering remove button."
     },
     "location": {
-      "text": "Location",
-      "doc": "S2 — location section."
+      "text": "Your place",
+      "doc": "The person's own editor: the label over the place (search a place, use it, clear it)."
     },
     "loc_current": {
       "text": "Current: {{label}}",
@@ -9608,6 +9608,10 @@
     "approx": {
       "text": "≈ {{category}}",
       "doc": "mij#personas — subtle badge: the coarse category this item coarsens to when shared."
+    },
+    "offers_eyebrow": {
+      "text": "What you offer and look for",
+      "doc": "The person's own editor: the label over the card of what they offer and the goals they look for."
     },
     "personas_eyebrow": {
       "text": "Your personas",

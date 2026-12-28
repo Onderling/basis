@@ -141,6 +141,9 @@ export async function createMediaEmbed(args, {
   // thumbnail sealed with the same sealer; opaque random bucket key).
   let uploaded;
   try {
+    // a refresh of the circle's key store that runs now is waited for first, so the photo is sealed under the newest
+    // version (the gateway's `settleSeal`; one that does not end in time refuses the photo)
+    if (typeof mediaGateway.settleSeal === 'function') await mediaGateway.settleSeal();
     const { sealer, fileKey } = fileSealOf(mediaGateway);
     uploaded = await uploadBlob({
       bytes,

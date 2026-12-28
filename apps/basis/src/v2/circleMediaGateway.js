@@ -39,6 +39,7 @@ import { createBlobGatekeeper, openBlob, BLOB_SCHEME } from '@onderling/blob-gat
 import { generateGroupKey, makeGroupSealer, makeGroupOpener } from '@onderling/pod-client/sealing';
 import { CapabilityToken } from '@onderling/core';
 import { circleMemberActors } from './circleMemberActors.js';
+import { settleKeyRefresh, KEY_REFRESH_SETTLED, KEY_REFRESH_TIMED_OUT, SEALED_KEY_NOT_READY } from './keyEventStore.js';
 
 /**
  * DEV-GRADE in-memory bucket (same injected contract blob-gateway's own test
@@ -200,7 +201,7 @@ function createRemoteGate({ gateUrl, fetch: fetchImpl }) {
  * }>}
  */
 export async function createCircleMediaGateway({
-  circleId, getSealStrategy, localActor, bucket, ttl = 60, remote,
+  circleId, getSealStrategy, localActor, bucket, ttl = 60, remote, sealWaitMs,
 } = {}) {
   // DEV needs a bucket; REMOTE brings its own edge — either satisfies the infra requirement.
   if (!circleId || typeof getSealStrategy !== 'function') return null;
@@ -214,6 +215,23 @@ export async function createCircleMediaGateway({
     if (remote) return null;
     strategy = perFileStrategy();
   }
+  // BEFORE A PHOTO IS SEALED (the embed handler and the re-seal ask, `settleSeal`): the refresh of the circle's key store
+  // that runs now may carry a newer version, so it is waited for, the same way a post's words wait (`settleKeyRefresh`,
+  // bounded by keys.sealWaitsForRefreshMs). One that ran: the strategy is asked for again, so the photo is sealed under
+  // the newest (a kept one would refuse as outdated). One that does not end in time: the photo is refused, never sealed
+  // under the version a just-removed member holds. A per-file key (a circle with no key of its own) waits for nothing.
+  const settleSeal = async () => {
+    const outcome = await settleKeyRefresh(strategy, { waitMs: sealWaitMs });
+    if (outcome === KEY_REFRESH_TIMED_OUT) throw new Error(SEALED_KEY_NOT_READY);
+    if (outcome === KEY_REFRESH_SETTLED) {
+      let fresh = null;
+      try { fresh = await getSealStrategy(); } catch { fresh = null; }
+      if (fresh && typeof fresh.seal === 'function' && typeof fresh.open === 'function') strategy = fresh;
+    }
+  };
+  // the seal and the open read the strategy at call time, so the one asked for again above is the one that seals
+  const seal = (text) => strategy.seal(text);
+  const open = (text, line) => strategy.open(text, line);
 
   // ── REMOTE mode: the deployed edge/bucket, self-signed media.read auth ──────
   if (remote && remote.gateUrl && remote.identity) {
@@ -233,15 +251,16 @@ export async function createCircleMediaGateway({
       circleId,
       mediaGateway: {
         bucket: remoteBucket,
-        sealer: strategy.seal,
-        opener: strategy.open,
+        sealer: seal,
+        opener: open,
+        settleSeal,
         keyRef: `urn:circle:${circleId}:content-key`,
         gate,
         token,
       },
       /** Full-size read: the edge gate presigns a GET, `readFetch` pulls the ciphertext. */
       openFullImage: (line) => openBlob({
-        ref: line, gate, token, opener: strategy.open, fetch: readFetch,
+        ref: line, gate, token, opener: open, fetch: readFetch,
       }),
     };
   }
@@ -274,16 +293,17 @@ export async function createCircleMediaGateway({
     circleId,
     mediaGateway: {
       bucket: uploadingBucket,
-      sealer: strategy.seal,
+      sealer: wholeCircle ? seal : undefined,   // a per-file circle seals through sealFile only, as before
       ...(strategy.sealFile ? { sealFile: strategy.sealFile } : {}),
-      opener: strategy.open,
+      opener: open,
+      settleSeal,
       keyRef: wholeCircle ? `urn:circle:${circleId}:content-key` : null,
       gate,
       token,
     },
     /** Full-size read of a manifest line, THROUGH the gate (denials throw). */
     openFullImage: (line) => openBlob({
-      ref: line, gate, token, opener: strategy.open,
+      ref: line, gate, token, opener: open,
       fetch: typeof bucket.fetchPresigned === 'function' ? bucket.fetchPresigned : undefined,
     }),
   };

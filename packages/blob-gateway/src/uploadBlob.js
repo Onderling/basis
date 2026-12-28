@@ -23,6 +23,7 @@
 import { isSealed } from '@onderling/pod-client/sealing';
 import { bytesToB64u, b64uToBytes, randomKey } from './bytes.js';
 import { makeManifestLine } from './ref.js';
+import { sealedDigest } from './digest.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/core';
 
 /** Ceiling on the SEALED thumbnail envelope carried inline in a manifest line (ascii chars,
@@ -60,6 +61,7 @@ export async function uploadBlob({ bytes, bucket, sealer, keyRef, fileKey, key, 
     keyRef,
     fileKey,
     bytes: ciphertext.length,
+    digest: sealedDigest(ciphertext),
     ...enrich,
   });
 

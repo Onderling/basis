@@ -259,9 +259,11 @@ export async function createCircleMediaGateway({
         token,
       },
       /** Full-size read: the edge gate presigns a GET, `readFetch` pulls the ciphertext. */
+      // a circle's copy may come from any member or its box: only a line that names its digest opens (openBlob)
       openFullImage: (line) => openBlob({
-        ref: line, gate, token, opener: open, fetch: readFetch,
+        ref: line, gate, token, opener: open, fetch: readFetch, requireDigest: true,
       }),
+      localActor,
     };
   }
 
@@ -302,10 +304,14 @@ export async function createCircleMediaGateway({
       token,
     },
     /** Full-size read of a manifest line, THROUGH the gate (denials throw). */
+    // a circle's copy may come from any member or its box: only a line that names its digest opens (openBlob)
     openFullImage: (line) => openBlob({
       ref: line, gate, token, opener: open,
       fetch: typeof bucket.fetchPresigned === 'function' ? bucket.fetchPresigned : undefined,
+      requireDigest: true,
     }),
+    /** This device's own member ref in the circle: a tap asks the circle's box, never itself. */
+    localActor,
   };
 }
 

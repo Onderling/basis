@@ -80,7 +80,8 @@ export async function openCircleCardLine({ media, line, circleId, posterRef, cal
  * Answers what opened, `false` when the asks went out and nothing came in time, `null` when the first ask failed.
  */
 async function askAndWait({ media, line, args, callSkill, waitMs, stepMs, boxAfterMs, sleep }) {
-  const note = (refs) => { try { media.mediaGateway?.bucket?.expect?.(args.key, refs); } catch { /* a bucket without asks keeps what fits the fan */ } };
+  // the ask names the file by the line's digest: only the copy it names is kept, from whoever answers
+  const note = (refs) => { try { media.mediaGateway?.bucket?.expect?.(args.key, refs, line?.enc?.digest); } catch { /* a bucket without asks keeps what fits the fan */ } };
   note(args.to);
   try { await callSkill('pinboard', 'askCircleMedia', args, { door: 'tap' }); } catch { return null; }
   let boxAsked = false;
@@ -89,7 +90,8 @@ async function askAndWait({ media, line, args, callSkill, waitMs, stepMs, boxAft
       boxAsked = true;
       let members = null;
       try { members = (await callSkill('pinboard', 'listGroupMembers', { groupId: args.groupId }))?.members ?? null; } catch { members = null; }
-      const boxes = circleBoxRefs(members, { except: args.to });
+      // never this device itself: its own row is on the roster it reads (a box that taps, a device that is the box)
+      const boxes = circleBoxRefs(members, { except: [...args.to, media.localActor] });
       if (boxes.length) {
         note(boxes);
         try { await callSkill('pinboard', 'askCircleMedia', { ...args, to: boxes }, { door: 'tap' }); } catch { /* the poster may still answer */ }

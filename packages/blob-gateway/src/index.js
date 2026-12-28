@@ -20,6 +20,7 @@
 
 export { uploadBlob, MAX_SEALED_THUMB_CHARS } from './uploadBlob.js';
 export { openBlob, openThumbnail } from './openBlob.js';
+export { sealedDigest, matchesSealedDigest, SEALED_DIGEST_SHAPE } from './digest.js';
 export { createBlobGatekeeper } from './gatekeeper.js';
 export {
   makeManifestLine, isBlobRef, bucketKeyFromRef, BLOB_SCHEME, BLOB_TYPE,

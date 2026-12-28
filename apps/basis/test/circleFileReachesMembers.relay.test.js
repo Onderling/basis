@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { uploadBlob, openBlob, createBlobGatekeeper } from '@onderling/blob-gateway';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
-  bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
+  bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown, sendCircleChat,
 } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { createFanMediaBucket, circleFileId, FAN_SEALED_MAX_CHARS } from '../src/v2/circleMediaFan.js';
@@ -121,7 +121,7 @@ describe('over a relay', () => {
     const up = await uploadBlob({ bytes: file, bucket, sealer });
     expect(fanned).toEqual([]);
     const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
-    his.expect(up.key, anna.pubKey);
+    his.expect(up.key, anna.pubKey, up.manifestLine.enc.digest);
     const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [anna.pubKey] });
     expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
     expect(await soon(() => bram.blobs.m.has(circleFileId(C, up.key)), 45_000), `not answered; Anna refused: ${anna.refused.join(',')}; Bram refused: ${bram.refused.join(',')}`).toBe(true);
@@ -147,6 +147,34 @@ describe('over a relay', () => {
     expect(r.mime).toBe('application/pdf');
     expect(r.name).toBe('Rooster.pdf');
     expect(Buffer.from(r.dataB64, 'base64')[123456]).toBe(file[123456]);
+  }, 90_000);
+
+  // THE ASKED SET, END TO END: a file over the fan's cap is kept only from a member the tap asked, and the tap names the
+  // poster as the received message names its author (`actor`, the row the phone's card hands its open). That ref must be
+  // the one the keep door reads off the roster for the sender's address (`memberRowOf(…).webid`), or the answer is
+  // refused as not asked of; and the answer is kept only as the copy the line's digest names.
+  it("a card over the fan's cap in Anna's message: Bram's tap asks the author the message names, and her answer is kept", async () => {
+    const bucket = createFanMediaBucket({ circleId: C, blobs: anna.blobs, fan: async () => ({ sent: 0 }) });
+    const file = new Uint8Array(300 * 1024).map((_, i) => (i * 17) % 251);
+    const up = await uploadBlob({ bytes: file, bucket, sealer });
+    expect(up.ciphertext.length).toBeGreaterThan(FAN_SEALED_MAX_CHARS);
+    const card = { kind: 'media-card', snapshot: { id: 'media-big', type: 'media', caption: 'Plattegrond', mime: 'application/pdf', source: up.manifestLine } };
+    const sent = await sendCircleChat(anna, { groupId: C, msgId: 'big-card', text: 'Plattegrond', card });
+    expect(sent?.error, JSON.stringify(sent)).toBeUndefined();
+    let row = null;
+    expect(await soon(() => (row = bram.chatEventLog.query({}).find((e) => e?.id === 'big-card') ?? null), 30_000), 'the message never reached Bram').toBe(true);
+    const line = row.payload?.card?.snapshot?.source;
+    expect(line?.enc?.digest, 'the line lost its digest on the way').toBe(up.manifestLine.enc.digest);
+    const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
+    const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
+    const media = {
+      openFullImage: (l) => openBlob({ ref: l, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url), requireDigest: true }),
+      mediaGateway: { bucket: his },
+    };
+    const refusedBefore = bram.refused.length;
+    const r = await readCircleCardFile({ card: row.payload.card, media, circleId: C, posterRef: row.actor, callSkill: (a, o, x, opts) => bram.agent.callSkill(a, o, x, opts), waitMs: 45_000, stepMs: 300, boxAfterMs: 1e9 });
+    expect(r.ok, `${JSON.stringify(r).slice(0, 120)}; asked ${row.actor}; Bram refused: ${bram.refused.slice(refusedBefore).join(',')}`).toBe(true);
+    expect(Buffer.from(r.dataB64, 'base64')[234567]).toBe(file[234567]);
   }, 90_000);
 
   it("a file Anna holds for another circle is never handed to a member of this one, who asks for it here", async () => {

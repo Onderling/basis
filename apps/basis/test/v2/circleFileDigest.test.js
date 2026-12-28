@@ -1,0 +1,152 @@
+/**
+ * A CIRCLE FILE IS NAMED BY ITS DIGEST, not by its key alone (L2057). Every member holds the key a post names, and since
+ * the box is asked too (#2200) the box can answer as well; an answer was checked only for its sealing envelope and the
+ * sender's membership, and "the first copy stays" kept whatever came first. The post's manifest line now carries the
+ * digest of the sealed text (`enc.digest`, uploadBlob), and the device keeps an asked copy only when it matches: a wrong
+ * copy is refused and the ask stays open for the right one. A line without a digest is refused (a reset release keeps
+ * no old lines, docs/conventions/naming-and-compatibility.md).
+ */
+import { describe, it, expect } from 'vitest';
+import { uploadBlob, openBlob, createBlobGatekeeper, sealedDigest } from '@onderling/blob-gateway';
+import { createFanMediaBucket, keepFannedMedia, makeCircleMediaPeerHandler, circleFileId, circleMediaAskArgs, circleBoxRefs, FAN_SEALED_MAX_CHARS } from '../../src/v2/circleMediaFan.js';
+import { openCircleCardLine } from '../../src/v2/circleFileView.js';
+
+const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;
+const opener = (sealed) => Buffer.from(sealed.slice(4), 'base64').toString();
+const blobsWith = (entries = []) => { const m = new Map(entries); return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }; };
+const allowAll = { verifyToken: async () => ({ webId: 'me' }), acl: { canRead: async () => true } };
+const C = 'c1';
+
+/** Anna posts a file: the line her post carries, and the sealed text her device holds. */
+async function annaPosts(bytes) {
+  const hers = createFanMediaBucket({ blobs: blobsWith(), circleId: C, fan: async () => ({ sent: 0 }) });
+  return uploadBlob({ bytes, bucket: hers, sealer });
+}
+
+/** Bram's device: its store, its bucket, its door, and the gated read the chip opens through. */
+function bram() {
+  const blobs = blobsWith(); const refused = [];
+  const bucket = createFanMediaBucket({ blobs, circleId: C, fan: async () => ({ sent: 0 }) });
+  const door = makeCircleMediaPeerHandler({ blobs, isMember: async () => true, memberRefOf: async (_c, addr) => addr, onRefused: (w) => refused.push(w) });
+  const gate = createBlobGatekeeper({ bucket, ...allowAll });
+  const open = (line) => openBlob({ ref: line, gate, token: 't', opener, fetch: (url) => bucket.fetchPresigned(url), requireDigest: true });
+  return { blobs, bucket, door, refused, open, held: (key) => blobs.m.get(circleFileId(C, key)) ?? null };
+}
+
+describe('the line names the file by its digest', () => {
+  it('uploadBlob puts the digest of the sealed text in the line', async () => {
+    const up = await annaPosts(new Uint8Array([1, 2, 3]));
+    expect(up.manifestLine.enc.digest).toBe(sealedDigest(up.ciphertext));
+    expect(up.manifestLine.enc.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+  });
+});
+
+describe('a member answers an ask with other bytes under the right key', () => {
+  it('a file over the fan\'s cap: the wrong copy is refused, nothing is kept, and the ask stays open for the right one', async () => {
+    const big = new Uint8Array(200 * 1024).map((_, i) => (i * 7) % 251);
+    const up = await annaPosts(big);
+    expect(up.ciphertext.length).toBeGreaterThan(FAN_SEALED_MAX_CHARS);
+    const b = bram();
+    b.bucket.expect(up.key, ['anna', 'cor'], up.manifestLine.enc.digest);
+    // Cor holds the key (every member reads it in the post) and answers first, with other sealed text of the same size
+    const spoilt = sealer('x'.repeat(big.length));
+    expect((await b.door('cor', { circleId: C, key: up.key, sealed: spoilt }))?.refused).toBe(true);
+    expect(b.refused).toEqual(['wrong-digest']);
+    expect(b.held(up.key)).toBe(null);
+    // Anna's answer still finds the ask open, and is kept
+    expect(await b.door('anna', { circleId: C, key: up.key, sealed: up.ciphertext })).toBe(undefined);
+    expect(b.held(up.key)).toBe(up.ciphertext);
+    expect((await b.open(up.manifestLine)).bytes[4321]).toBe(big[4321]);
+  });
+
+  it('a file under the cap, asked: the wrong copy is refused the same way', async () => {
+    const up = await annaPosts(new Uint8Array(2048).map((_, i) => i % 13));
+    const b = bram();
+    b.bucket.expect(up.key, ['anna'], up.manifestLine.enc.digest);
+    expect((await b.door('cor', { circleId: C, key: up.key, sealed: sealer('spoilt') }))?.refused).toBe(true);
+    expect(b.refused).toEqual(['wrong-digest']);
+    expect(await b.door('anna', { circleId: C, key: up.key, sealed: up.ciphertext })).toBe(undefined);
+    expect(b.held(up.key)).toBe(up.ciphertext);
+  });
+
+  it('a wrong copy fanned before anyone asked does not open, and the asked right copy takes its place', async () => {
+    const up = await annaPosts(new Uint8Array(2048).map((_, i) => i % 17));
+    const b = bram();
+    // Cor fans first, unasked, under Anna's key: the door cannot know the post's digest yet, so it keeps it
+    await b.door('cor', { circleId: C, key: up.key, sealed: sealer('spoilt') });
+    expect(b.held(up.key)).toBe(sealer('spoilt'));
+    // the read checks the line's digest: the spoilt copy does not open as Anna's file
+    await expect(b.open(up.manifestLine)).rejects.toMatchObject({ code: 'BLOB_DIGEST_MISMATCH' });
+    // the tap asks, with the digest; Anna's answer replaces the spoilt copy
+    b.bucket.expect(up.key, ['anna'], up.manifestLine.enc.digest);
+    expect(await b.door('anna', { circleId: C, key: up.key, sealed: up.ciphertext })).toBe(undefined);
+    expect(b.held(up.key)).toBe(up.ciphertext);
+    expect([...(await b.open(up.manifestLine)).bytes]).toEqual([...new Uint8Array(2048).map((_, i) => i % 17)]);
+  });
+
+  it('a held right copy is not replaced by another answer: it is already here', async () => {
+    const up = await annaPosts(new Uint8Array([9, 9, 9]));
+    const b = bram();
+    b.bucket.expect(up.key, ['anna', 'cor'], up.manifestLine.enc.digest);
+    await b.door('anna', { circleId: C, key: up.key, sealed: up.ciphertext });
+    await b.door('cor', { circleId: C, key: up.key, sealed: sealer('late') });
+    expect(b.held(up.key)).toBe(up.ciphertext);
+  });
+
+  it('keepFannedMedia alone: an asked digest that does not match is refused as wrong-digest', async () => {
+    const blobs = blobsWith();
+    const bucket = createFanMediaBucket({ blobs, circleId: C, fan: async () => ({ sent: 0 }) });
+    bucket.expect('k1abcdefgh', ['anna'], sealedDigest(sealer('right')));
+    const keep = keepFannedMedia({ blobs });
+    expect(await keep({ circleId: C, key: 'k1abcdefgh', sealed: sealer('wrong') }, { senderRef: async () => 'anna' })).toEqual({ kept: false, reason: 'wrong-digest' });
+  });
+});
+
+describe('a line without a digest is refused (a declared data break)', () => {
+  it('the tap asks nobody for it', () => {
+    expect(circleMediaAskArgs({ circleId: C, line: { ref: 'blob://k1abcdefgh', enc: { sealed: true } }, posterRef: 'anna' })).toBe(null);
+    expect(circleMediaAskArgs({ circleId: C, line: { ref: 'blob://k1abcdefgh', enc: { sealed: true, digest: 'md5:00' } }, posterRef: 'anna' })).toBe(null);
+  });
+
+  it('the circle read does not open it, though the bytes are here', async () => {
+    const up = await annaPosts(new Uint8Array([4, 2]));
+    const b = bram();
+    await b.door('anna', { circleId: C, key: up.key, sealed: up.ciphertext });
+    const { digest: _d, ...enc } = up.manifestLine.enc;
+    await expect(b.open({ ...up.manifestLine, enc })).rejects.toMatchObject({ code: 'BLOB_NO_DIGEST' });
+  });
+});
+
+describe("the circle's box, as the tap asks it (#2200 lows)", () => {
+  it('a box is the row the fold PROVED a function (provenKind); a row that only says kind: function is not asked', () => {
+    const roster = [
+      { webid: 'anna' },
+      { webid: 'box-1', kind: 'function', provenKind: 'function' },
+      { webid: 'claims-box', kind: 'function' },
+    ];
+    expect(circleBoxRefs(roster)).toEqual(['box-1']);
+  });
+
+  it('the tap never asks the viewer itself, though its own row is on the roster', async () => {
+    const asked = [];
+    const callSkill = async (app, op, args) => {
+      if (op === 'listGroupMembers') return { members: [{ webid: 'anna' }, { webid: 'me-box', provenKind: 'function' }, { webid: 'box-1', provenKind: 'function' }] };
+      asked.push(args.to);
+      return { sent: 1 };
+    };
+    const media = { localActor: 'me-box', openFullImage: async () => { throw new Error('not held'); }, mediaGateway: { bucket: { expect() {} } } };
+    const line = { ref: 'blob://k1abcdefgh', enc: { sealed: true, digest: sealedDigest(sealer('f')) } };
+    const r = await openCircleCardLine({ media, line, circleId: C, posterRef: 'anna', callSkill, waitMs: 20, stepMs: 5, boxAfterMs: 0, sleep: () => Promise.resolve() });
+    expect(r).toEqual({ error: 'asked' });
+    expect(asked).toEqual([['anna'], ['box-1']]);
+  });
+
+  it('the ask notes the line\'s digest on the bucket, with the members asked', async () => {
+    const noted = [];
+    const media = { openFullImage: async () => { throw new Error('not held'); }, mediaGateway: { bucket: { expect: (...a) => noted.push(a) } } };
+    const digest = sealedDigest(sealer('f'));
+    const line = { ref: 'blob://k1abcdefgh', enc: { sealed: true, digest } };
+    await openCircleCardLine({ media, line, circleId: C, posterRef: 'anna', callSkill: async () => ({ members: [] }), waitMs: 10, stepMs: 5, boxAfterMs: 1e9, sleep: () => Promise.resolve() });
+    expect(noted).toEqual([['k1abcdefgh', ['anna'], digest]]);
+  });
+});

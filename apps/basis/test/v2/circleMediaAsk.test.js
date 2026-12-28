@@ -4,6 +4,7 @@
  * per key per few minutes (a member cannot make a phone send in a loop).
  */
 import { describe, it, expect } from 'vitest';
+import { sealedDigest } from '@onderling/blob-gateway';
 import { makeCircleMediaRequestHandler, circleMediaAskArgs, circleFileId, circleBoxRefs, createFanMediaBucket, keepFannedMedia } from '../../src/v2/circleMediaFan.js';
 
 const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;
@@ -67,7 +68,7 @@ describe('a file is answered only for the circle it is held for', () => {
 });
 
 describe('what a tap on a missing file asks', () => {
-  const line = { type: 'blob', ref: `blob://${KEY}`, enc: { sealed: true } };
+  const line = { type: 'blob', ref: `blob://${KEY}`, enc: { sealed: true, digest: sealedDigest(sealer('the file')) } };
   it('the circle, the key from the line, and the poster as the only one asked', () => {
     expect(circleMediaAskArgs({ circleId: 'c1', line, posterRef: 'anna' })).toEqual({ groupId: 'c1', key: KEY, to: ['anna'] });
   });
@@ -79,8 +80,8 @@ describe('what a tap on a missing file asks', () => {
 });
 
 describe("the circle's box is asked too, and its answer is kept", () => {
-  it('the box members are the rows that say they are a function, minus the ones already asked', () => {
-    const roster = [{ webid: 'anna' }, { webid: 'box-1', kind: 'function' }, { id: 'box-2', kind: 'function' }, { webid: 'box-1', kind: 'function' }, { webid: 'p', kind: 'person' }];
+  it('the box members are the rows the roster fold proved a function, minus the ones already asked', () => {
+    const roster = [{ webid: 'anna' }, { webid: 'box-1', provenKind: 'function' }, { id: 'box-2', provenKind: 'function' }, { webid: 'box-1', provenKind: 'function' }, { webid: 'p', kind: 'person' }];
     expect(circleBoxRefs(roster)).toEqual(['box-1', 'box-2']);
     expect(circleBoxRefs(roster, { except: ['box-2'] })).toEqual(['box-1']);
     expect(circleBoxRefs(null)).toEqual([]);
@@ -91,8 +92,8 @@ describe("the circle's box is asked too, and its answer is kept", () => {
     const bucket = createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({}), maxBytes: 10 });
     const keep = keepFannedMedia({ blobs, maxBytes: 10 });
     const big = sealer('x'.repeat(40_000));
-    bucket.expect(KEY, ['anna']);
-    bucket.expect(KEY, ['box-1']);   // the poster did not answer: the box is asked too
+    bucket.expect(KEY, ['anna'], sealedDigest(big));
+    bucket.expect(KEY, ['box-1'], sealedDigest(big));   // the poster did not answer: the box is asked too
     expect(await keep({ circleId: 'c1', key: KEY, sealed: big }, { senderRef: async () => 'bram' })).toEqual({ kept: false, reason: 'not-asked-of' });
     expect(await keep({ circleId: 'c1', key: KEY, sealed: big }, { senderRef: async () => 'box-1' })).toEqual({ kept: true });
     expect(blobs.m.get(circleFileId('c1', KEY))).toBe(big);

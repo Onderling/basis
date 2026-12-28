@@ -37,7 +37,8 @@ describe('a tap on a file whose poster is away', () => {
     expect(await soon(() => existsSync(kept) && readdirSync(kept).length > 0), 'the box kept nothing').toBe(true);
     // Bob can address the box (its row and the circle address it proved there), and his roster says it is the box
     expect(await soon(async () => botRow(await readRoster(bob, C))?.circleAddress, 60_000), 'Bob never learned the box\'s circle address').toBe(true);
-    expect(botRow(await readRoster(bob, C))?.kind, 'the box\'s row on Bob\'s roster does not say it is a function').toBe('function');
+    // the tap asks the rows the fold PROVED a function (circleBoxRefs), never a row's own word
+    expect(botRow(await readRoster(bob, C))?.provenKind, 'Bob\'s roster does not prove the box a function').toBe('function');
     const posterRef = ann.agent.circleSelf(C)?.webid;
     expect(typeof posterRef).toBe('string');
     // Ann's device goes off

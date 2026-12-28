@@ -5,7 +5,7 @@ import {
 } from '@onderling/pod-client/sealing';
 import {
   uploadBlob, openBlob, openThumbnail, createBlobGatekeeper,
-  makeManifestLine, bytesToB64u, MAX_SEALED_THUMB_CHARS,
+  makeManifestLine, bytesToB64u, MAX_SEALED_THUMB_CHARS, sealedDigest,
 } from '../src/index.js';
 import { makeMemoryBucket, makeVerifier, makeAcl } from './helpers.js';
 
@@ -70,18 +70,18 @@ describe('manifest-line media enrichment — mime/dims + inline sealed thumbnail
     expect(Array.from(opened)).toEqual(Array.from(thumb));
   });
 
-  it('a media-less line is BYTE-IDENTICAL to the pre-enrichment shape (forward-compatible)', async () => {
+  it('a media-less line carries no media fields: only the seal, its size and the digest of the sealed text', async () => {
     const { publicKey } = generateKeypair();
     const bucket = makeMemoryBucket();
     const { manifestLine, key, ciphertext } = await uploadBlob({
       bytes: blobBytes(), bucket, sealer: makeSealer([publicKey]), keyRef: 'grpkey://res/1',
     });
 
-    // Exactly the old shape — no null-filled media fields, no extra keys.
+    // no null-filled media fields; the digest names the sealed text (a copy from anyone holding the key is checked by it)
     expect(JSON.stringify(manifestLine)).toBe(JSON.stringify({
       type: 'blob',
       ref: `blob://${key}`,
-      enc: { sealed: true, keyRef: 'grpkey://res/1', format: 'fp1', bytes: ciphertext.length },
+      enc: { sealed: true, keyRef: 'grpkey://res/1', format: 'fp1', bytes: ciphertext.length, digest: sealedDigest(ciphertext) },
     }));
   });
 

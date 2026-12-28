@@ -9,7 +9,7 @@ import { createRealHouseholdAgent } from '../src/core/agent/realAgent.js';
 import { pinboardManifest } from '../../pinboard/manifest.js';
 
 const boot = () => createRealHouseholdAgent({ seedHousehold: false, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() });
-const score = (a, args) => a.callSkill('pinboard', 'scorePostRelevance', { text: 'iemand?', ...args });
+const score = (a, args) => a.callSkill('pinboard', 'scorePostRelevance', { text: 'iemand?', intent: 'ask', ...args });
 
 describe('a post matched against my own offerings', () => {
   it('the default\'s offering matches a post outside any persona\'s circle', async () => {
@@ -18,6 +18,9 @@ describe('a post matched against my own offerings', () => {
     expect((await score(a, { categoryId: 'tuin' }))?.matched).toBe(true);
     expect((await score(a, { tags: ['snoeien'] }))?.matched).toBe(true);
     expect((await score(a, { categoryId: 'vervoer' }))?.matched).toBe(false);
+    // a post that states no intent meets nobody; an offer of the same thing does not meet my offering either
+    expect((await score(a, { categoryId: 'tuin', intent: undefined }))?.matched).toBe(false);
+    expect((await score(a, { categoryId: 'tuin', intent: 'offer' }))?.matched).toBe(false);
   }, 60_000);
 
   it('the matcher never sees a driver the circle\'s self does not hold (a new persona holds its own offerings only; the default never holds a persona\'s)', async () => {

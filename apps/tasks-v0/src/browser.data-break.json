@@ -1,5 +1,5 @@
 {
-  "what": "A person's node has no tasks circle of its own any more ('cc-default', \"Onderling tasks\"): the tasks a person made without naming a circle, on the web, the phone or a person's box, are not read, and the copies the \"Tasks → My things\" switch put there are not shown (until the claim mirror moves to the person's own list, a copy made with the switch on still goes to that circle, and nothing reads it). A household bot is unchanged: its tasks are its own circle's.",
+  "what": "A person's node has no tasks circle of its own any more ('cc-default', \"Onderling tasks\"): the tasks a person made without naming a circle, on the web, the phone or a person's box, are not read, and the copies the \"Tasks → My things\" switch put there are not shown; a copy made with the switch on now goes to the person's own list, \"My things\". A household bot is unchanged: its tasks are its own circle's.",
   "since": "2026-12-28",
   "wayBack": "This release deletes nothing of that circle: its rows stay where the device kept them, and the earlier release reads them again. The new one has no way to read them back."
 }

@@ -31,7 +31,7 @@ const constantIn = (path, re, what) => {
 };
 
 const RELAY_TTL = [/DEFAULT_QUEUE_TTL\s*=\s*([^;\n]+)/, 'DEFAULT_QUEUE_TTL'];
-const APP_TTL = [/opts\.holdTtlMs\s*:\s*([^;\n]+)/, "createSecureAgent's holdTtlMs default"];
+const APP_TTL = [/HOLD_TTL_MS\s*=\s*([^;\n]+)/, "createSecureAgent's HOLD_TTL_MS (secureAgent.holdTtlMs)"];
 
 /** How many entries is the queue holding for this address? (ForwardQueue exposes no size().) */
 const queued = (q, to) => {

@@ -7732,8 +7732,8 @@
       "doc": "S2 — a11y label for the per-offering remove button."
     },
     "location": {
-      "text": "Locatie",
-      "doc": "S2 — location section."
+      "text": "Je plek",
+      "doc": "The person's own editor: the label over the place (search a place, use it, clear it)."
     },
     "loc_current": {
       "text": "Huidig: {{label}}",
@@ -9607,6 +9607,10 @@
     "approx": {
       "text": "≈ {{category}}",
       "doc": "mij#personas — subtiele badge: de grove categorie waar dit item onder delen toe vergrofd."
+    },
+    "offers_eyebrow": {
+      "text": "Wat je aanbiedt en zoekt",
+      "doc": "The person's own editor: the label over the card of what they offer and the goals they look for."
     },
     "personas_eyebrow": {
       "text": "Je persona's",

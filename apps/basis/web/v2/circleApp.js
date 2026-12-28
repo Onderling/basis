@@ -7848,29 +7848,16 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
 // shared code (src/v2/personaView.js — web ≡ mobile); this is a thin shell.
 async function openAboutMePanel(personaId) {
   const id = typeof personaId === 'string' ? personaId : String(personaId ?? '');
-  const overlay = document.createElement('div');
-  overlay.className = 'cc-screen-panel';
+  // the shared window (uiParts.js): title, ✕, a click outside, Escape and a swipe down close it; no Save at its foot,
+  // only the name has its own Save beside it. Closing repaints the persona button (a new picture or name shows at once).
   const card = document.createElement('div');
-  card.className = 'cc-screen-panel__card';
-  const head = document.createElement('div');
-  head.className = 'cc-screen-panel__head';
-  const title = document.createElement('h3');
-  title.textContent = t('circle.mij.title');
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'cc-screen-panel__close';
-  close.setAttribute('aria-label', t('common.close'));
-  close.textContent = '✕';
-  // closing the editor repaints the persona button (a new picture or name shows at once)
-  close.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } refreshPersonaButton(); });
-  head.appendChild(title); head.appendChild(close);
-  card.appendChild(head);
-  // the person's own basics on top (your name, the place) — Mij's "Edit" leads here; the persona layer below
+  card.className = 'cc-persona-editor';
+  openWindow({ title: t('circle.mij.title'), body: card, t, onClose: () => refreshPersonaButton() });
+  // the person's own basics on top (your name, the place) — Mij's "Edit" leads here; the five cards below
   const basicsEl = document.createElement('div');
   if (id === 'default' || id === '') card.appendChild(basicsEl);
   const body = document.createElement('div');
   card.appendChild(body);
-  overlay.appendChild(card);
   let profile = {};
   let geocodeResult = null;
   let busy = false;
@@ -7904,8 +7891,6 @@ async function openAboutMePanel(personaId) {
     },
   });
   if (basicsEl.parentNode) { drawBasics(); loadBasics(); }
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) { overlay.remove(); refreshPersonaButton(); } });
-  document.body.appendChild(overlay);
 
   // Load → build model → render; re-run after each edit so the surface always
   // reflects the persisted state (not the optimistic tap).

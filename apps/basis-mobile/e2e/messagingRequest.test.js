@@ -38,7 +38,7 @@ describe('the first-message door on the phone: a member asks first when the pers
   it('the person turns "people in my circles may write to me" off on their persona card', async () => {
     await openAboutMe();
     const off = by.id('mij-first-contact-default-circleMembersMayWrite-false');
-    await waitFor(element(off)).toBeVisible().whileElement(by.id('mij-scroll')).scroll(300, 'down');
+    await waitFor(element(off)).toBeVisible().whileElement(by.id('circle-aboutme-panel-scroll')).scroll(300, 'down');
     // a tap while the sheet still moves from the scroll only stops it: let it settle, then tap twice. The choice in
     // force is disabled on the card, so a second tap does nothing once the first one held. (Detox reads no "selected"
     // state on Android; the next step, a request and no thread, is what proves the switch is off.)

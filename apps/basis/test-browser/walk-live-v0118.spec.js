@@ -103,7 +103,7 @@ test('v0.1.18 on the live build: a leave travels, a leave follows, and a disclos
     await call(A.page, 'agents', 'setProfileDisclosure', { id: 'default', contextId: gid, key: 'place', enabled: true });
     // through the real button (Mij → persona's → "Share to this circle"), as a person does
     const closePanel = async (page) => {
-      const x = page.locator('.cc-screen-panel__close');
+      const x = page.locator('.cc-screen-panel__close, .cc-window__close');
       if (await x.count()) { await x.first().click(); await page.waitForTimeout(1200); }
     };
     const pressShare = async () => {

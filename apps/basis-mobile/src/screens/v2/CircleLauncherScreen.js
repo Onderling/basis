@@ -481,10 +481,9 @@ const DEFAULT_SCREEN_RECIPE = Object.freeze({
  * too, where it has always been a global overlay.
  */
 function PersonaEditor({
-  personaId, onClose, styles, callSkill, circles = [],
+  personaId, onClose, callSkill, circles = [],
   emitMemberProps = null, lastShared = null, resealMediaForCircle = null, profilePicture = null,
 }) {
-  const sheetCap = useSheetCap(0.85);   // the card's cap in window pixels (sheetCap.js)
   // Which circles can carry a picture right now (a seal strategy for their media) — Mij does not offer the picture
   // where a share would have to drop it, and says why (web parity: circleApp's `carriesMedia`).
   const [carriesMedia, setCarriesMedia] = useState(() => new Map());
@@ -506,25 +505,17 @@ function PersonaEditor({
   }, [personaId, circles]);
   const canCarryMedia = useCallback((cid) => (carriesMedia.has(cid) ? carriesMedia.get(cid) : null), [carriesMedia]);
   return (
-    <Modal visible={!!personaId} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.panelBackdrop}>
-        <View style={[styles.panelCard, sheetCap]} testID="circle-aboutme-panel">
-          <View style={styles.panelHead}>
-            <Text style={styles.panelTitle}>{t('circle.mij.title')}</Text>
-            <Pressable onPress={onClose} testID="circle-aboutme-panel-close">
-              <Text style={styles.panelClose}>✕</Text>
-            </Pressable>
-          </View>
-          {personaId ? (
-            <CircleMijScreen
-              callSkill={callSkill} emitMemberProps={emitMemberProps} lastShared={lastShared}
-              resealMediaForCircle={resealMediaForCircle} profilePicture={profilePicture}
-              personaId={personaId} circles={circles} canCarryMedia={canCarryMedia}
-            />
-          ) : null}
-        </View>
-      </View>
-    </Modal>
+    // the shared window (PartWindow): title, ✕, a touch outside, the back key and a swipe down close it; it scrolls,
+    // and has no Save at its foot (only the name has its own Save beside it)
+    <PartWindow visible={!!personaId} title={t('circle.mij.title')} onClose={onClose} testID="circle-aboutme-panel">
+      {personaId ? (
+        <CircleMijScreen
+          callSkill={callSkill} emitMemberProps={emitMemberProps} lastShared={lastShared}
+          resealMediaForCircle={resealMediaForCircle} profilePicture={profilePicture}
+          personaId={personaId} circles={circles} canCarryMedia={canCarryMedia}
+        />
+      ) : null}
+    </PartWindow>
   );
 }
 
@@ -1613,7 +1604,7 @@ export default function CircleLauncherScreen({
   );
   const personaEditor = (
     <PersonaEditor
-      personaId={myPersona} onClose={() => { setMyPersona(null); refreshPersonaButton(); }} styles={styles}
+      personaId={myPersona} onClose={() => { setMyPersona(null); refreshPersonaButton(); }}
       callSkill={bundle?.callSkill} circles={circles}
     />
   );
@@ -5605,7 +5596,7 @@ function CircleDetail({
 
       {/* The "Mij → persona's" surface, opened from a profile row on the agents surface. */}
       <PersonaEditor
-        personaId={aboutMePersona} onClose={() => setAboutMePersona(null)} styles={styles}
+        personaId={aboutMePersona} onClose={() => setAboutMePersona(null)}
         callSkill={rawCallSkill} circles={circles} emitMemberProps={emitMemberProps}
         lastShared={disclosureShareMemo} resealMediaForCircle={resealMediaForCircle}
         profilePicture={profilePicture}

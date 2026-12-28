@@ -81,8 +81,6 @@ import {
   defaultViewModeFromPolicy,
   // per-circle activity preview + unread badge.
   buildTilePreviews, seenOnLeave, subscribeActiveCircle, subscribeTileChanges,
-  // claim-router hook (mirror claimed tasks to my own circle).
-  makeAfterClaimHook,
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
   buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, NEARBY_INVITE_NOTES,
   nearbyStateLine, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
@@ -1817,61 +1815,25 @@ export default function CircleLauncherScreen({
   useEffect(() => { refreshProposals(); }, [refreshProposals, circles, govPolicy]);
   useEffect(() => refreshProposals.follow(eventLog), [refreshProposals, eventLog]);   // a proposal or vote that lands
 
-  // wire the claim-router hook once the bundle is ready.
-  // On claimTask, the host hook reads the per-circle override; when
-  // `flowThrough.tasksToPersonal` is true the claimed task is mirrored
-  // into the user's primary circle ('cc-default') tagged `via:<circleId>`
-  // so the "ON YOUR LIST" section below can surface it.  Web wires the
-  // same hook from circleApp.js — keep this parallel.
+  // the claim mirror ("Tasks → My things"): the agent writes a claimed task's copy into the person's own personal list
+  // (claimMirror.js, shared, web alike); this screen hands only the circle's switch and its name
   useEffect(() => {
-    if (typeof bundle?.agent?.setAfterClaimHook !== 'function') return;
-    bundle.agent.setAfterClaimHook(makeAfterClaimHook({
+    if (typeof bundle?.agent?.useClaimMirror !== 'function') return;
+    bundle.agent.useClaimMirror({
       getOverride:       (id) => overrideStore.get(id),
       resolveCircleName: async (id) => circles.find((c) => c.id === id)?.name ?? null,
-      addToPersonalCircle: async ({ text, originCircleId, originCircleName, originTaskId, tag }) => {
-        if (typeof bundle.callSkill !== 'function') return null;
-        try {
-          return await bundle.callSkill('tasks', 'addTask', {
-            text,
-            circleId:           'cc-default',
-            originCircleId,
-            originCircleName,
-            originTaskId,
-            tags:             [tag],
-          });
-        } catch { return null; }
-      },
-    }));
-    // Cleanup: clear the hook on unmount so a hot-reload doesn't
-    // leave a stale closure pointing at the previous circles array.
-    return () => {
-      try { bundle.agent.setAfterClaimHook(null); } catch { /* tolerate */ }
-    };
+    });
   }, [bundle, overrideStore, circles]);
 
-  // "ON YOUR LIST" tasks scoped to the selected circle.
-  // Read from tasks-v0 `getMyTasks` and filter to the rows tagged with
-  // `via:<circleId>` (set by the claim-router); falls back to empty on
-  // any read failure.  Refreshed when `selected` changes.
+  // "ON YOUR LIST": what the person claimed in the selected circle, read back from their own personal list
+  // (`agent.onYourList`, shared, web alike). Refreshed when `selected` changes.
   const [myListTasks, setMyListTasks] = useState([]);
   useEffect(() => {
-    if (!selected?.id || !resolveSkill) { setMyListTasks([]); return; }
+    if (!selected?.id || typeof bundle?.agent?.onYourList !== 'function') { setMyListTasks([]); return; }
     let alive = true;
-    (async () => {
-      try {
-        const res = await resolveSkill('getMyTasks', {});
-        const items = Array.isArray(res?.items) ? res.items
-          : Array.isArray(res?.tasks) ? res.tasks
-          : Array.isArray(res) ? res : [];
-        const wanted = `via:${selected.id}`;
-        const filtered = items.filter((t) => Array.isArray(t?.tags) && t.tags.includes(wanted));
-        if (alive) setMyListTasks(filtered);
-      } catch {
-        if (alive) setMyListTasks([]);
-      }
-    })();
+    bundle.agent.onYourList(selected.id).then((items) => { if (alive) setMyListTasks(items); }, () => { if (alive) setMyListTasks([]); });
     return () => { alive = false; };
-  }, [selected, resolveSkill]);
+  }, [selected, bundle]);
 
   // a tile's proposals badge leads to where a proposal is answered: the circle's settings
   const openProposals = useCallback((c) => { setSelected(c); setView('settings'); }, []);

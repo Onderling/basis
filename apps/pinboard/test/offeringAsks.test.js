@@ -174,6 +174,14 @@ describe('what this person asked others', () => {
     expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'answer', text: 'Nee' })).toBe(null);
   });
 
+  it('a question their door could not let on comes back undelivered: it closes my open question', async () => {
+    const { asks } = setup();
+    await asks.noteSent(mine());
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'undelivered', text: 'x' })).toMatchObject({ state: 'undelivered', offering: 'Oppassen' });
+    expect((await asks.sent())[0].state).toBe('undelivered');
+    expect(await asks.takeAnswer({ askId: 's1', fromAddr: 'addr-bob', verdict: 'accept' })).toBe(null);
+  });
+
   it('declined, said or quietly: one state; a decline that arrives closes my question', async () => {
     const { asks } = setup();
     const a = (await asks.keep(question())).ask;

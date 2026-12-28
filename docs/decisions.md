@@ -3912,6 +3912,11 @@ that circle who asked whom, because a circle's store syncs to all of them.
    someone the person never wrote to; there is one open question per member per offering, and a second one updates the
    first. A member who keeps asking is blocked, the whole person, per device. A question the list does not take is an
    ordinary message and counts as one; otherwise naming anything at all would be a way past the budget.
+   *Amended 2026-12-27 (Frits): no question counts. A question from a member of the circle it names, to my address
+   there, never counts against that budget, whether the list takes it or not; a turn that only claims to be a question
+   (its sender is no member there) is an ordinary message and counts. A member's question the door still cannot let on
+   (too large, nowhere to hold it) is told to its sender as not delivered, with fixed words that say nothing about the
+   offering.*
 9. The setting does not travel. Ask on something a member shows always sends the question; the asker's phone does not know,
    and does not say, whether questions about it are on. Switching it on for something not shown is refused by the op. An
    offering shown as a category only has no Ask button.
@@ -3930,7 +3935,7 @@ with accept, counter and decline; that keeps the 2026-07-18 idea that a request 
 the person has said yes. Not built.
 
 **Consequences:** a device on an older version shows a question's words as a plain message. The door's daily budget for
-someone the person never wrote to holds for messages, and not for questions the list takes. A function profile (a bot) keeps no such list: the words
+someone the person never wrote to holds for messages, and not for members' questions (amended 2026-12-27). A function profile (a bot) keeps no such list: the words
 reach its assistant as any message's. `requestableBridge.js` is deleted from
 `packages/item-store`: only tests reached it.
 

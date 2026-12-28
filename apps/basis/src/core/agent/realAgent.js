@@ -7212,7 +7212,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     driversOf: async (pid) => (await callSkill('agents', 'getProfileDrivers', { id: pid }))?.drivers ?? {},
     policyOf: async (pid) => (await agentsRegistryRef?.lookup?.(pid))?.disclosure ?? null,
     acceptWords: (offering) => agentT('circle.contacts.questions.accept_words', { offering }),
-    declineWords: (offering) => agentT('circle.contacts.questions.decline_words', { offering }),
+    declineWords: (offering) => agentT('circle.contacts.questions.decline_words', { offering }), undeliveredWords: (offering) => agentT('circle.contacts.questions.undelivered_words', { offering }),
     canSeal: async (circleId, address) => !!(await contactSeal.sealFor(address, { text: '' }, { circleId })),
     refused: (reason) => processRefusalLog().note({ tag: 'door', lane: 'contact', check: 'offering-ask', reason }),
   });

@@ -7312,11 +7312,19 @@
         "answered": {
           "text": "Answer about: {{offering}}",
           "doc": "Line above the words of the message that answers a question."
+        },
+        "undelivered": {
+          "text": "Not delivered: {{offering}}",
+          "doc": "the line above the turn that tells the asker their question about an offering never got through the other side's door."
         }
       },
       "decline_words": {
         "text": "No, sorry: {{offering}}.",
         "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "undelivered_words": {
+        "text": "Your question could not be delivered: {{offering}}. Nothing about it was kept.",
+        "doc": "the words a device sends back, in its owner's language, when its door could not let a member's question in (too large, nowhere to hold it); says nothing about the offering."
       },
       "accept_words": {
         "text": "Yes, that is fine: {{offering}}.",

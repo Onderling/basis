@@ -828,12 +828,15 @@ export function createContactThreadChannel({
       // THE DOOR, before anything is kept: a sender the person did not choose is held as a request, and nothing below
       // runs for them (no card into the book, no pair roster, no thread turn, no receipt)
       if (messageRequests) {
-        // a question the person's list takes is not counted as one of a stranger's few turns a day
-        let listed = false;
-        if (offering.offeringAsk && typeof offeringAsks?.wouldList === 'function') {
-          try { listed = (await offeringAsks.wouldList({ ...offering, fromAddr, to: ctx?.to ?? null, text, sealed: !!payload.sealed })) === true; } catch { listed = false; }
+        // a member's question is never counted as one of a stranger's few turns a day, whether the list takes it or not
+        let question = false;
+        const asked = { ...offering, fromAddr, to: ctx?.to ?? null, text, sealed: !!payload.sealed };
+        if (offering.offeringAsk && typeof offeringAsks?.isMemberQuestion === 'function') {
+          try { question = (await offeringAsks.isMemberQuestion(asked)) === true; } catch { question = false; }
         }
-        const verdict = await decideAtDoor({ ...(listed ? { listed } : {}), contactId: resolveId(fromAddr), fromAddr, text, card, messageId: payload.messageId ?? null, ts: Number.isFinite(payload.ts) ? payload.ts : null, to: ctx?.to ?? null, linkToken });
+        const verdict = await decideAtDoor({ ...(question ? { question } : {}), contactId: resolveId(fromAddr), fromAddr, text, card, messageId: payload.messageId ?? null, ts: Number.isFinite(payload.ts) ? payload.ts : null, to: ctx?.to ?? null, linkToken });
+        // a member's question the door could not let on at all is told to its sender as not delivered
+        if (verdict === 'dropped' && question) Promise.resolve(offeringAsks?.undelivered?.(asked)).catch(() => {});
         if (verdict !== 'known' && verdict !== 'member') { try { onDoor?.({ verdict }); } catch { /* a count never breaks a turn */ } return; }
         // a circle member writing first: a thread, but NOT a contact until the person answers. Their card waits for that
         // answer (bounded, in memory: a later turn carries it again); the pair roster is left until they are a contact.

@@ -5,8 +5,9 @@
  *
  * The door decides WHO may write; it knows nothing of offerings. What is here runs after its verdict and decides only
  * where a question LANDS: in the person's list (kept, one row on their own devices), or among their messages with a
- * remark saying why. A question is never dropped and nothing different is ever sent back, so the asker cannot tell an
- * offering that is hidden from one that does not exist.
+ * remark saying why. Nothing different is sent back for either, so the asker cannot tell an offering that is hidden from
+ * one that does not exist. A question the door could not let on at all (`dropped`) is told to its sender as not
+ * delivered: that says nothing about the offering.
  *
  * The question goes to the member's address IN THAT CIRCLE and leaves as the asker's own address there, never over the
  * route two contacts share: that route names the persona, not the circle the offering is shown in.
@@ -20,10 +21,10 @@ const nameOf = (v) => (typeof v === 'string' && v.trim() && v.trim().length <= N
 /** An offering's name on the wire: its key, however the sender wrote it. */
 const keyOf = (v) => (typeof v === 'string' && v.trim() ? offeringKeyFor({ text: v }) : null);
 
-/** The verdicts that travel; a decline only when the person chose to say it. */
-const TOLD = Object.freeze(['accept', 'answer', 'decline']);
+/** The verdicts that travel; a decline only when the person chose to say it; `undelivered` from the door itself. */
+const TOLD = Object.freeze(['accept', 'answer', 'decline', 'undelivered']);
 /** Each verdict's line above the turn (`…questions.turn.<word>`). */
-const LINE = Object.freeze({ accept: 'accepted', answer: 'answered', decline: 'declined' });
+const LINE = Object.freeze({ accept: 'accepted', answer: 'answered', decline: 'declined', undelivered: 'undelivered' });
 
 /** The question a turn carries, in its fixed shape; null when it carries none (or a malformed one). */
 export function offeringAskOf(x) {
@@ -82,12 +83,13 @@ const REMARK = Object.freeze({
  * @param {(persona: string) => Promise<object|null>} a.policyOf  that persona's disclosure policy
  * @param {(offering: string) => string} a.acceptWords       the words an accept is sent with, in the person's language
  * @param {(offering: string) => string} a.declineWords      the same for a decline the person chose to say
+ * @param {(offering: string) => string} [a.undeliveredWords] the words a question the door could not let on is told with
  * @param {(circleId: string, address: string) => Promise<boolean>} a.canSeal  can a turn be sealed to that member there
  * @param {(reason: string) => void} [a.refused]             one line in the refusal log
  * @param {() => string} [a.genId]
  * @param {() => number} [a.now]
  */
-export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn, personaIn, driversOf, policyOf, acceptWords, declineWords, canSeal, refused = null, genId = null, now = Date.now } = {}) {
+export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn, personaIn, driversOf, policyOf, acceptWords, declineWords, undeliveredWords = null, canSeal, refused = null, genId = null, now = Date.now } = {}) {
   for (const [k, fn] of Object.entries({ asks, myAddressIn, myCircles, memberIn, personaIn, driversOf, policyOf, acceptWords, declineWords, canSeal })) {
     if (typeof fn !== 'function') throw new TypeError(`offering asks: ${k} is required`);
   }
@@ -129,13 +131,31 @@ export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn,
   }
 
   /**
-   * Would the list take this turn's question? Asked by the door before it counts a turn: a question the list takes is
-   * not one of a stranger's few turns a day. One it would not take is an ordinary message, and counts as one.
+   * Is this turn a question from a member of the circle it names, to my address there? Asked by the door before it
+   * counts a turn: no such question is one of a stranger's few turns a day, whether or not the list then takes it. A
+   * turn that only says it is a question (no member there) is an ordinary message, and counts as one.
    */
-  async function wouldList(m) {
+  async function isMemberQuestion(m) {
     const ask = offeringAskOf(m?.offeringAsk);
     if (!ask) return false;
-    try { return !(await judge(ask, m)).reason && (await asks().ready({ persona: personaIn(ask.circleId) })) === true; } catch { return false; }
+    try { return !!(await fromMemberOf(ask.circleId, m)).row; } catch { return false; }
+  }
+
+  /**
+   * The door could not let a member's question on (`dropped`): tell its sender it was not delivered, at their address in
+   * that circle, so an honest member is never left waiting. Nothing about the offering is in it.
+   * @returns {Promise<boolean>} told
+   */
+  async function undelivered(m) {
+    const ask = offeringAskOf(m?.offeringAsk);
+    if (!ask || typeof send !== 'function' || typeof undeliveredWords !== 'function') return false;
+    try {
+      const row = (await fromMemberOf(ask.circleId, m)).row;
+      const to = typeof row?.circleAddress === 'string' && row.circleAddress ? row.circleAddress : null;
+      if (!to) return false;
+      const res = await send({ peerAddr: to, threadId: row.webid, inCircle: ask.circleId, text: undeliveredWords(ask.offering), offeringAnswer: { id: ask.id, verdict: 'undelivered', offering: ask.offering } }).sent;
+      return !res?.refused;
+    } catch { return false; }
   }
 
   async function arrivedAsk(ask, m) {
@@ -224,7 +244,7 @@ export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn,
   }
 
   return Object.freeze({
-    arrived, ask, tell, wouldList,
+    arrived, ask, tell, isMemberQuestion, undelivered,
     /** What this person asked others, newest first. */
     sent: (o = {}) => asks().sent(o),
     sendWith: (fn) => { send = typeof fn === 'function' ? fn : null; },

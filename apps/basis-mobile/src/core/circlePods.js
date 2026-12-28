@@ -21,7 +21,7 @@ import { PodClient, generateKeypair as podGenerateKeypair, SolidOidcAuth,
   recipientStrategy as podRecipientStrategy,
   sealingPublicKeyFromNetworkKey as podSealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { sealItem } from '@onderling/item-store';
-import { makeCircleLists } from '@onderling/kring-host/circleLists';
+import { circleListsOverAgent } from '../../../basis/src/v2/circleListsService.js';   // a circle's lists over the agent's circle store
 import { makeKeyEventLogSink, recipientAddrsFromRoster, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
 
 /** A circle's roster, for the key fan's recipient match (web parity). */
@@ -425,7 +425,8 @@ async function buildCircleSealStrategy(circleId, policy) {
 let _defaultListsPromise = null;
 function getDefaultCircleLists() {
   if (!_defaultListsPromise) {
-    _defaultListsPromise = (async () => makeCircleLists({ storeFor: (circleId) => _keyEventWiring?.circleStoreFor?.(circleId) }))();
+    // the one composition every shell uses (circleListsService.js): the circle's own store, opened before a share writes
+    _defaultListsPromise = (async () => circleListsOverAgent(() => _keyEventWiring))();
   }
   return _defaultListsPromise;
 }

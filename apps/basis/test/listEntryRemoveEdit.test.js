@@ -21,7 +21,7 @@ describe('removing and editing a list entry', () => {
     expect(listsManifest.nouns['list-item'].atoms).toEqual(expect.arrayContaining(['remove', 'update']));
     const node = await bootRealAgentNode('lists');
     nodes.push(node);
-    const call = (a, o, x) => node.agent.callSkill(a, o, x);
+    const call = (a, o, x) => node.agent.callSkill(a, o, { circleId: 'c-home', ...x });   // acts in a circle (none named: refused)
     await call('lists', 'createList', { text: 'Boodschappen' });
     await call('lists', 'addToList', { list: 'Boodschappen', text: 'melkk' });
     await call('lists', 'addToList', { list: 'Boodschappen', text: 'brood' });
@@ -38,7 +38,7 @@ describe('removing and editing a list entry', () => {
   it('an entry op takes the entry — the list only to tell two apart ("verander melk in halfvolle melk")', async () => {
     const node = await bootRealAgentNode('lists-any');
     nodes.push(node);
-    const call = (a, o, x) => node.agent.callSkill(a, o, x);
+    const call = (a, o, x) => node.agent.callSkill(a, o, { circleId: 'c-home', ...x });   // acts in a circle (none named: refused)
     await call('lists', 'createList', { text: 'Boodschappen' });
     await call('lists', 'createList', { text: 'Reparaties' });
     await call('lists', 'addToList', { list: 'Boodschappen', text: 'melk' });
@@ -64,7 +64,7 @@ describe('removing and editing a list entry', () => {
   it('words that are only a PART of the one entry ask "Bedoel je …?" — nothing is ticked; the whole words act', async () => {
     const node = await bootRealAgentNode('lists-part');
     nodes.push(node);
-    const call = (a, o, x) => node.agent.callSkill(a, o, x);
+    const call = (a, o, x) => node.agent.callSkill(a, o, { circleId: 'c-home', ...x });   // acts in a circle (none named: refused)
     await call('lists', 'createList', { text: 'Boodschappen' });
     await call('lists', 'addToList', { list: 'Boodschappen', text: 'melk en kaas' });
     const part = await call('lists', 'markListItemDone', { item: 'kaas' });

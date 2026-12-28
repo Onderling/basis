@@ -31,9 +31,12 @@ import { makeNknChoiceStore } from '../src/v2/nknSwitch.js';
 import { PeerGraph, AgentIdentity } from '@onderling/core';
 import { populateAdminAddressesFromInvite } from '../src/core/wizards/joinGroupState.js';
 
+// a circle the shell has open: an op that names none means it (there is no bucket for a call that names no circle)
+const OPEN = { getActiveCircleId: () => 'c-home' };
+
 describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   it("listOpen returns the 3 seed household items via real Agent.invoke roundtrip", async () => {
-    const a = await createRealHouseholdAgent({ seedDemoData: true });
+    const a = await createRealHouseholdAgent({ ...OPEN, seedDemoData: true });
     const r = await a.callSkill('household', 'listOpenItems', {});
     expect(r.items.length).toBe(3);
     expect(r.items.map((c) => c.label).sort()).toEqual([
@@ -44,13 +47,13 @@ describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   });
 
   it("listOpen({type}) filters to one list-type", async () => {
-    const a = await createRealHouseholdAgent({ seedDemoData: true });
+    const a = await createRealHouseholdAgent({ ...OPEN, seedDemoData: true });
     const r = await a.callSkill('household', 'listOpenItems', { type: 'shopping' });
     expect(r.items.map((it) => it.label)).toEqual(['Milk']);
   });
 
   it("markComplete({match}) flips state + listOpen reflects it", async () => {
-    const a = await createRealHouseholdAgent({ seedDemoData: true, t: tEn });
+    const a = await createRealHouseholdAgent({ ...OPEN, seedDemoData: true, t: tEn });
     const done = await a.callSkill('household', 'markComplete', { match: 'Milk' });
     expect(done).toMatchObject({
       ok: true, message: '✓ Marked complete: Milk', text: 'Milk',
@@ -63,14 +66,14 @@ describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   });
 
   it("markComplete with no match returns ok:false with the skill's message", async () => {
-    const a = await createRealHouseholdAgent({ t: tEn });
+    const a = await createRealHouseholdAgent({ ...OPEN, t: tEn });
     const r = await a.callSkill('household', 'markComplete', { match: 'nope-zzz' });
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/Couldn't find an open item/);
   });
 
   it("markComplete with >1 candidate surfaces the disambiguation list (acts on NONE)", async () => {
-    const a = await createRealHouseholdAgent({ seedDemoData: true, t: tEn });
+    const a = await createRealHouseholdAgent({ ...OPEN, seedDemoData: true, t: tEn });
     // 'a' appears in "Post a parcel" + "Vacuum living room" → ambiguous.
     const r = await a.callSkill('household', 'markComplete', { match: 'a' });
     expect(r.ok).toBe(false);
@@ -82,7 +85,7 @@ describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   });
 
   it("markComplete with exactly ONE candidate resolves + acts", async () => {
-    const a = await createRealHouseholdAgent({ seedDemoData: true, t: tEn });
+    const a = await createRealHouseholdAgent({ ...OPEN, seedDemoData: true, t: tEn });
     // 'Milk' is unique → completes it (single-match resolve, not a disambiguation prompt).
     const r = await a.callSkill('household', 'markComplete', { match: 'Milk' });
     expect(r).toMatchObject({ ok: true, message: '✓ Marked complete: Milk', text: 'Milk' });
@@ -107,7 +110,7 @@ describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
 
   it("addItem + a task (the tasks app's addTask) + its claim round-trip through the real skills", async () => {
     const a = await createRealHouseholdAgent({ t: tEn });
-    const add = await a.callSkill('household', 'addItem', { type: 'shopping', text: 'Bread' });
+    const add = await a.callSkill('household', 'addItem', { circleId: 'c-home', type: 'shopping', text: 'Bread' });
     expect(add).toMatchObject({ ok: true, text: 'Bread' });
     expect(add.message).toMatch(/Bread/);
 
@@ -137,7 +140,7 @@ describe('createRealHouseholdAgent — Agent boot + skill dispatch', () => {
   });
 
   it('reset() restores the seed household state', async () => {
-    const a = await createRealHouseholdAgent({ seedDemoData: true });
+    const a = await createRealHouseholdAgent({ ...OPEN, seedDemoData: true });
     // Part G — state()/reset() are now async (ItemStore-backed).
     await a.callSkill('household', 'markComplete', { match: 'Milk' });
     let open = await a.state();
@@ -200,7 +203,7 @@ describe('createRealHouseholdAgent — pipeline integration', () => {
       renderReply, Thread,
     } = await import('../src/index.js');
 
-    const a = await createRealHouseholdAgent({ seedDemoData: true, t: tEn });
+    const a = await createRealHouseholdAgent({ ...OPEN, seedDemoData: true, t: tEn });
     const catalogue = mergeManifests([{ manifest: a.manifest }]);
     const thread  = new Thread();
 
@@ -415,17 +418,20 @@ describe('createRealHouseholdAgent — OBJ-2 household no-pod sync (S1a/S1c)', (
     expect(typeof a.addCirclePeer).toBe('function');
     expect(typeof a.removeHouseholdPeer).toBe('function');
     expect(typeof a.householdSync?.handleInbound).toBe('function');
-    expect(typeof a.householdSync?.mirror?.publishItem).toBe('function');
-    expect(a.householdSync.circleId).toBe('household');
+    // no default circle: the seam names none, and holds no mirror of a bucket that belongs to no circle
+    expect(a.householdSync.circleId).toBeUndefined();
+    expect(a.householdSync.mirrorFor('household')).toBe(null);
   });
 
   it('addCirclePeer / removeHouseholdPeer feed the mirror roster + return it', async () => {
     const a = await createRealHouseholdAgent();
-    const after = await a.addCirclePeer('peerB');
+    const after = await a.addCirclePeer('c1', 'peerB');
     expect(after).toContain('peerB');
-    expect(a.listHouseholdPeers()).toContain('peerB');
-    await a.removeHouseholdPeer('peerB');
-    expect(a.listHouseholdPeers()).not.toContain('peerB');
+    expect(a.listHouseholdPeers('c1')).toContain('peerB');
+    await a.removeHouseholdPeer('c1', 'peerB');
+    expect(a.listHouseholdPeers('c1')).not.toContain('peerB');
+    // a peer for no circle is refused: there is no bucket to pair it into
+    await expect(a.addCirclePeer('peerC')).rejects.toThrow(/circle-required/);
   });
 
   it('exposes householdSelfAddr — this device\'s shareable household address', async () => {
@@ -442,23 +448,24 @@ describe('createRealHouseholdAgent — OBJ-2 household no-pod sync (S1a/S1c)', (
     // the vault-at-rest layer deliberately starts such a vault clean (the fingerprint-bound sentinel).
     const ownerRootVault = new VaultMemory();
     const a = await createRealHouseholdAgent({ chatVault, ownerRootVault });
-    await a.addCirclePeer('peerPersisted');
-    expect(a.listHouseholdPeers()).toContain('peerPersisted');
-    // "reload": a fresh agent on the SAME vaults re-feeds the saved pairing on boot.
+    await a.addCirclePeer('c1', 'peerPersisted');
+    expect(a.listHouseholdPeers('c1')).toContain('peerPersisted');
+    // "reload": a fresh agent on the SAME vaults re-feeds the saved pairing when the circle's mirror opens.
     const a2 = await createRealHouseholdAgent({ chatVault, ownerRootVault });
-    expect(a2.listHouseholdPeers()).toContain('peerPersisted');
+    expect(await a2.listCirclePeers('c1')).toContain('peerPersisted');
     // remove persists too.
-    await a2.removeHouseholdPeer('peerPersisted');
+    await a2.removeHouseholdPeer('c1', 'peerPersisted');
     const a3 = await createRealHouseholdAgent({ chatVault, ownerRootVault });
-    expect(a3.listHouseholdPeers()).not.toContain('peerPersisted');
+    expect(await a3.listCirclePeers('c1')).not.toContain('peerPersisted');
   });
 
   it('an inbound household-item envelope mirrors into the household store', async () => {
     const a = await createRealHouseholdAgent();
+    await a.ensureCircleSync('c1');   // the circle is open (a circle is wired when it is opened, never by default)
     const consumed = a.householdSync.handleInbound('peerB', {
       __ntfyEnv: {
         kind:      'household-item',
-        ref:       'pseudo-pod://peerB/household/circles/household/items/REMOTE1',
+        ref:       'pseudo-pod://peerB/household/circles/c1/items/REMOTE1',
         etag:      'e1',
         _v:        1,
         fromActor: 'peerB',
@@ -467,7 +474,7 @@ describe('createRealHouseholdAgent — OBJ-2 household no-pod sync (S1a/S1c)', (
     });
     expect(consumed).toBe(true);
     await new Promise((r) => setTimeout(r, 15));
-    const open = await a.callSkill('household', 'listOpenItems', {});
+    const open = await a.callSkill('household', 'listOpenItems', { circleId: 'c1' });
     expect(open.items.some((i) => i.label === 'Synced eggs')).toBe(true);
   });
 
@@ -483,23 +490,23 @@ describe('createRealHouseholdAgent — OBJ-2 household no-pod sync (S1a/S1c)', (
     // regress HERE is the closure itself: even with a hand-paired transport peer, a write on a
     // no-lane composition calls no mirror publish — there is no unsigned fallback left to take.
     const a = await createRealHouseholdAgent();
-    a.addCirclePeer('peerB');
-    const spy = vi.spyOn(a.householdSync.mirror, 'publishItem');
-    await a.callSkill('household', 'addItem', { type: 'shopping', text: 'Buy milk' });
+    await a.addCirclePeer('c1', 'peerB');
+    const spy = vi.spyOn(a.householdSync.mirrorFor('c1'), 'publishItem');
+    await a.callSkill('household', 'addItem', { circleId: 'c1', type: 'shopping', text: 'Buy milk' });
     expect(spy).not.toHaveBeenCalled();
   });
 });
 
 describe('createRealHouseholdAgent — L3 uniform wired path (default; legacy registry retired)', () => {
   it('household ops route to the dissolved CircleItemStore cores by default', async () => {
-    const a = await createRealHouseholdAgent();
+    const a = await createRealHouseholdAgent(OPEN);
     await a.callSkill('household', 'addItem', { type: 'shopping', text: 'milk' });
     const open = await a.callSkill('household', 'listOpenItems', { type: 'shopping' });
     expect(open.items.map((i) => i.label)).toContain('milk');          // adapted render shape {items:[{label}]}
   });
 
   it('listOpen without a type returns every OPEN item across list-types (the legacy no-type call)', async () => {
-    const a = await createRealHouseholdAgent({ seedDemoData: true });
+    const a = await createRealHouseholdAgent({ ...OPEN, seedDemoData: true });
     const open = await a.callSkill('household', 'listOpenItems', {});
     // seed: Milk (shopping) + Post a parcel (errand) + Vacuum living room (task) — all three.
     expect(open.items.map((i) => i.label).sort()).toEqual(['Milk', 'Post a parcel', 'Vacuum living room']);

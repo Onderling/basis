@@ -10,13 +10,14 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
 import { ensureHouseholdLists } from '../src/v2/householdTemplate.js';
+import { HOUSEHOLD_BOT_STORE_OPTS } from '../src/v2/householdBotStore.js';
 
 const nodes = [];
 afterAll(() => teardown(nodes));
 
 describe('a task on a list, and the tasks engine', () => {
   it('a task added to Klusjes is listed, claimed and completed by the tasks engine', async () => {
-    const node = await bootRealAgentNode('bot', { itemsLane: true, agentOpts: { tasksCircleId: 'household' } });
+    const node = await bootRealAgentNode('bot', { itemsLane: true, agentOpts: { ...HOUSEHOLD_BOT_STORE_OPTS } });
     nodes.push(node);
     const call = (a, o, x) => node.agent.callSkill(a, o, x);
     await ensureHouseholdLists({ callSkill: call, t: (k) => ({ 'circle.lists.template.chores': 'Klusjes' }[k] ?? k.split('.').pop()) });

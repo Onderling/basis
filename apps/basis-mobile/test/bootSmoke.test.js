@@ -112,9 +112,11 @@ describe('#222 basis-mobile portable-core boot', () => {
 
     // Smoke-call a household skill so we know the factory actually
     // routes a request (not just constructed shells).
-    const r = await bundle.callSkill('household', 'listOpenItems', {});
+    const r = await bundle.callSkill('household', 'listOpenItems', { circleId: 'c-home' });
     expect(r).toBeTruthy();
     expect(r.ok !== false || r.items).toBeTruthy(); // either ok-shaped reply or items
+    // …and one that names no circle, with none open, gets the shared refusal (as on web and the box)
+    expect((await bundle.callSkill('household', 'listOpenItems', {}))?.code).toBe('circle-required');
 
     await bundle.dispose();
   });

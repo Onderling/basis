@@ -62,7 +62,19 @@ export function besidePersistDb(persistDb, suffix) {
   return persistDb;
 }
 
-export async function buildHouseholdDataSource(persistDb, { strategy = null } = {}) {
+/**
+ * The name a store is reported under when it holds what this build cannot read (`notReadableStores`): what its
+ * persist adapter names its snapshot. One function, used by each adapter below, so a caller asking "is THIS store
+ * the one that could not be read?" reads the same name the adapter reported.
+ * @param {object} persistDb  the args the store was built with (`{path}` · `{dbName}` · `{dbName, asyncStorage, prefix?}`)
+ */
+export function persistNameOf(persistDb) {
+  if (typeof persistDb?.path === 'string' && persistDb.path) return persistDb.path;
+  if (persistDb?.asyncStorage) return `${persistDb.prefix ?? 'household-cache:'}${persistDb.dbName}::state`;
+  return persistDb?.dbName ?? null;
+}
+
+export async function buildHouseholdDataSource(persistDb, { strategy = null, onSetAside = null } = {}) {
   if (!persistDb || typeof persistDb !== 'object') return null;
 
   const picked = await pickPersist(persistDb);
@@ -71,7 +83,7 @@ export async function buildHouseholdDataSource(persistDb, { strategy = null } = 
   // At rest, the adapter writes ciphertext; the cache above it stays plaintext, so `query()` still
   // parses and filters. Without a strategy the adapter is returned unchanged — a host with no content
   // key behaves exactly as it did, rather than half-sealing. See `sealedPersist`.
-  const persist = sealedPersist(picked.persist, strategy);
+  const persist = sealedPersist(picked.persist, strategy, null, onSetAside);   // a row that will not open: its key told
   const localStore = await persist.load();
 
   return new CachingDataSource({
@@ -174,7 +186,7 @@ class FilePersist {
   }
 
   /** The snapshot's format and the refusal to save over one this build could not read (`mapSnapshotGate`). */
-  #gateOf() { return (this.#gate ??= mapSnapshotGate(this.#path, { kind: this.#kind })); }
+  #gateOf() { return (this.#gate ??= mapSnapshotGate(persistNameOf({ path: this.#path }), { kind: this.#kind })); }
 
   async save(map) {
     // one at a time: two saves of one file would share the temp file
@@ -233,7 +245,7 @@ class IndexedDBPersist {
   }
 
   /** The snapshot's format and the refusal to save over one this build could not read (`mapSnapshotGate`). */
-  #gateOf() { return (this.#gate ??= mapSnapshotGate(this.#dbName, { kind: this.#kind })); }
+  #gateOf() { return (this.#gate ??= mapSnapshotGate(persistNameOf({ dbName: this.#dbName }), { kind: this.#kind })); }
 
   async save(map) {
     const serialised = this.#gateOf().encode(map);
@@ -317,7 +329,7 @@ class AsyncStoragePersist {
     if (!this.#storage || typeof this.#storage.getItem !== 'function') {
       throw new Error('AsyncStoragePersist: requires an AsyncStorage with getItem/setItem/removeItem');
     }
-    this.#key         = `${prefix}${dbName}::state`;
+    this.#key         = persistNameOf({ dbName, prefix, asyncStorage: true });   // the snapshot's key is the name it reports under
     this.#schedule = saveSchedule({ save: (map) => this.save(map), delayMs: saveDelayMs });
   }
 

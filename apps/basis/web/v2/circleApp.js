@@ -5142,9 +5142,13 @@ function runMeAction(id) {
 // the "+" is the person's kept assistant thread: its turns are the bot's own turn entries on THIS shell's log (the
 // chat retention class, never carried), one thread per person; composed once, again when the person changes
 let _plusThread = null;
+let _plusThreadAgent = null;   // the agent it was composed over: a new agent (a sign-in, a restore) composes it again
 function plusThreadNow() {
   const id = plusThreadId(circleHouseholdAgent?.identity?.chat?.pubKey ?? null);
-  if (!_plusThread || _plusThread.threadId !== id) _plusThread = createPlusThread({ threads: circleHouseholdAgent?.plusThreads?.() ?? createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: id });   // the agent's: a held card obeys its memory
+  if (!_plusThread || _plusThread.threadId !== id || _plusThreadAgent !== circleHouseholdAgent) {
+    _plusThreadAgent = circleHouseholdAgent;
+    _plusThread = createPlusThread({ threads: circleHouseholdAgent?.plusThreads?.() ?? createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: id });   // the agent's: a held card obeys its memory
+  }
   return _plusThread;
 }
 

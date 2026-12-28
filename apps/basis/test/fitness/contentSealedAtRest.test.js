@@ -74,7 +74,7 @@ describe('content is sealed at rest — a person\'s words are nowhere on this di
       agentOpts: { householdPersistDb: { path: householdFile }, pinboardPersistDb: { path: pinboardFile }, registryBackend: registryRaw },
     });
 
-    await node.agent.callSkill('household', 'addItem', { type: 'shopping', text: SECRET_ITEM });
+    await node.agent.callSkill('household', 'addItem', { circleId: 'c-home', type: 'shopping', text: SECRET_ITEM });
     await node.agent.callSkill('pinboard', 'createGroupV2', { groupId: SECRET_CIRCLE, name: SECRET_CIRCLE });
     await node.agent.callSkill('pinboard', 'setMyDisplayName', { displayName: SECRET_SHOWN });
     // A property the PERSON curated, which lands in the agent registry — the second local family, and the
@@ -86,7 +86,7 @@ describe('content is sealed at rest — a person\'s words are nowhere on this di
     await new Promise((r) => setTimeout(r, 1200));
 
     // ── The person still has their things. Sealing that loses content is not sealing. ────────────────
-    const items = await node.agent.callSkill('household', 'listOpenItems', { type: 'shopping' });
+    const items = await node.agent.callSkill('household', 'listOpenItems', { circleId: 'c-home', type: 'shopping' });
     expect(JSON.stringify(items), 'the item must still be readable through the app').toContain(SECRET_ITEM);
 
     // ── And the disk gives nothing away. ─────────────────────────────────────────────────────────────

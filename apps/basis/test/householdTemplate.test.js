@@ -12,6 +12,7 @@ import { ensureHouseholdLists, HOUSEHOLD_TEMPLATE, loadListItems, householdBotAp
 import { createAssistantEngine } from '../src/v2/assistantEngine.js';
 import { mergeManifests } from '../src/manifestMerge.js';
 import { listsManifest } from '../../lists/manifest.js';
+import { HOUSEHOLD_BOT_STORE_OPTS } from '../src/v2/householdBotStore.js';
 
 const nodes = [];
 afterAll(() => teardown(nodes));
@@ -19,7 +20,7 @@ const names = (r) => (r?.items ?? r?.lists ?? r ?? []).map((l) => l.text ?? l.la
 
 describe('the household template', () => {
   it('a bot with no lists gets the four; Klusjes makes tasks; a second start adds nothing', async () => {
-    const node = await bootRealAgentNode('tpl');
+    const node = await bootRealAgentNode('tpl', { agentOpts: { ...HOUSEHOLD_BOT_STORE_OPTS } });
     nodes.push(node);
     const call = (app, op, args) => node.agent.callSkill(app, op, args);
     const t = (k) => ({ 'circle.lists.template.shopping': 'Boodschappen', 'circle.lists.template.chores': 'Klusjes', 'circle.lists.template.repairs': 'Reparaties', 'circle.lists.template.schedule': 'Agenda' }[k] ?? k);
@@ -58,7 +59,7 @@ describe('the household template', () => {
   });
 
   it('a household bot\'s model draws on its list entries: id, words and the list', async () => {
-    const node = await bootRealAgentNode('tpl2');
+    const node = await bootRealAgentNode('tpl2', { agentOpts: { ...HOUSEHOLD_BOT_STORE_OPTS } });
     nodes.push(node);
     const call = (a, o, x) => node.agent.callSkill(a, o, x);
     const t = (k) => ({ 'circle.lists.template.shopping': 'Boodschappen' }[k] ?? k.split('.').pop());

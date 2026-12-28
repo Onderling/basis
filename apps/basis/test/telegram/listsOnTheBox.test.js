@@ -14,11 +14,13 @@ import { InMemoryBridge } from '@onderling/chat-agent';
 import { createRealHouseholdAgent } from '../../src/web/realAgent.js';
 import { createTelegramRunner } from '../../src/telegram/runner.js';
 import { composeAssistantCatalogue } from '../../src/assistant/assistantCatalogue.js';
+import { HOUSEHOLD_BOT_STORE_OPTS } from '../../src/v2/householdBotStore.js';
 
 const t = (k, p) => (p && typeof p === 'object' && Object.keys(p).length ? `${k}:${JSON.stringify(p)}` : k);
 
 async function boxWithModelPicking(pick) {
-  const agent = await createRealHouseholdAgent({ seedDemoData: false, seedHousehold: false, t });
+  // a household bot (its lists live in its own circle; a person's box has no default circle, so a list op naming none is refused)
+  const agent = await createRealHouseholdAgent({ seedDemoData: false, seedHousehold: false, ...HOUSEHOLD_BOT_STORE_OPTS, t });
   const callSkill = (app, op, args) => agent.callSkill(app, op, args);
   const { catalogue, manifestsByOrigin } = composeAssistantCatalogue({});
   const bridge = new InMemoryBridge({ id: 'telegram' });

@@ -61,6 +61,7 @@
     "onboardingDone": {"v":"none","value":"flag"},
     "outbox": {"v":1,"carrier":"snapshot"},
     "outboxSeen": {"v":1,"carrier":"snapshot"},
+    "plusThreads": {"v":1,"carrier":"snapshot"},
     "ownDevices": {"v":1,"carrier":"snapshot"},
     "peerGraph": {"v":"none","value":"rows"},
     "pinboard": {"v":1,"carrier":"snapshot"},

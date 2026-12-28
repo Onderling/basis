@@ -61,6 +61,8 @@ async function bootWorkspace({ chatVault, ownerRootVault, secureAgentOpts } = {}
     seedDemoData: true,
     // like every shell, hand the agent its translator (the replies are read in English below)
     t: tEn,
+    // …and a circle open, as a shell has one when a person acts in it (a call that names no circle with none open is refused)
+    getActiveCircleId: () => 'c-home',
     publishEvent: (event) => {
       if (routerRef) routerRef.deliver(event);
     },

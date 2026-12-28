@@ -49,10 +49,10 @@ describe("a person's own notes are the person's — no door reaches them", () =>
     await a.callSkill('household', op('add'), { circleId: OWN_DEVICES_SCOPE, body: 'van mij' });
     await a.setDoorCaller('door-person', 'admin');
     for (const circleId of [OWN_DEVICES_SCOPE, `${OWN_DEVICES_SCOPE}:p-werk`]) {
-      // the branch, named: an admitted door caller's add SUCCEEDS — in the household's own circle, because the waist
-      // does not follow a circle a door names; it never lands in the own store
+      // the branch, named: the waist does not follow a circle a door names, and a person's node has no default circle,
+      // so an admitted door caller's add is refused (`circle-required`); it never lands in the own store
       const made = await a.callSkill('household', op('add'), { circleId, body: 'van de deur' }, { caller: 'door-person', threadId: 'door-person', via: 'screen' });
-      expect(made?.ok, `the door's add ran, pinned elsewhere (${circleId})`).toBe(true);
+      expect(made?.code, `the door's add was refused for naming no circle it may act in (${circleId})`).toBe('circle-required');
       const listed = await a.callSkill('household', op('list'), { circleId }, { caller: 'door-person', threadId: 'door-person', via: 'screen' });
       expect(JSON.stringify(listed ?? {}), `a door never reads the own store (${circleId})`).not.toContain('van mij');
     }
@@ -131,9 +131,9 @@ describe('the note noun declares `update` — one contract for a circle and for 
 
   it("a circle's note can be changed (the atom is declared, so the chat projection has it too)", async () => {
     const a = await boot(memoryDataSource());
-    const made = await a.callSkill('household', op('add'), { body: 'vuilnis dinsdag' });
+    const made = await a.callSkill('household', op('add'), { circleId: 'c-home', body: 'vuilnis dinsdag' });
     const id = made?.result?.item?.id;
-    const up = await a.callSkill('household', op('update'), { id, body: 'vuilnis woensdag' });
+    const up = await a.callSkill('household', op('update'), { circleId: 'c-home', id, body: 'vuilnis woensdag' });
     expect(up?.ok, JSON.stringify(up)).toBe(true);
   });
 

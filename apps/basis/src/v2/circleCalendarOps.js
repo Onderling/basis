@@ -24,6 +24,7 @@ import { buildEvent, retimeEvent, eventsInWindow, remoteChangeRefused } from '@o
 import { rsvpItem, signedRsvpItem, receivedRsvpItem, withAnswers, RSVP_TYPE } from './rsvpItems.js';
 import { calendarManifest } from '../../../calendar/manifest.js';
 import { matchEntry, choicesOf } from './entryRef.js';
+import { circleRequired } from './householdBucketGone.js';   // the one answer to an act that names no circle
 
 const RSVP = { rsvpAccept: 'accepted', rsvpDecline: 'declined', rsvpTentative: 'tentative' };
 
@@ -96,7 +97,7 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
     addEvent: async (args) => {
       if (!who(args)) return noSelf();
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       // a circle that has no Agenda yet (only a household's template makes one) gets it with its first appointment,
       // as a person's own calendar does — an appointment made in any circle is that circle's
       let agenda = await agendaOf(circleId);
@@ -128,7 +129,7 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
 
     listEvents: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const days = Number(args?.days) > 0 ? Number(args.days) : 7;
       const now = Date.now();
       // one local day asked for ("wat heb ik morgen gepland?"): that day, start to end; else the coming `days`
@@ -163,7 +164,7 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
     /** Appointments whose title holds the words, soonest first (cancelled ones not). */
     searchEvents: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const q = String(args?.query ?? '').trim().toLowerCase();
       const hits = (await eventsOf(circleId)).filter((e) => e.state !== 'cancelled' && (!q || String(titleOf(e) ?? '').toLowerCase().includes(q)))
         .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));

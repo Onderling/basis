@@ -57,7 +57,7 @@ describe('a SEE lane carries the granting self\'s rows only', () => {
     log.append(entry('own-row', null));
     log.append(entry('oud-row', 'oud'));
     log.append(entry('vreemd-row', 'vreemd'));
-    log.append(entry('home-row', 'household'));   // the general self's primary circle: it has no membership record
+    log.append(entry('home-row', 'household'));   // the old bucket's id: no circle any self here holds, so nobody's
 
     await A.callSkill('params', 'set-param', { key: 'history.mirror', value: true });
     const grant = await A.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.setAppearance'], reads: { circles: '*', device: true }, persona: 'default' });
@@ -74,7 +74,7 @@ describe('a SEE lane carries the granting self\'s rows only', () => {
     await r.tailDone;
     const ids = viewLog.query().map((e) => e.id);
     expect(ids).toContain('fam-row');
-    expect(ids, 'the general self\'s primary circle has no membership record and still is its own').toContain('home-row');
+    expect(ids, 'the old household bucket is no circle and reached the general self\'s connection').not.toContain('home-row');
     expect(ids, 'a persona\'s circle reached the general self\'s connection').not.toContain('werk-row');
     expect(ids, 'a row that names no self reached a connection').not.toContain('own-row');
     expect(ids, 'a circle a persona left fell back to the general self').not.toContain('oud-row');

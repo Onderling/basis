@@ -30,7 +30,7 @@ describe('removing a list', () => {
   it('takes the list and its entries; the admin\'s; and it asks first', async () => {
     const node = await bootRealAgentNode('lists-remove');
     nodes.push(node);
-    const call = (a, o, x) => node.agent.callSkill(a, o, x);
+    const call = (a, o, x) => node.agent.callSkill(a, o, { circleId: 'c-home', ...x });   // acts in a circle (none named: refused)
     await call('lists', 'createList', { text: 'Boodschappen' });
     await call('lists', 'createList', { text: 'werktaken' });
     await call('lists', 'addToList', { list: 'werktaken', text: 'mail beantwoorden' });

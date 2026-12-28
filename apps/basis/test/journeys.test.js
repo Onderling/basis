@@ -55,7 +55,8 @@ async function bootTestWorkspace() {
   // opt into the demo scaffolding explicitly — it is OFF by default now that a
   // real circle must show only real members + no phantom tasks.
   // …and, like every shell, hand the agent its translator (the replies are read in English below).
-  const agent = await createRealHouseholdAgent({ seedDemoData: true, t: tEn });
+  // …and a circle open, as a shell has one when a person acts in it (a call that names no circle with none open is refused)
+  const agent = await createRealHouseholdAgent({ seedDemoData: true, t: tEn, getActiveCircleId: () => 'c-home' });
   const rawCatalogue = mergeManifests([
     { manifest: basisManifest },
     { manifest: agent.manifest },

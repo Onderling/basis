@@ -187,6 +187,25 @@ describe('the invite lands — the join', () => {
     expect(await pr.onInvite(ANNA, 'garbage')).toEqual({ joined: false, reason: 'not-our-pair' });
     expect(sendPeerRedeem).not.toHaveBeenCalled();
   });
+  it('A PAIR STAYS A PAIR: a pair circle that holds anyone besides the two of us is left at the join, and never recorded as ours', async () => {
+    const id = PAIR_AB;
+    // the circle Anna invites into already holds Cato: the join lands, the roster shows three
+    const { callSkill, calls, circles } = fakeSkills({ self: BEA, contacts: [] });
+    let resolveJoin;
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn(() => new Promise((r) => { resolveJoin = r; })) });
+    const p = pr.onInvite(ANNA, inviteFor(id));
+    await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));
+    circles[id] = { members: [ANNA, CATO, BEA] };
+    resolveJoin({ ok: true, groupId: id });
+    expect(await p).toEqual({ joined: false, reason: 'pair-not-two', circleId: id });
+    expect(calls.find((c) => c.op === 'leaveGroup')?.args).toEqual({ groupId: id, confirm: true });
+    expect(calls.filter((c) => c.op === 'addContact'), 'never recorded as our pair').toEqual([]);
+    // an invite into one already held that holds a third: left too
+    const held = fakeSkills({ self: BEA, circles: { [id]: { members: [ANNA, CATO, BEA] } } });
+    const pr2 = createPairRoster({ selfWebid: BEA, callSkill: held.callSkill, logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn() });
+    expect(await pr2.onInvite(ANNA, inviteFor(id))).toEqual({ joined: false, reason: 'pair-not-two', circleId: id });
+    expect(held.calls.find((c) => c.op === 'leaveGroup')?.args).toEqual({ groupId: id, confirm: true });
+  });
   it('an invite for a roster this side is already in joins nothing (and still records the row)', async () => {
     const id = PAIR_AB;
     const { callSkill, calls } = fakeSkills({ self: BEA, circles: { [id]: { members: [ANNA, BEA] } } });

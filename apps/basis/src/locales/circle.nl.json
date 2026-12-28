@@ -414,6 +414,10 @@
       "text": "Je zit nu niet in deze kring, en deze uitnodiging is op je eigen apparaat gemaakt, dus daarmee kom je er niet in. Vraag een andere beheerder om een uitnodiging.",
       "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
     },
+    "pair_full": {
+      "text": "Dit is een gesprek tussen twee mensen, en die zijn er al. Niemand anders kan erbij.",
+      "doc": "A join refused: the invite is into a pair circle (a contact conversation) that already holds two people."
+    },
     "join_refused": {
       "text": "De kring liet je niet binnen met deze uitnodiging. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."

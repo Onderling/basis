@@ -11,7 +11,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { KEY_EVENT_KIND } from '@onderling/pod-client';
 import { generateGroupKey, makeGroupSealer, makeGroupOpener } from '@onderling/pod-client/sealing';
 import { b64uToBytes } from '@onderling/blob-gateway';
-import { createKeyEventStore, wrapStrategyWithKeyEventFold, SEALED_KEY_NOT_READY } from '../../src/v2/keyEventStore.js';
+import { createKeyEventStore, wrapStrategyWithKeyEventFold } from '../../src/v2/keyEventStore.js';
 import { createCircleMediaGateway, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
 import { createMediaEmbed } from '../../src/core/handlers/mediaEmbed.js';
 import { resealMediaRefForCircle } from '../../src/v2/profileMediaReseal.js';
@@ -100,7 +100,7 @@ describe('a photo and the key refresh running for its circle', () => {
     c.startRefresh();
     const refused = await post(kept);
     expect(refused).toMatchObject({ ok: false });
-    expect(refused.error).toContain(SEALED_KEY_NOT_READY);
+    expect(refused.error).toBe('circle.noticeboard.key_not_ready');   // said in words, never the bare code
     expect(c.puts).toHaveLength(0);
   });
 

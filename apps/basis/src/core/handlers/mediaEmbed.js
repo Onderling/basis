@@ -48,6 +48,7 @@ import { uploadBlob, b64uToBytes } from '@onderling/blob-gateway';
 import { validate } from '@onderling/item-types';
 import { dataUrlToB64, attachRefusal, ALLOWED_MIMES } from '../../v2/attachmentEncoder.js';
 import { fileKindOf } from '../../v2/fileKind.js';
+import { SEALED_KEY_NOT_READY } from '../../v2/keyEventStore.js';
 
 /** True when the injected media gateway carries the two seams uploadBlob
  *  actually needs (bucket.put + sealer). Used by createFileEmbed to decide
@@ -217,10 +218,12 @@ async function fileToBytes(file) {
 }
 
 /** The line a person reads when a sealed upload fails: a refusal they can act on in plain words (a picture over the
- *  circle's file cap), anything else as the upload failure with its reason. */
+ *  circle's file cap, a circle key that is not ready yet), anything else as the upload failure with its reason. */
 export function mediaErrorText(err, t) {
   const tt = (k, params) => (typeof t === 'function' ? t(k, params) : k);
   if (err?.code === 'FILE_OVER_CAP') return tt('media.too_big');
+  // the circle's key refresh did not end in time (the gateway's `settleSeal`): the sentence a refused post says too
+  if (err?.message === SEALED_KEY_NOT_READY) return tt('circle.noticeboard.key_not_ready');
   return tt('media.upload_failed', { error: err?.message ?? String(err) });
 }
 

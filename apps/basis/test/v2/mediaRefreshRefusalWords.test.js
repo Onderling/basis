@@ -1,3 +1,4 @@
+// @reads-source: this test reads the locale files as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * WHEN A KEY REFRESH DOES NOT END IN TIME, A PHOTO IS REFUSED IN WORDS, AND NOTHING IS OPENED FIRST.
  *

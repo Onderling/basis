@@ -9,11 +9,13 @@
   ws://<node ip>:30002 and that node's http:// RPC. What it carries is sealed end to end; the node sees which addresses
   talk.
 
-  Everything else is encrypted in transit: the relay is wss:// in a release-key build (app.config.js refuses another),
-  and the place search, a pod and a model service are https:// addresses. Dev and walk builds also dial Metro and a
-  walk's relay on the laptop at ws://.
+  Off one's own network the rest is encrypted in transit: the relay a release-key build is made with is wss://
+  (app.config.js refuses another), and the place search, a pod and a model service are https:// addresses. A
+  connection point a person adds in the Connection setting may be ws:// only to a host on their own network
+  (isHomeNetworkHost, packages/core/src/identity/addressPossession.js). Dev and walk builds also dial Metro and a walk's
+  relay on the laptop at ws://.
 
-  The day NKN opens with tls (packages/transports/src/NknTransport.js), set this to "false" for a build that ships:
+  The day NKN opens with tls (NKN_DIALS_TLS in packages/transports/src/NknTransport.js), set this to "false":
   scripts/lint-android-release-surface.mjs turns red then, so the allowance cannot outlive its reason.
 -->
 <network-security-config>

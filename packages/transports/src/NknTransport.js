@@ -20,6 +20,15 @@ import { nknClientSeed } from './nknSeed.js';
 import { parseUntrustedJson } from '@onderling/core';
 
 /**
+ * Whether the NKN client is opened with TLS (wss:// nodes, no http:// node RPC). Off: on the main network most nodes take
+ * no wss ("predecessor node doesn't support WSS protocol"; the client did not connect, 2026-12-28), so the client is
+ * opened without `tls` and nkn-sdk decides by the page (an https page: wss; a phone, Node, an http page: ws://<ip>).
+ * This is the ONE place NKN's tls is set: the phone's network security config allows plain text only while this is
+ * false (scripts/lint-android-release-surface.mjs reads it, and is red on any other `tls` in this file).
+ */
+export const NKN_DIALS_TLS = false;
+
+/**
  * NKN network `Transport` wrapping `nkn-sdk`'s Client. The NKN address is derived from the
  * identity's Ed25519 seed, so it is deterministic per keypair. Pass the library as `nknLib`
  * (browser/CDN) or let `connect()` dynamic-import it (Node). Includes robustness handling for
@@ -169,7 +178,9 @@ export class NknTransport extends Transport {
 
   async #tryConnect(seed, { multi, seedRetried }) {
     return new Promise((resolve, reject) => {
-      const clientOpts = seed ? { seed } : {};
+      // NKN_DIALS_TLS false leaves the choice to nkn-sdk (by the page's scheme); false outright would turn an https page's
+      // wss and WebRTC off
+      const clientOpts = { ...(seed ? { seed } : {}), ...(NKN_DIALS_TLS ? { tls: true } : {}) };
       if (this.#opts.identifier) {
         clientOpts.identifier = this.#opts.identifier;
       }

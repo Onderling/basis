@@ -1029,9 +1029,12 @@ node, so a person's fixed NKN address could stay unreachable for good.
   not `packages/react-native/src/transport/NknTransport.js`. Logcat says `[NknTransport] connecting via
   MultiClient(4) (seeded)`, a line only the transports adapter prints.
 - So `res/xml/network_security_config.xml` allows plain text for every host, in every build, also a release-key one;
-  the node IPs change, so no domain list can name them. `scripts/lint-android-release-surface.mjs` turns red the day
-  the transports adapter opens with `tls: true`: then the allowance has no reason left.
-- What a build a person installs still keeps encrypted: its relay is `wss://` (`app.config.js` refuses another,
-  `releaseRelayGuard.cjs`); the place search, a pod and a model service are `https://` addresses.
+  the node IPs change, so no domain list can name them. NKN's tls is set in one place, `NKN_DIALS_TLS` in the
+  transports adapter, and `scripts/lint-android-release-surface.mjs` reads it: red the day it is true while plain text
+  is still allowed, and red on a `tls` set any other way in that file.
+- What a build a person installs keeps encrypted off the person's own network: the relay it is made with is `wss://`
+  (`app.config.js` refuses another, `releaseRelayGuard.cjs`); the place search, a pod and a model service are
+  `https://` addresses. A connection point added in the Connection setting may be `ws://` to a home-network host
+  (`isHomeNetworkHost`), so "always TLS" would overstate it.
 - To see what the app dials on an emulator: `adb shell cat /proc/net/tcp6`, the rows with the app's uid
   (`dumpsys package org.onderling.basis | grep uid`); remote port 30002 (`7532`) is NKN over ws, 30004 wss.

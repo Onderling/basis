@@ -872,7 +872,6 @@ import { parseCircleBuiltin } from '../../src/v2/circleComposerBuiltins.js';
 import { createAgentRequestStore } from '../../src/v2/agentRequest.js';
 import { buildTilePreviews, seenOnLeave, subscribeTileChanges } from '../../src/v2/circleTilePreviews.js';
 import { createReadMarks } from '../../src/v2/readMarks.js';
-import { makeAfterClaimHook } from '../../src/v2/claimRouter.js';
 import { mergeAvailability } from '../../src/v2/memberAvailability.js';
 import { createAvailabilityStore, localStorageAvailabilityIo, podAvailabilityIo, tieredAvailabilityIo } from '../../src/v2/memberAvailability.js';
 import { renderCircleAvailability } from './circleAvailability.js';
@@ -9028,6 +9027,7 @@ function showCircle(id, circle, policy) {
       tasks: circleTasks,
       // the Lists tab: the circle's lists body, painted into the tab
       listsTab: { render: (el) => renderListsInto(el, id) },
+      onYourList: typeof circleHouseholdAgent?.onYourList === 'function' ? () => circleHouseholdAgent.onYourList(id) : null,   // claimed here, on my own list
       ...(attachEntryForType(circleAttachMenu, 'task') ? { onAddTask: addTaskFromTab } : {}),   // only where a task can be made here
       // G16 — the MEMBERS tab's trail-roster + the viewer's own webid (badges "jij").
       // The view only reads these when the members tab is active.
@@ -11277,33 +11277,12 @@ async function boot() {
         // Seed the household roster for the active circle (re-fed on open below).
         feedHouseholdRosterForCircle(getActiveCircle()).catch(() => {});
       }, 1500);
-      // wire the claim-router hook now that callSkill + override
-      // store are both available.  On claim with `tasksToPersonal` on,
-      // mirror the claimed task into the primary circle so it shows up in
-      // "Mijn dingen".  Uses the existing primary circle (`cc-default`);
-      // future slice (followup) will surface the resulting mirror
-      // tasks in an "ON YOUR LIST" section on the circle detail.
-      if (typeof agent.setAfterClaimHook === 'function') {
-        agent.setAfterClaimHook(makeAfterClaimHook({
-          getOverride:       (id) => overrideStore.get(id),
-          resolveCircleName: async (id) => circlesCache.find((c) => c.id === id)?.name ?? null,
-          addToPersonalCircle: async ({ text, originCircleId, originCircleName, originTaskId, tag }) => {
-            try {
-              return await agent.callSkill('tasks', 'addTask', {
-                text,
-                circleId:           'cc-default',
-                originCircleId,
-                originCircleName,
-                originTaskId,
-                tags:             [tag],
-              });
-            } catch (err) {
-              console.warn('[circleApp] mirror addTask failed:', err?.message ?? err);
-              return null;
-            }
-          },
-        }));
-      }
+      // the claim mirror ("Tasks → My things"): the agent writes a claimed task's copy into the person's own personal
+      // list (claimMirror.js, shared); this shell hands only the circle's switch and its name
+      agent.useClaimMirror?.({
+        getOverride:       (id) => overrideStore.get(id),
+        resolveCircleName: async (id) => circlesCache.find((c) => c.id === id)?.name ?? null,
+      });
     }
   } catch (err) {
     // Said on the launcher too (`bootFailure`): a dead boot must not paint as an empty account.

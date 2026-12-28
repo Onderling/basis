@@ -143,6 +143,7 @@ export function buildMobileLocalBuiltins({
   // the screen the person is on (web parity: circleApp's createLocalBuiltins)
   openFeedback, feedbackCard = null, appVersion = '', currentScreen = null,
   confirmFeedbackOffer = null,   // ({title, line}) => Promise<boolean> — adding the feedback contact is the person's tap
+  removeEverythingDevice = null,   // {markerVault}: where this phone's removal mark goes (web parity: circleApp)
   // Media mobile twin (2026-07) — the sealed-media seams. All optional:
   // absent gateway ⇒ the shared embed-file builtin keeps its legacy inline
   // file-card path (honest degradation, identical to web — no sealer in
@@ -206,7 +207,7 @@ export function buildMobileLocalBuiltins({
     openQrScanner,
     openFilePicker,
     showPersonCard,
-    openFeedback, feedbackCard, appVersion, currentScreen, confirmFeedbackOffer,
+    openFeedback, feedbackCard, appVersion, currentScreen, confirmFeedbackOffer, removeEverythingDevice,
     // the person's pages: the screen ops edit this book (the same AsyncStorage key the launcher reads)
     screenStore: makeUserScreenStoreRN(AsyncStorage),
     // Media mobile twin (2026-07) — the sealed-media deps ride the same

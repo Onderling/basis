@@ -44,6 +44,7 @@ import ActStateBar from './src/rn/ActStateBar.js';
 import { createAppDeliveryMap } from '../basis/src/v2/deliveryState.js';
 import { onStoredValueRefused } from '../basis/src/v2/localStoreSeal.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks } from '../basis/src/v2/startOver.js';
+import { finishRemoveEverythingAtBoot } from '../basis/src/v2/removeEverythingHere.js';
 import * as FileSystem from 'expo-file-system';
 import { makeSecureStoreRootKeyStore } from './src/core/secureStoreRootKeyStore.js';
 import { wipePhone as wipePhoneWith, phoneClearedInThisRun, confirmStartOver, confirmCancelCleared } from './src/core/startOverPhone.js';
@@ -393,10 +394,21 @@ export default function App() {
   useEffect(() => {
     // FIRST: a start-over cut short (L1115) opens its phrase page again before anything reads. The mark clears nothing
     // by itself: the phrase is asked again, checked against the mark's fingerprint
+    // A REMOVAL OF EVERYTHING asked in Settings is finished here, before that: the clear, then a first start; not
+    // finished, it says to open the app again (the mark stays, so the next start goes on).
     readStartOverMark(markerVaultOver(AsyncStorage))
       .catch(() => null)
-      .then((mark) => { if (mark) { setStartOverMark(mark); return 'startover'; } return shouldShowFirstRunWelcome(AsyncStorage); })
-      .then((show) => { bootMark('firstrun.checked', { welcome: !!show }); setFirstRun(show === 'startover' ? 'startover' : (show ? 'show' : 'dismissed')); })
+      .then(async (mark) => {
+        if (mark?.stage === 'remove') {
+          const gone = await finishRemoveEverythingAtBoot({
+            mark, markerVault: markerVaultOver(AsyncStorage), wipe: () => wipePhoneWith({ AsyncStorage, SecureStore, FileSystem, beforeAnyBoot: true }),
+          }).catch(() => ({ ok: false }));
+          return gone.ok ? shouldShowFirstRunWelcome(AsyncStorage) : 'removefailed';
+        }
+        if (mark) { setStartOverMark(mark); return 'startover'; }
+        return shouldShowFirstRunWelcome(AsyncStorage);
+      })
+      .then((show) => { bootMark('firstrun.checked', { welcome: !!show }); setFirstRun(show === 'startover' || show === 'removefailed' ? show : (show ? 'show' : 'dismissed')); })
       .catch(() => setFirstRun('show'));
   }, []);
 
@@ -734,6 +746,14 @@ export default function App() {
       <SafeAreaProvider>
         <StatusBar style="auto" />
         <FirstRunWelcomeScreen onDoor={dismissFirstRun} onRestore={startRestore} />
+      </SafeAreaProvider>
+    );
+  }
+  if (firstRun === 'removefailed') {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="auto" />
+        <RestartRequiredScreen visible removalNotFinished />
       </SafeAreaProvider>
     );
   }

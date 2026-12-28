@@ -20,8 +20,10 @@ export const phoneClearedInThisRun = () => clearedInThisRun;
  * the app keeps (`<documentDirectory>/attachments/`, the attachment blobs). Files the person saved OUT of the app are
  * not the app's to remove.
  */
-export async function wipePhone({ AsyncStorage, SecureStore, FileSystem = null }) {
-  clearedInThisRun = true;
+export async function wipePhone({ AsyncStorage, SecureStore, FileSystem = null, beforeAnyBoot = false }) {
+  // a removal finished at the start (removeEverythingHere.js) clears before this process built anything, so the start
+  // goes on as a first start; a start-over clears after a boot was tried, and that process must not boot again
+  if (!beforeAnyBoot) clearedInThisRun = true;
   await wipeKeyValueStorage(AsyncStorage, `${storageName('vaultOwnerRoot')}${START_OVER_PENDING_KEY}`);
   try { await makeSecureStoreRootKeyStore(SecureStore).deleteSeed(); } catch { /* nothing held there */ }
   if (FileSystem?.documentDirectory) {

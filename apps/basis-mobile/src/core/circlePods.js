@@ -44,7 +44,7 @@ import { createCirclePodSharing } from '../../../basis/src/v2/circlePodSharing.j
 // Mobile calls the SAME builder + ops as web (circleApp.js) — invariant #1/#2, no mobile fork.
 import { buildCircleShareEnforcement } from '../../../basis/src/v2/circleShareEnforcement.js';
 import { recipientSealingKeyResolver } from '../../../basis/src/v2/shareRecipients.js';
-import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, adminOutboundShares, revokeAllForMember, circleStoreOf } from '../../../basis/src/v2/circleShare.js';
+import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
 // Cache-mode mirroring (RN parity): the SHARED custody-resolution + cache medium, fed by mobile's own
 // ensureCirclePod / getCircleSealStrategy / policy resolver / AsyncStorage backend.
 import { createCirclePodCustody } from '../../../basis/src/v2/circlePodCustody.js';
@@ -566,7 +566,7 @@ export async function shareItemToPublishedKey({
     post: async (taggedPost) => {
       try {
         const svc = await resolveSvc(taggedPost.fromCircleId);
-        const store = circleStoreOf(svc, taggedPost.fromCircleId);
+        const store = await writableStoreOf(svc, taggedPost.fromCircleId);   // a write: the circle opened first
         if (store && typeof store.put === 'function') await store.put(taggedPost, { by: taggedPost.by });
       } catch { /* best-effort */ }
     },

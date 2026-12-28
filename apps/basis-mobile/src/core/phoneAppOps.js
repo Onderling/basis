@@ -36,6 +36,8 @@ export function mountPhoneAppOps({ agent, catalogue, callSkill, t, eventLog, pod
   try {
     agent.mountAppOps('lists', makeListsOps({
       storeFor: (circleId) => agent.circleStoreFor?.(circleId),
+      // an op that writes into a circle opens it first, so its sync runs (the web's twin in circleApp)
+      openForWrite: (circleId) => agent.ensureCircleSync?.(circleId),
       t,
       activeCircle,
       // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the web's twin in circleApp)

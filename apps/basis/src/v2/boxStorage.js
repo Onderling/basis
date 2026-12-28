@@ -15,6 +15,7 @@
 import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { buildHouseholdDataSource } from '../household/persist.js';
 import { backendSnapshotIo, fileKeyValueStorage } from './eventLogPersistence.js';
 import { sealedLocalBackend, sealedKeyValue, shellContentSeal } from './localStoreSeal.js';
@@ -56,6 +57,14 @@ export function fileStorageBackend(dir) {
   };
 }
 
+/** The device log's names before the declared storage rename: read from the declaration itself, so the drop happens
+ *  only for a break that is declared (and a release that carries it is held by `release:check`). */
+const DEVICE_LOG_FORMER_NAMES = (() => {
+  const declared = createRequire(import.meta.url)('./storageRegister.data-break.json');
+  const n = declared?.formerNames?.deviceLog;
+  return typeof n === 'string' && n ? [n] : [];
+})();
+
 /**
  * The box's device-log storage: a directory, sealed by the shell's content key — the same composition web uses
  * (`backendSnapshotIo(sealedLocalBackend(…))`). Hand it to the agent as `deviceLogIo`; do not hydrate it yourself.
@@ -63,8 +72,11 @@ export function fileStorageBackend(dir) {
  */
 export function boxDeviceLogIo(dir, { legacyFile = null } = {}) {
   // the refusal marks by the folder; the name sealed into each row is the device log's own, as on web and phone, so a
-  // data folder restored elsewhere still opens
-  const io = backendSnapshotIo(sealedLocalBackend(fileStorageBackend(dir), { scope: dir, name: storageName('deviceLog') }));
+  // data folder restored elsewhere still opens. THE ONE EXCEPTION to "kept, not written over": a row sealed under the
+  // name the declared storage rename took away (`storageRegister.data-break.json`). Web and the phone open the new name
+  // as a new, empty store; the box keeps the same folder, so without this its old log blocked every save after the
+  // crossing and the log ran in memory, lost at each restart. Such a row is dropped once, said in the log.
+  const io = backendSnapshotIo(sealedLocalBackend(fileStorageBackend(dir), { scope: dir, name: storageName('deviceLog'), formerNames: DEVICE_LOG_FORMER_NAMES }));
   if (!legacyFile) return io;
   // THE ONE-TIME IMPORT of the plain `device-log.json` a box kept before this: the device log is the record its
   // lanes and memberships ride, and a box that came up without it would return to its circles as if it had never

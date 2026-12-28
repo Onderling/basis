@@ -172,9 +172,10 @@ const unopenedOf = (storage) => {
  * @param {object} backend  a `StorageBackend` (IndexedDB on web, AsyncStorage on mobile, memory in tests)
  * @returns {object} the same port, sealed
  */
-export function sealedLocalBackend(backend, { scope = null, name = null } = {}) {
+export function sealedLocalBackend(backend, { scope = null, name = null, formerNames = null } = {}) {
   // `scope`: the storage's own name, so a value it could not open stays refused across a rebuilt store (L1115)
-  return createSealingBackend({ backend, getStrategy: () => shellContentSeal(), ...(scope ? { markScope: scope } : {}), ...(name ? { bindName: name } : {}) });
+  // `formerNames`: the names a declared rename (a `.data-break.json`) took from this store; its rows under them are dropped
+  return createSealingBackend({ backend, getStrategy: () => shellContentSeal(), ...(scope ? { markScope: scope } : {}), ...(name ? { bindName: name } : {}), ...(formerNames ? { formerNames } : {}) });
 }
 
 /**

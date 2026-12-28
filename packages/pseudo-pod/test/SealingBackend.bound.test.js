@@ -56,3 +56,31 @@ describe('a sealed row is bound to its id and its store', () => {
     }
   });
 });
+
+describe('a row sealed under a name the store had before a declared rename', () => {
+  const strat = keyed('A', { plainRefused: true });
+  it('is dropped (deleted, said), and the ref can be written again', async () => {
+    const inner = createMemoryBackend();
+    await createSealingBackend({ backend: inner, getStrategy: async () => strat, onWarn: quiet, markScope: 'cc-log' }).put('log', { v: 'old' });
+    const said = [];
+    const b = createSealingBackend({ backend: inner, getStrategy: async () => strat, onWarn: (m) => said.push(m), markScope: 'basis.log', formerNames: ['cc-log'] });
+    expect(await b.get('log')).toBeNull();
+    expect(await inner.get('log')).toBeNull();
+    expect(said.filter((m) => /former name "cc-log"/.test(m))).toHaveLength(1);
+    await b.put('log', { v: 'new' });
+    expect((await b.get('log'))?.bytes).toMatchObject({ v: 'new' });
+  });
+
+  it('a row of another store, or another ref under the former name, is still kept', async () => {
+    const inner = createMemoryBackend();
+    await createSealingBackend({ backend: inner, getStrategy: async () => strat, onWarn: quiet, markScope: 'basis.other' }).put('log', { v: 'other' });
+    await createSealingBackend({ backend: inner, getStrategy: async () => strat, onWarn: quiet, markScope: 'cc-log' }).put('elsewhere', { v: 'x' });
+    await inner.put('copied', (await inner.get('elsewhere')).bytes);
+    const b = createSealingBackend({ backend: inner, getStrategy: async () => strat, onWarn: quiet, markScope: 'basis.log2', formerNames: ['cc-log'] });
+    expect(await b.get('log')).toBeNull();
+    expect(await inner.get('log')).not.toBeNull();
+    await expect(b.put('log', { v: 'new' })).rejects.toThrow(/not written over/);
+    expect(await b.get('copied')).toBeNull();
+    expect(await inner.get('copied')).not.toBeNull();
+  });
+});

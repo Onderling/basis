@@ -160,7 +160,20 @@ export function backendSnapshotIo(backend, ref = REF) {
   return {
     async load() {
       const head = await readText(ref);
-      if (head == null) return null;
+      if (head == null) {
+        // ABSENT, OR THERE AND NOT OPENED? A sealing backend answers null for a manifest it could not open (another
+        // key, another store's row) just as for none. Taken for "none", the first save wrote segment 0 over the old
+        // log's oldest segment before the manifest write was refused: the record lost from the front. So a manifest
+        // that reads null while its row is listed is a log this build cannot read, and the caller attaches no save.
+        if (typeof backend.list === 'function') {
+          let listed = [];
+          try { listed = await backend.list(ref); } catch { /* a listing that fails proves nothing either way */ }
+          if (Array.isArray(listed) && listed.includes(ref)) {
+            throw Object.assign(new Error('device-log: the stored manifest is there but could not be opened'), { reason: 'not-opened' });
+          }
+        }
+        return null;
+      }
       let parsed;
       try { parsed = JSON.parse(head); }
       catch (err) { throw Object.assign(new Error(`device-log: manifest does not parse (${err?.message ?? err})`), { reason: 'unparseable' }); }

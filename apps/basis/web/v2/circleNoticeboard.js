@@ -35,6 +35,9 @@ export function renderCircleNoticeboard(container, {
   // the words the host kept (a refused post leaves them in the field) and how typing tells the host (sendKeepingWords)
   draft = '',
   onDraft,
+  // the labels the person tapped on, kept by the host across repaints like the words, and how a tap tells it
+  labelsOn: labelsKept = [],
+  onLabels = null,
   onAction,
   onSendAsk = null,         // (post, match, text) => the outcome line: Ask under a match sends a question (null: it opens the thread)
   askStateOf = null,        // (post, match) => that button's state, kept by the host across repaints
@@ -107,7 +110,7 @@ export function renderCircleNoticeboard(container, {
   composer.appendChild(row);
 
   // the proposed labels as chips (the shared `labelChips`): off until tapped; the post carries the ones switched on
-  let labelsOn = [];
+  let labelsOn = Array.isArray(labelsKept) ? labelsKept : [];
   const labelRow = document.createElement('div');
   labelRow.className = 'cc-noticeboard__labels';
   const paintLabels = () => {
@@ -126,7 +129,7 @@ export function renderCircleNoticeboard(container, {
       chip.textContent = c.label;
       chip.setAttribute('aria-pressed', String(c.on));
       chip.setAttribute('aria-label', tr(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label }));
-      chip.addEventListener('click', () => { labelsOn = toggleLabel(labelsOn, c.label); paintLabels(); });
+      chip.addEventListener('click', () => { labelsOn = toggleLabel(labelsOn, c.label); onLabels?.(labelsOn); paintLabels(); });
       labelRow.appendChild(chip);
     }
     if (costKey) {

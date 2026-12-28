@@ -52,6 +52,9 @@ export const LISTS_ACCEPTS_MANIFEST = Object.freeze({
 /**
  * A self-contained lists service: per-circle store + policy-driven create/add/complete/remove + render tree.
  *
+ * `peekStoreFor` (optional, with `storeFor`) answers a read's look at a circle's store, null while it is not built:
+ * the agent's `circleStorePeek`. Exposed as `peekStore(circleId)`.
+ *
  * `openForWrite` (optional, with `storeFor`) opens a circle before a write from outside the lists' ops (a share), so
  * the circle's sync runs: the agent's `ensureCircleSync`. Exposed as `openForWrite(circleId)`.
  *
@@ -60,7 +63,7 @@ export const LISTS_ACCEPTS_MANIFEST = Object.freeze({
  * store's physical keys BE the canonical `resourceUriFor` pod URIs (`<podRoot>/group/<circleId>/items/<id>.json`).
  * Omitted → `createCircleStores`' `mem://circles/` default (the no-pod memory/IDB path).
  */
-export function makeCircleLists({ storeFor, openForWrite = null, dataSource, manifests, rootPrefix } = {}) {
+export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = null, dataSource, manifests, rootPrefix } = {}) {
   // WHICH STORE. A composition that has one — every production shell — passes `storeFor`, the circle's
   // own `CircleItemStore`, and lists then live where every other item lives: one store per circle, on the
   // one fan-out path, obeying the circle's data-move branch (fan-out · pod-signal · pod-only · ref+blob)
@@ -117,6 +120,16 @@ export function makeCircleLists({ storeFor, openForWrite = null, dataSource, man
      * `ensureCircleSync`); without one there is nothing to open (a private registry syncs nothing).
      */
     openForWrite: async (circleId) => { if (typeof openForWrite === 'function') await openForWrite(circleId); },
+    /**
+     * A READ's look at the circle's store: null while it is not built, so a read never builds (and caches) a store before
+     * its medium exists, as `hostCircles.storeFor` does for a post's read. A composition over the circle store passes
+     * `peekStoreFor` (the agent's `circleStorePeek`); without one this is `storeFor` (a private registry builds nothing
+     * that could come too early).
+     */
+    peekStore: (circleId) => {
+      if (typeof peekStoreFor === 'function') { try { return peekStoreFor(circleId) ?? null; } catch { return null; } }
+      try { return s(circleId); } catch { return null; }
+    },
     /**
      * A new list. `opts.defaultChild` — one of the kinds a list accepts — is what a bare add to THIS list makes (a
      * chores list: `task`); one the list type does not accept is not stored, so the type's default applies.

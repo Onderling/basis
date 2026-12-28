@@ -12,13 +12,15 @@
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
 
 /**
- * @param {() => ({ circleStoreFor?: Function, ensureCircleSync?: Function }|null)} agentOf
+ * @param {() => ({ circleStoreFor?: Function, circleStorePeek?: Function, ensureCircleSync?: Function }|null)} agentOf
  * @returns {ReturnType<typeof makeCircleLists>}
  */
 export function circleListsOverAgent(agentOf) {
   const agent = () => (typeof agentOf === 'function' ? agentOf() : null);
   return makeCircleLists({
     storeFor: (circleId) => agent()?.circleStoreFor?.(circleId),
+    // a read looks, it never builds: a store built before its medium exists would run over the wrong backing
+    peekStoreFor: (circleId) => agent()?.circleStorePeek?.(circleId) ?? null,
     openForWrite: async (circleId) => { await agent()?.ensureCircleSync?.(circleId); },
   });
 }

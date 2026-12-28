@@ -21,7 +21,7 @@ import { t, lang } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import ProfileBasics from './ProfileBasics.js';
 import Btn from './Btn.js';
-import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../../../../basis/src/v2/driversSection.js';
+import { driverSections, interestTagsAfter, saveDriver, removeDriver, addFormMatchChoice, matchChoiceTargets } from '../../../../basis/src/v2/driversSection.js';
 import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';
 import { setMatchMode } from '../../../../basis/src/v2/matchSteering.js';   // "use for matching": off · quiet · notify
 import { MATCH_MODES } from '@onderling/agent-registry';
@@ -70,8 +70,9 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
   const [picUri, setPicUri] = useState(null);             // current profile picture as a data: URI (or null)
   const [openEditor, setOpenEditor] = useState(null);     // property key whose inline editor is open
   const [propDrafts, setPropDrafts] = useState({});       // free-text property edits before save
-  const [driverForm, setDriverForm] = useState(null);           // {section, text, tags, on} | null — a section's add form (`on` = the proposed labels tapped on)
+  const [driverForm, setDriverForm] = useState(null);           // {section, text, tags, on, matchMode} | null — a section's add form (`on` = the proposed labels tapped on, `matchMode` = the matching value tapped, null until then)
   const [interestDraft, setInterestDraft] = useState('');        // the interest being typed (one tag)
+  const [interestMatch, setInterestMatch] = useState(null);      // the matching value tapped in the interest form, null until then
   const [personaForm, setPersonaForm] = useState(null);   // {name} | null — the dashed new-persona form
   const [addShareFor, setAddShareFor] = useState(null);   // circleId whose share-affordance is open
   const [shareState, setShareState] = useState({});       // `${circleId}:${personaId}` → 'sharing' | the share's result
@@ -116,11 +117,12 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
 
   // the drivers (offerings · interests · goals) on the general persona, through the one shared write path (web parity)
   const onSaveDriver = useCallback(async (section, input) => {
-    await saveDriver({ callSkill, personaId: model?.defaultId ?? 'default', section, input });
+    await saveDriver({ callSkill, personaId: model?.defaultId ?? 'default', section, input, matchTargets: matchChoiceTargets(model) });
     setDriverForm(null);
     setInterestDraft('');
+    setInterestMatch(null);
     await load();
-  }, [callSkill, model?.defaultId, load]);
+  }, [callSkill, model, load]);
   const onRemoveDriver = useCallback(async (key) => {
     await removeDriver({ callSkill, personaId: model?.defaultId ?? 'default', key });
     await load();
@@ -326,8 +328,12 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                 <View style={styles.form}>
                   <ThemedTextInput style={styles.input} value={interestDraft} placeholder={t('circle.mij.interest_add_ph')}
                     placeholderTextColor={theme.color.inkSoft} onChangeText={setInterestDraft} testID="mij-interest-input" />
+                  <AddFormMatching ds={ds} picked={interestMatch} onPick={setInterestMatch} styles={styles} />
                   <Btn variant="primary" label={t('circle.mij.offering_save')} testID="mij-interest-add"
-                    onPress={() => { if (interestDraft.trim()) onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { add: interestDraft }) }); }} />
+                    onPress={() => {
+                      const matchMode = addFormMatchChoice(ds, interestMatch)?.chosen ? interestMatch : null;
+                      if (interestDraft.trim()) onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { add: interestDraft }), ...(matchMode ? { matchMode } : {}) });
+                    }} />
                 </View>
               ) : driverForm?.section === ds.id ? (
                 <View style={styles.form}>
@@ -355,12 +361,14 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                       </View>
                     );
                   })()}
+                  <AddFormMatching ds={ds} picked={driverForm.matchMode ?? null} onPick={(mode) => setDriverForm((f) => ({ ...f, matchMode: mode }))} styles={styles} />
                   <View style={styles.formActions}>
                     <Pressable style={styles.btnPrimary} accessibilityRole="button"
                       onPress={() => {
                         if (!driverForm.text.trim() && !driverForm.tags.trim()) return;
                         const { labels, categoryId } = labelChips({ text: driverForm.text, kind: ds.kind, on: driverForm.on });
-                        onSaveDriver(ds.id, { text: driverForm.text.trim(), tags: driverForm.tags.trim(), labels, categoryId });
+                        const matchMode = addFormMatchChoice(ds, driverForm.matchMode ?? null)?.chosen ? driverForm.matchMode : null;
+                        onSaveDriver(ds.id, { text: driverForm.text.trim(), tags: driverForm.tags.trim(), labels, categoryId, ...(matchMode ? { matchMode } : {}) });
                       }}>
                       <Text style={styles.btnPrimaryText}>{t('circle.mij.offering_save')}</Text>
                     </Pressable>
@@ -371,7 +379,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                 </View>
               ) : (
                 <Pressable style={styles.addDashed} accessibilityRole="button" testID={`mij-add-${ds.id}`}
-                  onPress={() => setDriverForm({ section: ds.id, text: '', tags: '', on: [] })}>
+                  onPress={() => setDriverForm({ section: ds.id, text: '', tags: '', on: [], matchMode: null })}>
                   <Text style={styles.addDashedText}>{t(ds.id === 'goals' ? 'circle.mij.goal_add' : 'circle.mij.offering_add')}</Text>
                 </Pressable>
               )}
@@ -664,6 +672,30 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
         ) : null}
       </Section>
     </ScrollView>
+  );
+}
+
+/**
+ * The add form's "use for matching" (the shared `addFormMatchChoice`, web parity: circleMij.js `addFormMatching`): three
+ * buttons, the usual one pressed until the person taps another. Paint only.
+ */
+function AddFormMatching({ ds, picked, onPick, styles }) {
+  const choice = addFormMatchChoice(ds, picked);
+  if (!choice) return null;
+  return (
+    <View style={styles.matching} testID={`mij-add-matching-${ds.id}`}>
+      <Text style={styles.matchingTitle}>{t('circle.mij.add_matching_title')}</Text>
+      <View style={styles.matchingModes} accessibilityLabel={t('circle.mij.add_matching_title')}>
+        {choice.modes.map((mode) => (
+          <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: mode === choice.mode }}
+            style={[styles.matchingMode, mode === choice.mode && styles.matchingModeActive]}
+            onPress={() => onPick(mode)} testID={`mij-add-matching-${ds.id}-${mode}`}>
+            <Text style={[styles.matchingModeText, mode === choice.mode && styles.matchingModeTextActive]}>{t(`circle.mij.match_mode.${mode}`)}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.matchingNote}>{t('circle.mij.add_matching_note')}</Text>
+    </View>
   );
 }
 

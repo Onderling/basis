@@ -1,19 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Network security config.
+  Network security config: one for every build, also the one a person installs.
 
-  Development-permissive: cleartext is allowed for ALL hosts because
-  the NKN bootstrap RPC nodes (Bundle G2, #264 — 2026-05-27) are HTTP
-  IPs that change over time, e.g. 172.245.30.19.  Without this the
-  NKN client gets `CLEARTEXT communication not permitted by network
-  security policy` on every seed-node lookup and never connects.
+  Plain text is allowed for every host, ONLY because NKN still needs plain ws. Its nodes are IP addresses that change
+  (they cannot be named in a domain list), and on the main network most nodes do not take wss: with nkn-sdk's
+  `tls: true` the client got "predecessor node doesn't support WSS protocol" and did not connect (2026-12-28), and a
+  client is served by its address's node, so a person's NKN address could stay unreachable. So the client dials
+  ws://<node ip>:30002 and that node's http:// RPC. What it carries is sealed end to end; the node sees which addresses
+  talk.
 
-  Production hardening (future): swap to a per-host exemption list of
-  the canonical NKN bootstrap nodes (or use only HTTPS-capable nodes
-  via a custom rpcServerAddr), and keep the loopback exception for
-  Detox + Metro.  For now the unrestricted permit matches the
-  `usesCleartextTraffic="true"` pattern nkn-test apps use in their
-  src/debug/AndroidManifest.xml.
+  Off one's own network the rest is encrypted in transit: the relay a release-key build is made with is wss://
+  (app.config.js refuses another), and the place search, a pod and a model service are https:// addresses. A
+  connection point a person adds in the Connection setting may be ws:// only to a host on their own network
+  (isHomeNetworkHost, packages/core/src/identity/addressPossession.js). Dev and walk builds also dial Metro and a walk's
+  relay on the laptop at ws://.
+
+  The day NKN opens with tls (NKN_DIALS_TLS in packages/transports/src/NknTransport.js), set this to "false":
+  scripts/lint-android-release-surface.mjs turns red then, so the allowance cannot outlive its reason.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />

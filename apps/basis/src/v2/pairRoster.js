@@ -22,7 +22,7 @@
  * The contact row carries `pairCircleId` once the roster exists (Contacten paints "verbonden"); the launcher hides
  * the `pair-` ids. Nothing new on the wire: an invite, a redeem, a join, a role statement.
  */
-import { PAIR_CIRCLE_PREFIX, isPairCircleId, pairFounderOf } from './pairCircleId.js';
+import { PAIR_CIRCLE_PREFIX, isPairCircleId, pairFounderOf, pairOthersCount } from './pairCircleId.js';
 import { quickCreateCircle } from './circleCreate.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from './circleInvite.js';
 import { decodeInvite, applyJoinRevealState } from '../core/wizards/joinGroupState.js';
@@ -147,6 +147,24 @@ export function createPairRoster({
     if (!row?.revealPreset) return;
     const persona = await personaOf(contactWebid);
     try { await applyJoinRevealState({ state: { persona: persona ?? 'default', revealPreset: row.revealPreset }, callSkill, contextId: circleId }); } catch { /* the default disclosure is strict */ }
+  };
+  /**
+   * A PAIR STAYS A PAIR (Frits 2026-12-27: "keep a pair a pair"): a pair circle whose roster holds the sender AND anyone
+   * besides me and them is left at once and never recorded as ours. (The lookup already takes such a circle for nobody's
+   * pair, `findPairCircle`; this also takes me out of it.) The invite's circle id is the sender's word: a sender who is
+   * NOT on that roster (someone naming my pair with another person, or an address I cannot place) makes me leave
+   * nothing. `'left'` · `'not-theirs'` (the sender is not on it) · null (only the two of us, or unreadable).
+   */
+  const leftForOthers = async (contactWebid, circleId) => {
+    let rows = null;
+    try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? null; } catch { rows = null; }
+    if (!rows) return null;
+    const person = personOf(contactWebid);
+    if (pairOthersCount(rows, [person]) === pairOthersCount(rows, [])) return 'not-theirs';
+    if (pairOthersCount(rows, [selfWebid, await meFor(contactWebid), person]) === 0) return null;
+    logger?.warn?.(`[pair-roster] ${circleId.slice(0, 12)}… holds someone besides the two of us: leaving it`);
+    try { await callSkill('pinboard', 'leaveGroup', { groupId: circleId, confirm: true }); } catch (err) { logger?.warn?.(`[pair-roster] could not leave: ${err?.message ?? err}`); }
+    return 'left';
   };
   const recordOnContact = async (webid, circleId) => {
     try { await callSkill('pinboard', 'addContact', { webid, pairCircleId: circleId }); } catch { /* the row is a convenience; the roster is the fact */ }
@@ -282,7 +300,12 @@ export function createPairRoster({
       // invite, and the card is not in the book yet when the invite is read.
       const expected = typeof invite?.groupId === 'string' ? invite.groupId : null;
       if (!expected || !isPairCircleId(expected)) { logger?.warn?.(`[pair-roster] refused an invite from ${String(fromAddr).slice(0, 12)}…: not a pair circle`); return { joined: false, reason: 'not-our-pair' }; }
-      if ((await myCircles()).has(expected)) { await recordOnContact(contact, expected); return { joined: false, reason: 'already-in', circleId: expected }; }
+      if ((await myCircles()).has(expected)) {
+        const held = await leftForOthers(contact, expected);
+        if (held === 'left') return { joined: false, reason: 'pair-not-two', circleId: expected };
+        if (held === 'not-theirs') return { joined: false, reason: 'not-our-pair' };   // not the sender's to name: no leave, no row
+        await recordOnContact(contact, expected); return { joined: false, reason: 'already-in', circleId: expected };
+      }
       // WHO HOLDS A PAIR CIRCLE WITH A CONTACT JOINS NO OTHER WITH THEM: the one held stays theirs, and my next turn
       // invites them into it ("whoever holds it invites", `prepare`). Only my own delete of it ends that.
       const held = await ourPairCircle(contact);
@@ -302,6 +325,7 @@ export function createPairRoster({
           ...(typeof onJoined === 'function' ? { onJoined } : {}),
         });
         if (r?.error) { logger?.warn?.(`[pair-roster] the join failed: ${r.error}`); return { joined: false, reason: r.error, circleId: expected }; }
+        if ((await leftForOthers(contact, expected)) === 'left') return { joined: false, reason: 'pair-not-two', circleId: expected };
         await recordOnContact(contact, expected);
         return { joined: true, circleId: expected };
       })().finally(() => inFlight.delete(contact));

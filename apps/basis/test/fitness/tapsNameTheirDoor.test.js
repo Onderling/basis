@@ -43,6 +43,9 @@ const NOT_A_PERSONS_ACT = {
   'apps/basis/src/v2/householdExport.js': {
     'lists.createList': 1,   // restoring an export: the owner's own restore, recreating the household's lists
   },
+  'apps/basis/src/v2/pairRoster.js': {
+    'pinboard.leaveGroup': 1,   // a pair circle that holds a third person is left by the device ("keep a pair a pair")
+  },
   'apps/basis/src/v2/householdTemplate.js': {
     'lists.createList': 1,   // the bot's first start making its template's lists: the device's own act
   },

@@ -32,6 +32,7 @@
  * @returns {(fromAddr: string, payload: object) => Promise<void>}
  */
 
+import { isPairCircleId, pairOthersCount } from '../../v2/pairCircleId.js';
 import { inviteRefusalOf } from '../../v2/inviteRefusals.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
@@ -104,7 +105,15 @@ export function makeHandleGroupRedeemRequest({
     const joiner = overNkn ? signer : fromAddr;
     let reply;
     try {
-      const result = await callSkill('pinboard', 'verifyMembershipCodeForPeer', {
+      // A PAIR STAYS A PAIR (Frits 2026-12-27): a pair circle that holds two people already admits no third, before any
+      // code is checked or any redemption written; one of the two asking again goes on as before. Who asks is the joiner
+      // as proven (the signing key over NKN, else the sending address) and its canonical key; never an address the
+      // request's body names, which anyone can write
+      const full = isPairCircleId(groupId) && pairOthersCount(
+        (await callSkill('pinboard', 'listGroupMembers', { groupId }))?.members,
+        [joiner, typeof identityOf === 'function' ? identityOf(joiner) : null, typeof identityOf === 'function' ? identityOf(fromAddr) : null],
+      ) >= 2;
+      const result = full ? { error: 'pair-full' } : await callSkill('pinboard', 'verifyMembershipCodeForPeer', {
         groupId, code,
         requesterWebid: joiner,
         requesterKey: (!overNkn && typeof identityOf === 'function' ? identityOf(fromAddr) : null) || joiner,

@@ -15,6 +15,9 @@ catalogue's baseline and moves here as it is written up.
   changing one leaves the other. The list says on each row which persona it is. A contact given to another persona takes
   its thread along. One id names both, the person and whose contact (`apps/basis/src/v2/contactId.js`; the book keeps one
   row per persona and person); held by `personaTwoContacts.relay.test.js`.
+- A pair circle stays two people (Frits 2026-12-27): the admitting device refuses a third (`pair-full`, in
+  `groupRedeem.js`), and the joining side leaves a pair circle that holds anyone else (`pairRoster.js`, `pairOthersCount`);
+  held by `groupRedeemPairStaysAPair.test.js` and `pairRoster.test.js`.
 - Accept a request: the held card becomes a contact (as a scanned card does) and the held messages move into the
   thread, in order. A circle member's request has no card: Accept makes them a contact by the name they have in the
   circle (Accept is the choice). A stranger's request without a card adds no one to the book. (The Contacten section that offers it is still being built.)

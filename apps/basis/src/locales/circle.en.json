@@ -414,6 +414,10 @@
       "text": "You are not in this circle now, and this invite was made on your own device, so it cannot let you in. Ask another admin for an invite.",
       "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
     },
+    "pair_full": {
+      "text": "This is a conversation between two people, and it has two already. Nobody else can join it.",
+      "doc": "A join refused: the invite is into a pair circle (a contact conversation) that already holds two people."
+    },
     "cannot_reach_you": {
       "text": "This circle cannot reach you this way: it keeps no shared pod, and you asked without a connection point. Ask for an invite with a connection point, or set one, and try again.",
       "doc": "A join refused by the admin: asked over NKN, into a circle with no shared pod that would reach the joiner afterwards."

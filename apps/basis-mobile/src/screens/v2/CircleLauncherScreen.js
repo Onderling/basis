@@ -1604,7 +1604,7 @@ export default function CircleLauncherScreen({
   );
   const personaEditor = (
     <PersonaEditor
-      personaId={myPersona} onClose={() => { setMyPersona(null); refreshPersonaButton(); }} styles={styles}
+      personaId={myPersona} onClose={() => { setMyPersona(null); refreshPersonaButton(); }}
       callSkill={bundle?.callSkill} circles={circles}
     />
   );
@@ -5596,7 +5596,7 @@ function CircleDetail({
 
       {/* The "Mij → persona's" surface, opened from a profile row on the agents surface. */}
       <PersonaEditor
-        personaId={aboutMePersona} onClose={() => setAboutMePersona(null)} styles={styles}
+        personaId={aboutMePersona} onClose={() => setAboutMePersona(null)}
         callSkill={rawCallSkill} circles={circles} emitMemberProps={emitMemberProps}
         lastShared={disclosureShareMemo} resealMediaForCircle={resealMediaForCircle}
         profilePicture={profilePicture}

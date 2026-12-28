@@ -113,7 +113,7 @@ describe('messaging on the phone — a circle round trip and a contact round tri
     // the choice is on the persona's card in the person's editor (the persona button): off = "ask first, like anyone else"
     await openAboutMe();
     const off = by.id('mij-first-contact-default-circleMembersMayWrite-false');
-    await waitFor(element(off)).toBeVisible().whileElement(by.id('mij-scroll')).scroll(300, 'down');
+    await waitFor(element(off)).toBeVisible().whileElement(by.id('circle-aboutme-panel-scroll')).scroll(300, 'down');
     await element(off).tap();
     await device.takeScreenshot('msg-05c-members-ask-first');
     await tapSoon(by.id('circle-aboutme-panel-close'));

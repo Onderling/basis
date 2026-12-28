@@ -109,3 +109,15 @@ describe('"Name and personas" on the phone: the shared window with the five card
     expect(src).not.toMatch(/<ScrollView\b/);   // the window scrolls
   });
 });
+
+describe('"Name and personas" scrolls in the window, and the device walks scroll that', () => {
+  it('the editor body names no scroll of its own; the walks scroll the window\'s (PartWindow `<testID>-scroll`)', () => {
+    expect(read('../src/screens/v2/CircleMijScreen.js')).not.toMatch(/mij-scroll/);
+    expect(read('../src/screens/v2/PartWindow.js')).toMatch(/testID=\{`\$\{testID\}-scroll`\}/);
+    for (const walk of ['../e2e/messaging.test.js', '../e2e/messagingRequest.test.js', '../e2e/support/plusWalk.js']) {
+      const src = read(walk);
+      expect(src, walk).not.toMatch(/mij-scroll/);
+      expect(src, walk).toMatch(/whileElement\(by\.id\('circle-aboutme-panel-scroll'\)\)/);
+    }
+  });
+});

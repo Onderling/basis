@@ -7985,6 +7985,10 @@
       "text": "A tester code is kept for this connection point. Type a new one to replace it.",
       "doc": "The Connection field, under the tester code box: this device keeps a code for the address shown (never the code itself)."
     },
+    "relay_code_not_kept": {
+      "text": "Saved {{url}}, but the tester code was not kept: this screen cannot keep it. Enter it in the question when no connection point is known, or use the invite link.",
+      "doc": "The Connection field after a save on a host that cannot keep the tester code typed beside it (relaySavedLine: codeNotKept)."
+    },
     "relay_code_placeholder": {
       "text": "Tester code (only if you were given one)",
       "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."

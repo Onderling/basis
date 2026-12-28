@@ -102,3 +102,19 @@ describe('the Connection field\'s save, both shells', () => {
     expect(seen).toEqual([['apply', RELAY], ['apply', '']]);
   });
 });
+
+describe('the follow-ups: an old link, a host that keeps no code', () => {
+  it('a link written with the code in its query (before the fragment) leaves the address bar too', () => {
+    const shown = withoutRelayCode(`https://onderling.org/basis/?join=a&relay=${encodeURIComponent(RELAY)}&relaycode=${CODE}#t=1`);
+    expect(shown).not.toContain(CODE);
+    expect(shown).toContain('join=a');
+    expect(shown).toContain('#t=1');
+  });
+  it('a save whose host kept no typed code says so, in en and nl', () => {
+    const line = relaySavedLine({ ok: true, effective: RELAY, reload: true, codeNotKept: true });
+    expect(line).toEqual({ key: 'circle.mydata.relay_code_not_kept', vars: { url: RELAY } });
+    expect(en.mydata?.relay_code_not_kept?.text).toBeTruthy();
+    expect(nl.mydata?.relay_code_not_kept?.text).toBeTruthy();
+    expect(relaySavedLine({ ok: true, effective: RELAY, reload: true }).key).toBe('circle.mydata.relay_saved_reload');
+  });
+});

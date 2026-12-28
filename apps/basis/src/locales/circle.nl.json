@@ -7987,6 +7987,10 @@
       "text": "Voor dit verbindingspunt is een testcode bewaard. Typ een nieuwe om hem te vervangen.",
       "doc": "The Connection field, under the tester code box: this device keeps a code for the address shown (never the code itself)."
     },
+    "relay_code_not_kept": {
+      "text": "{{url}} is opgeslagen, maar de testcode niet: dit scherm kan hem niet bewaren. Vul hem in bij de vraag als er geen verbindingspunt bekend is, of gebruik de uitnodigingslink.",
+      "doc": "The Connection field after a save on a host that cannot keep the tester code typed beside it (relaySavedLine: codeNotKept)."
+    },
     "relay_code_placeholder": {
       "text": "Testcode (alleen als je er een kreeg)",
       "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."

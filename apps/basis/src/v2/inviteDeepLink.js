@@ -48,15 +48,17 @@ export function linkRelayCode(text) {
 }
 
 /**
- * The address a page shows once it has read a link's tester code: the same, without `relaycode` (null when the address
- * carried none, so nothing needs replacing). The shells put it in the address bar at once (never in the history).
+ * The address a page shows once it has read a link's tester code: the same, without `relaycode` in its fragment, nor in
+ * its query (a link written before the code moved to the fragment), or null when it carried none, so nothing needs
+ * replacing. The shells put it in the address bar at once (never in the history).
  */
 export function withoutRelayCode(href) {
   try {
     const u = new URL(href);
     const fragment = new URLSearchParams(u.hash.replace(/^#/, ''));
-    if (!fragment.has(RELAY_CODE_PARAM)) return null;
+    if (!fragment.has(RELAY_CODE_PARAM) && !u.searchParams.has(RELAY_CODE_PARAM)) return null;
     fragment.delete(RELAY_CODE_PARAM);
+    u.searchParams.delete(RELAY_CODE_PARAM);
     const rest = fragment.toString();
     return u.pathname + u.search + (rest ? `#${rest}` : '');
   } catch { return null; }

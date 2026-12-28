@@ -78,9 +78,11 @@ describe('where a question lands', () => {
 
   it('a member\'s question the door could not let on is told to its sender as not delivered, naming no offering state', async () => {
     const { s } = sides({ policy: both, undeliveredWords: (x) => `niet bezorgd: ${x}` });
-    const sent = [];
-    s.sendWith((t) => { sent.push(t); return { sent: Promise.resolve({ delivered: true }) }; });
+    const sent = []; const turns = [];
+    // a notice, never a stored turn: a stored turn would count them as written to, and let on all they send after it
+    s.sendWith((t) => { turns.push(t); return { sent: Promise.resolve({ delivered: true }) }; }, async (t) => { sent.push(t); return { delivered: true }; });
     expect(await s.undelivered(turn())).toBe(true);
+    expect(turns, 'not through sendTurn').toEqual([]);
     expect(sent).toEqual([{ peerAddr: 'addr-ann', threadId: 'pk-ann', inCircle: 'k1', text: 'niet bezorgd: fietsen maken', offeringAnswer: { id: 'q1', verdict: 'undelivered', offering: 'fietsen maken' } }]);
     expect(await s.undelivered(turn({ fromAddr: 'addr-zed' })), 'no member there: nobody to tell').toBe(false);
     expect(sent).toHaveLength(1);

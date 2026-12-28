@@ -7315,7 +7315,7 @@
         },
         "undelivered": {
           "text": "Not delivered: {{offering}}",
-          "doc": "the line above the turn that tells the asker their question about an offering never got through the other side's door."
+          "doc": "The line above the turn that tells the asker their question about an offering never got through the other side's door."
         }
       },
       "decline_words": {
@@ -7324,7 +7324,7 @@
       },
       "undelivered_words": {
         "text": "Your question could not be delivered: {{offering}}. Nothing about it was kept.",
-        "doc": "the words a device sends back, in its owner's language, when its door could not let a member's question in (too large, nowhere to hold it); says nothing about the offering."
+        "doc": "The words a device sends back, in its owner's language, when its door could not let a member's question in (too large, too busy, nowhere to hold it); says nothing about the offering."
       },
       "accept_words": {
         "text": "Yes, that is fine: {{offering}}.",

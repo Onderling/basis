@@ -217,7 +217,9 @@ one before. "No daily number" means this: a member of a circle can put any numbe
 right after you declined, and also by naming something you do not offer or do not show (those arrive among your
 messages, with a remark). Until you have written to someone, at most three of their messages a day reach you; a
 question from a member is never one of those three. A message past the three is lost, and the app tells neither of you.
-A member's question your app cannot take in at all (too large) is told to its sender as not delivered.
+Your device also has a cap on how many turns it takes in an hour from people it does not know, and questions from members
+count toward that cap: it protects the device. A member's question your app cannot take in at all (too large, or over
+that cap) is told to its sender as not delivered, once.
 
 Blocking someone stops their private messages and their questions on the device where you blocked them. If you also use
 a box or a second phone, block them there too in this test version.

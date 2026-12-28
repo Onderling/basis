@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
+import { createOfferingAskSides } from '../../src/v2/offeringAskTurn.js';
 
 const Q = { circleId: 'k1', offering: 'fietsen maken', id: 'q1' };
 function channel({ sealFor = null, openFor = null, ...o } = {}) {
@@ -70,5 +71,59 @@ describe('a member\'s question the door drops', () => {
     const c = compose(false);
     await c.arrive('x'.repeat(17 * 1024));
     expect(c.asks.undelivered).not.toHaveBeenCalled();
+  });
+});
+
+// THE ANSWER IS A NOTICE, NOT A TURN: answering with a stored turn counted the asker as written to, so
+// the door let on everything they sent after it. Real sides, a real store: the next plain turn is still held.
+describe('telling a member their question was not delivered', () => {
+  const compose = () => {
+    const items = [];
+    const itemStore = { addItems: vi.fn(async (d) => { const p = d.map((x, i) => ({ id: `id-${items.length + i}`, addedAt: 1, ...x })); items.push(...p); return p; }), listOpen: vi.fn(async () => items.slice()) };
+    const hold = vi.fn(async () => ({ held: true }));
+    const messageRequests = { isKnown: () => false, isBlocked: () => false, placesAddress: async () => true, isMember: async () => false, policy: async () => 'request', hold, onCircleChanged: () => {} };
+    const sides = createOfferingAskSides({
+      asks: () => ({}), myAddressIn: (c) => (c === 'k1' ? 'addr-me' : null), myCircles: async () => ['k1'],
+      memberIn: async (c, who) => (who === 'addr-ann' ? { webid: 'pk-ann', circleAddress: 'addr-ann' } : null),
+      personaIn: () => 'default', driversOf: async () => ({}), policyOf: async () => ({ perContext: {} }),
+      acceptWords: (x) => x, declineWords: (x) => x, undeliveredWords: (x) => `niet bezorgd: ${x}`, canSeal: async () => true,
+    });
+    const undelivered = vi.fn((m) => sides.undelivered(m));
+    const sendToPeer = vi.fn(async () => ({ delivered: true }));
+    const ch = createContactThreadChannel({ sendToPeer, itemStore, messageRequests, offeringAsks: { ...sides, undelivered }, sealFor: async () => ({ sealed: 'BOX' }) });
+    const handler = ch.messageHandler(vi.fn());
+    const arrive = (id, text, more = { offeringAsk: Q }) => handler('addr-ann', { subtype: 'contact-msg', messageId: id, text, ts: 1, ...more }, { to: 'addr-me' });
+    return { arrive, hold, items, sendToPeer, undelivered };
+  };
+  const big = 'x'.repeat(17 * 1024);   // past the size every turn is held to
+
+  it('goes sealed to their address in the circle, stores no turn, and their next plain turn is still held', async () => {
+    const c = compose();
+    await c.arrive('m1', big);
+    await vi.waitFor(() => expect(c.sendToPeer).toHaveBeenCalledTimes(1));
+    expect(c.sendToPeer.mock.calls[0][0]).toBe('addr-ann');
+    expect(c.sendToPeer.mock.calls[0][2]).toEqual({ circleId: 'k1' });
+    expect(JSON.stringify(c.sendToPeer.mock.calls[0][1])).not.toMatch(/fietsen|niet bezorgd/);
+    expect(c.items, 'no thread turn').toEqual([]);
+    await c.arrive('m2', 'hoi', {});
+    expect(c.hold, 'not counted as written to').toHaveBeenCalledTimes(1);
+  });
+
+  it('a question delivered twice is decided once: the repeat tells nothing', async () => {
+    const c = compose();
+    await c.arrive('m1', 'Kan het?');
+    await c.arrive('m1', 'Kan het?');
+    await new Promise((r) => setTimeout(r, 5));
+    expect(c.undelivered).not.toHaveBeenCalled();
+    expect(c.sendToPeer).not.toHaveBeenCalled();
+  });
+
+  it('told once per sender, however many are refused', async () => {
+    const c = compose();
+    await c.arrive('m1', big);
+    await c.arrive('m2', big);
+    await vi.waitFor(() => expect(c.sendToPeer).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 5));
+    expect(c.undelivered).toHaveBeenCalledTimes(1);
   });
 });

@@ -55,10 +55,12 @@ export function createMessageRequestDoor({ isKnown, iWrote = null, isMember = nu
   // a request, below), and a known peer is admitted without a question
   const admission = createInboundAdmission({ admit: async () => ({ known: true }), isKnown, answered: iWrote, open: true, count, now });
 
-  return async function decide({ contactId, fromAddr, text = '', card = null, messageId = null, ts = null, file = false, policy = 'request', to = null, linkToken = null, question = false } = {}) {
+  return async function decide({ contactId, fromAddr, text = '', card = null, messageId = null, ts = null, file = false, policy = 'request', to = null, linkToken = null, question = false, onDropped = null } = {}) {
+    // why a turn was dropped, for a caller that answers its sender (`{reason, tell}`: tell once per sender; never a repeat)
+    const dropped = (reason, tell) => { try { onDropped?.({ reason, tell: tell === true && reason !== 'duplicate' }); } catch { /* never breaks a turn */ } return 'dropped'; };
     const mayWrite = async () => { try { return typeof isMember === 'function' && (await isMember({ contactId, fromAddr, to })) === true; } catch { return false; } };
     const r = await admission({ contactId, fromAddr, text, messageId, channel: 'contact', to, uncounted: question === true });
-    if (!r.admitted) return 'dropped';   // the admission said its own count line
+    if (!r.admitted) return dropped(r.reason, r.tell);   // the admission said its own count line
     if (!r.stranger || policy === 'open') return 'known';
     // a shared link's first opener: their first turn uses the link, their later turns pass while its use names them
     const by = contactId || fromAddr;
@@ -90,6 +92,6 @@ export function createMessageRequestDoor({ isKnown, iWrote = null, isMember = nu
     if (again.held) return 'held';
     refused(typeof again.reason === 'string' && again.reason ? again.reason : 'not-held');
     said(why);
-    return 'dropped';
+    return dropped(why, true);
   };
 }

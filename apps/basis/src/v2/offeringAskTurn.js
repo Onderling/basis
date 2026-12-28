@@ -94,6 +94,7 @@ export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn,
     if (typeof fn !== 'function') throw new TypeError(`offering asks: ${k} is required`);
   }
   let send = null;   // the contact channel's `sendTurn`, handed over when the shell composes the channel
+  let notice = null;   // …and its `sendNotice`: sent, never stored as a turn
   const say = (reason) => { try { refused?.(reason); } catch { /* the log never breaks a turn */ } };
   const mkId = typeof genId === 'function' ? genId : () => `oa-${now()}-${Math.random().toString(36).slice(2, 10)}`;
   const addressIn = (circleId) => { try { return myAddressIn(circleId) ?? null; } catch { return null; } };
@@ -148,13 +149,15 @@ export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn,
    */
   async function undelivered(m) {
     const ask = offeringAskOf(m?.offeringAsk);
-    if (!ask || typeof send !== 'function' || typeof undeliveredWords !== 'function') return false;
+    if (!ask || typeof notice !== 'function' || typeof undeliveredWords !== 'function') return false;
     try {
       const row = (await fromMemberOf(ask.circleId, m)).row;
       const to = typeof row?.circleAddress === 'string' && row.circleAddress ? row.circleAddress : null;
       if (!to) return false;
-      const res = await send({ peerAddr: to, threadId: row.webid, inCircle: ask.circleId, text: undeliveredWords(ask.offering), offeringAnswer: { id: ask.id, verdict: 'undelivered', offering: ask.offering } }).sent;
-      return !res?.refused;
+      // a notice, not a turn: answering with a stored turn would count them as written to, and the door would let on
+      // everything they send after it
+      const res = await notice({ peerAddr: to, threadId: row.webid, inCircle: ask.circleId, text: undeliveredWords(ask.offering), offeringAnswer: { id: ask.id, verdict: 'undelivered', offering: ask.offering } });
+      return res?.delivered === true;
     } catch { return false; }
   }
 
@@ -247,6 +250,6 @@ export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn,
     arrived, ask, tell, isMemberQuestion, undelivered,
     /** What this person asked others, newest first. */
     sent: (o = {}) => asks().sent(o),
-    sendWith: (fn) => { send = typeof fn === 'function' ? fn : null; },
+    sendWith: (fn, bare = null) => { send = typeof fn === 'function' ? fn : null; notice = typeof bare === 'function' ? bare : null; },
   });
 }

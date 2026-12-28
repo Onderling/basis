@@ -3914,9 +3914,11 @@ that circle who asked whom, because a circle's store syncs to all of them.
    ordinary message and counts as one; otherwise naming anything at all would be a way past the budget.
    *Amended 2026-12-27 (Frits): no question counts. A question from a member of the circle it names, to my address
    there, never counts against that budget, whether the list takes it or not; a turn that only claims to be a question
-   (its sender is no member there) is an ordinary message and counts. A member's question the door still cannot let on
-   (too large, nowhere to hold it) is told to its sender as not delivered, with fixed words that say nothing about the
-   offering.*
+   (its sender is no member there) is an ordinary message and counts. The device's own cap on turns per hour from people
+   it does not know still holds for these questions: it protects the device, whoever writes. A member's question the
+   door refuses for real (too large, over that cap, nowhere to hold it; never a repeat of one already decided) is told
+   to its sender as not delivered, once per sender, by a notice that is not stored as a turn (so the sender does not
+   count as written to), with fixed words that say nothing about the offering.*
 9. The setting does not travel. Ask on something a member shows always sends the question; the asker's phone does not know,
    and does not say, whether questions about it are on. Switching it on for something not shown is refused by the op. An
    offering shown as a category only has no Ask button.

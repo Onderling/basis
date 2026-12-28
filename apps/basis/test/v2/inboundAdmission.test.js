@@ -60,6 +60,14 @@ describe('inbound admission at a function profile inbox', () => {
     expect((await go(msg('c', '1'))).reason).toBe('busy');
   });
 
+  it('an uncounted turn skips the per-key budget, never the hourly ceiling that protects the device', async () => {
+    const go = createInboundAdmission({ admit: async () => ({ refused: 'needs-code' }), open: true, limits: { globalPerHour: 4, perKey: { turns: 1 } }, now: () => 5 });
+    for (let i = 0; i < 3; i += 1) expect((await go({ ...msg('m', `${i}`), uncounted: true })).admitted, `turn ${i}`).toBe(true);
+    expect((await go(msg('s', '1'))).admitted, 'a stranger within the ceiling').toBe(true);
+    expect(await go({ ...msg('m', '4'), uncounted: true })).toEqual({ admitted: false, reason: 'busy', tell: true });
+    expect((await go(msg('s2', '1'))).reason, 'the uncounted turns counted toward it').toBe('busy');
+  });
+
   it('a known peer is no stranger: no size cap, no budget — the door still decides', async () => {
     const door = codesDoor();
     const go = createInboundAdmission({ admit: door.admit, isKnown: async (k) => k === 'friend' });

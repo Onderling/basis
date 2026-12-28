@@ -791,6 +791,23 @@ export function createContactThreadChannel({
     } catch { /* the next turn carries it again */ }
   }
 
+  /**
+   * A NOTICE, not a turn: sealed to a member's address in a circle and sent there, and nothing else. No thread turn is
+   * stored, no card is adopted and nobody counts as written to, so the door decides their next turn as before. The one
+   * user: the door could not let a member's question on (`offeringAsks.undelivered`).
+   * @returns {Promise<{delivered?: boolean, refused?: string}>}
+   */
+  async function sendNotice({ peerAddr, threadId, inCircle, text = '', offeringAnswer } = {}) {
+    const offering = offeringFieldsOf({ offeringAnswer });
+    if (!peerAddr || !inCircle || !offering.offeringAnswer || typeof sendToPeer !== 'function') return { refused: 'invalid' };
+    const envelope = { id: mkId(), kind: subtypes.out, ts: now(), author: localActor ?? null, body: String(text ?? ''), extras: { threadId: contactParts(threadId).webid, threadKey: threadId, ...offering } };
+    if (typeof sealFor === 'function') {
+      try { const sealed = await sealFor(peerAddr, { text: envelope.body, ...offeringFieldsOnWire(offering) }, { circleId: inCircle }); if (sealed) envelope.extras.sealed = sealed; } catch { /* unsealed: refused below */ }
+    }
+    if (!envelope.extras.sealed) return { refused: 'unsealed' };
+    try { await sendToPeer(peerAddr, buildContactWire(envelope), { circleId: inCircle }); return { delivered: true }; } catch { return { refused: 'failed' }; }
+  }
+
   function makeInboundHandler(subtype, cb) {
     return async function onContactInbound(fromAddr, payload, ctx = {}) {
       if (!payload || payload.subtype !== subtype) return;   // not ours
@@ -834,9 +851,11 @@ export function createContactThreadChannel({
         if (offering.offeringAsk && typeof offeringAsks?.isMemberQuestion === 'function') {
           try { question = (await offeringAsks.isMemberQuestion(asked)) === true; } catch { question = false; }
         }
-        const verdict = await decideAtDoor({ ...(question ? { question } : {}), contactId: resolveId(fromAddr), fromAddr, text, card, messageId: payload.messageId ?? null, ts: Number.isFinite(payload.ts) ? payload.ts : null, to: ctx?.to ?? null, linkToken });
-        // a member's question the door could not let on at all is told to its sender as not delivered
-        if (verdict === 'dropped' && question) Promise.resolve(offeringAsks?.undelivered?.(asked)).catch(() => {});
+        // a member's question the door refused for real (too large, too busy, nowhere to hold it; not a repeat) is told to
+        // its sender as not delivered, once per sender as the door says (`tell`)
+        let refused = null;
+        const verdict = await decideAtDoor({ ...(question ? { question, onDropped: (r) => { refused = r; } } : {}), contactId: resolveId(fromAddr), fromAddr, text, card, messageId: payload.messageId ?? null, ts: Number.isFinite(payload.ts) ? payload.ts : null, to: ctx?.to ?? null, linkToken });
+        if (verdict === 'dropped' && question && refused?.tell === true) Promise.resolve(offeringAsks?.undelivered?.(asked)).catch(() => {});
         if (verdict !== 'known' && verdict !== 'member') { try { onDoor?.({ verdict }); } catch { /* a count never breaks a turn */ } return; }
         // a circle member writing first: a thread, but NOT a contact until the person answers. Their card waits for that
         // answer (bounded, in memory: a later turn carries it again); the pair roster is left until they are a contact.
@@ -912,7 +931,7 @@ export function createContactThreadChannel({
   }
 
   // what the person's answers and their own questions leave by
-  offeringAsks?.sendWith?.(sendTurn);
+  offeringAsks?.sendWith?.(sendTurn, sendNotice);
 
   /** What runs when a contact's turn LANDS here (the shells hand it the delivery receipt sender). One; null unsets. */
   function setLandedHook(fn) { landedHook = typeof fn === 'function' ? fn : null; }

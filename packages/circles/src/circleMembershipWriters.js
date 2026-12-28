@@ -322,6 +322,9 @@ export async function verifyMembershipCodeForPeer({
   if (a.mustKeepSharedPod === true && !(typeof keepsSharedPod === 'function' && await keepsSharedPod(a.groupId))) {
     return { error: 'circle-cannot-reach-you' };
   }
+  // A REFUSAL THE ADMIN'S HANDLER DECIDED (a pair circle that holds two people already): said here, where the code lives,
+  // so a device without the code stays silent as above, and before anything is spent or written
+  if (typeof a.refuseWith === 'string' && a.refuseWith) return { error: a.refuseWith };
   // Rules-gated admission (task #80) — refused BEFORE any row, key grant, announce or spine entry exists.
   const rulesRefusal = await rulesAcceptanceRefusal(store, a.groupId, a.rulesAccepted);
   if (rulesRefusal) return rulesRefusal;

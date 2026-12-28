@@ -847,6 +847,8 @@ export async function bootAgentBundle(opts = {}) {
     selfWebidOf: (personaId) => agent.personaWebid?.(personaId) ?? null,
     // a pair circle founded through the point: its invite waits for the creation to land here (as every shell composes it)
     createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
+    // every self of this person (each persona's key): another of my selves on a pair roster is me, not a third
+    ownAddresses: () => agent.ownAddresses?.() ?? [],
     selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? agent.identity?.pubKey,
     callSkill: (app, op, args) => agent.callSkill(app, op, args),
     sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),

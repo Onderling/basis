@@ -70,6 +70,9 @@ export function createPairRoster({
   // creation is held for it): no invite now, and the roster completes on a later turn (whoever holds it invites).
   // Absent: the creation is taken as landed (a lone device signs it itself).
   createLanded = null,
+  // `ownAddresses()` → every address this person's selves speak as (the agent's `ownAddresses`: each persona's chat key
+  // included). A pair roster row of another of my selves is me, never a third person.
+  ownAddresses = null,
 } = {}) {
   if (typeof selfWebid !== 'string' || !selfWebid) throw new Error('pairRoster: selfWebid required');
   if (typeof callSkill !== 'function') throw new Error('pairRoster: callSkill required');
@@ -161,7 +164,9 @@ export function createPairRoster({
     if (!rows) return null;
     const person = personOf(contactWebid);
     if (pairOthersCount(rows, [person]) === pairOthersCount(rows, [])) return 'not-theirs';
-    if (pairOthersCount(rows, [selfWebid, await meFor(contactWebid), person]) === 0) return null;
+    let own = [];
+    try { own = typeof ownAddresses === 'function' ? [...((await ownAddresses()) ?? [])] : []; } catch { own = []; }
+    if (pairOthersCount(rows, [selfWebid, await meFor(contactWebid), person, ...own]) === 0) return null;
     logger?.warn?.(`[pair-roster] ${circleId.slice(0, 12)}… holds someone besides the two of us: leaving it`);
     try { await callSkill('pinboard', 'leaveGroup', { groupId: circleId, confirm: true }); } catch (err) { logger?.warn?.(`[pair-roster] could not leave: ${err?.message ?? err}`); }
     return 'left';

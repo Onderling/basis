@@ -25,8 +25,8 @@ const deps = (codes) => ({
   verifyCircleLink: () => false,
   withHandleClaim: async (_s, _g, _h, fn) => fn(),
 });
-const redeem = (codes, code = 'ABC') => verifyMembershipCodeForPeer(deps(codes), {
-  a: { groupId: GROUP, code, ...bea.brings(GROUP) }, from: 'webid:anne',
+const redeem = (codes, code = 'ABC', extra = {}) => verifyMembershipCodeForPeer(deps(codes), {
+  a: { groupId: GROUP, code, ...bea.brings(GROUP), ...extra }, from: 'webid:anne',
 });
 const codeFor = (groupId) => ({ id: `code-${groupId}`, source: { groupId, code: 'ABC', expiresAt: Date.now() + 60_000, issuedBy: 'webid:anne' } });
 
@@ -44,5 +44,19 @@ describe('a peer redeem on a device that holds no code for the circle', () => {
   });
   it('and admits the right one', async () => {
     expect((await redeem([codeFor(GROUP)])).error).toBeUndefined();
+  });
+});
+
+describe('a refusal the admin\'s handler decided before the code check (`refuseWith`: a pair that holds two already)', () => {
+  it('is said only where the code lives: a device with no code for the circle still answers no-code-here', async () => {
+    expect((await redeem([], 'ABC', { refuseWith: 'pair-full' })).error).toBe('no-code-here');
+  });
+  it('the device that holds the code answers it, and writes nothing', async () => {
+    const written = [];
+    const d = deps([codeFor(GROUP)]);
+    d.store.addItems = async (arr) => { written.push(...arr); return arr; };
+    const r = await verifyMembershipCodeForPeer(d, { a: { groupId: GROUP, code: 'ABC', ...bea.brings(GROUP), refuseWith: 'pair-full' }, from: 'webid:anne' });
+    expect(r).toEqual({ error: 'pair-full' });
+    expect(written).toEqual([]);
   });
 });

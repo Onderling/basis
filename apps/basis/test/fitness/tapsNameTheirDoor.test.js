@@ -46,6 +46,9 @@ const NOT_A_PERSONS_ACT = {
   'apps/basis/src/v2/pairRoster.js': {
     'pinboard.leaveGroup': 1,   // a pair circle that holds a third person is left by the device ("keep a pair a pair")
   },
+  'apps/basis/src/v2/pairPastTwo.js': {
+    'pinboard.leaveGroup': 1,   // a held pair circle whose roster grows past two is left by the device ("keep a pair a pair")
+  },
   'apps/basis/src/v2/householdTemplate.js': {
     'lists.createList': 1,   // the bot's first start making its template's lists: the device's own act
   },

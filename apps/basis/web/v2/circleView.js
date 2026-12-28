@@ -196,6 +196,9 @@ export function renderCircleView(container, {
   // circle's current one, the members tab opens with a re-accept affordance. The host wires
   // this to the acceptGroupRules op; absent → the banner still informs, without a button.
   onAcceptRules = null,
+  // "On your list": `() => Promise<entries>` — what the person claimed in this circle, from their own personal list
+  // (the agent's `onYourList`, shared with the phone); painted above the tabs once it answers, nothing when empty
+  onYourList = null,
   // media — the sealed media path (live wiring). Both optional; without them the
   // composer + bubbles render exactly as before.
   //   `onAttachMedia(file)`  host runs the picked image through createMediaEmbed (sealed
@@ -294,6 +297,7 @@ export function renderCircleView(container, {
     meta.textContent = tr('circle.members', { count: circle.memberCount });
     container.appendChild(meta);
   }
+  if (typeof onYourList === 'function') container.appendChild(paintOnYourList(onYourList, tr));
 
 
   // body switches by active tab. CONVERSATION = the chat-style
@@ -1438,4 +1442,27 @@ function collectMoreActions(more, tr, policy, availability = null, viewerIsAdmin
   return out;
 }
 
+/** The "On your list" block: hidden until the read answers with at least one entry (the phone's block, alike). */
+function paintOnYourList(load, tr) {
+  const block = document.createElement('section');
+  block.className = 'circle-view__on-your-list';
+  block.dataset.testid = 'circle-detail-on-your-list';
+  block.hidden = true;
+  Promise.resolve().then(load).then((entries) => {
+    const list = Array.isArray(entries) ? entries : [];
+    if (!list.length) return;
+    const title = document.createElement('h3');
+    title.className = 'circle-view__on-your-list-title';
+    title.textContent = tr('circle.on_your_list');
+    block.appendChild(title);
+    for (const e of list) {
+      const row = document.createElement('div');
+      row.className = 'circle-view__on-your-list-row';
+      row.textContent = e?.text || e?.title || e?.label || String(e?.id ?? '');
+      block.appendChild(row);
+    }
+    block.hidden = false;
+  }, () => { /* no read, no block */ });
+  return block;
+}
 

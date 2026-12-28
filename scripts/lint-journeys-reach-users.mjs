@@ -45,7 +45,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { walk, opsIn, reachedIn, findUnreached, verbsByOp } from './journeys-reach-users.mjs';
+import { walk, opsIn, reachedIn, findUnreached, verbsByOp, attachedOps } from './journeys-reach-users.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
@@ -81,6 +81,9 @@ for (const dir of SHELLS) {
     for (const op of reachedIn(readFileSync(f, 'utf8'))) reached.add(op);
   }
 }
+
+// an op the manifests put in the "+" menu is reached by declaration: every shell paints that menu from them
+for (const op of await attachedOps(ROOT)) reached.add(op);
 
 const gap = findUnreached({ journeyOps: journeyOps.keys(), reached, verbs: await verbsByOp(ROOT) });
 

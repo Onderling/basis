@@ -81,17 +81,37 @@ export function findUnreached({ journeyOps, reached, verbs }) {
     .sort();
 }
 
+/**
+ * The ops a manifest puts in a person's hands by DECLARATION: an op with an `attach` surface is an entry of the "+"
+ * menu every shell paints from the manifest (`renderAttachments`), so a person reaches it with no literal call anywhere.
+ * Only `attach`: it is the one projected surface both shells paint over every composing circle.
+ */
+export function attachedOpsIn(manifest) {
+  return (manifest?.operations ?? []).filter((op) => op?.id && (op.surfaces?.attach || op.attach)).map((op) => op.id);
+}
+
+const MANIFESTS = [
+  ['apps/basis/manifest.js',     'basisManifest'],
+  ['apps/household/manifest.js', 'householdManifest'],
+  ['apps/pinboard/manifest.js',     'pinboardManifest'],
+  ['apps/folio/manifest.js',     'folioManifest'],
+  ['apps/tasks-v0/manifest.js',  'tasksManifest'],
+];
+
+/** The op ids the manifests put in the "+" menu (`attachedOpsIn`, over every app manifest). */
+export async function attachedOps(root) {
+  const out = new Set();
+  for (const [rel, pick] of MANIFESTS) {
+    let mod; try { mod = await import(path.join(root, rel)); } catch { continue; }
+    for (const id of attachedOpsIn(mod[pick] ?? mod.default)) out.add(id);
+  }
+  return out;
+}
+
 /** Every op each app manifest declares, with its verb — the source of truth for "does this WRITE". */
 export async function verbsByOp(root) {
-  const specs = [
-    ['apps/basis/manifest.js',     'basisManifest'],
-    ['apps/household/manifest.js', 'householdManifest'],
-    ['apps/pinboard/manifest.js',     'pinboardManifest'],
-    ['apps/folio/manifest.js',     'folioManifest'],
-    ['apps/tasks-v0/manifest.js',  'tasksManifest'],
-  ];
   const verbs = new Map();
-  for (const [rel, pick] of specs) {
+  for (const [rel, pick] of MANIFESTS) {
     let mod; try { mod = await import(path.join(root, rel)); } catch { continue; }
     const manifest = mod[pick] ?? mod.default;
     for (const op of manifest?.operations ?? []) {

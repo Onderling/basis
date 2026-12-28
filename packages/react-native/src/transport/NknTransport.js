@@ -379,7 +379,10 @@ export class NknTransport extends Transport {
 
   async #tryConnect(seed, isRetry) {
     return new Promise((resolve, reject) => {
-      const clientOpts = seed ? { seed } : {};
+      // tls: nkn-sdk picks ws:// or wss:// by it, else by the page's scheme, which a phone has none of; without it the
+      // nodes are dialled at ws://<ip> and their http:// RPC is taken up, plain text a build a person installs refuses
+      // (basis-mobile's network_security_config.xml). With it: https:// seed RPC, wss:// nodes, no http:// RPC.
+      const clientOpts = { ...(seed ? { seed } : {}), tls: true };
       if (this.#opts.identifier) clientOpts.identifier = this.#opts.identifier;
       if (this.#opts.multiClient && Number.isFinite(this.#opts.numSubClients)) {
         clientOpts.numSubClients = this.#opts.numSubClients;

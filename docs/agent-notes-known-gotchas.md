@@ -1016,3 +1016,19 @@ the map and passed; the phone bundle failed with `Failed to get the SHA-1 for: â
 exist on a case-sensitive disk). No CI job bundles with Metro, so CI stayed green. The resolver now reads the exports map,
 pinned by `apps/basis-mobile/test/metroResolvesPinboardLib.test.js`. A new subpath import from a workspace app: check
 that the phone's resolver reaches the file the exports map names.
+
+## A build signed with the release key refuses every plain-text connection (2026-12-28)
+
+A phone build signed with the release key (`ONDERLING_RELEASE_KEYSTORE` set, `scripts/release-apk.sh`) takes
+`res/xml/network_security_config.xml`, which allows no cleartext to any host. Every other build (debug, and a walk build:
+release signed with the debug key) takes `network_security_config_open.xml`; `build.gradle` picks the file through the
+`${networkSecurityConfig}` placeholder in the manifest, and `scripts/lint-android-release-surface.mjs` pins it. So in a
+release-key build:
+
+- a `ws://` relay never connects: `app.config.js` refuses to bundle one (`releaseRelayGuard.cjs`); a relay a person
+  types in the app as `ws://â€¦` fails the same way;
+- an `http://` address fails too: a model service on the local network (`http://<LAN address>:11434`), an `http://` pod;
+- NKN works only because the phone's client opens with `tls: true` (`packages/react-native/src/transport/NknTransport.js`):
+  without it nkn-sdk dials its nodes at `ws://<ip>` and their `http://` RPC.
+
+A walk that must prove what ships (rung 2 of a transport change) uses a build with the release key, against a `wss://` relay.

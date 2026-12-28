@@ -1,20 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Network security config.
-
-  Development-permissive: cleartext is allowed for ALL hosts because
-  the NKN bootstrap RPC nodes (Bundle G2, #264 — 2026-05-27) are HTTP
-  IPs that change over time, e.g. 172.245.30.19.  Without this the
-  NKN client gets `CLEARTEXT communication not permitted by network
-  security policy` on every seed-node lookup and never connects.
-
-  Production hardening (future): swap to a per-host exemption list of
-  the canonical NKN bootstrap nodes (or use only HTTPS-capable nodes
-  via a custom rpcServerAddr), and keep the loopback exception for
-  Detox + Metro.  For now the unrestricted permit matches the
-  `usesCleartextTraffic="true"` pattern nkn-test apps use in their
-  src/debug/AndroidManifest.xml.
+  The config of a build a person installs (signed with the release key; build.gradle picks it): no plain-text
+  connection to any host. Everything such a build dials is encrypted in transit:
+    - the relay: wss:// only (app.config.js refuses a release-key build whose relay setting is not wss://);
+    - NKN: the client is opened with tls (packages/react-native/src/transport/NknTransport.js), so its seed RPC is
+      https:// and its nodes are reached at wss:// (nkn-sdk's getWssAddr); it then never falls back to an http:// node RPC;
+    - the place search, a pod, a model service: https:// addresses.
+  Dev and walk builds use network_security_config_open.xml. Pinned by scripts/lint-android-release-surface.mjs.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
 </network-security-config>

@@ -40,6 +40,11 @@ The script:
 Walk and test builds are not affected. Without `ONDERLING_RELEASE_KEYSTORE`, a release build is signed with the debug
 key as before, and a phone walk build is re-signed with the test key afterwards.
 
+A build with the release key also connects only over TLS: it takes `res/xml/network_security_config.xml` (no plain
+text to any host), where every other build takes `network_security_config_open.xml`. So its relay setting
+(`EXPO_PUBLIC_CIRCLE_RELAY_URL`) must be `wss://` or unset: `app.config.js` stops the bundle otherwise
+(`releaseRelayGuard.cjs`). `scripts/lint-android-release-surface.mjs` pins both, and the permissions the app asks for.
+
 ## Making and keeping the key
 
 Make it once, with a long validity (Play asks for a key valid well past 2033):

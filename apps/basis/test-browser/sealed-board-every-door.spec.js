@@ -40,7 +40,11 @@ test('the board, a typed post and the admin\'s announcement: none is stored in p
   // the board's own form
   await page.locator('.circle-view__tab[data-tab="noticeboard"]').first().click();
   await page.locator('.cc-noticeboard__input, .cc-noticeboard textarea, .cc-noticeboard input[type="text"]').first().fill('bord-woord tent');
-  await page.locator('.cc-noticeboard__post, .cc-noticeboard button[data-action="post"]').first().click();
+  // a proposed label is off until the person taps it: tap 'tent', so the post carries it
+  const tent = page.locator('.cc-noticeboard__label', { hasText: /^tent$/ });
+  await tent.click();
+  await expect(tent, 'the tapped label is on').toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.cc-noticeboard__post,.cc-noticeboard button[data-action="post"]').first().click();
   await expect.poll(async () => (await stored(page, circleId)).length, { timeout: 20_000, message: 'three rows landed' }).toBe(3);
 
   const rows = await stored(page, circleId);

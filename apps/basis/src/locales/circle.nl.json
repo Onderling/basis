@@ -7983,6 +7983,10 @@
       "text": "De testplaatsen van dit verbindingspunt zijn allemaal bezet ({{url}}).",
       "doc": "The Connection field after a save whose relay's tester code admits no more devices (relaySavedLine: refused)."
     },
+    "relay_code_kept": {
+      "text": "Voor dit verbindingspunt is een testcode bewaard. Typ een nieuwe om hem te vervangen.",
+      "doc": "The Connection field, under the tester code box: this device keeps a code for the address shown (never the code itself)."
+    },
     "relay_code_placeholder": {
       "text": "Testcode (alleen als je er een kreeg)",
       "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."

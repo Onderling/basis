@@ -36,7 +36,7 @@ const aRowOn = async (page, circleId, aId) => {
 };
 
 async function closePanel(page) {
-  const x = page.locator('.cc-screen-panel__close');
+  const x = page.locator('.cc-screen-panel__close, .cc-window__close');
   while (await x.count()) { await x.first().click(); await page.waitForTimeout(800); }
   await gotoCircles(page);
 }

@@ -46,6 +46,13 @@ describe('the add form asks "use for matching"', () => {
     expect(saved).toEqual([['goals', expect.objectContaining({ text: 'Leren zeilen', matchMode: 'off' })]]);
   });
 
+  it('a choice not written in some circle is said under the section that saved', () => {
+    const c = document.createElement('div');
+    renderMij(c, { model: model(), t: (k) => k, onSaveDriver: () => {}, onRemoveDriver: () => {}, matchUnwritten: { section: 'goals', text: 'not saved in Straat' } });
+    const notes = [...c.querySelectorAll('.cc-mij__add-matching-unwritten')];
+    expect(notes.map((n) => [n.closest('[data-section]')?.dataset.section ?? n.dataset.section, n.textContent])).toEqual([['goals', 'not saved in Straat']]);
+  });
+
   it('interests: quiet pre-pressed while new; not asked once the interests driver holds a tag', () => {
     const saved = [];
     const fresh = openForm('interests', (s, i) => saved.push(i));

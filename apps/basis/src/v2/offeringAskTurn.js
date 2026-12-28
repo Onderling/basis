@@ -15,8 +15,11 @@
 import { isDisclosed, isRequestable, getDisclosure } from '@onderling/agent-registry';
 import { offeringKeyFor } from './offeringKey.js';
 import { isPairCircleId } from './pairCircleId.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 const NAME_LENGTH = 128;
+/** How many questions told "not delivered" this device remembers, so a repeat of one is not told again. */
+const TOLD_KEPT = param({ key: 'basis.offeringAsks.undeliveredToldKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 500 });
 const nameOf = (v) => (typeof v === 'string' && v.trim() && v.trim().length <= NAME_LENGTH ? v.trim() : null);
 /** An offering's name on the wire: its key, however the sender wrote it. */
 const keyOf = (v) => (typeof v === 'string' && v.trim() ? offeringKeyFor({ text: v }) : null);
@@ -95,6 +98,7 @@ export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn,
   }
   let send = null;   // the contact channel's `sendTurn`, handed over when the shell composes the channel
   let notice = null;   // …and its `sendNotice`: sent, never stored as a turn
+  const toldUndelivered = new Set();   // the questions already told "not delivered" (sender, circle, question id), oldest first
   const say = (reason) => { try { refused?.(reason); } catch { /* the log never breaks a turn */ } };
   const mkId = typeof genId === 'function' ? genId : () => `oa-${now()}-${Math.random().toString(36).slice(2, 10)}`;
   const addressIn = (circleId) => { try { return myAddressIn(circleId) ?? null; } catch { return null; } };
@@ -154,10 +158,28 @@ export function createOfferingAskSides({ asks, myAddressIn, myCircles, memberIn,
       const row = (await fromMemberOf(ask.circleId, m)).row;
       const to = typeof row?.circleAddress === 'string' && row.circleAddress ? row.circleAddress : null;
       if (!to) return false;
+      // told once PER QUESTION: an earlier refused turn of theirs (another question, a plain turn) never silences this one
+      const key = `${row.webid}|${ask.circleId}|${ask.id}`;
+      if (toldUndelivered.has(key)) return false;
+      // a question the list already holds (the first copy got in; this is a repeat, as after a restart) was delivered
+      if (await heldAlready(row.webid, ask)) return false;
+      toldUndelivered.add(key);   // marked while it goes, so two refusals at once send one notice
+      if (toldUndelivered.size > TOLD_KEPT) toldUndelivered.delete(toldUndelivered.values().next().value);
       // a notice, not a turn: answering with a stored turn would count them as written to, and the door would let on
       // everything they send after it
-      const res = await notice({ peerAddr: to, threadId: row.webid, inCircle: ask.circleId, text: undeliveredWords(ask.offering), offeringAnswer: { id: ask.id, verdict: 'undelivered', offering: ask.offering } });
+      let res = null;
+      try { res = await notice({ peerAddr: to, threadId: row.webid, inCircle: ask.circleId, text: undeliveredWords(ask.offering), offeringAnswer: { id: ask.id, verdict: 'undelivered', offering: ask.offering } }); } catch { res = null; }
+      // a notice that did not go (unsealed, blocked, failed) does not use up the tell
+      if (res?.delivered !== true) toldUndelivered.delete(key);
       return res?.delivered === true;
+    } catch { return false; }
+  }
+
+  /** Does the person's list hold this question from this member already? Unreadable = no (they are told, not left waiting). */
+  async function heldAlready(from, ask) {
+    try {
+      const rows = await asks().list({ persona: personaIn(ask.circleId) });
+      return Array.isArray(rows) && rows.some((r) => r?.from === from && r?.circleId === ask.circleId && r?.askId === ask.id);
     } catch { return false; }
   }
 

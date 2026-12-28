@@ -175,7 +175,7 @@ import { renderRecordScreen } from './recordScreen.js';
 // personas#1 — the "Mij → persona's" surface (general persona + persona cards + per-circle sharing)
 // + its shared read-model; the one "About me" on both shells (the single-persona About-me it replaced is retired).
 import { renderMij } from './circleMij.js';
-import { saveDriver, removeDriver, matchChoiceTargets } from '../../src/v2/driversSection.js';
+import { saveDriver, removeDriver, matchChoiceTargets, matchUnwrittenNote } from '../../src/v2/driversSection.js';
 import { loadMijModel } from '../../src/v2/mijLoader.js';
 // feedback-extension P2c — load downloadable extension mappings + the load-time sandbox gate.
 import { loadMappings } from '@onderling/pod-routing/mappings';
@@ -7848,29 +7848,16 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
 // shared code (src/v2/personaView.js — web ≡ mobile); this is a thin shell.
 async function openAboutMePanel(personaId) {
   const id = typeof personaId === 'string' ? personaId : String(personaId ?? '');
-  const overlay = document.createElement('div');
-  overlay.className = 'cc-screen-panel';
+  // the shared window (uiParts.js): title, ✕, a click outside, Escape and a swipe down close it; no Save at its foot,
+  // only the name has its own Save beside it. Closing repaints the persona button (a new picture or name shows at once).
   const card = document.createElement('div');
-  card.className = 'cc-screen-panel__card';
-  const head = document.createElement('div');
-  head.className = 'cc-screen-panel__head';
-  const title = document.createElement('h3');
-  title.textContent = t('circle.mij.title');
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'cc-screen-panel__close';
-  close.setAttribute('aria-label', t('common.close'));
-  close.textContent = '✕';
-  // closing the editor repaints the persona button (a new picture or name shows at once)
-  close.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } refreshPersonaButton(); });
-  head.appendChild(title); head.appendChild(close);
-  card.appendChild(head);
-  // the person's own basics on top (your name, the place) — Mij's "Edit" leads here; the persona layer below
+  card.className = 'cc-persona-editor';
+  openWindow({ title: t('circle.mij.title'), body: card, t, onClose: () => refreshPersonaButton() });
+  // the person's own basics on top (your name, the place) — Mij's "Edit" leads here; the five cards below
   const basicsEl = document.createElement('div');
   if (id === 'default' || id === '') card.appendChild(basicsEl);
   const body = document.createElement('div');
   card.appendChild(body);
-  overlay.appendChild(card);
   let profile = {};
   let geocodeResult = null;
   let busy = false;
@@ -7904,11 +7891,10 @@ async function openAboutMePanel(personaId) {
     },
   });
   if (basicsEl.parentNode) { drawBasics(); loadBasics(); }
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) { overlay.remove(); refreshPersonaButton(); } });
-  document.body.appendChild(overlay);
 
   // Load → build model → render; re-run after each edit so the surface always
   // reflects the persisted state (not the optimistic tap).
+  let mijMatchUnwritten = null;   // the last add's matching choice some circle refused, said until the next save
   const draw = async () => {
     // The SHARED loader (src/v2/mijLoader.js) — same sequence as mobile by
     // construction; runs the phase-D roster-skills migration for the active
@@ -7958,9 +7944,11 @@ async function openAboutMePanel(personaId) {
       },
       // The drivers (offerings · interests · goals) on the general persona, through the one shared write path.
       onSaveDriver: async (section, input) => {
-        await saveDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', section, input, matchTargets: matchChoiceTargets(model) });
+        const res = await saveDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', section, input, matchTargets: matchChoiceTargets(model) });
+        mijMatchUnwritten = matchUnwrittenNote(model, section, res, t);
         await draw();
       },
+      matchUnwritten: mijMatchUnwritten,
       onRemoveDriver: async (key) => {
         await removeDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', key });
         await draw();

@@ -7730,8 +7730,8 @@
       "doc": "S2 — a11y label for the per-offering remove button."
     },
     "location": {
-      "text": "Location",
-      "doc": "S2 — location section."
+      "text": "Your place",
+      "doc": "The person's own editor: the label over the place (search a place, use it, clear it)."
     },
     "loc_current": {
       "text": "Current: {{label}}",
@@ -9483,6 +9483,10 @@
       "text": "Pre-selected: the usual for it. What you pick holds in the circles you are in now; a circle you join later starts with the usual one. You can change it per circle under the circles.",
       "doc": "mij#drivers — the add form: under the three-way matching choice, what a pick does now and what a circle joined later gets."
     },
+    "add_matching_unwritten": {
+      "text": "Not saved for matching in: {{circles}}. Set it there under the circles.",
+      "doc": "mij#drivers — after an add: the circles where the matching choice picked in the add form could not be written ({{circles}} = their names)."
+    },
     "match_mode": {
       "off": {
         "text": "off",
@@ -9620,6 +9624,10 @@
     "approx": {
       "text": "≈ {{category}}",
       "doc": "mij#personas — subtle badge: the coarse category this item coarsens to when shared."
+    },
+    "offers_eyebrow": {
+      "text": "What you offer and look for",
+      "doc": "The person's own editor: the label over the card of what they offer and the goals they look for."
     },
     "personas_eyebrow": {
       "text": "Your personas",

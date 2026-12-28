@@ -94,12 +94,32 @@ export async function saveDriver({ callSkill, personaId = 'default', section, in
   // the add form's "use for matching", when the person tapped one: the existing choice per driver per circle, written
   // for each circle they are in now (`matchChoiceTargets`). Untouched, nothing is written: the usual value holds as
   // "not chosen", as it does in a circle joined later.
-  if (res?.ok !== false && MATCH_MODES.includes(input?.matchMode)) {
+  // A circle whose write is refused is named back (`matchUnwritten`), so the shell can say it (`matchUnwrittenNote`).
+  if (res?.ok === true && MATCH_MODES.includes(input?.matchMode)) {
+    const unwritten = [];
     for (const tg of Array.isArray(matchTargets) ? matchTargets : []) {
-      if (tg?.circleId && tg?.personaId) await setMatchMode({ callSkill, personaId: tg.personaId, circleId: tg.circleId, key: args.key, mode: input.matchMode });
+      if (!tg?.circleId || !tg?.personaId) continue;
+      const w = await setMatchMode({ callSkill, personaId: tg.personaId, circleId: tg.circleId, key: args.key, mode: input.matchMode });
+      if (w?.ok !== true) unwritten.push(tg.circleId);
     }
+    if (unwritten.length) return { ...res, matchUnwritten: unwritten };
   }
   return res;
+}
+
+/**
+ * The line both shells show when the add form's matching choice could not be written in some circle: the circles by
+ * name, under the section that saved. Null when there is nothing to say.
+ * @param {object} model  the Me view model (`buildMijViewModel`)
+ * @param {string} section  the section that saved
+ * @param {{matchUnwritten?: string[]}|null} result  what `saveDriver` returned
+ * @returns {{section: string, text: string}|null}
+ */
+export function matchUnwrittenNote(model, section, result, t) {
+  const ids = Array.isArray(result?.matchUnwritten) ? result.matchUnwritten : [];
+  if (!ids.length || typeof t !== 'function') return null;
+  const nameOf = (id) => (Array.isArray(model?.circles) ? model.circles : []).find((c) => c?.circleId === id)?.name || id;
+  return { section, text: t('circle.mij.add_matching_unwritten', { circles: ids.map(nameOf).join(', ') }) };
 }
 
 /**

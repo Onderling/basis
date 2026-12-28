@@ -7732,8 +7732,8 @@
       "doc": "S2 — a11y label for the per-offering remove button."
     },
     "location": {
-      "text": "Locatie",
-      "doc": "S2 — location section."
+      "text": "Je plek",
+      "doc": "The person's own editor: the label over the place (search a place, use it, clear it)."
     },
     "loc_current": {
       "text": "Huidig: {{label}}",
@@ -9478,6 +9478,10 @@
       "text": "Vooraf gekozen: het gebruikelijke. Wat je kiest geldt in de kringen waar je nu in zit; een kring waar je later bij komt begint met het gebruikelijke. Per kring pas je het aan bij de kringen.",
       "doc": "mij#drivers — the add form: under the three-way matching choice, what a pick does now and what a circle joined later gets."
     },
+    "add_matching_unwritten": {
+      "text": "Niet opgeslagen voor matchen in: {{circles}}. Stel het daar in bij de kringen.",
+      "doc": "mij#drivers — after an add: the circles where the matching choice picked in the add form could not be written ({{circles}} = their names)."
+    },
     "match_mode": {
       "off": {
         "text": "uit",
@@ -9615,6 +9619,10 @@
     "approx": {
       "text": "≈ {{category}}",
       "doc": "mij#personas — subtiele badge: de grove categorie waar dit item onder delen toe vergrofd."
+    },
+    "offers_eyebrow": {
+      "text": "Wat je aanbiedt en zoekt",
+      "doc": "The person's own editor: the label over the card of what they offer and the goals they look for."
     },
     "personas_eyebrow": {
       "text": "Je persona's",

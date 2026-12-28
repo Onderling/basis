@@ -25,7 +25,7 @@ test('A shares a link from the persona panel; B opens it, has A as a contact, wr
     await A.page.locator('.cc-persona-panel__name').click(); await A.page.locator('.cc-profile__name').fill('Anna');
     await A.page.locator('.cc-profile__save').click();
     await A.page.waitForTimeout(1500);
-    await A.page.locator('.cc-screen-panel__close').click();
+    await A.page.locator('.cc-screen-panel__close, .cc-window__close').click();
     // ── the persona panel → share my contact (Mij left the tab bar): the panel with the QR, the code, the link ─────
     await A.page.locator('.cc-persona-button__button').click();
     await A.page.locator('.cc-persona-panel .cc-profile__share-contact').click();
@@ -72,7 +72,7 @@ test('A shares a link from the persona panel; B opens it, has A as a contact, wr
     // ── B writes to Anna; A's screen shows it ─────────────────────────────────────────────────────
     // B names itself first, as a tester does in the persona panel: the first message carries B's card, so A's row for B reads "Bea".
     await B.page.locator('.cc-persona-button__button').click(); await B.page.waitForTimeout(1200);
-    await B.page.locator('.cc-persona-panel__name').click(); await B.page.locator('.cc-profile__name').fill('Bea'); await B.page.locator('.cc-profile__save').click(); await B.page.waitForTimeout(1500); await B.page.locator('.cc-screen-panel__close').click();
+    await B.page.locator('.cc-persona-panel__name').click(); await B.page.locator('.cc-profile__name').fill('Bea'); await B.page.locator('.cc-profile__save').click(); await B.page.waitForTimeout(1500); await B.page.locator('.cc-screen-panel__close, .cc-window__close').click();
     await gotoCircles(B.page);
     const marker = `hoi Anna, via je link ${Date.now().toString(36)}`;
     // What B's send returned (route, verdict), kept for a red.
@@ -212,7 +212,7 @@ test('A shares a link from the persona panel; B opens it, has A as a contact, wr
     // selects the empty field, the repaint puts "Bea" in, and the typing lands behind it ("BeaBeatrix"): wait for the
     // loaded name first. A person cannot type that fast; the other walks fill a field that loads empty, so no wait there.
     await expect(B.page.locator('.cc-profile__name')).toHaveValue('Bea');
-    await B.page.locator('.cc-profile__name').fill('Beatrix'); await B.page.locator('.cc-profile__save').click(); await B.page.waitForTimeout(1500); await B.page.locator('.cc-screen-panel__close').click();
+    await B.page.locator('.cc-profile__name').fill('Beatrix'); await B.page.locator('.cc-profile__save').click(); await B.page.waitForTimeout(1500); await B.page.locator('.cc-screen-panel__close, .cc-window__close').click();
     await gotoCircles(A.page);
     await A.page.locator('[data-tab="contacten"]').first().click(); await A.page.waitForTimeout(1000);
     const aRowName = async () => {

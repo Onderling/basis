@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createDisclosurePolicy, setDisclosure, MATCH_MODES } from '@onderling/agent-registry';
-import { driverSections, saveDriver, addFormMatchChoice, matchChoiceTargets } from '../../src/v2/driversSection.js';
+import { driverSections, saveDriver, addFormMatchChoice, matchChoiceTargets, matchUnwrittenNote } from '../../src/v2/driversSection.js';
 import { buildMijViewModel } from '../../src/v2/personaView.js';
 
 const C1 = 'circle-1';
@@ -77,6 +77,36 @@ describe('saveDriver with the add form\'s choice', () => {
     await saveDriver({ callSkill, section: 'offerings', input: { text: 'x', matchMode: 'off' }, matchTargets: targets });
     expect(callSkill).toHaveBeenCalledTimes(1);
   });
+
+  it('a driver write that does not say ok writes no choice', async () => {
+    for (const answer of [undefined, {}, { ok: 'maybe' }]) {
+      const callSkill = vi.fn(async () => answer);
+      await saveDriver({ callSkill, section: 'offerings', input: { text: 'x', matchMode: 'off' }, matchTargets: targets });
+      expect(callSkill).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('a circle whose choice was refused is named back; the others are written', async () => {
+    const callSkill = vi.fn(async (_app, op, args) => (op === 'setProfileDisclosure' && args.contextId === C2 ? { ok: false, reason: 'no' } : { ok: true }));
+    const res = await saveDriver({ callSkill, section: 'offerings', input: { text: 'x', matchMode: 'off' }, matchTargets: [...targets, { circleId: C2, personaId: 'default' }] });
+    expect(res).toEqual({ ok: true, matchUnwritten: [C2] });
+    expect(await saveDriver({ callSkill: vi.fn(async () => ({ ok: true })), section: 'offerings', input: { text: 'x', matchMode: 'off' }, matchTargets: targets })).toEqual({ ok: true });
+  });
+});
+
+describe('matchUnwrittenNote — the one line both shells show for a choice that was not written', () => {
+  const model = { circles: [{ circleId: C1, name: 'Straat' }, { circleId: C2, name: 'Buurt' }] };
+  const t = (k, v) => `${k}|${v?.circles}`;
+  it('names the circles, under the section that saved', () => {
+    expect(matchUnwrittenNote(model, 'offerings', { ok: true, matchUnwritten: [C1, C2] }, t)).toEqual({ section: 'offerings', text: 'circle.mij.add_matching_unwritten|Straat, Buurt' });
+  });
+  it('nothing to say when everything was written', () => {
+    expect(matchUnwrittenNote(model, 'offerings', { ok: true }, t)).toBeNull();
+    expect(matchUnwrittenNote(model, 'offerings', null, t)).toBeNull();
+  });
+});
+
+describe('saveDriver, the later circle', () => {
 
   it('a circle joined later gets the usual value, shown as not chosen', async () => {
     const w = waist([{ id: 'default' }]);

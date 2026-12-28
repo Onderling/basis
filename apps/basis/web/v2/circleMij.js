@@ -2,11 +2,13 @@
  * basis v2 — "Name and personas", the person's own editor (web DOM renderer), as ordinary cards: each part under a
  * section label (the shared part), in a card of rows (PERSONA_CARD_LOOK, src/v2/uiParts.js, read as `--persona-*`).
  *
- * Three parts over the shared read-model (`src/v2/personaView.js` → buildMijViewModel; web ≡ mobile by construction):
+ * Five cards over the shared read-model (`src/v2/personaView.js` → buildMijViewModel; web ≡ mobile by construction), in
+ * the order the shared declaration gives (`PERSONA_EDITOR_CARDS`, src/v2/personaEditorCards.js):
  *   1. About you, in general — the default profile's facts as rows (what it is · its value); a row opens its own
- *      editor, which says in words how coarsely a circle may see it; the offerings and interests as chips,
- *   2. Your personas — one card per profile; per fact: follows the general one / its own value / not shared,
- *   3. What each circle sees — per circle: persona × fact × how coarse × what it shows, with the share acts.
+ *      editor, which says in words how coarsely a circle may see it,
+ *   2. Interests — the interest tags as chips, 3. What you offer and look for — the offerings and goals as chips,
+ *   4. Your personas — one card per profile; per fact: follows the general one / its own value / not shared,
+ *   5. What each circle sees — per circle: persona × fact × how coarse × what it shows, with the share acts.
  *
  * Pure render — the host (`circleApp.js`) owns the op calls:
  *   onSetProperty(key, value)                        → setProfileProperty (default profile)
@@ -20,7 +22,7 @@
  *   onShareToCircle(circleId, personaId)             → push the release to the roster
  */
 
-import { driverSections, interestTagsAfter, addFormMatchChoice } from '../../src/v2/driversSection.js';
+import { interestTagsAfter, addFormMatchChoice } from '../../src/v2/driversSection.js';
 import { MATCH_MODES } from '@onderling/agent-registry';   // off · quiet · notify, in the order the control shows them
 import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, off until tapped
 import { translatorOr } from '../../src/locales/translatorOr.js';
@@ -28,6 +30,7 @@ import { sentUnaskedLine } from '../../src/v2/sentUnaskedRow.js';
 import { shareOutcome, mediaRefusedHere } from '../../src/v2/shareOutcome.js';
 import { personaPanelState, coarsenessLine } from '../../src/v2/personaView.js';
 import { sectionLabel } from './uiParts.js';
+import { PERSONA_EDITOR_CARDS, driverSectionsOfCard } from '../../src/v2/personaEditorCards.js';   // the five cards, in order
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -36,10 +39,12 @@ function el(tag, className, text) {
   return node;
 }
 
-/** A part of the editor: its section label (small grey capitals, the shared part), then its card. */
-function section(tr, labelKey) {
+/** A card of the editor (PERSONA_EDITOR_CARDS): its section label (small grey capitals, the shared part), then its card. */
+function section(tr, cardId) {
+  const card = PERSONA_EDITOR_CARDS.find((c) => c.id === cardId);
   const sec = el('section', 'cc-mij__section');
-  sec.appendChild(sectionLabel(tr(labelKey)));
+  sec.dataset.card = cardId;
+  sec.appendChild(sectionLabel(tr(card.labelKey)));
   return sec;
 }
 
@@ -85,6 +90,7 @@ export function renderMij(container, {
   onToggleDisclosure,
   onSetMatchMode,
   onSetMayAsk,
+  matchUnwritten = null,   // {section, text} | null — the add form's matching choice some circle refused (matchUnwrittenNote)
   stoppedLabels = [],      // the labels the person stopped matching on, on this device (matchDeclines)
   onResumeLabel,           // (label) → match on it again
   onShareToCircle,
@@ -108,18 +114,21 @@ export function renderMij(container, {
     return container;
   }
 
-  container.appendChild(renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver, onSetPicture, resolvePicture, currentPicture, lang }));
-  container.appendChild(renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }));
-  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode, onSetMayAsk, stoppedLabels, onResumeLabel, onShareToCircle, canCarryMedia }));
+  // the five cards, in the order the shared declaration gives (PERSONA_EDITOR_CARDS)
+  const paint = {
+    general: () => renderGeneral(tr, model, { onSetProperty, onSetPicture, resolvePicture, currentPicture }),
+    interests: () => renderDriverCard(tr, model, 'interests', { onSaveDriver, onRemoveDriver, lang, matchUnwritten }),
+    offers: () => renderDriverCard(tr, model, 'offers', { onSaveDriver, onRemoveDriver, lang, matchUnwritten }),
+    personas: () => renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }),
+    circles: () => renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode, onSetMayAsk, stoppedLabels, onResumeLabel, onShareToCircle, canCarryMedia }),
+  };
+  for (const card of PERSONA_EDITOR_CARDS) container.appendChild(paint[card.id]());
   return container;
 }
 
 // ── 1 · About you, in general ───────────────────────────────────────────────
-// `lang` is threaded in rather than closed over: this is a module-level function, not nested inside
-// `renderMij`, so the `lang` it used to read resolved to NOTHING and the coarse-category chip threw a
-// ReferenceError — taking the persona screen down for anyone whose offering carries a category.
-function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver, onSetPicture, resolvePicture, currentPicture, lang = 'nl' }) {
-  const sec = section(tr, 'circle.mij.general_eyebrow');
+function renderGeneral(tr, model, { onSetProperty, onSetPicture, resolvePicture, currentPicture }) {
+  const sec = section(tr, 'general');
   const panel = el('div', 'cc-mij__panel');
 
   // Profile picture — a media-typed persona attribute. Pick an image → the host
@@ -212,12 +221,25 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
     panel.appendChild(row);
   }
 
-  // The drivers, in three sections (shared `driverSections`): Offerings · Interests · Goals. Each chip can be taken off
-  // again; release per circle is the Circles section below, by key, like every property.
-  for (const ds of driverSections(model.general?.drivers || [])) {
+  sec.appendChild(panel);
+  return sec;
+}
+
+// ── 2 · Interests, 3 · What you offer and look for ──────────────────────────
+// The drivers' sections a card holds (shared `driverSectionsOfCard`): Interests on their own; Offerings and Goals
+// together. Each chip can be taken off again; release per circle is the last card, by key, like every property.
+// `lang` is threaded in rather than closed over: this is a module-level function, not nested inside
+// `renderMij`, so the `lang` it used to read resolved to NOTHING and the coarse-category chip threw a
+// ReferenceError — taking the persona screen down for anyone whose offering carries a category.
+function renderDriverCard(tr, model, cardId, { onSaveDriver, onRemoveDriver, lang = 'nl', matchUnwritten = null }) {
+  const sec = section(tr, cardId);
+  const panel = el('div', 'cc-mij__panel');
+  const sections = driverSectionsOfCard(cardId, model.general?.drivers || []);
+  for (const ds of sections) {
     const row = el('div', `cc-mij__row cc-mij__row--drivers cc-mij__row--${ds.id}`);
     row.dataset.section = ds.id;
-    row.appendChild(el('span', 'cc-mij__key', tr(ds.labelKey)));
+    // a card of one section is named by its label already; a card of two names each
+    if (sections.length > 1) row.appendChild(el('span', 'cc-mij__key', tr(ds.labelKey)));
     const chips = el('div', 'cc-mij__chips');
     const removeButton = (what, onClick) => {
       const x = el('button', 'cc-mij__chip-remove', '×');
@@ -250,6 +272,8 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
       }
     }
     row.appendChild(chips);
+    // the add form's matching choice that some circle refused (the shared `matchUnwrittenNote`)
+    if (matchUnwritten?.section === ds.id && matchUnwritten.text) row.appendChild(el('p', 'cc-mij__matching-note cc-mij__add-matching-unwritten', matchUnwritten.text));
     panel.appendChild(row);
     if (typeof onSaveDriver !== 'function') continue;
 
@@ -325,9 +349,9 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
   return sec;
 }
 
-// ── 2 · Your personas ───────────────────────────────────────────────────────
+// ── 4 · Your personas ───────────────────────────────────────────────────────
 function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }) {
-  const sec = section(tr, 'circle.mij.personas_eyebrow');
+  const sec = section(tr, 'personas');
   const grid = el('div', 'cc-mij__grid');
 
   for (const p of (model.personas || [])) {
@@ -454,9 +478,9 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
   return sec;
 }
 
-// ── 3 · What each circle sees ───────────────────────────────────────────────
+// ── 5 · What each circle sees ───────────────────────────────────────────────
 function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, onSetMayAsk = null, stoppedLabels = [], onResumeLabel = null, onShareToCircle, canCarryMedia = null }) {
-  const sec = section(tr, 'circle.mij.circles_eyebrow');
+  const sec = section(tr, 'circles');
   const circles = model.circles || [];
   if (!circles.length) {
     sec.appendChild(el('p', 'cc-mij__empty-note', tr('circle.mij.no_circles')));

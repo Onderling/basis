@@ -297,6 +297,13 @@ export function renderCircleNoticeboard(container, {
       if (gallery.childNodes.length) li.appendChild(gallery);
     }
 
+    // a model's answer about this post that could not be used was dropped: said here, worded by the shared matcher
+    if (p.judgeNote) {
+      const note = document.createElement('div');
+      note.className = 'cc-noticeboard__judge-note';
+      note.textContent = p.judgeNote;
+      li.appendChild(note);
+    }
     // Drivers #5 (b) — a resonance badge when this post matches MY private drivers (matched on-device).
     // The existing "respond" chip below IS the anonymous reach-out (respondToItem → @handle DM).
     if (p.resonance?.reason) {

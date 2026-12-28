@@ -24,7 +24,7 @@ const BRAM_DRIVERS = {
 const CATO_DRIVERS = {
   d1: createDriver({ kind: 'hobby', text: 'I restore antique clocks', tags: ['klokken'] }),
 };
-const ANNA_POST = { id: 'p1', title: 'Wie kan mijn fietsband plakken?', tags: ['fiets'] };
+const ANNA_POST = { id: 'p1', type: 'request', title: 'Wie kan mijn fietsband plakken?', tags: ['fiets'] };
 
 const getDrivers = (props) => async () => props;
 /** Every string anywhere in a value — used to prove a secret never appears in a payload. */
@@ -32,7 +32,7 @@ const flatten = (v) => JSON.stringify(v ?? null);
 
 describe('10.1 — drivers are matched on-device; only the SIGNAL surfaces', () => {
   it('a match names only the SHARED tags — never the driver text that produced it', async () => {
-    const matches = await matchProfileDrivers({ properties: BRAM_DRIVERS, item: ANNA_POST });
+    const matches = await matchProfileDrivers({ properties: BRAM_DRIVERS, item: ANNA_POST, side: 'seeks' });
     expect(matches.length).toBeGreaterThan(0);
 
     const payload = flatten(matches);
@@ -49,12 +49,12 @@ describe('10.1 — drivers are matched on-device; only the SIGNAL surfaces', () 
   });
 
   it('a NON-matching person produces no match at all (nothing to leak)', async () => {
-    const matches = await matchProfileDrivers({ properties: CATO_DRIVERS, item: ANNA_POST });
+    const matches = await matchProfileDrivers({ properties: CATO_DRIVERS, item: ANNA_POST, side: 'seeks' });
     expect(matches).toEqual([]);
   });
 
   it('someone with NO drivers gets nothing — the author is not profiled by default', async () => {
-    expect(await matchProfileDrivers({ properties: {}, item: ANNA_POST })).toEqual([]);
+    expect(await matchProfileDrivers({ properties: {}, item: ANNA_POST, side: 'seeks' })).toEqual([]);
     expect(await evaluateItemForDrivers({ item: ANNA_POST, getDrivers: getDrivers({}) })).toEqual([]);
   });
 });

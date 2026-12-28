@@ -1913,7 +1913,8 @@ export function buildSkills({
               attachments:   toBroadcastShape(persistedAttachments),
               text:          item.text,
               // Phase 52.7.2 cut-over — canonical type + kind.
-              type:          item.type,
+              // the item's type as `postType`: `type` is the wire message's own
+              postType:      item.type,
               kind:          item.kind ?? null,
               dueAt:         item.dueAt ?? null,
               targets,
@@ -4726,8 +4727,9 @@ export function buildSkills({
     /* ── Post relevance ──────────────────────────────────────────── */
 
     /**
-     * scorePostRelevance({ text, categoryId?, tags?, circleId? })
+     * scorePostRelevance({ text, intent, categoryId?, tags?, circleId? })
      *   — Does the post meet what I offer: the host's `matchesMine` over the drivers of the self I am in that circle.
+     *   `intent` is the post's board word (ask · offer · lend · announcement); a post that states none meets nothing.
      *   Returns `{matched, via: 'offering'}` on a match, `{matched: false, reason}` otherwise.
      */
     defineSkill('scorePostRelevance', async ({ parts, from }) => {
@@ -4739,7 +4741,7 @@ export function buildSkills({
       if (typeof a.text !== 'string' || !a.text) return { error: 'text required' };
 
       const mine = typeof bundle?.matchesMine === 'function'
-        ? await bundle.matchesMine(a.circleId ?? null, { text: a.text, categoryId: a.categoryId ?? null, skillTags: Array.isArray(a.tags) ? a.tags : [] }).catch(() => false)
+        ? await bundle.matchesMine(a.circleId ?? null, { text: a.text, ...(typeof a.intent === 'string' && a.intent ? { intent: a.intent } : {}), categoryId: a.categoryId ?? null, skillTags: Array.isArray(a.tags) ? a.tags : [] }).catch(() => false)
         : false;
       return mine ? { matched: true, via: 'offering' } : { matched: false, reason: 'no-offering-match' };
     }, {

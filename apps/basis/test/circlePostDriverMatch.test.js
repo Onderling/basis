@@ -22,7 +22,7 @@ const SAILING = { sailing: createDriver({ kind: 'goal', text: 'learn to sail', t
 describe('circle-post → driver match→notify (#5)', () => {
   it('fires a resonance notification when a post matches my drivers (via text/tags fallback)', async () => {
     const { handler, events } = harness({ drivers: SAILING });
-    await handler('peer.addr', { groupId: 'circle-oost', payload: { requestId: 'r1', text: 'sailing lessons?', tags: ['sailing'], from: 'anne' } });
+    await handler('peer.addr', { groupId: 'circle-oost', payload: { requestId: 'r1', type: 'offer', text: 'sailing lessons?', tags: ['sailing'], from: 'anne' } });
 
     // the normal "post received" notification + the resonance nudge
     const resonance = events.find((e) => e.payload?.driverMatch);
@@ -42,7 +42,7 @@ describe('circle-post → driver match→notify (#5)', () => {
       t: tEn, callSkill: async () => ({ ok: true, drivers: SAILING }), publishEvent: (e) => events.push(e),
       openPost: boardPostOpener(shell), logger: { info() {}, warn() {}, error() {} },
     });
-    await handler('peer.addr', { groupId: 'oost', payload: { requestId: 'r9', text: sent.text, requiredSkills: sent.requiredSkills, from: 'anne' } });
+    await handler('peer.addr', { groupId: 'oost', payload: { requestId: 'r9', type: 'offer', text: sent.text, requiredSkills: sent.requiredSkills, from: 'anne' } });
     const resonance = events.find((e) => e.payload?.driverMatch);
     expect(resonance?.payload.topReason).toBe('you both name: sailing');
     expect(resonance.payload.message).toContain('sailing lessons');
@@ -51,7 +51,7 @@ describe('circle-post → driver match→notify (#5)', () => {
 
   it('no resonance notification when the post does not match any driver', async () => {
     const { handler, events } = harness({ drivers: SAILING });
-    await handler('peer.addr', { groupId: 'b', payload: { requestId: 'r2', text: 'cooking club', tags: ['cooking'], from: 'x' } });
+    await handler('peer.addr', { groupId: 'b', payload: { requestId: 'r2', type: 'offer', text: 'cooking club', tags: ['cooking'], from: 'x' } });
     expect(events.find((e) => e.payload?.driverMatch)).toBeUndefined();
     // and no plain notification either: the post's landing entry is its one record on the log
     expect(events).toEqual([]);
@@ -59,7 +59,7 @@ describe('circle-post → driver match→notify (#5)', () => {
 
   it('no drivers ⇒ no resonance check, and nothing is ingested (the post is already in the circle store)', async () => {
     const { handler, events, callSkill } = harness({ drivers: {} });
-    await handler('peer.addr', { groupId: 'b', payload: { requestId: 'r3', text: 'sailing', tags: ['sailing'], from: 'x' } });
+    await handler('peer.addr', { groupId: 'b', payload: { requestId: 'r3', type: 'offer', text: 'sailing', tags: ['sailing'], from: 'x' } });
     expect(events.find((e) => e.payload?.driverMatch)).toBeUndefined();
     expect(callSkill).not.toHaveBeenCalledWith('pinboard', 'ingestRemotePost', expect.any(Object));
   });
@@ -67,7 +67,7 @@ describe('circle-post → driver match→notify (#5)', () => {
   it('honours an explicit driverSignature over the post text/tags', async () => {
     const { handler, events } = harness({ drivers: SAILING });
     // text is about something else, but the authored signature says sailing
-    await handler('peer.addr', { groupId: 'b', payload: { requestId: 'r4', text: 'weekend plans', driverSignature: { tags: ['sailing'] }, from: 'x' } });
+    await handler('peer.addr', { groupId: 'b', payload: { requestId: 'r4', type: 'offer', text: 'weekend plans', driverSignature: { tags: ['sailing'] }, from: 'x' } });
     expect(events.find((e) => e.payload?.driverMatch)?.payload.topReason).toBe('you both name: sailing');
   });
 });

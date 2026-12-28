@@ -9410,10 +9410,6 @@
       "text": "een model zegt: {{text}}",
       "doc": "a match's reason when a model the person set judged it: the model's own sentence."
     },
-    "reason_model_unsaid": {
-      "text": "een model ziet een overeenkomst en gaf geen reden",
-      "doc": "a match a model judged without giving a sentence."
-    },
     "notify": {
       "text": "Dit past misschien bij jou: “{{title}}” ({{reason}})",
       "doc": "the notification when a post fits what the person offers or cares about; title = the start of the post, reason = one of the reason_* lines."
@@ -9421,6 +9417,18 @@
     "notify_untitled": {
       "text": "Dit past misschien bij jou ({{reason}})",
       "doc": "the same notification for a post with no text (a picture only)."
+    },
+    "judge_unusable": {
+      "text": "Een model gaf een antwoord over dit bericht, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
+      "doc": "onder een bericht op het prikbord: het model zei 'past' zonder bruikbare reden; de match vervalt."
+    },
+    "judge_unusable_notify": {
+      "text": "Een model gaf een antwoord over “{{title}}”, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
+      "doc": "de melding daarvan, bij een binnenkomend bericht."
+    },
+    "judge_unusable_notify_untitled": {
+      "text": "Een model gaf een antwoord over een nieuw bericht, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
+      "doc": "dezelfde melding voor een bericht zonder tekst."
     }
   },
   "mij": {
@@ -12535,6 +12543,10 @@
       "relay_url": {
         "text": "Verbindingspunt",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_dropUnusableSilently": {
+        "text": "Onbruikbare match-antwoorden van een model weglaten zonder het te zeggen",
+        "doc": "Het label van een instelling (uit het parameterregister), te zien bij Geavanceerde instellingen: uit = de persoon hoort het als het match-antwoord van een model geen bruikbare reden had."
       },
       "app_developer": {
         "text": "Ontwikkelaarsweergave",

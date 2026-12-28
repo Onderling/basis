@@ -946,7 +946,8 @@ mayMeet(side, kind)
 
 WHICH THINGS MEET. Opposite sides meet (an ask meets my offering; an offer meets what I look for); a post on a topic
 meets what I care about, whatever its side; two seekers never meet, nor two offerers. A signature with no side stated
-meets every kind.
+meets every kind: the profile path, which compares two people's drivers. An item states its side or meets nothing
+(`matchProfileDrivers`).
 
 **Parameters**
 
@@ -975,7 +976,7 @@ Derive a driver signature FROM an item. An item that carries an explicit `driver
 **Kind:** function · **Import:** `matchProfileDrivers` from `'@onderling/agent-registry'`
 
 ```js
-matchProfileDrivers({ properties, item, side, judge, modelConsent = false, minShared = 1 } = {})
+async matchProfileDrivers({ properties, item, side, judge, modelConsent = false, onUnusable, minShared = 1 } = {})
 ```
 
 Convenience bridge: match an item against the DRIVER properties held on a profile's property map
@@ -990,6 +991,7 @@ incoming feed item — the private drivers stay in the profile, on-device.
 - `a.item` `object` — the incoming item (carries a driverSignature or text/tags)
 - `[a.side]` `string` — the side the item is on (`MATCH_SIDES`): an ask, an offer, a topic
 - `[a.judge]` `Function` — optional injected LLM judge
+- `[a.onUnusable]` `(x:{key:string|null, kind:string}) => void` — hears each judge answer that was dropped (`judgeVerdict`)
 - `[a.minShared=1]` `number`
 
 **Returns:** `Promise<Array<object>>`
@@ -1116,7 +1118,7 @@ map (as stored on the profile) OR an array of driver values.
 **Kind:** function · **Import:** `matchDriversSemantic` from `'@onderling/agent-registry'`
 
 ```js
-async matchDriversSemantic({ drivers, signature, judge: offered, modelConsent = false, minShared = 1 } = {})
+async matchDriversSemantic({ drivers, signature, judge: offered, modelConsent = false, onUnusable, minShared = 1 } = {})
 ```
 
 SEMANTIC on-device match: the deterministic matches PLUS, when an LLM `judge` is wired, the drivers
@@ -1128,7 +1130,9 @@ The judge runs only under the persona's yes (`modelConsent: true`, from `modelCo
 without it is ignored, so no caller reaches a model on someone's drivers they did not agree to.
 
 `judge({ driver, signature })` resolves `{ match:boolean, reason?:string }`. A judge that throws (or
-a missing judge) simply yields no semantic additions — the deterministic layer always stands.
+a missing judge) simply yields no semantic additions — the deterministic layer always stands. A judge MATCH needs a
+reason: a loose one is enough (a synonym, a related word), none is not. An answer that says match without one, or
+that is not an answer at all, is dropped and heard by `onUnusable`, so the app can tell the person (`judgeVerdict`).
 
 **Parameters**
 
@@ -1136,9 +1140,28 @@ a missing judge) simply yields no semantic additions — the deterministic layer
 - `a.drivers` `Record<string,object>|Array<object>`
 - `a.signature` `{text?:string, tags?:string[]}`
 - `[a.judge]` `(x:{driver:object, signature:object})=>Promise<{match:boolean, reason?:string}>`
+- `[a.onUnusable]` `(x:{key:string|null, kind:string}) => void` — hears each dropped judge answer
 - `[a.minShared=1]` `number`
 
 **Returns:** `Promise<Array<{key:string|null, kind:string, score:number, sharedTags:string[], reason:object}>>`
+
+### `judgeVerdict`
+
+**Kind:** function · **Import:** `judgeVerdict` from `'@onderling/agent-registry'`
+
+```js
+judgeVerdict(verdict)
+```
+
+READ A JUDGE'S ANSWER. `{match: false}` is a plain no. `{match: true}` counts only with a reason in words: a loose one
+is fine (a synonym, a related word), an empty one or one with no letter in it is not a reason. Anything that is not
+such an answer (no object, `match` not a yes or a no) is garbled. Both of those are `unusable`: dropped, and told.
+
+**Parameters**
+
+- `verdict` `*`
+
+**Returns:** `{match: boolean, reason?: string, unusable?: true}`
 
 ## `src/drivers.js`
 

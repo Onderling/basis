@@ -11,7 +11,7 @@ import { createDriver } from '@onderling/agent-registry';
 // a hobby: it meets a post on its topic whatever side the post is on (a goal would not meet an ask: two seekers)
 const drivers = { zeilen: createDriver({ kind: 'hobby', text: 'zeilen', tags: ['zeilen'] }) };
 const getDrivers = async () => drivers;
-const post = { id: 'p1', text: 'wie wil er mee de boot op', tags: ['varen'] };
+const post = { id: 'p1', type: 'request', text: 'wie wil er mee de boot op', tags: ['varen'] };
 const judgeYes = () => vi.fn(async () => ({ match: true, reason: 'past bij zeilen' }));
 
 describe('the judge runs only under the persona\'s yes', () => {

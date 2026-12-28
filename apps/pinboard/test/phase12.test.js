@@ -104,18 +104,19 @@ describe('Pinboard V1 Phase 12 — categoryFor', () => {
 // one tag on both sides, so a post that only names its category still meets an offering of that category.
 describe('Pinboard V1 Phase 12 — cross-language matching (Dutch post → English offering)', () => {
   // an offering as the person's driver: its category and its own tags
+  // the posts are asks (`side: 'seeks'`): a post that states no side meets nothing
   const offering = { fiets: { kind: 'offering', text: 'Fietsen maken', tags: ['bicycle'], categoryId: 'vervoer' } };
   it('a Dutch fietsen post meets an offering of category vervoer', async () => {
     const post = categoryFor('iemand die m\'n fiets kan repareren');
-    expect((await matchProfileDrivers({ properties: offering, item: post })).length).toBeGreaterThan(0);
+    expect((await matchProfileDrivers({ properties: offering, item: post, side: 'seeks' })).length).toBeGreaterThan(0);
   });
 
   it('an English bicycle post meets the same offering — the category is language-free', async () => {
     const post = categoryFor('Need help with my bicycle');
-    expect((await matchProfileDrivers({ properties: offering, item: post })).length).toBeGreaterThan(0);
+    expect((await matchProfileDrivers({ properties: offering, item: post, side: 'seeks' })).length).toBeGreaterThan(0);
   });
 
   it('a post of another category does not', async () => {
-    expect((await matchProfileDrivers({ properties: offering, item: { text: 'x', categoryId: 'tuin' } })).length).toBe(0);
+    expect((await matchProfileDrivers({ properties: offering, item: { text: 'x', categoryId: 'tuin' }, side: 'seeks' })).length).toBe(0);
   });
 });

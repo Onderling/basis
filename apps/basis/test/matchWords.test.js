@@ -13,18 +13,16 @@ const FIETS = { fiets: createDriver({ kind: 'offering', text: 'Fietsen maken', t
 const getDrivers = async () => FIETS;
 
 describe('a match reason is a key and its values; the words are the locale\'s', () => {
-  it('a shared label, the category alone, a model\'s sentence, a model that gave none', () => {
+  it('a shared label, the category alone, a model\'s sentence', () => {
     expect(matchReasonParts({ reason: { kind: 'tags', tags: ['fiets', 'band'] } })).toEqual({ key: 'circle.match.reason_labels', vars: { labels: 'fiets, band' } });
     expect(matchReasonParts({ reason: { kind: 'category', categoryId: 'vervoer' } })).toEqual({ key: 'circle.match.reason_category', vars: {} });
     expect(matchReasonParts({ reason: { kind: 'llm', text: 'boating ≈ sailing' } })).toEqual({ key: 'circle.match.reason_model', vars: { text: 'boating ≈ sailing' } });
-    expect(matchReasonParts({ reason: { kind: 'llm', text: '' } })).toEqual({ key: 'circle.match.reason_model_unsaid', vars: {} });
-    expect(matchReasonParts({})).toEqual({ key: 'circle.match.reason_model_unsaid', vars: {} });
   });
 
   it('in English and in Dutch, and no key is missing from either file', () => {
     const cases = [
       { reason: { kind: 'tags', tags: ['fiets'] } }, { reason: { kind: 'category', categoryId: 'vervoer' } },
-      { reason: { kind: 'llm', text: 'both about boats' } }, { reason: { kind: 'llm', text: '' } },
+      { reason: { kind: 'llm', text: 'both about boats' } },
     ];
     for (const m of cases) for (const t of [tEn, tNl]) expect(matchReasonText(m, t)).not.toContain('circle.match.');
     expect(matchReasonText(cases[0], tEn)).toBe('you both name: fiets');
@@ -65,12 +63,12 @@ describe('every place that words a match takes the translator', () => {
   });
 });
 
-describe('a model that gives no sentence gives no made-up one', () => {
-  it('the matcher keeps the reason text empty; the app says a model gave no reason', async () => {
+describe('a model that gives no sentence gives no match', () => {
+  it('the matcher drops it (the person is told elsewhere, `judgeNote`); no "gave no reason" line exists', async () => {
     const { matchDriversSemantic } = await import('@onderling/agent-registry');
     const hobby = { boats: createDriver({ kind: 'hobby', text: 'boats', tags: ['boats'] }) };
     const out = await matchDriversSemantic({ drivers: hobby, signature: { text: 'sailing trip', tags: [] }, judge: async () => ({ match: true }), modelConsent: true });
-    expect(out[0].reason).toEqual({ kind: 'llm', text: '' });
-    expect(matchReasonText(out[0], tEn)).toBe('a model sees a likeness and gave no reason');
+    expect(out).toEqual([]);
+    expect(tEn('circle.match.reason_model_unsaid')).toBe('circle.match.reason_model_unsaid');
   });
 });

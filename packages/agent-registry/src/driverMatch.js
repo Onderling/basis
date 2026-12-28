@@ -43,7 +43,8 @@ export function driverSide(kind) {
 /**
  * WHICH THINGS MEET. Opposite sides meet (an ask meets my offering; an offer meets what I look for); a post on a topic
  * meets what I care about, whatever its side; two seekers never meet, nor two offerers. A signature with no side stated
- * meets every kind.
+ * meets every kind: the profile path, which compares two people's drivers. An item states its side or meets nothing
+ * (`matchProfileDrivers`).
  * @param {string|undefined} side  the signature's side (`MATCH_SIDES`), or none
  * @param {string} kind            the driver's kind
  */
@@ -110,15 +111,21 @@ function driverTags(driver) {
  * @param {object} a.item                       the incoming item (carries a driverSignature or text/tags)
  * @param {string} [a.side]                      the side the item is on (`MATCH_SIDES`): an ask, an offer, a topic
  * @param {Function} [a.judge]                   optional injected LLM judge
+ * @param {(x:{key:string|null, kind:string}) => void} [a.onUnusable]  hears each judge answer that was dropped (`judgeVerdict`)
  * @param {number} [a.minShared=1]
  * @returns {Promise<Array<object>>}
  */
-export function matchProfileDrivers({ properties, item, side, judge, modelConsent = false, minShared = 1 } = {}) {
+export async function matchProfileDrivers({ properties, item, side, judge, modelConsent = false, onUnusable, minShared = 1 } = {}) {
+  const signature = itemSignature(item, { side });
+  // an item that says neither what it seeks nor what it offers (nor that it is a topic) meets nobody: two seekers must
+  // not meet through a post that left its kind out
+  if (!MATCH_SIDES.includes(signature.side)) return [];
   return matchDriversSemantic({
     drivers: driversFromProperties(properties),
-    signature: itemSignature(item, { side }),
+    signature,
     judge,
     modelConsent,
+    onUnusable,
     minShared,
   });
 }
@@ -272,16 +279,19 @@ export function matchDrivers({ drivers, signature, minShared = 1 } = {}) {
  * without it is ignored, so no caller reaches a model on someone's drivers they did not agree to.
  *
  * `judge({ driver, signature })` resolves `{ match:boolean, reason?:string }`. A judge that throws (or
- * a missing judge) simply yields no semantic additions — the deterministic layer always stands.
+ * a missing judge) simply yields no semantic additions — the deterministic layer always stands. A judge MATCH needs a
+ * reason: a loose one is enough (a synonym, a related word), none is not. An answer that says match without one, or
+ * that is not an answer at all, is dropped and heard by `onUnusable`, so the app can tell the person (`judgeVerdict`).
  *
  * @param {object} a
  * @param {Record<string,object>|Array<object>} a.drivers
  * @param {{text?:string, tags?:string[]}} a.signature
  * @param {(x:{driver:object, signature:object})=>Promise<{match:boolean, reason?:string}>} [a.judge]
+ * @param {(x:{key:string|null, kind:string}) => void} [a.onUnusable]  hears each dropped judge answer
  * @param {number} [a.minShared=1]
  * @returns {Promise<Array<{key:string|null, kind:string, score:number, sharedTags:string[], reason:object}>>}
  */
-export async function matchDriversSemantic({ drivers, signature, judge: offered, modelConsent = false, minShared = 1 } = {}) {
+export async function matchDriversSemantic({ drivers, signature, judge: offered, modelConsent = false, onUnusable, minShared = 1 } = {}) {
   const judge = consentedJudge(offered, modelConsent);
   const sig = deriveSignature(signature);
   const isArray = Array.isArray(drivers);
@@ -306,17 +316,36 @@ export async function matchDriversSemantic({ drivers, signature, judge: offered,
   for (const [outKey, driver] of judgeCandidates) {
     let verdict;
     try { verdict = await judge({ driver, signature: sig }); }
-    catch { verdict = null; }   // a judge failure never removes the deterministic layer
-    if (verdict?.match) {
+    catch { continue; }   // a judge failure (no answer at all) never removes the deterministic layer
+    const read = judgeVerdict(verdict);
+    if (read.unusable) {
+      try { onUnusable?.({ key: outKey, kind: driver?.kind ?? 'driver' }); } catch { /* a listener never breaks a match */ }
+      continue;
+    }
+    if (read.match) {
       semantic.push({
         key: outKey, kind: driver?.kind ?? 'driver',
         score: 0,                              // no tag overlap → ranked below every tag match
         sharedTags: [],
-        // the judge's OWN sentence, or none: a made-up one is not its reason (the app says a model gave none)
-        reason: { kind: 'llm', text: String(verdict.reason ?? '').trim() },
+        reason: { kind: 'llm', text: read.reason },   // the judge's OWN sentence, never a made-up one
       });
     }
   }
   // Tag matches first (explainable by shared tags), then judge matches (explainable by the judge's reason).
   return [...tagMatches, ...semantic];
+}
+
+/**
+ * READ A JUDGE'S ANSWER. `{match: false}` is a plain no. `{match: true}` counts only with a reason in words: a loose one
+ * is fine (a synonym, a related word), an empty one or one with no letter in it is not a reason. Anything that is not
+ * such an answer (no object, `match` not a yes or a no) is garbled. Both of those are `unusable`: dropped, and told.
+ * @param {*} verdict
+ * @returns {{match: boolean, reason?: string, unusable?: true}}
+ */
+export function judgeVerdict(verdict) {
+  if (!verdict || typeof verdict !== 'object' || typeof verdict.match !== 'boolean') return { match: false, unusable: true };
+  if (!verdict.match) return { match: false };
+  const reason = typeof verdict.reason === 'string' ? verdict.reason.trim() : '';
+  if (!/\p{L}/u.test(reason)) return { match: false, unusable: true };
+  return { match: true, reason };
 }

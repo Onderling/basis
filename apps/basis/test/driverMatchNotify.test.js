@@ -11,7 +11,7 @@ const getDrivers = async () => DRIVERS;
 
 describe('driver match→notify seam (#5)', () => {
   it('evaluateItemForDrivers matches an item carrying a driverSignature', async () => {
-    const item = { id: 'q1', title: 'sailing buddies?', driverSignature: { tags: ['sailing'] } };
+    const item = { id: 'q1', type: 'offer', title: 'sailing buddies?', driverSignature: { tags: ['sailing'] } };
     const matches = await evaluateItemForDrivers({ item, getDrivers });
     expect(matches).toHaveLength(1);
     expect(matches[0].reason).toEqual({ kind: 'tags', tags: ['sailing'] });
@@ -26,12 +26,11 @@ describe('driver match→notify seam (#5)', () => {
   it('matchReasonText renders the explainable reason for both sources', () => {
     expect(matchReasonText({ reason: { kind: 'tags', tags: ['sailing', 'learning'] } }, tEn)).toBe('you both name: sailing, learning');
     expect(matchReasonText({ reason: { kind: 'llm', text: 'boating ≈ sailing' } }, tEn)).toBe('a model says: boating ≈ sailing');
-    expect(matchReasonText({}, tEn)).toBe('a model sees a likeness and gave no reason');
   });
 
   it('notifyIfResonant fires ONE notification with the item ref + explainable reason on a match', async () => {
     const notify = vi.fn();
-    const item = { id: 'q1', title: 'anyone up for sailing lessons?', driverSignature: { tags: ['sailing'] } };
+    const item = { id: 'q1', type: 'offer', title: 'anyone up for sailing lessons?', driverSignature: { tags: ['sailing'] } };
     const res = await notifyIfResonant({ t: tEn, item, getDrivers, notify });
     expect(res.notified).toBe(true);
     expect(res.matches).toHaveLength(1);
@@ -45,21 +44,21 @@ describe('driver match→notify seam (#5)', () => {
 
   it('notifyIfResonant: no match ⇒ no notification', async () => {
     const notify = vi.fn();
-    const res = await notifyIfResonant({ t: tEn, item: { tags: ['cooking'] }, getDrivers, notify });
+    const res = await notifyIfResonant({ t: tEn, item: { type: 'offer', tags: ['cooking'] }, getDrivers, notify });
     expect(res.notified).toBe(false);
     expect(notify).not.toHaveBeenCalled();
   });
 
   it('notifyIfResonant: a notify that throws does not break ingestion', async () => {
     const notify = vi.fn(() => { throw new Error('notify down'); });
-    const item = { id: 'q1', title: 'sail', driverSignature: { tags: ['sailing'] } };
+    const item = { id: 'q1', type: 'offer', title: 'sail', driverSignature: { tags: ['sailing'] } };
     await expect(notifyIfResonant({ t: tEn, item, getDrivers, notify })).resolves.toMatchObject({ notified: true });
   });
 
   it('notifyIfResonant threads an injected judge for synonym matches, under the persona\'s yes', async () => {
     const notify = vi.fn();
     const judge = vi.fn(async () => ({ match: true, reason: 'boating is sailing' }));
-    const item = { id: 'q2', title: 'weekend boating', driverSignature: { tags: ['boating'] } };   // no tag overlap
+    const item = { id: 'q2', type: 'offer', title: 'weekend boating', driverSignature: { tags: ['boating'] } };   // no tag overlap
     const res = await notifyIfResonant({ t: tEn, item, getDrivers, notify, judge, modelConsent: true });
     expect(res.notified).toBe(true);
     expect(notify.mock.calls[0][0].topReason).toBe('a model says: boating is sailing');
@@ -72,8 +71,8 @@ describe('annotateResonantPosts (#5b)', () => {
 
   it('flags matching posts with a resonance reason, leaves others untouched', async () => {
     const posts = [
-      { id: 'p1', text: 'sailing lessons?', skillTags: ['sailing'] },
-      { id: 'p2', text: 'cooking club', skillTags: ['cooking'] },
+      { id: 'p1', type: 'offer', text: 'sailing lessons?', skillTags: ['sailing'] },
+      { id: 'p2', type: 'offer', text: 'cooking club', skillTags: ['cooking'] },
     ];
     const out = await annotateResonantPosts({ t: tEn, posts, getDrivers });
     expect(out[0].resonance).toEqual({ reason: 'you both name: sailing', matches: expect.any(Array) });
@@ -86,7 +85,7 @@ describe('annotateResonantPosts (#5b)', () => {
   });
 
   it('matches on an explicit driverSignature nested under source (stored-item shape)', async () => {
-    const posts = [{ id: 'p1', text: 'weekend', source: { driverSignature: { tags: ['sailing'] } } }];
+    const posts = [{ id: 'p1', type: 'offer', text: 'weekend', source: { driverSignature: { tags: ['sailing'] } } }];
     const out = await annotateResonantPosts({ t: tEn, posts, getDrivers });
     expect(out[0].resonance?.reason).toBe('you both name: sailing');
   });
@@ -114,6 +113,15 @@ describe('the seam reads the post\'s intent: which things meet', () => {
     expect(postSide({ text: 'no type at all', tags: ['x'] })).toBeNull();
   });
 
+  it('postSide on a board row reads the stored type it carries, not the badge word (which says ask for an untyped row)', async () => {
+    const { postSide } = await import('../src/core/handlers/driverMatchNotify.js');
+    // the row both shells build: `type` the badge (noticeboardIntentOf, 'ask' when the store said none), `postType` the stored one
+    expect(postSide({ type: 'ask', postType: null }), 'an untyped stored row').toBeNull();
+    expect(postSide({ type: 'ask', postType: 'announcement' })).toBe('topic');
+    expect(postSide({ type: 'ask', postType: 'request' })).toBe('seeks');
+    expect(postSide({ type: 'offer', postType: 'offer' })).toBe('offers');
+  });
+
   it('an ask for a hammer meets my offering and my hobby, never my own wish for one (two seekers)', async () => {
     expect(await keysFor({ id: 'p1', type: 'request', kind: 'borrow', text: 'hamer te leen?', tags: ['hamer'] })).toEqual(['lend', 'wood']);
   });
@@ -138,5 +146,44 @@ describe('the seam reads the post\'s intent: which things meet', () => {
     expect(matchReasonText(res.matches[0], tEn)).toBe('the same kind of help');
     const [shown] = await annotateResonantPosts({ t: tEn, posts: [item], getDrivers: getOffer });
     expect(shown.resonance.reason).toBe('the same kind of help');
+  });
+});
+
+describe('a model answer without a usable reason is dropped, and the person is told unless they chose silence', () => {
+  const hobby = { hobby: createDriver({ kind: 'hobby', text: 'woodwork', tags: ['hout'] }) };
+  const post = { id: 'p9', type: 'request', text: 'carpentry evening', skillTags: ['timmeren'] };
+  const reasonless = async () => ({ match: true, reason: '' });
+
+  it('the board: no match, and a worded note under the post', async () => {
+    const [shown] = await annotateResonantPosts({ t: tEn, posts: [post], getDrivers: async () => hobby, judge: reasonless, modelConsent: true });
+    expect(shown.resonance).toBeUndefined();
+    expect(shown.judgeNote).toBe(tEn('circle.match.judge_unusable'));
+    const [quiet] = await annotateResonantPosts({ t: tEn, posts: [post], getDrivers: async () => hobby, judge: reasonless, modelConsent: true, dropSilently: async () => true });
+    expect(quiet.judgeNote).toBeUndefined();
+  });
+
+  it('an arriving post: one notification that says the answer was left out, none when silent', async () => {
+    const notify = vi.fn();
+    const modes = async () => () => 'notify';
+    const res = await notifyIfResonant({ t: tEn, item: post, getDrivers: async () => hobby, getMatchModes: modes, judge: reasonless, modelConsent: true, notify });
+    expect(res.matches).toEqual([]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][0]).toMatchObject({ judgeUnusable: true, message: tEn('circle.match.judge_unusable_notify', { title: 'carpentry evening' }) });
+    const silent = vi.fn();
+    await notifyIfResonant({ t: tEn, item: post, getDrivers: async () => hobby, getMatchModes: modes, judge: reasonless, modelConsent: true, notify: silent, dropSilently: async () => true });
+    expect(silent).not.toHaveBeenCalled();
+  });
+
+  it('the setting is read through the waist', async () => {
+    const { judgeDropSilentlyOf, JUDGE_DROP_SILENTLY_KEY } = await import('../src/core/handlers/driverMatchNotify.js');
+    const callSkill = vi.fn(async () => ({ value: true }));
+    expect(await judgeDropSilentlyOf(callSkill)()).toBe(true);
+    expect(callSkill).toHaveBeenCalledWith('params', 'get-param', { key: JUDGE_DROP_SILENTLY_KEY });
+    expect(await judgeDropSilentlyOf(async () => { throw new Error('x'); })()).toBe(false);
+  });
+
+  it('an untyped post matches nobody on the board', async () => {
+    const [shown] = await annotateResonantPosts({ t: tEn, posts: [{ id: 'u', text: 'hout', skillTags: ['hout'] }], getDrivers: async () => hobby });
+    expect(shown.resonance).toBeUndefined();
   });
 });

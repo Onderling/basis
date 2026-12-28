@@ -1000,6 +1000,7 @@ export async function bootAgentBundle(opts = {}) {
     historyKeyChainFor: (gid) => agent.historyKeyChainFor?.(gid) ?? null,
     // the circle's ONE store: the lists service the share ops and the share screen use is built over it (web parity)
     circleStoreFor: (gid) => agent.circleStoreFor?.(gid) ?? null,
+    circleStorePeek: (gid) => agent.circleStorePeek?.(gid) ?? null,   // a read's look: never builds a store
     // …opened before a share writes into it, so its sync runs (web parity: the agent's own `ensureCircleSync`)
     ensureCircleSync: (gid) => agent.ensureCircleSync?.(gid),
   });

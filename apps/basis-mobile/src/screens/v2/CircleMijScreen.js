@@ -403,7 +403,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
         {(model.personas || []).map((p) => (
           <View key={p.id} style={styles.card} testID={`mij-persona-${p.id}`}>
             <View style={styles.cardHead}>
-              <Text style={styles.cardName}>{p.name}</Text>
+              <Text style={styles.cardName}>{p.name ?? t(p.nameKey)}</Text>
             </View>
             {(p.entries || []).map((entry) => (
               <View key={entry.key} style={styles.entry}>
@@ -558,7 +558,7 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
                   <View key={`${r.personaId}:${r.key}:${i}`} style={styles.shareRow}>
                     {firstOfGroup ? (
                       <View style={styles.sharePersonaLine}>
-                        <Text style={styles.sharePersona}>{r.personaName}</Text>
+                        <Text style={styles.sharePersona}>{r.personaName ?? t(r.personaNameKey)}</Text>
                         <Pressable
                           style={styles.btnQuiet}
                           accessibilityRole="button"

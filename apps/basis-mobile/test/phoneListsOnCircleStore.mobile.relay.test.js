@@ -12,14 +12,13 @@ import { policyPatchFromState } from '../../basis/src/core/wizards/createGroupSt
 import { bootMobileNode } from './support/mobileNode.js';
 
 describe('the phone\'s circle lists service is the circle\'s own store', () => {
-  let relay; let anna; let bram;
+  let relay; let anna; let bram; let G;
   afterAll(async () => {
     for (const n of [anna, bram]) { try { await n?.dispose?.(); } catch { /* */ } }
     try { await relay?.close?.(); } catch { /* */ }
   });
 
   it('a list Anna\'s phone writes through it is in her circle store, and Bram\'s phone has it', async () => {
-    let G;
     relay = await startJourneyRelay();
     anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
     const { state: made } = await createCircle(anna, { setId: (id) => { G = id; }, name: 'Straat', handle: 'anna' });
@@ -39,5 +38,28 @@ describe('the phone\'s circle lists service is the circle\'s own store', () => {
     const idsIn = async (node) => ((await node.agent.circleStoreFor(G)?.list?.()) ?? []).map((it) => it?.id);
     expect(await idsIn(anna), 'the list is not in Anna\'s circle store: the lists service is a store of its own').toContain(list.id);
     expect(await until(async () => ((await idsIn(bram)).includes(list.id) ? true : null), { timeout: 30_000, step: 500 }), `Bram's phone has the list: ${JSON.stringify(await idsIn(bram))}`).toBe(true);
+  }, 240_000);
+
+  // THE SHARE DOORS A PERSON USES ON THE PHONE: the share screen's list of what can be shared (`loadShareableItems`)
+  // and the share itself (`shareItemIntoCircle`), both over the real `getCircleLists`. The share is made on Anna's phone,
+  // from a circle of her own into the one Bram is in; Bram's phone has the pointer it wrote. A stand-in policy says the
+  // source circle shares (canonical, not sealed): the sealed posture needs a pod to share at all, a separate question.
+  it('a share made on Anna\'s phone is offered by the share screen and reaches Bram\'s phone', async () => {
+    expect(anna && bram, 'the first story set the circle up').toBeTruthy();
+    let S;
+    await createCircle(anna, { setId: (id) => { S = id; }, name: 'Eigen', handle: 'anna' });
+    const shares = { sharePosture: 'canonical', storagePosture: 'p0' };
+    const policyOf = async () => shares;
+    const own = await (await anna.circleLists(S)).createList(S, 'te delen', 'anna');
+
+    const offered = await anna.share.loadShareableItems({ circleId: S, policy: shares });
+    expect(offered.map((it) => it.id), 'the share screen offers nothing: it reads no store').toContain(own.id);
+
+    const done = await anna.share.shareItemIntoCircle({ itemId: own.id, fromCircleId: S, toCircleId: G, policyOf });
+    expect(done?.ok, `the share: ${JSON.stringify(done)}`).toBe(true);
+    const refsIn = async (node) => ((await node.agent.circleStoreFor(G)?.list?.()) ?? [])
+      .filter((it) => it?.type === 'shared-ref').map((it) => it.sourceId);
+    expect(await refsIn(anna), 'the share\'s pointer is not in the target circle\'s store').toContain(own.id);
+    expect(await until(async () => ((await refsIn(bram)).includes(own.id) ? true : null), { timeout: 30_000, step: 500 }), `Bram's phone has the share: ${JSON.stringify(await refsIn(bram))}`).toBe(true);
   }, 240_000);
 });

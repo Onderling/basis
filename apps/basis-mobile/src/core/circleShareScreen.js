@@ -20,7 +20,7 @@ import {
 // objective L · Phase 2 — the SHARED (web≡mobile) out-of-circle recipient selector. Mobile uses the SAME
 // selector web's `renderRecipientPicker` does — no mobile fork (invariants #1/#2).
 import { pickableRecipients, outOfCircleLinkWarning } from '../../../basis/src/v2/shareRecipients.js';
-import { shareErrorStatusKey, shareFailureKey } from '../../../basis/src/v2/circleShare.js';
+import { shareErrorStatusKey, shareFailureKey, circleStoreOf } from '../../../basis/src/v2/circleShare.js';
 
 /** The default wrapper set — the live composition root. Tests inject a fake `deps` in its place. */
 export const defaultShareDeps = {
@@ -46,7 +46,8 @@ export async function loadShareableItems({ circleId, policy, deps = defaultShare
   if (!circleId) return [];
   let svc;
   try { svc = await deps.getCircleLists(circleId, policy); } catch { svc = null; }
-  const store = svc?.stores?.getStore?.(circleId);
+  // no store yet (the agent is not up): nothing to share, and the screen says its empty words
+  const store = circleStoreOf(svc, circleId);
   if (!store || typeof store.list !== 'function') return [];
   let items;
   try { items = await store.list(); } catch { items = []; }

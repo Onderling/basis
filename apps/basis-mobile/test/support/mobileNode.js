@@ -144,6 +144,9 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
   });
   const recipePendingStore = makeCircleRecipePendingStoreRN(AsyncStorage);
   pods.initCirclePods(AsyncStorage);
+  // the highest key version THIS phone's key store holds per circle (the one its next seal uses), as the store tells it
+  const keyStoreVersions = new Map();
+  pods.onCircleKeyVersionRaised((circleId, version) => { if (Number.isInteger(version)) keyStoreVersions.set(circleId, version); });
   pods.setCirclePodSession(podSessionRef);   // as App.js: the session ref, empty until a sign-in
   const policyStore = makeCirclePolicyStoreRN(AsyncStorage);
   const circlePolicyLane = makeCirclePolicyLane({
@@ -315,6 +318,14 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
       const strat = await pods.getCircleSealStrategy(circleId, (await policyStore.get?.(circleId)) ?? null).catch(() => null);
       if (!strat?.open) return null;
       try { const out = await strat.open(sealed); return typeof out === 'string' ? out : (out?.text ?? out ?? null); } catch { return null; }
+    },
+    /** The highest key version this phone's key store holds for the circle: the version its next seal uses (null before
+     *  any). Not the event log: a key statement is in the log before the store is refreshed from the lane. */
+    keyStoreVersion: (circleId) => keyStoreVersions.get(circleId) ?? null,
+    /** This phone's sealing public key for the circle (its producer's sealing identity): what a key version is wrapped to. */
+    sealingPublicKey: async (circleId) => {
+      const prod = await pods.ensureCirclePod(circleId, (await policyStore.get?.(circleId)) ?? null).catch(() => null);
+      return (await prod?.sealingIdentity?.ensure?.())?.publicKey ?? null;
     },
     /** The circle's policy as this phone's policy store holds it (what the circle pods read). */
     policyOf: async (circleId) => (await policyStore.get?.(circleId)) ?? null,

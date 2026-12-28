@@ -115,10 +115,11 @@ export function recordCircleKeyEvent(groupId, event) {
 // A NEWER KEY VERSION STORED, by either way into the store (web parity): the strategy and what was composed from it
 // go. The media compositions live in circleMedia.js, which listens through `onCircleKeyVersionRaised`.
 const keyVersionRaisedListeners = new Set();
+/** Told `(circleId, version)`: the version is the highest this device's key store now holds, the one its next seal uses. */
 export function onCircleKeyVersionRaised(fn) { if (typeof fn !== 'function') return () => {}; keyVersionRaisedListeners.add(fn); return () => keyVersionRaisedListeners.delete(fn); }
-circleKeyEventStore.onNewerVersion((circleId) => {
+circleKeyEventStore.onNewerVersion((circleId, version) => {
   circleSealStrategies.delete(circleId); _shareEnforcementByCircle.delete(circleId);
-  for (const fn of [...keyVersionRaisedListeners]) { try { fn(circleId); } catch { /* a listener never blocks the store */ } }
+  for (const fn of [...keyVersionRaisedListeners]) { try { fn(circleId, version); } catch { /* a listener never blocks the store */ } }
 });
 // The lane-projection refresh (web parity): the local key-event store mirrors the KEY LANE's
 // verified, dispute-discounted statement set — called by the statement handler and the lane

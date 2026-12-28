@@ -62,13 +62,15 @@ describe('the phone\'s circle lists follow the circle\'s key', () => {
     await svc.createList(C, 'boodschappen', 'me');
 
     recordCircleKeyEvent(C, keyEvent(C, 2));   // the rotation is stored
-    puts.length = 0;
     const after = await getCircleLists(C, SEALED);
     let made = null; let failed = null;
     try { made = await after.createList(C, 'na de wissel', 'me'); } catch (err) { failed = err?.message ?? String(err); }
     expect(failed, 'a list write after the rotation failed').toBeNull();
     expect(made).toBeTruthy();
-    expect(sealedUnder(puts, 1), 'a list written after the rotation reached the pod sealed under the old version').toEqual([]);
+    // THE GUARANTEE: a circle's lists have no pod path of their own, so nothing is sealed to a pod under a kept strategy
+    expect(puts, 'a list write went to the pod (a lists-only pod path, with a strategy of its own)').toEqual([]);
+    const ids = (await after.storeFor(C).list()).map((it) => it.id);
+    expect(ids, 'the list did not land in the circle\'s lists service').toContain(made.id);
   });
 
   it('(a) a list item written while the rotation is in the lane but not yet in the store is not sealed under the old version', async () => {
@@ -83,14 +85,16 @@ describe('the phone\'s circle lists follow the circle\'s key', () => {
     const rail = { readVerifiedBodies: () => new Promise((res) => waiting.push(() => res({ bodies: [laneBody(C, 1, ''), laneBody(C, 2, `${C}-h1`)] }))) };
     const refresh = refreshCircleKeyEventsFromLane(rail, C);
     await new Promise((res) => { setTimeout(res, 0); });
-    puts.length = 0;
-    const writing = (await getCircleLists(C, SEALED)).createList(C, 'in het venster', 'me');
+    const during = await getCircleLists(C, SEALED);
+    const writing = during.createList(C, 'in het venster', 'me');
     await new Promise((res) => { setTimeout(res, 0); });
     while (waiting.length) waiting.shift()();
     await refresh;
-    let failed = null;
-    try { await writing; } catch (err) { failed = err?.message ?? String(err); }
+    let failed = null; let made = null;
+    try { made = await writing; } catch (err) { failed = err?.message ?? String(err); }
     expect(failed, 'the list write in the window failed').toBeNull();
     expect(sealedUnder(puts, 1), 'a list item from the window reached the pod sealed under the version the removed member holds').toEqual([]);
+    expect(puts, 'a list write went to the pod (a lists-only pod path, with a strategy of its own)').toEqual([]);
+    expect((await during.storeFor(C).list()).map((it) => it.id), 'the list did not land in the circle\'s lists service').toContain(made?.id);
   });
 });

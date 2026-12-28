@@ -560,6 +560,10 @@
 .circle-view__header { padding: 10px 44px 0 0; margin-bottom: 4px; }   /* the head is the header part (.cc-header); the ⋯ beside the title clear of the fixed persona button (34px + its .75rem inset; same room as .cc-contacts__head) */
 .circle-view__more { font-size: 20px; letter-spacing: 2px; }
 .circle-view__meta { font-size: 12px; color: var(--ink-soft); margin: -2px 0 8px; }
+/* "On your list": what the person claimed in this circle, from their own list (the phone's block, alike) */
+.circle-view__on-your-list { margin: var(--space-sm) 0; padding: var(--space-sm) var(--space-xs); }
+.circle-view__on-your-list-title { margin: 0 0 var(--space-xs); font-size: var(--type-meta); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+.circle-view__on-your-list-row { padding: var(--space-xs) 0; border-bottom: 1px solid var(--line); font-size: var(--type-small); color: var(--ink); }
 /* P1.7 — the viewer's conversation filter strip (kinds × people/agents). Sits above the stream, only
    in the conversation view. Quiet by default; the whole strip warms when a filter is active, so a
    narrowed conversation never looks like a missing one. */

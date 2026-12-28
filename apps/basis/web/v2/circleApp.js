@@ -1686,6 +1686,7 @@ let memCatchUpShell = null;
 let keyCatchUpShell = null;          // pull-all key-lane catch-up (the group-key chain's offline half)          // the membership lane's catch-up (same mechanism, its own subtypes)
 let itemsCatchUpShell = null;         // the items lane's catch-up (serves stored entries + signed live heads)
 let chatCatchUpShell = null;
+let shownCircleRepaint = null;   // the shown circle's repaint (set when one opens): a change that lands later asks for it
 let shownCircleId = null;           // the circle on screen (the start queue pulls it first)         // the chat lane's catch-up (windowed frontier replay + the consent rung)
 let podCatchUpShell = null;      // pod circles' statement read-back, chat and items (the pod is the meeting point)
 let podReadBackShell = null;         // the read-back on opening a circle and on coming back to the front
@@ -8947,6 +8948,7 @@ function showCircle(id, circle, policy) {
     onChange: () => { if (viewShows()) rerender(); },
   });
 
+  shownCircleRepaint = () => { if (shownCircleId === id) rerender(); };
   const rerender = () => {
     // the per-circle surface is a CHAT projection: it excludes the log's silent system lane
     // (the silent system lane). The cross-circle Stream tab is the firehose.
@@ -11282,6 +11284,7 @@ async function boot() {
       agent.useClaimMirror?.({
         getOverride:       (id) => overrideStore.get(id),
         resolveCircleName: async (id) => circlesCache.find((c) => c.id === id)?.name ?? null,
+        onChanged: (id) => { if (id && id === shownCircleId) shownCircleRepaint?.(); },   // the copy landed: "On your list" reads again
       });
     }
   } catch (err) {

@@ -206,6 +206,27 @@ describe('the invite lands — the join', () => {
     expect(await pr2.onInvite(ANNA, inviteFor(id))).toEqual({ joined: false, reason: 'pair-not-two', circleId: id });
     expect(held.calls.find((c) => c.op === 'leaveGroup')?.args).toEqual({ groupId: id, confirm: true });
   });
+  it('a FORGED invite naming my real pair (sent by someone not on it) leaves nothing and records nothing', async () => {
+    // Cato, a contact of Bea, sends an invite naming Bea's pair circle with Anna
+    const id = PAIR_AB;
+    const { callSkill, calls } = fakeSkills({ self: BEA, circles: { [id]: { members: [ANNA, BEA] } }, contacts: [{ webid: ANNA }, { webid: CATO }] });
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn() });
+    expect(await pr.onInvite(CATO, inviteFor(id, 'CODE1', CATO))).toEqual({ joined: false, reason: 'not-our-pair' });
+    expect(calls.filter((c) => c.op === 'leaveGroup'), 'the real pair is not left').toEqual([]);
+    expect(calls.filter((c) => c.op === 'addContact'), 'nor recorded on the forger').toEqual([]);
+  });
+  it('a sender this side cannot place: no leave right after the join, even though the roster names someone besides me', async () => {
+    const id = PAIR_AB;
+    const { callSkill, calls, circles } = fakeSkills({ self: BEA, contacts: [] });
+    let resolveJoin;
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn(() => new Promise((r) => { resolveJoin = r; })) });
+    const p = pr.onInvite('addr-nobody-knows', inviteFor(id, 'CODE1', 'addr-nobody-knows'));
+    await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));
+    circles[id] = { members: [ANNA, BEA] };
+    resolveJoin({ ok: true, groupId: id });
+    await p;
+    expect(calls.filter((c) => c.op === 'leaveGroup')).toEqual([]);
+  });
   it('an invite for a roster this side is already in joins nothing (and still records the row)', async () => {
     const id = PAIR_AB;
     const { callSkill, calls } = fakeSkills({ self: BEA, circles: { [id]: { members: [ANNA, BEA] } } });

@@ -33,14 +33,22 @@ describe('the admitting side of a pair circle', () => {
     expect(verified).toEqual([]);
     expect(sent.map((s) => s.payload.error)).toEqual(['pair-full']);
   });
-  it('lets the second person in, and one of the two again (by key or by circle address)', async () => {
+  it('lets the second person in, and one of the two again: by the address that sent it, or over NKN by the key that signed', async () => {
     const one = handler({ [PAIR]: ['pk-anna'] });
     await one.h('pk-bea', { requestId: 'r1', groupId: PAIR, code: 'ABC' });
     expect(one.verified).toHaveLength(1);
     const again = handler({ [PAIR]: ['pk-anna', { webid: 'pk-bea', circleAddresses: ['ca-bea'] }] });
     await again.h('pk-bea', { requestId: 'r2', groupId: PAIR, code: 'ABC' });
-    await again.h('ca-other', { requestId: 'r3', groupId: PAIR, code: 'ABC', circleAddress: 'ca-bea' });
-    expect(again.verified).toHaveLength(2);
+    await again.h('ca-bea', { requestId: 'r3', groupId: PAIR, code: 'ABC' });
+    // over NKN from a new address: the signing key is who asks
+    await again.h('nkn-new-addr', { requestId: 'r4', groupId: PAIR, code: 'ABC' }, { via: 'nkn', signer: 'pk-bea' });
+    expect(again.verified).toHaveLength(3);
+  });
+  it('a circle address named in the request BODY does not count: a third person cannot pass as one of the two by naming it', async () => {
+    const { h, sent, verified } = handler({ [PAIR]: ['pk-anna', { webid: 'pk-bea', circleAddresses: ['ca-bea'] }] });
+    await h('pk-cato', { requestId: 'r1', groupId: PAIR, code: 'ABC', circleAddress: 'ca-bea' });
+    expect(verified).toEqual([]);
+    expect(sent.map((s) => s.payload.error)).toEqual(['pair-full']);
   });
   it('a circle that is not a pair circle is not counted', async () => {
     const { h, verified } = handler({ k1: ['pk-anna', 'pk-bea'] });

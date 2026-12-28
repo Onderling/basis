@@ -13322,16 +13322,16 @@
       "doc": "Settings section and button: take Basis off this device (there is no server account; everything is on the device)."
     },
     "lede": {
-      "text": "Verwijdert wat Basis op dit apparaat bewaart: je sleutel, je kringen, berichten en bestanden hier, en de instellingen van dit apparaat. Wat de andere leden van je kringen hebben, blijft bij hen. Met je herstelzin kun je terugkomen, op dit apparaat of een ander.",
-      "doc": "Under the section title: what the act removes and what stays."
+      "text": "Verwijdert wat Basis op dit apparaat bewaart: je sleutel, je kringen, berichten en bestanden hier, en de instellingen van dit apparaat. Het haalt je niet uit je kringen en niet van je andere apparaten; de bevestiging zegt wat blijft. Met je herstelzin kun je terugkomen, op dit apparaat of een ander.",
+      "doc": "Under the section title: what the act removes, that it does not take the person out of circles or off their other devices, and that the phrase brings them back."
     },
     "confirm_title": {
       "text": "Alles van dit apparaat verwijderen?",
       "doc": "The confirm before the removal."
     },
     "confirm_body": {
-      "text": "Basis start opnieuw en verwijdert alles wat het op dit apparaat bewaart voordat het iets opent.\n\nWat blijft: wat de andere leden van je kringen hebben, en je eigen dingen op je andere apparaten.\n\nZonder je herstelzin kun je niet als jezelf terugkomen.",
-      "doc": "The confirm's body: when it happens, what stays, and that only the phrase brings the person back."
+      "text": "Basis start opnieuw en verwijdert alles wat het op dit apparaat bewaart voordat het iets opent.\n\nWat blijft:\n• je blijft lid van je kringen, en zij krijgen geen bericht\n• dit apparaat blijft in de lijst van je apparaten op je andere apparaten, tot je het daar verwijdert\n• wat je op een pod zette, blijft daar\n• een verbindingspunt kan nog een tijd berichten voor je bewaren\n• bestanden die je buiten Basis bewaarde, zoals een herstelbestand\n• wat de andere leden hebben\n\nZonder je herstelzin kun je niet als jezelf terugkomen.",
+      "doc": "The confirm's body: when it happens, everything that stays (circles, the device list on other devices, the pod, a connection point's queue, saved files, the other members), and that only the phrase brings the person back."
     },
     "confirm_yes": {
       "text": "Alles verwijderen",
@@ -13356,6 +13356,10 @@
     "retry": {
       "text": "Nog niet alles kon worden verwijderd. Open Basis opnieuw; het gaat vanzelf verder.",
       "doc": "At the start after a removal: the clear did not finish. The next start tries again."
+    },
+    "at_start": {
+      "text": "Je vroeg om alles te verwijderen wat Basis op dit apparaat bewaart. Nu verwijderen, of alles bewaren?",
+      "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."
     }
   }
 }

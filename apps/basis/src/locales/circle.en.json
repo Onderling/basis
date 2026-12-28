@@ -13328,16 +13328,16 @@
       "doc": "Settings section and button: take Basis off this device (there is no server account; everything is on the device)."
     },
     "lede": {
-      "text": "Removes what Basis keeps on this device: your key, your circles, messages and files here, and this device's settings. What the other members of your circles have stays with them. With your recovery phrase you can come back, on this device or another.",
-      "doc": "Under the section title: what the act removes and what stays."
+      "text": "Removes what Basis keeps on this device: your key, your circles, messages and files here, and this device's settings. It does not take you out of your circles or off your other devices; the confirm says what stays. With your recovery phrase you can come back, on this device or another.",
+      "doc": "Under the section title: what the act removes, that it does not take the person out of circles or off their other devices, and that the phrase brings them back."
     },
     "confirm_title": {
       "text": "Remove everything from this device?",
       "doc": "The confirm before the removal."
     },
     "confirm_body": {
-      "text": "Basis starts again and removes everything it keeps on this device before it opens anything.\n\nWhat stays: what the other members of your circles have, and your own things on your other devices.\n\nWithout your recovery phrase you cannot come back as yourself.",
-      "doc": "The confirm's body: when it happens, what stays, and that only the phrase brings the person back."
+      "text": "Basis starts again and removes everything it keeps on this device before it opens anything.\n\nWhat stays:\n• you stay a member of your circles, and they are not told\n• this device stays in the list of your devices on your other devices, until you remove it there\n• what you put on a pod stays there\n• a connection point may still hold messages for you for a while\n• files you saved outside Basis, such as a recovery file\n• what the other members have\n\nWithout your recovery phrase you cannot come back as yourself.",
+      "doc": "The confirm's body: when it happens, everything that stays (circles, the device list on other devices, the pod, a connection point's queue, saved files, the other members), and that only the phrase brings the person back."
     },
     "confirm_yes": {
       "text": "Remove everything",
@@ -13362,6 +13362,10 @@
     "retry": {
       "text": "Not everything could be removed yet. Open Basis again; it goes on by itself.",
       "doc": "At the start after a removal: the clear did not finish. The next start tries again."
+    },
+    "at_start": {
+      "text": "You asked to remove everything Basis keeps on this device. Remove it now, or keep it all?",
+      "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."
     }
   }
 }

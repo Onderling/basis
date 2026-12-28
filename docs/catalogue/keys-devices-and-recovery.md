@@ -29,12 +29,17 @@ belonging here: start over, the recovery file, and enrolling, replacing and reti
   over the network.
 - Restore from the phrase on a device, or bring this device back to the person the phrase names.
 - Remove everything from this device: in Instellingen → Mijn gegevens, a button, then a confirm that says what goes
-  (what Basis keeps here: the key, the circles, messages and files, this device's settings) and what stays (what the
-  other members have, the person's things on their other devices; only the recovery phrase brings them back). The app
-  stops at once, the way it stops after a restore; its next start removes everything before it opens a store and goes
-  on as a first start. A start that cannot finish (a browser tab holding a database) says so, and the next start goes
-  on. There is no server account to delete: the account is made on the device. On the box the op says it has no
-  screen to do this from; a box is removed by deleting its data folder.
+  (what Basis keeps here: the key, the circles, messages and files, this device's settings) and what stays: the
+  person stays a member of their circles and they are not told; this device stays in the device list on their other
+  devices until it is removed there; what is on a pod stays; a connection point may hold messages for a while; files
+  saved outside Basis (a recovery file) stay; and what the other members have. Only the recovery phrase brings the
+  person back. The app stops at once, the way it stops after a restore (other browser tabs start again too); the next
+  start asks once more with one tap ("keep it" removes the request), then removes everything before it opens a store
+  and goes on as a first start. On the web that is also the pod sign-in, the service workers with their push
+  subscription and the caches; on the phone the app's whole documents and cache folders. A start that cannot finish
+  (a browser tab holding a database) says so, and the next start goes on. There is no server account to delete: the
+  account is made on the device. Leaving the circles and removing the device elsewhere as part of the removal is not
+  built. On the box the op says it has no screen to do this from; a box is removed by deleting its data folder.
 - Read what the account cannot do for them, in plain words: [`limits-for-a-person.md`](../limits-for-a-person.md) (a
   found paper, a lost paper, a removed device, a box). Every later decision says whether it changes that page.
 
@@ -74,6 +79,14 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   box) says so; confirmed, the mark lands and the restart is asked while nothing is cleared; a mark that does not land
   asks no restart; at the start the clear runs and then the mark goes; a refused clear (another tab) or a shell that
   cannot list its databases keeps the mark; a start-over's own mark is left to the start-over page.
+- `apps/basis/test/v2/browserRemoval.test.js`: the pod sign-in keys, every service worker (its push subscription
+  first) and every cache go, the origin's other keys stay; a refused unregister fails the clear.
+- `apps/basis-mobile/test/removeEverythingPhoneFiles.test.js`: the documents folder (a saved circle file at its root)
+  and the cache folder are emptied; a start-over still removes only the attachments.
+- `apps/basis/test-browser/remove-everything.spec.js`: in a real browser, the op stops the page, the start asks once,
+  and the start clears Basis's part of the origin, a pod sign-in key, the service worker and a cache; a new person
+  starts with no circles; the site's own keys stay.
+- `apps/basis/test/mappings.test.js`: a downloaded mapping that chains any device-group op is withheld.
 
 - `apps/basis/test/firstDeviceDropsTheRoot.test.js`: a device whose words were typed back starts again as the same
   person and cannot show them; one that was not still can; one wrong word or another person's phrase changes nothing;

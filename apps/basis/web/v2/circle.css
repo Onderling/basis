@@ -1141,6 +1141,7 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 /* remove everything from this device: the confirm under its button (what goes, what stays), then yes / keep it */
 .cc-mydata__remove-confirm { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--danger); border-radius: var(--radius); background: var(--danger-bg); }
 .cc-mydata__remove-confirm h4 { margin: 0; color: var(--ink); }
+.cc-mydata__remove-confirm .cc-mydata__note { white-space: pre-line; margin: 0; }
 .cc-mydata__remove-said:empty { display: none; }
 .cc-mydata__remove-said { color: var(--danger); }
 .cc-mydata__kv { display: flex; gap: 10px; font-size: 13px; }

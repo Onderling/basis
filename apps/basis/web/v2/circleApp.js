@@ -70,7 +70,8 @@ import { createSettingsPodMedium } from '../../src/v2/settingsPodMedium.js';
 import { inviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode } from '../../src/v2/inviteDeepLink.js';
 import { alphaViewMode, isAlphaTab, ALPHA_FALLBACK_TAB } from '../../src/v2/alphaSurface.js';
 import { runPendingForget, markerVaultOver, circleIdsFrom } from '../../src/v2/enrolForgets.js';
-import { finishRemoveEverythingAtBoot } from '../../src/v2/removeEverythingHere.js';
+import { finishRemoveEverythingAtBoot, cancelRemoveEverything } from '../../src/v2/removeEverythingHere.js';
+import { removeBrowserExtras } from './browserRemoval.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks, wipeKeyValueStorage, deleteDatabases, restorePhraseWithoutAgent, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
 import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2/basisStorageNames.js';
 import { pickRootKeyStore, openKeyDoorAtBoot } from '../../src/core/agent/ownerRootCustody.js';
@@ -932,10 +933,15 @@ const tabsChannel = () => { try { keyDoorTabs ??= new BroadcastChannel('onderlin
 function tellOtherTabsLocked() {
   try { tabsChannel()?.postMessage('locked'); } catch { /* this tab only */ }
 }
+// a removal of everything asked in this tab: the others start again too, so none holds a database open for the clear
+function tellOtherTabsRemoving() {
+  try { tabsChannel()?.postMessage('removing'); } catch { /* this tab only */ }
+}
 function listenForOtherTabsLocking() {
   try {
     const c = tabsChannel();
     if (c) c.onmessage = (e) => {
+      if (e?.data === 'removing') { window.location.reload(); return; }
       if (e?.data !== 'locked') return;
       try { keyDoor?.lock?.(); } catch { /* reloading anyway */ }
       window.location.reload();
@@ -5951,7 +5957,7 @@ async function showMyData(opts) {
       // the door key leaves this tab's memory, and every other tab's; the reload opens on the lock screen
       lockNow: () => { tellOtherTabsLocked(); keyDoor.lock(); window.location.reload(); },
     } : null,
-    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onCheckMnemonic, onRestore, onEnroll, onReceivePersonas, onRemoveEverything: () => rawCallSkill('basis', 'remove-everything-here', { confirmed: true }), devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
+    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onCheckMnemonic, onRestore, onEnroll, onReceivePersonas, onRemoveEverything: async () => { const r = await rawCallSkill('basis', 'remove-everything-here', { confirmed: true }); if (r?.ok) tellOtherTabsRemoving(); return r; }, devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
     // MY AGENTS — the nodes this person owns, and what another agent (their household bot) may do there. The picker's
     // rows come from the node itself and the shared projection; the grant is one op through the waist.
     companions,
@@ -10477,6 +10483,36 @@ async function wipeThisBrowser() {
 async function canClearThisBrowser() {
   return typeof globalThis.indexedDB?.databases === 'function' ? { ok: true } : { ok: false, code: 'cannot-list' };
 }
+// The removal's clear: the start-over's, and what a removal also takes from a browser (the pod sign-in, the service
+// workers with their push subscription, the caches: browserRemoval.js).
+async function wipeThisBrowserForRemoval() {
+  await wipeThisBrowser();
+  await removeBrowserExtras({ localStorage: window.localStorage, sessionStorage: window.sessionStorage, serviceWorker: globalThis.navigator?.serviceWorker ?? null, caches: globalThis.caches ?? null });
+}
+// The one tap at the start before a removal clears (a mark is plain text: one nobody asked for clears nothing alone).
+function askRemoveAtStart() {
+  const root = document.getElementById('circle-root') ?? document.body;
+  return new Promise((resolve) => {
+    const page = document.createElement('section');
+    page.className = 'start-over';
+    page.dataset.testid = 'remove-at-start';
+    const h = document.createElement('h2');
+    h.textContent = t('circle.remove_everything.confirm_title');
+    const p = document.createElement('p');
+    p.textContent = t('circle.remove_everything.at_start');
+    const button = (key, cls, yes) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `cc-btn ${cls}`;
+      b.dataset.testid = yes ? 'remove-at-start-yes' : 'remove-at-start-no';
+      b.textContent = t(key);
+      b.addEventListener('click', () => { page.remove(); resolve(yes); });
+      return b;
+    };
+    page.append(h, p, button('circle.remove_everything.confirm_yes', 'cc-btn--danger', true), button('circle.remove_everything.confirm_no', 'cc-btn--quiet', false));
+    root.append(page);
+  });
+}
 // A removal of everything that did not finish at this start: what to do, in words; the mark stays, so it goes on by itself.
 function showRemoveNotFinished(code) {
   const root = document.getElementById('circle-root') ?? document.body;
@@ -10562,8 +10598,13 @@ async function boot() {
     // REMOVE EVERYTHING FROM THIS DEVICE, asked in Settings: the clear runs here, before anything opens a store, and the
     // start goes on as a first start. Not finished (another tab holds a database): said, and the next start tries again.
     if (mark?.stage === 'remove') {
-      const gone = await finishRemoveEverythingAtBoot({ mark, markerVault: markerVaultOver(window.localStorage), canClear: canClearThisBrowser, wipe: wipeThisBrowser });
-      if (!gone.ok) { await initAppLocale().catch(() => {}); leaveStartLine(); showRemoveNotFinished(gone.code); return; }
+      await initAppLocale().catch(() => {}); leaveStartLine();
+      const markerVault = markerVaultOver(window.localStorage);
+      if (!(await askRemoveAtStart())) await cancelRemoveEverything(markerVault);
+      else {
+        const gone = await finishRemoveEverythingAtBoot({ mark, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowserForRemoval });
+        if (!gone.ok) { showRemoveNotFinished(gone.code); return; }
+      }
       mark = null;
     }
     let asked = false;

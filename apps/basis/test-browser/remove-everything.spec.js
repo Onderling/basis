@@ -11,6 +11,7 @@ import { isBasisStorageKey } from '../src/v2/basisStorageNames.js';
 const call = (page, app, op, args = {}) => page.evaluate(([a, o, g]) => window.onderlingCall(a, o, g), [app, op, args]);
 const MARK = 'basis.owner-root:start-over-pending';
 const FOREIGN = { 'site-cookie-consent': 'yes', 'onderling-screen:test-grant': 'kept' };
+const POD_KEY = 'solidClientAuthn:currentSession';
 const storageNow = (page) => page.evaluate(async () => ({
   keys: Object.keys(window.localStorage),
   dbs: ((await indexedDB.databases?.()) ?? []).map((d) => d.name),
@@ -36,6 +37,15 @@ test.describe('remove everything from this device', () => {
     const who = await whoAmI(A.page);
     expect(who, 'the webid can be read').toBeTruthy();
     await A.page.evaluate((f) => { for (const [k, v] of Object.entries(f)) window.localStorage.setItem(k, v); }, FOREIGN);
+    // what a start-over keeps and a removal must not: a pod sign-in, the app's service worker, a cache
+    const extras = await A.page.evaluate(async (k) => {
+      window.localStorage.setItem(k, '{"sessionId":"s"}');
+      const reg = await navigator.serviceWorker.register('/sw.js').catch((e) => ({ error: String(e?.message ?? e) }));
+      await (await caches.open('remove-everything-probe')).put('/probe', new Response('x'));
+      return { reg: reg?.error ?? 'registered', workers: (await navigator.serviceWorker.getRegistrations()).length, caches: (await caches.keys()).length };
+    }, POD_KEY);
+    expect(extras, 'a service worker and a cache are there before').toMatchObject({ reg: 'registered', workers: 1 });
+    expect(extras.caches).toBeGreaterThan(0);
     const before = await storageNow(A.page);
     expect(before.dbs.length, 'a running app holds databases').toBeGreaterThan(0);
 
@@ -52,6 +62,8 @@ test.describe('remove everything from this device', () => {
     const reloaded = A.page.waitForEvent('framenavigated', { timeout: 60_000 }).then(() => 'reloaded');
     await A.page.locator('#cc-restart-stop button').click();
     expect(await reloaded).toBe('reloaded');
+    // the start asks once before it clears (a mark alone clears nothing)
+    await A.page.locator('[data-testid="remove-at-start-yes"]').click({ timeout: 30_000 });
     await A.page.waitForFunction(() => typeof window.onderlingCall === 'function', null, { timeout: 90_000 });
 
     // the start answers only once it booted, so the clear is over (the page loads its waist first)
@@ -64,6 +76,14 @@ test.describe('remove everything from this device', () => {
     const circles = await call(A.page, 'household', 'listMyCircles', {}).catch(() => null);
     const names = JSON.stringify(circles ?? '');
     expect(names, 'the removed person\'s circle is gone').not.toContain(name);
+    expect(after.keys, 'the pod sign-in is gone').not.toContain(POD_KEY);
+    const left = await A.page.evaluate(async () => ({
+      workers: (await navigator.serviceWorker.getRegistrations()).length,
+      probe: (await caches.keys()).includes('remove-everything-probe'),
+    }));
+    expect(left.probe, 'the caches are gone').toBe(false);
+    // a start registers no worker of its own (only switching push on does), so none may be left
+    expect(left.workers, 'the service worker (and its push subscription) is gone').toBe(0);
     expect(after.keys.filter((k) => !isBasisStorageKey(k)).sort(), 'only the origin\'s own keys are not Basis\'s').toEqual(Object.keys(FOREIGN).sort());
   });
 });

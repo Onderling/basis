@@ -38,11 +38,18 @@ export async function removeEverythingHereOp(args, { device, t }) {
   return { ok: true, reloadRequired: true };
 }
 
+/** "Keep it" on the start's page: the mark goes and nothing is cleared (a mark nobody asked for, or a mind changed). */
+export async function cancelRemoveEverything(markerVault) {
+  await markerVault.delete(START_OVER_PENDING_KEY);
+}
+
 /**
  * At a start, FIRST, before anything reads or opens a store: a removal's mark runs the shell's clear, and the mark
  * goes only when the clear finished, so a clear cut short or refused (a database another tab holds) is tried again at
  * the next start. `{ran: false}` for no mark or a start-over's own; else `{ran: true, ok}` or `{ran: true, ok: false,
- * code}`. A removed device then starts as a first start.
+ * code}`. A removed device then starts as a first start. The shell asks first, with one tap on a page of its own: a
+ * mark is plain text in the device's storage, so one nobody asked for (or one left from a removal the person forgot)
+ * clears nothing without that tap; "keep it" is `cancelRemoveEverything`.
  * @param {{mark: {stage: string}|null, markerVault: {delete: Function}, canClear?: () => Promise<{ok: boolean, code?: string}>, wipe: () => Promise<void>}} a
  *   `wipe` removes what the app keeps EXCEPT the mark (the start-over's clear); `canClear` as for a start-over
  */

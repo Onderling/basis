@@ -94,6 +94,12 @@ const _langListeners = new Set();
 export function subscribeLang(cb) { _langListeners.add(cb); return () => _langListeners.delete(cb); }
 function _notifyLang() { for (const cb of _langListeners) { try { cb(currentLang); } catch { /* ignore */ } } }
 
+/** The device's language as the app follows it: Dutch when the device is nl, else English (Hermes has Intl). */
+export function deviceLang() {
+  try { if (String(globalThis.Intl.DateTimeFormat().resolvedOptions().locale || '').toLowerCase().startsWith('nl')) return 'nl'; } catch { /* default en */ }
+  return 'en';
+}
+
 export async function initLocalisation({ lng } = {}) {
   // A persisted user choice (the Mij toggle) wins over the passed device locale.
   let stored = null; try { stored = await AsyncStorage.getItem(LANG_KEY); } catch { /* no storage */ }

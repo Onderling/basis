@@ -255,7 +255,6 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
         // a tester code typed beside the address is kept for it first (`saveRelayWithCode`, web parity)
         const r = await saveRelayWithCode({ callSkill, url: relayInput, code: relayCode,
           apply: (url) => onSetRelay(url ? { url } : { clear: true }) });
-        setRelayCode('');
         if (typeof r?.effective === 'string') setRelayInput(r.effective);
         const line = relaySavedLine(r);
         setRelayNote(t(line.key, line.vars));
@@ -266,9 +265,11 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
       callSkill?.('params', 'set-param', { key: 'relay.url', value: saved ?? '' })
         ?.catch?.(() => { /* the cache stands */ });
       setRelayInput(saved);
-      const line = relaySavedLine({ ok: true, effective: saved, reload: true });
+      // this host keeps no tester code: a typed one is said to be refused, never dropped in silence
+      const line = relaySavedLine({ ok: true, effective: saved, reload: true, ...(relayCode.trim() ? { codeNotKept: true } : {}) });
       setRelayNote(t(line.key, line.vars));
     } catch (e) { setRelayNote(t('circle.mydata.relay_error', { msg: e?.message ?? '' })); }
+    finally { setRelayCode(''); }   // the hidden box is emptied after every save, a failed one too
   }, [callSkill, relayStore, relayInput, relayCode, onSetRelay]);
   // The relay question (there is no default relay): an add-device offer asks when this device knows none, and the
   // answer goes through the same one set-relay implementation as the field above.

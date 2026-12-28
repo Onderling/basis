@@ -456,11 +456,11 @@ export function renderCircleMyData(container, {
           save.disabled = true; note.textContent = tr('circle.mydata.relay_saving');
           try {
             const r = await onSaveRelay(input.value, code.value);
-            code.value = '';
-            sayKept();
             const line = relaySavedLine(r && r.ok ? r : { ...(r ?? {}), ok: false });
             note.textContent = tr(line.key, line.vars);
           } catch (e) { note.textContent = tr('circle.mydata.relay_error', { msg: e?.message ?? '' }); }
+          code.value = '';   // the hidden box is emptied after every save, a failed one too
+          sayKept();
           save.disabled = false;
         });
         const hint = document.createElement('p');

@@ -3,11 +3,14 @@
  * under a section label (the shared part), in a card of rows (PERSONA_CARD_LOOK, src/v2/uiParts.js, through
  * partStyles.js `personaCardStyles`).
  *
- * Three parts over the shared read-model (`src/v2/personaView.js` → buildMijViewModel; web ≡ mobile by construction):
+ * Five cards over the shared read-model (`src/v2/personaView.js` → buildMijViewModel; web ≡ mobile by construction), in
+ * the order the shared declaration gives (`PERSONA_EDITOR_CARDS`, src/v2/personaEditorCards.js):
  *   1. About you, in general — the default profile's facts as rows; a row opens its own editor, which says in words how
- *      coarsely a circle may see it (`coarsenessLine`); the offerings and interests as chips,
- *   2. Your personas — one card per profile; per fact: follows the general one / its own value / not shared,
- *   3. What each circle sees — per circle: persona × fact × how coarse × what it shows, with the share acts.
+ *      coarsely a circle may see it (`coarsenessLine`),
+ *   2. Interests — the interest tags as chips, 3. What you offer and look for — the offerings and goals as chips,
+ *   4. Your personas — one card per profile; per fact: follows the general one / its own value / not shared,
+ *   5. What each circle sees — per circle: persona × fact × how coarse × what it shows, with the share acts.
+ * It is the body of the shared window (PartWindow, opened by the launcher's PersonaEditor), which scrolls.
  *
  * Thin shell: ALL model logic lives in the shared read-model; ALL op wiring
  * (the listAgents → getProfileProperties/getProfileDisclosure →
@@ -16,12 +19,13 @@
  * This file renders + re-loads after each edit (persisted state, not the tap).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet, Image } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Image } from 'react-native';
 import { t, lang } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import ProfileBasics from './ProfileBasics.js';
 import Btn from './Btn.js';
-import { driverSections, interestTagsAfter, saveDriver, removeDriver } from '../../../../basis/src/v2/driversSection.js';
+import { interestTagsAfter, saveDriver, removeDriver } from '../../../../basis/src/v2/driversSection.js';
+import { PERSONA_EDITOR_CARDS, driverSectionsOfCard } from '../../../../basis/src/v2/personaEditorCards.js';   // the five cards, in order
 import { labelChips, toggleLabel } from '../../../../basis/src/v2/labelProposal.js';
 import { setMatchMode } from '../../../../basis/src/v2/matchSteering.js';   // "use for matching": off · quiet · notify
 import { MATCH_MODES } from '@onderling/agent-registry';
@@ -50,13 +54,14 @@ const trOr = (key, fallback, params) => {
 const keyLabel = (key) => trOr(`circle.aboutme.key.${key}`, key);
 const rungLabel = (rung) => trOr(`circle.mij.rung.${rung}`, rung);
 
-/** A part of the editor: its section label (small grey capitals, the shared part), then its card. */
-function Section({ labelKey, children }) {
+/** A card of the editor (PERSONA_EDITOR_CARDS): its section label (small grey capitals, the shared part), then its card. */
+function Section({ card, children }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const decl = PERSONA_EDITOR_CARDS.find((c) => c.id === card);
   return (
-    <View style={styles.section}>
-      <SectionLabel>{t(labelKey)}</SectionLabel>
+    <View style={styles.section} testID={`mij-section-${card}`}>
+      <SectionLabel>{t(decl.labelKey)}</SectionLabel>
       {children}
     </View>
   );
@@ -184,12 +189,112 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
     return <Text style={styles.empty}>{t(panel.key)}</Text>;
   }
 
-  return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.root} testID="mij-scroll">
-      {/* the person's own basics on top (handle, name, location) — Mij's "Edit" leads here (web: profileBasics.js) */}
-      {personaId === 'default' || personaId === model.defaultId ? <ProfileBasics callSkill={callSkill} /> : null}
-      {/* ── 1 · About you, in general ─────────────────────────────────────── */}
-      <Section labelKey="circle.mij.general_eyebrow">
+  // one driver section's row (offerings · interests · goals): its chips, each taken off by its ×, and its add form;
+  // release per circle is the last card, by key (web parity: circleMij.js). `named`: a card of two names each section
+  const driverRow = (ds, named) => (
+        <View key={ds.id} style={styles.propRow} testID={`mij-drivers-${ds.id}`}>
+          {named ? (
+            <View style={styles.propLine}>
+              <Text style={styles.key}>{t(ds.labelKey)}</Text>
+            </View>
+          ) : null}
+          <View style={styles.chips}>
+            {ds.id === 'interests'
+              ? ds.tags.map((tg) => (
+                <View key={tg} style={styles.chip} testID={`mij-interest-${tg}`}>
+                  <Text style={styles.chipText}>{tg}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('circle.mij.driver_remove', { what: tg })}
+                    onPress={() => onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { remove: tg }) })} testID={`mij-interest-remove-${tg}`}>
+                    <Text style={styles.chipTag}>×</Text>
+                  </Pressable>
+                </View>
+              ))
+              : ds.rows.map((d) => {
+                // the coarse rung an offering coarsens to under disclosure: its taxonomy category
+                const coarse = d.categoryId ? ((d.categoryLabel && (d.categoryLabel[lang()] || d.categoryLabel.nl)) || d.categoryId) : null;
+                return (
+                  <View key={d.key} style={styles.chip} testID={`mij-chip-${d.key}`}>
+                    <Text style={styles.chipText}>{d.text || d.tags.join(', ')}</Text>
+                    {d.tags.map((tg) => <Text key={tg} style={styles.chipTag}>{tg}</Text>)}
+                    {coarse ? <Text style={styles.chipBadge}>{t('circle.mij.approx', { category: coarse })}</Text> : null}
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('circle.mij.driver_remove', { what: d.text || d.key })}
+                      onPress={() => onRemoveDriver(d.key)} testID={`mij-chip-remove-${d.key}`}>
+                      <Text style={styles.chipTag}>×</Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+          </View>
+          {ds.id === 'interests' ? (
+            <View style={styles.form}>
+              <ThemedTextInput style={styles.input} value={interestDraft} placeholder={t('circle.mij.interest_add_ph')}
+                placeholderTextColor={theme.color.inkSoft} onChangeText={setInterestDraft} testID="mij-interest-input" />
+              <Btn variant="primary" label={t('circle.mij.offering_save')} testID="mij-interest-add"
+                onPress={() => { if (interestDraft.trim()) onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { add: interestDraft }) }); }} />
+            </View>
+          ) : driverForm?.section === ds.id ? (
+            <View style={styles.form}>
+              <ThemedTextInput style={styles.input} value={driverForm.text}
+                placeholder={t(ds.id === 'goals' ? 'circle.mij.goal_text_ph' : 'circle.mij.offering_text_ph')}
+                placeholderTextColor={theme.color.inkSoft} onChangeText={(v) => setDriverForm((f) => ({ ...f, text: v }))} />
+              <ThemedTextInput style={styles.input} value={driverForm.tags} placeholder={t('circle.mij.offering_tags_ph')}
+                placeholderTextColor={theme.color.inkSoft} onChangeText={(v) => setDriverForm((f) => ({ ...f, tags: v }))} />
+              {(() => {
+                // the proposed labels as chips (the shared `labelChips`): off until tapped; what is switched on is saved
+                const { chips, costKey } = labelChips({ text: driverForm.text, kind: ds.kind, on: driverForm.on });
+                if (!chips.length && !costKey) return null;
+                return (
+                  <View style={styles.labels} testID={`mij-labels-${ds.id}`}>
+                    {chips.length ? <Text style={styles.labelsNote}>{t('circle.labels.title')}</Text> : null}
+                    {chips.map((c) => (
+                      <Pressable key={c.label} style={[styles.label, !c.on && styles.labelOff]} accessibilityRole="button"
+                        accessibilityState={{ selected: c.on }}
+                        accessibilityLabel={t(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label })}
+                        onPress={() => setDriverForm((f) => ({ ...f, on: toggleLabel(f.on, c.label) }))} testID={`mij-label-${c.label}`}>
+                        <Text style={[styles.labelText, !c.on && styles.labelTextOff]}>{c.label}</Text>
+                      </Pressable>
+                    ))}
+                    {costKey ? <Text style={styles.labelsNote}>{t(costKey)}</Text> : null}
+                  </View>
+                );
+              })()}
+              <View style={styles.formActions}>
+                <Pressable style={styles.btnPrimary} accessibilityRole="button"
+                  onPress={() => {
+                    if (!driverForm.text.trim() && !driverForm.tags.trim()) return;
+                    const { labels, categoryId } = labelChips({ text: driverForm.text, kind: ds.kind, on: driverForm.on });
+                    onSaveDriver(ds.id, { text: driverForm.text.trim(), tags: driverForm.tags.trim(), labels, categoryId });
+                  }}>
+                  <Text style={styles.btnPrimaryText}>{t('circle.mij.offering_save')}</Text>
+                </Pressable>
+                <Pressable style={styles.btnGhost} accessibilityRole="button" onPress={() => setDriverForm(null)}>
+                  <Text style={styles.btnGhostText}>{t('circle.mij.offering_cancel')}</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <Pressable style={styles.addDashed} accessibilityRole="button" testID={`mij-add-${ds.id}`}
+              onPress={() => setDriverForm({ section: ds.id, text: '', tags: '', on: [] })}>
+              <Text style={styles.addDashedText}>{t(ds.id === 'goals' ? 'circle.mij.goal_add' : 'circle.mij.offering_add')}</Text>
+            </Pressable>
+          )}
+        </View>
+  );
+  // the five cards (PERSONA_EDITOR_CARDS, src/v2/personaEditorCards.js): painted in the shared order, never this file's
+  const driverCard = (cardId) => {
+    const sections = driverSectionsOfCard(cardId, model.general?.drivers || []);
+    return (
+      <Section card={cardId}>
+        <View style={styles.panel} testID={`mij-card-${cardId}`}>
+          {sections.map((ds) => <React.Fragment key={ds.id}>{driverRow(ds, sections.length > 1)}</React.Fragment>)}
+        </View>
+      </Section>
+    );
+  };
+  const paintCard = {
+    // ── 1 · About you, in general
+    general: () => (
+      <Section card="general">
         <View style={styles.panel}>
           {/* profile picture (media attribute) — sealed to the owner's own key; the
               per-circle re-seal happens later on disclosure (option (a)). */}
@@ -287,101 +392,14 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
             </View>
             );
           })}
-
-          {/* the drivers in three sections (shared `driverSections`): offerings · interests · goals — each chip can be
-              taken off; release per circle is the Circles section, by key (web parity: circleMij.js) */}
-          {driverSections(model.general?.drivers || []).map((ds) => (
-            <View key={ds.id} style={styles.propRow} testID={`mij-drivers-${ds.id}`}>
-              <View style={styles.propLine}>
-                <Text style={styles.key}>{t(ds.labelKey)}</Text>
-              </View>
-              <View style={styles.chips}>
-                {ds.id === 'interests'
-                  ? ds.tags.map((tg) => (
-                    <View key={tg} style={styles.chip} testID={`mij-interest-${tg}`}>
-                      <Text style={styles.chipText}>{tg}</Text>
-                      <Pressable accessibilityRole="button" accessibilityLabel={t('circle.mij.driver_remove', { what: tg })}
-                        onPress={() => onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { remove: tg }) })} testID={`mij-interest-remove-${tg}`}>
-                        <Text style={styles.chipTag}>×</Text>
-                      </Pressable>
-                    </View>
-                  ))
-                  : ds.rows.map((d) => {
-                    // the coarse rung an offering coarsens to under disclosure: its taxonomy category
-                    const coarse = d.categoryId ? ((d.categoryLabel && (d.categoryLabel[lang()] || d.categoryLabel.nl)) || d.categoryId) : null;
-                    return (
-                      <View key={d.key} style={styles.chip} testID={`mij-chip-${d.key}`}>
-                        <Text style={styles.chipText}>{d.text || d.tags.join(', ')}</Text>
-                        {d.tags.map((tg) => <Text key={tg} style={styles.chipTag}>{tg}</Text>)}
-                        {coarse ? <Text style={styles.chipBadge}>{t('circle.mij.approx', { category: coarse })}</Text> : null}
-                        <Pressable accessibilityRole="button" accessibilityLabel={t('circle.mij.driver_remove', { what: d.text || d.key })}
-                          onPress={() => onRemoveDriver(d.key)} testID={`mij-chip-remove-${d.key}`}>
-                          <Text style={styles.chipTag}>×</Text>
-                        </Pressable>
-                      </View>
-                    );
-                  })}
-              </View>
-              {ds.id === 'interests' ? (
-                <View style={styles.form}>
-                  <ThemedTextInput style={styles.input} value={interestDraft} placeholder={t('circle.mij.interest_add_ph')}
-                    placeholderTextColor={theme.color.inkSoft} onChangeText={setInterestDraft} testID="mij-interest-input" />
-                  <Btn variant="primary" label={t('circle.mij.offering_save')} testID="mij-interest-add"
-                    onPress={() => { if (interestDraft.trim()) onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { add: interestDraft }) }); }} />
-                </View>
-              ) : driverForm?.section === ds.id ? (
-                <View style={styles.form}>
-                  <ThemedTextInput style={styles.input} value={driverForm.text}
-                    placeholder={t(ds.id === 'goals' ? 'circle.mij.goal_text_ph' : 'circle.mij.offering_text_ph')}
-                    placeholderTextColor={theme.color.inkSoft} onChangeText={(v) => setDriverForm((f) => ({ ...f, text: v }))} />
-                  <ThemedTextInput style={styles.input} value={driverForm.tags} placeholder={t('circle.mij.offering_tags_ph')}
-                    placeholderTextColor={theme.color.inkSoft} onChangeText={(v) => setDriverForm((f) => ({ ...f, tags: v }))} />
-                  {(() => {
-                    // the proposed labels as chips (the shared `labelChips`): off until tapped; what is switched on is saved
-                    const { chips, costKey } = labelChips({ text: driverForm.text, kind: ds.kind, on: driverForm.on });
-                    if (!chips.length && !costKey) return null;
-                    return (
-                      <View style={styles.labels} testID={`mij-labels-${ds.id}`}>
-                        {chips.length ? <Text style={styles.labelsNote}>{t('circle.labels.title')}</Text> : null}
-                        {chips.map((c) => (
-                          <Pressable key={c.label} style={[styles.label, !c.on && styles.labelOff]} accessibilityRole="button"
-                            accessibilityState={{ selected: c.on }}
-                            accessibilityLabel={t(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label })}
-                            onPress={() => setDriverForm((f) => ({ ...f, on: toggleLabel(f.on, c.label) }))} testID={`mij-label-${c.label}`}>
-                            <Text style={[styles.labelText, !c.on && styles.labelTextOff]}>{c.label}</Text>
-                          </Pressable>
-                        ))}
-                        {costKey ? <Text style={styles.labelsNote}>{t(costKey)}</Text> : null}
-                      </View>
-                    );
-                  })()}
-                  <View style={styles.formActions}>
-                    <Pressable style={styles.btnPrimary} accessibilityRole="button"
-                      onPress={() => {
-                        if (!driverForm.text.trim() && !driverForm.tags.trim()) return;
-                        const { labels, categoryId } = labelChips({ text: driverForm.text, kind: ds.kind, on: driverForm.on });
-                        onSaveDriver(ds.id, { text: driverForm.text.trim(), tags: driverForm.tags.trim(), labels, categoryId });
-                      }}>
-                      <Text style={styles.btnPrimaryText}>{t('circle.mij.offering_save')}</Text>
-                    </Pressable>
-                    <Pressable style={styles.btnGhost} accessibilityRole="button" onPress={() => setDriverForm(null)}>
-                      <Text style={styles.btnGhostText}>{t('circle.mij.offering_cancel')}</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              ) : (
-                <Pressable style={styles.addDashed} accessibilityRole="button" testID={`mij-add-${ds.id}`}
-                  onPress={() => setDriverForm({ section: ds.id, text: '', tags: '', on: [] })}>
-                  <Text style={styles.addDashedText}>{t(ds.id === 'goals' ? 'circle.mij.goal_add' : 'circle.mij.offering_add')}</Text>
-                </Pressable>
-              )}
-            </View>
-          ))}
         </View>
       </Section>
-
-      {/* ── 2 · Your personas ─────────────────────────────────────────────── */}
-      <Section labelKey="circle.mij.personas_eyebrow">
+    ),
+    interests: () => driverCard('interests'),
+    offers: () => driverCard('offers'),
+    // ── 4 · Your personas
+    personas: () => (
+      <Section card="personas">
         {(model.personas || []).map((p) => (
           <View key={p.id} style={styles.card} testID={`mij-persona-${p.id}`}>
             <View style={styles.cardHead}>
@@ -494,9 +512,10 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
           </Pressable>
         )}
       </Section>
-
-      {/* ── 3 · PER CIRCLE — wie ziet wat (stacked cards, mobile idiom) ────── */}
-      <Section labelKey="circle.mij.circles_eyebrow">
+    ),
+    // ── 5 · What each circle sees (stacked cards, mobile idiom)
+    circles: () => (
+      <Section card="circles">
         {!(model.circles || []).length ? (
           <Text style={styles.empty}>{t('circle.mij.no_circles')}</Text>
         ) : null}
@@ -663,7 +682,16 @@ export default function CircleMijScreen({ callSkill, emitMemberProps, lastShared
           </View>
         ) : null}
       </Section>
-    </ScrollView>
+    ),
+  };
+
+  return (
+    // the shared window (PartWindow) scrolls; this is its body
+    <View style={styles.root} testID="mij-scroll">
+      {/* the person's own basics on top (your name, the place) — Mij's "Edit" leads here (web: profileBasics.js) */}
+      {personaId === 'default' || personaId === model.defaultId ? <ProfileBasics callSkill={callSkill} /> : null}
+      {PERSONA_EDITOR_CARDS.map((card) => <React.Fragment key={card.id}>{paintCard[card.id]()}</React.Fragment>)}
+    </View>
   );
 }
 

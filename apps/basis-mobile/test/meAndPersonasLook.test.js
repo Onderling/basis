@@ -93,3 +93,19 @@ describe('web: the editor\'s rules read the --persona-* look; the Me panel has n
     }
   });
 });
+
+describe('"Name and personas" on the phone: the shared window with the five cards (web: circleMij.js)', () => {
+  it('opens in the phone\'s one window (PartWindow), not a Modal of its own', () => {
+    const src = read('../src/screens/v2/CircleLauncherScreen.js');
+    const editor = src.slice(src.indexOf('function PersonaEditor('), src.indexOf('\n}\n', src.indexOf('function PersonaEditor(')));
+    expect(editor).toMatch(/<PartWindow visible=\{!!personaId\} title=\{t\('circle\.mij\.title'\)\}/);
+    expect(editor).not.toMatch(/<Modal\b/);
+  });
+  it('paints the cards in the shared order (PERSONA_EDITOR_CARDS), the drivers through the shared split', () => {
+    const src = read('../src/screens/v2/CircleMijScreen.js');
+    expect(src).toMatch(/PERSONA_EDITOR_CARDS\.map\(\(card\) =>/);
+    expect(src).toMatch(/driverSectionsOfCard\(cardId,/);
+    expect(src).not.toMatch(/labelKey="circle\.mij\.\w+_eyebrow"/);
+    expect(src).not.toMatch(/<ScrollView\b/);   // the window scrolls
+  });
+});

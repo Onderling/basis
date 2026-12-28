@@ -1,4 +1,4 @@
-/* global device, element, by, expect */
+/* global device, element, by, expect, waitFor */
 // The phone walks' shared moves: launch, poll for a screen, tap through the moment one RN modal closes as the next
 // opens, and the first boot of a fresh install. One copy, so a fix to a flake lands in every walk.
 const { execFileSync } = require('child_process');
@@ -82,8 +82,9 @@ async function openAboutMe() {
   }
   await tapSoon(by.id('persona-panel-name'), 15_000);
   await soon(by.id('circle-aboutme-panel'), 20_000);
-  // the window shows "Loading…" until the personas are read; its scroll view exists only after that
-  await soon(by.id('circle-aboutme-panel-scroll'), 30_000);
+  // the window (PartWindow) and its scroll view are there at once, with "Loading…" painted inside until the personas
+  // are read: the editor is ready once its first card exists (a tall card: it exists, it need not be 75% in view)
+  await waitFor(element(by.id('mij-section-general'))).toExist().withTimeout(30_000);
 }
 
 /** A walk that deletes the app must never run on a person's phone: an emulator, or an agreed test device the run names
@@ -116,7 +117,7 @@ const adbSerial = () => process.env.ANDROID_SERIAL || process.env.DETOX_ADB_NAME
 const screenSizes = new Map();
 function screenSize(serial) {
   if (!screenSizes.has(serial)) {
-    const out = execFileSync('adb', [...(serial ? ['-s', serial] : []), 'shell', 'wm', 'size'], { encoding: 'utf8' });
+    const out = execFileSync('adb', [...(serial ? ['-s', serial] : []), 'shell', 'wm', 'size'], { encoding: 'utf8', timeout: 10_000 });
     const all = [...out.matchAll(/(\d+)x(\d+)/g)];
     const m = all[all.length - 1];
     if (!m) throw new Error(`no screen size from adb: ${out.trim()}`);
@@ -136,7 +137,7 @@ function screenSize(serial) {
  * @param {number} [o.swipes=12]  how many swipes before it gives up (with a screenshot of what showed)
  */
 async function scrollUntilVisible(matcher, { direction = 'down', swipes = 12 } = {}) {
-  const serial = adbSerial() || device.id;
+  const serial = device.id || adbSerial();   // the device Detox drives: a swipe never goes to another attached phone
   const { w, h } = screenSize(serial);
   const x = Math.round(w / 2);
   const [from, to] = direction === 'up' ? [0.35, 0.7] : [0.7, 0.35];
@@ -144,7 +145,7 @@ async function scrollUntilVisible(matcher, { direction = 'down', swipes = 12 } =
     if (await isVisible(matcher)) return;
     if (i === swipes) break;
     execFileSync('adb', [...(serial ? ['-s', serial] : []), 'shell', 'input', 'swipe',
-      String(x), String(Math.round(h * from)), String(x), String(Math.round(h * to)), '400']);
+      String(x), String(Math.round(h * from)), String(x), String(Math.round(h * to)), '400'], { timeout: 10_000 });
     await new Promise((r) => setTimeout(r, 700));   // let the fling settle before reading the screen
   }
   try { await device.takeScreenshot(`not-scrolled-into-view-${Date.now()}`); } catch { /* the device may be gone */ }

@@ -114,10 +114,13 @@ describe('"Name and personas" scrolls in the window, and the device walks scroll
   it('the editor body names no scroll of its own; the walks wait for the window\'s (PartWindow `<testID>-scroll`) and swipe it', () => {
     expect(read('../src/screens/v2/CircleMijScreen.js')).not.toMatch(/mij-scroll/);
     expect(read('../src/screens/v2/PartWindow.js')).toMatch(/testID=\{`\$\{testID\}-scroll`\}/);
-    // the editor opens from the persona panel's name and is ready once the window's scroll view exists (Loading… before)
+    // the editor opens from the persona panel's name and is ready once its first card exists: the window's scroll view
+    // is there at once (PartWindow), with Loading… painted inside it, so waiting for that waits for nothing
     const ui = read('../e2e/support/ui.js');
     expect(ui).toMatch(/tapSoon\(by\.id\('persona-panel-name'\)/);
-    expect(ui).toMatch(/soon\(by\.id\('circle-aboutme-panel-scroll'\)/);
+    expect(ui).toMatch(/waitFor\(element\(by\.id\('mij-section-general'\)\)\)\.toExist\(\)/);
+    expect(ui).not.toMatch(/soon\(by\.id\('circle-aboutme-panel-scroll'\)/);
+    expect(read('../src/screens/v2/CircleMijScreen.js')).toMatch(/testID=\{`mij-section-\$\{card\}`\}/);
     // Detox's scroll() does not move a ScrollView inside the window's RN Modal: the walks swipe (scrollUntilVisible)
     for (const walk of ['../e2e/messaging.test.js', '../e2e/messagingRequest.test.js', '../e2e/support/plusWalk.js']) {
       const src = read(walk);

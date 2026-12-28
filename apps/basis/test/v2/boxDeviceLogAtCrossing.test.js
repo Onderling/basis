@@ -1,3 +1,4 @@
+// @reads-source: this test reads the declaration storageRegister.data-break.json as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * A BOX THAT CROSSES THE DECLARED STORAGE RENAME DROPS THE DEVICE LOG IT CANNOT OPEN, ONCE, AND PERSISTS AGAIN.
  *

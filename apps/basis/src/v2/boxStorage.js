@@ -15,6 +15,7 @@
 import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { buildHouseholdDataSource } from '../household/persist.js';
 import { backendSnapshotIo, fileKeyValueStorage } from './eventLogPersistence.js';
 import { sealedLocalBackend, sealedKeyValue, shellContentSeal } from './localStoreSeal.js';
@@ -59,7 +60,7 @@ export function fileStorageBackend(dir) {
 /** The device log's names before the declared storage rename: read from the declaration itself, so the drop happens
  *  only for a break that is declared (and a release that carries it is held by `release:check`). */
 const DEVICE_LOG_FORMER_NAMES = (() => {
-  const declared = JSON.parse(readFileSync(new URL('./storageRegister.data-break.json', import.meta.url), 'utf8'));
+  const declared = createRequire(import.meta.url)('./storageRegister.data-break.json');
   const n = declared?.formerNames?.deviceLog;
   return typeof n === 'string' && n ? [n] : [];
 })();

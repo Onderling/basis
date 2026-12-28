@@ -59,7 +59,7 @@ import { log as structuredLog } from '@onderling/logger';
 import { createRosterReadCache, isRosterRead } from '../../v2/rosterReadCache.js';
 import { shareableAddress, SHARE_NKN_ADDRESS_PARAM_KEY } from '../../v2/addressSharing.js';
 import { contactRelayScope, cardPointOnAddSheet, isRelayUrl, riddenRelayUrls } from '../../v2/connectionPoints.js';
-import { createParamsService, basisParamRegistry } from '../../v2/paramsService.js';   // #36 — settable params surface
+import { createParamsService, basisParamRegistry, POD_MEMBER_LISTS_PARAM_KEY } from '../../v2/paramsService.js';   // #36 — settable params surface
 import { settingsSealStrategyForIdentity, sealStrategyForRecipients } from '../../v2/sharedCopyOpener.js'; // seal-to-self for settings + recipient-widened seal for view lanes
 import { contentSealStrategy } from '../../v2/contentAtRest.js';   // the device's content-at-rest key — a person's own words on their own disk
 import { KeyUnreadable, KeyMissing } from './keyUnreadable.js';   // a key that is there but will not read: the boot stops, nothing is minted (L1115)
@@ -1951,7 +1951,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         // THE CIRCLES' OWN ROWS and the point each rides ride the pod copy (one path with the recovery file,
         // recoveryBodyOf): the rules rows always, the member list unless the person's `pod.carriesMemberLists` says not
         // (on by default, Frits 2026-12-25: sealed like the rest, and a pod restore has members to reach)
-        decorateUpload: async (body) => (await recoveryBodyOf(body, { carriesMembers: () => paramsService.register.valueOf('pod.carriesMemberLists') === true })).body,
+        decorateUpload: async (body) => (await recoveryBodyOf(body, { carriesMembers: () => paramsService.register.valueOf(POD_MEMBER_LISTS_PARAM_KEY) === true })).body,
       });
       registryPodSnapshots = () => carrier.podSnapshots();
       // THE POD COPY FOLLOWS A CIRCLE'S RULES AND ROSTER, not only a registry write: its snapshot (the rules rows, and the
@@ -1965,7 +1965,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       try {
         opts.deviceLog?.subscribe?.((e) => {
           const rules = e?.type === GOVERNANCE_LANE;
-          const roster = e?.type === MEMBERSHIP_LANE && paramsService.register.valueOf('pod.carriesMemberLists') === true;
+          const roster = e?.type === MEMBERSHIP_LANE && paramsService.register.valueOf(POD_MEMBER_LISTS_PARAM_KEY) === true;
           if (rules || roster) touchUnlessHeld();
         });
       } catch { /* a log without subscribers: the snapshot goes up with the next registry write, as before */ }

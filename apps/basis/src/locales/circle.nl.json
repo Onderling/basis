@@ -8183,6 +8183,10 @@
       "text": "Verzegeld archief downloaden",
       "doc": "spiegel-exportknop — eenmalig verzegeld archief van het hele apparaatlog."
     },
+    "pod_member_lists": {
+      "text": "De ledenlijsten van mijn kringen op mijn pod bewaren, zodat een herstel ze terugbrengt",
+      "doc": "My data, pod section: the switch for whether the registry's pod copy also carries each circle's member list (param pod.carriesMemberLists)."
+    },
     "notif_on": {
       "text": "Push-meldingen staan aan op dit apparaat.",
       "doc": "S5 — push subscribed state."

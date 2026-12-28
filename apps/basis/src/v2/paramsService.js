@@ -66,6 +66,9 @@ const APP_LANG_CHOICES = Object.freeze([
   Object.freeze({ value: 'en', labelKey: 'circle.params.opt.en' }),
 ]);
 
+/** Whether the registry's pod copy also carries each circle's member list (My data's switch). */
+export const POD_MEMBER_LISTS_PARAM_KEY = 'pod.carriesMemberLists';
+
 export const BASIS_USER_PARAMS = [
   { key: 'nearby.ask.defaultTtlMs', scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: ASK_DEFAULT_TTL_MS },
   // The windowed-class retention default — INTERNAL since the cleanup redesign (the conversation is the
@@ -82,8 +85,8 @@ export const BASIS_USER_PARAMS = [
   // can turn it off; boot reads it to wire the sealed follower sink.
   { key: 'history.mirror',                      scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: true },
   // Whether the registry's pod copy carries each circle's MEMBER LIST and this device's own announcement, beside the
-  // circle's rules rows it always carries — OFF until Frits answers (other people's names and addresses, sealed, on a host)
-  { key: 'pod.carriesMemberLists',              scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: true },
+  // circle's rules rows it always carries. On by default; My data has the plain switch to turn it off (Frits 2026-12-27)
+  { key: POD_MEMBER_LISTS_PARAM_KEY,            scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: true },
   // The pod-session door's first retry while the pod could not be reached (a start offline with the session held);
   // each next try waits twice as long, up to five minutes, until the mirrors attach. A device's own network, so DEVICE.
   { key: 'pod.sessionRetryMs',                  scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 15_000 },

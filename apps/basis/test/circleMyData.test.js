@@ -193,6 +193,26 @@ describe('renderCircleMyData', () => {
     expect(none.querySelector('[data-role="history-status"]')).toBe(null);
   });
 
+  it('the pod section has a plain switch for the member lists on the pod (off as given; a tick flips it)', () => {
+    const onToggle = vi.fn();
+    const el = renderCircleMyData(document.createElement('div'), {
+      t, only: ['history-mirror'], historyMirror: { enabled: true, status: null }, onToggleHistoryMirror: () => {},
+      podMemberLists: { on: false, onToggle },
+    });
+    const box = el.querySelector('.cc-mydata__pod-member-lists input[type="checkbox"]');
+    expect(box, 'the switch is in My data, not only in developer mode').toBeTruthy();
+    expect(box.checked).toBe(false);
+    expect(el.querySelector('.cc-mydata__pod-member-lists').textContent).toBe('circle.mydata.pod_member_lists');
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    expect(onToggle).toHaveBeenCalledWith(true);
+    const on = renderCircleMyData(document.createElement('div'), {
+      t, only: ['history-mirror'], historyMirror: { enabled: true, status: null }, onToggleHistoryMirror: () => {},
+      podMemberLists: { on: true, onToggle },
+    });
+    expect(on.querySelector('.cc-mydata__pod-member-lists input').checked).toBe(true);
+  });
+
   it('renders the push-notification toggle reflecting subscription state', () => {
     const onToggleNotifications = vi.fn();
     const off = renderCircleMyData(document.createElement('div'), {

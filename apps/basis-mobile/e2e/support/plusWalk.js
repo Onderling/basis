@@ -2,7 +2,7 @@
 // The "+" walks' shared moves on the phone: open the sheet, say a line, set the person's own model through the real
 // settings screen, make a second self and tick exactly one. One copy, so a fix to a flake lands in every "+" walk
 // (plusStory, plusStoryRest, plusStoryCircle).
-const { isVisible, soon, tapSoon, firstOf, backToLauncher, openAboutMe } = require('./ui');
+const { isVisible, soon, tapSoon, firstOf, backToLauncher, openAboutMe, scrollUntilVisible } = require('./ui');
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /** In the thread at all (it may be below the fold) and the first of several matches: what a turn check means. */
@@ -116,17 +116,16 @@ async function setOwnModel(phonePort) {
  * the dashed "new" card → a name → Make; then the panel closes.
  */
 async function makeSelf(name) {
-  await openAboutMe();   // out of the settings screen setOwnModel leaves open, then the persona panel's Edit
-  // the panel paints its sections once the personas have loaded (before that it shows one line, no scroll)
-  await soon(by.id('circle-aboutme-panel-scroll'), 30_000);
-  await waitFor(element(by.id('mij-new-persona'))).toBeVisible().whileElement(by.id('circle-aboutme-panel-scroll')).scroll(400, 'down');
+  await openAboutMe();   // out of the settings screen setOwnModel leaves open, then the persona panel's name, until the editor has loaded
+  // the editor sits in an RN Modal: Detox's scroll() does not move it, a swipe does
+  await scrollUntilVisible(by.id('mij-new-persona'));
   await pause(800);
   await element(by.id('mij-new-persona')).tap();
   await soon(by.id('mij-new-persona-name'), 10_000);
   await element(by.id('mij-new-persona-name')).replaceText(name);
   await expect(element(by.id('mij-new-persona-name'))).toHaveText(name);
   // Make sits below the name, under the fold on a phone: scroll to it first
-  await waitFor(element(by.id('mij-new-persona-create'))).toBeVisible().whileElement(by.id('circle-aboutme-panel-scroll')).scroll(200, 'down');
+  await scrollUntilVisible(by.id('mij-new-persona-create'));
   await pause(800);
   await tapSoon(by.id('mij-new-persona-create'));
   // the form closes once the self is made (a refusal leaves it open)

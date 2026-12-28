@@ -5,7 +5,7 @@
 // writes, and Bram's first private message then waits as a request: not in a thread until the person accepts it, and
 // in his thread after. The "on" case (the default: a thread, no request) is walked in e2e/messaging.test.js.
 // Runs against the RELEASE APK; deletes the app, so emulator only.
-const { launch, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openAboutMe } = require('./support/ui');
+const { launch, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openAboutMe, scrollUntilVisible } = require('./support/ui');
 const { startPeer, joinByInvite } = require('./support/peer');
 
 const FIRST = `Mag ik iets vragen ${Date.now().toString(36)}`;
@@ -38,7 +38,7 @@ describe('the first-message door on the phone: a member asks first when the pers
   it('the person turns "people in my circles may write to me" off on their persona card', async () => {
     await openAboutMe();
     const off = by.id('mij-first-contact-default-circleMembersMayWrite-false');
-    await waitFor(element(off)).toBeVisible().whileElement(by.id('circle-aboutme-panel-scroll')).scroll(300, 'down');
+    await scrollUntilVisible(off);   // the editor sits in an RN Modal: Detox's scroll() does not move it
     // a tap while the sheet still moves from the scroll only stops it: let it settle, then tap twice. The choice in
     // force is disabled on the card, so a second tap does nothing once the first one held. (Detox reads no "selected"
     // state on Android; the next step, a request and no thread, is what proves the switch is off.)

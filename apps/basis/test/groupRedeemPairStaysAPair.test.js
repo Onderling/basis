@@ -11,13 +11,14 @@ import { INVITE_REFUSALS, inviteRefusalKey } from '../src/v2/inviteRefusals.js';
 const QUIET = { warn() {}, info() {}, debug() {} };
 const PAIR = 'pair-0123456789abcdef01234567';
 
-function handler(members) {
+function handler(members, { noCode = false } = {}) {
   const sent = [];
   const verified = [];
   const h = makeHandleGroupRedeemRequest({
     callSkill: async (app, op, args) => {
       if (op === 'listGroupMembers') return { members: (members[args.groupId] ?? []).map((m) => (typeof m === 'string' ? { webid: m } : m)) };
-      if (op === 'verifyMembershipCodeForPeer') { verified.push(args); return { codeId: 'c1', validUntil: 9e12 }; }
+      // as the real code check: "no code here" first, then the handler's refusal, then the admit
+      if (op === 'verifyMembershipCodeForPeer') { if (noCode) return { error: 'no-code-here' }; if (args.refuseWith) return { error: args.refuseWith }; verified.push(args); return { codeId: 'c1', validUntil: 9e12 }; }
       return { ok: true };
     },
     sendPeer: async (to, payload) => { sent.push({ to, payload }); },
@@ -27,11 +28,16 @@ function handler(members) {
 }
 
 describe('the admitting side of a pair circle', () => {
-  it('refuses a third person: no code is checked, the reply is the pair-full refusal', async () => {
+  it('refuses a third person: nothing is admitted, the reply is the pair-full refusal', async () => {
     const { h, sent, verified } = handler({ [PAIR]: ['pk-anna', 'pk-bea'] });
     await h('pk-cato', { requestId: 'r1', groupId: PAIR, code: 'ABC' });
     expect(verified).toEqual([]);
     expect(sent.map((s) => s.payload.error)).toEqual(['pair-full']);
+  });
+  it('a sibling device that holds no code for the pair stays silent, full or not (its roster may lag)', async () => {
+    const { h, sent } = handler({ [PAIR]: ['pk-anna', 'pk-bea'] }, { noCode: true });
+    await h('pk-cato', { requestId: 'r1', groupId: PAIR, code: 'ABC' });
+    expect(sent).toEqual([]);
   });
   it('lets the second person in, and one of the two again: by the address that sent it, or over NKN by the key that signed', async () => {
     const one = handler({ [PAIR]: ['pk-anna'] });

@@ -1342,6 +1342,10 @@ export const pinboardManifest = {
         { name: 'requesterWebid',      kind: 'string', required: true, ...ID_NONEMPTY },
         { name: 'circleAddress',       kind: 'string' },
         { name: 'circleAddressProof',  kind: 'object' },
+        // asked over NKN: admit only into a circle whose shared pod reaches the joiner afterwards
+        { name: 'mustKeepSharedPod',   kind: 'boolean' },
+        // a refusal the admin's handler decided (a pair that holds two already), said after "no code here"
+        { name: 'refuseWith',          kind: 'string' },
       ],
       resolves: [{ field: 'membership', policy: 'spine' }],
       surfaces: {

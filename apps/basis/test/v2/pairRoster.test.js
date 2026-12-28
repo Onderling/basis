@@ -206,6 +206,14 @@ describe('the invite lands — the join', () => {
     expect(await pr2.onInvite(ANNA, inviteFor(id))).toEqual({ joined: false, reason: 'pair-not-two', circleId: id });
     expect(held.calls.find((c) => c.op === 'leaveGroup')?.args).toEqual({ groupId: id, confirm: true });
   });
+  it('a pair circle held by ANOTHER of my selves (a persona) is not taken for a third person: nothing is left', async () => {
+    // Bea holds a pair with Anna as her persona 'work'; an invite naming it arrives for her default self
+    const id = PAIR_AB, BEA_WORK = 'bea-work-webid-wwww';
+    const { callSkill, calls } = fakeSkills({ self: BEA, circles: { [id]: { members: [ANNA, BEA_WORK] } }, contacts: [{ webid: ANNA }] });
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, ownAddresses: async () => [BEA, BEA_WORK], logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn() });
+    expect((await pr.onInvite(ANNA, inviteFor(id, 'CODE1'))).reason).not.toBe('pair-not-two');
+    expect(calls.filter((c) => c.op === 'leaveGroup')).toEqual([]);
+  });
   it('a FORGED invite naming my real pair (sent by someone not on it) leaves nothing and records nothing', async () => {
     // Cato, a contact of Bea, sends an invite naming Bea's pair circle with Anna
     const id = PAIR_AB;

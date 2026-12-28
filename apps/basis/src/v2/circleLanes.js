@@ -41,6 +41,7 @@ import { makePodLaneCatchUp, podReadBackLanes } from './podLaneCatchUp.js';
 import { ITEMS_LANE } from './itemsManifest.js';
 import { KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES, makeKeyPeerHandler } from './keyRail.js';
 import { reindexCircle } from './householdRosterPairing.js';
+import { leavePairPastTwo } from './pairPastTwo.js';
 
 /** A no-op reaction, so every hook is optional and a missing one is silence rather than a crash. */
 const NOOP = () => {};
@@ -183,6 +184,8 @@ export function membershipLanded(agent, shellReaction = null, { govChange = NOOP
     try { agent?.rereadCircleSenders?.(circleId)?.catch?.(() => {}); } catch { /* the next park or boot reads it again */ }
     // …and who this person shares a circle with (groupsIndex.js): a member removed elsewhere leaves it now
     reindexCircle({ agent, circleId }).catch(() => { /* the next circle-open or start reads it again */ });
+    // …and a pair circle whose roster now names a third person is left (a pair stays a pair)
+    leavePairPastTwo(agent, circleId).catch(() => { /* the next move reads it again */ });
     try { if (shell) shellReaction?.(circleId); } catch { /* the shell's reaction never breaks ingest */ }
     onRetirement(circleId);
   };

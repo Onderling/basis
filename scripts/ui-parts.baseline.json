@@ -15,7 +15,7 @@
     "window": 1
   },
   "apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js": {
-    "window": 5
+    "window": 4
   },
   "apps/basis-mobile/src/screens/v2/CircleMandatePicker.js": {
     "window": 1
@@ -100,7 +100,7 @@
   },
   "apps/basis/web/v2/circleApp.js": {
     "window": 3,
-    "button": 11
+    "button": 10
   },
   "apps/basis/web/v2/circleFolio.js": {
     "button": 4

@@ -13,6 +13,7 @@
  *   PEER_TEST_PORT=5273 PEER_TEST_RELAY=ws://127.0.0.1:8797 npx playwright test --project=relay test-browser/walk-own-devices-follow.spec.js
  */
 import { test, expect } from '@playwright/test';
+import { fillProfileNameAfterLoad } from './helpers.js';
 import { bootPeer, teardown, gotoCircles, createCircle, log, sendDirectMessage, waitForContactMessageDetailed } from './peerHarness.js';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
@@ -25,7 +26,7 @@ const bookRow = async (page, webid) => ((await call(page, 'pinboard', 'listConta
 const hasPair = async (page) => (await myCircles(page)).some((id) => String(id).startsWith('pair-'));
 async function nameMe(page, name) {
   await page.locator('.cc-persona-button__button').click(); await page.waitForTimeout(1200);
-  await page.locator('.cc-persona-panel__name').click(); await page.locator('.cc-profile__name').fill(name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close, .cc-window__close').click();
+  await page.locator('.cc-persona-panel__name').click(); await fillProfileNameAfterLoad(page, name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close, .cc-window__close').click();
 }
 async function openThread(page, contactId) {
   await gotoCircles(page);

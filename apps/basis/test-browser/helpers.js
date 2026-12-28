@@ -11,6 +11,7 @@
  */
 import { expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { yourNameOf } from '../src/v2/yourName.js';
 
 // The wizard's last button, in every language the app ships — read from the locale files, so a reworded or newly
 // keyed label cannot leave the walks clicking nothing (keyed in Dutch as "Kring maken", a copied regex missed it).
@@ -183,4 +184,22 @@ export async function sendCircle(page, text, settleMs = 2500) {
 /** All circle bubble texts (the v2 equivalent of reading #messages). */
 export async function circleBubbles(page) {
   return page.locator('.circle-view__bubble').allTextContents();
+}
+
+/**
+ * FILL "YOUR NAME" ONLY ONCE THE EDITOR HAS PAINTED THE STORED NAME. The editor paints at once with an empty field and
+ * again when the stored profile arrives (`profileBasics.js`: `data-drawn` is what it painted). A fill that lands between
+ * the two loses its selection to the second paint and its text goes after the stored name ("founder" + "Anna 02po",
+ * seen in CI on 2026-12-28). So this waits until `data-drawn` is the name the editor loads (`getMyProfile`, read as the
+ * field reads it, `yourNameOf`), fills, and checks the field holds exactly the new name.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} name
+ * @param {{ scope?: string }} [o]  a selector the field sits in (e.g. `.cc-persona-editor`)
+ */
+export async function fillProfileNameAfterLoad(page, name, { scope = '' } = {}) {
+  const field = page.locator(`${scope ? `${scope} ` : ''}.cc-profile__name`).first();
+  const profile = (await page.evaluate(() => window.onderlingCall('pinboard', 'getMyProfile', {})))?.entry ?? {};
+  await expect(field, 'the editor has painted the stored name').toHaveAttribute('data-drawn', yourNameOf(profile), { timeout: 20_000 });
+  await field.fill(name);
+  await expect(field, 'the name field holds exactly what was typed').toHaveValue(name);
 }

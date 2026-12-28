@@ -5,8 +5,9 @@
  *   - the run names that serial in `E2E_WIPE_OK` (comma-separated), so no run wipes a phone by accident.
  * Every phone not on the list is refused, whatever a run names: a personal phone is simply never put on it.
  */
-// The Samsung A33 kept for tests (2026-11-16: both agents may use it, wipes included).
-const WIPEABLE_TEST_DEVICES = Object.freeze(['RFCT504SRZH']);
+// The Samsung A33 kept for tests (2026-11-16: both agents may use it, wipes included), and the Fairphone 4 whose
+// Basis app is a test install (2026-12-28: deleting that app is agreed; nothing else on the phone is touched).
+const WIPEABLE_TEST_DEVICES = Object.freeze(['RFCT504SRZH', 'c53828f5']);
 
 function mayWipe(deviceId, env = process.env) {
   const id = String(deviceId ?? '');

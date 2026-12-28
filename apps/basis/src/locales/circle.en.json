@@ -7981,6 +7981,10 @@
       "text": "All tester places at this connection point are taken ({{url}}).",
       "doc": "The Connection field after a save whose relay's tester code admits no more devices (relaySavedLine: refused)."
     },
+    "relay_code_kept": {
+      "text": "A tester code is kept for this connection point. Type a new one to replace it.",
+      "doc": "The Connection field, under the tester code box: this device keeps a code for the address shown (never the code itself)."
+    },
     "relay_code_placeholder": {
       "text": "Tester code (only if you were given one)",
       "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."

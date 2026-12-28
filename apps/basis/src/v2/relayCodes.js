@@ -65,3 +65,33 @@ export function createRelayCodes({ vault }) {
     },
   };
 }
+
+/**
+ * WHAT THE RELAY ANSWERED, for the agent: the tester codes it sends (`secureAgentOpts`, handed to the secure agent),
+ * the relay's refusal of this device's register, and the last connect's outcome (`outcome`, written by
+ * `connectPeerTransport`). `surface` is what the agent exposes:
+ *   • `relayConnectOutcome()` — `{ url, ok, waited, status, error?, at }`, or null before any connect. `ok` is true only
+ *     when the relay's socket was open once the connect returned; a connect that did not wait says `waited: false`. A
+ *     line that says "Connected via" reads this, never the call's return.
+ *   • `relayAdmissionRefusal()` — `{ relayUrl, reason, at }` of the last relay that refused for its code (never the code).
+ *   • `relayCodes` — the `set-relay-code` op's store; read a code only to send it.
+ * @param {{vault: object}} a  the device vault
+ */
+export async function openRelayAnswers({ vault }) {
+  const relayCodes = createRelayCodes({ vault });
+  await relayCodes.load();
+  let refusal = null;
+  const answers = {
+    outcome: null,
+    secureAgentOpts: {
+      relayAdmissionCode: (url) => relayCodes.codeFor(url),
+      onRelayAdmissionRefused: (info) => { refusal = { relayUrl: info?.relayUrl ?? null, reason: info?.reason ?? null, at: Date.now() }; },
+    },
+    surface: {
+      relayConnectOutcome: () => (answers.outcome ? { ...answers.outcome } : null),
+      relayAdmissionRefusal: () => (refusal ? { ...refusal } : null),
+      relayCodes,
+    },
+  };
+  return answers;
+}

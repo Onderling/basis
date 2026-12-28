@@ -369,7 +369,7 @@ import { buildHouseholdDataSource, besidePersistDb } from '../../household/persi
 import { memberShown }                     from '../../v2/personLabel.js';
 import { householdManifest }               from '../../../../household/manifest.js';
 import { basisManifest }                   from '../../../manifest.js';                  // basis's own op contract — the gate on the waist branch below
-import { createRelayCodes } from '../../v2/relayCodes.js';
+import { openRelayAnswers } from '../../v2/relayCodes.js';   // what the relay answered: its codes, refusal, connect outcome
 import { createLocalBuiltins }             from '../localBuiltins.js';                   // basis's own handlers: the table every shell has been dispatching around
 import { mergeManifests }                  from '../../manifestMerge.js';
 import { sharedCopyIdFor, sharedFieldsOf, withSharedMark } from '../../v2/sharedAppointment.js';
@@ -1004,8 +1004,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     await invitePrune;
     return opts.nknChoices.read();
   };
-  // the relay's answer at the last connect (`relayConnectOutcome`): what a settings line may say "Connected via" from
-  let relayOutcome = null;
   const personaOf = (circleId) => personas.get(circlePersonas.get(circleId)) ?? persona;
   // the root this device derives a circle's per-circle keys from: the persona's circle root
   const circleSeedFor = (circleId) => personaOf(circleId).circleSeed;
@@ -1049,13 +1047,10 @@ export async function createRealHouseholdAgent(opts = {}) {
   const closeSpineAfterMoveRef = { current: null };
   const askSpineCatchUpRef = { current: null };
   const addressReinstatedRef = { current: null };   // an address is given up on, or shows life again: the fan keeps what was refused, and retells it
-  const relayCodes = createRelayCodes({ vault: persona.vault });   // a relay operator's tester code, per relay address
-  await relayCodes.load();
-  let relayAdmission = null;   // the last relay that refused this device's register for its code (`relayAdmissionRefusal`)
+  const relayAnswers = await openRelayAnswers({ vault: persona.vault });   // a relay's tester codes, its refusal, the last connect
   const sa = await createSecureMeshAgent({
     bus,
-    relayAdmissionCode: (url) => relayCodes.codeFor(url),
-    onRelayAdmissionRefused: (info) => { relayAdmission = { relayUrl: info?.relayUrl ?? null, reason: info?.reason ?? null, at: Date.now() }; },
+    ...relayAnswers.secureAgentOpts,
     // Other agents' kernel task requests over the relay (a connected screen calling the door's ops): only where the
     // composition asks — a household bot. A person's agent takes none until its door allows only lane-active tokens.
     ...(opts.acceptPeerSkillCalls ? { acceptPeerSkillCalls: opts.acceptPeerSkillCalls } : {}),
@@ -10695,14 +10690,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      * only `nknLib` is the original NKN path; both → the unified router picks the best route per peer.
      * Caller (web main.js / circleApp / RN bundle) injects its runtime's nkn-sdk when available.
      */
-    /**
-     * The relay's answer at the last connect: `{ url, ok, waited, status, error?, at }`, or null before any. `ok` is
-     * true only when the relay's socket was open once the connect returned; a connect that did not wait says
-     * `waited: false`. A line that says "Connected via" reads this, never the call's return.
-     */
-    relayConnectOutcome: () => (relayOutcome ? { ...relayOutcome } : null),
-    relayAdmissionRefusal: () => (relayAdmission ? { ...relayAdmission } : null),   // why a relay refused us (never the code)
-    relayCodes,   // the `set-relay-code` op's store; read the code only to send it
+    ...relayAnswers.surface,   // relayConnectOutcome · relayAdmissionRefusal · relayCodes (`relayCodes.js` says what each is)
     async connectPeerTransport({ nknLib, onPeerMessage, relayUrl, extraRelayUrls = [], rendezvous = false, rtcLib = null, awaitRelayReady = false }) {
       if (!nknLib && !relayUrl) {
         throw new Error('connectPeerTransport: provide nknLib and/or relayUrl (nothing to connect)');
@@ -10846,17 +10834,17 @@ export async function createRealHouseholdAgent(opts = {}) {
           // closed port (or an adb reverse with nothing behind it) came back here and was said as "connected".
           // A connect that did not wait is "not yet", never connected.
           const answered = sa.relay?.socketOpen === true;
-          relayOutcome = { url: relayUrl, ok: answered, waited: !!awaitRelayReady, status: sa.relay?.status ?? null, at: Date.now() };
+          relayAnswers.outcome = { url: relayUrl, ok: answered, waited: !!awaitRelayReady, status: sa.relay?.status ?? null, at: Date.now() };
           const sayConnected = () => { restoreHold.connected(); if (typeof console !== 'undefined') console.info(`[realAgent] relay connected — routing across {${nknUp ? 'nkn, relay' : 'relay'}}`); };
           if (answered) sayConnected();
           else {
             if (typeof console !== 'undefined') console.warn(`[realAgent] relay ${relayUrl} dialled, ${awaitRelayReady ? 'NOT reached' : 'not answered yet'} (status ${sa.relay?.status ?? 'unknown'})`);
             // A connect that did not wait (the boot) learns the answer when it comes: told by the socket's own open, the
             // line and the outcome follow it, so "connected" is said when it is true and not before
-            const watchFor = relayOutcome;
+            const watchFor = relayAnswers.outcome;
             sa.relay?.onSocketOpen?.(() => {
-              if (relayOutcome !== watchFor) return;   // a newer connect owns the outcome
-              relayOutcome = { ...watchFor, ok: true, status: sa.relay?.status ?? null, at: Date.now() };
+              if (relayAnswers.outcome !== watchFor) return;   // a newer connect owns the outcome
+              relayAnswers.outcome = { ...watchFor, ok: true, status: sa.relay?.status ?? null, at: Date.now() };
               sayConnected();
             });
           }
@@ -10868,7 +10856,7 @@ export async function createRealHouseholdAgent(opts = {}) {
             catch (err) { if (typeof console !== 'undefined') console.warn(`[realAgent] extra relay ${url} failed:`, err?.message ?? err); }
           }
         } catch (err) {
-          relayOutcome = { url: relayUrl, ok: false, waited: !!awaitRelayReady, status: 'failed', error: err?.message ?? String(err), at: Date.now() };
+          relayAnswers.outcome = { url: relayUrl, ok: false, waited: !!awaitRelayReady, status: 'failed', error: err?.message ?? String(err), at: Date.now() };
           if (typeof console !== 'undefined') console.warn(`[realAgent] relay connect failed${nknLib ? ' (continuing on NKN)' : ' (no cross-peer wire — relay was the only transport)'}:`, err?.message ?? err);
         }
       };

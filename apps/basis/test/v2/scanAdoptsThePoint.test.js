@@ -13,12 +13,14 @@ import { addContactAs } from '../../src/v2/contactLens.js';
 
 const t = (k, p = {}) => `[${k}]${p.name ? `(${p.name})` : ''}`;
 const URL = 'wss://relay.bea.example';
+// the person said yes to the question (Frits 2026-12-27: any change to your settings from a card asks you first)
+const yes = async () => true;
 
 describe('adoptInheritedPoint', () => {
   it('a device that knows no relay adopts the card\'s first point, dials it, and says whose it is', async () => {
     const store = createConnectionPoints();
     const dialled = [];
-    const r = await adoptInheritedPoint({ store, knowsRelay: false, points: [URL, 'wss://second.example'], dial: async (u) => { dialled.push(u); return { ok: true }; }, name: 'Bea', t });
+    const r = await adoptInheritedPoint({ store, knowsRelay: false, points: [URL, 'wss://second.example'], dial: async (u) => { dialled.push(u); return { ok: true }; }, name: 'Bea', t, accept: yes });
     expect(r.adopted).toBe(URL);
     expect(dialled).toEqual([URL]);
     expect(r.say).toBe('[circle.nearbyScreen.point_adopted_from](Bea)');
@@ -37,12 +39,27 @@ describe('adoptInheritedPoint', () => {
   // a failed dial keeps the point saved (the boot retries it) but claims nothing: 'reachable' would not be true
   it('a failed dial saves the point, leaves it inactive and says nothing', async () => {
     const store = createConnectionPoints();
-    const r = await adoptInheritedPoint({ store, knowsRelay: false, points: [URL], dial: async () => ({ ok: false }), name: 'Bea', t });
+    const r = await adoptInheritedPoint({ store, knowsRelay: false, points: [URL], dial: async () => ({ ok: false }), name: 'Bea', t, accept: yes });
     expect(r).toEqual({ adopted: URL, say: null });
     expect(store.list().some((p) => p.url === URL && p.adopted)).toBe(true);
     expect(store.activeUrl()).toBeNull();
-    const thrown = await adoptInheritedPoint({ store: createConnectionPoints(), knowsRelay: false, points: [URL], dial: async () => { throw new Error('down'); }, name: 'Bea', t });
+    const thrown = await adoptInheritedPoint({ store: createConnectionPoints(), knowsRelay: false, points: [URL], dial: async () => { throw new Error('down'); }, name: 'Bea', t, accept: yes });
     expect(thrown.say).toBeNull();
+  });
+  it('the card changes no setting without her yes: asked with the point and the name; no answer, a no or a throw adopts nothing', async () => {
+    const asked = [];
+    const ok = await adoptInheritedPoint({ store: createConnectionPoints(), knowsRelay: false, points: [URL], dial: async () => ({ ok: true }), name: 'Bea', t, accept: async (q) => { asked.push(q); return true; } });
+    expect(asked).toEqual([{ url: URL, host: 'relay.bea.example', name: 'Bea' }]);
+    expect(ok.adopted).toBe(URL);
+    for (const accept of [undefined, async () => false, async () => { throw new Error('closed'); }]) {
+      const store = createConnectionPoints();
+      const r = await adoptInheritedPoint({ store, knowsRelay: false, points: [URL], dial: async () => { throw new Error('must not dial'); }, name: 'Bea', t, accept });
+      expect(r).toEqual({ adopted: null, say: null });
+      expect(store.list(), 'nothing saved').toHaveLength(0);
+    }
+    // a device with a relay of its own is not asked at all
+    const never = await adoptInheritedPoint({ store: createConnectionPoints(), knowsRelay: true, points: [URL], dial: async () => ({}), name: 'Bea', t, accept: async () => { throw new Error('must not ask'); } });
+    expect(never.adopted).toBeNull();
   });
   it('a card with no point adopts nothing', async () => {
     const r = await adoptInheritedPoint({ store: createConnectionPoints(), knowsRelay: false, points: [], dial: async () => ({}), name: 'Bea', t });

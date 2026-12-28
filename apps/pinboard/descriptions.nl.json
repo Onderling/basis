@@ -341,7 +341,7 @@
   },
   "addContactFromQr": {
     "what": "Voeg een contact toe met een gescande code.",
-    "params": {"linkToken": "via welke link", "payload": "wat de code bevat", "persona": "via welke persona", "revealPreset": "hoeveel ze van je zien"}
+    "params": {"linkToken": "via welke link", "payload": "wat de code bevat", "persona": "via welke persona", "revealPreset": "hoeveel ze van je zien", "pointsChosen": "hun lokale punten die je voor hen koos"}
   },
   "acceptResponder": {
     "what": "Kies iemand die op je bericht reageerde.",

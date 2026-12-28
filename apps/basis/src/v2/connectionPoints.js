@@ -386,28 +386,33 @@ export function cardPointLeftOut(url, { ridden = [], mayBeLocal = false, same = 
 /**
  * THE CARD'S POINT AS THE ADD-CONTACT SCREEN NAMES IT, before the contact is added: the point the first message will
  * take (the first of the card's points the send's scope keeps, `contactRelayScope`), and what it is to this device:
- *   - `known`: this device rides it already; it is only named;
- *   - `new`:   it will be dialled at the first message and then sees this device's chat address and IP address; adding
- *              the contact is the approval;
- *   - `local`: the card names only an address on the own machine or network: left out (`cardPointLeftOut`) until the
- *              person takes it up herself.
+ *   - `known`:  this device rides it already; it is only named;
+ *   - `new`:    it is dialled right after the add (the check that the card works) and then sees this device's chat
+ *               address and IP address; adding the contact is the approval;
+ *   - `local`:  the card names only an address on the own machine or network: left out (`cardPointLeftOut`) unless the
+ *               person chooses it for this contact;
+ *   - `chosen`: such a point, chosen by the person for THIS contact only (`chosen`): it serves that contact and nothing
+ *               else of hers (Frits 2026-12-27: a stranger's point serves that one contact only).
  * `null`: the card names no relay at all. `host` is what a screen shows (never the whole url).
  *
  * @param {object} a
  * @param {string[]} [a.points]   the card's relays
  * @param {string[]} [a.ridden]   the relays this device rides as its own
+ * @param {string[]} [a.chosen]   the card's local points the person chose for this contact
  * @param {boolean} [a.cardPointsMayBeLocal]
  * @param {(x: string, y: string) => boolean} [a.same]
- * @returns {null | {url: string, host: string, state: 'known'|'new'|'local'}}
+ * @returns {null | {url: string, host: string, state: 'known'|'new'|'local'|'chosen'}}
  */
-export function cardPointOnAddSheet({ points = [], ridden = [], cardPointsMayBeLocal = false, same = (x, y) => x === y } = {}) {
+export function cardPointOnAddSheet({ points = [], ridden = [], chosen = [], cardPointsMayBeLocal = false, same = (x, y) => x === y } = {}) {
   const relays = (Array.isArray(points) ? points : []).filter((u) => isRelayUrl(u));
   if (!relays.length) return null;
   const hostOf = (u) => { try { return new URL(u.trim()).host; } catch { return u; } };
   const rides = (u) => (Array.isArray(ridden) ? ridden : []).some((r) => typeof r === 'string' && same(r, u));
-  const usable = relays.find((u) => !cardPointLeftOut(u, { ridden, mayBeLocal: cardPointsMayBeLocal, same }));
+  const leftOut = (u) => cardPointLeftOut(u, { ridden, mayBeLocal: cardPointsMayBeLocal, same });
+  const isChosen = (u) => (Array.isArray(chosen) ? chosen : []).some((c) => typeof c === 'string' && same(c, u));
+  const usable = relays.find((u) => !leftOut(u) || isChosen(u));
   if (!usable) return { url: relays[0], host: hostOf(relays[0]), state: 'local' };
-  return { url: usable, host: hostOf(usable), state: rides(usable) ? 'known' : 'new' };
+  return { url: usable, host: hostOf(usable), state: leftOut(usable) ? 'chosen' : (rides(usable) ? 'known' : 'new') };
 }
 
 /** Why a relay address was not taken, as `addManually` / `addFromContact` report it. */
@@ -591,16 +596,20 @@ export function relayUrlsForCircles(circleIds, pointsFor) {
  * @param {(circleId: string) => Array<object>} a.circlePointsFor   that kring's points
  * @param {string[]} [a.contactPoints]                        the points the person's own card named
  * @param {string[]} [a.ridden]                               the relays this device rides as its own
+ * @param {string[]} [a.chosen]                               the card's local points the person chose for THIS contact
  * @param {boolean} [a.cardPointsMayBeLocal]                  a test host's boot option (`cardPointLeftOut`)
  * @param {(x: string, y: string) => boolean} [a.same]        how two spellings of one point compare
  * @returns {{points: string[]}|null}
  */
-export function contactRelayScope({ to, circlesForPeer, circlePointsFor, contactPoints = [], ridden = [], cardPointsMayBeLocal = false, same } = {}) {
+export function contactRelayScope({ to, circlesForPeer, circlePointsFor, contactPoints = [], ridden = [], chosen = [], cardPointsMayBeLocal = false, same } = {}) {
   if (typeof to !== 'string' || !to || typeof circlesForPeer !== 'function') return null;
   // the card's points are its sender's word: one naming the own machine or network is left out unless ridden already
-  // (`cardPointLeftOut`); a circle's points below are the person's own, she joined or made that circle
+  // (`cardPointLeftOut`) or chosen by the person for this contact on the add sheet (their row's `pointsChosen`); a
+  // circle's points below are the person's own, she joined or made that circle
+  const eq = same ?? ((x, y) => x === y);
+  const isChosen = (u) => (Array.isArray(chosen) ? chosen : []).some((c) => typeof c === 'string' && eq(c, u));
   const points = (Array.isArray(contactPoints) ? contactPoints : [])
-    .filter((u) => isUrl(u, POINT_KIND.RELAY) && !cardPointLeftOut(u, { ridden, mayBeLocal: cardPointsMayBeLocal, ...(same ? { same } : {}) }));
+    .filter((u) => isUrl(u, POINT_KIND.RELAY) && (isChosen(u) || !cardPointLeftOut(u, { ridden, mayBeLocal: cardPointsMayBeLocal, ...(same ? { same } : {}) })));
   let circleIds = [];
   try { circleIds = circlesForPeer(to) ?? []; } catch { circleIds = []; }
   for (const url of relayUrlsForCircles(circleIds, (cid) => {
@@ -887,6 +896,10 @@ export function adoptExistingRelay({ relayUrl, points } = {}) {
  * when the dial did not fail marks it active and says once whose point it now uses. A device with a relay keeps its own: a
  * card never reconfigures a device that already chose.
  *
+ * AND ONLY WITH HER YES (Frits 2026-12-27: "it's all about choice, so changing settings should always ask the user to
+ * accept"): before anything is saved or dialled, `accept({url, host, name})` asks her; no `accept`, a no, or a question
+ * that throws adopts nothing (the contact is added either way, and the point still serves that contact).
+ *
  * @param {object} a
  * @param {object} a.store          a `createConnectionPoints` store that saves
  * @param {boolean} a.knowsRelay    whether this device knows a relay already (the relay question's `knows()`)
@@ -895,13 +908,17 @@ export function adoptExistingRelay({ relayUrl, points } = {}) {
  * @param {string} [a.name]         who the card is, for the line
  * @param {(key: string, params?: object) => string} a.t
  * @param {boolean} [a.cardPointsMayBeLocal]   a test host's boot option (`cardPointLeftOut`)
+ * @param {(q: {url: string, host: string, name: string}) => Promise<boolean>} [a.accept]   the shell's question to her
  * @returns {Promise<{adopted: string|null, say: string|null}>}
  */
-export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial, name = '', t, cardPointsMayBeLocal = false } = {}) {
+export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial, name = '', t, cardPointsMayBeLocal = false, accept = null } = {}) {
   if (knowsRelay !== false || !store) return { adopted: null, say: null };
   // a device that knows no relay rides none: a card's point on the own machine or network is never adopted by the scan
   const url = (Array.isArray(points) ? points : []).find((u) => isRelayUrl(u) && !cardPointLeftOut(u, { mayBeLocal: cardPointsMayBeLocal })) ?? null;
-  if (!url || !store.addFromContact(url)?.ok) return { adopted: null, say: null };
+  if (!url) return { adopted: null, say: null };
+  let yes = false;
+  try { yes = typeof accept === 'function' && (await accept({ url, host: (() => { try { return new URL(url).host; } catch { return url; } })(), name })) === true; } catch { yes = false; }
+  if (!yes || !store.addFromContact(url)?.ok) return { adopted: null, say: null };
   let dialled = null;
   try { dialled = await dial?.(url); } catch { dialled = { ok: false }; }
   const reached = !(dialled && dialled.ok === false);
@@ -909,6 +926,20 @@ export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial
   if (!reached) return { adopted: url, say: null };
   store.setActive?.(url);
   return { adopted: url, say: typeof t === 'function' ? t('circle.nearbyScreen.point_adopted_from', { name }) : null };
+}
+
+/**
+ * THE QUESTION BEFORE A CARD'S POINT BECOMES THE DEVICE'S OWN (`adoptInheritedPoint`'s `accept`): the words both shells
+ * paint, a question with a yes and a no. A shell asks it and answers true only for the yes.
+ * @param {{host: string, name: string}} q
+ * @returns {{ask: {key: string, params: object}, yesKey: string, noKey: string}}
+ */
+export function adoptPointQuestion({ host = '', name = '' } = {}) {
+  return {
+    ask: { key: 'circle.nearbyScreen.point_adopt_ask', params: { point: host, name } },
+    yesKey: 'circle.nearbyScreen.point_adopt_yes',
+    noKey: 'circle.nearbyScreen.point_adopt_no',
+  };
 }
 
 /**

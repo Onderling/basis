@@ -4568,3 +4568,25 @@ those masks. Data a persona made stays that persona's at the edge, so moves keep
 How the "which masks may this draw from" rule looks is not designed yet.
 
 **Limits for a person:** unchanged
+
+## 2026-12-27 — A card's connection point serves that contact only, and a card changes no setting without a yes (Frits decided)
+
+**Status:** decided. It narrows 2026-10-30 "the relay travels with every share and a device without one adopts it".
+
+**Context:** a contact card names the connection points its writer chose. Two paths let a card change something of the
+person's own: a device with no point of its own saved the card's point as its own at the add, silently; and the add
+sheet's tap on a card's point on the person's own network made it one of her own points, where all her circle
+addresses were then registered.
+
+**Decision:** Frits, 2026-12-27: "it's all about choice, so changing settings should always ask the user to accept", and
+a stranger's point serves that one contact only. (1) The device without a point is asked first (`adoptInheritedPoint`'s
+`accept`, the words in `adoptPointQuestion`); no yes, nothing is saved or dialled. (2) The sheet's tap on a left-out
+local point chooses it for that contact only: it is kept on that contact's row (`pointsChosen`), the send to them may
+use it (`contactRelayScope`'s `chosen`), it is not listed as one of the person's points and no circle address is
+registered there. (3) The add sheet says that a new point is dialled right after the add, to check that the card works.
+
+**Alternatives / why:** *keep the silent adoption:* a card would reconfigure the device. *Keep the tap making the point
+hers:* a stranger's address would carry all her circles. A relay's owner decides who uses it; a personal relay (a box
+role) is an idea for after the alpha.
+
+**Limits for a person:** unchanged

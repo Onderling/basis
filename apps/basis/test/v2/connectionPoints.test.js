@@ -537,6 +537,15 @@ describe('contactRelayScope — a message to a PERSON rides the relays of the kr
     expect(withCard(['ws://127.0.0.1:8787'], ['ws://127.0.0.1:9999'])).toBeNull();
   });
 
+  it('a local point she chose for THIS contact on the add sheet is used for them (and only for them: it is their row\'s)', () => {
+    const scope = (chosen) => contactRelayScope({
+      to: 'carla', contactPoints: ['ws://192.168.1.20:8787'], chosen, cardPointsMayBeLocal: false, circlesForPeer: () => [], circlePointsFor: () => [],
+    });
+    expect(scope(['ws://192.168.1.20:8787'])).toEqual({ points: ['ws://192.168.1.20:8787'] });
+    expect(scope([])).toBeNull();
+    expect(scope(['ws://192.168.1.99:8787']), 'a choice of another point lets this one in nowhere').toBeNull();
+  });
+
   it('a circle\'s local point is not a card\'s: the person joined that circle', () => {
     const r = contactRelayScope({
       to: 'anna', contactPoints: ['ws://10.0.0.5:8787'], cardPointsMayBeLocal: false,
@@ -672,6 +681,11 @@ describe('the card\'s point on the add-contact screen: named before the contact 
     expect(at(['ws://192.168.1.20:8787'], { ridden: ['ws://192.168.1.20:8787'] }).state).toBe('known');
     // a test host
     expect(at(['ws://127.0.0.1:8787'], { cardPointsMayBeLocal: true }).state).toBe('new');
+  });
+  it('a left-out local point she chose for this contact is named as chosen', () => {
+    expect(at(['ws://192.168.1.20:8787'], { chosen: ['ws://192.168.1.20:8787'] })).toEqual({ url: 'ws://192.168.1.20:8787', host: '192.168.1.20:8787', state: 'chosen' });
+    // a public point beside it still goes first, as the send does
+    expect(at(['wss://relay.example', 'ws://192.168.1.20:8787'], { chosen: ['ws://192.168.1.20:8787'] }).state).toBe('new');
   });
   it('agrees with what the send will do: the point shown as usable is the first the scope gives', () => {
     const points = ['ws://10.0.0.5:1', 'wss://a.example', 'wss://b.example'];

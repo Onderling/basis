@@ -68,7 +68,7 @@ export function presetFromDisclosure(ctx) {
  * persona and your usual level. `null` when the payload is not a contact card (the shell adds nothing).
  * @returns {Promise<null|{payload: string, webid: string, name: string, personas: Array<{id,name}>, persona: string, revealPreset: string, presets: string[]}>}
  */
-export async function contactAddSheetModel({ payload: given, callSkill, cardPointOf = null, takeUpPoint = null } = {}) {
+export async function contactAddSheetModel({ payload: given, callSkill, cardPointOf = null } = {}) {
   // a shared link (card + one-time token) is read as its card here; the add keeps the token (`addContactAs`)
   const payload = cardOf(given);
   const card = decodeContactCard(payload);
@@ -77,7 +77,10 @@ export async function contactAddSheetModel({ payload: given, callSkill, cardPoin
     loadPersonas({ callSkill }).catch(() => []),
     loadPersonalRevealDefault({ callSkill }),
   ]);
-  const pointNow = () => { try { return typeof cardPointOf === 'function' ? (cardPointOf(card.relays ?? []) ?? null) : null; } catch { return null; } };
+  // the card's local points the person chose for this contact (her tap, `takeUpCardPointOnSheet`); the add records them
+  const chosen = [];
+  const pointNow = () => { try { return typeof cardPointOf === 'function' ? (cardPointOf(card.relays ?? [], { chosen: [...chosen] }) ?? null) : null; } catch { return null; } };
+  const point = pointNow();
   return {
     payload,
     webid: card.webid,
@@ -88,25 +91,28 @@ export async function contactAddSheetModel({ payload: given, callSkill, cardPoin
     presets: [...REVEAL_PRESETS],
     // where the first message to them will go, named before the add (the host's `agent.cardPointFor`); null: the card
     // names no connection point, or the host cannot say
-    point: pointNow(),
+    point,
     pointNow,
-    // her own tap on a point left out as local (the host's take-up by hand, `takeUpPointByHand`); null: not offered
-    takeUpPoint: typeof takeUpPoint === 'function' ? takeUpPoint : null,
+    chosen,
+    // her own tap on a point left out as local: chosen for this contact only (`takeUpCardPointOnSheet`)
+    canChoosePoint: point?.state === 'local',
   };
 }
 
 /**
- * THE PERSON TAKES THE CARD'S LEFT-OUT POINT UP HERSELF, on the add sheet: the host's take-up by hand, then the point is
- * read again, so the line says what is true now (hers, already used) or why it did not work. Both shells call this and
- * paint the answer.
+ * THE PERSON CHOOSES THE CARD'S LEFT-OUT POINT FOR THIS CONTACT, on the add sheet (Frits 2026-12-27: a stranger's point
+ * serves that one contact only). Nothing of hers changes: the point is not listed as one of her own and no circle
+ * address is registered there. The choice rides the add onto the contact's row (`pointsChosen`), which is what lets the
+ * send to them use it; the point is read again so the line says what is true now. Both shells call this and paint it.
  * @returns {Promise<{point: object|null, errorKey: string|null}>}
  */
 export async function takeUpCardPointOnSheet(model) {
-  if (model?.point?.state !== 'local' || typeof model.takeUpPoint !== 'function') return { point: model?.point ?? null, errorKey: null };
-  let r = null;
-  try { r = await model.takeUpPoint(model.point.url); } catch { r = { ok: false, errorKey: 'circle.nearbyScreen.point_add_failed' }; }
+  if (model?.point?.state !== 'local' || !Array.isArray(model.chosen)) return { point: model?.point ?? null, errorKey: null };
+  if (!model.chosen.includes(model.point.url)) model.chosen.push(model.point.url);
   const point = model.pointNow?.() ?? model.point;
-  return { point, errorKey: r?.ok ? null : (r?.errorKey ?? 'circle.nearbyScreen.point_add_failed') };
+  model.point = point;
+  model.canChoosePoint = point?.state === 'local';
+  return { point, errorKey: null };
 }
 
 /** The words for the card's point on the add sheet, as a locale key and its values: both shells say the same line. */
@@ -114,6 +120,7 @@ const CARD_POINT_LINE_KEYS = Object.freeze({
   known: 'circle.contacts.add_sheet.point_known',
   new:   'circle.contacts.add_sheet.point_new',
   local: 'circle.contacts.add_sheet.point_local',
+  chosen: 'circle.contacts.add_sheet.point_chosen',
 });
 export function cardPointLine(point, name = '') {
   const key = point?.host ? CARD_POINT_LINE_KEYS[point.state] : null;
@@ -142,7 +149,7 @@ function tellContactAdded(contact) {
  * them gets the level FIRST (a new contact has none yet: the founding sets it from the row). A level that fails to set
  * does not stop the add — the default disclosure is strict.
  */
-export async function addContactAs({ callSkill, payload: given, persona = DEFAULT_PERSONA, revealPreset = null, pairCircleIdOf = null, adoptPoint = null, checkPoint = null, linkToken: tokenGiven = null } = {}) {
+export async function addContactAs({ callSkill, payload: given, persona = DEFAULT_PERSONA, revealPreset = null, pairCircleIdOf = null, adoptPoint = null, checkPoint = null, linkToken: tokenGiven = null, pointsChosen = null } = {}) {
   // a shared link: its card is added, its one-time token kept with the contact (L806); a bare card carries none
   const opened = typeof given === 'string' && !given.trim().startsWith(CONTACT_SCHEME) ? contactCardFromLink(given) : null;
   const payload = opened?.ok ? opened.payload : given;
@@ -154,7 +161,9 @@ export async function addContactAs({ callSkill, payload: given, persona = DEFAUL
     await applyJoinRevealState({ state: { persona: chosen, revealPreset }, callSkill, contextId: pairId }).catch(() => {});
   }
   // a card that came from a shared link keeps its one-time token: the first turn to them carries it (L806)
-  const r = await callSkill('pinboard', 'addContactFromQr', { payload, persona: chosen, ...(revealPreset ? { revealPreset } : {}), ...(typeof linkToken === 'string' && linkToken ? { linkToken } : {}) });
+  // the card's local points she chose on the sheet, for this contact only (`takeUpCardPointOnSheet`)
+  const picked = Array.isArray(pointsChosen) ? pointsChosen.filter((u) => typeof u === 'string' && u) : [];
+  const r = await callSkill('pinboard', 'addContactFromQr', { payload, persona: chosen, ...(revealPreset ? { revealPreset } : {}), ...(typeof linkToken === 'string' && linkToken ? { linkToken } : {}), ...(picked.length ? { pointsChosen: picked } : {}) });
   if (r?.contact) tellContactAdded(r.contact);   // the open Contacts list reads again (`onContactAdded`)
   // a device with no relay of its own adopts the point the card brought (the host's `adoptInheritedPoint`), said once
   let adoptedSay = null;
@@ -165,7 +174,7 @@ export async function addContactAs({ callSkill, payload: given, persona = DEFAUL
   // `agent.cardPointAnswers`). Not awaited: the add is done, `pointChecked` resolves to the line a shell says when the
   // point did not answer, or to null.
   const pointChecked = r?.contact && card && typeof checkPoint === 'function'
-    ? Promise.resolve().then(() => checkPoint(card.relays ?? [])).then((a) => cardPointSilentLine(a, card.displayName || card.handle || card.webid), () => null)
+    ? Promise.resolve().then(() => checkPoint(card.relays ?? [], { chosen: picked })).then((a) => cardPointSilentLine(a, card.displayName || card.handle || card.webid), () => null)
     : undefined;
   return (adoptedSay || pointChecked) ? { ...r, ...(adoptedSay ? { adoptedSay } : {}), ...(pointChecked ? { pointChecked } : {}) } : r;
 }

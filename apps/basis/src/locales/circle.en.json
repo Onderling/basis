@@ -4661,6 +4661,18 @@
       "text": "You can now be reached through {{name}}'s connection point.",
       "doc": "Said once after a scan when this device had no relay and now uses the card's; {{name}} is the contact."
     },
+    "point_adopt_ask": {
+      "text": "{{name}}'s card uses the connection point {{point}}. This device has no connection point of its own yet. Use {{point}} as yours too, so people can reach you through it?",
+      "doc": "Asked after adding a contact when this device has no connection point of its own: may it use the card's point as its own? Nothing changes without a yes. {{name}} the contact, {{point}} the host."
+    },
+    "point_adopt_yes": {
+      "text": "Use it",
+      "doc": "The yes to point_adopt_ask."
+    },
+    "point_adopt_no": {
+      "text": "Not now",
+      "doc": "The no to point_adopt_ask: the point still serves that contact."
+    },
     "header_one": {
       "text": "{{name}} shows what they offer",
       "doc": "Nearby's top line when one person here shows what they offer; {{name}} is their label."
@@ -7183,16 +7195,20 @@
         "doc": "Add sheet — the card's connection point is one this device already rides; only named. {{point}} is the host."
       },
       "point_new": {
-        "text": "Reachable through {{point}}. That connection point is new to you: when you write to {{name}} it sees your chat address and your IP address. Adding {{name}} approves that.",
-        "doc": "Add sheet — the card's connection point is new to this device; says what it will see; adding the contact is the approval."
+        "text": "Reachable through {{point}}. That connection point is new to you: right after you add {{name}}, this device connects to it once to check that it answers, and from then on it sees your chat address and your IP address. Adding {{name}} approves that.",
+        "doc": "Add sheet — the card's connection point is new to this device; says when it is dialled (right after the add, the check that the card works) and what it then sees; adding the contact is the approval."
       },
       "point_local": {
         "text": "{{name}}'s card names {{point}}, an address on your own device or network. A card from someone else cannot make your device connect there, so it is not used unless you choose it yourself.",
         "doc": "Add sheet — the card names only an address on the own machine or network; left out, and why."
       },
       "point_take_up": {
-        "text": "Use this connection point",
-        "doc": "Add sheet — button under the left-out local point: the person takes the point up herself, as one of her own."
+        "text": "Use this connection point for this contact only",
+        "doc": "Add sheet — button under the left-out local point: the person chooses it for this contact only; nothing else of hers uses it."
+      },
+      "point_chosen": {
+        "text": "{{name}}'s card names {{point}}, an address on your own device or network. You chose to use it for {{name}} only: nothing else of yours goes there.",
+        "doc": "Add sheet — the left-out local point after the person chose it for this contact only. {{point}} is the host, {{name}} the contact."
       },
       "point_silent": {
         "text": "{{point}} did not answer just now. A message to {{name}} waits until it does.",

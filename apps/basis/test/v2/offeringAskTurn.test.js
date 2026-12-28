@@ -88,6 +88,27 @@ describe('where a question lands', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('a notice that did not go (unsealed, blocked, failed) does not use up the tell', async () => {
+    const { s } = sides({ policy: both, undeliveredWords: (x) => `niet bezorgd: ${x}` });
+    const answers = [{ refused: 'unsealed' }, { delivered: true }, { delivered: true }];
+    const notice = vi.fn(async () => answers.shift());
+    s.sendWith(() => ({ sent: Promise.resolve({}) }), notice);
+    expect(await s.undelivered(turn())).toBe(false);
+    expect(await s.undelivered(turn()), 'tried again: it was not told').toBe(true);
+    expect(await s.undelivered(turn()), 'told now: once').toBe(false);
+    expect(notice).toHaveBeenCalledTimes(2);
+  });
+
+  it('a question the list already holds from that member is not told undelivered (a repeat, as after a restart)', async () => {
+    const { s, asks } = sides({ policy: both, undeliveredWords: (x) => `niet bezorgd: ${x}` });
+    asks.list = vi.fn(async () => [{ from: 'pk-ann', circleId: 'k1', askId: 'q1', state: 'open' }]);
+    const notice = vi.fn(async () => ({ delivered: true }));
+    s.sendWith(() => ({ sent: Promise.resolve({}) }), notice);
+    expect(await s.undelivered(turn())).toBe(false);
+    expect(notice).not.toHaveBeenCalled();
+    expect(await s.undelivered(turn({}, { id: 'q2' })), 'another question of theirs is told').toBe(true);
+  });
+
   it('the asker takes a not-delivered answer for the question it closes, with its own line', async () => {
     const { s, asks } = sides();
     asks.takeAnswer.mockResolvedValue({ offering: 'fietsen maken' });

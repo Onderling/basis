@@ -29,13 +29,16 @@ import { contactIdOf, contactParts } from './contactId.js';
 import { createMessageRequestDoor } from './messageRequestDoor.js';
 import { heldNoteValid, heldNoteDismissable } from './heldNote.js';
 import { offeringFieldsOf, offeringFieldsOnWire } from './offeringAskTurn.js';
-import { createAddressedDeliver, chatTurnsFromItems } from '@onderling/item-store';
+import { createAddressedDeliver, chatTurnsFromItems, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { cardNamesSender } from './contactCardLink.js';
 import { applyPresendFloor } from './presendFloor.js';
 import { createUnplacedTurns } from './unplacedTurns.js';
 
 /** Generic platform subtypes for a contact-thread turn / reply. */
 export const DEFAULT_CONTACT_SUBTYPES = { out: 'contact-msg', in: 'contact-reply' };
+
+/** How many circle members' cards this device holds until the person answers them (oldest dropped first). */
+const MEMBER_CARDS_MAX = param({ key: 'basis.contacts.memberCardsKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 500 });
 
 /**
  * @param {object} deps
@@ -174,7 +177,6 @@ export function createContactThreadChannel({
   let requestDoor = null;
   // a circle member's card, held until the person answers them (answering makes the contact)
   const memberCards = new Map();
-  const MEMBER_CARDS_MAX = 500;
   /** The person writes to `peerAddr`: a member's held card goes into the book now (their answer is the choice). The
    *  turn waits for it: the send gate asks the book, and an answer judged before the card landed was held as unknown. */
   const adoptMemberCard = async (peerAddr, contactId) => {
@@ -800,6 +802,7 @@ export function createContactThreadChannel({
   async function sendNotice({ peerAddr, threadId, inCircle, text = '', offeringAnswer } = {}) {
     const offering = offeringFieldsOf({ offeringAnswer });
     if (!peerAddr || !inCircle || !offering.offeringAnswer || typeof sendToPeer !== 'function') return { refused: 'invalid' };
+    if (await blockedNow(resolveId(peerAddr), peerAddr)) return { refused: 'blocked' };   // nothing to a blocked person
     const envelope = { id: mkId(), kind: subtypes.out, ts: now(), author: localActor ?? null, body: String(text ?? ''), extras: { threadId: contactParts(threadId).webid, threadKey: threadId, ...offering } };
     if (typeof sealFor === 'function') {
       try { const sealed = await sealFor(peerAddr, { text: envelope.body, ...offeringFieldsOnWire(offering) }, { circleId: inCircle }); if (sealed) envelope.extras.sealed = sealed; } catch { /* unsealed: refused below */ }
@@ -852,10 +855,10 @@ export function createContactThreadChannel({
           try { question = (await offeringAsks.isMemberQuestion(asked)) === true; } catch { question = false; }
         }
         // a member's question the door refused for real (too large, too busy, nowhere to hold it; not a repeat) is told to
-        // its sender as not delivered, once per sender as the door says (`tell`)
+        // its sender as not delivered, once per question (`offeringAsks.undelivered` keeps which)
         let refused = null;
         const verdict = await decideAtDoor({ ...(question ? { question, onDropped: (r) => { refused = r; } } : {}), contactId: resolveId(fromAddr), fromAddr, text, card, messageId: payload.messageId ?? null, ts: Number.isFinite(payload.ts) ? payload.ts : null, to: ctx?.to ?? null, linkToken });
-        if (verdict === 'dropped' && question && refused?.tell === true) Promise.resolve(offeringAsks?.undelivered?.(asked)).catch(() => {});
+        if (verdict === 'dropped' && question && refused && refused.reason !== 'duplicate') Promise.resolve(offeringAsks?.undelivered?.(asked)).catch(() => {});
         if (verdict !== 'known' && verdict !== 'member') { try { onDoor?.({ verdict }); } catch { /* a count never breaks a turn */ } return; }
         // a circle member writing first: a thread, but NOT a contact until the person answers. Their card waits for that
         // answer (bounded, in memory: a later turn carries it again); the pair roster is left until they are a contact.

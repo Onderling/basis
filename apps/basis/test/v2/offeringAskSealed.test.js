@@ -118,12 +118,40 @@ describe('telling a member their question was not delivered', () => {
     expect(c.sendToPeer).not.toHaveBeenCalled();
   });
 
-  it('told once per sender, however many are refused', async () => {
+  it('told once per question: the same question sent again is not told twice', async () => {
     const c = compose();
     await c.arrive('m1', big);
     await c.arrive('m2', big);
     await vi.waitFor(() => expect(c.sendToPeer).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 5));
-    expect(c.undelivered).toHaveBeenCalledTimes(1);
+    expect(c.sendToPeer).toHaveBeenCalledTimes(1);
+  });
+
+  it('an earlier refused turn of theirs never silences the notice for a question', async () => {
+    const c = compose();
+    await c.arrive('m0', big, {});   // a plain turn, too large: refused, and the door tells that sender once
+    await c.arrive('m1', big);       // then a question, too large
+    await vi.waitFor(() => expect(c.sendToPeer).toHaveBeenCalledTimes(1));
+  });
+
+  it('each of two questions refused is told', async () => {
+    const c = compose();
+    await c.arrive('m1', big);
+    await c.arrive('m2', big, { offeringAsk: { ...Q, id: 'q2' } });
+    await vi.waitFor(() => expect(c.sendToPeer).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('the notice itself', () => {
+  it('goes to nobody on the block list', async () => {
+    const sendWith = vi.fn();
+    const sendToPeer = vi.fn(async () => ({ delivered: true }));
+    const messageRequests = { isKnown: () => false, isBlocked: async (k) => k === 'addr-ann', placesAddress: async () => true, policy: async () => 'request', hold: async () => ({ held: true }), onCircleChanged: () => {} };
+    createContactThreadChannel({ sendToPeer, messageRequests, sealFor: async () => ({ sealed: 'BOX' }), offeringAsks: { arrived: vi.fn(), isMemberQuestion: vi.fn(), sendWith } });
+    const sendNotice = sendWith.mock.calls[0][1];
+    const answer = { id: 'q1', verdict: 'undelivered', offering: 'fietsen maken' };
+    expect(await sendNotice({ peerAddr: 'addr-ann', threadId: 'pk-ann', inCircle: 'k1', text: 'x', offeringAnswer: answer })).toEqual({ refused: 'blocked' });
+    expect(sendToPeer).not.toHaveBeenCalled();
+    expect(await sendNotice({ peerAddr: 'addr-bob', threadId: 'pk-bob', inCircle: 'k1', text: 'x', offeringAnswer: answer })).toEqual({ delivered: true });
   });
 });

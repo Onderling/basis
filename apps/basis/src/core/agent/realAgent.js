@@ -7199,13 +7199,13 @@ export async function createRealHouseholdAgent(opts = {}) {
       return (await matchProfileDrivers({ properties: offerings, item: post, side: postSide(post) ?? undefined })).length > 0;
     } catch { return false; }
   };
-  // QUESTIONS ABOUT WHAT THIS PERSON OFFERS, both sides, over this agent's own reads (offeringAskTurn.js). Closures, no op:
-  // nothing on the wire or in a surface can put a row in the list past the checks.
+  // QUESTIONS ABOUT WHAT THIS PERSON OFFERS, both sides, over this agent's own reads (offeringAskTurn.js). Closures, no op: nothing on the wire or in a surface can put a row in the list past the checks.
   const offeringAsks = createOfferingAskSides({
     asks: () => pinboardAgentRef.current.bundle.offeringAsks,
     myAddressIn: (circleId) => circleAddressFor(circleId),
     myCircles: async () => ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))),
-    memberIn: (circleId, who) => memberRowOf(circleId, who), personaIn: (circleId) => profileIdOf(circleId),
+    memberIn: (circleId, who) => memberRowOf(circleId, who),
+    personaIn: (circleId) => profileIdOf(circleId),
     driversOf: async (pid) => (await callSkill('agents', 'getProfileDrivers', { id: pid }))?.drivers ?? {},
     policyOf: async (pid) => (await agentsRegistryRef?.lookup?.(pid))?.disclosure ?? null,
     acceptWords: (offering) => agentT('circle.contacts.questions.accept_words', { offering }),

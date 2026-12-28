@@ -219,7 +219,7 @@ messages, with a remark). Until you have written to someone, at most three of th
 question from a member is never one of those three. A message past the three is lost, and the app tells neither of you.
 Your device also has a cap on how many turns it takes in an hour from people it does not know, and questions from members
 count toward that cap: it protects the device. A member's question your app cannot take in at all (too large, or over
-that cap) is told to its sender as not delivered, once.
+that cap) is told to its sender as not delivered, once for each question.
 
 Blocking someone stops their private messages and their questions on the device where you blocked them. If you also use
 a box or a second phone, block them there too in this test version.

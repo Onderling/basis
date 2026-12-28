@@ -4,10 +4,15 @@
  * the phone now. Such a service has no private registry (`stores` is null), and every share op read only `stores`:
  * a share answered 'no-stores' and the share lists were empty, on web since lists moved onto the circle store. The ops
  * now read the store through `circleStoreOf`. Two real agents on one relay: Anna shares an item from a circle of her
- * own into the one Bea is in, through a service composed as web composes it; Bea has the share.
+ * own into the one Bea is in, through the service both shells compose (`circleListsOverAgent`); Bea has the share.
+ *
+ * Anna's device has NOT opened the target circle's sync: a share made during boot, before the reopen reached that circle,
+ * or into a circle whose reopen failed. The share opens the circle before it writes (`agent.ensureCircleSync`, as
+ * `hostCircles.storeFor({ write: true })` does for a post); without that the pointer stays on Anna's device.
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
+import { circleListsOverAgent } from '../src/v2/circleListsService.js';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, createCircle, until, teardown } from './support/pairRealAgents.js';
 import { shareItemAcrossCircles, listSharedResolved, listOutboundShares } from '../src/v2/circleShare.js';
@@ -15,7 +20,7 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 
 describe('a share through the lists service the shells build over the circle store', () => {
   let relay; let A; let B;
-  afterAll(async () => { await teardown(A, B); await relay?.close?.(); });
+  afterAll(async () => { await teardown(A, B); await relay?.close?.(); });   // only the first story boots anything
 
   it('lands in the target circle\'s store and Bea has it; the share lists see it', async () => {
     relay = await startJourneyRelay();
@@ -27,12 +32,13 @@ describe('a share through the lists service the shells build over the circle sto
     await bindCircleAddresses([A, B], G);   // the circle addresses the items lane fans to (as a shell binds them)
     await Promise.all([A, B].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: G })));
     await createCircle(A, { setId: (id) => { S = id; }, name: 'Eigen' });
-    // each opens the circle, as a shell does on circle-open (its store's sync is wired then)
-    for (const n of [A, B]) await n.agent.ensureCircleSync(G);
+    // Bea's device has the circle open (its sync wired, as a shell does on circle-open); Anna's has only her own circle
+    // open: the target circle's sync never ran on her device
+    await B.agent.ensureCircleSync(G);
     await A.agent.ensureCircleSync(S);
 
-    // the service as the web shell composes it (and the phone, since its lists moved onto the circle store)
-    const svc = makeCircleLists({ storeFor: (circleId) => A.agent.circleStoreFor(circleId) });
+    // the service as both shells compose it
+    const svc = circleListsOverAgent(() => A.agent);
     const resolveService = async () => svc;
     const policyOf = async () => ({ sharePosture: 'canonical', storagePosture: 'p0' });   // a circle that shares, unsealed
     const own = await svc.createList(S, 'te delen', A.pubKey);

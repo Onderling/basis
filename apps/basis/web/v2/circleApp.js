@@ -472,7 +472,7 @@ import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
 import { renderCircleView, paintDeliveryChip } from './circleView.js';
-import { makeCircleLists } from '@onderling/kring-host/circleLists';  // composable lists (shared web≡mobile)
+import { circleListsOverAgent } from '../../src/v2/circleListsService.js';   // a circle's lists over the agent's circle store
 // the app-level cross-circle SHARE op. The {onShare, policy} binder + resource-URI resolver are
 // pod-layer, composed at the pod site below; the op logic itself is shared (web≡mobile) in circleShare.js.
 import { sealItem, memoryDataSource } from '@onderling/item-store';
@@ -481,7 +481,7 @@ import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachm
 import {
   outOfCircleShareOffered,
   shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
-  shareErrorStatusKey, circleStoreOf,
+  shareErrorStatusKey, writableStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
 import { renderRecipientPicker } from './recipientPicker.js';
@@ -528,7 +528,8 @@ let _circleListsPromise = null;
 function getDefaultCircleLists() {
   if (!_circleListsPromise) {
     _circleListsPromise = (async () => {
-      return makeCircleLists({ storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId) });
+      // the one composition every shell uses (circleListsService.js): the circle's own store, opened before a share writes
+      return circleListsOverAgent(() => circleHouseholdAgent);
     })();
   }
   return _circleListsPromise;
@@ -717,7 +718,7 @@ async function shareItemToContact({ itemId, fromCircleId, toCircleId, by, recipi
     post: async (taggedPost) => {
       try {
         const svc = await _circleServiceFor(taggedPost.fromCircleId);
-        const store = circleStoreOf(svc, taggedPost.fromCircleId);
+        const store = await writableStoreOf(svc, taggedPost.fromCircleId);   // a write: the circle opened first
         if (store && typeof store.put === 'function') await store.put(taggedPost, { by: taggedPost.by });
       } catch { /* best-effort */ }
     },
@@ -981,6 +982,8 @@ function circleComposerCommands() {
 function listsOpsForShell() {
   return makeListsOps({
     storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId),
+    // an op that writes into a circle opens it first, so its sync runs (the phone's twin in phoneAppOps)
+    openForWrite: (circleId) => circleHouseholdAgent?.ensureCircleSync?.(circleId),
     t,
     activeCircle: () => getActiveCircle(),
     // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the phone's twin in phoneAppOps)

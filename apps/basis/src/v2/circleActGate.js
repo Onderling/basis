@@ -42,15 +42,9 @@ const NOT_A_CIRCLES = new Set(['person', 'device', 'own']);
 export async function circleActRefusal({ app, op, args = {}, ctx = {}, manifests = [], activeCircle = () => null, inputs = null }) {
   if (typeof inputs !== 'function') return null;
   if (!isPersonDoor(ctx?.door)) return null;
-  const m = (Array.isArray(manifests) ? manifests : []).find((x) => x?.app === app);
-  const declared = m?.operations?.find((o) => o?.id === op);
-  if (!declared) return null;
-  if (verbKind(m, declared.verb) === 'read') return null;
-  if (NOT_A_CIRCLES.has(declared?.writes?.scope)) return null;
-  const circleId = circleArg(args) ?? activeCircle?.() ?? null;
-  if (!circleId) return null;
-  // the person's OWN place is no circle: none of a circle's switches governs it (an own appointment from the '+')
-  if (isOwnPlaceId(circleId)) return null;
+  const target = circleWriteTarget({ app, op, args, manifests, activeCircle });
+  if (!target) return null;
+  const { circleId, declared } = target;
   let given = null;
   try { given = await inputs(circleId); } catch {
     // a broken store must not be an open gate nobody sees: the act goes on, and the log says so (codes only)
@@ -60,6 +54,26 @@ export async function circleActRefusal({ app, op, args = {}, ctx = {}, manifests
   if (!given) return null;
   const v = circleCapabilityVerdict({ app, op: declared, args, manifests, policy: given.policy ?? {}, optOuts: given.override?.capabilityOptOuts });
   return v.allow ? null : refuse('availability', v.code);
+}
+
+/**
+ * WHICH CIRCLE AN OP WRITES INTO, read from its manifest declaration: an op that is no read, whose writes are a circle's
+ * (`writes.scope`, not a person's own or a device's), into the circle it names (`circleArg`) else the one the person is
+ * looking at. The person's own place (`isOwnPlaceId`) is no circle. `null` = this op writes into no circle. The capability
+ * gate above asks it, and so does the outer waist, which opens that circle (its sync) before the op writes.
+ * @returns {{circleId: string, declared: object}|null}
+ */
+export function circleWriteTarget({ app, op, args = {}, manifests = [], activeCircle = () => null }) {
+  const m = (Array.isArray(manifests) ? manifests : []).find((x) => x?.app === app);
+  const declared = m?.operations?.find((o) => o?.id === op);
+  if (!declared) return null;
+  if (verbKind(m, declared.verb) === 'read') return null;
+  if (NOT_A_CIRCLES.has(declared?.writes?.scope)) return null;
+  const circleId = circleArg(args) ?? activeCircle?.() ?? null;
+  if (!circleId) return null;
+  // the person's OWN place is no circle: none of a circle's switches governs it (an own appointment from the '+')
+  if (isOwnPlaceId(circleId)) return null;
+  return { circleId, declared };
 }
 
 /**

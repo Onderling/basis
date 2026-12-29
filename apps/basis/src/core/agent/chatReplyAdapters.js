@@ -541,8 +541,9 @@ export function createChatReplyAdapters({
   function adaptPinboardReply(opId, data, args, tr = defaultTr) {
     if (data == null) return null;
     if (data.ok === false || data.error)  {
-      // Pass through error envelopes; basis dispatch handles them.
-      return data.ok === false ? data : { ok: false, error: data.error };
+      // Pass through error envelopes; basis dispatch handles them. The typed `reason` goes along (the join wizard reads
+      // 'handle-taken' from it), and `bot`: a name a bot of the person's circles goes by, said in its own words.
+      return data.ok === false ? data : { ok: false, error: data.error, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}), ...(data.bot === true ? { bot: true } : {}) };
     }
 
     // postRequest: {requestId, claims} → {ok, message, itemId, _sync}

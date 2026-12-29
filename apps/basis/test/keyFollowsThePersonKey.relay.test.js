@@ -46,6 +46,16 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
       memberProof: signMemberProof(personKey, G, d.address, who),
     }] },
   });
+  /**
+   * The owner's row for M proves the address M signs with NOW. A statement M signs from an address the owner's row does
+   * not prove yet (a person-key change moves it on) is refused there as an unverifiable binding, and is not told
+   * again: under load M's leave went out before the new address had folded at the owner, who then never saw M go.
+   */
+  const ownerProvesMyAddress = async () => {
+    const mine = M.agent.circleAddressFor(G);
+    const proved = await until(async () => (((await rowOf())?.circleAddresses ?? []).includes(mine) ? true : null), { timeout: 20_000, step: 100 });
+    expect(proved, `the owner's row for M does not prove ${String(mine).slice(0, 12)}…, the address M signs with`).toBe(true);
+  };
   /** M revokes some device, which moves its person key on; resolves once the owner has folded the new one. */
   const nextPersonKey = async (deviceId) => {
     const was = (await rowOf()).personKey.version;
@@ -189,6 +199,7 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     expect(sealed.keyHolders.droppedIn(b.key)?.person).toBe(M.pubKey);
     // M leaves and is let in again while this device has no producer: no key call hears either
     O.circlePods.delete(G);
+    await ownerProvesMyAddress();   // the leave is signed from it: the owner must be able to check it
     expect((await leaveCircleLocally({ agent: M.agent, circleId: G }))?.ok ?? true).toBeTruthy();
     expect(await until(async () => ((await rowOf()) ? null : true), { timeout: 20_000, step: 100 }), 'the owner sees M gone').toBe(true);
     const back = await joinExistingCircle(O, M, { groupId: G, handle: 'em' });
@@ -214,6 +225,7 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     expect(missedOne).toBe(true);
     expect(await sealed.controlAgent.rotateAbove({ version: (await file()).version })).toBe(true);   // …and the one they return to
     O.circlePods.delete(G);
+    await ownerProvesMyAddress();   // the leave is signed from it: the owner must be able to check it
     expect((await leaveCircleLocally({ agent: M.agent, circleId: G }))?.ok ?? true).toBeTruthy();
     expect(await until(async () => ((await rowOf()) ? null : true), { timeout: 20_000, step: 100 }), 'the owner sees M gone').toBe(true);
     expect((await joinExistingCircle(O, M, { groupId: G, handle: 'em' })).joined?.ok).toBe(true);

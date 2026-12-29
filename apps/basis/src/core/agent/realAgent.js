@@ -527,6 +527,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The personal history mirror's state — assigned at the end of boot (the sync block); declared
   // here so the params dispatch (a live switch flip) can kick the reconciler.
   let historyMirror = null;
+  // the restore found the pod's history of another data version (`hydrateHistory`'s other-version): its mark, for My data
+  let historyOtherVersion = null;
   // this device has hydrated the person's history from the mirror once (the host vault, sealed): the restore's own mark
   const HISTORY_HYDRATED_KEY = 'history-hydrated';
   // the circles the last recovery file listed with only this person in them (aloneCirclesOf): what the retire's finish
@@ -9232,6 +9234,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       ...hostHistory(opts).hydrateOpts,   // what the host adds: its data mark, what it keeps beside the log (a box)
     });
     if (typeof console !== 'undefined') console.info(`[history-restore] ${r.answer}: recent window live: ${r.recent} entries (tail follows)`);
+    historyOtherVersion = r.answer === 'other-version' ? { mark: r.otherMark ?? null } : null;
     if (r.answer === 'read') {
       try { await r.tailDone; } catch { /* logged inside */ }
       membershipStored.historyLanded(opts.deviceLog, r.hydratedIds);
@@ -9517,8 +9520,12 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** Told after a setting of how the app looks was set (./appearance.js), by any door. Returns the way to stop. */
     onAppearanceChanged: (fn) => { appearanceListeners.add(fn); return () => appearanceListeners.delete(fn); },
     /** The history mirror's live status for the my-data surface (null = not running on this boot; `needsPhrase` = this
-     *  device has no recovery seal yet, so it cannot run until a phrase step hands it one). */
-    historyMirrorStatus: () => historyMirror?.status?.() ?? (recoverySealIdentity ? null : { needsPhrase: true }),
+     *  device has no recovery seal yet, so it cannot run until a phrase step hands it one; `otherVersion` = the restore
+     *  found the pod's history of another data version and read none of it). */
+    historyMirrorStatus: () => {
+      const s = historyMirror?.status?.() ?? (recoverySealIdentity ? null : { needsPhrase: true });
+      return historyOtherVersion ? { ...(s ?? {}), otherVersion: historyOtherVersion } : s;
+    },
     /** Does this device hold the person's recovery seal? Without it, nothing sealed to the person syncs from here: the
      *  backups stay local and its own lanes carry nothing — My data says how to get it (the phrase, once). */
     hasRecoverySeal: () => Boolean(recoverySealIdentity),

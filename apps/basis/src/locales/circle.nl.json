@@ -8233,6 +8233,10 @@
       "text": "Aanzetten…",
       "doc": "spiegel-statusregel tussen de flip en de eerste status."
     },
+    "history_other_version": {
+      "text": "Je geschiedenis op je pod is geschreven door een versie van de app van vóór een gegevenswijziging; er wordt niets van teruggelezen. Wat je vanaf nu doet, wordt bewaard.",
+      "doc": "spiegel-statusregel als de geschiedenis op de pod van een andere gegevensversie is (een release met een gegevensbreuk): er is niets van gelezen."
+    },
     "history_error": {
       "text": "Opslag niet bereikbaar: {{error}}. Nieuwe poging bij de volgende wijziging.",
       "doc": "spiegel-statusregel als de laatste schrijfronde faalde."

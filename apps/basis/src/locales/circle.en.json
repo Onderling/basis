@@ -8231,6 +8231,10 @@
       "text": "Turning on…",
       "doc": "history mirror state line between the flip and the first status."
     },
+    "history_other_version": {
+      "text": "Your history on your pod was written by a version of the app before a data change, so none of it is read back. What you do from now on is kept.",
+      "doc": "history mirror state line when the pod's history is of another data version (a release that declared a data break): nothing of it was read."
+    },
     "history_error": {
       "text": "Trouble reaching your storage: {{error}}. Retrying on the next change.",
       "doc": "history mirror state line when the last flush failed."

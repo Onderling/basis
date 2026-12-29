@@ -945,7 +945,9 @@ if (relayUrl) {
     pendingRedeems: pendingPeerRedeems,
     onAdmitted: (a) => pairRoster?.onAdmitted?.(a),
     publishEvent: (e) => walkLog({ kind: 'redeem', ...(e?.type ? { type: e.type } : {}), circleId: e?.circleId ?? e?.groupId ?? null }),
-    circleMedia: { blobs: boxCircleFiles },
+    // the box keeps a circle's files over the fan's cap too (a poster's bucket sends those to the box alone), up to the
+    // asked limit: it is the device that is on all along, so it gives them while the poster is away
+    circleMedia: { blobs: boxCircleFiles, keepsOverCap: true },
     refusedAt: (subtype) => (why) => { inboundRefusal(subtype)(why); walkLog({ kind: 'inbound-refused', subtype, why }); },
     // a threaded answer to a post lands in that person's thread; on a function profile, whose door is open, the inbox's
     // own admission decides first, as for a message (the stranger budgets). Nothing of a refused answer is kept.

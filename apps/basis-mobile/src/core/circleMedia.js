@@ -11,7 +11,7 @@
  */
 import { onPolicyPostureChange } from '../../../basis/src/v2/circlePolicyStore.js';
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../../basis/src/v2/circleMediaGateway.js';
-import { createFanMediaBucket } from '../../../basis/src/v2/circleMediaFan.js';
+import { createFanMediaBucket, circleBoxesOf } from '../../../basis/src/v2/circleMediaFan.js';
 import { sealedBlobStore } from '../../../basis/src/v2/attachmentBlobStore.js';
 import { createAttachmentBlobStoreRN } from './attachmentBlobStoreRN.js';
 import { getCircleSealStrategy, getCircleActorWebId, onCircleKeyVersionRaised } from './circlePods.js';
@@ -27,8 +27,8 @@ export const circleMediaBlobs = sealedBlobStore(createAttachmentBlobStoreRN());
 let fanCallSkill = null;
 /** @param {Function|null} callSkill */
 export function setCircleMediaCallSkill(callSkill) { fanCallSkill = typeof callSkill === 'function' ? callSkill : null; }
-const fanFor = (circleId) => ({ key, sealed }) => (fanCallSkill
-  ? fanCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed })
+const fanFor = (circleId) => ({ key, sealed, to }) => (fanCallSkill
+  ? fanCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed, ...(to ? { to } : {}) })
   : Promise.resolve({ sent: 0, reason: 'not-wired' }));
 const circleMediaCompositions = new Map();   // circleId → Promise<composition|null>
 // a policy write that changes the circle's pod or posture: the composition built from the old one goes (web parity)
@@ -71,7 +71,10 @@ export function getCircleMediaComposition(circleId, policy) {
       circleId,
       getSealStrategy: () => getCircleSealStrategy(circleId, policy),
       localActor: getCircleActorWebId() || 'me',
-      bucket: createFanMediaBucket({ blobs: circleMediaBlobs, circleId, fan: fanFor(circleId) }),
+      bucket: createFanMediaBucket({ blobs: circleMediaBlobs, circleId, fan: fanFor(circleId),
+        // a file over the fan's cap goes to the circle's box alone, which gives it while this phone is away (web parity)
+        // (before the bundle hands the dispatch in, the roster cannot be read: no box, kept here)
+        boxes: () => circleBoxesOf({ callSkill: (app, op, args) => fanCallSkill(app, op, args), circleId, except: [getCircleActorWebId() || 'me'] }) }),
     }).catch(() => null).then((c) => {
       // "none" is not kept: a policy that arrives later (the circle's posture on the governance lane) may make this
       // circle able to seal, and the next ask should find out rather than reuse the old answer.

@@ -483,7 +483,12 @@ export const SEAMS = Object.freeze([
   // src/v2/circleMediaFan.js): web and mobile hand the shared inbound wiring their circle files (`circleMedia: { blobs }`;
   // the wiring adds the doors only then, circleMediaFan.test.js), the box hands the same wiring its own store. The box is
   // the device that is on while the poster is away (Frits 2026-12-23), so it holds for those away.
-  { id: 'circle-files-keep', pattern: /circleMedia: (?:\{ blobs: (?:circleMediaBlobs|boxCircleFiles) \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
+  { id: 'circle-files-keep', pattern: /circleMedia: (?:\{ blobs: (?:circleMediaBlobs|boxCircleFiles)(?:, keepsOverCap: true)? \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
+  // A FILE OVER THE FAN'S CAP GOES TO THE BOX (Frits 2026-12-29): each painting shell hands its fan bucket the circle's
+  // box members (`boxes`, the shared `circleBoxesOf`), and the box's door keeps such a file unasked (`keepsOverCap`). A
+  // shell without `boxes` keeps a big file on the poster's device alone; a box without `keepsOverCap` refuses it.
+  { id: 'circle-big-files-to-box', pattern: /boxes: \(\) => circleBoxesOf\(/, shells: ['web', 'mobile'], why: "a file over the fan's cap stays on the poster's device alone, so with the poster away nobody can give it, though the box is on" },
+  { id: 'box-keeps-big-files', pattern: /circleMedia: \{ blobs: boxCircleFiles, keepsOverCap: true \}/, shells: ['box'], why: "the poster's device sends a big file to the box, and the box refuses it: with the poster away nobody can give it" },
   // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
   // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
   // saying it fetches while nothing is asked. The box paints no files.

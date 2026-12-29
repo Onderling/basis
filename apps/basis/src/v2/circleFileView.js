@@ -7,7 +7,7 @@
  * device answers to this member alone (circleMediaFan.js). The shells only paint what `show` is handed.
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
-import { circleMediaAskArgs, circleBoxRefs, lineNamesItsFile } from './circleMediaFan.js';
+import { circleMediaAskArgs, circleBoxesOf, lineNamesItsFile } from './circleMediaFan.js';
 import { openableMime, openableFile } from './fileKind.js';
 
 /** How long an opened viewer waits for the bytes it asked the poster for, and how often it looks. */
@@ -99,10 +99,8 @@ async function askAndWait({ media, line, args, callSkill, waitMs, stepMs, boxAft
   for (let waited = 0; waited < waitMs; waited += stepMs) {
     if (!boxAsked && waited >= boxAfterMs) {
       boxAsked = true;
-      let members = null;
-      try { members = (await callSkill('pinboard', 'listGroupMembers', { groupId: args.groupId }))?.members ?? null; } catch { members = null; }
       // never this device itself: its own row is on the roster it reads (a box that taps, a device that is the box)
-      const boxes = circleBoxRefs(members, { except: [...args.to, media.localActor] });
+      const boxes = await circleBoxesOf({ callSkill, circleId: args.groupId, except: [...args.to, media.localActor] });
       if (boxes.length) {
         note(boxes);
         try { await callSkill('pinboard', 'askCircleMedia', { ...args, to: boxes }, { door: 'tap' }); } catch { /* the poster may still answer */ }

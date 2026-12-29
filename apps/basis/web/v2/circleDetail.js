@@ -38,7 +38,6 @@ export function renderCircleDetail(container, {
   t,
   onBack,
   onSettings,
-  onMine,
   onViewAs,
   onAdvisor,
   onSkills,
@@ -58,7 +57,7 @@ export function renderCircleDetail(container, {
   // hand-written button list.  id → the host-wired handler; the callback
   // contract (onBack/onSettings/…) is unchanged, keyed by the projected id.
   const handlers = {
-    back: onBack, override: onMine, settings: onSettings, viewAs: onViewAs,
+    back: onBack, settings: onSettings, viewAs: onViewAs,
     advisor: onAdvisor, skills: onSkills, files: onFiles, rules: onRules,
     recipes: onRecipes, admin: onAdmin, lists: onLists, share: onShare,
   };

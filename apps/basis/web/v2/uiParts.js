@@ -5,7 +5,7 @@
  * SectionLabel, OpenRow, EmptyLine). Paint only: a part never decides what a screen does.
  */
 import { t as defaultT } from '../../src/localisation.js';
-import { ROW_OPENS_MARK, CLOSE_MARK, headerParts, backText, swipeCloses, isShortChoice, menuRowParts } from '../../src/v2/uiParts.js';
+import { ROW_OPENS_MARK, CLOSE_MARK, FOLD_MARK, headerParts, backText, swipeCloses, isShortChoice, menuRowParts } from '../../src/v2/uiParts.js';
 
 const el = (doc, tag, cls, text) => {
   const n = doc.createElement(tag);
@@ -214,6 +214,27 @@ export function shortChoice({ options, value, label = '', onPick, testId = null,
 }
 
 /** The line an empty place shows: grey, upright, no dash. */
+/**
+ * A fold (FOLD_LOOK): one line that opens a group of rows, closed unless `open`. `onToggle(open)` tells the host, so a
+ * repaint keeps a fold the person opened open. The phone's twin is `Fold` (Parts.js).
+ */
+export function paintFold({ label = '', open = false, onToggle = null, children = [], testId = null } = {}, { doc = document } = {}) {
+  const fold = el(doc, 'details', 'cc-fold');
+  if (testId) fold.dataset.testid = testId;
+  fold.open = !!open;
+  const head = el(doc, 'summary', 'cc-fold__head');
+  head.append(el(doc, 'span', 'cc-fold__mark', open ? FOLD_MARK.open : FOLD_MARK.closed), el(doc, 'span', 'cc-fold__label', label));
+  fold.appendChild(head);
+  const body = el(doc, 'div', 'cc-fold__body');
+  for (const c of children) body.appendChild(c);
+  fold.appendChild(body);
+  fold.addEventListener('toggle', () => {
+    head.firstChild.textContent = fold.open ? FOLD_MARK.open : FOLD_MARK.closed;
+    if (typeof onToggle === 'function') onToggle(fold.open);
+  });
+  return fold;
+}
+
 export function emptyLine(text, { doc = document } = {}) {
   return el(doc, 'p', 'cc-empty', text);
 }

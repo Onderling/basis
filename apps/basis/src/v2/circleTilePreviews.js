@@ -26,6 +26,7 @@
  * so what happened while you were inside is not "new" when you get back.  Pure
  * helpers stay testable with a Map-backed snapshot.
  */
+import { replyFactWords } from './replyLine.js';
 import { nounWord } from './nounNames.js';
 import { eventCircleId } from './circleStream.js';
 import { isKeyLike } from './personLabel.js';
@@ -200,6 +201,7 @@ const TILE_SAID = Object.freeze({
   'circle.reply.chore_given': 'circle.tile.said.chore_given', 'circle.reply.chore_open': 'circle.tile.said.chore_open',
   'circle.reply.chore_due': 'circle.tile.said.chore_due', 'circle.reply.chore_removed': 'circle.tile.said.chore_removed',
   'circle.reply.chore_edited': 'circle.tile.said.chore_edited',
+  'circle.reply.who_held': 'circle.tile.said.chore_held', 'circle.reply.who_open': 'circle.tile.said.chore_nobody',
 });
 function saidOnTile(said, t) {
   const key = TILE_SAID[said?.key];
@@ -208,7 +210,8 @@ function saidOnTile(said, t) {
   if (typeof vars.title !== 'string' || !vars.title) return null;
   const noun = nounWord(t, 'task');
   if (!noun || noun === 'noun.task') return null;
-  const line = t(key, { ...vars, noun: noun.charAt(0).toLocaleUpperCase() + noun.slice(1) });
+  // worded by the reply's own renderer (its who and its day the same), under the tile's key, with the declared noun
+  const line = replyFactWords({ ...said, key, vars: { when: '', ...vars, noun: noun.charAt(0).toLocaleUpperCase() + noun.slice(1) } }, t);
   return line && line !== key ? line : null;
 }
 

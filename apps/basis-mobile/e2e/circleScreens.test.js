@@ -4,9 +4,9 @@
 // the persona panel, a Switch toggles, and Save returns to the tab it was opened over (persisting through the
 // AsyncStorage-backed store).
 //
-// The per-circle Settings / My-settings screens carry testIDs
-// (circle-settings / circle-override, reached via circle-detail-settings
-// / circle-detail-mine) but need a created circle to navigate into, so
+// The per-circle Settings screen carries a testID (circle-settings, reached via
+// circle-detail-settings; the person's own rows are its circle-settings-own part) but needs a created circle to navigate
+// into, so
 // they're left to the real-device pass + the vitest-covered shared model.
 //
 // Runs against the RELEASE APK (embedded JS bundle).

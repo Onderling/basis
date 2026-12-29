@@ -346,6 +346,14 @@ function word(fact, t) {
   return t(several ? `${fact.key}_many` : fact.key, vars);
 }
 
+/**
+ * A fact (what `replyFact` returns, or the part of it a bubble keeps as `said`) in the person's words: the one renderer,
+ * so a place that words a fact under another key (the circle's tile) still says its who and its day the same way.
+ */
+export function replyFactWords(fact, t) {
+  return fact && typeof fact.key === 'string' ? word(fact, translatorOr(t, 'replyLine.js')) : null;
+}
+
 /** Separate items in the person's language: "melk en brood", "melk, brood en kaas". */
 function listWords(items, t) {
   try { return new Intl.ListFormat(dateLocaleOf(t), { type: 'conjunction' }).format(items.map(String)); } catch { return items.join(', '); }

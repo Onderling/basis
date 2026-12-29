@@ -17,12 +17,18 @@ export const DAY_RE = '(?:volgende week|next week)\\s+(?:maandag|dinsdag|woensda
 export const TIME_RE = '(?:om\\s+half\\s+\\d{1,2}(?:\\s+uur)?|(?:om\\s+|at\\s+)?\\d{1,2}[:.]\\d{2}(?:\\s*(?:am|pm)|\\s+uur)?|(?:om|at)\\s+\\d{1,2}(?:\\s*(?:am|pm))?(?:\\s+uur)?)';
 // a span from now: "over 10 minuten", "in 10 minutes", "over een uur"
 const SPAN_RE = '(?:over|in)\\s+(?:\\d{1,3}\\s*(?:minuten|minuut|min|minutes|minute)|(?:een|an|1)\\s+(?:uur|hour))';
+/**
+ * A `{list}` slot that takes any words (`compilePhrase(p, { list: OPEN_LIST })`): it reads every line some list's words
+ * would, and more, so it tells whether a line can be a list line at all before the slot's own words are compiled.
+ */
+export const OPEN_LIST = Object.freeze({ open: 'list' });
+const LIST_TAIL = '(?:[-\\s]?(?:lijstje|lijst|list))?';
 const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const phrase = (p) => p.trim().split(/\s+/).map(esc).join('\\s+');
 
 /**
  * @param {string} template
- * @param {{list?: string[]}} [slots]  the words a `{list}` slot may be
+ * @param {{list?: string[]|typeof OPEN_LIST}} [slots]  the words a `{list}` slot may be (OPEN_LIST: any words)
  * @returns {{template: string, re: RegExp, slots: string[], match: (text: string) => Record<string, string>|null}}
  */
 export function compilePhrase(template, slots = {}) {
@@ -31,11 +37,12 @@ export function compilePhrase(template, slots = {}) {
   const names = [];
   const slotRe = (name) => {
     if (name === 'any') return '.*?';
+    if (name === 'list' && slots.list === OPEN_LIST) { names.push('list'); return `(?<list>.+?)${LIST_TAIL}`; }
     if (name === 'list') {
       const words = [...(slots.list ?? [])].map((w) => String(w).toLowerCase()).filter(Boolean).sort((a, b) => b.length - a.length).map(esc);
       if (!words.length) bad('a {list} slot with no list words');
       names.push('list');
-      return `(?<list>${words.join('|')})(?:[-\\s]?(?:lijstje|lijst|list))?`;
+      return `(?<list>${words.join('|')})${LIST_TAIL}`;
     }
     if (name === 'person') { names.push('person'); return '(?<person>[^\\s:,]+)'; }
     if (name === 'day') { names.push('day'); return `(?<day>${DAY_RE})`; }

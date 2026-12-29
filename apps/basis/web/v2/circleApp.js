@@ -913,7 +913,6 @@ import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
 import { armStartLine, landStartLine, leaveStartLine } from './startScreen.js';
 import { renderCircleSettings } from './circleSettings.js';
 import { circleOwnPatch } from '../../src/v2/circleOwnSettings.js';
-import { renderCircleOverride } from './circleOverride.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../../src/v2/circleSecurityPriming.js';
 import { createPresenceRounds } from '../../src/v2/presenceRounds.js';
 import { makeGiveUpConsumers } from '../../src/v2/deliveryGiveUp.js';
@@ -1960,7 +1959,7 @@ function resolveOnboardingTemplate() {
 let circleBot = null;            // createCircleDispatch instance (handle(text, ctx) → {via,cmd})
 let circleClarify = null;        // createClarifyingDispatch (for candidate-button picks, later)
 let circleCatalogue = null;        // the merged dispatch catalogue (built in buildCircleBot) — feeds the composer slash-suggest
-let circleBaseSources = [];      // the merged manifest sources (module-scoped so showSettings/showOverride can build the settings form + freedom matrix)
+let circleBaseSources = [];      // the merged manifest sources (module-scoped so showSettings can build the settings form + freedom matrix)
 let circleManifestsByOrigin = {}; // {appOrigin → manifest}, module-scoped for the list-screen panel's row actions
 
 // D-mig-1b — the declared list-screen surfaces (contacts + noticeboard) are now
@@ -2541,7 +2540,7 @@ function buildCircleBot(agent) {
   // The ONE catalogue list, in dispatch order (tasks before household, agents last — the reasons live
   // with the list): `src/v2/manifestSources.js`, which the mobile shell reads too.
   const baseSources = catalogueManifests({ householdManifest: agent.manifest }).map((manifest) => ({ manifest }));
-  circleBaseSources = baseSources;   // expose to the module-level showSettings/showOverride
+  circleBaseSources = baseSources;   // expose to the module-level showSettings
   let rawCatalogue = mergeManifests(baseSources, { runtime: 'browser' });
   // S6.A — manifests keyed by appOrigin, for computing inline embed buttons on
   // bot replies (computeEmbedButtons looks ops up here by the op's appOrigin).
@@ -8365,7 +8364,6 @@ function showCircle(id, circle, policy) {
     settings: () => showSettings(id),
     lists:    () => openListsPanel(id),   // the composable lists/container UI
     contacts: () => openCircleScreenPanel('contacts'),   // the filterable list-screen (GUI entry point)
-    override: () => showOverride(id),
     viewAs:   () => showViewAs(id),
     advisor:  () => showAdvisor(id),
     skills:   () => showSkills(id),
@@ -10117,23 +10115,6 @@ async function showViewAs(id) {
   }
 }
 
-async function showOverride(id) {
-  let working = await overrideStore.get(id);
-  // the circle's admin policy tells us which caps are enabled + opt-outable.
-  let circlePolicy = {};
-  try { circlePolicy = (await policyStore.get(id)) ?? {}; } catch { /* default */ }
-  const rerender = () => renderCircleOverride(rootEl, {
-    override: working,
-    t,
-    sources: circleBaseSources,
-    policy: circlePolicy,
-    onChange: (patch) => { working = mergeMemberOverride(working, patch); rerender(); },
-    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
-    onSave: async () => { _openOverride = await overrideStore.update(id, working); showDetail(id); },
-  });
-  rerender();
-}
-
 // group admin panel (member roster + role changes + remove + announcements). Reached from
 // the circle `⋯` menu. Ops are admin-gated server-side; a refusal surfaces a notice.
 async function showAdmin(id) {
@@ -10333,11 +10314,13 @@ async function showSettings(id) {
   // the person's own part of the page (circleOwnSettings.js): their override, saved at once by its row
   let ownOverride = null;
   try { ownOverride = (await overrideStore.get(id)) ?? null; } catch { ownOverride = null; }
+  const ownOpenFolds = new Set();   // the own part's folds the person opened, kept across the repaint a switch makes
   const rerender = () => renderCircleSettings(rootEl, {
     saveControl: saveCtl,
     ownOverride,
+    ownOpenFolds,
     onSetOwn: async (key, on) => {
-      try { ownOverride = await overrideStore.update(id, circleOwnPatch(key, on)); _openOverride = ownOverride; } catch { /* the row shows what is held */ }
+      try { ownOverride = await overrideStore.update(id, circleOwnPatch(key, on, ownOverride)); _openOverride = ownOverride; } catch { /* the row shows what is held */ }
       rerender();
     },
     policy: working,

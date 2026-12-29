@@ -11,7 +11,7 @@ import { nounWord } from './nounNames.js';
 import { attachEntriesFor } from './attachEntries.js';
 import { catalogueManifests } from './manifestSources.js';
 import { renderGate } from '@onderling/app-manifest';
-import { listsGateRules, circleListsFor } from './circleGate.js';
+import { listsGateRules, circleListsFor, mayAddToSomeList, ADD_TO_NAMED_LIST } from './circleGate.js';
 import { PASS_LINE_OP, passCard, passPlaces, passedWords } from './passLine.js';
 import { GATE_WORDS, helpWords, helpQuestionOpeners, askOpeners, referringWords, referringAround, leadWords, inCircleWords, circleMessageText } from './gateWords.js';
 import { answerHelp } from './help/helpAnswer.js';
@@ -245,13 +245,24 @@ export function reminderThing(text) {
   return null;
 }
 
+// each manifest's gate rule, built once per manifest (its phrasing is compiled when built): the "+" reads every line,
+// and the suggestion pool every gate example, against the same few manifests
+const gateRules = new WeakMap();
+function gateOf(manifests) {
+  return manifests.filter(Boolean).map((m) => {
+    let rule = gateRules.get(m);
+    if (!rule) { rule = renderGate([m])[0]; gateRules.set(m, rule); }
+    return rule;
+  });
+}
+
 export function plusRead(line, { acts = PLUS_ACTS, manifestsByOrigin, now } = {}) {
   const text = word(line);
   if (!text) return null;
   const byOrigin = manifestsByOrigin ?? catalogueByOrigin();
   // 1. the gate: an app's declared phrasing, accepted only when it names one of the sheet's acts
   const origins = new Set(acts.map((a) => a.appOrigin));
-  for (const rule of renderGate(Object.values(byOrigin).filter((m) => origins.has(m?.app)))) {
+  for (const rule of gateOf(Object.values(byOrigin).filter((m) => origins.has(m?.app)))) {
     let cmd = null;
     try { cmd = rule.command(text); } catch { cmd = null; }
     const act = cmd && acts.find((a) => a.opId === cmd.opId && (!cmd.appOrigin || cmd.appOrigin === a.appOrigin));
@@ -450,10 +461,13 @@ export function plusCardCommands(card) {
 }
 
 export function unknownListReading(text) {
+  // a line no list's words could make an add is none (the rule with an open list slot, compiled once)
+  if (!mayAddToSomeList(text)) return null;
   const words = String(text ?? '').trim().replace(/[.!?]+$/u, '').split(/\s+/u).filter(Boolean);
   for (let n = 1; n <= Math.min(3, words.length - 1); n += 1) {
     const name = words.slice(-n).join(' ');
-    for (const rule of listsGateRules(null, [{ name }], { greeting: false })) {
+    // only the add-to-a-named-list rule can put it on THIS name (the others name the shopping or the chores list)
+    for (const rule of listsGateRules(null, [{ name }], { greeting: false, only: [ADD_TO_NAMED_LIST] })) {
       let cmd = null;
       try { cmd = rule.test(text) ? rule.command(text) : null; } catch { cmd = null; }
       if (cmd?.opId === 'addToList' && cmd.args?.list === name && cmd.args?.text) return { list: name, item: String(cmd.args.text) };
@@ -607,7 +621,7 @@ function circleReading(text, c, { named = false } = {}) {
     ? tryRules(listsGateRules(null, lists, { greeting: false }), false)
     : !named ? null : (() => { const cmd = tryRules(listsGateRules(null, [{ name: NO_OWN_LIST }], { greeting: false }), false); return cmd?.opId === 'createList' ? cmd : null; })();
   if (fromLists) return { command: fromLists, fromLists: true };
-  return { command: tryRules(renderGate(ms), true), fromLists: false };
+  return { command: tryRules(gateOf(ms), true), fromLists: false };
 }
 
 /** Whether a list can be made in a circle. */
@@ -730,18 +744,24 @@ export async function plusSuggestionPoolInSlices(o = {}, { sliceMs = PLUS_POOL_S
   const { circles = [], acts = PLUS_ACTS, manifestsByOrigin, words = GATE_WORDS, lang = null } = o;
   const keepable = acts === PLUS_ACTS && words === GATE_WORDS;
   const key = keepable ? poolKey({ circles, manifestsByOrigin, lang }) : null;
+  // kept as soon as it starts: a second ask while it reads (a line typed before the pool is there) shares this read
   if (key !== null && keptPools.has(key)) return keptPools.get(key);
-  const out = [];
-  let sliceStart = now();
-  for (const ex of poolExamples(words, lang)) {
-    if (now() - sliceStart >= sliceMs) { await yieldTurn(); sliceStart = now(); }
-    if (poolKeeps(ex, { circles, acts, manifestsByOrigin })) out.push(ex);
-  }
+  const reading = (async () => {
+    const out = [];
+    let sliceStart = now();
+    for (const ex of poolExamples(words, lang)) {
+      if (now() - sliceStart >= sliceMs) { await yieldTurn(); sliceStart = now(); }
+      if (poolKeeps(ex, { circles, acts, manifestsByOrigin })) out.push(ex);
+    }
+    return out;
+  })();
   if (key !== null) {
-    keptPools.set(key, out);
+    keptPools.set(key, reading);
     if (keptPools.size > PLUS_POOLS_KEPT) keptPools.delete(keptPools.keys().next().value);
+    // a read that failed is not kept: the next ask reads again
+    reading.catch(() => { if (keptPools.get(key) === reading) keptPools.delete(key); });
   }
-  return out;
+  return reading;
 }
 
 const suggestWords = (v) => String(v ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);

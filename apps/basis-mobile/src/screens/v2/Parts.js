@@ -9,7 +9,7 @@ import { useTheme } from './themeContext.js';
 import { partStyles, settingsSearchStyles } from './partStyles.js';
 import ThemedTextInput from './ThemedTextInput.js';
 import Btn from './Btn.js';
-import { ROW_OPENS_MARK, backText, headerParts, isShortChoice, menuRowParts, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { ROW_OPENS_MARK, FOLD_MARK, backText, headerParts, isShortChoice, menuRowParts, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 const useParts = () => { const theme = useTheme(); return useMemo(() => partStyles(theme), [theme]); };
 
@@ -119,6 +119,23 @@ export function ShortChoice({ options, value, label = '', onPick, testID }) {
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/**
+ * A fold (FOLD_LOOK): one line that opens a group of rows, closed unless `open`; the host keeps which are open, so a
+ * re-render keeps them. The web twin is `paintFold` (web/v2/uiParts.js).
+ */
+export function Fold({ label, open = false, onToggle, children, testID }) {
+  const s = useParts().fold;
+  return (
+    <View testID={testID}>
+      <Pressable style={s.head} onPress={() => onToggle?.(!open)} accessibilityRole="button" accessibilityState={{ expanded: !!open }} testID={testID ? `${testID}-head` : undefined}>
+        <Text style={s.mark}>{open ? FOLD_MARK.open : FOLD_MARK.closed}</Text>
+        <Text style={s.headText}>{label}</Text>
+      </Pressable>
+      {open ? <View style={s.body}>{children}</View> : null}
     </View>
   );
 }

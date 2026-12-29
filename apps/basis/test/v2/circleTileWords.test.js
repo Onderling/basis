@@ -27,6 +27,21 @@ describe('the tile preview', () => {
     }
   });
 
+  it('the read lines too: a held task names who holds it, an open one says nobody has it yet', () => {
+    const held = { key: 'circle.reply.who_held', vars: { title: 'Lamp' }, who: [{ name: 'Ann' }], when: { at: null, dayOnly: 'auto', suffix: true } };
+    const open = { key: 'circle.reply.who_open', vars: { title: 'Lamp' }, when: { at: null, dayOnly: 'auto', suffix: true } };
+    expect(buildTilePreviews({ events: [botLine('x', held)], circles: [{ id: 'c1' }], t }).c1.subtitle).toBe("Task 'Lamp' is held by Ann.");
+    expect(buildTilePreviews({ events: [botLine('x', open)], circles: [{ id: 'c1' }], t }).c1.subtitle).toBe("Task 'Lamp' has nobody yet.");
+  });
+
+  it('a task with a day keeps its day on the tile, as the reply said it', () => {
+    const at = new Date(2027, 0, 4, 12, 0).getTime();
+    const due = { key: 'circle.reply.chore_due', vars: { title: 'Lamp' }, when: { at, dayOnly: true, suffix: false } };
+    const sub = buildTilePreviews({ events: [botLine('x', due)], circles: [{ id: 'c1' }], t }).c1.subtitle;
+    expect(sub).toMatch(/^Task 'Lamp' is on .*4/);
+    expect(sub).not.toMatch(/has a day/);
+  });
+
   it('in Dutch the tile names a taak (the declared noun), as the tab says Taken', () => {
     const tn = (k, o) => t(k, o, 'nl');
     const p = buildTilePreviews({ events: [botLine('x', said('circle.reply.chore_claimed', { title: 'Planten' }))], circles: [{ id: 'c1' }], t: tn });

@@ -9955,14 +9955,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       // bug surfaced by the Layer-3 relay test; the shell router was unaffected as it
       // reads the env object regardless.)
       const routedOnPeerMessage = (env) => {
-        // a member's ask-back came TO an address of mine it does not admit yet (it asks because it does not): what the door
-        // counted as heard for it is undone, and nothing counts there until that member's own envelope to it is read; so I
-        // go on speaking to it from the address it does admit (speakAsHeard.js)
-        if (typeof env?.to === 'string' && env.to) {
-          const member = env.signer ?? env.from;
-          if (isAskBack(env.payload)) { if (typeof env.payload?.circleId === 'string') speakAsHeard.askedBack(env.payload.circleId, member, env.to); }
-          else speakAsHeard.spoke(member, env.to);
-        }
+        // a member's ask-back came TO an address of mine it does not admit yet: no sign of which it admits (speakAsHeard.js `read`)
+        speakAsHeard.read(env, isAskBack);
         const askedBack = restoredAskBack.receive(env, { ownAddressOf: circleAddressFor, isMember: (c, f) => circleSenders.maySpeakIn(c, f), deliver: (e) => onPeerMessage?.(e), onHeld: (c) => parkedRejudge.onParked(c, { reason: 'asked-back' }), onDropped: () => { inboundRefused['asked-back-not-the-answer'] = (inboundRefused['asked-back-not-the-answer'] ?? 0) + 1; } });
         if (askedBack !== null) return askedBack;
         // OBJ-2 mutual pairing — the other device added us as a peer and asks us to add it back, so the

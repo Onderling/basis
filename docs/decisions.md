@@ -4644,7 +4644,16 @@ window as before (`ASK_BACK_MAX` addresses in `ASK_BACK_WINDOW_MS`, per circle).
 address is the membership answer naming that ask; it carries what the stranger holds (the admin's join of him) and his
 own address statement. They fold as any statement does: the join counts only with the admin's signature and the admin
 admin at that point of the lane. The carrier vouches for nothing. The restored-from-file mark stays for what else it
-says; it no longer decides the ask.
+says; it no longer decides the ask. A newcomer is heard as soon as any one device, his own included, can show the
+admin's signature on his join.
+
+Only an address the circle's fold NEVER bound is asked (coordinator ruling 2026-12-29 17:44): a removed member's, and a
+retired or revoked device address, stay refused at the door, unasked. That list (`boundAddressesOf`, deriveRoster.js)
+is read off the same fold as the roster and cached and dropped with it; when it cannot be read, nobody is asked (fail
+closed). What an asked address sends besides the answer is held (`restore.askBackHoldMax`, within the window) and
+delivered once the roster gains a key and the sender may speak; it is not dropped (a re-keyed member's lines were lost
+that way). On the asked side an ask-back is no sign that the asker admits the address it was sent to (it asks because
+it does not), so a re-keyed device does not move its speech to that address for that member (speakAsHeard.js).
 
 **Alternatives / why:** *another admin or the box carries the introduction:* before her word leaves her device nobody
 else holds it, so nobody has anything to carry. *A signed invite the box checks:* the invite carries no signature, the
@@ -4654,5 +4663,4 @@ box could not know an invite is still good without the admin's later statements,
 **Cost:** anyone who knows a device's circle address and the circle id can make it send one ask per address, inside the
 window. The asked learn nothing they did not already know (they wrote to that address in that circle).
 
-**Limits for a person:** a newcomer is heard as soon as any one device, his own included, can show the admin's signature
-on his join.
+**Limits for a person:** unchanged

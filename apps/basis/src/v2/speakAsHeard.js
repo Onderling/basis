@@ -35,6 +35,7 @@ export const REINTRODUCE_EVERY_MS = param({ key: 'circle.reintroduceAddressEvery
  *   heard: (circleId: string, memberKey: string, ownAddress: string) => void,
  *   askedBack: (circleId: string, memberKey: string, ownAddress: string) => void,   the member asked this address back: no sign
  *   spoke: (memberKey: string, ownAddress: string) => void,   a member's own envelope (no ask-back) was read at this address
+ *   read: (env: object, isAskBack: (payload: object) => boolean) => void,   the receive's one call: askedBack or spoke
  *   speakAs: (circleId: string, memberKey: string, current: string|null, holds: (address: string) => boolean) => string|null,
  *   moved: (circleId: string, address: string) => void,     this device switched off this address (a re-key)
  *   retired: (circleId: string, address: string) => void,   this device retired its own address (its address-revoke left)
@@ -93,6 +94,16 @@ export function createSpeakAsHeard({ reintroduceEveryMs = REINTRODUCE_EVERY_MS, 
       const now = members?.get(memberKey);
       if (!now || now.address !== ownAddress) return;
       if (now.before) members.set(memberKey, { ...now.before, before: null }); else members.delete(memberKey);
+    },
+    // THE RECEIVE, for every envelope read (its payload open): an ask-back to an address of mine is `askedBack`, any
+    // other envelope there is `spoke`. `isAskBack` tells the one from the other (restoredCircleAskBack.js)
+    read(env, isAskBack) {
+      if (!isStr(env?.to)) return;
+      const member = env.signer ?? env.from;
+      let asks = false;
+      try { asks = isAskBack?.(env.payload) === true; } catch { asks = false; }
+      if (!asks) { this.spoke(member, env.to); return; }
+      if (isStr(env.payload?.circleId)) this.askedBack(env.payload.circleId, member, env.to);
     },
     // an envelope from a member to an address of mine was read and is NOT an ask-back: where it asked back, it now
     // writes as one that admits the address, and is heard there

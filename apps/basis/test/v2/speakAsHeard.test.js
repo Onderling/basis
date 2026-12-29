@@ -130,4 +130,14 @@ describe('a member is spoken to from the address it admits', () => {
     s.heard(C, 'bob', 'old');
     expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('old');
   });
+
+  it('the receive tells an ask-back from any other envelope: the ask undoes, the member\'s own envelope counts', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'old');
+    const asks = (p) => p?.asker === 'ab';
+    s.heard(C, 'bob', 'old'); s.heard(C, 'bob', 'new');
+    s.read({ from: 'bob', to: 'new', payload: { circleId: C, asker: 'ab' } }, asks);
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('old');
+    s.read({ from: 'bob', to: 'new', payload: { circleId: C, text: 'hi' } }, asks);
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('new');
+  });
 });

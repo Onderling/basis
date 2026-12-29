@@ -4,7 +4,9 @@
  * per key per few minutes (a member cannot make a phone send in a loop).
  */
 import { describe, it, expect } from 'vitest';
-import { sealedDigest } from '@onderling/blob-gateway';
+import { hashHex } from '@onderling/core';
+// the digest a post's line names for its file (the sealed text's), as uploadBlob makes it
+const sealedDigest = (sealed) => `sha256:${hashHex(sealed)}`;
 import { makeCircleMediaRequestHandler, circleMediaAskArgs, circleFileId, circleBoxRefs, createFanMediaBucket, keepFannedMedia } from '../../src/v2/circleMediaFan.js';
 
 const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;

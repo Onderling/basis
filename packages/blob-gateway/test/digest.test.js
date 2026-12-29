@@ -2,7 +2,8 @@
 // copies from others (requireDigest) opens no line without one.
 import { describe, it, expect } from 'vitest';
 import { generateKeypair, makeSealer, makeOpener } from '@onderling/pod-client/sealing';
-import { uploadBlob, openBlob, createBlobGatekeeper, sealedDigest, matchesSealedDigest } from '../src/index.js';
+import { uploadBlob, openBlob, createBlobGatekeeper } from '../src/index.js';
+import { sealedDigest, matchesSealedDigest } from '../src/digest.js';
 import { makeMemoryBucket, makeVerifier, makeAcl } from './helpers.js';
 
 async function posted() {

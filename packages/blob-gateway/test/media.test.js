@@ -5,8 +5,9 @@ import {
 } from '@onderling/pod-client/sealing';
 import {
   uploadBlob, openBlob, openThumbnail, createBlobGatekeeper,
-  makeManifestLine, bytesToB64u, MAX_SEALED_THUMB_CHARS, sealedDigest,
+  makeManifestLine, bytesToB64u, MAX_SEALED_THUMB_CHARS,
 } from '../src/index.js';
+import { sealedDigest } from '../src/digest.js';
 import { makeMemoryBucket, makeVerifier, makeAcl } from './helpers.js';
 
 const WEBID = 'https://anne.pod/profile/card#me';

@@ -1,16 +1,18 @@
 /**
- * A CIRCLE FILE IS NAMED BY ITS DIGEST, not by its key alone (L2057). Every member holds the key a post names, and since
- * the box is asked too (#2200) the box can answer as well; an answer was checked only for its sealing envelope and the
+ * A CIRCLE FILE IS NAMED BY ITS DIGEST, not by its key alone. Every member holds the key a post names, and since
+ * a tap asks the circle's box too, the box can answer as well; an answer was checked only for its sealing envelope and the
  * sender's membership, and "the first copy stays" kept whatever came first. The post's manifest line now carries the
  * digest of the sealed text (`enc.digest`, uploadBlob), and the device keeps an asked copy only when it matches: a wrong
  * copy is refused and the ask stays open for the right one. A line without a digest is refused (a reset release keeps
  * no old lines, docs/conventions/naming-and-compatibility.md).
  */
 import { describe, it, expect } from 'vitest';
-import { uploadBlob, openBlob, createBlobGatekeeper, sealedDigest } from '@onderling/blob-gateway';
+import { uploadBlob, openBlob, createBlobGatekeeper } from '@onderling/blob-gateway';
+import { hashHex } from '@onderling/core';
 import { createFanMediaBucket, keepFannedMedia, makeCircleMediaPeerHandler, circleFileId, circleMediaAskArgs, circleBoxRefs, FAN_SEALED_MAX_CHARS } from '../../src/v2/circleMediaFan.js';
 import { openCircleCardLine } from '../../src/v2/circleFileView.js';
 
+const sealedDigest = (sealed) => `sha256:${hashHex(sealed)}`;   // as uploadBlob names a file in its line
 const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;
 const opener = (sealed) => Buffer.from(sealed.slice(4), 'base64').toString();
 const blobsWith = (entries = []) => { const m = new Map(entries); return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } }; };
@@ -117,7 +119,7 @@ describe('a line without a digest is refused (a declared data break)', () => {
   });
 });
 
-describe("the circle's box, as the tap asks it (#2200 lows)", () => {
+describe("the circle's box, as the tap asks it", () => {
   it('a box is the row the fold PROVED a function (provenKind); a row that only says kind: function is not asked', () => {
     const roster = [
       { webid: 'anna' },

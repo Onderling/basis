@@ -70,7 +70,7 @@ import { followNknPersonas, nknClientFor } from '../../v2/nknFollow.js';
 import { isNknOnForPersona, nknChoiceFrom, nknChoicesView } from '../../v2/nknSwitch.js';   // the one reader, asked by the invite path   // NKN per persona, on while the person has it on
 import { wireEventLogPersistence } from '../../v2/eventLogPersistence.js';   // the device log hydrates HERE, where the key is
 import {
-  createHistoryMirror, hydrateHistory, exportHistoryArchive, restoreCheckFor,
+  createHistoryMirror, hydrateHistory, exportHistoryArchive, restoreCheckFor, hostHistory, holdAnswerOf,
   HISTORY_MIRROR_PARAM_KEY, HISTORY_RECENCY_DAYS_KEY, HISTORY_RECENCY_MAX_KEY,
 } from '../../v2/historyMirror.js'; // the personal history store: sealed follower sink + instant-restore hydrate + archive export
 import {
@@ -9246,6 +9246,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       maxPerCircle: Number(paramsService.register.valueOf(HISTORY_RECENCY_MAX_KEY)) || 500,
       // THE RESTORE IS AN ARRIVAL: every signed lane's statements are checked before they land.
       admit: restoreCheckFor([membershipRail, itemsRail, chatRail, keyRail, grantsRail, governanceRail]),
+      ...hostHistory(opts).hydrateOpts,   // what the host adds: its data mark, what it keeps beside the log (a box)
     });
     if (typeof console !== 'undefined') console.info(`[history-restore] ${r.answer}: recent window live: ${r.recent} entries (tail follows)`);
     if (r.answer === 'read') {
@@ -9259,7 +9260,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       try { await hostVault.set(HISTORY_HYDRATED_KEY, JSON.stringify({ at: new Date().toISOString(), recent: r.recent })); }
       catch { /* the next start hydrates again: idempotent */ }
     }
-    restoreHold.answer(r.answer);
+    restoreHold.answer(holdAnswerOf(r.answer));
     return r;
   };
   const hydrateRetry = { timer: null, delay: 0, source: null };
@@ -9323,7 +9324,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           skip,
           // The snapshot head: the registry rows (circles, key refs, delegations — structure the log
           // does not derive). Settings ride their own pod-sync; the head does not duplicate them.
-          snapshot: async () => ({ registry: (await agentsRegistryRef?.list?.()) ?? [] }),
+          ...hostHistory(opts).sinkOpts(async () => ({ registry: (await agentsRegistryRef?.list?.()) ?? [] })),
         });
         await m.start();
         historyMirror = m;

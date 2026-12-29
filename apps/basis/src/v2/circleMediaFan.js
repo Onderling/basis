@@ -235,8 +235,8 @@ export const CIRCLE_MEDIA_ANSWER_EVERY_MS = param({ key: 'circleMedia.answerEver
 /**
  * THE POSTER'S SIDE OF AN ASK (`circle-media-request`): a member whose device missed a fanned file asks the member who
  * posted it. Answered with the sealed bytes, to the asker ALONE (`to`), only to a member on this device's roster, only
- * for a file this device holds AS THE ASK'S DIGEST NAMES IT (another copy under the key is never sent, and the copy that
- * matches replaces it when it comes), and one
+ * for a file this device holds AS THE ASK'S DIGEST NAMES IT (another copy under the key is never sent, and the ask
+ * changes nothing this device holds), and one
  * asker once per key per `everyMs`. The answer is the ordinary fan frame
  * (`circle-media-bytes`), so the asker's own door keeps it as any fanned file.
  *
@@ -264,17 +264,11 @@ export function makeCircleMediaRequestHandler({ blobs, memberRefOf, answer, onRe
     try { sealed = await files.get(key); } catch { sealed = null; }
     if (typeof sealed !== 'string' || !sealed) { onRefused('not-held'); return undefined; }
     // ONLY THE COPY THE ASK NAMES: a copy held here that is not it (a member fanned other sealed text under the key
-    // first) is never handed on. It is MARKED, not dropped: the digest asked is noted as this device's expectation for
-    // the file (unless this device asked for it itself), so the copy that matches replaces it when it next comes (the
-    // box, asked exactly when the poster is away, would otherwise answer with the wrong one for good). Not dropped: an
-    // asker who names a wrong digest must not make a device lose its copy.
-    if (!matchesSealedDigest(sealed, digest)) {
-      const id = circleFileId(circleId, key);
-      const asks = asksOf(blobs);
-      if (id && !asks.has(id)) asks.set(id, { refs: new Set(), digest });
-      onRefused('wrong-held');
-      return undefined;
-    }
+    // first) is never handed on. Nothing the asker says changes what this device holds or expects: an asker's digest
+    // taken as this device's expectation let any member swap the right copy, the poster's own included, for theirs.
+    // There is no heal here: a wrong copy on the box stays until the box is told the post's digest from its own copy
+    // of the post (not built).
+    if (!matchesSealedDigest(sealed, digest)) { onRefused('wrong-held'); return undefined; }
     const slot = `${asker}\u0000${circleId}\u0000${key}`;
     const t = now();
     // bounded: an answer older than the window holds nothing back any more, so it is forgotten

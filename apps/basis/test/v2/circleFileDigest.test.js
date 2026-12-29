@@ -170,30 +170,25 @@ describe('the answering device answers only with the copy the ask names', () => 
     expect(a.answered.map((x) => x.sealed)).toEqual([sealer('right')]);
   });
 
-  it('a held copy that is not the one asked for is not sent; the right one replaces it when it comes, and is answered', async () => {
+  it('a held copy that is not the one asked for is not sent, and stays as it is', async () => {
     const a = answering(sealer('spoilt'));
-    const right = sealedDigest(sealer('right'));
-    await a.door('bram-addr', { circleId: C, key: 'k1abcdefgh', digest: right });
+    await a.door('bram-addr', { circleId: C, key: 'k1abcdefgh', digest: sealedDigest(sealer('right')) });
     expect(a.answered).toEqual([]);
     expect(a.refused).toEqual(['wrong-held']);
-    // marked, not dropped: an asker naming a wrong digest does not make the device lose its copy
     expect(a.blobs.m.get(circleFileId(C, 'k1abcdefgh'))).toBe(sealer('spoilt'));
-    // another wrong copy is still refused; the right copy, fanned again, replaces the spoilt one
-    const keep = keepFannedMedia({ blobs: a.blobs });
-    expect(await keep({ circleId: C, key: 'k1abcdefgh', sealed: sealer('other') })).toEqual({ kept: false, reason: 'wrong-digest' });
-    expect(await keep({ circleId: C, key: 'k1abcdefgh', sealed: sealer('right') })).toEqual({ kept: true });
-    await a.door('cor-addr', { circleId: C, key: 'k1abcdefgh', digest: right });
-    expect(a.answered.map((x) => x.sealed)).toEqual([sealer('right')]);
   });
 
-  it('this device\'s own ask for the file is not replaced by another asker\'s digest', async () => {
-    const a = answering(sealer('spoilt'));
-    const bucket = createFanMediaBucket({ blobs: a.blobs, circleId: C, fan: async () => ({}) });
-    bucket.expect('k1abcdefgh', ['anna'], sealedDigest(sealer('mine')));
-    await a.door('bram-addr', { circleId: C, key: 'k1abcdefgh', digest: sealedDigest(sealer('theirs')) });
-    const keep = keepFannedMedia({ blobs: a.blobs });
-    expect(await keep({ circleId: C, key: 'k1abcdefgh', sealed: sealer('theirs') })).toEqual({ kept: false, reason: 'wrong-digest' });
-    expect(await keep({ circleId: C, key: 'k1abcdefgh', sealed: sealer('mine') })).toEqual({ kept: true });
+  // THE ATTACK THE REVIEW PROVED: a member asks with the digest of their OWN text, then fans that text to the device
+  // alone. An asker's digest is never taken as this device's expectation, so the right copy stays.
+  it('an asker cannot make the poster\'s device (or the box) swap its right copy for theirs', async () => {
+    const a = answering(sealer('right'));
+    const mine = sealer('mallory');
+    await a.door('mallory-addr', { circleId: C, key: 'k1abcdefgh', digest: sealedDigest(mine) });
+    const door = makeCircleMediaPeerHandler({ blobs: a.blobs, isMember: async () => true, memberRefOf: async (_c, addr) => addr });
+    await door('mallory', { circleId: C, key: 'k1abcdefgh', sealed: mine });
+    expect(a.blobs.m.get(circleFileId(C, 'k1abcdefgh'))).toBe(sealer('right'));
+    await a.door('bram-addr', { circleId: C, key: 'k1abcdefgh', digest: sealedDigest(sealer('right')) });
+    expect(a.answered.map((x) => x.sealed)).toEqual([sealer('right')]);
   });
 
   it('an ask that names no digest is not answered', async () => {

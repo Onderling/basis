@@ -13,17 +13,15 @@
  * are mirrored entries. Of the thread rows only their SETTINGS ride the mirror's head (memory mode, language), put back
  * at the restore where this box has no row of that id yet; nothing a person said (a pending ask) goes in.
  *
- * WITHIN ONE DATA VERSION: the head carries the box's data mark (its declared data breaks). A folder written under
+ * WITHIN ONE DATA VERSION: the head carries the data mark every host writes under (`DATA_MARK`, the declared data breaks). A folder written under
  * another mark is never read: it is set aside whole (`exports/history-other-version-<when>/`, kept, never opened) and
  * the mirror starts a new folder. Across a data break only the household file crosses.
  */
 import path from 'node:path';
-import { existsSync, readdirSync, renameSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { existsSync, renameSync } from 'node:fs';
 import { createSealedPodDataSource } from '@onderling/pod-client';
 import { fileStorageBackend } from './boxStorage.js';
-import { readHistoryHead } from './historyMirror.js';
+import { readHistoryHead, DATA_MARK } from './historyMirror.js';
 
 /** The folder on the box's shelf the mirror writes into. */
 export const BOX_HISTORY_DIR = path.join('exports', 'history');
@@ -31,32 +29,6 @@ export const BOX_HISTORY_DIR = path.join('exports', 'history');
 /** The fields of a thread row that ride the head: its settings, never what was said. */
 const THREAD_SETTINGS = ['id', 'type', 'memory', 'lang'];
 const settingsOf = (row) => Object.fromEntries(THREAD_SETTINGS.filter((k) => row?.[k] != null).map((k) => [k, row[k]]));
-
-const SRC_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));   // apps/basis/src
-const requireJson = createRequire(import.meta.url);
-
-/**
- * The box's data mark: every data break this code declares (`*.data-break.json`, the files release:check reads), as
- * `name@since`, sorted. A release that adds one gives another mark, so a history from before it is not read.
- * @param {string} [root]  where to look (the app's sources)
- */
-export function boxDataMark(root = SRC_DIR) {
-  const found = [];
-  const walk = (dir) => {
-    let names = [];
-    try { names = readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const d of names) {
-      if (d.isDirectory()) { if (d.name !== 'node_modules') walk(path.join(dir, d.name)); continue; }
-      if (!d.name.endsWith('.data-break.json')) continue;
-      let since = '';
-      // a declaration in the code, read the way boxStorage reads its own (never a stored value)
-      try { since = String(requireJson(path.join(dir, d.name))?.since ?? ''); } catch { since = '?'; }
-      found.push(`${d.name.replace(/\.data-break\.json$/, '')}@${since}`);
-    }
-  };
-  walk(root);
-  return found.sort().join(',') || 'none';
-}
 
 /** A pod-source shape (`read → {content}`, a 404 for a missing one; `write`; `delete`; `list`) over a directory. */
 function folderPodSource(dir) {
@@ -91,11 +63,11 @@ async function headMarksIn(folder, sealed) {
  * @param {() => Promise<{list: Function, get: Function, put: Function}>} a.threads  the thread rows (`botThreads`' store)
  * @param {() => unknown} [a.onRestored]  rows were put back: whoever holds them in memory reads them again (the door,
  *   when it runs; a box without a door holds no rows in memory, so then nothing needs to)
- * @param {string} [a.mark]  the data mark (`boxDataMark()`)
+ * @param {string} [a.mark]  the data mark (`DATA_MARK`, a test may name another)
  * @param {() => Date} [a.now]
  * @param {{info?: Function, warn?: Function}} [a.logger]
  */
-export function boxHistoryComposition({ dataDir, threads, onRestored = null, mark = boxDataMark(), now = () => new Date(), logger = console }) {
+export function boxHistoryComposition({ dataDir, threads, onRestored = null, mark = DATA_MARK, now = () => new Date(), logger = console }) {
   const dir = path.join(dataDir, BOX_HISTORY_DIR);
   const outcome = { setAside: null };
   return {

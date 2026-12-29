@@ -2466,7 +2466,7 @@
         "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
       },
       "awaiting": {
-        "text": "Voor jou te doen",
+        "text": "Voor jou",
         "doc": "Mij's \"what is waiting for you\" block (each chip opens where the thing lives)."
       }
     },

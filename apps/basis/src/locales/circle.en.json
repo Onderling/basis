@@ -1971,6 +1971,14 @@
       "text": "Use letters or digits in your name.",
       "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
     },
+    "onboarding_handle_bot": {
+      "text": "That name belongs to a bot in one of your circles. Choose another name.",
+      "doc": "A name typed as the person's name (Today's name card, \"Your name\", the settings) is the name a current bot of one of their circles goes by: not saved, since the roster refuses it."
+    },
+    "onboarding_handle_partly": {
+      "text": "Partly saved: your name in circles changed, the name on your card did not. Please try again.",
+      "doc": "The person's name: the name in circles was saved, the name on their card could not be (Today's name card, \"Your name\", the settings)."
+    },
     "onboarding_intro_title": {
       "text": "New to Basis?",
       "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
@@ -10715,20 +10723,12 @@
         "text": "Handle",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
-      "handle_hint": {
-        "text": "lowercase letters, digits, hyphens",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
       "save": {
         "text": "Save",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "display_name": {
         "text": "Display name",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_hint": {
-        "text": "How others see you",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "holiday": {

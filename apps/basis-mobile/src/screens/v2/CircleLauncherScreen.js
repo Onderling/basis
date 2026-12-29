@@ -1002,12 +1002,16 @@ export default function CircleLauncherScreen({
   // gate + tabs + catalogue react to). Extracted so an in-place settings save can re-run it — otherwise
   // CircleDetail keeps the policy it loaded on open and a newly-(dis)abled app stays (un)gated until
   // the circle is fully re-opened (device-verify #80, 2026-07-02).
+  // The person's own switches (the member override) are read again with it: the settings page writes them, and the
+  // conversation's notices read the copy held here.
   const reloadSelectedPolicy = useCallback(async () => {
     if (!selected?.id) { setSelectedPolicy(null); return; }
-    let p = null;
+    let p = null; let o = null;
     try { p = await policyStore.get(selected.id); } catch { /* defaults */ }
+    try { o = await overrideStore.get(selected.id); } catch { /* defaults */ }
     setSelectedPolicy(p ?? {});   // read: {} when the circle has no record (web parity) — null means not read yet
-  }, [selected, policyStore]);
+    setSelectedOverride(o);
+  }, [selected, policyStore, overrideStore]);
   // …and again when this circle's policy changes while it is open (an admin's save on another device, a vote decided):
   // the policy store announces every write that moved it (web alike), so the tabs, gates and "+" follow without the
   // circle being left and opened again. The circle's change feed fires earlier, when the statement lands.

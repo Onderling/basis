@@ -1,15 +1,13 @@
 /**
  * A circle's settings carry the person's own switches for that circle (the member override), on both shells, saved at
- * once: "Tasks → My things" (the claim mirror reads it), "Agents may contact me" (the secure agent's inbound gate
- * reads it), "Lines I want to see" (the conversation's notices read it) and "What I take part in" (the capability
- * gate reads the opt-outs).
+ * once: "Tasks → My things" (the claim mirror reads it), "Lines I want to see" (the conversation's notices read it) and
+ * "What I take part in" (the capability gate reads the opt-outs). A switch is a row only while production reads it:
+ * "Agents may contact me" is not one yet.
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
 import { createMemberOverrideStore } from '../src/v2/circlePolicyStore.js';
 import { circleOwnRows, circleOwnPatch } from '../src/v2/circleOwnSettings.js';
-import { createSecureAgent } from '@onderling/secure-agent';
-import { VaultMemory } from '@onderling/vault';
 import { NOTICE_KINDS, wantsNotice } from '../src/v2/noticeSettings.js';
 import { circleOwnRowLabel, circleOwnParts, circleOwnFoldLabel } from '../src/v2/circleOwnSettings.js';
 import { circleCapabilityVerdict } from '../src/v2/circleActGate.js';
@@ -28,7 +26,6 @@ describe("a circle's own settings row", () => {
   it('names the switch, reads it from the override, and its patch is the one the claim mirror reads', async () => {
     expect(circleOwnRows({}).map((r) => [r.key, r.labelKey, r.on])).toEqual([
       ['tasksToPersonal', 'circle.override.tasksToPersonal', false],
-      ['agentsMayContactMe', 'circle.override.agentsMayContactMe', true],
       ...NOTICE_KINDS.map((k) => [`notice:${k}`, `circle.notices.${k}`, wantsNotice(k, { policy: null, override: {} })]),
     ]);
     expect(circleOwnRows({}).filter((r) => r.groupKey === 'circle.override.notices')).toHaveLength(NOTICE_KINDS.length);
@@ -37,6 +34,7 @@ describe("a circle's own settings row", () => {
     expect(circleOwnRows(await store.get('c-buurt'))[0].on).toBe(true);
     expect(circleOwnRows(await store.get('c-werk'))[0].on).toBe(false);
     expect(() => circleOwnPatch('chatOff', true)).toThrow();
+    expect(() => circleOwnPatch('agentsMayContactMe', false)).toThrow();
     expect(() => circleOwnPatch('notice:bogus', true)).toThrow();
   });
 
@@ -48,36 +46,6 @@ describe("a circle's own settings row", () => {
     expect(wantsNotice('joined', { policy, override: o })).toBe(false);
     expect(circleOwnRows(o, { policy }).find((r) => r.key === 'notice:joined').on).toBe(false);
     expect(circleOwnRows(await store.get('c-werk'), { policy }).find((r) => r.key === 'notice:joined').on).toBe(true);
-  });
-
-  it('"Agents may contact me" switched off in the row: the secure agent drops an inbound agent of that circle', async () => {
-    const store = memoryStore();
-    const bot = { webid: 'https://bot.example/#me', pubKey: 'pk-bot', stableId: 'sid-bot', relation: 'agent' };
-    const mm = {
-      async resolveByPubKey(pk) { return pk === bot.pubKey ? bot : null; },
-      async resolveByWebid(w) { return w === bot.webid ? bot : null; },
-      async resolveByStableId(s) { return s === bot.stableId ? bot : null; },
-    };
-    const sa = await createSecureAgent({
-      vault: new VaultMemory(),
-      identityResolver: mm,
-      circleEnforcement: {
-        groupsIndex: { groupsFor: () => ['c-buurt'] },
-        getOverride: (id) => store.get(id),   // the store the row writes, as circleMembrane.js wires it
-        getCirclePolicy: async () => ({ agents: 'yes' }),
-        memberMap: mm,
-        getCircleIdForEnv: () => 'c-buurt',
-      },
-    });
-    try {
-      sa.agent.security.registerPeer('app.bot.111', 'pk-bot');
-      expect(await sa.circleEnforcement.isInboundBlocked({ _from: 'app.bot.111' })).toBe(false);
-      await store.update('c-buurt', circleOwnPatch('agentsMayContactMe', false));
-      expect(circleOwnRows(await store.get('c-buurt')).find((r) => r.key === 'agentsMayContactMe').on).toBe(false);
-      expect(await sa.circleEnforcement.isInboundBlocked({ _from: 'app.bot.111' })).toBe(true);
-      await store.update('c-buurt', circleOwnPatch('agentsMayContactMe', true));
-      expect(await sa.circleEnforcement.isInboundBlocked({ _from: 'app.bot.111' })).toBe(false);
-    } finally { await sa.shutdown(); }
   });
 
   it('switched on in the row, a task taken in the circle shows in "On your list"; the circle left off shows nothing', async () => {

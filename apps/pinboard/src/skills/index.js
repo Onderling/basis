@@ -892,7 +892,8 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
       const r = await circleSignerFor(groupId);
       const id = r?.identity ?? r;
       if (id?.pubKey) selfBinding = { pubKey: id.pubKey, ref: r?.ref ?? id.pubKey };
-      ownOthers = (Array.isArray(r?.others) ? r.others : []).filter((o) => typeof o?.pubKey === 'string' && o.pubKey && typeof o?.ref === 'string' && o.ref && o.pubKey !== selfBinding?.pubKey);
+      const others = typeof r?.others === 'function' ? await r.others() : r?.others;   // a function: asked only here, never per signing
+      ownOthers = (Array.isArray(others) ? others : []).filter((o) => typeof o?.pubKey === 'string' && o.pubKey && typeof o?.ref === 'string' && o.ref && o.pubKey !== selfBinding?.pubKey);
     } catch (err) {
       // Said out loud: without its own per-circle key this device reads its own statements as someone else's.
       console.error(`[pinboard] no per-circle signer for ${groupId}: ${err?.message ?? err} — own statements will not bind to this device`);

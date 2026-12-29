@@ -7224,7 +7224,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // roster projection verifies. One global key across circles would re-link memberships; this doesn't.
     // In a persona's circle both are the persona's: its per-circle key (`circleIdentityFor` routes through `personaOf`)
     // and its webid as the ref the roster verifies.
-    circleSignerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: circleSelf(circleId).webid ?? chatId.pubKey, others: await selves.keysIn(circleId) }),   // others: this device's other selves there (a leave unbinds the persona)
+    circleSignerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: circleSelf(circleId).webid ?? chatId.pubKey, others: () => selves.keysIn(circleId) }),   // others: this device's other selves there, asked only when needed (a leave unbinds the persona)
     // The person's OWN profile (handle, display name, availability, place) is the persona record of the caller's self:
     // the general persona's for this device's own webid, a persona's for that persona's webid, nothing for anyone else.
     // the contact book's home: the own-devices store, a row written as the self it is filed under
@@ -8751,9 +8751,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // A CONTENT FAN (an item, a chat line) is remembered against the addresses known now, before it goes — every shell's
       // send passes here (the web composer's fan-out, the box's bot, the lanes' emitters) — and told again, by the same op
       // as the circle, when a member it could not reach yet has an address (`tellLateRecipients` below)
-      await contentFansRef.current?.contentFanStarts(realOpId, realArgs);
-      const out = await runPinboard().then(async (o) => { if (o?.error) await minted?.undo(); return o; }, async (err) => { await minted?.undo(); throw err; });
-      contentFansRef.current?.contentFanEnded(realOpId, realArgs, out);
+      const out = await (contentFansRef.current?.fanSpan ?? ((_o, _a, run) => run()))(realOpId, realArgs, () => runPinboard().then(async (o) => { if (o?.error) await minted?.undo(); return o; }, async (err) => { await minted?.undo(); throw err; }));   // its start, the op, its end (lateRecipientWaits fanSpan)
       rosterReads.afterWrite(realOpId, realArgs?.groupId ?? null);
       // a write that may have grown a roster (an address announced, a seed recorded): a statement this device fanned
       // before that member's address was known is told to them now (only circles with one remembered — cheap otherwise)
@@ -10304,7 +10302,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      */
     forgetCircleContent: async (circleId) => {
       if (typeof circleId !== 'string' || !circleId || circleId === 'household' || circleId === homeCircleId) return { ok: false, reason: 'not-a-joined-circle' };
-      let rows = await householdService.stores.forget(circleId);
+      await contentFansRef.current?.fansSettled?.(circleId); let rows = await householdService.stores.forget(circleId);   // a fan of it still going out ends first: its row would land after the forget
       // …and the legacy per-circle bucket the peer mirror kept, if it ever held this circle
       if (householdDataSource) {
         const legacy = (await householdDataSource.list(`mem://household/circles/${circleId}/`).catch(() => [])) ?? [];

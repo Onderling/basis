@@ -328,8 +328,9 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     crossLanes: [GOVERNANCE_LANE, ITEMS_LANE, CHAT_LANE],
     mayChain,
     eventLog,
-    // `others`: this device's other selves there (`ownKeysIn`, deviceSelves): its own leave as a persona still binds
-    signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId), others: typeof ownKeysIn === 'function' ? await ownKeysIn(circleId).catch(() => []) : [] }),
+    // `others`: this device's other selves there (`ownKeysIn`, deviceSelves): its own leave as a persona still binds; a
+    // function, so a signing (every write) derives no other self's key
+    signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId), others: () => (typeof ownKeysIn === 'function' ? ownKeysIn(circleId).catch(() => []) : []) }),   // asked only when the own key does not bind
     entryKind: MEMBERSHIP_LANE,
     groundsOf: membershipGrounds,
     declaredKinds: MEMBERSHIP_RAIL_KINDS,

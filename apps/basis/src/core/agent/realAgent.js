@@ -9244,8 +9244,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       maxPerCircle: Number(paramsService.register.valueOf(HISTORY_RECENCY_MAX_KEY)) || 500,
       // THE RESTORE IS AN ARRIVAL: every signed lane's statements are checked before they land.
       admit: restoreCheckFor([membershipRail, itemsRail, chatRail, keyRail, grantsRail, governanceRail]),
-      // what this host's mirror keeps (a box keeps its door's turns too); a person's device, the person's record
-      ...(typeof opts.historyMirrorKeeps === 'function' ? { keeps: opts.historyMirrorKeeps } : {}),
+      // the data version this host's mirror is written under (a box: its declared data breaks); another is refused whole
+      ...(opts.historyMark != null ? { mark: opts.historyMark } : {}),
     });
     if (typeof console !== 'undefined') console.info(`[history-restore] ${r.answer}: recent window live: ${r.recent} entries (tail follows)`);
     if (r.answer === 'read') {
@@ -9264,7 +9264,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       try { await hostVault.set(HISTORY_HYDRATED_KEY, JSON.stringify({ at: new Date().toISOString(), recent: r.recent })); }
       catch { /* the next start hydrates again: idempotent */ }
     }
-    restoreHold.answer(r.answer);
+    // a history of another data version gave nothing that may be read: for the hold, as a pod with no history
+    restoreHold.answer(r.answer === 'other-version' ? 'empty' : r.answer);
     return r;
   };
   const hydrateRetry = { timer: null, delay: 0, source: null };
@@ -9326,7 +9327,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           source,
           laneId: custody.deviceId ?? enrolledDevice?.deviceId ?? 'root',
           skip,
-          ...(typeof opts.historyMirrorKeeps === 'function' ? { keeps: opts.historyMirrorKeeps } : {}),
+          ...(opts.historyMark != null ? { mark: opts.historyMark } : {}),
           // The snapshot head: the registry rows (circles, key refs, delegations — structure the log
           // does not derive), and what the host keeps beside the log (`opts.historyHead`: a box's thread rows).
           // Settings ride their own pod-sync; the head does not duplicate them.

@@ -1,28 +1,62 @@
 /**
  * THE BOX'S HISTORY MIRROR: the same mirror a phone runs into its pod, into a folder on the box's own shelf
  * (`exports/history/`, which the box's snapshot carries). Backing up the box is then no different from backing up any
- * agent: a box restored on another machine with its phrase hydrates the folder the way a phone hydrates its pod
- * (`hydrateHistory`, every signed statement checked on arrival), within one version.
+ * agent: a box enrolled again from the phrase on another machine, with the folder put back before its first start,
+ * hydrates it the way a phone hydrates its pod (`hydrateHistory`, every signed statement checked on arrival).
  *
- * Sealed to the agent's own seal-to-self strategy (the one the recovery file uses), so the folder is opaque to whoever
- * holds the snapshot. What the box keeps beyond a person's record rides along:
- *   - the bot's turns with each person (`assistant-turn`): a person's own mirror leaves their assistant conversation
- *     out, but on a box those turns are the box's own record of its door;
- *   - the thread rows (memory mode, language, a pending ask), which are not log entries: in the mirror's head, written
- *     at every flush, put back at the restore where this box has no row of that id yet.
- * The reminder done-marks (`intention-done`) are mirrored entries already.
+ * Sealed to the agent's own seal-to-self strategy (the one the recovery file uses). Its seed lives in the box's vaults,
+ * so the snapshot alone opens nothing, and the snapshot with the vault passphrase opens it as it opens the box's other
+ * stores (an always-on box keeps its seed resident).
+ *
+ * What it keeps is a PERSON's record, by each kind's own declaration (decisions.md 2026-11-13): the people's
+ * conversations with the bot stay out (a forget is final, and they age out). The reminder done-marks (`intention-done`)
+ * are mirrored entries. Of the thread rows only their SETTINGS ride the mirror's head (memory mode, language), put back
+ * at the restore where this box has no row of that id yet; nothing a person said (a pending ask) goes in.
+ *
+ * WITHIN ONE DATA VERSION: the head carries the box's data mark (its declared data breaks). A folder written under
+ * another mark is never read: it is set aside whole (`exports/history-other-version-<when>/`, kept, never opened) and
+ * the mirror starts a new folder. Across a data break only the household file crosses.
  */
 import path from 'node:path';
-import { isMirroredKind } from '@onderling/item-store';
+import { existsSync, readdirSync, renameSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { createSealedPodDataSource } from '@onderling/pod-client';
 import { fileStorageBackend } from './boxStorage.js';
-import { ASSISTANT_TURN_KIND } from './botThreads.js';
+import { readHistoryHead } from './historyMirror.js';
 
 /** The folder on the box's shelf the mirror writes into. */
 export const BOX_HISTORY_DIR = path.join('exports', 'history');
 
-/** What the box's mirror keeps: a person's record, and the bot's turns with each person. */
-export const boxHistoryKeeps = (e) => e?.type === ASSISTANT_TURN_KIND || isMirroredKind(e?.type);
+/** The fields of a thread row that ride the head: its settings, never what was said. */
+const THREAD_SETTINGS = ['id', 'type', 'memory', 'lang'];
+const settingsOf = (row) => Object.fromEntries(THREAD_SETTINGS.filter((k) => row?.[k] != null).map((k) => [k, row[k]]));
+
+const SRC_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));   // apps/basis/src
+const requireJson = createRequire(import.meta.url);
+
+/**
+ * The box's data mark: every data break this code declares (`*.data-break.json`, the files release:check reads), as
+ * `name@since`, sorted. A release that adds one gives another mark, so a history from before it is not read.
+ * @param {string} [root]  where to look (the app's sources)
+ */
+export function boxDataMark(root = SRC_DIR) {
+  const found = [];
+  const walk = (dir) => {
+    let names = [];
+    try { names = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const d of names) {
+      if (d.isDirectory()) { if (d.name !== 'node_modules') walk(path.join(dir, d.name)); continue; }
+      if (!d.name.endsWith('.data-break.json')) continue;
+      let since = '';
+      // a declaration in the code, read the way boxStorage reads its own (never a stored value)
+      try { since = String(requireJson(path.join(dir, d.name))?.since ?? ''); } catch { since = '?'; }
+      found.push(`${d.name.replace(/\.data-break\.json$/, '')}@${since}`);
+    }
+  };
+  walk(root);
+  return found.sort().join(',') || 'none';
+}
 
 /** A pod-source shape (`read → {content}`, a 404 for a missing one; `write`; `delete`; `list`) over a directory. */
 function folderPodSource(dir) {
@@ -39,22 +73,54 @@ function folderPodSource(dir) {
   };
 }
 
+/** The marks the folder's heads name (a head under any space prefix), read through the sealed source. */
+async function headMarksIn(folder, sealed) {
+  const marks = new Set();
+  for (const key of await folder.list('')) {
+    if (!key.endsWith('history/head.json')) continue;
+    const head = await readHistoryHead(sealed, key.slice(0, -'head.json'.length));
+    if (head) marks.add(head.mark ?? null);
+  }
+  return marks;
+}
+
 /**
  * The agent options a box composes for its history: hand `agentOpts` to `createRealHouseholdAgent`.
  * @param {object} a
  * @param {string} a.dataDir  the box's data folder
  * @param {() => Promise<{list: Function, get: Function, put: Function}>} a.threads  the thread rows (`botThreads`' store)
- * @param {() => unknown} [a.onRestored]  rows were put back: whoever holds them in memory reads them again
+ * @param {() => unknown} [a.onRestored]  rows were put back: whoever holds them in memory reads them again (the door,
+ *   when it runs; a box without a door holds no rows in memory, so then nothing needs to)
+ * @param {string} [a.mark]  the data mark (`boxDataMark()`)
+ * @param {() => Date} [a.now]
+ * @param {{info?: Function, warn?: Function}} [a.logger]
  */
-export function boxHistoryComposition({ dataDir, threads, onRestored = null }) {
+export function boxHistoryComposition({ dataDir, threads, onRestored = null, mark = boxDataMark(), now = () => new Date(), logger = console }) {
   const dir = path.join(dataDir, BOX_HISTORY_DIR);
+  const outcome = { setAside: null };
   return {
     dir,
+    mark,
+    outcome,
     agentOpts: {
-      provisionHistoryMirror: async (strategy) => createSealedPodDataSource({ podSource: folderPodSource(dir), podUrl: 'box://', strategy }),
-      historyMirrorKeeps: boxHistoryKeeps,
+      historyMark: mark,
+      provisionHistoryMirror: async (strategy) => {
+        let folder = folderPodSource(dir);
+        let sealed = createSealedPodDataSource({ podSource: folder, podUrl: 'box://', strategy });
+        // a folder of another data version is never read, and never written into: set aside whole, a new one begun
+        const marks = existsSync(dir) ? await headMarksIn(folder, sealed) : new Set();
+        if ([...marks].some((m) => m !== mark)) {
+          const aside = `${dir}-other-version-${now().toISOString().replace(/[:.]/g, '-')}`;
+          renameSync(dir, aside);
+          outcome.setAside = aside;
+          logger.warn?.(`[box-history] the history folder was written under another data version (${[...marks].join(' ') || 'none'}; this box: ${mark}). It is not read: set aside as ${aside}. Across a data break only the household file crosses.`);
+          folder = folderPodSource(dir);
+          sealed = createSealedPodDataSource({ podSource: folder, podUrl: 'box://', strategy });
+        }
+        return sealed;
+      },
       historyHead: {
-        snapshot: async () => ({ botThreads: (await (await threads())?.list?.()) ?? [] }),
+        snapshot: async () => ({ botThreads: ((await (await threads())?.list?.()) ?? []).map(settingsOf) }),
         // a row this box already holds stands: it was written here after the restore began
         restore: async (head) => {
           const rows = Array.isArray(head?.botThreads) ? head.botThreads : [];
@@ -64,7 +130,7 @@ export function boxHistoryComposition({ dataDir, threads, onRestored = null }) {
           for (const row of rows) {
             if (typeof row?.id !== 'string' || !row.id) continue;
             if ((await store.get(row.id)) != null) continue;
-            await store.put(row);
+            await store.put(settingsOf(row));
             put += 1;
           }
           if (put) await onRestored?.();

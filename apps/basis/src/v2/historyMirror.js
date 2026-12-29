@@ -63,6 +63,9 @@ export function createHistoryMirror({
   // what the person's own record keeps: each kind declares it (`mirrored`, entryKinds; docs/decisions.md 2026-11-13).
   // The conversation with the assistant and what was heard nearby stay out; a test may stand in for an older mirror.
   keeps = (e) => isMirroredKind(e?.type),
+  // the data this mirror is written under (a box: its declared data breaks); written into the head, so a restore on
+  // another data version refuses the whole mirror (`hydrateHistory`'s `mark`). null: no mark, no check (a phone)
+  mark = null,
   onFlush = null,
   batchMax = 50,
   flushMs = 2000,
@@ -151,7 +154,7 @@ export function createHistoryMirror({
   async function writeHead() {
     if (typeof snapshot !== 'function') return;
     try {
-      const head = { v: 1, writtenAt: now(), ...(await snapshot()) };
+      const head = { v: 1, writtenAt: now(), ...(await snapshot()), ...(mark != null ? { mark } : {}) };
       await source.write(headUri, JSON.stringify(head));
     } catch (err) {
       lastError = err?.message ?? String(err);
@@ -257,7 +260,9 @@ async function headIsThere(source, prefix) {
  * threw, or the head is there and the log listed nothing): a restored device signs as an address with history only
  * after `read` (tail landed) or `empty`.
  *
- * @returns {Promise<{answer:'read'|'empty'|'failed', recent:number, hydratedIds:Set<string>, tailDone:Promise<number>, refused:number}>}
+ * `other-version`: the head names another data version than `mark` (nothing landed).
+ *
+ * @returns {Promise<{answer:'read'|'empty'|'failed'|'other-version', recent:number, hydratedIds:Set<string>, tailDone:Promise<number>, refused:number}>}
  */
 export async function hydrateHistory({
   source,
@@ -271,8 +276,18 @@ export async function hydrateHistory({
   admit = null,
   // a mirror written before kinds declared it may hold what the record no longer keeps: never brought back
   keeps = (e) => isMirroredKind(e?.type),
+  // the data version the reader runs (`createHistoryMirror`'s `mark`): a mirror whose head names another is refused
+  // WHOLE, answer 'other-version', before anything lands (a half-hydrate across a data break is worse than none)
+  mark = null,
 } = {}) {
   if (!source || typeof source.list !== 'function') throw new Error('hydrateHistory: a DataSource-shaped source is required');
+  if (mark != null) {
+    const head = await readHistoryHead(source, prefix);
+    if (head && head.mark !== mark) {
+      logger.warn?.(`[history-restore] this history was written under another data version (${head.mark ?? 'none'}, this one: ${mark}): nothing of it is read`);
+      return { answer: 'other-version', recent: 0, hydratedIds: new Set(), tailDone: Promise.resolve(0), refused: 0, otherMark: head.mark ?? null };
+    }
+  }
   if (!eventLog || typeof eventLog.hydrate !== 'function') throw new Error('hydrateHistory: an event log with hydrate() is required');
 
   // `lanes` (a predicate over lane ids) narrows which lanes hydrate: a paired view reads ONLY

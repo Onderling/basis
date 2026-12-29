@@ -408,10 +408,11 @@ const boxCircleFiles = sealedBlobStore(createFileBlobStore({ dir: path.join(data
 // (`bindCircleAddressKeysFor`) and when a membership lands (`reindexCircle`). Without it a co-member who is not a contact
 // is a stranger to the box: refused its person-key chain, and a direct message to them rides only this box's relay.
 const circleGroupsIndex = makeCircleGroupsIndex();
-// THE BOX'S HISTORY MIRROR (backing up a box is backing up an agent): the device log, the door's turns and the thread
-// rows into a sealed folder on the shelf, hydrated back by a box restored on another machine (`boxHistory.js`). The
-// thread rows' store is built once the content key exists (after the boot) and shared with the door's threads; a
-// restore that put rows back has the door read them again.
+// THE BOX'S HISTORY MIRROR (backing up a box is backing up an agent): the device log's record and the thread rows'
+// settings into a sealed folder on the shelf, hydrated back by a box enrolled again from the phrase (`boxHistory.js`;
+// deploy/box/README.md says how the folder is put back). The thread rows' store is built once the content key exists
+// (after the boot) and shared with the door's threads; a restore that put rows back has the door read them again. A
+// box without a door holds no rows in memory: `reload` is then never set, and nothing needs to read them again.
 const threadRows = (() => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve, reload: null }; })();
 const boxHistory = boxHistoryComposition({
   dataDir,
@@ -470,8 +471,8 @@ const agent = await createRealHouseholdAgent({
   }
   throw err;
 });
-agent._circleGroupsIndex = circleGroupsIndex;
-threadRows.resolve(dataSourceRowStore(await stores.botThreadsSource()));   // the roster reads fill it (householdRosterPairing)
+agent._circleGroupsIndex = circleGroupsIndex;   // the roster reads fill it (householdRosterPairing)
+threadRows.resolve(dataSourceRowStore(await stores.botThreadsSource()));
 // The device log's windows from the register (the agent hydrated it at boot), as web and mobile apply them: the
 // windowed classes — the bot's turns with each person among them (chat class) — age out on this device's chat window.
 try { deviceLog.setRetention(retentionFromDays(agent.getParamValue?.('retention.chatDays'))); } catch { /* the defaults stand */ }

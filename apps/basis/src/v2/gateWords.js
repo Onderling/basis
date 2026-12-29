@@ -18,13 +18,15 @@ export const GATE_WORDS = Object.freeze({ nl: gateNl, en: gateEn });
  * Compile every rule's patterns, of every language, into one list of forms per rule id.
  * @param {Record<string, Record<string, {patterns: string[]}>>} words  per language: rule id → entry
  * @param {{list?: string[]}} slots
+ * @param {{only?: string[]|null}} [o]  only these rule ids (null: every rule)
  * @returns {Map<string, Array<ReturnType<typeof compilePhrase>>>}
  */
-export function compileGateWords(words = GATE_WORDS, slots = {}) {
+export function compileGateWords(words = GATE_WORDS, slots = {}, { only = null } = {}) {
   const out = new Map();
   for (const entries of Object.values(words)) {
     for (const [id, entry] of Object.entries(entries ?? {})) {
       if (id.startsWith('_')) continue;   // a word list, not a rule (the trailing verbs)
+      if (only && !only.includes(id)) continue;   // only the rules asked for
       const forms = out.get(id) ?? [];
       for (const p of entry?.patterns ?? []) forms.push(compilePhrase(p, slots));
       out.set(id, forms);

@@ -27,7 +27,8 @@ import { calendarManifest } from '../../../calendar/manifest.js';
 import { CIRCLE_GATE_TRAIL, DEFAULT_GATE_LOCALE } from './circleGateLexicon.js';
 import { readDayAndTime } from '../forms/parseDate.js';
 import { compileGateWords, GATE_WORDS, helpQuestionOpeners, listWords, notStockWords } from './gateWords.js';
-import { compilePhrase } from './gatePhrases.js';
+import { compilePhrase, OPEN_LIST } from './gatePhrases.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 
 /** The household note's generic ops (its people-written noun's own verbs). */
@@ -64,6 +65,37 @@ export function circleGateRules(locale = DEFAULT_GATE_LOCALE) {
 
 // alias → canonical household list type (the addItem `type` enum: shopping·errand·repair·schedule).
 /**
+ * How many compiled phrase tables the lists' gate keeps, one per set of list words (a circle's lists, the person's own,
+ * a name tried): the "+" reads every gate example against the same few lists, and compiling the table again per line
+ * was most of a phone's 7 s suggestion read.
+ */
+export const GATE_TABLES_KEPT = param({ key: 'assistant.gateTablesKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 32 });
+const keptTables = new Map();
+function compiledFor(listWordsOf, only) {
+  const key = JSON.stringify([only ?? null, [...listWordsOf].sort()]);
+  let table = keptTables.get(key);
+  if (!table) {
+    table = compileGateWords(GATE_WORDS, { list: listWordsOf }, { only });
+    keptTables.set(key, table);
+    if (keptTables.size > GATE_TABLES_KEPT) keptTables.delete(keptTables.keys().next().value);
+  }
+  return table;
+}
+
+/** The rule that puts something on a list the line names. */
+export const ADD_TO_NAMED_LIST = 'lists.addToList.named';
+let openAddForms = null;
+/**
+ * Whether a line can put something on SOME list, whatever it is called: the add-to-list rule with an open list slot,
+ * compiled once. A line it does not read is no add to any list, so no list's own words need compiling for it.
+ */
+export function mayAddToSomeList(text) {
+  openAddForms ??= compileGateWords(GATE_WORDS, { list: OPEN_LIST }, { only: [ADD_TO_NAMED_LIST] }).get(ADD_TO_NAMED_LIST) ?? [];
+  const line = String(text ?? '');
+  return openAddForms.some((f) => f.match(line));
+}
+
+/**
  * The deterministic gate for a household BOT, whose household lives on LISTS: the same phrasings the household rules
  * read ("zet melk op de boodschappen", "wat staat er op de klusjes"), pointed at the lists — `addToList` and
  * `listEntries` on the list the words name — and "wat moet ik nog doen" at `listMine`. The lists and the words people
@@ -73,7 +105,7 @@ export function circleGateRules(locale = DEFAULT_GATE_LOCALE) {
  * yet (a person's own lists before the first, `ownListsReading` in vandaagPlus.js) hands a word nobody types instead.
  * @param {Array<{name: string, aliases?: string[], defaultChild?: string|null}>} lists  the template's lists
  */
-export function listsGateRules(_locale, lists = [], { greeting = true } = {}) {
+export function listsGateRules(_locale, lists = [], { greeting = true, only = null } = {}) {
   const byWord = new Map();
   for (const l of lists) for (const w of [l.name, ...(l.aliases ?? [])]) if (w) byWord.set(String(w).toLowerCase(), l.name);
   // the shopping list by its ROLE's words ("shopping", "groceries", "boodschappen"), whatever it is called: "add milk to
@@ -93,9 +125,9 @@ export function listsGateRules(_locale, lists = [], { greeting = true } = {}) {
   const shopping = shoppingList;
   // The WORDS are the locale files' (gate.<lang>.json: patterns, examples, what must not match); the household bot
   // understands its languages side by side. What each rule DOES stays here, keyed by the entry's id.
-  const compiled = compileGateWords(GATE_WORDS, { list: [...byWord.keys()] });
+  const compiled = compiledFor([...byWord.keys()], only);
   // a door without its own ops (a circle the bot joined) has no greeting to say: its greetings stay the model's
-  return GATE_RULES.filter((r) => greeting || r.id !== GREETING_RULE).map(({ id, name, build, clean }) => {
+  return GATE_RULES.filter((r) => (greeting || r.id !== GREETING_RULE) && (!only || only.includes(r.id))).map(({ id, name, build, clean }) => {
     const forms = compiled.get(id) ?? [];
     // a rule may read the line cleaned first (a greeting: its punctuation and emoji are not words)
     const slotsOf = (text) => { const s = typeof clean === 'function' ? clean(text) : text; for (const f of forms) { const m = f.match(s); if (m) return m; } return null; };

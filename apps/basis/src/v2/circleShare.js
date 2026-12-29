@@ -100,6 +100,15 @@ export function shareFailureKey(reply, { toPerson = false } = {}) {
 export function circleStoreOf(svc, circleId) {
   if (!svc || !circleId) return null;
   try {
+    // a read LOOKS (`peekStore`): it never builds a store before its medium exists
+    if (typeof svc.peekStore === 'function') return svc.peekStore(circleId) ?? null;
+    if (typeof svc.storeFor === 'function') return svc.storeFor(circleId) ?? null;
+    return svc.stores?.getStore?.(circleId) ?? null;
+  } catch { return null; }
+}
+/** The store a write goes into, built if it is not (after the open: its medium is there by then). */
+function builtStoreOf(svc, circleId) {
+  try {
     if (typeof svc.storeFor === 'function') return svc.storeFor(circleId) ?? null;
     return svc.stores?.getStore?.(circleId) ?? null;
   } catch { return null; }
@@ -107,14 +116,15 @@ export function circleStoreOf(svc, circleId) {
 /**
  * The store a share WRITES into: the circle opened first (`svc.openForWrite`, the agent's `ensureCircleSync`), so its sync
  * runs and the write fans to the members. A share made before the boot's reopen reached the circle, or into a circle
- * whose reopen failed, would otherwise stay on this device. An open that fails leaves the store as it is (the write
- * still lands here; the circle's catch-up carries it later).
+ * whose reopen failed, would otherwise stay on this device. An open that fails leaves the store as it is: the write
+ * still lands here, and reaches a member when they next catch up from this device (the items catch-up serves a signed
+ * snapshot of every row the store holds, `itemsRail.catchUpStatements`), not before.
  * @returns {Promise<object|null>}
  */
 export async function writableStoreOf(svc, circleId) {
   if (!svc || !circleId) return null;
   try { await svc.openForWrite?.(circleId); } catch { /* the write still lands locally */ }
-  return circleStoreOf(svc, circleId);
+  return builtStoreOf(svc, circleId);
 }
 /** A `{ getStore }` over one circle's store, the shape `listShared` reads. */
 const oneStore = (store) => ({ getStore: () => store });

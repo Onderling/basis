@@ -144,8 +144,9 @@ export async function openFileWithPhone({ dataB64, mime, name } = {}, { fs = Fil
   }
 }
 
-/** The folder the opened copies are written to (the app's own cache). */
-const circleFileCopies = (fs) => `${fs.cacheDirectory}circle-files/`;
+/** The folder, in the app's cache, the opened copies are written to: Basis's own entry there (a removal deletes it strictly). */
+export const CIRCLE_FILE_COPIES_DIR = 'circle-files';
+const circleFileCopies = (fs) => `${fs.cacheDirectory}${CIRCLE_FILE_COPIES_DIR}/`;
 
 /**
  * At start, the opened copies an earlier run left behind go: an app ended while a viewer still had a file never came

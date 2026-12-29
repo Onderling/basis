@@ -44,7 +44,7 @@ import ActStateBar from './src/rn/ActStateBar.js';
 import { createAppDeliveryMap } from '../basis/src/v2/deliveryState.js';
 import { onStoredValueRefused } from '../basis/src/v2/localStoreSeal.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks } from '../basis/src/v2/startOver.js';
-import { finishRemoveEverythingAtBoot, cancelRemoveEverything } from '../basis/src/v2/removeEverythingHere.js';
+import { finishRemoveEverythingAtBoot, cancelRemoveEverything, isRemoveMark, removeClearBegan } from '../basis/src/v2/removeEverythingHere.js';
 import * as FileSystem from 'expo-file-system';
 import { makeSecureStoreRootKeyStore } from './src/core/secureStoreRootKeyStore.js';
 import { wipePhone as wipePhoneWith, phoneClearedInThisRun, confirmStartOver, confirmCancelCleared, confirmRemoveAtStart } from './src/core/startOverPhone.js';
@@ -398,9 +398,11 @@ export default function App() {
     readStartOverMark(markerVaultOver(AsyncStorage))
       .catch(() => null)
       .then(async (mark) => {
-        if (mark?.stage === 'remove') {
+        if (isRemoveMark(mark)) {
           await initLocalisation({ lng: deviceLang() }).catch(() => {});   // the ask in the person's language
-          if (!(await confirmRemoveAtStart(t))) {
+          // a clear that began and did not finish is not asked again: it goes on (one process here: no other answer
+          // can come between, so the phone needs no lock around it)
+          if (!removeClearBegan(mark) && !(await confirmRemoveAtStart(t))) {
             await cancelRemoveEverything(markerVaultOver(AsyncStorage)).catch(() => {});
             return shouldShowFirstRunWelcome(AsyncStorage);
           }

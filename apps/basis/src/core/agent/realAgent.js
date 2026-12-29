@@ -1724,7 +1724,7 @@ export async function createRealHouseholdAgent(opts = {}) {
             prefix:         `/household/circles/${id}/items/`,
           });
         }
-        circleSyncWired.add(id);
+        circleSyncWired.add(id); circleChanged(id, 'opened');   // OPENED is a change: a view that looked before the store was built (and saw nothing) reads again
         if (typeof console !== 'undefined') {
           console.info(`[circle-sync] ${id}: ${opts.deviceLog ? 'lane-carried (signed; unsigned inbound door closed)' : 'store<->mirror wired'}`);
         }
@@ -10739,7 +10739,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      * feature after it) must be handed THIS store rather than building one: "two stores for one circle
      * is a defect, not a design", and a second store is how a feature comes to reach no peer at all.
      */
-    circleStoreFor: (circleId) => householdService.stores.getStore(circleId),
+    circleStoreFor: (circleId) => householdService.stores.getStore(circleId), circleStorePeek: (circleId) => (householdService.stores.has(circleId) ? householdService.stores.getStore(circleId) : null),   // a read's look: never builds
     /** The circle a shell has on screen: its roster is read next (the start queue calls it first). */
     readCircleRosterFirst: (circleId) => readCircleRosterFirst(circleId),
     /** A membership change landed: record again who may speak there, never the peer bindings (why: circleLanes `membershipLanded`). */

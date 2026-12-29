@@ -2908,7 +2908,7 @@ export default function CircleLauncherScreen({
     return (
       <CircleListsScreen
         circleId={selected.id}
-        storeFor={(cid) => bundle?.agent?.circleStoreFor?.(cid)}
+        storeFor={(cid) => bundle?.agent?.circleStorePeek?.(cid)}
         onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
         callSkill={bundle?.callSkill}
         onBack={() => setView('detail')}
@@ -3114,7 +3114,7 @@ export default function CircleLauncherScreen({
       <CircleDetail
         noRelay={!relayKnown}
         governance={govPolicy}
-        circleStoreFor={(cid) => bundle?.agent?.circleStoreFor?.(cid)}
+        circleStoreFor={(cid) => bundle?.agent?.circleStorePeek?.(cid)}
         onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
         onCloseRemoved={async () => {
           const id = selected?.id;

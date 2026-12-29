@@ -567,7 +567,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
     _service: svc,
   };
   // no maker here (`writer` threw before the first write): said, never written; an op that writes into a circle opens
-  // it first (an open that fails: the write lands here and the circle's catch-up carries it)
+  // it first (an open that fails: the write lands here, and reaches a member when they next catch up from this device)
   for (const [id, handler] of Object.entries(ops)) {
     ops[id] = async (args, ctx) => {
       const into = typeof openForWrite === 'function' ? circleWriteTarget({ app: 'lists', op: id, args, manifests: [listsManifest], activeCircle }) : null;

@@ -8,6 +8,7 @@
  *   PEER_TEST_RELAY=ws://127.0.0.1:8797 npx playwright test --project=relay test-browser/walk-share-my-contact.spec.js
  */
 import { test, expect } from '@playwright/test';
+import { fillProfileNameAfterLoad } from './helpers.js';
 import { bootPeer, teardown, gotoCircles, log, sendDirectMessage, waitForContactMessageDetailed } from './peerHarness.js';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
@@ -22,7 +23,7 @@ test('A shares a link from the persona panel; B opens it, has A as a contact, wr
     // A gives itself a name, so B's row for A reads as a person, not a key.
     await A.page.locator('.cc-persona-button__button').click();
     await A.page.waitForTimeout(1200);
-    await A.page.locator('.cc-persona-panel__name').click(); await A.page.locator('.cc-profile__name').fill('Anna');
+    await A.page.locator('.cc-persona-panel__name').click(); await fillProfileNameAfterLoad(A.page, 'Anna');
     await A.page.locator('.cc-profile__save').click();
     await A.page.waitForTimeout(1500);
     await A.page.locator('.cc-screen-panel__close, .cc-window__close').click();
@@ -72,7 +73,7 @@ test('A shares a link from the persona panel; B opens it, has A as a contact, wr
     // ── B writes to Anna; A's screen shows it ─────────────────────────────────────────────────────
     // B names itself first, as a tester does in the persona panel: the first message carries B's card, so A's row for B reads "Bea".
     await B.page.locator('.cc-persona-button__button').click(); await B.page.waitForTimeout(1200);
-    await B.page.locator('.cc-persona-panel__name').click(); await B.page.locator('.cc-profile__name').fill('Bea'); await B.page.locator('.cc-profile__save').click(); await B.page.waitForTimeout(1500); await B.page.locator('.cc-screen-panel__close, .cc-window__close').click();
+    await B.page.locator('.cc-persona-panel__name').click(); await fillProfileNameAfterLoad(B.page, 'Bea'); await B.page.locator('.cc-profile__save').click(); await B.page.waitForTimeout(1500); await B.page.locator('.cc-screen-panel__close, .cc-window__close').click();
     await gotoCircles(B.page);
     const marker = `hoi Anna, via je link ${Date.now().toString(36)}`;
     // What B's send returned (route, verdict), kept for a red.

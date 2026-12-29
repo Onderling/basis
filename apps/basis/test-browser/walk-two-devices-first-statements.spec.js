@@ -19,6 +19,7 @@
  *   PEER_TEST_PORT=5273 PEER_TEST_RELAY=ws://127.0.0.1:8797 npx playwright test --project=relay test-browser/walk-two-devices-first-statements.spec.js
  */
 import { test, expect } from '@playwright/test';
+import { fillProfileNameAfterLoad } from './helpers.js';
 import { bootPeer, teardown, gotoCircles, pair, log } from './peerHarness.js';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
@@ -76,7 +77,7 @@ test('a rename on one device and a disclosure on the other, each its first state
     const newName = `Anna ${Date.now().toString(36).slice(-4)}`;
     await gotoCircles(A1.page);
     await A1.page.locator('.cc-persona-button__button').click(); await A1.page.waitForTimeout(1200);
-    await A1.page.locator('.cc-persona-panel__name').click(); await A1.page.locator('.cc-profile__name').fill(newName);
+    await A1.page.locator('.cc-persona-panel__name').click(); await fillProfileNameAfterLoad(A1.page, newName);
     const renamed = A1.page.locator('.cc-profile__save').click();
     const disclosed = (async () => {
       await call(A2.page, 'agents', 'setProfileProperty', { id: 'default', key: 'place', value: 'Groningen' });

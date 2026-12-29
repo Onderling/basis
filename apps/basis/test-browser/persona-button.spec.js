@@ -6,6 +6,7 @@
  *   PEER_TEST_PORT=5273 npx playwright test --project=no-relay test-browser/persona-button.spec.js
  */
 import { test, expect } from '@playwright/test';
+import { fillProfileNameAfterLoad } from './helpers.js';
 
 test.setTimeout(90_000);
 
@@ -26,7 +27,7 @@ test('the persona button is on every tab with the settings button, opens the pan
   await expect(page.locator('[data-tab="circles"]')).toHaveClass(/is-active/);
   await page.locator('.cc-persona-panel__name').click();
   await expect(page.locator('.cc-persona-editor .cc-profile__name'), 'the editor opens from any tab').toBeVisible({ timeout: 15_000 });
-  await page.locator('.cc-persona-editor .cc-profile__name').fill('Anna Bakker');
+  await fillProfileNameAfterLoad(page, 'Anna Bakker', { scope: '.cc-persona-editor' });
   await page.locator('.cc-persona-editor .cc-profile__save').click();
   await page.waitForTimeout(1500);
   await page.locator('.cc-screen-panel__close, .cc-window__close').click();

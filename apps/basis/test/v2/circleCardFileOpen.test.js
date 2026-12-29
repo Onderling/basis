@@ -67,7 +67,7 @@ describe('a card\'s file this device does not hold is asked of its poster', () =
     const { media, callSkill, seen } = asking();
     const r = await readCircleCardFile({ card: bigCard, media, circleId: 'c1', posterRef: 'ann', callSkill, sleep: noSleep });
     expect(seen.asked, 'nobody was asked').toEqual([{ app: 'pinboard', op: 'askCircleMedia', args: { groupId: 'c1', key: KEY, to: ['ann'] }, opts: { door: 'tap' } }]);
-    expect(seen.expected).toEqual([[KEY, 'ann']]);
+    expect(seen.expected).toEqual([[KEY, ['ann']]]);
     expect(r).toEqual({ ok: true, dataB64: 'JVA=', mime: 'application/pdf', name: 'Rooster.pdf' });
   });
   it('an ask that brings nothing in time says it asked, not that the file is nowhere', async () => {

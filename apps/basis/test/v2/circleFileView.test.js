@@ -43,13 +43,47 @@ describe('a tap on a circle file', () => {
     const bucket = { expect: (key, askedRef) => order.push(['expect', key, askedRef]) };
     const callSkill = async (app, op) => { order.push(['ask', op]); return { sent: 1 }; };
     await s.run({ media: { openFullImage: async () => { throw new Error('not held'); }, mediaGateway: { bucket } }, callSkill });
-    expect(order).toEqual([['expect', KEY, 'anna'], ['ask', 'askCircleMedia']]);   // asked of the poster alone
+    expect(order).toEqual([['expect', KEY, ['anna']], ['ask', 'askCircleMedia']]);   // asked of the poster alone
   });
 
   it('nothing arrives in time: the thumbnail stays, marked waiting, and the tap says it asked', async () => {
     const s = setup();
     expect(await s.run()).toBe('asked');
     expect(s.shown).toEqual([{ uri: att.thumbnail, pending: true }]);
+  });
+
+  // THE BOX KEEPS A CIRCLE'S FILES AND ANSWERS AN ASK (decision 2026-12-23): when the poster does not answer in time, the
+  // circle's box members (the rows that say `kind: 'function'`) are asked too, once, and noted on the bucket first
+  it('the poster does not answer: after a while the circle\'s box is asked too, noted first, and the picture comes from it', async () => {
+    const order = []; let held = false;
+    const roster = [{ webid: 'anna' }, { webid: 'bram' }, { webid: 'box-1', kind: 'function' }];
+    const bucket = { expect: (key, refs) => order.push(['expect', refs]) };
+    const media = { openFullImage: async () => { if (held) return { bytes: PNG, media: { mime: 'image/png' } }; throw new Error('not held'); }, mediaGateway: { bucket } };
+    const callSkill = async (app, op, args) => {
+      if (op === 'listGroupMembers') return { members: roster };
+      order.push(['ask', args.to]);
+      if (args.to.includes('box-1')) held = true;   // the box answers; the poster never does
+      return { sent: 1 };
+    };
+    const s = setup();
+    expect(await s.run({ media, callSkill, waitMs: 100, stepMs: 5, boxAfterMs: 20 })).toBe('arrived');
+    expect(order).toEqual([['expect', ['anna']], ['ask', ['anna']], ['expect', ['box-1']], ['ask', ['box-1']]]);
+  });
+
+  it('the poster answers before the wait for the box is over: the box is not asked', async () => {
+    const asked = [];
+    const callSkill = async (app, op, args) => { asked.push(op === 'askCircleMedia' ? args.to : op); return { members: [{ webid: 'box-1', kind: 'function' }] }; };
+    const s = setup({ heldAfter: 2 });
+    expect(await s.run({ callSkill, waitMs: 100, stepMs: 5, boxAfterMs: 50 })).toBe('arrived');
+    expect(asked).toEqual([['anna']]);
+  });
+
+  it('a circle with no box: only the poster is asked, as before', async () => {
+    const asked = [];
+    const callSkill = async (app, op, args) => { asked.push(op === 'askCircleMedia' ? args.to : op); return { members: [{ webid: 'anna' }, { webid: 'bram' }] }; };
+    const s = setup();
+    expect(await s.run({ callSkill, waitMs: 100, stepMs: 5, boxAfterMs: 20 })).toBe('asked');
+    expect(asked).toEqual([['anna'], 'listGroupMembers']);
   });
 
   it('the author named on the carried post (source.from) is the one asked', async () => {

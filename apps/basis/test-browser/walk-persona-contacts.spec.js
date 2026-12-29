@@ -13,7 +13,7 @@
 import { test, expect } from '@playwright/test';
 import { bootPeer, teardown, gotoCircles, log, sendDirectMessage, waitForContactMessageDetailed } from './peerHarness.js';
 import { addByLink } from './contactsWalk.js';
-import { fillFounderHandle, openCircleAdd } from './helpers.js';
+import { fillFounderHandle, openCircleAdd, fillProfileNameAfterLoad } from './helpers.js';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
 test.skip(!R1, 'needs PEER_TEST_RELAY');
@@ -22,7 +22,7 @@ const call = (page, app, op, args = {}) => page.evaluate(([a, o, x]) => window.o
 const bookRow = async (page, webid) => ((await call(page, 'pinboard', 'listContacts', {}))?.contacts ?? []).find((c) => c.webid === webid) ?? null;
 async function nameMe(page, name) {
   await page.locator('.cc-persona-button__button').click(); await page.waitForTimeout(1200);
-  await page.locator('.cc-persona-panel__name').click(); await page.locator('.cc-profile__name').fill(name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close, .cc-window__close').click();
+  await page.locator('.cc-persona-panel__name').click(); await fillProfileNameAfterLoad(page, name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close, .cc-window__close').click();
 }
 async function openThread(page, contactId) {
   await gotoCircles(page);

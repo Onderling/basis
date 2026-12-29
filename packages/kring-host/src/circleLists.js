@@ -52,6 +52,9 @@ export const LISTS_ACCEPTS_MANIFEST = Object.freeze({
 /**
  * A self-contained lists service: per-circle store + policy-driven create/add/complete/remove + render tree.
  *
+ * `peekStoreFor` (optional, with `storeFor`) answers a read's look at a circle's store, null while it is not built:
+ * the agent's `circleStorePeek`. Exposed as `peekStore(circleId)`.
+ *
  * `openForWrite` (optional, with `storeFor`) opens a circle before a write from outside the lists' ops (a share), so
  * the circle's sync runs: the agent's `ensureCircleSync`. Exposed as `openForWrite(circleId)`.
  *
@@ -60,7 +63,7 @@ export const LISTS_ACCEPTS_MANIFEST = Object.freeze({
  * store's physical keys BE the canonical `resourceUriFor` pod URIs (`<podRoot>/group/<circleId>/items/<id>.json`).
  * Omitted → `createCircleStores`' `mem://circles/` default (the no-pod memory/IDB path).
  */
-export function makeCircleLists({ storeFor, openForWrite = null, dataSource, manifests, rootPrefix } = {}) {
+export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = null, dataSource, manifests, rootPrefix } = {}) {
   // WHICH STORE. A composition that has one — every production shell — passes `storeFor`, the circle's
   // own `CircleItemStore`, and lists then live where every other item lives: one store per circle, on the
   // one fan-out path, obeying the circle's data-move branch (fan-out · pod-signal · pod-only · ref+blob)
@@ -80,6 +83,10 @@ export function makeCircleLists({ storeFor, openForWrite = null, dataSource, man
     // silently falling back to a private store is how this feature came to have two of them.
     if (!store) throw new Error(`circleLists: no store for circle "${circleId}" — the composition wired storeFor but it returned nothing`);
     return store;
+  };
+  const peek = (circleId) => {
+    if (typeof peekStoreFor === 'function') { try { return peekStoreFor(circleId) ?? null; } catch { return null; } }
+    try { return s(circleId); } catch { return null; }
   };
   const CONTAINER_TYPES = ['list', 'board'];   // heterogeneous containers rendered by the panel (no row-actions)
 
@@ -117,6 +124,13 @@ export function makeCircleLists({ storeFor, openForWrite = null, dataSource, man
      * `ensureCircleSync`); without one there is nothing to open (a private registry syncs nothing).
      */
     openForWrite: async (circleId) => { if (typeof openForWrite === 'function') await openForWrite(circleId); },
+    /**
+     * A READ's look at the circle's store: null while it is not built, so a read never builds (and caches) a store before
+     * its medium exists, as `hostCircles.storeFor` does for a post's read. A composition over the circle store passes
+     * `peekStoreFor` (the agent's `circleStorePeek`); without one this is `storeFor` (a private registry builds nothing
+     * that could come too early).
+     */
+    peekStore: (circleId) => peek(circleId),
     /**
      * A new list. `opts.defaultChild` — one of the kinds a list accepts — is what a bare add to THIS list makes (a
      * chores list: `task`); one the list type does not accept is not stored, so the type's default applies.
@@ -158,6 +172,20 @@ export function makeCircleLists({ storeFor, openForWrite = null, dataSource, man
       return all.filter((i) => CONTAINER_TYPES.includes(i.type));
     },
     tree:      (circleId, listId) => projectContainer(s(circleId), listId, { renderFor }),
+    /**
+     * A SCREEN'S READS: the containers and one container's tree, through the look (`peekStore`), never building a store.
+     * Before the circle opens they show nothing (no containers, no tree); the screen follows its circle, and the agent
+     * says the circle changed when it opens one, so the rows come then. Both shells' lists views read through these.
+     */
+    async lookContainers(circleId) {
+      const store = peek(circleId);
+      if (!store) return [];
+      return (await store.list()).filter((i) => CONTAINER_TYPES.includes(i.type));
+    },
+    async lookTree(circleId, listId) {
+      const store = peek(circleId);
+      return store ? projectContainer(store, listId, { renderFor }) : null;
+    },
     /** The accepted child kinds for a container type, and whether the choice is AMBIGUOUS (≥2, no default). */
     addKinds(containerType) {
       const kinds = policy.acceptsFor(containerType);

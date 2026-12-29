@@ -163,6 +163,10 @@
     "what": "Laat zien hoe het staat met een lid van de kring.",
     "params": {"webid": "wie", "after": "sinds wanneer"}
   },
+  "myCircleExit": {
+    "what": "Zeg of je deze kring hebt verlaten, of eruit bent gezet.",
+    "params": {"selves": "als wie"}
+  },
   "getGroupRules": {
     "what": "Laat de regels van je kring zien.",
     "params": {}

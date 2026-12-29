@@ -297,6 +297,10 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       const mine = await signerFor(circleId);
       const myId = mine?.identity ?? mine;
       own = myId?.pubKey === author && (mine?.ref ?? myId.pubKey) === ref;
+      // …or one of this device's OTHER selves there (`others`: a persona's own key in this circle): a leave takes the
+      // circle off the persona, and its own leave must still bind on its own device
+      const others = !own && mine?.others ? (typeof mine.others === 'function' ? await mine.others() : mine.others) : null;
+      if (Array.isArray(others)) own = others.some((o) => o?.pubKey === author && o?.ref === ref);
     } catch { own = false; }
     if (own && !isCeremonyKind(kind)) return true;
     if (typeof verifyBinding === 'function') {

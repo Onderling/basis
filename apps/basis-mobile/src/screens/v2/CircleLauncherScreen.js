@@ -192,7 +192,7 @@ import {
 import { createOnboardingFlags, asyncStorageOnboardingIo, keyCardPending } from '../../../../basis/src/v2/onboardingFlags.js';
 import { alphaViewModes, alphaViewMode, isAlphaTab } from '../../../../basis/src/v2/alphaSurface.js';
 import { chatComposerVisible } from '../../../../basis/src/v2/circleTabs.js';
-import { circleHeadBack, backToCircle } from '../../../../basis/src/v2/circleHead.js';
+import { circleHeadBack, backToCircle, circleViewHead } from '../../../../basis/src/v2/circleHead.js';
 import { backText, CHAT_LINE_LOOK } from '../../../../basis/src/v2/uiParts.js';
 import { chatLineFoot, chatLineFace, chatLineFile } from '../../../../basis/src/v2/chatLine.js';
 import { chatLineStyles } from './partStyles.js';
@@ -1881,6 +1881,12 @@ export default function CircleLauncherScreen({
     Alert.alert('', t(r.key));
   };
   const closeCircle = () => { setActiveCircle(null); setSelected(null); setItems([]); setView('list'); };
+  // back from a circle goes where its head says (circleHead.js): the circle list, or Contacten for a contact's
+  // conversation (the help bot's), web parity
+  const leaveCircle = () => {
+    if (circleViewHead(selected, t).back.to !== 'contacten') { closeCircle(); return; }
+    setActiveCircle(null); setSelected(null); setItems([]); setContactThread(null); setView('contacten');
+  };
 
   /**
    * A card shared in the room made a CONTACT: rung 4, the deliberate exchange (an answer opens no thread). The card
@@ -2042,8 +2048,8 @@ export default function CircleLauncherScreen({
       if (view === 'nearby' || view === 'mythings') {
         setView('list'); return true;
       }
-      // Circle detail → close the circle (back to launcher list).
-      if (selected) { closeCircle(); return true; }
+      // Circle detail → back where its head says (the launcher list, or Contacten for a contact's conversation).
+      if (selected) { leaveCircle(); return true; }
       // no onBack fallback (no chat shell to fall back to);
       // at the launcher root, let the system handle (exit).
       return false;
@@ -3171,7 +3177,7 @@ export default function CircleLauncherScreen({
            "Ja, help me" handoff → the mobile create flow (close the help circle, open "+ new circle"). */
         onboardingFlags={onboardingFlags}
         onCreateCircle={() => { closeCircle(); setCreating(true); }}
-        onBack={closeCircle}
+        onBack={leaveCircle}
         onInvite={() => openCircleInvite(selected.id)}
         onSettings={() => setView('settings')}
         onAdmin={() => setView('admin')}
@@ -3866,8 +3872,10 @@ function CircleDetail({
   // the shared gate: chat off, or a circle an admin removed me from (read-only, with the close)
   const gate = composerGate(policy, circle);
   const canPost = gate.canPost;
-  // per-circle bottom tabs derived from policy.features.
-  const tabs = useMemo(() => buildCircleTabs(policy, t), [policy]);
+  // the circle's tabs, derived from policy.features, and its head (circleHead.js): a contact's conversation (the help
+  // bot's) keeps only the conversation and wears the contact's head, not a circle's
+  const head = useMemo(() => circleViewHead(circle, t, buildCircleTabs(policy, t)), [policy, circle?.id]);
+  const tabs = head.tabs;
   const [activeTab, setActiveTab] = useState(DEFAULT_CIRCLE_TAB);
   // Reset to CONVERSATION whenever we switch circles so a non-default tab
   // doesn't persist across opens.
@@ -5118,9 +5126,9 @@ function CircleDetail({
       {/* The head: the shared header part — the back link above ("‹ Circles": circleHead.js says where it goes and what it
           says), the circle's name with the "⋯" beside it; the tabs follow right under it. */}
       <ScreenHeader
-        back={{ label: circleHeadBack(t).place, onBack }}
-        title={circle.name || circle.id}
-        button={{ label: '⋯', variant: 'ghost', a11yLabel: t('circle.view.more'), onPress: () => setMenuOpen(true) }}
+        back={{ label: head.back.place, onBack }}
+        title={head.title}
+        button={head.menu ? { label: '⋯', variant: 'ghost', a11yLabel: t('circle.view.more'), onPress: () => setMenuOpen(true) } : null}
         testID="circle-detail-head" backTestID="circle-detail-back" buttonTestID="circle-detail-more" />
       {/* Chat ↔ Screen pill (v2 §4).
           React Native's accessibilityRole vocabulary doesn't include
@@ -5149,7 +5157,7 @@ function CircleDetail({
         ))}
       </View>
       ) : null}
-      {circle.memberCount != null ? (
+      {head.memberLine && circle.memberCount != null ? (
         <Text style={styles.tileMeta}>{t('circle.members', { count: circle.memberCount })}</Text>
       ) : null}
       {/* the circle's tabs, under its name (derived from policy.features by the shared buildCircleTabs). Only with ≥ 2

@@ -17,8 +17,11 @@ const detail = screen.slice(screen.indexOf('function CircleDetail('), screen.ind
 
 describe('a circle\'s head on the phone', () => {
   it('is the shared header: "‹ Circles" (the shared word) above, the name with the "⋯" beside it', () => {
-    expect(detail).toMatch(/<ScreenHeader\s+back=\{\{ label: circleHeadBack\(t\)\.place, onBack \}\}/);
-    expect(detail).toMatch(/button=\{\{ label: '⋯', variant: 'ghost', a11yLabel: t\('circle\.view\.more'\)/);
+    // the head's words come from the shared circleViewHead (circleHead.js): "‹ Circles" for a circle, "‹ Contacts" for
+    // a contact's conversation (contactCircleHead.dom.test.js holds both)
+    expect(detail).toMatch(/const head = useMemo\(\(\) => circleViewHead\(circle, t, buildCircleTabs\(policy, t\)\)/);
+    expect(detail).toMatch(/<ScreenHeader\s+back=\{\{ label: head\.back\.place, onBack \}\}\s+title=\{head\.title\}/);
+    expect(detail).toMatch(/button=\{head\.menu \? \{ label: '⋯', variant: 'ghost', a11yLabel: t\('circle\.view\.more'\)/);
     expect(detail).toMatch(/buttonTestID="circle-detail-more"/);
     expect(detail).not.toMatch(/<View style=\{styles\.bar\}>/);
   });

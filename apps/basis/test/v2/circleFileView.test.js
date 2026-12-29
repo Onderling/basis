@@ -112,7 +112,10 @@ describe('a post deleted on this device', () => {
     const blobs = { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); }, delete: async (k) => { m.delete(k); } };
     m.set(circleFileId('c1', KEY), 'fp1:x'); m.set(circleFileId('c2', KEY), 'fp1:y');
     const media = { mediaGateway: { bucket: createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({}) }) } };
-    const post = { id: 'p1', attachments: [{ source: line }, { source: { ref: 'https://elsewhere' } }] };
+    // the post's line names the copy held (its digest): a delete forgets that copy, never another post's under the key
+    const { sealedDigest } = await import('@onderling/blob-gateway');
+    const held = { ...line, enc: { ...line.enc, digest: sealedDigest('fp1:x') } };
+    const post = { id: 'p1', attachments: [{ source: held }, { source: { ref: 'https://elsewhere' } }] };
     expect(await forgetPostFiles({ media, post, result: { refusal: { layer: 'availability' } } })).toBe(0);
     expect(m.has(circleFileId('c1', KEY))).toBe(true);
     expect(await forgetPostFiles({ media, post, result: { ok: true } })).toBe(1);

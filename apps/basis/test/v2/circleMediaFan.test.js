@@ -130,12 +130,15 @@ describe("the circle's composition over the fan bucket", () => {
 // overwrite it could spoil anyone's file with other sealed text (the opener then fails, for everyone). Neither the door
 // nor the poster's own put replaces what a key already holds.
 describe('a key already held', () => {
-  it("the door keeps the first copy; a member's second one under the same key is refused", async () => {
+  // a copy is never put over (circleFiles: copies by digest): a member's other text under the key is kept beside
+  // the first and opens only for a line that names it; the same text again is already here
+  it("the door keeps the first copy; a member's second one under the same key never takes its place", async () => {
     const blobs = memoryBlobs(); const refused = [];
     const door = makeCircleMediaPeerHandler({ blobs, isMember: () => true, onRefused: (why) => refused.push(why) });
     await door('ann', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('the real file') });
     await door('mal', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('spoilt') });
     expect(opener(blobs.m.get(circleFileId('c1', 'k1abcdefgh')))).toBe('the real file');
+    await door('cor', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('the real file') });
     expect(refused).toEqual(['already-held']);
   });
   it("the poster's own put does not replace a held key either, and fans nothing", async () => {

@@ -220,8 +220,8 @@ const OWN_LINE_ACTORS = new Set(['bot', 'me']);
 /** What the tile says for them: the circle's answer is the circle speaking (no name in front), the person's own is "You". */
 function ownLineActor(raw, t) {
   if (raw !== 'me' || typeof t !== 'function') return null;
-  const you = t('circle.switcher.you');
-  return you && you !== 'circle.switcher.you' ? you : null;
+  const you = t('circle.tile.you');
+  return you && you !== 'circle.tile.you' ? you : null;
 }
 
 /** A landed item on the tile: who (a name, never a key) and its kind in words: "Tester B: 🙋 Vraag". */

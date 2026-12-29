@@ -135,8 +135,8 @@ The long form of each, with its case: [`working-lessons.md`](docs/conventions/wo
 - **When two layers hold the same fact, pin the agreement**, not either value.
 - **Grep every identifier you introduce against the file you put it in**; `src/screens/**` has no test coverage.
 - **The verification ladder.** Rungs 0–2 (the one red-first test · the affected tests + guards · the cheapest REAL
-  thing) before the PR; the CI gate gates the merge; the browser tail runs after the merge and gates the release. A
-  shell, transport or box change never skips rung 2 — [`verification-ladder.md`](docs/conventions/verification-ladder.md).
+  thing) before the PR; the CI gate gates the merge; the PR's own run carries the browser shards, so never start `test.yml`
+  by hand for a PR. A shell, transport or box change never skips rung 2 — [`verification-ladder.md`](docs/conventions/verification-ladder.md).
 - **Live-LLM tests run only with `LIVE_LLM=1`** and never on a machine holding the production key.
 
 **Git, shells and Frits**

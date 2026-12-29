@@ -18,32 +18,10 @@ export function yourNameOf(profile) {
 }
 
 /**
- * The names the CURRENT bots of the person's circles go by (their roster rows proven `function`, the admitting admin's
- * word): a person may not take one, because a bot is addressed by its name in chat and the roster fold refuses a member
- * statement that names a bot's name. Read through the waist (`listMyCircles`, then each circle's `listGroupMembers`),
- * lower-cased; a circle whose roster cannot be read adds nothing.
- */
-async function botNamesAcross(callSkill) {
-  const names = new Set();
-  let circles = [];
-  try { circles = (await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []; } catch { circles = []; }
-  for (const c of Array.isArray(circles) ? circles : []) {
-    const groupId = typeof c === 'string' ? c : c?.id;
-    if (typeof groupId !== 'string' || !groupId) continue;
-    let rows = [];
-    try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId }))?.members ?? []; } catch { rows = []; }
-    for (const m of Array.isArray(rows) ? rows : []) {
-      if (m?.provenKind === 'function' && typeof m.handle === 'string' && m.handle.trim()) names.add(m.handle.trim().toLowerCase());
-    }
-  }
-  return names;
-}
-
-/**
  * Save what was typed as the person's name, both facts, as typed (trimmed at its ends only). A fact that already
  * holds the name is not written again.
  *
- * A name a current bot of one of the person's circles goes by is refused before anything is written (case-blind), with
+ * A name a current bot of one of the person's circles goes by is refused by `setMyHandle` (the one rule, case-blind), with
  * its own words: saved, it would show here while members never see it. The name in circles (`handle`) is written
  * FIRST: when it fails nothing changed; when it went and the card's name did not, the answer says so ("partly saved"),
  * never the plain failure beside a name that did change.
@@ -63,11 +41,12 @@ export async function saveYourName(value, { callSkill, profile = null } = {}) {
     return Boolean(r) && !r.error;
   };
   const handleChanges = profile?.handle !== name;
-  if (handleChanges && (await botNamesAcross(callSkill)).has(name.toLowerCase())) {
-    return { ok: false, error: 'circle.vandaag.onboarding_handle_bot' };
-  }
-  if (handleChanges && !(await write('setMyHandle', { handle: name }))) {
-    return { ok: false, error: 'circle.vandaag.onboarding_handle_failed' };
+  if (handleChanges) {
+    // setMyHandle refuses a name a current bot of one of the person's circles goes by (the one rule, in pinboard)
+    let r = null;
+    try { r = await callSkill('pinboard', 'setMyHandle', { handle: name }); } catch { r = null; }
+    if (r?.bot) return { ok: false, error: 'circle.vandaag.onboarding_handle_bot' };
+    if (!r || r.error) return { ok: false, error: 'circle.vandaag.onboarding_handle_failed' };
   }
   if (profile?.displayName !== name && !(await write('setMyDisplayName', { displayName: name }))) {
     return { ok: false, error: handleChanges ? 'circle.vandaag.onboarding_handle_partly' : 'circle.vandaag.onboarding_handle_failed' };

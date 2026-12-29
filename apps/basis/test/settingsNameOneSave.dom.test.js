@@ -28,6 +28,10 @@ function host({ members = [{ webid: 'did:me', handle: 'Anna' }], fail = {} } = {
     if (op === 'getHolidayMode') return { holidayMode: false };
     if (op === 'listMyCircles') return { circles: ['c1'] };
     if (op === 'listGroupMembers') return { members };
+    // as pinboard's setMyHandle: a name a current bot of one of the circles goes by is refused, nothing written
+    if (op === 'setMyHandle' && members.some((m) => m.provenKind === 'function' && m.handle.toLowerCase() === String(args?.handle ?? '').toLowerCase())) {
+      return { error: 'handle-taken', reason: 'handle-taken', bot: true };
+    }
     if (op === 'setMyHandle' || op === 'setMyDisplayName') {
       writes.push([op, args]);
       return fail[op] ? { error: 'down' } : { ok: true };

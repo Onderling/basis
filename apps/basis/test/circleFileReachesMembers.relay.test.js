@@ -80,6 +80,8 @@ describe('over a relay', () => {
     expect(arrived, `not kept on Bram's device; refused: ${bram.refused.join(',')}`).toBe(true);
   }, 60_000);
 
+  // a copy is never put over: other sealed text under the key is kept BESIDE his (circleMediaFan.js, copies by digest)
+  // and opens only for a line naming its own digest
   it("a member's second copy under a key Bram holds does not replace his: the file still opens", async () => {
     const bucket = createFanMediaBucket({
       circleId: C,
@@ -88,11 +90,12 @@ describe('over a relay', () => {
     });
     const up = await uploadBlob({ bytes: new Uint8Array([3, 1, 4, 1, 5]), bucket, sealer });
     expect(await soon(() => bram.blobs.m.has(circleFileId(C, up.key)))).toBe(true);
-    const refusedBefore = bram.refused.length;
+    const heldBefore = bram.blobs.m.size;
+    const firstCopy = bram.blobs.m.get(circleFileId(C, up.key));
     // the same key, other sealed text, sent by a member as any hostile client would (the op, around the bucket)
     await anna.agent.callSkill('pinboard', 'broadcastCircleMedia', { groupId: C, key: up.key, sealed: sealer('spoilt') });
-    expect(await soon(() => bram.refused.length > refusedBefore)).toBe(true);
-    expect(bram.refused.at(-1)).toBe('already-held');
+    expect(await soon(() => bram.blobs.m.size > heldBefore), 'the second copy was not kept beside the first').toBe(true);
+    expect(bram.blobs.m.get(circleFileId(C, up.key)), 'the first copy was put over').toBe(firstCopy);
     const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
     const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
     const { bytes } = await openBlob({ ref: up.manifestLine, gate, token: 't', opener, fetch: (url) => his.fetchPresigned(url) });

@@ -49,7 +49,7 @@ export async function openBlob({ ref, gate, token, opener, fetch: fetchImpl, req
 
   // 2: resolve access through the poortwachter. Deny-by-default — anything short of
   // an explicit { url } is a denial (never try to reach the bucket around the gate).
-  const gated = await gate(token, refStr);
+  const gated = await gate(token, refStr, { digest });   // the line's digest names the copy (a bucket holding copies by digest)
   if (!gated || gated.denied || !gated.url) {
     const reason = gated && gated.reason ? ` (${gated.reason})` : '';
     throw new Error(`openBlob: access denied${reason}`);

@@ -151,7 +151,8 @@ export async function forgetPostFiles({ media, post, result }) {
   for (const att of Array.isArray(post?.attachments) ? post.attachments : []) {
     const ref = att?.source?.ref;
     if (typeof ref !== 'string' || !ref.startsWith('blob://')) continue;
-    try { await bucket.delete(ref.slice('blob://'.length)); forgot += 1; } catch { /* the copy stays, sealed */ }
+    // the copy the post's line names (by its digest), never another post's copy under the same key
+    try { await bucket.delete(ref.slice('blob://'.length), att.source.enc?.digest ?? null); forgot += 1; } catch { /* the copy stays, sealed */ }
   }
   return forgot;
 }

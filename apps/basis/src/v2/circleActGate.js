@@ -21,8 +21,7 @@ import { verbKind, circleArg } from '@onderling/app-manifest';
 import { isPersonDoor } from '../ownActions.js';
 import { effectiveCapabilities, checkCapability } from './capabilityGate.js';
 import { refuse } from './refusal.js';
-import { isAppSurfaceEnabled } from './appFeature.js';
-import { isFeatureEnabled } from './circlePolicy.js';
+import { circleAppOn } from './capabilityScope.js';
 import { processRefusalLog } from './refusalLog.js';
 import { isOwnPlaceId } from './grantsManifest.js';
 import { contentLineChanges } from './contentLine.js';
@@ -93,8 +92,8 @@ export function circleWriteTarget({ app, op, args = {}, manifests = [], activeCi
  */
 export function circleCapabilityVerdict({ app, op = null, atom = null, noun = null, args = {}, manifests = [], policy = {}, optOuts = null }) {
   const sources = (Array.isArray(manifests) ? manifests : []).map((x) => ({ manifest: x, appOrigin: x?.app }));
-  // the app is on in this circle, read as the typed path reads it (`isAppSurfaceEnabled` over the circle's policy)
-  const appOn = isAppSurfaceEnabled(app, policy ?? {}, isFeatureEnabled);
+  // the app is on in this circle: the one scope the own rows and the consent offer too (capabilityScope.js)
+  const appOn = circleAppOn(app, policy);
   const eff = effectiveCapabilities(sources, { apps: appOn ? [app] : [], capabilities: policy?.capabilities, optOuts });
   const ask = { op, appOrigin: app, args, ...(op ? {} : { atom, noun }) };
   const r = checkCapability(ask, eff);

@@ -622,15 +622,15 @@
   "tile": {
     "said": {
       "chore_claimed": {
-        "text": "{{noun}} '{{title}}' is taken.",
+        "text": "{{noun}} '{{title}}' is taken{{when}}.",
         "doc": "A circle tile's preview of the circle's own answer about a task taken by the person; {{noun}} is the declared noun (noun.task), never the household bot's word."
       },
       "chore_theirs": {
-        "text": "{{noun}} '{{title}}' is {{name}}'s.",
+        "text": "{{noun}} '{{title}}' is {{name}}'s{{when}}.",
         "doc": "A circle tile's preview of the circle's own answer about a task now someone's ({{name}}); {{noun}} is the declared noun (noun.task), never the household bot's word."
       },
       "chore_given": {
-        "text": "{{noun}} '{{title}}' is assigned.",
+        "text": "{{noun}} '{{title}}' is assigned{{when}}.",
         "doc": "A circle tile's preview of the circle's own answer about a task assigned to someone; {{noun}} is the declared noun (noun.task), never the household bot's word."
       },
       "chore_open": {
@@ -638,7 +638,7 @@
         "doc": "A circle tile's preview of the circle's own answer about a task given back to nobody; {{noun}} is the declared noun (noun.task), never the household bot's word."
       },
       "chore_due": {
-        "text": "{{noun}} '{{title}}' has a day.",
+        "text": "{{noun}} '{{title}}' is on {{when}}.",
         "doc": "A circle tile's preview of the circle's own answer about a task given a day; {{noun}} is the declared noun (noun.task), never the household bot's word."
       },
       "chore_removed": {
@@ -648,6 +648,14 @@
       "chore_edited": {
         "text": "{{noun}} '{{title}}' is changed.",
         "doc": "A circle tile's preview of the circle's own answer about a task changed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_held": {
+        "text": "{{noun}} '{{title}}' is held by {{who}}{{when}}.",
+        "doc": "A circle's tile: its answer that a task is held, by whom and when, named by the declared noun."
+      },
+      "chore_nobody": {
+        "text": "{{noun}} '{{title}}' has nobody yet{{when}}.",
+        "doc": "A circle's tile: its answer that nobody holds a task yet, named by the declared noun."
       }
     },
     "menu": {
@@ -3557,10 +3565,6 @@
       "text": "My settings for this circle",
       "doc": "Personal override sheet heading (board 6A)."
     },
-    "chatOff": {
-      "text": "Turn chat off",
-      "doc": "Override: silence this circle's chat for me."
-    },
     "agentsMayContactMe": {
       "text": "Agents may contact me",
       "doc": "Override: allow LLM agents to address me."
@@ -3572,6 +3576,10 @@
     "notices": {
       "text": "Lines I want to see",
       "doc": "Member override: the private per-kind choice over the circle’s notice defaults (decision 4)."
+    },
+    "fold": {
+      "text": "{{app}} · {{on}} of {{total}}",
+      "doc": "A circle's settings, the person's own part: the closed fold of one app's capabilities — the app's name and how many of them the person takes part in."
     }
   },
   "availability": {

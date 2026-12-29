@@ -294,7 +294,6 @@ import {
 // δ.1 — per-screen materialized-blocks cache (cache-first render).
 import { makeScreenBlocksCacheRN } from '../../core/screenBlocksCacheStorageRN.js';
 import CircleSettingsScreen from './CircleSettingsScreen.js';
-import CircleOverrideScreen from './CircleOverrideScreen.js';
 // the mobile list-screen surface (web≡mobile).
 import CircleListScreen from './CircleListScreen.js';
 // D-mig-mobile-1b — list-screen config is now SOURCED from the projected manifest
@@ -662,7 +661,7 @@ export default function CircleLauncherScreen({
   const personClockRef = useRef(null);
   useEffect(() => { selectedIdRef.current = selected?.id ?? null; }, [selected]);
   // M3 — sub-view within the launcher: 'list' | 'availability' | 'detail'
-  // | 'settings' | 'override'.  `selected` carries the active circle for
+  // | 'settings'.  `selected` carries the active circle for
   // detail/settings/override.
   // Boot lands on CIRCLES ('list') for now (Frits, 2026-08-31) — the social front door, not the
   // screen manager. The landing choice is to become a SETTING later, "last used" among its options.
@@ -2018,7 +2017,7 @@ export default function CircleLauncherScreen({
       if (view === 'screens' && expandedBlockId) { setExpandedBlockId(null); return true; }
       // Sub-views under a selected circle → back to detail.
       if (selected && (
-        view === 'settings' || view === 'override' || view === 'viewas'
+        view === 'settings' || view === 'viewas'
         || view === 'advisor' || view === 'skills' || view === 'folio'
         || view === 'rules' || view === 'lists'
       )) { setView('detail'); return true; }
@@ -2507,6 +2506,10 @@ export default function CircleLauncherScreen({
     // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation) — web twin: circleApp
     replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await bundle?.contactChannel?.rehydrate?.(id)) },
   });
+  // what the sheet READS while it paints (its turns, its suggestions): one door per render, made only when read; an act
+  // (a read, a send, a card) keeps a door of its own, since a door holds the line it is reading
+  let plusPaintDoor = null;
+  const plusDoorToPaint = () => (plusPaintDoor ??= plusDoorNow());
 
   // THE "+" SHEET, on every tab (the person's own entry): its line, their own acts, their Me actions — one element the tab
   // frame paints wherever it is (`WithTabBar` plusSheet), opened by the floating "+" there or by an own row on Vandaag
@@ -2541,7 +2544,7 @@ export default function CircleLauncherScreen({
         // the free line: an own act; or, for something that lives in a circle, that circle's act: run at once where the
         // circle is clear, else the card asks which (plusLineOutcome); the own model reads only what the plain reading
         // missed (their settings' route only; none set = no model). Web twin: circleApp.js
-        turns={(asSelf) => plusDoorNow().turns({ asSelf })}
+        turns={(asSelf) => plusDoorToPaint().turns({ asSelf })}
         repliesFor={(asSelf) => plusDoorNow().replies({ asSelf })} turnsTick={plusTurnsTick}
         // a connected program's card: Yes / No answer it on this device (the one op), then the thread shows how it ended (web twin)
         onHeldAnswer={async (held, yes) => {
@@ -2560,7 +2563,7 @@ export default function CircleLauncherScreen({
         // forgetting the conversation is the door's own op (`assistant-forget`), as in a private Telegram chat (web twin)
         onForget={plusThread ? async (asSelf) => { await plusDoorNow().forget({ asSelf }); setPlusTurnsTick((n) => n + 1); } : null}
         // under the line: on "/" the door's commands (the "/" list), else the lines it reads here (web twin: circleApp.js)
-        suggestFor={(typed) => plusDoorNow().suggest(typed, { pool: plusPool })}
+        suggestFor={(typed) => plusDoorToPaint().suggest(typed, { pool: plusPool })}
         onRead={async (line, asSelf, o) => {
           // the ONE "+" door (shared with web): help, then the plain reading, then the person's own model through the
           // assistant engine; it keeps the line and what it answered in the thread
@@ -2980,9 +2983,6 @@ export default function CircleLauncherScreen({
       />
     );
   }
-  if (selected && view === 'override') {
-    return <CircleOverrideScreen store={overrideStore} policyStore={policyStore} circleId={selected.id} onBack={() => setView('detail')} backLabel={toCircle} />;
-  }
   if (selected && view === 'viewas') {
     // F-5.1 — real member directory loaded in onViewAs via listGroupMembers.
     return <CircleViewAsScreen members={viewAsMembers} policy={viewAsPolicy} onBack={() => setView('detail')} backLabel={toCircle} />;
@@ -3189,7 +3189,6 @@ export default function CircleLauncherScreen({
         // list opens; the reply or the person tap only names who.
         onOpenContact={(c) => openContactThreadById(c?.contactId, { handed: c })}
         onReportMessage={(row) => { if (row?.id) fileCircleReportMobile('message', row.id, (row?.event?.payload?.text || '').slice(0, 48)); }}
-        onMine={() => setView('override')}
         onViewAs={async () => {
           const p = await policyStore.get(selected.id);
           setViewAsPolicy(p?.revealPolicy ?? 'pairwise');
@@ -3611,7 +3610,7 @@ function CircleDetail({
   onCircleControl = null, circleTransport = null,
   // Task #13 — onboarding first-run flags (shared store) + the create-flow handoff.
   onboardingFlags = null, onCreateCircle = null,
-  onBack, onSettings, onMine, onViewAs, onAdvisor, onSkills, onFiles, onRules, onRecipes, onAdmin, onLists, onShare, onInvite, onGovernance, onReportMember, onReportPost, onReportMessage,
+  onBack, onSettings, onViewAs, onAdvisor, onSkills, onFiles, onRules, onRecipes, onAdmin, onLists, onShare, onInvite, onGovernance, onReportMember, onReportPost, onReportMessage,
   // A reply to a post persists into (and opens) the poster's contact thread — the launcher owns both.
   contactChannel = null, askOffering = null, notePeer = null, identityOf = null, onOpenContact = null,
   // a circle an admin removed this person from: the close (`dismissRemovedCircle`), offered where the composers were
@@ -5179,7 +5178,7 @@ function CircleDetail({
             const handlers = {
               invite: onInvite, settings: onSettings, lists: onLists,
               contacts: () => setScreenPanel({ screen: 'contacts' }),   // filterable list-screen
-              override: onMine, viewAs: onViewAs, advisor: onAdvisor, skills: onSkills,
+              viewAs: onViewAs, advisor: onAdvisor, skills: onSkills,
               files: onFiles, rules: onRules, recipes: onRecipes, admin: onAdmin, share: onShare,
               governance: onGovernance,
             };

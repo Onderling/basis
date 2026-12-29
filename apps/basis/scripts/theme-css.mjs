@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THEME } from '../src/v2/theme.js';
 import { LOOKS, DEFAULT_LOOK, LOOK_IDS, PERSON_COLOURS } from '../src/v2/looks.js';
-import { CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK, SHORT_CHOICE_LOOK, PAGE_HEADER_LOOK } from '../src/v2/uiParts.js';
+import { CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK, SHORT_CHOICE_LOOK, PAGE_HEADER_LOOK, FOLD_LOOK } from '../src/v2/uiParts.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'web/v2/theme.css');
@@ -130,7 +130,9 @@ ${lookVars('persona', PERSONA_CARD_LOOK)}
 ${lookVars('pick', { box: SHORT_CHOICE_LOOK.box, one: SHORT_CHOICE_LOOK.one, on: SHORT_CHOICE_LOOK.on, off: SHORT_CHOICE_LOOK.off })}
 
   /* the page header: the way back above the title (PAGE_HEADER_LOOK, src/v2/uiParts.js) */
-${lookVars('page-header', PAGE_HEADER_LOOK)}`;
+${lookVars('page-header', PAGE_HEADER_LOOK)}
+  /* a fold: rows behind one line that opens them (FOLD_LOOK, src/v2/uiParts.js) */
+${lookVars('fold', FOLD_LOOK)}`;
 
 const css = `/* basis v2 — Onderling design tokens (web).
  *

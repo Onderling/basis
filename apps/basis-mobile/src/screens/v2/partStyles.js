@@ -1,7 +1,7 @@
 /** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
  *  the empty line and the short choice, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
  *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-tabs`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
-import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, PAGE_HEADER_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, PAGE_HEADER_LOOK, FOLD_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 export function partStyles(theme) {
   const c = theme.color;
@@ -12,7 +12,7 @@ export function partStyles(theme) {
     header: {
       box: { paddingTop: sp[H.box.padY], paddingBottom: sp[H.box.between], gap: sp[H.box.gap] },
       back: { alignSelf: 'flex-start', paddingVertical: sp[H.back.padY] },
-      backText: { fontSize: ty[H.back.size], color: c[H.back.fg] },
+      backText: { fontSize: ty[H.back.size], fontWeight: wt[H.back.weight], color: c[H.back.fg] },
       row: { flexDirection: 'row', alignItems: 'center', gap: sp[H.title.gap] },
       title: { flex: 1, fontSize: ty[H.title.size], fontWeight: wt[H.title.weight], color: c[H.title.fg] },
     },
@@ -63,6 +63,13 @@ export function partStyles(theme) {
       oneOn: { backgroundColor: c[P.on.bg] },
       text: { fontSize: ty[P.one.size], fontWeight: wt[P.one.weight], color: c[P.off.fg] },
       textOn: { color: c[P.on.fg] },
+    },
+    // a fold (FOLD_LOOK): one line that opens a group of rows, closed until opened
+    fold: {
+      head: { flexDirection: 'row', alignItems: 'center', gap: sp[FOLD_LOOK.head.gap], paddingVertical: sp[FOLD_LOOK.head.padY] },
+      headText: { flex: 1, fontSize: ty[FOLD_LOOK.head.size], fontWeight: wt[FOLD_LOOK.head.weight], color: c[FOLD_LOOK.head.fg] },
+      mark: { fontSize: ty[FOLD_LOOK.head.size], color: c[FOLD_LOOK.mark.fg] },
+      body: { paddingLeft: sp[FOLD_LOOK.body.padX], gap: sp[FOLD_LOOK.body.gap] },
     },
     empty: { fontSize: EMPTY_LINE_LOOK.size, fontStyle: EMPTY_LINE_LOOK.italic ? 'italic' : 'normal', color: c[EMPTY_LINE_LOOK.fg], marginVertical: 8 },
   };

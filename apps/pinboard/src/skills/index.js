@@ -694,6 +694,16 @@ async function memberStatusCore(scope, a) {
   return memberStatusFrom({ folded, statements, webid, after: asked });
 }
 
+/**
+ * A CIRCLE'S CURRENT BOTS by name, from its folded roster: `provenKind: 'function'` is the admitting admin's word, never
+ * a member's own claim. The one rule both name doors ask: the admin at a join (`botNamesIn`) and `setMyHandle`.
+ */
+async function botNamesInCircle(scope, groupId, from) {
+  const r = await listGroupMembersCore(scope, { groupId }, { from });
+  return (r?.members ?? []).filter((m) => m?.provenKind === 'function' && typeof m.handle === 'string' && m.handle.trim())
+    .map((m) => ({ webid: m.webid, handle: m.handle }));
+}
+
 async function listGroupMembersCore(scope, a, ctx) {
   // Thin wrapper: the full roster-read logic — the foreign-caller ALLOWLIST gate AND the
   // local-viewer release read — lives in `@onderling/circles` (`listCircleMembers`). Pinboard
@@ -1634,7 +1644,9 @@ export function buildSkills({
       return { contact: m, ...(pk ? { personKey: pk } : {}) };
   }
 
-  return [
+  // a skill of this set, by id, for another to ask (read when called, never while the set is built)
+  const ownSkill = (id) => skills.find((sk) => sk.id === id)?.handler ?? null;
+  const skills = [
     /**
      * postRequest({text, intent?, kind?, requiredSkills?, dueAt?, timeoutMs?, expectClaims?})
      *
@@ -2216,6 +2228,15 @@ export function buildSkills({
       const a = dataArgs(parts);
       const v = validateHandle(a.handle ?? '');
       if (!v.ok) return { error: 'invalid-handle', reason: v.reason };
+      // A BOT'S NAME IS ITS OWN: the name in circles reaches every circle the self is on, so a name a current bot of
+      // any of them goes by (case-blind; the bot itself excepted) is refused before anything is written, at this one
+      // door every name-setter goes through (the name card, a create, a join, Nearby)
+      const want = v.handle.trim().toLowerCase();
+      const circles = new Set([...(((await ownSkill('listMyCircles')?.({ from }).catch(() => null))?.circles) ?? []), ...(typeof a.groupId === 'string' && a.groupId ? [a.groupId] : [])]);
+      for (const gid of circles) {
+        const bots = await botNamesInCircle(scope, gid, from).catch(() => []);
+        if (bots.some((b) => b.webid !== from && b.handle.trim().toLowerCase() === want)) return { error: 'handle-taken', reason: 'handle-taken', bot: true };
+      }
       const updated = await selfProfile?.set?.(from, { handle: v.handle });
       if (!updated) return { error: 'not-a-self-here' };
       return { handle: v.handle, _sync: simulateSync() };
@@ -2652,11 +2673,7 @@ export function buildSkills({
         keepsSharedPod: async (gid) => postureHasSharedPod((await circleStoragePolicyOf(gid)).policy),
         // the circle's current bots, from the folded roster (provenKind: the admitting admin's word, never a member's
         // own claim): a joiner may not take a bot's name
-        botNamesIn: async (gid) => {
-          const r = await listGroupMembersCore(scope, { groupId: gid }, { from });
-          return (r?.members ?? []).filter((m) => m?.provenKind === 'function' && typeof m.handle === 'string')
-            .map((m) => ({ webid: m.webid, handle: m.handle }));
-        },
+        botNamesIn: (gid) => botNamesInCircle(scope, gid, from),
       }, { a: dataArgs(parts), from });
     }, {
       description: 'Admin-side peer validator: confirms a joiner-presented code + records redemption.',
@@ -4768,6 +4785,7 @@ export function buildSkills({
       visibility:  'authenticated',
     }),
   ];
+  return skills;
 }
 
 // ── Group-aware skill dispatch wrapper ─────────────────────────────────────

@@ -91,7 +91,8 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
   // the conversation of the self this is written as (`turns(asSelf)`, the shared door's). With one self or none ticked it
   // is the general self's (as the door reads it); with several, none until the sheet's question is answered
   const turnsSelf = conversationSelf(asSelf, Array.isArray(selves) ? selves.length : 0);
-  const shownTurns = typeof turns === 'function' ? (turnsSelf ? turns(turnsSelf) : []) : turns;
+  // read only while the sheet shows: a closed sheet paints nothing (each launcher render read the thread before)
+  const shownTurns = !visible ? [] : typeof turns === 'function' ? (turnsSelf ? turns(turnsSelf) : []) : turns;
   const [line, setLineState] = useState('');
   // What the line holds NOW, set in the same event that changes it: a Read (or Enter) right after the last keystroke runs
   // the `read` of the render before that keystroke landed, whose `line` was still the old one (the phone walk: the change

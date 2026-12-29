@@ -41,7 +41,7 @@ describe('the label, the row and the empty line', () => {
 describe('the page header', () => {
   it('the way back on its own line above the title, small and grey; the title in the screen title size', () => {
     const h = partStyles(theme).header;
-    expect(h.backText).toMatchObject({ fontSize: THEME.type.small, color: THEME.color.inkSoft });
+    expect(h.backText).toMatchObject({ fontSize: THEME.type.small, fontWeight: THEME.weight.regular, color: THEME.color.inkSoft });
     expect(h.title).toMatchObject({ fontSize: THEME.type.title, color: THEME.color.ink });
     const parts = read('../src/screens/v2/Parts.js');
     // the back stands before (above) the title's row, never in it

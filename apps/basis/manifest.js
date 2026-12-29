@@ -1460,7 +1460,6 @@ export const basisManifest = {
     { id: 'settings', labelKey: 'circle.settings.title',       target: { kind: 'op',  opId: 'settings' } },
     { id: 'lists',    labelKey: 'circle.lists.title',          target: { kind: 'nav', to: 'lists' } },
     { id: 'contacts', labelKey: 'circle.screen.open.contacts', target: { kind: 'nav', to: 'contacts' } },
-    { id: 'override', labelKey: 'circle.override.title',       target: { kind: 'nav', to: 'override' } },
     { id: 'viewAs',   labelKey: 'circle.viewAs.title',         target: { kind: 'nav', to: 'viewAs' },   requires: ['memberDirectory'] },
     { id: 'advisor',  labelKey: 'circle.advisor.title',        target: { kind: 'nav', to: 'advisor' } },
     { id: 'skills',   labelKey: 'circle.offerings.editor_title',  target: { kind: 'nav', to: 'skills' } },

@@ -69,7 +69,7 @@ import { createSettingsPodMedium } from '../../src/v2/settingsPodMedium.js';
 import { inviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode } from '../../src/v2/inviteDeepLink.js';
 import { alphaViewMode, isAlphaTab, ALPHA_FALLBACK_TAB } from '../../src/v2/alphaSurface.js';
 import { runPendingForget, markerVaultOver, circleIdsFrom } from '../../src/v2/enrolForgets.js';
-import { finishRemoveEverythingAtBoot, cancelRemoveEverything } from '../../src/v2/removeEverythingHere.js';
+import { finishRemoveEverythingAtBoot, cancelRemoveEverything, removalTurns, isRemoveMark, removeClearBegan } from '../../src/v2/removeEverythingHere.js';
 import { removeBrowserExtras } from './browserRemoval.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks, wipeKeyValueStorage, deleteDatabases, restorePhraseWithoutAgent, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
 import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2/basisStorageNames.js';
@@ -10617,13 +10617,22 @@ async function boot() {
     let mark = await readStartOverMark(markerVaultOver(window.localStorage));
     // REMOVE EVERYTHING FROM THIS DEVICE, asked in Settings: the clear runs here, before anything opens a store, and the
     // start goes on as a first start. Not finished (another tab holds a database): said, and the next start tries again.
-    if (mark?.stage === 'remove') {
+    if (isRemoveMark(mark)) {
       await initAppLocale().catch(() => {}); leaveStartLine();
       const markerVault = markerVaultOver(window.localStorage);
-      if (!(await askRemoveAtStart())) { await cancelRemoveEverything(markerVault); tellOtherTabsRemoveDecided(); }
-      else {
-        // the finish reads the mark again (another tab may have kept it meanwhile): nothing asked any more = a start
-        const gone = await finishRemoveEverythingAtBoot({ mark, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowserForRemoval });
+      // every tab of this browser answers in turn (a Web Lock): a "keep it" here cannot take the mark from under a clear
+      // another tab began, and a "remove" re-reads after a keep elsewhere
+      const exclusive = removalTurns(globalThis.navigator?.locks ?? null);
+      // a clear that began and did not finish is not asked again: it goes on
+      if (!removeClearBegan(mark) && !(await askRemoveAtStart())) {
+        const kept = await cancelRemoveEverything(markerVault, { exclusive });
+        // another tab began the clear meanwhile: start again, which finishes it
+        if (!kept.kept) { window.location.reload(); return; }
+        tellOtherTabsRemoveDecided();
+      } else {
+        // the finish reads the mark again (another tab may have kept it meanwhile): nothing asked any more = a start; a
+        // re-read that fails is not finished, said
+        const gone = await finishRemoveEverythingAtBoot({ mark, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowserForRemoval, exclusive });
         if (gone.ran && !gone.ok) { showRemoveNotFinished(gone.code); return; }
         if (gone.ran) tellOtherTabsRemoveDecided();
       }

@@ -619,14 +619,14 @@ export async function revokeOutboundForMember({ fromCircleId, circleIds, recipie
 /** UN-SHARE (revoke) a recipient's canonical access — rotate the group key + ACP-revoke. `not-canonical` otherwise. */
 export async function unshareItemFromCircle({
   itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
-  resolveService, enforcementFor, policyOf,
+  resolveService, enforcementFor, policyOf, wholeShare = false,
 } = {}) {
   const r = _shareResolvers(policyOf);
   return revokeItemShare({
     resolveService: resolveService ?? r.resolveService,
     enforcementFor: enforcementFor ?? r.enforcementFor,
     policyOf: r.policyOf,
-    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
+    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare,
   });
 }
 

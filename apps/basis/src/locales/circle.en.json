@@ -427,9 +427,13 @@
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
     }
   },
-  "members": {
+  "members_one": {
+    "text": "{{count}} member",
+    "doc": "Member count on a circle tile and the circle header, for one member; {{count}} interpolated."
+  },
+  "members_other": {
     "text": "{{count}} members",
-    "doc": "Member count on a circle tile; {{count}} interpolated."
+    "doc": "Member count on a circle tile and the circle header, for more than one (or none); {{count}} interpolated."
   },
   "admin_via": {
     "founder": {
@@ -12273,31 +12277,31 @@
       "doc": "Not words: the date language (a BCP 47 tag) the days and times in this language's replies are written in — \"vr 9 okt\" / \"Fri 9 Oct\"."
     },
     "chore_claimed": {
-      "text": "Chore '{{title}}' is taken{{when}}.",
+      "text": "Task '{{title}}' is taken{{when}}.",
       "doc": "A chore was taken by the person who asked (or given to themselves). Said so that it reads right for everyone who sees it. {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_theirs": {
-      "text": "Chore '{{title}}' is {{name}}'s{{when}}.",
+      "text": "Task '{{title}}' is {{name}}'s{{when}}.",
       "doc": "A chore was given to someone, by the name the person used (only where names may be seen). {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_given": {
-      "text": "Chore '{{title}}' is assigned{{when}}.",
+      "text": "Task '{{title}}' is assigned{{when}}.",
       "doc": "A chore was given to someone whose name this person may not see. {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_open": {
-      "text": "Chore '{{title}}' is nobody's now.",
+      "text": "Task '{{title}}' is nobody's now.",
       "doc": "A chore was taken away from whoever held it, and given to no one."
     },
     "chore_due": {
-      "text": "Chore '{{title}}' is on {{when}}.",
+      "text": "Task '{{title}}' is on {{when}}.",
       "doc": "A chore with a day and nobody holding it yet: its day."
     },
     "chore_removed": {
-      "text": "Chore '{{title}}' is removed.",
+      "text": "Task '{{title}}' is removed.",
       "doc": "A chore was removed."
     },
     "chore_edited": {
-      "text": "Chore '{{title}}' is changed.",
+      "text": "Task '{{title}}' is changed.",
       "doc": "A chore was changed; its words as they are now."
     },
     "who_held": {

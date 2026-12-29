@@ -427,9 +427,13 @@
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
     }
   },
-  "members": {
+  "members_one": {
+    "text": "{{count}} lid",
+    "doc": "Member count on a circle tile and the circle header, for one member; {{count}} interpolated."
+  },
+  "members_other": {
     "text": "{{count}} leden",
-    "doc": "Member count on a circle tile; {{count}} interpolated."
+    "doc": "Member count on a circle tile and the circle header, for more than one (or none); {{count}} interpolated."
   },
   "admin_via": {
     "founder": {
@@ -12268,31 +12272,31 @@
       "doc": "Not words: the date language (a BCP 47 tag) the days and times in this language's replies are written in — \"vr 9 okt\" / \"Fri 9 Oct\"."
     },
     "chore_claimed": {
-      "text": "Klusje '{{title}}' is opgepakt{{when}}.",
+      "text": "Taak '{{title}}' is opgepakt{{when}}.",
       "doc": "A chore was taken by the person who asked (or given to themselves). Said so that it reads right for everyone who sees it. {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_theirs": {
-      "text": "Klusje '{{title}}' is van {{name}}{{when}}.",
+      "text": "Taak '{{title}}' is van {{name}}{{when}}.",
       "doc": "A chore was given to someone, by the name the person used (only where names may be seen). {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_given": {
-      "text": "Klusje '{{title}}' is toegewezen{{when}}.",
+      "text": "Taak '{{title}}' is toegewezen{{when}}.",
       "doc": "A chore was given to someone whose name this person may not see. {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_open": {
-      "text": "Klusje '{{title}}' is van niemand meer.",
+      "text": "Taak '{{title}}' is van niemand meer.",
       "doc": "A chore was taken away from whoever held it, and given to no one."
     },
     "chore_due": {
-      "text": "Klusje '{{title}}' staat op {{when}}.",
+      "text": "Taak '{{title}}' staat op {{when}}.",
       "doc": "A chore with a day and nobody holding it yet: its day."
     },
     "chore_removed": {
-      "text": "Klusje '{{title}}' is weggehaald.",
+      "text": "Taak '{{title}}' is weggehaald.",
       "doc": "A chore was removed."
     },
     "chore_edited": {
-      "text": "Klusje '{{title}}' is aangepast.",
+      "text": "Taak '{{title}}' is aangepast.",
       "doc": "A chore was changed; its words as they are now."
     },
     "who_held": {

@@ -105,7 +105,7 @@ export function buildTilePreviews({ events = [], circles = [], seenAt = {}, myRe
 
     // First touch sets subtitle + ts (sorted newest-first).
     if (entry.subtitle === null && entry.ts === 0) {
-      const sub = landing ? landingSubtitle(event, { actorLabel, t }) : renderSubtitle(event, { actorLabel });
+      const sub = landing ? landingSubtitle(event, { actorLabel, t }) : renderSubtitle(event, { actorLabel, t });
       if (sub) entry.subtitle = sub;
       entry.ts = landedTimeOf(event);
     }
@@ -177,16 +177,25 @@ export function countsAsUnread(event, { myRefs = [] } = {}) {
  * @param {object} event
  * @param {{ actorLabel?: ((actor: string) => string|null)|null }} [opts]
  */
-export function renderSubtitle(event, { actorLabel = null } = {}) {
+export function renderSubtitle(event, { actorLabel = null, t = null } = {}) {
   if (!event || typeof event !== 'object') return null;
   const p = (event.payload && typeof event.payload === 'object') ? event.payload : {};
   const text = pickText(p);
   if (!text) return null;
   const raw = pickActor(event, p);
   const named = raw && typeof actorLabel === 'function' ? actorLabel(raw) : null;
-  const actor = named ?? (raw && !isKeyLike(raw) ? raw : null);
+  const actor = named ?? ownLineActor(raw, t) ?? (raw && !OWN_LINE_ACTORS.has(raw) && !isKeyLike(raw) ? raw : null);
   const trimmed = truncate(text);
   return actor ? `${actor}: ${trimmed}` : trimmed;
+}
+
+/** The two actor labels a shell puts on its OWN lines: the circle's answer ('bot') and the person's ('me'). */
+const OWN_LINE_ACTORS = new Set(['bot', 'me']);
+/** What the tile says for them: the circle's answer is the circle speaking (no name in front), the person's own is "You". */
+function ownLineActor(raw, t) {
+  if (raw !== 'me' || typeof t !== 'function') return null;
+  const you = t('circle.switcher.you');
+  return you && you !== 'circle.switcher.you' ? you : null;
 }
 
 /** A landed item on the tile: who (a name, never a key) and its kind in words: "Tester B: 🙋 Vraag". */

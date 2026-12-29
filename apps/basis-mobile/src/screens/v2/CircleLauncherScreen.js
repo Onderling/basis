@@ -2883,7 +2883,7 @@ export default function CircleLauncherScreen({
         // a member's own row offers LEAVING (the shared decision): the same leave the tile menu runs, with its confirm
         onLeave={() => onLeaveCircle(selected.id, selected, () => setView('list'))}
         // what this circle shared out, and taking it back — the shared decision over this device's resolvers
-        outboundFor={() => outboundSharesForAdmin({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id) })}
+        outboundFor={() => outboundSharesForAdmin({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id), circleNames: Object.fromEntries(circles.filter((c) => c?.name).map((c) => [c.id, c.name])) })}
         stopShare={(s) => unshareItemFromCircle({ itemId: s.itemId, fromCircleId: selected.id, toCircleId: s.toCircleId, wholeShare: true })}
         revokeForRemoved={(webid) => revokeOutboundForMember({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id), recipient: webid })}
       />

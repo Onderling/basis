@@ -118,14 +118,14 @@ describe('circle share screen model (objective L)', () => {
     expect(unshareItemFromCircle).toHaveBeenCalledWith({
       itemId: 'i1', fromCircleId: 'A', toCircleId: 'B', recipient: 'did:bob', policyOf, wholeShare: true,
     });
-    expect(s).toEqual({ ok: true, statusKey: 'circle.share.revoked', params: { recipient: 'did:bob', item: 'i1' } });
+    expect(s).toEqual({ ok: true, statusKey: 'circle.share.revoked', params: { recipient: 'did:bob', item: 'canonical plan' } });
   });
 
   it('stopSharing with no share enforcement (the pointer went) says it is no take-back, in the shared words', async () => {
     const unshareItemFromCircle = vi.fn(async () => ({ ok: true, pointerOnly: true, dropped: 1 }));
     const row = shareRowFrom({ ref: { sourceCircle: 'A', sourceId: 'i1' }, item: { text: 'canonical plan' } });
     const s = await stopSharing({ row, toCircleId: 'B', recipient: 'did:bob', deps: { unshareItemFromCircle } });
-    expect(s).toEqual({ ok: true, statusKey: 'circle.share.taken_out', params: { item: 'i1', circle: 'B' } });
+    expect(s).toEqual({ ok: true, statusKey: 'circle.share.taken_out', params: { item: 'canonical plan', circle: 'B' } });
   });
 
   it('stopSharing on a NON-canonical (copy) row surfaces not_revocable WITHOUT calling the wrapper', async () => {

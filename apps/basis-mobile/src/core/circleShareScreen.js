@@ -170,7 +170,9 @@ export async function stopSharing({
     });
   } catch (e) { return status(false, 'circle.share.revoke_failed', { error: e?.message ?? 'error' }); }
   // no share enforcement: the pointer went, which is no take-back; the shared words say so
-  if (r?.ok && r.pointerOnly) { const w = stopShareWords(r, { itemId: sourceId, toCircleId }); return status(true, w.key, w.params); }
-  if (r?.ok) return status(true, 'circle.share.revoked', { recipient: recipient ?? '', item: sourceId });
+  // the item by its own text where the row has it (a person reads that, not the id)
+  const itemText = row.item?.text ?? row.item?.title ?? null;
+  if (r?.ok && r.pointerOnly) { const w = stopShareWords(r, { itemId: sourceId, itemText, toCircleId }); return status(true, w.key, w.params); }
+  if (r?.ok) return status(true, 'circle.share.revoked', { recipient: recipient ?? '', item: itemText ?? sourceId });
   return status(false, 'circle.share.revoke_failed', { error: r?.error ?? 'unknown' });
 }

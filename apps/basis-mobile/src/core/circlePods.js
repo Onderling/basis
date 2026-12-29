@@ -598,11 +598,11 @@ export async function listSharedItems(circleId, { recipient, resolveService, enf
  * The admin panel's outbound section on this device: the shared decision (`adminOutboundShares` — what this circle
  * shared out, and whether it may take a share back in place) over mobile's own circle resolvers and policy.
  */
-export async function outboundSharesForAdmin({ fromCircleId, circleIds, policyOf } = {}) {
+export async function outboundSharesForAdmin({ fromCircleId, circleIds, policyOf, circleNames = null } = {}) {
   const r = _shareResolvers(policyOf);
   return adminOutboundShares({
     resolveService: r.resolveService, fromCircleId, circleIds,
-    policy: await r.policyOf(fromCircleId).catch(() => null),
+    policy: await r.policyOf(fromCircleId).catch(() => null), circleNames,
   });
 }
 

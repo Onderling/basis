@@ -16,7 +16,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t, lang } from '../../core/localisation.js';
 import { removeMemberDoor, doorNoticeKey, afterRemovalNotice, changeRoleDoor } from '../../../../basis/src/v2/governanceDoors.js';
-import { stopShareWords, memberRevokeWords } from '../../../../basis/src/v2/circleShare.js';
+import { stopShareWords, memberRevokeWords, outboundRowWords } from '../../../../basis/src/v2/circleShare.js';
 // The rows here are RAW `listGroupMembers` rows, so the admin provenance is read off the row
 // through the SAME shared compute web's panel and both members tabs paint — one answer to "how is
 // this person an admin", never a second one per surface.
@@ -237,7 +237,7 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
         <Section key={d.id} id={d.id} title={t(d.titleKey)}>
           {outbound.shares.length === 0 ? <Text style={styles.muted}>{t('circle.share.outbound_empty')}</Text> : outbound.shares.map((s) => (
             <View key={`${s.toCircleId}:${s.itemId}`} style={styles.row} testID={`admin-share-${s.itemId}`}>
-              <Text style={styles.name}>{t('circle.share.outbound_row', { item: s.itemId, circle: s.toCircleId })}</Text>
+              <Text style={styles.name}>{t(outboundRowWords(s).key, outboundRowWords(s).params)}</Text>
               {outbound.revocable ? (
                 <Pressable style={styles.secondary} onPress={() => stop(s)} testID={`admin-share-stop-${s.itemId}`}><Text style={styles.secondaryText}>{t('circle.share.stop')}</Text></Pressable>
               ) : <Text style={styles.muted}>{t('circle.share.not_revocable')}</Text>}

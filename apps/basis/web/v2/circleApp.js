@@ -425,7 +425,7 @@ import {
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
 import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
-import { circleHeadBack, backToCircle } from '../../src/v2/circleHead.js';
+import { circleHeadBack, backToCircle, circleViewHead } from '../../src/v2/circleHead.js';
 import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 // D1 (§5A) — per-circle action-frequency counter behind the quickActions block.
 import { createActionFrequencyStore, actionFrequencyIo } from '../../src/v2/actionFrequency.js';
@@ -9258,7 +9258,13 @@ function showCircle(id, circle, policy) {
         // Re-materialize so the row's own ordering reflects the new count.
         loadScreen();
       },
-      onBack:   showLauncher,
+      // back to where the head says it goes: the circle list, or Contacten for a contact's conversation (the help bot)
+      onBack:   () => {
+        if (circleViewHead(circle, t).back.to !== 'contacten') { showLauncher(); return; }
+        setActiveCircle(null);
+        try { sessionStorage.removeItem(storageName('activeCircle')); } catch { /* ignore */ }
+        showContacts().catch(() => {});
+      },
       onSend:   async (text) => {
         const line = String(text ?? '').trim();
         if (!line) return;

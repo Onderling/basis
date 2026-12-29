@@ -75,6 +75,7 @@ export const SEAMS = Object.freeze([
   // leaves a first user with no idea what Nearby can do. The box paints no Nearby.
   { id: 'nearby-first-open-intro', shells: ['web', 'mobile'], pattern: /nearbyFirstOpenIntro\(\{ seen \}\)/, why: 'without it a first user opens Nearby on one shell with no word of what it finds, what others see and what it needs' },
   { id: 'circle-head-back-shared', shells: ['web', 'mobile'], pattern: /circleHeadBack\(t/, why: 'without it the circle\'s back link says a word of the shell\'s own, not the tab it returns to' },
+  { id: 'contact-circle-head-shared', shells: ['web', 'mobile'], pattern: /circleViewHead\(/, why: 'without it the help bot, a contact, opens as a circle page ("‹ Circles", circle tabs, the circle "⋯") and its back goes to the circle list' },
   { id: 'circle-inner-back-names-circle', shells: ['web', 'mobile'], pattern: /backToCircle\(/, why: 'without it a screen inside a circle (settings, decisions, files) says "circles" while it returns to the circle' },
   { id: 'circle-long-press-menu-shared-rows', shells: ['web', 'mobile'], pattern: /tileMenuRows\(/, why: 'without it a circle\'s long-press menu lists rows of the shell\'s own, and one shell misses Invite or Put away' },
   { id: 'circle-more-menu-shared-rows', shells: ['web', 'mobile'], pattern: /moreMenuRows\(circleActions/, why: 'without it the "⋯" reads the projected actions its own way, and a greyed row loses the line that says why' },

@@ -24,7 +24,7 @@ test('"hoe maak ik een kring?" is answered with the make-a-circle card, whatever
     .map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))).includes('cc-help')), { timeout: 20_000 }).toBe(true);
   await page.locator('[data-tab="contacten"]').first().click();
   await page.locator('.cc-contacts__row[data-synthetic="true"]').click();
-  await expect(page.locator('.circle-view__title')).toContainText(/Uitleg|Help/, { timeout: 20_000 });
+  await expect(page.locator('.circle-view__title')).toHaveText('Onderling', { timeout: 20_000 });
 
   const input = page.locator('.circle-view__composer-input');
   await input.fill('hoe maak ik een kring?');

@@ -66,7 +66,7 @@ import { chunkBubble } from '../../src/v2/chunkBubble.js';
 import { circleActions } from '../../src/v2/actionProjection.js';
 import { moreMenuRows } from '../../src/v2/menuWindows.js';
 import { openMenu, paintHeader, paintTabs } from './uiParts.js';
-import { circleHeadBack } from '../../src/v2/circleHead.js';
+import { circleViewHead } from '../../src/v2/circleHead.js';
 import { basisManifest } from '../../src/index.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { paintFace } from './faceView.js';
@@ -241,12 +241,14 @@ export function renderCircleView(container, {
   container.dataset.circleId = String(circle?.id ?? '');
 
   // The head: the shared header part — the back link above ("‹ Circles": circleHead.js says where it goes and what it
-  // says), the circle's name with the "⋯" beside it. The tabs follow right under it.
-  const moreActions = collectMoreActions(more, tr, policy, availability, viewerIsAdmin);
-  const headBack = circleHeadBack(tr);
+  // says), the circle's name with the "⋯" beside it. The tabs follow right under it. A circle that is a contact's
+  // conversation (the help bot's) wears the contact's head instead: "‹ Contacts", its name, no tabs, no "⋯", no count.
+  const head = circleViewHead(circle, tr, Array.isArray(tabs) ? tabs : []);
+  const viewTabs = Array.isArray(tabs) ? head.tabs : tabs;
+  const moreActions = head.menu ? collectMoreActions(more, tr, policy, availability, viewerIsAdmin) : [];
   const header = paintHeader({
-    back: { label: headBack.place, onBack: () => { if (typeof onBack === 'function') onBack(); } },
-    title: circle.name || circle.id || '',
+    back: { label: head.back.place, onBack: () => { if (typeof onBack === 'function') onBack(); } },
+    title: head.title,
     // the menu is the shared window, titled with the circle's name, a row per action (moreMenuRows): on its own layer,
     // so a change landing between the tap and the choice repaints the view under it and leaves the window open
     button: moreActions.length > 0 ? {
@@ -291,7 +293,7 @@ export function renderCircleView(container, {
 
   container.appendChild(header);
 
-  if (circle.memberCount != null) {
+  if (head.memberLine && circle.memberCount != null) {
     const meta = document.createElement('div');
     meta.className = 'circle-view__meta';
     meta.textContent = tr('circle.members', { count: circle.memberCount });
@@ -308,14 +310,15 @@ export function renderCircleView(container, {
   // `??` would treat the `Array.isArray && tabs[0]?.id` short-circuit's
   // false as non-nullish; fall back through plain `||` instead so the
   // no-tabs case ends up on 'conversation' (the CONVERSATION render path).
-  const firstTabId = Array.isArray(tabs) && tabs.length > 0 ? tabs[0].id : null;
-  const effectiveTab = activeTab || firstTabId || 'conversation';
+  const firstTabId = Array.isArray(viewTabs) && viewTabs.length > 0 ? viewTabs[0].id : null;
+  // a contact's conversation has only the conversation, whatever tab was open last
+  const effectiveTab = head.asContact ? 'conversation' : (activeTab || firstTabId || 'conversation');
   // the circle's tab row, directly under its name and sticky there, on both shells (the shared tabs part: ordinary
   // letters, scrolling sideways when five do not fit). Only with ≥ 2 tabs (a single-tab circle has nothing to switch),
   // never in screen mode (one page).
-  if (Array.isArray(tabs) && tabs.length >= 2 && viewMode !== 'screen') {
+  if (Array.isArray(viewTabs) && viewTabs.length >= 2 && viewMode !== 'screen') {
     container.appendChild(paintTabs({
-      tabs: tabs.map((tab) => ({ id: tab.id, label: tab.label ?? tr(tab.labelKey) })),
+      tabs: viewTabs.map((tab) => ({ id: tab.id, label: tab.label ?? tr(tab.labelKey) })),
       active: effectiveTab,
       label: tr('circle.view.tabs_label'),
       onTab: (id) => { if (typeof onTab === 'function') onTab(id); },   // the open tab too: a tap re-reads it

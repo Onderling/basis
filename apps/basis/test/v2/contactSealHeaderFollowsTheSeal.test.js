@@ -59,7 +59,7 @@ describe('the contact header follows the seal', () => {
 
   it('a contact under a persona WITH a key: the header says the person, sealed to the key the seal used', async () => {
     const rt = phone.agent.persona(personaId);
-    if (!rt.personKey) return;   // a persona without its own key: the case above
+    expect(rt.personKey, 'the persona holds its own person key (the case above takes it away)').toBeTruthy();
     const { status, sealed } = await both();
     expect(sealed, 'sealed from the persona').toBeTruthy();
     expect(status).toMatchObject({ sealed: 'person', to: { version: sealed.to.version, pubKey: sealed.to.pubKey } });

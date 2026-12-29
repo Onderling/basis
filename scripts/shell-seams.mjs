@@ -777,6 +777,8 @@ export const SEAMS = Object.freeze([
   { id: 'plus-line-passed-on', pattern: /passLineBy\?\.\(\{/, shells: ['web', 'mobile'], why: 'the "+" card for a message runs an op whose sends the shell gives; a shell that gives none shows the card and sends nothing' },
   { id: 'plus-line-to-a-contact', pattern: /sendContactLine\(/, shells: ['web', 'mobile'], why: 'a line to a person or a bot goes by the address and the filter their thread uses; a shell that sends it another way can skip the filter' },
   { id: 'plus-message-one-send', pattern: /sendCircleLine\(/, shells: ['web', 'mobile'], why: 'a message from the "+" must go the way a typed line goes (appended as the person, its signed statement fanned); a shell without it shows the card and sends nothing, or sends a second way' },
+  // THE CONTACT HEADER'S STATUS READ HAS A LIMIT (`followContactSeal`): the weaker line once the register's wait is over
+  { id: 'contact-seal-read-waits-limited', pattern: /followContactSeal\(\{/, shells: ['web', 'mobile'], why: 'a status read that hung kept "Checking how this is locked…" in the header for good' },
 ]);
 
 /** A shell is a file SET: the files that together compose the substrate for that surface. */

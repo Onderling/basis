@@ -12,7 +12,7 @@
  */
 import React, { useState } from 'react';
 import { Pressable, Text, StyleSheet } from 'react-native';
-import { deliveryPresentation } from '../../../basis/src/v2/deliverySettings.js';
+import { deliveryPresentation, deliveryShownKey } from '../../../basis/src/v2/deliverySettings.js';
 import { CHAT_LINE_LOOK } from '../../../basis/src/v2/uiParts.js';
 import { t } from '../core/localisation.js';
 import { useTheme } from '../screens/v2/themeContext.js';
@@ -21,11 +21,12 @@ import { useTheme } from '../screens/v2/themeContext.js';
 // thread) it keeps a little room above it
 export default function DeliveryChip({ state, reason = null, waiting = null, relayGaveUp = null, rowId, onRetry = null, testIDPrefix = 'circle-delivery', inline = false }) {
   const theme = useTheme();
-  // opened FOR one state: when the line's state moves on, the chip is closed again (web repaints a new one, the same)
+  // opened FOR what it says (the shared key: state, words, the count it waits for, the give-up hint): when that moves
+  // on, the chip is closed again (web repaints a new one, the same)
   const [openedFor, setOpenedFor] = useState(null);
-  const stateKey = `${state}|${reason ?? ''}`;
-  const opened = openedFor === stateKey;
   const p = deliveryPresentation(state, { reason, waiting, relayGaveUp });
+  const stateKey = deliveryShownKey(p);
+  const opened = stateKey !== null && openedFor === stateKey;
   if (!p) return null;
   // the relay's give-up: its words BESIDE the rung's, and the chip a retry (the shared presentation decides; web the same)
   const label = p.hintKey ? `${t(p.labelKey, p.labelVars)} · ${t(p.hintKey)}` : t(p.labelKey, p.labelVars);

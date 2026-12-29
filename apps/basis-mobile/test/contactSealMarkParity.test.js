@@ -19,7 +19,8 @@ describe('contact seal mark parity', () => {
     for (const src of [webHost, mobileThread]) {
       expect(src).toMatch(/contactSeal\??\.statusFor/);
       expect(src).toMatch(/from '\.\.\/\.\.\/src\/v2\/contactSealMark\.js'|from '@onderling\/basis\/src\/v2\/contactSealMark\.js'|src\/v2\/contactSealMark\.js'/);
-      expect(src).toMatch(/contactSealMark\(/);
+      // the shared follower reads the status and projects it through `contactSealMark`, with the register's wait
+      expect(src).toMatch(/followContactSeal\(/);
     }
   });
   it('neither shell names the locale keys itself — the mark does', () => {

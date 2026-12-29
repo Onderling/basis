@@ -72,6 +72,7 @@ import { loadAssistantItems } from '../src/v2/assistantEngine.js';
 import { interpretToCommand } from '../src/v2/interpretCommand.js';
 import { createBotUsers, contactBookStore, createDoorAdmit } from '../src/v2/botUsers.js';
 import { createBotThreads, dataSourceRowStore, ASSISTANT_MEMORY_DEFAULT_KEY } from '../src/v2/botThreads.js';
+import { boxHistoryComposition } from '../src/v2/boxHistory.js';
 import { withAssistantOps } from '../src/v2/assistantOps.js';
 import { createBotAdmission } from '../src/v2/botAdmission.js';
 import { createInboxDoor } from '../src/v2/inboxDoor.js';
@@ -407,7 +408,18 @@ const boxCircleFiles = sealedBlobStore(createFileBlobStore({ dir: path.join(data
 // (`bindCircleAddressKeysFor`) and when a membership lands (`reindexCircle`). Without it a co-member who is not a contact
 // is a stranger to the box: refused its person-key chain, and a direct message to them rides only this box's relay.
 const circleGroupsIndex = makeCircleGroupsIndex();
+// THE BOX'S HISTORY MIRROR (backing up a box is backing up an agent): the device log, the door's turns and the thread
+// rows into a sealed folder on the shelf, hydrated back by a box restored on another machine (`boxHistory.js`). The
+// thread rows' store is built once the content key exists (after the boot) and shared with the door's threads; a
+// restore that put rows back has the door read them again.
+const threadRows = (() => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve, reload: null }; })();
+const boxHistory = boxHistoryComposition({
+  dataDir,
+  threads: () => threadRows.promise,
+  onRestored: () => threadRows.reload?.(),
+});
 const agent = await createRealHouseholdAgent({
+  ...boxHistory.agentOpts,
   circlesForPeer: (addr) => circleGroupsIndex.groupsFor(addr),
   peerGraph: () => boxPeerGraph,
   // WHICH RELAY EACH CIRCLE RIDES: on a box, the one it is on (every circle it holds is reached there, as its
@@ -458,7 +470,8 @@ const agent = await createRealHouseholdAgent({
   }
   throw err;
 });
-agent._circleGroupsIndex = circleGroupsIndex;   // the roster reads fill it (householdRosterPairing)
+agent._circleGroupsIndex = circleGroupsIndex;
+threadRows.resolve(dataSourceRowStore(await stores.botThreadsSource()));   // the roster reads fill it (householdRosterPairing)
 // The device log's windows from the register (the agent hydrated it at boot), as web and mobile apply them: the
 // windowed classes — the bot's turns with each person among them (chat class) — age out on this device's chat window.
 try { deviceLog.setRetention(retentionFromDays(agent.getParamValue?.('retention.chatDays'))); } catch { /* the defaults stand */ }
@@ -1251,9 +1264,10 @@ if (tgToken || inboxDoor.bridge) {
   // Each person's thread: its turns on the (sealed) device log, its settings in a sealed store — kept across restarts.
   const threads = createBotThreads({
     eventLog: deviceLog,
-    store: dataSourceRowStore(await stores.botThreadsSource()),
+    store: await threadRows.promise,
     memoryDefault: () => agent.getParamValue?.(ASSISTANT_MEMORY_DEFAULT_KEY),
   });
+  threadRows.reload = () => threads.load();
   usageCounts.add = (subject, u) => threads.addUsage(subject, u);
   await threads.load();
   // The door's call: the assistant's own ops answered here (each after the host gate), the rest on to the agent — the

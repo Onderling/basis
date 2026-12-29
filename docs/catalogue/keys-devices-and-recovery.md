@@ -101,6 +101,13 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   (`flushHistoryMirror`). Lives in `apps/basis/src/v2/historyMirror.js` and realAgent's `historyMirrorSync`. Proof:
   `apps/basis/test/historyMirrorByDefault.test.js`. A phone lost while offline loses what it did offline.
 
+- A box runs the same mirror into a sealed folder on its own shelf (`exports/history/`, carried by the box's snapshot),
+  so a box restored on another machine with its phrase hydrates it the way a phone hydrates its pod, within one
+  version. Beyond a person's record it keeps the door's turns with each person and, in the mirror's head, the thread
+  rows (memory mode, language); the reminder done-marks are mirrored entries. Across a data break only the household
+  file crosses. Lives in `apps/basis/src/v2/boxHistory.js`, composed by `bin/device-runner.mjs`. Proof:
+  `apps/basis/test/boxHistoryRestore.test.js`.
+
 ## Alone in a circle after a restore
 
 - A restored device holds its own statements in a circle until that circle's history answered. A circle with no pod and

@@ -221,6 +221,16 @@ async function listBatchKeys(source, prefix, lanes = null, logger = console) {
 }
 
 /**
+ * The mirror's head as it reads back (`{v, writtenAt, …snapshot()}`), or null when there is none or it does not open.
+ * @param {{read: Function}} source
+ * @param {string} [prefix]
+ */
+export async function readHistoryHead(source, prefix = 'basis/history/') {
+  try { const raw = await source.read(`${prefix}head.json`); return raw ? JSON.parse(raw) : null; }
+  catch { return null; }
+}
+
+/**
  * Whether the pod holds a mirror at all: its head is written at every flush, so a head that reads back means a log
  * was written. A read that throws for any reason but "not there" is not an answer either way: null.
  */

@@ -10,7 +10,7 @@
 // Bram's side is read from his own stores (his chat log, his stored contact thread), never from what was sent.
 // Runs against the RELEASE APK; deletes the app, so emulator only.
 
-const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openAboutMe } = require('./support/ui');
+const { launch, isVisible, soon, tapSoon, firstOf, firstBoot, backToLauncher, emulatorOnly, openAboutMe, scrollUntilVisible } = require('./support/ui');
 const { startPeer, joinByInvite } = require('./support/peer');
 
 const stamp = Date.now().toString(36);
@@ -113,7 +113,7 @@ describe('messaging on the phone — a circle round trip and a contact round tri
     // the choice is on the persona's card in the person's editor (the persona button): off = "ask first, like anyone else"
     await openAboutMe();
     const off = by.id('mij-first-contact-default-circleMembersMayWrite-false');
-    await waitFor(element(off)).toBeVisible().whileElement(by.id('circle-aboutme-panel-scroll')).scroll(300, 'down');
+    await scrollUntilVisible(off);   // the editor sits in an RN Modal: Detox's scroll() does not move it
     await element(off).tap();
     await device.takeScreenshot('msg-05c-members-ask-first');
     await tapSoon(by.id('circle-aboutme-panel-close'));

@@ -75,7 +75,9 @@ export function createCirclePodCustody({ ensureCirclePod, policyFor, sealStrateg
     let c = await resolveCirclePodCustody(circleId);
     if (!c) throw new Error(`circlePodWrite: no shared pod for circle ${circleId}`);                       // → fan-out-full degrade
     // a refresh of the circle's key store that runs now is waited for, and the strategy asked again after it: a rotation
-    // in the lane the store did not show yet is not sealed past (a refresh that does not end refuses the write)
+    // in the lane the store did not show yet is not sealed past. A refresh that does not end in time refuses the write
+    // (the throw below), and the message is not lost: broadcastToCircle (packages/circles/src/circleFanOut.js, the
+    // podWrite catch) degrades to fan-out-full, loudly, and the body goes to every member directly instead of by pod ref
     const settled = c.strategy ? await settleKeyRefresh(c.strategy) : KEY_REFRESH_NONE;
     if (settled === KEY_REFRESH_TIMED_OUT) throw new Error(`circlePodWrite: sealed circle ${circleId}: ${SEALED_KEY_NOT_READY}`);
     if (settled === KEY_REFRESH_SETTLED) c = (await resolveCirclePodCustody(circleId)) ?? c;

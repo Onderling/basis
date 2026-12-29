@@ -54,14 +54,20 @@ export async function resealMediaRefForCircle({ ref, selfComposition, circleComp
   if (!selfGw || typeof selfGw.opener !== 'function') return null;
   if (!gw?.bucket || typeof gw.sealer !== 'function') return null;
   // Open the full image bytes from the self-sealed source line.
-  const bytes = await openBlob({ ref, gate: selfGw.gate, token: selfGw.token, opener: selfGw.opener });
-  if (!bytes) return null;
+  // openBlob answers { bytes, ref, … }: the bytes are its `bytes` (taking the whole answer re-sealed an empty file)
+  const bytes = (await openBlob({ ref, gate: selfGw.gate, token: selfGw.token, opener: selfGw.opener }))?.bytes;
+  if (!bytes || !bytes.length) return null;
   // Re-seal the inline thumbnail too, with the circle's sealer.
   let thumbBytes = null;
   try { thumbBytes = openThumbnail({ line: ref, opener: selfGw.opener }); } catch { thumbBytes = null; }
   const media = (ref && ref.enc)
     ? { mime: ref.enc.mime, width: ref.enc.width, height: ref.enc.height, thumbnail: thumbBytes }
     : undefined;
+  // the circle's key refresh that runs now is waited for, as a posted photo's is (`settleSeal`); refused → null, so the
+  // caller drops the picture rather than seal it under a version a just-removed member holds
+  if (typeof gw.settleSeal === 'function') {
+    try { await gw.settleSeal(); } catch { return null; }
+  }
   const { sealer, fileKey } = fileSealOf(gw);
   return await uploadBlob({ bytes, bucket: gw.bucket, sealer, fileKey, keyRef: gw.keyRef, media });
 }

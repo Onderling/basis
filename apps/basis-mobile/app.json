@@ -36,7 +36,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "basis wants to use the camera to scan QR codes (contact cards, group invites)."
+          "cameraPermission": "basis wants to use the camera to scan QR codes (contact cards, group invites).",
+          "recordAudioAndroid": false
         }
       ],
       "expo-font"

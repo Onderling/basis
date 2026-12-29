@@ -174,7 +174,7 @@ import { renderRecordScreen } from './recordScreen.js';
 // personas#1 — the "Mij → persona's" surface (general persona + persona cards + per-circle sharing)
 // + its shared read-model; the one "About me" on both shells (the single-persona About-me it replaced is retired).
 import { renderMij } from './circleMij.js';
-import { saveDriver, removeDriver } from '../../src/v2/driversSection.js';
+import { saveDriver, removeDriver, matchChoiceTargets, matchUnwrittenNote } from '../../src/v2/driversSection.js';
 import { loadMijModel } from '../../src/v2/mijLoader.js';
 // feedback-extension P2c — load downloadable extension mappings + the load-time sandbox gate.
 import { loadMappings } from '@onderling/pod-routing/mappings';
@@ -873,7 +873,6 @@ import { parseCircleBuiltin } from '../../src/v2/circleComposerBuiltins.js';
 import { createAgentRequestStore } from '../../src/v2/agentRequest.js';
 import { buildTilePreviews, seenOnLeave, subscribeTileChanges } from '../../src/v2/circleTilePreviews.js';
 import { createReadMarks } from '../../src/v2/readMarks.js';
-import { makeAfterClaimHook } from '../../src/v2/claimRouter.js';
 import { mergeAvailability } from '../../src/v2/memberAvailability.js';
 import { createAvailabilityStore, localStorageAvailabilityIo, podAvailabilityIo, tieredAvailabilityIo } from '../../src/v2/memberAvailability.js';
 import { renderCircleAvailability } from './circleAvailability.js';
@@ -1690,6 +1689,7 @@ let memCatchUpShell = null;
 let keyCatchUpShell = null;          // pull-all key-lane catch-up (the group-key chain's offline half)          // the membership lane's catch-up (same mechanism, its own subtypes)
 let itemsCatchUpShell = null;         // the items lane's catch-up (serves stored entries + signed live heads)
 let chatCatchUpShell = null;
+let shownCircleRepaint = null;   // the shown circle's repaint (set when one opens): a change that lands later asks for it
 let shownCircleId = null;           // the circle on screen (the start queue pulls it first)         // the chat lane's catch-up (windowed frontier replay + the consent rung)
 let podCatchUpShell = null;      // pod circles' statement read-back, chat and items (the pod is the meeting point)
 let podReadBackShell = null;         // the read-back on opening a circle and on coming back to the front
@@ -7867,12 +7867,13 @@ async function openAboutMePanel(personaId) {
   let geocodeResult = null;
   let busy = false;
   let nameError = null;
+  let generalPlace = null;   // the shared view model's general.place: under "Your place", how coarsely a circle sees it
   const loadBasics = async () => {
     try { profile = (await rawCallSkill('pinboard', 'getMyProfile', {}).catch(() => null))?.entry ?? {}; } catch { /* keep */ }
     drawBasics();
   };
   const drawBasics = () => renderProfileBasics(basicsEl, {
-    profile, geocodeResult, busy, nameError, t,
+    profile, place: generalPlace, geocodeResult, busy, nameError, t,
     // "Your name": one field, both facts as typed, no uniqueness question (the shared saveYourName)
     onSaveName: async (value) => {
       busy = true; nameError = null; drawBasics();
@@ -7899,6 +7900,7 @@ async function openAboutMePanel(personaId) {
 
   // Load → build model → render; re-run after each edit so the surface always
   // reflects the persisted state (not the optimistic tap).
+  let mijMatchUnwritten = null;   // the last add's matching choice some circle refused, said until the next save
   const draw = async () => {
     // The SHARED loader (src/v2/mijLoader.js) — same sequence as mobile by
     // construction; runs the phase-D roster-skills migration for the active
@@ -7908,6 +7910,8 @@ async function openAboutMePanel(personaId) {
       callSkill: rawCallSkill, personaId: id, circles: circlesCache,
       activeCircleId: getActiveCircle(),
     }).catch(() => ({ ok: false }));
+    generalPlace = model?.general?.place ?? null;
+    if (basicsEl.parentNode) drawBasics();
     // Profile picture (media persona attribute). The Mij editor edits the GENERAL
     // persona — the truth layer — so the picture is sealed to the OWNER'S OWN key
     // (the self-sealed source copy), never to a circle. The per-circle RE-SEAL on
@@ -7948,9 +7952,11 @@ async function openAboutMePanel(personaId) {
       },
       // The drivers (offerings · interests · goals) on the general persona, through the one shared write path.
       onSaveDriver: async (section, input) => {
-        await saveDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', section, input });
+        const res = await saveDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', section, input, matchTargets: matchChoiceTargets(model) });
+        mijMatchUnwritten = matchUnwrittenNote(model, section, res, t);
         await draw();
       },
+      matchUnwritten: mijMatchUnwritten,
       onRemoveDriver: async (key) => {
         await removeDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', key });
         await draw();
@@ -8951,6 +8957,7 @@ function showCircle(id, circle, policy) {
     onChange: () => { if (viewShows()) rerender(); },
   });
 
+  shownCircleRepaint = () => { if (shownCircleId === id) rerender(); };
   const rerender = () => {
     // the per-circle surface is a CHAT projection: it excludes the log's silent system lane
     // (the silent system lane). The cross-circle Stream tab is the firehose.
@@ -9031,6 +9038,7 @@ function showCircle(id, circle, policy) {
       tasks: circleTasks,
       // the Lists tab: the circle's lists body, painted into the tab
       listsTab: { render: (el) => renderListsInto(el, id) },
+      onYourList: typeof circleHouseholdAgent?.onYourList === 'function' ? () => circleHouseholdAgent.onYourList(id) : null,   // claimed here, on my own list
       ...(attachEntryForType(circleAttachMenu, 'task') ? { onAddTask: addTaskFromTab } : {}),   // only where a task can be made here
       // G16 — the MEMBERS tab's trail-roster + the viewer's own webid (badges "jij").
       // The view only reads these when the members tab is active.
@@ -11282,33 +11290,13 @@ async function boot() {
         // Seed the household roster for the active circle (re-fed on open below).
         feedHouseholdRosterForCircle(getActiveCircle()).catch(() => {});
       }, 1500);
-      // wire the claim-router hook now that callSkill + override
-      // store are both available.  On claim with `tasksToPersonal` on,
-      // mirror the claimed task into the primary circle so it shows up in
-      // "Mijn dingen".  Uses the existing primary circle (`cc-default`);
-      // future slice (followup) will surface the resulting mirror
-      // tasks in an "ON YOUR LIST" section on the circle detail.
-      if (typeof agent.setAfterClaimHook === 'function') {
-        agent.setAfterClaimHook(makeAfterClaimHook({
-          getOverride:       (id) => overrideStore.get(id),
-          resolveCircleName: async (id) => circlesCache.find((c) => c.id === id)?.name ?? null,
-          addToPersonalCircle: async ({ text, originCircleId, originCircleName, originTaskId, tag }) => {
-            try {
-              return await agent.callSkill('tasks', 'addTask', {
-                text,
-                circleId:           'cc-default',
-                originCircleId,
-                originCircleName,
-                originTaskId,
-                tags:             [tag],
-              });
-            } catch (err) {
-              console.warn('[circleApp] mirror addTask failed:', err?.message ?? err);
-              return null;
-            }
-          },
-        }));
-      }
+      // the claim mirror ("Tasks → My things"): the agent writes a claimed task's copy into the person's own personal
+      // list (claimMirror.js, shared); this shell hands only the circle's switch and its name
+      agent.useClaimMirror?.({
+        getOverride:       (id) => overrideStore.get(id),
+        resolveCircleName: async (id) => circlesCache.find((c) => c.id === id)?.name ?? null,
+        onChanged: (id) => { if (id && id === shownCircleId) shownCircleRepaint?.(); },   // the copy landed: "On your list" reads again
+      });
     }
   } catch (err) {
     // Said on the launcher too (`bootFailure`): a dead boot must not paint as an empty account.

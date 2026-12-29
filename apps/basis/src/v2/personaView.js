@@ -215,6 +215,40 @@ function driverEntries(raw) {
  * Pure — zero DOM; web + mobile project this one model (invariants #1/#2).
  */
 
+/** The facts besides the charter attributes a person sets themselves and a card may show. */
+const PERSON_FACING_EXTRA_KEYS = new Set([AVAILABILITY_KEY, LOCATION_KEY]);
+
+/**
+ * Is `key` a fact a person said, one a persona card may show as a row? The charter attributes, availability, the place,
+ * and a driver or offering (a driver-shaped value under any key). Everything else in a profile's properties map is the
+ * registry's own (device delegations, circle memberships, the picture, markers, the first-contact choices, the name and
+ * the handle) and is never a row.
+ * @param {string} key
+ * @param {*} [rawEntry]  the key's raw (possibly mode-shaped) entry on the persona
+ */
+export function isPersonFacingKey(key, rawEntry) {
+  if (typeof key !== 'string' || !key || key.startsWith('_') || isPresentedAttributeKey(key) || FIRST_CONTACT_KEYS.has(key)) return false;
+  if (attributeKeys().includes(key) || PERSON_FACING_EXTRA_KEYS.has(key)) return true;
+  return isDriverValue(ownValueOf(rawEntry));
+}
+
+/**
+ * The title a persona is shown under, in both shells: the name a person gave it (a persona's own name, else the name
+ * the person saved, the `name` property), never its id. The general persona without one is titled by the shared word
+ * (`nameKey`, said through t()); a shell paints `name ?? t(nameKey)`.
+ * @param {{id: string, name?: string, properties?: object}} p
+ * @param {string} [defaultId='default']
+ * @returns {{name: string|null, nameKey: string|null}}
+ */
+export function personaTitle(p, defaultId = 'default') {
+  const given = typeof p?.name === 'string' && p.name.trim() && p.name !== p.id ? p.name.trim() : null;
+  const saved = ownValueOf(p?.properties?.name);
+  const name = given ?? (typeof saved === 'string' && saved.trim() ? saved.trim() : null);
+  if (name) return { name, nameKey: null };
+  if (p?.id === defaultId) return { name: null, nameKey: 'circle.persona_default_name' };
+  return { name: String(p?.id ?? ''), nameKey: null };
+}
+
 /** Normalise a circle's charter (when the host has one) to {requests:[{key,maxRung,purpose}]}. */
 function normaliseCharter(charter) {
   const items = Array.isArray(charter?.requests) ? charter.requests : null;
@@ -279,16 +313,19 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
     ladder: LOCATION_DISPLAY_LADDER,
   });
   const generalDrivers = driverEntries(defaultRaw).map((d) => ({ ...d, ladder: DRIVER_LADDER }));
+  // the place is one fact: the person sets it in "Your place" on top of the editor (the same `location` property), so it
+  // is no second row under "About you"; it stays among what a circle may be offered (`addable`)
+  const generalRows = generalProperties.filter((gp) => gp.key !== LOCATION_KEY);
+  const generalPlace = generalProperties.find((gp) => gp.key === LOCATION_KEY);
 
   // ── 2 · persona cards ────────────────────────────────────────────────────
-  // Row keys = the charter attributes + every extra key any persona declares
-  // (drivers/offerings included), so an override never disappears from its card.
+  // Row keys = the charter attributes + the person-facing facts any persona holds (availability, place, its drivers and
+  // offerings), so an override never disappears from its card. An ALLOW-list (`isPersonFacingKey`): the same properties
+  // map also holds the registry's own fields (device delegations, circle memberships, the picture, markers, the
+  // first-contact choices, the name), and a field nobody can say must never become a row.
   const keyOrder = [...attributeKeys()];
   for (const p of list) {
-    // a key with a leading underscore is a marker (no row): the offerings answer, a migration's note; and the handle is an
-    // attribute the self's own statements present, never a disclosure choice (no row either)
-    // the first-contact choices are not rows: the card shows them as their own controls (firstContact.js)
-    for (const k of Object.keys(p.properties ?? {})) if (!k.startsWith('_') && !isPresentedAttributeKey(k) && !FIRST_CONTACT_KEYS.has(k) && !keyOrder.includes(k)) keyOrder.push(k);
+    for (const k of Object.keys(p.properties ?? {})) if (!keyOrder.includes(k) && isPersonFacingKey(k, p.properties[k])) keyOrder.push(k);
   }
   const personaCards = list.map((p) => {
     const isDefault = p.id === defaultId;
@@ -302,7 +339,7 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
     });
     // who may write to this persona first: its two first-contact controls (firstContact.js), with the values in force
     // and how far the person's own "+" goes for it (plusCeilingRow.js), inherited from the general persona
-    return { id: p.id, name: (typeof p.name === 'string' && p.name) ? p.name : p.id, isDefault, entries, firstContact: firstContactRows(p), plusCeiling: plusCeilingRow(p, { general: dflt }), sentUnasked: sentUnaskedRow(p, { general: dflt }) };
+    return { id: p.id, ...personaTitle(p, defaultId), isDefault, entries, firstContact: firstContactRows(p), plusCeiling: plusCeilingRow(p, { general: dflt }), sentUnasked: sentUnaskedRow(p, { general: dflt }) };
   });
 
   // ── 3 · per circle: who sees what ────────────────────────────────────────
@@ -322,7 +359,7 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
           if (entry?.enabled !== true) continue;
           rows.push({
             personaId:   p.id,
-            personaName: (typeof p.name === 'string' && p.name) ? p.name : p.id,
+            ...(({ name, nameKey }) => ({ personaName: name, personaNameKey: nameKey }))(personaTitle(p, defaultId)),
             key,
             rung: (typeof entry.rung === 'string' && entry.rung) ? entry.rung : null,
             released: (released && released[key] !== undefined) ? displayValue(released[key]) : null,
@@ -372,6 +409,7 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
         chosenName,
         rows,
         matching,
+        matchingPersonaId: self?.id ?? null,   // the self whose disclosure holds the matching choice here
         asking,
         addable,
         canWithdraw: rows.length === 0 && onLane,
@@ -382,7 +420,7 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
   return {
     ok: !!dflt,
     defaultId: dflt?.id ?? null,
-    general: { id: dflt?.id ?? null, name: dflt?.name ?? dflt?.id ?? null, properties: generalProperties, drivers: generalDrivers },
+    general: { id: dflt?.id ?? null, ...(dflt ? personaTitle(dflt, defaultId) : { name: null, nameKey: null }), properties: generalRows, place: generalPlace, drivers: generalDrivers },
     personas: personaCards,
     circles: circleRows,
   };

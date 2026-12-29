@@ -4609,8 +4609,9 @@ tasks into it. No decision kept it.
 circle is asked in the circle that is open, as a household call is, and refused with `circle-required` ("Which circle is
 this for?") when none is open. A door's call (a Telegram line on a person's box) never borrows the open circle, also
 when the host reads again on the door's behalf. A household bot keeps its own circle. The tasks kept in 'cc-default' are
-not read (declared in `apps/tasks-v0/src/browser.data-break.json`). One step stays: until the claim mirror writes to
-the person's own personal list, a copy made with the switch on still goes to 'cc-default', and nothing shows it.
+not read (declared in `apps/tasks-v0/src/browser.data-break.json`). A task claimed with "Tasks → My things" on is
+copied into the person's own personal list ("My things", the list the old household rows moved into) as an entry that
+says the circle it came from; the circle's "On your list" block reads it from there, on the web and the phone alike.
 
 **Alternatives / why:** *move the old tasks into the own store once, as the household rows moved:* nothing asked for it,
 and the household move was decided for rows a person's box held from Telegram. *Keep 'cc-default' as the person's

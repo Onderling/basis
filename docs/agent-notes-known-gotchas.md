@@ -1016,3 +1016,25 @@ the map and passed; the phone bundle failed with `Failed to get the SHA-1 for: â
 exist on a case-sensitive disk). No CI job bundles with Metro, so CI stayed green. The resolver now reads the exports map,
 pinned by `apps/basis-mobile/test/metroResolvesPinboardLib.test.js`. A new subpath import from a workspace app: check
 that the phone's resolver reaches the file the exports map names.
+
+## NKN does not connect with `tls: true`; that is why every phone build allows plain text (2026-12-28)
+
+nkn-sdk picks `ws://` or `wss://` by its `tls` option, and without it by `window.location.protocol`, which a phone and
+Node have none of: so the client dials its nodes at `ws://<node ip>:30002` and their `http://` RPC. With `tls: true`
+it asks for a node's wss address, and on the main network most nodes have none: "predecessor node doesn't support WSS
+protocol", and the client did not connect in 3 of 3 tries (Node, nkn-sdk 1.3.6). A client is served by its address's
+node, so a person's fixed NKN address could stay unreachable for good.
+
+- The adapter the phone runs is `packages/transports/src/NknTransport.js`, reached through `@onderling/secure-agent`,
+  not `packages/react-native/src/transport/NknTransport.js`. Logcat says `[NknTransport] connecting via
+  MultiClient(4) (seeded)`, a line only the transports adapter prints.
+- So `res/xml/network_security_config.xml` allows plain text for every host, in every build, also a release-key one;
+  the node IPs change, so no domain list can name them. NKN's tls is set in one place, `NKN_DIALS_TLS` in the
+  transports adapter, and `scripts/lint-android-release-surface.mjs` reads it: red the day it is true while plain text
+  is still allowed, and red on a `tls` set any other way in that file.
+- What a build a person installs keeps encrypted off the person's own network: the relay it is made with is `wss://`
+  (`app.config.js` refuses another, `releaseRelayGuard.cjs`); the place search, a pod and a model service are
+  `https://` addresses. A connection point added in the Connection setting may be `ws://` to a home-network host
+  (`isHomeNetworkHost`), so "always TLS" would overstate it.
+- To see what the app dials on an emulator: `adb shell cat /proc/net/tcp6`, the rows with the app's uid
+  (`dumpsys package org.onderling.basis | grep uid`); remote port 30002 (`7532`) is NKN over ws, 30004 wss.

@@ -63,7 +63,7 @@ describe('makeResealMediaForCircle', () => {
     };
     // Intercept the blob-gateway primitives the module composes.
     vi.doMock('@onderling/blob-gateway', () => ({
-      openBlob: async () => SOURCE_BYTES,
+      openBlob: async () => ({ bytes: SOURCE_BYTES, ref: 'blob://self/src' }),   // its real shape: { bytes, ref, … }
       openThumbnail: () => new Uint8Array([9]),
       uploadBlob: async ({ bytes, sealer, keyRef }) => {
         uploadedWith = { bytes, sealedTag: sealer(bytes).sealed, keyRef };
@@ -103,7 +103,7 @@ describe('circleCarriesMedia — where a picture can go today', () => {
   it('the re-seal drops the picture for a pod-less circle, however sealable', async () => {
     // The same working gateways as the re-seal above — only the circle's pod differs.
     vi.doMock('@onderling/blob-gateway', () => ({
-      openBlob: async () => new Uint8Array([1]),
+      openBlob: async () => ({ bytes: new Uint8Array([1]) }),   // its real shape: { bytes, … }
       openThumbnail: () => new Uint8Array([9]),
       uploadBlob: async ({ keyRef }) => ({ type: 'blob', ref: 'blob://c1/copy1', enc: { sealed: true, keyRef } }),
     }));

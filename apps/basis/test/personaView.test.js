@@ -66,8 +66,10 @@ describe('buildMijViewModel', () => {
     const place = m.general.properties.find((p) => p.key === 'place');
     expect(place.value).toBe('Amsterdam');
     expect(place.ladder).toEqual(PROPERTY_LADDERS.place);
-    // every charter attribute gets a row + the folded-in availability & location rows, each with a ladder
-    expect(m.general.properties.map((p) => p.key).sort()).toEqual([...attributeKeys(), 'availability', 'location'].sort());
+    // every charter attribute gets a row + the folded-in availability row, each with a ladder; the place (location) is
+    // set on top of the editor ("Your place") and rides beside the rows
+    expect(m.general.properties.map((p) => p.key).sort()).toEqual([...attributeKeys(), 'availability'].sort());
+    expect(m.general.place).toMatchObject({ key: 'location', ladder: expect.any(Array) });
     for (const p of m.general.properties) expect(Array.isArray(p.ladder)).toBe(true);
     // the driver shows as a chip entry, not as a coarse property
     expect(m.general.drivers).toHaveLength(1);
@@ -96,14 +98,14 @@ describe('buildMijViewModel', () => {
     const c1 = m.circles.find((c) => c.circleId === 'circle-1');
     // only ENABLED entries become rows (ageBand enabled:false stays out)
     expect(c1.rows).toEqual([
-      { personaId: 'default', personaName: 'default', key: 'place', rung: 'municipality', released: 'Amsterdam', l10n: null },
+      { personaId: 'default', personaName: null, personaNameKey: 'circle.persona_default_name', key: 'place', rung: 'municipality', released: 'Amsterdam', l10n: null },
     ]);
     expect(c1.charter).toEqual({ requests: [{ key: 'place', maxRung: 'municipality', purpose: 'spreiding' }] });
     // addable = the general persona's valued keys not yet shared here
     expect(c1.addable.sort()).toEqual(['ageBand', 'zeilen']);
     const c2 = m.circles.find((c) => c.circleId === 'circle-2');
     expect(c2.rows).toEqual([
-      { personaId: 'werk', personaName: 'Werk', key: 'place', rung: null, released: 'Utrecht', l10n: null },
+      { personaId: 'werk', personaName: 'Werk', personaNameKey: null, key: 'place', rung: null, released: 'Utrecht', l10n: null },
     ]);
     expect(c2.charter).toBe(null);   // no charter → clean empty state
   });
@@ -196,7 +198,7 @@ describe('buildMijViewModel', () => {
   });
 
   it('renders location as a folded-in coarse place property row (audit §4)', () => {
-    // a location value on the default profile surfaces as a general property row: an
+    // a location value on the default profile surfaces as the general place (beside the rows, painted on top): an
     // OPEN coarse label (free-text like place) with the design's canonical ladder.
     const personas = [{
       id: 'default', name: 'default',
@@ -204,7 +206,7 @@ describe('buildMijViewModel', () => {
       disclosure: { perContext: {} },
     }];
     const m = buildMijViewModel({ personas, circles: mijCircles, releases: {} });
-    const loc = m.general.properties.find((p) => p.key === 'location');
+    const loc = m.general.place;
     expect(loc).toMatchObject({ key: 'location', value: 'Amsterdam', free: true, set: true, buckets: null });
     // finest→coarsest display ladder ending in ∅ (coords → district → … → in-area → none)
     expect(loc.ladder).toEqual(['coords', 'district', 'municipality', 'region', 'in-area', 'none']);
@@ -220,13 +222,13 @@ describe('buildMijViewModel', () => {
       disclosure: { perContext: {} },
     }];
     const m = buildMijViewModel({ personas, circles: [], releases: {} });
-    const loc = m.general.properties.find((p) => p.key === 'location');
+    const loc = m.general.place;
     expect(loc).toMatchObject({ key: 'location', value: 'Amsterdam', set: true });   // label, not raw coords
   });
 
   it('location is absent (unset) when the profile has no value', () => {
     const m = buildMijViewModel({ personas: mijPersonas, circles: mijCircles, releases: mijReleases });
-    const loc = m.general.properties.find((p) => p.key === 'location');
+    const loc = m.general.place;
     expect(loc).toMatchObject({ key: 'location', value: null, set: false });
     const c1 = m.circles.find((c) => c.circleId === 'circle-1');
     expect(c1.addable).not.toContain('location');
@@ -418,5 +420,75 @@ describe('the new-persona form asks about offerings', () => {
     expect(onCreatePersona).toHaveBeenCalledWith('Werk', { takeOfferings: true });
     expect(newPersonaArgs('Werk')).toEqual({ name: 'Werk' });
     expect(JSON.parse(newPersonaArgs('Werk', { takeOfferings: true }).properties)['_inherit.offering']).toEqual({ mode: 'own', value: true });
+  });
+});
+
+describe('the persona cards show only what a person said, under a name a person gave', () => {
+  const own = (value) => ({ mode: 'own', value });
+  // a general persona as a fresh install holds it: the registry's own bookkeeping sits in the same properties map
+  const freshDefault = () => ({
+    id: 'default', name: 'default',
+    properties: {
+      deviceDelegations: own({ 'dev-1': { pubKey: 'k', revoked: false } }),
+      circleMemberships: own({ 'c-1': { joinedAt: 1 } }),
+      circleMembershipsLeft: own({}),
+      ownedNodes: own([]),
+      profilePicture: own({ ref: 'x' }),
+      circleMembersMayWrite: own(true),
+    },
+    disclosure: { perContext: {} },
+  });
+
+  it('a card lists the person-facing facts only: the charter facts, never the registry\'s own fields', () => {
+    const m = buildMijViewModel({ personas: [freshDefault()], circles: [] });
+    expect(m.personas[0].entries.map((e) => e.key)).toEqual(attributeKeys());
+  });
+
+  it('a fact the person set (availability, place, an offering) is a row; a field nobody can say is not', () => {
+    const p = freshDefault();
+    p.properties.availability = own('open');
+    p.properties.location = own('Utrecht');
+    p.properties.tuin = own({ kind: 'offering', text: 'Tuinieren', tags: ['tuin'] });
+    p.properties.someInternalMap = own({ a: 1 });
+    const m = buildMijViewModel({ personas: [p], circles: [] });
+    expect(m.personas[0].entries.map((e) => e.key)).toEqual([...attributeKeys(), 'availability', 'location', 'tuin']);
+  });
+
+  it('the general persona without a name of its own is titled by the shared word, never by its id', () => {
+    const m = buildMijViewModel({ personas: [freshDefault()], circles: [] });
+    expect(m.personas[0]).toMatchObject({ name: null, nameKey: 'circle.persona_default_name' });
+  });
+
+  it('the general persona is titled by the person\'s name once they gave one; a named persona by its name', () => {
+    const p = freshDefault();
+    p.properties.name = own('Frits');
+    const m = buildMijViewModel({ personas: [p, { id: 'p-werk', name: 'Werk', properties: {} }], circles: [] });
+    expect(m.personas.map((c) => [c.name, c.nameKey])).toEqual([['Frits', null], ['Werk', null]]);
+    expect(m.personas[0].entries.some((e) => e.key === 'name')).toBe(false);
+  });
+
+  it('a circle\'s row names the general persona the same way', () => {
+    const p = freshDefault();
+    p.properties.place = own('Amsterdam');
+    p.disclosure = { perContext: { k1: { place: { enabled: true, rung: null } } } };
+    const m = buildMijViewModel({ personas: [p], circles: [{ id: 'k1', name: 'Kring' }] });
+    expect(m.circles[0].rows[0]).toMatchObject({ personaName: null, personaNameKey: 'circle.persona_default_name' });
+  });
+
+  it('the web shell paints it: the shared word as the title, no registry field and no second place on the page', () => {
+    const p = freshDefault();
+    p.properties.location = own('Utrecht');
+    const root = renderMij(document.createElement('div'), { model: buildMijViewModel({ personas: [p], circles: [] }), t });
+    expect(root.querySelector('[data-persona-id="default"] .cc-mij__card-name').textContent).toBe('circle.persona_default_name');
+    expect(root.textContent).not.toMatch(/deviceDelegations|circleMemberships/);
+    expect(root.querySelector('.cc-mij__row[data-key="location"]'), 'the place is set on top, not a second row').toBeNull();
+  });
+
+  it('the place set on top ("Your place") is not a second row under "About you"; it can still be shared per circle', () => {
+    const p = freshDefault();
+    p.properties.location = own('Utrecht');
+    const m = buildMijViewModel({ personas: [p], circles: [{ id: 'k1', name: 'Kring' }] });
+    expect(m.general.properties.map((g) => g.key)).not.toContain('location');
+    expect(m.circles[0].addable).toContain('location');
   });
 });

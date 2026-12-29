@@ -183,12 +183,16 @@ change can simply be made again.
 
 A message for someone whose phone is off or offline waits, sealed, on your own phone and at the connection point you
 share, for at most a day. When they come back within that day it arrives. After a day it is gone, and your phone shows
-it as not sent. While it waits, the chat says so ("Not sent yet: waiting for a connection", or "Sent to 3 of 5"), and
-"Their app has it" once it arrived.
+it as not sent. While it waits, the chat says so ("Not sent yet: waiting for a connection", or "Sent to 3 of 5; the
+rest follows"), and "Their app has it" once it arrived.
 
-A connection point keeps only so much for one person who is away. When that share is full, or the connection point
-itself is full, it takes no more for now; your phone keeps the message and tries again within the same day. A new
-member's first messages are held in a smaller share until their phone has connected once.
+A connection point keeps only so much for one person who is away: 5 MB of messages, and at most 50 of them. When the
+5 MB are full, or the connection point itself is full, it takes no more for now; your phone keeps the message and tries
+again within the same day. When the 50 are full, the oldest one waiting goes first, and its sender's phone can say "The
+connection point stopped trying · tap to send again". Five MB is a lot of text, but only about twenty pictures.
+
+Someone whose phone has never connected to that connection point, such as a new member, or has not connected for 30
+days, gets a smaller share: from each sender, 2 MB in all for such people.
 
 Without a connection point, and with NKN switched off, nobody can reach you, and the app says so on Today. This test
 version does not wake a phone whose app is closed: messages come in when you open it.
@@ -243,18 +247,20 @@ What you do: share in a circle what you would tell its members in person.
 
 ## Files in a circle
 
-A picture or file you post in a circle, up to about 150 KB, is sent to every member's device once, sealed. A member
-whose device was off or away when it was sent sees the small picture in the post and can tap it: their device then asks
-you for the file, or the circle's box, which keeps the circle's files for those away. That only works while your
-device or the box is on and connected. A file is kept on each device that received it; deleting your post deletes the
-file on your own device only, and a member who already had it keeps it, as they keep the words of the post. A member
-who is removed from the circle keeps the files they already had.
+A picture or file you post in a circle, up to about 94 KB, is sent to every member's device once, sealed. For a member
+who is away it waits like a message: at most a day, and inside the 5 MB the connection point keeps for them (see "What
+waits for someone who is away"). A member who did not get it in time sees the small picture in the post and can tap it:
+their device then asks your device for the file. That only works while your device is on and connected. If the circle
+has a box, the box gets the file too and keeps it, but in this test version a tap asks only the person who posted it,
+not the box. A file is kept on each device that received it; deleting your post deletes the file on your own device
+only, and a member who already had it keeps it, as they keep the words of the post. A member who is removed from the
+circle keeps the files they already had.
 
 A bigger file, up to 5 MB (a song, a PDF), is not sent to anyone when you post it: it stays on your device, and the
 post shows it to the members. A member who taps it asks your device for it, and it comes to them alone, while both
-devices are on and connected. The circle's box does not keep these, so when your device is off nobody can get the file
-until it is on again. A member's device keeps such a file only when it asked for it. A file over 5 MB cannot be posted
-in a circle.
+devices are on and connected. The box does not get these, so when your device is off nobody can get the file until it
+is on again. A member's device keeps such a file only when it asked for it. A file over 5 MB cannot be posted in a
+circle.
 
 What you do: if someone cannot open a file you posted, open the app so your device can answer them, or post it again.
 

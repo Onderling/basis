@@ -34,6 +34,16 @@ export const HOUSEHOLD_NOUNS = Object.freeze(['shopping', 'errand', 'repair', 's
 /** The personal list the moved rows of a household noun go into: the general self's; a persona's is `…:<its key>`. */
 export const PERSONAL_LIST_ID = 'household-moved';
 
+/** The personal list of one self in the own store: the general self's is `PERSONAL_LIST_ID`, a persona's `…:<its key>`. */
+export const personalListIdOf = (writer, general) => (writer && writer !== general ? `${PERSONAL_LIST_ID}:${writer}` : PERSONAL_LIST_ID);
+
+/** That list, made (as that self, under `listName`) when it is not there yet; its id. The move and a claim's mirror share it. */
+export async function ensurePersonalList(own, { writer = null, general = null, listName = 'My things' } = {}) {
+  const id = personalListIdOf(writer, general);
+  if (!(await own.get(id))) await own.put({ id, type: 'list', text: listName, ...(writer ? { createdBy: writer } : {}) }, { by: writer ?? undefined });
+  return id;
+}
+
 const isDictionaryType = (type) => { try { return typeof type === 'string' && !!schema(type); } catch { return false; } };
 
 /**
@@ -104,8 +114,8 @@ async function moveOnce({ stores, ownStore, markerVault, self = null, personaSel
   const asWriter = (row, w) => ({ ...row, ...(w ? { createdBy: w } : {}), madeBy: row.madeBy ?? row.createdBy ?? null });
   const listsMade = new Set();
   const personalList = async (w) => {
-    const id = w && w !== self ? `${PERSONAL_LIST_ID}:${w}` : PERSONAL_LIST_ID;
-    if (!listsMade.has(id) && !(await own.get(id))) await own.put({ id, type: 'list', text: listName, ...(w ? { createdBy: w } : {}) }, { by: w ?? undefined });
+    const id = personalListIdOf(w, self);
+    if (!listsMade.has(id)) await ensurePersonalList(own, { writer: w, general: self, listName });
     listsMade.add(id);
     return id;
   };

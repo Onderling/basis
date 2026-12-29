@@ -232,6 +232,13 @@ const YOUNG_ADDRESS_RETRY_MS = param({ key: 'secureAgent.youngAddressRetryMs', s
 // with room (five circles of fifteen are ~75 addresses, one per circle): at 64 a start that held for every absent member
 // evicted queues and the boot re-fan held their lines again, ~1350 holds and ~90 evictions in a start's first 40 s on the
 // seeded phone, each a write of the outbox. A held queue is small (one entry per line, 50 at most).
+// HOW LONG a held message waits for its peer: a day, as long as a relay holds it (`relay.queueTtlMs`;
+// queueRetentionMatchesTheApp pins the two together). `0`/negative through the option disables the TTL.
+const HOLD_TTL_MS = param({ key: 'secureAgent.holdTtlMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 24 * 60 * 60 * 1000 });
+// MOST messages held for ONE peer; past it the oldest is dropped (and reported).
+const HOLD_MAX_PER_PEER = param({ key: 'secureAgent.holdMaxPerPeer', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 50 });
+// Consecutive failed delivery attempts to one address before the attempts stop (0 through the option = never stop).
+const HOLD_MAX_DELIVERY_FAILURES = param({ key: 'secureAgent.holdMaxDeliveryFailures', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 3 });
 const HOLD_MAX_PEERS = param({ key: 'secureAgent.holdMaxPeers', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 256 });
 const SWEPT_COPIES_TTL_MS = param({ key: 'secureAgent.sweptCopiesTtlMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 24 * 60 * 60 * 1000 });
 /** How many such messages it remembers at once; the oldest goes first (then a give-up for it is reported as before). */
@@ -971,14 +978,14 @@ export async function createSecureAgent(opts = {}) {
     return restored;
   }
   /** How long a held message may wait for its peer. `0`/negative disables the TTL. */
-  const holdTtlMs = Number.isFinite(opts.holdTtlMs) ? opts.holdTtlMs : 24 * 60 * 60 * 1000;
+  const holdTtlMs = Number.isFinite(opts.holdTtlMs) ? opts.holdTtlMs : HOLD_TTL_MS;
   /** Most messages held for ONE peer; the oldest is dropped past this. */
-  const holdMaxPerPeer = Number.isFinite(opts.holdMaxPerPeer) ? opts.holdMaxPerPeer : 50;
+  const holdMaxPerPeer = Number.isFinite(opts.holdMaxPerPeer) ? opts.holdMaxPerPeer : HOLD_MAX_PER_PEER;
   /** Most PEERS we hold anything for; the least-recently-queued peer's queue goes first. */
   const holdMaxPeers = Number.isFinite(opts.holdMaxPeers) ? opts.holdMaxPeers : HOLD_MAX_PEERS;
   /** Consecutive failed delivery attempts to one address before we stop attempting (0 = never stop). */
   const holdMaxDeliveryFailures = Number.isFinite(opts.holdMaxDeliveryFailures)
-    ? opts.holdMaxDeliveryFailures : 3;
+    ? opts.holdMaxDeliveryFailures : HOLD_MAX_DELIVERY_FAILURES;
   /** How long one of our own addresses counts as YOUNG after it is first registered: a receiver may not have folded its
    *  introduction yet, and refuses it silently — so a send held from it is re-flushed on a back-off (below). */
   const youngAddressWindowMs = Number.isFinite(opts.youngAddressWindowMs) ? opts.youngAddressWindowMs : YOUNG_ADDRESS_WINDOW_MS;

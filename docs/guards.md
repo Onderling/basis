@@ -13,6 +13,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 |---|---|---|
 | `agent-count` | — | the basis agent constructs exactly the listed in-process agents, and the list only SHRINKS |
 | `alpha-surface` | — | a hidden surface cannot creep back into a shell by accident |
+| `android-release-surface` | — | what a phone build a person installs may connect over and ask for |
 | `api-docs` | — | the API-appendix drift guard (source JSDoc ↔ docs/api/), in the `npm run guards` aggregate |
 | `architecture-date` | — | docs/architecture.md carries a "Last updated: YYYY-MM-DD" line, and every change to the |
 | `architecture-reality` | — | docs/architecture.md describes what RUNS. It carries no plans, no considerations, no history of who |

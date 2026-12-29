@@ -45,6 +45,12 @@ export const SEAMS = Object.freeze([
   // no field and opens no link.
   { id: 'relay-code-save-shared', shells: ['web', 'mobile'], pattern: /saveRelayWithCode\(\{/, why: 'without it a code typed on one shell is sent after the dial (or never), and that relay refuses the device' },
   { id: 'relay-code-from-link', shells: ['web', 'mobile'], pattern: /keepRelayCode\(/, why: 'without it an invite link\'s tester code is dropped on one shell, and the joiner is refused by the inviter\'s relay' },
+  // "TASKS → MY THINGS" IS THE ONE SHARED MIRROR: a task claimed with a circle's switch on is copied into the person's
+  // own personal list by the agent (`useClaimMirror`, claimMirror.js), and the circle's "On your list" block reads it back
+  // (`onYourList`); a shell that writes its own copy puts it in a store the other shell never reads (both wrote into the
+  // tasks engine's old default circle). The box has no switch and paints no block.
+  { id: 'claim-mirror-own-list', shells: ['web', 'mobile'], pattern: /useClaimMirror(\?\.)?\(/, why: 'without it a claim with "Tasks → My things" on is copied nowhere, or into a store of the shell\'s own' },
+  { id: 'on-your-list-read', shells: ['web', 'mobile'], pattern: /\.onYourList\(/, why: 'without it one shell\'s circle never shows what the person claimed there' },
   { id: 'relay-refusal-said', shells: ['web', 'mobile'], pattern: /relayRefusalSince\(/, why: 'without it one shell says "nothing answered" where the relay said why it refused' },
   { id: 'relay-code-box-env', shells: ['box'], pattern: /ONDERLING_RELAY_CODE/, why: 'without it a box on a relay with a tester code is refused at every start' },
   { id: 'settings-search-shared', shells: ['web', 'mobile'], pattern: /\bsettingsSearch\(basisManifest, /, why: 'without it one shell\'s "Find a setting" searches rows of its own, and a setting is found on one shell only' },
@@ -81,6 +87,12 @@ export const SEAMS = Object.freeze([
   { id: 'your-name-shared-save', shells: ['web', 'mobile'], pattern: /saveYourName\(/, why: 'without it one shell writes the two names by hand, and the card\'s name and the name in circles drift apart' },
   { id: 'persona-editor-cards', shells: ['web', 'mobile'], pattern: /PERSONA_EDITOR_CARDS\b/, why: 'without it one shell orders or groups the editor\'s cards its own way' },
   { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
+  // A DRIVER'S ADD FORM ASKS "USE FOR MATCHING": both add forms paint the shared `addFormMatchChoice` (the kind's usual
+  // value pre-selected), and both hosts hand a tapped value to `saveDriver` with the circles the person is in now
+  // (`matchChoiceTargets`); a circle joined later keeps the usual value, not chosen. The box has no add form.
+  { id: 'add-form-asks-matching', shells: ['web', 'mobile'], pattern: /addFormMatchChoice\(ds/, why: 'without it one shell adds a driver without asking how it is used for matching' },
+  { id: 'add-form-matching-refusal-said', shells: ['web', 'mobile'], pattern: /matchUnwrittenNote\(model, section, res, t\)/, why: 'without it a circle that refused the add form\'s matching choice is silent on one shell, and shows the usual value' },
+  { id: 'add-form-matching-written-per-circle', shells: ['web', 'mobile'], pattern: /matchTargets: matchChoiceTargets\(model\)/, why: 'without it the matching value picked in one shell\'s add form is dropped, and the circles show the usual one' },
   { id: 'left-address-never-let-in', shells: ['web', 'mobile'], pattern: /leftKeys: \(\) =>/, why: 'without it a lost phone can get the circle\'s new key back after a retire that was cut off' },
   // AN INVITE THAT NAMES NO RELAY SAYS SO beside "Also announce": nobody nearby can join it yet (a join leaves as the
   // joiner's circle address, which a local network does not carry). Painted under the invite; the box shows no invite.

@@ -227,7 +227,8 @@ describe('J-UI-6 — the theme toggle is reachable from settings', () => {
     });
     const btns = [...el.querySelectorAll('.cc-mydata__theme-btn')];
     expect(btns.map((b) => b.dataset.theme)).toEqual(['system', 'light', 'dark']);
-    expect(btns.find((b) => b.dataset.theme === 'dark').getAttribute('aria-pressed')).toBe('true');
+    expect(btns.find((b) => b.dataset.theme === 'dark').getAttribute('aria-checked')).toBe('true');
+    expect(btns[0].closest('.cc-pick')).not.toBeNull();   // the shared short choice
     expect(el.textContent).toContain('circle.settings.theme_hint');
   });
 

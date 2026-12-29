@@ -1,17 +1,20 @@
 /** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
  *  the empty line and the short choice, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
  *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-tabs`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
-import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, PAGE_HEADER_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 export function partStyles(theme) {
   const c = theme.color;
+  const sp = theme.space, ty = theme.type, wt = theme.weight, rd = theme.radius;
+  const H = PAGE_HEADER_LOOK, P = SHORT_CHOICE_LOOK;
   return {
+    // the page header (PAGE_HEADER_LOOK): the way back on its own line above the title
     header: {
-      box: { paddingTop: 8, paddingBottom: 12 },
-      back: { alignSelf: 'flex-start', paddingVertical: 6 },
-      backText: { fontSize: 14, color: c.inkSoft },
-      row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-      title: { flex: 1, fontSize: 22, fontWeight: '700', color: c.ink },
+      box: { paddingTop: sp[H.box.padY], paddingBottom: sp[H.box.between], gap: sp[H.box.gap] },
+      back: { alignSelf: 'flex-start', paddingVertical: sp[H.back.padY] },
+      backText: { fontSize: ty[H.back.size], color: c[H.back.fg] },
+      row: { flexDirection: 'row', alignItems: 'center', gap: sp[H.title.gap] },
+      title: { flex: 1, fontSize: ty[H.title.size], fontWeight: wt[H.title.weight], color: c[H.title.fg] },
     },
     // a circle's tabs under its title (CircleTabs): ordinary letters, never shrunk; the row grows to the width and
     // scrolls sideways past it
@@ -51,13 +54,15 @@ export function partStyles(theme) {
       press: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: 12, minWidth: 0 },
       tone: Object.fromEntries(Object.entries(MENU_ROW_TONE).map(([k, v]) => [k, { color: c[v] }])),
     },
-    // the short choice (the fifth part): small round shapes, the chosen one in the primary's colours
+    // the short choice (SHORT_CHOICE_LOOK): equal parts in one row inside one outline, the app's letter, the chosen
+    // one filled in the primary's colours
     pick: {
-      box: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4, marginBottom: 8 },
-      one: { paddingVertical: 5, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: c[SHORT_CHOICE_LOOK.off.border] },
-      oneOn: { backgroundColor: c[SHORT_CHOICE_LOOK.on.bg], borderColor: c[SHORT_CHOICE_LOOK.on.border] },
-      text: { fontSize: 13, color: c[SHORT_CHOICE_LOOK.off.fg] },
-      textOn: { color: c[SHORT_CHOICE_LOOK.on.fg] },
+      box: { flexDirection: 'row', flexWrap: 'nowrap', alignSelf: 'stretch', borderWidth: 1, borderColor: c[P.box.border],
+        borderRadius: rd[P.box.radius], overflow: 'hidden', marginTop: sp.xs, marginBottom: sp[P.box.gap] },
+      one: { flex: 1, alignItems: 'center', paddingVertical: sp[P.one.padY], paddingHorizontal: sp[P.one.padX], borderRadius: rd[P.box.radius] },
+      oneOn: { backgroundColor: c[P.on.bg] },
+      text: { fontSize: ty[P.one.size], fontWeight: wt[P.one.weight], color: c[P.off.fg] },
+      textOn: { color: c[P.on.fg] },
     },
     empty: { fontSize: EMPTY_LINE_LOOK.size, fontStyle: EMPTY_LINE_LOOK.italic ? 'italic' : 'normal', color: c[EMPTY_LINE_LOOK.fg], marginVertical: 8 },
   };

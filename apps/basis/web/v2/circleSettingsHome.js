@@ -12,7 +12,7 @@ import { settingsSearch } from '../../src/v2/settingsSearch.js';
 import { settingsSearchField } from './settingsSearchField.js';
 import { basisManifest } from '../../src/index.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
-import { sectionLabel, openRow } from './uiParts.js';
+import { sectionLabel, openRow, paintHeader } from './uiParts.js';
 
 // each row's hook for the host and the specs, by what it opens: a group's screen, the chooser, the developer tool, a door
 const ROW_CLASS = {
@@ -22,11 +22,11 @@ const ROW_CLASS = {
   door: (r) => `cc-settings__door-row cc-settings__door-row--${r.id}`,
 };
 
-export function renderSettingsHome(container, { t, onBack, backLabel = null, onOpenGroup, onOpenPerCircle, onOpenDoor, onAdvanced, version } = {}) {
+export function renderSettingsHome(container, { t, onBack, backPlace = null, onOpenGroup, onOpenPerCircle, onOpenDoor, onAdvanced, version } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'circleSettingsHome.js');
-  // its back names the tab the settings button was tapped on (`settingsBackFor`): "← Contacten"
-  page(container, tr, tr('circle.settings_home.title'), onBack, backLabel);
+  // its back names the tab the settings button was tapped on (`settingsBackFor`): "‹ Contacts"
+  page(container, tr, tr('circle.settings_home.title'), onBack, backPlace);
   const list = document.createElement('div');
   list.className = 'cc-settings__list';
   // what each kind of row does here; a row whose act the host did not give is not painted (Advanced: the developer switch)
@@ -67,7 +67,7 @@ export function renderSettingsHome(container, { t, onBack, backLabel = null, onO
 export function renderCircleSettingsChooser(container, { t, circles = [], onBack, onOpenCircle } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'circleSettingsHome.js');
-  page(container, tr, tr('circle.settings_home.per_circle'), onBack, tr('circle.settings_home.back'));
+  page(container, tr, tr('circle.settings_home.per_circle'), onBack, tr('circle.settings_home.title'));
   const list = document.createElement('div');
   list.className = 'cc-settings__list';
   if (!circles.length) {
@@ -81,24 +81,14 @@ export function renderCircleSettingsChooser(container, { t, circles = [], onBack
   return container;
 }
 
-function page(container, tr, titleText, onBack, backLabel) {
+/** A settings page's top: the page header (the shared part), its way back named for the place it returns to. */
+function page(container, tr, titleText, onBack, backPlace) {
   container.innerHTML = '';
   container.className = 'cc-mydata cc-settings';
-  const header = document.createElement('div');
-  header.className = 'cc-mydata__header';
-  if (typeof onBack === 'function') {
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'cc-mydata__back';
-    back.textContent = backLabel ?? tr('circle.settings_home.back');
-    back.addEventListener('click', () => onBack());
-    header.appendChild(back);
-  }
-  const h = document.createElement('h2');
-  h.className = 'cc-mydata__title';
-  h.textContent = titleText;
-  header.appendChild(h);
-  container.appendChild(header);
+  container.appendChild(paintHeader({
+    back: typeof onBack === 'function' ? { label: backPlace ?? tr('circle.settings_home.title'), onBack } : null,
+    title: titleText,
+  }, { hooks: { head: 'cc-mydata__header', back: 'cc-mydata__back', title: 'cc-mydata__title' } }));
 }
 
 /** A row that opens something: the shared part (its words, then "›"), with this screen's hook classes and id. */

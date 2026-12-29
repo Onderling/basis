@@ -86,6 +86,9 @@ export const SEAMS = Object.freeze([
   { id: 'coarseness-in-words', shells: ['web', 'mobile'], pattern: /coarsenessLine\(p\.ladder, t/, why: 'without it a fact\'s page says how coarse a circle sees it with a ladder and ∅, words a person was not taught' },
   { id: 'your-name-shared-save', shells: ['web', 'mobile'], pattern: /saveYourName\(/, why: 'without it one shell writes the two names by hand, and the card\'s name and the name in circles drift apart' },
   { id: 'persona-editor-cards', shells: ['web', 'mobile'], pattern: /PERSONA_EDITOR_CARDS\b/, why: 'without it one shell orders or groups the editor\'s cards its own way' },
+  // A CIRCLE'S SETTINGS CARRY THE PERSON'S OWN PART: both pages paint `circleOwnRows` ("Tasks → My things", which the claim
+  // mirror and "On your list" read) and save a row at once with `circleOwnPatch`. No box page.
+  { id: 'circle-settings-own-rows', shells: ['web', 'mobile'], pattern: /circleOwnRows\(/, why: 'without it the switch the claim mirror reads is on a screen no one can open (its menu row is hidden)' },
   // THE PERSONA BUTTON'S "CONNECTED" FOLLOWS THE SOCKET: both buttons hear the shared `watchRelayConnected`; a shell that
   // reads the relay fact once per view says "not connected" after a cold start while the relay is up. No box button.
   { id: 'persona-button-connected-watch', shells: ['web', 'mobile'], pattern: /watchRelayConnected\(/, why: 'without it the button says "not connected" after a cold start until the next tab change' },
@@ -316,6 +319,9 @@ export const SEAMS = Object.freeze([
   // no circle content (a board write into a sealed circle is refused there) and keeps no circle key store.
   { id: 'seal-waits-for-key-refresh', pattern: /refreshInFlight: \(\) => keyRefreshInFlight\(\{ store: circleKeyEventStore/, shells: ['web', 'mobile'], why: 'a post made after a removal, while the rotation was in the lane but not yet in the key store, was sealed under the version the removed member holds' },
   { id: 'circle-lists-over-agent', pattern: /circleListsOverAgent\(\(\) => /, shells: ['web', 'mobile'], why: 'a share made before the boot\'s reopen reached the target circle (or after it failed) wrote into a store with no sync running, and stayed on the device' },
+  // THE CONTACT THREAD'S SEAL LINE IS NEVER SILENT BEFORE IT IS KNOWN: an empty header is the strong case (sealed to the
+  // person), so each shell paints the neutral `contactSealChecking()` until `contactSeal.statusFor` lands. The box paints no thread.
+  { id: 'contact-seal-checking-first', pattern: /contactSealChecking\(\)/, shells: ['web', 'mobile'], why: 'until the status read landed the header was empty, which says the messages are sealed to the person before anyone knew' },
   // A WRITE INTO A CIRCLE OPENS IT FIRST, AND A CIRCLE THE PERSON LEFT IS REFUSED (`openCircleForWrite`): the lists' ops
   // each shell mounts hand it as their `openForWrite`. The box serves the agent's own lists ops, which compose it there.
   { id: 'write-open-refuses-left-circle', pattern: /openForWrite: \(circleId\) => openCircleForWrite\(/, shells: ['web', 'mobile'], why: 'a list added through a shell\'s own lists ops into a circle the person had left went into the store and onto the lane, where every member\'s roster refuses it: the person saw a row nobody else would' },

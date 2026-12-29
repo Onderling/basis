@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { presendFloorFor } from '../../../../basis/src/v2/presendFloor.js';
 import { contactSendRoute } from '../../../../basis/src/v2/contactsSource.js';
 import { PERSONA_BUTTON_SIDE_CLEARANCE } from './fab.js';
-import { contactSealMark, contactSealUnknown } from '../../../../basis/src/v2/contactSealMark.js';
+import { contactSealMark, contactSealUnknown, contactSealChecking } from '../../../../basis/src/v2/contactSealMark.js';
 import { earlierRoomMessages } from '../../../../basis/src/v2/nearbyKept.js';
 import { createComposerCommands } from '../../../../basis/src/v2/composerCommands.js';
 import { t } from '../../core/localisation.js';
@@ -77,7 +77,8 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const floor = useMemo(() => presendFloorFor(contact), [contact]);
   // What a direct message to this contact is sealed to — the agent's own seal resolution, painted in the header
   // (web parity — showContactThread does the same). Decided async after the first paint: no mark until then.
-  const [sealedMark, setSealedMark] = useState(null);
+  // the neutral "checking" line until the status read lands: an empty header is the strong case (web the same)
+  const [sealedMark, setSealedMark] = useState(contactSealChecking);
   // the seal's words, open after a tap (the weaker line's explanation, or the strong case on a tap on the name)
   const [sealNote, setSealNote] = useState(null);
   const toggleSealNote = useCallback((text) => setSealNote((cur) => (cur === text ? null : text)), []);
@@ -105,9 +106,10 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
     const statusFor = bundle?.agent?.contactSeal?.statusFor;
     // no resolution here, or a read that failed, is the weaker case: silence means the strong one (web the same)
     if (typeof statusFor !== 'function' || !peerAddr) { setSealedMark(contactSealUnknown()); return undefined; }
-    statusFor(peerAddr).then((status) => { if (live) setSealedMark(contactSealMark(status)); }, () => { if (live) setSealedMark(contactSealUnknown()); });
+    setSealedMark(contactSealChecking());
+    statusFor(peerAddr, { contactId }).then((status) => { if (live) setSealedMark(contactSealMark(status)); }, () => { if (live) setSealedMark(contactSealUnknown()); });
     return () => { live = false; };
-  }, [bundle, peerAddr]);
+  }, [bundle, peerAddr, contactId]);
   // the bot's skills, shown as in-thread quick actions (dispatched to
   // the bot via the registry, distinct from a conversational turn).
   const skills = registry?.skillsFor?.(contactId) ?? [];

@@ -14,7 +14,8 @@ import { t, lang, setLang } from '../../core/localisation.js';
 import { saveFileToChosenPlace, fileSaveWords } from '../../core/fileSave.js';   // the recovery file, kept where the person chooses
 import { useTheme, useThemePref } from './themeContext.js';
 import { FAB_CLEARANCE } from './fab.js';
-import { useSettingsFoundStyle } from './Parts.js';
+import { useSettingsFoundStyle, ScreenHeader, ShortChoice } from './Parts.js';
+import { THEME_CHOICES, APP_LANGUAGE_CHOICES, choiceOptions } from '../../../../basis/src/v2/appearanceChoices.js';
 import { SETTINGS_FOUND_MARK_MS } from '../../../../basis/src/v2/settingsSearch.js';
 
 // the section "Find a setting" opened this screen at: its Section wears the brief mark (web: .is-settings-found)
@@ -472,26 +473,11 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   const painters = {
     'theme': () => (
       <>
-        {/* Display theme (systeem / licht / donker) — a mono pill segmented control,
-            mirror of web's Mij toggle + onderling.org's header toggle. Reuses the
-            shared circle.mydata.theme(_system/_light/_dark) keys; switches live. */}
+        {/* Display theme (system / light / dark): the shared short choice over the shared choices; switches live.
+            Web: themeToggle.js. */}
         <Section title={t('circle.mydata.theme')}>
-          <View style={styles.themeToggle} accessibilityLabel={t('circle.mydata.theme')} testID="mydata-theme-toggle">
-            {['system', 'light', 'dark'].map((opt) => (
-              <Pressable
-                key={opt}
-                accessibilityRole="button"
-                accessibilityState={{ selected: opt === themePref }}
-                style={[styles.themeBtn, opt === themePref && styles.themeBtnActive]}
-                onPress={() => setThemePref(opt)}
-                testID={`mydata-theme-${opt}`}
-              >
-                <Text style={[styles.themeBtnText, opt === themePref && styles.themeBtnTextActive]}>
-                  {t(`circle.mydata.theme_${opt}`)}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <ShortChoice options={choiceOptions(THEME_CHOICES, t)} value={themePref} label={t('circle.mydata.theme')}
+            onPick={(opt) => setThemePref(opt)} testID="mydata-theme" />
         </Section>
       </>
     ),
@@ -499,21 +485,13 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
       <>
         {/* global app language (NL/EN) — a user preference, applies app-wide (web≡mobile). */}
         <Section title={t('circle.mydata.language')}>
-          {['nl', 'en'].map((lg) => (
-            <Pressable
-              key={lg}
-              style={[styles.action, lg === lang() && styles.actionActive]}
-              onPress={() => {
-                setLang(lg);   // the pre-boot cache — i18n initialises before the agent exists
-                // …and the register, which is the authority. Without this the choice reverts the moment
-                // something reconciles from the register, the same way the relay setting did.
-                callSkill?.('params', 'set-param', { key: 'app.lang', value: lg })?.catch?.(() => {});
-              }}
-              testID={`mydata-lang-${lg}`}
-            >
-              <Text style={[styles.actionLabel, lg === lang() && styles.actionActiveLabel]}>{lg.toUpperCase()}</Text>
-            </Pressable>
-          ))}
+          <ShortChoice options={choiceOptions(APP_LANGUAGE_CHOICES, t)} value={lang()} label={t('circle.mydata.language')}
+            onPick={(lg) => {
+              setLang(lg);   // the pre-boot cache — i18n initialises before the agent exists
+              // …and the register, which is the authority. Without this the choice reverts the moment
+              // something reconciles from the register, the same way the relay setting did.
+              callSkill?.('params', 'set-param', { key: 'app.lang', value: lg })?.catch?.(() => {});
+            }} testID="mydata-lang" />
         </Section>
       </>
     ),
@@ -523,21 +501,12 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
             every setting. Web parity: circleMyData.js. Omitted without an agent. */}
         {agent && typeof agent.getParamValue === 'function' ? (
           <Section title={t('circle.mydata.start_title')}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {START_SCREEN_CHOICES.map((c) => {
-                const on = (agent.getParamValue('home.startScreen') ?? 'vandaag') === c.value;
-                return (
-                  <Pressable key={c.value} style={[styles.action, on && { borderColor: theme.color.ink }]} testID={`mydata-start-${c.value}`}
-                    accessibilityState={{ selected: on }}
-                    onPress={async () => {
-                      try { await callSkill('params', 'set-param', { key: 'home.startScreen', value: c.value }); } catch { /* the row re-reads the truth */ }
-                      setHistoryTick((n) => n + 1);
-                    }}>
-                    <Text style={styles.actionLabel}>{t(c.labelKey)}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ShortChoice options={choiceOptions(START_SCREEN_CHOICES, t)} value={agent.getParamValue('home.startScreen') ?? 'vandaag'}
+              label={t('circle.mydata.start_title')} testID="mydata-start"
+              onPick={async (value) => {
+                try { await callSkill('params', 'set-param', { key: 'home.startScreen', value }); } catch { /* the row re-reads the truth */ }
+                setHistoryTick((n) => n + 1);
+              }} />
           </Section>
         ) : null}
       </>
@@ -1446,10 +1415,9 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   // every section lives in a settings group: this screen paints the group's declared sections, nothing else
   return (
     <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" style={styles.wrap} contentContainerStyle={[styles.content, { paddingTop: 16 + insets.top }, { paddingBottom: FAB_CLEARANCE }]} testID="circle-settings-group">
-      <View style={styles.header}>
-        {typeof onBack === 'function' && <Pressable onPress={onBack} testID="mydata-back"><Text style={styles.back}>{t('circle.settings_home.back')}</Text></Pressable>}
-        <Text style={styles.title}>{groupTitle ?? t('circle.settings_home.title')}</Text>
-      </View>
+      {/* the page header (the shared part): back to the settings home on its own line, above the group's title */}
+      <ScreenHeader back={typeof onBack === 'function' ? { label: t('circle.settings_home.title'), onBack } : null}
+        title={groupTitle ?? t('circle.settings_home.title')} testID="mydata-header" backTestID="mydata-back" />
       {(Array.isArray(only) ? only : []).map((id) => {
         // each section in a slot of its own, so "Find a setting" can scroll to it and mark it (web: data-section)
         const painted = painters[id]?.() ?? null;
@@ -1467,9 +1435,6 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
 const makeStyles = (theme) => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: theme.color.paper },
   content: { padding: 16, gap: 16, paddingBottom: 80 },
-  header: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
-  back: { fontSize: 13, color: theme.color.inkSoft },
-  title: { fontFamily: theme.font.serif, fontSize: 22, fontWeight: '600', color: theme.color.ink },
   section: { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 12, gap: 8, backgroundColor: theme.color.paper },
   sectionTitle: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: theme.color.inkSoft },
   kv: { flexDirection: 'row', gap: 10 },
@@ -1499,13 +1464,6 @@ const makeStyles = (theme) => StyleSheet.create({
   relayHint: { marginTop: 4, fontSize: 12, color: theme.color.inkSoft },
   signin: { marginTop: 10, gap: 8 },
   signinErr: { fontSize: 12, color: '#b3261e' },
-  // Display-theme pill toggle (mono, ink-outlined; active inverts to ink) —
-  // mirror of web's .cc-mydata__theme-toggle / onderling.org's #theme-toggle.
-  themeToggle:       { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignSelf: 'flex-start' },
-  themeBtn:          { borderWidth: 1.5, borderColor: theme.color.ink, borderRadius: 999, paddingVertical: 4, paddingHorizontal: 12, backgroundColor: 'transparent' },
-  themeBtnActive:    { backgroundColor: theme.color.ink },
-  themeBtnText:      { fontFamily: theme.font.mono, fontSize: 11.5, color: theme.color.ink },
-  themeBtnTextActive:{ color: theme.color.card, fontWeight: '700' },
   action: { alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.color.accent, borderRadius: theme.radius.md, paddingVertical: 8, paddingHorizontal: 14 },
   actionLabel: { fontSize: 13, fontWeight: '600', color: theme.color.accent },
   actionDanger: { borderColor: theme.color.danger },

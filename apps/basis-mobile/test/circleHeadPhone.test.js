@@ -40,7 +40,7 @@ describe('a circle\'s head on the phone', () => {
     expect(tabsPart).toMatch(/<ScrollView horizontal/);
     expect(tabsPart).toMatch(/numberOfLines=\{CIRCLE_TABS_LOOK\.lines\}/);
     expect(tabsPart).not.toMatch(/adjustsFontSizeToFit/);
-    const s = partStyles({ color: THEME.color }).tabs;
+    const s = partStyles({ ...THEME, color: THEME.color }).tabs;
     expect(s.text.textTransform).toBe('none');
     expect(s.tab.flexGrow).toBe(1);
     expect(s.content.flexGrow).toBe(1);
@@ -53,10 +53,17 @@ describe('a circle\'s head on the phone', () => {
       'CircleOfferingEditorScreen', 'CircleFolioScreen', 'CircleRulesScreen', 'CircleRecipeEditorScreen']) {
       const at = screen.indexOf(`<${comp}`);
       expect(at, comp).toBeGreaterThan(-1);
-      const el = screen.slice(at, screen.indexOf('/>', screen.indexOf('backLabel=', at)) + 2);
-      expect(el, comp).toMatch(/backLabel=\{toCircle\}/);
       const src = read(`../src/screens/v2/${comp}.js`);
       expect(src, comp).not.toMatch(/t\('circle\.back'\)/);
+      if (comp === 'CircleSettingsScreen') {
+        // a circle's settings wear the shared page header: the launcher names the circle, the header puts "‹" before it
+        const el = screen.slice(at, screen.indexOf('/>', screen.indexOf('backPlace=', at)) + 2);
+        expect(el, comp).toMatch(/backPlace=\{selected \? backToCircle\(selected\)\.place : ''\}/);
+        expect(src, comp).toMatch(/<ScreenHeader back=\{typeof onBack === 'function' \? \{ label: backPlace, onBack \} : null\}/);
+        continue;
+      }
+      const el = screen.slice(at, screen.indexOf('/>', screen.indexOf('backLabel=', at)) + 2);
+      expect(el, comp).toMatch(/backLabel=\{toCircle\}/);
       expect(src, comp).toMatch(/\{backLabel\}/);
     }
     expect(screen).not.toMatch(/t\('circle\.back'\)/);

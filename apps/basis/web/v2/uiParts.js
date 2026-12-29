@@ -189,23 +189,24 @@ export function openMenu({ title = '', rows = [], className = '', testId = null,
 }
 
 /**
- * The short choice (the fifth part): a row of small round shapes, the chosen one filled (`aria-checked`), for two to
- * SHORT_CHOICE_MAX options. A tap on another one calls `onPick(value)`. Returns null for a choice that is not short:
- * that one is a row opening its list.
- * @param {{ options: { value: any, label: string }[], value: any, label?: string, onPick?: Function, testId?: string }} p
+ * The short choice (the fifth part): equal parts side by side in one outline, the chosen one filled (`aria-checked`),
+ * for two to SHORT_CHOICE_MAX options. A tap on another one calls `onPick(value)`. Returns null for a choice that is not
+ * short: that one is a list. `hooks.box` / `hooks.one`: extra class names the screen keeps; `dataKey`: the data name
+ * each part carries its value under (default `value`).
+ * @param {{ options: { value: any, label: string }[], value: any, label?: string, onPick?: Function, testId?: string, hooks?: { box?: string, one?: string }, dataKey?: string }} p
  */
-export function shortChoice({ options, value, label = '', onPick, testId = null } = {}, { doc = document } = {}) {
+export function shortChoice({ options, value, label = '', onPick, testId = null, hooks = {}, dataKey = 'value' } = {}, { doc = document } = {}) {
   if (!isShortChoice(options)) return null;
-  const box = el(doc, 'div', 'cc-pick');
+  const box = el(doc, 'div', `cc-pick${hooks?.box ? ` ${hooks.box}` : ''}`);
   box.setAttribute('role', 'radiogroup');
   if (label) box.setAttribute('aria-label', label);
   if (testId) box.dataset.testid = testId;
   for (const o of options) {
-    const one = el(doc, 'button', 'cc-pick__one', o.label ?? '');
+    const one = el(doc, 'button', `cc-pick__one${hooks?.one ? ` ${hooks.one}` : ''}`, o.label ?? '');
     one.type = 'button';
     one.setAttribute('role', 'radio');
     one.setAttribute('aria-checked', String(o.value === value));
-    one.dataset.value = String(o.value);
+    one.dataset[dataKey] = String(o.value);
     one.addEventListener('click', () => { if (o.value !== value && typeof onPick === 'function') onPick(o.value); });
     box.appendChild(one);
   }

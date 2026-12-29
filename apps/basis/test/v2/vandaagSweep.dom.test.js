@@ -43,12 +43,13 @@ describe('the customise sheet', () => {
       expect(nl.vandaag[leaf]?.text, key).toBeTruthy();
     }
   });
-  it('an open block paints a heading over each choice; its Remove is the danger shape, never a text button', () => {
+  it('an open block names each choice; its Remove is the danger shape, never a text button', () => {
     const m = customiseModel(book);
     const tasks = m.blocks.find((b) => b.type === 'tasks');
     const el = renderVandaagCustomise(document.createElement('div'), { model: m, t, onAct: () => {}, ui: { open: tasks.blockId, list: null, renaming: false } });
-    expect([...el.querySelectorAll('.vandaag-customise__control-title')].map((h) => h.textContent))
-      .toEqual(expect.arrayContaining(['circle.vandaag.control_scope', 'circle.vandaag.control_within']));
+    // a short choice (two to four) has a heading over it; the five "within" presets are a row that opens their list
+    expect([...el.querySelectorAll('.vandaag-customise__control-title')].map((h) => h.textContent)).toContain('circle.vandaag.control_scope');
+    expect(el.querySelector('[data-control="withinDays"]').textContent).toContain('circle.vandaag.control_within');
     const removes = [...el.querySelectorAll('[data-act="remove"]')];
     expect(removes).toHaveLength(1);
     expect(removes[0].className).toMatch(/\bcc-btn--danger\b/);

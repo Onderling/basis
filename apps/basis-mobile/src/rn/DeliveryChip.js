@@ -21,7 +21,10 @@ import { useTheme } from '../screens/v2/themeContext.js';
 // thread) it keeps a little room above it
 export default function DeliveryChip({ state, reason = null, waiting = null, relayGaveUp = null, rowId, onRetry = null, testIDPrefix = 'circle-delivery', inline = false }) {
   const theme = useTheme();
-  const [opened, setOpened] = useState(false);
+  // opened FOR one state: when the line's state moves on, the chip is closed again (web repaints a new one, the same)
+  const [openedFor, setOpenedFor] = useState(null);
+  const stateKey = `${state}|${reason ?? ''}`;
+  const opened = openedFor === stateKey;
   const p = deliveryPresentation(state, { reason, waiting, relayGaveUp });
   if (!p) return null;
   // the relay's give-up: its words BESIDE the rung's, and the chip a retry (the shared presentation decides; web the same)
@@ -36,7 +39,7 @@ export default function DeliveryChip({ state, reason = null, waiting = null, rel
   const room = inline ? null : styles.room;
   const words = [styles.words, p.tone === 'warn' && styles.warn];
   const onPress = () => {
-    if (!open) { setOpened(true); return; }
+    if (!open) { setOpenedFor(stateKey); return; }
     if (p.retryable && onRetry) onRetry(rowId);
   };
   return (

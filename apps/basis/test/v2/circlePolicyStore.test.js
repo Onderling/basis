@@ -63,9 +63,10 @@ describe('createMemberOverrideStore', () => {
       save: async (id, o) => { mem[id] = o; },
     });
     await store.update('c1', { chatOff: true, flowThrough: { tasksToPersonal: true } });
-    const after = await store.update('c1', { flowThrough: { calendarToPersonal: true } });
+    const after = await store.update('c1', { agentsMayContactMe: false });
     expect(after.chatOff).toBe(true);
-    expect(after.flowThrough).toEqual({ tasksToPersonal: true, calendarToPersonal: true });
+    expect(after.agentsMayContactMe).toBe(false);
+    expect(after.flowThrough).toEqual({ tasksToPersonal: true });
     expect(mem.c1).toEqual(after);
   });
 

@@ -69,8 +69,11 @@ describe('renderCircleSettings', () => {
     const el = mount();
     const onSave = vi.fn();
     const onBack = vi.fn();
-    renderCircleSettings(el, { policy: DEFAULT_CIRCLE_POLICY, t, onSave, onBack });
+    renderCircleSettings(el, { policy: DEFAULT_CIRCLE_POLICY, t, onSave, onBack, backPlace: 'Familie' });
     el.querySelector('.circle-settings__save').click();
+    // the shared page header: the way back, named for the circle, on its own line above the title
+    expect(el.querySelector('.cc-header > .circle-settings__back').textContent).toBe('‹ Familie');
+    expect(el.querySelector('.cc-header__row > .circle-settings__title')).not.toBeNull();
     el.querySelector('.circle-settings__back').click();
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onBack).toHaveBeenCalledTimes(1);

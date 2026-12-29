@@ -5,7 +5,7 @@
  * person key AND the contact's known key → sealed to the PERSON; otherwise the turn goes sealed to the device only,
  * as before). This module only projects that status onto the one locale key each shell paints; nothing here decides.
  */
-export const CONTACT_SEAL_LEVEL = Object.freeze({ PERSON: 'person', DEVICE: 'device' });
+export const CONTACT_SEAL_LEVEL = Object.freeze({ PERSON: 'person', DEVICE: 'device', CHECKING: 'checking' });
 
 const KEY = Object.freeze({
   [CONTACT_SEAL_LEVEL.PERSON]: 'circle.contacts.sealed_person',
@@ -30,3 +30,13 @@ export function contactSealMark(status) {
 
 /** The mark when the status could not be read (no seal resolution on this agent, or the read failed): the weaker case. */
 export const contactSealUnknown = () => contactSealMark(null);
+
+/**
+ * The mark BEFORE the status read lands (it may read shared circles' rosters): a neutral line, never silence. Silence
+ * is the strong case, so an empty header while the read is still out would claim it early. Both shells paint this
+ * first and replace it with `contactSealMark(status)` or `contactSealUnknown()`.
+ */
+export const contactSealChecking = () => {
+  const key = 'circle.contacts.sealed_checking';
+  return { level: CONTACT_SEAL_LEVEL.CHECKING, key, nameKey: key, header: { key, explainKey: 'circle.contacts.sealed_checking_explain' } };
+};

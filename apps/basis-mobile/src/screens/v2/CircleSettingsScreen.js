@@ -46,11 +46,12 @@ import { basisManifest } from '../../../../basis/src/index.js';
 // Same shared source the web renderer uses (invariants #1/#2).
 import { resolveControlEnablement, settingsControlsFromManifest } from '../../../../basis/src/v2/circleSettingsControls.js';
 import { isAdvancedSetting } from '../../../../basis/src/v2/alphaSurface.js';
+import { circleOwnRows, circleOwnPatch, CIRCLE_OWN_HEADING_KEY } from '../../../../basis/src/v2/circleOwnSettings.js';
 import { settingsSaveNeedsProposal } from '../../../../basis/src/v2/circlePolicy.js';
 import { policySaveControlFor } from '../../../../basis/src/v2/circleRoleControl.js';
 import { policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../../../basis/src/v2/governanceAppWiring.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
-import { SettingsSearchField, useSettingsFoundStyle } from './Parts.js';
+import { SettingsSearchField, useSettingsFoundStyle, ScreenHeader } from './Parts.js';
 import { circleSettingsSearch, SETTINGS_FOUND_MARK_MS } from '../../../../basis/src/v2/settingsSearch.js';   // "Find a setting" inside a circle's settings
 
 // Phase 4 §9 — the Connection & transport controls, read once from the static basisManifest.
@@ -77,7 +78,7 @@ const ENUM_AXES = SETTINGS_ENUM_AXES;
 const SETTINGS_PAGE = pageForOpMobile(basisManifest, 'settings');
 
 export default function CircleSettingsScreen({
-  store, onProposePolicy, circleId, onBack, backLabel = '',
+  store, onProposePolicy, circleId, onBack, backPlace = '',
   // the circle's OPEN policy proposals (`openPolicyProposals` over the host's governance handle): their state shows under the fields
   loadPolicyProposals = null,
   // an admin's answer to an open proposal (the governance vote): `(circleId, proposalId, 'yes'|'no')`
@@ -111,6 +112,17 @@ export default function CircleSettingsScreen({
   const insets = useSafeAreaInsets();   // clear the status bar: the back link under it could not be tapped
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   const [working, setWorking] = useState(null);
+  // the person's own part of this page (circleOwnSettings.js): their override for the circle, saved at once by its row
+  const [ownOverride, setOwnOverride] = useState(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve(overrideStore?.get?.(circleId)).then((o) => { if (live) setOwnOverride(o ?? null); }).catch(() => {});
+    return () => { live = false; };
+  }, [overrideStore, circleId]);
+  const setOwn = useCallback(async (key, on) => {
+    if (!overrideStore?.update) return;
+    try { setOwnOverride(await overrideStore.update(circleId, circleOwnPatch(key, on))); } catch { /* the row shows what is held */ }
+  }, [overrideStore, circleId]);
   const [expanded, setExpanded] = useState({});
   // May THIS viewer's Save count? The policy is the admins' (a member's statement is dropped by every other device):
   // the roster + who I am, read once; until they answer, Save waits greyed (fail closed).
@@ -326,15 +338,11 @@ export default function CircleSettingsScreen({
   return (
     <>
     <View style={styles.page} testID="circle-settings">
-      <View style={styles.bar}>
-        <Pressable onPress={onBack} accessibilityRole="button" testID="circle-settings-back">
-          <Text style={styles.back}>{backLabel}</Text>
-        </Pressable>
-      </View>
-      {/* D / consumer-switch (MOBILE) — header label FROM the manifest
-          projection: `settings` op's surfaces.page.labelKey → renderMobile →
-          pageLabel → t(). Falls back to t('circle.settings.title') when no page. */}
-      <Text style={styles.title}>{pageLabel(SETTINGS_PAGE, t, t('circle.settings.title'))}</Text>
+      {/* the page header (the shared part): "‹ <the circle>" on its own line above the title. The title comes from the
+          manifest projection: the `settings` op's surfaces.page.labelKey → renderMobile → pageLabel → t(); else
+          t('circle.settings.title'). */}
+      <ScreenHeader back={typeof onBack === 'function' ? { label: backPlace, onBack } : null}
+        title={pageLabel(SETTINGS_PAGE, t, t('circle.settings.title'))} testID="circle-settings-header" backTestID="circle-settings-back" />
 
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body} testID="circle-settings-scroll">
         {SETTINGS_CONTROLS.length ? (
@@ -365,6 +373,27 @@ export default function CircleSettingsScreen({
             />
           </View>
         ))}
+
+        {/* the person's own part: their switches for this circle, saved at once (not by the circle's Save) — web parity */}
+        {overrideStore?.update ? (
+          <View testID="circle-settings-own">
+            <Text style={styles.section}>{t(CIRCLE_OWN_HEADING_KEY)}</Text>
+            {circleOwnRows(ownOverride, { policy: working }).map((r, i, rows) => (
+              <View key={r.key}>
+                {r.groupKey && r.groupKey !== rows[i - 1]?.groupKey ? <Text style={styles.ownGroup}>{t(r.groupKey)}</Text> : null}
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>{t(r.labelKey)}</Text>
+                  <Switch /* sets: store:member-override — the person's own choice for this circle */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
+                    value={r.on}
+                    onValueChange={(v) => { setOwn(r.key, v); }}
+                    testID={`own-${r.key}`}
+                  />
+                </View>
+                {r.hintKey ? <Text style={styles.ownHint}>{t(r.hintKey)}</Text> : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {/* S6.C deep — which whole apps this circle composes (catalogue scope). */}
 
@@ -811,13 +840,12 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   advancedToggle: { paddingVertical: 10, marginTop: 14 },
   advancedToggleText: { fontWeight: '600', color: theme.color.inkSoft },
   page:        { flex: 1, paddingHorizontal: 16, paddingTop: 12 + (insets?.top ?? 0), backgroundColor: theme.color.paper },
-  bar:         { flexDirection: 'row', alignItems: 'center', minHeight: 22 },
-  back:        { fontSize: 13, color: theme.color.inkSoft },
-  title:       { fontSize: 24, fontWeight: '600', fontFamily: theme.font.serif, color: theme.color.ink, marginVertical: 10 },
   body:        { paddingBottom: 24 },
   section:     { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: theme.color.inkSoft, marginTop: 16, marginBottom: 4 },
   row:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7 },
   rowLabel:    { fontSize: 14, color: theme.color.ink, flexShrink: 1, paddingRight: 8 },
+  ownHint:     { fontSize: theme.type.small, color: theme.color.inkSoft, marginBottom: theme.space.sm },
+  ownGroup:    { fontSize: theme.type.small, fontWeight: theme.weight.medium, color: theme.color.ink, marginTop: theme.space.md },
   // radio-as-box — selected option boxed with a terracotta ring.
   optBox:        { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, backgroundColor: theme.color.paper, paddingHorizontal: 12, marginBottom: 8 },
   optBoxSelected:{ borderColor: theme.color.accent, backgroundColor: theme.color.card },

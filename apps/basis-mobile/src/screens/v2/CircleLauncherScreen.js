@@ -1003,12 +1003,16 @@ export default function CircleLauncherScreen({
   // gate + tabs + catalogue react to). Extracted so an in-place settings save can re-run it — otherwise
   // CircleDetail keeps the policy it loaded on open and a newly-(dis)abled app stays (un)gated until
   // the circle is fully re-opened (device-verify #80, 2026-07-02).
+  // The person's own switches (the member override) are read again with it: the settings page writes them, and the
+  // conversation's notices read the copy held here.
   const reloadSelectedPolicy = useCallback(async () => {
     if (!selected?.id) { setSelectedPolicy(null); return; }
-    let p = null;
+    let p = null; let o = null;
     try { p = await policyStore.get(selected.id); } catch { /* defaults */ }
+    try { o = await overrideStore.get(selected.id); } catch { /* defaults */ }
     setSelectedPolicy(p ?? {});   // read: {} when the circle has no record (web parity) — null means not read yet
-  }, [selected, policyStore]);
+    setSelectedOverride(o);
+  }, [selected, policyStore, overrideStore]);
   // …and again when this circle's policy changes while it is open (an admin's save on another device, a vote decided):
   // the policy store announces every write that moved it (web alike), so the tabs, gates and "+" follow without the
   // circle being left and opened again. The circle's change feed fires earlier, when the statement lands.
@@ -2784,7 +2788,7 @@ export default function CircleLauncherScreen({
     return (
       <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} {...settingsPageBar(openSettings)} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
         <SettingsHomeScreen onBack={() => onTab(settingsBackFor(settingsFromRef.current, basisManifest).tab)}
-          backLabel={t('circle.back_to', { place: t(settingsBackFor(settingsFromRef.current, basisManifest).labelKey) })}
+          backPlace={t(settingsBackFor(settingsFromRef.current, basisManifest).labelKey)}
           onAdvanced={developerOn ? () => setView('advanced') : undefined}
           onOpenGroup={(id, { focus } = {}) => { setSettingsGroupId(id); setSettingsFocus(focus ?? null); setView('settingsGroup'); }}
           onOpenPerCircle={() => setView('settingsCircles')}
@@ -2972,7 +2976,7 @@ export default function CircleLauncherScreen({
         onControl={onCircleControl}
         // #80 — re-read the just-saved policy so CircleDetail's gate/tabs/catalogue update live
         // (the settings onSave awaits store.update before calling onBack, so this sees the new value).
-        onBack={() => { refreshProposals.now(); reloadSelectedPolicy(); setView('detail'); }} backLabel={toCircle}
+        onBack={() => { refreshProposals.now(); reloadSelectedPolicy(); setView('detail'); }} backPlace={selected ? backToCircle(selected).place : ''}
       />
     );
   }
@@ -6124,12 +6128,9 @@ function ConnectionPointsScreen({
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   return (
     <View style={styles.page} testID="circle-points">
-      <View style={styles.bar}>
-        <Pressable onPress={onBack} accessibilityRole="button" testID="circle-points-back">
-          <Text style={styles.back}>{t('circle.back_to', { place: t('circle.settings_home.connection') })}</Text>
-        </Pressable>
-      </View>
-      <Text style={styles.title}>{t('circle.nearbyScreen.points_title')}</Text>
+      {/* the page header (the shared part): back to Settings › Connection, where its door is */}
+      <ScreenHeader back={typeof onBack === 'function' ? { label: t('circle.settings_home.connection'), onBack } : null}
+        title={t('circle.nearbyScreen.points_title')} testID="circle-points-header" backTestID="circle-points-back" />
       <Text style={styles.muted}>{t('circle.nearbyScreen.points_intro')}</Text>
       {points.length === 0 ? (
         <Text style={styles.muted}>{t('circle.nearbyScreen.points_empty')}</Text>

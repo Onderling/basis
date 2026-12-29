@@ -190,7 +190,7 @@ import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRe
 import { loadOfferingAskRows, answerOfferingAsk, setMayAsk } from '../../src/v2/offeringAskList.js';
 import { offeringFieldsOf } from '../../src/v2/offeringAskTurn.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
-import { contactSealMark, contactSealUnknown } from '../../src/v2/contactSealMark.js';
+import { contactSealMark, contactSealUnknown, contactSealChecking } from '../../src/v2/contactSealMark.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../src/v2/syncSelection.js';
 import { presendFloorFor } from '../../src/v2/presendFloor.js';
 import { loadBookRows, loadContactRoster, sealedContactNameStore } from '../../src/v2/contactsSource.js';
@@ -471,7 +471,7 @@ import { createScreenHead } from '../../src/v2/screenHead.js';
 import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
 import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
-import { openWindow } from './uiParts.js';
+import { openWindow, paintHeader } from './uiParts.js';
 import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹ <place>", both shells
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
@@ -912,6 +912,7 @@ import { renderCircleLauncher, launcherIsShowing } from './circleLauncher.js';
 import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
 import { armStartLine, landStartLine, leaveStartLine } from './startScreen.js';
 import { renderCircleSettings } from './circleSettings.js';
+import { circleOwnPatch } from '../../src/v2/circleOwnSettings.js';
 import { renderCircleOverride } from './circleOverride.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../../src/v2/circleSecurityPriming.js';
 import { createPresenceRounds } from '../../src/v2/presenceRounds.js';
@@ -3845,8 +3846,10 @@ async function showContactThread(id, { draft = '' } = {}) {
   // every turn, and said in the header so the participant knows before typing.
   const floor = presendFloorFor(row);
   // What a direct message to this contact is sealed to — the agent's own seal resolution, painted in the header.
-  // Decided once per open, after the first paint: no mark until then, never a wrong one.
-  let sealedMark = null;
+  // Decided once per open, after the first paint: until then the neutral "checking" line (an empty header is the strong
+  // case, so it would claim that early), then the mark the status read gives.
+  const sealLabels = (mark) => ({ level: mark.level, nameLabel: t(mark.nameKey), header: mark.header ? { label: t(mark.header.key), explain: t(mark.header.explainKey, { name }) } : null });
+  let sealedMark = sealLabels(contactSealChecking());
   // Verbergen / Tonen (L106): every person gets the control — a contact from the book, and a stranger who wrote
   // to me (a peer-graph row; hiding them puts them in the book, hidden). A bot does not: a bot is removed, not
   // hidden. `null` keeps the header without it.
@@ -4050,15 +4053,11 @@ async function showContactThread(id, { draft = '' } = {}) {
   // the open one. No resolution here, or a read that failed, is the weaker case: silence means the strong one.
   const paintSeal = (mark) => {
     if (_activeContactThread?.contactId !== contactId) return;   // the participant has moved on
-    sealedMark = {
-      level: mark.level,
-      nameLabel: t(mark.nameKey),
-      header: mark.header ? { label: t(mark.header.key), explain: t(mark.header.explainKey, { name }) } : null,
-    };
+    sealedMark = sealLabels(mark);
     rerender();
   };
   if (typeof _peerAgent?.contactSeal?.statusFor === 'function') {
-    _peerAgent.contactSeal.statusFor(peerAddr).then((status) => paintSeal(contactSealMark(status)), () => paintSeal(contactSealUnknown()));
+    _peerAgent.contactSeal.statusFor(peerAddr, { contactId }).then((status) => paintSeal(contactSealMark(status)), () => paintSeal(contactSealUnknown()));
   } else paintSeal(contactSealUnknown());
 }
 
@@ -5693,15 +5692,8 @@ async function showAdvanced() {
   rootEl.innerHTML = '';
   const wrap = document.createElement('div');
   wrap.className = 'cc-advanced';
-  const h = document.createElement('h2');
-  h.textContent = t('circle.advanced.title');
-  wrap.appendChild(h);
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'cc-btn cc-btn--quiet';
-  back.textContent = t('circle.settings_home.back');
-  back.addEventListener('click', () => showSettingsHome());
-  wrap.appendChild(back);
+  // the page header (the shared part): back to the settings home on its own line, above the title
+  wrap.appendChild(paintHeader({ back: { label: t('circle.settings_home.title'), onBack: () => showSettingsHome() }, title: t('circle.advanced.title') }));
 
   // ── the settable values ────────────────────────────────────────────────────
   const ph = document.createElement('h3');
@@ -6190,7 +6182,7 @@ async function showSettingsHome({ from } = {}) {
   showSettingsPage();
   renderSettingsHome(rootEl, {
     t, onBack: () => { const show = { screens: showScreens, circles: showLauncher, contacten: showContacts, nearby: showNearby }[back.tab] ?? showScreens; show(); },
-    backLabel: t('circle.back_to', { place: t(back.labelKey) }),
+    backPlace: t(back.labelKey),
     onAdvanced: developer ? showAdvanced : undefined,
     onOpenGroup: (id, { focus } = {}) => showMyData({ group: id, focus }),
     onOpenPerCircle: showSettingsCircleChooser,
@@ -8301,7 +8293,14 @@ let _openOverride = {};   // the open circle's member override (my private per-c
 
 /** A screen inside a circle goes back to the circle, and its back link names it (circleHead.js). */
 function circleBackLabel(id) {
-  return backToCircle(circlesCache.find((c) => c.id === id) || removedCirclesCache.find((c) => c.id === id) || { id }).text;
+  return circleBack(id).text;
+}
+/** The circle a page returns to, by its name ("Familie"): for the shared page header, which puts "‹" before it. */
+function circleBackPlace(id) {
+  return circleBack(id).place;
+}
+function circleBack(id) {
+  return backToCircle(circlesCache.find((c) => c.id === id) || removedCirclesCache.find((c) => c.id === id) || { id });
 }
 
 async function showDetail(id) {
@@ -10325,8 +10324,16 @@ async function showSettings(id) {
   // source of truth for surfaces; no more hardcoded tr('circle.settings.title')).
   const settingsPage = pageForOp(basisManifest, 'settings');
 
+  // the person's own part of the page (circleOwnSettings.js): their override, saved at once by its row
+  let ownOverride = null;
+  try { ownOverride = (await overrideStore.get(id)) ?? null; } catch { ownOverride = null; }
   const rerender = () => renderCircleSettings(rootEl, {
     saveControl: saveCtl,
+    ownOverride,
+    onSetOwn: async (key, on) => {
+      try { ownOverride = await overrideStore.update(id, circleOwnPatch(key, on)); _openOverride = ownOverride; } catch { /* the row shows what is held */ }
+      rerender();
+    },
     policy: working,
     t,
     // Display theme — the SAME per-device preference "Mijn gegevens" shows, surfaced here too because this
@@ -10405,7 +10412,7 @@ async function showSettings(id) {
       rerender();
       return t('circle.recipeApply.applied');
     },
-    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
+    onBack: () => showDetail(id), backPlace: circleBackPlace(id),
     onSave: async () => {
       if (!asProposal()) {
         // Save says what happened (the walk: it said nothing). The policy save is not an op — a local store and the

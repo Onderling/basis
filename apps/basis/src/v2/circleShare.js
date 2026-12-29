@@ -100,9 +100,31 @@ export function shareFailureKey(reply, { toPerson = false } = {}) {
 export function circleStoreOf(svc, circleId) {
   if (!svc || !circleId) return null;
   try {
+    // a read LOOKS (`peekStore`): it never builds a store before its medium exists
+    if (typeof svc.peekStore === 'function') return svc.peekStore(circleId) ?? null;
     if (typeof svc.storeFor === 'function') return svc.storeFor(circleId) ?? null;
     return svc.stores?.getStore?.(circleId) ?? null;
   } catch { return null; }
+}
+/** The store a write goes into, built if it is not (after the open: its medium is there by then). */
+function builtStoreOf(svc, circleId) {
+  try {
+    if (typeof svc.storeFor === 'function') return svc.storeFor(circleId) ?? null;
+    return svc.stores?.getStore?.(circleId) ?? null;
+  } catch { return null; }
+}
+/**
+ * The store a share WRITES into: the circle opened first (`svc.openForWrite`, the agent's `ensureCircleSync`), so its sync
+ * runs and the write fans to the members. A share made before the boot's reopen reached the circle, or into a circle
+ * whose reopen failed, would otherwise stay on this device. An open that fails leaves the store as it is: the write
+ * still lands here, and reaches a member when they next catch up from this device (the items catch-up serves a signed
+ * snapshot of every row the store holds, `itemsRail.catchUpStatements`), not before.
+ * @returns {Promise<object|null>}
+ */
+export async function writableStoreOf(svc, circleId) {
+  if (!svc || !circleId) return null;
+  try { await svc.openForWrite?.(circleId); } catch { /* the write still lands locally */ }
+  return builtStoreOf(svc, circleId);
 }
 /** A `{ getStore }` over one circle's store, the shape `listShared` reads. */
 const oneStore = (store) => ({ getStore: () => store });
@@ -232,8 +254,8 @@ export async function shareItemAcrossCircles({
   // SAME copy re-seal mechanism below (usesCopyReseal); the posture only decided WHO could initiate.
 
   const [fromSvc, toSvc] = await Promise.all([resolveService(fromCircleId), resolveService(toCircleId)]);
-  const fromStore = circleStoreOf(fromSvc, fromCircleId);
-  const toStore = circleStoreOf(toSvc, toCircleId);
+  const fromStore = await writableStoreOf(fromSvc, fromCircleId);
+  const toStore = await writableStoreOf(toSvc, toCircleId);
   if (!fromStore || !toStore) return { ok: false, error: 'no-stores' };
 
   const stores = makeCrossCircleStores(new Map([
@@ -401,8 +423,8 @@ export async function shareContainerAcrossCircles({
   }
 
   const [fromSvc, toSvc] = await Promise.all([resolveService(fromCircleId), resolveService(toCircleId)]);
-  const fromStore = circleStoreOf(fromSvc, fromCircleId);
-  const toStore = circleStoreOf(toSvc, toCircleId);
+  const fromStore = await writableStoreOf(fromSvc, fromCircleId);
+  const toStore = await writableStoreOf(toSvc, toCircleId);
   if (!fromStore || !toStore) return { ok: false, error: 'no-stores' };
 
   const stores = makeCrossCircleStores(new Map([
@@ -507,10 +529,10 @@ export async function shareItemToPublishedKey({
   if (outOfCircle === 'prohibit') return { ok: false, error: 'share-prohibited' };
 
   const fromSvc = await resolveService(fromCircleId);
-  const fromStore = circleStoreOf(fromSvc, fromCircleId);
+  const fromStore = await writableStoreOf(fromSvc, fromCircleId);
   if (!fromStore) return { ok: false, error: 'no-stores' };
   const toSvc = toCircleId ? await resolveService(toCircleId) : null;
-  const toStore = toCircleId ? circleStoreOf(toSvc, toCircleId) : null;
+  const toStore = toCircleId ? await writableStoreOf(toSvc, toCircleId) : null;
   if (toCircleId && !toStore) return { ok: false, error: 'no-stores' };
 
   const storeMap = new Map([[fromCircleId, fromStore]]);
@@ -733,16 +755,29 @@ async function shareSilentCopyToPublishedKey({
  */
 export async function revokeItemShare({
   resolveService, itemId, fromCircleId, toCircleId,
-  recipient, recipients, remainingRecipients, enforcementFor, policyOf,
+  recipient, recipients, remainingRecipients, enforcementFor, policyOf, wholeShare = false,
 } = {}) {
   if (typeof resolveService !== 'function' || !itemId || !fromCircleId) return { ok: false, error: 'missing-args' };
 
   let srcPolicy;
   try { srcPolicy = typeof policyOf === 'function' ? await policyOf(fromCircleId) : undefined; }
   catch { srcPolicy = undefined; }
-  if (!isCanonicalPosture(normalizeCirclePolicy(srcPolicy).sharePosture)) return { ok: false, error: 'not-canonical' };
+  const policy = normalizeCirclePolicy(srcPolicy);
+  // AN UNSEALED CIRCLE never had a grant (a pod grant needs a seal strategy: circleShareEnforcement.js), whatever its
+  // share posture: its share is a plain pointer in the other circle. A "Stop sharing" of the whole share drops that
+  // pointer, and its words say it is no take-back (whoever opened it keeps what they saw: docs/decisions.md, a
+  // cross-circle share is a copy once read). Decided from the circle's policy, never from whether an enforcement
+  // resolved: a sealed circle whose pod session expired has a grant still, and dropping only its pointer would hide
+  // the share from the one screen that can take it back. A revoke for ONE recipient cannot be done by a pointer the
+  // whole circle reads, so it still goes the canonical way below.
+  // only a policy that NAMES its posture counts: both shells answer {} for one they could not read, which normalises to
+  // the unsealed default; such a policy goes the canonical way (and refuses there)
+  if (wholeShare && namesPosture(srcPolicy) && !SEALING_POSTURES.has(policy.storagePosture)) return dropSharePointer({ resolveService, itemId, fromCircleId, toCircleId });
+  if (!isCanonicalPosture(policy.sharePosture)) return { ok: false, error: 'not-canonical' };
 
   const enforcement = typeof enforcementFor === 'function' ? await enforcementFor(fromCircleId) : null;
+  // a sealed circle with no enforcement right now (signed out, the pod not ready yet): the stop waits for the pod
+  if (!enforcement && wholeShare) return { ok: false, error: 'needs-pod' };
   if (typeof enforcement?.revokeCanonical !== 'function') return { ok: false, error: 'no-canonical-enforcement' };
 
   // The `shared-ref` shape the canonical controller derives the source resource URI from (resourceUriFor).
@@ -758,7 +793,7 @@ export async function revokeItemShare({
   if (toCircleId) {
     try {
       const toSvc = await resolveService(toCircleId);
-      const store = circleStoreOf(toSvc, toCircleId);
+      const store = await writableStoreOf(toSvc, toCircleId);
       if (store && typeof store.delete === 'function') {
         const refs = await listShared(oneStore(store), toCircleId);
         for (const r of refs) {
@@ -768,6 +803,24 @@ export async function revokeItemShare({
     } catch { /* best-effort */ }
   }
   return { ok: true };
+}
+
+/** Whether a policy was read: it names its storage posture (a shell answers {} for one it could not read). */
+const namesPosture = (policy) => typeof policy?.storagePosture === 'string';
+
+/** The stop of a share that has no enforcement: the other circle's pointer(s) to the item go. The pointer is the
+ *  whole act here, so a failure to drop it is a failure of the stop, not best-effort. */
+async function dropSharePointer({ resolveService, itemId, fromCircleId, toCircleId }) {
+  if (!toCircleId) return { ok: false, error: 'no-target' };
+  let dropped = 0;
+  try {
+    const store = circleStoreOf(await resolveService(toCircleId), toCircleId);
+    if (!store || typeof store.delete !== 'function') return { ok: false, error: 'no-store' };
+    for (const r of await listShared(oneStore(store), toCircleId)) {
+      if (r?.sourceCircle === fromCircleId && r?.sourceId === itemId) { await store.delete(r.id); dropped += 1; }
+    }
+  } catch (cause) { return { ok: false, error: 'drop-failed', cause }; }
+  return { ok: true, pointerOnly: true, dropped };
 }
 
 /**
@@ -817,11 +870,27 @@ export async function listOutboundShares({ resolveService, fromCircleId, circleI
  * @param {{resolveService: Function, fromCircleId: string, circleIds: string[], policy: object|null}} a
  * @returns {Promise<{shares: Array<{toCircleId: string, itemId: string, sourceType?: string}>, revocable: boolean}>}
  */
-export async function adminOutboundShares({ resolveService, fromCircleId, circleIds, policy } = {}) {
+export async function adminOutboundShares({ resolveService, fromCircleId, circleIds, policy, circleNames = null } = {}) {
   let shares = [];
   try { shares = await listOutboundShares({ resolveService, fromCircleId, circleIds }); } catch { shares = []; }
+  // what a person reads: the item's own text and the other circle's name (the shell's own circle list), never the ids
+  let fromStore = null;
+  if (shares.length) {
+    try { fromStore = circleStoreOf(await resolveService(fromCircleId), fromCircleId); } catch { fromStore = null; }
+  }
+  shares = await Promise.all(shares.map(async (s) => {
+    let item = null;
+    try { item = typeof fromStore?.get === 'function' ? await fromStore.get(s.itemId) : null; } catch { item = null; }
+    const itemText = item?.text ?? item?.title ?? null;
+    const circleName = circleNames?.[s.toCircleId] ?? null;
+    return { ...s, ...(itemText ? { itemText } : {}), ...(circleName ? { circleName } : {}) };
+  }));
+  // a canonical share is taken back in place; any share of an unsealed circle is a pointer, and the stop drops it
   let revocable = false;
-  try { revocable = isCanonicalPosture(normalizeCirclePolicy(policy ?? {}).sharePosture); } catch { revocable = false; }
+  try {
+    const p = normalizeCirclePolicy(policy ?? {});
+    revocable = isCanonicalPosture(p.sharePosture) || (namesPosture(policy) && !SEALING_POSTURES.has(p.storagePosture));
+  } catch { revocable = false; }
   return { shares, revocable };
 }
 
@@ -833,10 +902,21 @@ export function memberRevokeWords(res) {
   return null;
 }
 
+/** How an outbound share is named to a person: the item's text and the circle's name, the ids only when unknown. */
+const shareItemName = (share) => share?.itemText ?? share?.itemId ?? '';
+const shareCircleName = (share) => share?.circleName ?? share?.toCircleId ?? '';
+
+/** The words of one outbound row on the admin screen (both shells). */
+export function outboundRowWords(share) {
+  return { key: 'circle.share.outbound_row', params: { item: shareItemName(share), circle: shareCircleName(share) } };
+}
+
 /** The words for what a "Stop sharing" answered: taken back, or why not. */
 export function stopShareWords(reply, share) {
+  if (reply?.ok && reply.pointerOnly) return { key: 'circle.share.taken_out', params: { item: shareItemName(share), circle: shareCircleName(share) } };
+  if (reply?.error === 'needs-pod') return { key: 'circle.share.stop_needs_pod', params: { item: shareItemName(share) } };
   return reply?.ok
-    ? { key: 'circle.share.revoked', params: { item: share?.itemId, recipient: share?.toCircleId } }
+    ? { key: 'circle.share.revoked', params: { item: shareItemName(share), recipient: shareCircleName(share) } }
     : { key: 'circle.share.revoke_failed', params: { error: reply?.error ?? 'unknown' } };
 }
 

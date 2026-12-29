@@ -19,6 +19,8 @@ import { matchEntry, choicesOf } from './entryRef.js';
 import { childIdsOf, deleteContainer, contain, RETAIN, retentionWindowFor } from '@onderling/item-store';
 import { LOCAL_ME } from './rowAuthor.js';
 import { circleRequired } from './householdBucketGone.js';   // the one answer to an act that names no circle
+import { circleWriteTarget } from './circleActGate.js';   // which circle an op writes into, read from its declaration
+import { listsManifest } from '../../../lists/manifest.js';
 
 /**
  * @param {object} a
@@ -33,6 +35,10 @@ import { circleRequired } from './householdBucketGone.js';   // the one answer t
  *        has passed (shown marked · shown marked for N days · deleted); absent → a done entry leaves the read at once
  * @param {(a: {circleId: string, entry: object, ctx?: object}) => Promise<object>} [a.completeChore]  how a chore on a
  *        list is ticked: the chore's own verb (a household bot's tasks); absent → a plain tick
+ * @param {(circleId: string) => Promise<void>} [a.openForWrite]  opens a circle before an op writes into it (the agent's
+ *        `ensureCircleSync`), so its sync runs and the write fans to the members: a circle the call names, or the one the
+ *        person is looking at, whose sync never ran on this device (a write during boot, before the reopen reached it;
+ *        a reopen that failed). Which ops write into which circle: the manifest (`circleWriteTarget`). Absent: none
  * @returns {Record<string, (args: object, ctx?: object) => Promise<object>>} opId → handler
  */
 /** How long a removed list or an entry in the trash can be put back, in days: the shared table's keep-aside window. */
@@ -81,7 +87,7 @@ const readThing = (args) => {
 // An item id (a ULID) — what a button carries; a person never types one.
 const ID_SHAPED = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
-export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', passed = null, completeChore = null, now = Date.now } = {}) {
+export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', passed = null, completeChore = null, openForWrite = null, now = Date.now } = {}) {
   // What a list may hold beyond its own entries and tasks: appointments (the calendar's `accepts` line).
   const svc = makeCircleLists({ storeFor, manifests: [calendarManifest] });
   // A call names its circle, or means the one the person is looking at. Named wins: an agent or a
@@ -560,9 +566,12 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
     /** The service itself, for a screen that projects containers (a read, not a second write path). */
     _service: svc,
   };
-  // no maker here (`writer` threw before the first write): said, never written
+  // no maker here (`writer` threw before the first write): said, never written; an op that writes into a circle opens
+  // it first (an open that fails: the write lands here, and reaches a member when they next catch up from this device)
   for (const [id, handler] of Object.entries(ops)) {
     ops[id] = async (args, ctx) => {
+      const into = typeof openForWrite === 'function' ? circleWriteTarget({ app: 'lists', op: id, args, manifests: [listsManifest], activeCircle }) : null;
+      if (into) { try { await openForWrite(into.circleId); } catch { /* the write still lands here */ } }
       try { return await handler(args, ctx); } catch (err) {
         if (err === NO_SELF) return { ok: false, code: 'no-self', error: t('circle.lists.no_self') };
         throw err;

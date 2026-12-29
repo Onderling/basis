@@ -21,7 +21,7 @@ import { PodClient, generateKeypair as podGenerateKeypair, SolidOidcAuth,
   recipientStrategy as podRecipientStrategy,
   sealingPublicKeyFromNetworkKey as podSealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { sealItem } from '@onderling/item-store';
-import { makeCircleLists } from '@onderling/kring-host/circleLists';
+import { circleListsOverAgent } from '../../../basis/src/v2/circleListsService.js';   // a circle's lists over the agent's circle store
 import { makeKeyEventLogSink, recipientAddrsFromRoster, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
 
 /** A circle's roster, for the key fan's recipient match (web parity). */
@@ -44,7 +44,7 @@ import { createCirclePodSharing } from '../../../basis/src/v2/circlePodSharing.j
 // Mobile calls the SAME builder + ops as web (circleApp.js) — invariant #1/#2, no mobile fork.
 import { buildCircleShareEnforcement } from '../../../basis/src/v2/circleShareEnforcement.js';
 import { recipientSealingKeyResolver } from '../../../basis/src/v2/shareRecipients.js';
-import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, adminOutboundShares, revokeAllForMember, circleStoreOf } from '../../../basis/src/v2/circleShare.js';
+import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
 // Cache-mode mirroring (RN parity): the SHARED custody-resolution + cache medium, fed by mobile's own
 // ensureCirclePod / getCircleSealStrategy / policy resolver / AsyncStorage backend.
 import { createCirclePodCustody } from '../../../basis/src/v2/circlePodCustody.js';
@@ -425,7 +425,8 @@ async function buildCircleSealStrategy(circleId, policy) {
 let _defaultListsPromise = null;
 function getDefaultCircleLists() {
   if (!_defaultListsPromise) {
-    _defaultListsPromise = (async () => makeCircleLists({ storeFor: (circleId) => _keyEventWiring?.circleStoreFor?.(circleId) }))();
+    // the one composition every shell uses (circleListsService.js): the circle's own store, opened before a share writes
+    _defaultListsPromise = (async () => circleListsOverAgent(() => _keyEventWiring))();
   }
   return _defaultListsPromise;
 }
@@ -565,7 +566,7 @@ export async function shareItemToPublishedKey({
     post: async (taggedPost) => {
       try {
         const svc = await resolveSvc(taggedPost.fromCircleId);
-        const store = circleStoreOf(svc, taggedPost.fromCircleId);
+        const store = await writableStoreOf(svc, taggedPost.fromCircleId);   // a write: the circle opened first
         if (store && typeof store.put === 'function') await store.put(taggedPost, { by: taggedPost.by });
       } catch { /* best-effort */ }
     },
@@ -597,11 +598,11 @@ export async function listSharedItems(circleId, { recipient, resolveService, enf
  * The admin panel's outbound section on this device: the shared decision (`adminOutboundShares` — what this circle
  * shared out, and whether it may take a share back in place) over mobile's own circle resolvers and policy.
  */
-export async function outboundSharesForAdmin({ fromCircleId, circleIds, policyOf } = {}) {
+export async function outboundSharesForAdmin({ fromCircleId, circleIds, policyOf, circleNames = null } = {}) {
   const r = _shareResolvers(policyOf);
   return adminOutboundShares({
     resolveService: r.resolveService, fromCircleId, circleIds,
-    policy: await r.policyOf(fromCircleId).catch(() => null),
+    policy: await r.policyOf(fromCircleId).catch(() => null), circleNames,
   });
 }
 
@@ -618,14 +619,14 @@ export async function revokeOutboundForMember({ fromCircleId, circleIds, recipie
 /** UN-SHARE (revoke) a recipient's canonical access — rotate the group key + ACP-revoke. `not-canonical` otherwise. */
 export async function unshareItemFromCircle({
   itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
-  resolveService, enforcementFor, policyOf,
+  resolveService, enforcementFor, policyOf, wholeShare = false,
 } = {}) {
   const r = _shareResolvers(policyOf);
   return revokeItemShare({
     resolveService: resolveService ?? r.resolveService,
     enforcementFor: enforcementFor ?? r.enforcementFor,
     policyOf: r.policyOf,
-    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
+    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare,
   });
 }
 

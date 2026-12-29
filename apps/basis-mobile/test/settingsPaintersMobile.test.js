@@ -56,6 +56,7 @@ const OWN_TITLE = {
   'personas-receive': ACT,
   'app-lock': 'circle.lock.section_title',
   'storage': 'circle.mydata.storage',
+  'remove-everything': 'circle.remove_everything.title',
   'own-actions': 'circle.params.key.ownActions_record',
 };
 

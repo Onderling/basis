@@ -188,6 +188,11 @@ export const SEAMS = Object.freeze([
   // that finds a start-over cut short before anything reads (`readStartOverMark`) and asks the phrase again. The box has no phrase prompt: it
   // says it in its log and on the bot's admin line and stops restarting.
   { id: 'start-over-door', pattern: /readStartOverMark\(/, shells: ['web', 'mobile'], why: 'a device whose key can never be read must have a way out that does not loop: start over from the phrase, finished even after a crash, never a clear without the phrase' },
+  // REMOVE EVERYTHING FROM THIS DEVICE (Settings, `remove-everything-here`): the op marks on the shell's marker vault and
+  // asks the restart; the start finishes it FIRST, before any store opens (`finishRemoveEverythingAtBoot`). The box hands
+  // in no device: it has no person at a screen, and its data is its folder, removed by whoever runs it (the op says so).
+  { id: 'remove-everything-device', pattern: /removeEverythingDevice: \{ markerVault: markerVaultOver\(/, shells: ['web', 'mobile'], why: 'without it the removal answers "not here" on a device a person uses, and the store has no way to take Basis off it' },
+  { id: 'remove-everything-at-start', pattern: /finishRemoveEverythingAtBoot\(/, shells: ['web', 'mobile'], why: 'a removal that is marked and never finished leaves everything on the device while the person was told it goes' },
   { id: 'stored-value-refusal-said', pattern: /onStoredValueRefused\(/, shells: ['web', 'mobile'], why: 'a change the person made that was not saved (the stored value could not be opened) must be said, not silently dropped' },
   // DATA KEPT BUT NOT READABLE IS SAID: a store that could not read what it holds keeps it and refuses every save over it
   // (local-store's register, `notReadableStores`); every shell says so through the one shared notice — the web and the
@@ -305,6 +310,7 @@ export const SEAMS = Object.freeze([
   // lane that runs now (`keyRefreshInFlight`), and a seal waits for it (bounded) before it picks the version. The box seals
   // no circle content (a board write into a sealed circle is refused there) and keeps no circle key store.
   { id: 'seal-waits-for-key-refresh', pattern: /refreshInFlight: \(\) => keyRefreshInFlight\(\{ store: circleKeyEventStore/, shells: ['web', 'mobile'], why: 'a post made after a removal, while the rotation was in the lane but not yet in the key store, was sealed under the version the removed member holds' },
+  { id: 'circle-lists-over-agent', pattern: /circleListsOverAgent\(\(\) => /, shells: ['web', 'mobile'], why: 'a share made before the boot\'s reopen reached the target circle (or after it failed) wrote into a store with no sync running, and stayed on the device' },
   { id: 'round-at-landed-key', pattern: /keyLaneLanded\(/, shells: ['web', 'mobile'], why: 'a key that came late, which a removed member holds, stayed in use until the key owner\'s next start' },
   { id: 'producer-built-at-restore-answer', pattern: /followRestoreAnswers\(/, shells: ['web', 'mobile'], why: 'a producer that waits for the circle\'s key history would not be built until the circle is opened again' },
   { id: 'roster-reread-for-unplaced-sender', pattern: /sendersToPlace\(/, shells: ['web', 'mobile'], why: 'without it a member who has just joined shows as "Onbekend lid" on their first line until the circle is reopened' },

@@ -18,7 +18,7 @@ describe('adminOutboundShares', () => {
     const sealedCopy = await adminOutboundShares({ resolveService, fromCircleId: 'a', circleIds: ['b'], policy: { sharePosture: 'copy', storagePosture: 'p2' } });
     expect(sealedCopy.revocable).toBe(false);
     // an unsealed circle's share is a pointer, whatever its posture: the stop drops it
-    const unsealedCopy = await adminOutboundShares({ resolveService, fromCircleId: 'a', circleIds: ['b'], policy: { sharePosture: 'copy' } });
+    const unsealedCopy = await adminOutboundShares({ resolveService, fromCircleId: 'a', circleIds: ['b'], policy: { sharePosture: 'copy', storagePosture: 'p0' } });
     expect(unsealedCopy.revocable).toBe(true);
   });
   it('a failing read is an empty list, never a throw (the section hides, the panel stands)', async () => {

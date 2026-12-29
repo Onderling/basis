@@ -760,8 +760,9 @@ export async function revokeItemShare({
   // resolved: a sealed circle whose pod session expired has a grant still, and dropping only its pointer would hide
   // the share from the one screen that can take it back. A revoke for ONE recipient cannot be done by a pointer the
   // whole circle reads, so it still goes the canonical way below.
-  // only a policy actually READ counts: an unreadable one is not "unsealed" (the default posture), it goes the canonical way
-  if (wholeShare && srcPolicy != null && !SEALING_POSTURES.has(policy.storagePosture)) return dropSharePointer({ resolveService, itemId, fromCircleId, toCircleId });
+  // only a policy that NAMES its posture counts: both shells answer {} for one they could not read, which normalises to
+  // the unsealed default; such a policy goes the canonical way (and refuses there)
+  if (wholeShare && namesPosture(srcPolicy) && !SEALING_POSTURES.has(policy.storagePosture)) return dropSharePointer({ resolveService, itemId, fromCircleId, toCircleId });
   if (!isCanonicalPosture(policy.sharePosture)) return { ok: false, error: 'not-canonical' };
 
   const enforcement = typeof enforcementFor === 'function' ? await enforcementFor(fromCircleId) : null;
@@ -793,6 +794,9 @@ export async function revokeItemShare({
   }
   return { ok: true };
 }
+
+/** Whether a policy was read: it names its storage posture (a shell answers {} for one it could not read). */
+const namesPosture = (policy) => typeof policy?.storagePosture === 'string';
 
 /** The stop of a share that has no enforcement: the other circle's pointer(s) to the item go. The pointer is the
  *  whole act here, so a failure to drop it is a failure of the stop, not best-effort. */
@@ -875,7 +879,7 @@ export async function adminOutboundShares({ resolveService, fromCircleId, circle
   let revocable = false;
   try {
     const p = normalizeCirclePolicy(policy ?? {});
-    revocable = isCanonicalPosture(p.sharePosture) || (policy != null && !SEALING_POSTURES.has(p.storagePosture));
+    revocable = isCanonicalPosture(p.sharePosture) || (namesPosture(policy) && !SEALING_POSTURES.has(p.storagePosture));
   } catch { revocable = false; }
   return { shares, revocable };
 }

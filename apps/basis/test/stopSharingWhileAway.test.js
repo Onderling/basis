@@ -1,5 +1,6 @@
 /**
- * "STOP SHARING" WHILE A MEMBER OF THE OTHER CIRCLE IS AWAY. Anna shares a list from a circle of her own (unsealed, so
+ * "STOP SHARING" WHILE A MEMBER OF THE OTHER CIRCLE IS AWAY (two real agents on the in-process bus, which can take one
+ * of them offline; the share itself over a relay is shareOverTheCircleStore.relay.test.js). Anna shares a list from a circle of her own (unsealed, so
  * the share is a plain pointer) into the one Bea is in, then stops sharing while Bea's device is offline. When Bea is
  * back the pointer is gone on her device too, her open screen hears that the circle changed (a removed row is a change
  * of the circle, as a landed one is), and Bea's old copy of the row does not serve the pointer back to Anna.
@@ -36,9 +37,12 @@ describe('stop sharing while a member of the other circle is away', () => {
       .filter((it) => it?.type === 'shared-ref').map((it) => it.sourceId);
     expect(await until(async () => ((await refsIn(B)).includes(own.id) ? true : null), { timeout: 30_000, step: 500 }), 'Bea never had the share: the case proves nothing').toBe(true);
 
-    // Bea's open screen listens for changes of the circle
-    const heard = [];
-    const stopListening = B.agent.onCircleChanged((circleId, change) => { if (circleId === G) heard.push(change?.origin ?? change); });
+    // Bea's open screen listens for changes of the circle; a change counts only if, when it is heard, the pointer is gone
+    // (so another landing during the catch-up cannot answer for the removal)
+    const removalHeard = [];
+    const stopListening = B.agent.onCircleChanged((circleId) => {
+      if (circleId === G) removalHeard.push(refsIn(B).then((refs) => !refs.includes(own.id)));
+    });
 
     await goOffline(B);
     const r = await revokeItemShare({ resolveService, policyOf, itemId: own.id, fromCircleId: S, toCircleId: G, wholeShare: true });
@@ -48,10 +52,11 @@ describe('stop sharing while a member of the other circle is away', () => {
 
     await goOnline(B, { announceTo: A });
     expect(await until(async () => (!(await refsIn(B)).includes(own.id) ? true : null), { timeout: 30_000, step: 500 }), `the pointer is still on Bea's device: ${JSON.stringify(await refsIn(B))}`).toBe(true);
-    expect(heard, 'Bea\'s open screen did not hear the circle change').toContain('landed');
+    expect((await Promise.all(removalHeard)).some(Boolean), 'Bea\'s open screen did not hear the removal').toBe(true);
     stopListening();
 
-    // a while later, after the catch-up both ways, the pointer has not come back on either device
+    // a while later the pointer has not come back on either device (a pause, not a wait on a catch-up answer: the
+    // catch-up both ways runs within it on the bus)
     await new Promise((res) => { setTimeout(res, 6000); });
     expect(await refsIn(A), 'Bea\'s old row served the pointer back to Anna').not.toContain(own.id);
     expect(await refsIn(B)).not.toContain(own.id);

@@ -88,6 +88,16 @@ describe('stop sharing with no pod signed in', () => {
     expect(stopShareWords({ ok: true }, out.shares[0]).params).toEqual({ item: 'boodschappen', recipient: 'Samen' });
   });
 
+  it('a policy the shell could not read comes as {} (both shells): it is not taken as unsealed, the pointer stays', async () => {
+    const { svc, resolveService, itemId } = await sharedWithoutPod();
+    const unreadAsEmpty = async () => ({});   // web _circlePolicy and the phone's _defaultPolicyOf on a miss or a throw
+    const r = await revokeItemShare({ resolveService, enforcementFor: noPod, policyOf: unreadAsEmpty, itemId, fromCircleId: 'A', toCircleId: 'B', wholeShare: true });
+    expect(r.ok).toBe(false);
+    expect(await svc.stores.getStore('B').listByType('shared-ref'), 'the pointer stays').toHaveLength(1);
+    const out = await adminOutboundShares({ resolveService, fromCircleId: 'A', circleIds: ['A', 'B'], policy: {} });
+    expect(out.revocable, 'the admin offers Stop on a policy it did not read').toBe(false);
+  });
+
   it('a policy that cannot be read is not taken as unsealed: the pointer stays', async () => {
     const { svc, resolveService, itemId } = await sharedWithoutPod();
     const unread = async () => { throw new Error('policy store down'); };

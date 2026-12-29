@@ -9,9 +9,10 @@
  */
 
 /** The browser storage keys of the pod sign-in (`@inrupt/solid-client-authn-browser`: its session, its client
- *  registration and the login's state). */
+ *  registration, the login's state, and its issuer's configuration, which it keeps as `issuerConfig:<issuer>`). */
+const POD_SESSION_PREFIXES = ['solidClientAuthn:', 'solidClientAuthenticationUser:', 'oidc.', 'issuerConfig:'];
 export function isPodSessionStorageKey(key) {
-  return typeof key === 'string' && (key.startsWith('solidClientAuthn:') || key.startsWith('solidClientAuthenticationUser:') || key.startsWith('oidc.'));
+  return typeof key === 'string' && POD_SESSION_PREFIXES.some((p) => key.startsWith(p));
 }
 
 const keysOf = (storage) => {

@@ -12,12 +12,12 @@ const storage = (init) => {
 
 describe('what a removal takes from a browser', () => {
   it('the pod sign-in keys go; the origin\'s other keys stay', async () => {
-    const local = storage({ 'solidClientAuthn:currentSession': 's', 'solidClientAuthenticationUser:abc': 'u', 'oidc.xyz': 'o', 'site-cookie-consent': 'yes' });
+    const local = storage({ 'solidClientAuthn:currentSession': 's', 'solidClientAuthenticationUser:abc': 'u', 'oidc.xyz': 'o', 'issuerConfig:https://login.example.test': 'c', 'site-cookie-consent': 'yes' });
     const session = storage({ 'solidClientAuthn:currentUrl': 'u' });
     const r = await removeBrowserExtras({ localStorage: local, sessionStorage: session });
     expect([...local.m.keys()]).toEqual(['site-cookie-consent']);
     expect([...session.m.keys()]).toEqual([]);
-    expect(r.keys).toBe(4);
+    expect(r.keys).toBe(5);
   });
 
   it('every service worker is unregistered after its push subscription ends; every cache goes', async () => {
@@ -42,7 +42,8 @@ describe('what a removal takes from a browser', () => {
   });
 
   it('names the pod sign-in by its library\'s prefixes only', () => {
-    expect(isPodSessionStorageKey('solidClientAuthn:issuerConfig:x')).toBe(true);
+    // the library writes its issuer's configuration under `issuerConfig:<issuer>`, with no prefix of its own
+    expect(isPodSessionStorageKey('issuerConfig:https://login.example.test')).toBe(true);
     expect(isPodSessionStorageKey('basis.owner-root:x')).toBe(false);
   });
 });

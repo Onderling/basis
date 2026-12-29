@@ -12,6 +12,7 @@ const call = (page, app, op, args = {}) => page.evaluate(([a, o, g]) => window.o
 const MARK = 'basis.owner-root:start-over-pending';
 const FOREIGN = { 'site-cookie-consent': 'yes', 'onderling-screen:test-grant': 'kept' };
 const POD_KEY = 'solidClientAuthn:currentSession';
+const ISSUER_KEY = 'issuerConfig:https://login.example.test';   // the library's own name, with no prefix
 const storageNow = (page) => page.evaluate(async () => ({
   keys: Object.keys(window.localStorage),
   dbs: ((await indexedDB.databases?.()) ?? []).map((d) => d.name),
@@ -39,11 +40,12 @@ test.describe('remove everything from this device', () => {
     await A.page.evaluate((f) => { for (const [k, v] of Object.entries(f)) window.localStorage.setItem(k, v); }, FOREIGN);
     // what a start-over keeps and a removal must not: a pod sign-in, the app's service worker, a cache
     const extras = await A.page.evaluate(async (k) => {
-      window.localStorage.setItem(k, '{"sessionId":"s"}');
+      window.localStorage.setItem(k[0], '{"sessionId":"s"}');
+      window.localStorage.setItem(k[1], '{"issuer":"x"}');
       const reg = await navigator.serviceWorker.register('/sw.js').catch((e) => ({ error: String(e?.message ?? e) }));
       await (await caches.open('remove-everything-probe')).put('/probe', new Response('x'));
       return { reg: reg?.error ?? 'registered', workers: (await navigator.serviceWorker.getRegistrations()).length, caches: (await caches.keys()).length };
-    }, POD_KEY);
+    }, [POD_KEY, ISSUER_KEY]);
     expect(extras, 'a service worker and a cache are there before').toMatchObject({ reg: 'registered', workers: 1 });
     expect(extras.caches).toBeGreaterThan(0);
     const before = await storageNow(A.page);
@@ -77,6 +79,7 @@ test.describe('remove everything from this device', () => {
     const names = JSON.stringify(circles ?? '');
     expect(names, 'the removed person\'s circle is gone').not.toContain(name);
     expect(after.keys, 'the pod sign-in is gone').not.toContain(POD_KEY);
+    expect(after.keys, 'its issuer configuration too').not.toContain(ISSUER_KEY);
     const left = await A.page.evaluate(async () => ({
       workers: (await navigator.serviceWorker.getRegistrations()).length,
       probe: (await caches.keys()).includes('remove-everything-probe'),

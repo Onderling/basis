@@ -16,7 +16,7 @@
  * The shells hand in their marker vault and, at the start, their clear; no shell decides the order. The box hands in nothing:
  * it has no person at a screen, and its data is its folder, removed by whoever runs it.
  */
-import { START_OVER_PENDING_KEY } from './startOver.js';
+import { START_OVER_PENDING_KEY, readStartOverMark } from './startOver.js';
 
 /** The stage a removal's mark carries (beside the start-over's 'marked' and 'cleared'). */
 export const REMOVE_STAGE = 'remove';
@@ -55,6 +55,11 @@ export async function cancelRemoveEverything(markerVault) {
  */
 export async function finishRemoveEverythingAtBoot({ mark, markerVault, canClear = null, wipe }) {
   if (mark?.stage !== REMOVE_STAGE) return { ran: false };
+  // the mark read at the start may be gone by now: the ask waited for a tap, and another tab may have answered "keep
+  // it" meanwhile. Read again, right before anything is cleared; no removal asked any more = nothing is touched.
+  let now = null;
+  try { now = await readStartOverMark(markerVault); } catch { now = null; }
+  if (now?.stage !== REMOVE_STAGE) return { ran: false };
   if (canClear) {
     let can;
     try { can = await canClear(); } catch { can = { ok: false, code: 'storage' }; }

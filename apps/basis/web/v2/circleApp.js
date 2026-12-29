@@ -937,6 +937,11 @@ function tellOtherTabsLocked() {
 function tellOtherTabsRemoving() {
   try { tabsChannel()?.postMessage('removing'); } catch { /* this tab only */ }
 }
+// the start's ask was answered in this tab (kept, or the clear done): another tab still asking starts again and reads
+// the mark as it is now, so it cannot act on the one it read before
+function tellOtherTabsRemoveDecided() {
+  try { tabsChannel()?.postMessage('remove-decided'); } catch { /* this tab only */ }
+}
 function listenForOtherTabsLocking() {
   try {
     const c = tabsChannel();
@@ -10493,6 +10498,9 @@ async function wipeThisBrowserForRemoval() {
 function askRemoveAtStart() {
   const root = document.getElementById('circle-root') ?? document.body;
   return new Promise((resolve) => {
+    // another tab answered first: start again here, with the mark as that answer left it
+    const onOther = (e) => { if (e?.data === 'remove-decided') window.location.reload(); };
+    try { tabsChannel()?.addEventListener('message', onOther); } catch { /* this tab only */ }
     const page = document.createElement('section');
     page.className = 'start-over';
     page.dataset.testid = 'remove-at-start';
@@ -10506,7 +10514,10 @@ function askRemoveAtStart() {
       b.className = `cc-btn ${cls}`;
       b.dataset.testid = yes ? 'remove-at-start-yes' : 'remove-at-start-no';
       b.textContent = t(key);
-      b.addEventListener('click', () => { page.remove(); resolve(yes); });
+      b.addEventListener('click', () => {
+        try { tabsChannel()?.removeEventListener('message', onOther); } catch { /* this tab only */ }
+        page.remove(); resolve(yes);
+      });
       return b;
     };
     page.append(h, p, button('circle.remove_everything.confirm_yes', 'cc-btn--danger', true), button('circle.remove_everything.confirm_no', 'cc-btn--quiet', false));
@@ -10600,10 +10611,12 @@ async function boot() {
     if (mark?.stage === 'remove') {
       await initAppLocale().catch(() => {}); leaveStartLine();
       const markerVault = markerVaultOver(window.localStorage);
-      if (!(await askRemoveAtStart())) await cancelRemoveEverything(markerVault);
+      if (!(await askRemoveAtStart())) { await cancelRemoveEverything(markerVault); tellOtherTabsRemoveDecided(); }
       else {
+        // the finish reads the mark again (another tab may have kept it meanwhile): nothing asked any more = a start
         const gone = await finishRemoveEverythingAtBoot({ mark, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowserForRemoval });
-        if (!gone.ok) { showRemoveNotFinished(gone.code); return; }
+        if (gone.ran && !gone.ok) { showRemoveNotFinished(gone.code); return; }
+        if (gone.ran) tellOtherTabsRemoveDecided();
       }
       mark = null;
     }

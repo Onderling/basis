@@ -70,6 +70,10 @@ export const SEAMS = Object.freeze([
   // through `heldCardAnswer`. The box paints no "+".
   { id: 'connection-yes-card-painted', shells: ['web', 'mobile'], pattern: /heldCardOpen\(turn/, why: 'without it a program\'s held act waits as words in the thread, with no way to say yes or no' },
   { id: 'connection-yes-card-answered', shells: ['web', 'mobile'], pattern: /heldCardAnswer\(held/, why: 'without it a tap on the card answers nothing, and the program waits until the request expires' },
+  // NEARBY THE FIRST TIME SAYS WHAT IT IS FOR: the first open on a device paints the introduction's own Nearby words under
+  // the title, from the shared `nearbyFirstOpenIntro` (src/v2/introDeck.js) over the first-run flag; a shell that skips it
+  // leaves a first user with no idea what Nearby can do. The box paints no Nearby.
+  { id: 'nearby-first-open-intro', shells: ['web', 'mobile'], pattern: /nearbyFirstOpenIntro\(\{ seen \}\)/, why: 'without it a first user opens Nearby on one shell with no word of what it finds, what others see and what it needs' },
   { id: 'circle-head-back-shared', shells: ['web', 'mobile'], pattern: /circleHeadBack\(t/, why: 'without it the circle\'s back link says a word of the shell\'s own, not the tab it returns to' },
   { id: 'circle-inner-back-names-circle', shells: ['web', 'mobile'], pattern: /backToCircle\(/, why: 'without it a screen inside a circle (settings, decisions, files) says "circles" while it returns to the circle' },
   { id: 'circle-long-press-menu-shared-rows', shells: ['web', 'mobile'], pattern: /tileMenuRows\(/, why: 'without it a circle\'s long-press menu lists rows of the shell\'s own, and one shell misses Invite or Put away' },

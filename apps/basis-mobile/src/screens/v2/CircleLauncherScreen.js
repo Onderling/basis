@@ -46,6 +46,7 @@ import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, 
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
 import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor, nearbyAppearLine } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
+import { nearbyFirstOpenIntro } from '../../../../basis/src/v2/introDeck.js';   // the introduction's Nearby words, the first open
 import { nearbyWizardStep, nearbyWizardPress, nearbyCardTags } from '../../../../basis/src/v2/nearbyWizard.js';
 import { nearbyTabs, nearbyTabHolding } from '../../../../basis/src/v2/nearbyTabs.js';
 import { nearbyStream, nearbyTabNews } from '../../../../basis/src/v2/nearbyStream.js';
@@ -6301,6 +6302,20 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
   // the once-per-self-per-device question ("what may this room see of you?"), while it is open
   // the first-time wizard while it is open: `{step, notice}` (`nearbyWizardPress` moves it), or null
   const [wizard, setWizard] = useState(null);
+  // THE FIRST OPEN on this device: the introduction's Nearby words under the title, for this open (marked seen at once;
+  // shared decision `nearbyFirstOpenIntro`, the mark one of the first-run flags, web parity)
+  const [intro, setIntro] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const flags = createOnboardingFlags(asyncStorageOnboardingIo(AsyncStorage));
+    flags.isNearbyIntroSeen().then((seen) => {
+      const shown = nearbyFirstOpenIntro({ seen });
+      if (!live || !shown) return;
+      setIntro(shown);
+      flags.markNearbyIntroSeen();
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   // whether the room self chose a level — read by the screen's `levelChosen` port (sync), so kept in a ref;
   // until it is true the device is never announced
   const roomLevelSetRef = useRef(false);
@@ -6508,6 +6523,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       level={roomLevel}
       onLevelChange={changeLevel}
       wizard={wizard ? { ...wizard, onPress: wizardPress } : null}
+      intro={intro}
       onSetQuiet={(v) => screen?.setQuiet?.(v)}
       onSetRadio={(v) => screen?.setRadio?.(v)}
       onHereChoose={hereChoose}
@@ -6635,7 +6651,7 @@ function NearbyWizard({ wizard, roomView = null, offers = [], chat = false, onPi
 function NearbyScreen({
   model, roomView = null, onPickRoomSelf = null, onBack, onAction, onAskAction, onCompose, composing, notice, onSubmitAsk,
   answering, answeringAsk = null, onSubmitAnswer, onCancel, onToggleAllow, onPrefillCard, level = null, wizard = null, onLevelChange, onSetQuiet, onSetRadio, onSubmitCard, onSay, onInviteAction,
-  onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null,
+  onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null, intro = null,
 }) {
   const theme = useTheme();
   // the own line in the room (shared nearbyAppearLine): the name, the one question, or under Nobody that none is shown
@@ -6972,11 +6988,16 @@ function NearbyScreen({
       );
     },
   };
+  // the first open on this device: the introduction's Nearby words under the title (web: `.circle-nearby__intro`)
+  const introNote = intro?.bodyKey
+    ? <Text style={[styles.muted, { marginBottom: 10 }]} accessibilityRole="text" testID="nearby-intro">{t(intro.bodyKey)}</Text>
+    : null;
   if (wizard) {
     // THE FIRST TIME: while the wizard is open it is the page (no state line, no tabs); its last line says where it all opens again
     return (
       <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} keyboardShouldPersistTaps="handled" testID="circle-nearby-screen">
         <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
+        {introNote}
         <NearbyWizard wizard={wizard} roomView={roomView} offers={own.publishedSkills ?? []} chat={!!allows.chat} onPickRoomSelf={onPickRoomSelf} onPrefillCard={onPrefillCard} styles={styles} />
       </ScrollView>
     );
@@ -6988,6 +7009,7 @@ function NearbyScreen({
       {/* no "← circles": Nearby is a tab of its own, not a page under Circles */}
       {/* the title alone: Nearby has no gear, the state line below is the door to its menu (`nearbyStateLine`) */}
       <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
+      {introNote}
       {/* Always there, and it ends in a word that reads as a door. A degraded state keeps its sentence in view: that one is
           a warning, not an explanation. */}
       <Pressable

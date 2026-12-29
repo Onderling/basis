@@ -142,26 +142,6 @@ describe('settingsState', () => {
     expect(state.loading).toBe(false);
   });
 
-  it('saveHandle rejects empty input', async () => {
-    const callSkill = vi.fn();
-    expect(await ST.saveHandle({ callSkill, handle: '   ' })).toEqual({ ok: false, error: 'empty' });
-    expect(callSkill).not.toHaveBeenCalled();
-  });
-
-  it('saveHandle trims + delegates to setMyHandle', async () => {
-    const callSkill = vi.fn().mockResolvedValue({});
-    const r = await ST.saveHandle({ callSkill, handle: '  anne  ' });
-    expect(r.ok).toBe(true);
-    expect(callSkill).toHaveBeenCalledWith('pinboard', 'setMyHandle', { handle: 'anne' });
-  });
-
-  it('saveDisplayName parallels saveHandle', async () => {
-    const callSkill = vi.fn().mockResolvedValue({});
-    const r = await ST.saveDisplayName({ callSkill, displayName: 'Anne K' });
-    expect(r.ok).toBe(true);
-    expect(callSkill).toHaveBeenCalledWith('pinboard', 'setMyDisplayName', { displayName: 'Anne K' });
-  });
-
   it('setHolidayMode returns the substrate-reported flag', async () => {
     const callSkill = vi.fn().mockResolvedValue({ holidayMode: true });
     const r = await ST.setHolidayMode({ callSkill, on: true });

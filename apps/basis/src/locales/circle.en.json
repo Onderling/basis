@@ -10719,33 +10719,13 @@
         "text": "Connection",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
-      "handle": {
-        "text": "Handle",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
       "save": {
         "text": "Save",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_name": {
-        "text": "Display name",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "holiday": {
         "text": "Holiday mode",
         "doc": "Mobile settings wizard: the holiday toggle."
-      },
-      "save_handle": {
-        "text": "Save handle",
-        "doc": "Mobile settings wizard: save the handle."
-      },
-      "save_display": {
-        "text": "Save display name",
-        "doc": "Mobile settings wizard: save the display name."
-      },
-      "display_placeholder": {
-        "text": "What others see",
-        "doc": "Mobile settings wizard: display-name field placeholder."
       },
       "other_url": {
         "text": "Other (enter URL)",
@@ -10762,14 +10742,6 @@
       "pod_disconnecting": {
         "text": "Disconnecting…",
         "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
-      },
-      "saved": {
-        "text": "{{what}} saved.",
-        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
-      },
-      "handle_placeholder": {
-        "text": "e.g. alice",
-        "doc": "Settings wizard (phone): the handle placeholder."
       },
       "title": {
         "text": "Settings",

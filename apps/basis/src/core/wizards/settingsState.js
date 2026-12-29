@@ -49,33 +49,8 @@ export async function loadSettings({ state, callSkill }) {
   return state;
 }
 
-/**
- * Save the user's handle.  Trims; returns {ok: true} or {ok: false,
- * error}.  No-op on empty input (returns {ok: false, error:
- * 'empty'} so callers don't accidentally clear the handle).
- */
-export async function saveHandle({ callSkill, handle }) {
-  const v = String(handle ?? '').trim();
-  if (!v) return { ok: false, error: 'empty' };
-  try {
-    await callSkill('pinboard', 'setMyHandle', { handle: v });
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, error: err?.message ?? String(err) };
-  }
-}
-
-/** Save the user's display name (trims + no-empty semantics same as saveHandle). */
-export async function saveDisplayName({ callSkill, displayName }) {
-  const v = String(displayName ?? '').trim();
-  if (!v) return { ok: false, error: 'empty' };
-  try {
-    await callSkill('pinboard', 'setMyDisplayName', { displayName: v });
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, error: err?.message ?? String(err) };
-  }
-}
+// The person's NAME is not saved here: "Your name" is one field, saved by the shared `saveYourName` (src/v2/yourName.js),
+// which both shells' wizards call.
 
 /** Toggle holiday mode.  Returns {ok, holidayMode} or {ok:false, error}. */
 export async function setHolidayMode({ callSkill, on }) {

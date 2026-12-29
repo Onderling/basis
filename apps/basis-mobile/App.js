@@ -407,7 +407,8 @@ export default function App() {
           const gone = await finishRemoveEverythingAtBoot({
             mark, markerVault: markerVaultOver(AsyncStorage), wipe: () => wipePhoneWith({ AsyncStorage, SecureStore, FileSystem, beforeAnyBoot: true, allFiles: true }),
           }).catch(() => ({ ok: false }));
-          return gone.ok ? shouldShowFirstRunWelcome(AsyncStorage) : 'removefailed';
+          // not run = no removal asked any more (the finish reads the mark again): a start as before
+          return gone.ok || !gone.ran ? shouldShowFirstRunWelcome(AsyncStorage) : 'removefailed';
         }
         if (mark) { setStartOverMark(mark); return 'startover'; }
         return shouldShowFirstRunWelcome(AsyncStorage);

@@ -190,7 +190,7 @@ import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRe
 import { loadOfferingAskRows, answerOfferingAsk, setMayAsk } from '../../src/v2/offeringAskList.js';
 import { offeringFieldsOf } from '../../src/v2/offeringAskTurn.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
-import { contactSealMark } from '../../src/v2/contactSealMark.js';
+import { contactSealMark, contactSealUnknown } from '../../src/v2/contactSealMark.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../src/v2/syncSelection.js';
 import { presendFloorFor } from '../../src/v2/presendFloor.js';
 import { loadBookRows, loadContactRoster, sealedContactNameStore } from '../../src/v2/contactsSource.js';
@@ -4035,15 +4035,20 @@ async function showContactThread(id, { draft = '' } = {}) {
   contactSeen.mark(contactId, Date.now()).then(() => { if (_contactUnread[contactId]) _contactUnread[contactId].unread = 0; }).catch(() => {});
   // …and it acknowledges a rename: the "was: …" line under the row clears once you have been in the thread.
   contactNames.seen(contactId, name).catch(() => { /* the marker is a courtesy */ });
-  // The seal status is async (it may read shared circles' rosters): mark once it is known, if this thread is still the open one.
+  // The seal status is async (it may read shared circles' rosters): painted once it is known, if this thread is still
+  // the open one. No resolution here, or a read that failed, is the weaker case: silence means the strong one.
+  const paintSeal = (mark) => {
+    if (_activeContactThread?.contactId !== contactId) return;   // the participant has moved on
+    sealedMark = {
+      level: mark.level,
+      nameLabel: t(mark.nameKey),
+      header: mark.header ? { label: t(mark.header.key), explain: t(mark.header.explainKey, { name }) } : null,
+    };
+    rerender();
+  };
   if (typeof _peerAgent?.contactSeal?.statusFor === 'function') {
-    _peerAgent.contactSeal.statusFor(peerAddr).then((status) => {
-      if (_activeContactThread?.contactId !== contactId) return;   // the participant has moved on
-      const mark = contactSealMark(status);
-      sealedMark = { level: mark.level, label: t(mark.key) };
-      rerender();
-    }).catch(() => { /* no mark rather than a wrong one */ });
-  }
+    _peerAgent.contactSeal.statusFor(peerAddr).then((status) => paintSeal(contactSealMark(status)), () => paintSeal(contactSealUnknown()));
+  } else paintSeal(contactSealUnknown());
 }
 
 // #13 — pull human-readable text out of a remote-skill result (the channel's

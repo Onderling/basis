@@ -47,6 +47,20 @@ test('a typed turn to a contact carries its delivery state, and the other side\'
       .toBe('stored');
     log('STEP2 the receipt completed the chip', 'PASS');
 
+    // the mark: two ticks in the line, the words its label and title, and in the line after a tap (decisions.md, the
+    // delivery ladder, 2026-12-29)
+    await expect(chip).toHaveText('\u2713\u2713');
+    expect(await chip.getAttribute('aria-label'), 'the words are the label').toMatch(/Their app has it|Hun app heeft het/);
+    await chip.click();
+    await expect(chip, 'a tap puts the words in the line').toContainText(/Their app has it|Hun app heeft het/);
+    log('STEP2b two ticks, the words behind a tap', 'PASS');
+
+    // the header: once contacts, sealed to the person, so it says nothing; a tap on the name gives it in words
+    await expect(A.page.locator('.cc-cthread__sealed'), 'no seal line in the normal case').toHaveCount(0);
+    await A.page.locator('.cc-cthread__title').click();
+    await expect(A.page.locator('.cc-cthread__sealed-note')).toHaveText(/sealed to the person|verzegeld voor de persoon/i);
+    log('STEP2c no lock in the normal case, its words on the name', 'PASS');
+
     // and the composer carries no line of its own about it any more
     expect(await A.page.locator('.cc-cthread .cc-cthread__sending').count(), 'no "versturen…" line under the list').toBe(0);
     log('STEP3 one place says one thing about one message', 'PASS');

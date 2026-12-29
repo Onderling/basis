@@ -24,7 +24,7 @@ import { storageName } from './storageRegister.js';   // every storage name from
 import { jsonKv } from './localStoreSeal.js';
 import { CHAT_KIND } from './conversationKinds.js';
 import {
-  DELIVERY, DELIVERY_TERMINAL, DELIVERY_LABELS, DELIVERY_REASON_LABELS, DELIVERY_WAITING_ENTRY, DELIVERY_WAITING_LABEL, isHeldLine, isHeldReason, HOLD_LET_GO, DELIVERY_RELAY_GAVE_UP_HINT, isDeliveryState, shouldSendReceipt, receiveReceipt, RECEIPT_MESSAGE,
+  DELIVERY, DELIVERY_TERMINAL, DELIVERY_LABELS, DELIVERY_REASON_LABELS, DELIVERY_WAITING_ENTRY, DELIVERY_WAITING_LABEL, isHeldLine, isHeldReason, HOLD_LET_GO, HELD_FOR_RETIRE, HELD_FOR_HISTORY_OR_RETIRE, DELIVERY_RELAY_GAVE_UP_HINT, isDeliveryState, shouldSendReceipt, receiveReceipt, RECEIPT_MESSAGE,
 } from './deliveryState.js';
 
 /** Both settings, with their defaults. Only an explicit boolean changes one. */
@@ -140,51 +140,71 @@ export function withDelivery(rows, deliveryById, isMine = (r) => r?.mine === tru
  * `show: false` is the happy path staying clean — `sent` and `pending`-after-success add nothing to a
  * timeline. `retryable` is the only state a tap can help.
  */
-export const DELIVERY_PRESENTATION = Object.freeze({
-  // ── The three ordinary states, as ONE mark that changes weight and colour ────────────────────────────
-  // Decision 1's visual (Frits asked for "colours or symbols, your call"). The rule the design encodes:
-  //
-  //   **colour means somebody told us; shape alone never claims more than "it left here".**
-  //
-  // So the same mark carries all three: hollow while it is still here, filled once it has gone, and
-  // accented only when a receipt the recipient CHOSE to send came back. Deliberately one glyph rather
-  // than three, so the difference a reader has to notice is small and consistent — and so the accent is
-  // the only thing that ever asserts arrival.
-  pending:          { glyph: '○', tone: 'muted',  show: true,  retryable: false },
-  // Filled, still neutral. This is where a message rests whenever the other side has not chosen to
-  // confirm — identical whether they are offline or have receipts off, which is J-D5 (see deliveryState).
-  'maybe-received': { glyph: '●', tone: 'neutral', show: true,  retryable: true },
-  // The one positive rung, and the only one with colour.
-  stored:           { glyph: '●', tone: 'accent',  show: true,  retryable: false },
-  // ── Failure keeps its own shapes, so it can never be mistaken for a quiet state ─────────────────────
-  failed:           { glyph: '⚠', tone: 'warn',   show: true,  retryable: true },
-  // Permanent (e.g. a member has no published key). Shown, but no retry — retrying cannot help.
-  undeliverable:    { glyph: '⊘', tone: 'warn',   show: true,  retryable: false },
+/**
+ * The marks, as text in the grey of the line (never an emoji, so they follow the font, the size and the dark or light
+ * mode): a clock while it is still here, one tick once it left, two ticks once their app has it (Frits 2026-12-28/29).
+ * Two ticks say what "Their app has it" says, never that it was read: there is no third mark and the ticks never take
+ * a colour. A failure keeps its own shapes, in the warning colour, so it can never pass for a quiet state.
+ */
+export const DELIVERY_MARKS = Object.freeze({
+  clock: '\u25F7',
+  tick:  '\u2713',
+  ticks: '\u2713\u2713',
+  warn:  '\u26A0\uFE0E',
+  no:    '\u2298',
 });
+
+export const DELIVERY_PRESENTATION = Object.freeze({
+  // ── The ordinary states: a mark alone, the words behind a tap (and always the screen reader's label) ─────────────
+  // `wordsInView: false` is the line staying short where nothing is asked of the person.
+  pending:          { glyph: DELIVERY_MARKS.clock, tone: 'muted', show: true, retryable: false, wordsInView: false },
+  // One tick, where a message rests whenever the other side has not chosen to confirm: identical whether they are
+  // offline or have receipts off (decisions.md, the delivery ladder).
+  'maybe-received': { glyph: DELIVERY_MARKS.tick,  tone: 'muted', show: true, retryable: true,  wordsInView: false },
+  stored:           { glyph: DELIVERY_MARKS.ticks, tone: 'muted', show: true, retryable: false, wordsInView: false },
+  // ── Failure keeps its own shapes and its words in view: the tap is the retry, so the words cannot sit behind it ───
+  failed:           { glyph: DELIVERY_MARKS.warn,  tone: 'warn',  show: true, retryable: true,  wordsInView: true },
+  // Permanent (e.g. a member has no published key). Shown, but no retry — retrying cannot help.
+  undeliverable:    { glyph: DELIVERY_MARKS.no,    tone: 'warn',  show: true, retryable: false, wordsInView: true },
+});
+
+/** The holds that wait for something the PERSON must do: their words stay in view (a clock alone would hide it). */
+const WAITS_ON_THE_PERSON = new Set([HELD_FOR_RETIRE, HELD_FOR_HISTORY_OR_RETIRE]);
+/** Reasons that say the line waits and goes by itself: drawn as the clock, whatever rung it is on. */
+const WAITS_BY_ITSELF = new Set(['waiting-for-connection', 'held', 'persona-waiting']);
+
+/** The short words beside the tick while some recipients wait for an address ("2 of 5"). */
+export const DELIVERY_WAITING_SHORT_LABEL = 'circle.chat.delivery.on_its_way_short';
 
 /** How to draw one state, or null when it should not appear. Pairs with `deliveryLabelFor`. */
 export function deliveryPresentation(state, { mine = true, reason = null, waiting = null, relayGaveUp = null } = {}) {
   if (!mine || !isDeliveryState(state)) return null;
   const p = DELIVERY_PRESENTATION[state];
   if (!p?.show) return null;
-  // THE RELAY GAVE UP (the map's `relayGaveUpOf`): the relay's word, not this device's, so the rung stays (glyph, tone,
-  // words) and a retry hint sits BESIDE it (`hintKey`), with a tap that re-sends under the same id. Not on a terminal
-  // state (it has its own words and retry) nor on `stored` (a receipt outranks it). decisions.md 2026-07-29 + 2026-11-26.
+  // THE RELAY GAVE UP (the map's `relayGaveUpOf`): the relay's word, not this device's, so the rung stays (mark, tone,
+  // words) and a retry hint sits BESIDE it (`hintKey`), with a tap that re-sends under the same id: its words in view,
+  // since the tap is the retry. Not on a terminal state (it has its own words and retry) nor on `stored` (a receipt
+  // outranks it). decisions.md 2026-07-29 + 2026-11-26.
   if (relayGaveUp && state !== DELIVERY.STORED && !DELIVERY_TERMINAL.includes(state)) {
     const base = deliveryPresentation(state, { mine, reason, waiting });
-    return { ...base, retryable: true, hintKey: DELIVERY_RELAY_GAVE_UP_HINT };
+    return { ...base, retryable: true, wordsInView: true, hintKey: DELIVERY_RELAY_GAVE_UP_HINT };
   }
-  // WHO IT STILL WAITS FOR (the map's `waitingOf`): while some recipients wait for an address, the bubble says how many
-  // it was sent to, in place of the rung's words; a failure's words win over it, and the rung's return once nobody waits.
-  // The shape (glyph, tone, retry) stays the state's: the side fact changes the words, never the claim.
+  // WHO IT STILL WAITS FOR (the map's `waitingOf`): while some recipients wait for an address, the line says the count
+  // beside the tick ("2 of 5"), the whole sentence behind the tap; a failure's words win over it, and the rung's return
+  // once nobody waits. The claim (tone, retry) stays the state's: the side fact changes the words, never the claim.
   if (waiting && waiting.of > 0 && !DELIVERY_TERMINAL.includes(state)) {
-    return { state, glyph: p.glyph, tone: p.tone, retryable: p.retryable, labelKey: DELIVERY_WAITING_LABEL, labelVars: { reached: waiting.sent, of: waiting.of } };
+    const vars = { reached: waiting.sent, of: waiting.of };
+    return { state, glyph: p.glyph, tone: p.tone, retryable: p.retryable, wordsInView: false, labelKey: DELIVERY_WAITING_LABEL, labelVars: vars, shortKey: DELIVERY_WAITING_SHORT_LABEL, shortVars: vars };
   }
-  // why it failed, in its own words, when the delivery map knows (`reasonOf`); the shape stays the state's
+  // why it failed or waits, in its own words, when the delivery map knows (`reasonOf`)
   const reasonKey = typeof reason === 'string' ? (DELIVERY_REASON_LABELS[reason] ?? null) : null;
-  // `tone` is a NAME, not a colour value: the shells map it to their own palette, so web and mobile cannot
-  // drift on which states are coloured even if their hues differ.
-  return { state, glyph: p.glyph, tone: p.tone, retryable: p.retryable, labelKey: reasonKey ?? DELIVERY_LABELS[state] };
+  const terminal = DELIVERY_TERMINAL.includes(state);
+  // a hold or a wait is the clock on any rung short of a failure; one that waits on the person keeps its words
+  const waits = !terminal && state !== DELIVERY.STORED && (isHeldReason(reason) || WAITS_BY_ITSELF.has(reason));
+  const glyph = waits ? DELIVERY_MARKS.clock : p.glyph;
+  const wordsInView = p.wordsInView || (waits && WAITS_ON_THE_PERSON.has(reason));
+  // `tone` is a NAME, not a colour value: the shells map it to their own palette.
+  return { state, glyph, tone: p.tone, retryable: p.retryable, wordsInView, labelKey: reasonKey ?? DELIVERY_LABELS[state] };
 }
 
 /**

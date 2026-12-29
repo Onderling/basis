@@ -870,26 +870,33 @@ export function buildDeliveryChip(state, { tr, onRetryDelivery = null, rowId = n
   const label = tr(p.labelKey, p.labelVars);
   // the relay's give-up: its words BESIDE the rung's, shown, and the chip a retry (the shared presentation decides)
   const hint = p.hintKey ? tr(p.hintKey) : null;
-  const el = document.createElement(p.retryable ? 'button' : 'span');
-  el.className = `circle-view__bubble-delivery circle-view__bubble-delivery--${p.state}`;
+  const said = hint ? `${label} · ${hint}` : label;
+  // THE MARK, and the words only where the presentation keeps them in view (a failure, a wait on the person); else the
+  // short words beside it ("2 of 5") or none. The words are always the label and the pointer's title, and a tap puts
+  // them in the line; once they show, a tap that can help is the retry.
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = `cc-btn cc-btn--ghost circle-view__bubble-delivery circle-view__bubble-delivery--${p.state}`;   // a text button of the family
   el.dataset.deliveryState = p.state;
-  el.setAttribute('aria-label', hint ? `${label} · ${hint}` : label);
-  el.title = hint ? `${label} · ${hint}` : label;
-  // the mark and its words: the grey line says how far it got in words, the mark (and its colour) only adds to them
-  el.textContent = `${p.glyph} ${label}`;
-  if (hint) {
-    el.dataset.deliveryHint = 'relay-gave-up';
-    const words = document.createElement('span');
-    words.className = 'circle-view__bubble-delivery-hint';
-    words.textContent = ` ${hint}`;
-    el.appendChild(words);
-  }
-  if (p.retryable) {
-    el.type = 'button';
-    el.addEventListener('click', () => { if (typeof onRetryDelivery === 'function') onRetryDelivery(rowId); });
-  } else {
-    el.setAttribute('role', 'status');
-  }
+  el.setAttribute('aria-label', said);
+  el.title = said;
+  const shortWords = p.shortKey ? tr(p.shortKey, p.shortVars) : null;
+  const paint = (open) => {
+    el.dataset.words = open ? 'shown' : 'mark';
+    el.textContent = open ? `${p.glyph} ${label}` : (shortWords ? `${p.glyph} ${shortWords}` : p.glyph);
+    if (open && hint) {
+      el.dataset.deliveryHint = 'relay-gave-up';
+      const words = document.createElement('span');
+      words.className = 'circle-view__bubble-delivery-hint';
+      words.textContent = ` ${hint}`;
+      el.appendChild(words);
+    }
+  };
+  paint(p.wordsInView);
+  el.addEventListener('click', () => {
+    if (el.dataset.words !== 'shown') { paint(true); return; }
+    if (p.retryable && typeof onRetryDelivery === 'function') onRetryDelivery(rowId);
+  });
   return el;
 }
 

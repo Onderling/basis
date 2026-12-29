@@ -70,7 +70,7 @@ export function renderContactThread(container, {
   floor = null,            // the contact's pre-send floor, when declared: { label } — said once under the header
   privacy = null,          // per-circle privacy indicator (§10c): { level:'quiet'|'sharing'|'risk', icon, label, pulse? }
   onPrivacyTap = null,     // tap the badge → the surface's why/change affordance (surface.showPrivacy)
-  sealed = null,           // what a direct message here is sealed to: { level:'person'|'device', label } (the shared contact seal mark); null = not decided yet
+  sealed = null,           // what a direct message here is sealed to: { level, nameLabel, header: { label, explain } | null } (the shared contact seal mark); null = not read yet
   hidden = null,           // L106: is this contact hidden from Contacten? true/false paints Verbergen/Tonen; null = not a person (a bot) → no control
   onToggleHidden = null,   // (hidden: boolean) => void — the person's own act; a message from the contact does the same as `false`
   contactId = null,        // the thread's key, on the root as data-contact-id — what a probe reads to name the open thread
@@ -132,20 +132,35 @@ export function renderContactThread(container, {
     header.appendChild(badge);
     if (privacy.pulse) _ensurePrivacyPulseKeyframes();
   }
-  // What a direct message here is sealed to. Sealed to the PERSON: this device holds their current person key,
-  // so a device they revoke cannot read it. Sealed to the DEVICE only: no key on record yet — as before; their
-  // next card or a shared circle brings it. The host decides (the agent's own seal resolution); this paints.
-  if (sealed && (sealed.level === 'person' || sealed.level === 'device') && sealed.label) {
-    const mark = document.createElement('span');
-    mark.className = `cc-cthread__sealed cc-cthread__sealed--${sealed.level}`;
-    mark.dataset.level = sealed.level;
-    Object.assign(mark.style, {
-      marginLeft: '8px', fontSize: '12px', lineHeight: '1.4', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '4px',
-      color: sealed.level === 'person' ? 'var(--green)' : 'var(--ink-soft)',   // the theme's status green / ink-soft (both schemes)
-    });
-    mark.textContent = `${sealed.level === 'person' ? '🔐' : '🔒'} ${sealed.label}`;
-    mark.title = sealed.label;
-    header.appendChild(mark);
+  // What a direct message here is sealed to (the shared `contactSealMark`; the host decides, this paints). Sealed to the
+  // PERSON is the normal case and the header says nothing; a tap on the name gives it in words. Sealed to a DEVICE
+  // only (or not read: the weaker case, so silence is never a guess), one plain line, its explanation behind a tap.
+  const sealNote = document.createElement('p');
+  sealNote.className = 'cc-cthread__sealed-note';
+  sealNote.hidden = true;
+  const toggleNote = (text) => {
+    const open = !sealNote.hidden && sealNote.dataset.text === text;
+    sealNote.hidden = open;
+    sealNote.dataset.text = text;
+    sealNote.textContent = text;
+  };
+  if (sealed?.nameLabel) {
+    title.classList.add('cc-cthread__title--tappable');
+    title.tabIndex = 0;
+    title.setAttribute('role', 'button');
+    title.title = sealed.nameLabel;
+    title.addEventListener('click', () => toggleNote(sealed.nameLabel));
+    title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleNote(sealed.nameLabel); } });
+  }
+  if (sealed?.header?.label) {
+    const line = document.createElement('button');
+    line.type = 'button';
+    line.className = `cc-btn cc-btn--ghost cc-cthread__sealed cc-cthread__sealed--${sealed.level}`;   // a text button of the family
+    line.dataset.level = sealed.level;
+    line.textContent = `${sealed.header.label} \u203A`;
+    line.setAttribute('aria-label', sealed.header.label);
+    line.addEventListener('click', () => toggleNote(sealed.header.explain ?? sealed.header.label));
+    header.appendChild(line);
   }
   // language picker (feedback thread): the participant chooses the BOT's language; the whole thread re-renders.
   if ((langValue === 'nl' || langValue === 'en') && typeof onLangChange === 'function') {
@@ -240,6 +255,7 @@ export function renderContactThread(container, {
   }
   if (acts.childElementCount) header.appendChild(acts);
   container.appendChild(header);
+  container.appendChild(sealNote);
   // The pre-send floor, said where the participant reads before typing: personal details are removed on
   // this device before a message leaves it. Only for a contact that declared it.
   if (floor && floor.label) {

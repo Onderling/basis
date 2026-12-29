@@ -845,6 +845,15 @@ report. A later real receipt moves the bubble on and clears the hint. A retry re
 a receiver that already has the message keeps one copy. `failed` stays for what this device itself knows: its own
 hold queue let the message go.
 
+**Addition, 2026-12-29 (Frits, 2026-12-28 and 2026-12-29): how far a line got is a mark, in the grey of the line.**
+Under my own line the rung is a small text mark: a clock while it is still here (or waits and goes by itself), one
+tick once it left, two ticks once their app has it. Two ticks say exactly what "Their app has it" says, never that it
+was read: there is no third mark and the ticks never take a colour, so nobody reads "blue = read" into them. The words
+are always the screen reader's label, the pointer's title, and come back in the line after a tap. A mark alone only
+where nothing is asked of the person: a failure, a line that cannot be delivered, a relay's give-up and a hold that
+waits on the person keep their words in view, and a failed line's tap stays the retry. One table decides it for both
+shells (`DELIVERY_PRESENTATION`, `deliveryPresentation` in `apps/basis/src/v2/deliverySettings.js`).
+
 ### 2 · Reachability-on-this-circle is answered ABOVE the send path
 
 An NKN-only member of a relay circle dropped out silently: a relay reports it can reach anyone, so the

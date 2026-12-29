@@ -761,6 +761,10 @@
         "text": "Verstuurd naar {{reached}} van {{of}}; de rest volgt",
         "doc": "Een kringbericht ging naar de leden van wie dit apparaat het adres kende; de anderen hadden er nog geen. Het gaat vanzelf naar ieder van hen zodra hun adres aankomt, en dan krijgt dit bericht weer de gewone woorden. {{reached}} telt verzendingen, nooit bevestigingen."
       },
+      "on_its_way_short": {
+        "text": "{{reached}} van {{of}}",
+        "doc": "Beside the one tick under my own line while some recipients wait for an address: how many it went to. The whole sentence (on_its_way) comes back after a tap and is the screen reader's label."
+      },
       "waiting_for_connection": {
         "text": "Nog niet verzonden: wacht op een verbinding",
         "doc": "Een bericht dat na een tijdje nog verstuurd wordt: het wacht op dit apparaat tot er een verbinding is, en gaat dan vanzelf."
@@ -7121,12 +7125,16 @@
       "doc": "Contact DM thread header note when the contact declared a pre-send redaction floor: the participant sees that structured personal data (id numbers, IBAN, phone, e-mail) is redacted locally before sending."
     },
     "sealed_person": {
-      "text": "Verzegeld voor de persoon",
-      "doc": "Thread header of a direct message. This device holds the contact's current person key (from their card, or a shared circle), so each message is sealed to the person and a device they revoke cannot read it."
+      "text": "Berichten zijn verzegeld voor de persoon",
+      "doc": "The contact's own words (a tap on their name in the thread): a direct message here is sealed to the PERSON (this device holds their current person key), so a device they retire cannot read it. The thread header says nothing in this case."
     },
     "sealed_device": {
-      "text": "Alleen verzegeld voor het apparaat",
-      "doc": "Thread header of a direct message. No person key on record for this contact yet: messages are sealed to the device that holds their address, as before. Their next card, or a circle you share, brings the key."
+      "text": "Vergrendeld voor een van hun apparaten",
+      "doc": "Thread header of a direct message, the weaker case: no person key on record for this contact yet, so messages are sealed to the device that holds their address. Also shown when the app could not read which case it is: silence means the strong case. A tap opens sealed_device_explain."
+    },
+    "sealed_device_explain": {
+      "text": "Alleen dat apparaat kan openen wat je hier schrijft. Het is nog niet vergrendeld voor {{name}} op al hun apparaten.\n\nHun volgende kaartje, of een kring waar jullie allebei in zitten, laat deze app je berichten vergrendelen voor {{name}} op al hun apparaten. Vanaf dan kan een apparaat dat ze intrekken ze niet lezen.",
+      "doc": "Behind a tap on sealed_device in a direct-message thread: what the weaker case means and what makes it the strong one. {{name}} is the contact's name."
     },
     "lookalike_hint": {
       "text": "Twee contacten lijken hier op elkaar. Dit zegt welke het is: hun handle, hun sleutel, of welke persona van jou ze kennen.",

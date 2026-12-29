@@ -327,7 +327,7 @@ import { landStartLine } from '../../rn/StartLineCover.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY } from '../../../../basis/src/v2/plusDial.js';
 import CircleScreenView from './CircleScreenView.js';
 import PersonaButton from './PersonaButton.js';
-import { connectedAtRelay } from '../../../../basis/src/v2/mijWords.js';
+import { watchRelayConnected } from '../../../../basis/src/v2/connectionWatch.js';
 import CircleRecipeEditorScreen from './CircleRecipeEditorScreen.js';
 import VandaagCustomiseModal from './VandaagCustomiseModal.js';
 import VandaagPlusModal from './VandaagPlusModal.js';
@@ -1186,8 +1186,11 @@ export default function CircleLauncherScreen({
   const [availabilityNow, setAvailabilityNow] = useState(null);
   // …with the connection: the relay fact the connection points list shows (connected at one of this device's relays)
   const [connectedNow, setConnectedNow] = useState(false);
+  // …kept current by the shared watcher, not read once per view change: after a cold start the first read comes before
+  // the relay socket opens, and the button said "not connected" until the next tab change
+  const watchedAgent = bundle?.agent ?? null;
+  useEffect(() => watchRelayConnected(watchedAgent, setConnectedNow), [watchedAgent]);
   useEffect(() => {
-    try { setConnectedNow(connectedAtRelay(bundle?.agent?.relays?.list?.() ?? [])); } catch { setConnectedNow(false); }
     let alive = true;
     Promise.resolve().then(() => availabilityStore.get()).then((r) => { if (alive) setAvailabilityNow(r ?? null); }).catch(() => {});
     return () => { alive = false; };

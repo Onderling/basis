@@ -44,4 +44,24 @@ describe('every text input takes its colours from the theme', () => {
     expect(code).toBe(1);
     expect(out).toMatch(/\.y textarea.*background but not its text colour/);
   });
+
+  // the shared RN wizards (apps/basis/src/rn) have one raw input: the kit's KitTextInput, coloured from its palette
+  const kit = (body) => { mkdirSync(join(root, 'apps/basis/src/rn/wizards'), { recursive: true }); writeFileSync(join(root, 'apps/basis/src/rn/wizards/_kit.js'), body); };
+  const KIT_OK = "function KitTextInput({ style, ...rest }) {\n  const p = useWizardPalette();\n  return <TextInput {...rest} placeholderTextColor={p.inkSoft} style={[{ color: p.ink }, style]} />;\n}\n";
+  it('passes the wizard kit whose one input takes its colours from the palette', () => {
+    kit(`${KIT_OK}export function Field() { return <KitTextInput />; }\n`);
+    expect(run().code).toBe(0);
+  });
+  it('fails a raw TextInput in the kit outside KitTextInput, and one in another shared RN screen', () => {
+    kit(`${KIT_OK}export function Field() { return <TextInput />; }\n`);
+    writeFileSync(join(root, 'apps/basis/src/rn/wizards/other.js'), 'export default () => <TextInput />;\n');
+    const { code, out } = run();
+    expect(code).toBe(1);
+    expect(out).toMatch(/_kit\.js:5: a raw <TextInput> outside KitTextInput/);
+    expect(out).toMatch(/other\.js:1: a raw <TextInput> in a shared RN screen/);
+  });
+  it('fails a KitTextInput that leaves its colours to the platform', () => {
+    kit('function KitTextInput(props) {\n  return <TextInput {...props} />;\n}\n');
+    expect(run().out).toMatch(/KitTextInput does not take its text and placeholder colours from the palette/);
+  });
 });

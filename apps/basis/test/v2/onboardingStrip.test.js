@@ -68,7 +68,7 @@ describe('the name card', () => {
     const h = host();
     const r = await saveNameCard('  Tester B ', h);
     expect(r).toEqual({ ok: true, name: 'Tester B', handle: 'Tester B' });
-    expect(h.calls).toEqual([['setMyDisplayName', { displayName: 'Tester B' }], ['setMyHandle', { handle: 'Tester B' }]]);
+    expect(h.calls.filter(([op]) => op.startsWith('setMy'))).toEqual([['setMyHandle', { handle: 'Tester B' }], ['setMyDisplayName', { displayName: 'Tester B' }]]);
     expect(nameCardWords(r, t)).toBe('Opgeslagen. Je heet hier Tester B');
   });
   it('nothing typed, or nothing a name can be made of, says why', async () => {

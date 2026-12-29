@@ -13,6 +13,7 @@
  * Flagged for device verification.
  */
 import { storageName } from '../../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
+import { markerVaultOver } from '../../../../basis/src/v2/enrolForgets.js';   // the device's plain marker vault (a removal's mark)
 import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
 import PartWindow from './PartWindow.js';
@@ -1161,6 +1162,8 @@ export default function CircleLauncherScreen({
         appVersion: Constants.expoConfig?.extra?.appVersion ?? '',
         currentScreen: () => feedbackScreenRef.current?.() ?? null,
         // the person's clock shows them a card (their week): this platform's alert, until they close it
+        // remove everything from this device: the op's mark, on the vault the next start reads first (App.js)
+        removeEverythingDevice: { markerVault: markerVaultOver(AsyncStorage) },
         showPersonCard: (card) => Alert.alert(card.title, [...(card.lines?.length ? card.lines : [t('circle.profile.planned_none')]), '', card.note].join('\n'), [{ text: t('circle.profile.week_card_close') }]),
       },
     });
@@ -2883,8 +2886,8 @@ export default function CircleLauncherScreen({
         // a member's own row offers LEAVING (the shared decision): the same leave the tile menu runs, with its confirm
         onLeave={() => onLeaveCircle(selected.id, selected, () => setView('list'))}
         // what this circle shared out, and taking it back — the shared decision over this device's resolvers
-        outboundFor={() => outboundSharesForAdmin({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id) })}
-        stopShare={(s) => unshareItemFromCircle({ itemId: s.itemId, fromCircleId: selected.id, toCircleId: s.toCircleId })}
+        outboundFor={() => outboundSharesForAdmin({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id), circleNames: Object.fromEntries(circles.filter((c) => c?.name).map((c) => [c.id, c.name])) })}
+        stopShare={(s) => unshareItemFromCircle({ itemId: s.itemId, fromCircleId: selected.id, toCircleId: s.toCircleId, wholeShare: true })}
         revokeForRemoved={(webid) => revokeOutboundForMember({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id), recipient: webid })}
       />
     );

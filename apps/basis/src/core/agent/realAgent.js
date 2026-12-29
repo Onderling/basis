@@ -6720,9 +6720,11 @@ export async function createRealHouseholdAgent(opts = {}) {
         circleChanged(circleId, 'landed');
         return typeof _noticeboardLanded === 'function' ? _noticeboardLanded(circleId, item, landing) : undefined;
       },
-      // a row removed from the store leaves the news: its landing is marked, never re-counted
+      // a row removed from the store leaves the news: its landing is marked, never re-counted; and the circle CHANGED, as
+      // it does when a row lands (a screen open on it drops the row: a share stopped, an item deleted elsewhere)
       onItemRemoved: (circleId, itemId) => {
         try { opts.deviceLog?.compactEntries?.([landingIdOf(circleId, itemId)], markLandingRemoved); } catch { /* best-effort */ }
+        circleChanged(circleId, 'landed');
       },
     });
     itemsEmit = makeItemsEmitter({

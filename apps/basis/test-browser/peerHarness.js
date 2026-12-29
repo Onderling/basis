@@ -224,6 +224,9 @@ export async function gotoCircles(page) {
   // The Mij sub-screens (share my contact) hide the bar too, with a back of their own (2026-09-19).
   const shareBack = page.locator('.cc-share__back');
   if (await shareBack.count()) { await shareBack.first().click(); await page.waitForTimeout(1000); }
+  // The admin screen (Beheer) hides the bar as well, with its own back (2026-12-29).
+  const adminBack = page.locator('.cc-admin__back');
+  if (await adminBack.count()) { await adminBack.first().click(); await page.waitForTimeout(1000); }
   const back = page.locator('.circle-view__back');
   if (await back.count()) { await back.first().click(); await page.waitForTimeout(1500); }
   const tab = page.locator('[data-tab="circles"]');

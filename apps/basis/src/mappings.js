@@ -31,7 +31,7 @@
  */
 
 import { verifyComposite, compileCompositeToFlow } from './composite.js';
-import { validateManifest, verifyFlow, NEVER_DELEGABLE } from '@onderling/app-manifest';
+import { validateManifest, verifyFlow, NEVER_DELEGABLE, isDeviceOp } from '@onderling/app-manifest';
 
 /** A mapping op is a remote-skill binding (handler is a contact/bot, not a local atom). */
 function isRemoteBinding(op) {
@@ -60,8 +60,12 @@ function flowOpsFor(catalogue) {
   return ops;
 }
 
-/** The refusals every flow from outside gets, beyond verifyFlow's own rules. */
-function refusalsFor(flow, { scopeApps }) {
+/**
+ * The refusals every flow from outside gets, beyond verifyFlow's own rules. A step on an op of a manifest's `device`
+ * group is withheld by the group (this device's own business: its custody, recovery, removal), not only by the id
+ * list, so a new device op cannot be chained by a download before someone adds it to a list.
+ */
+function refusalsFor(flow, { scopeApps, ops = null }) {
   const withheld = [];
   const outOfScope = [];
   for (const step of flow?.steps ?? []) {
@@ -70,7 +74,7 @@ function refusalsFor(flow, { scopeApps }) {
     if (cut < 0) continue;
     const app = step.op.slice(0, cut);
     const opId = step.op.slice(cut + 1);
-    if (NEVER_DELEGABLE.has(`${app}.${opId}`)) withheld.push(step.op);
+    if (NEVER_DELEGABLE.has(`${app}.${opId}`) || isDeviceOp(ops?.get?.(`${app}/${opId}`))) withheld.push(step.op);
     if (Array.isArray(scopeApps) && scopeApps.length && !scopeApps.includes(app)) outOfScope.push(step.op);
   }
   return { withheld, outOfScope };
@@ -95,7 +99,7 @@ export function verifyMapping(mapping, catalogue, { scopeApps = null } = {}) {
   const ops = flowOpsFor(catalogue);
   const declaredFlows = new Map((mapping?.flows ?? []).filter((f) => f && typeof f.id === 'string').map((f) => [f.id, f]));
   const check = (flow) => {
-    const r = refusalsFor(flow, { scopeApps });
+    const r = refusalsFor(flow, { scopeApps, ops });
     for (const w of r.withheld) withheld.add(w);
     for (const o of r.outOfScope) outOfScope.add(o);
     const v = verifyFlow(flow, { ops, flows: declaredFlows });

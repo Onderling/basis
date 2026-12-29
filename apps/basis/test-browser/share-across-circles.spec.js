@@ -3,8 +3,8 @@
  * store; since lists moved onto the circle's own store, the web's lists service has no private registry, and every
  * share answered 'no-stores' (the shared-items list empty, the outbound list empty) while no browser test saw it. This
  * one does what a person does: sharing opened in the first circle's settings, a list made there, `/shareitem` typed
- * there, `/shared` read in the other, and the first circle's admin screen listing the share with "Stop sharing" (the
- * tap itself is the second test, waiting on a decision: see its note).
+ * there, `/shared` read in the other, the first circle's admin screen listing the share, and "Stop sharing" tapped
+ * there (with no pod: the pointer goes, and the words say whoever opened it keeps what they saw).
  *
  *   PEER_TEST_PORT=5273 npx playwright test --project=no-relay test-browser/share-across-circles.spec.js
  */
@@ -87,17 +87,15 @@ test.describe('share a list across circles (web)', () => {
     await expect(row.locator('.cc-admin__share-stop'), 'with its "Stop sharing" button').toBeVisible();
   });
 
-  // FIXME (put to the coordinator 2026-12-28): with no pod signed in there is no share enforcement, so a canonical
-  // share is a plain `shared-ref` (it works, test 1), but `revokeItemShare` refuses without that enforcement
-  // ('no-canonical-enforcement'): on the memory path "Stop sharing" cannot take back what it shared. What a stop may
-  // promise without a key rotation is a decision, not a spec's; this test runs once that is built.
-  test.fixme('stop sharing takes it out of the other circle', async () => {
+  // with no pod there is no share enforcement: the stop drops the other circle's pointer and says it is no take-back
+  test('stop sharing takes it out of the other circle, and says whoever opened it keeps what they saw', async () => {
     await reopenCircle(A.page, new RegExp(FROM));
     await openMore(A.page, 'admin');
     const row = A.page.locator(`.cc-admin__share[data-item-id="${listId}"]`);
     await row.locator('.cc-admin__share-stop').click();
     const notice = A.page.locator('.cc-admin__notice');
     await expect(notice, 'stop sharing says what it did').toBeVisible({ timeout: 20_000 });
+    await expect(notice, 'and that it is no take-back').toContainText('Wie het al opende');
     const noticeSaid = await notice.textContent();
     await expect(row, `the share is gone from the outbound list (the notice: ${noticeSaid})`).toHaveCount(0, { timeout: 20_000 });
 

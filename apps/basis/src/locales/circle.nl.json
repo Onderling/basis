@@ -12956,6 +12956,10 @@
       "storage": {
         "text": "pod, opslag, gegevens",
         "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "remove_everything": {
+        "text": "verwijderen, wissen, account, resetten, opruimen",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
       }
     }
   },
@@ -13273,7 +13277,7 @@
   "message_menu": {
     "open": {
       "text": "Meer bij dit bericht",
-      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {
@@ -13310,6 +13314,52 @@
     "button": {
       "text": "+ Toevoegen",
       "doc": "The one button in the Circles and Contacts headers: opens the list's \"+ Add\" window (manifest addWindows)."
+    }
+  },
+  "remove_everything": {
+    "title": {
+      "text": "Alles van dit apparaat verwijderen",
+      "doc": "Settings section and button: take Basis off this device (there is no server account; everything is on the device)."
+    },
+    "lede": {
+      "text": "Verwijdert wat Basis op dit apparaat bewaart: je sleutel, je kringen, berichten en bestanden hier, en de instellingen van dit apparaat. Het haalt je niet uit je kringen en niet van je andere apparaten; de bevestiging zegt wat blijft. Met je herstelzin kun je terugkomen, op dit apparaat of een ander.",
+      "doc": "Under the section title: what the act removes, that it does not take the person out of circles or off their other devices, and that the phrase brings them back."
+    },
+    "confirm_title": {
+      "text": "Alles van dit apparaat verwijderen?",
+      "doc": "The confirm before the removal."
+    },
+    "confirm_body": {
+      "text": "Basis start opnieuw en verwijdert alles wat het op dit apparaat bewaart voordat het iets opent.\n\nWat blijft:\n• je blijft lid van je kringen, en zij krijgen geen bericht\n• dit apparaat blijft in de lijst van je apparaten op je andere apparaten, tot je het daar verwijdert\n• wat je op een pod zette, blijft daar\n• een verbindingspunt kan nog een tijd berichten voor je bewaren\n• bestanden die je buiten Basis bewaarde, zoals een herstelbestand\n• wat de andere leden hebben\n\nZonder je herstelzin kun je niet als jezelf terugkomen.",
+      "doc": "The confirm's body: when it happens, everything that stays (circles, the device list on other devices, the pod, a connection point's queue, saved files, the other members), and that only the phrase brings the person back."
+    },
+    "confirm_yes": {
+      "text": "Alles verwijderen",
+      "doc": "Confirm button: the removal goes ahead."
+    },
+    "confirm_no": {
+      "text": "Bewaren",
+      "doc": "Cancel button: nothing is removed."
+    },
+    "not_here": {
+      "text": "Dit apparaat heeft geen instellingenscherm om het van te verwijderen. Een box verwijder je door zijn gegevensmap te wissen.",
+      "doc": "Said where the op runs on a box: it has no screen, and whoever runs it removes its folder."
+    },
+    "failed": {
+      "text": "Basis kon het verwijderen op dit apparaat niet voorbereiden; er is niets verwijderd. Probeer het opnieuw.",
+      "doc": "The mark could not be written: nothing happened."
+    },
+    "blocked": {
+      "text": "Nog niet alles kon worden verwijderd: Basis is open in een ander tabblad. Sluit de andere tabbladen en open Basis opnieuw; het gaat vanzelf verder.",
+      "doc": "At the start after a removal: a database another tab holds. The next start tries again."
+    },
+    "retry": {
+      "text": "Nog niet alles kon worden verwijderd. Open Basis opnieuw; het gaat vanzelf verder.",
+      "doc": "At the start after a removal: the clear did not finish. The next start tries again."
+    },
+    "at_start": {
+      "text": "Je vroeg om alles te verwijderen wat Basis op dit apparaat bewaart. Nu verwijderen, of alles bewaren?",
+      "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."
     }
   }
 }

@@ -19,6 +19,7 @@ const allSettingsProps = () => ({
   t,
   onSetTheme: vi.fn(), themePref: 'system',
   onSetAppLang: vi.fn(), appLang: 'nl',
+  onRemoveEverything: vi.fn(),
   startScreen: { value: 'vandaag', choices: [{ value: 'vandaag', labelKey: 'x' }] }, onSetStartScreen: vi.fn(),
   plusMiddle: { value: 'chat', choices: [{ value: 'chat', labelKey: 'x' }] }, onSetPlusMiddle: vi.fn(),
   onSetSurfacePref: vi.fn(), surfacePref: 'inline',

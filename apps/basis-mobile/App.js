@@ -44,9 +44,10 @@ import ActStateBar from './src/rn/ActStateBar.js';
 import { createAppDeliveryMap } from '../basis/src/v2/deliveryState.js';
 import { onStoredValueRefused } from '../basis/src/v2/localStoreSeal.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks } from '../basis/src/v2/startOver.js';
+import { finishRemoveEverythingAtBoot, cancelRemoveEverything } from '../basis/src/v2/removeEverythingHere.js';
 import * as FileSystem from 'expo-file-system';
 import { makeSecureStoreRootKeyStore } from './src/core/secureStoreRootKeyStore.js';
-import { wipePhone as wipePhoneWith, phoneClearedInThisRun, confirmStartOver, confirmCancelCleared } from './src/core/startOverPhone.js';
+import { wipePhone as wipePhoneWith, phoneClearedInThisRun, confirmStartOver, confirmCancelCleared, confirmRemoveAtStart } from './src/core/startOverPhone.js';
 
 /** This phone's wipe for a start-over (L1115). */
 const wipePhone = () => wipePhoneWith({ AsyncStorage, SecureStore, FileSystem });
@@ -60,7 +61,7 @@ import {
 } from '@onderling-app/basis';
 import FirstRunWelcomeScreen from './src/screens/FirstRunWelcomeScreen.js';
 import MnemonicEntryScreen from './src/screens/MnemonicEntryScreen.js';
-import { initLocalisation, subscribeLang, t } from './src/core/localisation.js';
+import { initLocalisation, subscribeLang, t, deviceLang } from './src/core/localisation.js';
 import { bootAgentBundle } from './src/core/agentBundle.js';
 import { bootMark } from '../basis/src/log/bootTimeline.js';
 import { attachSurfacePrefAgent } from './src/core/surfacePrefStore.js';
@@ -377,9 +378,7 @@ export default function App() {
   useEffect(() => {
     // Follow the device locale (English default, Dutch when the device is nl) so the app UI matches the
     // a bot's language — Hermes has Intl, so no expo-localization dependency.
-    let lng = 'en';
-    try { if (String(Intl.DateTimeFormat().resolvedOptions().locale || '').toLowerCase().startsWith('nl')) lng = 'nl'; } catch { /* default en */ }
-    initLocalisation({ lng }).then(() => setLocaleReady(true));
+    initLocalisation({ lng: deviceLang() }).then(() => setLocaleReady(true));
   }, []);
 
   // the chat shell is no longer a separate routable screen, so
@@ -393,10 +392,28 @@ export default function App() {
   useEffect(() => {
     // FIRST: a start-over cut short (L1115) opens its phrase page again before anything reads. The mark clears nothing
     // by itself: the phrase is asked again, checked against the mark's fingerprint
+    // A REMOVAL OF EVERYTHING asked in Settings is finished here, before that, after one tap (a mark alone clears
+    // nothing; "keep it" removes it): the clear, then a first start; not finished, it says to open the app again (the
+    // mark stays, so the next start goes on).
     readStartOverMark(markerVaultOver(AsyncStorage))
       .catch(() => null)
-      .then((mark) => { if (mark) { setStartOverMark(mark); return 'startover'; } return shouldShowFirstRunWelcome(AsyncStorage); })
-      .then((show) => { bootMark('firstrun.checked', { welcome: !!show }); setFirstRun(show === 'startover' ? 'startover' : (show ? 'show' : 'dismissed')); })
+      .then(async (mark) => {
+        if (mark?.stage === 'remove') {
+          await initLocalisation({ lng: deviceLang() }).catch(() => {});   // the ask in the person's language
+          if (!(await confirmRemoveAtStart(t))) {
+            await cancelRemoveEverything(markerVaultOver(AsyncStorage)).catch(() => {});
+            return shouldShowFirstRunWelcome(AsyncStorage);
+          }
+          const gone = await finishRemoveEverythingAtBoot({
+            mark, markerVault: markerVaultOver(AsyncStorage), wipe: () => wipePhoneWith({ AsyncStorage, SecureStore, FileSystem, beforeAnyBoot: true, allFiles: true }),
+          }).catch(() => ({ ok: false }));
+          // not run = no removal asked any more (the finish reads the mark again): a start as before
+          return gone.ok || !gone.ran ? shouldShowFirstRunWelcome(AsyncStorage) : 'removefailed';
+        }
+        if (mark) { setStartOverMark(mark); return 'startover'; }
+        return shouldShowFirstRunWelcome(AsyncStorage);
+      })
+      .then((show) => { bootMark('firstrun.checked', { welcome: !!show }); setFirstRun(show === 'startover' || show === 'removefailed' ? show : (show ? 'show' : 'dismissed')); })
       .catch(() => setFirstRun('show'));
   }, []);
 
@@ -734,6 +751,14 @@ export default function App() {
       <SafeAreaProvider>
         <StatusBar style="auto" />
         <FirstRunWelcomeScreen onDoor={dismissFirstRun} onRestore={startRestore} />
+      </SafeAreaProvider>
+    );
+  }
+  if (firstRun === 'removefailed') {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="auto" />
+        <RestartRequiredScreen visible removalNotFinished />
       </SafeAreaProvider>
     );
   }

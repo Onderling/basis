@@ -13,6 +13,7 @@
  * Flagged for device verification.
  */
 import { storageName } from '../../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
+import { markerVaultOver } from '../../../../basis/src/v2/enrolForgets.js';   // the device's plain marker vault (a removal's mark)
 import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
 import PartWindow from './PartWindow.js';
@@ -1161,6 +1162,8 @@ export default function CircleLauncherScreen({
         appVersion: Constants.expoConfig?.extra?.appVersion ?? '',
         currentScreen: () => feedbackScreenRef.current?.() ?? null,
         // the person's clock shows them a card (their week): this platform's alert, until they close it
+        // remove everything from this device: the op's mark, on the vault the next start reads first (App.js)
+        removeEverythingDevice: { markerVault: markerVaultOver(AsyncStorage) },
         showPersonCard: (card) => Alert.alert(card.title, [...(card.lines?.length ? card.lines : [t('circle.profile.planned_none')]), '', card.note].join('\n'), [{ text: t('circle.profile.week_card_close') }]),
       },
     });

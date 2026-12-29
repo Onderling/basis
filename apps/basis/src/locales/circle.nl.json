@@ -5612,6 +5612,14 @@
       "text": "Delen intrekken mislukt: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
     },
+    "stop_needs_pod": {
+      "text": "Log in bij je pod om het delen van \"{{item}}\" te stoppen: deze kring houdt inhoud versleuteld, en het delen wordt op de pod ingetrokken. Tot dan blijft het gedeeld.",
+      "doc": "Stop sharing in a sealed circle with no pod session right now: refused, and the share stays until the pod is signed in."
+    },
+    "taken_out": {
+      "text": "\"{{item}}\" wordt niet meer gedeeld met {{circle}}. Wie het al opende, houdt wat die zag.",
+      "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
+    },
     "screen_title": {
       "text": "Delen",
       "doc": "objective L — title/back-label of the mobile cross-circle share screen (CircleShareScreen)."

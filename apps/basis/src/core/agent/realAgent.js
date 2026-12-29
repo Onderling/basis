@@ -70,7 +70,7 @@ import { followNknPersonas, nknClientFor } from '../../v2/nknFollow.js';
 import { isNknOnForPersona, nknChoiceFrom, nknChoicesView } from '../../v2/nknSwitch.js';   // the one reader, asked by the invite path   // NKN per persona, on while the person has it on
 import { wireEventLogPersistence } from '../../v2/eventLogPersistence.js';   // the device log hydrates HERE, where the key is
 import {
-  createHistoryMirror, hydrateHistory, readHistoryHead, exportHistoryArchive, restoreCheckFor,
+  createHistoryMirror, hydrateHistory, exportHistoryArchive, restoreCheckFor, hostHistory, holdAnswerOf,
   HISTORY_MIRROR_PARAM_KEY, HISTORY_RECENCY_DAYS_KEY, HISTORY_RECENCY_MAX_KEY,
 } from '../../v2/historyMirror.js'; // the personal history store: sealed follower sink + instant-restore hydrate + archive export
 import {
@@ -9246,18 +9246,12 @@ export async function createRealHouseholdAgent(opts = {}) {
       maxPerCircle: Number(paramsService.register.valueOf(HISTORY_RECENCY_MAX_KEY)) || 500,
       // THE RESTORE IS AN ARRIVAL: every signed lane's statements are checked before they land.
       admit: restoreCheckFor([membershipRail, itemsRail, chatRail, keyRail, grantsRail, governanceRail]),
-      // the data version this host's mirror is written under (a box: its declared data breaks); another is refused whole
-      ...(opts.historyMark != null ? { mark: opts.historyMark } : {}),
+      ...hostHistory(opts).hydrateOpts,   // what the host adds: its data mark, what it keeps beside the log (a box)
     });
     if (typeof console !== 'undefined') console.info(`[history-restore] ${r.answer}: recent window live: ${r.recent} entries (tail follows)`);
     if (r.answer === 'read') {
       try { await r.tailDone; } catch { /* logged inside */ }
       membershipStored.historyLanded(opts.deviceLog, r.hydratedIds);
-      // what the host keeps beside the log rides the head (a box's thread rows): put back once the log is
-      if (typeof opts.historyHead?.restore === 'function') {
-        try { await opts.historyHead.restore(await readHistoryHead(source)); }
-        catch (err) { if (typeof console !== 'undefined') console.warn('[history-restore] head not put back:', err?.message ?? err); }
-      }
     }
     // Marked only when the pod gave something back: a read of nothing (a pod not listed yet, a history written
     // later by another device) is tried again at the next start. The phone's founder restore read 0 once and
@@ -9266,8 +9260,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       try { await hostVault.set(HISTORY_HYDRATED_KEY, JSON.stringify({ at: new Date().toISOString(), recent: r.recent })); }
       catch { /* the next start hydrates again: idempotent */ }
     }
-    // a history of another data version gave nothing that may be read: for the hold, as a pod with no history
-    restoreHold.answer(r.answer === 'other-version' ? 'empty' : r.answer);
+    restoreHold.answer(holdAnswerOf(r.answer));
     return r;
   };
   const hydrateRetry = { timer: null, delay: 0, source: null };
@@ -9329,14 +9322,9 @@ export async function createRealHouseholdAgent(opts = {}) {
           source,
           laneId: custody.deviceId ?? enrolledDevice?.deviceId ?? 'root',
           skip,
-          ...(opts.historyMark != null ? { mark: opts.historyMark } : {}),
           // The snapshot head: the registry rows (circles, key refs, delegations — structure the log
-          // does not derive), and what the host keeps beside the log (`opts.historyHead`: a box's thread rows).
-          // Settings ride their own pod-sync; the head does not duplicate them.
-          snapshot: async () => ({
-            ...((await opts.historyHead?.snapshot?.()) ?? {}),
-            registry: (await agentsRegistryRef?.list?.()) ?? [],
-          }),
+          // does not derive). Settings ride their own pod-sync; the head does not duplicate them.
+          ...hostHistory(opts).sinkOpts(async () => ({ registry: (await agentsRegistryRef?.list?.()) ?? [] })),
         });
         await m.start();
         historyMirror = m;

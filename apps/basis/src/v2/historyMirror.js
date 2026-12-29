@@ -224,6 +224,25 @@ async function listBatchKeys(source, prefix, lanes = null, logger = console) {
 }
 
 /**
+ * What a HOST adds to its history mirror, from its options (the agent's `opts`): `historyMark`, the data version it
+ * writes under (a box: its declared data breaks; a phone: none), and `historyHead` ({snapshot, restore}), what it keeps
+ * beside the log in the mirror's head (a box: its thread rows' settings). `hydrateOpts` go to `hydrateHistory`,
+ * `sinkOpts(base)` to `createHistoryMirror` with the agent's own head (`base`: the registry rows).
+ * @param {{ historyMark?: string|null, historyHead?: { snapshot?: Function, restore?: Function }|null }} [opts]
+ */
+export function hostHistory(opts = {}) {
+  const mark = opts?.historyMark ?? null;
+  const head = opts?.historyHead ?? null;
+  return {
+    hydrateOpts: { mark, ...(typeof head?.restore === 'function' ? { restoreHead: head.restore } : {}) },
+    sinkOpts: (base) => ({ mark, snapshot: async () => ({ ...((await head?.snapshot?.()) ?? {}), ...(await base()) }) }),
+  };
+}
+
+/** The restore hold's reading of an answer: a history of another data version gave nothing to read, as an empty pod. */
+export const holdAnswerOf = (answer) => (answer === 'other-version' ? 'empty' : answer);
+
+/**
  * The mirror's head as it reads back (`{v, writtenAt, …snapshot()}`), or null when there is none or it does not open.
  * @param {{read: Function}} source
  * @param {string} [prefix]
@@ -279,6 +298,8 @@ export async function hydrateHistory({
   // the data version the reader runs (`createHistoryMirror`'s `mark`): a mirror whose head names another is refused
   // WHOLE, answer 'other-version', before anything lands (a half-hydrate across a data break is worse than none)
   mark = null,
+  // what the host keeps beside the log, from the mirror's head (a box's thread rows): handed the head once the tail landed
+  restoreHead = null,
 } = {}) {
   if (!source || typeof source.list !== 'function') throw new Error('hydrateHistory: a DataSource-shaped source is required');
   if (mark != null) {
@@ -367,7 +388,14 @@ export async function hydrateHistory({
     }, 0);
   });
 
-  return { answer: keys.length ? 'read' : 'empty', recent, hydratedIds, tailDone, refused: refusedIds.size };
+  const tailThenHead = (keys.length && typeof restoreHead === 'function')
+    ? tailDone.then(async (n) => {
+      try { await restoreHead(await readHistoryHead(source, prefix)); }
+      catch (err) { logger.warn?.('[history-restore] head not put back:', err?.message ?? err); }
+      return n;
+    })
+    : tailDone;
+  return { answer: keys.length ? 'read' : 'empty', recent, hydratedIds, tailDone: tailThenHead, refused: refusedIds.size };
 }
 
 /**

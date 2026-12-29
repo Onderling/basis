@@ -13180,7 +13180,7 @@
     },
     "nearby_body": {
       "text": "Bij In de buurt zie je wie er dichtbij ook openstaat, alleen als jij en zij dat aanzetten. Je kunt een vraag stellen (\"wie heeft een boormachine?\"). Die gaat naar wie er openstaat; hun apparaat kijkt zelf of het past bij wat zij aanbieden, en jij hoort het alleen als zij antwoorden.",
-      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js). Also shown once under the Nearby title, the first time this device opens Nearby (nearbyFirstOpenIntro)."
     },
     "keys_title": {
       "text": "Je sleutels",

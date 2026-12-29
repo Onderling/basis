@@ -151,7 +151,7 @@ import {
 } from '../../src/v2/screenDrilldown.js';
 import { createInputHistory } from '../../src/v2/commandSuggest.js';
 import { beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp } from '@onderling/kring-host/followUp';
-import { circleReplyText } from '../../src/v2/circleReply.js';
+import { circleReplyText, circleReplySaid } from '../../src/v2/circleReply.js';
 import { ceremonyOutcomeText, ceremonyFinished, ceremonyHeldChoices } from '../../src/v2/ceremonyOutcome.js';
 import { personasHereRows } from '../../src/v2/personasHere.js';
 import { oneToOneBotLabel } from '../../src/v2/botChat.js';
@@ -2970,7 +2970,7 @@ function buildCircleBot(agent) {
       // task / event), so the bubble shows a "See also" chip linking to it. Title
       // is taken from the reply → no resolution needed.
       const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
-      _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds });
+      _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds, said: circleReplySaid(reply) });
       // Remember the most-recent listing so a bulk "/done all" can fan out over it (classic thread.lastListing).
       if (Array.isArray(reply?.payload?.items)) _lastCircleListing = { appOrigin: entry?.appOrigin, items: reply.payload.items };
       // Classic parity: after a /find reply, enrich with in-circle skill matches + an optional hop
@@ -9446,7 +9446,7 @@ function showCircle(id, circle, policy) {
       const mid = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}-bot`;
       // S6.A — opts.buttons ride payload.buttons. scope ('self'|'circle') — a bot reply is
       // private unless it represents a shared action; absent → renderer defaults to 'self'.
-      eventLog.append(circleChatMessageEvent({ msgId: mid, ts: Date.now(), circleId: id, actor: 'bot', text, buttons: opts?.buttons, scope: opts?.scope ?? (opts?.review ? 'self' : undefined), embeds: opts?.embeds, review: opts?.review, provenance: opts?.provenance, consent: opts?.consent }));
+      eventLog.append(circleChatMessageEvent({ msgId: mid, ts: Date.now(), circleId: id, actor: 'bot', text, buttons: opts?.buttons, scope: opts?.scope ?? (opts?.review ? 'self' : undefined), embeds: opts?.embeds, review: opts?.review, provenance: opts?.provenance, consent: opts?.consent, said: opts?.said ?? undefined }));
       rerender();
     },
     // Local echo of the user's own line. Local-only — NOT fanned out to peers.

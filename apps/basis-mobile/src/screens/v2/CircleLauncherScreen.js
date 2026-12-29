@@ -125,7 +125,7 @@ import {
   // beginFormFollowUp/completeMultiFieldFollowUp drive the 2+-field inline form (parity with web).
   beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp,
   // Shared one-line bot reply (verb-aware Added:/Completed:) + Part D catalogue scoping (drops /me etc.).
-  circleReplyText, scopeCatalogueToApps,
+  circleReplyText, circleReplySaid, scopeCatalogueToApps,
   // B (circle bot) — dispatch primitives to run an interpreted command in the circle.
   parseInput, resolveDispatch, runDispatch, scopeReadyDispatch, executeBulkDispatch,
   statingPolicyStore, saveCircleSettings,
@@ -4067,7 +4067,7 @@ function CircleDetail({
 
   // append a circle chat bubble to the local eventLog (optimistic). Returns {msgId, ts}
   // so the caller can fan out the same id (receiver-side dedup suppresses any mirrored echo).
-  const appendCircleMessage = useCallback(({ actor, text, buttons, scope, embeds, card, review, provenance, consent }) => {
+  const appendCircleMessage = useCallback(({ actor, text, buttons, scope, embeds, card, review, provenance, consent, said }) => {
     if (!eventLog?.append || !circle?.id) return null;
     // A bubble's text is a STRING. Anything else reaches React as a child and takes the whole screen
     // down with "Objects are not valid as a React child" — a render error, several frames from whoever
@@ -4082,7 +4082,7 @@ function CircleDetail({
     const ts    = Date.now();
     // `provenance`/`consent` (Task #13 help Q&A) light the transparency badge + the dashed-rust consent card.
     // `card` — one embed card riding the message (a photo, an appointment, an item, a file).
-    eventLog.append(circleChatMessageEvent({ msgId, ts, circleId: circle.id, actor, text, buttons, scope: review ? 'self' : scope, embeds, card, review, provenance, consent }));
+    eventLog.append(circleChatMessageEvent({ msgId, ts, circleId: circle.id, actor, text, buttons, scope: review ? 'self' : scope, embeds, card, review, provenance, consent, said }));
     setStreamTick((n) => n + 1);
     return { msgId, ts };
   }, [eventLog, circle?.id]);
@@ -4390,7 +4390,7 @@ function CircleDetail({
       const scope = scopeForReply({ verb, error: !!reply?.error });
       // embeds[] — the bot reply references the item it acted on (web parity); title pre-filled.
       const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
-      appendCircleMessage({ actor: 'bot', text: circleReplyText(reply, { verb, t }), buttons, scope, embeds });
+      appendCircleMessage({ actor: 'bot', text: circleReplyText(reply, { verb, t }), buttons, scope, embeds, said: circleReplySaid(reply) });
       // Remember the most-recent listing so a bulk "/done all" can fan out over it (web≡mobile).
       if (Array.isArray(reply?.payload?.items)) lastCircleListingRef.current = { appOrigin: entry?.appOrigin, items: reply.payload.items };
       // Shared find-result enrichment (skill matches), web≡mobile via buildFindExtras. Best-effort.

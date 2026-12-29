@@ -57,6 +57,6 @@ describe('the box words what it did', () => {
     // the claimer hears it once: the store records the person as the claim's writer, so the announcer does not tell
     // them "Voor jou: …" as if someone else had given it to them
     const claimed = await ask('ik doe de lamp');
-    expect(claimed).toEqual(["Taak 'lamp vervangen' is opgepakt."]);
+    expect(claimed).toEqual(["Klusje 'lamp vervangen' is opgepakt."]);
   }, 150_000);
 });

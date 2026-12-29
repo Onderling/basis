@@ -612,6 +612,36 @@
     }
   },
   "tile": {
+    "said": {
+      "chore_claimed": {
+        "text": "{{noun}} '{{title}}' is opgepakt.",
+        "doc": "A circle tile's preview of the circle's own answer about a task taken by the person; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_theirs": {
+        "text": "{{noun}} '{{title}}' is van {{name}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task now someone's ({{name}}); {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_given": {
+        "text": "{{noun}} '{{title}}' is toegewezen.",
+        "doc": "A circle tile's preview of the circle's own answer about a task assigned to someone; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_open": {
+        "text": "{{noun}} '{{title}}' is van niemand meer.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given back to nobody; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_due": {
+        "text": "{{noun}} '{{title}}' heeft een dag.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given a day; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_removed": {
+        "text": "{{noun}} '{{title}}' is weggehaald.",
+        "doc": "A circle tile's preview of the circle's own answer about a task removed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_edited": {
+        "text": "{{noun}} '{{title}}' is aangepast.",
+        "doc": "A circle tile's preview of the circle's own answer about a task changed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      }
+    },
     "menu": {
       "pin": {
         "text": "Vastzetten boven",
@@ -12272,47 +12302,47 @@
       "doc": "Not words: the date language (a BCP 47 tag) the days and times in this language's replies are written in — \"vr 9 okt\" / \"Fri 9 Oct\"."
     },
     "chore_claimed": {
-      "text": "Taak '{{title}}' is opgepakt{{when}}.",
+      "text": "Klusje '{{title}}' is opgepakt{{when}}.",
       "doc": "A chore was taken by the person who asked (or given to themselves). Said so that it reads right for everyone who sees it. {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_theirs": {
-      "text": "Taak '{{title}}' is van {{name}}{{when}}.",
+      "text": "Klusje '{{title}}' is van {{name}}{{when}}.",
       "doc": "A chore was given to someone, by the name the person used (only where names may be seen). {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_given": {
-      "text": "Taak '{{title}}' is toegewezen{{when}}.",
+      "text": "Klusje '{{title}}' is toegewezen{{when}}.",
       "doc": "A chore was given to someone whose name this person may not see. {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_open": {
-      "text": "Taak '{{title}}' is van niemand meer.",
+      "text": "Klusje '{{title}}' is van niemand meer.",
       "doc": "A chore was taken away from whoever held it, and given to no one."
     },
     "chore_due": {
-      "text": "Taak '{{title}}' staat op {{when}}.",
+      "text": "Klusje '{{title}}' staat op {{when}}.",
       "doc": "A chore with a day and nobody holding it yet: its day."
     },
     "chore_removed": {
-      "text": "Taak '{{title}}' is weggehaald.",
+      "text": "Klusje '{{title}}' is weggehaald.",
       "doc": "A chore was removed."
     },
     "chore_edited": {
-      "text": "Taak '{{title}}' is aangepast.",
+      "text": "Klusje '{{title}}' is aangepast.",
       "doc": "A chore was changed; its words as they are now."
     },
     "who_held": {
-      "text": "Taak '{{title}}' is van {{who}}{{when}}.",
+      "text": "Klusje '{{title}}' is van {{who}}{{when}}.",
       "doc": "Who does a chore (\"wie doet de lamp\"): the one chore the words fit, who holds it and its day. {{who}}: the holders as the reader may see them (\"jou\", a name, \"iemand\"); {{when}}: \", za 10 okt\" or empty."
     },
     "who_open": {
-      "text": "Taak '{{title}}' heeft nog niemand{{when}}.",
+      "text": "Klusje '{{title}}' heeft nog niemand{{when}}.",
       "doc": "Who does a chore: the one chore the words fit, and nobody holds it. {{when}}: \", za 10 okt\" or empty."
     },
     "who_none": {
-      "text": "Er is geen open taak met '{{text}}'.",
+      "text": "Er is geen open klusje met '{{text}}'.",
       "doc": "Who does a chore: no open chore holds the words the person used."
     },
     "who_several": {
-      "text": "{{count}} taken met '{{text}}': {{chores}}.",
+      "text": "{{count}} klusjes met '{{text}}': {{chores}}.",
       "doc": "Who does a chore: several open chores hold the words; {{chores}} is one row each (who_row_held / who_row_open), joined by \"; \"."
     },
     "who_row_held": {

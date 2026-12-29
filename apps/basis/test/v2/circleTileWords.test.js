@@ -1,5 +1,6 @@
-// A CIRCLE TILE IN THE CIRCLE'S OWN WORDS (walk 2026-12-29): the preview of a task names a task, as the tab does ("Tasks"),
-// never "Chore", and the circle's own answer carries no "bot:" in front; the member count is singular for one member.
+// A CIRCLE TILE IN THE CIRCLE'S OWN WORDS (walk 2026-12-29): the preview of a task names it by the declared noun
+// (noun.task, the tasks manifest), never the household bot's own word, and the circle's own answer carries no "bot:" in
+// front; the member count is singular for one member.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { initLocalisation, t } from '../../src/localisation.js';
 import { buildTilePreviews } from '../../src/v2/circleTilePreviews.js';
@@ -9,22 +10,32 @@ beforeAll(async () => { await initLocalisation({ lng: 'en' }); });
 
 const line = (actor, text) => ({ id: `m-${text}`, ts: 1000, type: 'chat-message', actor, payload: { circleId: 'c1', text, actor } });
 
+const said = (key, vars) => ({ key, vars });
+const botLine = (text, s) => ({ id: `m-${text}`, ts: 1000, type: 'chat-message', actor: 'bot', payload: { circleId: 'c1', text, actor: 'bot', said: s } });
+
 describe('the tile preview', () => {
-  it("the circle's own answer to a claimed task names a task, with no bot: in front", () => {
-    const text = t('circle.reply.chore_claimed', { title: 'Water the plants', when: '' });
-    expect(text).toBe("Task 'Water the plants' is taken.");
-    const p = buildTilePreviews({ events: [line('bot', text)], circles: [{ id: 'c1' }], t });
+  it("the circle's own answer to a claimed task names the task by its declared noun, with no bot: in front", () => {
+    const s = said('circle.reply.chore_claimed', { title: 'Water the plants' });
+    const p = buildTilePreviews({ events: [botLine(t('circle.reply.chore_claimed', { title: 'Water the plants', when: '' }), s)], circles: [{ id: 'c1' }], t });
     expect(p.c1.subtitle).toBe("Task 'Water the plants' is taken.");
   });
 
-  it("the person's own line says You, never me", () => {
-    const p = buildTilePreviews({ events: [line('me', 'hallo')], circles: [{ id: 'c1' }], t });
-    expect(p.c1.subtitle).toBe('You: hallo');
+  it('every line of a task the reply says is worded on the tile with the noun, never the reply\'s own word', () => {
+    for (const [key, vars] of [['chore_claimed', {}], ['chore_theirs', { name: 'Ann' }], ['chore_given', {}], ['chore_open', {}], ['chore_due', {}], ['chore_removed', {}], ['chore_edited', {}]]) {
+      const p = buildTilePreviews({ events: [botLine('x', said(`circle.reply.${key}`, { title: 'Lamp', ...vars }))], circles: [{ id: 'c1' }], t });
+      expect(p.c1.subtitle, key).toMatch(/^Task 'Lamp' /);
+    }
   });
 
-  it('in Dutch the answer names a taak, as the tab says Taken', async () => {
-    expect(t('circle.reply.chore_claimed', { title: 'Planten', when: '' }, 'nl')).toBe("Taak 'Planten' is opgepakt.");
-    expect(t('circle.tabs.tasks', {}, 'nl')).toBe('Taken');
+  it('in Dutch the tile names a taak (the declared noun), as the tab says Taken', () => {
+    const tn = (k, o) => t(k, o, 'nl');
+    const p = buildTilePreviews({ events: [botLine('x', said('circle.reply.chore_claimed', { title: 'Planten' }))], circles: [{ id: 'c1' }], t: tn });
+    expect(p.c1.subtitle).toBe("Taak 'Planten' is opgepakt.");
+  });
+
+  it('a bot line that says nothing structured shows its text; the person\'s own line says You, never me', () => {
+    expect(buildTilePreviews({ events: [botLine('Hallo daar', undefined)], circles: [{ id: 'c1' }], t }).c1.subtitle).toBe('Hallo daar');
+    expect(buildTilePreviews({ events: [line('me', 'hallo')], circles: [{ id: 'c1' }], t }).c1.subtitle).toBe('You: hallo');
   });
 });
 

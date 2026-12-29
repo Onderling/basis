@@ -612,6 +612,36 @@
     }
   },
   "tile": {
+    "said": {
+      "chore_claimed": {
+        "text": "{{noun}} '{{title}}' is taken.",
+        "doc": "A circle tile's preview of the circle's own answer about a task taken by the person; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_theirs": {
+        "text": "{{noun}} '{{title}}' is {{name}}'s.",
+        "doc": "A circle tile's preview of the circle's own answer about a task now someone's ({{name}}); {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_given": {
+        "text": "{{noun}} '{{title}}' is assigned.",
+        "doc": "A circle tile's preview of the circle's own answer about a task assigned to someone; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_open": {
+        "text": "{{noun}} '{{title}}' is nobody's now.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given back to nobody; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_due": {
+        "text": "{{noun}} '{{title}}' has a day.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given a day; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_removed": {
+        "text": "{{noun}} '{{title}}' is removed.",
+        "doc": "A circle tile's preview of the circle's own answer about a task removed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_edited": {
+        "text": "{{noun}} '{{title}}' is changed.",
+        "doc": "A circle tile's preview of the circle's own answer about a task changed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      }
+    },
     "menu": {
       "pin": {
         "text": "Pin to top",
@@ -12277,47 +12307,47 @@
       "doc": "Not words: the date language (a BCP 47 tag) the days and times in this language's replies are written in — \"vr 9 okt\" / \"Fri 9 Oct\"."
     },
     "chore_claimed": {
-      "text": "Task '{{title}}' is taken{{when}}.",
+      "text": "Chore '{{title}}' is taken{{when}}.",
       "doc": "A chore was taken by the person who asked (or given to themselves). Said so that it reads right for everyone who sees it. {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_theirs": {
-      "text": "Task '{{title}}' is {{name}}'s{{when}}.",
+      "text": "Chore '{{title}}' is {{name}}'s{{when}}.",
       "doc": "A chore was given to someone, by the name the person used (only where names may be seen). {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_given": {
-      "text": "Task '{{title}}' is assigned{{when}}.",
+      "text": "Chore '{{title}}' is assigned{{when}}.",
       "doc": "A chore was given to someone whose name this person may not see. {{when}}: the chore's day as \", vr 9 okt\", or empty."
     },
     "chore_open": {
-      "text": "Task '{{title}}' is nobody's now.",
+      "text": "Chore '{{title}}' is nobody's now.",
       "doc": "A chore was taken away from whoever held it, and given to no one."
     },
     "chore_due": {
-      "text": "Task '{{title}}' is on {{when}}.",
+      "text": "Chore '{{title}}' is on {{when}}.",
       "doc": "A chore with a day and nobody holding it yet: its day."
     },
     "chore_removed": {
-      "text": "Task '{{title}}' is removed.",
+      "text": "Chore '{{title}}' is removed.",
       "doc": "A chore was removed."
     },
     "chore_edited": {
-      "text": "Task '{{title}}' is changed.",
+      "text": "Chore '{{title}}' is changed.",
       "doc": "A chore was changed; its words as they are now."
     },
     "who_held": {
-      "text": "Task '{{title}}' is held by {{who}}{{when}}.",
+      "text": "Chore '{{title}}' is held by {{who}}{{when}}.",
       "doc": "Who does a chore (\"wie doet de lamp\"): the one chore the words fit, who holds it and its day. {{who}}: the holders as the reader may see them (\"jou\", a name, \"iemand\"); {{when}}: \", za 10 okt\" or empty."
     },
     "who_open": {
-      "text": "Task '{{title}}' has nobody yet{{when}}.",
+      "text": "Chore '{{title}}' has nobody yet{{when}}.",
       "doc": "Who does a chore: the one chore the words fit, and nobody holds it. {{when}}: \", za 10 okt\" or empty."
     },
     "who_none": {
-      "text": "There is no open task with '{{text}}'.",
+      "text": "There is no open chore with '{{text}}'.",
       "doc": "Who does a chore: no open chore holds the words the person used."
     },
     "who_several": {
-      "text": "{{count}} tasks with '{{text}}': {{chores}}.",
+      "text": "{{count}} chores with '{{text}}': {{chores}}.",
       "doc": "Who does a chore: several open chores hold the words; {{chores}} is one row each (who_row_held / who_row_open), joined by \"; \"."
     },
     "who_row_held": {

@@ -86,6 +86,9 @@ export const SEAMS = Object.freeze([
   { id: 'coarseness-in-words', shells: ['web', 'mobile'], pattern: /coarsenessLine\(p\.ladder, t/, why: 'without it a fact\'s page says how coarse a circle sees it with a ladder and ∅, words a person was not taught' },
   { id: 'your-name-shared-save', shells: ['web', 'mobile'], pattern: /saveYourName\(/, why: 'without it one shell writes the two names by hand, and the card\'s name and the name in circles drift apart' },
   { id: 'persona-editor-cards', shells: ['web', 'mobile'], pattern: /PERSONA_EDITOR_CARDS\b/, why: 'without it one shell orders or groups the editor\'s cards its own way' },
+  // A CIRCLE'S SETTINGS CARRY THE PERSON'S OWN PART: both pages paint `circleOwnRows` ("Tasks → My things", which the claim
+  // mirror and "On your list" read) and save a row at once with `circleOwnPatch`. No box page.
+  { id: 'circle-settings-own-rows', shells: ['web', 'mobile'], pattern: /circleOwnRows\(/, why: 'without it the switch the claim mirror reads is on a screen no one can open (its menu row is hidden)' },
   { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
   // A DRIVER'S ADD FORM ASKS "USE FOR MATCHING": both add forms paint the shared `addFormMatchChoice` (the kind's usual
   // value pre-selected), and both hosts hand a tapped value to `saveDriver` with the circles the person is in now

@@ -46,6 +46,7 @@ import { basisManifest } from '../../../../basis/src/index.js';
 // Same shared source the web renderer uses (invariants #1/#2).
 import { resolveControlEnablement, settingsControlsFromManifest } from '../../../../basis/src/v2/circleSettingsControls.js';
 import { isAdvancedSetting } from '../../../../basis/src/v2/alphaSurface.js';
+import { circleOwnRows, circleOwnPatch, CIRCLE_OWN_HEADING_KEY } from '../../../../basis/src/v2/circleOwnSettings.js';
 import { settingsSaveNeedsProposal } from '../../../../basis/src/v2/circlePolicy.js';
 import { policySaveControlFor } from '../../../../basis/src/v2/circleRoleControl.js';
 import { policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../../../basis/src/v2/governanceAppWiring.js';
@@ -111,6 +112,17 @@ export default function CircleSettingsScreen({
   const insets = useSafeAreaInsets();   // clear the status bar: the back link under it could not be tapped
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   const [working, setWorking] = useState(null);
+  // the person's own part of this page (circleOwnSettings.js): their override for the circle, saved at once by its row
+  const [ownOverride, setOwnOverride] = useState(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve(overrideStore?.get?.(circleId)).then((o) => { if (live) setOwnOverride(o ?? null); }).catch(() => {});
+    return () => { live = false; };
+  }, [overrideStore, circleId]);
+  const setOwn = useCallback(async (key, on) => {
+    if (!overrideStore?.update) return;
+    try { setOwnOverride(await overrideStore.update(circleId, circleOwnPatch(key, on))); } catch { /* the row shows what is held */ }
+  }, [overrideStore, circleId]);
   const [expanded, setExpanded] = useState({});
   // May THIS viewer's Save count? The policy is the admins' (a member's statement is dropped by every other device):
   // the roster + who I am, read once; until they answer, Save waits greyed (fail closed).
@@ -365,6 +377,26 @@ export default function CircleSettingsScreen({
             />
           </View>
         ))}
+
+        {/* the person's own part: their switches for this circle, saved at once (not by the circle's Save) — web parity */}
+        {overrideStore?.update ? (
+          <View testID="circle-settings-own">
+            <Text style={styles.section}>{t(CIRCLE_OWN_HEADING_KEY)}</Text>
+            {circleOwnRows(ownOverride).map((r) => (
+              <View key={r.key}>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>{t(r.labelKey)}</Text>
+                  <Switch /* sets: store:member-override — the person's own choice for this circle */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
+                    value={r.on}
+                    onValueChange={(v) => { setOwn(r.key, v); }}
+                    testID={`own-${r.key}`}
+                  />
+                </View>
+                <Text style={styles.ownHint}>{t(r.hintKey)}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {/* S6.C deep — which whole apps this circle composes (catalogue scope). */}
 
@@ -818,6 +850,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   section:     { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: theme.color.inkSoft, marginTop: 16, marginBottom: 4 },
   row:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7 },
   rowLabel:    { fontSize: 14, color: theme.color.ink, flexShrink: 1, paddingRight: 8 },
+  ownHint:     { fontSize: theme.type.small, color: theme.color.inkSoft, marginBottom: theme.space.sm },
   // radio-as-box — selected option boxed with a terracotta ring.
   optBox:        { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, backgroundColor: theme.color.paper, paddingHorizontal: 12, marginBottom: 8 },
   optBoxSelected:{ borderColor: theme.color.accent, backgroundColor: theme.color.card },

@@ -177,6 +177,7 @@
 
 /* a grey line under a row of the person's own part of a circle's settings (circleOwnSettings.js) */
 .circle-page .circle-settings__hint { margin: 0 0 var(--space-sm); font-size: var(--type-small); color: var(--ink-soft); }
+.circle-page .circle-settings__own-group { margin: var(--space-md) 0 var(--space-xs); font-size: var(--type-small); font-weight: var(--weight-medium); color: var(--ink); }
 
 /* toggle rows (label wrapping a checkbox + text) */
 .circle-page .circle-settings__feature,

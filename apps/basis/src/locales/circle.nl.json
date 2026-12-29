@@ -3562,65 +3562,13 @@
       "text": "Chat uitzetten",
       "doc": "Override: silence this circle's chat for me."
     },
-    "revealOpen": {
-      "text": "Mijn naam tonen aan alle leden",
-      "doc": "Override: reveal my real name circle-wide."
-    },
-    "agentsMayContactMe": {
-      "text": "Agents mogen mij aanspreken",
-      "doc": "Override: allow LLM agents to address me."
-    },
-    "push": {
-      "text": "Pushmeldingen",
-      "doc": "Override section (P6.M4)."
-    },
-    "pushOnMention": {
-      "text": "Pushmelding bij @jou",
-      "doc": "Push when mentioned — default on."
-    },
-    "pushOnEveryMessage": {
-      "text": "Pushmelding bij elk bericht",
-      "doc": "Push on every message — default off."
-    },
-    "flowThrough": {
-      "text": "Doorstroom naar Mijn dingen",
-      "doc": "Override section: route circle items into my personal circle."
-    },
     "tasksToPersonal": {
       "text": "Taken → Mijn dingen",
       "doc": "Override: claimed circle tasks land in my personal list."
     },
-    "calendarToPersonal": {
-      "text": "Agenda → mijn agenda",
-      "doc": "Override: circle events also show in my calendar."
-    },
     "notices": {
       "text": "Regels die ik wil zien",
       "doc": "Member override: the private per-kind choice over the circle’s notice defaults (decision 4)."
-    }
-  },
-  "member": {
-    "notifications": {
-      "section_title": {
-        "text": "Meldingen",
-        "doc": "α.5b · audit #6 — heading of the per-circle push-toggles block on the personal override sheet (board 6A)."
-      },
-      "on_mention": {
-        "text": "Bij @-vermelding",
-        "doc": "α.5b — push toggle: notify me when someone @-mentions me in this circle (default on)."
-      },
-      "on_message": {
-        "text": "Bij elk bericht",
-        "doc": "α.5b — push toggle: notify me for every new chat message in this circle (default off — noisy)."
-      },
-      "on_new_item": {
-        "text": "Bij nieuw item",
-        "doc": "α.5b — push toggle: notify me when a new noticeboard / agenda / task / announcement item is added in this circle (default on)."
-      },
-      "on_proposal": {
-        "text": "Bij nieuw voorstel",
-        "doc": "α.5b — push toggle: notify me when a multi-admin voorstel (P6.2) is created in this circle (default on)."
-      }
     }
   },
   "availability": {
@@ -13323,7 +13271,7 @@
   "message_menu": {
     "open": {
       "text": "Meer bij dit bericht",
-      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {

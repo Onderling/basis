@@ -1,13 +1,11 @@
 /**
  * basis-mobile v2 — personal circle override (RN screen).
  *
- * RN counterpart of web's circleOverride renderer over the SAME shared
- * `memberOverride` model: the calling member's deviations from a circle's
- * defaults — chat off / reveal-open / agents-may-contact-me + flow-through
- * (claimed tasks / calendar → "My things").  Loads/saves through the
- * injected override store (AsyncStorage-backed).
+ * RN counterpart of web's circleOverride renderer over the SAME shared `memberOverride` model: what is left of the
+ * calling member's deviations from a circle's defaults that is not a row of the circle's settings
+ * (circleOwnSettings.js): chat off (also the launcher's mute) and the capability opt-outs. Loads/saves through the
+ * injected override store.
  */
-import { noticeOverrideRows } from '../../../../basis/src/v2/noticeSettings.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, Switch, StyleSheet } from 'react-native';
 import { useTheme } from './themeContext.js';
@@ -18,17 +16,7 @@ import { buildManifestsByOrigin } from '../../core/composeManifests.js';
 import { t } from '../../core/localisation.js';
 import { capabilityLabel } from '../../../../basis/src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup (web twin)
 
-const TOP_TOGGLES = ['chatOff', 'revealOpen', 'agentsMayContactMe'];
-const FLOW_TOGGLES = ['tasksToPersonal', 'calendarToPersonal'];
-// per-circle push toggles (audit). Mirrors web's
-// PUSH_TOGGLES row pattern; locale namespace is
-// `circle.member.notifications.*`.
-const PUSH_TOGGLES = [
-  { key: 'onMention',      i18n: 'on_mention' },
-  { key: 'onEveryMessage', i18n: 'on_message' },
-  { key: 'onNewItem',      i18n: 'on_new_item' },
-  { key: 'onProposal',     i18n: 'on_proposal' },
-];
+const TOP_TOGGLES = ['chatOff'];
 
 export default function CircleOverrideScreen({ store, circleId, onBack, backLabel = '', policyStore }) {
   const theme = useTheme();
@@ -88,41 +76,6 @@ export default function CircleOverrideScreen({ store, circleId, onBack, backLabe
           </View>
         ))}
 
-        <Text style={styles.section}>{t('circle.member.notifications.section_title')}</Text>
-        {PUSH_TOGGLES.map(({ key, i18n }) => (
-          <View key={key} style={styles.row}>
-            <Text style={styles.rowLabel}>{t(`circle.member.notifications.${i18n}`)}</Text>
-            <Switch /* sets: store:member-override — push for this circle */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
-              value={!!working.push?.[key]}
-              onValueChange={(v) => patch({ push: { [key]: v } })}
-              testID={`override-push-${key}`}
-            />
-          </View>
-        ))}
-
-        {/* Decision 4 — the lines the conversation renders, per kind: the circle's default and my private choice. */}
-        <Text style={styles.section}>{t('circle.override.notices')}</Text>
-        {noticeOverrideRows({ policy, override: working }).map((r) => (
-          <View key={r.kind} style={styles.row}>
-            <Text style={styles.rowLabel}>{t(r.labelKey)}</Text>
-            <Switch /* sets: store:member-override — which notices you get */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
-              value={r.on}
-              onValueChange={() => patch({ notices: r.next })}
-              testID={`override-notice-${r.kind}`}
-            />
-          </View>
-        ))}
-        <Text style={styles.section}>{t('circle.override.flowThrough')}</Text>
-        {FLOW_TOGGLES.map((key) => (
-          <View key={key} style={styles.row}>
-            <Text style={styles.rowLabel}>{t(`circle.override.${key}`)}</Text>
-            <Switch /* sets: store:member-override — what flows through */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
-              value={!!working.flowThrough?.[key]}
-              onValueChange={(v) => patch({ flowThrough: { [key]: v } })}
-              testID={`override-${key}`}
-            />
-          </View>
-        ))}
 
         {/* the member's capability opt-outs (checked = participate; unchecking opts out) */}
         {optOutable.length ? (

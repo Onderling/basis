@@ -21,6 +21,10 @@ export class GroupsIndex {
   #byWebid = new Map();
   /** @type {Map<string, Set<string>>} circleId → webids */
   #byCircle = new Map();
+  /** @type {Map<string, Set<string>>} circleId → the keys of its PROVEN bots (roster rows `provenKind: 'function'`) */
+  #agentsOf = new Map();
+  /** @type {Map<string, string>} my own per-circle address → its circleId (what an inbound envelope's `_to` names) */
+  #circleOfOwn = new Map();
 
   /** Record that `webid` is a member of `circleId`.  Idempotent. */
   add(circleId, webid) {
@@ -60,8 +64,37 @@ export class GroupsIndex {
     for (const webid of want) this.add(circleId, webid);
   }
 
+  /**
+   * The circle's AGENTS are exactly these keys now: its rows the fold proved a function profile (the admitting admin's
+   * word, or the founder's own creation; never a member's own claim). Written with `setCircle`, from the same read.
+   */
+  setAgents(circleId, keys) {
+    if (typeof circleId !== 'string' || !circleId) return;
+    const want = new Set([...(keys ?? [])].filter((k) => typeof k === 'string' && k));
+    if (want.size) this.#agentsOf.set(circleId, want); else this.#agentsOf.delete(circleId);
+  }
+
+  /** True iff `key` is one of the circle's proven bots. */
+  isAgentIn(circleId, key) {
+    return !!this.#agentsOf.get(circleId)?.has(key);
+  }
+
+  /** My own address in `circleId` is `address` now (the last one written stands; an older one goes). */
+  setOwnAddress(circleId, address) {
+    if (typeof circleId !== 'string' || !circleId) return;
+    for (const [a, c] of [...this.#circleOfOwn]) if (c === circleId) this.#circleOfOwn.delete(a);
+    if (typeof address === 'string' && address) this.#circleOfOwn.set(address, circleId);
+  }
+
+  /** The circle one of my own addresses is in, or null (a device address, a person key: no circle's). */
+  circleOfOwnAddress(address) {
+    return (typeof address === 'string' && this.#circleOfOwn.get(address)) || null;
+  }
+
   /** Drop a whole circle (e.g. on leave) — clears its membership edges. */
   removeCircle(circleId) {
+    this.#agentsOf.delete(circleId);
+    this.setOwnAddress(circleId, null);
     const ms = this.#byCircle.get(circleId);
     if (!ms) return;
     for (const webid of ms) {
@@ -94,6 +127,8 @@ export class GroupsIndex {
   clear() {
     this.#byWebid.clear();
     this.#byCircle.clear();
+    this.#agentsOf.clear();
+    this.#circleOfOwn.clear();
   }
 }
 

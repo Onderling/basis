@@ -10810,7 +10810,7 @@ async function boot() {
       // object, never replace it: the give-up consumers ride the same bag.
       secureAgentOpts: {
         ...makeGiveUpConsumers({ deliveryMap: deliveryStateMap }),
-        ...makeCircleMembraneOpts({ overrideStore, groupsIndex: circleGroupsIndex }),
+        ...makeCircleMembraneOpts({ overrideStore, groupsIndex: circleGroupsIndex, policyStore }),   // + the circle's `agents` policy
       },
       // The per-user address-fallback setting, read LIVE (batch 4) — a function, so a toggle flip
       // reaches the very next send without an agent reboot. The seam inside (`reliableSend`'s

@@ -3361,7 +3361,11 @@ let _connectedWatchOff = null;
 function watchConnectedForButton(agent) {
   try { _connectedWatchOff?.(); } catch { /* already gone */ }
   let first = true;
-  _connectedWatchOff = watchRelayConnected(agent, () => { if (first) { first = false; return; } if (_personaButtonEl) paintPersonaButton(); });
+  _connectedWatchOff = watchRelayConnected(agent, () => {
+    if (first) { first = false; return; }
+    if (_personaButtonEl) paintPersonaButton();
+    _panelRepaint?.();   // an open Me panel's availability row says the same fact (phone parity: its row follows too)
+  });
 }
 let _personaButtonUrl = null;       // the picture, opened with this device's own opener
 let _personaButtonEl = null;
@@ -5551,6 +5555,7 @@ function mijHead() {
 // devices" ›) and "Share my card" as its primary button. The name and the device count come from the declared Me
 // blocks, read through Mij's head.
 let _panelClose = null;
+let _panelRepaint = null;   // the open panel painted again from what it holds (the relay fact changed)
 async function showPersonaPanel(selected = null) {
   _panelClose?.();
   await refreshSelfSet();
@@ -5572,11 +5577,12 @@ async function showPersonaPanel(selected = null) {
     onTab: (id) => showPersonaPanel(id),
     // the Me actions are DECLARED (manifest `meActions`); this is what each id does here
     onAction: (id) => { shut(); runMeAction(id); },
-    onClose: () => { open = false; _mijPaint = null; _panelClose = null; layer.remove(); },
+    onClose: () => { open = false; _mijPaint = null; _panelClose = null; _panelRepaint = null; layer.remove(); },
   });
   function shut() { if (open) w.close(); }
   _panelClose = shut;
   const rerender = () => { if (open) w.repaint(view()); };
+  _panelRepaint = rerender;
   const mijSelf = model.mijSelf ? { ...model.mijSelf, deviceId: circleHouseholdAgent?.persona?.(model.mijSelf.id)?.enrolledDevice?.deviceId ?? null } : null;
   _mijPaint = (b) => { blocks = b; rerender(); };
   const counted = (...a) => { _mijReads.ops += 1; return rawCallSkill(...a); };

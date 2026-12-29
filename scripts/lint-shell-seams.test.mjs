@@ -77,7 +77,7 @@ describe('lint-shell-seams — every shell composes every seam', () => {
   });
 });
 
-describe('lint-shell-seams — SEAMS stays in id order, so two new seams touch different lines (L2093)', () => {
+describe('lint-shell-seams — SEAMS stays in id order, so two new seams touch different lines', () => {
   const src = (...body) => ['head', 'export const SEAMS = Object.freeze([', ...body, ']);', 'tail'].join('\n');
   const e = (id) => `  { id: '${id}', pattern: /x/, why: 'w' },`;
 

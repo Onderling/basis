@@ -2,7 +2,7 @@
 /**
  * lint-shell-seams — web ≡ mobile ≡ box: every shell composes every seam (`shell-seams.mjs` declares them).
  * Red on a NEW gap; a baselined gap is reported and tolerated; a baselined gap that is closed is red too,
- * so the baseline never outlives the gap it describes. Red too on a SEAMS list out of id order (L2093: every PR
+ * so the baseline never outlives the gap it describes. Red too on a SEAMS list out of id order (every PR
  * that appended a seam at the end conflicted with the next); `--fix` sorts it, a pure reorder.
  */
 import { readFileSync, writeFileSync } from 'node:fs';

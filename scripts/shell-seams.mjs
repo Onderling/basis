@@ -17,7 +17,7 @@
  * A gap a shell is KNOWN to have goes in `BASELINE` with the brief that closes it; the guard reports it and
  * stays green, and goes red when a NEW gap appears — or when a baselined gap is gone and its entry is stale.
  *
- * WHERE A NEW SEAM GOES (ledger L2093): in id order, never at the end. The list is GROUPS — a comment block and the
+ * WHERE A NEW SEAM GOES: in id order, never at the end. The list is GROUPS — a comment block and the
  * one-line entries under it — ordered by their first id, and the entries inside a group by id too (plain string
  * order). A new seam with its own comment is a new group, put where its id falls; a seam under an existing comment
  * goes inside that group in id order. Two new seams then touch different lines and do not conflict.

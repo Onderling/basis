@@ -1268,8 +1268,11 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
     const tp = personT(person);
     if (!(await fromPrivateDoor(person, ctx))) return { ok: false, error: { code: 'not-private', message: tp('circle.bot.forget_not_private') } };
     const count = threads.memory.forget(person);
-    const message = tp('circle.bot.forget_done', { count });
-    await threads.drop?.(person);
+    const done = tp('circle.bot.forget_done', { count });
+    const dropped = await threads.drop?.(person);
+    // a setting the person chose goes back to the standard with the row: said, never silent (memory off coming back on most)
+    const reset = dropped?.memoryBack ? 'circle.bot.forget_settings_reset_memory' : (dropped?.reset ? 'circle.bot.forget_settings_reset' : null);
+    const message = reset ? `${done} ${tp(reset)}` : done;
     // the history mirror's head carries the thread rows' settings: written again now, so the backup has no trace of it
     try { await callSkill('household', 'flushHistoryMirror', { head: true }); } catch { /* a host with no mirror */ }
     return { ok: true, message };

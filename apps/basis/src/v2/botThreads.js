@@ -39,6 +39,20 @@ export { THREAD_LANGS };
 const isMode = (m) => MEMORY_MODES.includes(m);
 
 /**
+ * The settings a person chooses for their thread, each with the test that it differs from the standard: what a dropped
+ * row (`drop`) gives back to the standard, so the reply can say so. Memory is compared by the mode in force.
+ */
+const CHOSEN_SETTINGS = Object.freeze({
+  lang:            (v) => v != null,
+  reminders:       (v) => v != null && v !== 'on',
+  overview:        (v) => v === 'on',
+  view:            (v) => v != null && v !== 'inline',
+  quiet:           (v) => v != null,
+  reminderDefault: (v) => v != null,
+  reminderExtras:  (v) => v != null && Object.keys(v).length > 0,
+});
+
+/**
  * Rows by id kept in a DataSource (a sealed one on the box), one path per row — the door's thread rows, its
  * admission state.
  * @param {{read:Function, write:Function, list:Function}} ds
@@ -127,14 +141,21 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
     /**
      * Drop one thread's row, here and in the store: its settings (memory mode, language and the rest) go with it, so
      * nothing a backup or the history mirror's head carries shows the thread was there (`/vergeet`). A later turn
-     * starts a new row, with the defaults.
+     * starts a new row, with the defaults. Says what went back to the standard: `reset` (any chosen setting, memory
+     * included) and `memoryBack` (memory was off and is on again), so the person is told, never left to find out.
+     * @returns {Promise<{dropped: boolean, reset: boolean, memoryBack: boolean}>}
      */
     async drop(id) {
-      if (!id) return false;
-      const had = rows.delete(id);
+      if (!id) return { dropped: false, reset: false, memoryBack: false };
+      const row = rows.get(id) ?? null;
+      const memoryBefore = modeOf(id);
+      const dropped = rows.delete(id);
+      const memoryNow = modeOf(id);
       writes = writes.then(() => store.remove?.(id)).catch((e) => warn(`[bot-threads] ${id}: row not removed`, e));
       await writes;
-      return had;
+      const memoryBack = memoryBefore === 'off' && memoryNow !== 'off';
+      const reset = memoryBefore !== memoryNow || Object.entries(CHOSEN_SETTINGS).some(([k, differs]) => differs(row?.[k]));
+      return { dropped, reset, memoryBack };
     },
     modeOf,
     /** @param {string} id @param {string} mode */

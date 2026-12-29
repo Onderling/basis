@@ -145,6 +145,39 @@ describe('/vergeet — a person empties their own thread', () => {
     expect(d.agent.calls.some(([a, o, x]) => a === 'household' && o === 'flushHistoryMirror' && x?.head === true), 'the mirror\'s head still carries the row').toBe(true);
   });
 
+  it('memory was off: the reply says the settings are back to the standard and that memory is on again', async () => {
+    const d = door();
+    await d.start();
+    d.threads.setMode('telegram:111', 'off');
+    await d.say('111', '/mine');
+    d.clock.now += 1;
+    const reply = await d.say('111', '/vergeet');
+    expect(reply).toContain('circle.bot.forget_done');
+    expect(reply, 'memory off became short without a word').toContain('circle.bot.forget_settings_reset_memory');
+    expect(d.threads.modeOf('telegram:111')).toBe('short');
+  });
+
+  it('a setting other than memory was chosen: the reply says the settings are back to the standard', async () => {
+    const d = door();
+    await d.start();
+    d.threads.setLang('telegram:111', 'en');
+    await d.say('111', '/mine');
+    d.clock.now += 1;
+    const reply = await d.say('111', '/vergeet');
+    expect(reply).toContain('circle.bot.forget_settings_reset');
+    expect(reply).not.toContain('circle.bot.forget_settings_reset_memory');
+  });
+
+  it('only the defaults: no word about settings', async () => {
+    const d = door();
+    await d.start();
+    await d.say('111', '/mine');
+    d.clock.now += 1;
+    const reply = await d.say('111', '/vergeet');
+    expect(reply).toContain('circle.bot.forget_done');
+    expect(reply).not.toContain('circle.bot.forget_settings_reset');
+  });
+
   it('is said only in the person\'s own chat: from a group it forgets nothing', async () => {
     const d = door();
     await d.start();

@@ -5818,6 +5818,8 @@
     "memory_short": "Ik onthoud de laatste paar berichten van dit gesprek.",
     "memory_long": "Ik onthoud de laatste berichten van dit gesprek, en later ook wat ik over het huishouden weet.",
     "forget_done": "Vergeten: ik heb niets meer van ons gesprek ({{count}} berichten weg). Wat je op een lijst of in de agenda zette, blijft staan.",
+    "forget_settings_reset": "Je instellingen voor dit gesprek staan weer op de standaard.",
+    "forget_settings_reset_memory": "Je instellingen voor dit gesprek staan weer op de standaard: ik onthoud weer de laatste paar berichten. Met /geheugen off zet je dat weer uit.",
     "forget_not_private": "Zeg /vergeet in je eigen chat met mij, niet hier. Er is niets vergeten.",
     "lang_set": "Ik antwoord je voortaan in: {{lang}}.",
     "lang_auto": "Ik antwoord je weer in de taal waarin je schrijft.",

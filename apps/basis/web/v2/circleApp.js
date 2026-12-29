@@ -190,7 +190,7 @@ import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRe
 import { loadOfferingAskRows, answerOfferingAsk, setMayAsk } from '../../src/v2/offeringAskList.js';
 import { offeringFieldsOf } from '../../src/v2/offeringAskTurn.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
-import { contactSealMark, contactSealUnknown } from '../../src/v2/contactSealMark.js';
+import { contactSealMark, contactSealUnknown, contactSealChecking } from '../../src/v2/contactSealMark.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../src/v2/syncSelection.js';
 import { presendFloorFor } from '../../src/v2/presendFloor.js';
 import { loadBookRows, loadContactRoster, sealedContactNameStore } from '../../src/v2/contactsSource.js';
@@ -3846,8 +3846,10 @@ async function showContactThread(id, { draft = '' } = {}) {
   // every turn, and said in the header so the participant knows before typing.
   const floor = presendFloorFor(row);
   // What a direct message to this contact is sealed to — the agent's own seal resolution, painted in the header.
-  // Decided once per open, after the first paint: no mark until then, never a wrong one.
-  let sealedMark = null;
+  // Decided once per open, after the first paint: until then the neutral "checking" line (an empty header is the strong
+  // case, so it would claim that early), then the mark the status read gives.
+  const sealLabels = (mark) => ({ level: mark.level, nameLabel: t(mark.nameKey), header: mark.header ? { label: t(mark.header.key), explain: t(mark.header.explainKey, { name }) } : null });
+  let sealedMark = sealLabels(contactSealChecking());
   // Verbergen / Tonen (L106): every person gets the control — a contact from the book, and a stranger who wrote
   // to me (a peer-graph row; hiding them puts them in the book, hidden). A bot does not: a bot is removed, not
   // hidden. `null` keeps the header without it.
@@ -4051,15 +4053,11 @@ async function showContactThread(id, { draft = '' } = {}) {
   // the open one. No resolution here, or a read that failed, is the weaker case: silence means the strong one.
   const paintSeal = (mark) => {
     if (_activeContactThread?.contactId !== contactId) return;   // the participant has moved on
-    sealedMark = {
-      level: mark.level,
-      nameLabel: t(mark.nameKey),
-      header: mark.header ? { label: t(mark.header.key), explain: t(mark.header.explainKey, { name }) } : null,
-    };
+    sealedMark = sealLabels(mark);
     rerender();
   };
   if (typeof _peerAgent?.contactSeal?.statusFor === 'function') {
-    _peerAgent.contactSeal.statusFor(peerAddr).then((status) => paintSeal(contactSealMark(status)), () => paintSeal(contactSealUnknown()));
+    _peerAgent.contactSeal.statusFor(peerAddr, { contactId }).then((status) => paintSeal(contactSealMark(status)), () => paintSeal(contactSealUnknown()));
   } else paintSeal(contactSealUnknown());
 }
 

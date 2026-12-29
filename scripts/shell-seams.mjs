@@ -317,6 +317,9 @@ export const SEAMS = Object.freeze([
   // no circle content (a board write into a sealed circle is refused there) and keeps no circle key store.
   { id: 'seal-waits-for-key-refresh', pattern: /refreshInFlight: \(\) => keyRefreshInFlight\(\{ store: circleKeyEventStore/, shells: ['web', 'mobile'], why: 'a post made after a removal, while the rotation was in the lane but not yet in the key store, was sealed under the version the removed member holds' },
   { id: 'circle-lists-over-agent', pattern: /circleListsOverAgent\(\(\) => /, shells: ['web', 'mobile'], why: 'a share made before the boot\'s reopen reached the target circle (or after it failed) wrote into a store with no sync running, and stayed on the device' },
+  // THE CONTACT THREAD'S SEAL LINE IS NEVER SILENT BEFORE IT IS KNOWN: an empty header is the strong case (sealed to the
+  // person), so each shell paints the neutral `contactSealChecking()` until `contactSeal.statusFor` lands. The box paints no thread.
+  { id: 'contact-seal-checking-first', pattern: /contactSealChecking\(\)/, shells: ['web', 'mobile'], why: 'until the status read landed the header was empty, which says the messages are sealed to the person before anyone knew' },
   // A WRITE INTO A CIRCLE OPENS IT FIRST, AND A CIRCLE THE PERSON LEFT IS REFUSED (`openCircleForWrite`): the lists' ops
   // each shell mounts hand it as their `openForWrite`. The box serves the agent's own lists ops, which compose it there.
   { id: 'write-open-refuses-left-circle', pattern: /openForWrite: \(circleId\) => openCircleForWrite\(/, shells: ['web', 'mobile'], why: 'a list added through a shell\'s own lists ops into a circle the person had left went into the store and onto the lane, where every member\'s roster refuses it: the person saw a row nobody else would' },

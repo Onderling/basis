@@ -7189,6 +7189,14 @@
       "text": "Locked to one of their devices",
       "doc": "Thread header of a direct message, the weaker case: no person key on record for this contact yet, so messages are sealed to the device that holds their address. Also shown when the app could not read which case it is: silence means the strong case. A tap opens sealed_device_explain."
     },
+    "sealed_checking": {
+      "text": "Checking how this is locked…",
+      "doc": "Thread header of a direct message while the app is still reading what messages here are locked to (it may read shared circles' rosters). Neutral on purpose: an empty header means the strong case, so the header is never empty before the read lands."
+    },
+    "sealed_checking_explain": {
+      "text": "This app is still checking whether what you write here is locked to {{name}} or to one of their devices.",
+      "doc": "Behind a tap on sealed_checking in a direct-message thread. {{name}} is the contact's name."
+    },
     "sealed_device_explain": {
       "text": "Only that device can open what you write here. It is not yet locked to {{name}} on all their devices.\n\nTheir next card, or a circle you are both in, lets this app lock your messages to {{name}} on all their devices. From then on a device they retire cannot read them.",
       "doc": "Behind a tap on sealed_device in a direct-message thread: what the weaker case means and what makes it the strong one. {{name}} is the contact's name."

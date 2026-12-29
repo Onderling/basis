@@ -87,6 +87,10 @@
     "what": "Laat zien welke verbindingen werken.",
     "params": {}
   },
+  "remove-everything-here": {
+    "what": "Verwijder alles wat Basis op dit apparaat bewaart; de app start daarna leeg opnieuw.",
+    "params": {"confirmed": "dat de persoon het verwijderen bevestigde"}
+  },
   "settings": {
     "what": "Open de instellingen.",
     "params": {"lang": "in welke taal"}

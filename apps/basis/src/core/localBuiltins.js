@@ -39,6 +39,7 @@ import { createMediaEmbed, hasMediaGateway, isImageMime } from './handlers/media
 // waits for the media carrier.
 import { MAX_NOTICEBOARD_BYTES_PER_ATT } from '../v2/attachmentEncoder.js';
 import { createScreenOps } from '../v2/screenOps.js';
+import { removeEverythingHereOp } from '../v2/removeEverythingHere.js';
 
 
 // lazy chrono import for createTimeEmbed's
@@ -87,6 +88,7 @@ export function createLocalBuiltins({
   onSignOut,                 // v0.7. — cleanup hook for the pod writer
   agent,                     // v0.7.P3a — agent {identity:{host,chat}}
   connectPeer,               // v0.7.P3b — () => Promise<{address}>
+  removeEverythingDevice = null, // {markerVault} — where this device's removal mark goes (none on the box)
   lookupPeerAddrByWebid,      // v0.7.P3d — (webid) => Promise<string|null>
   publishPeerAddrToPod,       // v0.7.P3d — () => Promise<{ok, url, status}>
   mediaGateway,               // media — { bucket, sealer, opener?, keyRef? } (blob-gateway seams; injected by composition)
@@ -126,6 +128,7 @@ export function createLocalBuiltins({
     'set-relay-code':   async (args) => setRelayCode(args, { agent, t }),
     'transport-mode':   async (args) => transportMode(args, { agent, t }),
     'transports':       async ()     => transportsStatus({ agent, t }),
+    'remove-everything-here': async (args) => removeEverythingHereOp(args, { device: removeEverythingDevice, t }),
     'settings':         async (args) => settingsHandler(args, { t }),
     'lookup-peer':      async (args) => lookupPeer(args, { lookupPeerAddrByWebid, t }),
     'publish-peer':      async (args) => publishPeerAddrCmd(args, { publishPeerAddrToPod, t }),

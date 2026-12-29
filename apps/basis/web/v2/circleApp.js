@@ -69,6 +69,8 @@ import { createSettingsPodMedium } from '../../src/v2/settingsPodMedium.js';
 import { inviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode } from '../../src/v2/inviteDeepLink.js';
 import { alphaViewMode, isAlphaTab, ALPHA_FALLBACK_TAB } from '../../src/v2/alphaSurface.js';
 import { runPendingForget, markerVaultOver, circleIdsFrom } from '../../src/v2/enrolForgets.js';
+import { finishRemoveEverythingAtBoot, cancelRemoveEverything } from '../../src/v2/removeEverythingHere.js';
+import { removeBrowserExtras } from './browserRemoval.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks, wipeKeyValueStorage, deleteDatabases, restorePhraseWithoutAgent, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
 import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2/basisStorageNames.js';
 import { pickRootKeyStore, openKeyDoorAtBoot } from '../../src/core/agent/ownerRootCustody.js';
@@ -930,10 +932,20 @@ const tabsChannel = () => { try { keyDoorTabs ??= new BroadcastChannel('onderlin
 function tellOtherTabsLocked() {
   try { tabsChannel()?.postMessage('locked'); } catch { /* this tab only */ }
 }
+// a removal of everything asked in this tab: the others start again too, so none holds a database open for the clear
+function tellOtherTabsRemoving() {
+  try { tabsChannel()?.postMessage('removing'); } catch { /* this tab only */ }
+}
+// the start's ask was answered in this tab (kept, or the clear done): another tab still asking starts again and reads
+// the mark as it is now, so it cannot act on the one it read before
+function tellOtherTabsRemoveDecided() {
+  try { tabsChannel()?.postMessage('remove-decided'); } catch { /* this tab only */ }
+}
 function listenForOtherTabsLocking() {
   try {
     const c = tabsChannel();
     if (c) c.onmessage = (e) => {
+      if (e?.data === 'removing') { window.location.reload(); return; }
       if (e?.data !== 'locked') return;
       try { keyDoor?.lock?.(); } catch { /* reloading anyway */ }
       window.location.reload();
@@ -1019,6 +1031,8 @@ function mountBasisOpsOnAgent(agent) {
     encodeImage: encodeImageFile,
     briefRunner: (o) => runBrief({ catalogue: circleCatalogue, callSkill: rawCallSkill, cache: _briefCache, bypassCache: o?.bypassCache }),
     findRunner:  (o) => runFind({ catalogue: circleCatalogue, callSkill: rawCallSkill, query: o?.query }),
+    // remove everything from this device: the op marks here and asks the restart (the stop's reload); the start clears
+    removeEverythingDevice: { markerVault: markerVaultOver(window.localStorage) },
     connectPeer: async () => {
       if (!_peerAgent) throw new Error('no peer transport on this composition');
       await tryConnectPeerTransport(_peerAgent, _peerRouter, { awaitRelayReady: true });
@@ -5952,7 +5966,7 @@ async function showMyData(opts) {
       // the door key leaves this tab's memory, and every other tab's; the reload opens on the lock screen
       lockNow: () => { tellOtherTabsLocked(); keyDoor.lock(); window.location.reload(); },
     } : null,
-    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onCheckMnemonic, onRestore, onEnroll, onReceivePersonas, devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
+    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onCheckMnemonic, onRestore, onEnroll, onReceivePersonas, onRemoveEverything: async () => { const r = await rawCallSkill('basis', 'remove-everything-here', { confirmed: true }); if (r?.ok) tellOtherTabsRemoving(); return r; }, devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
     // MY AGENTS — the nodes this person owns, and what another agent (their household bot) may do there. The picker's
     // rows come from the node itself and the shared projection; the grant is one op through the waist.
     companions,
@@ -10482,6 +10496,56 @@ async function wipeThisBrowser() {
 async function canClearThisBrowser() {
   return typeof globalThis.indexedDB?.databases === 'function' ? { ok: true } : { ok: false, code: 'cannot-list' };
 }
+// The removal's clear: the start-over's, and what a removal also takes from a browser (the pod sign-in, the service
+// workers with their push subscription, the caches: browserRemoval.js).
+async function wipeThisBrowserForRemoval() {
+  await wipeThisBrowser();
+  await removeBrowserExtras({ localStorage: window.localStorage, sessionStorage: window.sessionStorage, serviceWorker: globalThis.navigator?.serviceWorker ?? null, caches: globalThis.caches ?? null });
+}
+// The one tap at the start before a removal clears (a mark is plain text: one nobody asked for clears nothing alone).
+function askRemoveAtStart() {
+  const root = document.getElementById('circle-root') ?? document.body;
+  return new Promise((resolve) => {
+    // another tab answered first: start again here, with the mark as that answer left it
+    const onOther = (e) => { if (e?.data === 'remove-decided') window.location.reload(); };
+    try { tabsChannel()?.addEventListener('message', onOther); } catch { /* this tab only */ }
+    const page = document.createElement('section');
+    page.className = 'start-over';
+    page.dataset.testid = 'remove-at-start';
+    const h = document.createElement('h2');
+    h.textContent = t('circle.remove_everything.confirm_title');
+    const p = document.createElement('p');
+    p.textContent = t('circle.remove_everything.at_start');
+    const button = (key, cls, yes) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `cc-btn ${cls}`;
+      b.dataset.testid = yes ? 'remove-at-start-yes' : 'remove-at-start-no';
+      b.textContent = t(key);
+      b.addEventListener('click', () => {
+        try { tabsChannel()?.removeEventListener('message', onOther); } catch { /* this tab only */ }
+        page.remove(); resolve(yes);
+      });
+      return b;
+    };
+    page.append(h, p, button('circle.remove_everything.confirm_yes', 'cc-btn--danger', true), button('circle.remove_everything.confirm_no', 'cc-btn--quiet', false));
+    root.append(page);
+  });
+}
+// A removal of everything that did not finish at this start: what to do, in words; the mark stays, so it goes on by itself.
+function showRemoveNotFinished(code) {
+  const root = document.getElementById('circle-root') ?? document.body;
+  const page = document.createElement('section');
+  page.className = 'start-over';
+  page.dataset.testid = 'remove-not-finished';
+  const h = document.createElement('h2');
+  h.textContent = t('circle.remove_everything.title');
+  const p = document.createElement('p');
+  p.setAttribute('role', 'alert');
+  p.textContent = t(code === 'blocked' ? 'circle.remove_everything.blocked' : 'circle.remove_everything.retry');
+  page.append(h, p);
+  root.replaceChildren(page);
+}
 function showStartOver({ mark = null } = {}) {
   const root = document.getElementById('circle-root') ?? document.body;
   const markerVault = markerVaultOver(window.localStorage);
@@ -10549,7 +10613,21 @@ async function boot() {
   // FIRST OF ALL (L1115): a start-over cut short, or the start-over page asked for, opens its phrase page before anything
   // reads or opens a store. A mark clears nothing by itself: the phrase is asked again.
   try {
-    const mark = await readStartOverMark(markerVaultOver(window.localStorage));
+    let mark = await readStartOverMark(markerVaultOver(window.localStorage));
+    // REMOVE EVERYTHING FROM THIS DEVICE, asked in Settings: the clear runs here, before anything opens a store, and the
+    // start goes on as a first start. Not finished (another tab holds a database): said, and the next start tries again.
+    if (mark?.stage === 'remove') {
+      await initAppLocale().catch(() => {}); leaveStartLine();
+      const markerVault = markerVaultOver(window.localStorage);
+      if (!(await askRemoveAtStart())) { await cancelRemoveEverything(markerVault); tellOtherTabsRemoveDecided(); }
+      else {
+        // the finish reads the mark again (another tab may have kept it meanwhile): nothing asked any more = a start
+        const gone = await finishRemoveEverythingAtBoot({ mark, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowserForRemoval });
+        if (gone.ran && !gone.ok) { showRemoveNotFinished(gone.code); return; }
+        if (gone.ran) tellOtherTabsRemoveDecided();
+      }
+      mark = null;
+    }
     let asked = false;
     try { asked = window.sessionStorage.getItem(START_OVER_PAGE_KEY) === '1'; window.sessionStorage.removeItem(START_OVER_PAGE_KEY); } catch { /* no page asked */ }
     if (mark || asked) { await initAppLocale().catch(() => {}); leaveStartLine(); showStartOver({ mark }); return; }

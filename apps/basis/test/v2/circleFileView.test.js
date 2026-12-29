@@ -7,7 +7,9 @@ import { describe, it, expect } from 'vitest';
 import { viewCircleFile, bytesToStdB64 } from '../../src/v2/circleFileView.js';
 
 const KEY = 'k1abcdefgh';
-const line = { type: 'blob', ref: `blob://${KEY}`, enc: { sealed: true } };
+// a line names its file's digest (the sealed text's): a tap asks for no line without one
+const DIGEST = `sha256:${'a'.repeat(64)}`;
+const line = { type: 'blob', ref: `blob://${KEY}`, enc: { sealed: true, digest: DIGEST } };
 const att = { source: line, thumbnail: 'data:image/jpeg;base64,THUMB', mime: 'image/png' };
 const post = { id: 'p1', createdBy: 'anna' };
 const PNG = new Uint8Array([137, 80, 78, 71]);
@@ -33,17 +35,17 @@ describe('a tap on a circle file', () => {
     const s = setup({ heldAfter: 3 });
     expect(await s.run()).toBe('arrived');
     expect(s.shown[0]).toEqual({ uri: att.thumbnail, pending: true });
-    expect(s.asked).toEqual([{ app: 'pinboard', op: 'askCircleMedia', args: { groupId: 'c1', key: KEY, to: ['anna'] }, opts: { door: 'tap' } }]);
+    expect(s.asked).toEqual([{ app: 'pinboard', op: 'askCircleMedia', args: { groupId: 'c1', key: KEY, digest: DIGEST, to: ['anna'] }, opts: { door: 'tap' } }]);
     expect(s.shown.at(-1)).toEqual({ uri: `data:image/png;base64,${bytesToStdB64(PNG)}`, pending: false });
   });
 
   it('the ask is noted on this circle\'s bucket BEFORE it goes, so a file over the fan\'s cap is kept when it comes', async () => {
     const order = [];
     const s = setup();
-    const bucket = { expect: (key, askedRef) => order.push(['expect', key, askedRef]) };
+    const bucket = { expect: (key, askedRef, digest) => order.push(['expect', key, askedRef, digest]) };
     const callSkill = async (app, op) => { order.push(['ask', op]); return { sent: 1 }; };
     await s.run({ media: { openFullImage: async () => { throw new Error('not held'); }, mediaGateway: { bucket } }, callSkill });
-    expect(order).toEqual([['expect', KEY, ['anna']], ['ask', 'askCircleMedia']]);   // asked of the poster alone
+    expect(order).toEqual([['expect', KEY, ['anna'], DIGEST], ['ask', 'askCircleMedia']]);   // asked of the poster alone
   });
 
   it('nothing arrives in time: the thumbnail stays, marked waiting, and the tap says it asked', async () => {
@@ -53,10 +55,10 @@ describe('a tap on a circle file', () => {
   });
 
   // THE BOX KEEPS A CIRCLE'S FILES AND ANSWERS AN ASK (decision 2026-12-23): when the poster does not answer in time, the
-  // circle's box members (the rows that say `kind: 'function'`) are asked too, once, and noted on the bucket first
+  // circle's box members (the rows the roster fold proved a function, `provenKind`) are asked too, once, and noted on the bucket first
   it('the poster does not answer: after a while the circle\'s box is asked too, noted first, and the picture comes from it', async () => {
     const order = []; let held = false;
-    const roster = [{ webid: 'anna' }, { webid: 'bram' }, { webid: 'box-1', kind: 'function' }];
+    const roster = [{ webid: 'anna' }, { webid: 'bram' }, { webid: 'box-1', kind: 'function', provenKind: 'function' }];
     const bucket = { expect: (key, refs) => order.push(['expect', refs]) };
     const media = { openFullImage: async () => { if (held) return { bytes: PNG, media: { mime: 'image/png' } }; throw new Error('not held'); }, mediaGateway: { bucket } };
     const callSkill = async (app, op, args) => {
@@ -72,7 +74,7 @@ describe('a tap on a circle file', () => {
 
   it('the poster answers before the wait for the box is over: the box is not asked', async () => {
     const asked = [];
-    const callSkill = async (app, op, args) => { asked.push(op === 'askCircleMedia' ? args.to : op); return { members: [{ webid: 'box-1', kind: 'function' }] }; };
+    const callSkill = async (app, op, args) => { asked.push(op === 'askCircleMedia' ? args.to : op); return { members: [{ webid: 'box-1', provenKind: 'function' }] }; };
     const s = setup({ heldAfter: 2 });
     expect(await s.run({ callSkill, waitMs: 100, stepMs: 5, boxAfterMs: 50 })).toBe('arrived');
     expect(asked).toEqual([['anna']]);

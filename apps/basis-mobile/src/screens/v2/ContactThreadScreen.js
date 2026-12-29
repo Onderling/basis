@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { presendFloorFor } from '../../../../basis/src/v2/presendFloor.js';
 import { contactSendRoute } from '../../../../basis/src/v2/contactsSource.js';
 import { PERSONA_BUTTON_SIDE_CLEARANCE } from './fab.js';
-import { contactSealMark } from '../../../../basis/src/v2/contactSealMark.js';
+import { contactSealMark, contactSealUnknown, contactSealChecking } from '../../../../basis/src/v2/contactSealMark.js';
 import { earlierRoomMessages } from '../../../../basis/src/v2/nearbyKept.js';
 import { createComposerCommands } from '../../../../basis/src/v2/composerCommands.js';
 import { t } from '../../core/localisation.js';
@@ -77,7 +77,11 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const floor = useMemo(() => presendFloorFor(contact), [contact]);
   // What a direct message to this contact is sealed to — the agent's own seal resolution, painted in the header
   // (web parity — showContactThread does the same). Decided async after the first paint: no mark until then.
-  const [sealedMark, setSealedMark] = useState(null);
+  // the neutral "checking" line until the status read lands: an empty header is the strong case (web the same)
+  const [sealedMark, setSealedMark] = useState(contactSealChecking);
+  // the seal's words, open after a tap (the weaker line's explanation, or the strong case on a tap on the name)
+  const [sealNote, setSealNote] = useState(null);
+  const toggleSealNote = useCallback((text) => setSealNote((cur) => (cur === text ? null : text)), []);
   // NKN FOR THIS PERSON (contactNkn.js, web parity): from the agent's one view; a pick goes through household.setNknChoice
   const nknPersona = personaOfContact(contact);
   const [nkn, setNkn] = useState(null);
@@ -100,10 +104,12 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   useEffect(() => {
     let live = true;
     const statusFor = bundle?.agent?.contactSeal?.statusFor;
-    if (typeof statusFor !== 'function' || !peerAddr) { setSealedMark(null); return undefined; }
-    statusFor(peerAddr).then((status) => { if (live) setSealedMark(contactSealMark(status)); }).catch(() => { /* no mark rather than a wrong one */ });
+    // no resolution here, or a read that failed, is the weaker case: silence means the strong one (web the same)
+    if (typeof statusFor !== 'function' || !peerAddr) { setSealedMark(contactSealUnknown()); return undefined; }
+    setSealedMark(contactSealChecking());
+    statusFor(peerAddr, { contactId }).then((status) => { if (live) setSealedMark(contactSealMark(status)); }, () => { if (live) setSealedMark(contactSealUnknown()); });
     return () => { live = false; };
-  }, [bundle, peerAddr]);
+  }, [bundle, peerAddr, contactId]);
   // the bot's skills, shown as in-thread quick actions (dispatched to
   // the bot via the registry, distinct from a conversational turn).
   const skills = registry?.skillsFor?.(contactId) ?? [];
@@ -328,7 +334,10 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
         {/* The contact's face beside their name (web parity: contactThread's header slot) — so the person you
             opened is visibly the person you tapped in Contacten. */}
         <FaceView row={contact ?? { name }} size={26} resolvePicture={resolvePicture} />
-        <Text style={styles.title} numberOfLines={1}>{t('circle.contacts.thread_title', { name })}</Text>
+        <Pressable style={styles.titleTap} onPress={sealedMark ? () => toggleSealNote(t(sealedMark.nameKey)) : undefined}
+          accessibilityRole={sealedMark ? 'button' : 'text'} testID="contact-thread-title">
+          <Text style={styles.title} numberOfLines={1}>{t('circle.contacts.thread_title', { name })}</Text>
+        </Pressable>
         {/* who you are here, top right: its tap opens the lens (which persona they know, and how much); then the ⋯ with
             the acts on the contact. One row that the title gives way to (web parity: contactThread's header). */}
         {hidden !== null ? (
@@ -346,12 +355,16 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
       {/* The mark and the contact's actions get a row of their own that WRAPS: in one row with the title they ran
           past a phone's edge and could not be tapped — hiding, inspecting and deleting a contact did not exist. */}
       <View style={styles.actions} testID="contact-thread-actions">
-        {sealedMark ? (
-          <Text style={[styles.sealed, sealedMark.level === 'person' ? styles.sealedPerson : null]} testID="contact-thread-sealed" accessibilityLabel={t(sealedMark.key)}>
-            {`${sealedMark.level === 'person' ? '🔐' : '🔒'} ${t(sealedMark.key)}`}
-          </Text>
+        {/* the seal: nothing in the normal case (sealed to the person); the weaker case one plain line, its words
+            behind a tap (the shared contactSealMark decides; web the same) */}
+        {sealedMark?.header ? (
+          <Pressable onPress={() => toggleSealNote(t(sealedMark.header.explainKey, { name }))} accessibilityRole="button"
+            accessibilityLabel={t(sealedMark.header.key)} testID="contact-thread-sealed">
+            <Text style={styles.sealed}>{`${t(sealedMark.header.key)} \u203A`}</Text>
+          </Pressable>
         ) : null}
       </View>
+      {sealNote ? <Text style={styles.sealNote} testID="contact-thread-seal-note">{sealNote}</Text> : null}
       {lens.sheet}
       <ChoiceSheet visible={!!sheet} onClose={() => setSheet(null)} choices={sheetChoices}
         title={sheet === 'nkn' ? t('circle.nkn.contact_label') : name}
@@ -582,12 +595,13 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   nknAskBtn:     { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: theme.color.accent, marginRight: 8, marginBottom: 6 },
   nknAskBtnText: { fontSize: 14, fontWeight: '600', color: theme.color.accentContrast },
   nknAskLink:    { fontSize: 14, color: theme.color.accent, marginTop: 6 },
-  sealed: { fontSize: 12, color: theme.color.inkSoft },
-  sealedPerson: { color: theme.color.green },   // STATUS colour: sealed to the person
+  sealed: { fontSize: theme.type.meta, color: theme.color.inkSoft },
+  sealNote: { fontSize: theme.type.small, color: theme.color.inkSoft, marginBottom: theme.space.sm, paddingHorizontal: theme.space.md },
   more: { paddingHorizontal: 8, paddingVertical: 2 },
   moreText: { fontSize: 22, lineHeight: 24, color: theme.color.ink },
   system: { fontSize: 12, color: theme.color.inkSoft, textAlign: 'center', paddingVertical: 4, fontStyle: 'italic' },
   back: { fontSize: 13, color: theme.color.inkSoft },
+  titleTap: { flexShrink: 1 },
   title: { flexShrink: 1, fontFamily: theme.font.serif, fontSize: 18, fontWeight: '600', color: theme.color.ink },
   log: { flex: 1 },
   msg: { maxWidth: '82%' },

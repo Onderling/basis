@@ -5,6 +5,9 @@
  * ask, so no member can make every phone keep 5 MB it never asked for.
  */
 import { describe, it, expect } from 'vitest';
+import { hashHex } from '@onderling/core';
+// the digest a post's line names for its file (the sealed text's), as uploadBlob makes it
+const sealedDigest = (sealed) => `sha256:${hashHex(sealed)}`;
 import {
   createFanMediaBucket, makeCircleMediaPeerHandler, circleFileId, FAN_FILE_MAX_BYTES, ASKED_FILE_MAX_BYTES,
 } from '../../src/v2/circleMediaFan.js';
@@ -13,6 +16,9 @@ const memoryBlobs = () => { const m = new Map(); return { m, get: async (k) => m
 // sealed as a post seals it (64/27: base64 three times over, circleMediaFan.js SEAL_GROWTH)
 const sealedOf = (bytes) => `fp1:${'A'.repeat(Math.ceil((bytes * 64) / 27))}`;
 const KEY = 'k7abcdefgh';
+// an ask names the file by the post's digest (of its sealed text): the copy the poster made
+const BIG = sealedOf(FAN_FILE_MAX_BYTES * 3);
+const BIG_DIGEST = sealedDigest(BIG);
 // clearly over (the limit on the SEALED text leaves the seal's framing room)
 const OVER_ASKED = Math.ceil(ASKED_FILE_MAX_BYTES * 1.2);
 
@@ -54,7 +60,7 @@ describe("a member's device and a file over the fan's cap", () => {
   it('a big file this device asked for, for that circle, is kept; once kept the ask is spent', async () => {
     const blobs = memoryBlobs(); const refused = [];
     const mine = createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) });
-    mine.expect(KEY, 'ann');
+    mine.expect(KEY, 'ann', BIG_DIGEST);
     await door(blobs, refused)('ann', { circleId: 'c1', key: KEY, sealed: sealedOf(FAN_FILE_MAX_BYTES * 3) });
     expect(blobs.m.has(circleFileId('c1', KEY))).toBe(true);
     // asked in c1, not in c2: the same key in another circle stays a stranger's big file
@@ -65,7 +71,7 @@ describe("a member's device and a file over the fan's cap", () => {
 
   it('the ask is bound to the member asked: the same key from another member is not kept, and the ask still waits for the one asked', async () => {
     const blobs = memoryBlobs(); const refused = [];
-    createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) }).expect(KEY, 'ann');
+    createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) }).expect(KEY, 'ann', BIG_DIGEST);
     // mallory is a member too: a race with garbage under the post's key is refused, not kept as the first copy
     await door(blobs, refused)('mallory', { circleId: 'c1', key: KEY, sealed: sealedOf(FAN_FILE_MAX_BYTES * 3) });
     expect(blobs.m.size).toBe(0);
@@ -83,7 +89,7 @@ describe("a member's device and a file over the fan's cap", () => {
 
   it('even an asked file over the asked limit is not kept', async () => {
     const blobs = memoryBlobs(); const refused = [];
-    createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) }).expect(KEY, 'ann');
+    createFanMediaBucket({ blobs, circleId: 'c1', fan: async () => ({ sent: 0 }) }).expect(KEY, 'ann', BIG_DIGEST);
     await door(blobs, refused)('ann', { circleId: 'c1', key: KEY, sealed: sealedOf(OVER_ASKED) });
     expect(blobs.m.size).toBe(0);
   });

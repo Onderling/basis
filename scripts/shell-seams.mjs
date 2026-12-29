@@ -86,6 +86,12 @@ export const SEAMS = Object.freeze([
   { id: 'coarseness-in-words', shells: ['web', 'mobile'], pattern: /coarsenessLine\(p\.ladder, t/, why: 'without it a fact\'s page says how coarse a circle sees it with a ladder and ∅, words a person was not taught' },
   { id: 'your-name-shared-save', shells: ['web', 'mobile'], pattern: /saveYourName\(/, why: 'without it one shell writes the two names by hand, and the card\'s name and the name in circles drift apart' },
   { id: 'persona-editor-cards', shells: ['web', 'mobile'], pattern: /PERSONA_EDITOR_CARDS\b/, why: 'without it one shell orders or groups the editor\'s cards its own way' },
+  // A CIRCLE'S SETTINGS CARRY THE PERSON'S OWN PART: both pages paint `circleOwnRows` ("Tasks → My things", which the claim
+  // mirror and "On your list" read) and save a row at once with `circleOwnPatch`. No box page.
+  { id: 'circle-settings-own-rows', shells: ['web', 'mobile'], pattern: /circleOwnRows\(/, why: 'without it the switch the claim mirror reads is on a screen no one can open (its menu row is hidden)' },
+  // THE PERSONA BUTTON'S "CONNECTED" FOLLOWS THE SOCKET: both buttons hear the shared `watchRelayConnected`; a shell that
+  // reads the relay fact once per view says "not connected" after a cold start while the relay is up. No box button.
+  { id: 'persona-button-connected-watch', shells: ['web', 'mobile'], pattern: /watchRelayConnected\(/, why: 'without it the button says "not connected" after a cold start until the next tab change' },
   { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
   // A DRIVER'S ADD FORM ASKS "USE FOR MATCHING": both add forms paint the shared `addFormMatchChoice` (the kind's usual
   // value pre-selected), and both hosts hand a tapped value to `saveDriver` with the circles the person is in now
@@ -188,6 +194,11 @@ export const SEAMS = Object.freeze([
   // that finds a start-over cut short before anything reads (`readStartOverMark`) and asks the phrase again. The box has no phrase prompt: it
   // says it in its log and on the bot's admin line and stops restarting.
   { id: 'start-over-door', pattern: /readStartOverMark\(/, shells: ['web', 'mobile'], why: 'a device whose key can never be read must have a way out that does not loop: start over from the phrase, finished even after a crash, never a clear without the phrase' },
+  // REMOVE EVERYTHING FROM THIS DEVICE (Settings, `remove-everything-here`): the op marks on the shell's marker vault and
+  // asks the restart; the start finishes it FIRST, before any store opens (`finishRemoveEverythingAtBoot`). The box hands
+  // in no device: it has no person at a screen, and its data is its folder, removed by whoever runs it (the op says so).
+  { id: 'remove-everything-device', pattern: /removeEverythingDevice: \{ markerVault: markerVaultOver\(/, shells: ['web', 'mobile'], why: 'without it the removal answers "not here" on a device a person uses, and the store has no way to take Basis off it' },
+  { id: 'remove-everything-at-start', pattern: /finishRemoveEverythingAtBoot\(/, shells: ['web', 'mobile'], why: 'a removal that is marked and never finished leaves everything on the device while the person was told it goes' },
   { id: 'stored-value-refusal-said', pattern: /onStoredValueRefused\(/, shells: ['web', 'mobile'], why: 'a change the person made that was not saved (the stored value could not be opened) must be said, not silently dropped' },
   // DATA KEPT BUT NOT READABLE IS SAID: a store that could not read what it holds keeps it and refuses every save over it
   // (local-store's register, `notReadableStores`); every shell says so through the one shared notice — the web and the
@@ -306,6 +317,9 @@ export const SEAMS = Object.freeze([
   // no circle content (a board write into a sealed circle is refused there) and keeps no circle key store.
   { id: 'seal-waits-for-key-refresh', pattern: /refreshInFlight: \(\) => keyRefreshInFlight\(\{ store: circleKeyEventStore/, shells: ['web', 'mobile'], why: 'a post made after a removal, while the rotation was in the lane but not yet in the key store, was sealed under the version the removed member holds' },
   { id: 'circle-lists-over-agent', pattern: /circleListsOverAgent\(\(\) => /, shells: ['web', 'mobile'], why: 'a share made before the boot\'s reopen reached the target circle (or after it failed) wrote into a store with no sync running, and stayed on the device' },
+  // THE CONTACT THREAD'S SEAL LINE IS NEVER SILENT BEFORE IT IS KNOWN: an empty header is the strong case (sealed to the
+  // person), so each shell paints the neutral `contactSealChecking()` until `contactSeal.statusFor` lands. The box paints no thread.
+  { id: 'contact-seal-checking-first', pattern: /contactSealChecking\(\)/, shells: ['web', 'mobile'], why: 'until the status read landed the header was empty, which says the messages are sealed to the person before anyone knew' },
   // A WRITE INTO A CIRCLE OPENS IT FIRST, AND A CIRCLE THE PERSON LEFT IS REFUSED (`openCircleForWrite`): the lists' ops
   // each shell mounts hand it as their `openForWrite`. The box serves the agent's own lists ops, which compose it there.
   { id: 'write-open-refuses-left-circle', pattern: /openForWrite: \(circleId\) => openCircleForWrite\(/, shells: ['web', 'mobile'], why: 'a list added through a shell\'s own lists ops into a circle the person had left went into the store and onto the lane, where every member\'s roster refuses it: the person saw a row nobody else would' },

@@ -33,9 +33,11 @@ export const BLOB_TYPE = 'blob';
 /** Build the `embeds`-style manifest line for a stored, sealed blob. Media fields
  *  (`mime`, `width`, `height`, `thumb`) are optional and only added when present, so
  *  a media-less line stays byte-identical to the pre-enrichment shape. */
-export function makeManifestLine({ key, keyRef, fileKey, bytes, format = 'fp1', mime, width, height, thumb }) {
+export function makeManifestLine({ key, keyRef, fileKey, bytes, digest, format = 'fp1', mime, width, height, thumb }) {
   if (!key) throw new Error('makeManifestLine: bucket key required');
   const enc = { sealed: true, keyRef: keyRef ?? null, format, bytes: bytes ?? null };
+  // the digest of the sealed text (digest.js): a copy from anyone holding the key is checked against it
+  if (digest != null) enc.digest = digest;
   if (mime != null) enc.mime = mime;
   if (width != null) enc.width = width;
   if (height != null) enc.height = height;

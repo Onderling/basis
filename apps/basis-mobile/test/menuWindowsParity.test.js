@@ -22,7 +22,7 @@ describe('the menu row on the phone', () => {
   });
 
   it('Leave in the theme\'s danger colour, a row that cannot be used yet in its grey', () => {
-    const m = partStyles({ color: THEME.color }).menu;
+    const m = partStyles({ ...THEME, color: THEME.color }).menu;
     expect(m.tone.danger.color).toBe(THEME.color.danger);
     expect(m.tone.off.color).toBe(THEME.color.inkSoft);
     expect(m.tone.ink.color).toBe(THEME.color.ink);

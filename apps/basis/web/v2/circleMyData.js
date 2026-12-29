@@ -23,6 +23,8 @@ import { deviceListWords } from '../../src/v2/mijWords.js';
 import { connectionOpOff, connectionGrantableOps, connectionAsksFirst } from '../../src/v2/connections.js';
 import { connectionCeilingChoices, ceilingOf } from '../../src/v2/connectionCeiling.js';   // an act greyed by the circles ticked
 import { markSettingsFound } from './settingsSearchField.js';   // the row "Find a setting" opened the screen at
+import { paintHeader, shortChoice } from './uiParts.js';
+import { APP_LANGUAGE_CHOICES, choiceOptions } from '../../src/v2/appearanceChoices.js';
 
 export function renderCircleMyData(container, {
   dataLocation = {},
@@ -45,6 +47,7 @@ export function renderCircleMyData(container, {
   appLock = null,
   onRestore,
   onEnroll, onReceivePersonas,
+  onRemoveEverything = null,   // () => the `remove-everything-here` op's answer; it marks, and the app starts again
   onExportRecovery,
   onImportRecovery,
   onReplaceDevice,
@@ -151,21 +154,11 @@ export function renderCircleMyData(container, {
   container.innerHTML = '';
   container.className = 'cc-mydata';
 
-  const header = document.createElement('div');
-  header.className = 'cc-mydata__header';
-  if (typeof onBack === 'function') {
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'cc-mydata__back';
-    back.textContent = tr('circle.settings_home.back');   // a group's back is the settings home
-    back.addEventListener('click', () => onBack());
-    header.appendChild(back);
-  }
-  const title = document.createElement('h2');
-  title.className = 'cc-mydata__title';
-  title.textContent = groupTitle ?? tr('circle.mydata.title');
-  header.appendChild(title);
-  container.appendChild(header);
+  // the page header (the shared part): the way back to the settings home on its own line, above the group's title
+  container.appendChild(paintHeader({
+    back: typeof onBack === 'function' ? { label: tr('circle.settings_home.title'), onBack } : null,
+    title: groupTitle ?? tr('circle.mydata.title'),
+  }, { hooks: { head: 'cc-mydata__header', back: 'cc-mydata__back', title: 'cc-mydata__title' } }));
 
   // ── the sections that live under the gear (Instellingen), one painter per declared id ──────────────
   // Painted ONLY on a settings group's screen (`only`, in the manifest's order); the old page paints none of them.
@@ -186,15 +179,8 @@ export function renderCircleMyData(container, {
       // ── app language (global NL/EN — a user preference, applies app-wide) ───────
       if (typeof onSetAppLang === 'function') {
         const sec = section(tr('circle.mydata.language'));
-        for (const lg of ['nl', 'en']) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = `cc-mydata__pref${lg === appLang ? ' is-active' : ''}`;
-          b.dataset.lang = lg;
-          b.textContent = lg.toUpperCase();
-          b.addEventListener('click', () => onSetAppLang(lg));
-          sec.appendChild(b);
-        }
+        sec.appendChild(shortChoice({ options: choiceOptions(APP_LANGUAGE_CHOICES, tr), value: appLang, label: tr('circle.mydata.language'),
+          onPick: (lg) => onSetAppLang(lg), dataKey: 'lang' }));
         container.appendChild(sec);
       }
     },
@@ -202,17 +188,9 @@ export function renderCircleMyData(container, {
       // where the app opens on this device: Vandaag · the circles list · the tab last used
       if (startScreen && typeof onSetStartScreen === 'function') {
         const sec0 = section(tr('circle.mydata.start_title'));
-        const sel = document.createElement('select');
-        sel.dataset.role = 'start-screen';
-        for (const c of startScreen.choices ?? []) {
-          const o = document.createElement('option');
-          o.value = c.value;
-          o.textContent = tr(c.labelKey);
-          if (c.value === startScreen.value) o.selected = true;
-          sel.appendChild(o);
-        }
-        sel.addEventListener('change', () => onSetStartScreen(sel.value));
-        sec0.appendChild(sel);
+        const pick = shortChoice({ options: choiceOptions(startScreen.choices ?? [], tr), value: startScreen.value, label: tr('circle.mydata.start_title'),
+          onPick: (v) => onSetStartScreen(v) });
+        if (pick) { pick.dataset.role = 'start-screen'; sec0.appendChild(pick); }
         container.appendChild(sec0);
       }
     },
@@ -730,6 +708,45 @@ export function renderCircleMyData(container, {
         });
         sec.appendChild(wipe);
       }
+      container.appendChild(sec);
+    },
+    'remove-everything': () => {
+      // ── take everything off this device: the op, after a confirm that says what goes and what stays ──
+      if (typeof onRemoveEverything !== 'function') return;
+      const sec = section(tr('circle.remove_everything.title'));
+      sec.dataset.testid = 'mydata-remove-everything';
+      const p = (cls, text) => { const n = document.createElement('p'); n.className = cls; n.textContent = text; return n; };
+      sec.appendChild(p('cc-mydata__note', tr('circle.remove_everything.lede')));
+      const button = (cls, key, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `cc-btn ${cls}`;
+        b.textContent = tr(key);
+        b.addEventListener('click', fn);
+        return b;
+      };
+      const said = p('cc-mydata__note cc-mydata__remove-said', '');
+      said.setAttribute('role', 'alert');
+      const open = button('cc-btn--danger cc-mydata__remove-open', 'circle.remove_everything.title', () => {
+        open.hidden = true;
+        const ask = document.createElement('div');
+        ask.className = 'cc-mydata__remove-confirm';
+        const h = document.createElement('h4');
+        h.textContent = tr('circle.remove_everything.confirm_title');
+        ask.appendChild(h);
+        for (const para of tr('circle.remove_everything.confirm_body').split('\n\n')) ask.appendChild(p('cc-mydata__note', para));
+        const no = button('cc-btn--quiet cc-mydata__remove-no', 'circle.remove_everything.confirm_no', () => { ask.remove(); open.hidden = false; });
+        const yes = button('cc-btn--danger cc-mydata__remove-yes', 'circle.remove_everything.confirm_yes', async () => {
+          yes.disabled = true; no.disabled = true;
+          const r = await Promise.resolve(onRemoveEverything()).catch(() => null);
+          if (r?.ok) return;   // the app starts again: the next start removes everything before it opens anything
+          said.textContent = r?.error ?? tr('circle.remove_everything.failed');
+          yes.disabled = false; no.disabled = false;
+        });
+        ask.append(yes, no);
+        sec.insertBefore(ask, said);
+      });
+      sec.append(open, said);
       container.appendChild(sec);
     },
     'devices': () => {

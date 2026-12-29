@@ -13,6 +13,7 @@
  * Flagged for device verification.
  */
 import { storageName } from '../../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
+import { markerVaultOver } from '../../../../basis/src/v2/enrolForgets.js';   // the device's plain marker vault (a removal's mark)
 import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
 import PartWindow from './PartWindow.js';
@@ -125,7 +126,7 @@ import {
   // beginFormFollowUp/completeMultiFieldFollowUp drive the 2+-field inline form (parity with web).
   beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp,
   // Shared one-line bot reply (verb-aware Added:/Completed:) + Part D catalogue scoping (drops /me etc.).
-  circleReplyText, scopeCatalogueToApps,
+  circleReplyText, circleReplySaid, scopeCatalogueToApps,
   // B (circle bot) — dispatch primitives to run an interpreted command in the circle.
   parseInput, resolveDispatch, runDispatch, scopeReadyDispatch, executeBulkDispatch,
   statingPolicyStore, saveCircleSettings,
@@ -327,7 +328,7 @@ import { landStartLine } from '../../rn/StartLineCover.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY } from '../../../../basis/src/v2/plusDial.js';
 import CircleScreenView from './CircleScreenView.js';
 import PersonaButton from './PersonaButton.js';
-import { connectedAtRelay } from '../../../../basis/src/v2/mijWords.js';
+import { watchRelayConnected } from '../../../../basis/src/v2/connectionWatch.js';
 import CircleRecipeEditorScreen from './CircleRecipeEditorScreen.js';
 import VandaagCustomiseModal from './VandaagCustomiseModal.js';
 import VandaagPlusModal from './VandaagPlusModal.js';
@@ -1002,12 +1003,16 @@ export default function CircleLauncherScreen({
   // gate + tabs + catalogue react to). Extracted so an in-place settings save can re-run it — otherwise
   // CircleDetail keeps the policy it loaded on open and a newly-(dis)abled app stays (un)gated until
   // the circle is fully re-opened (device-verify #80, 2026-07-02).
+  // The person's own switches (the member override) are read again with it: the settings page writes them, and the
+  // conversation's notices read the copy held here.
   const reloadSelectedPolicy = useCallback(async () => {
     if (!selected?.id) { setSelectedPolicy(null); return; }
-    let p = null;
+    let p = null; let o = null;
     try { p = await policyStore.get(selected.id); } catch { /* defaults */ }
+    try { o = await overrideStore.get(selected.id); } catch { /* defaults */ }
     setSelectedPolicy(p ?? {});   // read: {} when the circle has no record (web parity) — null means not read yet
-  }, [selected, policyStore]);
+    setSelectedOverride(o);
+  }, [selected, policyStore, overrideStore]);
   // …and again when this circle's policy changes while it is open (an admin's save on another device, a vote decided):
   // the policy store announces every write that moved it (web alike), so the tabs, gates and "+" follow without the
   // circle being left and opened again. The circle's change feed fires earlier, when the statement lands.
@@ -1161,6 +1166,8 @@ export default function CircleLauncherScreen({
         appVersion: Constants.expoConfig?.extra?.appVersion ?? '',
         currentScreen: () => feedbackScreenRef.current?.() ?? null,
         // the person's clock shows them a card (their week): this platform's alert, until they close it
+        // remove everything from this device: the op's mark, on the vault the next start reads first (App.js)
+        removeEverythingDevice: { markerVault: markerVaultOver(AsyncStorage) },
         showPersonCard: (card) => Alert.alert(card.title, [...(card.lines?.length ? card.lines : [t('circle.profile.planned_none')]), '', card.note].join('\n'), [{ text: t('circle.profile.week_card_close') }]),
       },
     });
@@ -1186,8 +1193,11 @@ export default function CircleLauncherScreen({
   const [availabilityNow, setAvailabilityNow] = useState(null);
   // …with the connection: the relay fact the connection points list shows (connected at one of this device's relays)
   const [connectedNow, setConnectedNow] = useState(false);
+  // …kept current by the shared watcher, not read once per view change: after a cold start the first read comes before
+  // the relay socket opens, and the button said "not connected" until the next tab change
+  const watchedAgent = bundle?.agent ?? null;
+  useEffect(() => watchRelayConnected(watchedAgent, setConnectedNow), [watchedAgent]);
   useEffect(() => {
-    try { setConnectedNow(connectedAtRelay(bundle?.agent?.relays?.list?.() ?? [])); } catch { setConnectedNow(false); }
     let alive = true;
     Promise.resolve().then(() => availabilityStore.get()).then((r) => { if (alive) setAvailabilityNow(r ?? null); }).catch(() => {});
     return () => { alive = false; };
@@ -2778,7 +2788,7 @@ export default function CircleLauncherScreen({
     return (
       <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} {...settingsPageBar(openSettings)} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
         <SettingsHomeScreen onBack={() => onTab(settingsBackFor(settingsFromRef.current, basisManifest).tab)}
-          backLabel={t('circle.back_to', { place: t(settingsBackFor(settingsFromRef.current, basisManifest).labelKey) })}
+          backPlace={t(settingsBackFor(settingsFromRef.current, basisManifest).labelKey)}
           onAdvanced={developerOn ? () => setView('advanced') : undefined}
           onOpenGroup={(id, { focus } = {}) => { setSettingsGroupId(id); setSettingsFocus(focus ?? null); setView('settingsGroup'); }}
           onOpenPerCircle={() => setView('settingsCircles')}
@@ -2883,8 +2893,8 @@ export default function CircleLauncherScreen({
         // a member's own row offers LEAVING (the shared decision): the same leave the tile menu runs, with its confirm
         onLeave={() => onLeaveCircle(selected.id, selected, () => setView('list'))}
         // what this circle shared out, and taking it back — the shared decision over this device's resolvers
-        outboundFor={() => outboundSharesForAdmin({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id) })}
-        stopShare={(s) => unshareItemFromCircle({ itemId: s.itemId, fromCircleId: selected.id, toCircleId: s.toCircleId })}
+        outboundFor={() => outboundSharesForAdmin({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id), circleNames: Object.fromEntries(circles.filter((c) => c?.name).map((c) => [c.id, c.name])) })}
+        stopShare={(s) => unshareItemFromCircle({ itemId: s.itemId, fromCircleId: selected.id, toCircleId: s.toCircleId, wholeShare: true })}
         revokeForRemoved={(webid) => revokeOutboundForMember({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id), recipient: webid })}
       />
     );
@@ -2966,7 +2976,7 @@ export default function CircleLauncherScreen({
         onControl={onCircleControl}
         // #80 — re-read the just-saved policy so CircleDetail's gate/tabs/catalogue update live
         // (the settings onSave awaits store.update before calling onBack, so this sees the new value).
-        onBack={() => { refreshProposals.now(); reloadSelectedPolicy(); setView('detail'); }} backLabel={toCircle}
+        onBack={() => { refreshProposals.now(); reloadSelectedPolicy(); setView('detail'); }} backPlace={selected ? backToCircle(selected).place : ''}
       />
     );
   }
@@ -4064,7 +4074,7 @@ function CircleDetail({
 
   // append a circle chat bubble to the local eventLog (optimistic). Returns {msgId, ts}
   // so the caller can fan out the same id (receiver-side dedup suppresses any mirrored echo).
-  const appendCircleMessage = useCallback(({ actor, text, buttons, scope, embeds, card, review, provenance, consent }) => {
+  const appendCircleMessage = useCallback(({ actor, text, buttons, scope, embeds, card, review, provenance, consent, said }) => {
     if (!eventLog?.append || !circle?.id) return null;
     // A bubble's text is a STRING. Anything else reaches React as a child and takes the whole screen
     // down with "Objects are not valid as a React child" — a render error, several frames from whoever
@@ -4079,7 +4089,7 @@ function CircleDetail({
     const ts    = Date.now();
     // `provenance`/`consent` (Task #13 help Q&A) light the transparency badge + the dashed-rust consent card.
     // `card` — one embed card riding the message (a photo, an appointment, an item, a file).
-    eventLog.append(circleChatMessageEvent({ msgId, ts, circleId: circle.id, actor, text, buttons, scope: review ? 'self' : scope, embeds, card, review, provenance, consent }));
+    eventLog.append(circleChatMessageEvent({ msgId, ts, circleId: circle.id, actor, text, buttons, scope: review ? 'self' : scope, embeds, card, review, provenance, consent, said }));
     setStreamTick((n) => n + 1);
     return { msgId, ts };
   }, [eventLog, circle?.id]);
@@ -4387,7 +4397,7 @@ function CircleDetail({
       const scope = scopeForReply({ verb, error: !!reply?.error });
       // embeds[] — the bot reply references the item it acted on (web parity); title pre-filled.
       const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
-      appendCircleMessage({ actor: 'bot', text: circleReplyText(reply, { verb, t }), buttons, scope, embeds });
+      appendCircleMessage({ actor: 'bot', text: circleReplyText(reply, { verb, t }), buttons, scope, embeds, said: circleReplySaid(reply) });
       // Remember the most-recent listing so a bulk "/done all" can fan out over it (web≡mobile).
       if (Array.isArray(reply?.payload?.items)) lastCircleListingRef.current = { appOrigin: entry?.appOrigin, items: reply.payload.items };
       // Shared find-result enrichment (skill matches), web≡mobile via buildFindExtras. Best-effort.
@@ -6118,12 +6128,9 @@ function ConnectionPointsScreen({
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   return (
     <View style={styles.page} testID="circle-points">
-      <View style={styles.bar}>
-        <Pressable onPress={onBack} accessibilityRole="button" testID="circle-points-back">
-          <Text style={styles.back}>{t('circle.back_to', { place: t('circle.settings_home.connection') })}</Text>
-        </Pressable>
-      </View>
-      <Text style={styles.title}>{t('circle.nearbyScreen.points_title')}</Text>
+      {/* the page header (the shared part): back to Settings › Connection, where its door is */}
+      <ScreenHeader back={typeof onBack === 'function' ? { label: t('circle.settings_home.connection'), onBack } : null}
+        title={t('circle.nearbyScreen.points_title')} testID="circle-points-header" backTestID="circle-points-back" />
       <Text style={styles.muted}>{t('circle.nearbyScreen.points_intro')}</Text>
       {points.length === 0 ? (
         <Text style={styles.muted}>{t('circle.nearbyScreen.points_empty')}</Text>

@@ -224,6 +224,9 @@ export async function gotoCircles(page) {
   // The Mij sub-screens (share my contact) hide the bar too, with a back of their own (2026-09-19).
   const shareBack = page.locator('.cc-share__back');
   if (await shareBack.count()) { await shareBack.first().click(); await page.waitForTimeout(1000); }
+  // The admin screen (Beheer) hides the bar as well, with its own back (2026-12-29).
+  const adminBack = page.locator('.cc-admin__back');
+  if (await adminBack.count()) { await adminBack.first().click(); await page.waitForTimeout(1000); }
   const back = page.locator('.circle-view__back');
   if (await back.count()) { await back.first().click(); await page.waitForTimeout(1500); }
   const tab = page.locator('[data-tab="circles"]');
@@ -687,9 +690,10 @@ export async function sendDirectMessage(page, text, { to: wanted = null } = {}) 
     } catch { /* fall through to the rendered log */ }
     return (document.querySelector('.cc-cthread__log')?.innerText ?? '').includes(t);
   }, text);
-  // The header's seal mark (person / device), decided async after the first paint — hence the wait.
+  // What the thread is sealed to (person / device), decided async after the first paint — hence the wait. The header
+  // carries it as a fact in both cases; it paints a line only in the weaker one (decisions.md, the contact header).
   let sealedTo = null;
-  try { sealedTo = await page.locator('.cc-cthread__sealed').first().getAttribute('data-level', { timeout: 8000 }); } catch { sealedTo = null; }
+  try { sealedTo = await page.locator('.cc-cthread__header[data-seal-level]').first().getAttribute('data-seal-level', { timeout: 8000 }); } catch { sealedTo = null; }
   return { sent: kept, to, sealedTo, why: kept ? '' : 'the sender did not keep the turn — it never left this device' };
 }
 

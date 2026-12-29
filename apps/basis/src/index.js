@@ -96,7 +96,6 @@ export {
   defaultViewModeFromPolicy,
   DEFAULT_MEMBER_OVERRIDE, normalizeMemberOverride, mergeMemberOverride,
   // split @-mention vs every-message push toggles.
-  shouldPushNotify,
 } from './v2/circlePolicy.js';
 export {
   createCirclePolicyStore, localStoragePolicyIo,
@@ -170,7 +169,7 @@ export { buildCommandPool, suggestCommands, createInputHistory } from './v2/comm
 // field the same chat-native way (web + mobile); the mobile core/followUp.js re-exports these.
 export { beginFollowUp, beginFormFollowUp, completeFollowUp, completeMultiFieldFollowUp, pickPromptKey } from '@onderling/kring-host/followUp';
 // Shared one-line circle bot reply text (web + mobile) — verb-aware Added:/Completed: phrasing.
-export { circleReplyText } from './v2/circleReply.js';
+export { circleReplyText, circleReplySaid } from './v2/circleReply.js';
 // 1:1-bot chat gate — the CONVERSATION assistant-header strip shows ONLY in a genuine 1:1-with-a-bot
 // chat, hidden on multi-person circles (web ≡ mobile; one shared decision).
 export { oneToOneBotLabel } from './v2/botChat.js';

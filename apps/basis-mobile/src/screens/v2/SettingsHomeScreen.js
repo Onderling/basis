@@ -17,7 +17,7 @@ import { useTheme } from './themeContext.js';
 import { FAB_CLEARANCE } from './fab.js';
 import { versionLine } from '../../../../basis/src/v2/versionLine.js';
 import Constants from 'expo-constants';
-import { SectionLabel, OpenRow, SettingsSearchField } from './Parts.js';
+import { SectionLabel, OpenRow, SettingsSearchField, ScreenHeader } from './Parts.js';
 
 // each row's testID, by what it opens: a group's screen, the chooser, the developer tool, a door (web: ROW_CLASS)
 const ROW_TEST_ID = {
@@ -27,7 +27,7 @@ const ROW_TEST_ID = {
   door: (r) => `settings-door-${r.id}`,
 };
 
-export default function SettingsHomeScreen({ onBack, backLabel = null, onOpenGroup, onOpenPerCircle, onOpenDoor, onAdvanced }) {
+export default function SettingsHomeScreen({ onBack, backPlace = null, onOpenGroup, onOpenPerCircle, onOpenDoor, onAdvanced }) {
   const styles = useStyles();
   // what each kind of row does here; a row whose act the host did not give is not painted (Advanced: the developer switch)
   const act = {
@@ -41,7 +41,7 @@ export default function SettingsHomeScreen({ onBack, backLabel = null, onOpenGro
   const [query, setQuery] = useState('');
   const found = settingsSearch(basisManifest, query, { t, acts: act });
   return (
-    <Page title={t('circle.settings_home.title')} onBack={onBack} backLabel={backLabel} testID="settings-home">
+    <Page title={t('circle.settings_home.title')} onBack={onBack} backPlace={backPlace} testID="settings-home">
       <SettingsSearchField value={query} onChange={setQuery} placeholder={t('circle.settings_search.field')} results={found}
         noneText={t('circle.settings_search.none')} labelOf={t}
         onChoose={(r) => (r.sectionId ? onOpenGroup(r.groupId, { focus: r.sectionId }) : act[r.opens](r.row))} />
@@ -68,14 +68,13 @@ export function CircleSettingsChooserScreen({ circles = [], onBack, onOpenCircle
   );
 }
 
-function Page({ title, onBack, backLabel = null, testID, children }) {
+/** A settings page's frame: the page header (the shared part), its way back named for the place it returns to. */
+function Page({ title, onBack, backPlace = null, testID, children }) {
   const styles = useStyles();
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content} testID={testID}>
-      <View style={styles.header}>
-        {typeof onBack === 'function' && <Pressable onPress={onBack} testID="settings-back"><Text style={styles.back}>{backLabel ?? t('circle.settings_home.back')}</Text></Pressable>}
-        <Text style={styles.title}>{title}</Text>
-      </View>
+      <ScreenHeader back={typeof onBack === 'function' ? { label: backPlace ?? t('circle.settings_home.title'), onBack } : null}
+        title={title} testID={`${testID}-header`} backTestID="settings-back" />
       {children}
     </ScrollView>
   );
@@ -87,9 +86,6 @@ function useStyles() {
   return useMemo(() => StyleSheet.create({
     wrap: { flex: 1, backgroundColor: theme.color.paper },
     content: { padding: 16, paddingTop: 16 + (insets?.top ?? 0), paddingBottom: FAB_CLEARANCE },
-    header: { marginBottom: 12, gap: 6 },
-    back: { fontSize: 14, color: theme.color.inkSoft },
-    title: { fontFamily: theme.font.serif, fontSize: 22, fontWeight: '600', color: theme.color.ink },
     fact: { fontSize: 14, color: theme.color.inkSoft },
   }), [theme, insets]);
 }

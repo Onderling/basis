@@ -87,6 +87,10 @@
     "what": "Show which connections work.",
     "params": {}
   },
+  "remove-everything-here": {
+    "what": "Remove everything Basis keeps on this device; the app starts again empty.",
+    "params": {"confirmed": "that the person confirmed the removal"}
+  },
   "settings": {
     "what": "Open the settings.",
     "params": {"lang": "in which language"}

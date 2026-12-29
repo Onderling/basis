@@ -103,15 +103,26 @@ describe('renderContactThread', () => {
     expect(badge.classList.contains('is-pulse')).toBe(true);
   });
 
-  it('marks in the header what a direct message is sealed to — the person, or the device only — from the shared mark', () => {
-    const person = renderContactThread(document.createElement('div'), { name: 'Bea', t, sealed: { level: 'person', label: 'circle.contacts.sealed_person' } });
-    const mark = person.querySelector('.cc-cthread__header .cc-cthread__sealed');
-    expect(mark?.textContent).toContain('circle.contacts.sealed_person');
-    expect(mark?.dataset.level).toBe('person');
-    const device = renderContactThread(document.createElement('div'), { name: 'Bea', t, sealed: { level: 'device', label: 'circle.contacts.sealed_device' } });
-    expect(device.querySelector('.cc-cthread__sealed')?.dataset.level).toBe('device');
-    expect(device.querySelector('.cc-cthread__sealed')?.textContent).toContain('circle.contacts.sealed_device');
-    // a host that has not decided yet (the status is async) paints no mark rather than a wrong one
+  it('the seal from the shared mark: nothing in the strong case, one plain line with its words behind a tap in the weaker', () => {
+    const person = renderContactThread(document.createElement('div'), { name: 'Bea', t,
+      sealed: { level: 'person', nameLabel: 'circle.contacts.sealed_person', header: null } });
+    expect(person.querySelector('.cc-cthread__sealed'), 'a seal line in the strong case').toBeNull();
+    expect(person.querySelector('.cc-cthread__header')?.dataset.sealLevel, 'the level stays readable on the header').toBe('person');
+    expect(person.textContent).not.toMatch(/🔐|🔒/);
+    person.querySelector('.cc-cthread__title').click();   // the strong case stays findable in words: a tap on the name
+    expect(person.querySelector('.cc-cthread__sealed-note')?.hidden).toBe(false);
+    expect(person.querySelector('.cc-cthread__sealed-note')?.textContent).toBe('circle.contacts.sealed_person');
+    const device = renderContactThread(document.createElement('div'), { name: 'Bea', t,
+      sealed: { level: 'device', nameLabel: 'circle.contacts.sealed_device', header: { label: 'circle.contacts.sealed_device', explain: 'the explanation' } } });
+    const line = device.querySelector('.cc-cthread__header .cc-cthread__sealed');
+    expect(line?.dataset.level).toBe('device');
+    expect(line?.textContent).toContain('circle.contacts.sealed_device');
+    expect(device.querySelector('.cc-cthread__sealed-note')?.hidden).toBe(true);
+    line.click();
+    expect(device.querySelector('.cc-cthread__sealed-note')?.textContent).toBe('the explanation');
+    line.click();
+    expect(device.querySelector('.cc-cthread__sealed-note')?.hidden, 'a second tap closes it').toBe(true);
+    // a host that has not read it yet (the status is async) paints no line; it then paints the weaker case on a failed read
     expect(renderContactThread(document.createElement('div'), { name: 'Bea', t }).querySelector('.cc-cthread__sealed')).toBeNull();
   });
 

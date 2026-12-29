@@ -20,6 +20,9 @@ const catalogue = {
     ['household/revealOwnerPhrase', { op: {}, appOrigin: 'household' }],
     ['restoreOwnerPhrase', { op: { params: [{ name: 'mnemonic', kind: 'secret', required: true }] }, appOrigin: 'household' }],
     ['household/restoreOwnerPhrase', { op: { params: [{ name: 'mnemonic', kind: 'secret', required: true }] }, appOrigin: 'household' }],
+    // a device-group op that is on no id list: the group is the rule (removing everything from this device)
+    ['remove-everything-here', { op: { id: 'remove-everything-here', group: 'device', params: [{ name: 'confirmed', kind: 'boolean', required: true }] }, appOrigin: 'basis' }],
+    ['basis/remove-everything-here', { op: { id: 'remove-everything-here', group: 'device', params: [{ name: 'confirmed', kind: 'boolean', required: true }] }, appOrigin: 'basis' }],
   ]),
 };
 
@@ -35,6 +38,16 @@ describe('verifyMapping — one verifier for everything from outside (flows, nev
     expect(r.ok).toBe(false);
     expect(r.missing).toEqual([]);
     expect(r.withheld).toEqual(['household/revealOwnerPhrase']);
+  });
+  it('WITHHOLDS a step on any device-group op, also one on no id list (this device\'s own business)', () => {
+    const m = { id: 'wipe', ops: [composite('tidy', [
+      { appOrigin: 'core', opId: 'sendMessage' },
+      { appOrigin: 'basis', opId: 'remove-everything-here', args: { confirmed: true } },
+    ])] };
+    const r = verifyMapping(m, catalogue);
+    expect(r.ok).toBe(false);
+    expect(r.missing).toEqual([]);
+    expect(r.withheld).toEqual(['basis/remove-everything-here']);
   });
   it('refuses a secret-kind param bound by value (the flow verifier\'s secrets rule reaches downloads)', () => {
     const m = { id: 'phrase', ops: [composite('restore', [{ appOrigin: 'household', opId: 'restoreOwnerPhrase', args: { mnemonic: 'word word word' } }])] };

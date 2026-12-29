@@ -377,7 +377,7 @@
   },
   "askCircleMedia": {
     "what": "Vraag het lid dat een bestand in de kring zette erom, als dit apparaat het mist.",
-    "params": {"groupId": "welke kring", "key": "het kenmerk van het bestand", "to": "naar wie"}
+    "params": {"groupId": "welke kring", "key": "het kenmerk van het bestand", "digest": "de vingerafdruk die het bericht noemt", "to": "naar wie"}
   },
   "broadcastCircleRecipe": {
     "what": "Stuur een gedeeld sjabloon naar de leden.",

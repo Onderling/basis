@@ -56,6 +56,7 @@ export function mountPhoneAppOps({ agent, catalogue, callSkill, t, eventLog, pod
     appVersion: platform.appVersion ?? '',
     currentScreen: platform.currentScreen ?? null,
     showPersonCard: platform.showPersonCard,
+    removeEverythingDevice: platform.removeEverythingDevice ?? null,
   }));
   return true;
 }

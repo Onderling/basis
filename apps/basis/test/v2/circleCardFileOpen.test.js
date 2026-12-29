@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { openableFile } from '../../src/v2/fileKind.js';
 import { readCircleCardFile, viewCircleFile } from '../../src/v2/circleFileView.js';
 
-const card = (mime, caption) => ({ kind: 'media-card', snapshot: { id: 'media-1', type: 'media', caption, source: { ref: 'blob://r1', enc: { mime } } } });
+const card = (mime, caption) => ({ kind: 'media-card', snapshot: { id: 'media-1', type: 'media', caption, source: { ref: 'blob://r1', enc: { mime, digest: `sha256:${'c'.repeat(64)}` } } } });
 
 describe('openableFile: the type and the name a file opens with', () => {
   it.each([
@@ -50,14 +50,15 @@ describe('readCircleCardFile: the bytes of a card, through this circle\'s media'
 
 describe('a card\'s file this device does not hold is asked of its poster', () => {
   const KEY = 'pdfKey0123456789';
-  const bigCard = { kind: 'media-card', snapshot: { id: 'media-2', type: 'media', caption: 'Rooster', source: { ref: `blob://${KEY}`, enc: { mime: 'application/pdf' } } } };
+  const DIGEST = `sha256:${'b'.repeat(64)}`;
+  const bigCard = { kind: 'media-card', snapshot: { id: 'media-2', type: 'media', caption: 'Rooster', source: { ref: `blob://${KEY}`, enc: { mime: 'application/pdf', digest: DIGEST } } } };
   const noSleep = async () => {};
   /** media that holds nothing until the poster's answer lands, which the ask brings */
   const asking = () => {
     const seen = { expected: [], asked: [] }; let held = false;
     const media = {
       openFullImage: async () => { if (!held) throw new Error('not held'); return { bytes: new Uint8Array([37, 80]), media: { mime: 'application/pdf' } }; },
-      mediaGateway: { bucket: { expect: (key, from) => seen.expected.push([key, from]) } },
+      mediaGateway: { bucket: { expect: (key, from, digest) => seen.expected.push([key, from, digest]) } },
     };
     const callSkill = async (app, op, args, opts) => { seen.asked.push({ app, op, args, opts }); held = true; return { ok: true }; };
     return { media, callSkill, seen };
@@ -66,8 +67,8 @@ describe('a card\'s file this device does not hold is asked of its poster', () =
   it('a member opens a PDF over the fan\'s cap: the poster is asked, the ask noted first, and it opens when it lands', async () => {
     const { media, callSkill, seen } = asking();
     const r = await readCircleCardFile({ card: bigCard, media, circleId: 'c1', posterRef: 'ann', callSkill, sleep: noSleep });
-    expect(seen.asked, 'nobody was asked').toEqual([{ app: 'pinboard', op: 'askCircleMedia', args: { groupId: 'c1', key: KEY, to: ['ann'] }, opts: { door: 'tap' } }]);
-    expect(seen.expected).toEqual([[KEY, ['ann']]]);
+    expect(seen.asked, 'nobody was asked').toEqual([{ app: 'pinboard', op: 'askCircleMedia', args: { groupId: 'c1', key: KEY, digest: DIGEST, to: ['ann'] }, opts: { door: 'tap' } }]);
+    expect(seen.expected).toEqual([[KEY, ['ann'], DIGEST]]);
     expect(r).toEqual({ ok: true, dataB64: 'JVA=', mime: 'application/pdf', name: 'Rooster.pdf' });
   });
   it('an ask that brings nothing in time says it asked, not that the file is nowhere', async () => {
@@ -86,7 +87,7 @@ describe('the board\'s view of a file clamps the poster\'s type too', () => {
   it('a declared image/svg+xml is never drawn as svg', async () => {
     const shown = [];
     const media = { openFullImage: async () => ({ bytes: new Uint8Array([60]), media: { mime: 'image/svg+xml' } }) };
-    const r = await viewCircleFile({ media, att: { source: { ref: 'blob://r1', enc: { mime: 'image/svg+xml' } }, mime: 'image/svg+xml' }, post: {}, circleId: 'c1', callSkill: async () => ({}), show: (uri) => shown.push(uri) });
+    const r = await viewCircleFile({ media, att: { source: { ref: 'blob://r1', enc: { mime: 'image/svg+xml', digest: `sha256:${'c'.repeat(64)}` } }, mime: 'image/svg+xml' }, post: {}, circleId: 'c1', callSkill: async () => ({}), show: (uri) => shown.push(uri) });
     expect(r).toBe('opened');
     expect(shown[0].startsWith('data:application/octet-stream;base64,'), shown[0].slice(0, 40)).toBe(true);
   });

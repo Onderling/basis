@@ -28,6 +28,18 @@ belonging here: start over, the recovery file, and enrolling, replacing and reti
 - Check my words, at any time and on any device: type them, and the device says whether they are right. Nothing goes
   over the network.
 - Restore from the phrase on a device, or bring this device back to the person the phrase names.
+- Remove everything from this device: in Instellingen → Mijn gegevens, a button, then a confirm that says what goes
+  (what Basis keeps here: the key, the circles, messages and files, this device's settings) and what stays: the
+  person stays a member of their circles and they are not told; this device stays in the device list on their other
+  devices until it is removed there; what is on a pod stays; a connection point may hold messages for a while; files
+  saved outside Basis (a recovery file) stay; and what the other members have. Only the recovery phrase brings the
+  person back. The app stops at once, the way it stops after a restore (other browser tabs start again too); the next
+  start asks once more with one tap ("keep it" removes the request), then removes everything before it opens a store
+  and goes on as a first start. On the web that is also the pod sign-in, the service workers with their push
+  subscription and the caches; on the phone the app's whole documents and cache folders. A start that cannot finish
+  (a browser tab holding a database) says so, and the next start goes on. There is no server account to delete: the
+  account is made on the device. Leaving the circles and removing the device elsewhere as part of the removal is not
+  built. On the box the op says it has no screen to do this from; a box is removed by deleting its data folder.
 - Read what the account cannot do for them, in plain words: [`limits-for-a-person.md`](../limits-for-a-person.md) (a
   found paper, a lost paper, a removed device, a box). Every later decision says whether it changes that page.
 
@@ -45,6 +57,14 @@ belonging here: start over, the recovery file, and enrolling, replacing and reti
   phone by `apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js` (the fact line).
 - **Words**: `circle.lock.*` in the shared locale (`apps/basis/src/locales/`).
 
+The removal is one op, `remove-everything-here` in the basis manifest (`apps/basis/manifest.js`), private, in its
+`device` group (so never delegable) and with no chat or slash surface; refused without `confirmed`. It marks (the
+start-over's own mark, with the stage `remove`) and answers `reloadRequired`; the shells hand in only their marker vault
+and, at the start, their clear (the start-over's clear). The order is decided once, in
+`apps/basis/src/v2/removeEverythingHere.js`; the section `remove-everything` is in the my-data group, painted by
+`apps/basis/web/v2/circleMyData.js` and `apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js`; the start runs it in
+`circleApp.js` (`boot`) and `apps/basis-mobile/App.js` (the first-run probe). Words: `circle.remove_everything.*`.
+
 The lock has no op. The recovery phrase has four, in the household manifest (`apps/household/manifest.js`), all
 private, in its `device` group and never delegable (`NEVER_DELEGABLE`, `packages/app-manifest/src/renderA2A.js`):
 `revealOwnerPhrase` (the words; `lockCode` where the door has a lock), `confirmOwnerPhrase` (the words typed back: the
@@ -54,6 +74,19 @@ person's, and whether the device's lock lets the words be shown, are decided onc
 `apps/basis/src/core/agent/ownerPhrase.js`.
 
 ## Proof
+
+- `apps/basis/test/v2/removeEverythingHere.test.js`: without `confirmed` nothing is marked; a shell with no device (the
+  box) says so; confirmed, the mark lands and the restart is asked while nothing is cleared; a mark that does not land
+  asks no restart; at the start the clear runs and then the mark goes; a refused clear (another tab) or a shell that
+  cannot list its databases keeps the mark; a start-over's own mark is left to the start-over page.
+- `apps/basis/test/v2/browserRemoval.test.js`: the pod sign-in keys, every service worker (its push subscription
+  first) and every cache go, the origin's other keys stay; a refused unregister fails the clear.
+- `apps/basis-mobile/test/removeEverythingPhoneFiles.test.js`: the documents folder (a saved circle file at its root)
+  and the cache folder are emptied; a start-over still removes only the attachments.
+- `apps/basis/test-browser/remove-everything.spec.js`: in a real browser, the op stops the page, the start asks once,
+  and the start clears Basis's part of the origin, a pod sign-in key, the service worker and a cache; a new person
+  starts with no circles; the site's own keys stay.
+- `apps/basis/test/mappings.test.js`: a downloaded mapping that chains any device-group op is withheld.
 
 - `apps/basis/test/firstDeviceDropsTheRoot.test.js`: a device whose words were typed back starts again as the same
   person and cannot show them; one that was not still can; one wrong word or another person's phrase changes nothing;
@@ -100,6 +133,14 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   messages and memberships come back, the founder admin again. The shells flush it when the app goes to the background
   (`flushHistoryMirror`). Lives in `apps/basis/src/v2/historyMirror.js` and realAgent's `historyMirrorSync`. Proof:
   `apps/basis/test/historyMirrorByDefault.test.js`. A phone lost while offline loses what it did offline.
+
+- A box runs the same mirror into a sealed folder on its own shelf (`exports/history/`, carried by the box's snapshot).
+  A box enrolled again from the phrase, with that folder put back before its first start (`deploy/box/README.md`),
+  hydrates it the way a phone hydrates its pod, within one data version: its record, the reminder done-marks, and each
+  thread's memory and language setting (in the mirror's head). The people's conversations with the bot stay out, as
+  in a person's mirror. The head carries the box's data mark (its declared data breaks): a folder of another mark is
+  refused whole and set aside, so across a break only the household file crosses. Lives in
+  `apps/basis/src/v2/boxHistory.js`, composed by `bin/device-runner.mjs`. Proof: `apps/basis/test/boxHistoryRestore.test.js`.
 
 ## Alone in a circle after a restore
 
@@ -238,4 +279,5 @@ household: flushHistoryMirror
 household: confirmAloneInCircles
 membership: membership.address
 basis: set-relay-code
+basis: remove-everything-here
 -->

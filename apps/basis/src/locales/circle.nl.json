@@ -427,9 +427,13 @@
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
     }
   },
-  "members": {
+  "members_one": {
+    "text": "{{count}} lid",
+    "doc": "Member count on a circle tile and the circle header, for one member; {{count}} interpolated."
+  },
+  "members_other": {
     "text": "{{count}} leden",
-    "doc": "Member count on a circle tile; {{count}} interpolated."
+    "doc": "Member count on a circle tile and the circle header, for more than one (or none); {{count}} interpolated."
   },
   "admin_via": {
     "founder": {
@@ -616,6 +620,36 @@
     }
   },
   "tile": {
+    "said": {
+      "chore_claimed": {
+        "text": "{{noun}} '{{title}}' is opgepakt.",
+        "doc": "A circle tile's preview of the circle's own answer about a task taken by the person; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_theirs": {
+        "text": "{{noun}} '{{title}}' is van {{name}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task now someone's ({{name}}); {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_given": {
+        "text": "{{noun}} '{{title}}' is toegewezen.",
+        "doc": "A circle tile's preview of the circle's own answer about a task assigned to someone; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_open": {
+        "text": "{{noun}} '{{title}}' is van niemand meer.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given back to nobody; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_due": {
+        "text": "{{noun}} '{{title}}' heeft een dag.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given a day; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_removed": {
+        "text": "{{noun}} '{{title}}' is weggehaald.",
+        "doc": "A circle tile's preview of the circle's own answer about a task removed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_edited": {
+        "text": "{{noun}} '{{title}}' is aangepast.",
+        "doc": "A circle tile's preview of the circle's own answer about a task changed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      }
+    },
     "menu": {
       "pin": {
         "text": "Vastzetten boven",
@@ -768,6 +802,10 @@
       "on_its_way": {
         "text": "Verstuurd naar {{reached}} van {{of}}; de rest volgt",
         "doc": "Een kringbericht ging naar de leden van wie dit apparaat het adres kende; de anderen hadden er nog geen. Het gaat vanzelf naar ieder van hen zodra hun adres aankomt, en dan krijgt dit bericht weer de gewone woorden. {{reached}} telt verzendingen, nooit bevestigingen."
+      },
+      "on_its_way_short": {
+        "text": "{{reached}} van {{of}}",
+        "doc": "Beside the one tick under my own line while some recipients wait for an address: how many it went to. The whole sentence (on_its_way) comes back after a tap and is the screen reader's label."
       },
       "waiting_for_connection": {
         "text": "Nog niet verzonden: wacht op een verbinding",
@@ -1982,6 +2020,14 @@
       "text": "Gebruik letters of cijfers in je naam.",
       "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
     },
+    "onboarding_handle_bot": {
+      "text": "Die naam hoort bij een bot in een van je kringen. Kies een andere naam.",
+      "doc": "A name typed as the person's name (Today's name card, \"Your name\", the settings) is the name a current bot of one of their circles goes by: not saved, since the roster refuses it."
+    },
+    "onboarding_handle_partly": {
+      "text": "Deels opgeslagen: je naam in kringen is veranderd, de naam op je kaart niet. Probeer het nog eens.",
+      "doc": "The person's name: the name in circles was saved, the name on their card could not be (Today's name card, \"Your name\", the settings)."
+    },
     "onboarding_intro_title": {
       "text": "Nieuw bij Basis?",
       "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
@@ -2786,6 +2832,10 @@
     }
   },
   "settings": {
+    "own_tasks_hint": {
+      "text": "Een taak die je in deze kring oppakt, staat ook op je eigen lijst, Mijn dingen, zolang hij van jou is.",
+      "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
+    },
     "decisionDeadline": {
       "text": "Beslistijd",
       "doc": "Settings axis label — how long a governed decision stays open before an admin may force it."
@@ -3512,65 +3562,13 @@
       "text": "Chat uitzetten",
       "doc": "Override: silence this circle's chat for me."
     },
-    "revealOpen": {
-      "text": "Mijn naam tonen aan alle leden",
-      "doc": "Override: reveal my real name circle-wide."
-    },
-    "agentsMayContactMe": {
-      "text": "Agents mogen mij aanspreken",
-      "doc": "Override: allow LLM agents to address me."
-    },
-    "push": {
-      "text": "Pushmeldingen",
-      "doc": "Override section (P6.M4)."
-    },
-    "pushOnMention": {
-      "text": "Pushmelding bij @jou",
-      "doc": "Push when mentioned — default on."
-    },
-    "pushOnEveryMessage": {
-      "text": "Pushmelding bij elk bericht",
-      "doc": "Push on every message — default off."
-    },
-    "flowThrough": {
-      "text": "Doorstroom naar Mijn dingen",
-      "doc": "Override section: route circle items into my personal circle."
-    },
     "tasksToPersonal": {
       "text": "Taken → Mijn dingen",
       "doc": "Override: claimed circle tasks land in my personal list."
     },
-    "calendarToPersonal": {
-      "text": "Agenda → mijn agenda",
-      "doc": "Override: circle events also show in my calendar."
-    },
     "notices": {
       "text": "Regels die ik wil zien",
       "doc": "Member override: the private per-kind choice over the circle’s notice defaults (decision 4)."
-    }
-  },
-  "member": {
-    "notifications": {
-      "section_title": {
-        "text": "Meldingen",
-        "doc": "α.5b · audit #6 — heading of the per-circle push-toggles block on the personal override sheet (board 6A)."
-      },
-      "on_mention": {
-        "text": "Bij @-vermelding",
-        "doc": "α.5b — push toggle: notify me when someone @-mentions me in this circle (default on)."
-      },
-      "on_message": {
-        "text": "Bij elk bericht",
-        "doc": "α.5b — push toggle: notify me for every new chat message in this circle (default off — noisy)."
-      },
-      "on_new_item": {
-        "text": "Bij nieuw item",
-        "doc": "α.5b — push toggle: notify me when a new noticeboard / agenda / task / announcement item is added in this circle (default on)."
-      },
-      "on_proposal": {
-        "text": "Bij nieuw voorstel",
-        "doc": "α.5b — push toggle: notify me when a multi-admin voorstel (P6.2) is created in this circle (default on)."
-      }
     }
   },
   "availability": {
@@ -5620,6 +5618,14 @@
       "text": "Delen intrekken mislukt: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
     },
+    "stop_needs_pod": {
+      "text": "Log in bij je pod om het delen van \"{{item}}\" te stoppen: deze kring houdt inhoud versleuteld, en het delen wordt op de pod ingetrokken. Tot dan blijft het gedeeld.",
+      "doc": "Stop sharing in a sealed circle with no pod session right now: refused, and the share stays until the pod is signed in."
+    },
+    "taken_out": {
+      "text": "\"{{item}}\" wordt niet meer gedeeld met {{circle}}. Wie het al opende, houdt wat die zag.",
+      "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
+    },
     "screen_title": {
       "text": "Delen",
       "doc": "objective L — title/back-label of the mobile cross-circle share screen (CircleShareScreen)."
@@ -7129,12 +7135,24 @@
       "doc": "Contact DM thread header note when the contact declared a pre-send redaction floor: the participant sees that structured personal data (id numbers, IBAN, phone, e-mail) is redacted locally before sending."
     },
     "sealed_person": {
-      "text": "Verzegeld voor de persoon",
-      "doc": "Thread header of a direct message. This device holds the contact's current person key (from their card, or a shared circle), so each message is sealed to the person and a device they revoke cannot read it."
+      "text": "Berichten zijn verzegeld voor de persoon",
+      "doc": "The contact's own words (a tap on their name in the thread): a direct message here is sealed to the PERSON (this device holds their current person key), so a device they retire cannot read it. The thread header says nothing in this case."
     },
     "sealed_device": {
-      "text": "Alleen verzegeld voor het apparaat",
-      "doc": "Thread header of a direct message. No person key on record for this contact yet: messages are sealed to the device that holds their address, as before. Their next card, or a circle you share, brings the key."
+      "text": "Vergrendeld voor een van hun apparaten",
+      "doc": "Thread header of a direct message, the weaker case: no person key on record for this contact yet, so messages are sealed to the device that holds their address. Also shown when the app could not read which case it is: silence means the strong case. A tap opens sealed_device_explain."
+    },
+    "sealed_checking": {
+      "text": "Nagaan hoe dit vergrendeld is…",
+      "doc": "Thread header of a direct message while the app is still reading what messages here are locked to (it may read shared circles' rosters). Neutral on purpose: an empty header means the strong case, so the header is never empty before the read lands."
+    },
+    "sealed_checking_explain": {
+      "text": "Deze app gaat nog na of wat je hier schrijft vergrendeld is voor {{name}} of voor een van hun apparaten.",
+      "doc": "Behind a tap on sealed_checking in a direct-message thread. {{name}} is the contact's name."
+    },
+    "sealed_device_explain": {
+      "text": "Alleen dat apparaat kan openen wat je hier schrijft. Het is nog niet vergrendeld voor {{name}} op al hun apparaten.\n\nHun volgende kaartje, of een kring waar jullie allebei in zitten, laat deze app je berichten vergrendelen voor {{name}} op al hun apparaten. Vanaf dan kan een apparaat dat ze intrekken ze niet lezen.",
+      "doc": "Behind a tap on sealed_device in a direct-message thread: what the weaker case means and what makes it the strong one. {{name}} is the contact's name."
     },
     "lookalike_hint": {
       "text": "Twee contacten lijken hier op elkaar. Dit zegt welke het is: hun handle, hun sleutel, of welke persona van jou ze kennen.",
@@ -8262,6 +8280,14 @@
     "theme": {
       "text": "Weergave",
       "doc": "Mij — display theme (system/light/dark) section heading."
+    },
+    "language_name_nl": {
+      "text": "Nederlands",
+      "doc": "The Dutch choice of the app's language, named in Dutch in every language so a person finds theirs."
+    },
+    "language_name_en": {
+      "text": "English",
+      "doc": "The English choice of the app's language, named in English in every language so a person finds theirs."
     },
     "theme_system": {
       "text": "Systeem",
@@ -10714,41 +10740,13 @@
         "text": "Verbinding",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
-      "handle": {
-        "text": "Handle",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "handle_hint": {
-        "text": "kleine letters, cijfers, koppeltekens",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
       "save": {
         "text": "Opslaan",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_name": {
-        "text": "Weergavenaam",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_hint": {
-        "text": "Hoe anderen je zien",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "holiday": {
         "text": "Vakantiestand",
         "doc": "Mobile settings wizard: the holiday toggle."
-      },
-      "save_handle": {
-        "text": "Handle opslaan",
-        "doc": "Mobile settings wizard: save the handle."
-      },
-      "save_display": {
-        "text": "Weergavenaam opslaan",
-        "doc": "Mobile settings wizard: save the display name."
-      },
-      "display_placeholder": {
-        "text": "Wat anderen zien",
-        "doc": "Mobile settings wizard: display-name field placeholder."
       },
       "other_url": {
         "text": "Anders (voer URL in)",
@@ -10765,14 +10763,6 @@
       "pod_disconnecting": {
         "text": "Loskoppelen…",
         "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
-      },
-      "saved": {
-        "text": "{{what}} bewaard.",
-        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
-      },
-      "handle_placeholder": {
-        "text": "bijv. alice",
-        "doc": "Settings wizard (phone): the handle placeholder."
       },
       "title": {
         "text": "Instellingen",
@@ -12929,10 +12919,6 @@
     "band_developer": {
       "text": "Ontwikkelaar",
       "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
-    },
-    "back": {
-      "text": "‹ Instellingen",
-      "doc": "Back link from a settings group (and the Advanced screen) to the settings home."
     }
   },
   "settings_search": {
@@ -12963,6 +12949,10 @@
       },
       "storage": {
         "text": "pod, opslag, gegevens",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "remove_everything": {
+        "text": "verwijderen, wissen, account, resetten, opruimen",
         "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
       }
     }
@@ -13281,7 +13271,7 @@
   "message_menu": {
     "open": {
       "text": "Meer bij dit bericht",
-      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {
@@ -13318,6 +13308,52 @@
     "button": {
       "text": "+ Toevoegen",
       "doc": "The one button in the Circles and Contacts headers: opens the list's \"+ Add\" window (manifest addWindows)."
+    }
+  },
+  "remove_everything": {
+    "title": {
+      "text": "Alles van dit apparaat verwijderen",
+      "doc": "Settings section and button: take Basis off this device (there is no server account; everything is on the device)."
+    },
+    "lede": {
+      "text": "Verwijdert wat Basis op dit apparaat bewaart: je sleutel, je kringen, berichten en bestanden hier, en de instellingen van dit apparaat. Het haalt je niet uit je kringen en niet van je andere apparaten; de bevestiging zegt wat blijft. Met je herstelzin kun je terugkomen, op dit apparaat of een ander.",
+      "doc": "Under the section title: what the act removes, that it does not take the person out of circles or off their other devices, and that the phrase brings them back."
+    },
+    "confirm_title": {
+      "text": "Alles van dit apparaat verwijderen?",
+      "doc": "The confirm before the removal."
+    },
+    "confirm_body": {
+      "text": "Basis start opnieuw en verwijdert alles wat het op dit apparaat bewaart voordat het iets opent.\n\nWat blijft:\n• je blijft lid van je kringen, en zij krijgen geen bericht\n• dit apparaat blijft in de lijst van je apparaten op je andere apparaten, tot je het daar verwijdert\n• wat je op een pod zette, blijft daar\n• een verbindingspunt kan nog een tijd berichten voor je bewaren\n• bestanden die je buiten Basis bewaarde, zoals een herstelbestand\n• wat de andere leden hebben\n\nZonder je herstelzin kun je niet als jezelf terugkomen.",
+      "doc": "The confirm's body: when it happens, everything that stays (circles, the device list on other devices, the pod, a connection point's queue, saved files, the other members), and that only the phrase brings the person back."
+    },
+    "confirm_yes": {
+      "text": "Alles verwijderen",
+      "doc": "Confirm button: the removal goes ahead."
+    },
+    "confirm_no": {
+      "text": "Bewaren",
+      "doc": "Cancel button: nothing is removed."
+    },
+    "not_here": {
+      "text": "Dit apparaat heeft geen instellingenscherm om het van te verwijderen. Een box verwijder je door zijn gegevensmap te wissen.",
+      "doc": "Said where the op runs on a box: it has no screen, and whoever runs it removes its folder."
+    },
+    "failed": {
+      "text": "Basis kon het verwijderen op dit apparaat niet voorbereiden; er is niets verwijderd. Probeer het opnieuw.",
+      "doc": "The mark could not be written: nothing happened."
+    },
+    "blocked": {
+      "text": "Nog niet alles kon worden verwijderd: Basis is open in een ander tabblad. Sluit de andere tabbladen en open Basis opnieuw; het gaat vanzelf verder.",
+      "doc": "At the start after a removal: a database another tab holds. The next start tries again."
+    },
+    "retry": {
+      "text": "Nog niet alles kon worden verwijderd. Open Basis opnieuw; het gaat vanzelf verder.",
+      "doc": "At the start after a removal: the clear did not finish. The next start tries again."
+    },
+    "at_start": {
+      "text": "Je vroeg om alles te verwijderen wat Basis op dit apparaat bewaart. Nu verwijderen, of alles bewaren?",
+      "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."
     }
   }
 }

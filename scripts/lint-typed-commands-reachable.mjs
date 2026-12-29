@@ -51,6 +51,9 @@ const UNREACHED = new Set([
   // a relay's tester code: a typed line is written to the thread, the screen and the history before it runs (and a
   // contact thread sends it on), so the code is entered in the shells' own field, an invite link or the box's env only
   'set-relay-code',
+  // remove everything from this device: a tap in Settings and then a confirm that says what goes and what stays; a
+  // typed line could be pasted, suggested or sent from another screen, and this cannot be undone
+  'remove-everything-here',
 ]);
 
 /**

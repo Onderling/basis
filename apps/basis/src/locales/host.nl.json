@@ -252,6 +252,10 @@
       "failed": {
         "text": "Het bestand kon niet worden geopend ({{error}}).",
         "doc": "Opening a circle file failed for another reason; the reason follows in brackets."
+      },
+      "old_line": {
+        "text": "Dit bestand is gedeeld vóór deze versie van Basis en kan hier niet worden geopend. Vraag wie het deelde om het opnieuw te delen.",
+        "doc": "A circle file whose post names no digest of it (shared before the version that checks a copy against the post): it cannot be asked for or opened; said under its thumbnail and when its card is tapped."
       }
     },
     "too_big": {

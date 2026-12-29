@@ -73,12 +73,29 @@ export function Body({ title, intro, children }) {
   );
 }
 
+/**
+ * THE KIT'S ONE TEXT INPUT: its text, placeholder and cursor from the wizard's palette, never from Android (whose app
+ * theme paints an EditText's text black: the create-circle form's typed name was near-black on the dark field, walk
+ * 2026-12-29). `lint-themed-inputs` fails any other raw TextInput in the shared RN screens.
+ */
+export function KitTextInput({ style, ...rest }) {
+  const p = useWizardPalette();
+  return (
+    <TextInput
+      {...rest}
+      placeholderTextColor={p.inkSoft}
+      selectionColor={p.accent}
+      style={[{ color: p.ink }, style]}
+    />
+  );
+}
+
 export function Field({ label, value, onChangeText, placeholder, monospace, hint, testID }) {
   const styles = makeStyles(useWizardPalette());
   return (
     <View style={styles.fieldRow}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
+      <KitTextInput
         style={[styles.fieldInput, monospace && styles.fieldInputMono]}
         value={value ?? ''}
         onChangeText={onChangeText}
@@ -125,7 +142,7 @@ export function Textarea({ label, value, onChangeText, placeholder, rows = 4 }) 
   return (
     <View style={styles.fieldRow}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
+      <KitTextInput
         style={[styles.fieldInput, { height: rows * 24 }]}
         value={value ?? ''}
         onChangeText={onChangeText}

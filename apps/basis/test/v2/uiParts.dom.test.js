@@ -104,10 +104,10 @@ describe('the header, label, row and empty line', () => {
 
 describe('the fifth part: a short choice among a few', () => {
   const opts = (n) => Array.from({ length: n }, (_, i) => ({ value: i, label: `o${i}` }));
-  it('is two to five options; a longer choice is a row that opens its list', () => {
-    expect(SHORT_CHOICE_MAX).toBe(5);
-    expect([1, 2, 5, 6].map((n) => isShortChoice(opts(n)))).toEqual([false, true, true, false]);
-    expect(shortChoice({ options: opts(6), value: 0 })).toBe(null);
+  it('is two to four options; a longer choice is a list', () => {
+    expect(SHORT_CHOICE_MAX).toBe(4);
+    expect([1, 2, 4, 5].map((n) => isShortChoice(opts(n)))).toEqual([false, true, true, false]);
+    expect(shortChoice({ options: opts(5), value: 0 })).toBe(null);
   });
   it('web: round shapes, the chosen one filled and checked; a tap on another reports it, on the chosen one nothing', () => {
     const onPick = vi.fn();
@@ -121,12 +121,14 @@ describe('the fifth part: a short choice among a few', () => {
     ones[2].click();
     expect(onPick).toHaveBeenCalledWith(2);
   });
-  it('circle.css paints the look the shared file names: round, the chosen one in the primary\'s colours', () => {
-    expect(SHORT_CHOICE_LOOK.shape).toBe(BUTTON_LOOK.shape);
+  it('circle.css paints the look the shared file names: equal parts in one outline, the app\'s letter, the chosen one in the primary\'s colours', () => {
     expect(SHORT_CHOICE_LOOK.on).toMatchObject({ bg: BUTTON_LOOK.primary.bg, fg: BUTTON_LOOK.primary.fg });
-    expect(rule('.cc-pick__one')).toMatch(/border-radius: 999px/);
-    expect(rule('.cc-pick__one')).toMatch(/border: 1px solid var\(--line\)/);
-    expect(rule('.cc-pick__one[aria-checked="true"]')).toMatch(/background: var\(--accent\); color: var\(--accent-contrast\)/);
+    expect(rule('.cc-pick')).toMatch(/flex-wrap: nowrap/);
+    expect(rule('.cc-pick')).toMatch(/border: 1px solid var\(--pick-box-border\)/);
+    expect(rule('.cc-pick__one')).toMatch(/flex: 1 1 0/);
+    expect(rule('.cc-pick__one')).toMatch(/font-family: var\(--font-sans\)/);
+    expect(rule('.cc-pick__one')).not.toMatch(/\d+px/);
+    expect(rule('.cc-pick__one[aria-checked="true"]')).toMatch(/background: var\(--pick-on-bg\); color: var\(--pick-on-fg\)/);
   });
 });
 

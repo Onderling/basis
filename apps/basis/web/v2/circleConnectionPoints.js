@@ -10,6 +10,7 @@
 
 import { POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus, pointCarriesLine, pointRemoveImpactLines } from '../../src/v2/connectionPoints.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { paintHeader } from './uiParts.js';
 import { CONTACT_NKN_CHOICES } from '../../src/v2/contactNkn.js';
 
 export function renderConnectionPoints(container, {
@@ -41,19 +42,11 @@ export function renderConnectionPoints(container, {
   container.innerHTML = '';
   container.classList.add('circle-points');
 
-  if (onBack) {
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'cc-btn cc-btn--quiet circle-points__back';
-    back.textContent = tr('circle.back_to', { place: tr('circle.settings_home.connection') });   // it returns to Settings › Connection
-    back.addEventListener('click', onBack);
-    container.appendChild(back);
-  }
-
-  const title = document.createElement('h2');
-  title.className = 'circle-points__title';
-  title.textContent = tr('circle.nearbyScreen.points_title');
-  container.appendChild(title);
+  // the page header (the shared part): back to Settings › Connection, where its door is
+  container.appendChild(paintHeader({
+    back: onBack ? { label: tr('circle.settings_home.connection'), onBack } : null,
+    title: tr('circle.nearbyScreen.points_title'),
+  }, { hooks: { back: 'circle-points__back', title: 'circle-points__title' } }));
 
   const intro = document.createElement('div');
   intro.className = 'circle-points__intro';

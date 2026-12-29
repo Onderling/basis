@@ -12,12 +12,11 @@
  */
 
 import { translatorOr } from '../../src/locales/translatorOr.js';
-
-/** The three choices, least→most specific. `system` = follow the OS (the stored key is removed). */
-export const THEME_CHOICES = Object.freeze(['system', 'light', 'dark']);
+import { THEME_CHOICES, choiceOptions } from '../../src/v2/appearanceChoices.js';
+import { shortChoice } from './uiParts.js';
 
 /**
- * Append the segmented pill toggle to `container`.
+ * Append the theme choice (the shared short choice) to `container`.
  *
  * @param {HTMLElement} container
  * @param {object} opts
@@ -30,22 +29,10 @@ export const THEME_CHOICES = Object.freeze(['system', 'light', 'dark']);
 export function renderThemeToggle(container, { themePref, onSetTheme, t, className = 'cc-mydata__theme-toggle' } = {}) {
   if (typeof onSetTheme !== 'function' || !container) return null;
   const tr = translatorOr(t, 'themeToggle.js');
-
-  const toggle = document.createElement('div');
-  toggle.className = className;
-  toggle.setAttribute('role', 'group');
-  toggle.setAttribute('aria-label', tr('circle.mydata.theme'));
-
-  for (const th of THEME_CHOICES) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `cc-mydata__theme-btn${th === themePref ? ' is-active' : ''}`;
-    b.dataset.theme = th;
-    b.setAttribute('aria-pressed', th === themePref ? 'true' : 'false');
-    b.textContent = tr(`circle.mydata.theme_${th}`);
-    b.addEventListener('click', () => onSetTheme(th));
-    toggle.appendChild(b);
-  }
+  const toggle = shortChoice({
+    options: choiceOptions(THEME_CHOICES, tr), value: themePref, label: tr('circle.mydata.theme'),
+    onPick: (th) => onSetTheme(th), hooks: { box: className, one: 'cc-mydata__theme-btn' }, dataKey: 'theme',
+  });
   container.appendChild(toggle);
   return toggle;
 }

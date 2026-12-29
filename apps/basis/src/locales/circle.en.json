@@ -427,9 +427,13 @@
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
     }
   },
-  "members": {
+  "members_one": {
+    "text": "{{count}} member",
+    "doc": "Member count on a circle tile and the circle header, for one member; {{count}} interpolated."
+  },
+  "members_other": {
     "text": "{{count}} members",
-    "doc": "Member count on a circle tile; {{count}} interpolated."
+    "doc": "Member count on a circle tile and the circle header, for more than one (or none); {{count}} interpolated."
   },
   "admin_via": {
     "founder": {
@@ -616,6 +620,36 @@
     }
   },
   "tile": {
+    "said": {
+      "chore_claimed": {
+        "text": "{{noun}} '{{title}}' is taken.",
+        "doc": "A circle tile's preview of the circle's own answer about a task taken by the person; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_theirs": {
+        "text": "{{noun}} '{{title}}' is {{name}}'s.",
+        "doc": "A circle tile's preview of the circle's own answer about a task now someone's ({{name}}); {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_given": {
+        "text": "{{noun}} '{{title}}' is assigned.",
+        "doc": "A circle tile's preview of the circle's own answer about a task assigned to someone; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_open": {
+        "text": "{{noun}} '{{title}}' is nobody's now.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given back to nobody; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_due": {
+        "text": "{{noun}} '{{title}}' has a day.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given a day; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_removed": {
+        "text": "{{noun}} '{{title}}' is removed.",
+        "doc": "A circle tile's preview of the circle's own answer about a task removed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_edited": {
+        "text": "{{noun}} '{{title}}' is changed.",
+        "doc": "A circle tile's preview of the circle's own answer about a task changed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      }
+    },
     "menu": {
       "pin": {
         "text": "Pin to top",
@@ -768,6 +802,10 @@
       "on_its_way": {
         "text": "Sent to {{reached}} of {{of}}; the rest follows",
         "doc": "A circle line went to the members whose address this device knew; the others had none yet. It goes to each of them by itself when their address arrives, and this line then returns to the usual words. {{reached}} counts sends, never confirmations."
+      },
+      "on_its_way_short": {
+        "text": "{{reached}} of {{of}}",
+        "doc": "Beside the one tick under my own line while some recipients wait for an address: how many it went to. The whole sentence (on_its_way) comes back after a tap and is the screen reader's label."
       },
       "waiting_for_connection": {
         "text": "Not sent yet: waiting for a connection",
@@ -1979,6 +2017,14 @@
       "text": "Use letters or digits in your name.",
       "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
     },
+    "onboarding_handle_bot": {
+      "text": "That name belongs to a bot in one of your circles. Choose another name.",
+      "doc": "A name typed as the person's name (Today's name card, \"Your name\", the settings) is the name a current bot of one of their circles goes by: not saved, since the roster refuses it."
+    },
+    "onboarding_handle_partly": {
+      "text": "Partly saved: your name in circles changed, the name on your card did not. Please try again.",
+      "doc": "The person's name: the name in circles was saved, the name on their card could not be (Today's name card, \"Your name\", the settings)."
+    },
     "onboarding_intro_title": {
       "text": "New to Basis?",
       "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
@@ -2781,6 +2827,10 @@
     }
   },
   "settings": {
+    "own_tasks_hint": {
+      "text": "A task you take in this circle also stands on your own list, My things, while it is yours.",
+      "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
+    },
     "decisionDeadline": {
       "text": "Deciding time",
       "doc": "Settings axis label — how long a governed decision stays open before an admin may force it."
@@ -3507,65 +3557,13 @@
       "text": "Turn chat off",
       "doc": "Override: silence this circle's chat for me."
     },
-    "revealOpen": {
-      "text": "Show my name to all members",
-      "doc": "Override: reveal my real name circle-wide."
-    },
-    "agentsMayContactMe": {
-      "text": "Agents may contact me",
-      "doc": "Override: allow LLM agents to address me."
-    },
-    "push": {
-      "text": "Push notifications",
-      "doc": "Override section: split push toggles (P6.M4 · board 6A)."
-    },
-    "pushOnMention": {
-      "text": "Push when @you",
-      "doc": "Push when someone @mentions me — default on."
-    },
-    "pushOnEveryMessage": {
-      "text": "Push on every message",
-      "doc": "Push on every message in this circle — default off."
-    },
-    "flowThrough": {
-      "text": "Flow-through to My things",
-      "doc": "Override section: route circle items into my personal circle."
-    },
     "tasksToPersonal": {
       "text": "Tasks → My things",
       "doc": "Override: claimed circle tasks land in my personal list."
     },
-    "calendarToPersonal": {
-      "text": "Calendar → my calendar",
-      "doc": "Override: circle events also show in my calendar."
-    },
     "notices": {
       "text": "Lines I want to see",
       "doc": "Member override: the private per-kind choice over the circle’s notice defaults (decision 4)."
-    }
-  },
-  "member": {
-    "notifications": {
-      "section_title": {
-        "text": "Notifications",
-        "doc": "α.5b · audit #6 — heading of the per-circle push-toggles block on the personal override sheet (board 6A)."
-      },
-      "on_mention": {
-        "text": "On @-mention",
-        "doc": "α.5b — push toggle: notify me when someone @-mentions me in this circle (default on)."
-      },
-      "on_message": {
-        "text": "On every message",
-        "doc": "α.5b — push toggle: notify me for every new chat message in this circle (default off — noisy)."
-      },
-      "on_new_item": {
-        "text": "On new item",
-        "doc": "α.5b — push toggle: notify me when a new noticeboard / agenda / task / announcement item is added in this circle (default on)."
-      },
-      "on_proposal": {
-        "text": "On new proposal",
-        "doc": "α.5b — push toggle: notify me when a multi-admin voorstel (P6.2) is created in this circle (default on)."
-      }
     }
   },
   "availability": {
@@ -5615,6 +5613,14 @@
       "text": "Un-share failed: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
     },
+    "stop_needs_pod": {
+      "text": "Sign in to your pod to stop sharing \"{{item}}\": this circle keeps its content sealed, and the share is taken back on the pod. Until then it stays shared.",
+      "doc": "Stop sharing in a sealed circle with no pod session right now: refused, and the share stays until the pod is signed in."
+    },
+    "taken_out": {
+      "text": "\"{{item}}\" is no longer shared with {{circle}}. Whoever already opened it keeps what they saw.",
+      "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
+    },
     "screen_title": {
       "text": "Sharing",
       "doc": "objective L — title/back-label of the mobile cross-circle share screen (CircleShareScreen)."
@@ -7124,12 +7130,24 @@
       "doc": "Contact DM thread header note when the contact declared a pre-send redaction floor: the participant sees that structured personal data (id numbers, IBAN, phone, e-mail) is redacted locally before sending."
     },
     "sealed_person": {
-      "text": "Sealed to the person",
-      "doc": "Thread header of a direct message. This device holds the contact's current person key (from their card, or a shared circle), so each message is sealed to the person and a device they revoke cannot read it."
+      "text": "Messages are sealed to the person",
+      "doc": "The contact's own words (a tap on their name in the thread): a direct message here is sealed to the PERSON (this device holds their current person key), so a device they retire cannot read it. The thread header says nothing in this case."
     },
     "sealed_device": {
-      "text": "Sealed to the device only",
-      "doc": "Thread header of a direct message. No person key on record for this contact yet: messages are sealed to the device that holds their address, as before. Their next card, or a circle you share, brings the key."
+      "text": "Locked to one of their devices",
+      "doc": "Thread header of a direct message, the weaker case: no person key on record for this contact yet, so messages are sealed to the device that holds their address. Also shown when the app could not read which case it is: silence means the strong case. A tap opens sealed_device_explain."
+    },
+    "sealed_checking": {
+      "text": "Checking how this is locked…",
+      "doc": "Thread header of a direct message while the app is still reading what messages here are locked to (it may read shared circles' rosters). Neutral on purpose: an empty header means the strong case, so the header is never empty before the read lands."
+    },
+    "sealed_checking_explain": {
+      "text": "This app is still checking whether what you write here is locked to {{name}} or to one of their devices.",
+      "doc": "Behind a tap on sealed_checking in a direct-message thread. {{name}} is the contact's name."
+    },
+    "sealed_device_explain": {
+      "text": "Only that device can open what you write here. It is not yet locked to {{name}} on all their devices.\n\nTheir next card, or a circle you are both in, lets this app lock your messages to {{name}} on all their devices. From then on a device they retire cannot read them.",
+      "doc": "Behind a tap on sealed_device in a direct-message thread: what the weaker case means and what makes it the strong one. {{name}} is the contact's name."
     },
     "lookalike_hint": {
       "text": "Two contacts look alike here. This tells which one it is: their handle, their key, or which persona of yours they know.",
@@ -8260,6 +8278,14 @@
     "theme": {
       "text": "Display",
       "doc": "Mij — display theme (system/light/dark) section heading."
+    },
+    "language_name_nl": {
+      "text": "Nederlands",
+      "doc": "The Dutch choice of the app's language, named in Dutch in every language so a person finds theirs."
+    },
+    "language_name_en": {
+      "text": "English",
+      "doc": "The English choice of the app's language, named in English in every language so a person finds theirs."
     },
     "theme_system": {
       "text": "System",
@@ -10719,41 +10745,13 @@
         "text": "Connection",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
-      "handle": {
-        "text": "Handle",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "handle_hint": {
-        "text": "lowercase letters, digits, hyphens",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
       "save": {
         "text": "Save",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_name": {
-        "text": "Display name",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_hint": {
-        "text": "How others see you",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "holiday": {
         "text": "Holiday mode",
         "doc": "Mobile settings wizard: the holiday toggle."
-      },
-      "save_handle": {
-        "text": "Save handle",
-        "doc": "Mobile settings wizard: save the handle."
-      },
-      "save_display": {
-        "text": "Save display name",
-        "doc": "Mobile settings wizard: save the display name."
-      },
-      "display_placeholder": {
-        "text": "What others see",
-        "doc": "Mobile settings wizard: display-name field placeholder."
       },
       "other_url": {
         "text": "Other (enter URL)",
@@ -10770,14 +10768,6 @@
       "pod_disconnecting": {
         "text": "Disconnecting…",
         "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
-      },
-      "saved": {
-        "text": "{{what}} saved.",
-        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
-      },
-      "handle_placeholder": {
-        "text": "e.g. alice",
-        "doc": "Settings wizard (phone): the handle placeholder."
       },
       "title": {
         "text": "Settings",
@@ -12934,10 +12924,6 @@
     "band_developer": {
       "text": "Developer",
       "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
-    },
-    "back": {
-      "text": "‹ Settings",
-      "doc": "Back link from a settings group (and the Advanced screen) to the settings home."
     }
   },
   "settings_search": {
@@ -12968,6 +12954,10 @@
       },
       "storage": {
         "text": "pod, storage, data",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "remove_everything": {
+        "text": "delete, remove, erase, reset, account, uninstall",
         "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
       }
     }
@@ -13287,7 +13277,7 @@
   "message_menu": {
     "open": {
       "text": "More for this message",
-      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {
@@ -13324,6 +13314,52 @@
     "button": {
       "text": "+ Add",
       "doc": "The one button in the Circles and Contacts headers: opens the list's \"+ Add\" window (manifest addWindows)."
+    }
+  },
+  "remove_everything": {
+    "title": {
+      "text": "Remove everything from this device",
+      "doc": "Settings section and button: take Basis off this device (there is no server account; everything is on the device)."
+    },
+    "lede": {
+      "text": "Removes what Basis keeps on this device: your key, your circles, messages and files here, and this device's settings. It does not take you out of your circles or off your other devices; the confirm says what stays. With your recovery phrase you can come back, on this device or another.",
+      "doc": "Under the section title: what the act removes, that it does not take the person out of circles or off their other devices, and that the phrase brings them back."
+    },
+    "confirm_title": {
+      "text": "Remove everything from this device?",
+      "doc": "The confirm before the removal."
+    },
+    "confirm_body": {
+      "text": "Basis starts again and removes everything it keeps on this device before it opens anything.\n\nWhat stays:\n• you stay a member of your circles, and they are not told\n• this device stays in the list of your devices on your other devices, until you remove it there\n• what you put on a pod stays there\n• a connection point may still hold messages for you for a while\n• files you saved outside Basis, such as a recovery file\n• what the other members have\n\nWithout your recovery phrase you cannot come back as yourself.",
+      "doc": "The confirm's body: when it happens, everything that stays (circles, the device list on other devices, the pod, a connection point's queue, saved files, the other members), and that only the phrase brings the person back."
+    },
+    "confirm_yes": {
+      "text": "Remove everything",
+      "doc": "Confirm button: the removal goes ahead."
+    },
+    "confirm_no": {
+      "text": "Keep it",
+      "doc": "Cancel button: nothing is removed."
+    },
+    "not_here": {
+      "text": "This device has no settings screen to remove it from. A box is removed by deleting its data folder.",
+      "doc": "Said where the op runs on a box: it has no screen, and whoever runs it removes its folder."
+    },
+    "failed": {
+      "text": "Basis could not prepare the removal on this device; nothing was removed. Try again.",
+      "doc": "The mark could not be written: nothing happened."
+    },
+    "blocked": {
+      "text": "Not everything could be removed yet: Basis is open in another tab. Close the other tabs and open Basis again; it goes on by itself.",
+      "doc": "At the start after a removal: a database another tab holds. The next start tries again."
+    },
+    "retry": {
+      "text": "Not everything could be removed yet. Open Basis again; it goes on by itself.",
+      "doc": "At the start after a removal: the clear did not finish. The next start tries again."
+    },
+    "at_start": {
+      "text": "You asked to remove everything Basis keeps on this device. Remove it now, or keep it all?",
+      "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."
     }
   }
 }

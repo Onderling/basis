@@ -27,15 +27,17 @@ describe('saveYourName', () => {
   it('writes the one name to both facts, as typed (capitals and spaces kept)', async () => {
     const h = host();
     expect(await saveYourName('  Noa de Vries ', h)).toEqual({ ok: true, name: 'Noa de Vries' });
-    expect(h.calls).toEqual([
-      ['pinboard', 'setMyDisplayName', { displayName: 'Noa de Vries' }],
+    // the writes, the name in circles FIRST (so a failure there changes nothing); the reads before them ask whether a
+    // bot goes by the name
+    expect(h.calls.filter(([, op]) => op.startsWith('setMy'))).toEqual([
       ['pinboard', 'setMyHandle', { handle: 'Noa de Vries' }],
+      ['pinboard', 'setMyDisplayName', { displayName: 'Noa de Vries' }],
     ]);
   });
   it('skips a fact that already holds the name', async () => {
     const h = host();
     await saveYourName('Noa', { ...h, profile: { displayName: 'Noa', handle: 'noa' } });
-    expect(h.calls).toEqual([['pinboard', 'setMyHandle', { handle: 'Noa' }]]);
+    expect(h.calls.filter(([, op]) => op.startsWith('setMy'))).toEqual([['pinboard', 'setMyHandle', { handle: 'Noa' }]]);
   });
   it('says why when nothing is typed, the name cannot be used, or a write fails', async () => {
     expect(await saveYourName('   ', host())).toEqual({ ok: false, error: 'circle.vandaag.onboarding_handle_empty' });

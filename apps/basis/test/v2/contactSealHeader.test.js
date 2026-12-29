@@ -4,8 +4,8 @@
  * Silence now means the strong case, so a status the app could not read shows the weaker line, never nothing; the
  * strong case stays findable in words on a tap on the contact's name.
  */
-import { describe, it, expect } from 'vitest';
-import { contactSealMark, contactSealUnknown, contactSealChecking } from '../../src/v2/contactSealMark.js';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { contactSealMark, contactSealUnknown, contactSealChecking, followContactSeal, CONTACT_SEAL_READ_WAIT_MS } from '../../src/v2/contactSealMark.js';
 import en from '../../src/locales/circle.en.json' with { type: 'json' };
 import nl from '../../src/locales/circle.nl.json' with { type: 'json' };
 
@@ -31,5 +31,60 @@ describe('the contact thread header', () => {
     for (const [lang, d] of [['en', en], ['nl', nl]]) {
       for (const k of [m.header.key, m.header.explainKey]) expect(d.contacts?.[k.split('.').pop()]?.text, `${lang}: ${k}`).toBeTruthy();
     }
+  });
+});
+
+// THE STATUS READ HAS A LIMIT (L2091, from the #2215 review): a read that hangs (a shared circle's roster that never
+// answers) kept "Checking how this is locked…" up for good. After the register's wait the header falls back to the
+// weaker line; a read that lands later still paints its answer.
+describe('following the seal status', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const never = () => new Promise(() => {});
+  it('a read that never lands: the weaker line after the wait, not "checking" for good', async () => {
+    vi.useFakeTimers();
+    const painted = [];
+    followContactSeal({ statusFor: never, peerAddr: 'cor', contactId: 'cor', paint: (m) => painted.push(m.level) });
+    await vi.advanceTimersByTimeAsync(CONTACT_SEAL_READ_WAIT_MS - 1);
+    expect(painted, 'nothing before the wait is over').toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(painted).toEqual(['device']);
+  });
+  it('the wait is a registered parameter, a few seconds', () => {
+    expect(CONTACT_SEAL_READ_WAIT_MS).toBeGreaterThanOrEqual(1000);
+    expect(CONTACT_SEAL_READ_WAIT_MS).toBeLessThanOrEqual(30_000);
+  });
+  it('a read that lands in time paints its answer once, and the wait paints nothing after it', async () => {
+    vi.useFakeTimers();
+    const painted = [];
+    const seen = [];
+    followContactSeal({ statusFor: async (a, o) => { seen.push([a, o]); return { sealed: 'person' }; }, peerAddr: 'cor', contactId: 'cor@p', paint: (m) => painted.push(m.level) });
+    await vi.advanceTimersByTimeAsync(CONTACT_SEAL_READ_WAIT_MS * 2);
+    expect(painted).toEqual(['person']);
+    expect(seen, 'the thread\'s contact id goes with the read').toEqual([['cor', { contactId: 'cor@p' }]]);
+  });
+  it('a read that lands after the wait still paints its answer', async () => {
+    vi.useFakeTimers();
+    const painted = [];
+    let land;
+    followContactSeal({ statusFor: () => new Promise((r) => { land = r; }), peerAddr: 'cor', paint: (m) => painted.push(m.level) });
+    await vi.advanceTimersByTimeAsync(CONTACT_SEAL_READ_WAIT_MS);
+    land({ sealed: 'person' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(painted).toEqual(['device', 'person']);
+  });
+  it('a failed read, or no reader: the weaker line at once', async () => {
+    const painted = [];
+    followContactSeal({ statusFor: async () => { throw new Error('x'); }, peerAddr: 'cor', paint: (m) => painted.push(m.level) });
+    followContactSeal({ statusFor: null, peerAddr: 'cor', paint: (m) => painted.push(m.level) });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(painted).toEqual(['device', 'device']);
+  });
+  it('stopped (the thread closed): nothing is painted after', async () => {
+    vi.useFakeTimers();
+    const painted = [];
+    const stop = followContactSeal({ statusFor: never, peerAddr: 'cor', paint: (m) => painted.push(m.level) });
+    stop();
+    await vi.advanceTimersByTimeAsync(CONTACT_SEAL_READ_WAIT_MS * 2);
+    expect(painted).toEqual([]);
   });
 });

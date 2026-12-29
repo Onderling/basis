@@ -190,7 +190,7 @@ import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRe
 import { loadOfferingAskRows, answerOfferingAsk, setMayAsk } from '../../src/v2/offeringAskList.js';
 import { offeringFieldsOf } from '../../src/v2/offeringAskTurn.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
-import { contactSealMark, contactSealUnknown, contactSealChecking } from '../../src/v2/contactSealMark.js';
+import { contactSealChecking, followContactSeal } from '../../src/v2/contactSealMark.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../src/v2/syncSelection.js';
 import { presendFloorFor } from '../../src/v2/presendFloor.js';
 import { loadBookRows, loadContactRoster, sealedContactNameStore } from '../../src/v2/contactsSource.js';
@@ -4055,9 +4055,8 @@ async function showContactThread(id, { draft = '' } = {}) {
     sealedMark = sealLabels(mark);
     rerender();
   };
-  if (typeof _peerAgent?.contactSeal?.statusFor === 'function') {
-    _peerAgent.contactSeal.statusFor(peerAddr, { contactId }).then((status) => paintSeal(contactSealMark(status)), () => paintSeal(contactSealUnknown()));
-  } else paintSeal(contactSealUnknown());
+  // the shared follower: the read's answer, or the weaker line when it fails or does not land within the register's wait
+  followContactSeal({ statusFor: _peerAgent?.contactSeal?.statusFor, peerAddr, contactId, paint: paintSeal });
 }
 
 // #13 — pull human-readable text out of a remote-skill result (the channel's

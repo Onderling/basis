@@ -34,7 +34,7 @@ describe('the contact thread header', () => {
   });
 });
 
-// THE STATUS READ HAS A LIMIT (L2091, from the #2215 review): a read that hangs (a shared circle's roster that never
+// THE STATUS READ HAS A LIMIT: a read that hangs (a shared circle's roster that never
 // answers) kept "Checking how this is locked…" up for good. After the register's wait the header falls back to the
 // weaker line; a read that lands later still paints its answer.
 describe('following the seal status', () => {

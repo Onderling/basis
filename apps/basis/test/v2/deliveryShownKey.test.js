@@ -1,5 +1,5 @@
 /**
- * A DELIVERY CHIP OPENED BY A TAP CLOSES WHEN WHAT IT SAYS CHANGES (L2091, from the #2215 review). The phone's chip
+ * A DELIVERY CHIP OPENED BY A TAP CLOSES WHEN WHAT IT SAYS CHANGES. The phone's chip
  * remembers which line a tap opened; web repaints a new chip on every change, so it closes then. The phone keyed the
  * open line on the state and the reason only, so "2 of 5" moving to "3 of 5", or the relay's give-up hint arriving,
  * kept the old words open. `deliveryShownKey` is the one key: it moves whenever the words or the mark move.

@@ -13401,6 +13401,18 @@
       "text": "Nog niet alles kon worden verwijderd. Open Basis opnieuw; het gaat vanzelf verder.",
       "doc": "At the start after a removal: the clear did not finish. The next start tries again."
     },
+    "answered_elsewhere": {
+      "text": "Een ander Basis-tabblad op dit apparaat antwoordde eerst. Dit tabblad gaat verder met dat antwoord.",
+      "doc": "At the start after a removal was asked, in a browser tab whose answer another tab of the same browser decided first (it kept everything, or removed it and was done): said once, then the start goes on."
+    },
+    "removing_elsewhere": {
+      "text": "Een ander Basis-tabblad op dit apparaat verwijdert al alles. Dit tabblad begint opnieuw en maakt het af.",
+      "doc": "At the start after a removal was asked, in a browser tab that said keep it after another tab of the same browser had begun the removal: said once, then the start goes on and the removal finishes."
+    },
+    "go_on": {
+      "text": "Verder",
+      "doc": "The one button under the removal's words about another tab: the start goes on."
+    },
     "at_start": {
       "text": "Je vroeg om alles te verwijderen wat Basis op dit apparaat bewaart. Nu verwijderen, of alles bewaren?",
       "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."

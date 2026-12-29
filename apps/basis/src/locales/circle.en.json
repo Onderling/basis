@@ -13407,6 +13407,18 @@
       "text": "Not everything could be removed yet. Open Basis again; it goes on by itself.",
       "doc": "At the start after a removal: the clear did not finish. The next start tries again."
     },
+    "answered_elsewhere": {
+      "text": "Another Basis tab on this device answered first. This tab goes on with that answer.",
+      "doc": "At the start after a removal was asked, in a browser tab whose answer another tab of the same browser decided first (it kept everything, or removed it and was done): said once, then the start goes on."
+    },
+    "removing_elsewhere": {
+      "text": "Another Basis tab on this device is already removing everything. This tab starts again and finishes it.",
+      "doc": "At the start after a removal was asked, in a browser tab that said keep it after another tab of the same browser had begun the removal: said once, then the start goes on and the removal finishes."
+    },
+    "go_on": {
+      "text": "Continue",
+      "doc": "The one button under the removal's words about another tab: the start goes on."
+    },
     "at_start": {
       "text": "You asked to remove everything Basis keeps on this device. Remove it now, or keep it all?",
       "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."

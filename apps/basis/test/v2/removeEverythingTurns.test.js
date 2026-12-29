@@ -74,7 +74,7 @@ describe('two tabs answer the start\'s ask', () => {
     const exclusive = removalTurns(fakeLocks());
     expect(await cancelRemoveEverything(vault, { exclusive })).toEqual({ kept: true });
     let wiped = false;
-    expect(await finishRemoveEverythingAtBoot({ mark: { stage: REMOVE_STAGE }, markerVault: vault, exclusive, wipe: async () => { wiped = true; } })).toEqual({ ran: false });
+    expect(await finishRemoveEverythingAtBoot({ mark: { stage: REMOVE_STAGE }, markerVault: vault, exclusive, wipe: async () => { wiped = true; } })).toEqual({ ran: false, code: 'answered-elsewhere' });
     expect(wiped).toBe(false);
   });
 

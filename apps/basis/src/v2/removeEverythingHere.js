@@ -28,6 +28,18 @@ export const isRemoveMark = (mark) => mark?.stage === REMOVE_STAGE || mark?.stag
 /** Whether the removal's clear already began: the start asks nothing again and goes on. */
 export const removeClearBegan = (mark) => mark?.stage === REMOVE_CLEARING_STAGE;
 
+/** The code for a start whose removal another tab decided while this one waited for its answer: kept, or removed and
+ *  done (`finishRemoveEverythingAtBoot`); also what a shell says after a reload another tab's answer caused. */
+export const ANSWERED_ELSEWHERE = 'answered-elsewhere';
+
+/** What a tab says when another tab decided its removal: 'clearing' (its "keep it" came after the other's clear began)
+ *  says the removal goes on; any other code says another tab answered first (kept, or removed and done). The keys of
+ *  the words and of the one button that lets the start go on. One process (the phone) never meets either. */
+export const removeAnsweredWords = (code) => ({
+  say: code === 'clearing' ? 'circle.remove_everything.removing_elsewhere' : 'circle.remove_everything.answered_elsewhere',
+  button: 'circle.remove_everything.go_on',
+});
+
 /** The one name a shell holds a device-wide lock under while it answers a removal (a Web Lock: every tab of the origin). */
 export const REMOVE_EVERYTHING_LOCK = 'onderling-remove-everything';
 
@@ -79,7 +91,7 @@ export async function cancelRemoveEverything(markerVault, { exclusive = (fn) => 
  * At a start, FIRST, before anything reads or opens a store: a removal's mark runs the shell's clear, and the mark
  * goes only when the clear finished, so a clear cut short or refused (a database another tab holds) is tried again at
  * the next start. `{ran: false}` for no mark or a start-over's own; else `{ran: true, ok}` or `{ran: true, ok: false,
- * code}`. A removed device then starts as a first start. The shell asks first, with one tap on a page of its own: a
+ * code}`, `{ran: false, code: 'answered-elsewhere'}` when another tab took the mark meanwhile. A removed device then starts as a first start. The shell asks first, with one tap on a page of its own: a
  * mark is plain text in the device's storage, so one nobody asked for (or one left from a removal the person forgot)
  * clears nothing without that tap; "keep it" is `cancelRemoveEverything`.
  * @param {{mark: {stage: string}|null, markerVault: {get: Function, set: Function, delete: Function}, canClear?: () => Promise<{ok: boolean, code?: string}>, wipe: () => Promise<void>, exclusive?: Function}} a
@@ -97,7 +109,9 @@ export async function finishRemoveEverythingAtBoot({ mark, markerVault, canClear
     let raw;
     try { raw = await markerVault.get(START_OVER_PENDING_KEY); } catch { return { ran: true, ok: false, code: 'storage' }; }
     const now = raw ? await readStartOverMark({ get: async () => raw }) : null;
-    if (!isRemoveMark(now)) return { ran: false };
+    // no removal asked any more: another tab answered while this one waited (kept it, or removed it and was done). This
+    // tab did not decide, so the shell says so instead of going on as if its own answer was taken
+    if (!isRemoveMark(now)) return { ran: false, code: ANSWERED_ELSEWHERE };
     if (canClear) {
       let can;
       try { can = await canClear(); } catch { can = { ok: false, code: 'storage' }; }

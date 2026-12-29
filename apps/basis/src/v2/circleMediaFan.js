@@ -22,6 +22,7 @@
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { isSealed } from '@onderling/pod-client/sealing';
+import { matchesSealedDigest, SEALED_DIGEST_SHAPE } from '@onderling/blob-gateway';
 
 /** The largest FILE (before its seal and base64) a circle fans to its members: its sealed text is ~225 KB. */
 export const FAN_FILE_MAX_BYTES = param({ key: 'circleMedia.fanFileMaxBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 94 * 1024 });
@@ -45,10 +46,11 @@ export const FAN_SEALED_MAX_CHARS = sealedCeiling(FAN_FILE_MAX_BYTES);
 export const ASKED_FILE_MAX_BYTES = param({ key: 'circleMedia.askedFileMaxBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5 * 1024 * 1024 });
 
 /**
- * The files THIS DEVICE asked for, per device store: (circle, key) as circleFileId names them, to the member asked. A
- * file over the fan's cap is kept only when it is here and comes from that member, and the ask is spent when it is kept:
- * no member can make every phone keep a file of up to ASKED_FILE_MAX_BYTES it never asked for, and no other member can
- * answer someone's ask first with other sealed text under the post's key (the first copy stays, so that would spoil it).
+ * The files THIS DEVICE asked for, per device store: (circle, key) as circleFileId names them, to `{refs, digest}`: the
+ * members asked and the digest the post's line names (`enc.digest`, the sealed text's). A file over the fan's cap is kept
+ * only when it is here and comes from a member asked; ANY asked copy is kept only when it matches the digest, so a member
+ * who holds the key (every reader of the post does, and the box) cannot answer with other sealed text: it is refused and
+ * the ask stays open for the right copy. The ask is spent when the right copy is kept.
  */
 const asksByStore = new WeakMap();
 const asksOf = (deviceBlobs) => { let m = asksByStore.get(deviceBlobs); if (!m) asksByStore.set(deviceBlobs, (m = new Map())); return m; };
@@ -119,15 +121,18 @@ export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxByt
       if (sealed.length > sealedCeiling(maxBytes)) return;
       await fan({ key, sealed });
     },
-    /** This device asks `askedRefs` (the member who posted it, then the circle's box) for the key's file in this circle:
-     *  the one answer over the fan's cap the member door keeps, and only from a member asked. Each ask adds to the ones
-     *  already noted for the key; an ask that names nobody is not noted. */
-    expect(key, askedRefs) {
+    /** This device asks `askedRefs` (the member who posted it, then the circle's box) for the key's file in this circle,
+     *  as the post's line names it (`digest`): the one answer over the fan's cap the member door keeps, and only from a
+     *  member asked; any answer only when it matches the digest. Each ask adds to the ones already noted for the key; an
+     *  ask that names nobody, or no digest, is not noted. */
+    expect(key, askedRefs, digest) {
       const id = circleFileId(circleId, key);
       const refs = (Array.isArray(askedRefs) ? askedRefs : [askedRefs]).filter((r) => typeof r === 'string' && r);
-      if (!id || refs.length === 0) return;
+      // an ask names the file by the line's digest: without one there is nothing to check an answer against
+      if (!id || refs.length === 0 || typeof digest !== 'string' || !SEALED_DIGEST_SHAPE.test(digest)) return;
       const asks = asksOf(deviceBlobs);
-      asks.set(id, new Set([...(asks.get(id) ?? []), ...refs]));
+      const was = asks.get(id);
+      asks.set(id, { refs: new Set([...(was?.digest === digest ? was.refs : []), ...refs]), digest });
     },
     /** Whether this device holds the key's sealed text (the composition's gate lets the local actor read it). */
     async holds(key) { return KEY_SHAPE.test(String(key ?? '')) && Boolean(await blobs.get(key)); },
@@ -150,8 +155,8 @@ export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxByt
 
 /**
  * A member's side: keep a fanned file's sealed text under its key, with the circle it came in (circleFileId). Only a
- * sealing envelope, only under a key of the
- * shape uploadBlob makes, and only the first copy under a key; anything else is refused and kept nowhere.
+ * sealing envelope, only under a key of the shape uploadBlob makes, only the first copy under a key, and, for a file
+ * this device asked for, only the copy the post's digest names; anything else is refused and kept nowhere.
  *
  * @param {object} a
  * @param {{put:Function}} a.blobs  this device's store
@@ -168,19 +173,25 @@ export function keepFannedMedia({ blobs: deviceBlobs, maxBytes = FAN_FILE_MAX_BY
     if (!isSealed(sealed)) return { kept: false, reason: 'not-sealed' };
     // over the fan's cap only as the answer to this device's own ask, for that circle, up to the asked limit
     const asked = circleFileId(m.circleId, key);
+    const ask = asksOf(deviceBlobs).get(asked) ?? null;
     const big = sealed.length > sealedCeiling(maxBytes);
     if (big) {
-      const askedOf = asksOf(deviceBlobs).get(asked);
-      if (sealed.length > sealedCeiling(askedMaxBytes) || !askedOf) return { kept: false, reason: 'too-big' };
+      if (sealed.length > sealedCeiling(askedMaxBytes) || !ask) return { kept: false, reason: 'too-big' };
       let from = null;
       try { from = typeof senderRef === 'function' ? await senderRef() : null; } catch { from = null; }
-      if (!askedOf.has(from)) return { kept: false, reason: 'not-asked-of' };
+      if (!ask.refs.has(from)) return { kept: false, reason: 'not-asked-of' };
     }
+    // AN ASKED COPY IS THE FILE THE LINE NAMES, or nothing: other sealed text under the key is refused, and the ask stays
+    // open for the right one (a member, the box: anyone asked could answer first)
+    if (ask && !matchesSealedDigest(sealed, ask.digest)) return { kept: false, reason: 'wrong-digest' };
     // THE FIRST COPY STAYS: every member reads the key in the post, so a second copy under it is a member spoiling
-    // someone's file (other sealed text, which the opener then fails on, for everyone), never a correction
-    if (await blobs.get(key)) return { kept: false, reason: 'already-held' };
+    // someone's file, never a correction. An unasked copy is kept unchecked (the door does not see the post), and the
+    // read checks it against the line (openBlob): one that does not match is what a tap asks again for, so the right
+    // copy, answering that ask, takes its place.
+    const held = await blobs.get(key);
+    if (held && !(ask && !matchesSealedDigest(held, ask.digest))) return { kept: false, reason: 'already-held' };
     await blobs.put(key, sealed);
-    if (big) asksOf(deviceBlobs).delete(asked);   // the ask is spent: the file is here
+    if (ask) asksOf(deviceBlobs).delete(asked);   // the ask is spent: the file is here
     return { kept: true };
   };
 }
@@ -224,7 +235,9 @@ export const CIRCLE_MEDIA_ANSWER_EVERY_MS = param({ key: 'circleMedia.answerEver
 /**
  * THE POSTER'S SIDE OF AN ASK (`circle-media-request`): a member whose device missed a fanned file asks the member who
  * posted it. Answered with the sealed bytes, to the asker ALONE (`to`), only to a member on this device's roster, only
- * for a file this device holds, and one asker once per key per `everyMs`. The answer is the ordinary fan frame
+ * for a file this device holds AS THE ASK'S DIGEST NAMES IT (another copy under the key is never sent, and the ask
+ * changes nothing this device holds), and one
+ * asker once per key per `everyMs`. The answer is the ordinary fan frame
  * (`circle-media-bytes`), so the asker's own door keeps it as any fanned file.
  *
  * @param {object} o
@@ -242,10 +255,20 @@ export function makeCircleMediaRequestHandler({ blobs, memberRefOf, answer, onRe
     try { asker = typeof circleId === 'string' && typeof memberRefOf === 'function' ? await memberRefOf(circleId, fromAddr) : null; } catch { asker = null; }
     if (typeof asker !== 'string' || !asker) { onRefused('not-a-member'); return NOT_TAKEN; }
     if (typeof key !== 'string' || !KEY_SHAPE.test(key)) { onRefused('bad-key'); return undefined; }
+    // the ask names the file by the post's digest: without one nothing could tell the right copy from another
+    const digest = payload?.digest;
+    if (typeof digest !== 'string' || !SEALED_DIGEST_SHAPE.test(digest)) { onRefused('no-digest'); return undefined; }
     // only a copy held for THE CIRCLE ASKED: a member of one circle is never handed a file this device keeps for another
+    const files = circleFiles(blobs, circleId);
     let sealed = null;
-    try { sealed = await circleFiles(blobs, circleId).get(key); } catch { sealed = null; }
+    try { sealed = await files.get(key); } catch { sealed = null; }
     if (typeof sealed !== 'string' || !sealed) { onRefused('not-held'); return undefined; }
+    // ONLY THE COPY THE ASK NAMES: a copy held here that is not it (a member fanned other sealed text under the key
+    // first) is never handed on. Nothing the asker says changes what this device holds or expects: an asker's digest
+    // taken as this device's expectation let any member swap the right copy, the poster's own included, for theirs.
+    // There is no heal here: a wrong copy on the box stays until the box is told the post's digest from its own copy
+    // of the post (not built).
+    if (!matchesSealedDigest(sealed, digest)) { onRefused('wrong-held'); return undefined; }
     const slot = `${asker}\u0000${circleId}\u0000${key}`;
     const t = now();
     // bounded: an answer older than the window holds nothing back any more, so it is forgotten
@@ -258,11 +281,12 @@ export function makeCircleMediaRequestHandler({ blobs, memberRefOf, answer, onRe
 }
 
 /**
- * THE CIRCLE'S BOX MEMBERS, as member refs: the rows that say they are a function (`kind: 'function'`, which the box
- * says on its own row when it joins; `namesAFunctionMember` reads the same mark). The box keeps a circle's files and
- * answers a member's ask (decision 2026-12-23), so a tap the poster does not answer asks them too. `except`: refs not
- * to ask (the poster, already asked; this device's own self).
- * @param {Array<{webid?: string, id?: string, kind?: string}>|null} members  the circle's roster rows
+ * THE CIRCLE'S BOX MEMBERS, as member refs: the rows the roster fold PROVED a function (`provenKind: 'function'`, the
+ * admitting admin's word: deriveRoster.js), never a row's own `kind`, which any member may say of itself. The box keeps
+ * a circle's files and answers a member's ask (decision 2026-12-23), so a tap the poster does not answer asks them too.
+ * `except`: refs not to ask (the poster, already asked; this device's own self). An answer is kept only when it matches
+ * the post's digest, so the proof decides whom a tap bothers, not what it keeps.
+ * @param {Array<{webid?: string, id?: string, provenKind?: string}>|null} members  the circle's roster rows
  * @returns {string[]}
  */
 export function circleBoxRefs(members, { except = [] } = {}) {
@@ -270,20 +294,31 @@ export function circleBoxRefs(members, { except = [] } = {}) {
   const refs = [];
   for (const m of Array.isArray(members) ? members : []) {
     const ref = m?.webid ?? m?.id ?? null;
-    if (m?.kind === 'function' && typeof ref === 'string' && ref && !skip.has(ref) && !refs.includes(ref)) refs.push(ref);
+    if (m?.provenKind === 'function' && typeof ref === 'string' && ref && !skip.has(ref) && !refs.includes(ref)) refs.push(ref);
   }
   return refs;
 }
 
 /**
- * What a tap on a file this device does not hold asks: the circle, the file's key (from the post's manifest line), and
- * the poster as the one asked first (the `askCircleMedia` op's args). Null when there is nothing to ask.
+ * Whether a post's manifest line names its file's digest (`enc.digest`): a line without one is from before this version,
+ * and nothing can be asked for or opened by it.
+ */
+export function lineNamesItsFile(line) {
+  return typeof line?.enc?.digest === 'string' && SEALED_DIGEST_SHAPE.test(line.enc.digest);
+}
+
+/**
+ * What a tap on a file this device does not hold asks: the circle, the file's key and digest (from the post's manifest
+ * line), and the poster as the one asked first (the `askCircleMedia` op's args). Null when there is nothing to ask, and for a line
+ * that names no digest of its file (`enc.digest`).
  */
 export function circleMediaAskArgs({ circleId, line, posterRef }) {
   const ref = typeof line?.ref === 'string' ? line.ref : '';
   if (!ref.startsWith('blob://') || typeof circleId !== 'string' || !circleId || typeof posterRef !== 'string' || !posterRef) return null;
   const key = ref.slice('blob://'.length);
-  return KEY_SHAPE.test(key) ? { groupId: circleId, key, to: [posterRef] } : null;
+  // a line that names no digest of its file is refused (no old lines are kept): no answer to the ask could be checked
+  if (!lineNamesItsFile(line)) return null;
+  return KEY_SHAPE.test(key) ? { groupId: circleId, key, digest: line.enc.digest, to: [posterRef] } : null;
 }
 
 /**

@@ -5,6 +5,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderCircleMyData } from '../web/v2/circleMyData.js';
 import { settingsGroupFor } from '../src/v2/settingsHome.js';
 import { basisManifest as settingsManifest } from '../manifest.js';
+import nlCircle from '../src/locales/circle.nl.json' with { type: 'json' };
+import enCircle from '../src/locales/circle.en.json' with { type: 'json' };
 // the Weergave group's sections live on its own screen (under the gear), not the old My data page
 // what Weergave held before the regroup now spans Weergave, Meldingen and Assistent: the tests below paint all three
 const WEERGAVE = ['appearance', 'notifications', 'assistant'].flatMap((g) => settingsGroupFor(settingsManifest, g).sections.map((x) => x.id));
@@ -191,6 +193,25 @@ describe('renderCircleMyData', () => {
     // absent prop → no section (unchanged surface for hosts that don't pass it)
     const none = renderCircleMyData(document.createElement('div'), { t, only: ['history-mirror'] });
     expect(none.querySelector('[data-role="history-status"]')).toBe(null);
+  });
+
+  it('the archive download says at the button that the file cannot be restored in the app yet', () => {
+    const onExportHistory = vi.fn();
+    const el = renderCircleMyData(document.createElement('div'), {
+      t, only: ['history-mirror'], historyMirror: { enabled: false, status: null }, onToggleHistoryMirror: () => {}, onExportHistory,
+    });
+    const btn = el.querySelector('.cc-mydata__history-export');
+    expect(btn.textContent).toBe('circle.mydata.history_export');
+    const note = el.querySelector('[data-role="history-export-note"]');
+    expect(note, 'nothing in the app reads the file back (archiveSource is test-only): the button must not pass for a backup').toBeTruthy();
+    expect(note.textContent).toBe('circle.mydata.history_export_note');
+    expect(btn.nextElementSibling, 'the note sits right under the button').toBe(note);
+    expect(nlCircle.mydata.history_export_note.text).toBe('Dit bestand kun je nog niet terugzetten in de app.');
+    expect(enCircle.mydata.history_export_note.text).toBe('You cannot restore this file in the app yet.');
+    const none = renderCircleMyData(document.createElement('div'), {
+      t, only: ['history-mirror'], historyMirror: { enabled: false, status: null }, onToggleHistoryMirror: () => {},
+    });
+    expect(none.querySelector('[data-role="history-export-note"]'), 'no button, no note').toBe(null);
   });
 
   it('the pod section has a plain switch for the member lists on the pod (off as given; a tick flips it)', () => {

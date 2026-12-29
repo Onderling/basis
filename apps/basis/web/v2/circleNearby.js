@@ -68,6 +68,7 @@ export function renderCircleNearby(container, {
   onSetRadio = null,      // ('on'|'off') — the persisted radio switch; the controller's setRadio
   onHereChoose = null,    // ('visible'|'quiet'|'off') — the Nearby menu's choice; the host runs `nearbyHereChoose`
   onIntroAgain = null,    // () — the Nearby menu's "read the introduction again"
+  intro = null,           // { bodyKey } — the introduction's own Nearby words, the first time this device opens Nearby (`nearbyFirstOpenIntro`)
 } = {}) {
   const tr = translatorOr(t, 'circleNearby.js');
   container.innerHTML = '';
@@ -84,6 +85,14 @@ export function renderCircleNearby(container, {
   topRow.className = 'circle-nearby__top';
   topRow.appendChild(head);
   container.appendChild(topRow);
+  // THE FIRST OPEN on this device: what Nearby is for, in the introduction's own words, under the title (also above the wizard)
+  if (intro?.bodyKey) {
+    const note = document.createElement('p');
+    note.className = 'circle-nearby__intro';
+    note.setAttribute('role', 'note');
+    note.textContent = tr(intro.bodyKey);
+    container.appendChild(note);
+  }
 
 
   const safeModel = model && typeof model === 'object' ? model : { rows: [], counts: { total: 0, sharingAny: 0 }, ownProfile: {}, headerLabel: '' };

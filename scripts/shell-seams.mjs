@@ -70,7 +70,12 @@ export const SEAMS = Object.freeze([
   // through `heldCardAnswer`. The box paints no "+".
   { id: 'connection-yes-card-painted', shells: ['web', 'mobile'], pattern: /heldCardOpen\(turn/, why: 'without it a program\'s held act waits as words in the thread, with no way to say yes or no' },
   { id: 'connection-yes-card-answered', shells: ['web', 'mobile'], pattern: /heldCardAnswer\(held/, why: 'without it a tap on the card answers nothing, and the program waits until the request expires' },
+  // NEARBY THE FIRST TIME SAYS WHAT IT IS FOR: the first open on a device paints the introduction's own Nearby words under
+  // the title, from the shared `nearbyFirstOpenIntro` (src/v2/introDeck.js) over the first-run flag; a shell that skips it
+  // leaves a first user with no idea what Nearby can do. The box paints no Nearby.
+  { id: 'nearby-first-open-intro', shells: ['web', 'mobile'], pattern: /nearbyFirstOpenIntro\(\{ seen \}\)/, why: 'without it a first user opens Nearby on one shell with no word of what it finds, what others see and what it needs' },
   { id: 'circle-head-back-shared', shells: ['web', 'mobile'], pattern: /circleHeadBack\(t/, why: 'without it the circle\'s back link says a word of the shell\'s own, not the tab it returns to' },
+  { id: 'contact-circle-head-shared', shells: ['web', 'mobile'], pattern: /circleViewHead\(/, why: 'without it the help bot, a contact, opens as a circle page ("‹ Circles", circle tabs, the circle "⋯") and its back goes to the circle list' },
   { id: 'circle-inner-back-names-circle', shells: ['web', 'mobile'], pattern: /backToCircle\(/, why: 'without it a screen inside a circle (settings, decisions, files) says "circles" while it returns to the circle' },
   { id: 'circle-long-press-menu-shared-rows', shells: ['web', 'mobile'], pattern: /tileMenuRows\(/, why: 'without it a circle\'s long-press menu lists rows of the shell\'s own, and one shell misses Invite or Put away' },
   { id: 'circle-more-menu-shared-rows', shells: ['web', 'mobile'], pattern: /moreMenuRows\(circleActions/, why: 'without it the "⋯" reads the projected actions its own way, and a greyed row loses the line that says why' },
@@ -231,7 +236,9 @@ export const SEAMS = Object.freeze([
   // to a sibling. The box has no screen and no such store, so a membrane there would read nothing and drop nothing:
   // enforcement in name only. The box is exempt. Its contact block bites already: both
   // contact-channel handlers run behind `blockedFirst(messageRequests.isBlocked)` in device-runner.mjs.
-  { id: 'circle-membrane', pattern: /makeCircleMembraneOpts\(/, shells: ['web', 'mobile'], why: 'without it a silenced circle\'s messages still arrive: the toggle writes an override nothing on the receive path reads' },
+  { id: 'circle-membrane', pattern: /makeCircleMembraneOpts\(/, shells: ['web', 'mobile', 'box'], why: 'without it a silenced circle\'s messages still arrive: the toggle writes an override nothing on the receive path reads' },
+  // …and the circle's `agents` policy rides along on the shells that hold one (the box holds none, and says so there)
+  { id: 'circle-membrane-policy', pattern: /makeCircleMembraneOpts\(\{[^}]*policyStore/, shells: ['web', 'mobile'], why: 'a circle set to "no agents" still let a bot\'s messages through to a member: the agent gate had no policy to read' },
   // A BOARD WRITE IS SEALED AT THE SHELL'S ONE AGENT CALL, so no door (typed, the assistant, the "+", an announcement, the
   // next one) can store plain text in a sealed circle. The box cannot seal, and refuses there.
   { id: 'board-writes-sealed', pattern: /sealBoardWrites\(/, why: 'without it a post typed in a sealed circle, or an admin\'s announcement, is stored and carried in plain text' },
@@ -476,7 +483,12 @@ export const SEAMS = Object.freeze([
   // src/v2/circleMediaFan.js): web and mobile hand the shared inbound wiring their circle files (`circleMedia: { blobs }`;
   // the wiring adds the doors only then, circleMediaFan.test.js), the box hands the same wiring its own store. The box is
   // the device that is on while the poster is away (Frits 2026-12-23), so it holds for those away.
-  { id: 'circle-files-keep', pattern: /circleMedia: (?:\{ blobs: (?:circleMediaBlobs|boxCircleFiles) \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
+  { id: 'circle-files-keep', pattern: /circleMedia: (?:\{ blobs: (?:circleMediaBlobs|boxCircleFiles)(?:, keepsOverCap: true)? \}|circleMediaBlobs \? \{ blobs: circleMediaBlobs \})/, shells: ['web', 'mobile', 'box'], why: "a member who was away asks for a file while the poster is away too, and the box that was on all along has nothing to give" },
+  // A FILE OVER THE FAN'S CAP GOES TO THE BOX (Frits 2026-12-29): each painting shell hands its fan bucket the circle's
+  // box members (`boxes`, the shared `circleBoxesOf`), and the box's door keeps such a file unasked (`keepsOverCap`). A
+  // shell without `boxes` keeps a big file on the poster's device alone; a box without `keepsOverCap` refuses it.
+  { id: 'circle-big-files-to-box', pattern: /boxes: \(\) => circleBoxesOf\(/, shells: ['web', 'mobile'], why: "a file over the fan's cap stays on the poster's device alone, so with the poster away nobody can give it, though the box is on" },
+  { id: 'box-keeps-big-files', pattern: /circleMedia: \{ blobs: boxCircleFiles, keepsOverCap: true \}/, shells: ['box'], why: "the poster's device sends a big file to the box, and the box refuses it: with the poster away nobody can give it" },
   // A TAP ON A CIRCLE FILE this device missed asks the member who posted it, and shows the picture when it comes; the
   // decision is shared (src/v2/circleFileView.js). A shell that opened the gateway itself would leave the thumbnail
   // saying it fetches while nothing is asked. The box paints no files.

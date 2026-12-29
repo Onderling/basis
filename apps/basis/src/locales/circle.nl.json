@@ -1134,7 +1134,7 @@
   "help": {
     "circle_name": {
       "text": "Uitleg",
-      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot) — the tile + circle header title. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
+      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot): the circle's own stored name. Opened, it reads as the bot's contact, whose head says the bot's name (circle.onboarding.help_name), not this one. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
     },
     "consent_prompt": {
       "text": "Daar heb ik geen vast antwoord op. Wil je dat ik het aan de vertrouwelijke assistent vraag? Je vraag wordt dan doorgestuurd.",
@@ -2840,6 +2840,10 @@
     }
   },
   "settings": {
+    "own_agents_hint": {
+      "text": "Uit: een bot of agent in deze kring kan je niets sturen.",
+      "doc": "Under the switch Agents may contact me in a circle's settings: what switching it off does."
+    },
     "own_tasks_hint": {
       "text": "Een taak die je in deze kring oppakt, staat ook op je eigen lijst, Mijn dingen, zolang hij van jou is.",
       "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
@@ -3565,6 +3569,10 @@
     "title": {
       "text": "Mijn instellingen voor deze kring",
       "doc": "Personal override sheet heading (board 6A)."
+    },
+    "agentsMayContactMe": {
+      "text": "Agents mogen mij aanspreken",
+      "doc": "Override: allow LLM agents to address me."
     },
     "tasksToPersonal": {
       "text": "Taken → Mijn dingen",
@@ -8256,6 +8264,10 @@
     "history_export": {
       "text": "Verzegeld archief downloaden",
       "doc": "spiegel-exportknop — eenmalig verzegeld archief van het hele apparaatlog."
+    },
+    "history_export_note": {
+      "text": "Dit bestand kun je nog niet terugzetten in de app.",
+      "doc": "Mijn gegevens, geschiedenis: de regel onder de knop voor het verzegelde archief. Niets in de app leest het bestand nog terug, dus het mag niet voor een back-up doorgaan."
     },
     "pod_member_lists": {
       "text": "De ledenlijsten van mijn kringen op mijn pod bewaren, zodat een herstel ze terugbrengt",
@@ -13180,7 +13192,7 @@
     },
     "nearby_body": {
       "text": "Bij In de buurt zie je wie er dichtbij ook openstaat, alleen als jij en zij dat aanzetten. Je kunt een vraag stellen (\"wie heeft een boormachine?\"). Die gaat naar wie er openstaat; hun apparaat kijkt zelf of het past bij wat zij aanbieden, en jij hoort het alleen als zij antwoorden.",
-      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js). Also shown once under the Nearby title, the first time this device opens Nearby (nearbyFirstOpenIntro)."
     },
     "keys_title": {
       "text": "Je sleutels",

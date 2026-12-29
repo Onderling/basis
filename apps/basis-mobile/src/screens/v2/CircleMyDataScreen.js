@@ -796,6 +796,10 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
                   <Text style={styles.actionLabel}>{t('circle.mydata.history_export')}</Text>
                 </Pressable>
               ) : null}
+              {typeof agent.exportHistoryArchive === 'function' ? (
+                // nothing in the app reads this file back yet, so the button must not pass for a backup
+                <Text style={styles.privacyBody} testID="mydata-history-export-note">{t('circle.mydata.history_export_note')}</Text>
+              ) : null}
             </Section>
           );
         })() : null}

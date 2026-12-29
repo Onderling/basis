@@ -130,6 +130,10 @@ async function indexCircle(agent, circleId, rows, out = undefined) {
   if (!gidx || !rows.length) return false;
   if (out === undefined ? await outOfCircle(agent, circleId, rows) : out) { gidx.removeCircle?.(circleId); return false; }
   try { gidx.setCircle(circleId, rows.flatMap((m) => [m?.addr, m?.webid, m?.pubKey])); } catch { /* never fatal */ }
+  // …its proven bots, by every key their row names (the inbound agent gate asks "is this peer an agent HERE"), and my
+  // own address in it (the gate's "which circle is this envelope in": the address of mine it was sent to)
+  try { gidx.setAgents?.(circleId, rows.filter((m) => m?.provenKind === 'function').flatMap((m) => [m?.addr, m?.webid, m?.pubKey])); } catch { /* never fatal */ }
+  try { gidx.setOwnAddress?.(circleId, agent.circleAddressFor?.(circleId) ?? null); } catch { /* never fatal */ }
   return true;
 }
 

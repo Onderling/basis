@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { uploadBlob, openBlob, createBlobGatekeeper } from '@onderling/blob-gateway';
 import { hashHex } from '@onderling/core';
-import { createFanMediaBucket, makeCircleMediaPeerHandler, makeCircleMediaRequestHandler } from '../../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, makeCircleMediaPeerHandler, makeCircleMediaRequestHandler, FAN_SEALED_MAX_CHARS } from '../../src/v2/circleMediaFan.js';
 import { forgetPostFiles } from '../../src/v2/circleFileView.js';
 
 const sealedDigest = (sealed) => `sha256:${hashHex(sealed)}`;
@@ -99,6 +99,28 @@ describe('the box, fanned a wrong copy first', () => {
     const ask = makeCircleMediaRequestHandler({ blobs: box.blobs, memberRefOf: async () => 'bram', answer: async (a) => { answered.push(a.sealed); } });
     await ask('bram-addr', { circleId: C, key: up.key, digest: up.manifestLine.enc.digest });
     expect(answered).toEqual([up.ciphertext]);
+  });
+
+  // THE BOX KEEPS A FILE OVER THE FAN'S CAP UNASKED (keepsOverCap): two posts naming one key, each sent to it, are both
+  // kept, beside each other, and each ask gets the copy its digest names
+  it('keeps two over-cap copies under one key and answers each ask with the copy it names', async () => {
+    const big = (n) => new Uint8Array(200 * 1024).map((_, i) => (i * n) % 251);
+    const up = await annaPosts(Buffer.from(big(7)).toString('latin1'));
+    const theirs = sealOf(Buffer.from(big(11)).toString('latin1'));
+    expect(up.ciphertext.length).toBeGreaterThan(FAN_SEALED_MAX_CHARS);
+    expect(theirs.length).toBeGreaterThan(FAN_SEALED_MAX_CHARS);
+    const blobs = blobsWith(); const refused = [];
+    const door = makeCircleMediaPeerHandler({ blobs, keepsOverCap: true, isMember: async () => true, memberRefOf: async (_c, addr) => addr, onRefused: (w) => refused.push(w) });
+    expect(await door('anna', { circleId: C, key: up.key, sealed: up.ciphertext })).toBe(undefined);
+    expect(await door('mallory', { circleId: C, key: up.key, sealed: theirs })).toBe(undefined);
+    expect(refused).toEqual([]);
+    const answered = [];
+    const ask = makeCircleMediaRequestHandler({ blobs, memberRefOf: async (_c, addr) => addr, answer: async (a) => { answered.push(a.sealed); } });
+    await ask('bram', { circleId: C, key: up.key, digest: up.manifestLine.enc.digest });
+    await ask('cor', { circleId: C, key: up.key, digest: sealedDigest(theirs) });
+    expect(answered[0] === up.ciphertext, 'Bram, asking for Anna\'s file, got another copy').toBe(true);
+    expect(answered[1] === theirs, 'Cor, asking for the second post\'s file, got another copy').toBe(true);
+    expect(answered).toHaveLength(2);
   });
 });
 

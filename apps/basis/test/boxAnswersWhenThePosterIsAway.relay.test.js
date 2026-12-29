@@ -5,8 +5,8 @@
  * real relay: Ann's file reaches the box alone (Bob was away), Ann's device goes off, and Bob's tap (`openCircleCardLine`,
  * the path web's card and the phone's card open through) asks Ann, hears nothing, asks the box, and the file opens.
  *
- * The file is one the circle fans (under the fan's cap): a file over it stays on the poster's device, and nothing carries
- * it to the box (the box keeps an unasked file only under the cap, as every member does).
+ * The file is one the circle fans (under the fan's cap); a file over it goes to the box alone and is given the same way
+ * (boxKeepsBigFiles.relay.test.js).
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { readdirSync, existsSync } from 'node:fs';

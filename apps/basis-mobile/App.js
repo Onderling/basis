@@ -577,6 +577,7 @@ export default function App() {
             ...makeCircleMembraneOpts({
               overrideStore: makeMemberOverrideStoreRN(AsyncStorage),
               groupsIndex: circleGroupsIndexRef.current,
+              policyStore: makeCirclePolicyStoreRN(AsyncStorage),   // the circle's `agents` policy (web the same)
             }),
           },
           // The per-user address-fallback setting, read LIVE (batch 4, web≡mobile) — a sync read off

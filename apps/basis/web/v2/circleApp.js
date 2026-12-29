@@ -274,7 +274,7 @@ import { encodeImageFile, attachRefusal } from '../../src/v2/attachmentEncoder.j
 // the circle composer shows NO attach affordance. Swap point for real infra (S3/R2 +
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
-import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, circleBoxesOf, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
 import { viewCircleFile, forgetPostFiles, openCircleCardLine } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
@@ -425,7 +425,7 @@ import {
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
 import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
-import { circleHeadBack, backToCircle } from '../../src/v2/circleHead.js';
+import { circleHeadBack, backToCircle, circleViewHead } from '../../src/v2/circleHead.js';
 import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 // D1 (§5A) — per-circle action-frequency counter behind the quickActions block.
 import { createActionFrequencyStore, actionFrequencyIo } from '../../src/v2/actionFrequency.js';
@@ -836,6 +836,7 @@ import {
   sharedFilesFromListFiles, FOLIO_SHARE_FILTERS,
 } from '../../src/v2/folioSharedFilters.js';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
+import { nearbyFirstOpenIntro } from '../../src/v2/introDeck.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
 import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
@@ -2286,7 +2287,9 @@ async function resolveCircleMediaComposition(circleId, policy) {
     circleId, getSealStrategy, localActor: LOCAL_ACTOR,
     bucket: createFanMediaBucket({
       blobs: circleMediaBlobs, circleId,
-      fan: ({ key, sealed }) => rawCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed }),
+      fan: ({ key, sealed, to }) => rawCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed, ...(to ? { to } : {}) }),
+      // a file over the fan's cap goes to the circle's box alone, which gives it while this device is away
+      boxes: () => circleBoxesOf({ callSkill: rawCallSkill, circleId, except: [LOCAL_ACTOR] }),
     }),
   });
 }
@@ -4612,6 +4615,14 @@ function showNearby() {
   const mesh = null;
   // whether the room self chose a level: until it did, the device is never announced (read below, async)
   let roomLevelSet = false;
+  // the first open on this device: the introduction's Nearby words under the title, for this open (marked seen at once)
+  let firstOpenIntro = null;
+  onboardingFlags.isNearbyIntroSeen().then((seen) => {
+    firstOpenIntro = nearbyFirstOpenIntro({ seen });
+    if (!firstOpenIntro) return;
+    onboardingFlags.markNearbyIntroSeen();
+    if (nearbyScreen) draw(nearbyScreen.model());
+  }).catch(() => {});
   nearbyScreen = createNearbyScreen({
     ...(ensureNearbyRoom()?.screenDeps() ?? {}),
     // an ask is weighed against THE ROOM SELF's drivers (on this device, never sent); the shared-skills line shows its offerings
@@ -4696,7 +4707,7 @@ function showNearby() {
   }) ?? null;
 
   const draw = (model) => renderCircleNearby(rootEl, {
-    model, t, composing, notice,
+    model, t, composing, notice, intro: firstOpenIntro,
     // who this device enters the room as — and, when several selves are ticked and none chosen, the one question
     roomSelf: {
       view: nearbyRoomSelfNow().view,
@@ -9249,7 +9260,13 @@ function showCircle(id, circle, policy) {
         // Re-materialize so the row's own ordering reflects the new count.
         loadScreen();
       },
-      onBack:   showLauncher,
+      // back to where the head says it goes: the circle list, or Contacten for a contact's conversation (the help bot)
+      onBack:   () => {
+        if (circleViewHead(circle, t).back.to !== 'contacten') { showLauncher(); return; }
+        setActiveCircle(null);
+        try { sessionStorage.removeItem(storageName('activeCircle')); } catch { /* ignore */ }
+        showContacts().catch(() => {});
+      },
       onSend:   async (text) => {
         const line = String(text ?? '').trim();
         if (!line) return;
@@ -10800,7 +10817,7 @@ async function boot() {
       // object, never replace it: the give-up consumers ride the same bag.
       secureAgentOpts: {
         ...makeGiveUpConsumers({ deliveryMap: deliveryStateMap }),
-        ...makeCircleMembraneOpts({ overrideStore, groupsIndex: circleGroupsIndex }),
+        ...makeCircleMembraneOpts({ overrideStore, groupsIndex: circleGroupsIndex, policyStore }),   // + the circle's `agents` policy
       },
       // The per-user address-fallback setting, read LIVE (batch 4) — a function, so a toggle flip
       // reaches the very next send without an agent reboot. The seam inside (`reliableSend`'s

@@ -49,3 +49,17 @@ export function introNext(index) {
   const step = introStep(index);
   return step.isLast ? null : step.index + 1;
 }
+
+/**
+ * Nearby the first time it is opened on this device: the deck's own Nearby card body, the same words the introduction
+ * says (no copy of them), shown as a note under the Nearby title for that open. Frits 2026-12-29: a first user has no
+ * idea what Nearby can do, and the introduction already says it. `seen` is the device's once-only mark
+ * (`onboardingFlags.isNearbyIntroSeen`); anything but a plain `false` (seen, or the read failed) shows nothing. The
+ * shells mark it seen when they show it, so it goes once it was opened, as the deck does.
+ * @param {{seen?: boolean}} [a]
+ * @returns {{bodyKey: string}|null}
+ */
+export function nearbyFirstOpenIntro({ seen = true } = {}) {
+  if (seen !== false) return null;
+  return { bodyKey: introStep(INTRO_CARDS.indexOf('nearby')).bodyKey };
+}

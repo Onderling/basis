@@ -1,6 +1,6 @@
 import { storageName } from './storageRegister.js';   // every storage name from the one register
 /**
- * onboardingFlags — the two one-time first-run booleans, shared web ↔ mobile.
+ * onboardingFlags — the one-time first-run booleans, shared web ↔ mobile.
  *
  * There was no existing first-run flag; this establishes it. Two markers:
  *   - `helpCircleProvisioned` — the help circle + Onderling-bot were provisioned once
@@ -19,6 +19,8 @@ export const ONBOARDING_DONE_KEY = storageName('onboardingDone');
 export const INTRO_CARD_SEEN_KEY = storageName('introCardSeen');
 /** The first open's three doors were answered on this device (one chosen): the screen does not come back. */
 export const FIRST_OPEN_SEEN_KEY = storageName('firstOpenSeen');
+/** The Nearby tab was opened once on this device, so the introduction's Nearby words were shown there (`nearbyFirstOpenIntro`). */
+export const NEARBY_INTRO_SEEN_KEY = storageName('nearbyIntroSeen');
 /** The recovery phrase was written down (or photographed) on this device — the key card is done. */
 export const KEY_SAVED_KEY = storageName('mnemonicAck');
 /** The key card was put away with "Later" until this moment (epoch ms, as a string). */
@@ -46,6 +48,8 @@ export function createOnboardingFlags(io = {}) {
     markIntroSeen: () => write(INTRO_CARD_SEEN_KEY),
     isFirstOpenSeen: () => read(FIRST_OPEN_SEEN_KEY),
     markFirstOpenSeen: () => write(FIRST_OPEN_SEEN_KEY),
+    isNearbyIntroSeen: () => read(NEARBY_INTRO_SEEN_KEY),
+    markNearbyIntroSeen: () => write(NEARBY_INTRO_SEEN_KEY),
     isKeySaved: () => read(KEY_SAVED_KEY),
     markKeySaved: () => write(KEY_SAVED_KEY),
     keySnoozedUntil: async () => {

@@ -97,7 +97,7 @@ export const folioManifest = {
   // PLAN-capability-arc §1a). This declaration IS the member-facing capability set. Equals the current derived
   // set (inert), now explicit. `note` (an itemType) carries no member capability — its ops are domain/read-only.
   nouns: {
-    file: { atoms: ['add', 'list', 'get', 'remove'] },
+    file: { atoms: ['add', 'list', 'get', 'remove'], names: { nl: { one: 'bestand', other: 'bestanden' }, en: { one: 'file', other: 'files' } } },
   },
 
   operations: [

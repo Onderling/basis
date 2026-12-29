@@ -108,10 +108,10 @@ export const householdManifest = {
   // atom resolved per noun (addItem for the list nouns, addTask for `task`),
   // both now routed through the single shared `createHouseholdItem` create path.
   nouns: {
-    shopping: { atoms: ['add', 'list', 'complete', 'remove'] },
-    errand:   { atoms: ['add', 'list', 'complete', 'remove'] },
-    repair:   { atoms: ['add', 'list', 'complete', 'remove'] },
-    schedule: { atoms: ['add', 'list', 'complete', 'remove'] },
+    shopping: { atoms: ['add', 'list', 'complete', 'remove'], names: { nl: { one: 'boodschap', other: 'boodschappen' }, en: { one: 'shopping item', other: 'shopping' } } },
+    errand:   { atoms: ['add', 'list', 'complete', 'remove'], names: { nl: { one: 'klusje', other: 'klusjes' }, en: { one: 'errand', other: 'errands' } } },
+    repair:   { atoms: ['add', 'list', 'complete', 'remove'], names: { nl: { one: 'reparatie', other: 'reparaties' }, en: { one: 'repair', other: 'repairs' } } },
+    schedule: { atoms: ['add', 'list', 'complete', 'remove'], names: { nl: { one: 'punt op het rooster', other: 'rooster' }, en: { one: 'schedule item', other: 'schedule' } } },
     contact:  { atoms: [] },   // only the `register` domain verb
     // §1b "declare a noun → get CRUD free" — a free-form circle note. Declares CRUD atoms with NO
     // implementing op: `createHouseholdService.callCapability` serves it via `createGenericAtomHandlers`

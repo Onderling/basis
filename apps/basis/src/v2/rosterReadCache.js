@@ -37,6 +37,7 @@ const NON_ROSTER_READS = new Set([
   'listFeed', 'listPosts', 'searchPosts', 'whoAmI', 'getCurrentGroup', 'listSkills', 'getProfile',
   'listGroupChatHistory', 'listMyHandle', 'getGroupInvite', 'listGrants', 'getPolicy', 'briefSummary',
   'getGroupRules', 'getCurrentMembershipCode', 'getMyProfile', 'listMyHandles',
+  'myCircleExit',   // asked before every write into a circle (circleWriteOpen.js): a fold read, it writes nothing
 ]);
 
 /**

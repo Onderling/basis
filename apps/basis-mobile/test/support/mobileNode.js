@@ -168,7 +168,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     t,
     secureAgentOpts: {
       ...makeGiveUpConsumers({ deliveryMap }),
-      ...makeCircleMembraneOpts({ overrideStore: makeMemberOverrideStoreRN(AsyncStorage), groupsIndex }),
+      ...makeCircleMembraneOpts({ overrideStore: makeMemberOverrideStoreRN(AsyncStorage), groupsIndex, policyStore }),
     },
     allowAddressFallback: () => deliverySettingsCache.allowFallback === true,
     circlesForPeer: (addr) => groupsIndex.groupsFor(addr),

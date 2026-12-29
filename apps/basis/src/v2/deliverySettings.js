@@ -208,6 +208,19 @@ export function deliveryPresentation(state, { mine = true, reason = null, waitin
 }
 
 /**
+ * WHAT A DELIVERY CHIP SAYS, as one key: it moves whenever the mark or the words move (the state, the reason's words,
+ * the count it still waits for, the relay's give-up hint). A chip a tap opened stays open for one key, so it closes
+ * again when what it says changes; web repaints a new chip then, the same.
+ * @param {ReturnType<typeof deliveryPresentation>} p
+ * @returns {string|null}
+ */
+export function deliveryShownKey(p) {
+  if (!p) return null;
+  const vars = p.labelVars ? `${p.labelVars.reached ?? ''}/${p.labelVars.of ?? ''}` : '';
+  return [p.state, p.glyph, p.labelKey, vars, p.hintKey ?? ''].join('|');
+}
+
+/**
  * ⚠️ **There is no `recordDelivery` here, deliberately.**
  *
  * Storing per-message delivery state already exists: `createDeliveryStateMap` in

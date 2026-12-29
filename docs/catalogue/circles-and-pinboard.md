@@ -47,6 +47,14 @@ catalogue baseline until it is.
   cannot be placed. Read from the same fold as the invite verdict, placed in the membership lane's own causal order
   (`causalPlace` in `packages/core` rosterFold: an ancestry path in the statements' parents, the same on every device
   that has folded both, never a clock). An exit concurrent with the admission cannot be placed: null.
+- **A write into a circle the person left** (`pinboard` op `myCircleExit {groupId}`, the circle list's own reading for
+  one circle, asked as that circle's self, a persona's circle as the persona): every write whose op declares
+  `writes.what: 'content'` (lists, calendar, tasks, board posts, files, a line's fan) is refused at the outer waist
+  (`circleActRefusal` in `apps/basis/src/v2/circleActGate.js`, layer `admission`, codes `circle-left` /
+  `circle-removed`) for a person's act (a tap, a typed line, the box's bot door); the circle's control and keys stay
+  open (a leave, a new join, closing a removed circle). This device's own door-less fans are not judged there (the
+  receivers judge what arrives). A read that fails is no leave: the write goes on. Proven by
+  `everyWriteIntoALeftCircleIsRefused.relay.test.js`.
 - **Who asks**: the per-circle control-agent router (`apps/basis/src/v2/circlePodProducer.js`), on every compute of a
   join's key change and of a device's enrolment (the device's owner); out drops the change, null writes nothing and
   goes to the refusal log (`member-unknown`). Both shells and the relay harness compose it the same way.
@@ -98,13 +106,15 @@ catalogue baseline until it is.
   `broadcastCircleMedia` narrowed to the asker, only to a member on its own roster, only for a file it holds, and one
   asker once per key per few minutes (`circleMedia.answerEveryMs`). The ask is a tap on the file (`circleFileView.js`
   `viewCircleFile`, web and phone): the thumbnail shows marked waiting, and the picture takes its place when it comes.
-- **A file over the fan's cap stays with the poster** (`circleMediaFan.js` `createFanMediaBucket`, `keepFannedMedia`): a
-  file between the cap and `circleMedia.askedFileMaxBytes` (5 MB) is kept on the poster's device and not fanned; a member
-  gets it only by the ask above. The tap notes the ask on this device's bucket first (`bucket.expect`), and the member's
+- **A file over the fan's cap goes to the box alone** (`circleMediaFan.js` `createFanMediaBucket` with `boxes`
+  (`circleBoxesOf`), `keepFannedMedia` with `keepsOverCap`): a file between the cap and `circleMedia.askedFileMaxBytes`
+  (5 MB) is kept on the poster's device and sent to the circle's box members alone (the rows the roster proves a
+  function), never fanned to every member; the box keeps it unasked (the box's door alone, `keepsOverCap`), so it gives it
+  while the poster is away. A circle with no box keeps it on the poster's device. A member gets it only by the ask above. The tap notes the ask on this device's bucket first (`bucket.expect`), and the member's
   door keeps a file over the cap only as the answer to that ask, for that circle, once. The answer travels in chunks (the
   secure agent's `peerChunking.js`); its reassembler holds no more for one transfer than such an answer
-  (`CHUNK_TRANSFER_MAX_CHARS`, handed by `realAgent` as `chunkMaxTransferChars`). The box keeps only what is fanned, so
-  it does not keep these.
+  (`CHUNK_TRANSFER_MAX_CHARS`, handed by `realAgent` as `chunkMaxTransferChars`). Proven by
+  `boxKeepsBigFiles.relay.test.js` (a ~200 KB file, the poster away, the box gives it).
 - **The box keeps a circle's files** (`apps/basis/bin/device-runner.mjs`, `attachmentBlobStore.js` `createFileBlobStore`):
   what a member fans is kept on the box's disk, sealed at rest, and a member who missed a file can ask the box, which
   answers by the same rules as a phone. A post deleted on a device takes its files from that device only
@@ -159,6 +169,7 @@ catalogue baseline until it is.
 
 <!-- catalogue-ops
 pinboard: memberStatus
+pinboard: myCircleExit
 pinboard: getCurrentMembershipCode
 pinboard: broadcastCircleMedia
 pinboard: askCircleMedia

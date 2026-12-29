@@ -29,13 +29,17 @@ const threadEntries = (log, id) => log.query({}).filter((e) => e?.payload?.threa
 function door() {
   const clock = { now: 1_000 * DAY };
   const eventLog = new EventLog({ initial: [], muted: [], now: () => clock.now, retention: retentionFromDays(14) });
-  const threads = createBotThreads({ eventLog, store: memoryThreadStore(), now: () => clock.now });
+  const store = memoryThreadStore();
+  const threads = Object.assign(createBotThreads({ eventLog, store, now: () => clock.now }), { store });
   const bridge = new InMemoryBridge({ id: 'telegram' });
   const mock = createMockHouseholdAgent();
   // the household's store: what a turn adds is a row here (the mock agent adds nothing of its own)
   const rows = [];
+  const calls = [];
   const agent = {
+    calls,
     callSkill: async (app, op, args) => {
+      calls.push([app, op, args]);
       if (app === 'household' && op === 'addItem') { rows.push({ id: `row-${rows.length + 1}`, type: args.type, label: args.text }); return { ok: true, message: `+ ${args.text}` }; }
       if (app === 'household' && op === 'listOpenItems' && args?.type && args.type !== 'chore') return { items: rows.filter((r) => r.type === args.type) };
       return mock.callSkill(app, op, args);
@@ -116,6 +120,62 @@ describe('/vergeet — a person empties their own thread', () => {
     const left = threadEntries(d.eventLog, 'telegram:111').map((e) => e.payload.text);
     expect(left.some((x) => /\/mine|\/help/.test(x)), JSON.stringify(left)).toBe(false);
     expect(threadEntries(d.eventLog, 'telegram:222')).toHaveLength(before222);
+  });
+
+  it('drops the thread\'s row too (its memory mode, its language): a restore shows no trace the thread was there', async () => {
+    const d = door();
+    await d.start();
+    d.threads.setMode('telegram:111', 'long');
+    d.threads.setLang('telegram:111', 'en');
+    d.threads.setLang('telegram:222', 'en');
+    await d.say('111', '/mine');
+    await d.say('222', '/mine');
+    const store = d.threads.store;
+    expect((await store.get('telegram:111'))?.lang, 'the row was written').toBe('en');
+    d.clock.now += 1;
+    expect(await d.say('111', '/vergeet')).toContain('circle.bot.forget_done');
+    await d.runner.idle();
+    await new Promise((r) => setTimeout(r, 0));
+    const row = await store.get('telegram:111');
+    expect(row?.memory, 'the memory mode outlived /vergeet').toBeUndefined();
+    expect(row?.lang, 'the language outlived /vergeet').toBeUndefined();
+    expect(d.threads.modeOf('telegram:111')).toBe('short');
+    expect(d.threads.langOf('telegram:111')).toBeNull();
+    expect((await store.get('telegram:222'))?.lang, 'another person\'s row went too').toBe('en');
+    expect(d.agent.calls.some(([a, o, x]) => a === 'household' && o === 'flushHistoryMirror' && x?.head === true), 'the mirror\'s head still carries the row').toBe(true);
+  });
+
+  it('memory was off: the reply says the settings are back to the standard and that memory is on again', async () => {
+    const d = door();
+    await d.start();
+    d.threads.setMode('telegram:111', 'off');
+    await d.say('111', '/mine');
+    d.clock.now += 1;
+    const reply = await d.say('111', '/vergeet');
+    expect(reply).toContain('circle.bot.forget_done');
+    expect(reply, 'memory off became short without a word').toContain('circle.bot.forget_settings_reset_memory');
+    expect(d.threads.modeOf('telegram:111')).toBe('short');
+  });
+
+  it('a setting other than memory was chosen: the reply says the settings are back to the standard', async () => {
+    const d = door();
+    await d.start();
+    d.threads.setLang('telegram:111', 'en');
+    await d.say('111', '/mine');
+    d.clock.now += 1;
+    const reply = await d.say('111', '/vergeet');
+    expect(reply).toContain('circle.bot.forget_settings_reset');
+    expect(reply).not.toContain('circle.bot.forget_settings_reset_memory');
+  });
+
+  it('only the defaults: no word about settings', async () => {
+    const d = door();
+    await d.start();
+    await d.say('111', '/mine');
+    d.clock.now += 1;
+    const reply = await d.say('111', '/vergeet');
+    expect(reply).toContain('circle.bot.forget_done');
+    expect(reply).not.toContain('circle.bot.forget_settings_reset');
   });
 
   it('is said only in the person\'s own chat: from a group it forgets nothing', async () => {

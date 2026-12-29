@@ -80,7 +80,7 @@ import {
 import { MEMBERSHIP_LANE } from '../../v2/membershipManifest.js';
 import { forkedActJudge } from '../../v2/forkedKeyActs.js';
 import { GOVERNANCE_LANE } from '../../v2/governanceManifest.js';
-import { makeMembershipRail, makeMembershipEmitter, MEMBERSHIP_CATCHUP_SUBTYPES, MEMBERSHIP_BROADCAST, MEMBERSHIP_RAIL_KINDS, COMPACT_SUPERSEDED_PROPS, bindsOnRows, whenCreateStored, railHoldsCreate } from '../../v2/membershipRail.js';
+import { makeMembershipRail, makeMembershipEmitter, MEMBERSHIP_CATCHUP_SUBTYPES, MEMBERSHIP_BROADCAST, MEMBERSHIP_RAIL_KINDS, COMPACT_SUPERSEDED_PROPS, bindsOnRows, whenCreateStored, railHoldsCreate, deviceSelves } from '../../v2/membershipRail.js';
 import { givenUpHooks } from '../../v2/membershipLateRecipient.js'; // the membership rider — statements ride the device log
 import { createLateRecipientWaits } from './lateRecipientWaits.js';
 import { makeItemsRail, makeItemsEmitter, routeItemsMirror, ITEMS_CATCHUP_SUBTYPES, OWN_ITEMS_CATCHUP_SUBTYPES, ITEMS_BROADCAST } from '../../v2/itemsRail.js';
@@ -140,7 +140,8 @@ import { bookRowsOf } from '../../v2/contactsSource.js';   // a listContacts rep
 import { KEEP_DAYS_KEY, roomRetentionMs, makeRoomKeeper, earlierInTheRoom } from '../../v2/nearbyKept.js';
 import { recordOwnAction, ownRetentionMs, OWN_RECORD_KEY, OWN_KEEP_WEEKS_KEY, ownActionRows, ownActionsExport, OWN_ACTION_KIND, noteOwnOutcome } from '../../ownActions.js';   // the person's own acts, at the outer waist
 import { createRestartState, restartRefusal, asksRestart } from '../../v2/restartRequired.js';   // after a reloadRequired result the waist refuses writes until a new start
-import { circleActRefusal, writeIntoRefusal, gateRefusalKey } from '../../v2/circleActGate.js'; import { contactSealTarget } from '../../v2/contactSealTarget.js';   // a person's write in a circle asks that circle's capability set, at the outer waist
+import { circleActRefusal, writeIntoRefusal, gateRefusalKey } from '../../v2/circleActGate.js';   // a person's write in a circle asks that circle's capability set, at the outer waist
+import { contactSealTarget } from '../../v2/contactSealTarget.js';   // the one decision the direct-message seal and the thread header share
 import { keptPolicyChangesOf, requestKeptPolicyChanges } from '../../v2/keptPolicyChanges.js';   // a write into another circle judged as its receivers judge it
 import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
 import { makeSyncSelection } from '../../v2/syncSelection.js';
@@ -380,7 +381,8 @@ import { isDirectPayload } from '../../v2/directDoors.js';   // a block refuses 
 import { composeExtensions }               from '../../v2/extensionCatalogue.js';   // the extensions a node runs with, checked + their types registered                // the catalogue `/help` prints from
 import { listsManifest }                   from '../../../../lists/manifest.js';         // the composable lists' contract — the default table below serves it
 import { ownStoreAsSelf, OwnViewRefused } from '../../v2/ownStoreAsSelf.js';   // a person's own lists as one self: default-deny
-import { makeListsOps }                    from '../../v2/listsOps.js'; import { openCircleForWrite } from '../../v2/circleWriteOpen.js';
+import { makeListsOps }                    from '../../v2/listsOps.js';
+import { openCircleForWrite, circleExitReader } from '../../v2/circleWriteOpen.js';   // a write opens its circle; one left is refused
 import { makeTasksOps, TASKS_IN_CIRCLE_OPS } from '../../v2/tasksOps.js';   // the bot's chores over the circle's store
 import { linkOfferMessage, encodeLinkOffer, linkedBotsOf, LINK_OPS, LINKED_COMPANION_OP, IDENTITY_LINK_REVOKE_SUBTYPE } from '../../v2/identityLink.js';   // the identity link's offer, turns and revokes
 import { createIdentityLinks }        from '../../v2/identityLinkView.js';   // the bot's statement → a contact row
@@ -526,6 +528,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // The personal history mirror's state — assigned at the end of boot (the sync block); declared
   // here so the params dispatch (a live switch flip) can kick the reconciler.
   let historyMirror = null;
+  // the restore found the pod's history of another data version (`hydrateHistory`'s other-version): its mark, for My data
+  let historyOtherVersion = null;
   // this device has hydrated the person's history from the mirror once (the host vault, sealed): the restore's own mark
   const HISTORY_HYDRATED_KEY = 'history-hydrated';
   // the circles the last recovery file listed with only this person in them (aloneCirclesOf): what the retire's finish
@@ -1021,6 +1025,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // THE FACTS OF A CIRCLE'S CREATION (foundingFacts.js): where this self founded a circle, its commitment is made from the creation's nonce
   const foundings = createFoundingFacts({ landed: (circleId) => (typeof membershipRead?.landed === 'function' ? membershipRead.landed(circleId) : []) });
   const selfRefOfRuntime = (rt) => ((rt === persona ? chatId : rt?.chatId)?.pubKey ?? null);   // the member ref a persona runtime signs as
+  const selves = deviceSelves({ runtimes: () => personas.values(), refOf: selfRefOfRuntime });   // every self this device holds: refs, and keys in a circle
   const foundingSelfOf = (p) => ({ founder: selfRefOfRuntime(p), authority: p.authorityPubKeyB64 ?? null, personKey: p.personKey ? { version: p.personKey.version, pubKey: p.personKeyPubOf(p.personKey) } : null });
   const ownCeremonyNonceFor = (circleId) => foundings.nonceOf(circleId, selfRefOfRuntime(personaOf(circleId)));
   const ceremonyCommitmentFor = (circleId) => personaOf(circleId).ceremonyCommitmentFor(circleId, ownCeremonyNonceFor(circleId));
@@ -5736,10 +5741,15 @@ export async function createRealHouseholdAgent(opts = {}) {
     podDoorRetry.timer?.unref?.();
   };
   hostAgent.register('podSessionReady', async () => openPodSessionDoor(), { visibility: 'private' });
-  // THE MIRROR WRITES WHAT IT HOLDS NOW (the shells, when the app goes to the background): no mirror running is no error
-  hostAgent.register('flushHistoryMirror', async () => {
+  // THE MIRROR WRITES WHAT IT HOLDS NOW (the shells, when the app goes to the background): no mirror running is no error.
+  // `head: true` writes the head again too, also with no entry waiting: what it carries changed (a forgotten thread's row)
+  hostAgent.register('flushHistoryMirror', async ({ parts } = {}) => {
     if (!historyMirror) return [DataPart({ ok: true, flushed: false })];
-    try { await historyMirror.flush(); return [DataPart({ ok: true, flushed: true })]; }
+    try {
+      await historyMirror.flush();
+      if (parts?.[0]?.data?.head === true) await historyMirror.writeHead?.();
+      return [DataPart({ ok: true, flushed: true })];
+    }
     catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'flush-failed' })]; }
   }, { visibility: 'private' });
   async function openPodSessionDoor() {
@@ -6455,7 +6465,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     membershipRail = makeMembershipRail({
       mayChain,   // the restore's hold (restoreHold.js)
       eventLog: opts.deviceLog,
-      circleIdentityFor,
+      circleIdentityFor, ownKeysIn: selves.keysIn,   // …and every other self's key there: its own leave as a persona binds
       ownCeremonyCommitmentFor: ceremonyCommitmentFor,
       ownCeremonyNonceFor,   // …and the creation's nonce where this self founded the circle (core foundingId.js)
       myRef: circleSelfRef,   // in a persona's circle, the persona — beside its per-circle key
@@ -7206,7 +7216,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // roster projection verifies. One global key across circles would re-link memberships; this doesn't.
     // In a persona's circle both are the persona's: its per-circle key (`circleIdentityFor` routes through `personaOf`)
     // and its webid as the ref the roster verifies.
-    circleSignerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: circleSelf(circleId).webid ?? chatId.pubKey }),
+    circleSignerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: circleSelf(circleId).webid ?? chatId.pubKey, others: () => selves.keysIn(circleId) }),   // others: this device's other selves there, asked only when needed (a leave unbinds the persona)
     // The person's OWN profile (handle, display name, availability, place) is the persona record of the caller's self:
     // the general persona's for this device's own webid, a persona's for that persona's webid, nothing for anyone else.
     // the contact book's home: the own-devices store, a row written as the self it is filed under
@@ -7594,6 +7604,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // A READ FROM INSIDE ITS OWN RUN is refused where the host can say which run a call is inside (`opts.rosterReadContext`:
   // an AsyncLocalStorage on node — the box, every test boot); the phone and the web have no async context, and the same
   // shared code runs there with every path the tests reach already proved not to re-enter (rosterReadCache.js).
+  const circleExitOf = circleExitReader((...a) => callSkill(...a), selves.refs);   // has this device's person left a circle? every self it holds is asked (a leave unbinds the persona)
   const rosterReads = createRosterReadCache({
     context: opts.rosterReadContext ?? null,
     onReentry: (key) => console.error(`[realAgent] refused a roster read asked from inside its own run (${key}): a check reached from the roster read reads the roster again`),
@@ -7621,7 +7632,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     return perLang(defaultListsByLang, lang, (tLang) => ({
       manifest: listsManifest,
       ops: makeListsOps({
-        storeFor: (circleId) => householdService.stores.getStore(circleId), peekStoreFor: (circleId) => (householdService.stores.has(circleId) ? householdService.stores.getStore(circleId) : null), openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill, ensureCircleSync }),   // a read looks; a write opens its circle, one left is refused
+        storeFor: (circleId) => householdService.stores.getStore(circleId), peekStoreFor: (circleId) => (householdService.stores.has(circleId) ? householdService.stores.getStore(circleId) : null), openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill, exitOf: circleExitOf, ensureCircleSync }),   // a read looks; a write opens its circle, one left is refused
         // No localisation on a bare agent: a key IS the message (the basis default table's rule); a call's language wins.
         t: tLang,
         activeCircle: () => resolveCircleId({}),
@@ -8732,9 +8743,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // A CONTENT FAN (an item, a chat line) is remembered against the addresses known now, before it goes — every shell's
       // send passes here (the web composer's fan-out, the box's bot, the lanes' emitters) — and told again, by the same op
       // as the circle, when a member it could not reach yet has an address (`tellLateRecipients` below)
-      await contentFansRef.current?.contentFanStarts(realOpId, realArgs);
-      const out = await runPinboard().then(async (o) => { if (o?.error) await minted?.undo(); return o; }, async (err) => { await minted?.undo(); throw err; });
-      contentFansRef.current?.contentFanEnded(realOpId, realArgs, out);
+      const out = await (contentFansRef.current?.fanSpan ?? ((_o, _a, run) => run()))(realOpId, realArgs, () => runPinboard().then(async (o) => { if (o?.error) await minted?.undo(); return o; }, async (err) => { await minted?.undo(); throw err; }));   // its start, the op, its end (lateRecipientWaits fanSpan)
       rosterReads.afterWrite(realOpId, realArgs?.groupId ?? null);
       // a write that may have grown a roster (an address announced, a seed recorded): a statement this device fanned
       // before that member's address was known is told to them now (only circles with one remembered — cheap otherwise)
@@ -9231,6 +9240,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       ...hostHistory(opts).hydrateOpts,   // what the host adds: its data mark, what it keeps beside the log (a box)
     });
     if (typeof console !== 'undefined') console.info(`[history-restore] ${r.answer}: recent window live: ${r.recent} entries (tail follows)`);
+    historyOtherVersion = r.answer === 'other-version' ? { mark: r.otherMark ?? null } : null;
     if (r.answer === 'read') {
       try { await r.tailDone; } catch { /* logged inside */ }
       membershipStored.historyLanded(opts.deviceLog, r.hydratedIds);
@@ -9457,7 +9467,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // (L1042; the shell hands in only its stores, `circleCapabilityInputs`); refused, it is recorded as refused
       const refusal = await circleActRefusal({
         app: appOrigin, op: opId, args, ctx, manifests: allManifests(),
-        activeCircle: getActiveHouseholdCircleId, inputs: opts.circleCapabilityInputs ?? null,
+        activeCircle: getActiveHouseholdCircleId, inputs: opts.circleCapabilityInputs ?? null, exitOf: circleExitOf,
       });
       if (refusal) { const refused = { ok: false, code: refusal.code, error: translatorFor(ctx?.lang)(gateRefusalKey(refusal.code)), refusal }; record(refused, false); return refused; }   // error: the words a form shows
       let result;
@@ -9516,8 +9526,12 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** Told after a setting of how the app looks was set (./appearance.js), by any door. Returns the way to stop. */
     onAppearanceChanged: (fn) => { appearanceListeners.add(fn); return () => appearanceListeners.delete(fn); },
     /** The history mirror's live status for the my-data surface (null = not running on this boot; `needsPhrase` = this
-     *  device has no recovery seal yet, so it cannot run until a phrase step hands it one). */
-    historyMirrorStatus: () => historyMirror?.status?.() ?? (recoverySealIdentity ? null : { needsPhrase: true }),
+     *  device has no recovery seal yet, so it cannot run until a phrase step hands it one; `otherVersion` = the restore
+     *  found the pod's history of another data version and read none of it). */
+    historyMirrorStatus: () => {
+      const s = historyMirror?.status?.() ?? (recoverySealIdentity ? null : { needsPhrase: true });
+      return historyOtherVersion ? { ...(s ?? {}), otherVersion: historyOtherVersion } : s;
+    },
     /** Does this device hold the person's recovery seal? Without it, nothing sealed to the person syncs from here: the
      *  backups stay local and its own lanes carry nothing — My data says how to get it (the phrase, once). */
     hasRecoverySeal: () => Boolean(recoverySealIdentity),
@@ -9872,7 +9886,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // (`[circle-sync] paired 1 peer(s)`); there was simply nobody listening yet.
     //
     // Idempotent (guarded by `circleSyncWired`), so circle-open can call it every time.
-    ensureCircleSync,
+    ensureCircleSync, circleExitOf,   // circleExitOf: the shells' write-open asks it (every self this device holds)
 
     // Registry restore-and-open: re-open every circle this device belongs to, straight from the
     // circle-membership registry (the READ side of write-on-join). Run once at boot; also exposed so a
@@ -10294,7 +10308,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      */
     forgetCircleContent: async (circleId) => {
       if (typeof circleId !== 'string' || !circleId || circleId === 'household' || circleId === homeCircleId) return { ok: false, reason: 'not-a-joined-circle' };
-      let rows = await householdService.stores.forget(circleId);
+      await contentFansRef.current?.fansSettled?.(circleId); let rows = await householdService.stores.forget(circleId);   // a fan of it still going out ends first: its row would land after the forget
       // …and the legacy per-circle bucket the peer mirror kept, if it ever held this circle
       if (householdDataSource) {
         const legacy = (await householdDataSource.list(`mem://household/circles/${circleId}/`).catch(() => [])) ?? [];

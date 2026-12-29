@@ -664,6 +664,33 @@ async function getGroupRulesCore(scope, a, ctx) {
   return { rules: latest };
 }
 
+// WHAT THE FOLD OF ONE CIRCLE SAYS OF ONE SELF: their last exit, whether they are on the roster, an admin, and how many
+// are in it. The circle list asks it for every circle, a write into one circle for that one (`myCircleExit`). The host
+// may keep it per circle and asker until that circle changes (`membershipRead.kept`); null where the circle has no
+// roster yet, which is never kept.
+async function circleSaysOf(scope, gid, self) {
+  const kept = typeof scope.membershipRead?.kept === 'function' ? scope.membershipRead.kept : (_gid, _self, run) => run();
+  return kept(gid, self, async () => {
+    let folded = null;
+    const rows = await projectCircleRoster({
+      store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor, membershipRead: scope.membershipRead,
+      selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
+    });
+    const mine = Array.isArray(rows) ? rows.find((m) => (m?.webid ?? m?.id) === self) : null;
+    const exit = folded?.lastExit?.[self] ?? null;
+    return Array.isArray(rows) || exit
+      ? { exit, onRoster: !!mine, admin: !!mine && isCircleAdmin(mine.role), ...(Array.isArray(rows) ? { members: rows.length } : {}) }
+      : null;
+  });
+}
+
+/** A self's exit from a circle, read from what the fold says of them: their last word is a leave (an admin's evict) and
+ *  they are off its roster. `'left'`, `'removed'` or null. The circle list and a write's check read it the same. */
+export function exitOfSays(says) {
+  if (!says || says.onRoster) return null;
+  return says.exit === 'leave' ? 'left' : (says.exit === 'evict' ? 'removed' : null);
+}
+
 /**
  * IS THIS MEMBER STILL IN, AFTER THE ADMISSION A KEY CHANGE FOLLOWS? The question every join's key grant asks again on
  * each recompute (a grant recomputed after a lost race must not put back someone removed meanwhile). Read from the SAME
@@ -869,11 +896,17 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   // (the admin as recorded on a joiner's trail). Unverifiable → the statement is IGNORED — the strengthen-only
   // fold means it can never corrupt who-is-in. A statement WITHOUT authorRef is legacy (author IS the ref).
   let selfBinding = null;
+  // …and this device's OTHER selves there (`others`: each persona's own key in this circle, with its ref). A leave takes
+  // the circle off the persona that was in it, so the circle's self here is the default afterwards: without these the
+  // persona's own leave bound to nobody on its own device and was skipped, and the persona stayed on its own roster.
+  let ownOthers = [];
   if (typeof circleSignerFor === 'function') {
     try {
       const r = await circleSignerFor(groupId);
       const id = r?.identity ?? r;
       if (id?.pubKey) selfBinding = { pubKey: id.pubKey, ref: r?.ref ?? id.pubKey };
+      const others = typeof r?.others === 'function' ? await r.others() : r?.others;   // a function: asked only here, never per signing
+      ownOthers = (Array.isArray(others) ? others : []).filter((o) => typeof o?.pubKey === 'string' && o.pubKey && typeof o?.ref === 'string' && o.ref && o.pubKey !== selfBinding?.pubKey);
     } catch (err) {
       // Said out loud: without its own per-circle key this device reads its own statements as someone else's.
       console.error(`[pinboard] no per-circle signer for ${groupId}: ${err?.message ?? err} — own statements will not bind to this device`);
@@ -904,6 +937,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     if (selfBinding && body.author === selfBinding.pubKey && claimed === selfBinding.ref) {
       return { ...body, author: claimed };
     }
+    if (ownOthers.some((o) => o.pubKey === body.author && o.ref === claimed)) return { ...body, author: claimed };
     // A trail row can hold a SET of proven addresses (primary slot + the plural extras written by the
     // announce path) — a statement signed at ANY of them binds to the member, same trust as the
     // primary: every pair on the row was proof-verified before it was written. CEREMONY statements
@@ -3038,26 +3072,11 @@ export function buildSkills({
       // keys unbound — ran when the evict folded), but a person's shells still show it, marked and read-only, until they
       // close it (which forgets the circle's rows here). A box lists `circles` only.
       const removed = [];
-      // what the fold of ONE circle says of the asker. The host may keep it per circle and asker until that circle
-      // changes (`membershipRead.kept`); null where the circle has no roster yet, which is never kept.
-      const kept = typeof scope.membershipRead?.kept === 'function' ? scope.membershipRead.kept : (_gid, _self, run) => run();
-      const saysOf = async (gid) => {
-        let folded = null;
-        const rows = await projectCircleRoster({
-          store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor, membershipRead: scope.membershipRead,
-          selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
-        });
-        const mine = Array.isArray(rows) ? rows.find((m) => (m?.webid ?? m?.id) === from) : null;
-        const exit = folded?.lastExit?.[from] ?? null;
-        return Array.isArray(rows) || exit
-          ? { exit, onRoster: !!mine, admin: !!mine && isCircleAdmin(mine.role), ...(Array.isArray(rows) ? { members: rows.length } : {}) }
-          : null;
-      };
       const memberCounts = {};
       for (const gid of [...ids]) {
         let says = null;
-        try { says = await kept(gid, from, () => saysOf(gid)); } catch { says = null; }
-        const { exit = null, onRoster = false, admin = false, members = null } = says ?? {};
+        try { says = await circleSaysOf(scope, gid, from); } catch { says = null; }
+        const { admin = false, members = null } = says ?? {};
         // the roster read above also says how many are in it: the list row's "N members" (none where no roster folded)
         if (Number.isInteger(members)) memberCounts[gid] = members;
         // A CIRCLE WITH NO RULES ROW HERE (the Fairphone's nameless circle, 2026-11-30: its rules row and code gone with no
@@ -3070,7 +3089,8 @@ export function buildSkills({
           const redemptionsHere = redemptions.filter((it) => it?.source?.groupId === gid).length;
           console.warn(`[rules] circle ${String(gid).slice(0, 12)}: no rules row here (codes ${codes}, redemptions ${redemptionsHere}, admin ${admin ? 'yes' : 'no'})`);
         }
-        if ((exit === 'leave' || exit === 'evict') && !onRoster) { ids.delete(gid); (exit === 'evict' ? removed : left).push(gid); }
+        const out = exitOfSays(says);
+        if (out) { ids.delete(gid); (out === 'removed' ? removed : left).push(gid); }
       }
       return {
         circles: [...ids],
@@ -3087,6 +3107,33 @@ export function buildSkills({
     }, {
       description: 'List the circle groupIds the calling actor is a member or admin of, with the names people gave them.',
       visibility:  'authenticated',
+    }),
+    /**
+     * HAS THIS DEVICE'S PERSON LEFT THIS ONE CIRCLE, or been removed from it? The same reading the circle list makes of
+     * each circle (`circleSaysOf` + `exitOfSays`), for one circle, of every self the caller names (`selves`: this
+     * device's own, the default and each persona; absent, the caller). A leave takes the circle off the persona that
+     * was in it, so afterwards the circle is nobody's on this device: which self left cannot be asked of the circle.
+     * Out = no self named is on its roster, and one of them left it (removed: an admin's evict). Asked before every
+     * write into a circle: kept reads of one circle, not a list of every circle.
+     * `{exit: 'left'|'removed'|null}`; null also where nothing could be read (a read failing is not a leave).
+     */
+    defineSkill('myCircleExit', async ({ parts, from }) => {
+      const a = dataArgs(parts) ?? {};
+      const groupId = a.groupId;
+      if (typeof groupId !== 'string' || !groupId) return { exit: null, error: 'missing-groupId' };
+      const named = Array.isArray(a.selves) ? a.selves.filter((x) => typeof x === 'string' && x) : [];
+      const selves = named.length ? [...new Set(named)] : [from];
+      let exit = null;
+      for (const self of selves) {
+        let says = null;
+        try { says = await circleSaysOf(scope, groupId, self); } catch { says = null; }
+        if (says?.onRoster) return { exit: null };
+        exit = exit ?? exitOfSays(says);
+      }
+      return { exit };
+    }, {
+      description: 'Has this device\'s person (the selves named) left this circle, or been removed from it? left / removed / null, by the fold of its membership lane.',
+      visibility:  'private',
     }),
     /**
      * CLOSE a circle an admin removed me from. Refused unless the fold says so (my last word there is an `evict` and I

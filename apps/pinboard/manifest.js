@@ -137,8 +137,8 @@ export const pinboardManifest = {
   // gated capability — to make leaving UNgated instead, reclassify leaveGroup to a domain verb (a curation
   // decision, not done here to stay inert).
   nouns: {
-    post:          { atoms: ['add', 'list', 'claim', 'remove'] },
-    ask:           { atoms: ['remove'] },
+    post:          { atoms: ['add', 'list', 'claim', 'remove'], names: { nl: { one: 'prikbordbericht', other: 'prikbordberichten' }, en: { one: 'noticeboard post', other: 'noticeboard posts' } } },
+    ask:           { atoms: ['remove'], names: { nl: { one: 'hulpvraag', other: 'hulpvragen' }, en: { one: 'request for help', other: 'requests for help' } } },
     // an offer or a request in a merged view: newest first; mine when I placed it (still open is the read's own filter)
     offer:         { atoms: ['remove'], presents: { primary: 'open', label: 'title', moment: 'createdAt', order: 'desc', mine: ['createdBy', 'author', 'actor', 'by'] },
       names: { nl: { other: 'aanbod' }, en: { one: 'offer', other: 'offers' } } },
@@ -148,17 +148,17 @@ export const pinboardManifest = {
       names: { nl: { one: 'uitlening', other: 'uitleningen' }, en: { one: 'loan', other: 'loans' } } },
     request:       { atoms: ['remove'], presents: { primary: 'open', label: 'title', moment: 'createdAt', order: 'desc', mine: ['createdBy', 'author', 'actor', 'by'] },
       names: { nl: { one: 'vraag', other: 'vragen' }, en: { one: 'request', other: 'requests' } } },
-    'group-leave': { atoms: ['remove'] },
+    'group-leave': { atoms: ['remove'], names: { nl: { one: 'vertrek uit de kring', other: 'vertrek uit de kring' }, en: { one: 'leaving the circle', other: 'leaving the circle' } } },
     // No `remove` (retired 2026-09-22): dropping the book row is not deleting a contact — the row is the MemberMap
     // entry every kring roster reads for that person, and the pair roster and its keys stay. Hiding is the act on
     // the alpha surface (`setContactHidden`); the relationship act (leave the pair circle, then drop the row) is a
     // sitting of its own.
-    contact:       { atoms: ['add', 'list', 'submit'] },
-    member:        { atoms: ['add', 'list'] },
+    contact:       { atoms: ['add', 'list', 'submit'], names: { nl: { one: 'contact', other: 'contacten' }, en: { one: 'contact', other: 'contacts' } } },
+    member:        { atoms: ['add', 'list'], names: { nl: { one: 'lid', other: 'leden' }, en: { one: 'member', other: 'members' } } },
     // a request is held by the door (`add`, self only, internal), listed and answered; never merged into a view
-    'message-request': { atoms: ['add', 'list', 'submit', 'remove'] },
-    'shared-card':     { atoms: ['add', 'list', 'submit', 'remove'] },
-    'offering-ask':    { atoms: ['list', 'submit'] },
+    'message-request': { atoms: ['add', 'list', 'submit', 'remove'], names: { nl: { one: 'berichtverzoek', other: 'berichtverzoeken' }, en: { one: 'message request', other: 'message requests' } } },
+    'shared-card':     { atoms: ['add', 'list', 'submit', 'remove'], names: { nl: { one: 'gedeelde contactkaart', other: 'gedeelde contactkaarten' }, en: { one: 'shared contact card', other: 'shared contact cards' } } },
+    'offering-ask':    { atoms: ['list', 'submit'], names: { nl: { one: 'vraag over je aanbod', other: 'vragen over je aanbod' }, en: { one: 'question about your offer', other: 'questions about your offers' } } },
   },
 
   operations: [
@@ -997,6 +997,16 @@ export const pinboardManifest = {
         slash: { command: '/group-members' },
         chat:  { reply: 'list', hint: 'list members of your circle' },
       },
+    },
+    {
+      // Before a write into a circle: has this device's person (the selves named, else the caller) left it, or been
+      // removed? 'left' / 'removed' / null, the circle list's own reading for one circle. Plumbing for the outer waist's
+      // check, no person-facing door.
+      id:   'myCircleExit', visibility: 'private', group: 'data', verb: 'list',
+      params: [
+        { name: 'selves', kind: 'object', required: false },   // a list of this device's own member refs
+      ],
+      surfaces: { internal: true },
     },
     {
       // Asked again on every recompute of a key change that adds someone: is the member still in, after the admission the

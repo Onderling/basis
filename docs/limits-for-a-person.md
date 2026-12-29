@@ -250,19 +250,19 @@ What you do: share in a circle what you would tell its members in person.
 A picture or file you post in a circle, up to about 94 KB, is sent to every member's device once, sealed. For a member
 who is away it waits like a message: at most a day, and inside the 5 MB the connection point keeps for them (see "What
 waits for someone who is away"). A member who did not get it in time sees the small picture in the post and can tap it:
-their device then asks your device for the file. That only works while your device is on and connected. If the circle
-has a box, the box gets the file too and keeps it, but in this test version a tap asks only the person who posted it,
-not the box. A file is kept on each device that received it; deleting your post deletes the file on your own device
+their device then asks your device for the file, and when your device does not answer, the circle's box. If the circle
+has a box, the box gets the file too and keeps it, so a member can get it while your device is off. A file is kept on each device that received it; deleting your post deletes the file on your own device
 only, and a member who already had it keeps it, as they keep the words of the post. A member who is removed from the
 circle keeps the files they already had.
 
-A bigger file, up to 5 MB (a song, a PDF), is not sent to anyone when you post it: it stays on your device, and the
-post shows it to the members. A member who taps it asks your device for it, and it comes to them alone, while both
-devices are on and connected. The box does not get these, so when your device is off nobody can get the file until it
-is on again. A member's device keeps such a file only when it asked for it. A file over 5 MB cannot be posted in a
+A bigger file, up to 5 MB (a song, a PDF), is not sent to every member when you post it: it stays on your device, and
+if the circle has a box, it goes to the box too, which keeps it. The post shows it to the members. A member who taps it
+asks your device for it, or the box when your device does not answer, and it comes to them alone. Without a box, nobody
+can get the file while your device is off. A member's device keeps such a file only when it asked for it. A file over 5 MB cannot be posted in a
 circle.
 
 What you do: if someone cannot open a file you posted, open the app so your device can answer them, or post it again.
+In a circle with a box, that is needed only for a file posted before the box joined.
 
 ## Quiet on Nearby
 

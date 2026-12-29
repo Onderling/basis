@@ -4,7 +4,7 @@
 // the gate reads the device copy, so `openBlob` and the chip work unchanged.
 import { describe, it, expect } from 'vitest';
 import { uploadBlob, openBlob, createBlobGatekeeper } from '@onderling/blob-gateway';
-import { createFanMediaBucket, keepFannedMedia, FAN_FILE_MAX_BYTES, circleFileId } from '../../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, keepFannedMedia, circleBoxesOf, FAN_FILE_MAX_BYTES, circleFileId } from '../../src/v2/circleMediaFan.js';
 
 function memoryBlobs() {
   const m = new Map();
@@ -75,6 +75,58 @@ describe('the fan cap', () => {
     expect(await bucket.holds(up.key)).toBe(true);
     expect(fanned).toEqual([]);
   });
+  it("a file over the cap goes to the circle's box members alone; one under it to everyone, as before", async () => {
+    const fanned = [];
+    const bucket = createFanMediaBucket({ circleId: 'c1', blobs: memoryBlobs(), boxes: async () => ['box-ref', ''],
+      fan: async (m) => { fanned.push(m.to ?? 'all'); return { sent: 1 }; } });
+    const big = await uploadBlob({ bytes: new Uint8Array(FAN_FILE_MAX_BYTES * 2), bucket, sealer });
+    await uploadBlob({ bytes: new Uint8Array(1024), bucket, sealer });
+    expect(await bucket.holds(big.key)).toBe(true);
+    expect(fanned).toEqual([['box-ref'], 'all']);
+  });
+  it('a circle with no box (or a roster that cannot be read) keeps a big file here only', async () => {
+    const fanned = [];
+    for (const boxes of [async () => [], async () => { throw new Error('no roster'); }]) {
+      const bucket = createFanMediaBucket({ circleId: 'c1', blobs: memoryBlobs(), boxes, fan: async (m) => { fanned.push(m); } });
+      const up = await uploadBlob({ bytes: new Uint8Array(FAN_FILE_MAX_BYTES * 2), bucket, sealer });
+      expect(await bucket.holds(up.key)).toBe(true);
+    }
+    expect(fanned).toEqual([]);
+  });
+  it("circleBoxesOf reads the circle's roster at the waist and names only the proven box rows", async () => {
+    const calls = [];
+    const callSkill = async (app, op, args) => { calls.push([app, op, args]); return { members: [
+      { webid: 'ann' }, { webid: 'box', provenKind: 'function' }, { webid: 'liar', kind: 'function' }, { webid: 'me', provenKind: 'function' }] }; };
+    expect(await circleBoxesOf({ callSkill, circleId: 'c1', except: ['me'] })).toEqual(['box']);
+    expect(calls).toEqual([['pinboard', 'listGroupMembers', { groupId: 'c1' }]]);
+    expect(await circleBoxesOf({ callSkill: async () => { throw new Error('x'); }, circleId: 'c1' })).toEqual([]);
+  });
+});
+
+// THE BOX KEEPS A FILE OVER THE FAN'S CAP UNASKED (keepsOverCap), up to the asked limit; any other device keeps one only
+// as the answer to its own ask.
+describe('a file over the cap at the door', () => {
+  const big = sealer('x'.repeat(Math.ceil(FAN_FILE_MAX_BYTES * 64 / 27) + 4096));
+  it('the box keeps it; a member device refuses it unasked', async () => {
+    const box = memoryBlobs(); const phone = memoryBlobs();
+    expect(await keepFannedMedia({ blobs: box, keepsOverCap: true })({ circleId: 'c1', key: 'k1abcdefgh', sealed: big })).toEqual({ kept: true });
+    expect(await keepFannedMedia({ blobs: phone })({ circleId: 'c1', key: 'k1abcdefgh', sealed: big })).toEqual({ kept: false, reason: 'too-big' });
+    expect(phone.m.size).toBe(0);
+  });
+  it('the box refuses one over the asked limit too', async () => {
+    const box = memoryBlobs();
+    const r = await keepFannedMedia({ blobs: box, keepsOverCap: true, askedMaxBytes: FAN_FILE_MAX_BYTES + 10 })({ circleId: 'c1', key: 'k1abcdefgh', sealed: big + 'x'.repeat(8192) });
+    expect(r).toEqual({ kept: false, reason: 'too-big' });
+  });
+  it('the inbound wiring hands keepsOverCap to the door only when the shell says it', async () => {
+    const box = memoryBlobs(); const phone = memoryBlobs();
+    const agent = { isMemberOf: async () => true, memberRowOf: async () => ({ webid: 'ann' }) };
+    const frame = { circleId: 'c1', key: 'k1abcdefgh', sealed: big };
+    await buildInboundWiring({ agent, callSkill: async () => ({}), circleMedia: { blobs: box, keepsOverCap: true } }).handlers['circle-media-bytes']('ann', frame);
+    await buildInboundWiring({ agent, callSkill: async () => ({}), circleMedia: { blobs: phone } }).handlers['circle-media-bytes']('ann', frame);
+    expect(box.m.size).toBe(1);
+    expect(phone.m.size).toBe(0);
+  });
 });
 
 // THE MEMBER'S DOOR: a file's bytes are kept only from a member of THAT circle (the person address carries a circle's
@@ -130,12 +182,15 @@ describe("the circle's composition over the fan bucket", () => {
 // overwrite it could spoil anyone's file with other sealed text (the opener then fails, for everyone). Neither the door
 // nor the poster's own put replaces what a key already holds.
 describe('a key already held', () => {
-  it("the door keeps the first copy; a member's second one under the same key is refused", async () => {
+  // a copy is never put over (circleFiles: copies by digest): a member's other text under the key is kept beside
+  // the first and opens only for a line that names it; the same text again is already here
+  it("the door keeps the first copy; a member's second one under the same key never takes its place", async () => {
     const blobs = memoryBlobs(); const refused = [];
     const door = makeCircleMediaPeerHandler({ blobs, isMember: () => true, onRefused: (why) => refused.push(why) });
     await door('ann', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('the real file') });
     await door('mal', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('spoilt') });
     expect(opener(blobs.m.get(circleFileId('c1', 'k1abcdefgh')))).toBe('the real file');
+    await door('cor', { circleId: 'c1', key: 'k1abcdefgh', sealed: sealer('the real file') });
     expect(refused).toEqual(['already-held']);
   });
   it("the poster's own put does not replace a held key either, and fans nothing", async () => {

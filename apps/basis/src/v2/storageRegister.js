@@ -142,6 +142,7 @@ export const STORAGE = Object.freeze({
   fallbackOffer:          row('basis.fallbackOffer', 'key', [W, M], 'keep', 'sealed', k('json')),
   firstOpenSeen:          row('basis.firstOpenSeen', 'key', [W, M], 'keep', 'not content: a first-run flag', k('flag')),
   introCardSeen:          row('basis.introCardSeen', 'key', [W, M], 'keep', 'not content: a first-run flag', k('flag')),
+  nearbyIntroSeen:        row('basis.nearbyIntroSeen', 'key', [W, M], 'keep', 'not content: a first-run flag', k('flag')),
   lastTab:                row('basis.lastTab', 'key', [W, M], 'keep', 'not content: view state', k('string')),
   // which tab of the assistant panel was last chosen (Gesprek / Maken)
   assistantTab:           row('basis.assistantTab', 'key', [W, M], 'keep', 'not content: which assistant panel tab was last chosen (view state)', k('string')),

@@ -1134,7 +1134,7 @@
   "help": {
     "circle_name": {
       "text": "Help",
-      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot) — the tile + circle header title. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
+      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot): the circle's own stored name. Opened, it reads as the bot's contact, whose head says the bot's name (circle.onboarding.help_name), not this one. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
     },
     "consent_prompt": {
       "text": "I don't have a set answer for that. Shall I ask the confidential assistant? Your question would then be forwarded.",
@@ -2835,6 +2835,10 @@
     }
   },
   "settings": {
+    "own_agents_hint": {
+      "text": "Off: a bot or agent in this circle cannot send you anything.",
+      "doc": "Under the switch Agents may contact me in a circle's settings: what switching it off does."
+    },
     "own_tasks_hint": {
       "text": "A task you take in this circle also stands on your own list, My things, while it is yours.",
       "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
@@ -2919,6 +2923,30 @@
       "share": {
         "text": "Share",
         "doc": "The capability-matrix label for the share verb (an appointment shared: calendar shareEvent), beside the other verb labels (L1052)."
+      },
+      "submit": {
+        "text": "Submit",
+        "doc": "The label of the submit verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "approve": {
+        "text": "Approve",
+        "doc": "The label of the approve verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "reject": {
+        "text": "Reject",
+        "doc": "The label of the reject verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "revoke": {
+        "text": "Revoke",
+        "doc": "The label of the revoke verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "archive": {
+        "text": "Archive",
+        "doc": "The label of the archive verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "unarchive": {
+        "text": "Unarchive",
+        "doc": "The label of the unarchive verb in a capability row (verb and noun), beside the other verb labels."
       }
     },
     "verb_what": {
@@ -3560,6 +3588,10 @@
     "title": {
       "text": "My settings for this circle",
       "doc": "Personal override sheet heading (board 6A)."
+    },
+    "agentsMayContactMe": {
+      "text": "Agents may contact me",
+      "doc": "Override: allow LLM agents to address me."
     },
     "tasksToPersonal": {
       "text": "Tasks → My things",
@@ -5813,6 +5845,8 @@
     "memory_short": "I keep the last few messages of this conversation.",
     "memory_long": "I keep the last messages of this conversation, and later also what I know about the household.",
     "forget_done": "Forgotten: I no longer have any of our conversation ({{count}} messages gone). What you put on a list or in the agenda stays.",
+    "forget_settings_reset": "Your settings for this conversation are back to the standard.",
+    "forget_settings_reset_memory": "Your settings for this conversation are back to the standard: I keep the last few messages again. With /geheugen off you turn that off again.",
     "forget_not_private": "Say /vergeet in your own chat with me, not here. Nothing was forgotten.",
     "lang_set": "I will reply to you in: {{lang}}.",
     "lang_auto": "I will reply in the language you write in again.",
@@ -8231,6 +8265,10 @@
       "text": "Turning on…",
       "doc": "history mirror state line between the flip and the first status."
     },
+    "history_other_version": {
+      "text": "Your history on your pod was written by a version of the app before a data change, so none of it is read back. What you do from now on is kept.",
+      "doc": "history mirror state line when the pod's history is of another data version (a release that declared a data break): nothing of it was read."
+    },
     "history_error": {
       "text": "Trouble reaching your storage: {{error}}. Retrying on the next change.",
       "doc": "history mirror state line when the last flush failed."
@@ -8250,6 +8288,10 @@
     "history_export": {
       "text": "Download sealed archive",
       "doc": "history mirror export button — one-shot sealed archive of the whole device log."
+    },
+    "history_export_note": {
+      "text": "You cannot restore this file in the app yet.",
+      "doc": "My data, history section: the plain line under the archive download button. Nothing in the app reads the file back yet, so it must not pass for a backup."
     },
     "pod_member_lists": {
       "text": "Keep my circles' member lists on my pod, so a restore brings them back",
@@ -13181,7 +13223,7 @@
     },
     "nearby_body": {
       "text": "Under Nearby you see who close by is open too, only if you and they switch it on. You can ask a question (\"who has a drill?\"). It goes to whoever is open; their device checks for itself whether it fits what they offer, and you only hear of it if they answer.",
-      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js). Also shown once under the Nearby title, the first time this device opens Nearby (nearbyFirstOpenIntro)."
     },
     "keys_title": {
       "text": "Your keys",

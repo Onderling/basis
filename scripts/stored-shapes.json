@@ -52,6 +52,7 @@
     "nativeCalendarIds": {"v":"none","value":"json"},
     "nearbyAllows": {"v":"none","value":"json"},
     "nearbyAsked": {"v":"none","value":"flag"},
+    "nearbyIntroSeen": {"v":"none","value":"flag"},
     "nearbyRadio": {"v":"none","value":"string"},
     "nearbySelf": {"v":"none","value":"string"},
     "nknChoices": {"v":"none","value":"json"},

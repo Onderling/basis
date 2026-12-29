@@ -65,7 +65,7 @@ import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js
 import { createPairRoster, findPairCircle } from '../../src/v2/pairRoster.js';
 import { consumeCircleEntry } from '../../src/v2/enrollOffer.js';
 import { announceOwnCircleAddress } from '../../src/v2/circleAddressAnnounce.js';
-import { makeCircleGroupsIndex } from '../../src/v2/circleMembrane.js';
+import { makeCircleGroupsIndex, makeCircleMembraneOpts } from '../../src/v2/circleMembrane.js';
 import { makeCircleReachable } from '../../src/v2/householdRosterPairing.js';
 import { createContactDmStore } from '../../src/v2/contactDmStore.js';
 import {
@@ -159,7 +159,7 @@ const LIVE_NODES = new Set();
  * makes — so an address-revoke fanned to it lands; two walks had wired that by hand. The full suite
  * stayed green: the equilibrium tests keep the minimal composition, which has no rail.)
  */
-export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null, podMedium = false } = {}) {
+export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null, podMedium = false, membrane = null } = {}) {
   const routerRef = { fn: null };
   // A CENTRAL POD (opt-in, `makeCentralPod()`): the shared custody module both shells compose
   // (`createCirclePodCustody`), over ONE pod every node of the walk is handed, with the posture the walk names.
@@ -217,7 +217,12 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // Test-only seam: the browser wires this inside connectPeerTransport; in node
     // we hand it in via the existing secureAgentOpts pass-through. Ref-indirected
     // so the router can be built after boot with the live callSkill/sendPeerMessage.
-    secureAgentOpts: { onPeerMessage: (env) => routerRef.fn?.(env) },
+    secureAgentOpts: {
+      onPeerMessage: (env) => routerRef.fn?.(env),
+      // `membrane: { overrideStore, policyStore }` (opt-in): the receive membrane as the shells compose it, over this
+      // node's own groups index (the roster feed fills it)
+      ...(membrane ? makeCircleMembraneOpts({ overrideStore: membrane.overrideStore, groupsIndex, policyStore: membrane.policyStore ?? null }) : {}),
+    },
     // The real per-circle control-agent router (S4) — the same one circleApp.js wires as pinboardControlAgent.
     pinboardControlAgent: circleControlAgentRouter,
     // A fresh, code-minting REAL circle must show only real members — keep demo

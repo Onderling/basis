@@ -4066,7 +4066,7 @@ async function isInboundAgentBlockedLocal({
   if (!memberMap || typeof memberMap.resolveByWebid !== 'function') return false;
 
   let member = null;
-  try { member = await memberMap.resolveByWebid(peerWebid); }
+  try { member = await memberMap.resolveByWebid(peerWebid, circleId); }   // an agent IN this circle
   catch { member = null; }
   if (!member || member.relation !== 'agent') return false;
 

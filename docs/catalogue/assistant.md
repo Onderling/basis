@@ -56,7 +56,7 @@ assistant-thread build.
 - In a circle's own chat (`@assistant`), have other people's words stay on the device when a company runs the model: the
   circle's items, what others said, a list read back. The answer says so and offers to send them for that one question.
   A model on the person's own machine gets them as before.
-- Find the conversation again after closing the app; "Forget this conversation" empties it (stored things stay).
+- Find the conversation again after closing the app; "Forget this conversation" empties it (stored things stay), and drops the thread's row with its memory mode and language, so a restore shows no trace of it.
 - Tick another self: its own conversation, and nothing of the other self reaches the model.
 
 ## Where

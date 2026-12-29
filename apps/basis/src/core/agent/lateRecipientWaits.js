@@ -234,5 +234,19 @@ export function createLateRecipientWaits({ deviceLog, windowMs, callSkill, circl
       console.info(`[membership-fan] retold a ${kind} in ${String(circleId).slice(0, 8)} ${amAdmin ? 'as its admin' : 'as the departure emptied its admins'}: sent ${r?.sent ?? 0}/${r?.attempted ?? 0}`);
     })().catch(() => { /* best-effort: the departed's own copy and catch-up remain */ });
   }
-  return { lateRecipients, isDeparture, adminsOf, retellDeparture, tellLateRecipients, rosterAddressesOf, contentFanStarts, contentFanEnded, seedWaiting, unreachableMembers };
+  /**
+   * ONE PINBOARD OP WITH ITS FAN HOOKS: the start above, the op, the end above; held per circle while it runs, so a
+   * forget of the circle (a household bot that left it) waits for it (`fansSettled`): the end writes the fan's row on the
+   * log, and one written after the forget would keep a trace of the circle the forget let go of.
+   */
+  const inFlight = new Map();   // circleId → the spans running in it
+  const fanSpan = async (op, args, run) => {
+    const cid = typeof args?.groupId === 'string' ? args.groupId : null;
+    const span = (async () => { await contentFanStarts(op, args); const out = await run(); contentFanEnded(op, args, out); return out; })();
+    if (!cid) return span;
+    const held = inFlight.get(cid) ?? new Set(); held.add(span); inFlight.set(cid, held);
+    try { return await span; } finally { held.delete(span); if (!held.size && inFlight.get(cid) === held) inFlight.delete(cid); }
+  };
+  const fansSettled = async (circleId) => { await Promise.allSettled([...(inFlight.get(circleId) ?? [])]); };
+  return { lateRecipients, isDeparture, adminsOf, retellDeparture, tellLateRecipients, rosterAddressesOf, contentFanStarts, contentFanEnded, fanSpan, fansSettled, seedWaiting, unreachableMembers };
 }

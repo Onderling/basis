@@ -1134,7 +1134,7 @@
   "help": {
     "circle_name": {
       "text": "Uitleg",
-      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot) — the tile + circle header title. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
+      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot): the circle's own stored name. Opened, it reads as the bot's contact, whose head says the bot's name (circle.onboarding.help_name), not this one. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
     },
     "consent_prompt": {
       "text": "Daar heb ik geen vast antwoord op. Wil je dat ik het aan de vertrouwelijke assistent vraag? Je vraag wordt dan doorgestuurd.",
@@ -2466,7 +2466,7 @@
         "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
       },
       "awaiting": {
-        "text": "Voor jou te doen",
+        "text": "Voor jou",
         "doc": "Mij's \"what is waiting for you\" block (each chip opens where the thing lives)."
       }
     },
@@ -2840,6 +2840,10 @@
     }
   },
   "settings": {
+    "own_agents_hint": {
+      "text": "Uit: een bot of agent in deze kring kan je niets sturen.",
+      "doc": "Under the switch Agents may contact me in a circle's settings: what switching it off does."
+    },
     "own_tasks_hint": {
       "text": "Een taak die je in deze kring oppakt, staat ook op je eigen lijst, Mijn dingen, zolang hij van jou is.",
       "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
@@ -2924,6 +2928,30 @@
       "share": {
         "text": "Delen",
         "doc": "The capability-matrix label for the share verb (an appointment shared: calendar shareEvent), beside the other verb labels (L1052)."
+      },
+      "submit": {
+        "text": "Indienen",
+        "doc": "The label of the submit verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "approve": {
+        "text": "Goedkeuren",
+        "doc": "The label of the approve verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "reject": {
+        "text": "Afwijzen",
+        "doc": "The label of the reject verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "revoke": {
+        "text": "Intrekken",
+        "doc": "The label of the revoke verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "archive": {
+        "text": "Archiveren",
+        "doc": "The label of the archive verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "unarchive": {
+        "text": "Uit het archief halen",
+        "doc": "The label of the unarchive verb in a capability row (verb and noun), beside the other verb labels."
       }
     },
     "verb_what": {
@@ -3565,6 +3593,10 @@
     "title": {
       "text": "Mijn instellingen voor deze kring",
       "doc": "Personal override sheet heading (board 6A)."
+    },
+    "agentsMayContactMe": {
+      "text": "Agents mogen mij aanspreken",
+      "doc": "Override: allow LLM agents to address me."
     },
     "tasksToPersonal": {
       "text": "Taken → Mijn dingen",
@@ -5818,6 +5850,8 @@
     "memory_short": "Ik onthoud de laatste paar berichten van dit gesprek.",
     "memory_long": "Ik onthoud de laatste berichten van dit gesprek, en later ook wat ik over het huishouden weet.",
     "forget_done": "Vergeten: ik heb niets meer van ons gesprek ({{count}} berichten weg). Wat je op een lijst of in de agenda zette, blijft staan.",
+    "forget_settings_reset": "Je instellingen voor dit gesprek staan weer op de standaard.",
+    "forget_settings_reset_memory": "Je instellingen voor dit gesprek staan weer op de standaard: ik onthoud weer de laatste paar berichten. Met /geheugen off zet je dat weer uit.",
     "forget_not_private": "Zeg /vergeet in je eigen chat met mij, niet hier. Er is niets vergeten.",
     "lang_set": "Ik antwoord je voortaan in: {{lang}}.",
     "lang_auto": "Ik antwoord je weer in de taal waarin je schrijft.",
@@ -8233,6 +8267,10 @@
       "text": "Aanzetten…",
       "doc": "spiegel-statusregel tussen de flip en de eerste status."
     },
+    "history_other_version": {
+      "text": "Je geschiedenis op je pod is geschreven door een versie van de app van vóór een gegevenswijziging; er wordt niets van teruggelezen. Wat je vanaf nu doet, wordt bewaard.",
+      "doc": "spiegel-statusregel als de geschiedenis op de pod van een andere gegevensversie is (een release met een gegevensbreuk): er is niets van gelezen."
+    },
     "history_error": {
       "text": "Opslag niet bereikbaar: {{error}}. Nieuwe poging bij de volgende wijziging.",
       "doc": "spiegel-statusregel als de laatste schrijfronde faalde."
@@ -8252,6 +8290,10 @@
     "history_export": {
       "text": "Verzegeld archief downloaden",
       "doc": "spiegel-exportknop — eenmalig verzegeld archief van het hele apparaatlog."
+    },
+    "history_export_note": {
+      "text": "Dit bestand kun je nog niet terugzetten in de app.",
+      "doc": "Mijn gegevens, geschiedenis: de regel onder de knop voor het verzegelde archief. Niets in de app leest het bestand nog terug, dus het mag niet voor een back-up doorgaan."
     },
     "pod_member_lists": {
       "text": "De ledenlijsten van mijn kringen op mijn pod bewaren, zodat een herstel ze terugbrengt",
@@ -13176,7 +13218,7 @@
     },
     "nearby_body": {
       "text": "Bij In de buurt zie je wie er dichtbij ook openstaat, alleen als jij en zij dat aanzetten. Je kunt een vraag stellen (\"wie heeft een boormachine?\"). Die gaat naar wie er openstaat; hun apparaat kijkt zelf of het past bij wat zij aanbieden, en jij hoort het alleen als zij antwoorden.",
-      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js). Also shown once under the Nearby title, the first time this device opens Nearby (nearbyFirstOpenIntro)."
     },
     "keys_title": {
       "text": "Je sleutels",

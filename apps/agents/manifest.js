@@ -60,10 +60,10 @@ export const agentsManifest = {
   nouns: {
     // INSTALL adds `add` (installAgent — adds a catalogue/override card
     // to your agents, default-deny).
-    agent:          { atoms: ['list', 'revoke', 'update', 'remove', 'add'] },
-    'data-version': { atoms: ['list', 'update'] },
+    agent:          { atoms: ['list', 'revoke', 'update', 'remove', 'add'], names: { nl: { one: 'agent', other: 'agents' }, en: { one: 'agent', other: 'agents' } } },
+    'data-version': { atoms: ['list', 'update'], names: { nl: { one: 'gegevensversie', other: 'gegevensversies' }, en: { one: 'data version', other: 'data versions' } } },
     // INSTALL: the pluggable curated-catalogue source, browsed read-only.
-    'catalogue-entry': { atoms: ['list'] },
+    'catalogue-entry': { atoms: ['list'], names: { nl: { one: 'agent in de catalogus', other: 'agents in de catalogus' }, en: { one: 'catalogue entry', other: 'catalogue entries' } } },
   },
 
   operations: [

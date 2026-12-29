@@ -25,25 +25,36 @@ import { circleAppOn } from './capabilityScope.js';
 import { processRefusalLog } from './refusalLog.js';
 import { isOwnPlaceId } from './grantsManifest.js';
 import { contentLineChanges } from './contentLine.js';
+import { WRITE_REFUSED } from './circleWriteOpen.js';
 
 /** Scopes whose writes are not a circle's (a person's own, this device's): no circle's switch governs them. */
 const NOT_A_CIRCLES = new Set(['person', 'device', 'own']);
 
 /**
- * Should this call be refused by its circle's capability set? `null` = go on; else the refusal `{layer, code}`.
+ * Should a PERSON's act (a door: a tap, a typed line, the box's bot door) be refused by its circle? `null` = go on; else
+ * the refusal `{layer, code}`. Two questions, in order:
+ *   1. has the person LEFT the circle, or been removed from it (`exitOf`: the fold of its membership lane, asked of
+ *      every self this device holds)? Then a write of CONTENT into it is refused (`admission`: `circle-left` /
+ *      `circle-removed`), the box included: every member's roster refuses a leaver's statement, so it would only land
+ *      here. The circle's control and keys stay open (a leave, a new join on a new invite, closing a removed circle).
+ *      A door-less call (this device's own fans and retries) is not judged here: the receivers judge what arrives;
+ *   2. by the circle's capability set (the shell's reader `inputs`).
  * @param {object} a
  * @param {string} a.app @param {string} a.op @param {object} [a.args] @param {object} [a.ctx]
  * @param {object[]} a.manifests   every manifest the waist knows (the gate's sources)
  * @param {() => string|null} [a.activeCircle]   the circle the person is looking at
  * @param {(circleId: string) => Promise<{policy?: object, override?: object}|null>} [a.inputs]   the shell's reader
+ * @param {(circleId: string) => Promise<'left'|'removed'|null>} [a.exitOf]   the circle's own self's exit
  * @returns {Promise<{layer: string, code: string}|null>}
  */
-export async function circleActRefusal({ app, op, args = {}, ctx = {}, manifests = [], activeCircle = () => null, inputs = null }) {
-  if (typeof inputs !== 'function') return null;
+export async function circleActRefusal({ app, op, args = {}, ctx = {}, manifests = [], activeCircle = () => null, inputs = null, exitOf = null }) {
   if (!isPersonDoor(ctx?.door)) return null;
   const target = circleWriteTarget({ app, op, args, manifests, activeCircle });
   if (!target) return null;
   const { circleId, declared } = target;
+  const gone = await leftCircleRefusal({ circleId, declared, exitOf });
+  if (gone) return gone;
+  if (typeof inputs !== 'function') return null;
   let given = null;
   try { given = await inputs(circleId); } catch {
     // a broken store must not be an open gate nobody sees: the act goes on, and the log says so (codes only)
@@ -53,6 +64,18 @@ export async function circleActRefusal({ app, op, args = {}, ctx = {}, manifests
   if (!given) return null;
   const v = circleCapabilityVerdict({ app, op: declared, args, manifests, policy: given.policy ?? {}, optOuts: given.override?.capabilityOptOuts });
   return v.allow ? null : refuse('availability', v.code);
+}
+
+/**
+ * A WRITE OF CONTENT INTO A CIRCLE THE PERSON LEFT (or was removed from): refused at `admission`, in `WRITE_REFUSED`'s
+ * code. Only what the op declares as content (`writes.what`): its rows reach no member. A reader that fails, or says
+ * nothing, is not a leave: the write goes on (offline, a circle not read yet).
+ */
+async function leftCircleRefusal({ circleId, declared, exitOf }) {
+  if (typeof exitOf !== 'function' || declared?.writes?.what !== 'content') return null;
+  let exit = null;
+  try { exit = await exitOf(circleId); } catch { exit = null; }
+  return WRITE_REFUSED[exit] ? refuse('admission', WRITE_REFUSED[exit].code) : null;
 }
 
 /**
@@ -110,9 +133,11 @@ export function circleCapabilityVerdict({ app, op = null, atom = null, noun = nu
 
 /**
  * The words a refusal from this layer is told in, the SAME for a typed line and a tap: a key under `circle.gate`.
- * @param {string} code   `app-disabled` or `capability-denied`
+ * @param {string} code   `app-disabled`, `capability-denied`, or a left circle's (`circle-left`, `circle-removed`)
  */
 export function gateRefusalKey(code) {
+  const gone = Object.values(WRITE_REFUSED).find((w) => w.code === code);
+  if (gone) return gone.key;
   return code === 'app-disabled' ? 'circle.gate.appDisabled' : 'circle.gate.capabilityDenied';
 }
 

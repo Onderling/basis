@@ -90,9 +90,9 @@ export const tasksManifest = {
       presents: { primary: 'complete', label: 'title', moment: 'addedAt', order: 'desc', mine: ['assignee', 'holders', 'assignees'],
         done: { field: 'state', values: ['done', 'approved', 'completed', 'cancelled', 'archived'] } },
       names: { nl: { one: 'taak', other: 'taken' }, en: { one: 'task', other: 'tasks' } } },
-    'inbox-item':    { atoms: ['list', 'approve', 'reject', 'remove'] },
-    'schedule-slot': { atoms: ['add', 'list'] },
-    circle:            { atoms: ['list', 'archive', 'unarchive'] },
+    'inbox-item':    { atoms: ['list', 'approve', 'reject', 'remove'], names: { nl: { one: 'melding in je inbox', other: 'meldingen in je inbox' }, en: { one: 'inbox notification', other: 'inbox notifications' } } },
+    'schedule-slot': { atoms: ['add', 'list'], names: { nl: { one: 'tijdvak', other: 'tijdvakken' }, en: { one: 'time slot', other: 'time slots' } } },
+    circle:            { atoms: ['list', 'archive', 'unarchive'], names: { nl: { one: 'kring', other: 'kringen' }, en: { one: 'circle', other: 'circles' } } },
     member:          { atoms: ['list'] },
   },
 

@@ -71,18 +71,18 @@ describe('a member answers an ask with other bytes under the right key', () => {
     expect(b.held(up.key)).toBe(up.ciphertext);
   });
 
-  it('a wrong copy fanned before anyone asked does not open, and the asked right copy takes its place', async () => {
+  it('a wrong copy fanned before anyone asked does not open, and the asked right copy is kept beside it and opens', async () => {
     const up = await annaPosts(new Uint8Array(2048).map((_, i) => i % 17));
     const b = bram();
     // Cor fans first, unasked, under Anna's key: the door cannot know the post's digest yet, so it keeps it
     await b.door('cor', { circleId: C, key: up.key, sealed: sealer('spoilt') });
     expect(b.held(up.key)).toBe(sealer('spoilt'));
-    // the read checks the line's digest: the spoilt copy does not open as Anna's file
-    await expect(b.open(up.manifestLine)).rejects.toMatchObject({ code: 'BLOB_DIGEST_MISMATCH' });
-    // the tap asks, with the digest; Anna's answer replaces the spoilt copy
+    // the read names the line's digest: the spoilt copy is not Anna's file, so nothing is here for her line
+    await expect(b.open(up.manifestLine)).rejects.toThrow(/presign-failed/);
+    // the tap asks, with the digest; Anna's answer is kept beside the spoilt copy (a copy is never put over)
     b.bucket.expect(up.key, ['anna'], up.manifestLine.enc.digest);
     expect(await b.door('anna', { circleId: C, key: up.key, sealed: up.ciphertext })).toBe(undefined);
-    expect(b.held(up.key)).toBe(up.ciphertext);
+    expect(b.held(up.key)).toBe(sealer('spoilt'));
     expect([...(await b.open(up.manifestLine)).bytes]).toEqual([...new Uint8Array(2048).map((_, i) => i % 17)]);
   });
 

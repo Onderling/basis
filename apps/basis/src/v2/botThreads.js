@@ -104,9 +104,11 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
   let seq = 0;
 
   const rowOf = (id) => rows.get(id) ?? { id, type: 'chat-thread', name: id };
+  // the store's writes in the order they were made, so a row dropped (`drop`) is not put back by a save still under way
+  let writes = Promise.resolve();
   function save(row) {
     rows.set(row.id, row);
-    Promise.resolve().then(() => store.put(row)).catch((e) => warn(`[bot-threads] ${row.id}: not saved`, e));
+    writes = writes.then(() => store.put(row)).catch((e) => warn(`[bot-threads] ${row.id}: not saved`, e));
     return row;
   }
   const modeOf = (id) => {
@@ -121,6 +123,18 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
     async load() {
       for (const r of await store.list()) if (r?.id) rows.set(r.id, r);
       return rows.size;
+    },
+    /**
+     * Drop one thread's row, here and in the store: its settings (memory mode, language and the rest) go with it, so
+     * nothing a backup or the history mirror's head carries shows the thread was there (`/vergeet`). A later turn
+     * starts a new row, with the defaults.
+     */
+    async drop(id) {
+      if (!id) return false;
+      const had = rows.delete(id);
+      writes = writes.then(() => store.remove?.(id)).catch((e) => warn(`[bot-threads] ${id}: row not removed`, e));
+      await writes;
+      return had;
     },
     modeOf,
     /** @param {string} id @param {string} mode */

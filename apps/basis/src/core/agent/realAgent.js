@@ -5740,10 +5740,15 @@ export async function createRealHouseholdAgent(opts = {}) {
     podDoorRetry.timer?.unref?.();
   };
   hostAgent.register('podSessionReady', async () => openPodSessionDoor(), { visibility: 'private' });
-  // THE MIRROR WRITES WHAT IT HOLDS NOW (the shells, when the app goes to the background): no mirror running is no error
-  hostAgent.register('flushHistoryMirror', async () => {
+  // THE MIRROR WRITES WHAT IT HOLDS NOW (the shells, when the app goes to the background): no mirror running is no error.
+  // `head: true` writes the head again too, also with no entry waiting: what it carries changed (a forgotten thread's row)
+  hostAgent.register('flushHistoryMirror', async ({ parts } = {}) => {
     if (!historyMirror) return [DataPart({ ok: true, flushed: false })];
-    try { await historyMirror.flush(); return [DataPart({ ok: true, flushed: true })]; }
+    try {
+      await historyMirror.flush();
+      if (parts?.[0]?.data?.head === true) await historyMirror.writeHead?.();
+      return [DataPart({ ok: true, flushed: true })];
+    }
     catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'flush-failed' })]; }
   }, { visibility: 'private' });
   async function openPodSessionDoor() {

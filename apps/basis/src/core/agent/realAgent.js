@@ -1724,7 +1724,7 @@ export async function createRealHouseholdAgent(opts = {}) {
             prefix:         `/household/circles/${id}/items/`,
           });
         }
-        circleSyncWired.add(id);
+        circleSyncWired.add(id); circleChanged(id, 'opened');   // OPENED is a change: a view that looked before the store was built (and saw nothing) reads again
         if (typeof console !== 'undefined') {
           console.info(`[circle-sync] ${id}: ${opts.deviceLog ? 'lane-carried (signed; unsigned inbound door closed)' : 'store<->mirror wired'}`);
         }

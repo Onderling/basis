@@ -6791,7 +6791,7 @@ function renderListsInto(body, circleId) {
       back.type = 'button'; back.className = 'cc-lists-panel__back'; back.textContent = backText(t('circle.lists.title'));
       back.addEventListener('click', () => { openListId = null; pendingAddTo = null; pendingPick = null; pendingText = ''; pendingLine = null; draw(); });
       body.appendChild(back);
-      const tree = await svc.tree(circleId, openListId);
+      const tree = await svc.lookTree(circleId, openListId);   // a look: never builds the store (it paints when the circle opens)
       if (tree) {
         body.appendChild(renderContainerCard(tree, {
           t,
@@ -6862,7 +6862,7 @@ function renderListsInto(body, circleId) {
       return;
     }
     // ── the container index: lists AND boards, each with a type badge ──────────────────────────────────
-    const containers = await svc.listContainers(circleId);
+    const containers = await svc.lookContainers(circleId);   // a look, as the phone's lists screen reads
     if (!containers.length) {
       const empty = document.createElement('div');
       empty.className = 'cc-lists-panel__empty'; empty.textContent = t('circle.lists.empty');

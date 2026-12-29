@@ -16,6 +16,13 @@
  *
  * A gap a shell is KNOWN to have goes in `BASELINE` with the brief that closes it; the guard reports it and
  * stays green, and goes red when a NEW gap appears — or when a baselined gap is gone and its entry is stale.
+ *
+ * WHERE A NEW SEAM GOES (ledger L2093): in id order, never at the end. The list is GROUPS — a comment block and the
+ * one-line entries under it — ordered by their first id, and the entries inside a group by id too (plain string
+ * order). A new seam with its own comment is a new group, put where its id falls; a seam under an existing comment
+ * goes inside that group in id order. Two new seams then touch different lines and do not conflict.
+ * `node scripts/lint-shell-seams.mjs` is red on a list out of order; `--fix` sorts it (a pure reorder). BASELINE is
+ * kept in (seam, shell) order the same way.
  */
 
 /** A seam: what it is, why every shell needs it, and the text that proves a shell composes it. `shells` narrows a
@@ -794,6 +801,65 @@ export const SHELLS = Object.freeze([
 
 /** Gaps a shell is known to have, each with what closes it. Remove the entry when the seam lands. */
 export const BASELINE = Object.freeze([]);
+
+/** Plain string order (code units), the same on every machine and locale. */
+const byId = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const SEAMS_OPEN = 'export const SEAMS = Object.freeze([';
+
+/**
+ * The SEAMS list as its source shows it: groups of a comment block and the one-line entries under it.
+ * @param {string} src  the text of this file
+ * @returns {{ head: string[], groups: Array<{ comments: string[], entries: Array<{ id: string, line: string }> }>, tail: string[], unread: string[] }}
+ */
+export function seamGroups(src) {
+  const lines = String(src).split('\n');
+  const open = lines.indexOf(SEAMS_OPEN);
+  const close = open < 0 ? -1 : lines.indexOf(']);', open + 1);
+  if (open < 0 || close < 0) return { head: lines, groups: [], tail: [], unread: [`no "${SEAMS_OPEN}" … "]);" found`] };
+  const groups = []; const unread = []; let comments = [];
+  for (const line of lines.slice(open + 1, close)) {
+    if (/^  \/\//.test(line)) { comments.push(line); continue; }
+    const id = /^  \{ id: '([^']+)'.*\},$/.exec(line)?.[1];
+    if (!id) { unread.push(line); continue; }
+    if (comments.length || !groups.length) groups.push({ comments, entries: [] });
+    groups.at(-1).entries.push({ id, line }); comments = [];
+  }
+  if (comments.length) unread.push(...comments);
+  return { head: lines.slice(0, open + 1), groups, tail: lines.slice(close), unread };
+}
+
+/**
+ * Why the SEAMS list is not in the order its header asks (groups by first id, entries in a group by id), and BASELINE
+ * not in (seam, shell) order. Empty = in order.
+ */
+export function seamOrderProblems(src, baseline = BASELINE) {
+  const { groups, unread } = seamGroups(src);
+  const out = unread.map((l) => `a line in SEAMS is neither a "  //" comment nor a one-line "  { id: '…', … }," entry: ${l.trim().slice(0, 90)}`);
+  for (const g of groups) {
+    for (let i = 1; i < g.entries.length; i++) {
+      if (byId(g.entries[i - 1].id, g.entries[i].id) >= 0) out.push(`inside a group, '${g.entries[i].id}' comes after '${g.entries[i - 1].id}'`);
+    }
+  }
+  for (let i = 1; i < groups.length; i++) {
+    const a = groups[i - 1].entries[0].id; const b = groups[i].entries[0].id;
+    if (byId(a, b) >= 0) out.push(`the group of '${b}' comes after the group of '${a}'`);
+  }
+  const key = (b) => `${b.seam}\u0000${b.shell}`;
+  for (let i = 1; i < baseline.length; i++) {
+    if (byId(key(baseline[i - 1]), key(baseline[i])) >= 0) out.push(`BASELINE: ${baseline[i].seam}/${baseline[i].shell} comes after ${baseline[i - 1].seam}/${baseline[i - 1].shell}`);
+  }
+  return out;
+}
+
+/** The same source with SEAMS put in order — a pure reorder: every line kept, each comment block with its entries. */
+export function sortSeamsSource(src) {
+  const { head, groups, tail, unread } = seamGroups(src);
+  if (unread.length) throw new Error(`sortSeamsSource: ${unread.length} line(s) it cannot place; fix them by hand first`);
+  const sorted = groups
+    .map((g) => ({ comments: g.comments, entries: [...g.entries].sort((x, y) => byId(x.id, y.id)) }))
+    .sort((x, y) => byId(x.entries[0].id, y.entries[0].id));
+  return [...head, ...sorted.flatMap((g) => [...g.comments, ...g.entries.map((e) => e.line)]), ...tail].join('\n');
+}
 
 /** Source with comments removed — a comment that EXPLAINS a seam is not the seam. */
 export const code = (src) => String(src).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

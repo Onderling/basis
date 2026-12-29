@@ -46,12 +46,12 @@ import { basisManifest } from '../../../../basis/src/index.js';
 // Same shared source the web renderer uses (invariants #1/#2).
 import { resolveControlEnablement, settingsControlsFromManifest } from '../../../../basis/src/v2/circleSettingsControls.js';
 import { isAdvancedSetting } from '../../../../basis/src/v2/alphaSurface.js';
-import { circleOwnRows, circleOwnRowLabel, circleOwnPatch, CIRCLE_OWN_HEADING_KEY } from '../../../../basis/src/v2/circleOwnSettings.js';
+import { circleOwnRows, circleOwnParts, circleOwnFoldLabel, circleOwnRowLabel, circleOwnPatch, CIRCLE_OWN_HEADING_KEY } from '../../../../basis/src/v2/circleOwnSettings.js';
 import { settingsSaveNeedsProposal } from '../../../../basis/src/v2/circlePolicy.js';
 import { policySaveControlFor } from '../../../../basis/src/v2/circleRoleControl.js';
 import { policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../../../basis/src/v2/governanceAppWiring.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
-import { SettingsSearchField, useSettingsFoundStyle, ScreenHeader } from './Parts.js';
+import { SettingsSearchField, useSettingsFoundStyle, ScreenHeader, Fold } from './Parts.js';
 import { circleSettingsSearch, SETTINGS_FOUND_MARK_MS } from '../../../../basis/src/v2/settingsSearch.js';   // "Find a setting" inside a circle's settings
 
 // Phase 4 §9 — the Connection & transport controls, read once from the static basisManifest.
@@ -124,6 +124,7 @@ export default function CircleSettingsScreen({
     try { setOwnOverride(await overrideStore.update(circleId, circleOwnPatch(key, on, ownOverride))); } catch { /* the row shows what is held */ }
   }, [overrideStore, circleId, ownOverride]);
   const [expanded, setExpanded] = useState({});
+  const [openFolds, setOpenFolds] = useState({});   // the own part's folds the person opened (app names)
   // May THIS viewer's Save count? The policy is the admins' (a member's statement is dropped by every other device):
   // the roster + who I am, read once; until they answer, Save waits greyed (fail closed).
   const [saveRoster, setSaveRoster] = useState({ members: [], myRef: '' });
@@ -378,20 +379,29 @@ export default function CircleSettingsScreen({
         {overrideStore?.update ? (
           <View testID="circle-settings-own">
             <Text style={styles.section}>{t(CIRCLE_OWN_HEADING_KEY)}</Text>
-            {circleOwnRows(ownOverride, { policy: working, sources }).map((r, i, rows) => (
-              <View key={r.key}>
-                {r.groupKey && r.groupKey !== rows[i - 1]?.groupKey ? <Text style={styles.ownGroup}>{t(r.groupKey)}</Text> : null}
-                <View style={styles.row}>
-                  <Text style={styles.rowLabel}>{circleOwnRowLabel(r, t)}</Text>
-                  <Switch /* sets: store:member-override — the person's own choice for this circle */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
-                    value={r.on}
-                    onValueChange={(v) => { setOwn(r.key, v); }}
-                    testID={`own-${r.key}`}
-                  />
+            {circleOwnParts(circleOwnRows(ownOverride, { policy: working, sources })).map((part) => {
+              const ownRow = (r) => (
+                <View key={r.key}>
+                  <View style={styles.row}>
+                    <Text style={styles.rowLabel}>{circleOwnRowLabel(r, t)}</Text>
+                    <Switch /* sets: store:member-override — the person's own choice for this circle */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
+                      value={r.on}
+                      onValueChange={(v) => { setOwn(r.key, v); }}
+                      testID={`own-${r.key}`}
+                    />
+                  </View>
+                  {r.hintKey ? <Text style={styles.ownHint}>{t(r.hintKey)}</Text> : null}
                 </View>
-                {r.hintKey ? <Text style={styles.ownHint}>{t(r.hintKey)}</Text> : null}
-              </View>
-            ))}
+              );
+              if (part.kind === 'head') return <Text key={`head-${part.key}`} style={styles.ownGroup}>{t(part.key)}</Text>;
+              if (part.kind === 'row') return ownRow(part.row);
+              return (
+                <Fold key={`fold-${part.app}`} label={circleOwnFoldLabel(part, t)} open={!!openFolds[part.app]}
+                  onToggle={(open) => setOpenFolds((f) => ({ ...f, [part.app]: open }))} testID={`own-fold-${part.app}`}>
+                  {part.rows.map(ownRow)}
+                </Fold>
+              );
+            })}
           </View>
         ) : null}
 

@@ -536,6 +536,12 @@ export function renderCircleMyData(container, {
           exp.textContent = tr('circle.mydata.history_export');
           exp.addEventListener('click', () => onExportHistory());
           sec2.appendChild(exp);
+          // nothing in the app reads this file back yet, so the button must not pass for a backup
+          const note = document.createElement('p');
+          note.className = 'cc-mydata__history-export-note';
+          note.dataset.role = 'history-export-note';
+          note.textContent = tr('circle.mydata.history_export_note');
+          sec2.appendChild(note);
         }
         // the circles' member lists on the pod too, so a restore brings them back: a plain switch (Frits 2026-12-27)
         if (podMemberLists && typeof podMemberLists.onToggle === 'function') {

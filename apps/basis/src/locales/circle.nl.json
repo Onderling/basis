@@ -2928,6 +2928,30 @@
       "share": {
         "text": "Delen",
         "doc": "The capability-matrix label for the share verb (an appointment shared: calendar shareEvent), beside the other verb labels (L1052)."
+      },
+      "submit": {
+        "text": "Indienen",
+        "doc": "The label of the submit verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "approve": {
+        "text": "Goedkeuren",
+        "doc": "The label of the approve verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "reject": {
+        "text": "Afwijzen",
+        "doc": "The label of the reject verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "revoke": {
+        "text": "Intrekken",
+        "doc": "The label of the revoke verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "archive": {
+        "text": "Archiveren",
+        "doc": "The label of the archive verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "unarchive": {
+        "text": "Uit het archief halen",
+        "doc": "The label of the unarchive verb in a capability row (verb and noun), beside the other verb labels."
       }
     },
     "verb_what": {

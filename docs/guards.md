@@ -7,7 +7,7 @@
 Every guard is one machine-checked **design claim**. This index IS the map of what the system is
 designed to be — a claim without a guard is exactly where the code silently drifts from the design.
 
-## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 99
+## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 100
 
 | Guard | Id | Pins (the design claim) |
 |---|---|---|
@@ -22,6 +22,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `branch-hygiene` | — | the trunk and the release branch move by MERGE, not by commits typed on them |
 | `browser-specs-assert` | — | every spec in apps/basis/test-browser/ asserts something |
 | `callskill-literals` | — | a literal `callSkill('group', 'op')` must name an op some manifest declares |
+| `capability-row-words` | — | every capability row a member may decline has a verb word and a noun word, nl and en |
 | `capability-rows` | — | every op is gated by a capability row (ledger L1040 / L1042) |
 | `carrying` | — | the carrying index held to the code (`carrying.mjs`): every server route and store is declared with |
 | `catalogue-ops` | — | every op in every app manifest is named on exactly ONE page of the functionality catalogue |

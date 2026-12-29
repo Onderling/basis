@@ -30,6 +30,7 @@ import { renderRecipeConsentCard } from './recipeConsentCard.js';
 import { pageLabel } from '../../src/v2/pageProjection.js';
 import { SETTINGS_ENUM_AXES } from '../../src/v2/circlePolicy.js';
 import { isAdvancedSetting } from '../../src/v2/alphaSurface.js';
+import { circleOwnRows, CIRCLE_OWN_HEADING_KEY } from '../../src/v2/circleOwnSettings.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { capabilityLabel } from '../../src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup
 import { basisManifest } from '../../src/index.js';
@@ -97,6 +98,10 @@ export function renderCircleSettings(container, {
   controls = [],
   transport = null,
   onControl,
+  // the person's own part of this circle's settings (circleOwnSettings.js): their override, and the save of one row,
+  // at once and apart from the circle's own save. Absent: the section is not painted.
+  ownOverride = null,
+  onSetOwn,
 } = {}) {
   const tr = translatorOr(t, 'circleSettings.js');
   const emit = (patch) => { if (typeof onChange === 'function') onChange(patch); };
@@ -228,6 +233,31 @@ export function renderCircleSettings(container, {
     featSection.appendChild(row);
   }
   place('features', featSection);
+
+  // THE PERSON'S OWN PART: their switches for this circle (circleOwnSettings.js), saved at once by `onSetOwn` (not by
+  // the circle's save below, which an admin's or a vote's settings take)
+  if (typeof onSetOwn === 'function') {
+    const ownSec = section(tr(CIRCLE_OWN_HEADING_KEY));
+    ownSec.dataset.section = 'own';
+    for (const r of circleOwnRows(ownOverride)) {
+      const row = document.createElement('label');
+      row.className = 'circle-settings__feature circle-settings__own';
+      const box = document.createElement('input');
+      box.type = 'checkbox';   // sets: store:member-override — the person's own choice for this circle
+      box.checked = r.on;
+      box.dataset.own = r.key;
+      box.addEventListener('change', () => onSetOwn(r.key, box.checked));
+      const words = document.createElement('span');
+      words.textContent = tr(r.labelKey);
+      row.append(box, words);
+      ownSec.appendChild(row);
+      const hint = document.createElement('p');
+      hint.className = 'circle-settings__hint';
+      hint.textContent = tr(r.hintKey);
+      ownSec.appendChild(hint);
+    }
+    container.appendChild(ownSec);
+  }
 
   // S6.C deep — Apps: which whole apps this circle composes into the bot's tools +
   // slash-suggest. Unset (all checked) = all 5; unchecking narrows the catalogue.

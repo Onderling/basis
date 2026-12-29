@@ -910,6 +910,7 @@ import { renderCircleLauncher, launcherIsShowing } from './circleLauncher.js';
 import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
 import { armStartLine, landStartLine, leaveStartLine } from './startScreen.js';
 import { renderCircleSettings } from './circleSettings.js';
+import { circleOwnPatch } from '../../src/v2/circleOwnSettings.js';
 import { renderCircleOverride } from './circleOverride.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../../src/v2/circleSecurityPriming.js';
 import { createPresenceRounds } from '../../src/v2/presenceRounds.js';
@@ -10305,8 +10306,16 @@ async function showSettings(id) {
   // source of truth for surfaces; no more hardcoded tr('circle.settings.title')).
   const settingsPage = pageForOp(basisManifest, 'settings');
 
+  // the person's own part of the page (circleOwnSettings.js): their override, saved at once by its row
+  let ownOverride = null;
+  try { ownOverride = (await overrideStore.get(id)) ?? null; } catch { ownOverride = null; }
   const rerender = () => renderCircleSettings(rootEl, {
     saveControl: saveCtl,
+    ownOverride,
+    onSetOwn: async (key, on) => {
+      try { ownOverride = await overrideStore.update(id, circleOwnPatch(key, on)); _openOverride = ownOverride; } catch { /* the row shows what is held */ }
+      rerender();
+    },
     policy: working,
     t,
     // Display theme — the SAME per-device preference "Mijn gegevens" shows, surfaced here too because this

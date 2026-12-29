@@ -2778,6 +2778,10 @@
     }
   },
   "settings": {
+    "own_tasks_hint": {
+      "text": "Een taak die je in deze kring oppakt, staat ook op je eigen lijst, Mijn dingen, zolang hij van jou is.",
+      "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
+    },
     "decisionDeadline": {
       "text": "Beslistijd",
       "doc": "Settings axis label — how long a governed decision stays open before an admin may force it."

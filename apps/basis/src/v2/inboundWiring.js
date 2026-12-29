@@ -61,7 +61,8 @@ export const inboundRefusal = (lane) => (code) => processRefusalLog().note({ tag
  * @param {{pendingStore: object, dedup?: Set}|null} [o.recipe]  the circle recipe stash; null → no entry
  * @param {{blobs: {get: Function, put: Function}}|null} [o.circleMedia]  this device's blob store: a circle file's sealed
  *   bytes a member fanned are kept there, and a member who asks for one held here is answered (circleMediaFan.js
- *   `circleMediaDoors`); null → neither the `circle-media-bytes` nor the `circle-media-request` entry
+ *   `circleMediaDoors`); null → neither the `circle-media-bytes` nor the `circle-media-request` entry. `keepsOverCap`
+ *   (the box alone): a file over the fan's cap a member sends it is kept too, so the box can give it while the poster is away
  * @param {{addMainBubble: Function}|null} [o.calendar]  the calendar's on-screen heads-up; null → no calendar entries
  * @param {Function|null} [o.deliverToContactThread] where a peer's file or post reply lands; null → neither entry
  * @param {boolean} [o.peerFiles]        false → no `file-share` entry beside the post reply (the box keeps no peer's file)
@@ -151,7 +152,7 @@ export function buildInboundWiring({
     } : {}),
     // a circle file's sealed bytes, fanned once by the member who posted it, and a member's ask for one this device holds
     ...(circleMedia?.blobs ? (() => {
-      const doors = circleMediaDoors({ blobs: circleMedia.blobs, agent, callSkill, refusedAt });
+      const doors = circleMediaDoors({ blobs: circleMedia.blobs, keepsOverCap: circleMedia.keepsOverCap === true, agent, callSkill, refusedAt });
       return { 'circle-media-bytes': doors.bytes, 'circle-media-request': doors.request };
     })() : {}),
     ...(calendar ? {

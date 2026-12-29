@@ -274,7 +274,7 @@ import { encodeImageFile, attachRefusal } from '../../src/v2/attachmentEncoder.j
 // the circle composer shows NO attach affordance. Swap point for real infra (S3/R2 +
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
-import { createFanMediaBucket, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
+import { createFanMediaBucket, circleBoxesOf, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
 import { viewCircleFile, forgetPostFiles, openCircleCardLine } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
@@ -2286,7 +2286,9 @@ async function resolveCircleMediaComposition(circleId, policy) {
     circleId, getSealStrategy, localActor: LOCAL_ACTOR,
     bucket: createFanMediaBucket({
       blobs: circleMediaBlobs, circleId,
-      fan: ({ key, sealed }) => rawCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed }),
+      fan: ({ key, sealed, to }) => rawCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed, ...(to ? { to } : {}) }),
+      // a file over the fan's cap goes to the circle's box alone, which gives it while this device is away
+      boxes: () => circleBoxesOf({ callSkill: rawCallSkill, circleId, except: [LOCAL_ACTOR] }),
     }),
   });
 }

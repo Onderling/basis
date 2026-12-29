@@ -144,8 +144,11 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   hydrates it the way a phone hydrates its pod, within one data version: its record, the reminder done-marks, and each
   thread's memory and language setting (in the mirror's head). The people's conversations with the bot stay out, as
   in a person's mirror. The head carries the same data mark: a folder of another mark is
-  refused whole and set aside, so across a break only the household file crosses. Lives in
-  `apps/basis/src/v2/boxHistory.js`, composed by `bin/device-runner.mjs`. Proof: `apps/basis/test/boxHistoryRestore.test.js`.
+  refused whole and set aside, so across a break only the household file crosses. A head the box cannot open (sealed by
+  another box) counts as another mark: set aside once, not tried at every start. Only the newest set-aside folders stay
+  (`boxHistory.setAsideKept`, 3). A `/vergeet` drops the thread's row and writes the head again, so the backup keeps no
+  trace of the thread. Lives in `apps/basis/src/v2/boxHistory.js`, composed by `bin/device-runner.mjs`. Proof:
+  `apps/basis/test/boxHistoryRestore.test.js`, `boxHistorySetAside.test.js`, `boxHistoryForget.test.js`.
 
 ## Alone in a circle after a restore
 

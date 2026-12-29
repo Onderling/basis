@@ -2503,6 +2503,10 @@ export default function CircleLauncherScreen({
     // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation) — web twin: circleApp
     replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await bundle?.contactChannel?.rehydrate?.(id)) },
   });
+  // what the sheet READS while it paints (its turns, its suggestions): one door per render, made only when read; an act
+  // (a read, a send, a card) keeps a door of its own, since a door holds the line it is reading
+  let plusPaintDoor = null;
+  const plusDoorToPaint = () => (plusPaintDoor ??= plusDoorNow());
 
   // THE "+" SHEET, on every tab (the person's own entry): its line, their own acts, their Me actions — one element the tab
   // frame paints wherever it is (`WithTabBar` plusSheet), opened by the floating "+" there or by an own row on Vandaag
@@ -2537,7 +2541,7 @@ export default function CircleLauncherScreen({
         // the free line: an own act; or, for something that lives in a circle, that circle's act: run at once where the
         // circle is clear, else the card asks which (plusLineOutcome); the own model reads only what the plain reading
         // missed (their settings' route only; none set = no model). Web twin: circleApp.js
-        turns={(asSelf) => plusDoorNow().turns({ asSelf })}
+        turns={(asSelf) => plusDoorToPaint().turns({ asSelf })}
         repliesFor={(asSelf) => plusDoorNow().replies({ asSelf })} turnsTick={plusTurnsTick}
         // a connected program's card: Yes / No answer it on this device (the one op), then the thread shows how it ended (web twin)
         onHeldAnswer={async (held, yes) => {
@@ -2556,7 +2560,7 @@ export default function CircleLauncherScreen({
         // forgetting the conversation is the door's own op (`assistant-forget`), as in a private Telegram chat (web twin)
         onForget={plusThread ? async (asSelf) => { await plusDoorNow().forget({ asSelf }); setPlusTurnsTick((n) => n + 1); } : null}
         // under the line: on "/" the door's commands (the "/" list), else the lines it reads here (web twin: circleApp.js)
-        suggestFor={(typed) => plusDoorNow().suggest(typed, { pool: plusPool })}
+        suggestFor={(typed) => plusDoorToPaint().suggest(typed, { pool: plusPool })}
         onRead={async (line, asSelf, o) => {
           // the ONE "+" door (shared with web): help, then the plain reading, then the person's own model through the
           // assistant engine; it keeps the line and what it answered in the thread

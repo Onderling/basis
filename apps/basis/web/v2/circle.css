@@ -249,8 +249,8 @@
 .circle-page .circle-settings__consensus { break-inside: avoid; }
 @media (min-width: 620px) {
   .circle-settings { column-count: 2; column-gap: 16px; }
-  .circle-settings__back,
-  .circle-settings__title,
+  /* the page header (the shared part) holds the back and the title: it spans both columns as one */
+  .circle-settings > .cc-header,
   .circle-settings__save,
   .circle-settings__proposal,
   .circle-settings__note { column-span: all; }

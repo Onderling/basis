@@ -112,7 +112,7 @@
     "button": 2
   },
   "apps/basis/web/v2/circleMyData.js": {
-    "button": 17
+    "button": 15
   },
   "apps/basis/web/v2/circleNearby.js": {
     "button": 4
@@ -124,10 +124,7 @@
     "button": 6
   },
   "apps/basis/web/v2/circleSettings.js": {
-    "button": 4
-  },
-  "apps/basis/web/v2/circleSettingsHome.js": {
-    "button": 1
+    "button": 3
   },
   "apps/basis/web/v2/circleTabBar.js": {
     "button": 2
@@ -158,8 +155,5 @@
   },
   "apps/basis/web/v2/relayQuestionDialog.js": {
     "window": 1
-  },
-  "apps/basis/web/v2/themeToggle.js": {
-    "button": 1
   }
 }

@@ -61,12 +61,9 @@
     "circle.wizard.restore.phrase_hint",
     "circle.wizard.settings.about",
     "circle.wizard.settings.circle",
-    "circle.wizard.settings.display_hint",
     "circle.wizard.settings.general",
-    "circle.wizard.settings.handle_hint",
     "circle.wizard.settings.language",
     "circle.wizard.settings.loading",
-    "circle.wizard.settings.save",
     "circle.wizard.settings.transport"
   ],
   "mobile": [
@@ -105,12 +102,8 @@
     "circle.wizard.embed_time.when_label",
     "circle.wizard.embed_time.when_placeholder",
     "circle.wizard.recovery.pick",
-    "circle.wizard.settings.display_placeholder",
-    "circle.wizard.settings.handle_placeholder",
     "circle.wizard.settings.intro",
     "circle.wizard.settings.other_url",
-    "circle.wizard.settings.save_display",
-    "circle.wizard.settings.save_handle",
     "circle.wizard.settings.title"
   ]
 }

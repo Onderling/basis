@@ -11,7 +11,8 @@ import { Modal, View, Text, StyleSheet } from 'react-native';
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
 
-export default function RestartRequiredScreen({ visible }) {
+// `removalNotFinished`: a removal of everything that did not finish at this start (App.js); the next start goes on
+export default function RestartRequiredScreen({ visible, removalNotFinished = false }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   if (!visible) return null;
@@ -20,7 +21,7 @@ export default function RestartRequiredScreen({ visible }) {
     <Modal visible transparent={false} animationType="none" onRequestClose={() => {}} statusBarTranslucent>
       <View style={styles.root} testID="restart-required">
         <Text style={styles.title} accessibilityRole="header">{t('circle.restart_required.title')}</Text>
-        <Text style={styles.body}>{t('circle.restart_required.body')}</Text>
+        <Text style={styles.body}>{removalNotFinished ? t('circle.remove_everything.retry') : t('circle.restart_required.body')}</Text>
         <Text style={styles.how}>{t('circle.restart_required.how')}</Text>
       </View>
     </Modal>

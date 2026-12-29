@@ -84,6 +84,10 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
     if (!store) throw new Error(`circleLists: no store for circle "${circleId}" — the composition wired storeFor but it returned nothing`);
     return store;
   };
+  const peek = (circleId) => {
+    if (typeof peekStoreFor === 'function') { try { return peekStoreFor(circleId) ?? null; } catch { return null; } }
+    try { return s(circleId); } catch { return null; }
+  };
   const CONTAINER_TYPES = ['list', 'board'];   // heterogeneous containers rendered by the panel (no row-actions)
 
   // The accepts policy: the lists declaration + the tasks-in-lists declaration (a list/list-item ALSO accepts
@@ -126,10 +130,7 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
      * `peekStoreFor` (the agent's `circleStorePeek`); without one this is `storeFor` (a private registry builds nothing
      * that could come too early).
      */
-    peekStore: (circleId) => {
-      if (typeof peekStoreFor === 'function') { try { return peekStoreFor(circleId) ?? null; } catch { return null; } }
-      try { return s(circleId); } catch { return null; }
-    },
+    peekStore: (circleId) => peek(circleId),
     /**
      * A new list. `opts.defaultChild` — one of the kinds a list accepts — is what a bare add to THIS list makes (a
      * chores list: `task`); one the list type does not accept is not stored, so the type's default applies.
@@ -171,6 +172,20 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
       return all.filter((i) => CONTAINER_TYPES.includes(i.type));
     },
     tree:      (circleId, listId) => projectContainer(s(circleId), listId, { renderFor }),
+    /**
+     * A SCREEN'S READS: the containers and one container's tree, through the look (`peekStore`), never building a store.
+     * Before the circle opens they show nothing (no containers, no tree); the screen follows its circle, and the agent
+     * says the circle changed when it opens one, so the rows come then. Both shells' lists views read through these.
+     */
+    async lookContainers(circleId) {
+      const store = peek(circleId);
+      if (!store) return [];
+      return (await store.list()).filter((i) => CONTAINER_TYPES.includes(i.type));
+    },
+    async lookTree(circleId, listId) {
+      const store = peek(circleId);
+      return store ? projectContainer(store, listId, { renderFor }) : null;
+    },
     /** The accepted child kinds for a container type, and whether the choice is AMBIGUOUS (≥2, no default). */
     addKinds(containerType) {
       const kinds = policy.acceptsFor(containerType);

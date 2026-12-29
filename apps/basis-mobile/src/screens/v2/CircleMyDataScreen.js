@@ -1330,6 +1330,26 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
         </Pressable>
       </ActSection>
     ),
+    // take everything off this device: the `remove-everything-here` op after the confirm (what goes, what stays). It
+    // marks and asks the restart; the next start clears before it opens anything (App.js). Web: circleMyData.js.
+    'remove-everything': () => (
+      <Section title={t('circle.remove_everything.title')}>
+        <Text style={styles.privacyBody}>{t('circle.remove_everything.lede')}</Text>
+        <Pressable style={[styles.action, styles.actionDanger]} testID="mydata-remove-everything"
+          onPress={() => {
+            Alert.alert(t('circle.remove_everything.confirm_title'), t('circle.remove_everything.confirm_body'), [
+              { text: t('circle.remove_everything.confirm_no'), style: 'cancel' },
+              { text: t('circle.remove_everything.confirm_yes'), style: 'destructive', onPress: async () => {
+                let r = null;
+                try { r = await callSkill('basis', 'remove-everything-here', { confirmed: true }); } catch { r = null; }
+                if (!r?.ok) Alert.alert(t('circle.remove_everything.title'), r?.error ?? t('circle.remove_everything.failed'));
+              } },
+            ], { cancelable: true });
+          }}>
+          <Text style={[styles.actionLabel, styles.actionDangerLabel]}>{t('circle.remove_everything.title')}</Text>
+        </Pressable>
+      </Section>
+    ),
     'storage': () => (
       <>
         <Section title={t('circle.mydata.storage')}>
@@ -1488,6 +1508,8 @@ const makeStyles = (theme) => StyleSheet.create({
   themeBtnTextActive:{ color: theme.color.card, fontWeight: '700' },
   action: { alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.color.accent, borderRadius: theme.radius.md, paddingVertical: 8, paddingHorizontal: 14 },
   actionLabel: { fontSize: 13, fontWeight: '600', color: theme.color.accent },
+  actionDanger: { borderColor: theme.color.danger },
+  actionDangerLabel: { color: theme.color.danger },
   actionActive: { backgroundColor: theme.color.accent, borderColor: theme.color.accent },
   actionActiveLabel: { color: theme.color.white },
   actionMuted: { borderColor: theme.color.line },

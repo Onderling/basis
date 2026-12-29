@@ -142,11 +142,6 @@ describe('Bundle F P2 — settings state machine', () => {
     expect(after.loading).toBe(false);
   });
 
-  it('saveHandle short-circuits on empty input', async () => {
-    const r = await settingsState.saveHandle({ callSkill: async () => null, handle: '   ' });
-    expect(r.ok).toBe(false);
-  });
-
   it('setHolidayMode round-trips via callSkill', async () => {
     const calls = [];
     const callSkill = async (o, op, args) => {

@@ -1974,6 +1974,14 @@
       "text": "Gebruik letters of cijfers in je naam.",
       "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
     },
+    "onboarding_handle_bot": {
+      "text": "Die naam hoort bij een bot in een van je kringen. Kies een andere naam.",
+      "doc": "A name typed as the person's name (Today's name card, \"Your name\", the settings) is the name a current bot of one of their circles goes by: not saved, since the roster refuses it."
+    },
+    "onboarding_handle_partly": {
+      "text": "Deels opgeslagen: je naam in kringen is veranderd, de naam op je kaart niet. Probeer het nog eens.",
+      "doc": "The person's name: the name in circles was saved, the name on their card could not be (Today's name card, \"Your name\", the settings)."
+    },
     "onboarding_intro_title": {
       "text": "Nieuw bij Basis?",
       "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
@@ -5611,6 +5619,14 @@
     "revoke_failed": {
       "text": "Delen intrekken mislukt: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
+    },
+    "stop_needs_pod": {
+      "text": "Log in bij je pod om het delen van \"{{item}}\" te stoppen: deze kring houdt inhoud versleuteld, en het delen wordt op de pod ingetrokken. Tot dan blijft het gedeeld.",
+      "doc": "Stop sharing in a sealed circle with no pod session right now: refused, and the share stays until the pod is signed in."
+    },
+    "taken_out": {
+      "text": "\"{{item}}\" wordt niet meer gedeeld met {{circle}}. Wie het al opende, houdt wat die zag.",
+      "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
     },
     "screen_title": {
       "text": "Delen",
@@ -10706,41 +10722,13 @@
         "text": "Verbinding",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
-      "handle": {
-        "text": "Handle",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "handle_hint": {
-        "text": "kleine letters, cijfers, koppeltekens",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
       "save": {
         "text": "Opslaan",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_name": {
-        "text": "Weergavenaam",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_hint": {
-        "text": "Hoe anderen je zien",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "holiday": {
         "text": "Vakantiestand",
         "doc": "Mobile settings wizard: the holiday toggle."
-      },
-      "save_handle": {
-        "text": "Handle opslaan",
-        "doc": "Mobile settings wizard: save the handle."
-      },
-      "save_display": {
-        "text": "Weergavenaam opslaan",
-        "doc": "Mobile settings wizard: save the display name."
-      },
-      "display_placeholder": {
-        "text": "Wat anderen zien",
-        "doc": "Mobile settings wizard: display-name field placeholder."
       },
       "other_url": {
         "text": "Anders (voer URL in)",
@@ -10757,14 +10745,6 @@
       "pod_disconnecting": {
         "text": "Loskoppelen…",
         "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
-      },
-      "saved": {
-        "text": "{{what}} bewaard.",
-        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
-      },
-      "handle_placeholder": {
-        "text": "bijv. alice",
-        "doc": "Settings wizard (phone): the handle placeholder."
       },
       "title": {
         "text": "Instellingen",
@@ -12956,6 +12936,10 @@
       "storage": {
         "text": "pod, opslag, gegevens",
         "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "remove_everything": {
+        "text": "verwijderen, wissen, account, resetten, opruimen",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
       }
     }
   },
@@ -13310,6 +13294,52 @@
     "button": {
       "text": "+ Toevoegen",
       "doc": "The one button in the Circles and Contacts headers: opens the list's \"+ Add\" window (manifest addWindows)."
+    }
+  },
+  "remove_everything": {
+    "title": {
+      "text": "Alles van dit apparaat verwijderen",
+      "doc": "Settings section and button: take Basis off this device (there is no server account; everything is on the device)."
+    },
+    "lede": {
+      "text": "Verwijdert wat Basis op dit apparaat bewaart: je sleutel, je kringen, berichten en bestanden hier, en de instellingen van dit apparaat. Het haalt je niet uit je kringen en niet van je andere apparaten; de bevestiging zegt wat blijft. Met je herstelzin kun je terugkomen, op dit apparaat of een ander.",
+      "doc": "Under the section title: what the act removes, that it does not take the person out of circles or off their other devices, and that the phrase brings them back."
+    },
+    "confirm_title": {
+      "text": "Alles van dit apparaat verwijderen?",
+      "doc": "The confirm before the removal."
+    },
+    "confirm_body": {
+      "text": "Basis start opnieuw en verwijdert alles wat het op dit apparaat bewaart voordat het iets opent.\n\nWat blijft:\n• je blijft lid van je kringen, en zij krijgen geen bericht\n• dit apparaat blijft in de lijst van je apparaten op je andere apparaten, tot je het daar verwijdert\n• wat je op een pod zette, blijft daar\n• een verbindingspunt kan nog een tijd berichten voor je bewaren\n• bestanden die je buiten Basis bewaarde, zoals een herstelbestand\n• wat de andere leden hebben\n\nZonder je herstelzin kun je niet als jezelf terugkomen.",
+      "doc": "The confirm's body: when it happens, everything that stays (circles, the device list on other devices, the pod, a connection point's queue, saved files, the other members), and that only the phrase brings the person back."
+    },
+    "confirm_yes": {
+      "text": "Alles verwijderen",
+      "doc": "Confirm button: the removal goes ahead."
+    },
+    "confirm_no": {
+      "text": "Bewaren",
+      "doc": "Cancel button: nothing is removed."
+    },
+    "not_here": {
+      "text": "Dit apparaat heeft geen instellingenscherm om het van te verwijderen. Een box verwijder je door zijn gegevensmap te wissen.",
+      "doc": "Said where the op runs on a box: it has no screen, and whoever runs it removes its folder."
+    },
+    "failed": {
+      "text": "Basis kon het verwijderen op dit apparaat niet voorbereiden; er is niets verwijderd. Probeer het opnieuw.",
+      "doc": "The mark could not be written: nothing happened."
+    },
+    "blocked": {
+      "text": "Nog niet alles kon worden verwijderd: Basis is open in een ander tabblad. Sluit de andere tabbladen en open Basis opnieuw; het gaat vanzelf verder.",
+      "doc": "At the start after a removal: a database another tab holds. The next start tries again."
+    },
+    "retry": {
+      "text": "Nog niet alles kon worden verwijderd. Open Basis opnieuw; het gaat vanzelf verder.",
+      "doc": "At the start after a removal: the clear did not finish. The next start tries again."
+    },
+    "at_start": {
+      "text": "Je vroeg om alles te verwijderen wat Basis op dit apparaat bewaart. Nu verwijderen, of alles bewaren?",
+      "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."
     }
   }
 }

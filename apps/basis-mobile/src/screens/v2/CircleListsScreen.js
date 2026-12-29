@@ -57,13 +57,14 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
     return () => { alive = false; };
   }, []);
 
-  // the screen READS through a look at the circle's store (`circleStorePeek`): before the circle's store is built it has
-  // none ("no store"), which reads as nothing yet; its writes go through the waist (`callSkill`), which opens the circle
+  // the screen READS through the shared look (`lookContainers` / `lookTree` over `circleStorePeek`), as web's lists panel
+  // does: before the circle's store is built they show nothing, and the agent says the circle changed when it opens one,
+  // which the follow below hears. Its writes go through the waist (`callSkill`), which opens the circle.
   const reloadContainers = useCallback(async () => {
-    if (svcRef.current) { try { setContainers(await svcRef.current.listContainers(circleId)); } catch { setContainers([]); } }
+    if (svcRef.current) { try { setContainers(await svcRef.current.lookContainers(circleId)); } catch { setContainers([]); } }
   }, [circleId]);
   const reloadTree = useCallback(async (listId) => {
-    if (svcRef.current) { try { setTree(await svcRef.current.tree(circleId, listId)); } catch { setTree(null); } }
+    if (svcRef.current) { try { setTree(await svcRef.current.lookTree(circleId, listId)); } catch { setTree(null); } }
   }, [circleId]);
 
   useEffect(() => { if (ready) reloadContainers(); }, [ready, reloadContainers]);

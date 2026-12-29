@@ -54,7 +54,7 @@ describe('the settings regroup', () => {
     expect(sectionsOf('connection')).toEqual(['connection-points', 'relay', 'address-sharing', 'delivery']);
     expect(sectionsOf('devices')).toEqual(['devices', 'device-add', 'device-replace', 'device-primary', 'connections', 'connection-add', 'agents', 'companion-claim', 'bot-link']);
     expect(sectionsOf('recovery')).toEqual(['recovery-phrase', 'restore', 'recovery-file', 'personas-receive', 'app-lock']);
-    expect(sectionsOf('my-data')).toEqual(['history-mirror', 'message-cleanup', 'privacy', 'usage', 'frequent', 'own-actions', 'device-keeps', 'storage']);
+    expect(sectionsOf('my-data')).toEqual(['history-mirror', 'message-cleanup', 'privacy', 'usage', 'frequent', 'own-actions', 'device-keeps', 'storage', 'remove-everything']);
   });
 
   it('no section is declared twice, and the old groups are gone', () => {

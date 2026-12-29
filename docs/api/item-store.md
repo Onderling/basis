@@ -414,7 +414,7 @@ The circle chat message subtype/kind.
 **Kind:** function · **Import:** `toEventLogItem` from `'@onderling/item-store'`
 
 ```js
-toEventLogItem({ msgId, ts, circleId, actor, text, senderDisplay, buttons, scope, embeds, card, review, provenance, consent, })
+toEventLogItem({ msgId, ts, circleId, actor, text, senderDisplay, buttons, scope, embeds, card, review, provenance, consent, said, })
 ```
 
 `toItem` (render item) — project the canonical fields onto the in-memory
@@ -450,6 +450,7 @@ byte-identical to before. `senderDisplay` sits right after `kind`
 - `[a.review]` `object`
 - `[a.provenance]` `(string|object)`
 - `[a.consent]` `*`
+- `[a.said]` `{key: string, vars?: object}` — what the line says, before its words (a reply line's key and values): a place that words it otherwise (a circle's tile) reads it; local-only, never on the wire
 
 ### `fromEventLogItem`
 

@@ -9,8 +9,8 @@ import { bootRealAgentNode, connectNodesOverBus, teardown } from '../support/pai
 
 describe('the contact seal mark', () => {
   it('projects the status onto one locale key; anything but a person seal reads as device-only', () => {
-    expect(contactSealMark({ sealed: 'person', to: { version: 2, pubKey: 'x' } })).toEqual({ level: CONTACT_SEAL_LEVEL.PERSON, key: 'circle.contacts.sealed_person' });
-    expect(contactSealMark({ sealed: 'device' })).toEqual({ level: CONTACT_SEAL_LEVEL.DEVICE, key: 'circle.contacts.sealed_device' });
+    expect(contactSealMark({ sealed: 'person', to: { version: 2, pubKey: 'x' } })).toMatchObject({ level: CONTACT_SEAL_LEVEL.PERSON, key: 'circle.contacts.sealed_person' });
+    expect(contactSealMark({ sealed: 'device' })).toMatchObject({ level: CONTACT_SEAL_LEVEL.DEVICE, key: 'circle.contacts.sealed_device' });
     expect(contactSealMark(null).key).toBe('circle.contacts.sealed_device');
     expect(contactSealMark(undefined).level).toBe('device');
   });

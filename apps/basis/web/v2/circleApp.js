@@ -153,7 +153,7 @@ import {
 } from '../../src/v2/screenDrilldown.js';
 import { createInputHistory } from '../../src/v2/commandSuggest.js';
 import { beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp } from '@onderling/kring-host/followUp';
-import { circleReplyText } from '../../src/v2/circleReply.js';
+import { circleReplyText, circleReplySaid } from '../../src/v2/circleReply.js';
 import { ceremonyOutcomeText, ceremonyFinished, ceremonyHeldChoices } from '../../src/v2/ceremonyOutcome.js';
 import { personasHereRows } from '../../src/v2/personasHere.js';
 import { oneToOneBotLabel } from '../../src/v2/botChat.js';
@@ -190,7 +190,7 @@ import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRe
 import { loadOfferingAskRows, answerOfferingAsk, setMayAsk } from '../../src/v2/offeringAskList.js';
 import { offeringFieldsOf } from '../../src/v2/offeringAskTurn.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
-import { contactSealMark } from '../../src/v2/contactSealMark.js';
+import { contactSealMark, contactSealUnknown } from '../../src/v2/contactSealMark.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../src/v2/syncSelection.js';
 import { presendFloorFor } from '../../src/v2/presendFloor.js';
 import { loadBookRows, loadContactRoster, sealedContactNameStore } from '../../src/v2/contactsSource.js';
@@ -226,6 +226,7 @@ import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
 import { paintQr } from '../../src/web/paintQr.js';
 import { renderPersonaButton } from './personaButton.js';
 import { connectedAtRelay } from '../../src/v2/mijWords.js';
+import { watchRelayConnected } from '../../src/v2/connectionWatch.js';
 import { loadPersonaAvatar, pictureRefOf } from '../../src/v2/personaAvatar.js';
 import { parseThemeCache, themeCacheValue } from '../../src/v2/themePref.js';
 import { lookNow, lookSettingsFrom, headerColourSeed, lookChoiceModel, DEFAULT_LOOK } from '../../src/v2/looks.js';
@@ -2984,7 +2985,7 @@ function buildCircleBot(agent) {
       // task / event), so the bubble shows a "See also" chip linking to it. Title
       // is taken from the reply → no resolution needed.
       const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
-      _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds });
+      _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds, said: circleReplySaid(reply) });
       // Remember the most-recent listing so a bulk "/done all" can fan out over it (classic thread.lastListing).
       if (Array.isArray(reply?.payload?.items)) _lastCircleListing = { appOrigin: entry?.appOrigin, items: reply.payload.items };
       // Classic parity: after a /find reply, enrich with in-circle skill matches + an optional hop
@@ -3350,6 +3351,14 @@ let _personaButton = null;          // { name, initials, picture } from the shar
 let _availabilityNow = null;        // the stored availability: the persona button's ring and the panel's row say it
 // …with the connection: the relay fact the connection points list shows (connected at one of this device's relays)
 const connectedNow = () => { try { return connectedAtRelay(_peerAgent?.relays?.list?.() ?? []); } catch { return false; } };
+// …and the button repaints when that fact changes, not only on the next tab change: after a cold start the first read
+// comes before the relay socket opens (the shared `watchRelayConnected`, started once the agent is there)
+let _connectedWatchOff = null;
+function watchConnectedForButton(agent) {
+  try { _connectedWatchOff?.(); } catch { /* already gone */ }
+  let first = true;
+  _connectedWatchOff = watchRelayConnected(agent, () => { if (first) { first = false; return; } if (_personaButtonEl) paintPersonaButton(); });
+}
 let _personaButtonUrl = null;       // the picture, opened with this device's own opener
 let _personaButtonEl = null;
 // THE SWITCHER'S SET: this device's selves (`personasHere`) and which of them the app shows (the screens book's
@@ -4036,15 +4045,20 @@ async function showContactThread(id, { draft = '' } = {}) {
   contactSeen.mark(contactId, Date.now()).then(() => { if (_contactUnread[contactId]) _contactUnread[contactId].unread = 0; }).catch(() => {});
   // …and it acknowledges a rename: the "was: …" line under the row clears once you have been in the thread.
   contactNames.seen(contactId, name).catch(() => { /* the marker is a courtesy */ });
-  // The seal status is async (it may read shared circles' rosters): mark once it is known, if this thread is still the open one.
+  // The seal status is async (it may read shared circles' rosters): painted once it is known, if this thread is still
+  // the open one. No resolution here, or a read that failed, is the weaker case: silence means the strong one.
+  const paintSeal = (mark) => {
+    if (_activeContactThread?.contactId !== contactId) return;   // the participant has moved on
+    sealedMark = {
+      level: mark.level,
+      nameLabel: t(mark.nameKey),
+      header: mark.header ? { label: t(mark.header.key), explain: t(mark.header.explainKey, { name }) } : null,
+    };
+    rerender();
+  };
   if (typeof _peerAgent?.contactSeal?.statusFor === 'function') {
-    _peerAgent.contactSeal.statusFor(peerAddr).then((status) => {
-      if (_activeContactThread?.contactId !== contactId) return;   // the participant has moved on
-      const mark = contactSealMark(status);
-      sealedMark = { level: mark.level, label: t(mark.key) };
-      rerender();
-    }).catch(() => { /* no mark rather than a wrong one */ });
-  }
+    _peerAgent.contactSeal.statusFor(peerAddr).then((status) => paintSeal(contactSealMark(status)), () => paintSeal(contactSealUnknown()));
+  } else paintSeal(contactSealUnknown());
 }
 
 // #13 — pull human-readable text out of a remote-skill result (the channel's
@@ -8035,7 +8049,7 @@ function openGuidedSetupPanel({ onDone } = {}) {
 
 // full-size image viewer for a noticeboard attachment, in a dismissable overlay.
 // returns a painter: called again, it puts the arrived picture in place of the waiting thumbnail (no second overlay)
-function showImageModal(src, { pending = false } = {}) {
+function showImageModal(src, { pending = false, note: noteKey = null } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'cc-image-modal';
   const img = document.createElement('img');
@@ -8045,12 +8059,15 @@ function showImageModal(src, { pending = false } = {}) {
   const note = document.createElement('div');
   note.className = 'cc-image-modal__note';
   note.textContent = t('circle.noticeboard.attach_fetching');
-  const paint = (uri, { pending: waits = false } = {}) => {
+  // the line under the picture: waiting for the bytes, or the viewer's own words (`note`, a t() key: a file from before
+  // this version, viewCircleFile)
+  const paint = (uri, { pending: waits = false, note: says = null } = {}) => {
     img.src = uri;
-    if (waits && !note.isConnected) overlay.appendChild(note);
-    if (!waits && note.isConnected) note.remove();
+    const words = says ? t(says) : (waits ? t('circle.noticeboard.attach_fetching') : null);
+    if (words) { note.textContent = words; if (!note.isConnected) overlay.appendChild(note); }
+    if (!words && note.isConnected) note.remove();
   };
-  paint(src, { pending });
+  paint(src, { pending, note: noteKey });
   overlay.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } });
   document.body.appendChild(overlay);
   return paint;
@@ -9452,7 +9469,7 @@ function showCircle(id, circle, policy) {
       const mid = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}-bot`;
       // S6.A — opts.buttons ride payload.buttons. scope ('self'|'circle') — a bot reply is
       // private unless it represents a shared action; absent → renderer defaults to 'self'.
-      eventLog.append(circleChatMessageEvent({ msgId: mid, ts: Date.now(), circleId: id, actor: 'bot', text, buttons: opts?.buttons, scope: opts?.scope ?? (opts?.review ? 'self' : undefined), embeds: opts?.embeds, review: opts?.review, provenance: opts?.provenance, consent: opts?.consent }));
+      eventLog.append(circleChatMessageEvent({ msgId: mid, ts: Date.now(), circleId: id, actor: 'bot', text, buttons: opts?.buttons, scope: opts?.scope ?? (opts?.review ? 'self' : undefined), embeds: opts?.embeds, review: opts?.review, provenance: opts?.provenance, consent: opts?.consent, said: opts?.said ?? undefined }));
       rerender();
     },
     // Local echo of the user's own line. Local-only — NOT fanned out to peers.
@@ -11241,6 +11258,7 @@ async function boot() {
         },
       });
       _peerAgent = agent; _peerRouter = peerMessageRouter;   // for applyRelayUrl (live relay reconnect)
+      watchConnectedForButton(agent);
       // the agent is up, so are its per-circle sealing key pairs: build the producers that waited for them
       const buildWaitingProducers = () => producerKeyWait.drain((id, pol) => {
         // what was derived while the circle had no producer goes, so the next ask builds it on the producer

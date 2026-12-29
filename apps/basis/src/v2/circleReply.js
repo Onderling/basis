@@ -1,7 +1,7 @@
 // basis v2 — shared one-line circle-bubble text from a runDispatch reply (web + mobile).
 
 import { translatorOr } from '../locales/translatorOr.js';
-import { replyLine } from './replyLine.js';
+import { replyLine, replyFact } from './replyLine.js';
 
 /** An op that answers a refusal with a code of its own (it did not throw): the codes with a sentence of their own. */
 const OP_REFUSAL_KEYS = Object.freeze({
@@ -18,6 +18,20 @@ const OP_REFUSAL_KEYS = Object.freeze({
 // (`replyLine.js`, read from the reply's `opId`) reads the line the household bot says for it.
 //
 // `circle.bot.*` locale keys (added, completed, ok, failed, listed, done) must exist in both bundles.
+
+/**
+ * What a reply line says before its words: the key and values of the household line it is (`replyFact`), or null. The
+ * shells keep it on the bubble (`said`), so a place that words it otherwise (the circle's tile) need not read the text.
+ * @returns {{key: string, vars: object}|null}
+ */
+export function circleReplySaid(reply) {
+  if (!reply?.opId || reply.error) return null;
+  const p0 = reply.payload;
+  const p = (p0 && typeof p0 === 'object' && p0.via === 'generic' && p0.result && typeof p0.result === 'object') ? p0.result : p0;
+  let f = null;
+  try { f = replyFact(p, { opId: reply.opId }); } catch { f = null; }
+  return f && typeof f.key === 'string' ? { key: f.key, vars: { ...(f.vars ?? {}) } } : null;
+}
 
 /**
  * @param {{error?:{message?:string}, payload?:any}} reply  a runDispatch result

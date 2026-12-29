@@ -89,6 +89,9 @@ export const SEAMS = Object.freeze([
   // A CIRCLE'S SETTINGS CARRY THE PERSON'S OWN PART: both pages paint `circleOwnRows` ("Tasks → My things", which the claim
   // mirror and "On your list" read) and save a row at once with `circleOwnPatch`. No box page.
   { id: 'circle-settings-own-rows', shells: ['web', 'mobile'], pattern: /circleOwnRows\(/, why: 'without it the switch the claim mirror reads is on a screen no one can open (its menu row is hidden)' },
+  // THE PERSONA BUTTON'S "CONNECTED" FOLLOWS THE SOCKET: both buttons hear the shared `watchRelayConnected`; a shell that
+  // reads the relay fact once per view says "not connected" after a cold start while the relay is up. No box button.
+  { id: 'persona-button-connected-watch', shells: ['web', 'mobile'], pattern: /watchRelayConnected\(/, why: 'without it the button says "not connected" after a cold start until the next tab change' },
   { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
   // A DRIVER'S ADD FORM ASKS "USE FOR MATCHING": both add forms paint the shared `addFormMatchChoice` (the kind's usual
   // value pre-selected), and both hosts hand a tapped value to `saveDriver` with the circles the person is in now

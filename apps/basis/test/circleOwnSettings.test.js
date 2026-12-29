@@ -97,18 +97,34 @@ describe("a circle's own settings row", () => {
     operations: atoms.map((a) => ({ id: `${a}${app}`, verb: a, appliesTo: { type: 'item' } })),
   });
 
-  it('a circle without a recipe shows rows only for the apps it has, never for an app outside them', () => {
-    const sources = [appManifest('tasks', ['add', 'complete']), appManifest('basis', ['add', 'remove']), appManifest('lists', ['add'])].map((manifest) => ({ manifest }));
-    const apps = (policy) => [...new Set(circleOwnRows({}, { policy, sources }).filter((r) => r.capability).map((r) => r.capability.app))];
-    // no recipe, no apps chosen: the circle has the circle apps, and basis (the account's own) is not one of them
-    expect(apps({})).toEqual(['tasks', 'lists']);
-    // the admin (or a recipe) chose tasks only
-    expect(apps({ apps: ['tasks'] })).toEqual(['tasks']);
+  it('the rows cover the apps the gate binds, as the join consent does: one scope, read the same three ways', async () => {
+    const { circleCapabilityApps } = await import('../src/v2/capabilityScope.js');
+    const { buildJoinConsentModel } = await import('../src/v2/circleConsent.js');
+    const manifests = [appManifest('tasks', ['add', 'complete']), appManifest('lists', ['add']), appManifest('household', ['add'])];
+    const sources = manifests.map((manifest) => ({ manifest }));
+    const rowApps = (policy, o = {}) => [...new Set(circleOwnRows(o, { policy, sources }).filter((r) => r.capability).map((r) => r.capability.app))];
+    const consentApps = (policy) => [...new Set(buildJoinConsentModel(sources, policy).items.map((i) => i.app))];
+    const gateApps = (policy) => manifests.filter((m) => circleCapabilityVerdict({ app: m.app, op: m.operations[0], manifests, policy }).code !== 'app-disabled').map((m) => m.app);
+    for (const policy of [{}, { features: { lists: true } }, { apps: ['tasks'] }, { apps: ['tasks'], features: { lists: true, tasks: false } }]) {
+      const scope = circleCapabilityApps(sources, policy);
+      expect(rowApps(policy), JSON.stringify(policy)).toEqual(scope);
+      expect(consentApps(policy), JSON.stringify(policy)).toEqual(scope);
+      expect(gateApps(policy), JSON.stringify(policy)).toEqual(scope);
+    }
+    // a circle without a recipe has no lists tab, so no lists rows; the core household list is always there
+    expect(rowApps({})).toEqual(['tasks', 'household']);
+  });
+
+  it('an opt-out the person holds always has its row, also for an app outside the scope now', () => {
+    const sources = [appManifest('tasks', ['add']), appManifest('lists', ['add'])].map((manifest) => ({ manifest }));
+    // declined at join while lists was on; the admin has turned lists off since
+    const rows = circleOwnRows({ capabilityOptOuts: ['lists add item'] }, { policy: { apps: ['tasks'], features: { lists: false } }, sources });
+    expect(rows.filter((r) => r.capability).map((r) => [r.key, r.on])).toEqual([['cap:tasks add item', true], ['cap:lists add item', false]]);
   });
 
   it('the capability rows are folded per app, closed, with the count taken part in; a privacy floor stays outside the fold', () => {
     const sources = [appManifest('tasks', ['add', 'complete']), appManifest('lists', ['add'])].map((manifest) => ({ manifest }));
-    const policy = { capabilities: { 'tasks add item': { privacyFloor: true } } };
+    const policy = { features: { lists: true }, capabilities: { 'tasks add item': { privacyFloor: true } } };
     const parts = circleOwnParts(circleOwnRows({ capabilityOptOuts: ['tasks complete item'] }, { policy, sources }));
     const caps = parts.slice(parts.findIndex((p) => p.kind === 'head' && p.key === 'circle.override.capabilities'));
     expect(caps.map((p) => p.kind === 'fold' ? `fold ${p.app} ${p.on}/${p.total}` : p.kind === 'row' ? `row ${p.row.key}` : `head ${p.key}`)).toEqual([

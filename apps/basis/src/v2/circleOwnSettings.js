@@ -11,7 +11,7 @@
 import { NOTICE_KINDS, wantsNotice } from './noticeSettings.js';
 import { buildCapabilityMatrix } from '@onderling/app-manifest';
 import { capabilityLabel } from './capabilityLabel.js';
-import { DEFAULT_CIRCLE_ORIGINS } from './circleSources.js';
+import { circleCapabilityApps } from './capabilityScope.js';
 
 /**
  * The switches of their own, in their order on the page. Each is a row only while something in production reads it:
@@ -35,8 +35,8 @@ export const CIRCLE_OWN_NOTICES_KEY = 'circle.override.notices';
 const NOTICE_ROW = 'notice:';
 
 /**
- * "What I take part in": one row per capability of the circle's enabled apps that a member may decline (the admin left
- * it optional, or it is a privacy floor). On = I take part; off writes the key into `capabilityOptOuts`, which the same
+ * "What I take part in": one row per capability that a member may decline (the admin left it optional, or it is a
+ * privacy floor) of the apps the circle's gate binds (capabilityScope.js), and one for every opt-out the person holds. On = I take part; off writes the key into `capabilityOptOuts`, which the same
  * gate then refuses. The recipe consent card sets these when a recipe is applied; here they are changed afterwards.
  */
 export const CIRCLE_OWN_CAPABILITIES_KEY = 'circle.override.capabilities';
@@ -44,13 +44,14 @@ const CAP_ROW = 'cap:';
 
 function optOutableCaps(override, { policy = null, sources = [] } = {}) {
   if (!Array.isArray(sources) || !sources.length) return [];
-  // the apps this circle has: its own choice (an admin's, or a recipe's), else the circle apps (the settings' Apps
-  // section shows the same), never every app the device carries
+  // the apps the circle's gate binds (capabilityScope.js, as the join consent), and besides them any app whose
+  // capability the person declined: an opt-out they hold always has its row to undo it
+  const scope = new Set(circleCapabilityApps(sources, policy));
   return buildCapabilityMatrix(sources, {
-    enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : DEFAULT_CIRCLE_ORIGINS,
+    enabledApps: null,
     template:    policy?.capabilities || {},
     optOuts:     override?.capabilityOptOuts || [],
-  }).filter((r) => r.enabled && r.optOutable);
+  }).filter((r) => r.enabled && (r.optedOut || (r.optOutable && scope.has(r.app))));
 }
 
 /** The section's heading over the rows. */

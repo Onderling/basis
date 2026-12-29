@@ -46,8 +46,11 @@ const RSVP = { rsvpAccept: 'accepted', rsvpDecline: 'declined', rsvpTentative: '
  *   roster id, or the door person the call names); absent, the writer (`localActor`)
  * @returns {Record<string, (args: object) => Promise<object>>} opId → handler
  */
-export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 'me', signerFor = null, answerRuleFor = null, encode = null, answererFor = null } = {}) {
-  const lists = makeCircleLists({ storeFor, manifests: [calendarManifest] });
+export function makeCircleCalendarOps({ storeFor, peekStoreFor = null, activeCircle, t, localActor = 'me', signerFor = null, answerRuleFor = null, encode = null, answererFor = null } = {}) {
+  const lists = makeCircleLists({ storeFor, peekStoreFor, manifests: [calendarManifest] });
+  // a READ op LOOKS (`peekStoreFor`, the agent's `circleStorePeek`): it never builds a circle's store, and before the
+  // circle opens it reads nothing; a write builds (the waist opens its circle first). No look given: the read builds too.
+  const readStore = (circleId) => (typeof peekStoreFor === 'function' ? (peekStoreFor(circleId) ?? null) : storeFor(circleId));
   const circleOf = (args) => args?.circleId ?? activeCircle?.() ?? null;
   // who writes: a function `localActor` DECIDES per circle (it gets the actor the call names, and may refuse it — a
   // pair circle is written by its self only); a plain one is the default when the call names no actor
@@ -57,20 +60,24 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
   const noSelf = () => ({ ok: false, code: 'no-self', error: t('circle.calendar.no_self') });
 
   /** The Agenda: the list whose default child is an event, else the one by the template's name. */
-  async function agendaOf(circleId) {
-    const containers = await lists.listContainers(circleId);
+  async function agendaOf(circleId, look = false) {
+    const containers = await (look ? lists.lookContainers(circleId) : lists.listContainers(circleId));
     const name = String(t('circle.lists.template.schedule') ?? '').toLowerCase();
     return containers.find((c) => c.defaultChild === 'calendar-event')
       ?? containers.find((c) => String(c.text ?? '').toLowerCase() === name)
       ?? null;
   }
-  const eventsOf = async (circleId) => (await storeFor(circleId).listByType('calendar-event')) ?? [];
+  const eventsOf = async (circleId, look = false) => {
+    const store = look ? readStore(circleId) : storeFor(circleId);
+    return store ? ((await store.listByType('calendar-event')) ?? []) : [];
+  };
   // what is READ: the events with their answers projected from the answer items (writes use the raw events above, so
   // a projected map is never written back onto an event)
   const ruleFor = async (circleId) => (typeof answerRuleFor === 'function' ? (await answerRuleFor(circleId).catch(() => null)) : null);
-  const answeredEventsOf = async (circleId) => {
-    const store = storeFor(circleId);
-    const [events, answers, counts] = await Promise.all([eventsOf(circleId), store.listByType(RSVP_TYPE).catch(() => []), ruleFor(circleId)]);
+  const answeredEventsOf = async (circleId, look = false) => {
+    const store = look ? readStore(circleId) : storeFor(circleId);
+    if (!store) return [];
+    const [events, answers, counts] = await Promise.all([eventsOf(circleId, look), store.listByType(RSVP_TYPE).catch(() => []), ruleFor(circleId)]);
     return withAnswers(events, answers ?? [], counts);
   };
   const pad = (n) => String(n).padStart(2, '0');
@@ -138,9 +145,9 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
       const window = day
         ? { since: new Date(y, m - 1, d).getTime(), until: new Date(y, m - 1, d + 1).getTime() }
         : { since: now, until: now + days * 86_400_000 };
-      const open = eventsInWindow(await answeredEventsOf(circleId), window);
+      const open = eventsInWindow(await answeredEventsOf(circleId, true), window);
       // the list's own name above its appointments, as any list read says which list it is
-      const agenda = await agendaOf(circleId);
+      const agenda = await agendaOf(circleId, true);
       // who it names and who answered (the household's people, by id): a door's reader sees them as names, under the
       // household's names setting (the agent puts them through it), never as ids
       const people = (e) => ({
@@ -156,7 +163,7 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
       const circleId = circleOf(args);
       if (!circleId) return { ok: true };
       const now = Date.now();
-      const soon = eventsInWindow(await answeredEventsOf(circleId), { since: now, until: now + 86_400_000 });
+      const soon = eventsInWindow(await answeredEventsOf(circleId, true), { since: now, until: now + 86_400_000 });
       if (!soon.length) return { ok: true };
       return { ok: true, items: soon.slice(0, 5).map((e) => ({ id: e.id, label: label(e) })), message: t('circle.calendar.brief', { count: soon.length }) };
     },
@@ -166,7 +173,7 @@ export function makeCircleCalendarOps({ storeFor, activeCircle, t, localActor = 
       const circleId = circleOf(args);
       if (!circleId) return circleRequired(t);
       const q = String(args?.query ?? '').trim().toLowerCase();
-      const hits = (await eventsOf(circleId)).filter((e) => e.state !== 'cancelled' && (!q || String(titleOf(e) ?? '').toLowerCase().includes(q)))
+      const hits = (await eventsOf(circleId, true)).filter((e) => e.state !== 'cancelled' && (!q || String(titleOf(e) ?? '').toLowerCase().includes(q)))
         .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
       return { ok: true, items: hits.map((e) => ({ id: e.id, label: label(e), type: 'calendar-event', title: titleOf(e), startsAt: e.startsAt ?? null })) };
     },

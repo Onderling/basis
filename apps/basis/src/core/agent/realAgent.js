@@ -380,7 +380,7 @@ import { isDirectPayload } from '../../v2/directDoors.js';   // a block refuses 
 import { composeExtensions }               from '../../v2/extensionCatalogue.js';   // the extensions a node runs with, checked + their types registered                // the catalogue `/help` prints from
 import { listsManifest }                   from '../../../../lists/manifest.js';         // the composable lists' contract — the default table below serves it
 import { ownStoreAsSelf, OwnViewRefused } from '../../v2/ownStoreAsSelf.js';   // a person's own lists as one self: default-deny
-import { makeListsOps }                    from '../../v2/listsOps.js';
+import { makeListsOps }                    from '../../v2/listsOps.js'; import { openCircleForWrite } from '../../v2/circleWriteOpen.js';
 import { makeTasksOps, TASKS_IN_CIRCLE_OPS } from '../../v2/tasksOps.js';   // the bot's chores over the circle's store
 import { linkOfferMessage, encodeLinkOffer, linkedBotsOf, LINK_OPS, LINKED_COMPANION_OP, IDENTITY_LINK_REVOKE_SUBTYPE } from '../../v2/identityLink.js';   // the identity link's offer, turns and revokes
 import { createIdentityLinks }        from '../../v2/identityLinkView.js';   // the bot's statement → a contact row
@@ -1683,7 +1683,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     try {
       // getStore builds+caches this circle's store (over the cache medium if pod-backed) — do it either way.
-      const circleStore = householdService.stores.getStore(id);
+      const wasBuilt = householdService.stores.has(id), circleStore = householdService.stores.getStore(id);   // built before: every view could already read it
       // THE HEAD THIS CIRCLE ALREADY OWES ITSELF. `storeFor` peeks and never builds, so a task
       // statement that arrived before this circle was opened PARKED on the log — that is deliberate
       // (a store built without its pod medium would be worse). What was missing is the other half:
@@ -1724,7 +1724,7 @@ export async function createRealHouseholdAgent(opts = {}) {
             prefix:         `/household/circles/${id}/items/`,
           });
         }
-        circleSyncWired.add(id); circleChanged(id, 'opened');   // OPENED is a change: a view that looked before the store was built (and saw nothing) reads again
+        circleSyncWired.add(id); if (!wasBuilt) circleChanged(id, 'opened');   // OPENED, its store new: a view that looked before (and saw nothing) reads again
         if (typeof console !== 'undefined') {
           console.info(`[circle-sync] ${id}: ${opts.deviceLog ? 'lane-carried (signed; unsigned inbound door closed)' : 'store<->mirror wired'}`);
         }
@@ -7639,7 +7639,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     return perLang(defaultListsByLang, lang, (tLang) => ({
       manifest: listsManifest,
       ops: makeListsOps({
-        storeFor: (circleId) => householdService.stores.getStore(circleId), openForWrite: ensureCircleSync,   // a write opens its circle
+        storeFor: (circleId) => householdService.stores.getStore(circleId), peekStoreFor: (circleId) => (householdService.stores.has(circleId) ? householdService.stores.getStore(circleId) : null), openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill, ensureCircleSync }),   // a read looks; a write opens its circle, one left is refused
         // No localisation on a bare agent: a key IS the message (the basis default table's rule); a call's language wins.
         t: tLang,
         activeCircle: () => resolveCircleId({}),
@@ -8854,7 +8854,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     /** The calendar over a circle's store (the pair circle's here), made once. */
     const circleCalendarOps = () => perLang(circleCalendarByLang, ctx?.lang, (tLang) => makeCircleCalendarOps({
-      storeFor: (circleId) => householdService.stores.getStore(circleId),
+      storeFor: (circleId) => householdService.stores.getStore(circleId), peekStoreFor: (circleId) => (householdService.stores.has(circleId) ? householdService.stores.getStore(circleId) : null),   // a read looks, never builds
       activeCircle: () => resolveCircleId({}),
       t: tLang,
       // the row's maker, per circle (rowAuthor.js): a PAIR circle is written as its self only (the lens the contact

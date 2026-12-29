@@ -123,7 +123,9 @@ function builtStoreOf(svc, circleId) {
  */
 export async function writableStoreOf(svc, circleId) {
   if (!svc || !circleId) return null;
-  try { await svc.openForWrite?.(circleId); } catch { /* the write still lands locally */ }
+  let opened = null;
+  try { opened = await svc.openForWrite?.(circleId); } catch { /* the write still lands locally */ }
+  if (opened?.refused) return null;   // a circle the person left or was removed from: nothing is written into it
   return builtStoreOf(svc, circleId);
 }
 /** A `{ getStore }` over one circle's store, the shape `listShared` reads. */

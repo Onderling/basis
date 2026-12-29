@@ -385,6 +385,7 @@ import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
 import { listsManifest } from '../../../lists/manifest.js';
 import { makeListsOps, submitListAdd } from '../../src/v2/listsOps.js';
+import { openCircleForWrite } from '../../src/v2/circleWriteOpen.js';   // a write opens its circle; one left is refused
 import { rowAuthorFor } from '../../src/v2/rowAuthor.js';
 import { runBrief, createBriefCache } from '../../src/brief.js';
 import { runFind } from '../../src/find.js';
@@ -995,8 +996,9 @@ function circleComposerCommands() {
 function listsOpsForShell() {
   return makeListsOps({
     storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId),
+    peekStoreFor: (circleId) => circleHouseholdAgent?.circleStorePeek?.(circleId) ?? null,   // a read op looks, never builds
     // an op that writes into a circle opens it first, so its sync runs (the phone's twin in phoneAppOps)
-    openForWrite: (circleId) => circleHouseholdAgent?.ensureCircleSync?.(circleId),
+    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: rawCallSkill, ensureCircleSync: circleHouseholdAgent?.ensureCircleSync }),
     t,
     activeCircle: () => getActiveCircle(),
     // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the phone's twin in phoneAppOps)

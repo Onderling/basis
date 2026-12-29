@@ -65,6 +65,10 @@ export const THEME = {
   // else's chat line (Frits 2026-12-27: the face as big as those buttons), so the two stay equal; `picture` = the own
   // picture in Name and personas
   box:     { control: 36, picture: 56 },
+  // how wide a window may grow, by what it is (on a narrow screen it takes the screen's width): `window` = a small
+  // window (a form, a choice; uiParts' openWindow), `panel` = a screen shown as a window over the page (the circle's
+  // screens opened from a menu). Changed here, once.
+  width:   { window: 440, panel: 560 },
 };
 
 // Same structure on a dark ground (the site's dark variant): the action
@@ -101,6 +105,7 @@ export const THEME_DARK = {
   leading: THEME.leading,
   weight:  THEME.weight,
   box:     THEME.box,
+  width:   THEME.width,
 };
 
 // Soft per-circle avatar tints (each circle gets its own shade),

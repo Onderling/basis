@@ -1971,6 +1971,14 @@
       "text": "Use letters or digits in your name.",
       "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
     },
+    "onboarding_handle_bot": {
+      "text": "That name belongs to a bot in one of your circles. Choose another name.",
+      "doc": "A name typed as the person's name (Today's name card, \"Your name\", the settings) is the name a current bot of one of their circles goes by: not saved, since the roster refuses it."
+    },
+    "onboarding_handle_partly": {
+      "text": "Partly saved: your name in circles changed, the name on your card did not. Please try again.",
+      "doc": "The person's name: the name in circles was saved, the name on their card could not be (Today's name card, \"Your name\", the settings)."
+    },
     "onboarding_intro_title": {
       "text": "New to Basis?",
       "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
@@ -5610,6 +5618,14 @@
     "revoke_failed": {
       "text": "Un-share failed: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
+    },
+    "stop_needs_pod": {
+      "text": "Sign in to your pod to stop sharing \"{{item}}\": this circle keeps its content sealed, and the share is taken back on the pod. Until then it stays shared.",
+      "doc": "Stop sharing in a sealed circle with no pod session right now: refused, and the share stays until the pod is signed in."
+    },
+    "taken_out": {
+      "text": "\"{{item}}\" is no longer shared with {{circle}}. Whoever already opened it keeps what they saw.",
+      "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
     },
     "screen_title": {
       "text": "Sharing",
@@ -10723,41 +10739,13 @@
         "text": "Connection",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
-      "handle": {
-        "text": "Handle",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "handle_hint": {
-        "text": "lowercase letters, digits, hyphens",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
       "save": {
         "text": "Save",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_name": {
-        "text": "Display name",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_hint": {
-        "text": "How others see you",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "holiday": {
         "text": "Holiday mode",
         "doc": "Mobile settings wizard: the holiday toggle."
-      },
-      "save_handle": {
-        "text": "Save handle",
-        "doc": "Mobile settings wizard: save the handle."
-      },
-      "save_display": {
-        "text": "Save display name",
-        "doc": "Mobile settings wizard: save the display name."
-      },
-      "display_placeholder": {
-        "text": "What others see",
-        "doc": "Mobile settings wizard: display-name field placeholder."
       },
       "other_url": {
         "text": "Other (enter URL)",
@@ -10774,14 +10762,6 @@
       "pod_disconnecting": {
         "text": "Disconnecting…",
         "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
-      },
-      "saved": {
-        "text": "{{what}} saved.",
-        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
-      },
-      "handle_placeholder": {
-        "text": "e.g. alice",
-        "doc": "Settings wizard (phone): the handle placeholder."
       },
       "title": {
         "text": "Settings",

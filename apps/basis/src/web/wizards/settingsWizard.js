@@ -7,7 +7,7 @@
  * commands into a single grouped panel:
  *
  *   - General      — locale (EN/NL), transport mode (NKN / relay / both)
- *   - Pinboard        — handle + displayName + holiday-mode toggle
+ *   - Pinboard     — "Your name" (one field, the shared saveYourName) + holiday-mode toggle
  *   - Privacy      — clear ContactBook + show mute list (read-only)
  *
  * The panel is opened via the /settings slash → surfaces.page side-panel.
@@ -18,8 +18,10 @@
 import {
   LANG_OPTIONS, TRANSPORT_MODES,
   initialState, loadSettings,
-  saveHandle, saveDisplayName, setHolidayMode,
+  setHolidayMode,
 } from '../../core/wizards/settingsState.js';
+import { yourNameOf, saveYourName } from '../../v2/yourName.js';   // "Your name": the one name field, shared
+import { nameCardWords } from '../../v2/onboardingStrip.js';      // the name's answer in words, said the same everywhere
 import { t } from '../../localisation.js';
 
 export function renderSettingsWizard(opts) {
@@ -56,8 +58,7 @@ export function renderSettingsWizard(opts) {
     ]));
 
     body.appendChild(renderSection(doc, t('circle.wizard.settings.circle'), [
-      renderHandleControl(doc, state, callSkill, rerender),
-      renderDisplayNameControl(doc, state, callSkill, rerender),
+      renderNameControl(doc, state, callSkill),
       renderHolidayControl(doc, state, callSkill, rerender),
     ]));
 
@@ -144,67 +145,37 @@ function renderTransportControl(doc, opts) {
   return row;
 }
 
-function renderHandleControl(doc, state, callSkill, rerender) {
+// "YOUR NAME": ONE field, as the person's own editor and Today's name card have it (the shared `saveYourName`): what
+// is typed is both the name on their card and the name in circles. The answer is said under the field in its words.
+function renderNameControl(doc, state, callSkill) {
   const row = doc.createElement('div');
   row.className = 'cc-settings-row';
   const label = doc.createElement('label');
   label.className = 'cc-settings-label';
-  label.textContent = t('circle.wizard.settings.handle');
+  label.textContent = t('circle.profile.your_name');
   row.appendChild(label);
   const input = doc.createElement('input');
   input.type = 'text';
-  input.className = 'cc-settings-control';
-  input.value = state.profile?.handle ?? '';
-  input.placeholder = t('circle.wizard.settings.handle_hint');
+  input.className = 'cc-settings-control cc-settings-name';
+  input.value = yourNameOf(state.profile);
   const save = doc.createElement('button');
   save.type = 'button';
-  save.className = 'cc-wizard-btn cc-wizard-btn-secondary';
+  save.className = 'cc-wizard-btn cc-wizard-btn-secondary cc-settings-name-save';
   save.textContent = t('circle.wizard.settings.save');
+  const status = doc.createElement('p');
+  status.className = 'cc-settings-name-status';
+  status.setAttribute('role', 'status');
+  status.textContent = t('circle.profile.your_name_hint');
   save.addEventListener('click', async () => {
     save.disabled = true;
-    const r = await saveHandle({ callSkill, handle: input.value });
-    if (r.ok) {
-      save.textContent = '✓';
-      setTimeout(() => { save.textContent = t('circle.wizard.settings.save'); save.disabled = false; }, 1500);
-    } else {
-      save.textContent = '✗';
-      setTimeout(() => { save.textContent = t('circle.wizard.settings.save'); save.disabled = false; }, 2000);
-    }
+    const r = await saveYourName(input.value, { callSkill, profile: state.profile });
+    if (r.ok) state.profile = { ...(state.profile ?? {}), handle: r.name, displayName: r.name };
+    status.textContent = nameCardWords(r, t);
+    save.disabled = false;
   });
   row.appendChild(input);
   row.appendChild(save);
-  return row;
-}
-
-function renderDisplayNameControl(doc, state, callSkill, rerender) {
-  const row = doc.createElement('div');
-  row.className = 'cc-settings-row';
-  const label = doc.createElement('label');
-  label.className = 'cc-settings-label';
-  label.textContent = t('circle.wizard.settings.display_name');
-  row.appendChild(label);
-  const input = doc.createElement('input');
-  input.type = 'text';
-  input.className = 'cc-settings-control';
-  input.value = state.profile?.displayName ?? '';
-  input.placeholder = t('circle.wizard.settings.display_hint');
-  const save = doc.createElement('button');
-  save.type = 'button';
-  save.className = 'cc-wizard-btn cc-wizard-btn-secondary';
-  save.textContent = t('circle.wizard.settings.save');
-  save.addEventListener('click', async () => {
-    save.disabled = true;
-    const r = await saveDisplayName({ callSkill, displayName: input.value });
-    if (r.ok) {
-      save.textContent = '✓';
-      setTimeout(() => { save.textContent = t('circle.wizard.settings.save'); save.disabled = false; }, 1500);
-    } else {
-      save.textContent = '✗';
-      setTimeout(() => { save.textContent = t('circle.wizard.settings.save'); save.disabled = false; }, 2000);
-    }
-  });
-  row.appendChild(input);
-  row.appendChild(save);
+  row.appendChild(status);
   return row;
 }
 

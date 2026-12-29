@@ -82,6 +82,22 @@ export async function disableNativePush({ callSkill, token } = {}) {
   return { ok: true };
 }
 
+/**
+ * A removal of everything: this phone's push address is withdrawn from the push service (`unregisterForNotificationsAsync`),
+ * as web unsubscribes its push subscription. Never throws: `{withdrawn: true}`, or `{withdrawn: false, reason}` with
+ * 'not-in-build' (the build's stand-in, or no module) or 'refused' (the service said no; the address then lapses when
+ * the sender is told this device is gone).
+ */
+export async function withdrawNativePush(deps = {}) {
+  if (!pushInThisBuild(deps)) return { withdrawn: false, reason: 'not-in-build' };
+  try {
+    const { Notifications } = loadDeps(deps);
+    if (typeof Notifications?.unregisterForNotificationsAsync !== 'function') return { withdrawn: false, reason: 'not-in-build' };
+    await Notifications.unregisterForNotificationsAsync();
+    return { withdrawn: true };
+  } catch { return { withdrawn: false, reason: 'refused' }; }
+}
+
 // `presentLocalNotification` (the verify-summary nudge's local notification) was
 // folded into the shared `@onderling/react-native/push` module + `PushAdapter.presentLocal()`
 // (RN ports-and-adapters, invariant #3 — logic lives once). Import it from

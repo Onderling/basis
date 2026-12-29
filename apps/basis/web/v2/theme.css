@@ -33,6 +33,8 @@
   --weight-bold: 700;
   --box-control: 36px;
   --box-picture: 56px;
+  --width-window: 440px;
+  --width-panel: 560px;
 
   --font-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
   --font-sans:  "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;

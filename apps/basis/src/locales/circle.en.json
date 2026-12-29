@@ -620,6 +620,10 @@
     }
   },
   "tile": {
+    "you": {
+      "text": "You",
+      "doc": "A circle tile's preview of the person's own last line, in front of it ('You: …'); the circle's own answer has no name in front."
+    },
     "said": {
       "chore_claimed": {
         "text": "{{noun}} '{{title}}' is taken{{when}}.",

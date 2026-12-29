@@ -1705,6 +1705,8 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 /* Nearby's gear and the menu behind it (one menu: the state line opens it too) */
 .circle-nearby__top { display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
 .circle-nearby__top .circle-nearby__title { margin: 0; }
+/* the first open: the introduction's Nearby words under the title, quiet, the room's own width */
+.circle-nearby__intro { margin: 8px 0 12px; color: var(--ink-soft); line-height: 1.45; }
 .circle-nearby__visibility-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .circle-nearby__visibility-door { color: var(--accent, var(--ink)); text-decoration: underline; white-space: nowrap; }
 .circle-nearby__visibility-door::after { content: ' ›'; }

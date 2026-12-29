@@ -60,7 +60,7 @@ export const WRITES_FOR_ITS_CALLER = Object.freeze({
   'apps/basis-mobile/src/core/circleStoresRN.js': "circlePolicy / circleRecipe ('sealed'): every caller of asyncKeyedIo in the file hands sealedKeyValue",
   'apps/basis/src/v2/addressFallback.js': "fallbackOffer ('sealed'): both shells hand fallbackOfferStateIo sealedKeyValue",
   'apps/basis/src/v2/enrolForgets.js': "vaultOwnerRoot ('not sealable'): the plain marker vault (forget-pending beside restore-pending)",
-  'apps/basis/src/v2/onboardingFlags.js': "the first-run flags ('not content'): helpCircleProvisioned, onboardingDone, mnemonicAck, keyCardSnoozedUntil, firstOpenSeen, introCardSeen",
+  'apps/basis/src/v2/onboardingFlags.js': "the first-run flags ('not content'): helpCircleProvisioned, onboardingDone, mnemonicAck, keyCardSnoozedUntil, firstOpenSeen, introCardSeen, nearbyIntroSeen",
   'apps/basis/src/v2/screenClient.js': "screenClient ('not sealable'): a screen's own storage",
   'apps/basis/src/v2/themePref.js': "theme ('not content')",
   'apps/basis/src/web/localStoragePeerBackend.js': "peerGraph ('sealed'): both shells hand the peer backend sealedKeyValue (strict)",

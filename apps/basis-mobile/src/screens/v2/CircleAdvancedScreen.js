@@ -15,6 +15,7 @@ import { FAB_CLEARANCE } from './fab.js';
 import { t } from '../../core/localisation.js';
 import OpPageModal from './OpPageModal.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import { ScreenHeader } from './Parts.js';
 
 export default function CircleAdvancedScreen({ manifestsByOrigin = {}, callSkill, onBack = null }) {
   const theme = useTheme();
@@ -65,12 +66,9 @@ export default function CircleAdvancedScreen({ manifestsByOrigin = {}, callSkill
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" testID="circle-advanced-screen" style={styles.screen} contentContainerStyle={[styles.wrap, { paddingBottom: FAB_CLEARANCE }]}>
-      {onBack ? (
-        <Pressable onPress={onBack} accessibilityRole="button" testID="circle-advanced-back">
-          <Text style={styles.back}>{t('circle.settings_home.back')}</Text>
-        </Pressable>
-      ) : null}
-      <Text style={styles.title}>{t('circle.advanced.title')}</Text>
+      {/* the page header (the shared part): back to the settings home on its own line, above the title */}
+      <ScreenHeader back={onBack ? { label: t('circle.settings_home.title'), onBack } : null}
+        title={t('circle.advanced.title')} testID="circle-advanced-header" backTestID="circle-advanced-back" />
 
       <Text style={styles.section}>{t('circle.advanced.params_title')}</Text>
       <Text style={styles.hint}>{t('circle.advanced.params_hint')}</Text>
@@ -171,9 +169,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   // and the whole tab read as washed out beside an otherwise black app. A screen that themes its text
   // and not its background is not half-themed; it is unreadable in exactly one mode.
   screen:   { flex: 1, paddingTop: insets?.top ?? 0, backgroundColor: theme.color.paper },
-  back:     { fontSize: 15, color: theme.color.accent, marginBottom: 10 },
   wrap:     { padding: 16, paddingBottom: 48, backgroundColor: theme.color.paper },
-  title:    { fontSize: 20, fontWeight: '700', color: theme.color.ink, marginBottom: 12 },
   section:  { fontSize: 14, fontWeight: '700', color: theme.color.ink, marginTop: 18, marginBottom: 4 },
   hint:     { fontSize: 12, color: theme.color.inkSoft },
   group:    { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: theme.color.inkSoft, marginTop: 18, marginBottom: 4 },

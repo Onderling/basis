@@ -15,6 +15,7 @@
 import { CIRCLE_POLICY_ENUMS } from '../../src/v2/circlePolicy.js';
 import { offeredFeatures } from '../../src/v2/circleTabs.js';
 import { multiControlRows } from '../../src/v2/settingsMultiRows.js';
+import { paintHeader } from './uiParts.js';
 import { renderThemeToggle } from './themeToggle.js';
 // Phase 4 §9 — the settings-surface CONTROLS + the `enabledWhen` fold (route × capability).
 import { resolveControlEnablement } from '../../src/v2/circleSettingsControls.js';
@@ -30,6 +31,7 @@ import { renderRecipeConsentCard } from './recipeConsentCard.js';
 import { pageLabel } from '../../src/v2/pageProjection.js';
 import { SETTINGS_ENUM_AXES } from '../../src/v2/circlePolicy.js';
 import { isAdvancedSetting } from '../../src/v2/alphaSurface.js';
+import { circleOwnRows, CIRCLE_OWN_HEADING_KEY } from '../../src/v2/circleOwnSettings.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { capabilityLabel } from '../../src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup
 import { basisManifest } from '../../src/index.js';
@@ -63,7 +65,7 @@ export { SETTINGS_ENUM_AXES as ENUM_AXES } from '../../src/v2/circlePolicy.js';
  * @param {string} [args.note]
  */
 export function renderCircleSettings(container, {
-  policy, t, onChange, onBack, backLabel = '', onSave, saveLabel, note, saveControl = null, proposalAnswer = null,
+  policy, t, onChange, onBack, backPlace = '', onSave, saveLabel, note, saveControl = null, proposalAnswer = null,
   // Display theme — surfaced HERE as well as in "Mijn gegevens", where nobody looked for it (2026-07-22
   // demo feedback). Same shared renderer, so the two can't drift; absent deps ⇒ the block is simply omitted.
   themePref, onSetTheme,
@@ -97,27 +99,23 @@ export function renderCircleSettings(container, {
   controls = [],
   transport = null,
   onControl,
+  // the person's own part of this circle's settings (circleOwnSettings.js): their override, and the save of one row,
+  // at once and apart from the circle's own save. Absent: the section is not painted.
+  ownOverride = null,
+  onSetOwn,
 } = {}) {
   const tr = translatorOr(t, 'circleSettings.js');
   const emit = (patch) => { if (typeof onChange === 'function') onChange(patch); };
   container.innerHTML = '';
   container.classList.add('circle-settings');
 
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'circle-settings__back';
-  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
-  back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
-  container.appendChild(back);
-
-  const head = document.createElement('h2');
-  head.className = 'circle-settings__title';
-  // D / consumer-switch — label FROM the manifest projection: the
-  // settings op's `surfaces.page.labelKey`, projected by renderWeb, resolved
-  // through t. Falls back to the raw page.title, then to the
-  // pre-existing tr('circle.settings.title') when no projected page is passed.
-  head.textContent = pageLabel(settingsPage, tr, tr('circle.settings.title'));
-  container.appendChild(head);
+  // the page header (the shared part): "‹ <the circle>" on its own line above the title. The host names the place it
+  // returns to (the circle). The title comes from the manifest projection: the settings op's `surfaces.page.labelKey`,
+  // projected by renderWeb, resolved through t; else the raw page.title, else tr('circle.settings.title').
+  container.appendChild(paintHeader({
+    back: typeof onBack === 'function' ? { label: backPlace, onBack } : null,
+    title: pageLabel(settingsPage, tr, tr('circle.settings.title')),
+  }, { hooks: { back: 'circle-settings__back', title: 'circle-settings__title' } }));
 
   // "Find a setting": this circle's declared controls (the shared `circleSettingsSearch`); a result brings its row into
   // view and marks it, opening "Advanced" first when the row is folded there
@@ -228,6 +226,31 @@ export function renderCircleSettings(container, {
     featSection.appendChild(row);
   }
   place('features', featSection);
+
+  // THE PERSON'S OWN PART: their switches for this circle (circleOwnSettings.js), saved at once by `onSetOwn` (not by
+  // the circle's save below, which an admin's or a vote's settings take)
+  if (typeof onSetOwn === 'function') {
+    const ownSec = section(tr(CIRCLE_OWN_HEADING_KEY));
+    ownSec.dataset.section = 'own';
+    for (const r of circleOwnRows(ownOverride)) {
+      const row = document.createElement('label');
+      row.className = 'circle-settings__feature circle-settings__own';
+      const box = document.createElement('input');
+      box.type = 'checkbox';   // sets: store:member-override — the person's own choice for this circle
+      box.checked = r.on;
+      box.dataset.own = r.key;
+      box.addEventListener('change', () => onSetOwn(r.key, box.checked));
+      const words = document.createElement('span');
+      words.textContent = tr(r.labelKey);
+      row.append(box, words);
+      ownSec.appendChild(row);
+      const hint = document.createElement('p');
+      hint.className = 'circle-settings__hint';
+      hint.textContent = tr(r.hintKey);
+      ownSec.appendChild(hint);
+    }
+    container.appendChild(ownSec);
+  }
 
   // S6.C deep — Apps: which whole apps this circle composes into the bot's tools +
   // slash-suggest. Unset (all checked) = all 5; unchecking narrows the catalogue.

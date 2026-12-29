@@ -61,15 +61,32 @@ export const SECTION_LABEL_LOOK = Object.freeze({ fg: 'inkSoft', size: 11, weigh
 export const EMPTY_LINE_LOOK = Object.freeze({ fg: 'inkSoft', size: 14, italic: false });
 
 /**
- * The fifth part: a short choice among a few ("Today · 3 days · This week"), a row of small round shapes with the
- * chosen one filled, inside a row of a window. Only for a choice of two to SHORT_CHOICE_MAX options; a longer choice is
- * a row that opens its list (OpenRow / openRow). The chosen shape wears the primary's colours, the others a line.
+ * The fifth part: a short choice among a few ("System · Light · Dark", "Nederlands · English"): two to SHORT_CHOICE_MAX
+ * choices of one or two words, side by side in ONE row of equal parts inside one outline, in the app's own letter (never
+ * the typewriter one), the chosen part filled in the primary's colours. A longer choice, or one that needs a sentence, is
+ * a list with a round mark per row (a row opening its list: OpenRow / openRow). Every value names a theme token: web
+ * reads the `--pick-*` properties scripts/theme-css.mjs writes from this object, the phone partStyles.js `pick`.
  */
-export const SHORT_CHOICE_MAX = 5;
+export const SHORT_CHOICE_MAX = 4;
 export const SHORT_CHOICE_LOOK = Object.freeze({
-  shape: 'pill',
-  on: Object.freeze({ bg: 'accent', fg: 'accentContrast', border: 'accent' }),
-  off: Object.freeze({ bg: null, fg: 'ink', border: 'line' }),
+  shape: 'segments',
+  // the outline around the row, and the room under it
+  box: Object.freeze({ radius: 'pill', border: 'line', gap: 'sm' }),
+  // one part: its letter and its room
+  one: Object.freeze({ size: 'small', weight: 'medium', padY: 'sm', padX: 'md' }),
+  on: Object.freeze({ bg: 'accent', fg: 'accentContrast' }),
+  off: Object.freeze({ fg: 'ink' }),
+});
+
+/**
+ * The page header every settings sub-page wears (and a circle's: "‹ Circles"): the way back on its own line ABOVE the
+ * title, always "‹" and the name of the page it returns to, small and grey; the title under it in every screen's title
+ * size. Token names only, as the other looks: web `--page-header-*` (theme-css.mjs), the phone partStyles.js `header`.
+ */
+export const PAGE_HEADER_LOOK = Object.freeze({
+  box: Object.freeze({ padY: 'sm', gap: 'xs', between: 'md' }),
+  back: Object.freeze({ size: 'small', fg: 'inkSoft', padY: 'xs' }),
+  title: Object.freeze({ size: 'title', weight: 'bold', fg: 'ink', gap: 'md' }),
 });
 /** Whether these options are a short choice (two to SHORT_CHOICE_MAX of them). */
 export function isShortChoice(options) {

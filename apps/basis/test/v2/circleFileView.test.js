@@ -35,7 +35,7 @@ describe('a tap on a circle file', () => {
     const s = setup({ heldAfter: 3 });
     expect(await s.run()).toBe('arrived');
     expect(s.shown[0]).toEqual({ uri: att.thumbnail, pending: true });
-    expect(s.asked).toEqual([{ app: 'pinboard', op: 'askCircleMedia', args: { groupId: 'c1', key: KEY, to: ['anna'] }, opts: { door: 'tap' } }]);
+    expect(s.asked).toEqual([{ app: 'pinboard', op: 'askCircleMedia', args: { groupId: 'c1', key: KEY, digest: DIGEST, to: ['anna'] }, opts: { door: 'tap' } }]);
     expect(s.shown.at(-1)).toEqual({ uri: `data:image/png;base64,${bytesToStdB64(PNG)}`, pending: false });
   });
 

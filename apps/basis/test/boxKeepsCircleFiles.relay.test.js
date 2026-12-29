@@ -47,7 +47,7 @@ describe('the box keeps a circle file and answers a member who missed it', () =>
     // an ask before it never leaves Bob ("recipient-pubkey-unknown", CI 2026-12-23, three PRs and one merge group).
     expect(await soon(async () => botRow(await readRoster(bob, C))?.circleAddress, 60_000),
       `Bob never learned the box's circle address; his row for it: ${JSON.stringify(botRow(await readRoster(bob, C)))}`).toBe(true);
-    const asked = await bob.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [box.webid] });
+    const asked = await bob.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, digest: up.manifestLine.enc.digest, to: [box.webid] });
     expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
     // A red here has happened about once in twenty runs (2026-12-23) with no box line about a request: the message names
     // which side stopped (Bob's ask as the fan answered it: sent, to which address, written or not; then the box's whole

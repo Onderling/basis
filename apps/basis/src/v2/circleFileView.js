@@ -7,7 +7,7 @@
  * device answers to this member alone (circleMediaFan.js). The shells only paint what `show` is handed.
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
-import { circleMediaAskArgs, circleBoxRefs } from './circleMediaFan.js';
+import { circleMediaAskArgs, circleBoxRefs, lineNamesItsFile } from './circleMediaFan.js';
 import { openableMime, openableFile } from './fileKind.js';
 
 /** How long an opened viewer waits for the bytes it asked the poster for, and how often it looks. */
@@ -23,6 +23,9 @@ export function bytesToStdB64(bytes) {
   return btoa(bin);
 }
 
+/** The words for a file from before this version (its line names no digest): a t() key, said by the viewer and the card. */
+export const OLD_LINE_WORDS = 'media.open.old_line';
+
 /** Who wrote a post: the author the carried copy names, else the store's writer. */
 export const postAuthor = (post) => post?.source?.from ?? post?.createdBy ?? null;
 
@@ -33,8 +36,9 @@ export const postAuthor = (post) => post?.source?.from ?? post?.createdBy ?? nul
  * @param {object} o.post
  * @param {string} o.circleId
  * @param {Function} o.callSkill                       the shell's callSkill (the ask is a tap at the waist)
- * @param {(uri: string, s: {pending: boolean}) => void} o.show   paint (called again when the picture replaces the thumbnail)
- * @returns {Promise<'opened'|'arrived'|'asked'|'thumbnail'|'none'>} which branch it took
+ * @param {(uri: string, s: {pending: boolean, note?: string}) => void} o.show   paint (called again when the picture
+ *   replaces the thumbnail); `note`: a t() key the viewer says under the picture (a file from before this version)
+ * @returns {Promise<'opened'|'arrived'|'asked'|'thumbnail'|'none'|'old-line'>} which branch it took
  */
 export async function viewCircleFile({ media, att, post, circleId, callSkill, show,
   waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, boxAfterMs = CIRCLE_FILE_ASK_BOX_AFTER_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
@@ -43,6 +47,12 @@ export async function viewCircleFile({ media, att, post, circleId, callSkill, sh
   const paint = ({ bytes, media: meta }) => show(`data:${openableMime(meta?.mime || att?.mime || 'image/jpeg')};base64,${bytesToStdB64(bytes)}`, { pending: false });
   const open = async () => paint(await media.openFullImage(line));
   const openable = !!(media && line && typeof line === 'object' && line.enc);
+  // a file from before this version (its line names no digest): nothing can open or ask for it; its thumbnail shows,
+  // not waiting, with the words that say why
+  if (openable && !lineNamesItsFile(line)) {
+    if (att?.thumbnail) show(att.thumbnail, { pending: false, note: OLD_LINE_WORDS });
+    return 'old-line';
+  }
   if (openable) { try { await open(); return 'opened'; } catch { /* not held here, or denied: the thumbnail below */ } }
   if (!att?.thumbnail) return 'none';
   show(att.thumbnail, { pending: true });
@@ -59,10 +69,11 @@ export async function viewCircleFile({ media, att, post, circleId, callSkill, sh
  * A CARD'S FILE, BY ITS LINE, held here or asked of its poster: the bytes this circle's media opens, else the member
  * who posted the message (`posterRef`) is asked and the bytes are looked for (askAndWait). The phone's card
  * (readCircleCardFile) and web's card View both open through here, so neither can open a file the other cannot.
- * @returns {Promise<{res: {bytes: Uint8Array, media?: object}} | {error: 'not-here'|'asked'}>}
+ * @returns {Promise<{res: {bytes: Uint8Array, media?: object}} | {error: 'not-here'|'asked'|'old-line'}>}
  */
 export async function openCircleCardLine({ media, line, circleId, posterRef, callSkill,
   waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, boxAfterMs = CIRCLE_FILE_ASK_BOX_AFTER_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
+  if (!lineNamesItsFile(line)) return { error: 'old-line' };   // from before this version: nothing opens or asks
   try { const res = await media.openFullImage(line); if (res?.bytes?.length) return { res }; } catch { /* not held here: asked below */ }
   const args = typeof callSkill === 'function' ? circleMediaAskArgs({ circleId, line, posterRef }) : null;
   const got = args ? await askAndWait({ media, line, args, callSkill, waitMs, stepMs, boxAfterMs, sleep }) : null;
@@ -112,7 +123,7 @@ async function askAndWait({ media, line, args, callSkill, waitMs, stepMs, boxAft
  * message (`posterRef`, the message's author), as a picture's tap asks: 'asked' when the ask went out and nothing came
  * in time, 'not-here' when there is nobody to ask or the ask failed.
  * @param {{card: object, media: {openFullImage: Function}|null, text?: string, circleId?: string, posterRef?: string, callSkill?: Function}} o
- * @returns {Promise<{ok: true, dataB64: string, mime: string, name: string} | {ok: false, error: 'no-media'|'no-line'|'not-here'|'asked'}>}
+ * @returns {Promise<{ok: true, dataB64: string, mime: string, name: string} | {ok: false, error: 'no-media'|'no-line'|'not-here'|'asked'|'old-line'}>}
  */
 export async function readCircleCardFile({ card, media, text, circleId, posterRef, callSkill,
   waitMs = CIRCLE_FILE_WAIT_MS, stepMs = CIRCLE_FILE_LOOK_EVERY_MS, boxAfterMs = CIRCLE_FILE_ASK_BOX_AFTER_MS, sleep = (ms) => new Promise((go) => { setTimeout(go, ms); }) }) {
@@ -153,8 +164,8 @@ export async function forgetPostFiles({ media, post, result }) {
  */
 export function fileOpenWords(r) {
   if (r?.ok) return null;
-  const key = { 'not-here': 'media.open.not_here', 'asked': 'media.open.asked', 'no-media': 'media.no_gateway', 'no-viewer': 'media.open.no_viewer' }[r?.error] ?? 'media.open.failed';
+  const key = { 'not-here': 'media.open.not_here', 'asked': 'media.open.asked', 'old-line': OLD_LINE_WORDS, 'no-media': 'media.no_gateway', 'no-viewer': 'media.open.no_viewer' }[r?.error] ?? 'media.open.failed';
   return { key, params: { error: r?.error ?? '' } };
 }
 /** The errors a read of a file this device does not hold ends in: what the viewer says by name, not as a failure. */
-export const FILE_NOT_HELD_ERRORS = Object.freeze(['asked', 'not-here']);
+export const FILE_NOT_HELD_ERRORS = Object.freeze(['asked', 'not-here', 'old-line']);

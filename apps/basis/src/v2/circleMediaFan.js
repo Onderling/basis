@@ -235,7 +235,8 @@ export const CIRCLE_MEDIA_ANSWER_EVERY_MS = param({ key: 'circleMedia.answerEver
 /**
  * THE POSTER'S SIDE OF AN ASK (`circle-media-request`): a member whose device missed a fanned file asks the member who
  * posted it. Answered with the sealed bytes, to the asker ALONE (`to`), only to a member on this device's roster, only
- * for a file this device holds, and one asker once per key per `everyMs`. The answer is the ordinary fan frame
+ * for a file this device holds AS THE ASK'S DIGEST NAMES IT (another copy under the key is dropped, never sent), and one
+ * asker once per key per `everyMs`. The answer is the ordinary fan frame
  * (`circle-media-bytes`), so the asker's own door keeps it as any fanned file.
  *
  * @param {object} o
@@ -253,10 +254,22 @@ export function makeCircleMediaRequestHandler({ blobs, memberRefOf, answer, onRe
     try { asker = typeof circleId === 'string' && typeof memberRefOf === 'function' ? await memberRefOf(circleId, fromAddr) : null; } catch { asker = null; }
     if (typeof asker !== 'string' || !asker) { onRefused('not-a-member'); return NOT_TAKEN; }
     if (typeof key !== 'string' || !KEY_SHAPE.test(key)) { onRefused('bad-key'); return undefined; }
+    // the ask names the file by the post's digest: without one nothing could tell the right copy from another
+    const digest = payload?.digest;
+    if (typeof digest !== 'string' || !SEALED_DIGEST_SHAPE.test(digest)) { onRefused('no-digest'); return undefined; }
     // only a copy held for THE CIRCLE ASKED: a member of one circle is never handed a file this device keeps for another
+    const files = circleFiles(blobs, circleId);
     let sealed = null;
-    try { sealed = await circleFiles(blobs, circleId).get(key); } catch { sealed = null; }
+    try { sealed = await files.get(key); } catch { sealed = null; }
     if (typeof sealed !== 'string' || !sealed) { onRefused('not-held'); return undefined; }
+    // ONLY THE COPY THE ASK NAMES: a copy held here that is not it (a member fanned other sealed text under the key
+    // first) is never handed on, and is dropped, so the right copy is kept when it next comes (the box, asked exactly
+    // when the poster is away, would otherwise answer with the wrong one for good)
+    if (!matchesSealedDigest(sealed, digest)) {
+      try { await files.delete?.(key); } catch { /* it stays, and is never answered */ }
+      onRefused('wrong-held');
+      return undefined;
+    }
     const slot = `${asker}\u0000${circleId}\u0000${key}`;
     const t = now();
     // bounded: an answer older than the window holds nothing back any more, so it is forgotten
@@ -288,8 +301,16 @@ export function circleBoxRefs(members, { except = [] } = {}) {
 }
 
 /**
- * What a tap on a file this device does not hold asks: the circle, the file's key (from the post's manifest line), and
- * the poster as the one asked first (the `askCircleMedia` op's args). Null when there is nothing to ask, and for a line
+ * Whether a post's manifest line names its file's digest (`enc.digest`): a line without one is from before this version,
+ * and nothing can be asked for or opened by it.
+ */
+export function lineNamesItsFile(line) {
+  return typeof line?.enc?.digest === 'string' && SEALED_DIGEST_SHAPE.test(line.enc.digest);
+}
+
+/**
+ * What a tap on a file this device does not hold asks: the circle, the file's key and digest (from the post's manifest
+ * line), and the poster as the one asked first (the `askCircleMedia` op's args). Null when there is nothing to ask, and for a line
  * that names no digest of its file (`enc.digest`).
  */
 export function circleMediaAskArgs({ circleId, line, posterRef }) {
@@ -297,8 +318,8 @@ export function circleMediaAskArgs({ circleId, line, posterRef }) {
   if (!ref.startsWith('blob://') || typeof circleId !== 'string' || !circleId || typeof posterRef !== 'string' || !posterRef) return null;
   const key = ref.slice('blob://'.length);
   // a line that names no digest of its file is refused (no old lines are kept): no answer to the ask could be checked
-  if (typeof line?.enc?.digest !== 'string' || !SEALED_DIGEST_SHAPE.test(line.enc.digest)) return null;
-  return KEY_SHAPE.test(key) ? { groupId: circleId, key, to: [posterRef] } : null;
+  if (!lineNamesItsFile(line)) return null;
+  return KEY_SHAPE.test(key) ? { groupId: circleId, key, digest: line.enc.digest, to: [posterRef] } : null;
 }
 
 /**

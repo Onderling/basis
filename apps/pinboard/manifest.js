@@ -1739,6 +1739,8 @@ export const pinboardManifest = {
       params: [
         { name: 'groupId',    kind: 'string', required: true, ...ID_NONEMPTY },
         { name: 'key',        kind: 'string', required: true },
+        // the digest the post's line names for the file: the device asked answers only with that copy
+        { name: 'digest',     kind: 'string', required: true },
         { name: 'to',         kind: 'object', required: true },
       ],
       surfaces: {

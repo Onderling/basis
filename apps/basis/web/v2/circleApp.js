@@ -8024,7 +8024,7 @@ function openGuidedSetupPanel({ onDone } = {}) {
 
 // full-size image viewer for a noticeboard attachment, in a dismissable overlay.
 // returns a painter: called again, it puts the arrived picture in place of the waiting thumbnail (no second overlay)
-function showImageModal(src, { pending = false } = {}) {
+function showImageModal(src, { pending = false, note: noteKey = null } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'cc-image-modal';
   const img = document.createElement('img');
@@ -8034,12 +8034,15 @@ function showImageModal(src, { pending = false } = {}) {
   const note = document.createElement('div');
   note.className = 'cc-image-modal__note';
   note.textContent = t('circle.noticeboard.attach_fetching');
-  const paint = (uri, { pending: waits = false } = {}) => {
+  // the line under the picture: waiting for the bytes, or the viewer's own words (`note`, a t() key: a file from before
+  // this version, viewCircleFile)
+  const paint = (uri, { pending: waits = false, note: says = null } = {}) => {
     img.src = uri;
-    if (waits && !note.isConnected) overlay.appendChild(note);
-    if (!waits && note.isConnected) note.remove();
+    const words = says ? t(says) : (waits ? t('circle.noticeboard.attach_fetching') : null);
+    if (words) { note.textContent = words; if (!note.isConnected) overlay.appendChild(note); }
+    if (!words && note.isConnected) note.remove();
   };
-  paint(src, { pending });
+  paint(src, { pending, note: noteKey });
   overlay.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } });
   document.body.appendChild(overlay);
   return paint;

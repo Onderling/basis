@@ -9,8 +9,8 @@
 import { describe, it, expect } from 'vitest';
 import { uploadBlob, openBlob, createBlobGatekeeper } from '@onderling/blob-gateway';
 import { hashHex } from '@onderling/core';
-import { createFanMediaBucket, keepFannedMedia, makeCircleMediaPeerHandler, circleFileId, circleMediaAskArgs, circleBoxRefs, FAN_SEALED_MAX_CHARS } from '../../src/v2/circleMediaFan.js';
-import { openCircleCardLine } from '../../src/v2/circleFileView.js';
+import { makeCircleMediaRequestHandler, createFanMediaBucket, keepFannedMedia, makeCircleMediaPeerHandler, circleFileId, circleMediaAskArgs, circleBoxRefs, FAN_SEALED_MAX_CHARS } from '../../src/v2/circleMediaFan.js';
+import { openCircleCardLine, viewCircleFile, readCircleCardFile, fileOpenWords, FILE_NOT_HELD_ERRORS } from '../../src/v2/circleFileView.js';
 
 const sealedDigest = (sealed) => `sha256:${hashHex(sealed)}`;   // as uploadBlob names a file in its line
 const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;
@@ -150,5 +150,67 @@ describe("the circle's box, as the tap asks it", () => {
     const line = { ref: 'blob://k1abcdefgh', enc: { sealed: true, digest } };
     await openCircleCardLine({ media, line, circleId: C, posterRef: 'anna', callSkill: async () => ({ members: [] }), waitMs: 10, stepMs: 5, boxAfterMs: 1e9, sleep: () => Promise.resolve() });
     expect(noted).toEqual([['k1abcdefgh', ['anna'], digest]]);
+  });
+});
+
+// THE ANSWERING SIDE HEALS: the ask names the digest, and a device (the poster's, the box) answers only with the copy it
+// names. A wrong copy it holds (fanned to it first by a member) is dropped, so the right copy is kept when it next comes;
+// otherwise the box, asked exactly when the poster is away, would hand out the wrong copy for good.
+describe('the answering device answers only with the copy the ask names', () => {
+  const answering = (held) => {
+    const blobs = { ...blobsWith(held ? [[circleFileId(C, 'k1abcdefgh'), held]] : []), delete: async (k) => { blobs.m.delete(k); } };
+    const answered = []; const refused = [];
+    const door = makeCircleMediaRequestHandler({ blobs, memberRefOf: async () => 'bram', answer: async (a) => { answered.push(a); }, onRefused: (w) => refused.push(w) });
+    return { blobs, door, answered, refused };
+  };
+
+  it('a matching copy is answered', async () => {
+    const a = answering(sealer('right'));
+    await a.door('bram-addr', { circleId: C, key: 'k1abcdefgh', digest: sealedDigest(sealer('right')) });
+    expect(a.answered.map((x) => x.sealed)).toEqual([sealer('right')]);
+  });
+
+  it('a held copy that is not the one asked for is not sent, and is dropped so the right one can be kept', async () => {
+    const a = answering(sealer('spoilt'));
+    await a.door('bram-addr', { circleId: C, key: 'k1abcdefgh', digest: sealedDigest(sealer('right')) });
+    expect(a.answered).toEqual([]);
+    expect(a.refused).toEqual(['wrong-held']);
+    expect(a.blobs.m.size).toBe(0);
+    // the right copy, fanned again, is now kept (the first copy stays only once it is the right one)
+    const keep = keepFannedMedia({ blobs: a.blobs });
+    expect(await keep({ circleId: C, key: 'k1abcdefgh', sealed: sealer('right') })).toEqual({ kept: true });
+  });
+
+  it('an ask that names no digest is not answered', async () => {
+    const a = answering(sealer('right'));
+    await a.door('bram-addr', { circleId: C, key: 'k1abcdefgh' });
+    expect(a.answered).toEqual([]);
+    expect(a.refused).toEqual(['no-digest']);
+  });
+
+  it('the tap\'s ask carries the line\'s digest to the member asked', () => {
+    const digest = sealedDigest(sealer('f'));
+    expect(circleMediaAskArgs({ circleId: C, line: { ref: 'blob://k1abcdefgh', enc: { sealed: true, digest } }, posterRef: 'anna' })).toEqual({ groupId: C, key: 'k1abcdefgh', digest, to: ['anna'] });
+  });
+});
+
+// A FILE FROM BEFORE THIS VERSION (its line names no digest) cannot be asked for or opened: its thumbnail shows, NOT as
+// waiting, with the words that say why, and a card says the same.
+describe('a file posted before this version', () => {
+  const old = { ref: 'blob://k1abcdefgh', enc: { sealed: true } };
+  it('the board shows its thumbnail, not waiting, with the words for an old file; nobody is asked', async () => {
+    const shown = []; const asked = [];
+    const r = await viewCircleFile({ media: { openFullImage: async () => { throw new Error('no digest'); } }, att: { source: old, thumbnail: 'data:image/jpeg;base64,T' }, post: { createdBy: 'anna' }, circleId: C,
+      callSkill: async (...a) => { asked.push(a); return {}; }, show: (uri, st) => shown.push({ uri, ...st }) });
+    expect(r).toBe('old-line');
+    expect(shown).toEqual([{ uri: 'data:image/jpeg;base64,T', pending: false, note: 'media.open.old_line' }]);
+    expect(asked).toEqual([]);
+  });
+
+  it('a card says it is from before this version, by name', async () => {
+    const r = await readCircleCardFile({ card: { snapshot: { source: old } }, media: { openFullImage: async () => { throw new Error('no digest'); } }, circleId: C, posterRef: 'anna', callSkill: async () => ({}) });
+    expect(r).toEqual({ ok: false, error: 'old-line' });
+    expect(fileOpenWords(r)).toEqual({ key: 'media.open.old_line', params: { error: 'old-line' } });
+    expect(FILE_NOT_HELD_ERRORS).toContain('old-line');
   });
 });

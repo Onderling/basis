@@ -105,7 +105,7 @@ describe('over a relay', () => {
     const file = new Uint8Array(30 * 1024).map((_, i) => (i * 7) % 253);
     const up = await uploadBlob({ bytes: file, bucket, sealer });
     expect(bram.blobs.m.has(circleFileId(C, up.key))).toBe(false);
-    const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [anna.pubKey] });
+    const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, digest: up.manifestLine.enc.digest, to: [anna.pubKey] });
     expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
     expect(await soon(() => bram.blobs.m.has(circleFileId(C, up.key))), `not answered; Anna refused: ${anna.refused.join(',')}; Bram refused: ${bram.refused.join(',')}`).toBe(true);
     const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
@@ -122,7 +122,7 @@ describe('over a relay', () => {
     expect(fanned).toEqual([]);
     const his = createFanMediaBucket({ circleId: C, blobs: bram.blobs, fan: async () => ({ sent: 0 }) });
     his.expect(up.key, anna.pubKey, up.manifestLine.enc.digest);
-    const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [anna.pubKey] });
+    const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, digest: up.manifestLine.enc.digest, to: [anna.pubKey] });
     expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
     expect(await soon(() => bram.blobs.m.has(circleFileId(C, up.key)), 45_000), `not answered; Anna refused: ${anna.refused.join(',')}; Bram refused: ${bram.refused.join(',')}`).toBe(true);
     const gate = createBlobGatekeeper({ bucket: his, ...allowAll });
@@ -184,7 +184,7 @@ describe('over a relay', () => {
     const up = await uploadBlob({ bytes: new Uint8Array(4096).map((_, i) => i % 7), bucket: elsewhere, sealer });
     const refusedBefore = anna.refused.length;
     // Bram is a member of C, not D: he names C, with the key of D's file
-    const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, to: [anna.pubKey] });
+    const asked = await bram.agent.callSkill('pinboard', 'askCircleMedia', { groupId: C, key: up.key, digest: up.manifestLine.enc.digest, to: [anna.pubKey] });
     expect(asked?.error, JSON.stringify(asked)).toBeUndefined();
     expect(await soon(() => anna.refused.slice(refusedBefore).includes('not-held'), 15_000), `Anna's door did not refuse: ${anna.refused.join(',')}`).toBe(true);
     expect(bram.blobs.m.has(circleFileId(C, up.key))).toBe(false);

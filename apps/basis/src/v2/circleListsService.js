@@ -23,6 +23,6 @@ export function circleListsOverAgent(agentOf) {
     // a read looks, it never builds: a store built before its medium exists would run over the wrong backing
     peekStoreFor: (circleId) => agent()?.circleStorePeek?.(circleId) ?? null,
     // a circle left or removed from is refused; any other is opened (its sync)
-    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: agent()?.callSkill, ensureCircleSync: agent()?.ensureCircleSync }),
+    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: agent()?.callSkill, exitOf: agent()?.circleExitOf, ensureCircleSync: agent()?.ensureCircleSync }),
   });
 }

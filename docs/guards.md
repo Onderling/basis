@@ -33,6 +33,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `codenames` | — | no internal PLANNING CODENAMES in public code comments or docs |
 | `content-classification` | — | every durable STORE a shell builds is classified in `enrolForgets.js` |
 | `css-tokens` | — | every `var(--name)` in ANY web file (all of apps/basis/web: style.css, inline `cssText` in the JS) is one a… |
+| `data-mark` | — | THE DATA MARK every host writes its history under is the one the declared data breaks give |
 | `decisions` | — | docs/decisions.md is in date order, and every decision docs/architecture.md cites is in it |
 | `default-literal` | — | PRIMARY |
 | `dep-boundaries` | — | Dependency-boundary fitness function — CLAUDE.md invariant #5 |

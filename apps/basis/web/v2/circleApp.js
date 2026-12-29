@@ -836,6 +836,7 @@ import {
   sharedFilesFromListFiles, FOLIO_SHARE_FILTERS,
 } from '../../src/v2/folioSharedFilters.js';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
+import { nearbyFirstOpenIntro } from '../../src/v2/introDeck.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
 import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
@@ -998,7 +999,7 @@ function listsOpsForShell() {
     storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId),
     peekStoreFor: (circleId) => circleHouseholdAgent?.circleStorePeek?.(circleId) ?? null,   // a read op looks, never builds
     // an op that writes into a circle opens it first, so its sync runs (the phone's twin in phoneAppOps)
-    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: rawCallSkill, ensureCircleSync: circleHouseholdAgent?.ensureCircleSync }),
+    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: rawCallSkill, exitOf: circleHouseholdAgent?.circleExitOf, ensureCircleSync: circleHouseholdAgent?.ensureCircleSync }),
     t,
     activeCircle: () => getActiveCircle(),
     // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the phone's twin in phoneAppOps)
@@ -4612,6 +4613,14 @@ function showNearby() {
   const mesh = null;
   // whether the room self chose a level: until it did, the device is never announced (read below, async)
   let roomLevelSet = false;
+  // the first open on this device: the introduction's Nearby words under the title, for this open (marked seen at once)
+  let firstOpenIntro = null;
+  onboardingFlags.isNearbyIntroSeen().then((seen) => {
+    firstOpenIntro = nearbyFirstOpenIntro({ seen });
+    if (!firstOpenIntro) return;
+    onboardingFlags.markNearbyIntroSeen();
+    if (nearbyScreen) draw(nearbyScreen.model());
+  }).catch(() => {});
   nearbyScreen = createNearbyScreen({
     ...(ensureNearbyRoom()?.screenDeps() ?? {}),
     // an ask is weighed against THE ROOM SELF's drivers (on this device, never sent); the shared-skills line shows its offerings
@@ -4696,7 +4705,7 @@ function showNearby() {
   }) ?? null;
 
   const draw = (model) => renderCircleNearby(rootEl, {
-    model, t, composing, notice,
+    model, t, composing, notice, intro: firstOpenIntro,
     // who this device enters the room as — and, when several selves are ticked and none chosen, the one question
     roomSelf: {
       view: nearbyRoomSelfNow().view,

@@ -2466,7 +2466,7 @@
         "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
       },
       "awaiting": {
-        "text": "Voor jou te doen",
+        "text": "Voor jou",
         "doc": "Mij's \"what is waiting for you\" block (each chip opens where the thing lives)."
       }
     },
@@ -8257,6 +8257,10 @@
       "text": "Aanzetten…",
       "doc": "spiegel-statusregel tussen de flip en de eerste status."
     },
+    "history_other_version": {
+      "text": "Je geschiedenis op je pod is geschreven door een versie van de app van vóór een gegevenswijziging; er wordt niets van teruggelezen. Wat je vanaf nu doet, wordt bewaard.",
+      "doc": "spiegel-statusregel als de geschiedenis op de pod van een andere gegevensversie is (een release met een gegevensbreuk): er is niets van gelezen."
+    },
     "history_error": {
       "text": "Opslag niet bereikbaar: {{error}}. Nieuwe poging bij de volgende wijziging.",
       "doc": "spiegel-statusregel als de laatste schrijfronde faalde."
@@ -13200,7 +13204,7 @@
     },
     "nearby_body": {
       "text": "Bij In de buurt zie je wie er dichtbij ook openstaat, alleen als jij en zij dat aanzetten. Je kunt een vraag stellen (\"wie heeft een boormachine?\"). Die gaat naar wie er openstaat; hun apparaat kijkt zelf of het past bij wat zij aanbieden, en jij hoort het alleen als zij antwoorden.",
-      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js). Also shown once under the Nearby title, the first time this device opens Nearby (nearbyFirstOpenIntro)."
     },
     "keys_title": {
       "text": "Je sleutels",

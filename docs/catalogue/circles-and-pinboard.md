@@ -47,6 +47,14 @@ catalogue baseline until it is.
   cannot be placed. Read from the same fold as the invite verdict, placed in the membership lane's own causal order
   (`causalPlace` in `packages/core` rosterFold: an ancestry path in the statements' parents, the same on every device
   that has folded both, never a clock). An exit concurrent with the admission cannot be placed: null.
+- **A write into a circle the person left** (`pinboard` op `myCircleExit {groupId}`, the circle list's own reading for
+  one circle, asked as that circle's self, a persona's circle as the persona): every write whose op declares
+  `writes.what: 'content'` (lists, calendar, tasks, board posts, files, a line's fan) is refused at the outer waist
+  (`circleActRefusal` in `apps/basis/src/v2/circleActGate.js`, layer `admission`, codes `circle-left` /
+  `circle-removed`) for a person's act (a tap, a typed line, the box's bot door); the circle's control and keys stay
+  open (a leave, a new join, closing a removed circle). This device's own door-less fans are not judged there (the
+  receivers judge what arrives). A read that fails is no leave: the write goes on. Proven by
+  `everyWriteIntoALeftCircleIsRefused.relay.test.js`.
 - **Who asks**: the per-circle control-agent router (`apps/basis/src/v2/circlePodProducer.js`), on every compute of a
   join's key change and of a device's enrolment (the device's owner); out drops the change, null writes nothing and
   goes to the refusal log (`member-unknown`). Both shells and the relay harness compose it the same way.
@@ -159,6 +167,7 @@ catalogue baseline until it is.
 
 <!-- catalogue-ops
 pinboard: memberStatus
+pinboard: myCircleExit
 pinboard: getCurrentMembershipCode
 pinboard: broadcastCircleMedia
 pinboard: askCircleMedia

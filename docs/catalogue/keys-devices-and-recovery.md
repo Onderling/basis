@@ -133,12 +133,17 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   messages and memberships come back, the founder admin again. The shells flush it when the app goes to the background
   (`flushHistoryMirror`). Lives in `apps/basis/src/v2/historyMirror.js` and realAgent's `historyMirrorSync`. Proof:
   `apps/basis/test/historyMirrorByDefault.test.js`. A phone lost while offline loses what it did offline.
+- WITHIN ONE DATA VERSION, on every host: the mirror's head and every batch carry the data mark (`DATA_MARK`, one
+  reading of the declared `*.data-break.json` files, generated and held by `lint-data-mark`). A restore of another
+  mark, or of a mirror that names none, lands nothing and My data says why; a batch of an older mark beside a newer
+  head is skipped. Proof: `apps/basis/test/historyMarkEveryHost.test.js`,
+  `apps/basis-mobile/test/historyMarkOnThePhone.test.js`.
 
 - A box runs the same mirror into a sealed folder on its own shelf (`exports/history/`, carried by the box's snapshot).
   A box enrolled again from the phrase, with that folder put back before its first start (`deploy/box/README.md`),
   hydrates it the way a phone hydrates its pod, within one data version: its record, the reminder done-marks, and each
   thread's memory and language setting (in the mirror's head). The people's conversations with the bot stay out, as
-  in a person's mirror. The head carries the box's data mark (its declared data breaks): a folder of another mark is
+  in a person's mirror. The head carries the same data mark: a folder of another mark is
   refused whole and set aside, so across a break only the household file crosses. Lives in
   `apps/basis/src/v2/boxHistory.js`, composed by `bin/device-runner.mjs`. Proof: `apps/basis/test/boxHistoryRestore.test.js`.
 

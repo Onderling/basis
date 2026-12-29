@@ -799,3 +799,24 @@ describe('the state line is always a door to the Nearby menu', () => {
     expect(el.querySelector('.circle-nearby__menu').hidden).toBe(false);
   });
 });
+
+describe('the Nearby tab the first time: the introduction\'s own Nearby words', () => {
+  const intro = { bodyKey: 'circle.introDeck.nearby_body' };
+  it('painted right under the title, as a note, in the deck\'s own words', () => {
+    const el = render(model(), { intro });
+    const note = el.querySelector('.circle-nearby__intro');
+    expect(note, 'the intro is shown').not.toBe(null);
+    expect(note.textContent).toBe('circle.introDeck.nearby_body');
+    expect(note.getAttribute('role')).toBe('note');
+    expect(el.querySelector('.circle-nearby__top').nextElementSibling).toBe(note);
+  });
+  it('also above the first-time wizard, which follows it', () => {
+    const el = render(model(), { intro, wizard: { step: 1, onPress: () => {} } });
+    const note = el.querySelector('.circle-nearby__intro');
+    expect(note).not.toBe(null);
+    expect(note.nextElementSibling.classList.contains('circle-nearby__wizard')).toBe(true);
+  });
+  it('no intro handed (seen before): nothing', () => {
+    expect(render(model()).querySelector('.circle-nearby__intro')).toBe(null);
+  });
+});

@@ -15,7 +15,7 @@
  *
  * Layout under `prefix` (default `basis/history/`) — one LANE per enrolled device:
  *   log/<laneId>/batch-<n>.json  {n, firstSeq, lastSeq, entries:[…]} — append-only, never rewritten
- *   log/<laneId>/cursor.json     {batch, lastSeq}                     — replace-on-write, the resume point
+ *   log/<laneId>/cursor.json     {batch, lastSeq, mark}               — replace-on-write, the resume point
  *   head.json                    {v, writtenAt, …snapshot()}          — replace-on-write, the non-log state
  *
  * Resumable: `start()` reads the lane's cursor and backfills every LIVE log entry with seq >
@@ -36,6 +36,7 @@ import { isMirroredKind } from '@onderling/item-store';
 import { createSealedPodDataSource } from '@onderling/pod-client';
 import { isHeldLine } from './deliveryState.js';
 import { statementSupersedes } from './statementSupersedes.js';
+import { DATA_MARK } from './dataMark.generated.js';
 
 /** Mirror switch — ON by default; it runs only with a pod session, and a person can turn it off. */
 export const HISTORY_MIRROR_PARAM_KEY = 'history.mirror';
@@ -63,8 +64,9 @@ export function createHistoryMirror({
   // what the person's own record keeps: each kind declares it (`mirrored`, entryKinds; docs/decisions.md 2026-11-13).
   // The conversation with the assistant and what was heard nearby stay out; a test may stand in for an older mirror.
   keeps = (e) => isMirroredKind(e?.type),
-  // the data this mirror is written under (a box: its declared data breaks); written into the head, so a restore on
-  // another data version refuses the whole mirror (`hydrateHistory`'s `mark`). null: no mark, no check (a phone)
+  // the data version this mirror is written under (`DATA_MARK`: the declared data breaks, on every host); written into
+  // the head AND every batch, so a restore on another data version refuses the mirror whole and, once a newer release
+  // writes on into the same place, still skips the older batches (`hydrateHistory`'s `mark`). null: no mark (a test)
   mark = null,
   onFlush = null,
   batchMax = 50,
@@ -101,7 +103,9 @@ export function createHistoryMirror({
     try {
       const raw = await source.read(cursorUri);
       const c = raw ? JSON.parse(raw) : null;
-      if (c && Number.isFinite(c.batch) && Number.isFinite(c.lastSeq)) cursor = { batch: c.batch, lastSeq: c.lastSeq };
+      // a cursor of another data version (or none named) keeps its batch number, never its seq: the log it counted is
+      // of the older release, so everything this one's log holds is written again, under this mark
+      if (c && Number.isFinite(c.batch) && Number.isFinite(c.lastSeq)) cursor = { batch: c.batch, lastSeq: (mark == null || c.mark === mark) ? c.lastSeq : 0 };
     } catch (err) {
       // An unreadable cursor is treated as absent — batches dedupe by seq on restore, so the worst
       // case is a re-mirrored overlap, never a gap.
@@ -114,11 +118,11 @@ export function createHistoryMirror({
     const entries = buffer;
     buffer = [];
     const n = cursor.batch + 1;
-    const batch = { n, firstSeq: entries[0].seq, lastSeq: entries[entries.length - 1].seq, entries };
+    const batch = { n, firstSeq: entries[0].seq, lastSeq: entries[entries.length - 1].seq, ...(mark != null ? { mark } : {}), entries };
     try {
       await source.write(batchUri(n), JSON.stringify(batch));
       cursor = { batch: n, lastSeq: batch.lastSeq };
-      await source.write(cursorUri, JSON.stringify(cursor));
+      await source.write(cursorUri, JSON.stringify({ ...cursor, ...(mark != null ? { mark } : {}) }));
       mirrored += entries.length;
       lastFlushAt = now();
       lastError = null;
@@ -225,19 +229,22 @@ async function listBatchKeys(source, prefix, lanes = null, logger = console) {
 
 /**
  * What a HOST adds to its history mirror, from its options (the agent's `opts`): `historyMark`, the data version it
- * writes under (a box: its declared data breaks; a phone: none), and `historyHead` ({snapshot, restore}), what it keeps
+ * writes and reads under (`DATA_MARK`, the same on every host unless a test names another), and `historyHead` ({snapshot, restore}), what it keeps
  * beside the log in the mirror's head (a box: its thread rows' settings). `hydrateOpts` go to `hydrateHistory`,
  * `sinkOpts(base)` to `createHistoryMirror` with the agent's own head (`base`: the registry rows).
  * @param {{ historyMark?: string|null, historyHead?: { snapshot?: Function, restore?: Function }|null }} [opts]
  */
 export function hostHistory(opts = {}) {
-  const mark = opts?.historyMark ?? null;
+  const mark = opts?.historyMark ?? DATA_MARK;
   const head = opts?.historyHead ?? null;
   return {
     hydrateOpts: { mark, ...(typeof head?.restore === 'function' ? { restoreHead: head.restore } : {}) },
     sinkOpts: (base) => ({ mark, snapshot: async () => ({ ...((await head?.snapshot?.()) ?? {}), ...(await base()) }) }),
   };
 }
+
+/** The data version this code writes and reads its history under (one reading of the declared data breaks). */
+export { DATA_MARK };
 
 /** The restore hold's reading of an answer: a history of another data version gave nothing to read, as an empty pod. */
 export const holdAnswerOf = (answer) => (answer === 'other-version' ? 'empty' : answer);
@@ -279,7 +286,9 @@ async function headIsThere(source, prefix) {
  * threw, or the head is there and the log listed nothing): a restored device signs as an address with history only
  * after `read` (tail landed) or `empty`.
  *
- * `other-version`: the head names another data version than `mark` (nothing landed).
+ * `other-version`: the mirror is of another data version than `mark`: its head names another mark, or none, or there is
+ * no readable head beside its batches; or every batch carries another mark. Nothing of another mark lands; a batch of
+ * another mark beside a head of this one (a newer release wrote on into the same place) is skipped, `otherBatches`.
  *
  * @returns {Promise<{answer:'read'|'empty'|'failed'|'other-version', recent:number, hydratedIds:Set<string>, tailDone:Promise<number>, refused:number}>}
  */
@@ -302,13 +311,13 @@ export async function hydrateHistory({
   restoreHead = null,
 } = {}) {
   if (!source || typeof source.list !== 'function') throw new Error('hydrateHistory: a DataSource-shaped source is required');
-  if (mark != null) {
-    const head = await readHistoryHead(source, prefix);
-    if (head && head.mark !== mark) {
-      logger.warn?.(`[history-restore] this history was written under another data version (${head.mark ?? 'none'}, this one: ${mark}): nothing of it is read`);
-      return { answer: 'other-version', recent: 0, hydratedIds: new Set(), tailDone: Promise.resolve(0), refused: 0, otherMark: head.mark ?? null };
-    }
-  }
+  const otherVersion = (otherMark) => {
+    logger.warn?.(`[history-restore] this history was written under another data version (${otherMark ?? 'none'}, this one: ${mark}): nothing of it is read`);
+    return { answer: 'other-version', recent: 0, hydratedIds: new Set(), tailDone: Promise.resolve(0), refused: 0, otherMark: otherMark ?? null };
+  };
+  // a head without a mark is another version too (a release before marks); a missing head is decided once the log is listed
+  const markedHead = mark != null ? await readHistoryHead(source, prefix) : null;
+  if (mark != null && markedHead && markedHead.mark !== mark) return otherVersion(markedHead.mark);
   if (!eventLog || typeof eventLog.hydrate !== 'function') throw new Error('hydrateHistory: an event log with hydrate() is required');
 
   // `lanes` (a predicate over lane ids) narrows which lanes hydrate: a paired view reads ONLY
@@ -324,12 +333,20 @@ export async function hydrateHistory({
     if (!listing.failed) logger.warn?.('[history-restore] the mirror\'s head is there but its log listed nothing: not an answer');
     return { answer: 'failed', recent: 0, hydratedIds: new Set(), tailDone: Promise.resolve(0), refused: 0 };
   }
+  // a log with no head that reads back cannot say its data version: not this one's
+  if (mark != null && keys.length && !markedHead) return otherVersion(null);
   const byId = new Map();
   const otherCopies = [];   // an id the mirror holds more than once: which copy stands is decided once every batch is read
   const refusedIds = new Set();
+  let otherBatches = 0;
+  let firstOtherMark = null;
+  let thisVersion = 0;
   for (const key of keys) {
     try {
       const batch = JSON.parse(await source.read(key));
+      // a batch of another data version (an older release's, beside a head a newer one wrote) never lands
+      if (mark != null && batch?.mark !== mark) { if (!otherBatches) firstOtherMark = batch?.mark ?? null; otherBatches += 1; continue; }
+      thisVersion += 1;
       for (const e of (batch?.entries ?? []).filter((x) => keeps(x))) {
         if (!e || typeof e.id !== 'string' || !e.id) continue;
         // THE RESTORE IS AN ARRIVAL: a statement lands only if it verifies here, the check a peer's statement passes.
@@ -359,6 +376,10 @@ export async function hydrateHistory({
     if (!kept || (other.author === kept.author && statementSupersedes(other, kept, allBodies))) byId.set(e.id, e);
   }
 
+  if (otherBatches) {
+    logger.warn?.(`[history-restore] ${otherBatches} batch${otherBatches === 1 ? '' : 'es'} of another data version not read (this one: ${mark})`);
+    if (!thisVersion) return otherVersion(firstOtherMark);
+  }
   if (refusedIds.size) logger.warn?.(`[history-restore] refused ${refusedIds.size} entr${refusedIds.size === 1 ? 'y' : 'ies'} that did not verify`);
 
   // Newest first, per the hydrate contract (it walks oldest→newest itself).
@@ -395,7 +416,7 @@ export async function hydrateHistory({
       return n;
     })
     : tailDone;
-  return { answer: keys.length ? 'read' : 'empty', recent, hydratedIds, tailDone: tailThenHead, refused: refusedIds.size };
+  return { answer: keys.length ? 'read' : 'empty', recent, hydratedIds, tailDone: tailThenHead, refused: refusedIds.size, otherBatches };
 }
 
 /**
@@ -483,6 +504,7 @@ export function historyStatusLine({ enabled, status, needsSignIn } = {}) {
   if (!enabled) return { key: 'circle.mydata.history_off' };
   if (needsSignIn) return { key: 'circle.mydata.pod_expired' };
   if (status?.needsPhrase) return { key: 'circle.mydata.history_needs_phrase' };
+  if (status?.otherVersion) return { key: 'circle.mydata.history_other_version' };
   if (status?.lastError) return { key: 'circle.mydata.history_error', vars: { error: status.lastError } };
   if (status) return { key: 'circle.mydata.history_on', vars: { count: (status.mirrored ?? 0) + (status.pending ?? 0) } };
   return { key: 'circle.mydata.history_waiting' };

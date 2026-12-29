@@ -8255,6 +8255,10 @@
       "text": "Turning on…",
       "doc": "history mirror state line between the flip and the first status."
     },
+    "history_other_version": {
+      "text": "Your history on your pod was written by a version of the app before a data change, so none of it is read back. What you do from now on is kept.",
+      "doc": "history mirror state line when the pod's history is of another data version (a release that declared a data break): nothing of it was read."
+    },
     "history_error": {
       "text": "Trouble reaching your storage: {{error}}. Retrying on the next change.",
       "doc": "history mirror state line when the last flush failed."
@@ -13205,7 +13209,7 @@
     },
     "nearby_body": {
       "text": "Under Nearby you see who close by is open too, only if you and they switch it on. You can ask a question (\"who has a drill?\"). It goes to whoever is open; their device checks for itself whether it fits what they offer, and you only hear of it if they answer.",
-      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js). Also shown once under the Nearby title, the first time this device opens Nearby (nearbyFirstOpenIntro)."
     },
     "keys_title": {
       "text": "Your keys",

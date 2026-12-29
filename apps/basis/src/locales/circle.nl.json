@@ -5612,6 +5612,10 @@
       "text": "Delen intrekken mislukt: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
     },
+    "stop_needs_pod": {
+      "text": "Log in bij je pod om het delen van \"{{item}}\" te stoppen: deze kring houdt inhoud versleuteld, en het delen wordt op de pod ingetrokken. Tot dan blijft het gedeeld.",
+      "doc": "Stop sharing in a sealed circle with no pod session right now: refused, and the share stays until the pod is signed in."
+    },
     "taken_out": {
       "text": "\"{{item}}\" wordt niet meer gedeeld met {{circle}}. Wie het al opende, houdt wat die zag.",
       "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
@@ -13277,7 +13281,7 @@
   "message_menu": {
     "open": {
       "text": "Meer bij dit bericht",
-      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {

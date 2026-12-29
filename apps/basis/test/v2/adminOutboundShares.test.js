@@ -8,14 +8,18 @@ import { adminOutboundShares, stopShareWords, memberRevokeWords } from '../../sr
 
 
 describe('adminOutboundShares', () => {
-  it('lists through the shared scan, and revocable only for a canonical circle', async () => {
+  it('lists through the shared scan; revocable for a canonical circle, or any share of an unsealed one', async () => {
     const seen = [];
     const resolveService = async (cid) => { seen.push(cid); return null; };
     const canonical = await adminOutboundShares({ resolveService, fromCircleId: 'a', circleIds: ['a', 'b'], policy: { sharePosture: 'canonical' } });
     expect(canonical).toEqual({ shares: [], revocable: true });
     expect(seen).toEqual(['b']);   // never the source circle itself
-    const copy = await adminOutboundShares({ resolveService, fromCircleId: 'a', circleIds: ['b'], policy: { sharePosture: 'copy' } });
-    expect(copy.revocable).toBe(false);
+    // a sealed circle's copy is a separate sealed object: not taken back here
+    const sealedCopy = await adminOutboundShares({ resolveService, fromCircleId: 'a', circleIds: ['b'], policy: { sharePosture: 'copy', storagePosture: 'p2' } });
+    expect(sealedCopy.revocable).toBe(false);
+    // an unsealed circle's share is a pointer, whatever its posture: the stop drops it
+    const unsealedCopy = await adminOutboundShares({ resolveService, fromCircleId: 'a', circleIds: ['b'], policy: { sharePosture: 'copy' } });
+    expect(unsealedCopy.revocable).toBe(true);
   });
   it('a failing read is an empty list, never a throw (the section hides, the panel stands)', async () => {
     const r = await adminOutboundShares({ resolveService: async () => { throw new Error('x'); }, fromCircleId: 'a', circleIds: ['b'], policy: null });

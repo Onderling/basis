@@ -10128,6 +10128,7 @@ async function showAdmin(id) {
     const out = await adminOutboundShares({
       resolveService: _circleServiceFor, fromCircleId: id, circleIds: circlesCache.map((c) => c.id),
       policy: await _circlePolicy(id).catch(() => null),
+      circleNames: Object.fromEntries(circlesCache.filter((c) => c?.name).map((c) => [c.id, c.name])),
     });
     outboundShares = out.shares;
     outboundCanonical = out.revocable;

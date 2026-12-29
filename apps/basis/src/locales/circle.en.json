@@ -5607,6 +5607,10 @@
       "text": "Un-share failed: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
     },
+    "stop_needs_pod": {
+      "text": "Sign in to your pod to stop sharing \"{{item}}\": this circle keeps its content sealed, and the share is taken back on the pod. Until then it stays shared.",
+      "doc": "Stop sharing in a sealed circle with no pod session right now: refused, and the share stays until the pod is signed in."
+    },
     "taken_out": {
       "text": "\"{{item}}\" is no longer shared with {{circle}}. Whoever already opened it keeps what they saw.",
       "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
@@ -13283,7 +13287,7 @@
   "message_menu": {
     "open": {
       "text": "More for this message",
-      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {

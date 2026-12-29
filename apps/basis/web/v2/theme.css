@@ -139,6 +139,30 @@
   --persona-field-fg: var(--ink);
   --persona-field-bg: var(--paper);
   --persona-field-border: var(--line);
+
+  /* the short choice: equal parts in one outline, the chosen one filled (SHORT_CHOICE_LOOK, src/v2/uiParts.js) */
+  --pick-box-radius: var(--radius-pill);
+  --pick-box-border: var(--line);
+  --pick-box-gap: var(--space-sm);
+  --pick-one-size: var(--type-small);
+  --pick-one-weight: var(--weight-medium);
+  --pick-one-pad-y: var(--space-sm);
+  --pick-one-pad-x: var(--space-md);
+  --pick-on-bg: var(--accent);
+  --pick-on-fg: var(--accent-contrast);
+  --pick-off-fg: var(--ink);
+
+  /* the page header: the way back above the title (PAGE_HEADER_LOOK, src/v2/uiParts.js) */
+  --page-header-box-pad-y: var(--space-sm);
+  --page-header-box-gap: var(--space-xs);
+  --page-header-box-between: var(--space-md);
+  --page-header-back-size: var(--type-small);
+  --page-header-back-fg: var(--ink-soft);
+  --page-header-back-pad-y: var(--space-xs);
+  --page-header-title-size: var(--type-title);
+  --page-header-title-weight: var(--weight-bold);
+  --page-header-title-fg: var(--ink);
+  --page-header-title-gap: var(--space-md);
 }
 
 /* the looks (src/v2/looks.js): neutral the standard; dark follows the OS unless data-theme overrides */

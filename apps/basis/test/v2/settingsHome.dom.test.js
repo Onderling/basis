@@ -118,9 +118,9 @@ describe('the settings home behind the settings button (no Mij)', () => {
     const { renderSettingsHome: home } = await import('../../web/v2/circleSettingsHome.js');
     const onBack = vi.fn(); const onAdvanced = vi.fn();
     const tt = (k, v) => (v ? `${k}:${JSON.stringify(v)}` : k);
-    const el = home(document.createElement('div'), { t: tt, onBack, backLabel: tt('circle.back_to', { place: 'Contacten' }), onOpenGroup: vi.fn(), onAdvanced });
+    const el = home(document.createElement('div'), { t: tt, onBack, backPlace: 'Contacten', onOpenGroup: vi.fn(), onAdvanced });
     const back = el.querySelector('.cc-mydata__back');
-    expect(back.textContent).toBe('circle.back_to:{"place":"Contacten"}');
+    expect(back.textContent).toBe('‹ Contacten');
     back.click();
     expect(onBack).toHaveBeenCalled();
     const adv = el.querySelector('.cc-settings__advanced');

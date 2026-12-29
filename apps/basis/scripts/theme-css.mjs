@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THEME } from '../src/v2/theme.js';
 import { LOOKS, DEFAULT_LOOK, LOOK_IDS, PERSON_COLOURS } from '../src/v2/looks.js';
-import { CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK } from '../src/v2/uiParts.js';
+import { CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK, SHORT_CHOICE_LOOK, PAGE_HEADER_LOOK } from '../src/v2/uiParts.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'web/v2/theme.css');
@@ -123,7 +123,13 @@ ${lookVars('settings-search', SETTINGS_SEARCH_LOOK)}
 
 
   /* the person's own editor as ordinary cards (PERSONA_CARD_LOOK, src/v2/uiParts.js) */
-${lookVars('persona', PERSONA_CARD_LOOK)}`;
+${lookVars('persona', PERSONA_CARD_LOOK)}
+
+  /* the short choice: equal parts in one outline, the chosen one filled (SHORT_CHOICE_LOOK, src/v2/uiParts.js) */
+${lookVars('pick', { box: SHORT_CHOICE_LOOK.box, one: SHORT_CHOICE_LOOK.one, on: SHORT_CHOICE_LOOK.on, off: SHORT_CHOICE_LOOK.off })}
+
+  /* the page header: the way back above the title (PAGE_HEADER_LOOK, src/v2/uiParts.js) */
+${lookVars('page-header', PAGE_HEADER_LOOK)}`;
 
 const css = `/* basis v2 — Onderling design tokens (web).
  *

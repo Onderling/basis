@@ -8257,6 +8257,14 @@
       "text": "Display",
       "doc": "Mij — display theme (system/light/dark) section heading."
     },
+    "language_name_nl": {
+      "text": "Nederlands",
+      "doc": "The Dutch choice of the app's language, named in Dutch in every language so a person finds theirs."
+    },
+    "language_name_en": {
+      "text": "English",
+      "doc": "The English choice of the app's language, named in English in every language so a person finds theirs."
+    },
     "theme_system": {
       "text": "System",
       "doc": "Theme choice: follow the OS."
@@ -12930,10 +12938,6 @@
     "band_developer": {
       "text": "Developer",
       "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
-    },
-    "back": {
-      "text": "‹ Settings",
-      "doc": "Back link from a settings group (and the Advanced screen) to the settings home."
     }
   },
   "settings_search": {

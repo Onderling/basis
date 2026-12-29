@@ -15,6 +15,7 @@
 import { CIRCLE_POLICY_ENUMS } from '../../src/v2/circlePolicy.js';
 import { offeredFeatures } from '../../src/v2/circleTabs.js';
 import { multiControlRows } from '../../src/v2/settingsMultiRows.js';
+import { paintHeader } from './uiParts.js';
 import { renderThemeToggle } from './themeToggle.js';
 // Phase 4 §9 — the settings-surface CONTROLS + the `enabledWhen` fold (route × capability).
 import { resolveControlEnablement } from '../../src/v2/circleSettingsControls.js';
@@ -64,7 +65,7 @@ export { SETTINGS_ENUM_AXES as ENUM_AXES } from '../../src/v2/circlePolicy.js';
  * @param {string} [args.note]
  */
 export function renderCircleSettings(container, {
-  policy, t, onChange, onBack, backLabel = '', onSave, saveLabel, note, saveControl = null, proposalAnswer = null,
+  policy, t, onChange, onBack, backPlace = '', onSave, saveLabel, note, saveControl = null, proposalAnswer = null,
   // Display theme — surfaced HERE as well as in "Mijn gegevens", where nobody looked for it (2026-07-22
   // demo feedback). Same shared renderer, so the two can't drift; absent deps ⇒ the block is simply omitted.
   themePref, onSetTheme,
@@ -108,21 +109,13 @@ export function renderCircleSettings(container, {
   container.innerHTML = '';
   container.classList.add('circle-settings');
 
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'circle-settings__back';
-  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
-  back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
-  container.appendChild(back);
-
-  const head = document.createElement('h2');
-  head.className = 'circle-settings__title';
-  // D / consumer-switch — label FROM the manifest projection: the
-  // settings op's `surfaces.page.labelKey`, projected by renderWeb, resolved
-  // through t. Falls back to the raw page.title, then to the
-  // pre-existing tr('circle.settings.title') when no projected page is passed.
-  head.textContent = pageLabel(settingsPage, tr, tr('circle.settings.title'));
-  container.appendChild(head);
+  // the page header (the shared part): "‹ <the circle>" on its own line above the title. The host names the place it
+  // returns to (the circle). The title comes from the manifest projection: the settings op's `surfaces.page.labelKey`,
+  // projected by renderWeb, resolved through t; else the raw page.title, else tr('circle.settings.title').
+  container.appendChild(paintHeader({
+    back: typeof onBack === 'function' ? { label: backPlace, onBack } : null,
+    title: pageLabel(settingsPage, tr, tr('circle.settings.title')),
+  }, { hooks: { back: 'circle-settings__back', title: 'circle-settings__title' } }));
 
   // "Find a setting": this circle's declared controls (the shared `circleSettingsSearch`); a result brings its row into
   // view and marks it, opening "Advanced" first when the row is folded there

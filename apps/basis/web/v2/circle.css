@@ -1158,10 +1158,6 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .cc-mydata__privacy-body { font-size: 13px; color: var(--ink-soft); margin: 2px 0 0; line-height: 1.4; }
 /* Bulletin restyle — display-theme pill toggle (mirror of onderling.org's #theme-toggle):
    a mono segmented control, the active option inverts to ink; hover previews the invert. */
-.cc-mydata__theme-toggle { align-self: flex-start; display: inline-flex; gap: 6px; flex-wrap: wrap; }
-.cc-mydata__theme-btn { cursor: pointer; font-family: var(--font-mono); font-size: 11.5px; padding: 4px 12px; border-radius: 999px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); }
-.cc-mydata__theme-btn:hover { background: var(--ink); color: var(--card); }
-.cc-mydata__theme-btn.is-active { background: var(--ink); color: var(--card); font-weight: 700; }
 .cc-mydata__signin, .cc-mydata__action { align-self: flex-start; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: var(--radius); background: transparent; border: 1px solid var(--accent); color: var(--accent-ink); }
 .cc-mydata__action.cc-mydata__restore { border-color: var(--line); color: var(--ink-soft); }
 /* S5 — modal overlay hosting the backup/restore wizards + the recovery-phrase reveal. */
@@ -1759,11 +1755,11 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 /* the Me panel behind it is the shared window (.cc-window) with the shared tabs and rows: no rules of its own */
 
 /* ── the shared parts (src/v2/uiParts.js; painted by web/v2/uiParts.js; the phone's twins in screens/v2) ── */
-/* the header: an optional back link, the title on one line, at most one button */
-.cc-header { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0 0 12px; }
-.cc-header__back { padding-left: 0; }
-.cc-header__row { display: flex; align-items: center; gap: 12px; width: 100%; }
-.cc-header__title { flex: 1; min-width: 0; margin: 0; font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the header: the way back on its own line above the title, the title on one line, at most one button (PAGE_HEADER_LOOK) */
+.cc-header { display: flex; flex-direction: column; align-items: flex-start; gap: var(--page-header-box-gap); padding-top: var(--page-header-box-pad-y); margin: 0 0 var(--page-header-box-between); }
+.cc-header__back { padding: var(--page-header-back-pad-y) 0; font-size: var(--page-header-back-size); color: var(--page-header-back-fg); }
+.cc-header__row { display: flex; align-items: center; gap: var(--page-header-title-gap); width: 100%; }
+.cc-header__title { flex: 1; min-width: 0; margin: 0; font-size: var(--page-header-title-size); font-weight: var(--page-header-title-weight); color: var(--page-header-title-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A circle's tabs under its title (CIRCLE_TABS_LOOK, src/v2/uiParts.js): ordinary letters, one line each, never shrunk;
    while they fit they share the row, when they do not (five at a large text size) the row scrolls sideways. */
 .cc-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
@@ -1796,10 +1792,11 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .cc-row--off > .cc-row { cursor: default; }
 .cc-row--off > .cc-row:hover { background: none; }
 .cc-row--off .cc-row__label { color: var(--ink-soft); }
-/* the short choice (the fifth part): small round shapes, the chosen one filled (SHORT_CHOICE_LOOK) */
-.cc-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
-.cc-pick__one { cursor: pointer; font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); }
-.cc-pick__one[aria-checked="true"] { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
+/* the short choice (the fifth part): equal parts in one row inside one outline, the app's letter, the chosen one filled
+   (SHORT_CHOICE_LOOK) */
+.cc-pick { display: flex; flex-wrap: nowrap; width: 100%; border: 1px solid var(--pick-box-border); border-radius: var(--pick-box-radius); overflow: hidden; margin: var(--space-xs) 0 var(--pick-box-gap); }
+.cc-pick__one { flex: 1 1 0; min-width: 0; cursor: pointer; font-family: var(--font-sans); font-size: var(--pick-one-size); font-weight: var(--pick-one-weight); padding: var(--pick-one-pad-y) var(--pick-one-pad-x); border: 0; border-radius: var(--pick-box-radius); background: none; color: var(--pick-off-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-pick__one[aria-checked="true"] { background: var(--pick-on-bg); color: var(--pick-on-fg); }
 /* the lists' "+ Add" window (web/v2/addWindow.js): the sentence above the field, the field, its one primary button
    wide under it, what was not taken said in the window */
 .cc-add__lead { font-size: 14px; color: var(--ink-soft); margin: 0 0 10px; }

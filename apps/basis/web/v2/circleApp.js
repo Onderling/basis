@@ -469,7 +469,7 @@ import { createScreenHead } from '../../src/v2/screenHead.js';
 import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
 import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
-import { openWindow } from './uiParts.js';
+import { openWindow, paintHeader } from './uiParts.js';
 import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹ <place>", both shells
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
@@ -5678,15 +5678,8 @@ async function showAdvanced() {
   rootEl.innerHTML = '';
   const wrap = document.createElement('div');
   wrap.className = 'cc-advanced';
-  const h = document.createElement('h2');
-  h.textContent = t('circle.advanced.title');
-  wrap.appendChild(h);
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'cc-btn cc-btn--quiet';
-  back.textContent = t('circle.settings_home.back');
-  back.addEventListener('click', () => showSettingsHome());
-  wrap.appendChild(back);
+  // the page header (the shared part): back to the settings home on its own line, above the title
+  wrap.appendChild(paintHeader({ back: { label: t('circle.settings_home.title'), onBack: () => showSettingsHome() }, title: t('circle.advanced.title') }));
 
   // ── the settable values ────────────────────────────────────────────────────
   const ph = document.createElement('h3');
@@ -6175,7 +6168,7 @@ async function showSettingsHome({ from } = {}) {
   showSettingsPage();
   renderSettingsHome(rootEl, {
     t, onBack: () => { const show = { screens: showScreens, circles: showLauncher, contacten: showContacts, nearby: showNearby }[back.tab] ?? showScreens; show(); },
-    backLabel: t('circle.back_to', { place: t(back.labelKey) }),
+    backPlace: t(back.labelKey),
     onAdvanced: developer ? showAdvanced : undefined,
     onOpenGroup: (id, { focus } = {}) => showMyData({ group: id, focus }),
     onOpenPerCircle: showSettingsCircleChooser,
@@ -8283,7 +8276,14 @@ let _openOverride = {};   // the open circle's member override (my private per-c
 
 /** A screen inside a circle goes back to the circle, and its back link names it (circleHead.js). */
 function circleBackLabel(id) {
-  return backToCircle(circlesCache.find((c) => c.id === id) || removedCirclesCache.find((c) => c.id === id) || { id }).text;
+  return circleBack(id).text;
+}
+/** The circle a page returns to, by its name ("Familie"): for the shared page header, which puts "‹" before it. */
+function circleBackPlace(id) {
+  return circleBack(id).place;
+}
+function circleBack(id) {
+  return backToCircle(circlesCache.find((c) => c.id === id) || removedCirclesCache.find((c) => c.id === id) || { id });
 }
 
 async function showDetail(id) {
@@ -10394,7 +10394,7 @@ async function showSettings(id) {
       rerender();
       return t('circle.recipeApply.applied');
     },
-    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
+    onBack: () => showDetail(id), backPlace: circleBackPlace(id),
     onSave: async () => {
       if (!asProposal()) {
         // Save says what happened (the walk: it said nothing). The policy save is not an op — a local store and the

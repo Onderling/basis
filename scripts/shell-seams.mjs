@@ -609,8 +609,9 @@ export const SEAMS = Object.freeze([
   // refused proposal: nothing stored, and the thread says so). Both sheets call it from Save and from closing.
   { id: 'plus-form-settled', pattern: /plusDoorNow\(\)\.settled\(/, shells: ['web', 'mobile'], why: 'a form the "+" opened from a line is said in the conversation once it is saved or closed unsaved' },
   // THE "+" HAS A "/" LIST: on a "/" word the sheet offers its door's own commands (`suggest` on the door: the same acts its
-  // buttons and its model have), and a "/" line goes through the door's one handler. Both sheets ask the door.
-  { id: 'plus-slash-list', pattern: /plusDoorNow\(\)\.suggest\(/, shells: ['web', 'mobile'], why: 'typing "/" in the "+" offers the door\'s own commands, and picking one opens the same form' },
+  // buttons and its model have), and a "/" line goes through the door's one handler. Both sheets ask the door (the phone
+  // through `plusDoorToPaint`, its one door per render).
+  { id: 'plus-slash-list', pattern: /plusDoor(?:Now|ToPaint)\(\)\.suggest\(/, shells: ['web', 'mobile'], why: 'typing "/" in the "+" offers the door\'s own commands, and picking one opens the same form' },
   // A SLOW MODEL IS SAID: a read hands the door the sheet's "even geduld" (`onSlow`), painted while the person waits.
   { id: 'plus-slow', pattern: /plusDoorNow\(\)\.read\([^)]*onSlow/, shells: ['web', 'mobile'], why: 'a model that is slow and retrying is said while the person waits, never a silent sheet' },
   // THE "+" READS THE TICKED SELF'S OWN LISTS FIRST (`plusLineOutcome`'s `own`, read AS that self), and answers what a

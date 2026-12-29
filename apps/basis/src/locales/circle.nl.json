@@ -5612,6 +5612,10 @@
       "text": "Delen intrekken mislukt: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
     },
+    "taken_out": {
+      "text": "\"{{item}}\" wordt niet meer gedeeld met {{circle}}. Wie het al opende, houdt wat die zag.",
+      "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
+    },
     "screen_title": {
       "text": "Delen",
       "doc": "objective L — title/back-label of the mobile cross-circle share screen (CircleShareScreen)."
@@ -13273,7 +13277,7 @@
   "message_menu": {
     "open": {
       "text": "Meer bij dit bericht",
-      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {

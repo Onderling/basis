@@ -5607,6 +5607,10 @@
       "text": "Un-share failed: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
     },
+    "taken_out": {
+      "text": "\"{{item}}\" is no longer shared with {{circle}}. Whoever already opened it keeps what they saw.",
+      "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
+    },
     "screen_title": {
       "text": "Sharing",
       "doc": "objective L — title/back-label of the mobile cross-circle share screen (CircleShareScreen)."
@@ -13279,7 +13283,7 @@
   "message_menu": {
     "open": {
       "text": "More for this message",
-      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {

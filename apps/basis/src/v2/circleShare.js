@@ -745,7 +745,7 @@ async function shareSilentCopyToPublishedKey({
  */
 export async function revokeItemShare({
   resolveService, itemId, fromCircleId, toCircleId,
-  recipient, recipients, remainingRecipients, enforcementFor, policyOf,
+  recipient, recipients, remainingRecipients, enforcementFor, policyOf, wholeShare = false,
 } = {}) {
   if (typeof resolveService !== 'function' || !itemId || !fromCircleId) return { ok: false, error: 'missing-args' };
 
@@ -755,6 +755,11 @@ export async function revokeItemShare({
   if (!isCanonicalPosture(normalizeCirclePolicy(srcPolicy).sharePosture)) return { ok: false, error: 'not-canonical' };
 
   const enforcement = typeof enforcementFor === 'function' ? await enforcementFor(fromCircleId) : null;
+  // NO SHARE ENFORCEMENT (no pod signed in, or an unsealed circle): the share was written as a plain pointer, with no
+  // grant and no key to take back. A "Stop sharing" of the whole share drops that pointer, and its words say it is no
+  // take-back (whoever opened it keeps what they saw: docs/decisions.md, a cross-circle share is a copy once read).
+  // A revoke for ONE recipient cannot be done by a pointer the whole circle reads, so it still refuses.
+  if (!enforcement && wholeShare) return dropSharePointer({ resolveService, itemId, fromCircleId, toCircleId });
   if (typeof enforcement?.revokeCanonical !== 'function') return { ok: false, error: 'no-canonical-enforcement' };
 
   // The `shared-ref` shape the canonical controller derives the source resource URI from (resourceUriFor).
@@ -780,6 +785,21 @@ export async function revokeItemShare({
     } catch { /* best-effort */ }
   }
   return { ok: true };
+}
+
+/** The stop of a share that has no enforcement: the other circle's pointer(s) to the item go. The pointer is the
+ *  whole act here, so a failure to drop it is a failure of the stop, not best-effort. */
+async function dropSharePointer({ resolveService, itemId, fromCircleId, toCircleId }) {
+  if (!toCircleId) return { ok: false, error: 'no-target' };
+  let dropped = 0;
+  try {
+    const store = circleStoreOf(await resolveService(toCircleId), toCircleId);
+    if (!store || typeof store.delete !== 'function') return { ok: false, error: 'no-store' };
+    for (const r of await listShared(oneStore(store), toCircleId)) {
+      if (r?.sourceCircle === fromCircleId && r?.sourceId === itemId) { await store.delete(r.id); dropped += 1; }
+    }
+  } catch (cause) { return { ok: false, error: 'drop-failed', cause }; }
+  return { ok: true, pointerOnly: true, dropped };
 }
 
 /**
@@ -847,6 +867,7 @@ export function memberRevokeWords(res) {
 
 /** The words for what a "Stop sharing" answered: taken back, or why not. */
 export function stopShareWords(reply, share) {
+  if (reply?.ok && reply.pointerOnly) return { key: 'circle.share.taken_out', params: { item: share?.itemId, circle: share?.toCircleId } };
   return reply?.ok
     ? { key: 'circle.share.revoked', params: { item: share?.itemId, recipient: share?.toCircleId } }
     : { key: 'circle.share.revoke_failed', params: { error: reply?.error ?? 'unknown' } };

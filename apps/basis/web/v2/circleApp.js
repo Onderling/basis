@@ -683,12 +683,12 @@ async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recip
  * invocable callable path (used by the substrate test + any future member-removal / un-share event). Rotates
  * the item's group key to the remaining origin recipients + ACP-revokes the departing WebID(s).
  */
-async function unshareItemFromCircle({ itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients } = {}) {
+async function unshareItemFromCircle({ itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare = false } = {}) {
   return revokeItemShare({
     resolveService: _circleServiceFor,
     enforcementFor: _shareEnforcementFor,
     policyOf: _circlePolicy,
-    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
+    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare,
   });
 }
 
@@ -10170,7 +10170,7 @@ async function showAdmin(id) {
     onStopShare: async (s) => {
       if (!s?.itemId) return;
       notice = null; busy = true; rerender();
-      const r = await unshareItemFromCircle({ itemId: s.itemId, fromCircleId: id, toCircleId: s.toCircleId })
+      const r = await unshareItemFromCircle({ itemId: s.itemId, fromCircleId: id, toCircleId: s.toCircleId, wholeShare: true })
         .catch((cause) => ({ ok: false, error: cause?.message ?? 'unknown' }));
       const w = stopShareWords(r, s);
       notice = t(w.key, w.params);

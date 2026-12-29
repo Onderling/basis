@@ -12300,19 +12300,19 @@
       "doc": "A chore was changed; its words as they are now."
     },
     "who_held": {
-      "text": "Klusje '{{title}}' is van {{who}}{{when}}.",
+      "text": "Taak '{{title}}' is van {{who}}{{when}}.",
       "doc": "Who does a chore (\"wie doet de lamp\"): the one chore the words fit, who holds it and its day. {{who}}: the holders as the reader may see them (\"jou\", a name, \"iemand\"); {{when}}: \", za 10 okt\" or empty."
     },
     "who_open": {
-      "text": "Klusje '{{title}}' heeft nog niemand{{when}}.",
+      "text": "Taak '{{title}}' heeft nog niemand{{when}}.",
       "doc": "Who does a chore: the one chore the words fit, and nobody holds it. {{when}}: \", za 10 okt\" or empty."
     },
     "who_none": {
-      "text": "Er is geen open klusje met '{{text}}'.",
+      "text": "Er is geen open taak met '{{text}}'.",
       "doc": "Who does a chore: no open chore holds the words the person used."
     },
     "who_several": {
-      "text": "{{count}} klusjes met '{{text}}': {{chores}}.",
+      "text": "{{count}} taken met '{{text}}': {{chores}}.",
       "doc": "Who does a chore: several open chores hold the words; {{chores}} is one row each (who_row_held / who_row_open), joined by \"; \"."
     },
     "who_row_held": {

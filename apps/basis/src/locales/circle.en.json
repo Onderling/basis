@@ -12305,19 +12305,19 @@
       "doc": "A chore was changed; its words as they are now."
     },
     "who_held": {
-      "text": "Chore '{{title}}' is held by {{who}}{{when}}.",
+      "text": "Task '{{title}}' is held by {{who}}{{when}}.",
       "doc": "Who does a chore (\"wie doet de lamp\"): the one chore the words fit, who holds it and its day. {{who}}: the holders as the reader may see them (\"jou\", a name, \"iemand\"); {{when}}: \", za 10 okt\" or empty."
     },
     "who_open": {
-      "text": "Chore '{{title}}' has nobody yet{{when}}.",
+      "text": "Task '{{title}}' has nobody yet{{when}}.",
       "doc": "Who does a chore: the one chore the words fit, and nobody holds it. {{when}}: \", za 10 okt\" or empty."
     },
     "who_none": {
-      "text": "There is no open chore with '{{text}}'.",
+      "text": "There is no open task with '{{text}}'.",
       "doc": "Who does a chore: no open chore holds the words the person used."
     },
     "who_several": {
-      "text": "{{count}} chores with '{{text}}': {{chores}}.",
+      "text": "{{count}} tasks with '{{text}}': {{chores}}.",
       "doc": "Who does a chore: several open chores hold the words; {{chores}} is one row each (who_row_held / who_row_open), joined by \"; \"."
     },
     "who_row_held": {

@@ -129,19 +129,19 @@ describe('the household bot says one line per op family', () => {
   it('chores: who holds it and its day, in one line — never "✓ Opgepakt: …"', async () => {
     await say('nieuwe taak: lamp vervangen');
     // said so that it reads right wherever the reply lands (a circle door posts it for everyone): "opgepakt", not "van jou"
-    expect(await say('ik doe de lamp')).toEqual(["Klusje 'lamp vervangen' is opgepakt."]);
+    expect(await say('ik doe de lamp')).toEqual(["Taak 'lamp vervangen' is opgepakt."]);
     const tomorrow = daysFromNow(1);
-    expect(await say('nieuwe taak voor mij: ramen lappen, morgen')).toEqual([`Klusje 'ramen lappen' is opgepakt, ${dayWords(tomorrow)}.`]);
+    expect(await say('nieuwe taak voor mij: ramen lappen, morgen')).toEqual([`Taak 'ramen lappen' is opgepakt, ${dayWords(tomorrow)}.`]);
     // the model moves a chore to someone, by the name the person said
     script.set('geef de ramen aan Bob', [{ id: 'reassignTask', args: { id: 'ramen', newAssignee: 'Bob' } }]);
-    expect(await say('geef de ramen aan Bob')).toEqual([`Klusje 'ramen lappen' is van Bob, ${dayWords(tomorrow)}.`]);
+    expect(await say('geef de ramen aan Bob')).toEqual([`Taak 'ramen lappen' is van Bob, ${dayWords(tomorrow)}.`]);
     // done is ticked off, as a list line is
     expect(await say('lamp vervangen is klaar')).toEqual(['Afgevinkt: lamp vervangen.']);
     // a chore with a day and nobody yet: the day it is on
     script.set('stofzuigen voor', [{ id: 'addToList', args: { list: 'Klusjes', text: 'stofzuigen', due: isoDay(tomorrow) } }]);
-    expect(await say('stofzuigen voor morgen')).toEqual([`Klusje 'stofzuigen' staat op ${dayWords(tomorrow)}.`]);
+    expect(await say('stofzuigen voor morgen')).toEqual([`Taak 'stofzuigen' staat op ${dayWords(tomorrow)}.`]);
     script.set('weg met stofzuigen', [{ id: 'removeTask', args: { id: 'stofzuigen' } }]);
-    expect(await say('weg met stofzuigen')).toEqual(["Klusje 'stofzuigen' is weggehaald."]);
+    expect(await say('weg met stofzuigen')).toEqual(["Taak 'stofzuigen' is weggehaald."]);
   });
 
   it('appointments: the day and time in the household\'s words', async () => {

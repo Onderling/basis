@@ -90,17 +90,17 @@ describe('the household bot\'s people reads', () => {
   const dayLines = (who) => [`Op ${dayWords(X)}:\n• 10:00 tandarts — ${who}\n• klusje lamp vervangen — ${who}`];
 
   it('the gate: who does the lamp, what Ann has to do, who is there that day — each one line', async () => {
-    expect(await say('2', 'wie doet de lamp')).toEqual([`Klusje 'lamp vervangen' is van Ann, ${dayWords(X)}.`]);
+    expect(await say('2', 'wie doet de lamp')).toEqual([`Taak 'lamp vervangen' is van Ann, ${dayWords(X)}.`]);
     expect(await say('2', 'wat moet Ann doen')).toEqual([`Ann doet: lamp vervangen (${dayWords(X)}).`]);
     expect(await say('2', `wie is er ${WEEKDAY[X.getDay()]}`)).toEqual(dayLines('Ann'));
     // the one who holds it reads "jou"
-    expect(await say('1', 'wie doet de lamp')).toEqual([`Klusje 'lamp vervangen' is van jou, ${dayWords(X)}.`]);
-    expect(await say('2', 'wie doet de fiets')).toEqual(["Er is geen open klusje met 'fiets'."]);
+    expect(await say('1', 'wie doet de lamp')).toEqual([`Taak 'lamp vervangen' is van jou, ${dayWords(X)}.`]);
+    expect(await say('2', 'wie doet de fiets')).toEqual(["Er is geen open taak met 'fiets'."]);
   });
 
   it('the model: the same reads, called with their new arguments, the same lines', async () => {
     script.set('heeft iemand de lamp al', [{ id: 'listOpen', args: { text: 'lamp' } }]);
-    expect(await say('2', 'heeft iemand de lamp al')).toEqual([`Klusje 'lamp vervangen' is van Ann, ${dayWords(X)}.`]);
+    expect(await say('2', 'heeft iemand de lamp al')).toEqual([`Taak 'lamp vervangen' is van Ann, ${dayWords(X)}.`]);
     script.set('hoe druk is Ann', [{ id: 'listMine', args: { who: 'Ann' } }]);
     expect(await say('2', 'hoe druk is Ann')).toEqual([`Ann doet: lamp vervangen (${dayWords(X)}).`]);
     script.set('is er iets over drie dagen', [{ id: 'weekOverview', args: { day: isoDay(X) } }]);
@@ -116,7 +116,7 @@ describe('the household bot\'s people reads', () => {
         ...(await say('2', 'hoe druk is Ann')),
       ];
       expect(said).toEqual([
-        `Klusje 'lamp vervangen' is van iemand, ${dayWords(X)}.`,
+        `Taak 'lamp vervangen' is van iemand, ${dayWords(X)}.`,
         ...dayLines('iemand'),
         'Namen zijn hier niet zichtbaar: je kunt alleen je eigen klusjes opvragen.',
       ]);

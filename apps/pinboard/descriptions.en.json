@@ -163,6 +163,10 @@
     "what": "Show how things stand with a member of the circle.",
     "params": {"webid": "who", "after": "since when"}
   },
+  "myCircleExit": {
+    "what": "Say whether you left this circle, or were removed from it.",
+    "params": {"selves": "as whom"}
+  },
   "getGroupRules": {
     "what": "Show your circle's rules.",
     "params": {}

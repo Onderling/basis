@@ -985,7 +985,7 @@ function listsOpsForShell() {
     storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId),
     peekStoreFor: (circleId) => circleHouseholdAgent?.circleStorePeek?.(circleId) ?? null,   // a read op looks, never builds
     // an op that writes into a circle opens it first, so its sync runs (the phone's twin in phoneAppOps)
-    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: rawCallSkill, ensureCircleSync: circleHouseholdAgent?.ensureCircleSync }),
+    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: rawCallSkill, exitOf: circleHouseholdAgent?.circleExitOf, ensureCircleSync: circleHouseholdAgent?.ensureCircleSync }),
     t,
     activeCircle: () => getActiveCircle(),
     // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the phone's twin in phoneAppOps)

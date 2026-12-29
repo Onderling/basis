@@ -999,6 +999,16 @@ export const pinboardManifest = {
       },
     },
     {
+      // Before a write into a circle: has this device's person (the selves named, else the caller) left it, or been
+      // removed? 'left' / 'removed' / null, the circle list's own reading for one circle. Plumbing for the outer waist's
+      // check, no person-facing door.
+      id:   'myCircleExit', visibility: 'private', group: 'data', verb: 'list',
+      params: [
+        { name: 'selves', kind: 'object', required: false },   // a list of this device's own member refs
+      ],
+      surfaces: { internal: true },
+    },
+    {
       // Asked again on every recompute of a key change that adds someone: is the member still in, after the admission the
       // change follows (`after`: the join statement's hash; absent: their last folded join)? 'in' / 'out' / null when it
       // cannot be placed in the membership lane's causal order. Plumbing for the key router, no person-facing door; NOT

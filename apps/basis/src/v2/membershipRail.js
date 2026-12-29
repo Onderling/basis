@@ -43,6 +43,31 @@ export const MEMBERSHIP_CATCHUP_SUBTYPES = Object.freeze({
 /** The default key↔ref binding source: the roster's proof-checked circleAddress rows (shared with governance). */
 
 /**
+ * THIS DEVICE'S SELVES, each a persona runtime (the default and every persona it runs): their member refs (`refs`), and
+ * in one circle, each one's own key there with its ref (`keysIn`). A leave takes the circle off the persona that was in
+ * it, so afterwards the circle's self here is the default; these let the device still know a statement it signed there
+ * as a persona (its own leave), and ask every self whether it left a circle. Owning a key grants nothing: the fold and
+ * the rail still decide what the statement means.
+ * @param {{ runtimes: () => Iterable<object>, refOf: (rt: object) => string|null }} a
+ */
+export function deviceSelves({ runtimes, refOf }) {
+  const all = () => [...(runtimes?.() ?? [])];
+  return {
+    refs: () => all().map((rt) => refOf(rt)).filter((r) => typeof r === 'string' && r),
+    keysIn: async (circleId) => {
+      const out = [];
+      for (const rt of all()) {
+        const ref = refOf(rt);
+        let pubKey = null;
+        try { pubKey = (await rt?.circleIdentityFor?.(circleId))?.pubKey ?? null; } catch { pubKey = null; }
+        if (typeof ref === 'string' && ref && typeof pubKey === 'string' && pubKey) out.push({ pubKey, ref });
+      }
+      return out;
+    },
+  };
+}
+
+/**
  * Does `author` bind to this roster row for a statement at log position `atSeq`? Live addresses always;
  * a RETIRED address only for statements that landed on this device's log BEFORE the retirement did
  * (`row.retiredAddresses`, each with the `atSeq` of its revocation as folded here). Revocation cuts the
@@ -264,7 +289,7 @@ export function membershipBindingVerifier(callSkill, { circleIdentityFor = null,
   return Object.assign(verify, { ownRetirement });
 }
 
-export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, ownCeremonyCommitmentFor = null, ownCeremonyNonceFor = null, mayChain = null }) {
+export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, ownCeremonyCommitmentFor = null, ownCeremonyNonceFor = null, mayChain = null, ownKeysIn = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
   const railRef = { current: null };
@@ -303,7 +328,8 @@ export function makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSki
     crossLanes: [GOVERNANCE_LANE, ITEMS_LANE, CHAT_LANE],
     mayChain,
     eventLog,
-    signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
+    // `others`: this device's other selves there (`ownKeysIn`, deviceSelves): its own leave as a persona still binds
+    signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId), others: typeof ownKeysIn === 'function' ? await ownKeysIn(circleId).catch(() => []) : [] }),
     entryKind: MEMBERSHIP_LANE,
     groundsOf: membershipGrounds,
     declaredKinds: MEMBERSHIP_RAIL_KINDS,

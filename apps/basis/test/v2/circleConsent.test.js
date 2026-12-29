@@ -50,9 +50,10 @@ describe('buildJoinConsentModel', () => {
   it('empty for no sources or no enabled/opt-outable caps', () => {
     expect(buildJoinConsentModel([], policy)).toEqual({ items: [], keys: [] });
     // a template that makes everything required + un-floored ⇒ nothing to opt out of
+    // (`apps` narrows what the circle's assistant picks from, not the consent: pinboard, the circle's core, is offered)
     const allRequired = {
       apps: ['tasks'],
-      capabilities: { 'tasks add task': { freedom: 'required' }, 'tasks complete task': { freedom: 'required' } },
+      capabilities: { 'tasks add task': { freedom: 'required' }, 'tasks complete task': { freedom: 'required' }, 'pinboard add post': { freedom: 'required' } },
     };
     expect(hasConsentChoices(buildJoinConsentModel(sources, allRequired))).toBe(false);
   });

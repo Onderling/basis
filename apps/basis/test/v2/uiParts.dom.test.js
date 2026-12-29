@@ -102,6 +102,21 @@ describe('the header, label, row and empty line', () => {
   });
 });
 
+describe('the fold', () => {
+  it('web paints its line from the fold look, in the theme tokens', () => {
+    expect(rule('.cc-fold__head')).toMatch(/font-size: var\(--fold-head-size\)/);
+    expect(rule('.cc-fold__head')).toMatch(/font-weight: var\(--fold-head-weight\)/);
+    expect(rule('.cc-fold__body')).toMatch(/padding-left: var\(--fold-body-pad-x\)/);
+  });
+});
+
+describe('the page header', () => {
+  it('web paints the way back in the small grey, regular weight (as the phone), though it is a button', () => {
+    expect(rule('.cc-header__back')).toMatch(/font-weight: var\(--page-header-back-weight\)/);
+    expect(rule('.cc-header__back')).toMatch(/color: var\(--page-header-back-fg\)/);
+  });
+});
+
 describe('the fifth part: a short choice among a few', () => {
   const opts = (n) => Array.from({ length: n }, (_, i) => ({ value: i, label: `o${i}` }));
   it('is two to four options; a longer choice is a list', () => {

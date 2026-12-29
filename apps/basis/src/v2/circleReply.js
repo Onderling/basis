@@ -22,7 +22,7 @@ const OP_REFUSAL_KEYS = Object.freeze({
 /**
  * What a reply line says before its words: the key and values of the household line it is (`replyFact`), or null. The
  * shells keep it on the bubble (`said`), so a place that words it otherwise (the circle's tile) need not read the text.
- * @returns {{key: string, vars: object}|null}
+ * @returns {{key: string, vars: object, when?: object, who?: Array, nobody?: boolean}|null}
  */
 export function circleReplySaid(reply) {
   if (!reply?.opId || reply.error) return null;
@@ -30,7 +30,14 @@ export function circleReplySaid(reply) {
   const p = (p0 && typeof p0 === 'object' && p0.via === 'generic' && p0.result && typeof p0.result === 'object') ? p0.result : p0;
   let f = null;
   try { f = replyFact(p, { opId: reply.opId }); } catch { f = null; }
-  return f && typeof f.key === 'string' ? { key: f.key, vars: { ...(f.vars ?? {}) } } : null;
+  if (!f || typeof f.key !== 'string') return null;
+  // the key, its values, and who and when as the fact holds them (plain data, so a bubble can keep it)
+  return {
+    key: f.key, vars: { ...(f.vars ?? {}) },
+    ...(f.when ? { when: { ...f.when } } : {}),
+    ...(f.who !== undefined ? { who: f.who } : {}),
+    ...(f.nobody ? { nobody: true } : {}),
+  };
 }
 
 /**

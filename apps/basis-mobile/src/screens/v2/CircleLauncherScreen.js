@@ -294,7 +294,6 @@ import {
 // δ.1 — per-screen materialized-blocks cache (cache-first render).
 import { makeScreenBlocksCacheRN } from '../../core/screenBlocksCacheStorageRN.js';
 import CircleSettingsScreen from './CircleSettingsScreen.js';
-import CircleOverrideScreen from './CircleOverrideScreen.js';
 // the mobile list-screen surface (web≡mobile).
 import CircleListScreen from './CircleListScreen.js';
 // D-mig-mobile-1b — list-screen config is now SOURCED from the projected manifest
@@ -662,7 +661,7 @@ export default function CircleLauncherScreen({
   const personClockRef = useRef(null);
   useEffect(() => { selectedIdRef.current = selected?.id ?? null; }, [selected]);
   // M3 — sub-view within the launcher: 'list' | 'availability' | 'detail'
-  // | 'settings' | 'override'.  `selected` carries the active circle for
+  // | 'settings'.  `selected` carries the active circle for
   // detail/settings/override.
   // Boot lands on CIRCLES ('list') for now (Frits, 2026-08-31) — the social front door, not the
   // screen manager. The landing choice is to become a SETTING later, "last used" among its options.
@@ -2018,7 +2017,7 @@ export default function CircleLauncherScreen({
       if (view === 'screens' && expandedBlockId) { setExpandedBlockId(null); return true; }
       // Sub-views under a selected circle → back to detail.
       if (selected && (
-        view === 'settings' || view === 'override' || view === 'viewas'
+        view === 'settings' || view === 'viewas'
         || view === 'advisor' || view === 'skills' || view === 'folio'
         || view === 'rules' || view === 'lists'
       )) { setView('detail'); return true; }
@@ -2980,9 +2979,6 @@ export default function CircleLauncherScreen({
       />
     );
   }
-  if (selected && view === 'override') {
-    return <CircleOverrideScreen store={overrideStore} policyStore={policyStore} circleId={selected.id} onBack={() => setView('detail')} backLabel={toCircle} />;
-  }
   if (selected && view === 'viewas') {
     // F-5.1 — real member directory loaded in onViewAs via listGroupMembers.
     return <CircleViewAsScreen members={viewAsMembers} policy={viewAsPolicy} onBack={() => setView('detail')} backLabel={toCircle} />;
@@ -3189,7 +3185,6 @@ export default function CircleLauncherScreen({
         // list opens; the reply or the person tap only names who.
         onOpenContact={(c) => openContactThreadById(c?.contactId, { handed: c })}
         onReportMessage={(row) => { if (row?.id) fileCircleReportMobile('message', row.id, (row?.event?.payload?.text || '').slice(0, 48)); }}
-        onMine={() => setView('override')}
         onViewAs={async () => {
           const p = await policyStore.get(selected.id);
           setViewAsPolicy(p?.revealPolicy ?? 'pairwise');
@@ -3611,7 +3606,7 @@ function CircleDetail({
   onCircleControl = null, circleTransport = null,
   // Task #13 — onboarding first-run flags (shared store) + the create-flow handoff.
   onboardingFlags = null, onCreateCircle = null,
-  onBack, onSettings, onMine, onViewAs, onAdvisor, onSkills, onFiles, onRules, onRecipes, onAdmin, onLists, onShare, onInvite, onGovernance, onReportMember, onReportPost, onReportMessage,
+  onBack, onSettings, onViewAs, onAdvisor, onSkills, onFiles, onRules, onRecipes, onAdmin, onLists, onShare, onInvite, onGovernance, onReportMember, onReportPost, onReportMessage,
   // A reply to a post persists into (and opens) the poster's contact thread — the launcher owns both.
   contactChannel = null, askOffering = null, notePeer = null, identityOf = null, onOpenContact = null,
   // a circle an admin removed this person from: the close (`dismissRemovedCircle`), offered where the composers were
@@ -5179,7 +5174,7 @@ function CircleDetail({
             const handlers = {
               invite: onInvite, settings: onSettings, lists: onLists,
               contacts: () => setScreenPanel({ screen: 'contacts' }),   // filterable list-screen
-              override: onMine, viewAs: onViewAs, advisor: onAdvisor, skills: onSkills,
+              viewAs: onViewAs, advisor: onAdvisor, skills: onSkills,
               files: onFiles, rules: onRules, recipes: onRecipes, admin: onAdmin, share: onShare,
               governance: onGovernance,
             };

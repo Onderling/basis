@@ -21,6 +21,7 @@
  *   - `hasConsentChoices(model)` → whether the join consent step has anything to show (else a no-op).
  */
 import { buildCapabilityMatrix } from '@onderling/app-manifest';
+import { circleCapabilityApps } from './capabilityScope.js';
 
 /** An empty consent model — no opt-outable caps → the join consent step renders nothing. */
 export const EMPTY_CONSENT_MODEL = Object.freeze({ items: [], keys: [] });
@@ -37,7 +38,8 @@ export const EMPTY_CONSENT_MODEL = Object.freeze({ items: [], keys: [] });
 export function buildJoinConsentModel(sources, policy = {}, { optOuts } = {}) {
   if (!Array.isArray(sources) || sources.length === 0) return { items: [], keys: [] };
   const matrix = buildCapabilityMatrix(sources, {
-    enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null,
+    // the apps the circle's gate binds (capabilityScope.js), the same the person's own rows show
+    enabledApps: circleCapabilityApps(sources, policy),
     template:    (policy?.capabilities && typeof policy.capabilities === 'object') ? policy.capabilities : {},
     optOuts:     optOuts || [],
   });

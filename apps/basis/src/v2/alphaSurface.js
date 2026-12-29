@@ -59,8 +59,8 @@ export const ALPHA_FALLBACK_TAB = 'circles';
 
 /**
  * The circle's ⋯ menu, trimmed to what a member does weekly: back · invite · settings · **beheer** · **decisions**.
- * The rest of the manifest's actions (lists, contacts, view-as, advisor, skills, files, rules, recipes, share,
- * override) stay declared and stay reachable through their own screens the day they come back.
+ * The rest of the manifest's actions (lists, contacts, view-as, advisor, skills, files, rules, recipes, share) stay
+ * declared and stay reachable through their own screens the day they come back.
  *
  * `admin` (Beheer) came back on 2026-09-13. The cut had hidden it, and with it the only buttons that
  * remove a member or change a role — so an admin could do those two things only by asking the assistant
@@ -74,7 +74,7 @@ export const ALPHA_FALLBACK_TAB = 'circles';
  * vote could never finish a removal, and a member's report went nowhere. Found walking the phone's admin story.
  */
 export const HIDDEN_CIRCLE_ACTIONS = Object.freeze([
-  'lists', 'contacts', 'override', 'viewAs', 'advisor', 'skills', 'files', 'rules', 'recipes', 'share',
+  'lists', 'contacts', 'viewAs', 'advisor', 'skills', 'files', 'rules', 'recipes', 'share',
 ]);
 export function alphaActions(actions) {
   return (Array.isArray(actions) ? actions : []).filter((a) => !HIDDEN_CIRCLE_ACTIONS.includes(a?.id));

@@ -166,6 +166,15 @@
   --page-header-title-weight: var(--weight-bold);
   --page-header-title-fg: var(--ink);
   --page-header-title-gap: var(--space-md);
+  /* a fold: rows behind one line that opens them (FOLD_LOOK, src/v2/uiParts.js) */
+  --fold-head-size: var(--type-body);
+  --fold-head-weight: var(--weight-medium);
+  --fold-head-fg: var(--ink);
+  --fold-head-pad-y: var(--space-sm);
+  --fold-head-gap: var(--space-sm);
+  --fold-mark-fg: var(--ink-soft);
+  --fold-body-pad-x: var(--space-md);
+  --fold-body-gap: var(--space-xs);
 }
 
 /* the looks (src/v2/looks.js): neutral the standard; dark follows the OS unless data-theme overrides */

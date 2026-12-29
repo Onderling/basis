@@ -36,6 +36,32 @@ describe("a circle's settings: the person's own part", () => {
     expect(changed).toEqual([]);
   });
 
+  it('the capabilities are folded per app, closed, only for the apps the circle has; a privacy floor stays in view', () => {
+    const app = (name, atoms) => ({ manifest: { app: name, itemTypes: ['item'], nouns: { item: { atoms } }, operations: atoms.map((v) => ({ id: `${v}${name}`, verb: v, appliesTo: { type: 'item' } })) } });
+    const sources = [app('tasks', ['add', 'complete']), app('lists', ['add']), app('basis', ['remove'])];
+    const policy = { ...DEFAULT_CIRCLE_POLICY, apps: [], capabilities: { 'tasks add item': { privacyFloor: true } } };
+    const tv = (k, o) => (k === 'circle.override.fold' ? `${o.app} · ${o.on} of ${o.total}` : k);
+    const open = new Set();
+    const el = mount();
+    renderCircleSettings(el, { policy, sources, t: tv, ownOverride: { capabilityOptOuts: ['tasks complete item'] }, onSetOwn: () => {}, ownOpenFolds: open });
+    const sec = el.querySelector('[data-section="own"]');
+    const folds = [...sec.querySelectorAll('details.cc-fold')];
+    expect(folds.map((f) => [f.dataset.testid, f.open, f.querySelector('.cc-fold__label').textContent])).toEqual([
+      ['own-fold-tasks', false, 'circle.settings.app.tasks · 0 of 1'],
+      ['own-fold-lists', false, 'circle.settings.app.lists · 1 of 1'],
+    ]);
+    // the floor is a row of its own, outside the folds; basis (not one of the circle's apps) has none
+    const floor = sec.querySelector('input[data-own="cap:tasks add item"]');
+    expect(floor && floor.closest('details')).toBeNull();
+    expect(sec.querySelector('input[data-own^="cap:basis"]')).toBeNull();
+    // opened, the host keeps it open across the repaint a switch makes
+    folds[1].open = true; folds[1].dispatchEvent(new Event('toggle'));
+    expect([...open]).toEqual(['lists']);
+    renderCircleSettings(el, { policy, sources, t: tv, ownOverride: null, onSetOwn: () => {}, ownOpenFolds: open });
+    expect(el.querySelector('[data-testid="own-fold-lists"]').open).toBe(true);
+    expect(el.querySelector('[data-testid="own-fold-tasks"]').open).toBe(false);
+  });
+
   it('without a save for it the part is not painted', () => {
     const el = mount();
     renderCircleSettings(el, { policy: DEFAULT_CIRCLE_POLICY, t });

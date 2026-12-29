@@ -10308,9 +10308,11 @@ async function showSettings(id) {
   // the person's own part of the page (circleOwnSettings.js): their override, saved at once by its row
   let ownOverride = null;
   try { ownOverride = (await overrideStore.get(id)) ?? null; } catch { ownOverride = null; }
+  const ownOpenFolds = new Set();   // the own part's folds the person opened, kept across the repaint a switch makes
   const rerender = () => renderCircleSettings(rootEl, {
     saveControl: saveCtl,
     ownOverride,
+    ownOpenFolds,
     onSetOwn: async (key, on) => {
       try { ownOverride = await overrideStore.update(id, circleOwnPatch(key, on, ownOverride)); _openOverride = ownOverride; } catch { /* the row shows what is held */ }
       rerender();

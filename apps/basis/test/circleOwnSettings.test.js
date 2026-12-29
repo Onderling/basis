@@ -11,7 +11,7 @@ import { circleOwnRows, circleOwnPatch } from '../src/v2/circleOwnSettings.js';
 import { createSecureAgent } from '@onderling/secure-agent';
 import { VaultMemory } from '@onderling/vault';
 import { NOTICE_KINDS, wantsNotice } from '../src/v2/noticeSettings.js';
-import { circleOwnRowLabel } from '../src/v2/circleOwnSettings.js';
+import { circleOwnRowLabel, circleOwnParts, circleOwnFoldLabel } from '../src/v2/circleOwnSettings.js';
 import { circleCapabilityVerdict } from '../src/v2/circleActGate.js';
 
 const nodes = [];
@@ -122,5 +122,34 @@ describe("a circle's own settings row", () => {
     expect((await verdict('addTask')).allow).toBe(true);
     await store.update('c-buurt', circleOwnPatch('cap:tasks complete task', true, await store.get('c-buurt')));
     expect((await verdict('doneTask')).allow).toBe(true);
+  });
+
+  const appManifest = (app, atoms) => ({
+    app, itemTypes: ['item'], nouns: { item: { atoms } },
+    operations: atoms.map((a) => ({ id: `${a}${app}`, verb: a, appliesTo: { type: 'item' } })),
+  });
+
+  it('a circle without a recipe shows rows only for the apps it has, never for an app outside them', () => {
+    const sources = [appManifest('tasks', ['add', 'complete']), appManifest('basis', ['add', 'remove']), appManifest('lists', ['add'])].map((manifest) => ({ manifest }));
+    const apps = (policy) => [...new Set(circleOwnRows({}, { policy, sources }).filter((r) => r.capability).map((r) => r.capability.app))];
+    // no recipe, no apps chosen: the circle has the circle apps, and basis (the account's own) is not one of them
+    expect(apps({})).toEqual(['tasks', 'lists']);
+    // the admin (or a recipe) chose tasks only
+    expect(apps({ apps: ['tasks'] })).toEqual(['tasks']);
+  });
+
+  it('the capability rows are folded per app, closed, with the count taken part in; a privacy floor stays outside the fold', () => {
+    const sources = [appManifest('tasks', ['add', 'complete']), appManifest('lists', ['add'])].map((manifest) => ({ manifest }));
+    const policy = { capabilities: { 'tasks add item': { privacyFloor: true } } };
+    const parts = circleOwnParts(circleOwnRows({ capabilityOptOuts: ['tasks complete item'] }, { policy, sources }));
+    const caps = parts.slice(parts.findIndex((p) => p.kind === 'head' && p.key === 'circle.override.capabilities'));
+    expect(caps.map((p) => p.kind === 'fold' ? `fold ${p.app} ${p.on}/${p.total}` : p.kind === 'row' ? `row ${p.row.key}` : `head ${p.key}`)).toEqual([
+      'head circle.override.capabilities', 'row cap:tasks add item', 'fold tasks 0/1', 'fold lists 1/1',
+    ]);
+    const t = (k, o) => ({ 'circle.settings.app.tasks': 'Tasks', 'circle.override.fold': `${o?.app} · ${o?.on} of ${o?.total}` })[k] ?? k;
+    expect(circleOwnFoldLabel(caps[2], t)).toBe('Tasks · 0 of 1');
+    // every row is still one the page paints: the other parts come before, each under its own head
+    expect(parts.filter((p) => p.kind === 'row').length + parts.filter((p) => p.kind === 'fold').reduce((n, f) => n + f.rows.length, 0))
+      .toBe(circleOwnRows({}, { policy, sources }).length);
   });
 });

@@ -3568,6 +3568,10 @@
     "notices": {
       "text": "Lines I want to see",
       "doc": "Member override: the private per-kind choice over the circle’s notice defaults (decision 4)."
+    },
+    "fold": {
+      "text": "{{app}} · {{on}} of {{total}}",
+      "doc": "A circle's settings, the person's own part: the closed fold of one app's capabilities — the app's name and how many of them the person takes part in."
     }
   },
   "availability": {

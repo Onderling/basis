@@ -88,6 +88,17 @@ export const PAGE_HEADER_LOOK = Object.freeze({
   back: Object.freeze({ size: 'small', weight: 'regular', fg: 'inkSoft', padY: 'xs' }),
   title: Object.freeze({ size: 'title', weight: 'bold', fg: 'ink', gap: 'md' }),
 });
+/**
+ * A fold: a group of rows behind one line that opens it, closed until the person opens it ("Lists · 3 of 3"). The line
+ * says what is inside and a short count, in the settings' row letter; the mark says whether it is open. Token names
+ * only: web reads `--fold-*` (theme-css.mjs), the phone partStyles.js `fold`.
+ */
+export const FOLD_MARK = Object.freeze({ closed: '▸', open: '▾' });
+export const FOLD_LOOK = Object.freeze({
+  head: Object.freeze({ size: 'body', weight: 'medium', fg: 'ink', padY: 'sm', gap: 'sm' }),
+  mark: Object.freeze({ fg: 'inkSoft' }),
+  body: Object.freeze({ padX: 'md', gap: 'xs' }),
+});
 /** Whether these options are a short choice (two to SHORT_CHOICE_MAX of them). */
 export function isShortChoice(options) {
   return Array.isArray(options) && options.length >= 2 && options.length <= SHORT_CHOICE_MAX;

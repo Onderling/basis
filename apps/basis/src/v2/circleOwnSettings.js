@@ -11,6 +11,7 @@
 import { NOTICE_KINDS, wantsNotice } from './noticeSettings.js';
 import { buildCapabilityMatrix } from '@onderling/app-manifest';
 import { capabilityLabel } from './capabilityLabel.js';
+import { DEFAULT_CIRCLE_ORIGINS } from './circleSources.js';
 
 /** The switches of their own, in their order on the page. */
 export const CIRCLE_OWN_ROWS = Object.freeze([
@@ -45,8 +46,10 @@ const CAP_ROW = 'cap:';
 
 function optOutableCaps(override, { policy = null, sources = [] } = {}) {
   if (!Array.isArray(sources) || !sources.length) return [];
+  // the apps this circle has: its own choice (an admin's, or a recipe's), else the circle apps (the settings' Apps
+  // section shows the same), never every app the device carries
   return buildCapabilityMatrix(sources, {
-    enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null,
+    enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : DEFAULT_CIRCLE_ORIGINS,
     template:    policy?.capabilities || {},
     optOuts:     override?.capabilityOptOuts || [],
   }).filter((r) => r.enabled && r.optOutable);
@@ -68,11 +71,38 @@ export function circleOwnRows(override, { policy = null, sources = [] } = {}) {
       key: `${NOTICE_ROW}${kind}`, labelKey: `circle.notices.${kind}`, hintKey: null, groupKey: CIRCLE_OWN_NOTICES_KEY,
       on: wantsNotice(kind, { policy, override: override ?? {} }),
     })),
-    ...optOutableCaps(override, { policy, sources }).map((r) => ({
+    // a privacy floor first, outside any fold; the rest folded per app (circleOwnParts)
+    ...[...optOutableCaps(override, { policy, sources })].sort((a, b) => Number(!!b.privacyFloor) - Number(!!a.privacyFloor)).map((r) => ({
       key: `${CAP_ROW}${r.key}`, labelKey: null, hintKey: null, groupKey: CIRCLE_OWN_CAPABILITIES_KEY, on: !r.optedOut,
-      capability: { atom: r.atom, noun: r.noun, privacyFloor: !!r.privacyFloor },
+      fold: r.privacyFloor ? null : r.app,
+      capability: { app: r.app, atom: r.atom, noun: r.noun, privacyFloor: !!r.privacyFloor },
     })),
   ];
+}
+
+/**
+ * The rows as the page lays them out: a heading where a group starts, a row, or a FOLD of the rows of one app (closed
+ * until opened, its line saying how many of them the person takes part in). Both shells paint this list in order.
+ * @returns {Array<{kind:'head', key:string}|{kind:'row', row:object}|{kind:'fold', app:string, on:number, total:number, rows:object[]}>}
+ */
+export function circleOwnParts(rows) {
+  const out = [];
+  let group = null;
+  const folds = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (row.groupKey && row.groupKey !== group) out.push({ kind: 'head', key: row.groupKey });
+    group = row.groupKey;
+    if (!row.fold) { out.push({ kind: 'row', row }); continue; }
+    let f = folds.get(row.fold);
+    if (!f) { f = { kind: 'fold', app: row.fold, on: 0, total: 0, rows: [] }; folds.set(row.fold, f); out.push(f); }
+    f.rows.push(row); f.total += 1; if (row.on) f.on += 1;
+  }
+  return out;
+}
+
+/** A fold's line: the app's name and how many of its capabilities the person takes part in ("Lists · 3 of 3"). */
+export function circleOwnFoldLabel(fold, t) {
+  return t('circle.override.fold', { app: t(`circle.settings.app.${fold.app}`), on: fold.on, total: fold.total });
 }
 
 /** A row's words: its locale entry, or for a capability "verb · noun" and, for a privacy floor, that it is one. */

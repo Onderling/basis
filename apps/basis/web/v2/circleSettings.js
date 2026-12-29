@@ -15,7 +15,7 @@
 import { CIRCLE_POLICY_ENUMS } from '../../src/v2/circlePolicy.js';
 import { offeredFeatures } from '../../src/v2/circleTabs.js';
 import { multiControlRows } from '../../src/v2/settingsMultiRows.js';
-import { paintHeader } from './uiParts.js';
+import { paintHeader, paintFold } from './uiParts.js';
 import { renderThemeToggle } from './themeToggle.js';
 // Phase 4 §9 — the settings-surface CONTROLS + the `enabledWhen` fold (route × capability).
 import { resolveControlEnablement } from '../../src/v2/circleSettingsControls.js';
@@ -31,7 +31,7 @@ import { renderRecipeConsentCard } from './recipeConsentCard.js';
 import { pageLabel } from '../../src/v2/pageProjection.js';
 import { SETTINGS_ENUM_AXES } from '../../src/v2/circlePolicy.js';
 import { isAdvancedSetting } from '../../src/v2/alphaSurface.js';
-import { circleOwnRows, circleOwnRowLabel, CIRCLE_OWN_HEADING_KEY } from '../../src/v2/circleOwnSettings.js';
+import { circleOwnRows, circleOwnParts, circleOwnFoldLabel, circleOwnRowLabel, CIRCLE_OWN_HEADING_KEY } from '../../src/v2/circleOwnSettings.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { capabilityLabel } from '../../src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup
 import { basisManifest } from '../../src/index.js';
@@ -103,6 +103,8 @@ export function renderCircleSettings(container, {
   // at once and apart from the circle's own save. Absent: the section is not painted.
   ownOverride = null,
   onSetOwn,
+  // the folds of the own part the person opened (app names): the host keeps it, so a repaint after a switch keeps them open
+  ownOpenFolds = null,
 } = {}) {
   const tr = translatorOr(t, 'circleSettings.js');
   const emit = (patch) => { if (typeof onChange === 'function') onChange(patch); };
@@ -232,15 +234,8 @@ export function renderCircleSettings(container, {
   if (typeof onSetOwn === 'function') {
     const ownSec = section(tr(CIRCLE_OWN_HEADING_KEY));
     ownSec.dataset.section = 'own';
-    let group = null;
-    for (const r of circleOwnRows(ownOverride, { policy, sources })) {
-      if (r.groupKey && r.groupKey !== group) {
-        const head = document.createElement('h4');
-        head.className = 'circle-settings__own-group';
-        head.textContent = tr(r.groupKey);
-        ownSec.appendChild(head);
-      }
-      group = r.groupKey;
+    const ownRow = (r) => {
+      const nodes = [];
       const row = document.createElement('label');
       row.className = 'circle-settings__feature circle-settings__own';
       const box = document.createElement('input');
@@ -251,12 +246,31 @@ export function renderCircleSettings(container, {
       const words = document.createElement('span');
       words.textContent = circleOwnRowLabel(r, tr);
       row.append(box, words);
-      ownSec.appendChild(row);
+      nodes.push(row);
       if (r.hintKey) {
         const hint = document.createElement('p');
         hint.className = 'circle-settings__hint';
         hint.textContent = tr(r.hintKey);
-        ownSec.appendChild(hint);
+        nodes.push(hint);
+      }
+      return nodes;
+    };
+    for (const part of circleOwnParts(circleOwnRows(ownOverride, { policy, sources }))) {
+      if (part.kind === 'head') {
+        const head = document.createElement('h4');
+        head.className = 'circle-settings__own-group';
+        head.textContent = tr(part.key);
+        ownSec.appendChild(head);
+      } else if (part.kind === 'row') {
+        ownSec.append(...ownRow(part.row));
+      } else {
+        ownSec.appendChild(paintFold({
+          label: circleOwnFoldLabel(part, tr),
+          open: !!ownOpenFolds?.has(part.app),
+          onToggle: (open) => { if (ownOpenFolds) { if (open) ownOpenFolds.add(part.app); else ownOpenFolds.delete(part.app); } },
+          children: part.rows.flatMap(ownRow),
+          testId: `own-fold-${part.app}`,
+        }));
       }
     }
     container.appendChild(ownSec);

@@ -56,7 +56,8 @@ export const LISTS_ACCEPTS_MANIFEST = Object.freeze({
  * the agent's `circleStorePeek`. Exposed as `peekStore(circleId)`.
  *
  * `openForWrite` (optional, with `storeFor`) opens a circle before a write from outside the lists' ops (a share), so
- * the circle's sync runs: the agent's `ensureCircleSync`. Exposed as `openForWrite(circleId)`.
+ * the circle's sync runs (basis's `openCircleForWrite` over the agent's `ensureCircleSync`). Exposed as
+ * `openForWrite(circleId)`; its answer passes through (`{refused: 'left'|'removed'|null}`).
  *
  * `rootPrefix` (optional) is the logical root the per-circle stores namespace under. It's the seam for the
  * L1b pod tier: pass `podGroupPrefix(podRoot)` (`<podRoot>/group/`) alongside a sealed pod DataSource so the
@@ -123,7 +124,7 @@ export function makeCircleLists({ storeFor, peekStoreFor = null, openForWrite = 
      * write fans to the members. A composition over the circle store passes `openForWrite` (the agent's
      * `ensureCircleSync`); without one there is nothing to open (a private registry syncs nothing).
      */
-    openForWrite: async (circleId) => { if (typeof openForWrite === 'function') await openForWrite(circleId); },
+    openForWrite: async (circleId) => (typeof openForWrite === 'function' ? (await openForWrite(circleId)) ?? null : null),
     /**
      * A READ's look at the circle's store: null while it is not built, so a read never builds (and caches) a store before
      * its medium exists, as `hostCircles.storeFor` does for a post's read. A composition over the circle store passes

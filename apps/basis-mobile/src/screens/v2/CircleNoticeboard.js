@@ -76,7 +76,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
   const [assigningTo, setAssigningTo] = useState(null);   // S3 #4 — lender assigns a borrower
   const [assignText, setAssignText] = useState('');
   const [attachment, setAttachment] = useState(null);   // S5 — pending image attachment
-  const [viewing, setViewing] = useState(null);         // S5 — { uri, pending } full-image viewer
+  const [viewing, setViewing] = useState(null);         // S5 — { uri, pending, note } full-image viewer
 
   // embeds[] — resolve each post's embed refs to live titles (best-effort), then
   // re-set so the "See also" chips upgrade from a ref to the real title.
@@ -198,7 +198,7 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
   // A tap on a circle file (`viewCircleFile`, the one decision web and phone call): it opens when this device holds the
   // bytes; else the sealed thumbnail shows, marked waiting, the poster is asked, and the picture replaces it when it comes.
   const viewAttachment = useCallback(async (post, att) => {
-    await viewCircleFile({ media, att, post, circleId, callSkill, show: (uri, { pending }) => setViewing({ uri, pending }) });
+    await viewCircleFile({ media, att, post, circleId, callSkill, show: (uri, { pending, note }) => setViewing({ uri, pending, note: note ?? null }) });
   }, [media, circleId, callSkill]);
 
   // a tap the circle refused (its capability set, asked at the waist: L1042) is told by the launcher, as a typed line's
@@ -452,7 +452,9 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
       <Modal visible={!!viewing} transparent animationType="fade" onRequestClose={() => setViewing(null)}>
         <Pressable style={styles.viewerBackdrop} onPress={() => setViewing(null)} testID="nb-att-viewer">
           {viewing?.uri ? <Image source={{ uri: viewing.uri }} style={styles.viewerImage} resizeMode="contain" /> : null}
-          {viewing?.pending ? <Text style={styles.viewerNote}>{t('circle.noticeboard.attach_fetching')}</Text> : null}
+          {/* the line under the picture: the viewer's own words (a file from before this version), or waiting */}
+          {viewing?.note ? <Text style={styles.viewerNote}>{t(viewing.note)}</Text>
+            : viewing?.pending ? <Text style={styles.viewerNote}>{t('circle.noticeboard.attach_fetching')}</Text> : null}
         </Pressable>
       </Modal>
     </View>

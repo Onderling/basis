@@ -24,6 +24,7 @@ import { sectionsOf } from '../../src/v2/screenSections.js';
 import { paintFace } from './faceView.js';
 import { blockedRowWords } from '../../src/v2/blockedWords.js';
 import { rosterRowShown } from '../../src/v2/circleViewAs.js';
+import { outboundRowWords } from '../../src/v2/circleShare.js';
 
 export function renderCircleAdminPanel(container, {
   members = [],
@@ -261,7 +262,8 @@ export function renderCircleAdminPanel(container, {
       li.dataset.circle = s.toCircleId ?? '';
       const label = document.createElement('span');
       label.className = 'cc-admin__share-row';
-      label.textContent = tr('circle.share.outbound_row', { item: s.itemId, circle: s.toCircleId });
+      const rowWords = outboundRowWords(s);
+      label.textContent = tr(rowWords.key, rowWords.params);
       li.appendChild(label);
       if (outboundCanonical) {
         const stop = document.createElement('button');

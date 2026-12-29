@@ -80,6 +80,7 @@ ${each(THEME.type, (k, v) => `  --type-${k}: ${v}px;`)}
 ${each(THEME.leading, (k, v) => `  --leading-${k}: ${v};`)}
 ${each(THEME.weight, (k, v) => `  --weight-${k}: ${v};`)}
 ${each(THEME.box, (k, v) => `  --box-${k}: ${v}px;`)}
+${each(THEME.width, (k, v) => `  --width-${k}: ${v}px;`)}
 
   --font-serif: ${f.serif};
   --font-sans:  ${f.sans};

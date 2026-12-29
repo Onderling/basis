@@ -1048,6 +1048,11 @@ export async function createSecureAgent(opts = {}) {
   const onRelayAdmissionRefused = typeof opts.onRelayAdmissionRefused === 'function' ? opts.onRelayAdmissionRefused : null;
   const admissionOf = (url) => () => { try { return relayAdmissionCode(url) ?? null; } catch { return null; } };
   const sayAdmission = (tx) => { if (onRelayAdmissionRefused) tx.on('admission-refused', (info) => { try { onRelayAdmissionRefused(info); } catch { /* the host's notice never breaks the socket */ } }); };
+  // THE RELAY FACT CHANGED: a relay socket of this device opened or closed, or a relay was added or dropped. A host that
+  // shows "connected" (`relays.list()` rows' `connected`) hears it here, at the moment, rather than on its next repaint.
+  const relaysChangedListeners = new Set();
+  const sayRelaysChanged = () => { for (const fn of [...relaysChangedListeners]) { try { fn(); } catch { /* a listener never breaks the socket */ } } };
+  const watchRelaySocket = (tx) => { if (typeof tx?.on === 'function') { tx.on('connect', sayRelaysChanged); tx.on('disconnect', sayRelaysChanged); } };
   /** address → consecutive failed delivery attempts. Cleared by a success or a presence signal. */
   const deliveryFailures = new Map();
   /** peer address → the transport an envelope from it last arrived on (where that peer is). Overwritten per peer. */
@@ -2223,6 +2228,7 @@ export async function createSecureAgent(opts = {}) {
       });
       box.tx = tx;
       sayAdmission(tx);
+      watchRelaySocket(tx);
       makeReceiveHandler(tx);
       // A send made before this socket opened was HELD — nothing could carry it, and no peer event
       // would ever flush it (presence flushes are per peer, on THEIR inbound). The socket opening is the
@@ -2308,6 +2314,7 @@ export async function createSecureAgent(opts = {}) {
       try { routing.removeTransport(name); } catch { /* defensive */ }
       extraTransports.delete(name);
       contactOnlyRelays.delete(tx);
+      sayRelaysChanged();
     }
   }
 
@@ -2377,6 +2384,7 @@ export async function createSecureAgent(opts = {}) {
       try { agent.removeTransport?.('relay'); } catch { /* defensive */ }
       try { routing.removeTransport('relay'); } catch { /* defensive */ }   // T2 — deregister from the router
       relayTransport = null;
+      sayRelaysChanged();
     }
     relayState.status = 'idle';
     relayState.address = null;
@@ -2464,6 +2472,7 @@ export async function createSecureAgent(opts = {}) {
     });
     box.tx = tx;
     sayAdmission(tx);
+    watchRelaySocket(tx);
     if (forContact) contactOnlyRelays.add(tx);   // before the socket opens: nothing may take it for one of the person's own
     makeReceiveHandler(tx);                 // the secure receive wiring — same as the primary
     await tx.connect();                     // requests the socket; never blocks boot (see connectRelay)
@@ -2489,6 +2498,7 @@ export async function createSecureAgent(opts = {}) {
       onUndelivered: (info) => relayGaveUp(null, info),
     });
     sayAdmission(tx);
+    watchRelaySocket(tx);
     makeReceiveHandler(tx);                 // inbound for the persona lands in this one agent
     // what the persona could not send while it had no socket goes out now, on this socket (`resendHeld` keeps a
     // persona's held message on that persona's sockets) — as the primary socket's connect does for the default's
@@ -3697,6 +3707,8 @@ export async function createSecureAgent(opts = {}) {
     // Every relay this device is on: the primary first, then the ones its circles ride (2026-09-08).
     relays: {
       add: addRelay, remove: removeRelay, list: listRelays, has: hasRelay,
+      /** Be told when the relay fact changes (a socket opened or closed, a relay added or dropped); returns the unsubscribe. */
+      onChange(fn) { if (typeof fn !== 'function') return () => {}; relaysChangedListeners.add(fn); return () => relaysChangedListeners.delete(fn); },
       /** The person's choice of primary device moved: every relay socket re-registers its own address with the new flag. */
       setPrimaryDevice: async (isPrimary) => {
         primaryDevice = () => isPrimary === true;

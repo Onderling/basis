@@ -4,8 +4,7 @@
  *
  * NOT a stepper — a settings panel.  Reads pinboard profile +
  * holiday-mode via loadSettings, then exposes:
- *   - handle save (pinboard.setMyHandle)
- *   - display-name save (pinboard.setMyDisplayName)
+ *   - "Your name": ONE field, saved by the shared saveYourName (the name in circles and the card's name, as typed)
  *   - holiday-mode toggle (pinboard.setHolidayMode)
  *
  * Shares src/core/wizards/settingsState.js with web.
@@ -19,8 +18,10 @@ import { Modal, View, ScrollView, StyleSheet, Pressable, Text, TouchableOpacity 
 
 import {
   initialState, loadSettings,
-  saveHandle, saveDisplayName, setHolidayMode,
+  setHolidayMode,
 } from '../../core/wizards/settingsState.js';
+import { yourNameOf, saveYourName } from '../../v2/yourName.js';   // "Your name": the one name field, shared with web
+import { nameCardWords } from '../../v2/onboardingStrip.js';      // the name's answer in words, said the same everywhere
 
 import {
   Body, Field, Actions, ErrorBanner, WizardTheme, wizardPalette,
@@ -45,8 +46,7 @@ export default function SettingsWizardModal({
   onSignOut,                     // () => Promise<void> — tears down podAuth session
 }) {
   const [state, setState] = useState(() => initialState());
-  const [handleInput, setHandleInput] = useState('');
-  const [displayInput, setDisplayInput] = useState('');
+  const [nameInput, setNameInput] = useState('');
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
@@ -56,8 +56,7 @@ export default function SettingsWizardModal({
       await loadSettings({ state: next, callSkill });
       if (active) {
         setState(next);
-        setHandleInput(next.profile?.handle ?? '');
-        setDisplayInput(next.profile?.displayName ?? '');
+        setNameInput(yourNameOf(next.profile));
       }
     })();
     return () => { active = false; };
@@ -66,15 +65,12 @@ export default function SettingsWizardModal({
 
   const flash = (msg) => { setFeedback(msg); setTimeout(() => setFeedback(null), 2_500); };
 
-  const onSaveHandle = useCallback(async () => {
-    const r = await saveHandle({ callSkill, handle: handleInput });
-    flash(r.ok ? `✓ ${t('circle.wizard.settings.saved', { what: t('circle.wizard.settings.handle') })}` : `✗ ${r.error}`);
-  }, [callSkill, handleInput]);
-
-  const onSaveDisplay = useCallback(async () => {
-    const r = await saveDisplayName({ callSkill, displayName: displayInput });
-    flash(r.ok ? `✓ ${t('circle.wizard.settings.saved', { what: t('circle.wizard.settings.display_name') })}` : `✗ ${r.error}`);
-  }, [callSkill, displayInput]);
+  // "Your name", one field: the shared save, its answer in the shared words (a bot's name refused, a half-save said so)
+  const onSaveName = useCallback(async () => {
+    const r = await saveYourName(nameInput, { callSkill, profile: state.profile });
+    if (r.ok) setState((st) => ({ ...st, profile: { ...(st.profile ?? {}), handle: r.name, displayName: r.name } }));
+    flash(nameCardWords(r, t));
+  }, [callSkill, nameInput, state.profile]);
 
   const onToggleHoliday = useCallback(async () => {
     const r = await setHolidayMode({ callSkill, on: !state.holiday });
@@ -195,25 +191,13 @@ export default function SettingsWizardModal({
                 <>
                   <View style={styles.section}>
                     <Field
-                      label={t('circle.wizard.settings.handle')}
-                      value={handleInput}
-                      onChangeText={setHandleInput}
-                      placeholder={t('circle.wizard.settings.handle_placeholder')}
-                      monospace
+                      label={t('circle.profile.your_name')}
+                      value={nameInput}
+                      onChangeText={setNameInput}
+                      placeholder={t('circle.profile.your_name_hint')}
                     />
-                    <TouchableOpacity onPress={onSaveHandle} style={styles.saveBtn}>
-                      <Text style={styles.saveBtnText}>{t('circle.wizard.settings.save_handle')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <View style={styles.section}>
-                    <Field
-                      label={t('circle.wizard.settings.display_name')}
-                      value={displayInput}
-                      onChangeText={setDisplayInput}
-                      placeholder={t('circle.wizard.settings.display_placeholder')}
-                    />
-                    <TouchableOpacity onPress={onSaveDisplay} style={styles.saveBtn}>
-                      <Text style={styles.saveBtnText}>{t('circle.wizard.settings.save_display')}</Text>
+                    <TouchableOpacity onPress={onSaveName} style={styles.saveBtn} testID="settings-name-save">
+                      <Text style={styles.saveBtnText}>{t('circle.wizard.settings.save')}</Text>
                     </TouchableOpacity>
                   </View>
                   <View style={styles.section}>

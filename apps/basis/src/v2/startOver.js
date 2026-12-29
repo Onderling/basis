@@ -59,8 +59,9 @@ export async function checkPhraseForThisDevice(phrase, { rootKeyStore = null, ma
 }
 
 /**
- * The mark found at a boot: `null`, or `{stage: 'marked' | 'cleared' | 'remove', fingerprint}`. An unreadable mark reads
- * as a start-over cleared. `'remove'` is a removal of everything (`removeEverythingHere.js`), finished at the start.
+ * The mark found at a boot: `null`, or `{stage: 'marked' | 'cleared' | 'remove' | 'remove-clearing', fingerprint}`. An
+ * unreadable mark reads as a start-over cleared. `'remove'` is a removal of everything (`removeEverythingHere.js`),
+ * finished at the start; `'remove-clearing'` the same once its clear began (it is no longer kept, only finished).
  */
 export async function readStartOverMark(markerVault) {
   let raw;
@@ -68,7 +69,7 @@ export async function readStartOverMark(markerVault) {
   if (!raw) return null;
   let m = null;
   try { m = JSON.parse(raw); } catch { /* an older or broken mark: the worst case */ }
-  if (m?.stage === 'remove') return { stage: 'remove', fingerprint: null };
+  if (m?.stage === 'remove' || m?.stage === 'remove-clearing') return { stage: m.stage, fingerprint: null };
   return { stage: m?.stage === 'marked' ? 'marked' : 'cleared', fingerprint: typeof m?.fingerprint === 'string' ? m.fingerprint : null };
 }
 

@@ -26,6 +26,7 @@
  * so what happened while you were inside is not "new" when you get back.  Pure
  * helpers stay testable with a Map-backed snapshot.
  */
+import { nounWord } from './nounNames.js';
 import { eventCircleId } from './circleStream.js';
 import { isKeyLike } from './personLabel.js';
 import { isItemLanding } from './itemLanding.js';
@@ -105,7 +106,7 @@ export function buildTilePreviews({ events = [], circles = [], seenAt = {}, myRe
 
     // First touch sets subtitle + ts (sorted newest-first).
     if (entry.subtitle === null && entry.ts === 0) {
-      const sub = landing ? landingSubtitle(event, { actorLabel, t }) : renderSubtitle(event, { actorLabel });
+      const sub = landing ? landingSubtitle(event, { actorLabel, t }) : renderSubtitle(event, { actorLabel, t });
       if (sub) entry.subtitle = sub;
       entry.ts = landedTimeOf(event);
     }
@@ -177,16 +178,47 @@ export function countsAsUnread(event, { myRefs = [] } = {}) {
  * @param {object} event
  * @param {{ actorLabel?: ((actor: string) => string|null)|null }} [opts]
  */
-export function renderSubtitle(event, { actorLabel = null } = {}) {
+export function renderSubtitle(event, { actorLabel = null, t = null } = {}) {
   if (!event || typeof event !== 'object') return null;
   const p = (event.payload && typeof event.payload === 'object') ? event.payload : {};
-  const text = pickText(p);
+  const text = saidOnTile(p.said, t) ?? pickText(p);
   if (!text) return null;
   const raw = pickActor(event, p);
   const named = raw && typeof actorLabel === 'function' ? actorLabel(raw) : null;
-  const actor = named ?? (raw && !isKeyLike(raw) ? raw : null);
+  const actor = named ?? ownLineActor(raw, t) ?? (raw && !OWN_LINE_ACTORS.has(raw) && !isKeyLike(raw) ? raw : null);
   const trimmed = truncate(text);
   return actor ? `${actor}: ${trimmed}` : trimmed;
+}
+
+/**
+ * The circle's own answer about a task, worded for the tile from what it SAID (`said`, the reply line's key and values,
+ * kept on the bubble) and the task's DECLARED noun (`noun.task`, the tasks manifest), not from the reply's text: that is
+ * the household bot's own vocabulary (a circle template names its own nouns). Null for anything else: its text stands.
+ */
+const TILE_SAID = Object.freeze({
+  'circle.reply.chore_claimed': 'circle.tile.said.chore_claimed', 'circle.reply.chore_theirs': 'circle.tile.said.chore_theirs',
+  'circle.reply.chore_given': 'circle.tile.said.chore_given', 'circle.reply.chore_open': 'circle.tile.said.chore_open',
+  'circle.reply.chore_due': 'circle.tile.said.chore_due', 'circle.reply.chore_removed': 'circle.tile.said.chore_removed',
+  'circle.reply.chore_edited': 'circle.tile.said.chore_edited',
+});
+function saidOnTile(said, t) {
+  const key = TILE_SAID[said?.key];
+  if (!key || typeof t !== 'function') return null;
+  const vars = said.vars && typeof said.vars === 'object' ? said.vars : {};
+  if (typeof vars.title !== 'string' || !vars.title) return null;
+  const noun = nounWord(t, 'task');
+  if (!noun || noun === 'noun.task') return null;
+  const line = t(key, { ...vars, noun: noun.charAt(0).toLocaleUpperCase() + noun.slice(1) });
+  return line && line !== key ? line : null;
+}
+
+/** The two actor labels a shell puts on its OWN lines: the circle's answer ('bot') and the person's ('me'). */
+const OWN_LINE_ACTORS = new Set(['bot', 'me']);
+/** What the tile says for them: the circle's answer is the circle speaking (no name in front), the person's own is "You". */
+function ownLineActor(raw, t) {
+  if (raw !== 'me' || typeof t !== 'function') return null;
+  const you = t('circle.switcher.you');
+  return you && you !== 'circle.switcher.you' ? you : null;
 }
 
 /** A landed item on the tile: who (a name, never a key) and its kind in words: "Tester B: 🙋 Vraag". */

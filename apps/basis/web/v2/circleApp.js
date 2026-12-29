@@ -69,7 +69,7 @@ import { createSettingsPodMedium } from '../../src/v2/settingsPodMedium.js';
 import { inviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode } from '../../src/v2/inviteDeepLink.js';
 import { alphaViewMode, isAlphaTab, ALPHA_FALLBACK_TAB } from '../../src/v2/alphaSurface.js';
 import { runPendingForget, markerVaultOver, circleIdsFrom } from '../../src/v2/enrolForgets.js';
-import { finishRemoveEverythingAtBoot, cancelRemoveEverything } from '../../src/v2/removeEverythingHere.js';
+import { finishRemoveEverythingAtBoot, cancelRemoveEverything, removalTurns, isRemoveMark, removeClearBegan } from '../../src/v2/removeEverythingHere.js';
 import { removeBrowserExtras } from './browserRemoval.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks, wipeKeyValueStorage, deleteDatabases, restorePhraseWithoutAgent, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
 import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2/basisStorageNames.js';
@@ -153,7 +153,7 @@ import {
 } from '../../src/v2/screenDrilldown.js';
 import { createInputHistory } from '../../src/v2/commandSuggest.js';
 import { beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp } from '@onderling/kring-host/followUp';
-import { circleReplyText } from '../../src/v2/circleReply.js';
+import { circleReplyText, circleReplySaid } from '../../src/v2/circleReply.js';
 import { ceremonyOutcomeText, ceremonyFinished, ceremonyHeldChoices } from '../../src/v2/ceremonyOutcome.js';
 import { personasHereRows } from '../../src/v2/personasHere.js';
 import { oneToOneBotLabel } from '../../src/v2/botChat.js';
@@ -226,6 +226,7 @@ import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
 import { paintQr } from '../../src/web/paintQr.js';
 import { renderPersonaButton } from './personaButton.js';
 import { connectedAtRelay } from '../../src/v2/mijWords.js';
+import { watchRelayConnected } from '../../src/v2/connectionWatch.js';
 import { loadPersonaAvatar, pictureRefOf } from '../../src/v2/personaAvatar.js';
 import { parseThemeCache, themeCacheValue } from '../../src/v2/themePref.js';
 import { lookNow, lookSettingsFrom, headerColourSeed, lookChoiceModel, DEFAULT_LOOK } from '../../src/v2/looks.js';
@@ -384,6 +385,7 @@ import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
 import { listsManifest } from '../../../lists/manifest.js';
 import { makeListsOps, submitListAdd } from '../../src/v2/listsOps.js';
+import { openCircleForWrite } from '../../src/v2/circleWriteOpen.js';   // a write opens its circle; one left is refused
 import { rowAuthorFor } from '../../src/v2/rowAuthor.js';
 import { runBrief, createBriefCache } from '../../src/brief.js';
 import { runFind } from '../../src/find.js';
@@ -685,12 +687,12 @@ async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recip
  * invocable callable path (used by the substrate test + any future member-removal / un-share event). Rotates
  * the item's group key to the remaining origin recipients + ACP-revokes the departing WebID(s).
  */
-async function unshareItemFromCircle({ itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients } = {}) {
+async function unshareItemFromCircle({ itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare = false } = {}) {
   return revokeItemShare({
     resolveService: _circleServiceFor,
     enforcementFor: _shareEnforcementFor,
     policyOf: _circlePolicy,
-    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
+    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare,
   });
 }
 
@@ -994,8 +996,9 @@ function circleComposerCommands() {
 function listsOpsForShell() {
   return makeListsOps({
     storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId),
+    peekStoreFor: (circleId) => circleHouseholdAgent?.circleStorePeek?.(circleId) ?? null,   // a read op looks, never builds
     // an op that writes into a circle opens it first, so its sync runs (the phone's twin in phoneAppOps)
-    openForWrite: (circleId) => circleHouseholdAgent?.ensureCircleSync?.(circleId),
+    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: rawCallSkill, ensureCircleSync: circleHouseholdAgent?.ensureCircleSync }),
     t,
     activeCircle: () => getActiveCircle(),
     // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the phone's twin in phoneAppOps)
@@ -2983,7 +2986,7 @@ function buildCircleBot(agent) {
       // task / event), so the bubble shows a "See also" chip linking to it. Title
       // is taken from the reply → no resolution needed.
       const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
-      _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds });
+      _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds, said: circleReplySaid(reply) });
       // Remember the most-recent listing so a bulk "/done all" can fan out over it (classic thread.lastListing).
       if (Array.isArray(reply?.payload?.items)) _lastCircleListing = { appOrigin: entry?.appOrigin, items: reply.payload.items };
       // Classic parity: after a /find reply, enrich with in-circle skill matches + an optional hop
@@ -3349,6 +3352,14 @@ let _personaButton = null;          // { name, initials, picture } from the shar
 let _availabilityNow = null;        // the stored availability: the persona button's ring and the panel's row say it
 // …with the connection: the relay fact the connection points list shows (connected at one of this device's relays)
 const connectedNow = () => { try { return connectedAtRelay(_peerAgent?.relays?.list?.() ?? []); } catch { return false; } };
+// …and the button repaints when that fact changes, not only on the next tab change: after a cold start the first read
+// comes before the relay socket opens (the shared `watchRelayConnected`, started once the agent is there)
+let _connectedWatchOff = null;
+function watchConnectedForButton(agent) {
+  try { _connectedWatchOff?.(); } catch { /* already gone */ }
+  let first = true;
+  _connectedWatchOff = watchRelayConnected(agent, () => { if (first) { first = false; return; } if (_personaButtonEl) paintPersonaButton(); });
+}
 let _personaButtonUrl = null;       // the picture, opened with this device's own opener
 let _personaButtonEl = null;
 // THE SWITCHER'S SET: this device's selves (`personasHere`) and which of them the app shows (the screens book's
@@ -8044,7 +8055,7 @@ function openGuidedSetupPanel({ onDone } = {}) {
 
 // full-size image viewer for a noticeboard attachment, in a dismissable overlay.
 // returns a painter: called again, it puts the arrived picture in place of the waiting thumbnail (no second overlay)
-function showImageModal(src, { pending = false } = {}) {
+function showImageModal(src, { pending = false, note: noteKey = null } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'cc-image-modal';
   const img = document.createElement('img');
@@ -8054,12 +8065,15 @@ function showImageModal(src, { pending = false } = {}) {
   const note = document.createElement('div');
   note.className = 'cc-image-modal__note';
   note.textContent = t('circle.noticeboard.attach_fetching');
-  const paint = (uri, { pending: waits = false } = {}) => {
+  // the line under the picture: waiting for the bytes, or the viewer's own words (`note`, a t() key: a file from before
+  // this version, viewCircleFile)
+  const paint = (uri, { pending: waits = false, note: says = null } = {}) => {
     img.src = uri;
-    if (waits && !note.isConnected) overlay.appendChild(note);
-    if (!waits && note.isConnected) note.remove();
+    const words = says ? t(says) : (waits ? t('circle.noticeboard.attach_fetching') : null);
+    if (words) { note.textContent = words; if (!note.isConnected) overlay.appendChild(note); }
+    if (!words && note.isConnected) note.remove();
   };
-  paint(src, { pending });
+  paint(src, { pending, note: noteKey });
   overlay.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } });
   document.body.appendChild(overlay);
   return paint;
@@ -9454,7 +9468,7 @@ function showCircle(id, circle, policy) {
       const mid = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}-bot`;
       // S6.A — opts.buttons ride payload.buttons. scope ('self'|'circle') — a bot reply is
       // private unless it represents a shared action; absent → renderer defaults to 'self'.
-      eventLog.append(circleChatMessageEvent({ msgId: mid, ts: Date.now(), circleId: id, actor: 'bot', text, buttons: opts?.buttons, scope: opts?.scope ?? (opts?.review ? 'self' : undefined), embeds: opts?.embeds, review: opts?.review, provenance: opts?.provenance, consent: opts?.consent }));
+      eventLog.append(circleChatMessageEvent({ msgId: mid, ts: Date.now(), circleId: id, actor: 'bot', text, buttons: opts?.buttons, scope: opts?.scope ?? (opts?.review ? 'self' : undefined), embeds: opts?.embeds, review: opts?.review, provenance: opts?.provenance, consent: opts?.consent, said: opts?.said ?? undefined }));
       rerender();
     },
     // Local echo of the user's own line. Local-only — NOT fanned out to peers.
@@ -10145,6 +10159,7 @@ async function showAdmin(id) {
     const out = await adminOutboundShares({
       resolveService: _circleServiceFor, fromCircleId: id, circleIds: circlesCache.map((c) => c.id),
       policy: await _circlePolicy(id).catch(() => null),
+      circleNames: Object.fromEntries(circlesCache.filter((c) => c?.name).map((c) => [c.id, c.name])),
     });
     outboundShares = out.shares;
     outboundCanonical = out.revocable;
@@ -10187,7 +10202,7 @@ async function showAdmin(id) {
     onStopShare: async (s) => {
       if (!s?.itemId) return;
       notice = null; busy = true; rerender();
-      const r = await unshareItemFromCircle({ itemId: s.itemId, fromCircleId: id, toCircleId: s.toCircleId })
+      const r = await unshareItemFromCircle({ itemId: s.itemId, fromCircleId: id, toCircleId: s.toCircleId, wholeShare: true })
         .catch((cause) => ({ ok: false, error: cause?.message ?? 'unknown' }));
       const w = stopShareWords(r, s);
       notice = t(w.key, w.params);
@@ -10619,13 +10634,22 @@ async function boot() {
     let mark = await readStartOverMark(markerVaultOver(window.localStorage));
     // REMOVE EVERYTHING FROM THIS DEVICE, asked in Settings: the clear runs here, before anything opens a store, and the
     // start goes on as a first start. Not finished (another tab holds a database): said, and the next start tries again.
-    if (mark?.stage === 'remove') {
+    if (isRemoveMark(mark)) {
       await initAppLocale().catch(() => {}); leaveStartLine();
       const markerVault = markerVaultOver(window.localStorage);
-      if (!(await askRemoveAtStart())) { await cancelRemoveEverything(markerVault); tellOtherTabsRemoveDecided(); }
-      else {
-        // the finish reads the mark again (another tab may have kept it meanwhile): nothing asked any more = a start
-        const gone = await finishRemoveEverythingAtBoot({ mark, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowserForRemoval });
+      // every tab of this browser answers in turn (a Web Lock): a "keep it" here cannot take the mark from under a clear
+      // another tab began, and a "remove" re-reads after a keep elsewhere
+      const exclusive = removalTurns(globalThis.navigator?.locks ?? null);
+      // a clear that began and did not finish is not asked again: it goes on
+      if (!removeClearBegan(mark) && !(await askRemoveAtStart())) {
+        const kept = await cancelRemoveEverything(markerVault, { exclusive });
+        // another tab began the clear meanwhile: start again, which finishes it
+        if (!kept.kept) { window.location.reload(); return; }
+        tellOtherTabsRemoveDecided();
+      } else {
+        // the finish reads the mark again (another tab may have kept it meanwhile): nothing asked any more = a start; a
+        // re-read that fails is not finished, said
+        const gone = await finishRemoveEverythingAtBoot({ mark, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowserForRemoval, exclusive });
         if (gone.ran && !gone.ok) { showRemoveNotFinished(gone.code); return; }
         if (gone.ran) tellOtherTabsRemoveDecided();
       }
@@ -11225,6 +11249,7 @@ async function boot() {
         },
       });
       _peerAgent = agent; _peerRouter = peerMessageRouter;   // for applyRelayUrl (live relay reconnect)
+      watchConnectedForButton(agent);
       // the agent is up, so are its per-circle sealing key pairs: build the producers that waited for them
       const buildWaitingProducers = () => producerKeyWait.drain((id, pol) => {
         // what was derived while the circle had no producer goes, so the next ask builds it on the producer

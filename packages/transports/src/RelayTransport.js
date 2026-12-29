@@ -1002,6 +1002,8 @@ export class RelayTransport extends Transport {
       // hold or retry decides — never written later on another socket behind the caller's back
       this.#refusePaced();
       if (this.#stopped) return;
+      // a dropped socket is said, as a local transport says one: whoever shows "connected" reads `connected` again
+      this.emit('disconnect');
       this.#holdUnansweredAtClose();
       // Immediately reset the connect promise so any concurrent _put calls will
       // wait for the new connection rather than using the stale resolved promise.

@@ -10,6 +10,7 @@
  * by the lists service ("no store"), which the share ops answer as 'no-stores'.
  */
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
+import { openCircleForWrite } from './circleWriteOpen.js';
 
 /**
  * @param {() => ({ circleStoreFor?: Function, circleStorePeek?: Function, ensureCircleSync?: Function }|null)} agentOf
@@ -21,6 +22,7 @@ export function circleListsOverAgent(agentOf) {
     storeFor: (circleId) => agent()?.circleStoreFor?.(circleId),
     // a read looks, it never builds: a store built before its medium exists would run over the wrong backing
     peekStoreFor: (circleId) => agent()?.circleStorePeek?.(circleId) ?? null,
-    openForWrite: async (circleId) => { await agent()?.ensureCircleSync?.(circleId); },
+    // a circle left or removed from is refused; any other is opened (its sync)
+    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: agent()?.callSkill, ensureCircleSync: agent()?.ensureCircleSync }),
   });
 }

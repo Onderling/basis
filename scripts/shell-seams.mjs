@@ -86,6 +86,9 @@ export const SEAMS = Object.freeze([
   { id: 'coarseness-in-words', shells: ['web', 'mobile'], pattern: /coarsenessLine\(p\.ladder, t/, why: 'without it a fact\'s page says how coarse a circle sees it with a ladder and ∅, words a person was not taught' },
   { id: 'your-name-shared-save', shells: ['web', 'mobile'], pattern: /saveYourName\(/, why: 'without it one shell writes the two names by hand, and the card\'s name and the name in circles drift apart' },
   { id: 'persona-editor-cards', shells: ['web', 'mobile'], pattern: /PERSONA_EDITOR_CARDS\b/, why: 'without it one shell orders or groups the editor\'s cards its own way' },
+  // THE PERSONA BUTTON'S "CONNECTED" FOLLOWS THE SOCKET: both buttons hear the shared `watchRelayConnected`; a shell that
+  // reads the relay fact once per view says "not connected" after a cold start while the relay is up. No box button.
+  { id: 'persona-button-connected-watch', shells: ['web', 'mobile'], pattern: /watchRelayConnected\(/, why: 'without it the button says "not connected" after a cold start until the next tab change' },
   { id: 'persona-panel-loading-not-failed', shells: ['web', 'mobile'], pattern: /personaPanelState\(model\)/, why: 'without it a first load still running reads as "Your personas aren\'t available."' },
   // A DRIVER'S ADD FORM ASKS "USE FOR MATCHING": both add forms paint the shared `addFormMatchChoice` (the kind's usual
   // value pre-selected), and both hosts hand a tapped value to `saveDriver` with the circles the person is in now
@@ -314,6 +317,9 @@ export const SEAMS = Object.freeze([
   // THE CONTACT THREAD'S SEAL LINE IS NEVER SILENT BEFORE IT IS KNOWN: an empty header is the strong case (sealed to the
   // person), so each shell paints the neutral `contactSealChecking()` until `contactSeal.statusFor` lands. The box paints no thread.
   { id: 'contact-seal-checking-first', pattern: /contactSealChecking\(\)/, shells: ['web', 'mobile'], why: 'until the status read landed the header was empty, which says the messages are sealed to the person before anyone knew' },
+  // A WRITE INTO A CIRCLE OPENS IT FIRST, AND A CIRCLE THE PERSON LEFT IS REFUSED (`openCircleForWrite`): the lists' ops
+  // each shell mounts hand it as their `openForWrite`. The box serves the agent's own lists ops, which compose it there.
+  { id: 'write-open-refuses-left-circle', pattern: /openForWrite: \(circleId\) => openCircleForWrite\(/, shells: ['web', 'mobile'], why: 'a list added through a shell\'s own lists ops into a circle the person had left went into the store and onto the lane, where every member\'s roster refuses it: the person saw a row nobody else would' },
   { id: 'round-at-landed-key', pattern: /keyLaneLanded\(/, shells: ['web', 'mobile'], why: 'a key that came late, which a removed member holds, stayed in use until the key owner\'s next start' },
   { id: 'producer-built-at-restore-answer', pattern: /followRestoreAnswers\(/, shells: ['web', 'mobile'], why: 'a producer that waits for the circle\'s key history would not be built until the circle is opened again' },
   { id: 'roster-reread-for-unplaced-sender', pattern: /sendersToPlace\(/, shells: ['web', 'mobile'], why: 'without it a member who has just joined shows as "Onbekend lid" on their first line until the circle is reopened' },

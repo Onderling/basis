@@ -1,7 +1,7 @@
 // REMOVE EVERYTHING FROM THIS DEVICE: the op only marks and asks the restart (the waist's stop); the next start clears before anything opens a
 // store, and the mark goes only when the clear finished. Shared order, so no shell decides it.
 import { describe, it, expect } from 'vitest';
-import { removeEverythingHereOp, finishRemoveEverythingAtBoot, REMOVE_STAGE } from '../../src/v2/removeEverythingHere.js';
+import { removeEverythingHereOp, finishRemoveEverythingAtBoot, REMOVE_STAGE, REMOVE_CLEARING_STAGE } from '../../src/v2/removeEverythingHere.js';
 import { readStartOverMark, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
 import { markerVaultOver } from '../../src/v2/enrolForgets.js';
 
@@ -69,7 +69,8 @@ describe('remove everything from this device', () => {
     const mark = await readStartOverMark(vault);
     const wipe = async () => { throw Object.assign(new Error('blocked'), { code: 'blocked' }); };
     expect(await finishRemoveEverythingAtBoot({ mark, markerVault: vault, wipe })).toEqual({ ran: true, ok: false, code: 'blocked' });
-    expect(await readStartOverMark(vault)).toEqual({ stage: REMOVE_STAGE, fingerprint: null });
+    // the mark stays, now saying the clear began: the next start finishes it without asking again
+    expect(await readStartOverMark(vault)).toEqual({ stage: REMOVE_CLEARING_STAGE, fingerprint: null });
   });
 
   it('a shell that cannot clear all it keeps stops before anything is touched', async () => {

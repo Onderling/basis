@@ -85,7 +85,7 @@ export const SHORT_CHOICE_LOOK = Object.freeze({
  */
 export const PAGE_HEADER_LOOK = Object.freeze({
   box: Object.freeze({ padY: 'sm', gap: 'xs', between: 'md' }),
-  back: Object.freeze({ size: 'small', fg: 'inkSoft', padY: 'xs' }),
+  back: Object.freeze({ size: 'small', weight: 'regular', fg: 'inkSoft', padY: 'xs' }),
   title: Object.freeze({ size: 'title', weight: 'bold', fg: 'ink', gap: 'md' }),
 });
 /** Whether these options are a short choice (two to SHORT_CHOICE_MAX of them). */

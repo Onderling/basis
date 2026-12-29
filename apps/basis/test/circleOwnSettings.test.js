@@ -1,7 +1,8 @@
 /**
  * A circle's settings carry the person's own switches for that circle (the member override), on both shells, saved at
  * once: "Tasks → My things" (the claim mirror reads it), "Agents may contact me" (the secure agent's inbound gate
- * reads it) and "Lines I want to see" (the conversation's notices read it).
+ * reads it), "Lines I want to see" (the conversation's notices read it) and "What I take part in" (the capability
+ * gate reads the opt-outs).
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
@@ -10,6 +11,8 @@ import { circleOwnRows, circleOwnPatch } from '../src/v2/circleOwnSettings.js';
 import { createSecureAgent } from '@onderling/secure-agent';
 import { VaultMemory } from '@onderling/vault';
 import { NOTICE_KINDS, wantsNotice } from '../src/v2/noticeSettings.js';
+import { circleOwnRowLabel } from '../src/v2/circleOwnSettings.js';
+import { circleCapabilityVerdict } from '../src/v2/circleActGate.js';
 
 const nodes = [];
 afterAll(async () => { await teardown(...nodes); });
@@ -93,4 +96,31 @@ describe("a circle's own settings row", () => {
     expect(mine.map((e) => e.text)).toEqual(['klus in c-buurt']);
     expect(await agent.onYourList('c-werk')).toEqual([]);
   }, 60_000);
+
+  it('a capability the circle leaves optional is a row; switched off there, the gate refuses that act in that circle', async () => {
+    const manifest = {
+      app: 'tasks', itemTypes: ['task'],
+      nouns: { task: { atoms: ['add', 'complete'] } },
+      operations: [
+        { id: 'addTask', verb: 'add', appliesTo: { type: 'task' } },
+        { id: 'doneTask', verb: 'complete', appliesTo: { type: 'task' } },
+      ],
+    };
+    const sources = [{ manifest }];
+    // the admin made "add task" required (no row) and "complete task" optional (a row)
+    const policy = { apps: ['tasks'], capabilities: { 'tasks add task': { freedom: 'required' }, 'tasks complete task': { freedom: 'optional' } } };
+    const store = memoryStore();
+    const caps = (o) => circleOwnRows(o, { policy, sources }).filter((r) => r.groupKey === 'circle.override.capabilities');
+    expect(caps(await store.get('c-buurt')).map((r) => [r.key, r.on])).toEqual([['cap:tasks complete task', true]]);
+    const t = (k) => ({ 'circle.settings.verb.complete': 'Complete', 'noun.task': 'task' })[k] ?? k;
+    expect(circleOwnRowLabel(caps({})[0], t)).toBe('Complete · task');
+    const verdict = async (op) => circleCapabilityVerdict({ app: 'tasks', op: manifest.operations.find((o) => o.id === op), manifests: [manifest], policy, optOuts: (await store.get('c-buurt'))?.capabilityOptOuts });
+    expect((await verdict('doneTask')).allow).toBe(true);
+    await store.update('c-buurt', circleOwnPatch('cap:tasks complete task', false, await store.get('c-buurt')));
+    expect(caps(await store.get('c-buurt'))[0].on).toBe(false);
+    expect(await verdict('doneTask')).toEqual({ allow: false, code: 'capability-denied' });
+    expect((await verdict('addTask')).allow).toBe(true);
+    await store.update('c-buurt', circleOwnPatch('cap:tasks complete task', true, await store.get('c-buurt')));
+    expect((await verdict('doneTask')).allow).toBe(true);
+  });
 });

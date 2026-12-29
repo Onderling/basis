@@ -102,6 +102,13 @@ describe('the header, label, row and empty line', () => {
   });
 });
 
+describe('the page header', () => {
+  it('web paints the way back in the small grey, regular weight (as the phone), though it is a button', () => {
+    expect(rule('.cc-header__back')).toMatch(/font-weight: var\(--page-header-back-weight\)/);
+    expect(rule('.cc-header__back')).toMatch(/color: var\(--page-header-back-fg\)/);
+  });
+});
+
 describe('the fifth part: a short choice among a few', () => {
   const opts = (n) => Array.from({ length: n }, (_, i) => ({ value: i, label: `o${i}` }));
   it('is two to four options; a longer choice is a list', () => {

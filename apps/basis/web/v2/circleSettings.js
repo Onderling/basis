@@ -31,7 +31,7 @@ import { renderRecipeConsentCard } from './recipeConsentCard.js';
 import { pageLabel } from '../../src/v2/pageProjection.js';
 import { SETTINGS_ENUM_AXES } from '../../src/v2/circlePolicy.js';
 import { isAdvancedSetting } from '../../src/v2/alphaSurface.js';
-import { circleOwnRows, CIRCLE_OWN_HEADING_KEY } from '../../src/v2/circleOwnSettings.js';
+import { circleOwnRows, circleOwnRowLabel, CIRCLE_OWN_HEADING_KEY } from '../../src/v2/circleOwnSettings.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { capabilityLabel } from '../../src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup
 import { basisManifest } from '../../src/index.js';
@@ -233,7 +233,7 @@ export function renderCircleSettings(container, {
     const ownSec = section(tr(CIRCLE_OWN_HEADING_KEY));
     ownSec.dataset.section = 'own';
     let group = null;
-    for (const r of circleOwnRows(ownOverride, { policy })) {
+    for (const r of circleOwnRows(ownOverride, { policy, sources })) {
       if (r.groupKey && r.groupKey !== group) {
         const head = document.createElement('h4');
         head.className = 'circle-settings__own-group';
@@ -249,7 +249,7 @@ export function renderCircleSettings(container, {
       box.dataset.own = r.key;
       box.addEventListener('change', () => onSetOwn(r.key, box.checked));
       const words = document.createElement('span');
-      words.textContent = tr(r.labelKey);
+      words.textContent = circleOwnRowLabel(r, tr);
       row.append(box, words);
       ownSec.appendChild(row);
       if (r.hintKey) {

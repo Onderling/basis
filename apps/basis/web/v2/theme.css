@@ -159,6 +159,7 @@
   --page-header-box-gap: var(--space-xs);
   --page-header-box-between: var(--space-md);
   --page-header-back-size: var(--type-small);
+  --page-header-back-weight: var(--weight-regular);
   --page-header-back-fg: var(--ink-soft);
   --page-header-back-pad-y: var(--space-xs);
   --page-header-title-size: var(--type-title);

@@ -306,6 +306,9 @@ export const SEAMS = Object.freeze([
   // no circle content (a board write into a sealed circle is refused there) and keeps no circle key store.
   { id: 'seal-waits-for-key-refresh', pattern: /refreshInFlight: \(\) => keyRefreshInFlight\(\{ store: circleKeyEventStore/, shells: ['web', 'mobile'], why: 'a post made after a removal, while the rotation was in the lane but not yet in the key store, was sealed under the version the removed member holds' },
   { id: 'circle-lists-over-agent', pattern: /circleListsOverAgent\(\(\) => /, shells: ['web', 'mobile'], why: 'a share made before the boot\'s reopen reached the target circle (or after it failed) wrote into a store with no sync running, and stayed on the device' },
+  // A WRITE INTO A CIRCLE OPENS IT FIRST, AND A CIRCLE THE PERSON LEFT IS REFUSED (`openCircleForWrite`): the lists' ops
+  // each shell mounts hand it as their `openForWrite`. The box serves the agent's own lists ops, which compose it there.
+  { id: 'write-open-refuses-left-circle', pattern: /openForWrite: \(circleId\) => openCircleForWrite\(/, shells: ['web', 'mobile'], why: 'a list added through a shell\'s own lists ops into a circle the person had left went into the store and onto the lane, where every member\'s roster refuses it: the person saw a row nobody else would' },
   { id: 'round-at-landed-key', pattern: /keyLaneLanded\(/, shells: ['web', 'mobile'], why: 'a key that came late, which a removed member holds, stayed in use until the key owner\'s next start' },
   { id: 'producer-built-at-restore-answer', pattern: /followRestoreAnswers\(/, shells: ['web', 'mobile'], why: 'a producer that waits for the circle\'s key history would not be built until the circle is opened again' },
   { id: 'roster-reread-for-unplaced-sender', pattern: /sendersToPlace\(/, shells: ['web', 'mobile'], why: 'without it a member who has just joined shows as "Onbekend lid" on their first line until the circle is reopened' },

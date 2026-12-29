@@ -39,7 +39,7 @@ export function mountPhoneAppOps({ agent, catalogue, callSkill, t, eventLog, pod
       storeFor: (circleId) => agent.circleStoreFor?.(circleId),
       peekStoreFor: (circleId) => agent.circleStorePeek?.(circleId) ?? null,   // a read op looks, never builds (web's twin)
       // an op that writes into a circle opens it first, so its sync runs; one the person left is refused (the web's twin)
-      openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill, ensureCircleSync: agent.ensureCircleSync }),
+      openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill, exitOf: agent.circleExitOf, ensureCircleSync: agent.ensureCircleSync }),
       t,
       activeCircle,
       // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the web's twin in circleApp)

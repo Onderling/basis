@@ -232,7 +232,15 @@ export function renderCircleSettings(container, {
   if (typeof onSetOwn === 'function') {
     const ownSec = section(tr(CIRCLE_OWN_HEADING_KEY));
     ownSec.dataset.section = 'own';
-    for (const r of circleOwnRows(ownOverride)) {
+    let group = null;
+    for (const r of circleOwnRows(ownOverride, { policy })) {
+      if (r.groupKey && r.groupKey !== group) {
+        const head = document.createElement('h4');
+        head.className = 'circle-settings__own-group';
+        head.textContent = tr(r.groupKey);
+        ownSec.appendChild(head);
+      }
+      group = r.groupKey;
       const row = document.createElement('label');
       row.className = 'circle-settings__feature circle-settings__own';
       const box = document.createElement('input');
@@ -244,10 +252,12 @@ export function renderCircleSettings(container, {
       words.textContent = tr(r.labelKey);
       row.append(box, words);
       ownSec.appendChild(row);
-      const hint = document.createElement('p');
-      hint.className = 'circle-settings__hint';
-      hint.textContent = tr(r.hintKey);
-      ownSec.appendChild(hint);
+      if (r.hintKey) {
+        const hint = document.createElement('p');
+        hint.className = 'circle-settings__hint';
+        hint.textContent = tr(r.hintKey);
+        ownSec.appendChild(hint);
+      }
     }
     container.appendChild(ownSec);
   }

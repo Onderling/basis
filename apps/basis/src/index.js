@@ -96,7 +96,6 @@ export {
   defaultViewModeFromPolicy,
   DEFAULT_MEMBER_OVERRIDE, normalizeMemberOverride, mergeMemberOverride,
   // split @-mention vs every-message push toggles.
-  shouldPushNotify,
 } from './v2/circlePolicy.js';
 export {
   createCirclePolicyStore, localStoragePolicyIo,

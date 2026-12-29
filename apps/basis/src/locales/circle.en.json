@@ -2781,6 +2781,10 @@
     }
   },
   "settings": {
+    "own_agents_hint": {
+      "text": "Off: a bot or agent in this circle cannot send you anything.",
+      "doc": "Under the switch Agents may contact me in a circle's settings: what switching it off does."
+    },
     "own_tasks_hint": {
       "text": "A task you take in this circle also stands on your own list, My things, while it is yours.",
       "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
@@ -3511,65 +3515,17 @@
       "text": "Turn chat off",
       "doc": "Override: silence this circle's chat for me."
     },
-    "revealOpen": {
-      "text": "Show my name to all members",
-      "doc": "Override: reveal my real name circle-wide."
-    },
     "agentsMayContactMe": {
       "text": "Agents may contact me",
       "doc": "Override: allow LLM agents to address me."
-    },
-    "push": {
-      "text": "Push notifications",
-      "doc": "Override section: split push toggles (P6.M4 · board 6A)."
-    },
-    "pushOnMention": {
-      "text": "Push when @you",
-      "doc": "Push when someone @mentions me — default on."
-    },
-    "pushOnEveryMessage": {
-      "text": "Push on every message",
-      "doc": "Push on every message in this circle — default off."
-    },
-    "flowThrough": {
-      "text": "Flow-through to My things",
-      "doc": "Override section: route circle items into my personal circle."
     },
     "tasksToPersonal": {
       "text": "Tasks → My things",
       "doc": "Override: claimed circle tasks land in my personal list."
     },
-    "calendarToPersonal": {
-      "text": "Calendar → my calendar",
-      "doc": "Override: circle events also show in my calendar."
-    },
     "notices": {
       "text": "Lines I want to see",
       "doc": "Member override: the private per-kind choice over the circle’s notice defaults (decision 4)."
-    }
-  },
-  "member": {
-    "notifications": {
-      "section_title": {
-        "text": "Notifications",
-        "doc": "α.5b · audit #6 — heading of the per-circle push-toggles block on the personal override sheet (board 6A)."
-      },
-      "on_mention": {
-        "text": "On @-mention",
-        "doc": "α.5b — push toggle: notify me when someone @-mentions me in this circle (default on)."
-      },
-      "on_message": {
-        "text": "On every message",
-        "doc": "α.5b — push toggle: notify me for every new chat message in this circle (default off — noisy)."
-      },
-      "on_new_item": {
-        "text": "On new item",
-        "doc": "α.5b — push toggle: notify me when a new noticeboard / agenda / task / announcement item is added in this circle (default on)."
-      },
-      "on_proposal": {
-        "text": "On new proposal",
-        "doc": "α.5b — push toggle: notify me when a multi-admin voorstel (P6.2) is created in this circle (default on)."
-      }
     }
   },
   "availability": {
@@ -13271,7 +13227,7 @@
   "message_menu": {
     "open": {
       "text": "More for this message",
-      "doc": "The \u22ef button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {

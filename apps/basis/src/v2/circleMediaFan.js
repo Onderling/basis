@@ -119,11 +119,15 @@ export function createFanMediaBucket({ blobs: deviceBlobs, circleId, fan, maxByt
       if (sealed.length > sealedCeiling(maxBytes)) return;
       await fan({ key, sealed });
     },
-    /** This device asks `askedRef` (the member who posted it) for the key's file in this circle: the one answer over the
-     *  fan's cap the member door keeps, and only from that member. An ask that names nobody is not noted. */
-    expect(key, askedRef) {
+    /** This device asks `askedRefs` (the member who posted it, then the circle's box) for the key's file in this circle:
+     *  the one answer over the fan's cap the member door keeps, and only from a member asked. Each ask adds to the ones
+     *  already noted for the key; an ask that names nobody is not noted. */
+    expect(key, askedRefs) {
       const id = circleFileId(circleId, key);
-      if (id && typeof askedRef === 'string' && askedRef) asksOf(deviceBlobs).set(id, askedRef);
+      const refs = (Array.isArray(askedRefs) ? askedRefs : [askedRefs]).filter((r) => typeof r === 'string' && r);
+      if (!id || refs.length === 0) return;
+      const asks = asksOf(deviceBlobs);
+      asks.set(id, new Set([...(asks.get(id) ?? []), ...refs]));
     },
     /** Whether this device holds the key's sealed text (the composition's gate lets the local actor read it). */
     async holds(key) { return KEY_SHAPE.test(String(key ?? '')) && Boolean(await blobs.get(key)); },
@@ -170,7 +174,7 @@ export function keepFannedMedia({ blobs: deviceBlobs, maxBytes = FAN_FILE_MAX_BY
       if (sealed.length > sealedCeiling(askedMaxBytes) || !askedOf) return { kept: false, reason: 'too-big' };
       let from = null;
       try { from = typeof senderRef === 'function' ? await senderRef() : null; } catch { from = null; }
-      if (from !== askedOf) return { kept: false, reason: 'not-asked-of' };
+      if (!askedOf.has(from)) return { kept: false, reason: 'not-asked-of' };
     }
     // THE FIRST COPY STAYS: every member reads the key in the post, so a second copy under it is a member spoiling
     // someone's file (other sealed text, which the opener then fails on, for everyone), never a correction
@@ -254,8 +258,26 @@ export function makeCircleMediaRequestHandler({ blobs, memberRefOf, answer, onRe
 }
 
 /**
+ * THE CIRCLE'S BOX MEMBERS, as member refs: the rows that say they are a function (`kind: 'function'`, which the box
+ * says on its own row when it joins; `namesAFunctionMember` reads the same mark). The box keeps a circle's files and
+ * answers a member's ask (decision 2026-12-23), so a tap the poster does not answer asks them too. `except`: refs not
+ * to ask (the poster, already asked; this device's own self).
+ * @param {Array<{webid?: string, id?: string, kind?: string}>|null} members  the circle's roster rows
+ * @returns {string[]}
+ */
+export function circleBoxRefs(members, { except = [] } = {}) {
+  const skip = new Set((Array.isArray(except) ? except : [except]).filter(Boolean));
+  const refs = [];
+  for (const m of Array.isArray(members) ? members : []) {
+    const ref = m?.webid ?? m?.id ?? null;
+    if (m?.kind === 'function' && typeof ref === 'string' && ref && !skip.has(ref) && !refs.includes(ref)) refs.push(ref);
+  }
+  return refs;
+}
+
+/**
  * What a tap on a file this device does not hold asks: the circle, the file's key (from the post's manifest line), and
- * the poster as the only one asked (the `askCircleMedia` op's args). Null when there is nothing to ask.
+ * the poster as the one asked first (the `askCircleMedia` op's args). Null when there is nothing to ask.
  */
 export function circleMediaAskArgs({ circleId, line, posterRef }) {
   const ref = typeof line?.ref === 'string' ? line.ref : '';

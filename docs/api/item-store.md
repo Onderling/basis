@@ -450,7 +450,7 @@ byte-identical to before. `senderDisplay` sits right after `kind`
 - `[a.review]` `object`
 - `[a.provenance]` `(string|object)`
 - `[a.consent]` `*`
-- `[a.said]` `{key: string, vars?: object}` — what the line says, before its words (a reply line's key and values): a place that words it otherwise (a circle's tile) reads it; local-only, never on the wire
+- `[a.said]` `{key: string, vars?: object}` — what the line says, before its words (a reply line's key and values): a place that words it otherwise (a circle's tile) reads it; never fanned to the circle's members (it rides only the person's own sealed history mirror, with the rest of their log)
 
 ### `fromEventLogItem`
 

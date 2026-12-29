@@ -140,7 +140,7 @@ import { bookRowsOf } from '../../v2/contactsSource.js';   // a listContacts rep
 import { KEEP_DAYS_KEY, roomRetentionMs, makeRoomKeeper, earlierInTheRoom } from '../../v2/nearbyKept.js';
 import { recordOwnAction, ownRetentionMs, OWN_RECORD_KEY, OWN_KEEP_WEEKS_KEY, ownActionRows, ownActionsExport, OWN_ACTION_KIND, noteOwnOutcome } from '../../ownActions.js';   // the person's own acts, at the outer waist
 import { createRestartState, restartRefusal, asksRestart } from '../../v2/restartRequired.js';   // after a reloadRequired result the waist refuses writes until a new start
-import { circleActRefusal, writeIntoRefusal, gateRefusalKey } from '../../v2/circleActGate.js';   // a person's write in a circle asks that circle's capability set, at the outer waist
+import { circleActRefusal, writeIntoRefusal, gateRefusalKey } from '../../v2/circleActGate.js'; import { contactSealTarget } from '../../v2/contactSealTarget.js';   // a person's write in a circle asks that circle's capability set, at the outer waist
 import { keptPolicyChangesOf, requestKeptPolicyChanges } from '../../v2/keptPolicyChanges.js';   // a write into another circle judged as its receivers judge it
 import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
 import { makeSyncSelection } from '../../v2/syncSelection.js';
@@ -3978,41 +3978,23 @@ export async function createRealHouseholdAgent(opts = {}) {
     onRefused: ({ reason, from }) => console.info(`[person-key-chain] refused ${reason} from ${String(from).slice(0, 12)}…`),
   });
   const sealedWarned = new Set();
-  /** The direct-message seal: to the contact's current person key, from mine — or null (unsealed, as before) when either is unknown. */
-  /** The one resolution the seal uses: the contact's current key, when I hold a person key of my own to seal from. */
-  const sealTargetFor = async (peerAddr) => (persona.personKey ? await contactPersonKeyOf(peerAddr) : null);
+  /** The direct-message seal and what the thread header says of it: ONE decision (`contactSealTarget`), from the key I am to
+   *  them (the circle's persona, the persona the contact is filed under, else the default) to theirs; null: device only. */
+  const sealTargetOf = (peerAddr, { circleId = null, contactId = null } = {}) => contactSealTarget({ peerAddr, circleId, contactId, keys: {
+    circlePersonaKey: (cid) => personas.get(profileIdOf(cid))?.personKey ?? null, memberKeyOf: async (cid, addr) => (await memberRowOf(cid, addr))?.personKey ?? null,
+    contactSelf, personaKey: (pid) => personas.get(pid)?.personKey ?? null, defaultKey: () => persona.personKey ?? null, contactKeyOf: contactPersonKeyOf } });
   const contactSeal = {
-    /** What a direct message to this contact is sealed to — what the thread header says. */
-    statusFor: async (peerAddr) => {
-      const to = await sealTargetFor(peerAddr);
-      return to ? { sealed: 'person', to } : { sealed: 'device' };
-    },
-    // `circleId`: a turn inside that circle is sealed FROM the persona I am there, to the key that member's row there
-    // names: another persona's key on it would tell them who else I am
-    sealFor: async (peerAddr, content, { circleId = null, contactId = null } = {}) => {
-      if (circleId) {
-        const pk = personas.get(profileIdOf(circleId))?.personKey ?? null;
-        const to = pk?.seed ? (await memberRowOf(circleId, peerAddr))?.personKey ?? null : null;
-        if (!to?.pubKey || !Number.isInteger(to.version)) return null;
-        const box = await sealToPersonKey(pk.seed, to.pubKey, content);
-        return { to: { version: to.version, pubKey: to.pubKey }, from: { version: pk.version, pubKey: personKeyPubKeyB64(pk.seed) }, sealed: box.sealed, nonce: box.nonce };
-      }
-      // to a contact filed under a PERSONA: sealed FROM that persona's person key (never the default's)
-      const self = await contactSelf(contactId ?? peerAddr).catch(() => null);
-      const pk = self?.personaId ? personas.get(self.personaId)?.personKey : null;
-      if (self?.personaId) {
-        const to = pk ? await contactPersonKeyOf(peerAddr) : null;
-        if (!to || !pk) return null;
-        const { sealed, nonce } = await sealToPersonKey(pk.seed, to.pubKey, content);
-        return { to, from: { version: pk.version, pubKey: personKeyPubKeyB64(pk.seed) }, sealed, nonce };
-      }
-      const to = await sealTargetFor(peerAddr);
-      if (!to) {
-        if (persona.personKey && !sealedWarned.has(peerAddr)) { sealedWarned.add(peerAddr); console.info(`[contact-seal] no person key on record for ${String(peerAddr).slice(0, 12)}… — this thread stays sealed to the device only until their card or a shared circle brings one`); }
+    /** What a direct message to this contact is sealed to — what the thread header says, by the seal's own decision. */
+    statusFor: async (peerAddr, { contactId = null } = {}) => ((s) => (s ? { sealed: 'person', to: s.to } : { sealed: 'device' }))(await sealTargetOf(peerAddr, { contactId })),
+    // `circleId`: a turn inside that circle is sealed FROM the persona I am there; a contact filed under a persona, from that persona's key
+    sealFor: async (peerAddr, content, where = {}) => {
+      const s = await sealTargetOf(peerAddr, where ?? {});
+      if (!s) {
+        if (!where?.circleId && persona.personKey && !sealedWarned.has(peerAddr)) { sealedWarned.add(peerAddr); console.info(`[contact-seal] no person key on record for ${String(peerAddr).slice(0, 12)}… — this thread stays sealed to the device only until their card or a shared circle brings one`); }
         return null;
       }
-      const { sealed, nonce } = await sealToPersonKey(persona.personKey.seed, to.pubKey, content);
-      return { to, from: currentPersonKey(), sealed, nonce };
+      const { sealed, nonce } = await sealToPersonKey(s.from.seed, s.to.pubKey, content);
+      return { to: s.to, from: s.via === 'default' ? currentPersonKey() : { version: s.from.version, pubKey: personKeyPubKeyB64(s.from.seed) }, sealed, nonce };
     },
     openFor: async (s, fromAddr) => {
       // sealed to one of my PERSONAS' person keys: that persona's seed opens it

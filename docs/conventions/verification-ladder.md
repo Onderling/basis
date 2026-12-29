@@ -31,6 +31,13 @@ runs in the queue, so a miss (a file read with `fs`, an import built from a temp
 never a red trunk. `tests passed` lets a job be skipped only where `scripts/ci-affected.mjs` said so; red or cancelled
 is red everywhere.
 
+**Never start `test.yml` by hand for a pull request (2026-12-05, restated 2026-12-29).** Since 2026-12-05 a PR's own
+run carries the browser shards, so a `gh workflow run test.yml --ref <branch>` runs everything a second time and takes
+the same 20 job slots the merge queue needs. On 2026-12-29 four such runs held the queue for over an hour ("nothing
+merged for 128 min"). A PR with no run of its own is usually in conflict with `development` (GitHub starts no run on a
+dirty PR): merge `development` into it and push, which starts the run. The queueing script
+(`approve-and-queue.sh`) waits for that run and never starts one.
+
 **Rung 1 since 2026-11-25 (Frits, after the first retro on where the time goes):** the whole suite ran 471 times in two
 weeks before a push (14.6 hours). It now runs locally only for the changes named in the row; a red that rung 1 missed
 and rung 3 caught adds a line to the list below, so the same miss is caught locally the next time. If more than about
@@ -88,9 +95,10 @@ an agent session cannot and should not.
   is the last net, not the first.
 - **A change to an admission or gate path** (the bot's inbox door, `botUsers`, the gates, `checkInbound`, the identity
   link): rung 2 is the `*-box` browser specs (`test-browser/*-box.spec.js`, about six minutes for all of them), run
-  locally before the merge and named in the PR. The browser tail does not run on pull requests, so a door that starts
-  refusing what these specs send shows only after the merge — on 2026-10-09 an unsigned-admission refusal left eight of
-  them red on the trunk for half a day and stopped a release.
+  locally before the merge and named in the PR. Before 2026-12-05 the browser tail did not run on pull requests, so a
+  door that started refusing what these specs send showed only after the merge — on 2026-10-09 an unsigned-admission
+  refusal left eight of them red on the trunk for half a day and stopped a release. The PR's own run carries the
+  shards now, but running them locally first is still faster than a red PR run.
 - **A change to a wizard step or a flow the browser helpers drive** (a step added, reordered or given a required field
   — the create and join wizards, which `createCircleViaWizard` and the peer harness walk through): rung 2 is the browser
   specs that drive that wizard (for create: `journeys.spec.js` pairing and `walk-persona-contacts.spec.js`), run

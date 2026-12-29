@@ -378,8 +378,9 @@ export default function CircleSettingsScreen({
         {overrideStore?.update ? (
           <View testID="circle-settings-own">
             <Text style={styles.section}>{t(CIRCLE_OWN_HEADING_KEY)}</Text>
-            {circleOwnRows(ownOverride).map((r) => (
+            {circleOwnRows(ownOverride, { policy: working }).map((r, i, rows) => (
               <View key={r.key}>
+                {r.groupKey && r.groupKey !== rows[i - 1]?.groupKey ? <Text style={styles.ownGroup}>{t(r.groupKey)}</Text> : null}
                 <View style={styles.row}>
                   <Text style={styles.rowLabel}>{t(r.labelKey)}</Text>
                   <Switch /* sets: store:member-override — the person's own choice for this circle */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
@@ -388,7 +389,7 @@ export default function CircleSettingsScreen({
                     testID={`own-${r.key}`}
                   />
                 </View>
-                <Text style={styles.ownHint}>{t(r.hintKey)}</Text>
+                {r.hintKey ? <Text style={styles.ownHint}>{t(r.hintKey)}</Text> : null}
               </View>
             ))}
           </View>
@@ -844,6 +845,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   row:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7 },
   rowLabel:    { fontSize: 14, color: theme.color.ink, flexShrink: 1, paddingRight: 8 },
   ownHint:     { fontSize: theme.type.small, color: theme.color.inkSoft, marginBottom: theme.space.sm },
+  ownGroup:    { fontSize: theme.type.small, fontWeight: theme.weight.medium, color: theme.color.ink, marginTop: theme.space.md },
   // radio-as-box — selected option boxed with a terracotta ring.
   optBox:        { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, backgroundColor: theme.color.paper, paddingHorizontal: 12, marginBottom: 8 },
   optBoxSelected:{ borderColor: theme.color.accent, backgroundColor: theme.color.card },

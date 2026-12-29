@@ -69,7 +69,7 @@ import { createSettingsPodMedium } from '../../src/v2/settingsPodMedium.js';
 import { inviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode } from '../../src/v2/inviteDeepLink.js';
 import { alphaViewMode, isAlphaTab, ALPHA_FALLBACK_TAB } from '../../src/v2/alphaSurface.js';
 import { runPendingForget, markerVaultOver, circleIdsFrom } from '../../src/v2/enrolForgets.js';
-import { finishRemoveEverythingAtBoot, cancelRemoveEverything, removalTurns, isRemoveMark, removeClearBegan } from '../../src/v2/removeEverythingHere.js';
+import { finishRemoveEverythingAtBoot, cancelRemoveEverything, removalTurns, isRemoveMark, removeClearBegan, removeAnsweredWords, ANSWERED_ELSEWHERE } from '../../src/v2/removeEverythingHere.js';
 import { removeBrowserExtras } from './browserRemoval.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks, wipeKeyValueStorage, deleteDatabases, restorePhraseWithoutAgent, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
 import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2/basisStorageNames.js';
@@ -10538,8 +10538,8 @@ async function wipeThisBrowserForRemoval() {
 function askRemoveAtStart() {
   const root = document.getElementById('circle-root') ?? document.body;
   return new Promise((resolve) => {
-    // another tab answered first: start again here, with the mark as that answer left it
-    const onOther = (e) => { if (e?.data === 'remove-decided') window.location.reload(); };
+    // another tab answered first: start again here, with the mark as that answer left it, and say so after the reload
+    const onOther = (e) => { if (e?.data === 'remove-decided') { rememberRemoveAnsweredElsewhere(ANSWERED_ELSEWHERE); window.location.reload(); } };
     try { tabsChannel()?.addEventListener('message', onOther); } catch { /* this tab only */ }
     const page = document.createElement('section');
     page.className = 'start-over';
@@ -10561,6 +10561,40 @@ function askRemoveAtStart() {
       return b;
     };
     page.append(h, p, button('circle.remove_everything.confirm_yes', 'cc-btn--danger', true), button('circle.remove_everything.confirm_no', 'cc-btn--quiet', false));
+    root.append(page);
+  });
+}
+// THE START'S ANSWER ANOTHER TAB DECIDED: this tab's "keep it" came after the other's clear began, its "remove" found
+// the mark gone (the other kept it, or removed it and was done), or the other's answer reloaded it while it asked. The
+// tab then starts as that answer left the device, and says so once: a person who chose one thing is not left to find
+// out that the other happened. Kept for the one reload in this tab's session storage (a removal's clear empties it, so
+// the boot takes it before anything is cleared).
+const REMOVE_ANSWERED_KEY = storageName('removeAnsweredElsewhere');
+function rememberRemoveAnsweredElsewhere(code) {
+  try { window.sessionStorage.setItem(REMOVE_ANSWERED_KEY, String(code)); } catch { /* not said after the reload */ }
+}
+function takeRemoveAnsweredElsewhere() {
+  try { const code = window.sessionStorage.getItem(REMOVE_ANSWERED_KEY); window.sessionStorage.removeItem(REMOVE_ANSWERED_KEY); return code || null; } catch { return null; }
+}
+function sayRemoveAnsweredElsewhere(code) {
+  const root = document.getElementById('circle-root') ?? document.body;
+  const words = removeAnsweredWords(code);
+  return new Promise((resolve) => {
+    const page = document.createElement('section');
+    page.className = 'start-over';
+    page.dataset.testid = 'remove-answered-elsewhere';
+    const h = document.createElement('h2');
+    h.textContent = t('circle.remove_everything.title');
+    const p = document.createElement('p');
+    p.setAttribute('role', 'status');
+    p.textContent = t(words.say);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cc-btn cc-btn--primary';
+    b.dataset.testid = 'remove-answered-elsewhere-go-on';
+    b.textContent = t(words.button);
+    b.addEventListener('click', () => { page.remove(); resolve(); });
+    page.append(h, p, b);
     root.append(page);
   });
 }
@@ -10646,6 +10680,7 @@ async function boot() {
   // reads or opens a store. A mark clears nothing by itself: the phrase is asked again.
   try {
     let mark = await readStartOverMark(markerVaultOver(window.localStorage));
+    let answeredElsewhere = takeRemoveAnsweredElsewhere();   // before a clear empties this tab's session storage
     // REMOVE EVERYTHING FROM THIS DEVICE, asked in Settings: the clear runs here, before anything opens a store, and the
     // start goes on as a first start. Not finished (another tab holds a database): said, and the next start tries again.
     if (isRemoveMark(mark)) {
@@ -10657,8 +10692,8 @@ async function boot() {
       // a clear that began and did not finish is not asked again: it goes on
       if (!removeClearBegan(mark) && !(await askRemoveAtStart())) {
         const kept = await cancelRemoveEverything(markerVault, { exclusive });
-        // another tab began the clear meanwhile: start again, which finishes it
-        if (!kept.kept) { window.location.reload(); return; }
+        // another tab began the clear meanwhile: start again, which finishes it, and say so after the reload
+        if (!kept.kept) { rememberRemoveAnsweredElsewhere(kept.code ?? 'clearing'); window.location.reload(); return; }
         tellOtherTabsRemoveDecided();
       } else {
         // the finish reads the mark again (another tab may have kept it meanwhile): nothing asked any more = a start; a
@@ -10666,9 +10701,11 @@ async function boot() {
         const gone = await finishRemoveEverythingAtBoot({ mark, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowserForRemoval, exclusive });
         if (gone.ran && !gone.ok) { showRemoveNotFinished(gone.code); return; }
         if (gone.ran) tellOtherTabsRemoveDecided();
+        if (gone.code === ANSWERED_ELSEWHERE) answeredElsewhere = gone.code;
       }
       mark = null;
     }
+    if (answeredElsewhere) { await initAppLocale().catch(() => {}); leaveStartLine(); await sayRemoveAnsweredElsewhere(answeredElsewhere); }
     let asked = false;
     try { asked = window.sessionStorage.getItem(START_OVER_PAGE_KEY) === '1'; window.sessionStorage.removeItem(START_OVER_PAGE_KEY); } catch { /* no page asked */ }
     if (mark || asked) { await initAppLocale().catch(() => {}); leaveStartLine(); showStartOver({ mark }); return; }

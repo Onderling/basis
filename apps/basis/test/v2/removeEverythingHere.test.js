@@ -52,7 +52,7 @@ describe('remove everything from this device', () => {
     expect(await readStartOverMark(vault)).toBeNull();
   });
 
-  it('a mark taken away while the ask was open (another tab chose keep) clears nothing', async () => {
+  it('a mark taken away while the ask was open (another tab chose keep) clears nothing, and says another tab answered', async () => {
     const vault = markerVaultOver(memStorage());
     await vault.set(START_OVER_PENDING_KEY, JSON.stringify({ stage: REMOVE_STAGE }));
     const mark = await readStartOverMark(vault);          // read at the start, before the ask
@@ -60,7 +60,7 @@ describe('remove everything from this device', () => {
     let wiped = 0;
     const r = await finishRemoveEverythingAtBoot({ mark, markerVault: vault, wipe: async () => { wiped += 1; } });
     expect(wiped, 'the kept identity is not wiped').toBe(0);
-    expect(r).toEqual({ ran: false });
+    expect(r, 'the shell is told, so it can say this tab did not decide').toEqual({ ran: false, code: 'answered-elsewhere' });
   });
 
   it('a clear that is refused (another tab holds a database) keeps the mark, so the next start tries again', async () => {

@@ -89,4 +89,29 @@ test.describe('remove everything from this device', () => {
     expect(left.workers, 'the service worker (and its push subscription) is gone').toBe(0);
     expect(after.keys.filter((k) => !isBasisStorageKey(k)).sort(), 'only the origin\'s own keys are not Basis\'s').toEqual(Object.keys(FOREIGN).sort());
   });
+
+  test('two tabs ask at the start; one keeps it: the other is told another tab answered, then starts as before', async ({ browser }) => {
+    const B = await bootPeer(browser, 'B');
+    try {
+      await gotoCircles(B.page);
+      const who = await whoAmI(B.page);
+      expect(who, 'the webid can be read').toBeTruthy();
+      const answer = await call(B.page, 'basis', 'remove-everything-here', { confirmed: true });
+      expect(answer).toEqual({ ok: true, reloadRequired: true });
+      // a second tab of the same browser, and the first started again: both ask
+      const second = await B.context.newPage();
+      await B.page.reload();
+      await second.goto(B.page.url());
+      await expect(B.page.locator('[data-testid="remove-at-start"]')).toBeVisible({ timeout: 60_000 });
+      await expect(second.locator('[data-testid="remove-at-start"]')).toBeVisible({ timeout: 60_000 });
+      // the second keeps it; the first, still asking, starts again and says that another tab answered
+      await second.locator('[data-testid="remove-at-start-no"]').click();
+      await expect(B.page.locator('[data-testid="remove-answered-elsewhere"]'), 'the first tab is told').toBeVisible({ timeout: 60_000 });
+      await B.page.locator('[data-testid="remove-answered-elsewhere-go-on"]').click();
+      expect(await whoAmI(B.page), 'kept: the same person starts').toBe(who);
+      expect((await storageNow(B.page)).keys, 'the mark is gone').not.toContain(MARK);
+    } finally {
+      await teardown([B]);
+    }
+  });
 });

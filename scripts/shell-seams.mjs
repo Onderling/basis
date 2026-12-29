@@ -704,6 +704,7 @@ export const SEAMS = Object.freeze([
   // REMOVE EVERYTHING FROM THIS DEVICE (Settings, `remove-everything-here`): the op marks on the shell's marker vault and
   // asks the restart; the start finishes it FIRST, before any store opens (`finishRemoveEverythingAtBoot`). The box hands
   // in no device: it has no person at a screen, and its data is its folder, removed by whoever runs it (the op says so).
+  { id: 'remove-everything-answered-elsewhere', pattern: /removeAnsweredWords\(/, shells: ['web'], why: 'a tab whose "keep it" lost to another tab\'s clear, or whose "remove" found the mark kept, started as the other answer left the device without a word (web only: the one shell with several tabs over one device\'s storage)' },
   { id: 'remove-everything-at-start', pattern: /finishRemoveEverythingAtBoot\(/, shells: ['web', 'mobile'], why: 'a removal that is marked and never finished leaves everything on the device while the person was told it goes' },
   { id: 'remove-everything-device', pattern: /removeEverythingDevice: \{ markerVault: markerVaultOver\(/, shells: ['web', 'mobile'], why: 'without it the removal answers "not here" on a device a person uses, and the store has no way to take Basis off it' },
   { id: 'stored-value-refusal-said', pattern: /onStoredValueRefused\(/, shells: ['web', 'mobile'], why: 'a change the person made that was not saved (the stored value could not be opened) must be said, not silently dropped' },

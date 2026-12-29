@@ -34,6 +34,38 @@ describe('watchCircleChanges', () => {
   });
 });
 
+describe('a run of unknown circles (boot opens each circle in turn)', () => {
+  // At boot every circle's open says 'opened', and the list read before it may not hold them all yet: one list re-read
+  // per circle was N reads for one boot. Changes that come while a re-read waits or runs share it, plus ONE more after it.
+  it('three unknown circles while a re-read runs: two re-reads in all, and each change is heard after one', async () => {
+    const src = source(); const heard = []; const known = new Set(); let refreshes = 0; let release;
+    const subscribe = watchCircleChanges({ onCircleChanged: src.on, knows: (cid) => known.has(cid), refresh: () => {
+      refreshes += 1;
+      if (refreshes === 1) return new Promise((r) => { release = () => { known.add('a'); r(); }; });
+      known.add('b'); known.add('c'); return Promise.resolve();
+    } });
+    subscribe((cid) => heard.push(cid));
+    src.fire('a'); await tick();
+    src.fire('b'); src.fire('c'); await tick();
+    expect(refreshes).toBe(1);
+    release(); for (let i = 0; i < 6; i += 1) await tick();
+    expect(refreshes).toBe(2);
+    expect(heard.sort()).toEqual(['a', 'b', 'c']);
+  });
+  it('the re-read after is skipped when the one in flight already brought every waiting circle', async () => {
+    const src = source(); const heard = []; const known = new Set(); let refreshes = 0; let release;
+    const subscribe = watchCircleChanges({ onCircleChanged: src.on, knows: (cid) => known.has(cid), refresh: () => {
+      refreshes += 1; return new Promise((r) => { release = () => { known.add('a'); known.add('b'); r(); }; });
+    } });
+    subscribe((cid) => heard.push(cid));
+    src.fire('a'); await tick();
+    src.fire('b'); await tick();
+    release(); for (let i = 0; i < 6; i += 1) await tick();
+    expect(refreshes).toBe(1);
+    expect(heard.sort()).toEqual(['a', 'b']);
+  });
+});
+
 describe('a circle held WITHOUT its name yet', () => {
   // The two-phone walk: one phone's list said "Circle without a name" for a circle whose own screen and the other phone
   // had the name. The list held the circle before its name landed, so the head counted it as known and never re-read

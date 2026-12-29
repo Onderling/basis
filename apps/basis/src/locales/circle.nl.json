@@ -1974,6 +1974,14 @@
       "text": "Gebruik letters of cijfers in je naam.",
       "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
     },
+    "onboarding_handle_bot": {
+      "text": "Die naam hoort bij een bot in een van je kringen. Kies een andere naam.",
+      "doc": "A name typed as the person's name (Today's name card, \"Your name\", the settings) is the name a current bot of one of their circles goes by: not saved, since the roster refuses it."
+    },
+    "onboarding_handle_partly": {
+      "text": "Deels opgeslagen: je naam in kringen is veranderd, de naam op je kaart niet. Probeer het nog eens.",
+      "doc": "The person's name: the name in circles was saved, the name on their card could not be (Today's name card, \"Your name\", the settings)."
+    },
     "onboarding_intro_title": {
       "text": "Nieuw bij Basis?",
       "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
@@ -10714,41 +10722,13 @@
         "text": "Verbinding",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
-      "handle": {
-        "text": "Handle",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "handle_hint": {
-        "text": "kleine letters, cijfers, koppeltekens",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
       "save": {
         "text": "Opslaan",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_name": {
-        "text": "Weergavenaam",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_hint": {
-        "text": "Hoe anderen je zien",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "holiday": {
         "text": "Vakantiestand",
         "doc": "Mobile settings wizard: the holiday toggle."
-      },
-      "save_handle": {
-        "text": "Handle opslaan",
-        "doc": "Mobile settings wizard: save the handle."
-      },
-      "save_display": {
-        "text": "Weergavenaam opslaan",
-        "doc": "Mobile settings wizard: save the display name."
-      },
-      "display_placeholder": {
-        "text": "Wat anderen zien",
-        "doc": "Mobile settings wizard: display-name field placeholder."
       },
       "other_url": {
         "text": "Anders (voer URL in)",
@@ -10765,14 +10745,6 @@
       "pod_disconnecting": {
         "text": "Loskoppelen…",
         "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
-      },
-      "saved": {
-        "text": "{{what}} bewaard.",
-        "doc": "Mobile settings wizard: a field was saved; {{what}} is the field's own label."
-      },
-      "handle_placeholder": {
-        "text": "bijv. alice",
-        "doc": "Settings wizard (phone): the handle placeholder."
       },
       "title": {
         "text": "Instellingen",

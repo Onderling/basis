@@ -149,6 +149,8 @@ export const STORAGE = Object.freeze({
   nativeCalendarIds:      row('basis.nativeCalendar.eventIdMap', 'key', [M], 'throwaway', 'sealed', k('json')),
   inFlightFlows:          row('basis.in-flight-flows', 'key', [W, M], 'throwaway', 'unwritten: an exported constant nothing writes under', OPAQUE),
   startOverPage:          row('basis.startOverPage', 'key', [W], 'keep', 'not content: a one-load flag that opens the start-over page (web sessionStorage)', k('flag')),
+  // a removal's start ask that another tab answered: said once after this tab's reload, then gone
+  removeAnsweredElsewhere: row('basis.removeAnsweredElsewhere', 'key', [W], 'keep', 'not content: a one-load code that says another tab answered the removal ask (web sessionStorage)', k('string')),
   // the offer stash: the next start joins the circles it names; a device that forgets it comes back enrolled and
   // in no circle (the box keeps it explicitly)
   enrollOffer:            row('basis.enrollOffer', 'key', [W, M, B], 'keep', 'not sealable: stashed under the throwaway self\'s key and read after the enrol ceremony, across the key change (realAgent.js)', k('string')),

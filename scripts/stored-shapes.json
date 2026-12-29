@@ -68,6 +68,7 @@
     "pushDevice": {"v":1,"carrier":"snapshot"},
     "reciprocityQueue": "opaque",
     "relayUrl": {"v":"none","value":"string"},
+    "removeAnsweredElsewhere": {"v":"none","value":"string"},
     "rootKeyDb": "opaque",
     "screenBlocksCache": {"v":"none","value":"json"},
     "screenClient": {"v":"none","value":"json"},

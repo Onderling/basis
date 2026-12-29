@@ -15,7 +15,7 @@ import { partStyles } from '../src/screens/v2/partStyles.js';
 import { THEME } from '../../basis/src/v2/theme.js';
 
 const read = (p) => readFileSync(resolve(__dirname, p), 'utf8');
-const theme = { color: THEME.color };
+const theme = { ...THEME, color: THEME.color };
 
 describe('the buttons, from the one look', () => {
   // (no "not the terracotta" here any more: the looks took the terracotta out of the theme, so accentInk is the ink)
@@ -38,12 +38,27 @@ describe('the label, the row and the empty line', () => {
   });
 });
 
+describe('the page header', () => {
+  it('the way back on its own line above the title, small and grey; the title in the screen title size', () => {
+    const h = partStyles(theme).header;
+    expect(h.backText).toMatchObject({ fontSize: THEME.type.small, color: THEME.color.inkSoft });
+    expect(h.title).toMatchObject({ fontSize: THEME.type.title, color: THEME.color.ink });
+    const parts = read('../src/screens/v2/Parts.js');
+    // the back stands before (above) the title's row, never in it
+    expect(parts.indexOf('s.backText')).toBeLessThan(parts.indexOf('<View style={s.row}>'));
+  });
+});
+
 describe('the short choice (the fifth part)', () => {
-  it('round shapes with a line; the chosen one in the primary\'s colours; only for a short choice', () => {
+  it('equal parts in one row inside one outline, the app\'s letter; the chosen one in the primary\'s colours; only for a short choice', () => {
     const p = partStyles(theme).pick;
     const b = btnStyles(theme);
-    expect(p.one.borderRadius).toBe(999);
-    expect(p.one.borderColor).toBe(THEME.color.line);
+    expect(p.box.flexWrap).toBe('nowrap');
+    expect(p.box.borderColor).toBe(THEME.color.line);
+    expect(p.box.borderRadius).toBe(THEME.radius.pill);
+    expect(p.one.flex).toBe(1);
+    expect(p.text.fontFamily).toBeUndefined();   // the app's own letter, never the typewriter one
+    expect(p.text.fontSize).toBe(THEME.type.small);
     expect(p.oneOn.backgroundColor).toBe(b.primary.box.backgroundColor);
     expect(p.textOn.color).toBe(b.primary.text.color);
     const parts = read('../src/screens/v2/Parts.js');

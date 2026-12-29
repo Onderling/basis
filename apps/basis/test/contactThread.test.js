@@ -107,6 +107,7 @@ describe('renderContactThread', () => {
     const person = renderContactThread(document.createElement('div'), { name: 'Bea', t,
       sealed: { level: 'person', nameLabel: 'circle.contacts.sealed_person', header: null } });
     expect(person.querySelector('.cc-cthread__sealed'), 'a seal line in the strong case').toBeNull();
+    expect(person.querySelector('.cc-cthread__header')?.dataset.sealLevel, 'the level stays readable on the header').toBe('person');
     expect(person.textContent).not.toMatch(/🔐|🔒/);
     person.querySelector('.cc-cthread__title').click();   // the strong case stays findable in words: a tap on the name
     expect(person.querySelector('.cc-cthread__sealed-note')?.hidden).toBe(false);

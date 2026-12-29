@@ -135,6 +135,8 @@ export function renderContactThread(container, {
   // What a direct message here is sealed to (the shared `contactSealMark`; the host decides, this paints). Sealed to the
   // PERSON is the normal case and the header says nothing; a tap on the name gives it in words. Sealed to a DEVICE
   // only (or not read: the weaker case, so silence is never a guess), one plain line, its explanation behind a tap.
+  // the level as a fact on the header in both cases (what a reader or a walk asks), painted or not
+  if (sealed?.level) header.dataset.sealLevel = sealed.level;
   const sealNote = document.createElement('p');
   sealNote.className = 'cc-cthread__sealed-note';
   sealNote.hidden = true;

@@ -373,7 +373,7 @@
   },
   "askCircleMedia": {
     "what": "Ask the member who posted a file in the circle for it, when this device missed it.",
-    "params": {"groupId": "which circle", "key": "the file's mark", "to": "to whom"}
+    "params": {"groupId": "which circle", "key": "the file's mark", "digest": "the file's fingerprint, as the post names it", "to": "to whom"}
   },
   "broadcastCircleRecipe": {
     "what": "Send a shared template to the members.",

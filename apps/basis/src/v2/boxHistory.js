@@ -15,16 +15,26 @@
  *
  * WITHIN ONE DATA VERSION: the head carries the data mark every host writes under (`DATA_MARK`, the declared data breaks). A folder written under
  * another mark is never read: it is set aside whole (`exports/history-other-version-<when>/`, kept, never opened) and
- * the mirror starts a new folder. Across a data break only the household file crosses.
+ * the mirror starts a new folder. Across a data break only the household file crosses. A head that will not open (the
+ * folder was sealed by another box, another seed) cannot say its data version: it counts as another one, so the folder
+ * is set aside once instead of being tried at every start. Only the newest `BOX_HISTORY_SET_ASIDE_KEPT` set-aside
+ * folders are kept: the shelf does not grow by one folder per data break.
  */
 import path from 'node:path';
-import { existsSync, renameSync } from 'node:fs';
+import { existsSync, renameSync, readdirSync, rmSync } from 'node:fs';
 import { createSealedPodDataSource } from '@onderling/pod-client';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { fileStorageBackend } from './boxStorage.js';
 import { readHistoryHead, DATA_MARK } from './historyMirror.js';
 
 /** The folder on the box's shelf the mirror writes into. */
 export const BOX_HISTORY_DIR = path.join('exports', 'history');
+
+/** How many set-aside history folders the box keeps (the newest); an older one is removed when a new one is set aside. */
+export const BOX_HISTORY_SET_ASIDE_KEPT = param({ key: 'boxHistory.setAsideKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 3 });
+
+/** The mark said for a head that is there but will not open: never a mark a box writes under. */
+const UNREADABLE = '(a head this box cannot open)';
 
 /** The fields of a thread row that ride the head: its settings, never what was said. */
 const THREAD_SETTINGS = ['id', 'type', 'memory', 'lang'];
@@ -50,10 +60,26 @@ async function headMarksIn(folder, sealed) {
   const marks = new Set();
   for (const key of await folder.list('')) {
     if (!key.endsWith('history/head.json')) continue;
+    // the file is listed, so a head that reads back as nothing would not open (sealed by another box, or broken)
     const head = await readHistoryHead(sealed, key.slice(0, -'head.json'.length));
-    if (head) marks.add(head.mark ?? null);
+    marks.add(head ? (head.mark ?? null) : UNREADABLE);
   }
   return marks;
+}
+
+/** Removes all but the newest `keep` set-aside folders beside `dir` (their names sort by the moment they were set aside). */
+function pruneSetAside(dir, keep, logger) {
+  const parent = path.dirname(dir);
+  const stem = `${path.basename(dir)}-other-version-`;
+  let names = [];
+  try { names = readdirSync(parent).filter((n) => n.startsWith(stem)).sort(); } catch { return []; }
+  const gone = names.slice(0, Math.max(0, names.length - Math.max(1, keep)));
+  for (const n of gone) {
+    try { rmSync(path.join(parent, n), { recursive: true, force: true }); }
+    catch (err) { logger.warn?.(`[box-history] could not remove the old set-aside folder ${n}: ${err?.message ?? err}`); }
+  }
+  if (gone.length) logger.info?.(`[box-history] removed ${gone.length} older set-aside history folder(s); the newest ${Math.max(1, keep)} stay`);
+  return gone;
 }
 
 /**
@@ -85,7 +111,8 @@ export function boxHistoryComposition({ dataDir, threads, onRestored = null, mar
           const aside = `${dir}-other-version-${now().toISOString().replace(/[:.]/g, '-')}`;
           renameSync(dir, aside);
           outcome.setAside = aside;
-          logger.warn?.(`[box-history] the history folder was written under another data version (${[...marks].join(' ') || 'none'}; this box: ${mark}). It is not read: set aside as ${aside}. Across a data break only the household file crosses.`);
+          pruneSetAside(dir, BOX_HISTORY_SET_ASIDE_KEPT, logger);
+          logger.warn?.(`[box-history] the history folder was written under another data version (${[...marks].map((m) => m ?? 'none').join(' ')}; this box: ${mark}). It is not read: set aside as ${aside}. Across a data break only the household file crosses.`);
           folder = folderPodSource(dir);
           sealed = createSealedPodDataSource({ podSource: folder, podUrl: 'box://', strategy });
         }

@@ -1259,14 +1259,23 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
 
   /**
    * `/vergeet` — the person's own thread emptied, now: every turn of it on this device (the log's purge, scoped to their
-   * thread). From their private door only. What the turns did stays — it is the household's, in its stores.
+   * thread), and the thread's row with its settings (memory mode, language), so a restore shows no trace of it. From their
+   * private door only. What the turns did stays — it is the household's, in its stores. The reply is said in the
+   * thread's language before the row goes.
    */
   async function forgetOp(person, ctx) {
     if (!person || typeof threads?.memory?.forget !== 'function') return { ok: false, error: 'unwired' };
     const tp = personT(person);
     if (!(await fromPrivateDoor(person, ctx))) return { ok: false, error: { code: 'not-private', message: tp('circle.bot.forget_not_private') } };
     const count = threads.memory.forget(person);
-    return { ok: true, message: tp('circle.bot.forget_done', { count }) };
+    const done = tp('circle.bot.forget_done', { count });
+    const dropped = await threads.drop?.(person);
+    // a setting the person chose goes back to the standard with the row: said, never silent (memory off coming back on most)
+    const reset = dropped?.memoryBack ? 'circle.bot.forget_settings_reset_memory' : (dropped?.reset ? 'circle.bot.forget_settings_reset' : null);
+    const message = reset ? `${done} ${tp(reset)}` : done;
+    // the history mirror's head carries the thread rows' settings: written again now, so the backup has no trace of it
+    try { await callSkill('household', 'flushHistoryMirror', { head: true }); } catch { /* a host with no mirror */ }
+    return { ok: true, message };
   }
 
   /**

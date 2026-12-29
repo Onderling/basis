@@ -45,7 +45,8 @@ describe('the persona panel and the settings button — parity', () => {
     expect(personaButtonRN).toMatch(/availabilityRing\(availability, \{ connected \}\)/);
     // connection is the relay fact, from the one shared helper on both shells (no second source)
     expect(webHost).toMatch(/connectedAtRelay\(_peerAgent\?\.relays\?\.list\?\.\(\) \?\? \[\]\)/);
-    expect(launcher).toMatch(/connectedAtRelay\(bundle\?\.agent\?\.relays\?\.list\?\.\(\) \?\? \[\]\)/);
+    // the phone keeps it current through the shared watcher (it reads the same helper), not a read per view change
+    expect(launcher).toMatch(/watchRelayConnected\(watchedAgent, setConnectedNow\)/);
     expect(personaButtonRN).toMatch(/personaButtonLabel\(/);
     // the panel's availability row (its words and "Change") is the projection's; its tap opens the availability screen
     expect(launcher).toMatch(/if \(id === 'availability'\) setView\('availability'\);/);

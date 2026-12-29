@@ -103,4 +103,31 @@ describe('a member is spoken to from the address it admits', () => {
     expect(s.speakAs(C, 'bob', 'persona-address', holdsAll)).toBe('persona-address');
     expect(s.reintroduceDue(C, 'bob', 'persona-address')).toBe(false);
   });
+  it("a member's ask-back to the new address is no sign it admits it: it hears from the old one until its own envelope to the new is read", () => {
+    const s = rekeyed(createSpeakAsHeard(), 'old');
+    s.heard(C, 'bob', 'old');
+    // the door counts the ask (and each repeat of it) before its payload is read…
+    s.heard(C, 'bob', 'new');
+    s.askedBack(C, 'bob', 'new');
+    s.heard(C, 'bob', 'new');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('old');
+    // …and what it writes to the old address after the move still counts there
+    s.heard(C, 'bob', 'old');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('old');
+    // its own envelope to the new address, read: heard there
+    s.spoke('bob', 'new');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('new');
+    s.heard(C, 'bob', 'new');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('new');
+  });
+
+  it('an ask-back from a member never heard before leaves it unheard: the current address', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'old');
+    s.heard(C, 'bob', 'new');
+    s.askedBack(C, 'bob', 'new');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('new');
+    s.spoke('cas', 'new');   // another member's envelope ends nothing of bob's
+    s.heard(C, 'bob', 'old');
+    expect(s.speakAs(C, 'bob', 'new', holdsAll)).toBe('old');
+  });
 });

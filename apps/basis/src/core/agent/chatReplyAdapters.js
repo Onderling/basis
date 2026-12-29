@@ -701,6 +701,7 @@ export function createChatReplyAdapters({
         // after the trail-derived roster (B1) started returning members.
         groupId: data.groupId,
         members: data.members,
+        ...(Array.isArray(data.bound) ? { bound: data.bound } : {}),   // every address the fold ever bound (the ask-back's read)
         // The chat-shell item (shape 2) is now a PROJECTION of the ONE canonical
         // Member (kring-host), not a hand-reshape: `memberToChatItem(memberFrom(row))`.
         // Identity 5B/C — the recorded per-circle address rides through

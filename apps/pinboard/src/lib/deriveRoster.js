@@ -69,6 +69,32 @@ export function addressStatementsOf(spineStatements = []) {
 }
 
 /**
+ * EVERY ADDRESS THIS CIRCLE'S FOLD EVER BOUND, read off the fold's own inputs and its rows: a founder's, a joiner's (and
+ * the admin's as the joiner recorded it), a member's own address statement, the address a join names, a retired one,
+ * and every address on a row. A removed member's stays in it (their redemption is still in the trail), and so does an
+ * address retired by a re-key or a revoke. What only an announcement brings is not bound until a join admits it. The
+ * ask-back reads it (restoredCircleAskBack.js): an address in it is known, and a refusal of it is no newcomer's.
+ * @returns {string[]}
+ */
+export function boundAddressesOf({ redemptions = [], founderWebids = [], founderFacts = {}, spineStatements = [], ceremonyRetirements = [], rows = [] } = {}) {
+  const out = new Set();
+  const add = (a) => { if (typeof a === 'string' && a) out.add(a); };
+  for (const w of founderWebids ?? []) add(founderFacts?.[w]?.circleAddress);
+  for (const it of redemptions ?? []) {
+    const src = it?.source ?? {};
+    if (src.redeemedBy && src.channel !== 'announce') { add(src.circleAddress); for (const x of src.circleAddresses ?? []) add(x?.address); }
+    add(src.confirmedByCircleAddress); for (const x of src.confirmedByCircleAddresses ?? []) add(x?.address);
+  }
+  for (const st of addressStatementsOf(spineStatements)) add(st.payload.address);
+  for (const st of [...(spineStatements ?? []), ...(ceremonyRetirements ?? [])]) {
+    if (st?.kind === 'join') add(st.payload?.circleAddress);
+    if (st?.kind === 'address-revoke') add(st.subject);
+  }
+  for (const r of rows ?? []) { add(r?.circleAddress); for (const x of r?.retiredAddresses ?? []) add(x?.address); }
+  return [...out];
+}
+
+/**
  * EVERY link proof `deriveRoster` checks, read off the same inputs in the same way: a joiner's address (and the extra
  * proven ones on its row), the admin's as the joiner recorded it, a founder's from its creation statement. One list,
  * so the ahead pass below and the fold cannot disagree (a test pins it: after the pass the fold checks nothing again).

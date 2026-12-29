@@ -70,13 +70,15 @@ export async function startJourneyRelay(opts = {}) {
      * the held ones (last first, with reverse). The bytes are never changed: this is what a relay can do without a key.
      * `set(mode, { to })` limits the mode to the sockets that registered one of the addresses in `to` (the frames to
      * one device, for a case where only that device must miss a statement); every other socket passes. `set(mode, { sentBy, sentTo })`
-     * limits it to the envelopes one address sends another (both read off the frame), wherever they registered.
+     * limits it to the envelopes one address sends another (both read off the frame), wherever they registered; either
+     * may be a list (a device's own address and its circle address: every envelope one device sends the other).
      * In-process relays only. Returns the controller; `stop()` puts every socket back.
      */
     meddle() {
       let mode = 'pass'; let only = null; let pair = null; let dropped = 0;
       const between = (raw, { sentBy, sentTo }) => {
-        try { const e = JSON.parse(String(raw))?.envelope; return e?._from === sentBy && e?._to === sentTo; } catch { return false; }
+        const has = (want, a) => (Array.isArray(want) ? want.includes(a) : want === a);
+        try { const e = JSON.parse(String(raw))?.envelope; return has(sentBy, e?._from) && has(sentTo, e?._to); } catch { return false; }
       };
       const addressesOf = new WeakMap();   // socket → the addresses it registered
       const recorded = []; const held = [];

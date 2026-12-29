@@ -33,6 +33,8 @@ export const REINTRODUCE_EVERY_MS = param({ key: 'circle.reintroduceAddressEvery
  * @param {() => number} [a.now]
  * @returns {{
  *   heard: (circleId: string, memberKey: string, ownAddress: string) => void,
+ *   askedBack: (circleId: string, memberKey: string, ownAddress: string) => void,   the member asked this address back: no sign
+ *   spoke: (memberKey: string, ownAddress: string) => void,   a member's own envelope (no ask-back) was read at this address
  *   speakAs: (circleId: string, memberKey: string, current: string|null, holds: (address: string) => boolean) => string|null,
  *   moved: (circleId: string, address: string) => void,     this device switched off this address (a re-key)
  *   retired: (circleId: string, address: string) => void,   this device retired its own address (its address-revoke left)
@@ -48,6 +50,7 @@ export function createSpeakAsHeard({ reintroduceEveryMs = REINTRODUCE_EVERY_MS, 
   const gone = new Map();     // circleId → Map(own address → when this device retired it)
   const introduced = new Map(); // circleId → Map(memberKey → { current, at }) the last re-introduction
   const movedOff = new Map();   // circleId → Set of own addresses this device switched off by a re-key
+  const askedAt = new Map();    // circleId → Map(memberKey → the own address that member asked back, not heard there yet)
 
   const rankOf = (circleId, address) => {
     let list = order.get(circleId);
@@ -66,13 +69,40 @@ export function createSpeakAsHeard({ reintroduceEveryMs = REINTRODUCE_EVERY_MS, 
   return {
     heard(circleId, memberKey, ownAddress) {
       if (![circleId, memberKey, ownAddress].every(isStr)) return;
+      // the door counts what it admits before the payload is read; at an address the member ASKED BACK it counts nothing
+      // until an envelope of its own is read there (`spoke`): a repeat of the ask passes the door again
+      if (askedAt.get(circleId)?.get(memberKey) === ownAddress) return;
       const rank = rankOf(circleId, ownAddress);
       const members = sub(heardAt, circleId);
       const was = members.get(memberKey);
       // never back: a late envelope to an older address does not undo that the member reached a newer one
       if (was && rankOf(circleId, was.address) > rank) return;
       seq += 1;
-      members.set(memberKey, { address: ownAddress, at: seq });
+      // `before`: where the member was heard before it first reached THIS address (what `askedBack` goes back to)
+      const before = was?.address === ownAddress ? was.before : (was ? { address: was.address, at: was.at } : null);
+      members.set(memberKey, { address: ownAddress, at: seq, before });
+    },
+    // A MEMBER'S ASK-BACK (restoredCircleAskBack.js) came to this address: it asks because it does NOT admit the address
+    // yet, so what the door counted for it is undone (the member goes back to where it was heard before it reached this
+    // address; nowhere: it is spoken to from the current one, as a member never heard), and nothing more counts there
+    // until the member's own envelope to it is read (`spoke`)
+    askedBack(circleId, memberKey, ownAddress) {
+      if (![circleId, memberKey, ownAddress].every(isStr)) return;
+      sub(askedAt, circleId).set(memberKey, ownAddress);
+      const members = heardAt.get(circleId);
+      const now = members?.get(memberKey);
+      if (!now || now.address !== ownAddress) return;
+      if (now.before) members.set(memberKey, { ...now.before, before: null }); else members.delete(memberKey);
+    },
+    // an envelope from a member to an address of mine was read and is NOT an ask-back: where it asked back, it now
+    // writes as one that admits the address, and is heard there
+    spoke(memberKey, ownAddress) {
+      if (!isStr(memberKey) || !isStr(ownAddress)) return;
+      for (const [circleId, m] of askedAt) {
+        if (m.get(memberKey) !== ownAddress) continue;
+        m.delete(memberKey); if (!m.size) askedAt.delete(circleId);
+        this.heard(circleId, memberKey, ownAddress);
+      }
     },
     speakAs(circleId, memberKey, current, holds) {
       if (isStr(current)) rankOf(circleId, current);
@@ -130,6 +160,6 @@ export function createSpeakAsHeard({ reintroduceEveryMs = REINTRODUCE_EVERY_MS, 
       const set = movedOff.get(circleId);
       return set ? (order.get(circleId) ?? []).filter((a) => set.has(a)) : [];
     },
-    forget(circleId) { order.delete(circleId); heardAt.delete(circleId); gone.delete(circleId); introduced.delete(circleId); movedOff.delete(circleId); },
+    forget(circleId) { order.delete(circleId); heardAt.delete(circleId); askedAt.delete(circleId); gone.delete(circleId); introduced.delete(circleId); movedOff.delete(circleId); },
   };
 }

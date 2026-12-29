@@ -1,7 +1,8 @@
 /**
  * A circle's settings carry the person's own switches for that circle (the member override), on both shells, saved at
- * once: "Tasks → My things" (the claim mirror reads it) and "Lines I want to see" (the conversation's notices read it).
- * A switch is a row only while production reads it: "Agents may contact me" is not one yet.
+ * once: "Tasks → My things" (the claim mirror reads it), "Agents may contact me" (the secure agent's inbound gate
+ * reads it; that it binds through the shells' membrane is agentsMayContactMeBites.test.js) and "Lines I want to see"
+ * (the conversation's notices read it).
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
@@ -23,6 +24,7 @@ describe("a circle's own settings row", () => {
   it('names the switch, reads it from the override, and its patch is the one the claim mirror reads', async () => {
     expect(circleOwnRows({}).map((r) => [r.key, r.labelKey, r.on])).toEqual([
       ['tasksToPersonal', 'circle.override.tasksToPersonal', false],
+      ['agentsMayContactMe', 'circle.override.agentsMayContactMe', true],
       ...NOTICE_KINDS.map((k) => [`notice:${k}`, `circle.notices.${k}`, wantsNotice(k, { policy: null, override: {} })]),
     ]);
     expect(circleOwnRows({}).filter((r) => r.groupKey === 'circle.override.notices')).toHaveLength(NOTICE_KINDS.length);
@@ -31,7 +33,6 @@ describe("a circle's own settings row", () => {
     expect(circleOwnRows(await store.get('c-buurt'))[0].on).toBe(true);
     expect(circleOwnRows(await store.get('c-werk'))[0].on).toBe(false);
     expect(() => circleOwnPatch('chatOff', true)).toThrow();
-    expect(() => circleOwnPatch('agentsMayContactMe', false)).toThrow();
     expect(() => circleOwnPatch('notice:bogus', true)).toThrow();
   });
 

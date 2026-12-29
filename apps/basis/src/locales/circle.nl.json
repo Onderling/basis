@@ -2832,6 +2832,10 @@
     }
   },
   "settings": {
+    "own_agents_hint": {
+      "text": "Uit: een bot of agent in deze kring kan je niets sturen.",
+      "doc": "Under the switch Agents may contact me in a circle's settings: what switching it off does."
+    },
     "own_tasks_hint": {
       "text": "Een taak die je in deze kring oppakt, staat ook op je eigen lijst, Mijn dingen, zolang hij van jou is.",
       "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
@@ -3561,6 +3565,10 @@
     "chatOff": {
       "text": "Chat uitzetten",
       "doc": "Override: silence this circle's chat for me."
+    },
+    "agentsMayContactMe": {
+      "text": "Agents mogen mij aanspreken",
+      "doc": "Override: allow LLM agents to address me."
     },
     "tasksToPersonal": {
       "text": "Taken → Mijn dingen",

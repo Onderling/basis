@@ -11,12 +11,16 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { bootRealAgentNode, connectNodesOverBus, pairCircle, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
 import { reindexCircle } from '../src/v2/householdRosterPairing.js';
+import { createMemberOverrideStore } from '../src/v2/circlePolicyStore.js';
+import { circleOwnPatch } from '../src/v2/circleOwnSettings.js';
 
 const memoryStore = () => { const m = new Map(); return { get: async (id) => m.get(id) ?? null, set: (id, v) => m.set(id, v) }; };
+// the override store both shells write the circle-settings row into, over memory
+const overrideStoreInMemory = () => { const m = new Map(); return createMemberOverrideStore({ load: async (id) => m.get(id) ?? null, save: async (id, v) => { m.set(id, v); } }); };
 const pull = (n, gid) => n.membershipCatchUp?.requestCircle(gid, { callSkill: (a, o, x) => n.agent.callSkill(a, o, x) });
 
 describe('the agent gate, as the shells compose it', () => {
-  let bot; let frits; let G; const overrides = memoryStore(); const policies = memoryStore();
+  let bot; let frits; let G; const overrides = overrideStoreInMemory(); const policies = memoryStore();
 
   beforeAll(async () => {
     bot = await bootRealAgentNode('bot', { itemsLane: true });
@@ -44,12 +48,12 @@ describe('the agent gate, as the shells compose it', () => {
   }, 60_000);
 
   it('"Agents may contact me" off: the bot\'s next line is dropped at Frits\'s membrane', async () => {
-    overrides.set(G, { agentsMayContactMe: false });
+    await overrides.update(G, circleOwnPatch('agentsMayContactMe', false));   // the row's switch, as both shells write it
     const before = dropped();
     await say('nog een van de bot');
     expect(await until(() => (dropped() > before ? true : null), { timeout: 20_000, step: 200 }), 'the membrane dropped nothing from the bot').toBe(true);
     expect(textsAtFrits()).not.toContain('nog een van de bot');
-    overrides.set(G, { agentsMayContactMe: true });
+    await overrides.update(G, circleOwnPatch('agentsMayContactMe', true));
   }, 60_000);
 
   it('the circle says no agents: dropped too, whatever Frits chose', async () => {

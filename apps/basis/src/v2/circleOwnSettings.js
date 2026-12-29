@@ -10,13 +10,7 @@
 
 import { NOTICE_KINDS, wantsNotice } from './noticeSettings.js';
 
-/**
- * The switches of their own, in their order on the page. Each is a row only while something in production reads it:
- * `tasksToPersonal` is read by the claim mirror, which both shells compose (`agent.useClaimMirror({ getOverride })`).
- * The override's `agentsMayContactMe` is not a row: the secure agent's inbound agent block reads it only when its
- * circle enforcement is given the circle's policy, members and envelope circle, and the shells' membrane does not
- * give those yet.
- */
+/** The switches of their own, in their order on the page. */
 export const CIRCLE_OWN_ROWS = Object.freeze([
   Object.freeze({
     key: 'tasksToPersonal',
@@ -24,6 +18,14 @@ export const CIRCLE_OWN_ROWS = Object.freeze([
     hintKey: 'circle.settings.own_tasks_hint',
     read: (o) => o?.flowThrough?.tasksToPersonal === true,
     patch: (on) => ({ flowThrough: { tasksToPersonal: on === true } }),
+  }),
+  // read by the secure agent's inbound gate (isInboundAgentBlockedLocal): off drops an agent of this circle
+  Object.freeze({
+    key: 'agentsMayContactMe',
+    labelKey: 'circle.override.agentsMayContactMe',
+    hintKey: 'circle.settings.own_agents_hint',
+    read: (o) => o?.agentsMayContactMe !== false,
+    patch: (on) => ({ agentsMayContactMe: on === true }),
   }),
 ]);
 

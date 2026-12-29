@@ -427,9 +427,13 @@
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
     }
   },
-  "members": {
+  "members_one": {
+    "text": "{{count}} member",
+    "doc": "Member count on a circle tile and the circle header, for one member; {{count}} interpolated."
+  },
+  "members_other": {
     "text": "{{count}} members",
-    "doc": "Member count on a circle tile; {{count}} interpolated."
+    "doc": "Member count on a circle tile and the circle header, for more than one (or none); {{count}} interpolated."
   },
   "admin_via": {
     "founder": {
@@ -608,6 +612,36 @@
     }
   },
   "tile": {
+    "said": {
+      "chore_claimed": {
+        "text": "{{noun}} '{{title}}' is taken.",
+        "doc": "A circle tile's preview of the circle's own answer about a task taken by the person; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_theirs": {
+        "text": "{{noun}} '{{title}}' is {{name}}'s.",
+        "doc": "A circle tile's preview of the circle's own answer about a task now someone's ({{name}}); {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_given": {
+        "text": "{{noun}} '{{title}}' is assigned.",
+        "doc": "A circle tile's preview of the circle's own answer about a task assigned to someone; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_open": {
+        "text": "{{noun}} '{{title}}' is nobody's now.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given back to nobody; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_due": {
+        "text": "{{noun}} '{{title}}' has a day.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given a day; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_removed": {
+        "text": "{{noun}} '{{title}}' is removed.",
+        "doc": "A circle tile's preview of the circle's own answer about a task removed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_edited": {
+        "text": "{{noun}} '{{title}}' is changed.",
+        "doc": "A circle tile's preview of the circle's own answer about a task changed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      }
+    },
     "menu": {
       "pin": {
         "text": "Pin to top",

@@ -62,10 +62,14 @@ describe('paintDeliveryChip', () => {
 
   it('advances to stored — the receipt the recipient chose to send', () => {
     const { root } = mountBubble('m1', 'maybe-received');
-    paintDeliveryChip(root, 'm1', 'stored', { tr: t });
+    let retried = 0;
+    paintDeliveryChip(root, 'm1', 'stored', { tr: t, onRetryDelivery: () => { retried += 1; } });
     expect(chipState(root)).toBe('stored');
-    expect(root.querySelector('.circle-view__bubble-delivery').tagName)
-      .toBe('SPAN');   // arrived: nothing to retry
+    // arrived: the tap only puts the words in the line, nothing to retry
+    const chip = root.querySelector('.circle-view__bubble-delivery');
+    chip.click(); chip.click();
+    expect(chip.dataset.words).toBe('shown');
+    expect(retried).toBe(0);
   });
 
   it('places a chip on a bubble that had none', () => {

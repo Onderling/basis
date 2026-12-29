@@ -12,7 +12,7 @@ export function partStyles(theme) {
     header: {
       box: { paddingTop: sp[H.box.padY], paddingBottom: sp[H.box.between], gap: sp[H.box.gap] },
       back: { alignSelf: 'flex-start', paddingVertical: sp[H.back.padY] },
-      backText: { fontSize: ty[H.back.size], color: c[H.back.fg] },
+      backText: { fontSize: ty[H.back.size], fontWeight: wt[H.back.weight], color: c[H.back.fg] },
       row: { flexDirection: 'row', alignItems: 'center', gap: sp[H.title.gap] },
       title: { flex: 1, fontSize: ty[H.title.size], fontWeight: wt[H.title.weight], color: c[H.title.fg] },
     },

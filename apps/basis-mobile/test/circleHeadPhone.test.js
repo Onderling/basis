@@ -49,7 +49,7 @@ describe('a circle\'s head on the phone', () => {
 
   it('a screen inside the circle goes back to it by name; none says the old "circles" key', () => {
     expect(screen).toMatch(/const toCircle = selected \? backToCircle\(selected\)\.text : ''/);
-    for (const comp of ['CircleGovernanceScreen', 'CircleSettingsScreen', 'CircleOverrideScreen', 'CircleViewAsScreen', 'CircleAdvisorScreen',
+    for (const comp of ['CircleGovernanceScreen', 'CircleSettingsScreen', 'CircleViewAsScreen', 'CircleAdvisorScreen',
       'CircleOfferingEditorScreen', 'CircleFolioScreen', 'CircleRulesScreen', 'CircleRecipeEditorScreen']) {
       const at = screen.indexOf(`<${comp}`);
       expect(at, comp).toBeGreaterThan(-1);

@@ -236,7 +236,9 @@ export const SEAMS = Object.freeze([
   // to a sibling. The box has no screen and no such store, so a membrane there would read nothing and drop nothing:
   // enforcement in name only. The box is exempt. Its contact block bites already: both
   // contact-channel handlers run behind `blockedFirst(messageRequests.isBlocked)` in device-runner.mjs.
-  { id: 'circle-membrane', pattern: /makeCircleMembraneOpts\(/, shells: ['web', 'mobile'], why: 'without it a silenced circle\'s messages still arrive: the toggle writes an override nothing on the receive path reads' },
+  { id: 'circle-membrane', pattern: /makeCircleMembraneOpts\(/, shells: ['web', 'mobile', 'box'], why: 'without it a silenced circle\'s messages still arrive: the toggle writes an override nothing on the receive path reads' },
+  // …and the circle's `agents` policy rides along on the shells that hold one (the box holds none, and says so there)
+  { id: 'circle-membrane-policy', pattern: /makeCircleMembraneOpts\(\{[^}]*policyStore/, shells: ['web', 'mobile'], why: 'a circle set to "no agents" still let a bot\'s messages through to a member: the agent gate had no policy to read' },
   // A BOARD WRITE IS SEALED AT THE SHELL'S ONE AGENT CALL, so no door (typed, the assistant, the "+", an announcement, the
   // next one) can store plain text in a sealed circle. The box cannot seal, and refuses there.
   { id: 'board-writes-sealed', pattern: /sealBoardWrites\(/, why: 'without it a post typed in a sealed circle, or an admin\'s announcement, is stored and carried in plain text' },

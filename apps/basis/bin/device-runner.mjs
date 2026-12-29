@@ -166,7 +166,7 @@ import { announceOwnCircleAddress } from '../src/v2/circleAddressAnnounce.js';
 import { makeSendGroupRedeemRequest, relayMayCome } from '../src/core/handlers/groupRedeem.js';
 import { createPairRoster } from '../src/v2/pairRoster.js';
 import { makeCircleReachable } from '../src/v2/householdRosterPairing.js';
-import { makeCircleGroupsIndex } from '../src/v2/circleMembrane.js';
+import { makeCircleGroupsIndex, makeCircleMembraneOpts } from '../src/v2/circleMembrane.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../src/v2/rulesUpdateLane.js';
 import { makeCirclePolicyLane, membersOfViaSkill } from '../src/v2/policyUpdateLane.js';
 import { createCirclePolicyStore, localStoragePolicyIo } from '../src/v2/circlePolicyStore.js';
@@ -421,6 +421,10 @@ const boxHistory = boxHistoryComposition({
 });
 const agent = await createRealHouseholdAgent({
   ...boxHistory.agentOpts,
+  // THE INBOUND MEMBRANE, composed as web and mobile compose it (one fragment). The box holds no person's choices (no
+  // override store: no chat-off, no "agents may contact me") and no circle policy store, so it blocks nothing today;
+  // composed all the same, so the day it holds either, the gate reads it with no new wiring.
+  secureAgentOpts: makeCircleMembraneOpts({ overrideStore: { get: async () => null }, groupsIndex: circleGroupsIndex }),
   circlesForPeer: (addr) => circleGroupsIndex.groupsFor(addr),
   peerGraph: () => boxPeerGraph,
   // WHICH RELAY EACH CIRCLE RIDES: on a box, the one it is on (every circle it holds is reached there, as its

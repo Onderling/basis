@@ -99,7 +99,7 @@ export async function isInboundChatOff({ peerWebid, groupsIndex, getOverride } =
  * @param {object} args
  * @param {string} args.peerWebid
  * @param {string} args.circleId
- * @param {{resolveByWebid: (webid: string) => Promise<{relation?: string}|null>}} args.memberMap
+ * @param {{resolveByWebid: (webid: string, circleId: string) => Promise<{relation?: string}|null>}} args.memberMap  asked IN the circle
  * @param {(circleId: string) => Promise<{agents?: string}|null>} args.getCirclePolicy
  * @param {(circleId: string) => Promise<{agentsMayContactMe?: boolean}|null>} args.getOverride
  * @returns {Promise<boolean>}
@@ -111,7 +111,7 @@ export async function isInboundAgentBlocked({
   if (typeof circleId  !== 'string' || !circleId)  return false;
   if (!memberMap || typeof memberMap.resolveByWebid !== 'function') return false;
 
-  const member = await memberMap.resolveByWebid(peerWebid).catch(() => null);
+  const member = await memberMap.resolveByWebid(peerWebid, circleId).catch(() => null);
   if (!member || member.relation !== 'agent') return false;
 
   // Circle policy: 'no' is a hard veto on agent inbound.

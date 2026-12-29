@@ -15,6 +15,14 @@
  *  - `circleEnforcement` hands the substrate's accessors in: the shared GroupsIndex (fed by the roster
  *    read in `householdRosterPairing`, host-attached as `agent._circleGroupsIndex`) and the override
  *    store the toggles already write.
+ *  - THE AGENT GATE ("Agents may contact me", the circle's `agents: 'no'`) needs three more, all from the same index
+ *    and the shell's own stores:
+ *      · which circle an envelope is in: the address of MINE it was sent to (`env._to`), a per-circle address the
+ *        roster read noted (`groupsIndex.circleOfOwnAddress`). Sent to a device address or a person key (a direct
+ *        message), it is in no circle, and the agent gate does not apply (chat-off still does, across shared circles);
+ *      · whether the peer is an agent THERE: a row the fold proved a function profile (`groupsIndex.isAgentIn`);
+ *      · the circle's policy, from the shell's policy store (`policyStore.get`). A host without one (the box) passes
+ *        none: only the person's own choice binds there, and the box holds no person's choices.
  */
 import { GroupsIndex } from './groupsIndex.js';
 
@@ -25,9 +33,10 @@ export function makeCircleGroupsIndex() { return new GroupsIndex(); }
  * @param {object} a
  * @param {{get:(circleId:string)=>Promise<object|null>}} a.overrideStore  the per-circle override store
  * @param {import('./groupsIndex.js').GroupsIndex} a.groupsIndex
+ * @param {{get:(circleId:string)=>Promise<object|null>}|null} [a.policyStore]  the circle policy store (`agents`)
  * @returns {object} spread into `secureAgentOpts`
  */
-export function makeCircleMembraneOpts({ overrideStore, groupsIndex } = {}) {
+export function makeCircleMembraneOpts({ overrideStore, groupsIndex, policyStore = null } = {}) {
   if (!overrideStore || !groupsIndex) throw new Error('circleMembrane: overrideStore + groupsIndex required');
   return {
     identityResolver: {
@@ -40,6 +49,10 @@ export function makeCircleMembraneOpts({ overrideStore, groupsIndex } = {}) {
     circleEnforcement: {
       groupsIndex,
       getOverride: (circleId) => overrideStore.get(circleId),
+      getCircleIdForEnv: (env) => groupsIndex.circleOfOwnAddress(env?._to),
+      // the peer is an agent in THIS circle when its row there is a proven function profile
+      memberMap: { resolveByWebid: async (webid, circleId) => (groupsIndex.isAgentIn(circleId, webid) ? { webid, relation: 'agent' } : { webid, relation: 'member' }) },
+      getCirclePolicy: policyStore && typeof policyStore.get === 'function' ? (circleId) => policyStore.get(circleId) : null,
     },
   };
 }

@@ -17,7 +17,7 @@ import { toEventLogItem } from '@onderling/item-store';
  *
  * @param {{msgId:string, ts:number, circleId:string, actor:string, text:string, buttons?:Array, scope?:string, embeds?:Array, card?:object, provenance?:(string|{llmUsed?:boolean}), consent?:*}} a
  */
-export function circleChatMessageEvent({ msgId, ts, circleId, actor, text, buttons, scope, embeds, card, review, provenance, consent }) {
+export function circleChatMessageEvent({ msgId, ts, circleId, actor, text, buttons, scope, embeds, card, review, provenance, consent, said }) {
   // Delegate to the ONE canonical Envelope→render-event projection
   // (connectivity Phase 2 collapse). This builder is now the optimistic-local
   // caller of `toEventLogItem`: it passes the LOCAL-ONLY presentation fields
@@ -36,7 +36,8 @@ export function circleChatMessageEvent({ msgId, ts, circleId, actor, text, butto
   //   `review` — a structured Stage-1 feedback review ({intro, points, labels}); rendered as
   //   editable per-point cards. Private by construction (scope 'self'), never fans out.
   //   `provenance` / `consent` — bot-bubble presentation markers; local-only, never fanned out.
-  return toEventLogItem({ msgId, ts, circleId, actor, text, buttons, scope, embeds, card, review, provenance, consent });
+  //   `said` — what a reply line says before its words ({key, vars}), for a place that words it otherwise; local-only.
+  return toEventLogItem({ msgId, ts, circleId, actor, text, buttons, scope, embeds, card, review, provenance, consent, said });
 }
 
 /**

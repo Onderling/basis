@@ -3397,7 +3397,7 @@ export function buildSkills({
 
     /**
      * A member whose device missed a circle file asks the member who posted it (`to`: the poster alone) for its bytes
-     * (chat.send subtype:circle-media-request, `{circleId, key}`). The poster's device answers through
+     * (chat.send subtype:circle-media-request, `{circleId, key, digest}`). The poster's device answers through
      * `broadcastCircleMedia` narrowed to the asker (basis `circleMediaFan.js`, the `circle-media-request` door).
      */
     defineSkill('askCircleMedia', async ({ parts, from }) => {
@@ -3406,10 +3406,13 @@ export function buildSkills({
       const to = Array.isArray(a.to) ? a.to.filter((x) => typeof x === 'string' && x) : [];
       if (!_groupId)                                          return { error: 'groupId-required' };
       if (typeof a.key !== 'string' || !a.key)                return { error: 'key-required' };
+      if (typeof a.digest !== 'string' || !a.digest)          return { error: 'digest-required' };
       if (to.length === 0)                                    return { error: 'to-required' };
       return broadcastToCircle({
         circleId: _groupId, kind: 'circle-media-request', from,
-        extras: { circleId: _groupId, msgId: `circle-media-request-${a.key}-${Date.now()}`, ts: Date.now(), key: a.key },
+        // the file's digest (the post's line names it): the device asked answers only with the copy it names
+        extras: { circleId: _groupId, msgId: `circle-media-request-${a.key}-${Date.now()}`, ts: Date.now(), key: a.key,
+          digest: a.digest },
         metric: 'circle-media-request', only: to,
       });
     }, {

@@ -31,6 +31,11 @@ describe('a chat line — one projection, both shells', () => {
     expect(chip).not.toMatch(/borderRadius|borderWidth|paddingHorizontal/);
   });
 
+  it('a tapped chip stays open for the shared key of what it says, so a new count or give-up hint closes it', () => {
+    expect(chip).toMatch(/deliveryShownKey\(p\)/);
+    expect(chip).not.toMatch(/`\$\{state\}\|\$\{reason/);
+  });
+
   it('"Report message" left the bubble on both shells: it is a row of the line\'s long-press menu (messageMenuRows)', () => {
     for (const [name, src] of [['phone', launcher], ['web', webView]]) {
       expect(src, name).not.toMatch(/bubbleReport|circle-view__bubble-report|circle-report-\$\{/);

@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { presendFloorFor } from '../../../../basis/src/v2/presendFloor.js';
 import { contactSendRoute } from '../../../../basis/src/v2/contactsSource.js';
 import { PERSONA_BUTTON_SIDE_CLEARANCE } from './fab.js';
-import { contactSealMark, contactSealUnknown, contactSealChecking } from '../../../../basis/src/v2/contactSealMark.js';
+import { contactSealChecking, followContactSeal } from '../../../../basis/src/v2/contactSealMark.js';
 import { earlierRoomMessages } from '../../../../basis/src/v2/nearbyKept.js';
 import { createComposerCommands } from '../../../../basis/src/v2/composerCommands.js';
 import { t } from '../../core/localisation.js';
@@ -102,13 +102,10 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const [sheet, setSheet] = useState(null);   // null | 'more' | 'nkn'
   const pickNkn = useCallback(() => { setSheet('nkn'); }, []);
   useEffect(() => {
-    let live = true;
-    const statusFor = bundle?.agent?.contactSeal?.statusFor;
-    // no resolution here, or a read that failed, is the weaker case: silence means the strong one (web the same)
-    if (typeof statusFor !== 'function' || !peerAddr) { setSealedMark(contactSealUnknown()); return undefined; }
+    // no resolution here, a read that failed or one that does not land within the register's wait is the weaker case:
+    // silence means the strong one (the shared follower decides; web the same)
     setSealedMark(contactSealChecking());
-    statusFor(peerAddr, { contactId }).then((status) => { if (live) setSealedMark(contactSealMark(status)); }, () => { if (live) setSealedMark(contactSealUnknown()); });
-    return () => { live = false; };
+    return followContactSeal({ statusFor: bundle?.agent?.contactSeal?.statusFor, peerAddr, contactId, paint: setSealedMark });
   }, [bundle, peerAddr, contactId]);
   // the bot's skills, shown as in-thread quick actions (dispatched to
   // the bot via the registry, distinct from a conversational turn).

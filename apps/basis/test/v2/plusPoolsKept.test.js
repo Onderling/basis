@@ -17,4 +17,20 @@ describe('the "+" pools kept', () => {
     reads = 0; await read(0);
     expect(reads, 'the oldest was let go').toBeGreaterThan(0);
   });
+
+  it('a second ask while the first still reads shares that read: one pass over the examples, not two', async () => {
+    let turns = 0;
+    const yieldTurn = async () => { turns += 1; await Promise.resolve(); };
+    let t = 0;
+    const now = () => (t += 20);   // every example takes longer than a slice: one turn handed back per example
+    const circles = [{ id: 'shared-read', name: 'Shared' }];
+    const first = plusSuggestionPoolInSlices({ circles }, { now, yieldTurn, sliceMs: 12 });
+    const second = plusSuggestionPoolInSlices({ circles: circles.map((c) => ({ ...c })) }, { now, yieldTurn, sliceMs: 12 });
+    const [a, b] = await Promise.all([first, second]);
+    expect(b).toEqual(a);
+    const once = turns;
+    turns = 0; t = 0;
+    await plusSuggestionPoolInSlices({ circles: [{ id: 'shared-read-alone', name: 'Alone' }] }, { now, yieldTurn, sliceMs: 12 });
+    expect(once, 'two asks read the examples once').toBe(turns);
+  });
 });

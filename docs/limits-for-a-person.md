@@ -251,7 +251,9 @@ A picture or file you post in a circle, up to about 94 KB, is sent to every memb
 who is away it waits like a message: at most a day, and inside the 5 MB the connection point keeps for them (see "What
 waits for someone who is away"). A member who did not get it in time sees the small picture in the post and can tap it:
 their device then asks your device for the file, and when your device does not answer, the circle's box. If the circle
-has a box, the box gets the file too and keeps it, so a member can get it while your device is off. A file is kept on each device that received it; deleting your post deletes the file on your own device
+has a box, the box gets the file too and keeps it, so a member can get it while your device is off. The box keeps
+the files of all its circles up to a total on its disk (1 GB for now); when a new file would go over it, the box
+deletes the oldest files it keeps first. A file is kept on each device that received it; deleting your post deletes the file on your own device
 only, and a member who already had it keeps it, as they keep the words of the post. A member who is removed from the
 circle keeps the files they already had.
 
@@ -262,7 +264,8 @@ can get the file while your device is off. A member's device keeps such a file o
 circle.
 
 What you do: if someone cannot open a file you posted, open the app so your device can answer them, or post it again.
-In a circle with a box, that is needed only for a file posted before the box joined.
+In a circle with a box, that is needed only for a file posted before the box joined, or an old one the box no longer
+keeps.
 
 ## Quiet on Nearby
 

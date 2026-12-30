@@ -153,6 +153,7 @@ import { createPresenceRounds } from '../src/v2/presenceRounds.js';
 import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } from '../src/v2/circleAddressRegistration.js';
 import { makePeerRouter } from '../src/core/handlers/peerRouter.js';
 import { createFileBlobStore, sealedBlobStore } from '../src/v2/attachmentBlobStore.js';
+import { BOX_CIRCLE_FILES_MAX_BYTES } from '../src/v2/circleMediaFan.js';
 import { installBoxSignatureEquation, installBoxSigning } from '../src/v2/signatureEquations.js';
 import { pullCircleLanes } from '../src/v2/circleLanes.js';
 import { runStartQueue, startQueueSiblings } from '../src/v2/startQueue.js';
@@ -402,8 +403,9 @@ onNotReadableChange((list) => {
 // the router's per-transport addresses of the peers this box reaches: in memory (the send path fills it as it reaches
 // them; the box keeps no contacts roster to seal), handed to the agent, which attaches it
 const boxPeerGraph = new PeerGraph();
-// a circle's files on disk (one file per key under the data dir), sealed at rest with the device's content key
-const boxCircleFiles = sealedBlobStore(createFileBlobStore({ dir: path.join(dataDir, 'circle-files') }));
+// a circle's files on disk (one file per key under the data dir), sealed at rest with the device's content key, within
+// a total on the disk: over it the oldest kept file goes first
+const boxCircleFiles = sealedBlobStore(createFileBlobStore({ dir: path.join(dataDir, 'circle-files'), maxTotalBytes: BOX_CIRCLE_FILES_MAX_BYTES }));
 // WHO SHARES A CIRCLE WITH WHOM, as web and mobile keep it: filled by the members read at boot and at a join
 // (`bindCircleAddressKeysFor`) and when a membership lands (`reindexCircle`). Without it a co-member who is not a contact
 // is a stranger to the box: refused its person-key chain, and a direct message to them rides only this box's relay.

@@ -48,6 +48,13 @@ export const FAN_SEALED_MAX_CHARS = sealedCeiling(FAN_FILE_MAX_BYTES);
 export const ASKED_FILE_MAX_BYTES = param({ key: 'circleMedia.askedFileMaxBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5 * 1024 * 1024 });
 
 /**
+ * The most the BOX keeps of circle files on its disk, all its circles together (sealed at rest, as the folder weighs
+ * them). Every member may send the box files, so without a total one member could fill its disk; over it, the oldest
+ * kept file goes first (createFileBlobStore): it is still on the device of the member who posted it.
+ */
+export const BOX_CIRCLE_FILES_MAX_BYTES = param({ key: 'circleMedia.boxKeptMaxBytes', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 1024 * 1024 * 1024 });
+
+/**
  * The files THIS DEVICE asked for, per device store: (circle, key) as circleFileId names them, to a map from the digest
  * a post's line names (`enc.digest`, the sealed text's) to the members asked for it. A file over the fan's cap is kept
  * only when it is asked for by its digest and comes from a member asked; while a key is asked for, a copy that matches

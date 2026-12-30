@@ -10,7 +10,8 @@
   "scripts": {
     "e2e": "node run.mjs",
     "e2e:live": "node run.mjs",
-    "three-party": "node three-party-circle.mjs"
+    "three-party": "node three-party-circle.mjs",
+    "crowd": "node walk-peer.mjs ws://127.0.0.1:8787 --members=20"
   },
   "dependencies": {
     "@onderling-app/companion-node": "workspace:*",

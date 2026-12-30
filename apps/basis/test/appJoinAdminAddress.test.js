@@ -28,8 +28,8 @@ describe('a real join gives the joiner the admin\'s per-circle address', () => {
     [A, B] = await Promise.all([bootRealAgentNode('A'), bootRealAgentNode('B')]);
     await connectAgentsOverBus(A, B);
 
-    const groupId = 'peer-circle';
-    const { joined } = await pairCircle(A, B, { groupId, name: 'Peer Circle', handle: 'peerbee' });
+    let groupId;
+    const { joined } = await pairCircle(A, B, { setId: (id) => { groupId = id; }, name: 'Peer Circle', handle: 'peerbee' });
     expect(joined.ok).toBe(true);
 
     const bRoster = await until(async () => {

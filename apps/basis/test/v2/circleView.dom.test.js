@@ -46,7 +46,7 @@ describe('renderCircleView · SP-13.2 chat-style circle view', () => {
   it('renders header (back + title + members meta)', () => {
     const el = mount();
     renderCircleView(el, { circle, rows, t });
-    expect(el.querySelector('.circle-view__back').textContent).toBe('circle.back');
+    expect(el.querySelector('.circle-view__back').textContent).toBe('‹ circle.tab.circles');
     expect(el.querySelector('.circle-view__title').textContent).toBe('Selwerd');
     expect(el.querySelector('.circle-view__meta').textContent).toBe('circle.members:87');
   });
@@ -149,7 +149,25 @@ describe('renderCircleView · SP-13.2 chat-style circle view', () => {
     expect(el.querySelectorAll('.circle-view__bubble')).toHaveLength(0);
   });
 
-  it('overflow menu hides until a `more` action is provided + toggles on click', () => {
+  it('the ⋯ opens the shared window titled with the circle; a repaint under it leaves it open; a choice closes it', () => {
+    const el = mount();
+    const onSettings = vi.fn();
+    const paint = (c = circle) => renderCircleView(el, { circle: c, rows, t, more: { settings: onSettings }, viewerIsAdmin: true });
+    const win = () => document.querySelector('.circle-view__more-menu');
+    paint(); paint();
+    expect(win(), 'a repaint opens nothing').toBeNull();
+    el.querySelector('.circle-view__more').click();
+    expect(win().querySelector('.cc-window__title').textContent).toBe(circle.name);
+    paint({ ...circle, memberCount: 88 });   // a member came in while the person was choosing
+    expect(win()).not.toBeNull();
+    const row = win().querySelector('.circle-view__more-item[data-action="settings"]');
+    expect(row.querySelector('.cc-row__mark').textContent, 'a row that opens a place ends in ›').toBe('›');
+    row.click();
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    expect(win(), 'chosen: closed').toBeNull();
+  });
+
+  it('overflow menu hides until a `more` action is provided; its ✕ closes it without a choice', () => {
     const el = mount();
     renderCircleView(el, { circle, rows, t });
     expect(el.querySelector('.circle-view__more')).toBeNull();
@@ -160,13 +178,11 @@ describe('renderCircleView · SP-13.2 chat-style circle view', () => {
     renderCircleView(el2, { circle, rows, t, more: { settings: onSettings }, viewerIsAdmin: true });
     const trigger = el2.querySelector('.circle-view__more');
     expect(trigger).not.toBeNull();
-    const menu = el2.querySelector('.circle-view__more-menu');
-    expect(menu.classList.contains('is-open')).toBe(false);
+    expect(document.querySelector('.circle-view__more-menu')).toBeNull();
     trigger.click();
-    expect(menu.classList.contains('is-open')).toBe(true);
-    menu.querySelector('[data-action=settings]').click();
-    expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(menu.classList.contains('is-open')).toBe(false);
+    document.querySelector('.circle-view__more-menu .cc-window__close').click();
+    expect(document.querySelector('.circle-view__more-menu')).toBeNull();
+    expect(onSettings).not.toHaveBeenCalled();
   });
 
   it('fires onAction with action + row on a bubble action button click', () => {
@@ -696,6 +712,29 @@ describe('renderCircleView · noticeboard tab → noticeboard (S1 #1)', () => {
     expect(el.querySelector('.circle-view__composer')).toBeNull();
   });
 
+  // the view once copied the board's options by name, and three built things never reached a person
+  it('hands the board everything its host gives it: the kept words, the quiet offer, Ask under a match', () => {
+    const el = mount();
+    const onDraft = vi.fn(); const onAction = vi.fn();
+    const state = { open: false, text: 'boormachine?', busy: false, said: null };
+    renderCircleView(el, {
+      circle, rows, t, onSend: vi.fn(), tabs, activeTab: 'noticeboard',
+      noticeboard: {
+        posts: [{ id: 'p1', type: 'ask', text: 'boormachine?', mine: true, matches: [{ webid: 'w-bram', label: 'Bram', offering: 'boormachine uitlenen' }] }],
+        intent: 'ask', onPost: vi.fn(), onAction, draft: 'half een zin', onDraft, quietOffer: { word: 'gereedschap' },
+        onSendAsk: vi.fn(), askStateOf: () => state,
+      },
+    });
+    const input = el.querySelector('.cc-noticeboard__input');
+    expect(input.value).toBe('half een zin');
+    input.value = 'half een zin meer'; input.dispatchEvent(new Event('input'));
+    expect(onDraft).toHaveBeenCalledWith('half een zin meer');
+    expect(el.textContent).toContain('circle.match.quiet_offer');
+    el.querySelector('.circle-offering-matches__ask').click();
+    expect(el.querySelector('.cc-ask__field')?.value, 'Ask opens the field').toBe('boormachine?');
+    expect(onAction, 'and does not open the conversation').not.toHaveBeenCalled();
+  });
+
   it('paints nothing (not the conversation) when no noticeboard prop is supplied yet', () => {
     const el = mount();
     renderCircleView(el, { circle, rows, t, onSend: vi.fn(), tabs, activeTab: 'noticeboard' });
@@ -753,27 +792,106 @@ describe('renderCircleView · §8 message report affordance', () => {
     event: { id: 'b1', type: 'chat-message', payload: { text: 'hoi' } },
   }];
 
-  it("shows a report button on ANOTHER member's message and fires onReportMessage", () => {
+  // the menu a right-click (or a long press) on a line opens: the shared window, rows from messageMenuRows
+  const openLineMenu = (el, id) => {
+    document.querySelectorAll('.circle-view__message-menu').forEach((n) => n.remove());
+    const ev = new Event('contextmenu', { bubbles: true, cancelable: true });
+    el.querySelector(`.circle-view__bubble[data-row-id="${id}"]`).dispatchEvent(ev);
+    return { prevented: ev.defaultPrevented, item: document.querySelector('.circle-view__message-menu-item[data-action="report"]') };
+  };
+
+  it("the bubble holds no report button; ANOTHER member's line has it in its long-press menu, which files the report", () => {
     const el = mount();
     const onReportMessage = vi.fn();
     renderCircleView(el, { circle, rows: chatRows, t, localActor: 'me', onReportMessage });
-    const rep = el.querySelector('.circle-view__bubble-report');
-    expect(rep).toBeTruthy();
-    rep.click();
+    expect(el.querySelector('.circle-view__bubble-report')).toBeNull();
+    expect(el.querySelector('.circle-view__bubble').textContent).not.toContain('circle.governance.report_message');
+    const { prevented, item } = openLineMenu(el, 'm1');
+    expect(prevented).toBe(true);
+    expect(item.textContent).toContain('circle.governance.report_message');
+    item.click();
     expect(onReportMessage).toHaveBeenCalledWith('m1', expect.objectContaining({ id: 'm1' }));
   });
 
-  it('no report button on your OWN message, or on a bot message, or when unwired', () => {
+  // reporting is a safety path: it must be reachable without a pointer and without a long press
+  const menuItem = () => document.querySelector('.circle-view__message-menu-item[data-action="report"]');
+  const shut = () => document.querySelectorAll('.circle-view__message-menu').forEach((n) => n.remove());
+
+  it('the keyboard reaches it: the line takes focus, and the ContextMenu key or Shift+F10 opens its menu', () => {
+    for (const init of [{ key: 'ContextMenu' }, { key: 'F10', shiftKey: true }]) {
+      shut();
+      const el = mount();
+      const onReportMessage = vi.fn();
+      renderCircleView(el, { circle, rows: chatRows, t, localActor: 'me', onReportMessage });
+      const line = el.querySelector('.circle-view__bubble[data-row-id="m1"]');
+      expect(line.tabIndex).toBe(0);
+      const ev = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+      line.dispatchEvent(ev);
+      expect(ev.defaultPrevented, init.key).toBe(true);
+      menuItem().click();
+      expect(onReportMessage).toHaveBeenCalledWith('m1', expect.objectContaining({ id: 'm1' }));
+    }
+    shut();
+  });
+
+  it('a "⋯" button on the line opens the same menu (iOS Safari fires no contextmenu on a long press)', () => {
+    shut();
+    const el = mount();
+    const onReportMessage = vi.fn();
+    renderCircleView(el, { circle, rows: chatRows, t, localActor: 'me', onReportMessage });
+    const more = el.querySelector('.circle-view__bubble[data-row-id="m1"] button.circle-view__line-more');
+    expect(more).toBeTruthy();
+    expect(more.getAttribute('aria-label')).toBe('circle.message_menu.open');
+    more.click();
+    menuItem().click();
+    expect(onReportMessage).toHaveBeenCalledWith('m1', expect.objectContaining({ id: 'm1' }));
+    shut();
+  });
+
+  it('no "⋯" and no focus stop on a line whose menu has no rows', () => {
     const own = mount();
     renderCircleView(own, { circle, rows: chatRows, t, localActor: 'Pieter', onReportMessage: () => {} });
-    expect(own.querySelector('.circle-view__bubble-report')).toBeNull();
+    expect(own.querySelector('.circle-view__line-more')).toBeNull();
+    expect(own.querySelector('.circle-view__bubble').hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('no report row (and the browser keeps its own menu) on your OWN line, on a bot line, or when unwired', () => {
+    const own = mount();
+    renderCircleView(own, { circle, rows: chatRows, t, localActor: 'Pieter', onReportMessage: () => {} });
+    expect(openLineMenu(own, 'm1')).toEqual({ prevented: false, item: null });
 
     const bot = mount();
     renderCircleView(bot, { circle, rows: botRows, t, localActor: 'me', onReportMessage: () => {} });
-    expect(bot.querySelector('.circle-view__bubble-report')).toBeNull();
+    expect(openLineMenu(bot, 'b1')).toEqual({ prevented: false, item: null });
 
     const unwired = mount();
     renderCircleView(unwired, { circle, rows: chatRows, t, localActor: 'me' });
-    expect(unwired.querySelector('.circle-view__bubble-report')).toBeNull();
+    expect(openLineMenu(unwired, 'm1')).toEqual({ prevented: false, item: null });
+  });
+});
+
+/*
+ * AN OPEN "+" MENU SURVIVES A RENDER of the same circle. The view repaints from an empty container whenever something
+ * lands (a message, the circle's settings, its first load); the menu used to live in the composer and a repaint closed
+ * it under the person's finger. It is now the shared window, on its own layer, so the repaint does not touch it.
+ */
+describe('the "+" attach menu (the shared window)', () => {
+  const attachMenu = [{ opId: 'embed-time', label: 'circle.attach.appointment' }];
+  const props = (c) => ({ circle: c, rows: [], t, onSend: () => {}, attachMenu, onAttachCommand: () => {}, onPinEntry: () => {} });
+  const win = () => document.querySelector('.circle-view__attach-menu');
+
+  it('opens "Add to <circle>", with "Pin to +" in words (no pin emoji), and stays open over a render', () => {
+    const el = mount();
+    renderCircleView(el, props(circle));
+    expect(win()).toBeNull();
+    el.querySelector('.circle-view__attach').click();
+    expect(win().querySelector('.cc-window__title').textContent).toBe('circle.view.attach_title');
+    renderCircleView(el, props(circle));   // something landed
+    expect(win()).not.toBeNull();
+    const pin = win().querySelector('.circle-view__attach-pin');
+    expect(pin.textContent).toBe('circle.vandaag.pin_to_plus');
+    expect(pin.classList.contains('cc-btn--ghost')).toBe(true);
+    expect(win().textContent).not.toContain('📌');
+    win().querySelector('.cc-window__close').click();
   });
 });

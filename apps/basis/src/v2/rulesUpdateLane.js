@@ -28,6 +28,7 @@
 import { processRefusalLog } from './refusalLog.js';
 import { chainOfBodies, judgePolicyChain, judgeRulesWrites, judgeWithProposals, proposalsOn } from './governanceReceiverGate.js';
 import { denyWinsMerge, POLICY_UPDATE_KIND } from './policyUpdateLane.js';
+import { forkedActJudge } from './forkedKeyActs.js';
 
 /**
  * The write half: append + fan one rules-update statement. Built by the host (realAgent) over its
@@ -119,7 +120,14 @@ export async function applyRulesUpdates({ rail, callSkill, circleId, readPolicy 
   if (!present) return { applied: false };
 
   let bodies = [];
-  try { bodies = (await rail.readVerifiedBodies(circleId))?.bodies ?? []; } catch { return { applied: false }; }
+  let forkedKeys = null;
+  try { ({ bodies = [], forkedKeys = null } = (await rail.readVerifiedBodies(circleId)) ?? {}); } catch { return { applied: false }; }
+  // A FORKED KEY'S CHANGES (forkedKeyActs.js): a rules or settings change signed by a key at or after its fork does not
+  // count; the forks of both lanes where the rail can read them (`forkView`), this lane's own where it cannot
+  let view = null;
+  try { view = typeof rail.forkView === 'function' ? await rail.forkView(circleId) : null; } catch { view = null; }
+  const stands = forkedActJudge(view ?? { forkedKeys, statements: bodies });
+  bodies = bodies.filter((b) => (b?.kind === 'rules-update' || b?.kind === POLICY_UPDATE_KIND) ? stands(b) : true);
   const updates = bodies.filter((b) => b?.kind === 'rules-update'
     && b.payload && typeof b.payload === 'object'
     && b.payload.rules && typeof b.payload.rules === 'object'
@@ -178,6 +186,12 @@ export async function applyRulesUpdates({ rail, callSkill, circleId, readPolicy 
   // the two-layers-one-fact drift). NB deliberately not `getGroupRules`: that op's answer is a
   // display projection on some compositions, not the raw item.
   try {
+    // a head whose own statement does not count after all gives way to a lower version (`actWithdrawn`)
+    let insteadOf = null;
+    for (const s of rail.storedStatements(circleId) ?? []) {
+      if (s?.body?.kind !== 'rules-update' || !((Number.parseInt(s.body.payload?.version, 10) || 0) >= winnerVersion) || s.body.hash === winner.hash) continue;
+      if ((await rail.actWithdrawn?.(circleId, s.body.hash)) === true) insteadOf = [...(insteadOf ?? []), s.body.hash];
+    }
     const rec = await callSkill('pinboard', 'recordGroupRulesUpdate', {
       // `updatedBy` = the statement's VERIFIED admin author (the rail resolved the binding, the
       // check above proved the role). The mirror item carries it so the roster's founder-authority
@@ -185,6 +199,7 @@ export async function applyRulesUpdates({ rail, callSkill, circleId, readPolicy 
       // authority fact from a signed, verified statement is exactly what that derivation wants.
       groupId: circleId, rules: winner.payload.rules, version: winnerVersion, updatedBy: winner.author,
       ...(rawStatement ? { statement: rawStatement } : {}),
+      ...(insteadOf ? { insteadOf } : {}),
     });
     if (rec?.error || rec?.applied !== true) return { applied: false };
     return { applied: true, version: winnerVersion };

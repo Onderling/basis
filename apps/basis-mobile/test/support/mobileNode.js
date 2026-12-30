@@ -96,15 +96,15 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
   const { composePhonePodReadBack } = await import('../../src/core/phonePodReadBack.js');
   const { scopePinboardCallSkill } = await import('../../../basis/src/v2/circlePinboardScope.js');
   const { sealedAnswer } = await import('../../../basis/src/v2/circlePodProducer.js');
-  const { getCircleMediaComposition } = await import('../../src/core/circleMedia.js');
+  const { getCircleMediaComposition, setCircleMediaCallSkill, circleMediaBlobs, boardSealFor } = await import('../../src/core/circleMedia.js');
   // imported in THIS phone's module graph (a later boot resets the registry; a lazy import would get the other phone's)
   const { feedHouseholdRoster } = await import('../../../basis/src/v2/householdRosterPairing.js');
   const { subscribeContactReplies } = await import('../../src/core/contactReplyInbox.js');
   const pods = await import('../../src/core/circlePods.js');
+  const shareScreen = await import('../../src/core/circleShareScreen.js');
   const { asyncStorageMappingsStore, MAPPINGS_DEVICE } = await import('../../src/core/mappingsStoreRN.js');
   const { makeMemberOverrideStoreRN, makeCirclePolicyStoreRN } = await import('../../src/core/circleStoresRN.js');
   const { makeCircleRecipePendingStoreRN } = await import('../../src/core/circleRecipePendingStorageRN.js');
-  const { makeCircleRulesPendingStoreRN } = await import('../../src/core/circleRulesPendingStorageRN.js');
   const { t } = await import('../../src/core/localisation.js');
   const { createAsBackend } = await import('@onderling/react-native/pseudo-pod-adapter');
   const { createDeliveryStateMap } = await import('@onderling/kring-host/deliveryState');
@@ -144,8 +144,10 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
       : Promise.reject(new Error('no peer send yet'))),
   });
   const recipePendingStore = makeCircleRecipePendingStoreRN(AsyncStorage);
-  const rulesPendingStore = makeCircleRulesPendingStoreRN(AsyncStorage);
   pods.initCirclePods(AsyncStorage);
+  // the highest key version THIS phone's key store holds per circle (the one its next seal uses), as the store tells it
+  const keyStoreVersions = new Map();
+  pods.onCircleKeyVersionRaised((circleId, version) => { if (Number.isInteger(version)) keyStoreVersions.set(circleId, version); });
   pods.setCirclePodSession(podSessionRef);   // as App.js: the session ref, empty until a sign-in
   const policyStore = makeCirclePolicyStoreRN(AsyncStorage);
   const circlePolicyLane = makeCirclePolicyLane({
@@ -166,7 +168,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     t,
     secureAgentOpts: {
       ...makeGiveUpConsumers({ deliveryMap }),
-      ...makeCircleMembraneOpts({ overrideStore: makeMemberOverrideStoreRN(AsyncStorage), groupsIndex }),
+      ...makeCircleMembraneOpts({ overrideStore: makeMemberOverrideStoreRN(AsyncStorage), groupsIndex, policyStore }),
     },
     allowAddressFallback: () => deliverySettingsCache.allowFallback === true,
     circlesForPeer: (addr) => groupsIndex.groupsFor(addr),
@@ -178,12 +180,12 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     pinboardControlAgent: pods.circleControlAgentRouter,
     provisionCircleMedium: pods.provisionCircleMedium,
     deviceLog: eventLog,
-    deviceLogIo: backendSnapshotIo(sealedLocalBackend(createAsBackend({ AsyncStorage, scope: 'cc-device-log' }))),
+    deviceLogIo: backendSnapshotIo(sealedLocalBackend(createAsBackend({ AsyncStorage, scope: 'basis.device-log' }))),
     enrolDeviceName: () => name,
     provisionSettingsMedium: async (strategy) => createSettingsPodMedium({
       fetch: pods.getCirclePodFetch(), podRoot: pods.getActiveRealPodRouting()?.podRoot ?? null, strategy,
     }),
-    registryBackend: createAsBackend({ AsyncStorage, scope: 'cc-agent-registry' }),
+    registryBackend: createAsBackend({ AsyncStorage, scope: 'basis.agent-registry' }),
     provisionRegistryMedium: async (strategy) => createRegistryPodMedium({
       fetch: pods.getCirclePodFetch(), podRoot: pods.getActiveRealPodRouting()?.podRoot ?? null, strategy,
     }),
@@ -194,8 +196,10 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     pinboardCircleDataMove: pods.circleSendDataMove,
     pinboardPodWrite: pods.circlePodWrite,
     podWebId: pods.getCirclePodWebId,
-    setKeyEventWiring: pods.setCircleKeyEventWiring,
+    // as App.js: the same skill dispatch carries a circle file's bytes to the members
+    setKeyEventWiring: (wiring) => { pods.setCircleKeyEventWiring(wiring); setCircleMediaCallSkill(wiring?.callSkill ?? null); },
     setWriteGate: pods.setCircleWriteGate,
+    boardSeal: boardSealFor(policyStore, t),
     mappingsStore: asyncStorageMappingsStore(AsyncStorage),
     mappingsDeviceId: MAPPINGS_DEVICE,
     // a first launch: the demo seed runs, as on a fresh install
@@ -229,10 +233,10 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     pendingRedeems: bundle.pendingPeerRedeems,
     sharedWithMeStore: bundle.sharedWithMeStore ?? null,
     eventLog, deliveryStateMap: deliveryMap, chatStoredReceipt,
-    onCirclesChanged: () => {},
+    onCirclesChanged: () => { landed.circleListReads = (landed.circleListReads ?? 0) + 1; },
     recipe: { pendingStore: recipePendingStore, dedup: new Set() },
-    rules: { pendingStore: rulesPendingStore, dedup: new Set() },
     circlePolicyLane,
+    circleMediaBlobs,
     paint: {
       addMainBubble: (bubble) => { landed.mainBubbles.push(bubble); },
       chatCatchUpOffer: ({ count, approxBytes, allow }) => {
@@ -242,7 +246,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     },
   });
   // ChatScreen's pod read-back, composed by the same function (the app's foreground and circle-open entry)
-  const podReadBack = composePhonePodReadBack({ podChatCatchUp: lanes?.catchUps?.podChat ?? null, callSkill: bundle.callSkill });
+  const podReadBack = composePhonePodReadBack({ podCatchUp: lanes?.catchUps?.pod ?? null, callSkill: bundle.callSkill });
   bundle.attachPeerWiring({
     // the router hands a default handler (from, payload), not the envelope: recorded as `{ from, payload }` (this read
     // `(env)` and kept only the sender's address, so a story could count unrouted frames but never say what they were)
@@ -316,6 +320,14 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
       if (!strat?.open) return null;
       try { const out = await strat.open(sealed); return typeof out === 'string' ? out : (out?.text ?? out ?? null); } catch { return null; }
     },
+    /** The highest key version this phone's key store holds for the circle: the version its next seal uses (null before
+     *  any). Not the event log: a key statement is in the log before the store is refreshed from the lane. */
+    keyStoreVersion: (circleId) => keyStoreVersions.get(circleId) ?? null,
+    /** This phone's sealing public key for the circle (its producer's sealing identity): what a key version is wrapped to. */
+    sealingPublicKey: async (circleId) => {
+      const prod = await pods.ensureCirclePod(circleId, (await policyStore.get?.(circleId)) ?? null).catch(() => null);
+      return (await prod?.sealingIdentity?.ensure?.())?.publicKey ?? null;
+    },
     /** The circle's policy as this phone's policy store holds it (what the circle pods read). */
     policyOf: async (circleId) => (await policyStore.get?.(circleId)) ?? null,
     /** The app's pod read-back (ChatScreen's): `comeToFront()` is what AppState 'active' calls. */
@@ -323,6 +335,14 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
     comeToFront: () => podReadBack?.onForeground?.() ?? Promise.resolve({ ingested: 0 }),
     agent: bundle.agent,
     callSkill: bundle.callSkill,
+    /** The lists service the phone's share ops and share screen use for a circle (circlePods' `getCircleLists`). */
+    circleLists: async (circleId) => pods.getCircleLists(circleId, (await policyStore.get?.(circleId)) ?? null),
+    /** The phone's own share doors, from THIS phone's module graph: the share screen's loader and the share wrappers. */
+    share: {
+      loadShareableItems: (a) => shareScreen.loadShareableItems(a),
+      shareItemIntoCircle: (a) => pods.shareItemIntoCircle(a),
+      listSharedItems: (circleId, a) => pods.listSharedItems(circleId, a),
+    },
     address: bundle.agent?.identity?.chat?.pubKey ?? null,
     // the same key under the name the relay-test helpers read (`createCircle`, `joinExistingCircle`), so a phone can
     // stand in any of their roles

@@ -15,8 +15,8 @@ import { createCircle, joinExistingCircle, bindCircleAddresses, sendCircleChat, 
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { DELIVERY_WAITING_ENTRY } from '../src/v2/deliveryState.js';
 
-const GROUP = 'waiting-drops-departed';
-const MSG = `${GROUP}-1`;
+let GROUP;
+const MSG = 'waitingLineDropsDepartedMember-1';
 const newestWaiting = (node) => node.chatEventLog.query({})
   .find((e) => e?.type === 'delivery-state' && e?.payload?.msgId === MSG && e?.payload?.state === DELIVERY_WAITING_ENTRY)?.payload?.waiting ?? null;
 
@@ -29,7 +29,7 @@ describe('a line waiting for a member who leaves', () => {
     const relayUrl = `ws://127.0.0.1:${relay.port}`;
     const [F, S, R, L] = await bootPeople({ relayUrl, handles: ['founder', 'sender', 'receiver', 'late'] });
     nodes.push(F, S, R, L);
-    await createCircle(F, { groupId: GROUP, name: 'Weg' });
+    await createCircle(F, { setId: (id) => { GROUP = id; }, name: 'Weg' });
     await bindCircleAddresses([F], GROUP);
     for (const [n, h] of [[S, 'sender'], [R, 'receiver']]) {
       expect((await joinExistingCircle(F, n, { groupId: GROUP, handle: h }))?.joined?.ok, `${h} joined`).toBe(true);

@@ -17,9 +17,14 @@
  * `apps/basis/manifest.js`.
  */
 
+import { contactIdOf, contactParts } from '../v2/contactId.js';
+import { relayAddressRefusal } from '@onderling/core';
+import { storageName } from '../v2/storageRegister.js';   // every storage name from the one register
 import { feedbackTarget, feedbackDraft, feedbackScreenId } from '../v2/feedbackContact.js';
 import { readTransportMode } from '../v2/circleSettingsControls.js';
 import { seedContactCard } from '../v2/seededContact.js';
+import { contactRowNamed } from '../v2/contactId.js';
+import { bookRowsOf } from '../v2/contactsSource.js';
 import { PERSON_WEEK_OP, personWeekCard } from '../v2/personWeekOverview.js';
 import { buildFileShareEnvelope } from './handlers/fileShare.js';
 import { describeFilter }    from '../filter.js';
@@ -34,6 +39,7 @@ import { createMediaEmbed, hasMediaGateway, isImageMime } from './handlers/media
 // waits for the media carrier.
 import { MAX_NOTICEBOARD_BYTES_PER_ATT } from '../v2/attachmentEncoder.js';
 import { createScreenOps } from '../v2/screenOps.js';
+import { removeEverythingHereOp } from '../v2/removeEverythingHere.js';
 
 
 // lazy chrono import for createTimeEmbed's
@@ -82,6 +88,7 @@ export function createLocalBuiltins({
   onSignOut,                 // v0.7. — cleanup hook for the pod writer
   agent,                     // v0.7.P3a — agent {identity:{host,chat}}
   connectPeer,               // v0.7.P3b — () => Promise<{address}>
+  removeEverythingDevice = null, // {markerVault} — where this device's removal mark goes (none on the box)
   lookupPeerAddrByWebid,      // v0.7.P3d — (webid) => Promise<string|null>
   publishPeerAddrToPod,       // v0.7.P3d — () => Promise<{ok, url, status}>
   mediaGateway,               // media — { bucket, sealer, opener?, keyRef? } (blob-gateway seams; injected by composition)
@@ -111,15 +118,17 @@ export function createLocalBuiltins({
     // v0.7.5 / v0.7.1c — also expose openLogsPanel reachable to
     // handlers (currently only used by /logs but reads well at this
     // layer).
-    signin:    async (args) => signinFlow(args, { podAuth, externalFlow, t }),
+    signin:    async (args) => signinFlow(args, { podAuth, externalFlow, t, callSkill }),
     whoami:    async (args) => whoami(args, { podAuth, t }),
     me:        async (args) => meIdentity(args, { agent, t }),
     'peer-connect':     async (args) => peerConnect(args, { connectPeer, t }),
     'test-peer':        async (args) => testPeer(args, { agent, t }),
     'security-status':  async (args) => securityStatus(args, { agent, t }),
     'set-relay':        async (args) => setRelay(args, { agent, t }),
+    'set-relay-code':   async (args) => setRelayCode(args, { agent, t }),
     'transport-mode':   async (args) => transportMode(args, { agent, t }),
     'transports':       async ()     => transportsStatus({ agent, t }),
+    'remove-everything-here': async (args) => removeEverythingHereOp(args, { device: removeEverythingDevice, t }),
     'settings':         async (args) => settingsHandler(args, { t }),
     'lookup-peer':      async (args) => lookupPeer(args, { lookupPeerAddrByWebid, t }),
     'publish-peer':      async (args) => publishPeerAddrCmd(args, { publishPeerAddrToPod, t }),
@@ -155,7 +164,7 @@ async function runFeedbackBuiltin(args, { openFeedback, feedbackCard, appVersion
   let inBook = false;
   try {
     const r = await callSkill?.('pinboard', 'listContacts', {});
-    inBook = (Array.isArray(r?.items) ? r.items : (Array.isArray(r?.contacts) ? r.contacts : [])).some((c) => c?.webid === webid);
+    inBook = !!contactRowNamed(bookRowsOf(r), webid);
   } catch { inBook = false; }
   if (!inBook) {
     if (typeof confirmFeedbackOffer !== 'function') return { ok: false, error: t('feedback.not_available') };
@@ -289,7 +298,7 @@ async function runBriefBuiltin(args, { briefRunner, t }) {
  * module; tests pass a stub.  When podAuth isn't wired (test or
  * partial build), falls back to the v0.6.2 mock externalFlow.
  */
-async function signinFlow(args, { podAuth, externalFlow, t }) {
+async function signinFlow(args, { podAuth, externalFlow, t, callSkill = null }) {
   const issuer = String(args?.issuer ?? '').trim() || undefined;
 
   // Real OIDC path.
@@ -300,14 +309,36 @@ async function signinFlow(args, { podAuth, externalFlow, t }) {
       if (resolved === null) {
         return { ok: false, error: t('signin.unknown_issuer', { issuer }) };
       }
-      const name = resolved?.name ?? issuer ?? 'default';
+      const name = resolved?.label ?? issuer ?? 'default';   // the one provider list names it `label` (both shells)
+      // A podAuth that COMPLETES IN PLACE (the phone: the system browser comes back to the app) is waited for, so a
+      // provider that could not start reaches the person as one line in their words (the raw reason stays in the log).
+      if (podAuth.completesInPlace === true) {
+        let done;
+        try { done = await podAuth.startSignIn({ issuer }); }
+        catch (err) {
+          console.warn('[signin] could not complete', err?.message ?? err);
+          // a provider that answered with a refusal (its registration said no) is not one that did not answer
+          // the person closed the provider's page (or it never handed back): said as that, never the raw library line
+          if (err?.code === 'AUTH_DISMISSED') return { ok: false, code: err.code, error: t('signin.dismissed', { issuer: resolved?.url ?? issuer ?? name }) };
+          if (err?.code === 'ISSUER_REFUSED') return { ok: false, code: err.code, error: t('signin.issuer_refused', { issuer: err.issuer ?? resolved?.url ?? issuer ?? name }) };
+          if (err?.code === 'ISSUER_NOT_READY') return { ok: false, code: err.code, error: t('signin.issuer_not_ready', { issuer: err.issuer ?? resolved?.url ?? issuer ?? name }) };
+          return { ok: false, error: err?.message ?? String(err) };
+        }
+        // signed in, in place (no reload): the registry's pod mirror attaches NOW, so a restored device gets its circles
+        // in this start (the web reloads after its sign-in, and the boot attaches it there)
+        if (done?.webid && typeof callSkill === 'function') {
+          try { await callSkill('household', 'podSessionReady', {}); } catch (err) { console.warn('[signin] the registry\'s pod mirror did not attach', err?.message ?? err); }
+        }
+        // back in the app: signed in (the session holds the webid), or the person closed the provider's page
+        return done?.webid ? { ok: true, signedIn: true, message: t('signin.completed', { webid: done.webid }) } : { ok: true, opening: true, message: t('signin.opening', { issuer: name }) };
+      }
       // Fire-and-forget — the browser is about to navigate to the
       // issuer.  Return an opening message that may briefly flash
       // before the redirect.
       podAuth.startSignIn({ issuer }).catch((err) => {
         console.error('[signin] redirect failed', err);
       });
-      return { ok: true, message: t('signin.opening', { issuer: name }) };
+      return { ok: true, opening: true, message: t('signin.opening', { issuer: name }) };
     } catch (err) {
       return { ok: false, error: err?.message ?? String(err) };
     }
@@ -428,6 +459,9 @@ async function sendFile(args, {
   }
 
   // Resolve peer if it looks like a webid.
+  // `contactId` (a thread's own): whose contact they are, so the file leaves as that persona, as the words do
+  const contactId = contactIdOf(peerRaw, contactParts(args?.contactId).persona);
+  const self = (await agent.contactSelf?.(contactId)) ?? null;
   let peerAddr = peerRaw;
   if (peerRaw.startsWith('http') || peerRaw.startsWith('webid:')) {
     if (typeof lookupPeerAddrByWebid !== 'function') {
@@ -515,14 +549,14 @@ async function sendFile(args, {
     const envelope = await buildFileShareEnvelope({
       file: sentFile,
       peerAddr,
-      sealFor: agent?.contactSeal?.sealFor ?? null,
+      sealFor: agent?.contactSeal?.sealFor ? (a, content) => agent.contactSeal.sealFor(a, content, { contactId }) : null,
     });
     // Over the pair roster when one exists (their primary per-circle address, as my per-circle address); else as before.
     let route = null;
-    try { route = await agent.pairRouteFor?.(peerAddr); } catch { route = null; }
+    try { route = await agent.pairRouteFor?.(contactIdOf(peerAddr, contactParts(contactId).persona)); } catch { route = null; }
     const res = route?.to
       ? await agent.sendPeerMessage(route.to, envelope, { circleId: route.circleId })
-      : await agent.sendPeerMessage(peerAddr, envelope);
+      : (self?.sendAs ? await agent.sendPeerMessage(peerAddr, envelope, { sendAs: self.sendAs }) : await agent.sendPeerMessage(peerAddr, envelope));
     // Say what actually happened, not what was attempted. The façade's hold-forward answer
     // distinguishes delivered / held-for-later / given-up; reporting "sent" for all three is the
     // 2026-05-23 lesson repeating one layer up (sender-side OK, receiver never told otherwise).
@@ -1316,7 +1350,7 @@ function formatHelp(catalogue, t) {
 
 /* ─── A1 (2026-05-23) — relay-server slash handlers ─────────── */
 
-const RELAY_VAULT_KEY    = 'cc-relay-url';
+const RELAY_VAULT_KEY    = storageName('vaultRelayUrl');
 
 /**
  * `/set-relay <ws://...>` — persist + connect to a relay.
@@ -1338,7 +1372,9 @@ async function setRelay(args, { agent, t }) {
   }
   const url = String(args?.url ?? '').trim();
   if (!url) return { ok: false, error: t('relay.url_required') };
-  if (!/^wss?:\/\//.test(url)) return { ok: false, error: t('relay.bad_url') };
+  const refusal = relayAddressRefusal(url);   // wss, or plain ws on the own machine or network only
+  if (refusal === 'plain-on-public-host') return { ok: false, error: t('relay.plain_ws_public') };
+  if (refusal) return { ok: false, error: t('relay.bad_url') };
   try {
     await agent.vault.set(RELAY_VAULT_KEY, url);
     if (agent.relay.status === 'connected') {
@@ -1352,6 +1388,23 @@ async function setRelay(args, { agent, t }) {
   } catch (err) {
     return { ok: false, error: t('relay.connect_failed', { reason: err.message ?? String(err) }) };
   }
+}
+
+/**
+ * `set-relay-code {code, url?, clear?}` — keep a relay operator's tester code for that relay (the one in use when no
+ * url is given); `clear` or a blank code removes it. No surface: the shells' field, the invite link and the box call it. The code goes to the vault (`relayCodes.js`), is sent on the
+ * next register to that relay, and is never echoed: the answer names the relay, not the code. The relay in use is
+ * asked again on its open socket, so the code is used at once.
+ */
+async function setRelayCode(args, { agent, t }) {
+  const codes = agent?.relayCodes;
+  if (!codes?.set) return { ok: false, error: t('relay.no_substrate') };
+  const url = String(args?.url ?? '').trim() || (agent.relay?.url ?? agent.relayConnectOutcome?.()?.url ?? '');
+  if (!url) return { ok: false, error: t('relay.code_no_relay') };
+  const kept = await codes.set(url, args?.clear ? '' : String(args?.code ?? ''));
+  // the relay in use is asked again on its open socket, now with the code (a refusal there was for want of it)
+  if (agent.relay?.url === url) { try { agent.relay.askAgain?.(); } catch { /* the next connect sends it */ } }
+  return { ok: true, message: t(kept ? 'relay.code_kept' : 'relay.code_cleared', { url }) };
 }
 
 /**

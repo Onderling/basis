@@ -31,7 +31,7 @@ describe('the catch-up serve: oldest first, the cap keeps the earliest', () => {
       const chain = { s1: { hash: 's1' }, s2: { hash: 's2', parentHash: 's1' }, s3: { hash: 's3', parentHash: 's2' } };
       const stored = order.map((h) => ({ body: chain[h] }));
       const sent = [];
-      const replay = makeFrontierReplay({
+      const replay = makeFrontierReplay({ mayServe: () => true,
         rail: { storedStatements: () => stored, ingest: async () => ({ ok: true }), checkSigned: () => true },
         sendToPeer: async (_to, payload) => { sent.push(payload); },
         subtypes: { request: 'test-req', batch: 'test-batch' },

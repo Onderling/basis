@@ -27,6 +27,10 @@
  * The V0 'agent-not-booted' stub fell away in V1 (replaced by
  * boot-failure error or the real factory's reply).
  */
+import { contactRowNamed } from '../../../basis/src/v2/contactId.js';
+import { buildShellSealedDataSource } from '../../../basis/src/v2/shellSealedDataSource.js';   // a shell's own store: sealed, never before the key
+import { storageName } from '../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
+import { sealedNknChoiceStore } from '../../../basis/src/v2/nknSwitch.js';   // NKN per persona: the person's choices
 import { composeManifests, buildManifestsByOrigin } from './composeManifests.js';
 import { connectionManifests } from '../../../basis/src/v2/connectionManifests.js';
 import { getCircleVersionStore } from './circleVersioning.js';
@@ -44,13 +48,15 @@ import { announceOwnCircleAddress } from '../../../basis/src/v2/circleAddressAnn
 import { makeSyncSelection } from '../../../basis/src/v2/syncSelection.js';
 import { createContactDmStore } from '../../../basis/src/v2/contactDmStore.js';
 import { createAttachmentBlobStoreRN } from './attachmentBlobStoreRN.js';
+import { sealedBlobStore } from '../../../basis/src/v2/attachmentBlobStore.js';
 import { buildHouseholdDataSource } from '../../../basis/src/household/persist.js';
 // Calendar cross-peer fan-out — wrap the bundle callSkill so a successful calendar
 // op fans its invite/RSVP envelopes out over the peer transport (web parity).
 import { withCalendarOutbound } from '../../../basis/src/core/handlers/calendarOutbound.js';
 import { createActState, wrapCallSkillWithActState } from '../../../basis/src/v2/actState.js';
+import { sealBoardWrites, boardPostOpener } from '../../../basis/src/v2/sealedBoardCall.js';
 // OBJ-2 membership — shared joiner-side peer-redeem sender (correlated by the bundle's pending-map).
-import { makeSendGroupRedeemRequest } from '../../../basis/src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../../../basis/src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle" sender (member → admin roster-property push).
 import { createDisclosureShareMemo, shareDisclosureToCircle } from '../../../basis/src/core/handlers/personaPropsUpdate.js';
 import { sendA2ATask } from '@onderling/core';
@@ -62,7 +68,7 @@ import { createMeshSurface } from '@onderling/core';
 import { createNearbyRoomBinding } from '../../../basis/src/v2/nearbyRoomBinding.js';
 import { createNearbyRoomKey } from '../../../basis/src/v2/nearbyRoomKey.js';
 import { createNearbyIdentity } from '../../../basis/src/v2/nearbyIdentity.js';
-import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../../basis/src/v2/addressSharing.js';
+import { acceptMessageRequest } from '../../../basis/src/v2/messageRequestAccept.js';
 import { readNearbyRadio } from './nearbyAllowsStore.js';
 import { PeerGraph } from '@onderling/core';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -70,10 +76,11 @@ import { createLocalStoragePeerBackend } from '../../../basis/src/web/localStora
 import { sealedKeyValue } from '../../../basis/src/v2/localStoreSeal.js';
 import { phoneConnectionPointsIo } from './connectionPointsRN.js';
 import { resolveRelayUrl, asyncStorageRelayIo } from '../../../basis/src/v2/relayPref.js';
+import { relayRefusalSince } from '../../../basis/src/v2/relayCodes.js';   // why a relay refused this device (its tester code)
 import { registerCircleAddressesOnRelays } from '../../../basis/src/v2/circleAddressRegistration.js';
 import { makeCircleReachable } from '../../../basis/src/v2/householdRosterPairing.js';
 import { pullCircleLanes } from '../../../basis/src/v2/circleLanes.js';
-import { createConnectionPoints, bootRelayUrl, bootRelayUrls, recordJoinedCirclePoints, POINT_KIND } from '../../../basis/src/v2/connectionPoints.js';
+import { createConnectionPoints, bootRelayUrl, bootRelayUrls, recordJoinedCirclePoints, recordMadeCirclePoints, circleRelayUrls } from '../../../basis/src/v2/connectionPoints.js';
 // SILENT out-of-circle delivery — the per-user "shared with me" store (TIERED: AsyncStorage canonical + pod
 // mirror) and THIS device's network-derived sealing OPENER. Both are shared-src logic (web≡mobile): the store
 // factory mirrors web's tiered wiring in circleApp.js; the opener bridge injects the pod-client sealing adapter
@@ -81,6 +88,7 @@ import { createConnectionPoints, bootRelayUrl, bootRelayUrls, recordJoinedCircle
 import { makeSharedWithMeStoreRN, makeAvailabilityStoreRN, makeCirclePolicyStoreRN, makeMemberOverrideStoreRN } from './circleStoresRN.js';
 import { openerForIdentity } from '../../../basis/src/v2/sharedCopyOpener.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../../../basis/src/v2/circleSecurityPriming.js';
+import { createPresenceRounds } from '../../../basis/src/v2/presenceRounds.js';
 
 // The relay URL to connect with: the in-app setting (Settings → Mij) wins over the build-time env var,
 // so the no-server cross-device relay is configurable without a rebuild. Async (AsyncStorage) — boot +
@@ -140,6 +148,8 @@ import { discoverA2A } from '@onderling/core';
 import { VaultAsyncStorage } from '@onderling/react-native/identity/VaultAsyncStorage';
 import { RootKeyStoreVault } from '@onderling/vault';
 import { makeSecureStoreRootKeyStore } from './secureStoreRootKeyStore.js';
+import { makeDeviceLockPresence } from './deviceLockPresence.js';
+import { pushInThisBuild } from '../v2/nativePush.js';
 
 async function loadCreateRealHouseholdAgent() {
   const mod = await import('../../../basis/src/core/agent/realAgent.js');
@@ -170,7 +180,7 @@ async function loadMdnsTransport() {   // (batch 7) unused — kept one release 
  * @param {object}  [opts.householdManifest]   merge an extra manifest into the catalogue
  * @param {object}  [opts.chatVault]           secure-agent chat-side vault (e.g. VaultMemory in tests, VaultAsyncStorage on RN)
  * @param {object}  [opts.hostVault]           host-side vault (defaults inside factory to makeBrowserVault)
- * @param {object}  [opts.asyncStorage]        when provided AND chatVault/hostVault are NOT, synthesises two VaultAsyncStorage instances (cc-chat-id: + cc-host-id: prefixes). RN runtime path; vitest can pass a mock AsyncStorage to exercise it.
+ * @param {object}  [opts.asyncStorage]        when provided AND chatVault/hostVault are NOT, synthesises two VaultAsyncStorage instances (basis.chat-id: + basis.host-id: prefixes). RN runtime path; vitest can pass a mock AsyncStorage to exercise it.
  * @param {object}  [opts.registryBackend]      the registry's persistent local StorageBackend
  * @param {function}[opts.provisionRegistryMedium] `(strategy) => medium|null` — the registry's sealed pod mirror
  * @param {function}[opts.onRegistryKeyMismatch] the pod's registry is sealed under a different key (the carrier held)
@@ -236,19 +246,19 @@ export async function bootAgentBundle(opts = {}) {
   //
   // if the caller passed `opts.asyncStorage` but no explicit
   // vaults, synthesise VaultAsyncStorage instances under the same
-  // prefix convention the web factory uses ('cc-chat-id:' /
-  // 'cc-host-id:').  This is the canonical RN-runtime path; vitest
+  // prefix convention the web factory uses ('basis.chat-id:' /
+  // 'basis.host-id:').  This is the canonical RN-runtime path; vitest
   // tests use it with a mock AsyncStorage.
   const chatVault = opts.chatVault
     ?? (opts.asyncStorage
-      ? new VaultAsyncStorage({ prefix: 'cc-chat-id:', asyncStorage: opts.asyncStorage })
+      ? new VaultAsyncStorage({ prefix: storageName('vaultChatId'), asyncStorage: opts.asyncStorage })
       : undefined);
   const hostVault = opts.hostVault
     ?? (opts.asyncStorage
-      ? new VaultAsyncStorage({ prefix: 'cc-host-id:', asyncStorage: opts.asyncStorage })
+      ? new VaultAsyncStorage({ prefix: storageName('vaultHostId'), asyncStorage: opts.asyncStorage })
       : undefined);
   // The OWNER ROOT — and it was missing (2026-07-30). Two vaults were synthesised here and this third one
-  // was not, so `realAgent` fell back to its `makeBrowserVault('cc-owner-root:')`, which on React Native
+  // was not, so `realAgent` fell back to its `makeBrowserVault('basis.owner-root:')`, which on React Native
   // finds no `localStorage` and quietly returns a **VaultMemory**. A new owner root was therefore minted on
   // every launch, and two things followed:
   //
@@ -261,7 +271,7 @@ export async function bootAgentBundle(opts = {}) {
   //     they would not have got anyone back to anything.
   const ownerRootVault = opts.ownerRootVault
     ?? (opts.asyncStorage
-      ? new VaultAsyncStorage({ prefix: 'cc-owner-root:', asyncStorage: opts.asyncStorage })
+      ? new VaultAsyncStorage({ prefix: storageName('vaultOwnerRoot'), asyncStorage: opts.asyncStorage })
       : undefined);
 
   // Custody cutover: the root SEED lives behind the device keystore (expo-secure-store, passed in
@@ -269,7 +279,10 @@ export async function bootAgentBundle(opts = {}) {
   // migration source (pre-cutover installs stored the cleartext phrase there) and as the fallback
   // door when no keystore module is provided (tests, Expo Go without the native module).
   const rootKeyStore = opts.rootKeyStore
-    ?? (opts.secureStore ? makeSecureStoreRootKeyStore(opts.secureStore)
+    ?? (opts.secureStore ? makeSecureStoreRootKeyStore(opts.secureStore, {
+      // the phone's screen lock before the words are shown (expo-local-authentication, passed in like secureStore)
+      confirmPresence: makeDeviceLockPresence(opts.localAuth, { promptMessage: () => (typeof opts.t === 'function' ? opts.t('circle.mydata.mnemonic_lock_prompt') : 'circle.mydata.mnemonic_lock_prompt') }),
+    })
       : ownerRootVault ? new RootKeyStoreVault({ vault: ownerRootVault })
         : undefined);
 
@@ -280,19 +293,19 @@ export async function bootAgentBundle(opts = {}) {
   // to apps/pinboard/src/lib/persistPicker.js → AsyncStoragePersist).
   const pinboardPersistDb = opts.pinboardPersistDb
     ?? (opts.asyncStorage
-      ? { dbName: 'cc-pinboard-cache', asyncStorage: opts.asyncStorage }
+      ? { dbName: storageName('pinboard'), asyncStorage: opts.asyncStorage }
       : undefined);
 
   // Parallel synthesis for tasks-v0 — without this, the tasks
   // CachingDataSource is in-memory only and every cold boot loses any
   // user-added tasks + re-runs the 4-seed dance (the data-loss bug
-  // behind the `cc.firstBootSeeded.v1` flag in App.js).
+  // behind the `basis.firstBootSeeded.v1` flag in App.js).
   // createRealHouseholdAgent threads `opts.tasksPersistDb` into
   // createBrowserMultiCircleTasksAgent → buildBundle → tasks-v0's own
   // persistPicker (mirrors pinboard's three-adapter shape).
   const tasksPersistDb = opts.tasksPersistDb
     ?? (opts.asyncStorage
-      ? { dbName: 'cc-tasks-cache', asyncStorage: opts.asyncStorage }
+      ? { dbName: storageName('tasks'), asyncStorage: opts.asyncStorage }
       : undefined);
 
   // OBJ-2 S1e (mobile) — persist the household store across reloads, same shape
@@ -300,26 +313,31 @@ export async function bootAgentBundle(opts = {}) {
   // new HouseholdStore({ dataSource }) → buildHouseholdDataSource → AsyncStoragePersist.
   const householdPersistDb = opts.householdPersistDb
     ?? (opts.asyncStorage
-      ? { dbName: 'cc-household-cache', asyncStorage: opts.asyncStorage }
+      ? { dbName: storageName('household'), asyncStorage: opts.asyncStorage }
       : undefined);
   // #36 — persist the parameter register's settings (retention etc.) across app opens (AsyncStorage), parity
   // with web circleApp's `settingsPersistDb`.
   const settingsPersistDb = opts.settingsPersistDb
-    ?? (opts.asyncStorage ? { dbName: 'cc-settings-cache', asyncStorage: opts.asyncStorage } : undefined);
+    ?? (opts.asyncStorage ? { dbName: storageName('settings'), asyncStorage: opts.asyncStorage } : undefined);
 
   let agent;
   try {
     const createRealHouseholdAgent = await loadCreateRealHouseholdAgent();
     bootMark('agent.module');
     agent = await createRealHouseholdAgent({
+      // the contacts' peer graph, for the router's per-transport addresses: built below, after the agent (it is sealed
+      // with the agent's content key), so handed as a getter; until it exists the agent reads no graph
+      peerGraph: () => peerGraph,
       // the shell's translator (App.js hands it): the agent's own lines follow the person's language
       t: opts.t,
       // the person's one availability record (read here; the launcher's store writes it): away matches no offering
       availability: () => makeAvailabilityStoreRN(AsyncStorage).get(),
+      // the person's NKN choices, sealed at rest: every persona's NKN client runs only while the reader says on
+      nknChoices: sealedNknChoiceStore(AsyncStorage),
       // a circle's appointments are that circle's store's items (read and written with its id); no circle → my own calendar
       ...PERSON_NODE_STORE_OPTS,
       // …which is my OWN store (the own-devices scope): sealed, in AsyncStorage, back after a restart
-      ownStore: lazyOwnStore(opts.asyncStorage ? { dbName: 'cc-own-devices', asyncStorage: opts.asyncStorage } : null),
+      ownStore: lazyOwnStore(opts.asyncStorage ? { dbName: storageName('ownDevices'), asyncStorage: opts.asyncStorage } : null),
       chatVault,
       hostVault,
       ownerRootVault,
@@ -333,9 +351,9 @@ export async function bootAgentBundle(opts = {}) {
       householdPersistDb,
       settingsPersistDb,
       // Held messages + the dead-address verdict survive a launch (AsyncStorage, like the settings cache).
-      outboxPersistDb: opts.asyncStorage ? { dbName: 'cc-outbox-cache', asyncStorage: opts.asyncStorage } : undefined,
+      outboxPersistDb: opts.asyncStorage ? { dbName: storageName('outbox'), asyncStorage: opts.asyncStorage } : undefined,
       // Push subscriptions: their own device-local store (never the pod, never a sibling).
-      pinboardPushPersistDb: opts.asyncStorage ? { dbName: 'cc-push-device', asyncStorage: opts.asyncStorage } : undefined,
+      pinboardPushPersistDb: opts.asyncStorage ? { dbName: storageName('pushDevice'), asyncStorage: opts.asyncStorage } : undefined,
       pinboardControlAgent: opts.pinboardControlAgent,   // S4 — multi-member sealing router (redeem/leave)
       // Connectivity Phase 3 — LIVE shared-pod key-custody seams (member-side, keyed by circleId), RN
       // parity with web circleApp. A shared/hybrid circle WITH a pod + group key seals→writes the pod +
@@ -378,6 +396,7 @@ export async function bootAgentBundle(opts = {}) {
       // recorded, nothing else. Sends are synchronous readers, the store is AsyncStorage-backed, so this
       // reads the snapshot refreshed at boot and at every presence registration (which a join triggers).
       circlePointsFor: (cid) => circlePointsSnapshot(cid),
+      onCircleMade: (made) => recordMadeCircle(made),
       // …and the peer → kringen half of the same map, so a DM reaches someone on a relay of a kring we
       // share rather than only on mine. App.js owns the index (the membrane enforces with it).
       circlesForPeer: opts.circlesForPeer,
@@ -473,9 +492,16 @@ export async function bootAgentBundle(opts = {}) {
   // still needs dialling (J-CP1).
   let _activeRelayUrl = null;
   let _pointsList = [];          // the connection points as last loaded — see `circlePointsFor`
-  const circlePointsSnapshot = (cid) => _pointsList
-    .filter((p) => p?.kind !== POINT_KIND.POD && p?.adopted !== false && Array.isArray(p?.circles) && p.circles.includes(cid))
-    .map((p) => p.url);
+  const circlePointsSnapshot = (cid) => circleRelayUrls(_pointsList, cid);
+  // A circle MADE here is recorded on the relay it rides, as a joined one is from its invite (web parity): through a
+  // SAVING store, and the send-time snapshot is refreshed at once, so the founder's first send is scoped right.
+  const recordMadeCircle = async ({ circleId }) => {
+    const pointsIo = phoneConnectionPointsIo(AsyncStorage);
+    const store = createConnectionPoints({ initial: await pointsIo.load(), save: pointsIo.save });
+    const r = recordMadeCirclePoints({ store, circleId, saved: await asyncStorageRelayIo(AsyncStorage).load(), arg: process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL ?? null });
+    _pointsList = store.list();
+    return r;
+  };
   if (typeof opts.buildPeerWiring === 'function') {
     try {
       const w = opts.buildPeerWiring({ agent, callSkill: agent.callSkill });
@@ -517,12 +543,14 @@ export async function bootAgentBundle(opts = {}) {
   const nearbyIdentity = createNearbyIdentity({
     // the call's context (a self it is made as, the selves a block reads for) is passed on, never dropped
     callSkill: (app, op, args, ctx) => (ctx === undefined ? agent.callSkill?.(app, op, args) : agent.callSkill?.(app, op, args, ctx)),
-    relayUrl: () => resolveMobileRelayUrl(),
-    shareNkn: () => agent?.getParamValue?.(SHARE_NKN_ADDRESS_PARAM_KEY) === true,
-    nknAddress: () => agent?.peer?.address ?? null,
     roomSelf: () => nearbyRoomSelfRef.current(),   // set by the Nearby screen (it holds the switcher's set)
-    // the room self's own address (its chat key): what a shared card names
-    selfAddress: (selfId) => agent?.nearbyRoomOwnerOf?.(selfId) ?? null,
+    // the room self's own chat key signs the card it shares (the key that card names)
+    signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
+    // a card shared in the room is decided at the contact channel's door, as a first turn carrying it is (the channel is
+    // built further down; a card only arrives once the room is open)
+    door: (m) => contactChannel.cardAtDoor(m),
+    // Accept on the room screen is the message request's own accept (the one every Contacten row uses)
+    acceptRequest: (from, persona) => acceptMessageRequest({ callSkill: (app, op, args) => agent.callSkill?.(app, op, args), channel: contactChannel, from, ...(persona ? { persona } : {}) }),
   });
   // The room KEY (nearbyRoomKey.js): the one key this device speaks on the LAN while in the room, a fresh one per
   // entry, owned by the room self; the mesh surface carries it to the LAN transport, never a relay.
@@ -550,10 +578,12 @@ export async function bootAgentBundle(opts = {}) {
       line: (x) => agent?.nearbyKeeper?.(() => nearbyRoomKey.visitId())?.line(x),
       card: (x) => agent?.nearbyKeeper?.(() => nearbyRoomKey.visitId())?.card(x),
     },
-    // What the room is told about me — the face and "share how to reach me" — decided once (nearbyIdentity.js); this
-    // shell hands in only where its face choice lives (nearbyAllowsStore) and how it reaches its relay and NKN address.
+    // What the room is told about me — the face and "share how to reach me" (my card) — and what happens to a card
+    // that arrives (into the book), decided once (nearbyIdentity.js).
     myFace: () => nearbyIdentity.myFace(),
-    myAddresses: () => nearbyIdentity.myAddresses(),
+    myReachCard: (roomKey) => nearbyIdentity.myReachCard(roomKey),
+    takeCard: (card, m) => nearbyIdentity.takeReachCard(card, m),
+    acceptCard: (contactId) => nearbyIdentity.acceptReachCard(contactId),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
 
@@ -626,12 +656,14 @@ export async function bootAgentBundle(opts = {}) {
   // unreachable until the app was relaunched and the launcher happened to load. Asking the substrate makes
   // a bare `registerCirclePresence()` correct from any caller, which is what the post-join seam needs.
   const listMine = async () => { try { return await agent.callSkill?.('pinboard', 'listMyCircles', {}); } catch { return null; } };
-  const registerCirclePresence = async (circleIds = null) => {   // primes security, then relay scoping
+  const registerPresenceRound = async (circleIds) => {   // primes security, then relay scoping; the circles covered, or null
     // Union with the cached list (a circle the substrate has not caught up on yet must not be DE-registered by a
     // refresh; registration is idempotent), and an explicit list as given — both through the one shared filter that
     // drops a circle the fold says was left or removed.
     const mine = await listMine();
-    const ids = presenceCircleIds(mine, ...(Array.isArray(circleIds) ? [circleIds] : [mine?.circles, _circleIdsForRegistration]));
+    // a given list (the joined circle, a re-keyed set) comes BESIDE what the substrate and the cache hold, never instead
+    // of it: as web and the box do (a list alone would leave the other circles out of this pass)
+    const ids = presenceCircleIds(mine, mine?.circles, _circleIdsForRegistration, circleIds);
     _circleIdsForRegistration = ids;
     // Decisions 4 + 1 — the per-circle SIGNING identity AND the roster snapshot that authorizes senders,
     // for EVERY circle the substrate knows, before (and independently of) the relay scoping below.
@@ -649,7 +681,7 @@ export async function bootAgentBundle(opts = {}) {
       // all. The relay then knew the device only by its pubKey, and every message addressed to its
       // per-circle address timed out. Found by walking the first message round-trip on hardware.
       const relayUrl = agent?.relay?.url ?? _activeRelayUrl ?? await resolveMobileRelayUrl();
-      if (!relayUrl || !agent?.relay?.supportsAliases) return;
+      if (!relayUrl || !agent?.relay?.supportsAliases) return null;
       const points = await loadConnectionPoints();
       _pointsList = points.list();   // the send-time circle → relays snapshot (see `circlePointsFor`)
       const circlesForPoint = (url) => points.circlesFor(url);
@@ -665,18 +697,19 @@ export async function bootAgentBundle(opts = {}) {
         // each self on its own sockets: a persona's circle registers on the persona's, beside its own person address
         relaysOf: (cid) => agent.relaysFor?.(cid) ?? null,
         alsoAddressesOf: (cid) => agent.ownAddressBindingsFor?.(cid) ?? [],
+        // …and where each circle moved from at the last re-key, on the same relays (a member away through it writes there)
+        formerAddressesFor: (cid) => agent.formerCircleAddressesFor?.(cid) ?? [],
         circlesForPoint,
         // The relay this device connects to IS the deployment default — unmapped circles land here alone.
         defaultRelayUrl: relayUrl,
         onError: (err, cid) => console.warn(`[cc/boot] circle-address register failed (${cid}):`, err?.message ?? err),
       });
-      // NOW announce — the aliases are bound, so the announcement is signed per-circle. Sending it any
-      // earlier means the canonical key signs it and every recipient refuses it while the fan reports
-      // success (measured 2026-08-02, three-party run).
-      try { await announceCircleAddresses({ agent, circleIds: ids }); }
-      catch (err) { console.warn('[cc/boot] circle-address announce failed:', err?.message ?? err); }
-    } catch (err) { console.warn('[cc/boot] circle-address registration failed:', err?.message ?? err); }
+      return ids;   // NOW the announce (presenceRounds.js): the aliases are bound, so it is signed per-circle
+    } catch (err) { console.warn('[cc/boot] circle-address registration failed:', err?.message ?? err); return null; }
   };
+  const registerCirclePresence = createPresenceRounds({
+    register: registerPresenceRound, announce: (ids) => announceCircleAddresses({ agent, circleIds: ids }),
+  });
 
   let transport = { kind: 'none' };
   if (typeof agent.connectPeerTransport === 'function') {
@@ -768,7 +801,7 @@ export async function bootAgentBundle(opts = {}) {
   // (get/set/delete/list). Same pattern as pinboard-mobile's agentBundle.
   // …SEALED at rest (ledger L1083), through the same backend the web uses; built here, after the agent, so the key exists
   const peerGraph = new PeerGraph({
-    storageBackend: createLocalStoragePeerBackend({ prefix: 'cc-peers:', storage: sealedKeyValue(AsyncStorage, { name: 'the peer graph', strict: true }) }),
+    storageBackend: createLocalStoragePeerBackend({ prefix: storageName('peerGraph'), storage: sealedKeyValue(AsyncStorage, { name: 'the peer graph', strict: true }) }),
   });
   const sendContactTask = async (peerUrl, skillId, args) => {
     const task = sendA2ATask(agent, peerUrl, skillId, args);
@@ -787,7 +820,7 @@ export async function bootAgentBundle(opts = {}) {
         try {
           let dataSource = null;
           if (opts.asyncStorage) {
-            try { dataSource = await buildHouseholdDataSource({ dbName: 'cc-contact-dm-state', asyncStorage: opts.asyncStorage }); }
+            try { dataSource = await buildShellSealedDataSource({ dbName: storageName('contactDms'), asyncStorage: opts.asyncStorage, kind: 'messages' }); }   // sealed at rest, built once the key is there
             catch { dataSource = null; }
           }
           return createContactDmStore({ dataSource, localActor: 'me' });
@@ -798,7 +831,7 @@ export async function bootAgentBundle(opts = {}) {
   };
   // A received file's BYTES go to the FILESYSTEM (2026-09-03), never into the DM thread's
   // AsyncStorage snapshot. Per-key AsyncStorage would not help: one photo is still one oversized row.
-  const contactAttachmentBlobs = createAttachmentBlobStoreRN();
+  const contactAttachmentBlobs = sealedBlobStore(createAttachmentBlobStoreRN());   // sealed at rest, like the thread
   // THE PAIR ROSTER (L105, web parity): the roster a contact lacks, made automatically on the first exchange from
   // the circle mechanics. The redeem sender and the post-join step are composed further down — late-bound here.
   const pairSeams = { sendPeerRedeem: null, onJoined: null };
@@ -812,6 +845,10 @@ export async function bootAgentBundle(opts = {}) {
   const pairRoster = createPairRoster({
     // who I am to a contact: its persona's webid when it is filed under one
     selfWebidOf: (personaId) => agent.personaWebid?.(personaId) ?? null,
+    // a pair circle founded through the point: its invite waits for the creation to land here (as every shell composes it)
+    createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
+    // every self of this person (each persona's key): another of my selves on a pair roster is me, not a third
+    ownAddresses: () => agent.ownAddresses?.() ?? [],
     selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? agent.identity?.pubKey,
     callSkill: (app, op, args) => agent.callSkill(app, op, args),
     sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
@@ -829,7 +866,7 @@ export async function bootAgentBundle(opts = {}) {
   });
   const contactChannel = createContactThreadChannel({
     // a receipt only to someone the person kept (a non-hidden contact, or a contact's other device)
-    isKept: (id) => agent.isKeptContact?.(id) ?? false,
+    isKept: (id, to) => agent.isKeptContact?.(id, to) ?? false,
     // a contact filed under a persona talks to THAT persona — sent as it, nothing of the default along
     selfFor: (peerAddr) => agent.contactSelf?.(peerAddr) ?? null,
     blobStore: contactAttachmentBlobs,
@@ -844,8 +881,7 @@ export async function bootAgentBundle(opts = {}) {
     // the thread screen. Hiding is Contacten only: their circles, the thread and the pair roster never change.
     // For the seeded contact this is only ever a REPLY — the box never initiates.
     isHidden: async (contactId) => {
-      const rows = (await agent.callSkill('pinboard', 'listContacts', {}))?.contacts ?? [];
-      return rows.some((c) => (c.webid ?? c.pubKey) === contactId && c.hidden === true);
+      return contactRowNamed((await agent.callSkill('pinboard', 'listContacts', {}))?.contacts, contactId)?.hidden === true;
     },
     onReturned: async (contactId) => { await agent.callSkill('pinboard', 'setContactHidden', { webid: contactId, hidden: false }); },
     // the first message to a contact carries MY card; a card that arrives (naming its sender) goes into the book, so
@@ -853,7 +889,7 @@ export async function bootAgentBundle(opts = {}) {
     myCard: async (personaId = null) => { try { return (await agent.callSkill('pinboard', 'getContactShareQr', personaId ? { persona: personaId } : {}))?.payload ?? null; } catch { return null; } },
     // web parity (circleApp's contactCardArrived): a card riding a message has no moment to choose in, so
     // the default is recorded EXPLICITLY rather than left absent — "not recorded" is a different fact.
-    onCard: async ({ card }) => { await agent.callSkill('pinboard', 'addContactFromQr', { payload: card, persona: DEFAULT_PERSONA }); },
+    onCard: async ({ card, persona = null }) => { await agent.callSkill('pinboard', 'addContactFromQr', { payload: card, persona: persona ?? DEFAULT_PERSONA }); },
     // the route (a contact with a pair roster) rides as send options (web parity)
     sendToPeer: (addr, payload, opts) =>
       (typeof agent.sendPeerMessage === 'function'
@@ -867,6 +903,8 @@ export async function bootAgentBundle(opts = {}) {
     authFor: agent.linkedTurnAuth ?? null,
     // a first message from someone the person did not choose is a request, decided before anything is kept
     messageRequests: agent.messageRequests ?? null,
+    // a question about what the person offers, or an answer to one they asked: judged behind that door, and the way out
+    offeringAsks: agent.offeringAsks ?? null,
     localActor: 'me',
     // A DM is addressed to a PERSON but arrives at ONE device: pass every turn, sent or received, to
     // this person's other devices so the thread reads the same on all of them (web parity).
@@ -898,6 +936,8 @@ export async function bootAgentBundle(opts = {}) {
         relay: agent.relay,
         asyncStorage: registerStore,
         projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID,
+        // a build without push (expo-notifications is its stand-in): nothing is asked, flipped or registered
+        deps: { inBuild: () => pushInThisBuild() },
       });
       wakeNudges.restore()
         .then((r) => { if (r.restored) console.log('[cc/boot] wake-nudges: token re-registered on the relay'); })
@@ -915,7 +955,9 @@ export async function bootAgentBundle(opts = {}) {
   // waist is wrapped once here, so a screen invents no Save feedback of its own and a new act gets it for free. App.js
   // paints `actState.current` (ActStateBar) and notes the person's touches (`noteInteraction`). web ≡ mobile (circleApp).
   const actState = createActState();
-  const callSkill = wrapCallSkillWithActState(withCalendarOutbound(agent.callSkill, {
+  // …and every write to a circle's board is sealed (or refused) here, whichever door it came through (App.js hands the keys)
+  const boardCall = opts.boardSeal ? sealBoardWrites(agent.callSkill, opts.boardSeal) : agent.callSkill;
+  const callSkill = wrapCallSkillWithActState(withCalendarOutbound(boardCall, {
     sendPeer: (addr, payload) =>
       (typeof agent.sendPeerMessage === 'function'
         ? agent.sendPeerMessage(addr, payload)
@@ -942,10 +984,25 @@ export async function bootAgentBundle(opts = {}) {
     keyEmit: (gid, event) => agent.keyEmit?.(gid, event) ?? null,
     // ONE sealing key family: the producer opens with the device's per-circle address key's image.
     circleSealingKeyPairFor: (gid) => agent.circleSealingKeyPairFor?.(gid) ?? null,
+    sealingKeysLeftIn: (gid) => agent.sealingKeysLeftIn?.(gid) ?? [],
+    // the seal hold after an address move (web parity): the key version the address this device left held there
+    sealHeldAbove: (gid) => agent.sealHeldAbove?.(gid) ?? null,
+    // a seal the hold refused: the agent tries the circle's missing rotation again (web parity)
+    retryHeldRotation: (gid) => agent.retryHeldRotation?.(gid) ?? null,
     // this device's self in a circle: who asks whether it may establish the circle's first key (the key rail's rule)
     circleSelfRef: (gid) => agent.circleSelf?.(gid)?.webid ?? agent.identity?.chat?.pubKey ?? null,
+    // the restore's hold as the producer asks it: whether the circle's key history is here, and told when it answers
+    keyRail: agent.keyRail ?? null,
+    restoreMayChain: agent.restoreMayChain ?? null,
+    askKeyLaneFirst: agent.askKeyLaneFirst ?? null,   // before this phone rotates a circle's key by itself (keyLaneAsk.js)
+    onRestoreAnswer: (fn) => agent.onRestoreAnswer?.(fn),
     // The history sidecar (the replace ceremony's absorbed keys), read by the open path.
     historyKeyChainFor: (gid) => agent.historyKeyChainFor?.(gid) ?? null,
+    // the circle's ONE store: the lists service the share ops and the share screen use is built over it (web parity)
+    circleStoreFor: (gid) => agent.circleStoreFor?.(gid) ?? null,
+    circleStorePeek: (gid) => agent.circleStorePeek?.(gid) ?? null,   // a read's look: never builds a store
+    // …opened before a share writes into it, so its sync runs (web parity: the agent's own `ensureCircleSync`)
+    ensureCircleSync: (gid) => agent.ensureCircleSync?.(gid),
   });
 
   // OBJ-2 membership — ONE shared peer-redeem pending-map + sender. ChatScreen wires the response
@@ -954,7 +1011,7 @@ export async function bootAgentBundle(opts = {}) {
   const pendingPeerRedeems = new Map();
   const sendPeerRedeem = makeSendGroupRedeemRequest({
     sendPeer:        (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
-    currentPersonKey: () => agent.personKey?.() ?? null,   // the first person key rides the join (web parity)
+    joinPairFor: (gid) => agent.joinPairFor?.(gid) ?? null,   // what this self brings, signed by it, on the join
     circleSelfFor:   (gid) => agent.circleSelf?.(gid) ?? null,   // WHO joins: the circle's persona (its redeem leaves as it)
     profileKind:     () => agent.profileKind?.() ?? 'person',   // a bot's node says so; the admin decides what it means
     isPeerConnected: () => agent.isPeerReachable?.() ?? (agent.peer?.status === 'connected'),
@@ -964,10 +1021,12 @@ export async function bootAgentBundle(opts = {}) {
     // …and PROVE it: a fresh per-circle address is signed with its own key (source circle == the
     // circle being joined), so the admin records it instead of dropping it as unproven.
     signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
+    memberProofFor: (gid, addr) => agent.memberProofFor?.(gid, addr) ?? null,
     // a pod-backed circle's redeem tells the admitting admin which pod WebID to grant (web parity)
     podWebId: () => opts.podWebId?.() ?? null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
     inviteExchange: agent.inviteExchange ?? null,
+    relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
   });
   pairSeams.sendPeerRedeem = sendPeerRedeem;
 
@@ -987,7 +1046,9 @@ export async function bootAgentBundle(opts = {}) {
    * whose admin lives on a relay this device is not on yet (J-CP1). One reconnect path either way:
    * a second way to open a socket is a second way to get the alias replay wrong.
    */
-  const reconnectPeer = async ({ relayUrl: override = null } = {}) => {
+  // `awaitReady`: the person pressed "Save & connect" and is told what the relay answered (`reached`), bounded by the
+  // transport's ready timeout; a background reconnect leaves it off (it must not stall on an unreachable relay)
+  const reconnectPeer = async ({ relayUrl: override = null, awaitReady = false } = {}) => {
     if (typeof agent?.connectPeerTransport !== 'function') return { ok: false, error: 'no transport' };
     const relayUrl = (typeof override === 'string' && override) ? override : await resolveMobileRelayUrl();
     // Already on a relay ⇒ the invite's relay comes BESIDE it (2026-09-08, web parity): a join used to swap
@@ -997,6 +1058,7 @@ export async function bootAgentBundle(opts = {}) {
       if (r.ok) { registerCirclePresence(); return { ok: true, effective: override }; }
       return { ok: false, error: r.error, effective: _activeRelayUrl };
     }
+    const since = Date.now();   // a tester-code refusal from THIS connect is said (`refused`), not an older one
     try {
       await agent.connectPeerTransport({
         nknLib: _connNknLib ?? undefined,
@@ -1005,13 +1067,16 @@ export async function bootAgentBundle(opts = {}) {
         // An explicit URL means a caller is about to send over it (the join dial). Wait for the socket:
         // routing consults the real `canReach`, so a send issued before it opens quietly picks another
         // transport and waits out its timeout instead.
-        awaitRelayReady: typeof override === 'string' && !!override,
+        awaitRelayReady: (typeof override === 'string' && !!override) || awaitReady === true,
         rendezvous: true,
         rtcLib: _connRtcLib ?? undefined,
       });
       _activeRelayUrl = relayUrl;
       registerCirclePresence();   // G13 — a NEW socket starts with no aliases; re-register (fire-and-forget)
-      return { ok: true, effective: relayUrl };
+      // what the relay ANSWERED, when this connect waited for it (never "connected" because the call returned)
+      const outcome = agent.relayConnectOutcome?.() ?? null;
+      const refused = relayRefusalSince(agent, relayUrl, since);
+      return { ok: true, effective: relayUrl, ...(relayUrl && outcome?.waited ? { reached: outcome.ok === true } : {}), ...(refused ? { refused } : {}) };
     } catch (err) { return { ok: false, error: err?.message ?? String(err), effective: relayUrl }; }
   };
 
@@ -1050,6 +1115,7 @@ export async function bootAgentBundle(opts = {}) {
     catalogue,
     manifestsByOrigin,
     callSkill,
+    openBoardPost: opts.boardSeal ? boardPostOpener(opts.boardSeal) : null,   // the inbound wiring's: a sealed post opened as it arrives
     /** The shared act state (pending · done · failed of the act the person just took) — App.js paints it. */
     actState,
     agent,

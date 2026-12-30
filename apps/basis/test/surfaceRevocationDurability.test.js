@@ -34,7 +34,7 @@ describe('surface revocation durability', () => {
     const A = await boot(logA);
 
     const grant = await A.callSkill('household', 'grantSurface', {
-      viewPubKey: view.pubKey, ops: ['params.set-param'], label: 'tablet',
+      viewPubKey: view.pubKey, ops: ['params.setAppearance'], label: 'tablet',
     });
     expect(grant.ok).toBe(true);
     const token = grant.tokens[0];
@@ -45,8 +45,8 @@ describe('surface revocation durability', () => {
     const actThrough = async (agent) => {
       await trustForGrant(agent, view.pubKey);
       return actAsConnection(agent, {
-        callerPubKey: view.pubKey, opId: 'params.set-param',
-        args: { key: 'display.theme', value: 'dark' }, token: token?.toJSON?.() ?? token,
+        callerPubKey: view.pubKey, opId: 'params.setAppearance',
+        args: { mode: 'dark' }, token: token?.toJSON?.() ?? token,
       });
     };
 

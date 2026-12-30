@@ -47,3 +47,26 @@ describe('resolveAppVersion', () => {
     expect(resolveAppVersion({ env: {}, git: () => { throw new Error('not a git repo'); } })).toBe(null);
   });
 });
+
+// THE CONFIG NEVER CARRIES A NON-VERSION (2026-12-22). A dirty tree has no version (null), and Expo's config merge turned
+// `extra.appVersion: null` into `{}`: every test build's feedback prefill and log report read "[object Object]".
+// Without a version the key is left out, so the readers' `?? ''` / `?? null` say "dev".
+describe('app.config.js sets appVersion only when there is one', () => {
+  const configWith = (version) => {
+    const versionPath = require.resolve('../appVersion.cjs');
+    const configPath = require.resolve('../app.config.js');
+    const kept = require.cache[versionPath];
+    require.cache[versionPath] = { id: versionPath, filename: versionPath, loaded: true, exports: { resolveAppVersion: () => version } };
+    delete require.cache[configPath];
+    try { return require('../app.config.js')({ config: { name: 'basis', extra: { other: 1 } } }); }
+    finally { if (kept) require.cache[versionPath] = kept; else delete require.cache[versionPath]; delete require.cache[configPath]; }
+  };
+  it('a tagged build carries its version', () => {
+    expect(configWith('v0.1.87-alpha').extra).toEqual({ other: 1, appVersion: 'v0.1.87-alpha' });
+  });
+  it('a build without one carries no appVersion key at all', () => {
+    const { extra } = configWith(null);
+    expect(extra).toEqual({ other: 1 });
+    expect('appVersion' in extra).toBe(false);
+  });
+});

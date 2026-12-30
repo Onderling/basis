@@ -211,6 +211,36 @@ In doubt, the heavier one. An op that writes several things declares the heavies
 What a READ hands out, when that matters: `keys` (the answer is itself a key or a credential, e.g. an offer that
 adds a device) or `none`. Declared as `reveals` on the op row; a read in `group: 'device'` must say which.
 
+### `READ_SCOPES`
+
+**Kind:** constant · **Import:** `READ_SCOPES` from `'@onderling/app-manifest'`
+
+WHAT A READ RANGES OVER — `reads: { scope }` on a read's op row, the read's twin of `writes.scope`:
+  • `circle`  — one circle's things, the circle the call names (`circleArg`), else the one open on the device;
+  • `circles` — several circles at once, whatever circle the call names (my tasks across circles, the list of my
+                circles, which circles an appointment could go to);
+  • `person`  — the person's own things, no circle's;
+  • `device`  — this device and the software on it.
+A connection held to some circles may call a `circle` read for one of them and a `person`/`device` read; a
+`circles` read only with every circle ticked. A read that declares none counts as `circles`.
+
+### `ACCEPTED_FROM`
+
+**Kind:** constant · **Import:** `ACCEPTED_FROM` from `'@onderling/app-manifest'`
+
+WHO A SIGNED STATEMENT IS ACCEPTED FROM, by every device that receives it: `acceptedFrom` on an op row that appends
+to a circle's lane (`appends`), a list of one or more of:
+  • `member`  — any member of the circle, about anything the lane carries;
+  • `self`    — a member, about their own row only (their leaving, their name, their own keys), or a joiner about
+                the row they ask for, on the redemption they name;
+  • `admin`   — an admin of the circle;
+  • `founder` — whoever made the circle;
+  • `maker`   — the member who made the thing it changes (an item type may open its rows to every member).
+It says where the authority is CHECKED: on the receiving device, because an op's own check stops only a
+well-behaved app. A statement that names anything but `member` acts on others in some case; each has a journey in
+which a member who lacks the authority signs it and an honest device does not take it (the basis app's
+`test/support/hostileOps.js`, held by its fitness test).
+
 ### `opWeight`
 
 **Kind:** function · **Import:** `opWeight` from `'@onderling/app-manifest'`
@@ -784,8 +814,10 @@ verified caller when `ctxFor` says so.
 - `[opts]` `object`
 - `[opts.isNeverDelegable]` `(opId:string)=>boolean` — override the withhold predicate (tests)
 - `[opts.readArgs]` `(parts:any)=>object` — how to read args off the inbound Parts
-- `[opts.ctxFor]` `(handlerCtx:object, op:{appOrigin:string, opId:string})=>Promise<object|null>|object|null` — who a peer's call runs AS: the waist's ctx, from the verified call (its token's `actingAs`). Returning nothing refuses the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent, as before (a person's own agent: its screen IS the owner).
+- `[opts.ctxFor]` `(handlerCtx:object, op:{appOrigin:string, opId:string})=>Promise<object|null>|object|null` — who a peer's call runs AS: the waist's ctx, from the verified call (its token's `actingAs`). Returning nothing refuses the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent.
+- `[opts.alsoPass]` `Iterable<string>` — with `ctxFor`: argument names that pass beside the declared params (a person's connection names the circle its act lands in, which `refuseCall` judges)
 - `[opts.never]` `Iterable<string>` — the shell's own withheld ops (`app.opId`), besides the kernel's
+- `[opts.refuseCall]` `(handlerCtx:object, op:object, args:object, manifest:object, ctx?:object)=>Promise<object|null>|object|null` — the shell's own check of a verified call before the op runs (a connection held to its circles): a refusal `{layer, code}` refuses it, `{held}` holds it for the person's yes (the caller hears `held` now, the op has not run), nothing lets it go on
 
 **Returns:** `Array<{id:string, handler:Function, visibility:string, policy:string, description:string}>` — Skill definitions, ready for `SkillRegistry.register`. NOT registered here — this is a projector, and deciding WHICH agent exposes them is the composing app's call, not the manifest's.
 
@@ -901,6 +933,38 @@ Does an op's `appliesTo` (type, incl. the `'*'` wildcard, and kind) match this i
 
 ## `src/renderCoverage.js`
 
+### `controlOf`
+
+**Kind:** function · **Import:** `controlOf` from `'@onderling/app-manifest'`
+
+```js
+controlOf(op, screen)
+```
+
+WHERE AN OP'S CONTROL IS, for a person who does not type commands. A generated one the projectors make from
+`surfaces.ui` / `surfaces.page` / a creative verb; a HAND-BUILT one a shell paints itself is invisible to a scan of
+declarations, so the op says so: `control: { handBuilt: '<the screen it is on>' }`. An op that is deliberately
+command-only says why: `control: { none: '<reason>' }`.
+
+**Parameters**
+
+- `op` `object`
+- `screen` `boolean` — the op has a generated screen surface
+
+**Returns:** `'generated'|'hand-built'|'none-declared'|null` — null = nothing says where its control is
+
+### `opReads`
+
+**Kind:** function · **Import:** `opReads` from `'@onderling/app-manifest'`
+
+```js
+opReads(manifest, op)
+```
+
+Does the op only READ? Asked of what the manifest already declares, never a list of verbs kept here: no `writes`
+declaration, and a verb the atoms or the manifest's `domainVerbs` classify as a read (`verbKind`; the scopes guard
+holds every writing op to a `writes`). An unclassified verb is not a read.
+
 ### `renderCoverage`
 
 **Kind:** function · **Import:** `renderCoverage` from `'@onderling/app-manifest'`
@@ -918,6 +982,20 @@ declarations the projectors consume — plus per-surface totals. Pure and declar
 - `manifestOrList` `import('./schema.js').Manifest | import('./schema.js').Manifest[]`
 
 **Returns:** `{ surfaces: Array<{key:string,label:string}>, rows: Array<{app:string, op:string, verb:string, chat:boolean, slash:boolean, gate:boolean, screen:boolean, inline:boolean, gateVerbs:string[]}>, totals: Record<string,number> }`
+
+### `opsWithoutControl`
+
+**Kind:** function · **Import:** `opsWithoutControl` from `'@onderling/app-manifest'`
+
+```js
+opsWithoutControl(coverage)
+```
+
+THE OPS WITHOUT A CONTROL: an op that CHANGES something, has a slash command, and nothing says where its control
+is — so a person who does not type commands cannot do it. A read is never in this list (a read is asked, not
+done), and an op with a declared hand-built control, or a declared reason for having none, is not either.
+
+**Returns:** `Array<{app: string, op: string, verb: string}>`
 
 ### `coverageGaps`
 

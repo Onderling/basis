@@ -56,7 +56,7 @@ const validEntry = (c) => c && typeof c === 'object' && typeof c.id === 'string'
  *   through this device's membership rail (verified there like any statement)
  * @param {(r: {from: string, circleId: string, ok: boolean, steps: string[]}) => void} [a.onLanded]
  */
-export function createCircleFollowSync({ siblings, sendToPeer, myEntries, isIn, kringOn = () => true, consume, myLeft = null, leave = null, leaveStatementOf = null, ingestLeave = null, outByFold = null, onLanded = null, sightOf = null, setSight = null } = {}) {
+export function createCircleFollowSync({ siblings, sendToPeer, myEntries, isIn, kringOn = () => true, consume, myLeft = null, leave = null, leaveStatementOf = null, ingestLeave = null, outByFold = null, onLanded = null, sightOf = null, setSight = null, chosenNameOf = null, setChosenName = null } = {}) {
   if (typeof siblings !== 'function') throw new Error('circleFollowSync: a `siblings` lookup is required');
   if (typeof sendToPeer !== 'function') throw new Error('circleFollowSync: `sendToPeer` is required');
   if (typeof myEntries !== 'function' || typeof isIn !== 'function' || typeof consume !== 'function') throw new Error('circleFollowSync: `myEntries`, `isIn` and `consume` are required');
@@ -109,16 +109,30 @@ export function createCircleFollowSync({ siblings, sendToPeer, myEntries, isIn, 
     for (const fn of landedListeners) { try { fn(summary); } catch { /* observability never throws */ } }
   }
 
+  /**
+   * THE NAME CHOSEN FOR THIS CIRCLE ONLY (the join's mask, Frits 2026-11-30): a dated mark `{ handle|null, at }` the
+   * entry carries like sight's, the newer wins. A device that did not take it would say the persona's names there on
+   * its next rename. Compared before it is written, so a mark sent back by the sibling that took it changes nothing.
+   */
+  async function landChosenName(circleId, chosenName) {
+    if (typeof setChosenName !== 'function' || !chosenName || !Number.isFinite(chosenName.at)) return;
+    if (!(chosenName.handle === null || (typeof chosenName.handle === 'string' && chosenName.handle))) return;
+    let mine = null;
+    try { mine = typeof chosenNameOf === 'function' ? await chosenNameOf(circleId) : null; } catch { mine = null; }
+    if (Number.isFinite(mine?.at) && mine.at >= chosenName.at) return;   // older (or the same) news
+    try { await setChosenName(circleId, { handle: chosenName.handle, at: chosenName.at }); } catch { /* the next carry retries */ }
+  }
+
   async function land(fromAddr, circle) {
     if (leftHere.has(circle.id)) return null;                        // a sibling left it: a carry is not a re-join
     if (inFlight.has(circle.id)) return inFlight.get(circle.id);
     const p = (async () => {
       try {
-        if (await isIn(circle.id)) { await landSight(circle.id, circle.sight); return null; }
+        if (await isIn(circle.id)) { await landSight(circle.id, circle.sight); await landChosenName(circle.id, circle.chosenName); return null; }
         let on = true; try { on = kringOn(circle.id) !== false; } catch { on = true; }
         if (!on) return null;                                       // the person switched this kring off here
         const r = await consume(circle);
-        if (r?.ok === true) await landSight(circle.id, circle.sight);   // joined with the mark it arrived with
+        if (r?.ok === true) { await landSight(circle.id, circle.sight); await landChosenName(circle.id, circle.chosenName); }   // joined with the marks it arrived with
         const summary = { from: fromAddr, circleId: circle.id, ok: r?.ok === true, steps: Array.isArray(r?.steps) ? r.steps : [] };
         try { onLanded?.(summary); } catch { /* observability never throws */ }
         for (const fn of landedListeners) { try { fn(summary); } catch { /* observability never throws */ } }

@@ -11,7 +11,7 @@ import { createCircleRowGate } from '../../src/v2/circleRowGate.js';
 import { rosterBindingVerifier } from '../../src/v2/membershipRail.js';
 import { memoryDataSource } from '@onderling/item-store';
 
-const CIRCLE = 'signed-rows';
+let CIRCLE;
 
 describe('a member\'s signed row, checked against the real roster', () => {
   let A; let B;
@@ -20,7 +20,7 @@ describe('a member\'s signed row, checked against the real roster', () => {
   it('runs as its author on the other node; changed on the way, or naming another, it does not', async () => {
     [A, B] = await Promise.all([bootRealAgentNode('anna', { itemsLane: true }), bootRealAgentNode('box', { itemsLane: true })]);
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B, { groupId: CIRCLE, name: 'Signed', handle: 'signed' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE = id; }, name: 'Signed', handle: 'signed' });
     await bindCircleAddresses([A, B], CIRCLE);
     await A.agent.ensureCircleSync?.(CIRCLE);
     await B.agent.ensureCircleSync?.(CIRCLE);

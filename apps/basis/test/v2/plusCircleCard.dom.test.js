@@ -20,9 +20,22 @@ describe('the "+" circle card', () => {
     expect(picks.map((b) => b.dataset.circleId)).toEqual(['c1', 'c2']);
     expect(onCircleRun).not.toHaveBeenCalled();
     picks[1].click();
-    expect(onCircleRun).toHaveBeenCalledWith('c2');
+    expect(onCircleRun).toHaveBeenCalledWith('c2', { remember: false });
+    expect(box.querySelector('input'), 'no tick on a card that does not offer it').toBeNull();
     box.querySelector('.circle-vandaag-plus__card-no').click();
     expect(onCircleCancel).toHaveBeenCalled();
+  });
+
+  it('a typed message for one place has the tick, and the button passes it on', () => {
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const onCircleRun = vi.fn();
+    const card = { line: '/stuur Bea: ik ben later', message: { text: 'ik ben later' }, to: [{ contactId: 'k-bea', name: 'Bea', ref: 'contact:k-bea' }], mayRemember: true };
+    renderVandaagPlus(el, { t, circleCard: card, onCircleRun, onClose: () => {} });
+    const tick = el.querySelector('.circle-vandaag-plus__card-remember');
+    expect(tick.checked, 'off until the person ticks it').toBe(false);
+    tick.checked = true;
+    el.querySelector('.circle-vandaag-plus__card-in').click();
+    expect(onCircleRun).toHaveBeenCalledWith('contact:k-bea', { remember: true });
   });
 
   it('an act that ran says what it did', () => {

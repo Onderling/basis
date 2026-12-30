@@ -5,6 +5,8 @@
  * word whichever enum it came in; Me without a handle says "Nog geen naam", not "Mij"; a count of nothing is not said;
  * and "this device" carries the device's own name when the person never gave it one.
  */
+import basisManifest from '../../manifest.js';
+import { addWindowFor } from '../../src/v2/addWindows.js';
 import { describe, it, expect, vi } from 'vitest';
 import { renderContactsRoster } from '../../web/v2/contactsRoster.js';
 import { contactRowMeta, trustWordKey } from '../../src/v2/contactsSource.js';
@@ -15,14 +17,13 @@ import { mijScreenBlocks } from '../../src/v2/mijScreen.js';
 const t = (k, v) => (v ? `${k}:${JSON.stringify(v)}` : k);
 
 describe('Contacts', () => {
-  it('two ways in: a person (the scanner) and a bot', () => {
-    const onAddPerson = vi.fn();
-    const el = renderContactsRoster(document.createElement('div'), { contacts: [], t, onOpen: () => {}, onAdd: () => {}, onAddPerson });
-    const person = el.querySelector('[data-role=add-person]');
-    expect(person?.textContent).toBe('circle.contacts.add_person');
-    expect(el.querySelector('[data-role=add-bot]')?.textContent).toBe('circle.contacts.add');
-    person.click();
-    expect(onAddPerson).toHaveBeenCalledOnce();
+  it('ONE way in: one add button, the pasted text says what it is (a card, an invite, a bot)', () => {
+    const el = renderContactsRoster(document.createElement('div'), { contacts: [], t, onOpen: () => {}, addWindow: addWindowFor(basisManifest, 'contacts'), onAddText: () => {} });
+    const buttons = [...el.querySelectorAll('.cc-contacts__add')];
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].textContent).toBe('circle.add_window.button');
+    // the one field takes all three: its purpose is the router's Contacts add field
+    expect(addWindowFor(basisManifest, 'contacts').field.for).toBe('contacts-add');
   });
   it('trust is its word, from either enum — never the raw level', () => {
     expect(trustWordKey('known')).toBe('circle.contacts.trust.bekend');

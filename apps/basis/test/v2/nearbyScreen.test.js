@@ -12,7 +12,10 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { DISCOVERABILITY, createDiscoverabilityControl, Transport } from '@onderling/core';
-import { createNearbyScreen, nearbyVisibilityKey } from '../../src/v2/nearbyScreen.js';
+import { createNearbyScreen, nearbyVisibilityKey, nearbyWho, nearbyStateLine } from '../../src/v2/nearbyScreen.js';
+import EN from '../../src/locales/circle.en.json' with { type: 'json' };
+import NL from '../../src/locales/circle.nl.json' with { type: 'json' };
+import { encodeInviteUri } from '@onderling/core';
 
 class Discovering extends Transport {
   get supportsDiscoverability() { return true; }
@@ -297,7 +300,7 @@ describe('asks in the room (step F)', () => {
     const [row] = screen.model().asks;
     expect(row.ask.text).toBe('anyone got a bike pump?');
     expect(row.resonant).toBe(true);
-    expect(row.reason).toContain('fiets');
+    expect(row.reason).toBe('circle.match.reason_labels');   // worded by the screen's translator (here it echoes the key)
     expect(row.actions).toEqual(['answer-ask', 'dismiss-ask']);
     expect(row.note).toBe('answer-is-disclosure');
   });
@@ -498,6 +501,26 @@ describe('an answer to my ask redraws the screen (it is shown under the ask)', (
   });
 });
 
+describe('an answer under my ask is named as the room names its sender', () => {
+  // phone walk 2026-12-11: the answerer read as the first characters of a raw key until their card came; both shells
+  // cut the address themselves. The model now names each answer once (`nearbyWho`, as the chat lines and the stream).
+  it('a face the room knows gives its label; one it does not know gives the room\'s own peer name, never a cut key', () => {
+    const T0 = 1_700_000_000_000;
+    const screen = createNearbyScreen({
+      now: () => T0, t: (k) => k,
+      myAsks: () => [{ ask: { id: 'a1', text: 'wie?', expiresAt: T0 + 600_000 }, heard: 1, answers: [
+        { from: 'room-b-0123456789abcdef', text: 'ik', label: 'Bea' },
+        { from: 'room-c-0123456789abcdef', text: 'ik ook', label: null },
+      ] }],
+    });
+    screen.open();
+    const [mine] = screen.model().myAsks;
+    // one it does not know is numbered for this visit ("Unnamed 1"), the same number its row and lines carry
+    expect(mine.answers.map((a) => a.who)).toEqual(['Bea', 'circle.nearbyScreen.unnamed_peer']);
+    expect(mine.answers[1].who).not.toBe('room-c-0');
+  });
+});
+
 describe('answering opens no thread (the answer stays in the room)', () => {
   const T0 = 1_700_000_000_000;
   const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -664,9 +687,9 @@ describe('broadcast circle invites (step H)', () => {
   // relay endpoint before a room hears it (2026-07-31), and fails closed on anything it cannot read — so a
   // placeholder string is no longer a valid fixture. No `relayUrl` here, so the strip is a byte-for-byte
   // no-op and the identity assertions below still hold.
-  const URI = `onderling-invite://${globalThis.btoa(JSON.stringify({
+  const URI = encodeInviteUri({
     kind: 'membershipCode', groupId: 'c1', code: 'CODE-1',
-  })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+  });
 
   function withInvites({ invitePublish } = {}) {
     let pushInvite = null;
@@ -951,29 +974,27 @@ describe('a peer that ARRIVES while the screen is open (the count and the rows a
 
     setPeers([peer('anna'), labelless]);
     const m = screen.model();
-    expect(m.counts.total, 'the count is the rows counted, not a second source').toBe(m.rows.length);
+    // one list: the rows shown plus the people counted without a name, never a second source
+    expect(m.rows.map((r) => r.pseudonym)).toEqual(['anna']);
+    expect(m.unnamedLine).toBeTruthy();
     expect(m.counts.total).toBe(2);
     screen.close();
   });
 
-  it('a peer with NO name still renders as a row with something to read', async () => {
-    // `pickPeerLabel` falls back to a short key fragment. If that ever returns nothing the row would
-    // paint an empty line — present in the count, invisible on screen, which is exactly the shape the
-    // report described.
+  it('a peer with NO name and nothing offered is counted, not listed, and never shown as a piece of their key', async () => {
+    // Frits 2026-12-21: people who show nothing are counted ("2 more here who aren't showing a name"), not listed
     const { screen, setPeers } = build({ radio: null });
     screen.open(); await settle();
     setPeers([labelless]);
-    const [row] = screen.model().rows;
-    expect(row, 'a nameless peer is still a peer').toBeTruthy();
-    expect(typeof row.pseudonym).toBe('string');
-    expect(row.pseudonym.trim().length, 'a row with no text is an invisible row').toBeGreaterThan(0);
+    const m = screen.model();
+    expect(m.rows).toEqual([]);
+    expect(m.counts.total, 'still counted as here').toBe(1);
+    expect(m.unnamedLine).toBeTruthy();
     screen.close();
   });
 
-  it('a face RETRACTION drops the label the row was carrying, back to the fragment', async () => {
-    // The other half of the same story: the sender now announces `label: null` when its face resolves
-    // to nothing, and the row must stop showing the name it was given. Otherwise switching to "Nobody"
-    // is a change only the person making it can see.
+  it('a face RETRACTION drops the name the row was carrying: the person is counted, no longer named', async () => {
+    // switching to "Nobody" must be a change the others see, not only the person making it
     let pushFace = null;
     const { screen, setPeers } = build({
       radio: null,
@@ -986,19 +1007,34 @@ describe('a peer that ARRIVES while the screen is open (the count and the rows a
     expect(screen.model().rows[0].pseudonym, 'the announced face is what the row shows').toBe('Ada');
 
     pushFace({ from: labelless.pubKey, label: null });
-    const [row] = screen.model().rows;
-    expect(row.pseudonym, 'the retracted name is gone').not.toBe('Ada');
-    expect(row.pseudonym.trim().length, 'and the row is still readable').toBeGreaterThan(0);
+    expect(screen.model().rows.map((r) => r.pseudonym), 'the retracted name is gone').not.toContain('Ada');
+    expect(screen.model().counts.total).toBe(1);
     screen.close();
   });
 
-  it('…and so does one with no key at all — never a blank row', async () => {
-    const { screen, setPeers } = build({ radio: null });
+  it('a person who LEAVES is gone from the list at once, though their connection is still open', async () => {
+    let pushFace = null;
+    const { screen, setPeers } = build({
+      radio: null,
+      subscribeToPresence: (fn) => { pushFace = fn; return () => { pushFace = null; }; },
+    });
     screen.open(); await settle();
-    setPeers([{ source: 'mdns' }]);
-    const [row] = screen.model().rows;
-    expect(row.pseudonym.trim().length).toBeGreaterThan(0);
+    setPeers([labelless]);
+    pushFace({ from: labelless.pubKey, label: 'Noor' });
+    pushFace({ from: labelless.pubKey, label: null, leaving: true });
+    expect(screen.model().rows, 'not listed').toEqual([]);
+    expect(screen.model().counts.total, 'not counted either').toBe(0);
+    pushFace({ from: labelless.pubKey, label: 'Noor' });   // back in the room: their arrival says so
+    expect(screen.model().rows.map((r) => r.pseudonym)).toEqual(['Noor']);
     screen.close();
+  });
+
+  it('leaving the room, turning the radio off, or dropping to an unlisted level tells the room', async () => {
+    const said = [];
+    const { screen } = build({ radio: null, announceLeaving: async () => { said.push('leaving'); } });
+    screen.open(); await settle();
+    screen.close();
+    expect(said, 'closing the room tells the others').toEqual(['leaving']);
   });
 
   it('and LEAVING empties both halves together', async () => {
@@ -1021,5 +1057,124 @@ describe('a peer that ARRIVES while the screen is open (the count and the rows a
     setPeers([peer('anna')]);
     expect(seen.at(-1), 'the model that reached the shell carries the arrival').toBe(1);
     off(); screen.close();
+  });
+});
+
+describe('a named person who leaves the view keeps their name for what they say after', () => {
+  // the room outlives the screen: Bea closes Nearby on her phone, her row goes, and her answer to my ask (or a chat line)
+  // still arrives. It read "Unnamed 1" — a stranger's name for someone the room had just shown by name.
+  it('her answer and her chat line are hers, by name; a new visit forgets her', async () => {
+    const T0 = 1_700_000_000_000;
+    let answers = [];
+    let chatPush = null;
+    const { screen, setPeers } = build({
+      now: () => T0,
+      myAsks: () => [{ ask: { id: 'a1', text: 'wie?', expiresAt: T0 + 600_000 }, heard: 1, answers }],
+      allows: { chat: true },
+      subscribeToChat: (fn) => { chatPush = fn; return () => {}; },
+    });
+    screen.open();
+    setPeers([peer('room-bea', { displayName: 'Bea' })]);
+    await settle();
+    expect(screen.model().rows.map((r) => r.pseudonym)).toEqual(['Bea']);
+    setPeers([]);   // Bea closed the view
+    await settle();
+    answers = [{ from: 'room-bea', text: 'ik', label: null }];
+    chatPush?.({ id: 'm1', text: 'hier', from: 'room-bea', receivedAt: T0 });
+    const m = screen.model();
+    expect(m.myAsks[0].answers.map((a) => a.who)).toEqual(['Bea']);
+    expect(m.chat, 'the chat allow is on: the room\'s lines are in the model').toBeTruthy();
+    expect(m.chat.filter((l) => !l.mine).map((l) => l.who)).toEqual(['Bea']);
+    screen.close();
+    screen.open();   // a new visit: names, like numbers, start again
+    expect(screen.model().myAsks[0].answers.map((a) => a.who)).toEqual(['circle.nearbyScreen.unnamed_peer']);
+  });
+});
+
+describe('who chose to hide is not named by the name they hid', () => {
+  // Nobody, Quiet and the radio off send a leave that HIDES ("quiet for now" promises they do not see you); only a
+  // closed view keeps the name for what is said after.
+  it('Quiet, Nobody and radio off send a hidden leave; closing the view sends a plain one', async () => {
+    const said = [];
+    let chosen = true;
+    let r = 'on';
+    const { screen } = build({ radio: { get: () => r, set: (v) => { r = v; } }, levelChosen: () => chosen, announceLeaving: async (o) => { said.push(o?.hidden === true ? 'hidden' : 'plain'); } });
+    screen.open(); await settle();
+    screen.setQuiet(true);
+    screen.setQuiet(false);
+    chosen = false; screen.levelChanged();
+    chosen = true; screen.levelChanged();
+    screen.setRadio('off');
+    screen.setRadio('on');
+    screen.close();
+    expect(said).toEqual(['hidden', 'hidden', 'hidden', 'plain']);
+  });
+
+  it('after a hidden leave an answer reads "Unnamed N"; after a closed view it keeps the name', async () => {
+    const T0 = 1_700_000_000_000;
+    let answers = [];
+    let pushFace = null;
+    const { screen, setPeers } = build({
+      now: () => T0,
+      myAsks: () => [{ ask: { id: 'a1', text: 'wie?', expiresAt: T0 + 600_000 }, heard: 2, answers }],
+      subscribeToPresence: (fn) => { pushFace = fn; return () => {}; },
+    });
+    screen.open();
+    setPeers([peer('room-bea', { displayName: 'Bea' }), peer('room-cas', { displayName: 'Cas' })]);
+    await settle();
+    expect(screen.model().rows.map((r) => r.pseudonym).sort()).toEqual(['Bea', 'Cas']);
+    pushFace({ from: 'room-bea', label: null, leaving: true, hidden: true });   // Bea chose Nobody
+    pushFace({ from: 'room-cas', label: null, leaving: true });                 // Cas closed the view
+    setPeers([]);
+    await settle();
+    answers = [{ from: 'room-bea', text: 'ik', label: null }, { from: 'room-cas', text: 'ik ook', label: null }];
+    expect(screen.model().myAsks[0].answers.map((a) => a.who)).toEqual(['circle.nearbyScreen.unnamed_peer', 'Cas']);
+  });
+});
+
+// The state line at the top of Nearby is the one door to its menu (the gear is gone): it is ALWAYS there, a state the
+// model cannot name gets a neutral line, and it ends in a word that reads as a door.
+
+describe('nearbyStateLine: the one door to the Nearby menu', () => {
+  const at = (tree, key) => key.replace(/^circle\./, '').split('.').reduce((o, k) => o?.[k], tree);
+  it('is there with no visibility model, with a neutral line', () => {
+    for (const v of [null, undefined]) expect(nearbyStateLine(v)).toMatchObject({ key: 'unknown', titleKey: 'circle.nearbyScreen.unknown_title', alert: false });
+  });
+  it('names the state otherwise, and only "still visible" is an alert with its sentence in view', () => {
+    expect(nearbyStateLine({ publishing: true })).toMatchObject({ key: 'visible', bodyKey: null, alert: false });
+    expect(nearbyStateLine({ degraded: true })).toMatchObject({ key: 'still_visible', bodyKey: 'circle.nearbyScreen.still_visible_body', alert: true });
+  });
+  it('every word it names is in English and Dutch', () => {
+    const lines = [null, { publishing: true }, { degraded: true }, { radioOff: true }, { pending: true }, { unavailable: true }].map(nearbyStateLine);
+    const keys = [...new Set(lines.flatMap((l) => [l.titleKey, l.bodyKey, l.doorKey]).filter(Boolean))];
+    for (const k of keys) for (const tree of [EN, NL]) expect(at(tree, k), k).toBeTruthy();
+  });
+});
+
+describe('going visible again is said to the room', () => {
+  // A hidden leave drops me from the others' lists until I arrive again; an open connection never arrives again, so
+  // ending quiet, choosing a level again and turning the radio back on each announce me (the room's presence, as a
+  // name change does). Without it a person who was quiet for a minute stayed off every list.
+  it('ending quiet, a chosen level and the radio back on each announce me; staying hidden does not', async () => {
+    const said = [];
+    let chosen = true;
+    let r = 'on';
+    const { screen } = build({
+      radio: { get: () => r, set: (v) => { r = v; } }, levelChosen: () => chosen,
+      announceLeaving: async () => { said.push('leave'); },
+      announceArriving: async () => { said.push('arrive'); },
+    });
+    screen.open(); await settle();
+    said.length = 0;
+    screen.setQuiet(true);  screen.setQuiet(false);
+    chosen = false; screen.levelChanged();
+    chosen = true;  screen.levelChanged();
+    screen.setRadio('off'); screen.setRadio('on');
+    expect(said).toEqual(['leave', 'arrive', 'leave', 'arrive', 'leave', 'arrive']);
+    said.length = 0;
+    screen.setQuiet(true);
+    chosen = false; screen.setQuiet(false);   // quiet ended, but no level chosen: still hidden, nothing announced
+    expect(said).toEqual(['leave']);
+    screen.close();
   });
 });

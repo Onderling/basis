@@ -4,7 +4,7 @@
 // route greys the relay/both transport options — and that missing transport data SEAMS to enabled
 // (never a faked disable).
 import { describe, it, expect, vi } from 'vitest';
-import {
+import { wakeSwitchShown,
   resolveCircleRoute, resolveControlEnablement, transportOptionEnabled,
   settingsControlsFromManifest,
 } from '../../src/v2/circleSettingsControls.js';
@@ -142,5 +142,25 @@ describe('the wake-nudges platform gate (pushCapable)', () => {
     const out = resolveControlEnablement(CTL, { transport: {}, log: (m) => seams.push(m) });
     expect(out['wake-nudges'].enabled).toBe(true);
     expect(seams.some((m) => m.includes('wake-nudges'))).toBe(true);
+  });
+});
+
+// A phone build without push (expo-notifications stubbed: metro.config.js) cannot wake the phone. The switch is on by
+// default (decisions 2026-07-31), so without this it showed ON while nothing could wake; Fable 2026-12-22 (L767): there
+// it shows OFF and greyed, with its own sentence, never on-then-off and never a tap into a dead prompt.
+describe('a phone build that cannot push yet', () => {
+  const CTL = [{ id: 'wake-nudges', kind: 'toggle', scope: 'device', enabledWhen: 'pushCapable', disabledHintKey: 'circle.settings.wakeNudges_disabled' }];
+  it('greys the switch with the sentence for this build, not the web one', () => {
+    const out = resolveControlEnablement(CTL, { transport: { canWakePush: true, pushBuilt: false }, log: () => {} });
+    expect(out['wake-nudges']).toMatchObject({ enabled: false, reason: 'push-not-in-build', hintKey: 'circle.settings.wakeNudges_not_built' });
+  });
+  it('a build with push is unchanged', () => {
+    const out = resolveControlEnablement(CTL, { transport: { canWakePush: true, pushBuilt: true }, log: () => {} });
+    expect(out['wake-nudges']).toMatchObject({ enabled: true, reason: 'push-capable' });
+  });
+  it('the switch shows OFF where the build cannot push, whatever the register holds', () => {
+    expect(wakeSwitchShown({ on: true, pushBuilt: false })).toBe(false);
+    expect(wakeSwitchShown({ on: true, pushBuilt: true })).toBe(true);
+    expect(wakeSwitchShown({ on: false, pushBuilt: true })).toBe(false);
   });
 });

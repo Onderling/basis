@@ -37,7 +37,7 @@ export function feedbackScreenId({ inCircle = false, screen = null, settingsGrou
 /** The prefill: "[<screen> · <version>] " and nothing else. */
 export function feedbackDraft({ screen = '', version = '' } = {}) {
   const where = String(screen ?? '').trim() || '?';
-  const build = String(version ?? '').trim() || 'dev';
+  const build = (typeof version === 'string' ? version.trim() : '') || 'dev';   // a version is a string, or there is none
   return `[${where} · ${build}] `;
 }
 

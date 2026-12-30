@@ -46,8 +46,11 @@ describe('notificationRows', () => {
   it('someone I admitted joining, and my own removal, are rows', () => {
     const join = { id: 's1', ts: NOW - 100, landedAt: NOW - 100, type: 'membership', circleId: 'c1', payload: { circleId: 'c1', body: { kind: 'join', subject: 'cas', author: 'me' } } };
     const evict = { id: 's2', ts: NOW - 50, landedAt: NOW - 50, type: 'membership', circleId: 'c1', payload: { circleId: 'c1', body: { kind: 'evict', subject: 'me', author: 'admin' } } };
-    const rows = notificationRows({ events: [join, evict], circles, viewerIdIn: () => 'me', t, now: NOW });
+    const out = circles.map((c) => ({ ...c, removed: true }));
+    const rows = notificationRows({ events: [join, evict], circles: out, viewerIdIn: () => 'me', t, now: NOW });
     expect(rows.map((r) => r.kind)).toEqual(['removed', 'joined']);
+    // back in: the circle is one of mine again, so a removal that lands late is not today's news
+    expect(notificationRows({ events: [join, evict], circles, viewerIdIn: () => 'me', t, now: NOW }).map((r) => r.kind)).toEqual(['joined']);
   });
   it('my removal is a row though the circle has already left my list (it opens Today, the circle is gone)', () => {
     // as the two-browser walk found it: the evict about me lands, the circle leaves listMyCircles at once

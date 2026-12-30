@@ -11,17 +11,17 @@
  * can import this without an AsyncStorage native module); the group-key resource persists
  * there for durability across reloads.
  */
+import { storageName } from '../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
 import { onPolicyPostureChange } from '../../../basis/src/v2/circlePolicyStore.js';
 import { VaultAsyncStorage } from '@onderling/react-native/identity/VaultAsyncStorage';
 import { createAsBackend } from '@onderling/react-native/pseudo-pod-adapter';
 import { sealedNamedBackend, circleStorageName, sealedLocalVault } from '../../../basis/src/v2/localStoreSeal.js';   // every local store seals at rest — one shared call, web ≡ mobile
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
 import { PodClient, generateKeypair as podGenerateKeypair, SolidOidcAuth,
-  createSealedPodDataSource, podGroupPrefix,
   recipientStrategy as podRecipientStrategy,
   sealingPublicKeyFromNetworkKey as podSealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { sealItem } from '@onderling/item-store';
-import { makeCircleLists } from '@onderling/kring-host/circleLists';
+import { circleListsOverAgent } from '../../../basis/src/v2/circleListsService.js';   // a circle's lists over the agent's circle store
 import { makeKeyEventLogSink, recipientAddrsFromRoster, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
 
 /** A circle's roster, for the key fan's recipient match (web parity). */
@@ -32,9 +32,9 @@ const keyFanRoster = async (circleId) => {
     return Array.isArray(r?.members) ? r.members : [];
   } catch { return []; }
 };
-import { createKeyEventStore, wrapStrategyWithKeyEventFold, strategyFromKeyLog } from '../../../basis/src/v2/keyEventStore.js';
-import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey } from '../../../basis/src/v2/keyRail.js';
-import { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, isSealedPosture, memberStatusReader } from '../../../basis/src/v2/circlePodProducer.js';
+import { createKeyEventStore, circleContentStrategy } from '../../../basis/src/v2/keyEventStore.js';
+import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf, keyRefreshInFlight } from '../../../basis/src/v2/keyRail.js';
+import { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, memberStatusReader } from '../../../basis/src/v2/circlePodProducer.js';
 import { createSingleFlight } from '../../../basis/src/v2/singleFlight.js';
 import { realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot } from '../../../basis/src/v2/circleRealPod.js';
 import { createConnectionPoints } from '../../../basis/src/v2/connectionPoints.js';
@@ -44,14 +44,14 @@ import { createCirclePodSharing } from '../../../basis/src/v2/circlePodSharing.j
 // Mobile calls the SAME builder + ops as web (circleApp.js) — invariant #1/#2, no mobile fork.
 import { buildCircleShareEnforcement } from '../../../basis/src/v2/circleShareEnforcement.js';
 import { recipientSealingKeyResolver } from '../../../basis/src/v2/shareRecipients.js';
-import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, adminOutboundShares, revokeAllForMember } from '../../../basis/src/v2/circleShare.js';
+import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
 // Cache-mode mirroring (RN parity): the SHARED custody-resolution + cache medium, fed by mobile's own
 // ensureCirclePod / getCircleSealStrategy / policy resolver / AsyncStorage backend.
 import { createCirclePodCustody } from '../../../basis/src/v2/circlePodCustody.js';
 import { createCircleCacheMedium } from '../../../basis/src/v2/circleCacheMedium.js';
 import { circleStoreMode } from '../../../basis/src/v2/circleDataPolicy.js';
 import { buildHouseholdDataSource } from '../../../basis/src/household/persist.js';
-// objective L follow-up — the mobile per-circle policy store (AsyncStorage-backed, `cc.circlePolicy.<id>`
+// objective L follow-up — the mobile per-circle policy store (AsyncStorage-backed, `basis.circlePolicy.<id>`
 // keys). Mirror of web circleApp.js's module-level `policyStore`: the composition-root's `policyOf` reads the
 // LIVE per-circle `sharePosture` from here instead of the deny-by-default `{}`.
 import { makeCirclePolicyStoreRN } from './circleStoresRN.js';
@@ -63,7 +63,7 @@ import { circleVersioningFor } from './circleVersioning.js';
 
 let circleVault = null;                       // VaultAsyncStorage (durable) — set by initCirclePods
 let podSessionRef = null;                     // App-owned OidcSessionRN ref — set by setCirclePodSession
-let asyncStorageRef = null;                   // raw RN AsyncStorage — for the default (non-pod) lists DataSource
+let asyncStorageRef = null;                   // raw RN AsyncStorage — the pseudo-pods, connection points and policy store
 const circlePods = new Map();                 // circleId → producer
 const circleSealStrategies = new Map();       // circleId → {seal,open} | null
 
@@ -73,7 +73,7 @@ export function initCirclePods(asyncStorage) {
   if (asyncStorage && !circleVault) {
     // SEALED at rest: it holds two private keys per circle. Built here rather than in `realAgent`,
     // which is why `sealedVault()` never reached it and its rows sat readable — see `sealedLocalVault`.
-    circleVault = sealedLocalVault(new VaultAsyncStorage({ prefix: 'cc-circle-pod:', asyncStorage }));
+    circleVault = sealedLocalVault(new VaultAsyncStorage({ prefix: storageName('vaultCirclePod'), asyncStorage }));
   }
 }
 
@@ -110,11 +110,20 @@ export function recordCircleKeyEvent(groupId, event) {
   if (recorded) circleSealStrategies.delete(groupId);
   return recorded;
 }
+// A NEWER KEY VERSION STORED, by either way into the store (web parity): the strategy and what was composed from it
+// go. The media compositions live in circleMedia.js, which listens through `onCircleKeyVersionRaised`.
+const keyVersionRaisedListeners = new Set();
+/** Told `(circleId, version)`: the version is the highest this device's key store now holds, the one its next seal uses. */
+export function onCircleKeyVersionRaised(fn) { if (typeof fn !== 'function') return () => {}; keyVersionRaisedListeners.add(fn); return () => keyVersionRaisedListeners.delete(fn); }
+circleKeyEventStore.onNewerVersion((circleId, version) => {
+  circleSealStrategies.delete(circleId); _shareEnforcementByCircle.delete(circleId);
+  for (const fn of [...keyVersionRaisedListeners]) { try { fn(circleId, version); } catch { /* a listener never blocks the store */ } }
+});
 // The lane-projection refresh (web parity): the local key-event store mirrors the KEY LANE's
 // verified, dispute-discounted statement set — called by the statement handler and the lane
 // catch-up's onChange in ChatScreen.
 export function refreshCircleKeyEventsFromLane(rail, groupId) {
-  return projectKeyEventsIntoStore({ rail, store: circleKeyEventStore, circleId: groupId })
+  return keyLaneLanded({ rail, store: circleKeyEventStore, router: circleControlAgentRouter })(groupId)
     .then((n) => { if (n) circleSealStrategies.delete(groupId); return n; });
 }
 
@@ -127,12 +136,15 @@ export function setCircleKeyEventWiring(wiring) {
   _keyEventWiring = wiring ?? null;
   // the agent is bound, so are its per-circle sealing key pairs: build the producers that waited for them (web parity)
   if (_keyEventWiring) {
-    producerKeyWait.drain((circleId, policy) => {
+    const buildWaitingProducers = () => producerKeyWait.drain((circleId, policy) => {
       // what was derived while the circle had no producer goes, so the next ask builds it on the producer
       circleSealStrategies.delete(circleId); _shareEnforcementByCircle.delete(circleId);
       return seedCircleRosterFor({ circleId, policy, callSkill: _keyEventWiring?.callSkill })
         .then(() => circlePods.get(circleId) ?? null);
     }).catch(() => {});
+    buildWaitingProducers();
+    // a restored phone: the ones that waited for the circle's key history, and the rotations refused until it answered (web parity)
+    followRestoreAnswers({ onAnswer: _keyEventWiring.onRestoreAnswer ?? null, build: buildWaitingProducers, circles: () => circlePods.keys(), router: circleControlAgentRouter });
   }
 }
 /** The sealed circles whose producer waits for the agent's key pairs (built on the bind above, never with a stand-in key). */
@@ -204,7 +216,7 @@ function makeCircleKeyEventLog(circleId) {
 export function getCirclePodFetch() {
   const s = podSessionRef?.current ?? podSessionRef;
   try {
-    if (s && typeof s.isAuthenticated === 'function' && s.isAuthenticated()
+    if (s && typeof s.canAuthenticate === 'function' && s.canAuthenticate()
         && typeof s.getAuthenticatedFetch === 'function') {
       return s.getAuthenticatedFetch();
     }
@@ -218,7 +230,7 @@ export function getCirclePodFetch() {
 export function getCircleActorWebId() {
   const s = podSessionRef?.current ?? podSessionRef;
   try {
-    if (s && typeof s.isAuthenticated === 'function' && s.isAuthenticated() && s.webid) return s.webid;
+    if (s && typeof s.canAuthenticate === 'function' && s.canAuthenticate() && s.webid) return s.webid;
   } catch { /* best-effort */ }
   return null;
 }
@@ -226,7 +238,7 @@ export function getCircleActorWebId() {
 /** Adapt an OidcSessionRN → the {webid, isLoggedIn, fetch} shape realPodRouting expects. */
 function sessionShape() {
   const s = podSessionRef?.current ?? podSessionRef;
-  if (!s || typeof s.isAuthenticated !== 'function' || !s.isAuthenticated() || !s.webid) return null;
+  if (!s || typeof s.canAuthenticate !== 'function' || !s.canAuthenticate() || !s.webid) return null;
   let fetch;
   try { fetch = s.getAuthenticatedFetch(); } catch { return null; }
   return { webid: s.webid, isLoggedIn: true, fetch };
@@ -304,6 +316,8 @@ async function buildCirclePod(circleId, policy) {
     producer = await createCirclePodProducer({
       circleId, storagePosture: policy?.storagePosture ?? 'p0', vault: circleVault,
       generateKeypair: podGenerateKeypair, sealingKeyPair,
+      sealingKeyPairNow: () => (_keyEventWiring?.circleSealingKeyPairFor?.(circleId) ?? null),   // after a re-key: the pair of the address this device presents now
+      leftKeys: () => (_keyEventWiring?.sealingKeysLeftIn?.(circleId) ?? []),   // the addresses left here never get the key again (web parity)
       makePodClient: routing ? routing.makePodClient : makeCirclePodClient,
       circleRootUri,
       // only the pod that holds the circle's root takes access rules from this device (web parity)
@@ -313,14 +327,16 @@ async function buildCirclePod(circleId, policy) {
       // (asked only with the agent's wiring bound, which a sealed circle's producer waits for; a stub boot without it is
       // the single-device composition, as before)
       mayEstablish: _keyEventWiring?.callSkill ? () => selfMayEstablishKey({ callSkill: _keyEventWiring.callSkill, circleId, selfRef: _keyEventWiring?.circleSelfRef?.(circleId) ?? null }) : null,
+      keyLane: keyLaneOf({ circleId, store: circleKeyEventStore, rail: _keyEventWiring?.keyRail ?? null, mayChain: _keyEventWiring?.restoreMayChain ?? null, askFirst: _keyEventWiring?.askKeyLaneFirst ?? null }),
       // G11 — no-pod key distribution: rotations fan as log key-events (web parity, see makeCircleKeyEventLog).
       keyEventLog: makeCircleKeyEventLog(circleId),
     });
   } catch (err) {
     // asked for before the agent is bound: no producer YET, and nothing cached — built on the bind (web parity)
     // cannot tell yet whether this device may establish the circle's first key (its roster not readable, or not holding
-    // this self yet): nothing built, NOTHING KEPT, asked again at the next ask (web parity)
-    if (err?.code === 'ESTABLISH_NOT_KNOWN') return null;
+    // this self yet; on a restored phone the circle's key history not here yet): nothing built, NOTHING KEPT, asked again
+    // at the next ask and built when the hold answers (web parity)
+    if (err?.code === 'ESTABLISH_NOT_KNOWN') { producerKeyWait.note(circleId, policy); return null; }
     if (err?.code === 'NO_SEALING_KEY_PAIR') {
       if (!_keyEventWiring) { producerKeyWait.note(circleId, policy); return null; }
       // the agent IS bound and still gives no key pair: a fault, said, not a wait nobody drains again (web parity)
@@ -328,6 +344,8 @@ async function buildCirclePod(circleId, policy) {
       if (typeof console !== 'undefined') console.warn('[circlePods] ensureCirclePod failed:', err?.message ?? err);
       return null;   // not cached: a later ask tries again
     }
+    // a key or key copy that is there but cannot be read (the group-key copy): nothing was changed (web parity)
+    if (err?.code === 'key-unreadable') processRefusalLog().note({ tag: 'key', lane: 'key', check: 'producer', reason: `key-unreadable:${err.what ?? 'key'}` });
     if (typeof console !== 'undefined') console.warn('[circlePods] ensureCirclePod failed:', err?.message ?? err);
   }
   circlePods.set(circleId, producer);
@@ -357,8 +375,9 @@ export async function seedCircleRosterFor({ circleId, policy, callSkill }) {
     callSkill, circleId, router: circleControlAgentRouter,
     deriveSealingKey: podSealingPublicKeyFromNetworkKey,
   });
-  // the producer has started and its roster is seeded: one audience round (the key owner's device only; web parity)
-  await runKeyAudienceCheck({ circleId, producer: prod, callSkill });
+  // the producer has started and its roster is seeded: one audience round (the key owner's device only; web parity),
+  // through the router's one-round-per-circle runner, never beside a round a landing started
+  await circleControlAgentRouter.audienceRound(circleId);
   return n;
 }
 
@@ -375,24 +394,18 @@ async function buildCircleSealStrategy(circleId, policy) {
   try {
     await refreshCircleHistoryKeys(circleId);
     const prod = await ensureCirclePod(circleId, policy);
-    if (prod?.controlAgent && prod.sealingIdentity) {
-      const idKey = await prod.sealingIdentity.ensure();
-      // a MEMBER's device of a circle without a pod may not establish its key: its strategy is the KEY LOG's (the
-      // founder's key events folded, opened with this device's key pair; null until one reached it), so a rotation's
-      // new version is what its next write seals under. Everyone else: the key resource, as before.
-      strat = (prod.keyFromLog === true)
-        ? (idKey?.privateKey ? strategyFromKeyLog({ events: circleKeyEventStore.list(circleId), groupId: circleId, posture: policy?.storagePosture, privateKey: idKey.privateKey }) : null)
-        : await prod.controlAgent.sealingStrategy(idKey.privateKey);
-      // G11 — no-pod defence-in-depth: content sealed under a version carried only in the key-event LOG
-      // (a rotation fanned to this device) still opens. Shared wrapper; lazy read at open time (web parity).
-      if (strat && idKey?.privateKey) {
-        strat = wrapStrategyWithKeyEventFold(strat, {
-          listEvents: () => circleKeyEventStore.list(circleId), groupId: circleId, privateKey: idKey.privateKey,
-          // …and the history sidecar (the replace ceremony's absorbed keys), read lazily (web parity).
-          extraChain: () => circleHistoryKeys.get(circleId) ?? null,
-        });
-      }
-    }
+    // assembled once for every shell (circleContentStrategy): the producer's key pair read now, the key log for a
+    // member's device of a circle without a pod, the fold over the stored key events and the history sidecar at
+    // open, and the seal hold after an address move (web parity)
+    strat = await circleContentStrategy({
+      producer: prod, circleId, posture: policy?.storagePosture,
+      listEvents: () => circleKeyEventStore.list(circleId),
+      extraChain: () => circleHistoryKeys.get(circleId) ?? null,
+      heldAbove: () => (_keyEventWiring?.sealHeldAbove?.(circleId) ?? null),
+      onRefused: () => _keyEventWiring?.retryHeldRotation?.(circleId),
+      // a seal waits for the store's refresh from the lane that runs now (a rotation not yet in the store)
+      refreshInFlight: () => keyRefreshInFlight({ store: circleKeyEventStore, circleId }),
+    });
   } catch { strat = null; }
   // "none" is the plaintext answer, so it is kept only for a circle that does not seal (web parity)
   if (strat || !isSealedPosture(policy?.storagePosture)) circleSealStrategies.set(circleId, strat);
@@ -407,51 +420,25 @@ async function buildCircleSealStrategy(circleId, policy) {
 
 // The app-wide DEFAULT lists service, persistent via an AsyncStorage-backed DataSource (in-memory fallback).
 // Lazy + memoised. Mirrors web's getDefaultCircleLists (IDB there).
+// The circle's lists over the circle's OWN store (web parity, circleApp.js): what a share writes there is in the store
+// the circle's members sync, read through `agent.circleStoreFor` (handed over in the agent's wiring, so read lazily).
 let _defaultListsPromise = null;
 function getDefaultCircleLists() {
   if (!_defaultListsPromise) {
-    _defaultListsPromise = (async () => {
-      let dataSource;
-      try {
-        // AsyncStorage-backed on device (durable); in-memory when no store is wired (SSR/tests).
-        dataSource = asyncStorageRef
-          ? await buildHouseholdDataSource({ dbName: 'cc-circle-lists-state', asyncStorage: asyncStorageRef })
-          : undefined;
-      } catch { dataSource = undefined; }   // no store → in-memory (makeCircleLists' default)
-      return makeCircleLists({ dataSource });
-    })();
+    // the one composition every shell uses (circleListsService.js): the circle's own store, opened before a share writes
+    _defaultListsPromise = (async () => circleListsOverAgent(() => _keyEventWiring))();
   }
   return _defaultListsPromise;
 }
 
-// A SEALED, POD-BACKED lists service per circle (opt-in). Present only when signed in (real-pod routing +
-// authed fetch) AND the circle resolves a sealing strategy (p2/p3 with a group key). Absent → null and the
-// caller keeps the default lists, so nothing breaks with no pod session (additive). Mirrors web getPodCircleLists.
-const _podCircleListsByCircle = new Map();   // circleId → Promise<listsSvc | null>
-export async function getPodCircleLists(circleId, policy) {
-  const routing = getActiveRealPodRouting();
-  const authedFetch = getCirclePodFetch();
-  if (!circleId || !authedFetch || !routing?.podRoot) return null;
-  if (!_podCircleListsByCircle.has(circleId)) {
-    _podCircleListsByCircle.set(circleId, (async () => {
-      try {
-        const strategy = await getCircleSealStrategy(circleId, policy);
-        if (!strategy) return null;   // p0/p1 or no group key → decline rather than write plaintext to the pod
-        const dataSource = createSealedPodDataSource({ fetch: authedFetch, podUrl: routing.podRoot, strategy });
-        return makeCircleLists({ dataSource, rootPrefix: podGroupPrefix(routing.podRoot) });
-      } catch (err) {
-        if (typeof console !== 'undefined') console.warn('[circlePods] pod-backed lists unavailable:', err?.message ?? err);
-        return null;
-      }
-    })());
-  }
-  return _podCircleListsByCircle.get(circleId);
-}
-
-/** Resolve a circle's lists service: the sealed pod-backed one when available, else the app default. */
-export async function getCircleLists(circleId, policy) {
-  const pod = await getPodCircleLists(circleId, policy);
-  return pod || getDefaultCircleLists();
+/**
+ * The lists service for a circle: ONE service, over the circle's own store (web parity, `getCircleLists` in
+ * circleApp.js). There is no pod-backed lists path of its own: a circle whose data lives on a pod has that as its data-move branch, and a
+ * lists-only pod store kept a seal strategy of its own, which after a rotation sealed under the old version (a removed
+ * member read it) and then refused every write until the app restarted.
+ */
+export async function getCircleLists() {
+  return getDefaultCircleLists();
 }
 
 // The POD-TIER enforcement binder for a circle's cross-circle SHARE — built from the SHARED assembly. Returns
@@ -496,7 +483,7 @@ export async function getCircleShareEnforcement(circleId, policy) {
 
 // objective L follow-up — the composition-root's per-circle policy SOURCE, mirroring web circleApp.js's
 // module-level `policyStore` + `_circlePolicy`. Lazily built from the AsyncStorage wired via `initCirclePods`;
-// reads the SAME `cc.circlePolicy.<id>` keys the launcher's store writes, so the initiator gate sees the LIVE
+// reads the SAME `basis.circlePolicy.<id>` keys the launcher's store writes, so the initiator gate sees the LIVE
 // per-circle `sharePosture` (normalized via normalizeCirclePolicy inside the store's `.get`). Null until a
 // store is wired (no AsyncStorage) — then `policyOf` falls back to {} (deny-by-default), unchanged + safe.
 let _circlePolicyStore = null;
@@ -573,13 +560,13 @@ export async function shareItemToPublishedKey({
     mayWriteInto,
     // NOTICE emitters routed by the circle's `notifyOutOfCircle` setting (mirror of web circleApp.js).
     // `notify` (admins) → @onderling/notify-envelope wiring is a follow-up; today it records the event.
-    notify: (payload) => { try { console.info?.('[share] out-of-circle', payload); } catch { /* noop */ } },
+    notify: () => { try { console.info?.('[share] out-of-circle'); } catch { /* noop */ } },
     // `post` → write the tagged post to the source circle's noticeboard item store (reuses `type:'post'`).
     // The `category:'permission-log'` tag lets a future logging section filter it out of the main board.
     post: async (taggedPost) => {
       try {
         const svc = await resolveSvc(taggedPost.fromCircleId);
-        const store = svc?.stores?.getStore?.(taggedPost.fromCircleId);
+        const store = await writableStoreOf(svc, taggedPost.fromCircleId);   // a write: the circle opened first
         if (store && typeof store.put === 'function') await store.put(taggedPost, { by: taggedPost.by });
       } catch { /* best-effort */ }
     },
@@ -611,11 +598,11 @@ export async function listSharedItems(circleId, { recipient, resolveService, enf
  * The admin panel's outbound section on this device: the shared decision (`adminOutboundShares` — what this circle
  * shared out, and whether it may take a share back in place) over mobile's own circle resolvers and policy.
  */
-export async function outboundSharesForAdmin({ fromCircleId, circleIds, policyOf } = {}) {
+export async function outboundSharesForAdmin({ fromCircleId, circleIds, policyOf, circleNames = null } = {}) {
   const r = _shareResolvers(policyOf);
   return adminOutboundShares({
     resolveService: r.resolveService, fromCircleId, circleIds,
-    policy: await r.policyOf(fromCircleId).catch(() => null),
+    policy: await r.policyOf(fromCircleId).catch(() => null), circleNames,
   });
 }
 
@@ -632,14 +619,14 @@ export async function revokeOutboundForMember({ fromCircleId, circleIds, recipie
 /** UN-SHARE (revoke) a recipient's canonical access — rotate the group key + ACP-revoke. `not-canonical` otherwise. */
 export async function unshareItemFromCircle({
   itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
-  resolveService, enforcementFor, policyOf,
+  resolveService, enforcementFor, policyOf, wholeShare = false,
 } = {}) {
   const r = _shareResolvers(policyOf);
   return revokeItemShare({
     resolveService: resolveService ?? r.resolveService,
     enforcementFor: enforcementFor ?? r.enforcementFor,
     policyOf: r.policyOf,
-    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
+    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare,
   });
 }
 

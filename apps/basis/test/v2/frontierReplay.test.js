@@ -44,7 +44,7 @@ async function device(ref, bindings) {
 /** A connected replay pair over an in-memory wire that routes by subtype. */
 function connect(a, b, opts = {}) {
   const wires = { a: [], b: [] };   // messages ADDRESSED TO a / to b
-  const mk = (self, otherQueueKey) => makeFrontierReplay({
+  const mk = (self, otherQueueKey) => makeFrontierReplay({ mayServe: () => true,
     rail: self.rail,
     sendToPeer: (addr, payload) => { wires[otherQueueKey].push(payload); },
     subtypes: SUBTYPES,
@@ -135,7 +135,7 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     await append(ada, 7);
 
     const batches = [];
-    const serve = makeFrontierReplay({
+    const serve = makeFrontierReplay({ mayServe: () => true,
       rail: ada.rail, subtypes: SUBTYPES, limit: 3, chunkSize: 2,
       sendToPeer: (addr, p) => batches.push(p),
     });
@@ -160,13 +160,13 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     for (const s of ada.rail.storedStatements(CIRCLE)) await bo.rail.ingest(CIRCLE, s);
 
     const sent = [];
-    const serve = makeFrontierReplay({ rail: ada.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => sent.push(p) });
-    const pull  = makeFrontierReplay({ rail: bo.rail,  subtypes: SUBTYPES, sendToPeer: () => {} });
+    const serve = makeFrontierReplay({ mayServe: () => true, rail: ada.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => sent.push(p) });
+    const pull  = makeFrontierReplay({ mayServe: () => true, rail: bo.rail,  subtypes: SUBTYPES, sendToPeer: () => {} });
     await serve.onRequest('peer:bo', { subtype: SUBTYPES.request, circleId: CIRCLE, frontier: pull.localFrontier(CIRCLE) });
     expect(sent).toEqual([{ subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false }]);
     // …and the receiver does not page on an empty answer
     const asked = [];
-    const pull2 = makeFrontierReplay({ rail: bo.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => asked.push(p) });
+    const pull2 = makeFrontierReplay({ mayServe: () => true, rail: bo.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => asked.push(p) });
     await pull2.onBatch('peer:ada', sent[0]);
     expect(asked).toHaveLength(0);
   });
@@ -179,11 +179,11 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     for (const s of ada.rail.storedStatements(CIRCLE)) await bo.rail.ingest(CIRCLE, s);
 
     const batches = [];
-    const serve = makeFrontierReplay({ rail: ada.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => batches.push(p) });
+    const serve = makeFrontierReplay({ mayServe: () => true, rail: ada.rail, subtypes: SUBTYPES, sendToPeer: (a, p) => batches.push(p) });
     // bo presents a frontier ada cannot relate to (as if ada pruned those entries).
     await serve.onRequest('peer:bo', { subtype: SUBTYPES.request, circleId: CIRCLE, frontier: ['unknown-hash'] });
     expect(batches.length).toBeGreaterThan(0);                          // over-serve rather than under-serve
-    const pull = makeFrontierReplay({ rail: bo.rail, subtypes: SUBTYPES, sendToPeer: () => {} });
+    const pull = makeFrontierReplay({ mayServe: () => true, rail: bo.rail, subtypes: SUBTYPES, sendToPeer: () => {} });
     let landed = 0;
     for (const b of batches) landed += (await pull.onBatch('peer:ada', b)).landed;
     expect(landed).toBe(0);                                             // bo had everything — nothing double-lands
@@ -195,7 +195,7 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     const ada = await device('webid:ada', bindings);
     await append(ada, 5);
     const sent = [];
-    const serve = makeFrontierReplay({
+    const serve = makeFrontierReplay({ mayServe: () => true,
       rail: ada.rail, subtypes: SUBTYPES, offerThreshold: 3,
       sendToPeer: (a, p) => sent.push(p),
     });
@@ -243,12 +243,78 @@ describe('frontierReplay — the windowed lane catch-up', () => {
     const bindings = new Map();
     const bo = await device('webid:bo', bindings);
     const requests = [];
-    const pull = makeFrontierReplay({
+    const pull = makeFrontierReplay({ mayServe: () => true,
       rail: bo.rail, subtypes: SUBTYPES,
       sendToPeer: (addr, p) => { if (p.subtype === SUBTYPES.request) requests.push(p); },
     });
     // A (hostile/buggy) provider claims `more` while serving nothing ingestible.
     await pull.onBatch('peer:x', { subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [{ bogus: true }], seq: 0, done: true, more: true });
     expect(requests).toHaveLength(0);                                   // no re-request without real progress
+  });
+});
+
+// WHAT WAS MISSED IN THE MIDDLE (laneHoles.js): the ask names it, the answer holds it.
+describe('frontierReplay — a statement missed in the middle', () => {
+  /** Ada wrote `n` notes; Bea holds all but those numbered in `without`. */
+  async function pair({ n = 3, without = [2], opts = {} } = {}) {
+    const bindings = new Map();
+    const ada = await device('ada', bindings); const bea = await device('bea', bindings);
+    const said = [];
+    for (let i = 1; i <= n; i += 1) said.push((await ada.rail.append(CIRCLE, { kind: 'note', subject: `n${i}`, payload: { i } })).statement);
+    for (const [i, st] of said.entries()) if (!without.includes(i + 1)) await bea.rail.ingest(CIRCLE, st);
+    return { ada, bea, said, ...connect(bea, ada, opts) };
+  }
+  const numbers = (d) => d.rail.storedStatements(CIRCLE).filter((s) => s.body.author !== d.cid.pubKey).map((s) => s.body.payload.i).sort((x, y) => x - y);
+
+  it('comes when asked, and nothing else with it', async () => {
+    const { bea, ra, wires, drain } = await pair({ n: 5, without: [2, 3] });
+    const asks = []; const answers = [];
+    await ra.requestFrom('peer:b', CIRCLE);
+    asks.push(...wires.b);
+    expect(asks[0].lacks).toHaveLength(1);
+    const push = wires.a.push.bind(wires.a); wires.a.push = (p) => { answers.push(p); return push(p); };
+    await drain();
+    expect(numbers(bea)).toEqual([1, 2, 3, 4, 5]);
+    expect(answers.flatMap((a) => a.statements ?? []).map((s) => s.body.payload.i)).toEqual([2, 3]);
+  });
+
+  it('comes also when the one who missed it has written since', async () => {
+    const { bea, ra, drain } = await pair();
+    await bea.rail.append(CIRCLE, { kind: 'note', subject: 'mine', payload: { i: 99 } });
+    await ra.requestFrom('peer:b', CIRCLE); await drain();
+    expect(numbers(bea)).toEqual([1, 2, 3]);
+  });
+
+  it('a device that lacks nothing names nothing', async () => {
+    const { ra, wires } = await pair({ without: [] });
+    await ra.requestFrom('peer:b', CIRCLE);
+    expect(wires.b[0]).not.toHaveProperty('lacks');
+  });
+
+  it('an answerer that does not know the field answers as before: nothing, and no loop', async () => {
+    const { bea, ra, rb, wires } = await pair();
+    await ra.requestFrom('peer:b', CIRCLE);
+    const { lacks, ...older } = wires.b.shift();
+    expect(lacks).toHaveLength(1);
+    await rb.onRequest('peer:a', older);
+    expect(wires.a.map((p) => p.statements)).toEqual([[]]);
+    await ra.onBatch('peer:b', wires.a.shift());
+    expect(wires.b, 'not asked again').toHaveLength(0);
+    expect(numbers(bea)).toEqual([1, 3]);
+  });
+
+  it('a hole nobody can fill: one short field, an empty answer, never an offer', async () => {
+    const { ada, bea, said, ra, rb, wires } = await pair({ n: 12, without: [6], opts: { offerThreshold: 2 } });
+    // Ada lost it too
+    const at = ada.eventLog.entries.findIndex((e) => e.payload?.body?.hash === said[5].body.hash);
+    ada.eventLog.entries.splice(at, 1);
+    await ra.requestFrom('peer:b', CIRCLE);
+    const ask = wires.b.shift();
+    expect(ask.lacks).toEqual([said[5].body.hash]);
+    await rb.onRequest('peer:a', ask);
+    const answer = wires.a.splice(0);
+    expect(answer.map((p) => p.subtype)).toEqual([SUBTYPES.batch]);
+    expect(answer[0].statements).toEqual([]);
+    expect(numbers(bea)).not.toContain(6);
   });
 });

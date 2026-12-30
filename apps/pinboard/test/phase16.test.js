@@ -7,13 +7,14 @@
  * get `error: 'admin-only'`).
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { founder } from './support/founding.js';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 
 import { createNeighbourhoodAgent } from '../src/index.js';
 
-const ANNE  = 'https://id.example/anne';
+let ANNE = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
 const BOB   = 'https://id.example/bob';
 const CARLA = 'https://id.example/carla';
 
@@ -40,13 +41,16 @@ async function callSkill(agent, skillId, args, fromWebid = ANNE) {
  * which is also more honest than the old `buildAgentAs('member')`, since that asked this device to
  * believe it was a different kind of person rather than asking a different person.
  */
-const GROUP = 'oosterpoort';
+let GROUP = null;   // minted for the admin's founding
+let F = null;
+const ID = {};   // each circle a test founds, minted
+beforeAll(async () => { F = await founder(); ANNE = F.webid; GROUP = await F.mint(); ID['circle-a'] = await F.mint(); ID['circle-b'] = await F.mint(); });
 
 async function buildCircle({ admitted = [BOB, CARLA] } = {}) {
-  const id = await AgentIdentity.generate(new VaultMemory());
+  const id = F.identity;   // the founder's key signs its creation
   const tx = new InternalTransport(new InternalBus(), id.pubKey);
   const bundle = await createNeighbourhoodAgent({
-    identity: id, transport: tx,
+    identity: id, joinPairFor: F.joinPairFor, transport: tx,
     offeringMatch: { group: GROUP, localActor: ANNE, peers: [] },
     members: [
       { webid: ANNE },
@@ -84,23 +88,24 @@ describe('Pinboard V1 Phase 16 — listGroupMembers', () => {
   // is scoped to that group's redeemers + founders (admin/coordinator).
   it('scopes to a group\'s redeemers + founders when redemption data exists', async () => {
     const bundle = await buildCircle();
-    // A founder is now DERIVED — the person who confirmed the admissions — rather than read off a
-    // MemberMap role, so these rows carry the `confirmedBy` a real admin-verified redeem writes.
-    await admit(bundle, 'circle-a', [BOB]);
-    await admit(bundle, 'circle-b', [CARLA]);
+    // A founder is the author of the creation whose facts give the circle's id (core foundingId.js): Anne founds both
+    // circles, and the rows carry the `confirmedBy` a real admin-verified redeem writes
+    for (const g of [ID['circle-a'], ID['circle-b']]) await callSkill(bundle.agent, 'createGroupV2', { groupId: g, name: 'kring', rules: {} });
+    await admit(bundle, ID['circle-a'], [BOB]);
+    await admit(bundle, ID['circle-b'], [CARLA]);
 
-    const a = await callSkill(bundle.agent, 'listGroupMembers', { groupId: 'circle-a' });
+    const a = await callSkill(bundle.agent, 'listGroupMembers', { groupId: ID['circle-a'] });
     expect(a.members.map(m => m.webid).sort()).toEqual([ANNE, BOB].sort());   // BOB redeemed + ANNE founder; NOT CARLA
-    const b = await callSkill(bundle.agent, 'listGroupMembers', { groupId: 'circle-b' });
+    const b = await callSkill(bundle.agent, 'listGroupMembers', { groupId: ID['circle-b'] });
     expect(b.members.map(m => m.webid).sort()).toEqual([ANNE, CARLA].sort());
   });
 
   it('surfaces each joiner\'s sealingPublicKey from the redemption trail (for roster seeding)', async () => {
     const bundle = await buildCircle();
     await bundle.itemStore.addItems([
-      { type: 'membership-redemption', text: 'r', source: { groupId: 'circle-a', redeemedBy: BOB, confirmedBy: ANNE, sealingPublicKey: 'SEAL-BOB' }, visibility: 'household' },
+      { type: 'membership-redemption', text: 'r', source: { groupId: ID['circle-a'], redeemedBy: BOB, confirmedBy: ANNE, sealingPublicKey: 'SEAL-BOB' }, visibility: 'household' },
     ], { actor: ANNE });
-    const r = await callSkill(bundle.agent, 'listGroupMembers', { groupId: 'circle-a' });
+    const r = await callSkill(bundle.agent, 'listGroupMembers', { groupId: ID['circle-a'] });
     expect(r.members.find((m) => m.webid === BOB)?.sealingPublicKey).toBe('SEAL-BOB');
     expect(r.members.find((m) => m.webid === ANNE)?.sealingPublicKey).toBeUndefined();   // founder, no redemption
   });
@@ -111,7 +116,7 @@ describe('Pinboard V1 Phase 16 — listGroupMembers', () => {
   // is gone. No record of a circle is not a smaller circle; it is no answer.
   it('a circle this device has no record of returns NOTHING, not the whole address book', async () => {
     const bundle = await buildCircle();
-    await admit(bundle, 'circle-a', [BOB]);
+    await admit(bundle, ID['circle-a'], [BOB]);
     const r = await callSkill(bundle.agent, 'listGroupMembers', { groupId: 'some-other-group' });
     expect(r.members).toEqual([]);
     expect(r.reason).toBe('not-a-member');
@@ -155,11 +160,11 @@ describe('Pinboard V1 Phase 16 — editGroupRules', () => {
   it('admin can edit rules; new version persists', async () => {
     const bundle = await buildCircle();
     const r = await callSkill(bundle.agent, 'editGroupRules', {
-      groupId: 'oosterpoort',
+      groupId: GROUP,
       rules:   { name: 'Oosterpoort', conflictPolicy: 'vote', version: 1 },
     });
     expect(r.rulesId).toBeTruthy();
-    const fetched = await callSkill(bundle.agent, 'getGroupRules', { groupId: 'oosterpoort' });
+    const fetched = await callSkill(bundle.agent, 'getGroupRules', { groupId: GROUP });
     expect(fetched.rules.source.rules.conflictPolicy).toBe('vote');
   });
 

@@ -38,6 +38,9 @@ services:
       # The wire. Without it the device still runs, but only locally — it joins no relay, so nothing
       # reaches it and it reaches nobody.
       ONDERLING_RELAY_URL: "${COMPANION_RELAY_URL:-}"
+      # …and that relay's tester code, when its operator set one (kept in the box's vault for that relay only, never
+      # logged). Empty: the code kept earlier, if any; an open relay needs none.
+      ONDERLING_RELAY_CODE: "${COMPANION_RELAY_CODE:-}"
       # Is this box the person's PRIMARY contact address (direct messages land here, not on the phone)? The
       # headless form of the tap on Mij / My data; enrolling alone never makes it primary. Default on for a
       # personal box: a feedback box is meant to take the feedback.

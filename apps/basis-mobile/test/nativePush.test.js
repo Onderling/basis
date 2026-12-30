@@ -112,3 +112,14 @@ describe('presentLocalNotification (verify-summary nudge — mobile parity)', ()
     expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 });
+
+// Does this build carry push? The stand-in (src/shims/expoNotificationsAbsent.js) says no; a real module, or none, says
+// what it is. The wake switch greys itself on this (Fable 2026-12-22, L767).
+import * as absentNotifications from '../src/shims/expoNotificationsAbsent.js';
+import { pushInThisBuild } from '../src/v2/nativePush.js';
+describe('pushInThisBuild', () => {
+  it('the stand-in is no push; a real module is', () => {
+    expect(pushInThisBuild({ notifications: absentNotifications, device: {} })).toBe(false);
+    expect(pushInThisBuild({ notifications: { getPermissionsAsync: async () => ({}) }, device: {} })).toBe(true);
+  });
+});

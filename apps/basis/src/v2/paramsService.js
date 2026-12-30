@@ -21,6 +21,7 @@
  * Only kind:user params are declared into the register (a kind:internal param is immutable by construction —
  * decision E — so it has no settable value and is never here). `set-param` refuses everything else.
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { ASSISTANT_MEMORY_DEFAULT_KEY, DEFAULT_MEMORY_MODE, MEMORY_MODES } from './botThreads.js';
 import { createParamRegistry, setParam, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { createSettingsModule } from '@onderling/local-store';
@@ -33,6 +34,10 @@ import { SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM
 import { DEFAULT_SURFACE_PREF, SURFACE_PREF_PARAM_KEY, SURFACE_PREFS } from './surfacePref.js';
 import { TRANSPORT_MODES } from './circleSettingsControls.js';
 import { DEFAULT_THEME_PREF, THEME_PREFS } from './themePref.js';
+import {
+  LOOK_IDS, DEFAULT_LOOK, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY, DEFAULT_LOOK_EVENING,
+  EVENING_FROM_PARAM_KEY, EVENING_UNTIL_PARAM_KEY, EVENING_FROM, EVENING_UNTIL,
+} from './looks.js';
 import { ASSISTANT_APPS } from './assistantApps.js';
 import { START_SCREEN, START_SCREEN_CHOICES } from './startScreen.js';
 import { PLUS_MIDDLE, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from './plusDial.js';
@@ -42,6 +47,7 @@ import { OWN_RECORD_KEY, OWN_RECORD, OWN_KEEP_WEEKS_KEY, OWN_KEEP_WEEKS } from '
 import { NOTIFY_POLICY_PARAMS } from './notifyBanner.js';
 import { ASSIGN_POLICY, ASSIGN_POLICY_KEY, NAMES_KEY, NAMES_POLICY, PASSED_KEY, PASSED_POLICY, PASSED_DAYS_KEY, PASSED_KEEP_DAYS, CANCEL_KEY, CANCEL_POLICY, REMINDERS_KEY, REMINDERS_DEFAULT, QUIET_KEY, QUIET_DEFAULT, USAGE_VISIBLE_KEY, USAGE_VISIBLE, MONTHLY_TOKEN_LIMIT_KEY, MONTHLY_TOKEN_LIMIT, ROLES_KEY, ROLES_PRESET, HOUSEHOLD_IN_APP_KEY, IN_APP_MODE, CALENDAR_FEED_KEY, CALENDAR_FEED_MODE, ASSIGN_POLICIES, NAMES_POLICIES, PASSED_POLICIES, CANCEL_POLICIES, REMINDERS_MODES, USAGE_VISIBILITY, ROLES_PRESETS, IN_APP_MODES, CALENDAR_FEED_MODES } from './botSettings.js';
 import { REMINDER_RULES_KEY, REMINDER_RULES_PARAM } from './reminderWords.js';
+import { JUDGE_DROP_SILENTLY_KEY } from '../core/handlers/driverMatchNotify.js';
 
 /**
  * The settable (kind:user) params basis governs — the worked-example cluster. Grows as more clusters migrate;
@@ -61,6 +67,9 @@ const APP_LANG_CHOICES = Object.freeze([
   Object.freeze({ value: 'en', labelKey: 'circle.params.opt.en' }),
 ]);
 
+/** Whether the registry's pod copy also carries each circle's member list (My data's switch). */
+export const POD_MEMBER_LISTS_PARAM_KEY = 'pod.carriesMemberLists';
+
 export const BASIS_USER_PARAMS = [
   { key: 'nearby.ask.defaultTtlMs', scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: ASK_DEFAULT_TTL_MS },
   // The windowed-class retention default — INTERNAL since the cleanup redesign (the conversation is the
@@ -72,9 +81,16 @@ export const BASIS_USER_PARAMS = [
   // (inert settability). Defaults MUST match the declaration site — the duplicate-vocab guard enforces agreement.
   { key: 'calendarEmission.defaultDurationMin', scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: 30 },
   { key: 'onlineCadence.pollIntervalMs',        scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: 5000 },
-  // The personal history mirror's switch — OFF by default: nothing mirrors until the person turns it on
-  // (the connect-storage door flips it; boot reads it to wire the sealed follower sink).
-  { key: 'history.mirror',                      scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: false },
+  // The personal history mirror's switch: ON by default (Frits, 2026-11-30: "one of the promises of attaching a pod").
+  // It runs only with a pod session (no pod, nothing to write to), so in effect: on once a pod is attached. A person
+  // can turn it off; boot reads it to wire the sealed follower sink.
+  { key: 'history.mirror',                      scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: true },
+  // Whether the registry's pod copy carries each circle's MEMBER LIST and this device's own announcement, beside the
+  // circle's rules rows it always carries. On by default; My data has the plain switch to turn it off (Frits 2026-12-27)
+  { key: POD_MEMBER_LISTS_PARAM_KEY,            scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: true },
+  // The pod-session door's first retry while the pod could not be reached (a start offline with the session held);
+  // each next try waits twice as long, up to five minutes, until the mirrors attach. A device's own network, so DEVICE.
+  { key: 'pod.sessionRetryMs',                  scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 15_000 },
   // Instant restore's recency window (per circle, whichever half is LARGER wins): everything from the
   // last N days plus the newest M entries hydrate first, so conversations open live; the rest lands in
   // the background. Agent-scoped: the window is a preference of the PERSON, not of one device.
@@ -84,7 +100,7 @@ export const BASIS_USER_PARAMS = [
   // AsyncStorage key (the device-params consolidation's exemplar). DEVICE scope: a wake token is
   // per install. The Settings CONTROL is the proper door (it runs the whole permission→token→relay
   // chain); a raw form write converges at the next boot's restore.
-  { key: 'wake.nudges',                         scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: false },
+  { key: 'wake.nudges',                         scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: true },   // on by default: decisions 2026-07-31
   // "Never share my global address" — consolidated from the bare cc.shareNknAddress key. The register
   // read is now the ENFORCED value everywhere (realAgent's contact-QR gate reads it live); before the
   // consolidation the enforcement sites read an opt no shell ever passed — the setting was UI-only.
@@ -109,6 +125,12 @@ export const BASIS_USER_PARAMS = [
   // the agent exists); the register is the AUTHORITY: every set writes through here, and the
   // shells reconcile cache←register once the agent is up (register wins; the live apply follows).
   { key: 'display.theme',                       scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: DEFAULT_THEME_PREF, choices: THEME_PREFS },
+  // The look (Cool · Neutral · Warm, looks.js) and "Warmer in the evening" follow the PERSON to their devices (shared);
+  // light or dark above stays per device, and so do the evening's hours (the device's own clock).
+  { key: LOOK_PARAM_KEY,                        scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: DEFAULT_LOOK, choices: LOOK_IDS },
+  { key: LOOK_EVENING_PARAM_KEY,                scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: DEFAULT_LOOK_EVENING },
+  { key: EVENING_FROM_PARAM_KEY,                scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: EVENING_FROM },
+  { key: EVENING_UNTIL_PARAM_KEY,               scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: EVENING_UNTIL },
   { key: 'app.lang',                            scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: '', choices: APP_LANG_CHOICES },
   { key: 'relay.url',                           scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: '' },
   { key: DEVELOPER_PARAM_KEY,                   scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: false },
@@ -126,6 +148,8 @@ export const BASIS_USER_PARAMS = [
   // the person's own acts on this device: whether they are written (on), and for how many weeks (13; 0 keeps everything)
   { key: OWN_RECORD_KEY,                        scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: OWN_RECORD },
   { key: OWN_KEEP_WEEKS_KEY,                    scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: OWN_KEEP_WEEKS },
+  // a model's match answer with no usable reason is dropped; off = the person is told, on = dropped without a word
+  { key: JUDGE_DROP_SILENTLY_KEY,               scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: false },
   // which kinds of news show a banner while the app is open (banner · list · off), one setting per kind
   ...NOTIFY_POLICY_PARAMS,
   // How much a door's assistant remembers of a person's conversation when they have not chosen (off · short · long);
@@ -169,9 +193,9 @@ export const BASIS_USER_PARAMS = [
  * forced the cache no longer applies.
  */
 export const PARAM_PREBOOT_MIRRORS = Object.freeze({
-  'basis.theme':     'display.theme',   // the pre-paint hook in index.html stamps data-theme before any module loads
-  'circle.app.lang': 'app.lang',        // i18n initialises before the agent exists
-  'cc.relayUrl':     'relay.url',       // the transport connects before the agent exists
+  [storageName('theme')]:     'display.theme',   // the pre-paint hook in index.html stamps data-theme before any module loads
+  [storageName('language')]: 'app.lang',        // i18n initialises before the agent exists
+  [storageName('relayUrl')]:     'relay.url',       // the transport connects before the agent exists
 });
 
 /**

@@ -236,6 +236,54 @@
       "text": "Versleutelde upload mislukt: {{error}}",
       "doc": "uploadBlob refused (plaintext sealer, oversized thumbnail) or the bucket errored."
     },
+    "open": {
+      "asked": {
+        "text": "Wie het deelde is om dit bestand gevraagd. Tik er zo nog eens op.",
+        "doc": "A circle file this device does not hold was asked of the member who posted it, and did not arrive within the wait; said when the card is tapped to open it."
+      },
+      "not_here": {
+        "text": "Dit bestand staat nog niet op deze telefoon. Vraag wie het deelde de kring te openen.",
+        "doc": "A circle file's bytes are not held on this device (the member who posted it has not been reached), said when the card is tapped to open it."
+      },
+      "no_viewer": {
+        "text": "Deze telefoon heeft geen app om dit bestand mee te openen.",
+        "doc": "No app on this phone opens a circle file of this type (Android found nothing for its VIEW intent)."
+      },
+      "failed": {
+        "text": "Het bestand kon niet worden geopend ({{error}}).",
+        "doc": "Opening a circle file failed for another reason; the reason follows in brackets."
+      },
+      "old_line": {
+        "text": "Dit bestand is gedeeld vóór deze versie van Basis en kan hier niet worden geopend. Vraag wie het deelde om het opnieuw te delen.",
+        "doc": "A circle file whose post names no digest of it (shared before the version that checks a copy against the post): it cannot be asked for or opened; said under its thumbnail and when its card is tapped."
+      }
+    },
+    "too_big": {
+      "text": "Dit bestand is te groot om in de kring te delen. Kies een kleiner bestand.",
+      "doc": "A sealed upload the circle refused: the file is over the circle's file cap (the fan bucket's FILE_OVER_CAP), said so the person can act on it."
+    },
+    "kind": {
+      "picture": {
+        "text": "Foto",
+        "doc": "What a circle file is, on its card (fileKindOf): picture."
+      },
+      "pdf": {
+        "text": "PDF-document",
+        "doc": "What a circle file is, on its card (fileKindOf): pdf."
+      },
+      "audio": {
+        "text": "Liedje of spraakbericht",
+        "doc": "What a circle file is, on its card (fileKindOf): audio."
+      },
+      "text": {
+        "text": "Tekstbestand",
+        "doc": "What a circle file is, on its card (fileKindOf): text."
+      },
+      "file": {
+        "text": "Bestand",
+        "doc": "What a circle file is, on its card (fileKindOf): file."
+      }
+    },
     "invalid_item": {
       "text": "Ongeldig media-item gebouwd: {{error}}",
       "doc": "Drift guard — the media item failed @onderling/item-types validation. A bug, not a user error."
@@ -320,6 +368,18 @@
     }
   },
   "relay": {
+    "code_kept": {
+      "text": "✓ Testcode bewaard voor {{url}}. Hij gaat alleen daarheen.",
+      "doc": "set-relay-code succeeded: the code is kept for that relay (never shown again)."
+    },
+    "code_cleared": {
+      "text": "✓ Testcode weggehaald voor {{url}}.",
+      "doc": "set-relay-code with clear (or a blank code) succeeded."
+    },
+    "code_no_relay": {
+      "text": "Voor welk verbindingspunt is deze code? Geef het adres, of maak eerst verbinding.",
+      "doc": "set-relay-code without a url while no relay is in use."
+    },
     "no_substrate": {
       "text": "Verbindingspunten worden in deze build niet ondersteund.",
       "doc": "/set-relay aangeroepen maar agent.relay ontbreekt."
@@ -331,6 +391,10 @@
     "bad_url": {
       "text": "Ongeldig adres van een verbindingspunt. Moet beginnen met ws:// of wss://",
       "doc": "/set-relay met een ongeldig URL-schema."
+    },
+    "plain_ws_public": {
+      "text": "Dit adres is niet beveiligd. Een verbindingspunt buiten je eigen apparaat of thuisnetwerk begint met wss://",
+      "doc": "/set-relay met een onbeveiligd ws://-adres naar een publieke host; zo'n punt gaat alleen over wss://."
     },
     "cleared": {
       "text": "✓ Verbindingspunt gewist. NKN blijft actief.",
@@ -485,6 +549,18 @@
     "opening": {
       "text": "Sign-in wordt geopend (issuer: {{issuer}}) … kom terug zodra de redirect klaar is.",
       "doc": "v0.7.P1."
+    },
+    "issuer_not_ready": {
+      "text": "De podaanbieder op {{issuer}} antwoordde niet. Kijk het adres na en probeer het opnieuw.",
+      "doc": "Inloggen op de telefoon: de gekozen aanbieder kon niet op tijd bereikt of ingesteld worden (een verkeerd adres, of hij is offline)."
+    },
+    "issuer_refused": {
+      "text": "De podaanbieder op {{issuer}} weigerde het inloggen vanuit deze app.",
+      "doc": "Inloggen op de telefoon: de aanbieder antwoordde wel, maar weigerde de app aan te melden (de registratie werd afgewezen). Niet: antwoordde niet."
+    },
+    "dismissed": {
+      "text": "Het inloggen bij {{issuer}} werd gesloten voordat het klaar was. Er is niets veranderd; je kunt het opnieuw proberen.",
+      "doc": "Inloggen op de telefoon: de pagina van de aanbieder werd gesloten (of gaf niet terug aan de app) voordat het inloggen klaar was. Geen fout van de aanbieder."
     },
     "unknown_issuer": {
       "text": "Onbekende issuer „{{issuer}}\". Probeer 'inrupt', 'solidcommunity', 'solidweb' of een volledige URL.",
@@ -657,7 +733,7 @@
       "doc": "Volgende-stap-knop in wizards"
     },
     "back": {
-      "text": "← Terug",
+      "text": "‹ Terug",
       "doc": "Vorige-stap-knop in wizards"
     }
   },

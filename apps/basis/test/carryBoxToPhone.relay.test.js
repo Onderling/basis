@@ -18,7 +18,7 @@ import { primeCircleSecurity } from '../src/v2/circleSecurityPriming.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 
-const X = 'receipts-circle';
+let X;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const textsIn = (node, cid) => node.chatRail.storedStatements(cid).map((s) => s?.body?.payload?.text).filter(Boolean);
 
@@ -30,7 +30,7 @@ describe('a circle message reaches both my devices', () => {
     phone = await bootRealAgentNode('phone', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: new EventLog({ initial: [], muted: [] }) } });
     carol = await bootRealAgentNode('carol', { agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) } });
     await connectNodesOverRelay([phone, carol], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: X, name: 'R' });
+    await createCircle(phone, { setId: (id) => { X = id; }, name: 'R' });
     await bindCircleAddresses([phone], X);
     // the box enrols as the phone's sibling
     const offer = await phone.agent.callSkill('household', 'buildEnrollOffer', {});

@@ -9,13 +9,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import circleNl from '../../src/locales/circle.nl.json' with { type: 'json' };
 import circleEn from '../../src/locales/circle.en.json' with { type: 'json' };
+import { encodeInviteUri } from '@onderling/core';
 
 const text = (bundle, key) => key.split('.').slice(1).reduce((o, k) => o?.[k], bundle)?.text;
 const T0 = 1_700_000_000_000;
 const flush = () => new Promise((r) => setTimeout(r, 0));
 // a readable invite (what `buildCircleInviteUri` makes), so only being hidden can refuse it
-const URI = `onderling-invite://${globalThis.btoa(JSON.stringify({ kind: 'membershipCode', groupId: 'c1', code: 'CODE-1' }))
-  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+const URI = encodeInviteUri({ kind: 'membershipCode', groupId: 'c1', code: 'CODE-1' });
 
 /** A discoverability control that reports exactly what it is asked (or, `degraded`, announces regardless). */
 function controlOf({ degraded = false } = {}) {

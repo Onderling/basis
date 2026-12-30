@@ -9,6 +9,8 @@
  */
 import { momentWords } from './whenWords.js';
 import { DECISION_STATUS } from './governanceDecision.js';
+import { policyChangeLines, policyChangeText } from './policyChangeWords.js';
+import { isKeyLike } from './personLabel.js';
 
 /**
  * Build a subject → human-NAME resolver from a circle roster (listGroupMembers rows,
@@ -40,23 +42,51 @@ export function buildSubjectLabeler(members) {
 const PERSON_SUBJECTS = new Set(['removeMember', 'changeRole', 'member']);
 
 /**
- * THE DECISIONS SCREEN'S ONE LABELER (L897, 2026-11-14): a person subject is named from this device's own roster, or
- * "a member who has left" when the roster no longer holds them, never by the key; a subject that is not a person keeps
+ * THE DECISIONS SCREEN'S ONE LABELER (L897, 2026-11-14): a person subject is named from this device's own roster; once
+ * the roster no longer holds them, by the name they joined with (`formerName`, which the view reads off the membership
+ * lane), or "a member who has left" when that is not known; never by the key; a subject that is not a person keeps
  * its value. Both shells hand it to the view (`labelForSubject`), so a proposal's subject, a disputed author and whoever
  * made a change without the vote are named the same way everywhere.
  * @param {Array<object>} members  the roster rows (`listGroupMembers`)
  * @param {Function} t
- * @returns {(subject: unknown, action?: string) => string}
+ * @returns {(subject: unknown, action?: string, more?: {formerName?: string|null}) => string}
  */
 export function subjectLabelerFor(members, t) {
   const nameOf = buildSubjectLabeler(members);
-  return (s, action) => {
+  return (s, action, { formerName = null } = {}) => {
     if (s == null) return '';
+    // a SETTINGS change names what it changes, in the settings screen's own words (policyChangeWords.js); when it can
+    // name none of them, how many settings it changes (the describer's 'and N more' only follows a named change)
+    if (action === 'changePolicy' && typeof s === 'object') {
+      const lines = policyChangeLines(s);
+      if (lines.length === 1 && lines[0].key === 'circle.settings.change_other') {
+        const n = lines[0].params.n;
+        return t(n === 1 ? 'circle.governance.other_settings_one' : 'circle.governance.other_settings', { n });
+      }
+      return policyChangeText(lines, t);
+    }
+    if (typeof s === 'object') return '';   // never an object printed as text
     const name = typeof s === 'string' ? nameOf(s) : null;
     if (name) return name;
-    if (PERSON_SUBJECTS.has(action)) return t('circle.governance.member_left');
+    if (PERSON_SUBJECTS.has(action)) return formerName || t('circle.governance.member_left');
     return String(s);
   };
+}
+
+/**
+ * The name each person JOINED with, off the circle's verified membership statements: what names somebody the roster no
+ * longer holds. Every member's device holds these statements and named them by it while they were in, so it tells
+ * nothing new. The last one they joined with wins; a name that is a key is no name.
+ * @param {Array<{kind:string, subject?:string, author?:string, payload?:object}>|null} bodies
+ * @returns {(ref: unknown) => (string|null)}
+ */
+export function joinedNameReader(bodies) {
+  const names = new Map();
+  for (const b of Array.isArray(bodies) ? bodies : []) {
+    const name = b?.kind === 'join' && typeof b.payload?.peerDisplay === 'string' ? b.payload.peerDisplay.trim() : '';
+    if (name && typeof b.subject === 'string' && !isKeyLike(name)) names.set(b.subject, name);
+  }
+  return (ref) => names.get(ref) ?? null;
 }
 
 /** This voter's last choice on a proposal ('yes' | 'no' | null). */
@@ -75,7 +105,29 @@ function lastVoteOf(votes, ref) {
 function subjectLabelOf(p, labelForSubject) {
   if (typeof p.subject === 'string') return labelForSubject(p.subject, p.action);
   if (p.action === 'changeRole' && typeof p.subject?.member === 'string') return labelForSubject(p.subject.member, p.action);
+  // a settings change: what it changes (the shell's labeler words it; a labeler that cannot gives nothing, not an object)
+  if (p.action === 'changePolicy' && p.subject && typeof p.subject === 'object') {
+    const l = labelForSubject(p.subject, p.action);
+    return typeof l === 'string' && !l.startsWith('[object') ? l : '';
+  }
   return '';
+}
+
+/**
+ * THE COUNT ON A DECISION CARD, by state, decided once for both shells (phone walk 2026-11-27: a decided proposal still
+ * read '2 of 2 needed'). Open and still able to pass: the votes needed. Enough votes: says so. Rejected, closed, or no
+ * longer able to pass (fewer voters left than votes still needed): for and against, never 'needed'.
+ * @param {{status?: string, closed?: boolean, tally?: {yes:number, no:number, need:number, of:number}|null}} row
+ * @returns {{key: string, params: object}|null}
+ */
+export function tallyLineOf({ status, closed = false, tally = null } = {}) {
+  if (!tally || typeof tally !== 'object') return null;
+  const yes = Number(tally.yes) || 0; const no = Number(tally.no) || 0;
+  const need = Number(tally.need) || 0; const of = Number(tally.of) || 0;
+  if (status === DECISION_STATUS.APPROVED) return { key: 'circle.governance.tally_enough', params: { yes, need } };
+  const cannotPass = of - no < need;
+  if (status === DECISION_STATUS.REJECTED || closed || cannotPass) return { key: 'circle.governance.tally_final', params: { yes, no } };
+  return { key: 'circle.governance.tally', params: { yes, need, of } };
 }
 
 /**
@@ -128,6 +180,8 @@ export function buildGovernanceView({ fold, viewer = null, labelForSubject = (s)
       status: p.status,
       closed: !!p.closed,
       tally: p.decision?.tally ?? null,
+      // the count's one line for this state (tallyLineOf): the shells say it, they do not word the count themselves
+      tallyLine: tallyLineOf({ status: p.status, closed: !!p.closed, tally: p.decision?.tally ?? null }),
       deadline: p.deadline ?? null,
       myVote,
       // A member may vote on an OPEN member-vote proposal; an admin also answers an open proposal that waits on the
@@ -197,12 +251,14 @@ export function voteFailedLine(result) {
 /**
  * ENACTING SAYS WHAT IT DID, OR WHY IT COULD NOT (L893, 2026-11-14): the line after an admin's Enact, from what the
  * handle's `tally` answered. Done when it enacted (or the proposal is closed now); otherwise it could not, and it must
- * not look done. Both shells paint it; neither decides it.
+ * not look done. Both shells paint it; neither decides it. A removal that stands while the circle's key did not change
+ * says so.
  * @param {unknown} result
  * @returns {{key: string, failed: boolean}}
  */
 export function enactOutcomeLine(result) {
   const done = !!result && typeof result === 'object' && !(result instanceof Error) && result.ok !== false && (result.enacted === true || result.closed === true);
+  if (done && result.result?.keyChange === 'not-changed') return { key: 'circle.governance.enacted_key_kept', failed: false };
   return done ? { key: 'circle.governance.enacted', failed: false } : { key: 'circle.governance.enact_failed', failed: true };
 }
 

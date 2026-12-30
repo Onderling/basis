@@ -9,6 +9,17 @@ catalogue's baseline and moves here as it is written up.
 - See first messages from people they did not choose, as requests: one per sender, with the sender's card held (its
   name shown as unverified) and the turns they sent. Known senders are let on as before: own devices, members of a
   circle the person is in, contacts in the book, and anyone the person wrote to first.
+  Known is asked of the persona written to: a contact of another persona is a stranger to it, whatever that one wrote,
+  and a delivery receipt is signed by the persona the contact is filed under (`personaWallContact.relay.test.js`).
+- A person two of your personas know is two contacts, each with its own row, thread and pair circle; hiding, deleting or
+  changing one leaves the other. The list says on each row which persona it is. A contact given to another persona takes
+  its thread along. One id names both, the person and whose contact (`apps/basis/src/v2/contactId.js`; the book keeps one
+  row per persona and person); held by `personaTwoContacts.relay.test.js`.
+- A pair circle stays two people (Frits 2026-12-27): the admitting device refuses a third (`pair-full`, in
+  `groupRedeem.js`, said by the code check after its "no code here"), the joining side leaves a pair circle that holds
+  anyone else (`pairRoster.js`, `pairOthersCount`; another of its own selves is not anyone else), and a member that sees
+  a held pair circle's roster grow past two leaves it (`pairPastTwo.js`, on every membership move); held by
+  `groupRedeemPairStaysAPair.test.js`, `pairRoster.test.js` and `pairPastTwo.test.js`.
 - Accept a request: the held card becomes a contact (as a scanned card does) and the held messages move into the
   thread, in order. A circle member's request has no card: Accept makes them a contact by the name they have in the
   circle (Accept is the choice). A stranger's request without a card adds no one to the book. (The Contacten section that offers it is still being built.)
@@ -35,6 +46,30 @@ catalogue's baseline and moves here as it is written up.
 
 - The contact book: `contact` rows on the person's own-devices store, one per (self, contact):
   `apps/pinboard/src/lib/ContactBook.js`.
+- A contact's NKN address: the one their card names and proves both ways, the card key signing the address and the
+  NKN key (the address) signing the card key (`personaNkn.js`; `contactCard.js` keeps it only then),
+  on the row as `nknAddr`; a newer card replaces it, one without it clears it. The router sends to it over NKN (the
+  agent's one view of peer addresses, `peerAddressView.js`), and the agent binds it to the card's key, proven, at connect and
+  after a card is taken (`addContactFromQr`, `acceptMessageRequest`), so a line from it is that contact's. A bind never
+  moves an address already bound to another key.
+- A persona's own NKN client greets and answers with that persona's key only; with none registered nothing is sent
+  (`personaClientKey` in `createSecureAgent.js`, held by `personaNknSend.test.js`), and sends to the
+  NKN address of a contact filed under that persona, never one only another persona knows (`peerAddressView.js`,
+  `peerAddressView.test.js`, `nknContactByCard.test.js`).
+- A second persona joins a circle with a pod over NKN alone (`makeSendGroupRedeemRequest`; an invite that names a relay is asked over it);
+  the admin takes the key that signed the request as the joiner's name (`makeHandleGroupRedeemRequest`), and the NKN
+  address stays off the roster. Held by `nknJoin.test.js`, on a simulated network and without a working pod. A block
+  holds for the key that signed too, whatever address someone writes from (`directDoors.js`).
+- NKN is switched on by the person (decision 2026-12-03): per contact for an hour, a day, a week or always, for "my own
+  devices" with the same periods, and for the persona itself always. The choices are this device's own, sealed
+  (`nknSwitch.js`); one reader says whether NKN is on for a persona, and the persona's client follows it
+  (`nknFollow.js`). Screens read and flip them through `household.getNknChoices` and `household.setNknChoice`, which also
+  say when nobody can reach the person (no connection point and NKN off). Sharing a card, each route on it is a tick and
+  one stays (`cardRoutes.js`, `getContactShareQr`'s `routes`).
+- A card's connection points: named on the add sheet before the add (`cardPointOnAddSheet`) and tried right after it
+  (`agent.cardPointAnswers`). A point on the person's own network is left out unless she chooses it for that contact
+  only (`takeUpCardPointOnSheet`, kept on the row as `pointsChosen`, read by `contactRelayScope`); a device without a
+  point of its own takes the card's point as its own only with her yes (`adoptInheritedPoint`, `adoptPointQuestion`).
 - Requests: `message-request` rows on the same store, beside the book and never in it, one per (self, sender):
   `apps/pinboard/src/lib/MessageRequests.js`. The type (`packages/item-types/src/types/messageRequest.js`) is an
   own-devices type; its held turns are a set that grows by union between the person's devices (keyed by message id,
@@ -59,16 +94,29 @@ catalogue's baseline and moves here as it is written up.
   the person answers; Contacten names them from the card their turn carried (`nameLinkOpeners`). Reachable by a link
   lasts as long as the link: an opener the person never answered is a requester again once the link's row expires
   (30 days; an expired row goes on the next share), so answering is what keeps them.
+- Questions about what a person offers: `offering-ask` rows on the same store, one per question, for the persona it
+  was put to: `apps/pinboard/src/lib/OfferingAsks.js` (type `packages/item-types/src/types/offeringAsk.js`,
+  own-devices). Accept, answer and decline are state on the row (`decideOfferingAsk`); the list is
+  `listOfferingAsks`. Never in a circle's store, which syncs to every member. A question arrives as a field on a
+  private turn, behind the contact door: `apps/basis/src/v2/offeringAskTurn.js` (`agent.offeringAsks`, handed to the
+  contact channel by every shell) keeps it, or leaves it among the messages with a remark. An accept or an answer goes
+  back as a turn; what the person asked others is a row with `to` on it. A member's question never counts against the
+  stranger budgets; one the door still cannot let on comes back to its sender as `undelivered`. No screen asks yet: `offeringAsks.ask` has no
+  button. Proof: `apps/basis/test/v2/offeringAskArrives.relay.test.js`.
 - The block set: the secure agent's (`packages/secure-agent/src/mute.js`, enforced in `createSecureAgent.js` at the
   hello gate, on receive and on send), reached through basis's `mute` / `unmute` / `muted` ops.
 
 <!-- catalogue-ops
 pinboard: holdMessageRequest listMessageRequests acceptMessageRequest ignoreMessageRequest removeMessageRequest
+pinboard: listOfferingAsks decideOfferingAsk
 pinboard: mintSharedCard listSharedCards withdrawSharedCard useSharedCard clearContactLinkToken
+household: getNknChoices setNknChoice
 -->
 
 ## Proof
 
+- `apps/basis/test/nknContactByCard.test.js` — two people who swapped cards reach each other over NKN alone: the line
+  leaves for the card's NKN address and the receiver takes it as the card's key, both ways.
 - `apps/basis/test/v2/firstContactControls.test.js` — the two controls, their words in both languages, the registry's
   defaults per persona card, and both shells writing them for that persona through the waist.
 - `apps/basis/test/messageRequestDoor.relay.test.js` — a stranger's first turn is a request with no row, no pair circle

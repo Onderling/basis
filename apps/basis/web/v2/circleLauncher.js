@@ -11,6 +11,11 @@ import { circleTint } from '../../src/v2/theme.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { splitBySight, SIGHT } from '../../src/v2/circleSight.js';
 import { bootFailureNotice, storedValueRefusedNotice } from '../../src/v2/bootFailure.js';
+import { circleRowView } from '../../src/v2/listRows.js';
+import { paintListRow, paintListHeader, applyNameFilter, carryFilter } from './listRow.js';
+import { openAddWindow, addRows } from './addWindow.js';
+import { openMenu } from './uiParts.js';
+import { tileMenuRows } from '../../src/v2/menuWindows.js';
 
 // β.3 — fixed display order for circle-kind section headers; anything not in
 // this list is bucketed under 'other' (last).  Mirrors the values produced by
@@ -33,11 +38,14 @@ export function renderCircleLauncher(container, {
   pinnedMap = {},
   t,
   onOpenCircle,
-  onNewCircle,
-  onJoinCircle,   // OBJ-2 — join an existing circle from an invite (scan/paste)
+  // the list's "+ Add" window, as the manifest declares it (`addWindowFor(manifest, 'circles')`: "Make a circle", "I have
+  // an invitation"), and what a tap on one of its rows does (`onAddRow(row)`, the host runs the row's target)
+  addWindow = null,
+  onAddRow = null,
   // β.5 — per-tile context-menu callbacks.  When absent, right-click is
   // a no-op (so headless usage / tests that don't pass handlers still
-  // behave).  Every handler is `(circleId) => void`.
+  // behave).  Every handler is `(circleId) => void`; `onInvite` shows the circle's invitation.
+  onInvite,
   onPin,
   onMute,
   onSettings,
@@ -59,6 +67,8 @@ export function renderCircleLauncher(container, {
   // "try again" a start failure may offer (`bootFailureNotice`): a fresh start of the app.
   storedRefusal = false,
   onDismissStoredRefusal = null,
+  // Data on this device that a store could not read (kept, never saved over): `storeNoticeView`'s words, or null.
+  storeNotice = null,
   onRetryBoot = null,
   onStartOver = null,
   // The circles an admin removed this person from (`loadRemovedCircles`): tiles of their own, marked, read-only, until
@@ -66,13 +76,24 @@ export function renderCircleLauncher(container, {
   removedCircles = [],
 } = {}) {
   const tr = translatorOr(t, 'circleLauncher.js');
+  const carried = carryFilter(container, 'circles');
   container.innerHTML = '';
   container.classList.add('circle-launcher');
 
-  const heading = document.createElement('h2');
-  heading.className = 'circle-launcher__title';
-  heading.textContent = tr('circle.title');
-  container.appendChild(heading);
+  // THE HEADER, the same as Contacts' (one row, one header): the title, the name filter, and ONE "+ Add" that opens the
+  // window with "Make a circle" and "I have an invitation" (Frits's point b, 2026-12-23: the two stacked buttons sat
+  // awkwardly), in the same place whatever the number of circles. Not while loading.
+  const anyRow = circles.length + removedCircles.length > 0;
+  const noneText = (query) => tr('circle.launcher.filter_none', { query });
+  const canAdd = Boolean(addWindow) && typeof onAddRow === 'function';
+  container.appendChild(paintListHeader({ list: 'circles',
+    title: tr('circle.title'),
+    titleClass: 'circle-launcher__title',
+    filterHint: !loading && anyRow ? tr('circle.launcher.filter_hint') : null,
+    query: carried.query,
+    onQuery: (q) => applyNameFilter(container, q, { noneText }),
+    button: loading || !canAdd ? null : { label: tr(addWindow.buttonKey), className: 'circle-launcher__add', onPress: () => openAddWindow(addWindow, { t: tr, onRow: onAddRow }) },
+  }));
 
   // β.1 — top-row Stream/Availability/Hop/Nearby/My-things buttons removed;
   // those surfaces are now reachable via the Screens + Mij tabs.
@@ -127,11 +148,25 @@ export function renderCircleLauncher(container, {
       container.appendChild(ok);
     }
   }
+  if (storeNotice) {
+    const notice = document.createElement('div');
+    notice.className = 'circle-launcher__boot-failed circle-launcher__store-notice';
+    notice.setAttribute('role', 'alert');
+    notice.textContent = `${storeNotice.text} ${storeNotice.cost}`;
+    container.appendChild(notice);
+  }
   if (!circles.length && !bootFailure) {
     const empty = document.createElement('div');
     empty.className = 'circle-launcher__empty';
     empty.textContent = tr('circle.empty');
     container.appendChild(empty);
+    // with no circle yet, the window's two choices stand in the empty list itself: a newcomer needs no extra tap
+    if (canAdd) {
+      const rows = document.createElement('div');
+      rows.className = 'circle-launcher__add-rows';
+      for (const row of addRows(addWindow, { t: tr, onRow: onAddRow })) rows.appendChild(row);
+      container.appendChild(rows);
+    }
   }
 
   // OPBERGEN — what is out of sight folds away below the list (shown · put away · not on this device, one fact).
@@ -165,13 +200,14 @@ export function renderCircleLauncher(container, {
   const orderedKinds = [...KIND_ORDER, 'other'].filter((k) => groups.has(k));
   const showHeaders = orderedKinds.length > 1;
 
-  const tileHandlers = { onOpenCircle, onPin, onMute, onSettings, onLeave, onPutAway };
+  const tileHandlers = { onOpenCircle, onInvite, onPin, onMute, onSettings, onLeave, onPutAway };
 
   if (showHeaders) {
     for (const kind of orderedKinds) {
       const section = document.createElement('section');
       section.className = 'circle-launcher__section';
       section.dataset.kind = kind;
+      section.dataset.rowGroup = kind;
       const title = document.createElement('h3');
       title.className = 'circle-launcher__section-title';
       title.textContent = tr(`circle.kind.${kind}`);
@@ -200,14 +236,12 @@ export function renderCircleLauncher(container, {
   if (removedCircles.length > 0) {
     const list = document.createElement('div');
     list.className = 'circle-launcher__list circle-launcher__list--removed';
+    list.dataset.rowGroup = 'removed';
     for (const c of removedCircles) {
-      const tile = renderTile({ ...c, memberCount: null }, { previews: null, proposals: null, pinnedMap: {}, mutedMap: {}, sights: {}, tr, handlers: { onOpenCircle } });
+      // the shared row says the removal on its line (`circleRowView`)
+      const tile = renderTile({ ...c, removed: true, memberCount: null }, { previews: null, proposals: null, pinnedMap: {}, mutedMap: {}, sights: {}, tr, handlers: { onOpenCircle } });
       tile.classList.add('is-removed');
       tile.dataset.removed = 'true';
-      const meta = document.createElement('div');
-      meta.className = 'circle-tile__meta';
-      meta.textContent = tr('circle.membership.removed_note');
-      tile.querySelector('.circle-tile__body')?.appendChild(meta);
       const mark = document.createElement('span');
       mark.className = 'circle-tile__removed';
       mark.textContent = tr('circle.membership.removed_mark');
@@ -221,6 +255,7 @@ export function renderCircleLauncher(container, {
   if (folded.length > 0) {
     const fold = document.createElement('details');
     fold.className = 'circle-launcher__fold';
+    fold.dataset.rowGroup = 'folded';
     const sum = document.createElement('summary');
     sum.className = 'circle-launcher__fold-title';
     sum.textContent = tr('circle.launcher.fold', { count: folded.length });
@@ -240,25 +275,8 @@ export function renderCircleLauncher(container, {
     container.appendChild(fold);
   }
 
-  const newBtn = document.createElement('button');
-  newBtn.type = 'button';
-  newBtn.className = 'cc-btn cc-btn--primary circle-launcher__new';   // one wording pair, one style, everywhere
-  newBtn.textContent = tr('circle.vandaag.onboarding_begin_create');
-  newBtn.addEventListener('click', () => {
-    if (typeof onNewCircle === 'function') onNewCircle();
-  });
-  container.appendChild(newBtn);
-
-  // OBJ-2 — join an existing circle from an invite (scan/paste). Sibling of "+ new circle".
-  if (typeof onJoinCircle === 'function') {
-    const joinBtn = document.createElement('button');
-    joinBtn.type = 'button';
-    joinBtn.className = 'cc-btn cc-btn--primary circle-launcher__join';
-    joinBtn.textContent = tr('circle.vandaag.onboarding_begin_join');
-    joinBtn.addEventListener('click', () => onJoinCircle());
-    container.appendChild(joinBtn);
-  }
-
+  applyNameFilter(container, carried.query, { noneText });
+  carried.restore();
   return container;
 }
 
@@ -272,54 +290,18 @@ function renderTile(c, { previews, proposals, pinnedMap, mutedMap, sights = {}, 
   const isPinned = Boolean(pinnedMap?.[c.id]);
   if (isPinned) tile.classList.add('is-pinned');
 
-  const avatar = document.createElement('div');
-  avatar.className = 'circle-tile__avatar';
-  avatar.setAttribute('aria-hidden', 'true');
-  avatar.style.background = circleTint(c.id);
-  avatar.textContent = circleInitial(c.name);
-  tile.appendChild(avatar);
-
-  const body = document.createElement('div');
-  body.className = 'circle-tile__body';
-  const name = document.createElement('div');
-  name.className = 'circle-tile__name';
-  name.textContent = c.name;
-  body.appendChild(name);
-
-  // activity subtitle replaces the member-count line when a
-  // recent event carries renderable text. Falls back to
-  // member-count when the preview map has no subtitle for this id.
-  const preview = previews ? previews[c.id] : null;
-  if (preview && typeof preview.subtitle === 'string' && preview.subtitle) {
-    const meta = document.createElement('div');
-    meta.className = 'circle-tile__meta';
-    meta.textContent = preview.subtitle;
-    body.appendChild(meta);
-  } else if (c.memberCount != null) {
-    const meta = document.createElement('div');
-    meta.className = 'circle-tile__meta';
-    meta.textContent = tr('circle.members', { count: c.memberCount });
-    body.appendChild(meta);
-  }
+  // THE SHARED ROW (Circles and Contacts are one kind of list): the initial on the circle's tint, the name, one line
+  // (the removal, the leave on its way, what was said last, the member count: `circleRowView`), the unread count
+  const row = circleRowView(c, { preview: previews ? previews[c.id] : null }, tr);
+  paintListRow(tile, row, {
+    hooks: { face: 'circle-tile__avatar', body: 'circle-tile__body', name: 'circle-tile__name', line: 'circle-tile__meta', unread: 'circle-tile__unread' },
+    paintFace: (slot) => { slot.style.background = circleTint(c.id); slot.textContent = row.initial; },
+    unreadLabel: tr('circle.tile_unread', { count: row.unread }),
+  });
   // left on this device, the leave handed to the main device to sign: the tile says so until the signed leave lands
   if (c.leaving) {
     tile.classList.add('is-leaving');
     tile.dataset.leaving = c.leaving.held ? 'held' : 'forwarded';
-    const meta = document.createElement('div');
-    meta.className = 'circle-tile__meta';
-    meta.textContent = tr(c.leaving.held ? 'circle.membership.leaving_note_held' : 'circle.membership.leaving_note');
-    body.appendChild(meta);
-  }
-  tile.appendChild(body);
-
-  // unread badge (red circle with the count). Surfaces only
-  // when the preview has unread > 0.
-  if (preview && preview.unread > 0) {
-    const badge = document.createElement('span');
-    badge.className = 'circle-tile__unread';
-    badge.setAttribute('aria-label', tr('circle.tile_unread', { count: preview.unread }));
-    badge.textContent = String(preview.unread);
-    tile.appendChild(badge);
   }
 
   // pending-voorstellen badge (yellow) when this circle
@@ -352,11 +334,11 @@ function renderTile(c, { previews, proposals, pinnedMap, mutedMap, sights = {}, 
     if (typeof handlers?.onOpenCircle === 'function') handlers.onOpenCircle(c.id, c);
   });
 
-  // β.5 — right-click opens the per-tile context menu (pin / mute /
-  // settings / leave).  Suppressed when no menu handlers are wired so
+  // β.5 — right-click opens the circle's long-press menu (invite / pin / mute /
+  // put away / settings / leave).  Suppressed when no menu handlers are wired so
   // legacy callers (and tests not exercising this path) keep the
   // native browser menu.
-  const hasMenuHandlers = ['onPin', 'onMute', 'onSettings', 'onLeave', 'onPutAway']
+  const hasMenuHandlers = ['onInvite', 'onPin', 'onMute', 'onSettings', 'onLeave', 'onPutAway']
     .some((k) => typeof handlers?.[k] === 'function');
   if (hasMenuHandlers) {
     tile.addEventListener('contextmenu', (e) => {
@@ -369,100 +351,42 @@ function renderTile(c, { previews, proposals, pinnedMap, mutedMap, sights = {}, 
 }
 
 /**
- * β.5 — open the per-tile context menu next to `tile`.  Dismisses any
- * previously-open menu first (only one menu open at a time, anywhere in
- * the launcher).  Outside-click and Escape close the menu.
+ * The circle's long-press menu (on web: a right-click on its tile): the shared window, titled with the circle's name,
+ * with the rows `tileMenuRows` says (Invite, Pin to top, Mute, Put away, Settings, Leave). A row whose act the host did
+ * not wire is left out: never offer what does not work.
  */
 function openTileMenu(tile, circle, { pinnedMap, mutedMap, sights = {}, tr, handlers }) {
-  // Remove any existing menu first (single-instance).
-  for (const old of document.querySelectorAll('.circle-launcher__tile-menu')) {
-    old.remove();
-  }
-
-  const menu = document.createElement('div');
-  menu.className = 'circle-launcher__tile-menu';
-  menu.setAttribute('role', 'menu');
-  menu.dataset.circleId = circle.id;
-  // Position next to the tile (absolute, container = body for simplicity).
-  // CSS handles the visual styling; we just stamp coords so the menu
-  // sits beside the tile rather than at (0,0).
-  const rect = tile.getBoundingClientRect();
-  const scrollX = (typeof window !== 'undefined' && window.scrollX) || 0;
-  const scrollY = (typeof window !== 'undefined' && window.scrollY) || 0;
-  menu.style.left = `${rect.right + scrollX - 4}px`;
-  menu.style.top  = `${rect.top + scrollY + 4}px`;
-
-  const close = () => {
-    menu.remove();
-    document.removeEventListener('click', onOutside, true);
-    document.removeEventListener('keydown', onKey, true);
+  const putAway = sights?.[circle.id]?.putAway === true;
+  const acts = {
+    invite: handlers.onInvite,
+    pin: handlers.onPin,
+    mute: handlers.onMute,
+    'put-away': typeof handlers.onPutAway === 'function' ? (id) => handlers.onPutAway(id, !putAway) : null,
+    settings: handlers.onSettings,
+    leave: handlers.onLeave,
   };
-  function onOutside(e) {
-    if (!menu.contains(e.target)) close();
-  }
-  function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
-  }
-
-  const isPinned = Boolean(pinnedMap?.[circle.id]);
-  const isMuted  = Boolean(mutedMap?.[circle.id]);
-
-  const items = [
-    {
-      action: 'pin',
-      label: tr(isPinned ? 'circle.tile.menu.unpin' : 'circle.tile.menu.pin'),
-      handler: handlers.onPin,
-    },
-    {
-      action: 'mute',
-      label: tr(isMuted ? 'circle.tile.menu.unmute' : 'circle.tile.menu.mute'),
-      handler: handlers.onMute,
-    },
-    {
-      action: 'settings',
-      label: tr('circle.tile.menu.settings'),
-      handler: handlers.onSettings,
-    },
-    // OPBERGEN: out of sight on every device (and it wakes nobody) — or back into the list. Not for a circle this
-    // device does not hold (that one is the kring opt-out, on My data).
-    ...((circle.sight === SIGHT.notHere || typeof handlers.onPutAway !== 'function') ? [] : [{
-      action: 'put-away',
-      label: tr(sights?.[circle.id]?.putAway === true ? 'circle.tile.menu.take_out' : 'circle.tile.menu.put_away'),
-      handler: (id) => handlers.onPutAway(id, sights?.[id]?.putAway !== true),
-    }]),
-    {
-      action: 'leave',
-      label: tr('circle.tile.menu.leave'),
-      handler: handlers.onLeave,
-    },
-  ];
-
-  for (const item of items) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'circle-launcher__tile-menu-item';
-    btn.dataset.action = item.action;
-    btn.setAttribute('role', 'menuitem');
-    btn.textContent = item.label;
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      close();
-      if (typeof item.handler === 'function') item.handler(circle.id, circle);
-    });
-    menu.appendChild(btn);
-  }
-
-  document.body.appendChild(menu);
-  // Defer outside/Escape listeners by a tick so the contextmenu event
-  // that opened the menu doesn't immediately close it.
-  setTimeout(() => {
-    document.addEventListener('click', onOutside, true);
-    document.addEventListener('keydown', onKey, true);
-  }, 0);
+  const rows = tileMenuRows(circle, {
+    pinned: Boolean(pinnedMap?.[circle.id]), muted: Boolean(mutedMap?.[circle.id]), putAway, notHere: circle.sight === SIGHT.notHere,
+  }).filter((r) => typeof acts[r.id] === 'function').map((r) => ({
+    label: tr(r.labelKey), sub: r.subKey ? tr(r.subKey) : null, opens: r.opens, danger: r.danger,
+    className: 'circle-launcher__tile-menu-item', dataset: { action: r.id },
+    onPress: () => acts[r.id](circle.id, circle),
+  }));
+  openTile?.close();   // one at a time, anywhere in the list
+  const win = openMenu({ title: circle.name || circle.id, rows, className: 'circle-launcher__tile-menu', t: tr, onClose: () => { if (openTile === win) openTile = null; } });
+  win.sheet.dataset.circleId = circle.id;
+  openTile = win;
+  return win;
 }
+let openTile = null;
 
-/** First letter of a circle name for the avatar tile. */
-function circleInitial(name) {
-  const s = String(name || '').trim();
-  return s ? s[0].toUpperCase() : '·';
+/**
+ * Is the circles list what the root shows right now? A repaint of the list (a line, a mark, a name that landed) goes
+ * only there. "No circle open and the circles tab" is not enough: a screen opened FROM the circles tab (share my
+ * contact, a settings page) paints into the same root while the tab stays "circles", and repainting the list there
+ * throws that screen away under the person. Every other screen replaces the list's title, so the title is the sign.
+ */
+export function launcherIsShowing(root, { activeCircle = null, activeTab = null } = {}) {
+  if (activeCircle != null || activeTab !== 'circles') return false;
+  return Boolean(root?.querySelector?.('.circle-launcher__title'));
 }

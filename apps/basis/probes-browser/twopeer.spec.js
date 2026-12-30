@@ -16,7 +16,7 @@
  * Each step logs PASS / FAIL / BLOCKED + what was OBSERVED (quoted on-screen text).
  */
 import { test, expect } from '@playwright/test';
-import { createCircleViaWizard } from '../test-browser/helpers.js';
+import { createCircleViaWizard, openCircleAdd } from '../test-browser/helpers.js';
 
 // Screenshots land in Playwright's own output directory for this test — never a path from one
 // machine. (A hardcoded home directory here failed every run of this story in CI, 2026-09-13.)
@@ -28,7 +28,7 @@ test.setTimeout(420_000);
 async function bootPeer(browser, label) {
   const context = await browser.newContext();
   await context.addInitScript(() => {
-    try { localStorage.setItem('circle.app.lang', 'nl'); } catch { /* */ }
+    try { localStorage.setItem('basis.app.lang', 'nl'); } catch { /* */ }
   });
   const page = await context.newPage();
   page.on('console', (m) => {
@@ -42,7 +42,7 @@ async function bootPeer(browser, label) {
 }
 
 // Navigate to the launcher ("Jouw circles"). In a circle view the bottom nav is
-// hidden, so leave via the "← circles" back button first.
+// hidden, so leave via the "‹ Circles" back button first.
 async function gotoCircles(page) {
   const back = page.locator('.circle-view__back');
   if (await back.count()) { await back.first().click(); await page.waitForTimeout(1500); }
@@ -95,7 +95,7 @@ async function openMore(page, action) {
   await page.locator('.circle-view__more').click();
   await page.waitForTimeout(500);
   const item = page.locator(`.circle-view__more-item[data-action="${action}"]`);
-  if (!(await item.count())) return false;
+  if (!(await item.count())) { await page.keyboard.press('Escape'); return false; }   // the ⋯ window closes again
   await item.first().click();
   await page.waitForTimeout(1800);
   return true;
@@ -185,10 +185,9 @@ test('two peers pair over the app transport + collaborate', async ({ browser }) 
   if (!inviteUri) { log('STEP3 pairing', 'BLOCKED', 'empty invite code on A'); await teardown(A, B); return; }
 
   // Peer B joins from the invite.
-  const joinBtn = b.locator('.circle-launcher__join');
-  if (!(await joinBtn.count())) { log('STEP3 pairing', 'BLOCKED', 'no join button on B'); await teardown(A, B); return; }
   b.once('dialog', (d) => d.accept(inviteUri));   // paste-prompt
-  await joinBtn.first().click();
+  // "I have an invitation": in the empty list itself, else in the "+ Add" window
+  if (!(await openCircleAdd(b, 'join'))) { log('STEP3 pairing', 'BLOCKED', 'no join button on B'); await teardown(A, B); return; }
   await b.waitForTimeout(2500);
 
   const card = b.locator('.cc-mydata-modal__card');

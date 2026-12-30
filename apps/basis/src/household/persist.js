@@ -22,7 +22,7 @@
  * tasks-v0's `storage/persist/*` so behaviour is identical.
  */
 
-import { CachingDataSource, sealedPersist, trackPendingSave } from '@onderling/local-store';
+import { CachingDataSource, sealedPersist, saveSchedule, onePerFile, mapSnapshotGate } from '@onderling/local-store';
 
 /**
  * Build a persistent household DataSource from a `persistDb` descriptor.
@@ -62,7 +62,19 @@ export function besidePersistDb(persistDb, suffix) {
   return persistDb;
 }
 
-export async function buildHouseholdDataSource(persistDb, { strategy = null } = {}) {
+/**
+ * The name a store is reported under when it holds what this build cannot read (`notReadableStores`): what its
+ * persist adapter names its snapshot. One function, used by each adapter below, so a caller asking "is THIS store
+ * the one that could not be read?" reads the same name the adapter reported.
+ * @param {object} persistDb  the args the store was built with (`{path}` · `{dbName}` · `{dbName, asyncStorage, prefix?}`)
+ */
+export function persistNameOf(persistDb) {
+  if (typeof persistDb?.path === 'string' && persistDb.path) return persistDb.path;
+  if (persistDb?.asyncStorage) return `${persistDb.prefix ?? 'household-cache:'}${persistDb.dbName}::state`;
+  return persistDb?.dbName ?? null;
+}
+
+export async function buildHouseholdDataSource(persistDb, { strategy = null, onSetAside = null } = {}) {
   if (!persistDb || typeof persistDb !== 'object') return null;
 
   const picked = await pickPersist(persistDb);
@@ -71,7 +83,7 @@ export async function buildHouseholdDataSource(persistDb, { strategy = null } = 
   // At rest, the adapter writes ciphertext; the cache above it stays plaintext, so `query()` still
   // parses and filters. Without a strategy the adapter is returned unchanged — a host with no content
   // key behaves exactly as it did, rather than half-sealing. See `sealedPersist`.
-  const persist = sealedPersist(picked.persist, strategy);
+  const persist = sealedPersist(picked.persist, strategy, null, onSetAside);   // a row that will not open: its key told
   const localStore = await persist.load();
 
   return new CachingDataSource({
@@ -92,6 +104,7 @@ export async function buildHouseholdDataSource(persistDb, { strategy = null } = 
  * @param {string}  [args.storeName]     IndexedDB-only
  * @param {string}  [args.prefix]        AsyncStorage-only
  * @param {number}  [args.saveDelayMs]
+ * @param {string}  [args.kind='data']  what the store holds as a person names it (`STORE_KINDS`), for the not-readable notice
  * @returns {Promise<{ persist: object, kind: 'file'|'idb'|'async' } | null>}
  */
 async function pickPersist(args = {}) {
@@ -109,7 +122,7 @@ async function pickPersist(args = {}) {
   if (hasFile) {
     return {
       kind:    'file',
-      persist: new FilePersist({ path: args.path, saveDelayMs: args.saveDelayMs }),
+      persist: new FilePersist({ path: args.path, saveDelayMs: args.saveDelayMs, kind: args.kind }),
     };
   }
   if (hasAsync) {
@@ -125,6 +138,7 @@ async function pickPersist(args = {}) {
         prefix:       args.prefix,
         saveDelayMs:  args.saveDelayMs,
         asyncStorage: args.asyncStorage,
+        kind:         args.kind,
       }),
     };
   }
@@ -135,6 +149,7 @@ async function pickPersist(args = {}) {
         dbName:      args.dbName,
         storeName:   args.storeName,
         saveDelayMs: args.saveDelayMs,
+        kind:        args.kind,
       }),
     };
   }
@@ -148,83 +163,68 @@ async function pickPersist(args = {}) {
 
 /** Node `fs` adapter (atomic write via tmp + rename). */
 class FilePersist {
-  #path; #saveDelayMs;
-  #pendingTimer = null;
-  #untrack = null;
+  #path;
+  #schedule;
   #lastSerialised = null;
+  #gate = null;
+  #kind;
 
-  constructor({ path, saveDelayMs = 200 } = {}) {
+  constructor({ kind = 'data', path, saveDelayMs = 200 } = {}) {
+    this.#kind = kind;   // what it holds as a person names it, for the not-readable notice
     if (typeof path !== 'string' || !path) throw new TypeError('FilePersist: path required');
     this.#path        = path;
-    this.#saveDelayMs = saveDelayMs;
+    this.#schedule = saveSchedule({ save: (map) => this.save(map), delayMs: saveDelayMs });
   }
 
   async load() {
-    const { readFile } = await import('node:fs/promises');
-    try {
-      const raw    = await readFile(this.#path, 'utf-8');
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return new Map();
-      this.#lastSerialised = raw;
-      return new Map(Object.entries(parsed));
-    } catch {
-      return new Map();
-    }
+    let raw;
+    try { raw = await (await import('node:fs/promises')).readFile(this.#path, 'utf-8'); }
+    catch (err) { return err?.code === 'ENOENT' ? this.#gateOf().read(null) : this.#gateOf().readFailed(); }
+    const map = this.#gateOf().read(raw);   // not readable → empty here, and every save refused
+    if (!this.#gateOf().notReadable) this.#lastSerialised = raw;
+    return map;
   }
+
+  /** The snapshot's format and the refusal to save over one this build could not read (`mapSnapshotGate`). */
+  #gateOf() { return (this.#gate ??= mapSnapshotGate(persistNameOf({ path: this.#path }), { kind: this.#kind })); }
 
   async save(map) {
-    const { writeFile, mkdir, rename } = await import('node:fs/promises');
-    const { dirname } = await import('node:path');
-    const serialised = JSON.stringify(Object.fromEntries(map));
-    if (serialised === this.#lastSerialised) return;
-    await mkdir(dirname(this.#path), { recursive: true });
-    const tmp = `${this.#path}.tmp`;
-    await writeFile(tmp, serialised, 'utf-8');
-    await rename(tmp, this.#path);
-    this.#lastSerialised = serialised;
-  }
-
-  scheduleSave(map) {
-    if (this.#pendingTimer) clearTimeout(this.#pendingTimer);
-    this.#untrack?.();
-    const run = () => this.save(map).catch(() => { /* best-effort */ });
-    // tracked while it waits: a shell flushes it at once when the page or the app goes away
-    this.#untrack = trackPendingSave(async () => {
-      if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-      this.#untrack = null;
-      await run();
+    // one at a time: two saves of one file would share the temp file
+    return onePerFile(this.#path, async () => {
+      const { writeFile, mkdir, rename } = await import('node:fs/promises');
+      const { dirname } = await import('node:path');
+      const serialised = this.#gateOf().encode(map);
+      if (serialised == null) return;   // not readable at load: nothing is saved over it
+      if (serialised === this.#lastSerialised) return;
+      await mkdir(dirname(this.#path), { recursive: true });
+      const tmp = `${this.#path}.tmp`;
+      await writeFile(tmp, serialised, 'utf-8');
+      await rename(tmp, this.#path);
+      this.#lastSerialised = serialised;
     });
-    this.#pendingTimer = setTimeout(() => {
-      this.#pendingTimer = null;
-      this.#untrack?.(); this.#untrack = null;
-      run();
-    }, this.#saveDelayMs);
   }
 
-  async flush(map) {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-    await this.save(map);
-  }
+  scheduleSave(map) { this.#schedule.schedule(map); }
 
-  cancel() {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-  }
+  async flush(map) { this.#schedule.cancel(); await this.save(map); }
+
+  cancel() { this.#schedule.cancel(); }
 
   close() { this.cancel(); }
 }
 
 /** Browser IndexedDB adapter (single-key snapshot). */
 class IndexedDBPersist {
-  #dbName; #storeName; #saveDelayMs;
+  #dbName; #storeName;
   #db = null;
-  #pendingTimer = null;
-  #untrack = null;
+  #schedule;
   #lastSerialised = null;
+  #gate = null;
+  #kind;
   static #SNAPSHOT_KEY = 'state';
 
-  constructor({ dbName, storeName = 'snapshots', saveDelayMs = 200 } = {}) {
+  constructor({ kind = 'data', dbName, storeName = 'snapshots', saveDelayMs = 200 } = {}) {
+    this.#kind = kind;   // what it holds as a person names it, for the not-readable notice
     if (typeof dbName !== 'string' || !dbName) {
       throw new TypeError('IndexedDBPersist: dbName required');
     }
@@ -233,56 +233,33 @@ class IndexedDBPersist {
     }
     this.#dbName      = dbName;
     this.#storeName   = storeName;
-    this.#saveDelayMs = saveDelayMs;
+    this.#schedule = saveSchedule({ save: (map) => this.save(map), delayMs: saveDelayMs });
   }
 
   async load() {
-    try {
-      const raw = await this.#get(IndexedDBPersist.#SNAPSHOT_KEY);
-      if (typeof raw !== 'string') return new Map();
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return new Map();
-      this.#lastSerialised = raw;
-      return new Map(Object.entries(parsed));
-    } catch {
-      return new Map();
-    }
+    let raw;
+    try { raw = await this.#get(IndexedDBPersist.#SNAPSHOT_KEY); } catch { return this.#gateOf().readFailed(); }
+    const map = this.#gateOf().read(raw);   // not readable → empty here, and every save refused
+    if (!this.#gateOf().notReadable) this.#lastSerialised = raw;
+    return map;
   }
 
+  /** The snapshot's format and the refusal to save over one this build could not read (`mapSnapshotGate`). */
+  #gateOf() { return (this.#gate ??= mapSnapshotGate(persistNameOf({ dbName: this.#dbName }), { kind: this.#kind })); }
+
   async save(map) {
-    const serialised = JSON.stringify(Object.fromEntries(map));
+    const serialised = this.#gateOf().encode(map);
+    if (serialised == null) return;   // not readable at load: nothing is saved over it
     if (serialised === this.#lastSerialised) return;
     await this.#put(IndexedDBPersist.#SNAPSHOT_KEY, serialised);
     this.#lastSerialised = serialised;
   }
 
-  scheduleSave(map) {
-    if (this.#pendingTimer) clearTimeout(this.#pendingTimer);
-    this.#untrack?.();
-    const run = () => this.save(map).catch(() => { /* best-effort */ });
-    // tracked while it waits: a shell flushes it at once when the page or the app goes away
-    this.#untrack = trackPendingSave(async () => {
-      if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-      this.#untrack = null;
-      await run();
-    });
-    this.#pendingTimer = setTimeout(() => {
-      this.#pendingTimer = null;
-      this.#untrack?.(); this.#untrack = null;
-      run();
-    }, this.#saveDelayMs);
-  }
+  scheduleSave(map) { this.#schedule.schedule(map); }
 
-  async flush(map) {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-    await this.save(map);
-  }
+  async flush(map) { this.#schedule.cancel(); await this.save(map); }
 
-  cancel() {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-  }
+  cancel() { this.#schedule.cancel(); }
 
   close() {
     try { this.#db?.close?.(); } catch { /* defensive */ }
@@ -330,12 +307,14 @@ class IndexedDBPersist {
 
 /** React Native AsyncStorage adapter (single-key snapshot). */
 class AsyncStoragePersist {
-  #key; #saveDelayMs; #storage;
-  #pendingTimer = null;
-  #untrack = null;
+  #key; #storage;
+  #schedule;
   #lastSerialised = null;
+  #gate = null;
+  #kind;
 
-  constructor({ dbName, prefix = 'household-cache:', saveDelayMs = 200, asyncStorage } = {}) {
+  constructor({ kind = 'data', dbName, prefix = 'household-cache:', saveDelayMs = 200, asyncStorage } = {}) {
+    this.#kind = kind;   // what it holds as a person names it, for the not-readable notice
     if (typeof dbName !== 'string' || !dbName) {
       throw new TypeError('AsyncStoragePersist: dbName required');
     }
@@ -350,57 +329,34 @@ class AsyncStoragePersist {
     if (!this.#storage || typeof this.#storage.getItem !== 'function') {
       throw new Error('AsyncStoragePersist: requires an AsyncStorage with getItem/setItem/removeItem');
     }
-    this.#key         = `${prefix}${dbName}::state`;
-    this.#saveDelayMs = saveDelayMs;
+    this.#key         = persistNameOf({ dbName, prefix, asyncStorage: true });   // the snapshot's key is the name it reports under
+    this.#schedule = saveSchedule({ save: (map) => this.save(map), delayMs: saveDelayMs });
   }
 
   async load() {
-    try {
-      const raw = await this.#storage.getItem(this.#key);
-      if (typeof raw !== 'string') return new Map();
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return new Map();
-      this.#lastSerialised = raw;
-      return new Map(Object.entries(parsed));
-    } catch {
-      return new Map();
-    }
+    let raw;
+    try { raw = await this.#storage.getItem(this.#key); } catch { return this.#gateOf().readFailed(); }
+    const map = this.#gateOf().read(raw);   // not readable → empty here, and every save refused
+    if (!this.#gateOf().notReadable) this.#lastSerialised = raw;
+    return map;
   }
 
+  /** The snapshot's format and the refusal to save over one this build could not read (`mapSnapshotGate`). */
+  #gateOf() { return (this.#gate ??= mapSnapshotGate(this.#key, { kind: this.#kind })); }
+
   async save(map) {
-    const serialised = JSON.stringify(Object.fromEntries(map));
+    const serialised = this.#gateOf().encode(map);
+    if (serialised == null) return;   // not readable at load: nothing is saved over it
     if (serialised === this.#lastSerialised) return;
     await this.#storage.setItem(this.#key, serialised);
     this.#lastSerialised = serialised;
   }
 
-  scheduleSave(map) {
-    if (this.#pendingTimer) clearTimeout(this.#pendingTimer);
-    this.#untrack?.();
-    const run = () => this.save(map).catch(() => { /* best-effort */ });
-    // tracked while it waits: a shell flushes it at once when the page or the app goes away
-    this.#untrack = trackPendingSave(async () => {
-      if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-      this.#untrack = null;
-      await run();
-    });
-    this.#pendingTimer = setTimeout(() => {
-      this.#pendingTimer = null;
-      this.#untrack?.(); this.#untrack = null;
-      run();
-    }, this.#saveDelayMs);
-  }
+  scheduleSave(map) { this.#schedule.schedule(map); }
 
-  async flush(map) {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-    await this.save(map);
-  }
+  async flush(map) { this.#schedule.cancel(); await this.save(map); }
 
-  cancel() {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-  }
+  cancel() { this.#schedule.cancel(); }
 
   close() { /* no-op — AsyncStorage holds no connection state */ }
 }

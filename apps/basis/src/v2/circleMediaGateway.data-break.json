@@ -1,0 +1,5 @@
+{
+  "what": "A circle file's manifest line now names the digest of its sealed text (enc.digest). A line posted without one is no longer opened by a circle's read, nor asked for by a tap; the box keeps and answers only copies its ask's digest names. Circle files posted before this release show their thumbnail only, marked as from before this version.",
+  "since": "2026-12-29",
+  "wayBack": "None: post the file again. Rolling back does not make the new lines readable by an older version's checks either way (an older version ignores the digest)."
+}

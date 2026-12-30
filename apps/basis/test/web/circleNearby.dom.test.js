@@ -64,11 +64,12 @@ describe('the visibility banner', () => {
     expect(banner.getAttribute('role')).toBeNull();
   });
 
-  it('the state line is what you press, and it opens the gear menu (one menu, no second sheet behind the line)', () => {
+  it('the state line is what you press, and it opens the Nearby menu (one menu, no second sheet behind the line)', () => {
     const el = render(model({ visibility: { publishing: false, degraded: false, unavailable: false } }));
     const line = el.querySelector('.circle-nearby__visibility button.circle-nearby__visibility-title');
     expect(line, 'the state line is a button').not.toBeNull();
-    expect(line.textContent).toBe('circle.nearbyScreen.hidden_title');
+    expect(line.firstChild.textContent).toBe('circle.nearbyScreen.hidden_title');
+    expect(line.querySelector('.circle-nearby__visibility-door').textContent, 'it ends in a word that reads as a door').toBe('circle.nearbyScreen.state_door');
     expect(el.querySelector('.circle-nearby__menu').hidden, 'closed until asked for').toBe(true);
     line.click();
     expect(el.querySelector('.circle-nearby__menu').hidden).toBe(false);
@@ -84,15 +85,16 @@ describe('the visibility banner', () => {
       .toBe('circle.nearbyScreen.still_visible_body');
   });
 
-  it('renders no banner when the model carries no visibility (old caller)', () => {
-    expect(render(model()).querySelector('.circle-nearby__visibility')).toBeNull();
+  it('a model with no visibility (an old caller, or not loaded yet) still gets the line: neutral, and the door', () => {
+    expect(render(model()).querySelector('.circle-nearby__visibility').dataset.visibility).toBe('unknown');
   });
 });
 
 describe('row actions', () => {
   it('renders the actions the model decided, and nothing else', () => {
     const el = render(model({ rows: [row({ actions: ['invite-to-circle', 'request-join'] })] }));
-    const labels = [...el.querySelectorAll('.circle-nearby__action')].map((b) => b.dataset.action);
+    // the people show on both tabs (both panels are painted, one hidden): read the Questions panel's
+    const labels = [...el.querySelectorAll('.circle-nearby__panel--questions .circle-nearby__action')].map((b) => b.dataset.action);
     expect(labels).toEqual(['invite-to-circle', 'request-join']);
     expect(el.querySelector('.circle-nearby__action--invite-to-circle').textContent)
       .toBe('circle.nearbyScreen.action_invite');
@@ -113,7 +115,7 @@ describe('row actions', () => {
   it('an action the renderer does not recognise is SKIPPED, never shown raw', () => {
     // Otherwise a new action id from shared code leaks an internal identifier into the UI.
     const el = render(model({ rows: [row({ actions: ['some-future-action', 'request-join'] })] }));
-    const shown = [...el.querySelectorAll('.circle-nearby__action')].map((b) => b.dataset.action);
+    const shown = [...el.querySelectorAll('.circle-nearby__panel--questions .circle-nearby__action')].map((b) => b.dataset.action);
     expect(shown).toEqual(['request-join']);
   });
 
@@ -499,13 +501,13 @@ describe('the card prefill', () => {
 
 describe('the first-time wizard', () => {
   const selfView = { ask: false, self: { id: 'default', name: 'Frits' }, choices: [] };
-  it('step 1 is the page while open: right under the title, the gear hidden, and the presses go back to the host', () => {
+  it('step 1 is the page while open: right under the title, no state line, and the presses go back to the host', () => {
     const presses = [];
     const el = render(model(), { roomSelf: { view: selfView }, wizard: { step: 1, onPress: (p, input) => presses.push([p, input]) } });
     const wz = el.querySelector('.circle-nearby__wizard--step1');
     expect(wz, 'the wizard is shown').not.toBe(null);
     expect(el.querySelector('.circle-nearby__top').nextElementSibling, 'right under the title row').toBe(wz);
-    expect(el.querySelector('.circle-nearby__gear').hidden).toBe(true);
+    expect(el.querySelector('.circle-nearby__visibility'), 'no door to the menu while the wizard is the page').toBe(null);
     expect(el.querySelector('.circle-nearby__menu'), 'nothing else is painted').toBe(null);
     expect(wz.querySelector('.circle-nearby__wizard-self').textContent).toBe('circle.nearbyScreen.wizard1_general');
     wz.querySelector('[data-press="look"]').click();
@@ -551,7 +553,7 @@ describe('the two tabs (Conversation · Questions), painted from the shared list
     }));
     expect([...el.querySelectorAll('.circle-nearby__tab')].map((b) => b.textContent))
       .toEqual(['circle.nearbyScreen.tab_conversation', 'circle.nearbyScreen.tab_questions']);
-    expect(sections(el, 'conversation')).toEqual(['nearby-chat']);
+    expect(sections(el, 'conversation')).toEqual(['nearby-chat', 'nearby-peers']);
     expect(sections(el, 'questions')).toEqual(['nearby-ask-field', 'nearby-my-asks', 'nearby-asks', 'nearby-peers', 'nearby-invites']);
   });
 
@@ -703,13 +705,14 @@ describe('hidden: Questions shows no ask composer (nearbyAskOff)', () => {
   });
 });
 
-describe('the gear menu (nearbyMenu): how you are here, what you show, the chat, the introduction', () => {
-  const open = (el) => { el.querySelector('.circle-nearby__gear').click(); return el.querySelector('.circle-nearby__menu'); };
-  it('the gear opens it and the close button shuts it; the gear has a name, not a glyph for text', () => {
+describe('the Nearby menu (nearbyMenu): how you are here, what you show, the chat, the introduction', () => {
+  const open = (el) => { el.querySelector('.circle-nearby__visibility-title').click(); return el.querySelector('.circle-nearby__menu'); };
+  it('the state line opens it and the close button shuts it; Nearby has no gear', () => {
     const el = render(model());
-    const gear = el.querySelector('.circle-nearby__gear');
-    expect(gear.getAttribute('aria-label')).toBe('circle.nearbyScreen.menu_title');
-    expect(gear.textContent).toBe('');
+    expect(el.querySelector('.circle-nearby__gear'), 'one gear on the screen: the global Settings').toBe(null);
+    const line = el.querySelector('.circle-nearby__visibility-title');
+    expect(line.getAttribute('aria-label')).toContain('circle.nearbyScreen.menu_title');
+    expect(line.querySelector('.circle-nearby__visibility-door').textContent).toBe('circle.nearbyScreen.state_door');
     const menu = open(el);
     expect(menu.hidden).toBe(false);
     expect(menu.querySelector('.circle-nearby__menu-title').textContent).toBe('circle.nearbyScreen.menu_title');
@@ -755,5 +758,65 @@ describe('the gear menu (nearbyMenu): how you are here, what you show, the chat,
     main.querySelector('.circle-nearby__menu-intro').click();
     expect(onIntroAgain).toHaveBeenCalled();
     expect(menu.hidden).toBe(true);
+  });
+});
+
+describe('a tap on a person\'s row (the model\'s row.tap)', () => {
+  const tap = { kind: 'no-card', notice: { key: 'how_to_reach', vars: { name: 'Kees' } } };
+  const rowEl = (el) => el.querySelector('.circle-nearby__panel--questions .circle-nearby__row');
+
+  it('a click, Enter and Space hand the row\'s tap over; a button inside the row keeps its own act', () => {
+    const got = [];
+    const el = render(model({ rows: [row({ tap, actions: ['invite-to-circle'] })] }), { onPersonTap: (x) => got.push(x), onAction: () => {} });
+    const r = rowEl(el);
+    expect(r.getAttribute('role')).toBe('button');
+    r.click();
+    r.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    r.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    r.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(got).toEqual([tap, tap, tap]);
+    const inner = r.querySelector('button');
+    inner.click();
+    inner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(got).toHaveLength(3);
+  });
+});
+
+describe('the state line is always a door to the Nearby menu', () => {
+  it('with no visibility model it is there, neutral, and opens the menu', () => {
+    const el = render(model({ visibility: null }));
+    const banner = el.querySelector('.circle-nearby__visibility');
+    expect(banner?.dataset.visibility).toBe('unknown');
+    banner.querySelector('.circle-nearby__visibility-title').click();
+    expect(el.querySelector('.circle-nearby__menu').hidden).toBe(false);
+  });
+  it('"still visible" is an alert that keeps its sentence, and its line opens the menu too', () => {
+    const el = render(model({ visibility: { degraded: true } }));
+    const banner = el.querySelector('.circle-nearby__visibility');
+    expect(banner.getAttribute('role')).toBe('alert');
+    expect(banner.querySelector('.circle-nearby__visibility-body').textContent).toBe('circle.nearbyScreen.still_visible_body');
+    banner.querySelector('.circle-nearby__visibility-title').click();
+    expect(el.querySelector('.circle-nearby__menu').hidden).toBe(false);
+  });
+});
+
+describe('the Nearby tab the first time: the introduction\'s own Nearby words', () => {
+  const intro = { bodyKey: 'circle.introDeck.nearby_body' };
+  it('painted right under the title, as a note, in the deck\'s own words', () => {
+    const el = render(model(), { intro });
+    const note = el.querySelector('.circle-nearby__intro');
+    expect(note, 'the intro is shown').not.toBe(null);
+    expect(note.textContent).toBe('circle.introDeck.nearby_body');
+    expect(note.getAttribute('role')).toBe('note');
+    expect(el.querySelector('.circle-nearby__top').nextElementSibling).toBe(note);
+  });
+  it('also above the first-time wizard, which follows it', () => {
+    const el = render(model(), { intro, wizard: { step: 1, onPress: () => {} } });
+    const note = el.querySelector('.circle-nearby__intro');
+    expect(note).not.toBe(null);
+    expect(note.nextElementSibling.classList.contains('circle-nearby__wizard')).toBe(true);
+  });
+  it('no intro handed (seen before): nothing', () => {
+    expect(render(model()).querySelector('.circle-nearby__intro')).toBe(null);
   });
 });

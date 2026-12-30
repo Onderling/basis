@@ -43,7 +43,7 @@ describe('offline delivery guarantee — sender-hold + presence-flush (two real 
   it('holds a send to an offline peer, then delivers it on reconnect via presence-flush, de-duped', async () => {
     [A, B] = await Promise.all([bootRealAgentNode('A'), bootRealAgentNode('B')]);
     await connectAgentsOverBus(A, B);
-    await pairCircle(A, B, { groupId: 'peer-circle', name: 'Peer Circle', handle: 'peerbee' });
+    await pairCircle(A, B, { name: 'Peer Circle', handle: 'peerbee' });
     // A writes to B's PERSON key: B is A's contact, added through the real door (B's card), as a person does before
     // writing someone directly (the send gate lets the person key speak to a kept contact).
     const bCard = (await B.agent.callSkill('pinboard', 'getContactShareQr', {}))?.payload;

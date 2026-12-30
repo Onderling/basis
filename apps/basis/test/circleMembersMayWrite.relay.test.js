@@ -18,7 +18,7 @@ import { EventLog } from '../src/eventLog.js';
 const requestsOf = async (node) => (await node.agent.callSkill('pinboard', 'listMessageRequests', {}))?.requests ?? [];
 const bookOf = async (node) => ((await node.agent.callSkill('pinboard', 'listContacts', {}))?.contacts ?? []).map((c) => c.webid);
 const threadOf = async (node, contactId) => ((await node.contactThreadChannel.rehydrate?.(contactId)) ?? []);
-const CIRCLE = 'buren';
+let CIRCLE;
 
 describe('people in my circles may write to me', () => {
   let relay; let me; let ann; let bob; let B;
@@ -31,7 +31,7 @@ describe('people in my circles may write to me', () => {
     ann = await bootRealAgentNode('ann', opts());
     bob = await bootRealAgentNode('bob', opts());
     await connectNodesOverRelay([me, ann, bob], { relayUrl: relay.url });
-    await pairCircle(me, ann, { groupId: CIRCLE, name: 'Buren' });
+    await pairCircle(me, ann, { setId: (id) => { CIRCLE = id; }, name: 'Buren' });
     await joinExistingCircle(me, bob, { groupId: CIRCLE, handle: 'bobby' });
     await bindCircleAddresses([me, ann, bob], CIRCLE);
     B = me.agent.persona((await me.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id);

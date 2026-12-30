@@ -61,17 +61,18 @@ describe('createCirclePodProducer', () => {
     expect((await sealed.read(`${prod.circleRootUri}/shared/n.txt`)).content).toBe('alleen voor alpha');
   });
 
-  it('persists the controller key across producers for the same circle (vault-backed)', async () => {
+  it('keeps the pair the circle\'s key lists for this device across producers, and makes no other key', async () => {
     const vault = new MemVault();
     const mk = (n = 0) => produceWithPair({
       circleId: 'beta', storagePosture: 'p2', vault, generateKeypair, makePodClient, bootstrap: n === 0,
     });
     await mk(0);
-    const k1 = await vault.get('cc.circle-controller-key:beta');
+    const k1 = await vault.get('basis.circle-own-key:beta');
     await mk(1);
-    const k2 = await vault.get('cc.circle-controller-key:beta');
-    expect(k1).toBe(k2);                       // same controller key reused, not regenerated
+    const k2 = await vault.get('basis.circle-own-key:beta');
+    expect(k1).toBe(k2);                       // the one of this device's address
     expect(JSON.parse(k1)).toHaveProperty('privateKey');
+    expect(await vault.get('basis.circle-controller-key:beta')).toBeFalsy();
   });
 
   it('persists the group key across reloads: a fresh producer (new pod, same vault) restores it + opens prior content', async () => {
@@ -81,7 +82,7 @@ describe('createCirclePodProducer', () => {
     const p1 = await produceWithPair({ circleId: 'dur', storagePosture: 'p2', vault, generateKeypair, makePodClient });
     const id1 = await p1.sealingIdentity.ensure();
     const sealed = (await p1.controlAgent.sealingStrategy(id1.privateKey)).seal(text);
-    expect(await vault.get('cc.circle-groupkey:dur')).toBeTruthy();   // group key persisted to the vault
+    expect(await vault.get('basis.circle-groupkey:dur')).toBeTruthy();   // group key persisted to the vault
     // session 2 — SAME vault, FRESH pseudo-pod (makePodClient mints a new in-memory backend)
     const p2 = await produceWithPair({ circleId: 'dur', storagePosture: 'p2', vault, generateKeypair, makePodClient });
     const id2 = await p2.sealingIdentity.ensure();
@@ -139,7 +140,8 @@ describe('createCirclePodProducer', () => {
   it('router no-ops for an unknown / unsealed circle', async () => {
     const router = createCircleControlAgentRouter(() => null);
     await expect(router.addMember({ webId: 'x', publicKey: 'k', groupId: 'none' })).resolves.toBeUndefined();
-    await expect(router.removeMember({ webId: 'x', groupId: 'none' })).resolves.toBeUndefined();
+    // …and a removal says there was no key here to change
+    await expect(router.removeMember({ webId: 'x', groupId: 'none' })).resolves.toEqual({ keyChange: 'not-here' });
   });
 
   it('scopes by circle: two sealed circles get different sealing identities', async () => {

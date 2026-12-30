@@ -127,7 +127,7 @@ describe('the history mirror — sealed follower of the device log', () => {
     expect(JSON.parse(await mine.read('basis/history/log/root/cursor.json')).batch).toBe(1);
   });
 
-  it('THE LIVE SWITCH: off by default provisions nothing; flipping it starts the sealed mirror NOW (and off stops it)', async () => {
+  it('THE LIVE SWITCH: turned off, it provisions nothing; flipping it starts the sealed mirror NOW (and off stops it)', async () => {
     const settings = memoryDataSource();
     const podMap = new Map();
     let provisions = 0;
@@ -135,8 +135,12 @@ describe('the history mirror — sealed follower of the device log', () => {
       provisions += 1;
       return createHistoryPodMedium({ podSource: memoryPodSource(podMap), strategy });
     };
+    // The default is ON once a pod is attached (2026-11-30): this person turned it OFF earlier, on this device
+    const before = await createRealHouseholdAgent({ seedHousehold: false, settingsDataSource: settings, deviceLog: new EventLog({ initial: [], muted: [] }) });
+    await before.callSkill('params', 'set-param', { key: 'history.mirror', value: false });
+    await before.shutdown?.();
 
-    // Boot — the default (off): the backend is never even provisioned, no status.
+    // Boot — the switch off: the backend is never even provisioned, no status.
     const log = new EventLog({ initial: [], muted: [] });
     const A = await createRealHouseholdAgent({
       seedHousehold: false, settingsDataSource: settings, deviceLog: log, provisionHistoryMirror,
@@ -248,7 +252,8 @@ describe('the history mirror — sealed follower of the device log', () => {
     const logB = new EventLog({ initial: [], muted: [] });
     const B = await createRealHouseholdAgent({ seedHousehold: false, settingsDataSource: settings, deviceLog: logB, provisionHistoryMirror, ...vaults });
     deadline = Date.now() + 5000;
-    while (logB.size < 1 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+    // for A's own message: this start writes an entry of its own too, and either can be first
+    while (!logB.query().some((e) => e.id === 'a-msg') && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
     expect(logB.query().some((e) => e.id === 'a-msg')).toBe(true);          // A's history is HERE
     await new Promise((r) => setTimeout(r, 300));
     const lanesAfter = [...podMap.keys()].filter((k) => k.includes('/log/')).length;

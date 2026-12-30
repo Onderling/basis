@@ -44,7 +44,9 @@ kernel's roster fold; every shell composes the same binding).
   closed; `decisionSample` for the drawn sample).
 - **Deciding:** `governanceDecision.js` (`resolveGovernance`, the tally per class; `drawSample` for `random-sample`,
   drawn with the caretaker succession order seeded by the proposal's hash, never the proposer or the member it is
-  about), `governanceLog.js` (`foldGovernance` over the verified events), `governanceOrchestrator.js` (propose ·
+  about), `governanceLog.js` (`foldGovernance` over the verified events; a close folds only from an admin, or from the
+  proposer withdrawing their own proposal: anyone else's would freeze the vote on every device; a close this device
+  folded from an admin keeps counting after a demotion: `keptCloses.js`), `governanceOrchestrator.js` (propose ·
   vote · override · tally · enact; an op that refuses closes the proposal as rejected; the deciding proposal's id
   rides into what is enacted), `governanceHost.js` (each action → its real op), `governanceView.js`.
 - **The doors** (one per governed act, the same for web and phone): `governanceDoors.js` — `removeMemberDoor`,
@@ -99,11 +101,15 @@ kernel's roster fold; every shell composes the same binding).
 
 <!-- catalogue-ops
 governance: governance.propose governance.vote governance.resolve governance.policyUpdate governance.rulesUpdate governance.reportFile governance.reportResolve
-pinboard: removeMember setMemberRole editGroupRules recordGroupRulesUpdate getGroupRulesUpdateStatement broadcastCircleGovernance broadcastCircleRules
+pinboard: removeMember setMemberRole editGroupRules recordGroupRulesUpdate getGroupRulesUpdateStatement broadcastCircleGovernance
 -->
 
 ## Proof
 
+- Who may close a proposal: `test/v2/governanceWhoCloses.test.js` (a plain member's close changes nothing, the admin
+  still enacts; the proposer withdraws, never enacts; in any arrival order).
+  `test/v2/keptCloses.test.js` (kept after a demotion, a restart and a compaction; a fresh device reads today's admins),
+  `test/fitness/everyGovernanceFoldReadsKeptCloses.test.js`; the hostile close in `memberWithoutAuthorityRefused.relay.test.js`.
 - The doors: `test/v2/governanceDoors.test.js` (removal), `governanceDoorRules.test.js` (rules), `governanceDoorRole.test.js`
   (roles), `settingsGateInForce.test.js` (the settings Save asks the rule in force, admins from the roster).
 - One binding per shell, enacted settings stated on the lane: `test/fitness/governanceOneBindingPerShell.test.js`;
@@ -130,7 +136,9 @@ pinboard: removeMember setMemberRole editGroupRules recordGroupRulesUpdate getGr
   circle: `shareIntoSwitchedOffPair.relay.test.js`, `v2/writeIntoRefusal.test.js`.
 - The door on both shells' menus: `alphaSurface.test.js` and the phone's `circleDetailActionsProjection.test.js`.
 - The caretaker over a real relay: `test/v2/caretakerHandover.relay.test.js`; a removed member refused on every
-  member's device: `removedMemberRefusedEverywhere.relay.test.js`; the classes and tallies:
+  member's device, for every circle message in the wire register, the asks and offers too:
+  `removedMemberRefusedEverywhere.relay.test.js` (a new one cannot land unwalked:
+  `fitness/everyCircleWriteHasAHostileJourney.test.js`); the classes and tallies:
   `governanceDecision.test.js`, `governanceHost.test.js`, `governanceOrchestrator.test.js`.
 
 ## Decided, not built
@@ -142,6 +150,10 @@ pinboard: removeMember setMemberRole editGroupRules recordGroupRulesUpdate getGr
   roster frozen at the proposal. The decision code is built and tested.
 - **A decision is judged by the policy in force on the receiving device**, not the policy at the time it was made.
 - **Polls with a real circle effect** (a typed poll item whose outcome is told or enacts a governed action): L737.
+- **No view of a circle's earlier rules.** A rules change is a versioned statement on the rules-update lane; each
+  device keeps the newest only. The Decisions screen lists settled decisions, a rules change among them, as history; no
+  screen shows the text a change replaced. The older broadcast of the whole rules document with a merge in the editor (and a
+  device-local copy with versions) was removed on 2026-11-26: nothing sent it and nothing read what it stored.
 
 ## Open rows
 

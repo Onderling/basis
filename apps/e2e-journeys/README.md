@@ -48,7 +48,7 @@ reuses the real tasks-v0 claim + substrate-mirror conflict machinery.
 client-credentials, runs a real on-device Solid-OIDC (DPoP) session, and proxies every
 pod fetch back to the device. Boot a CSS and point the harness at it:
 ```bash
-npx -y @solid/community-server@7.2.0 -c @css:config/file.json -p 3001 -b http://localhost:3001/ -f /tmp/pod &
+npx -y @solid/community-server@7.2.0 -c @css:config/file-acp.json -p 3001 -b http://localhost:3001/ -f /tmp/pod &
 CSS_URL=http://localhost:3001/ node run.mjs      # now j-companion runs instead of skipping
 ```
 
@@ -90,6 +90,11 @@ The handle is **unique per circle**, so a second peer needs its own (`--handle` 
 reusing one is refused `handle-taken`. `--machine` makes it scriptable and `--address-fallback=off`
 refuses the global-key fallback. `help` lists the commands.
 
+**A phone in a circle of many:** `npm run crowd` (a relay on this machine's port 8787; a phone on the cable reaches it
+after `adb reverse tcp:8787 tcp:8787`). Twenty take one to two minutes. `--members=20` founds a circle, lets 19 more real agents in through the invite, keeps
+them all up and prints an invite the phone can redeem on that relay. `everyone <text>` writes a line from each of them at
+once; `who-has <text>` says how many of them hold a line, so a line typed on the phone can be counted.
+
 ## Relation to the other test layers
 
 - `three-party-circle.mjs` — the only **multi-process** layer: three OS processes over one real relay.
@@ -120,7 +125,7 @@ in the app composition, reaches the admin and the bystander.
 ```js
 import { bootAppCircle, rosterOf, hasMember, untilTrue } from './_app.mjs';
 
-const circle = await bootAppCircle({ relayUrl, circleId: 'my-journey', handles: ['anne', 'bram'] });
+const circle = await bootAppCircle({ relayUrl, handles: ['anne', 'bram'] });   // circle.circleId: minted by the create
 const [anne, bram] = circle.people;
 // …drive real ops through the waist: anne.agent.callSkill('pinboard', 'listGroupMembers', { groupId })
 await circle.close();

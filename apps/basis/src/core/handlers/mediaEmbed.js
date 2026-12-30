@@ -46,14 +46,23 @@
 
 import { uploadBlob, b64uToBytes } from '@onderling/blob-gateway';
 import { validate } from '@onderling/item-types';
-import { dataUrlToB64 } from '../../v2/attachmentEncoder.js';
+import { dataUrlToB64, attachRefusal, ALLOWED_MIMES } from '../../v2/attachmentEncoder.js';
+import { fileKindOf } from '../../v2/fileKind.js';
+import { SEALED_KEY_NOT_READY } from '../../v2/keyEventStore.js';
 
 /** True when the injected media gateway carries the two seams uploadBlob
  *  actually needs (bucket.put + sealer). Used by createFileEmbed to decide
  *  whether a picked image takes the sealed path or the legacy inline one. */
 export function hasMediaGateway(gw) {
   return !!(gw && gw.bucket && typeof gw.bucket.put === 'function'
-    && typeof gw.sealer === 'function');
+    && (typeof gw.sealer === 'function' || typeof gw.sealFile === 'function'));
+}
+
+/** The seal one upload uses: the circle's own (`sealer`), or, in a circle with no key of its own, a fresh key for this
+ *  file (`sealFile()` → `{sealer, fileKey}`; the key goes into the manifest line). */
+export function fileSealOf(gw) {
+  if (typeof gw?.sealFile === 'function') return gw.sealFile();
+  return { sealer: gw?.sealer, fileKey: undefined };
 }
 
 /** Image mimes take the sealed media path; everything else stays a file-card. */
@@ -98,7 +107,9 @@ export async function createMediaEmbed(args, {
   let media = { mime: rawMime };
   if (typeof encodeImage === 'function' && isImageMime(rawMime)) {
     try {
-      const enc = await encodeImage(picked);
+      // the bucket's cap, when it has one (a circle's fan bucket: every member gets a copy), is the encoder's target
+      const maxBytes = Number.isFinite(mediaGateway.bucket?.maxBytes) ? mediaGateway.bucket.maxBytes : undefined;
+      const enc = await encodeImage(picked, maxBytes != null ? { maxBytes } : undefined);
       if (enc && enc.dataB64) {
         bytes = b64uToBytes(enc.dataB64);
         media = { mime: enc.mime ?? rawMime };
@@ -120,20 +131,31 @@ export async function createMediaEmbed(args, {
   if (!bytes || bytes.length === 0) {
     return { ok: false, error: tt('media.read_failed', { error: 'empty file' }) };
   }
+  // THE ONE ALLOWED LIST decides what is stored, after the sender's conversion (a GIF or HEIC left the encoder as a
+  // JPEG still; one it could not convert is still a GIF or HEIC, and is refused here in words, never sent)
+  if (!ALLOWED_MIMES.has(media.mime)) {
+    const no = attachRefusal(new Error(`file-mime-not-allowed:${media.mime}`));
+    return { ok: false, error: tt(no.key, no.vars) };
+  }
 
   // Sealed upload — blob-gateway owns the invariants (refuses plaintext;
   // thumbnail sealed with the same sealer; opaque random bucket key).
   let uploaded;
   try {
+    // a refresh of the circle's key store that runs now is waited for first, so the photo is sealed under the newest
+    // version (the gateway's `settleSeal`; one that does not end in time refuses the photo)
+    if (typeof mediaGateway.settleSeal === 'function') await mediaGateway.settleSeal();
+    const { sealer, fileKey } = fileSealOf(mediaGateway);
     uploaded = await uploadBlob({
       bytes,
       bucket: mediaGateway.bucket,
-      sealer: mediaGateway.sealer,
+      sealer,
+      fileKey,
       keyRef: mediaGateway.keyRef,
       media,
     });
   } catch (err) {
-    return { ok: false, error: tt('media.upload_failed', { error: err?.message ?? String(err) }) };
+    return { ok: false, error: mediaErrorText(err, t) };
   }
 
   // The canonical media item — `source` IS the manifest line, unchanged.
@@ -193,4 +215,41 @@ async function fileToBytes(file) {
     return new Uint8Array(await file.arrayBuffer());
   }
   throw new Error('unreadable file (no dataB64, no arrayBuffer)');
+}
+
+/** The line a person reads when a sealed upload fails: a refusal they can act on in plain words (a picture over the
+ *  circle's file cap, a circle key that is not ready yet), anything else as the upload failure with its reason. */
+export function mediaErrorText(err, t) {
+  const tt = (k, params) => (typeof t === 'function' ? t(k, params) : k);
+  if (err?.code === 'FILE_OVER_CAP') return tt('media.too_big');
+  // the circle's key refresh did not end in time (the gateway's `settleSeal`): the sentence a refused post says too
+  if (err?.message === SEALED_KEY_NOT_READY) return tt('circle.noticeboard.key_not_ready');
+  return tt('media.upload_failed', { error: err?.message ?? String(err) });
+}
+
+/**
+ * The circle composer's "+ → File": one picture, sealed into the circle's media and said as a chat line. Both shells
+ * run THIS step for the entry that declares `via: 'media'` (basis manifest, embed-file's attach entry) and only paint
+ * and fan what it returns; that entry never reaches the waist, which would make an unsealed folio card instead.
+ *
+ * @param {object} a
+ * @param {object} [a.file]             an already-picked file (web's file input); else `openFilePicker` picks one
+ * @param {Function} [a.openFilePicker]  the shell's picker (the phone's RN image picker)
+ * @param {object} a.mediaGateway       the CIRCLE's sealed-media gateway
+ * @returns {Promise<{ok:true, embed:object, text:string}|{ok:false, cancelled?:true, error?:string}>}
+ */
+export async function circleFileMessage({ file, openFilePicker, mediaGateway, encodeImage, localActor, t } = {}) {
+  const tt = (k, params) => (typeof t === 'function' ? t(k, params) : k);
+  let picked = file ?? null;
+  if (!picked) {
+    if (typeof openFilePicker !== 'function') return { ok: false, error: tt('media.no_picker') };
+    try { picked = await openFilePicker(); } catch (err) {
+      return { ok: false, error: tt('media.read_failed', { error: err?.message ?? String(err) }) };
+    }
+    // a cancel says nothing: the person put the picker away
+    if (!picked) return { ok: false, cancelled: true };
+  }
+  const embed = await createMediaEmbed({}, { file: picked, mediaGateway, encodeImage, localActor, t });
+  if (!embed || embed.ok === false) return { ok: false, error: embed?.error ?? tt('media.upload_failed', { error: '' }) };
+  return { ok: true, embed, text: tt('circle.media.outgoing', { name: picked?.name ?? '', icon: fileKindOf(embed.snapshot?.mime).icon }) };
 }

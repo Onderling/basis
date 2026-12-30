@@ -13,6 +13,7 @@
  *   PEER_TEST_PORT=5273 PEER_TEST_RELAY=ws://127.0.0.1:8797 npx playwright test --project=relay test-browser/walk-own-devices-follow.spec.js
  */
 import { test, expect } from '@playwright/test';
+import { fillProfileNameAfterLoad } from './helpers.js';
 import { bootPeer, teardown, gotoCircles, createCircle, log, sendDirectMessage, waitForContactMessageDetailed } from './peerHarness.js';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
@@ -25,7 +26,7 @@ const bookRow = async (page, webid) => ((await call(page, 'pinboard', 'listConta
 const hasPair = async (page) => (await myCircles(page)).some((id) => String(id).startsWith('pair-'));
 async function nameMe(page, name) {
   await page.locator('.cc-persona-button__button').click(); await page.waitForTimeout(1200);
-  await page.locator('.circle-screen__identity-edit').click(); await page.locator('.cc-profile__display').fill(name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close').click();
+  await page.locator('.cc-persona-panel__name').click(); await fillProfileNameAfterLoad(page, name); await page.locator('.cc-profile__save').click(); await page.waitForTimeout(1500); await page.locator('.cc-screen-panel__close, .cc-window__close').click();
 }
 async function openThread(page, contactId) {
   await gotoCircles(page);
@@ -62,7 +63,7 @@ test('one person, two devices: the put-away mark, the contact lens and a delete 
     expect(offer?.ok, JSON.stringify(offer)).toBe(true);
     const phrase = (await call(A1.page, 'household', 'revealOwnerPhrase', {}))?.mnemonic;
     const enrolled = await A2.page.evaluate(async ([uri, words]) => {
-      localStorage.setItem('onderling.enrollOffer', uri);
+      localStorage.setItem('basis.enrollOffer', uri);
       return window.onderlingCall('household', 'enrollDevice', { mnemonic: words, label: 'walk-own-devices' });
     }, [offer.uri, phrase]);
     expect(enrolled?.ok, JSON.stringify(enrolled)).toBe(true);
@@ -76,6 +77,10 @@ test('one person, two devices: the put-away mark, the contact lens and a delete 
     await expect(A2.page.locator(`.circle-launcher__list [data-circle-id="${thuis}"]`).first(), 'A2\'s launcher shows Thuis').toBeVisible({ timeout: 30_000 });
     const restoreScreen = await A2.page.evaluate(() => /Je herstel afronden|Je kringen zijn hier niet|Finishing your restore|Your circles are not here/i.test(document.body.innerText));
     expect(restoreScreen, 'no restore screen on a device added from an offer').toBe(false);
+    // …nor does Today ask it to retire the person's other devices: that card's button would retire A1
+    await A2.page.locator('[data-tab="screens"]').first().click();
+    await expect(A2.page.locator('.circle-screen__onb-card').first(), 'Today painted its set-up cards').toBeAttached({ timeout: 30_000 });
+    await expect(A2.page.locator('.circle-screen__onb-card[data-card="retire"]'), 'an added device asks to retire the others').toHaveCount(0);
     log('SETUP A2 enrolled', 'PASS', `Thuis ${String(thuis).slice(0, 10)}…, on its launcher, no restore screen`);
 
     // ── 1. OPBERGEN: put away on A1 → folded on A2 ───────────────────────────────────────────────────

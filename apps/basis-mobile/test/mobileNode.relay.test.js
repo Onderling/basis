@@ -41,6 +41,20 @@ describe('a phone in Node, over a real relay', () => {
     }
   });
 
+  it('a burst of membership changes reads the circle list at once and once more, while who may speak is recorded for each', async () => {
+    await new Promise((r) => { setTimeout(r, 1200); });   // nothing of the start is still in the window
+    const before = bob.landed.circleListReads ?? 0;
+    let recorded = 0; const reread = bob.agent.rereadCircleSenders;
+    bob.agent.rereadCircleSenders = (...args) => { recorded += 1; return reread?.(...args); };
+    try {
+      for (let i = 0; i < 20; i += 1) bob.agent.membershipChanged('a-circle');
+      expect(recorded).toBe(20);
+      expect((bob.landed.circleListReads ?? 0) - before, 'the first at once').toBe(1);
+      await new Promise((r) => { setTimeout(r, 2300); });
+      expect((bob.landed.circleListReads ?? 0) - before, 'and the rest together').toBe(2);
+    } finally { bob.agent.rereadCircleSenders = reread; }
+  });
+
   it('a direct message from one phone lands in the other phone\'s contact thread, through its own wiring', async () => {
     // Bob chose Anna (her card in his book): a first message from someone he did not choose is a request instead
     const card = (await anna.agent.callSkill('pinboard', 'getContactShareQr', {}))?.payload;

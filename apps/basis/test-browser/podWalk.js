@@ -5,7 +5,7 @@
  */
 import { expect } from '@playwright/test';
 import { gotoCircles } from './peerHarness.js';
-import { fillFounderHandle } from './helpers.js';
+import { fillFounderHandle, openCircleAdd } from './helpers.js';
 
 export const PW = 'pw-123456';
 export const call = (page, app, opId, args = {}) => page.evaluate(([a, o, g]) => window.onderlingCall?.(a, o, g), [app, opId, args]);
@@ -65,15 +65,15 @@ export async function podResourceCount(page, root) {
 }
 
 /** The create wizard, with the storage radio set; returns the new circle's id. */
-export async function createWithStorage(page, name, { storage, podUri = null, handle = 'anna', offered = null }) {
+export async function createWithStorage(page, name, { storage, podUri = null, handle = 'anna', offered = null, kind = 'household' }) {
   const before = new Set(await myCircles(page));
   await gotoCircles(page);
-  await page.locator('.circle-launcher__new').click();
+  await openCircleAdd(page, 'new');   // Make a circle: in the empty list, else in the "+ Add" window
   await page.locator('.cc-wizard-input:visible').first().waitFor({ timeout: 15_000 });
   await page.locator('.cc-wizard-input:visible').nth(0).fill(name);
   await fillFounderHandle(page, handle);
   // the kind, asked on the first step (never assumed)
-  await page.locator('input[type="radio"][value="household"]:visible').first().check();
+  await page.locator(`input[type="radio"][value="${kind}"]:visible`).first().check();
   // the storage choice lives behind the first step's "advanced" fold; opened, the wizard walks every step
   await page.locator('details[data-role="advanced"] > summary').first().click();
   await page.waitForTimeout(500);

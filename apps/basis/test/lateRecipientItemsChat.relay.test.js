@@ -20,7 +20,7 @@ import { ITEMS_CATCHUP_SUBTYPES } from '../src/v2/itemsRail.js';
 import { CHAT_CATCHUP_SUBTYPES } from '../src/v2/chatRail.js';
 import { propagateCircleAddressesAfterJoin } from '../src/v2/circleAddressAnnounce.js';
 
-const GROUP = 'late-recipient-content';
+let GROUP;
 const roleOf = async (node, webid) => (await readRoster(node, GROUP)).find((m) => m.webid === webid)?.role ?? null;
 const CATCHUP_BATCHES = new Set([MEMBERSHIP_CATCHUP_SUBTYPES.batch, ITEMS_CATCHUP_SUBTYPES.batch, CHAT_CATCHUP_SUBTYPES.batch]);
 
@@ -32,7 +32,7 @@ describe('content fanned to a short roster', () => {
     B = await bootRealAgentNode('bea', { itemsLane: true });
     D = await bootRealAgentNode('dirk', { itemsLane: true });
     await connectNodesOverRelay([A, B, D], { relayUrl: relay.url });
-    await pairCircle(A, B, { groupId: GROUP, name: 'Laat', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Laat', handle: 'bea' });
     await bindCircleAddresses([A, B], GROUP);
     expect((await A.agent.callSkill('pinboard', 'setMemberRole', { groupId: GROUP, memberWebid: B.pubKey, role: 'admin' }))?.error ?? null).toBeNull();
     expect(await until(async () => ((await roleOf(B, B.pubKey)) === 'admin' ? true : null), { timeout: 20_000, step: 200 }), 'Bea never became admin').toBe(true);
@@ -50,6 +50,8 @@ describe('content fanned to a short roster', () => {
       await Promise.all([B, D].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: GROUP })));
       const dirkAddr = D.agent.circleAddressFor(GROUP);
       expect((await readRoster(A, GROUP)).some((m) => (m.circleAddresses ?? [m.circleAddress]).includes(dirkAddr)), 'Anna already knew Dirk — the case proves nothing').toBe(false);
+      // Dirk has read who is in the circle (his catch-up after the join): without it he would know Anna from nowhere
+      expect(await until(async () => ((await readRoster(D, GROUP)).some((m) => m.webid === A.pubKey) ? true : null), { timeout: 20_000, step: 200 }), 'Dirk never read Anna in the circle').toBe(true);
       // from here only a FAN can reach Dirk: his catch-up answers on every lane are dropped
       D._routerRef.fn = (env) => (CATCHUP_BATCHES.has(env?.payload?.subtype) ? undefined : dirkPrior?.(env));
 

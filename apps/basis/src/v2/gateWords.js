@@ -18,13 +18,15 @@ export const GATE_WORDS = Object.freeze({ nl: gateNl, en: gateEn });
  * Compile every rule's patterns, of every language, into one list of forms per rule id.
  * @param {Record<string, Record<string, {patterns: string[]}>>} words  per language: rule id → entry
  * @param {{list?: string[]}} slots
+ * @param {{only?: string[]|null}} [o]  only these rule ids (null: every rule)
  * @returns {Map<string, Array<ReturnType<typeof compilePhrase>>>}
  */
-export function compileGateWords(words = GATE_WORDS, slots = {}) {
+export function compileGateWords(words = GATE_WORDS, slots = {}, { only = null } = {}) {
   const out = new Map();
   for (const entries of Object.values(words)) {
     for (const [id, entry] of Object.entries(entries ?? {})) {
       if (id.startsWith('_')) continue;   // a word list, not a rule (the trailing verbs)
+      if (only && !only.includes(id)) continue;   // only the rules asked for
       const forms = out.get(id) ?? [];
       for (const p of entry?.patterns ?? []) forms.push(compilePhrase(p, slots));
       out.set(id, forms);
@@ -38,6 +40,14 @@ export function compileGateWords(words = GATE_WORDS, slots = {}) {
 export function helpQuestionOpeners(words = GATE_WORDS) {
   const out = [];
   for (const entries of Object.values(words)) for (const w of entries?._help?.questions ?? []) out.push(String(w).toLowerCase());
+  return out;
+}
+
+/** How a line OPENS when it asks something or tells someone to ask ("wie …", "what's …", "vraag …"; the gate files'
+ *  `_help.asks`), every language together, lower-cased: a day in such a line makes no appointment. */
+export function askOpeners(words = GATE_WORDS) {
+  const out = [];
+  for (const entries of Object.values(words)) for (const w of entries?._help?.asks ?? []) out.push(String(w).toLowerCase());
   return out;
 }
 
@@ -65,6 +75,22 @@ export function referringAround(words = GATE_WORDS) {
   return out;
 }
 
+/** The words for a list ("de lijst Feest", "boodschappenlijstje"; the gate files' `_list`), every language together,
+ *  lower-cased, longest first. */
+export function listWords(words = GATE_WORDS) {
+  const out = new Set();
+  for (const entries of Object.values(words)) for (const w of entries?._list?.words ?? []) out.add(String(w).toLowerCase());
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+/** The words before a circle's name at the end of a line ("… in de kring Thuis"; the gate files' `_inCircle`), every
+ *  language together, lower-cased, longest first. */
+export function inCircleWords(words = GATE_WORDS) {
+  const out = new Set();
+  for (const entries of Object.values(words)) for (const w of [...(entries?._inCircle?.words ?? []), ...(entries?._inCircle?.bare ?? [])]) out.add(String(w).toLowerCase());
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
 /** The whole lines that ask for help, every language together, lower-cased. */
 export function helpWords(words = GATE_WORDS) {
   const out = new Set();
@@ -81,3 +107,28 @@ export function trailingLexicon(words = GATE_WORDS) {
   }
   return out;
 }
+
+/** What "we have run out of" never puts on the shopping list (the gate files' `_notStock`), every language together,
+ *  lower-cased: "we're out of time" is no shopping. */
+export function notStockWords(words = GATE_WORDS) {
+  const out = new Set();
+  for (const entries of Object.values(words)) for (const w of entries?._notStock?.words ?? []) out.add(String(w).toLowerCase());
+  return out;
+}
+
+let messageForms = null;
+/** The message a line sends to a circle ("stuur een bericht naar de kring: ik ben later" → "ik ben later"; the gate
+ *  files' `_message`), or null: the words after the lead, as typed. */
+export function circleMessageText(line, words = GATE_WORDS) {
+  if (!messageForms || words !== GATE_WORDS) {
+    const forms = [];
+    for (const entries of Object.values(words)) for (const p of entries?._message?.patterns ?? []) forms.push(compilePhrase(p, {}));
+    if (words !== GATE_WORDS) return readMessage(forms, line);
+    messageForms = forms;
+  }
+  return readMessage(messageForms, line);
+}
+const readMessage = (forms, line) => {
+  for (const f of forms) { const m = f.match(String(line ?? '').trim()); const text = String(m?.text ?? '').trim(); if (text) return text; }
+  return null;
+};

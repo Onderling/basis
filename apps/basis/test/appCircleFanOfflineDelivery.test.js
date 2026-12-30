@@ -24,7 +24,7 @@ import {
   bootRealAgentNode, connectAgentsOverBus, pairCircle,
   goOffline, goOnline, until, teardown, sendInCircle } from './support/pairRealAgents.js';
 
-const CIRCLE_ID = 'offline-chores';
+let CIRCLE_ID;
 // A known-paired peer → no first-contact HI wait / no handshake backoff needed.
 const WARM = { hold: true, firstSendTimeoutMs: 2000, retryDelays: [] };
 
@@ -59,7 +59,7 @@ describe('offline delivery for a REAL circle task on the signed lane (held at th
 
     // A REAL join — the lane verifies the sender's key↔ref binding against the circle roster,
     // so a hand-wired transport peer would be refused, correctly.
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'Offline chores', handle: 'bee' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'Offline chores', handle: 'bee' });
 
     // Warm the handshake while both are online so the later hold is a real offline-hold.
     const warm = await sendInCircle(A, B, CIRCLE_ID,

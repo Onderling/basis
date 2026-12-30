@@ -16,3 +16,20 @@ import { buildCirclePodWriter } from './circleStoresRN.js';
 export async function circlePodWriterFor(session) {
   return buildCirclePodWriter(session).catch(() => null);
 }
+
+/**
+ * Open the pod session's door (`podSessionReady`: the registry, settings and history mirrors attach) once BOTH the
+ * bundle is up and the pod writer is ready. App.js calls this at both moments, whichever comes second does it: a
+ * session restored before the bundle booted asked a bundle that was not there, and no mirror attached for the whole
+ * start. The op is idempotent, so a second call is harmless. Resolves true when the door was called and answered.
+ * @param {{ bundle: object|null, writer: object|null }} opts
+ */
+export async function openPodSessionDoor({ bundle, writer }) {
+  if (!writer || typeof bundle?.callSkill !== 'function') return false;
+  try {
+    await bundle.callSkill('household', 'podSessionReady', {});
+    return true;
+  } catch {
+    return false;
+  }
+}

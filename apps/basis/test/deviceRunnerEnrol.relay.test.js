@@ -32,7 +32,7 @@ import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, bindCircleAddresses, sendCircleChat, until, teardown } from './support/pairRealAgents.js';
 
 const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url));
-const CIRCLE = 'thuis-box-circle';
+let CIRCLE;
 
 const walkLog = (dir) => readdirSync(dir).filter((f) => f.startsWith('walk-log-')).flatMap((f) =>
   readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean));
@@ -56,7 +56,7 @@ describe('the box enrols from the phone\'s offer and the circle reaches it', () 
     env = { PATH: process.env.PATH, HOME: dataDir, ONDERLING_RELAY_URL: relay.url, BASIS_VAULT_PASSPHRASE: 'test-only-passphrase' };
     phone = await bootRealAgentNode('phone', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() } });
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: CIRCLE, name: 'Thuis' });
+    await createCircle(phone, { setId: (id) => { CIRCLE = id; }, name: 'Thuis' });
     await bindCircleAddresses([phone], CIRCLE);
     // Said before the box existed — what the box must have after its first start.
     await sendCircleChat(phone, { groupId: CIRCLE, msgId: 'before-the-box-1', text: 'de doos komt eraan' });

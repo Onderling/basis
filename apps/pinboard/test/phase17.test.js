@@ -9,6 +9,7 @@ import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderl
 import { VaultMemory } from '@onderling/vault';
 
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { decodeInviteUri } from '@onderling/core';
 
 const ANNE = 'https://id.example/anne';
 
@@ -38,19 +39,12 @@ async function buildAgent() {
 // ── getInviteQrPayload ───────────────────────────────────────────────────
 
 describe('Pinboard V1 Phase 17 — getInviteQrPayload', () => {
-  it('round-trips an invite as base64url under onderling-invite://', async () => {
+  it('round-trips an invite through the shared invite code', async () => {
     const bundle = await buildAgent();
     const invite = { groupId: 'oosterpoort', adminPubKey: 'abc', nonce: 'xyz' };
     const r = await callSkill(bundle.agent, 'getInviteQrPayload', { invite });
     expect(r.payload).toMatch(/^onderling-invite:\/\//);
-    const b64 = r.payload.replace(/^onderling-invite:\/\//, '');
-    // Decode + parse → matches the original invite.
-    const std = b64.replaceAll('-', '+').replaceAll('_', '/');
-    const pad = std + '='.repeat((4 - std.length % 4) % 4);
-    const json = (typeof atob === 'function')
-      ? atob(pad)
-      : Buffer.from(pad, 'base64').toString('binary');
-    expect(JSON.parse(json)).toEqual(invite);
+    expect(decodeInviteUri(r.payload)).toEqual(invite);
   });
 
   it('rejects missing invite', async () => {

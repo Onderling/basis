@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * "＋ ADD TASK" ON THE TASKS TAB OPENS THE TASK FORM. A walk (2026-11-05) found it doing nothing on both phones: mobile
  * put "/addtask " into a composer the Tasks tab does not show; web asked through `prompt()`. The tab's button now runs
@@ -29,5 +30,14 @@ describe('the Tasks tab add button', () => {
     expect(web.includes("circle.view.tasks_add_prompt")).toBe(false);
     expect(/runAttachEntry\(\s*attachEntryForType\(\s*attachEntries\s*,\s*'task'\s*\)\s*\)/.test(mobile)).toBe(true);
     expect(mobile.includes("setComposerText('/addtask ')")).toBe(false);
+  });
+
+  it('the OPEN Tasks tab follows its circle\'s change feed on both shells (a new task paints without leaving the tab)', () => {
+    const web = read('../../web/v2/circleApp.js');
+    const mobile = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+    // web: one follower for the open circle's Tasks tab, re-reading the tasks when it is the tab showing
+    expect(/followCircleChanges\(\{[^}]*owner:\s*TASKS_TAB_FOLLOWER/.test(web)).toBe(true);
+    // mobile: while the Tasks tab shows, a change in this circle bumps the tab's reload
+    expect(/followCircleChanges\(\{\s*onCircleChanged,\s*circleId:\s*circle\.id,\s*onChange:\s*\(\)\s*=>\s*setTasksReloadTick/.test(mobile)).toBe(true);
   });
 });

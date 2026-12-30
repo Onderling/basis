@@ -94,7 +94,7 @@ registries, peer graph, storage, config, and routing strategy. Register skills w
 envelopes; talk to peers via `hello()` and `invoke()`. Emits lifecycle and protocol
 events (extends Emitter).
 
-**Methods:** `addTransport()` · `removeTransport()` · `getTransport()` · `addPeer()` · `forget()` · `register()` · `bindToHub()` · `unbindFromHub()` · `start()` · `stop()` · `transportFor()` · `routeFor()` · `reachabilityFor()` · `hello()` · `call()` · `invoke()` · `invokeWithHop()` · `callWithHop()` · `swapIdentity()` · `enableRelayForward()` · `enableTunnelForward()` · `enableReachabilityOracle()` · `enableRendezvous()` · `upgradeToRendezvous()` · `isRendezvousActive()` · `enableSealedForwardFor()` · `disableSealedForwardFor()` · `getSealedForwardConfig()` · `setHelloGate()` · `startDiscovery()` · `enableAutoHello()` · `message()` · `introduce()` · `discoverA2A()` · `issueCapabilityToken()` · `issueA2ACapabilityToken()` · `storeA2AToken()` · `discoverSkills()` · `publish()` · `clearPubSubHistory()` · `export()` · `_asCallCtx()` · `_dispatch()`
+**Methods:** `addTransport()` · `removeTransport()` · `getTransport()` · `addPeer()` · `forget()` · `register()` · `bindToHub()` · `unbindFromHub()` · `start()` · `stop()` · `transportFor()` · `routeFor()` · `reachabilityFor()` · `hello()` · `call()` · `invoke()` · `invokeWithHop()` · `callWithHop()` · `swapIdentity()` · `enableRelayForward()` · `enableTunnelForward()` · `enableReachabilityOracle()` · `enableRendezvous()` · `upgradeToRendezvous()` · `isRendezvousActive()` · `enableSealedForwardFor()` · `disableSealedForwardFor()` · `getSealedForwardConfig()` · `setHelloGate()` · `startDiscovery()` · `enableAutoHello()` · `message()` · `introduce()` · `discoverA2A()` · `issueCapabilityToken()` · `issueA2ACapabilityToken()` · `storeA2AToken()` · `discoverSkills()` · `publish()` · `clearPubSubHistory()` · `export()` · `_asCallCtx()` · `wireRefusal()` · `wireBookkeepingSize()` · `refuseWire()` · `takeWireFrame()` · `_dispatch()`
 
 ## `src/Emitter.js`
 
@@ -1115,6 +1115,30 @@ the substrate for `CloudBackup.test.js`.
 
 ## `src/identity/CloudBackup.js`
 
+### `PROD_ARGON_OPTS`
+
+**Kind:** constant · **Import:** `PROD_ARGON_OPTS` from `'@onderling/core'`
+
+The backup's Argon2id cost (m in KiB = 64 MiB, t 3, p 1), for `derivePassphraseKey`. The browser's key door uses
+a lower cost of its own (`@onderling/vault` PASSPHRASE_SLOT_PARAMS), since it runs at every open of the app.
+
+### `derivePassphraseKey`
+
+**Kind:** function · **Import:** `derivePassphraseKey` from `'@onderling/core'`
+
+```js
+derivePassphraseKey(passphrase, salt, opts)
+```
+
+The repo's one passphrase derivation, public: a 32-byte key from a passphrase by Argon2id (the backup's own
+function). The browser's key door gets it as an option, since `@onderling/vault` sits below core and cannot import it.
+
+**Parameters**
+
+- `passphrase` `string` — @param {Uint8Array} salt @param {{ m: number, t: number, p: number }} opts
+
+**Returns:** `Uint8Array`
+
 ### `CloudBackup`
 
 **Kind:** class · **Import:** `CloudBackup` from `'@onderling/core'`
@@ -1246,18 +1270,66 @@ relayNameOf(url)
 
 A relay's name as a device dials it: the host (with its port) of the ws(s) address; `localhost` for a local socket.
 
-### `isPrivateRelayName`
+### `homeNetworkKind`
 
-**Kind:** function · **Import:** `isPrivateRelayName` from `'@onderling/core'`
+**Kind:** function · **Import:** `homeNetworkKind` from `'@onderling/core'`
 
 ```js
-isPrivateRelayName(name)
+homeNetworkKind(name)
 ```
 
-A name that cannot be a relay on the public internet: `localhost` or another single-label name (a compose service
-such as `relay`), or a loopback, private-range, link-local or
-shared-range (100.64/10: carrier NAT, Tailscale) address literal, with any port. Only such a name may be taken from
-the Host a connection came in on; a public name must be configured by the relay's operator.
+Which part of the home network a host is, or `null` when it may be on the public internet. The one rule for "the home
+network, never the internet"; its kinds let a caller narrow it in a line of its own (the toolbox page does):
+  - `loopback`: `localhost`, 127/8, `::1`;
+  - `private`: 10/8, 172.16/12, 192.168/16, unique-local IPv6 (fc00::/7);
+  - `link-local`: 169.254/16, fe80::/10;
+  - `shared`: 100.64/10, carrier NAT and Tailscale: the neighbours on a carrier's network share it;
+  - `local-name`: a `.local` name (mDNS), one label before it;
+  - `single-label`: a name with no dot, such as a compose service (`relay`): no public name has that shape.
+A port (`host:port`, `[v6]:port`) is allowed; an IPv4-mapped IPv6 literal is read as its IPv4 address.
+
+**Parameters**
+
+- `name` `unknown`
+
+**Returns:** `null | 'loopback' | 'private' | 'link-local' | 'shared' | 'local-name' | 'single-label'`
+
+### `isHomeNetworkHost`
+
+**Kind:** function · **Import:** `isHomeNetworkHost` from `'@onderling/core'`
+
+```js
+isHomeNetworkHost(name)
+```
+
+A host in the home network, never the internet (any kind of `homeNetworkKind`), with any port. The relay uses it
+whole: only such a name may be taken from the Host a connection came in on (a public name must be configured by the
+relay's operator), and only such a name may be dialled over plain `ws:`.
+
+**Parameters**
+
+- `name` `unknown`
+
+**Returns:** `boolean`
+
+### `relayAddressRefusal`
+
+**Kind:** function · **Import:** `relayAddressRefusal` from `'@onderling/core'`
+
+```js
+relayAddressRefusal(url)
+```
+
+Why a client may NOT dial this relay address, or `null` when it may. A relay is dialled over TLS (`wss:`); a plain
+`ws:` address is allowed only to a name that cannot be a public relay (`isHomeNetworkHost`: the device itself, the
+home network, a compose service). Plain ws to a public host lets anyone on the path, not only the relay, read and
+rewrite the relay protocol: which addresses a device registers, its proofs, the control frames.
+
+**Parameters**
+
+- `url` `unknown`
+
+**Returns:** `null | 'not-websocket' | 'plain-on-public-host'`
 
 ### `relayOwnNames`
 
@@ -1269,7 +1341,7 @@ relayOwnNames({ names = [] } = {})
 
 Which names a relay answers to. Its names are its OPERATOR's (`names`, RELAY_NAMES), never the caller's: the Host
 header is written by whoever dials, so a hostile relay dialling an honest one would choose it. When names are
-configured, only they count. Without them the Host is used only for a private name (`isPrivateRelayName`), which keeps
+configured, only they count. Without them the Host is used only for a private name (`isHomeNetworkHost`), which keeps
 the dev relay, the tests and a home-network box working with no setting; a public name that is not configured is
 refused.
 
@@ -1365,10 +1437,17 @@ must be one this verifier answers to (`isOwnRelayName`), or the proof is refused
 **Kind:** function · **Import:** `ceremonyCommitment` from `'@onderling/core'`
 
 ```js
-ceremonyCommitment(authorityPubKeyB64, circleId)
+ceremonyCommitment(authorityPubKeyB64, from)
 ```
 
-The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation record's `by`).
+The per-circle commitment to an owner root. `authorityPubKeyB64` is the root's Ed25519 pubkey as b64 (the delegation
+record's `by`). `from` is what it is made from: the circle's id, or for the person who FOUNDS the circle `{ nonce }`,
+the creation's nonce, because the id is made from this commitment (foundingId.js). The two never coincide.
+
+**Parameters**
+
+- `authorityPubKeyB64` `string`
+- `from` `string|{nonce: string}`
 
 ### `authorityPubKeyB64Of`
 
@@ -1411,31 +1490,12 @@ authority derived from it, never by the root itself.
 **Kind:** function · **Import:** `verifyCeremonyReveal` from `'@onderling/core'`
 
 ```js
-verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null } = {})
+verifyCeremonyReveal(reveal, { circleId, kind, subject, authorRef, commitment, facts = null, nonce = null } = {})
 ```
 
 Verify a reveal against a row's commitment. Deny-by-default: no reveal, no commitment, a key that does not
-hash to the commitment, or a signature that does not cover these exact facts → false.
-
-### `signCeremonyCommitmentFromSeed`
-
-**Kind:** function · **Import:** `signCeremonyCommitmentFromSeed` from `'@onderling/core'`
-
-```js
-signCeremonyCommitmentFromSeed(circleSeed, { circleId, circleAddress, commitment } = {})
-```
-
-Sign the declaration with a per-circle seed (the same key the address proves). Returns b64.
-
-### `verifyCeremonyCommitmentDeclaration`
-
-**Kind:** function · **Import:** `verifyCeremonyCommitmentDeclaration` from `'@onderling/core'`
-
-```js
-verifyCeremonyCommitmentDeclaration({ circleId, circleAddress, commitment, proof } = {})
-```
-
-Verify a declared commitment against the (proven) circle address that declared it.
+hash to the commitment, or a signature that does not cover these exact facts → false. `nonce`: the creation's, when
+the subject founded the circle; their commitment is then the founding one, and no other kind passes.
 
 ## `src/identity/circleAddress.js`
 
@@ -1573,7 +1633,7 @@ by the substrate that fans it and the app that receives it, so the two cannot dr
 **Kind:** function · **Import:** `circleAddressAnnouncement` from `'@onderling/core'`
 
 ```js
-circleAddressAnnouncement({ circleId, memberWebid, circleAddress, circleAddressProof, personaProperties, ceremonyCommitment, ceremonyCommitmentProof, primary, } = {})
+circleAddressAnnouncement({ circleId, memberWebid, circleAddress, circleAddressProof, personaProperties, primary, memberProof, personKeyStatement, } = {})
 ```
 
 Shape one announcement — a WHITELIST: anything a caller passes that
@@ -1603,7 +1663,7 @@ empty release, so nothing travels. A future hardening could sign the release; re
 **Kind:** function · **Import:** `ownCircleAddressAnnouncement` from `'@onderling/core'`
 
 ```js
-ownCircleAddressAnnouncement({ circleId, memberWebid, circleAddressFor, signCircleAddress, ceremonyCommitmentFor = null, signCeremonyCommitment = null, primary = false, } = {})
+ownCircleAddressAnnouncement({ circleId, memberWebid, circleAddressFor, signCircleAddress, primary = false, memberProofFor = null, personKeyStatementFor = null, } = {})
 ```
 
 Mint this device's own announcement for one circle, from the seams every host already exposes.
@@ -1684,6 +1744,63 @@ with no visible cause.
 - `[expectedCircleId]` `string`
 
 **Returns:** `Array<{circleId, memberWebid, circleAddress, circleAddressProof}>`
+
+### `memberProofMessage`
+
+**Kind:** function · **Import:** `memberProofMessage` from `'@onderling/core'`
+
+```js
+memberProofMessage(circleId, circleAddress, memberWebid, version)
+```
+
+The bytes a member proof signs: the circle, the address, the member, and the person key version that vouches.
+
+### `signMemberProof`
+
+**Kind:** function · **Import:** `signMemberProof` from `'@onderling/core'`
+
+```js
+signMemberProof(personKey, circleId, circleAddress, memberWebid)
+```
+
+The member's own word that an address is theirs (`memberProof`), as the wire carries it: `<version>:<signature>`.
+
+**Parameters**
+
+- `personKey` `{version: number, seed: Uint8Array}|null` — the person key the device holds now
+
+**Returns:** `string|null` — null when the device holds no person key: it vouches for nothing
+
+### `memberProofVersion`
+
+**Kind:** function · **Import:** `memberProofVersion` from `'@onderling/core'`
+
+```js
+memberProofVersion(memberProof)
+```
+
+The person key version a member proof names, or null when it is not one.
+
+### `verifyMemberProof`
+
+**Kind:** function · **Import:** `verifyMemberProof` from `'@onderling/core'`
+
+```js
+verifyMemberProof(a, personKey)
+```
+
+Whether the MEMBER gave this address: `memberProof` is signed by `personKey`, the person key the verifier holds for
+them (the row's current one, or the first one their join brought), at that key's version. A proof at any other
+version is false: an older one is a key a lost device may hold, a newer one this verifier has not folded yet.
+A roster read asks this for every member, every time: the signature check is the process's memo's (a pass is
+remembered for exactly these bytes and this key, a refusal never); the version is decided here on every ask.
+
+**Parameters**
+
+- `a` `{circleId: string, memberWebid: string, circleAddress: string, memberProof?: string}`
+- `personKey` `{version: number, pubKey: string}|null`
+
+**Returns:** `boolean`
 
 ## `src/identity/circleLink.js`
 
@@ -2047,6 +2164,76 @@ remembered, so the same statement is refused the second time.
 
 **Returns:** `{ok: true, root: string, deviceId: string, devicePubKey: string, nonce: string, ts: number} | {ok: false, reason: string}`
 
+## `src/identity/foundingId.js`
+
+### `newFoundingNonce`
+
+**Kind:** function · **Import:** `newFoundingNonce` from `'@onderling/core'`
+
+```js
+newFoundingNonce()
+```
+
+A fresh nonce for one creation: 16 random bytes, as base64url.
+
+### `circleIdOfFounding`
+
+**Kind:** function · **Import:** `circleIdOfFounding` from `'@onderling/core'`
+
+```js
+circleIdOfFounding({ founder, commitment, personKey, nonce } = {}, { prefix = '' } = {})
+```
+
+The id of the circle these facts found.
+
+**Parameters**
+
+- `facts` `{founder: string, commitment: string, personKey: {version: number, pubKey: string}, nonce: string}`
+- `[o]` `{prefix?: string}` — up to five letters and a dash; part of what is hashed
+
+**Returns:** `string` — throws when a fact is missing: an id is never made from less
+
+### `foundingGivesId`
+
+**Kind:** function · **Import:** `foundingGivesId` from `'@onderling/core'`
+
+```js
+foundingGivesId(circleId, facts)
+```
+
+Do these facts give this id? False for anything malformed; the prefix is read from the id.
+
+## `src/identity/joinPair.js`
+
+### `signJoinPair`
+
+**Kind:** function · **Import:** `signJoinPair` from `'@onderling/core'`
+
+```js
+signJoinPair(identity, { circleId, commitment, personKey, nonce = null } = {})
+```
+
+What a person brings when they join or make a circle, signed by their member key (the static key).
+
+**Parameters**
+
+- `identity` `{pubKey: string, sign: (msg: string) => Uint8Array}` — the member's own key (the persona's chat key)
+- `a` `{circleId: string, commitment: string, personKey: {version: number, pubKey: string}, nonce?: string}`
+
+**Returns:** `{commitment: string, personKey: {version: number, pubKey: string}, nonce?: string, sig: string}|null` — null when a part is missing
+
+### `verifyJoinPair`
+
+**Kind:** function · **Import:** `verifyJoinPair` from `'@onderling/core'`
+
+```js
+verifyJoinPair(pair, { circleId, memberWebid } = {})
+```
+
+The pair, when `memberWebid` signed it for this circle; else null.
+
+**Returns:** `{commitment: string, personKey: {version: number, pubKey: string}, nonce?: string}|null`
+
 ## `src/identity/personKey.js`
 
 ### `PERSON_KEY_VAULT_KEY`
@@ -2218,6 +2405,94 @@ Write the vault entry — only ever a HIGHER version than what is there (a cerem
 one exception: the SAME version may fill in the link key's public half when the entry has none (an entry from
 before link keys, on a device that then hears it from a sibling). A pub once there is never replaced. Returns
 true when the entry changed.
+
+## `src/identity/personaNkn.js`
+
+### `derivePersonaNknSeed`
+
+**Kind:** function · **Import:** `derivePersonaNknSeed` from `'@onderling/core'`
+
+```js
+derivePersonaNknSeed(rootSeed)
+```
+
+The persona's NKN seed: 32 bytes from its secret root under the NKN label.
+
+**Parameters**
+
+- `rootSeed` `Uint8Array` — the persona's secret root (`circleRoot.seed`), never a public key
+
+**Returns:** `Uint8Array`
+
+### `nknAddressOfSeed`
+
+**Kind:** function · **Import:** `nknAddressOfSeed` from `'@onderling/core'`
+
+```js
+nknAddressOfSeed(seed)
+```
+
+The NKN address a seed opens at (64 lowercase hex: the Ed25519 public key of the seed, as nkn-sdk makes it).
+
+### `nknCardMessage`
+
+**Kind:** function · **Import:** `nknCardMessage` from `'@onderling/core'`
+
+```js
+nknCardMessage(cardKey, nknAddr)
+```
+
+What the card's key signs for its NKN address.
+
+### `signNknCardProof`
+
+**Kind:** function · **Import:** `signNknCardProof` from `'@onderling/core'`
+
+```js
+signNknCardProof(identity, nknAddr)
+```
+
+The card key's proof of the persona's NKN address (base64url).
+
+### `nknKeyMessage`
+
+**Kind:** function · **Import:** `nknKeyMessage` from `'@onderling/core'`
+
+```js
+nknKeyMessage(cardKey, nknAddr)
+```
+
+What the NKN key signs for the card key: the same pair under its own label (a signature is never reused across roles).
+
+### `signNknKeyProof`
+
+**Kind:** function · **Import:** `signNknKeyProof` from `'@onderling/core'`
+
+```js
+signNknKeyProof(nknSeed, cardKey)
+```
+
+The NKN key's proof that it vouches for the card key (base64url): signed with the persona's NKN seed.
+
+**Parameters**
+
+- `nknSeed` `Uint8Array` — the persona's NKN seed (`derivePersonaNknSeed`)
+- `cardKey` `string` — the card's key (`pubKey` on the card)
+
+### `cardNknAddressHolds`
+
+**Kind:** function · **Import:** `cardNknAddressHolds` from `'@onderling/core'`
+
+```js
+cardNknAddressHolds(card)
+```
+
+Whether a card's NKN address is the card's own: the card key's proof verifies against the card's key, AND the NKN
+key's proof verifies against the address (its public key).
+
+**Parameters**
+
+- `card` `{pubKey?: string, nknAddr?: string, nknProof?: string, nknKeyProof?: string}`
 
 ## `src/identity/profileIds.js`
 
@@ -2681,6 +2956,24 @@ privileged); undefined for unknown roles.
 
 **Returns:** `number|undefined` — numeric rank, or undefined for unknown roles.
 
+### `isCircleAdminRole`
+
+**Kind:** function · **Import:** `isCircleAdminRole` from `'@onderling/core'`
+
+```js
+isCircleAdminRole(role)
+```
+
+Whether a role holds a circle's admin authority: it outranks or equals `coordinator`. An unknown or missing role does
+not (fail closed). The ONE answer the admin-only gates (pinboard's handlers, the membership writers) and the menus that
+offer those acts (basis `adminStateOf`) both ask, so an act is offered exactly where it will be taken.
+
+**Parameters**
+
+- `role` `string|null|undefined`
+
+**Returns:** `boolean`
+
 ### `isKnownRole`
 
 **Kind:** function · **Import:** `isKnownRole` from `'@onderling/core'`
@@ -2805,7 +3098,7 @@ Vault-backed store for CapabilityTokens received from peers ("held" tokens). `ge
 returns the latest-expiring valid token matching an agent+skill; `revoke()` marks a
 token locally revoked; `cleanup()` deletes expired tokens from the vault.
 
-**Methods:** `store()` · `get()` · `holds()` · `revoke()` · `isRevoked()` · `cleanup()`
+**Methods:** `store()` · `get()` · `holds()` · `idsIssuedTo()` · `revoke()` · `isRevoked()` · `cleanup()`
 
 ## `src/permissions/TrustRegistry.js`
 
@@ -3411,6 +3704,61 @@ Returns true if handled.
 - `agent` `import('../Agent.js').Agent`
 - `envelope` `object` — decrypted OW/AS envelope
 
+## `src/protocol/wire.js`
+
+### `WIRE_VERSION`
+
+**Kind:** constant · **Import:** `WIRE_VERSION` from `'@onderling/core'`
+
+The wire this build speaks.
+
+### `MIN_WIRE`
+
+**Kind:** constant · **Import:** `MIN_WIRE` from `'@onderling/core'`
+
+The lowest wire this build accepts from a peer.
+
+### `WIRE_FIELD`
+
+**Kind:** constant · **Import:** `WIRE_FIELD` from `'@onderling/core'`
+
+The envelope field that carries the wire, inside the signature.
+
+### `WIRE_REFUSAL`
+
+**Kind:** constant · **Import:** `WIRE_REFUSAL` from `'@onderling/core'`
+
+The `refused` value of a refusal frame (an HI answer) sent for a wire below ours.
+
+### `wireAccepted`
+
+**Kind:** function · **Import:** `wireAccepted` from `'@onderling/core'`
+
+```js
+wireAccepted(wire, minWire = MIN_WIRE)
+```
+
+Is a peer's carried wire accepted by a build whose lowest accepted wire is `minWire`?
+
+**Parameters**
+
+- `wire` `unknown`
+- `[minWire]` `number`
+
+### `isWireRefusal`
+
+**Kind:** function · **Import:** `isWireRefusal` from `'@onderling/core'`
+
+```js
+isWireRefusal(payload)
+```
+
+Is this HI payload a refusal frame for the wire? (`{ ack: true, refused: 'wire', wire: <n> }`)
+
+**Parameters**
+
+- `payload` `unknown`
+
 ## `src/routing/FallbackTable.js`
 
 ### `FallbackTable`
@@ -3624,7 +3972,7 @@ Error thrown when an envelope fails a security check. Carries a machine-readable
 
 ```js
 class SecurityLayer
-new SecurityLayer({ identity, authorizeSender = null, senderKeyLookup = null })
+new SecurityLayer({ identity, authorizeSender = null, senderKeyLookup = null, wire = WIRE_VERSION, minWire = MIN_WIRE })
 ```
 
 Per-agent envelope crypto: `encrypt()` boxes + signs outbound envelopes and
@@ -4032,10 +4380,9 @@ member's own statements is CURRENT.
 
   · SELF-SUBJECT: a `person-key` statement whose author is not its subject is ignored (one announces only one's
     own key).
-  · THE FIRST KEY RIDES THE JOIN (Frits 2026-09-16, option A): a `join` or `create` statement may carry
-    `payload.personKey = { version, pubKey }` for its SUBJECT — device-in-circle signed, the same trust as the
-    join itself (an admin-authored join forwards the joiner's announcement verbatim, as it does the rules
-    acceptance). A root-revealed `person-key` statement outranks a join-carried key at the same version.
+  · THE FIRST KEY RIDES THE JOIN (Frits 2026-09-16, option A), in the pair the member signed (`payload.joinPair`,
+    identity/joinPair.js). Only the member's FIRST one counts (`foldRoster` says which); every later key is root-revealed, and
+    a root-revealed `person-key` statement outranks the pair's key at the same version.
   · The HIGHEST version is current. Two announcements at one version and rank (the person's own
     equivocation, or a replay) resolve deterministically: the smaller hash wins, so every replica agrees.
   · Junk (no version, no key) is skipped, never thrown on.
@@ -4068,16 +4415,17 @@ Whether a body is a well-formed person-key statement about its own author.
 **Kind:** function · **Import:** `foldPersonKeys` from `'@onderling/core'`
 
 ```js
-foldPersonKeys(statements)
+foldPersonKeys(statements, joinPairs = {})
 ```
 
 Fold verified spine statements into each member's current person key: the higher version wins; at one version a
-root-revealed person-key statement outranks a key carried by a join or create; then the smaller hash, so every
+root-revealed person-key statement outranks the key of the member's join pair; then the smaller hash, so every
 replica settles on the same key.
 
 **Parameters**
 
 - `statements` `Array<object>` — verified spine bodies, authors resolved to member refs
+- `[joinPairs]` `Record<string, {personKey: {version: number, pubKey: string}, hash: string}>` — what each member brought when they joined (`foldRoster`'s answer)
 
 **Returns:** `Map<string, { version: number, pubKey: string, hash: string|null }>` — member ref → current key
 
@@ -4246,16 +4594,37 @@ the answer is null, not 'out' (there is no admission to place the exit after): s
 
 **Parameters**
 
-- `a` `{ folded: object, statements: Array<object>, webid: string, after?: (string|null) }`
+- `a` `{ folded: object, statements: Array<object>, webid: string, after?: (string|null) }` — An 'in' names the admission it was judged by (`admission`, the join's hash; null where there is none), so a caller can tell one stay of a member from the next.
 
-**Returns:** `{ status: ('in'|'out'|null), reason?: string }`
+**Returns:** `{ status: ('in'|'out'|null), admission?: (string|null), reason?: string }`
+
+### `membershipGrounds`
+
+**Kind:** function · **Import:** `membershipGrounds` from `'@onderling/core'`
+
+```js
+membershipGrounds(bodies, { kind, subject, ref } = {})
+```
+
+What a membership act RESTS ON, for its signer to name in `deps`: the latest admission or exit and the latest role of
+the person it is about and of the person who signs it. The fold skips a parent it does not hold, so an act chained only
+to its author's previous statement sits at the start of the lane when that one never arrived: a leave before the join it
+ends, a removal before its author's rank. Named here, the order no longer hangs on a statement in between. They are
+ancestors already, so on a device that holds everything no depth changes.
+
+**Parameters**
+
+- `bodies` `Array<object>` — the lane's statement bodies the signer holds
+- `act` `{kind: string, subject: string, ref: string}` — `ref`: the member the signer is
+
+**Returns:** `string[]` — statement hashes; empty for a kind that changes nobody's standing
 
 ### `foldRoster`
 
 **Kind:** function · **Import:** `foldRoster` from `'@onderling/core'`
 
 ```js
-foldRoster(statements, { founders = [], seed = null, rulesGate = null, founderKinds = {}, governedGate = null } = {})
+foldRoster(statements, { founders = [], seed = null, rulesGate = null, founderKinds = {}, governedGate = null, unheardJoins = null } = {})
 ```
 
 Fold spine membership statements into the roster head.
@@ -4269,6 +4638,7 @@ Fold spine membership statements into the roster head.
 - `[opts.seed]` `{ members?: string[], admins?: string[] }` — the roster the spine folds ON TOP OF — the pre-spine materialised HEAD at cutover (the current trail-derived roster). Seed members/admins are the starting state; UNLIKE founders they are ordinary members (evictable, demotable). Absent (the default) the fold starts from the founders alone, exactly as before — so pure-spine callers are unchanged.
 - `[opts.governedGate]` `(statement: object, ctx: {admins: Set<string>}) => boolean` — the circle's "who decides" at the receiver: asked for another person's `evict` / `role` (never a person's own acts); false → it does not take effect. Absent → unchanged (the kernel holds no policy).
 - `[opts.rulesGate]` `{ versions?: string[]|Set<string> }` — RULES-GATED JOINS (task #80, sitting-A decision). When present, a `join` folds ONLY if its signed payload carries a non-empty `rulesAccepted` string — and, when `versions` is a non-empty set, one that is IN it (the set of rules-doc versions this circle has ever had; acceptance of a then-current version stays valid forever). Deny-favouring both ways: no acceptance → the join does not fold, on every device independently — the statement stays on the log as evidence, the joiner lands on nobody's roster. Founders and seed members never fold via `join`, so the gate cannot touch them. Absent (the default), joins fold exactly as before — the projector opts in, the kernel stays pure.
+- `[opts.unheardJoins]` `Array<object>|null` — joins the host does not hand in because their author's key forked; they admit nobody, and say only what their subject brought (`joinPairs`)
 
 **Returns:** `{ members: string[], admins: string[], rulesAccepted: Record<string,string>, handles: Record<string,string>, adminProvenance: Record<string,string>, caretakerAcknowledged: Record<string,string> }` — sorted members/admins for a stable, comparable result, plus each member's latest accepted rules version (from the join's payload, superseded by later `rules-accept` statements — the per-member "accepted v1, current v2" visibility rides this map), plus HOW each admin holds it: `'founder'` · `'role'` · `` `caretaker:<hash>` `` (see the note where `adminVia` is built), plus which caretakers have SIGNED for their own appointment (`caretakerAcknowledged`: ref → seed hash).
 
@@ -4644,6 +5014,14 @@ TWO signer modes:
 **Kind:** constant · **Import:** `SPINE_STMT_VERSION` from `'@onderling/core'`
 
 Version of the signed spine body — a self-describing namespaced STRING (docs/conventions/signed-bodies.md).
+
+### `RAIL_PAYLOAD_FIELDS`
+
+**Kind:** constant · **Import:** `RAIL_PAYLOAD_FIELDS` from `'@onderling/core'`
+
+The payload fields the RAIL writes into every statement, beside what the statement says: `authorRef` (the member the
+author speaks as) and `laneHeads` (the author's own heads on the circle's linked lanes, read by the fork judge). A
+reader of what a statement SAYS (an allowlist, a projection) sets these aside; they are never one of its fields.
 
 ### `canonicalDeep`
 
@@ -5302,7 +5680,7 @@ down through `put`; the backend moves opaque bytes it can never open. Because
 access is gated by the seal and not by the backend, the same sealed content is
 portable across backends: put it in a local in-memory store, an IndexedDB
 mirror, or a Solid pod and it still opens for a key-holder and stays closed to
-everyone else. A pod's ACP/WAC then becomes defence-in-depth on top of the
+everyone else. A pod's ACP then becomes defence-in-depth on top of the
 seal, not the mechanism.
 
 Contrast with `DataSource` (read/write/delete/list, plaintext-capable, the
@@ -5458,7 +5836,7 @@ interaction primitives (sendOneWay/sendAck/request/respond/sendHello), reply
 correlation, auto-ACK of AS envelopes, SecurityLayer wiring, and receive-handler
 dispatch. See the file header for the full port contract.
 
-**Methods:** `_setAddress()` · `addAddress()` · `removeAddress()` · `_rebindAddresses()` · `_bindAddress()` · `_defaultSenderFor()` · `_unbindAddress()` · `setDiscoverability()` · `_applyDiscoverability()` · `reannounce()` · `_reannounce()` · `useSecurityLayer()` · `setReceiveHandler()` · `connect()` · `disconnect()` · `canReach()` · `forgetPeer()` · `holdsAddress()` · `sendOneWay()` · `publishOneWay()` · `sendAck()` · `request()` · `respond()` · `sendHello()` · `publishEnvelope()` · `subscribeEnvelopes()` · `_put()` · `_frameRefused()` · `_receive()` · `appMessageIdFor()` · `sentEnvelopeFor()` · `_send()` · `_awaitReply()`
+**Methods:** `_setAddress()` · `addAddress()` · `removeAddress()` · `_rebindAddresses()` · `_bindAddress()` · `_defaultSenderFor()` · `_unbindAddress()` · `setDiscoverability()` · `_applyDiscoverability()` · `setHiding()` · `reannounce()` · `_reannounce()` · `useSecurityLayer()` · `setReceiveHandler()` · `connect()` · `disconnect()` · `canReach()` · `forgetPeer()` · `holdsAddress()` · `sendOneWay()` · `publishOneWay()` · `sendAck()` · `request()` · `respond()` · `sendHello()` · `publishEnvelope()` · `subscribeEnvelopes()` · `_put()` · `_frameRefused()` · `_receive()` · `appMessageIdFor()` · `sentEnvelopeFor()` · `_send()` · `_awaitReply()`
 
 ## `src/transport/discoverability.js`
 
@@ -5729,3 +6107,222 @@ to make that visible in a log without drowning the receive path.
 - `[opts.onUnauthenticated]` `(msg: string) => void` — called once, on the first unchecked frame
 
 **Returns:** `(raw: *, envelope: object) => {ok: boolean, reason: string, claimed: string|null, authenticated: string|string[]|null}`
+
+## `src/wire/fieldCodec.js`
+
+### `b64urlFromBytes`
+
+**Kind:** function · **Import:** `b64urlFromBytes` from `'@onderling/core'`
+
+```js
+b64urlFromBytes(bytes)
+```
+
+@param {ArrayLike<number>} bytes @returns {string} base64url, no padding
+
+### `bytesFromB64url`
+
+**Kind:** function · **Import:** `bytesFromB64url` from `'@onderling/core'`
+
+```js
+bytesFromB64url(s)
+```
+
+@param {string} s base64url, no padding @returns {number[]|null}
+
+### `rawOfB64url`
+
+**Kind:** function · **Import:** `rawOfB64url` from `'@onderling/core'`
+
+```js
+rawOfB64url(str)
+```
+
+The raw bytes of a base64url string, when the string is exactly their encoding; else null.
+
+### `rawOfHex`
+
+**Kind:** function · **Import:** `rawOfHex` from `'@onderling/core'`
+
+```js
+rawOfHex(str)
+```
+
+The raw bytes of a lower-case hex string of even length (an id, an NKN address); else null.
+
+### `hexFromBytes`
+
+**Kind:** function · **Import:** `hexFromBytes` from `'@onderling/core'`
+
+```js
+hexFromBytes(bytes)
+```
+
+@param {ArrayLike<number>} bytes @returns {string} lower-case hex
+
+### `leb`
+
+**Kind:** function · **Import:** `leb` from `'@onderling/core'`
+
+```js
+leb(n)
+```
+
+@param {number} n a non-negative integer @returns {number[]} LEB128
+
+### `unleb`
+
+**Kind:** function · **Import:** `unleb` from `'@onderling/core'`
+
+```js
+unleb(bytes, i)
+```
+
+@returns {[number, number]} the value and the index after it; throws on a truncated or over-long one
+
+### `utf8Bytes`
+
+**Kind:** function · **Import:** `utf8Bytes` from `'@onderling/core'`
+
+```js
+utf8Bytes(str)
+```
+
+@param {string} str @returns {number[]}
+
+### `utf8String`
+
+**Kind:** function · **Import:** `utf8String` from `'@onderling/core'`
+
+```js
+utf8String(bytes)
+```
+
+@param {ArrayLike<number>} bytes @returns {string}
+
+### `writeField`
+
+**Kind:** function · **Import:** `writeField` from `'@onderling/core'`
+
+```js
+writeField(out, tag, bytes)
+```
+
+Append one field to `out`.
+
+### `readFields`
+
+**Kind:** function · **Import:** `readFields` from `'@onderling/core'`
+
+```js
+readFields(bytes, start = 0)
+```
+
+Every field after `start`, in order. Throws on a field that runs past the end (a cut payload is refused whole).
+
+**Returns:** `Array<{tag: number, value: number[]}>`
+
+### `base32FromBytes`
+
+**Kind:** function · **Import:** `base32FromBytes` from `'@onderling/core'`
+
+```js
+base32FromBytes(bytes)
+```
+
+@param {ArrayLike<number>} bytes @returns {string} base32, upper case, no padding
+
+### `bytesFromBase32`
+
+**Kind:** function · **Import:** `bytesFromBase32` from `'@onderling/core'`
+
+```js
+bytesFromBase32(s)
+```
+
+@param {string} s base32 (case ignored) @returns {number[]|null}
+
+### `checksum`
+
+**Kind:** function · **Import:** `checksum` from `'@onderling/core'`
+
+```js
+checksum(bytes)
+```
+
+Fletcher-16 over a body, as two bytes to append: a code cut or altered in transit is refused whole, not read in part
+(a cut between two fields would otherwise still parse).
+
+### `checkedBody`
+
+**Kind:** function · **Import:** `checkedBody` from `'@onderling/core'`
+
+```js
+checkedBody(bytes)
+```
+
+The body without its two checksum bytes, or null when they do not match.
+
+### `packValue`
+
+**Kind:** function · **Import:** `packValue` from `'@onderling/core'`
+
+```js
+packValue(v, out = [], depth = 0)
+```
+
+Pack any JSON value losslessly: a key or an id costs its bytes (raw hex / base64url), a whole number LEB128, the
+rest UTF-8. Whatever is not one of those (a negative or a fractional number) rides as JSON.
+
+**Returns:** `number[]`
+
+### `unpackValue`
+
+**Kind:** function · **Import:** `unpackValue` from `'@onderling/core'`
+
+```js
+unpackValue(bytes)
+```
+
+Read back what `packValue` wrote. Throws on anything else: a cut, an unknown type, a prototype key (someone else's
+bytes never set a decoded object's prototype), trailing bytes.
+
+## `src/wire/inviteWire.js`
+
+### `INVITE_SCHEME`
+
+**Kind:** constant · **Import:** `INVITE_SCHEME` from `'@onderling/core'`
+
+The scheme of a circle invite code; lower case, because Android matches a link's scheme case-sensitively.
+
+### `encodeInviteUri`
+
+**Kind:** function · **Import:** `encodeInviteUri` from `'@onderling/core'`
+
+```js
+encodeInviteUri(payload)
+```
+
+The body is `[format][fields…][checksum: 2 bytes]`.
+
+**Parameters**
+
+- `payload` `object` — the invite object (`encodeMembershipCodeUrl` builds it)
+
+**Returns:** `string` — `onderling-invite://<base32>`
+
+### `decodeInviteUri`
+
+**Kind:** function · **Import:** `decodeInviteUri` from `'@onderling/core'`
+
+```js
+decodeInviteUri(uri)
+```
+
+Read an invite code back into the invite object, or refuse it whole.
+
+**Parameters**
+
+- `uri` `string` — `onderling-invite://<base32>` (the scheme in any case, `:`, `:/` or `/` after it, as a slash parser may leave it), or the bare body
+
+**Returns:** `object|null` — the invite, or null when it is not one (cut, altered, another format)

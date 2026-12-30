@@ -66,12 +66,14 @@ export const householdManifest = {
     help: 'read',
     register: 'write',
     'enroll-device': 'write',
+    'confirm-alone': 'write',
     'receive-personas': 'write',   // the picked personas' keys, into this install's sealed slots
     'pause-persona':    'write',   // a device entry: which held personas do not run here
     'resume-persona':   'write',
     'mark-read':        'write',   // the self's own read-marks row (carried to that self's other devices)
     'remove-persona':   'write',   // this device's delegation under one persona, tombstoned; its keys here wiped
     'set-nearby-level': 'write',   // a self's Nearby level, on its disclosure
+    'set-nkn-choice':   'write',   // a self's NKN switch, sealed on this device
     'revoke-device': 'write',
     'claim-companion': 'write',
     'stash-enroll-offer': 'write',   // keeps an add-device offer on this device for the ceremony
@@ -83,6 +85,7 @@ export const householdManifest = {
     'read-own-spine-outbox': 'read',
     'revoke-companion-grant': 'write',
     'reveal-owner-phrase': 'write',
+    'confirm-owner-phrase': 'write',
     'restore-owner-phrase': 'write',
     'replace-device': 'write',
     'list-recovery-circles': 'read',
@@ -90,6 +93,8 @@ export const householdManifest = {
     'import-recovery-file': 'write',
     'restore-status': 'write',
     'restore-source': 'write',
+    'pod-session-ready': 'write',
+    'flush-history-mirror': 'write',
     'restore-intent': 'write',
     'grant-surface': 'write',
     'revoke-surface': 'write',
@@ -103,10 +108,10 @@ export const householdManifest = {
   // atom resolved per noun (addItem for the list nouns, addTask for `task`),
   // both now routed through the single shared `createHouseholdItem` create path.
   nouns: {
-    shopping: { atoms: ['add', 'list', 'complete', 'remove'] },
-    errand:   { atoms: ['add', 'list', 'complete', 'remove'] },
-    repair:   { atoms: ['add', 'list', 'complete', 'remove'] },
-    schedule: { atoms: ['add', 'list', 'complete', 'remove'] },
+    shopping: { atoms: ['add', 'list', 'complete', 'remove'], names: { nl: { one: 'boodschap', other: 'boodschappen' }, en: { one: 'shopping item', other: 'shopping' } } },
+    errand:   { atoms: ['add', 'list', 'complete', 'remove'], names: { nl: { one: 'klusje', other: 'klusjes' }, en: { one: 'errand', other: 'errands' } } },
+    repair:   { atoms: ['add', 'list', 'complete', 'remove'], names: { nl: { one: 'reparatie', other: 'reparaties' }, en: { one: 'repair', other: 'repairs' } } },
+    schedule: { atoms: ['add', 'list', 'complete', 'remove'], names: { nl: { one: 'punt op het rooster', other: 'rooster' }, en: { one: 'schedule item', other: 'schedule' } } },
     contact:  { atoms: [] },   // only the `register` domain verb
     // §1b "declare a noun → get CRUD free" — a free-form circle note. Declares CRUD atoms with NO
     // implementing op: `createHouseholdService.callCapability` serves it via `createGenericAtomHandlers`
@@ -148,7 +153,7 @@ export const householdManifest = {
       },
     },
     {
-      id:   'listOpenItems', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:   'listOpenItems', visibility: 'authenticated', group: 'data',
       verb: 'list',
       params: [
         { name: 'type', kind: 'enum', of: LIST_TYPES, required: true },
@@ -426,6 +431,8 @@ export const householdManifest = {
     },
     {
       id:   'pausePersona', visibility: 'private', group: 'device',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'the personas-on-this-device sheet: pause one here (web and phone)' },
       verb: 'pause-persona',
       writes: { scope: 'device', what: 'control' },   // a device entry: which held personas do not run here
       // PAUSE A PERSONA ON THIS DEVICE — local and reversible, no phrase: from the next boot it does not run here (its
@@ -507,9 +514,29 @@ export const householdManifest = {
       // When nothing came back: load a recovery file now, or later (the honest "your circles are not
       // here" screen). Never "ask an admin" — that is the fallback of last resort, not an offered route.
       params: [
-        { name: 'source', kind: 'enum', of: ['file', 'later'], required: true },
+        { name: 'source', kind: 'enum', of: ['file', 'pod', 'later'], required: true },
         { name: 'file',   kind: 'string' },
+        // the pod's provider the person chose on the screen (source 'pod'): required there, never guessed
+        { name: 'issuer', kind: 'string' },
       ],
+      surfaces: {},
+    },
+    {
+      id:   'podSessionReady', visibility: 'private', group: 'device',
+      verb: 'pod-session-ready',
+      writes: { scope: 'device', what: 'control' },
+      // THE REGISTRY'S POD MIRROR, attached when the pod session is ready (not only at boot): the sign-in op calls it on a
+      // sign-in in place; a pod copy this device has not read is merged in, and the circles it brings open in this start
+      params: [],
+      surfaces: {},
+    },
+    {
+      id:   'flushHistoryMirror', visibility: 'private', group: 'device',
+      verb: 'flush-history-mirror',
+      writes: { scope: 'device', what: 'control' },
+      // THE HISTORY MIRROR WRITES WHAT IT HOLDS NOW, not in two seconds: the shells call it when the app goes to the
+      // background, beside the local stores' own flush, so the last acts before the phone is put away reach the pod
+      params: [],
       surfaces: {},
     },
     {
@@ -536,6 +563,17 @@ export const householdManifest = {
       ],
       // CEREMONY-ONLY, like revokeDevice: reached through the replace-device flow.
       surfaces: {},
+    },
+    {
+      id:   'confirmAloneInCircles', visibility: 'private', group: 'device',
+      verb: 'confirm-alone',
+      writes: { scope: 'device', what: 'control' },   // the restore's hold on this device, nothing leaves it
+      // THE PERSON SAYS THEY WERE THE ONLY ONE IN A CIRCLE (the retire's finish screen, one tap): after a restore, a
+      // circle with no pod and no other member can never have its hold answered, so the retire never finishes there. The
+      // person's word lifts the hold for that one circle, only where the recovery file lists the circle with only this
+      // person and the circle is still held; otherwise refused with the reason (not on the file's list, not held).
+      params: [ { name: 'circleId', kind: 'string', required: true } ],
+      surfaces: { slash: { command: '/alleen' } },   // a device op: on no bot's door, never delegable
     },
     {
       id:   'enrollDevice', visibility: 'private', group: 'device',
@@ -578,13 +616,55 @@ export const householdManifest = {
       id:   'revealOwnerPhrase', visibility: 'private', group: 'device',
       verb: 'reveal-owner-phrase',
       writes: { scope: 'device', what: 'keys' },   // shows the phrase; nothing is written
-      // Shows the owner recovery phrase to the person already holding the device. Takes nothing:
-      // possession of an unlocked device IS the authority, and asking for a secret to reveal a
-      // secret would be theatre. Owner-only at the dispatch gate.
-      params: [],
+      // Shows the owner recovery phrase on the one device that keeps it (where the account was created, the words not
+      // typed back yet). It asks for the DEVICE'S OWN LOCK first where one is set (decision 2026-12-13): the lock is not
+      // the secret being shown, it is the difference between a device picked up unlocked and a person who knows its
+      // code. Checked in the op, so a call past the screen asks too; a shell only paints the question. A device without
+      // a lock answers `noLock`, and the screen offers one. Owner-only at the dispatch gate.
+      params: [
+        { name: 'lockCode', kind: 'secret', required: false },
+      ],
       // No chat/slash surface, for the same reason as the ceremonies: a phrase does not belong in
       // a transcript. Reached from the my-data screen on both shells.
       surfaces: {},
+    },
+    {
+      id:   'confirmOwnerPhrase', visibility: 'private', group: 'device',
+      verb: 'confirm-owner-phrase',
+      writes: { scope: 'circle', what: 'keys' },   // widest of what it writes: this device's keys, and its new address in each circle
+      // THE WORDS TYPED BACK, every one: the person has them on paper, so this device stops keeping the root (the same
+      // cutover a phrase ceremony makes). Its next start is a delegation start, and the words cannot be shown here again.
+      // "Check my words" is restoreOwnerPhrase's check (checkOnly), on any device.
+      params: [
+        { name: 'mnemonic', kind: 'secret', required: true },
+      ],
+      surfaces: {},
+    },
+    {
+      // NKN IS SWITCHED ON BY THE PERSON (decision 2026-12-03, "NKN per persona"): what the switches say for a persona,
+      // the one reader's verdict, and whether nobody can reach the person (no connection point and NKN off). Read by the
+      // contact screen, Settings and the Today card; never a screen's own reading of the store.
+      // Typed as `/nkn` on this device; NOT an assistant tool (a route goes on by the person's own tap). On the box (its
+      // shell hands no choices) it says plainly that it runs no NKN.
+      id:   'getNknChoices', visibility: 'private', group: 'device', verb: 'list', reveals: 'none',
+      params: [
+        { name: 'persona', kind: 'string', required: false },   // which of you; absent = the primary; one not held is refused
+      ],
+      surfaces: { slash: { command: '/nkn' } },
+    },
+    {
+      // A switch flipped: a contact's period, "my own devices", or the persona's own always. The choice is stored sealed on
+      // this device and the persona's NKN client follows it at once.
+      id:   'setNknChoice', visibility: 'private', group: 'device', verb: 'set-nkn-choice',
+      writes: { scope: 'device', what: 'preference' },
+      params: [
+        { name: 'scope', kind: 'enum', of: ['contact', 'ownDevices', 'persona'], required: true },
+        { name: 'contactId', kind: 'string', required: false },   // the contact's key, for scope contact
+        { name: 'period', kind: 'enum', of: ['hour', 'day', 'week', 'always', 'off'], required: true },
+        { name: 'persona', kind: 'string', required: false },
+      ],
+      // typed as `/set-nkn`; a persona or contact this device does not hold is refused; `off` removes the choice
+      surfaces: { slash: { command: '/set-nkn', body: 'flags' } },
     },
     {
       id:   'restoreOwnerPhrase', visibility: 'private', group: 'device',
@@ -594,6 +674,8 @@ export const householdManifest = {
       // enrollDevice, which also writes a delegation blob for a device joining an existing account.
       params: [
         { name: 'mnemonic', kind: 'secret', required: true },
+        // a check restores nothing: it says whether the phrase is the one this device already is (`alreadyYou`)
+        { name: 'checkOnly', kind: 'boolean', required: false },
       ],
       surfaces: {},
     },
@@ -705,7 +787,7 @@ export const householdManifest = {
         { id: 'status', op: 'restoreStatus', labelKey: 'circle.restore_finish.step_status',
           next: { ready: 'intent', empty: 'source' } },
         { id: 'source', op: 'restoreSource', labelKey: 'circle.restore_finish.step_source',
-          next: { ok: 'intent', later: null, 'not-your-file': null, 'unreadable-file': null, error: null } },
+          next: { ok: 'intent', later: null, 'not-your-file': null, 'unreadable-file': null, 'pod-empty': null, 'pod-failed': null, 'pod-opening': null, 'issuer-required': null, error: null } },
         { id: 'intent', op: 'restoreIntent', labelKey: 'circle.restore_finish.step_intent',
           next: { broken: 'retire', lost: 'retire', adding: null, error: null } },
         { id: 'retire', op: 'replaceDevice', labelKey: 'circle.replace.ceremony' },

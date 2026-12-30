@@ -26,8 +26,9 @@ import { mockTasksManifest, mockPinboardManifest, mockFolioManifest } from '../c
 import { calendarManifest } from '../../../calendar/manifest.js';
 import { CIRCLE_GATE_TRAIL, DEFAULT_GATE_LOCALE } from './circleGateLexicon.js';
 import { readDayAndTime } from '../forms/parseDate.js';
-import { compileGateWords, GATE_WORDS, helpQuestionOpeners } from './gateWords.js';
-import { compilePhrase } from './gatePhrases.js';
+import { compileGateWords, GATE_WORDS, helpQuestionOpeners, listWords, notStockWords } from './gateWords.js';
+import { compilePhrase, OPEN_LIST } from './gatePhrases.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 
 /** The household note's generic ops (its people-written noun's own verbs). */
@@ -64,6 +65,37 @@ export function circleGateRules(locale = DEFAULT_GATE_LOCALE) {
 
 // alias → canonical household list type (the addItem `type` enum: shopping·errand·repair·schedule).
 /**
+ * How many compiled phrase tables the lists' gate keeps, one per set of list words (a circle's lists, the person's own,
+ * a name tried): the "+" reads every gate example against the same few lists, and compiling the table again per line
+ * was most of a phone's 7 s suggestion read.
+ */
+export const GATE_TABLES_KEPT = param({ key: 'assistant.gateTablesKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 32 });
+const keptTables = new Map();
+function compiledFor(listWordsOf, only) {
+  const key = JSON.stringify([only ?? null, [...listWordsOf].sort()]);
+  let table = keptTables.get(key);
+  if (!table) {
+    table = compileGateWords(GATE_WORDS, { list: listWordsOf }, { only });
+    keptTables.set(key, table);
+    if (keptTables.size > GATE_TABLES_KEPT) keptTables.delete(keptTables.keys().next().value);
+  }
+  return table;
+}
+
+/** The rule that puts something on a list the line names. */
+export const ADD_TO_NAMED_LIST = 'lists.addToList.named';
+let openAddForms = null;
+/**
+ * Whether a line can put something on SOME list, whatever it is called: the add-to-list rule with an open list slot,
+ * compiled once. A line it does not read is no add to any list, so no list's own words need compiling for it.
+ */
+export function mayAddToSomeList(text) {
+  openAddForms ??= compileGateWords(GATE_WORDS, { list: OPEN_LIST }, { only: [ADD_TO_NAMED_LIST] }).get(ADD_TO_NAMED_LIST) ?? [];
+  const line = String(text ?? '');
+  return openAddForms.some((f) => f.match(line));
+}
+
+/**
  * The deterministic gate for a household BOT, whose household lives on LISTS: the same phrasings the household rules
  * read ("zet melk op de boodschappen", "wat staat er op de klusjes"), pointed at the lists — `addToList` and
  * `listEntries` on the list the words name — and "wat moet ik nog doen" at `listMine`. The lists and the words people
@@ -73,22 +105,29 @@ export function circleGateRules(locale = DEFAULT_GATE_LOCALE) {
  * yet (a person's own lists before the first, `ownListsReading` in vandaagPlus.js) hands a word nobody types instead.
  * @param {Array<{name: string, aliases?: string[], defaultChild?: string|null}>} lists  the template's lists
  */
-export function listsGateRules(_locale, lists = [], { greeting = true } = {}) {
+export function listsGateRules(_locale, lists = [], { greeting = true, only = null } = {}) {
   const byWord = new Map();
   for (const l of lists) for (const w of [l.name, ...(l.aliases ?? [])]) if (w) byWord.set(String(w).toLowerCase(), l.name);
+  // the shopping list by its ROLE's words ("shopping", "groceries", "boodschappen"), whatever it is called: "add milk to
+  // shopping" lands on the circle's list Boodschappen; a list really called so keeps its own name
+  const shoppingList = lists.find((l) => l.kind === 'shopping')?.name ?? null;
+  if (shoppingList) for (const [w, role] of Object.entries(HH_LIST_ALIASES)) if (role === 'shopping' && !byWord.has(w)) byWord.set(w, shoppingList);
+  // "de lijst Feest" / "the list Feest" is the list Feest (a list really called so keeps its own name)
+  const words = listWords();
+  for (const [w, name] of [...byWord]) for (const lead of words) if (!byWord.has(`${lead} ${w}`)) byWord.set(`${lead} ${w}`, name);
   const holdsEvents = new Set(lists.filter((l) => l.defaultChild === 'calendar-event').map((l) => l.name));
   const listFor = (word) => {
     const w = String(word ?? '').trim().toLowerCase();
-    return byWord.get(w) ?? byWord.get(w.replace(/(?:lijstje|lijst|list)$/, '')) ?? null;
+    return byWord.get(w) ?? byWord.get(w.replace(new RegExp(`(?:${words.join('|')})$`, 'u'), '')) ?? null;
   };
   const chores = lists.find((l) => l.defaultChild === 'task')?.name ?? null;
   // the household's general shopping list: the template's SHOPPING role, never a name
-  const shopping = lists.find((l) => l.kind === 'shopping')?.name ?? null;
+  const shopping = shoppingList;
   // The WORDS are the locale files' (gate.<lang>.json: patterns, examples, what must not match); the household bot
   // understands its languages side by side. What each rule DOES stays here, keyed by the entry's id.
-  const compiled = compileGateWords(GATE_WORDS, { list: [...byWord.keys()] });
+  const compiled = compiledFor([...byWord.keys()], only);
   // a door without its own ops (a circle the bot joined) has no greeting to say: its greetings stay the model's
-  return GATE_RULES.filter((r) => greeting || r.id !== GREETING_RULE).map(({ id, name, build, clean }) => {
+  return GATE_RULES.filter((r) => (greeting || r.id !== GREETING_RULE) && (!only || only.includes(r.id))).map(({ id, name, build, clean }) => {
     const forms = compiled.get(id) ?? [];
     // a rule may read the line cleaned first (a greeting: its punctuation and emoji are not words)
     const slotsOf = (text) => { const s = typeof clean === 'function' ? clean(text) : text; for (const f of forms) { const m = f.match(s); if (m) return m; } return null; };
@@ -177,6 +216,11 @@ const GATE_RULES = [
     if (!list || items.length !== 1) return null;
     return { opId: 'addToList', args: { list, text: items[0] }, ...(items.length > 1 ? { more: items.slice(1).map((x) => ({ opId: 'addToList', args: { list, text: x } })) } : {}) };
   } },
+  // "we hebben geen eieren meer": what ran out goes on the shopping list (its role, never a name); one thing only
+  { id: 'lists.addToList.ranOut', name: 'lists:addToList(ran-out)', build: (m, _t, { shopping }) => {
+    const items = splitItems(String(m.items ?? '').replace(/[.!?]+$/, ''));
+    return shopping && items.length === 1 && !notStockWords().has(items[0].toLowerCase()) ? { opId: 'addToList', args: { list: shopping, text: items[0] } } : null;
+  } },
   // "wat hebben we nodig?" — the shopping list (the template's shopping role, never a name)
   { id: 'lists.listEntries.need', name: 'lists:listEntries(what-we-need)', build: (_m, _t, { shopping }) => (shopping ? { opId: 'listEntries', args: { list: shopping } } : null) },
   { id: 'lists.listEntries.named', name: 'lists:listEntries(named-list-read)', build: (m, _t, { listFor, holdsEvents }) => {
@@ -184,6 +228,11 @@ const GATE_RULES = [
     if (!list) return null;
     // a list of appointments is read as the coming days, with their times — the calendar's own read
     return holdsEvents.has(list) ? { opId: 'listEvents', args: {}, appOrigin: 'calendar' } : { opId: 'listEntries', args: { list } };
+  } },
+  // "staat er melk op de lijst?": the list the line names, or the shopping list for a bare "the list"; the person sees it
+  { id: 'lists.listEntries.isThere', name: 'lists:listEntries(is-it-there)', build: (m, _t, { listFor, shopping }) => {
+    const list = m.list ? listFor(m.list) : shopping;
+    return list ? { opId: 'listEntries', args: { list } } : null;
   } },
   // at a shop: the general list and the shop's own lists; a shop no list mentions is the model's ("ik ben bij de tandarts")
   { id: 'lists.shopVisit', name: 'lists:shopVisit(at-shop)', build: (m, _t, { shopping }) => (m.shop && !/\b(?:geweest|been)\b/i.test(m.shop) ? { opId: 'shopVisit', args: { shop: m.shop.replace(/[.!?]+$/, '').trim(), ...(shopping ? { general: shopping } : {}) }, fallback: 'model' } : null) },
@@ -204,7 +253,8 @@ const GATE_RULES = [
   // "melk is gedaan", "melk gedaan": tick it; a question that ends the same way ("wat is er gedaan") is no item (the
   // gate's own question openers decide, `_help.questions`)
   { id: 'lists.markListItemDone.stated', name: 'lists:markListItemDone(stated)', build: (m, text) => {
-    const item = String(m.item ?? '').trim();
+    // the item by its own words: quotes around it are the line's ('mark "lamp vervangen" done')
+    const item = String(m.item ?? '').trim().replace(/^["'“”‘’]+|["'“”‘’]+$/gu, '').trim();
     // a line that ends in "?" asks ("is dinner done?"), in any language
     if (/\?\s*$/u.test(String(text ?? ''))) return null;
     // the openers' first words ("wat", "hoe", "waar", "what", …): a line that starts like a question is none

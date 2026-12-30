@@ -13,6 +13,7 @@ import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, until, teardown, addCardOf } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
+import { contactIdOf } from '../src/v2/contactId.js';
 
 const requestsOf = async (node, persona = null) => (await node.agent.callSkill('pinboard', 'listMessageRequests', persona ? { persona } : {}))?.requests ?? [];
 const threadOf = async (node, contactId) => ((await node.contactThreadChannel.rehydrate?.(contactId)) ?? []);
@@ -43,7 +44,7 @@ describe('each persona decides who may write to it first', () => {
 
   it('a stranger writing to Onderling lands in the thread, no request anywhere', async () => {
     await stranger.contactThreadChannel.sendTurn({ peerAddr: O.chatId.pubKey, text: 'feedback: de knop doet niets', messageId: 'fb-1' });
-    expect(await until(async () => ((await threadOf(phone, stranger.pubKey)).some((t) => t.text === 'feedback: de knop doet niets') ? true : null), { timeout: 20_000, step: 200 })).toBe(true);
+    expect(await until(async () => ((await threadOf(phone, contactIdOf(stranger.pubKey, onderlingId))).some((t) => t.text === 'feedback: de knop doet niets') ? true : null), { timeout: 20_000, step: 200 })).toBe(true);
     expect(await requestsOf(phone)).toEqual([]);
     expect(await requestsOf(phone, onderlingId)).toEqual([]);
   }, 40_000);

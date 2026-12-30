@@ -9,7 +9,7 @@
 
 export { ItemStore } from './ItemStore.js';
 export { computeStatus } from './lifecycleStatus.js';
-export { CircleItemStore } from './CircleItemStore.js';   // per-circle, type-indexed generic store
+export { CircleItemStore, ROW_CLOCK_TOO_FAR, ROW_CLOCK_LEAD_MAX } from './CircleItemStore.js';   // per-circle, type-indexed generic store
 export {                                                  // PLAN-capabilities-tasks-roles (Option A) — task lifecycle
   claim, confirmClaim, reassign, markComplete, submit, approve, reject, revoke,  // VERBS as functions-over-CircleItemStore
   assigneesOf, maxAssigneesOf, isAssigneesFull, isAssignee,        // co-ownership model helpers (J2): assignees[] + the `assignee` mirror
@@ -20,9 +20,6 @@ export {                                                  // PLAN-capabilities-t
   addTasks, listOpen, listClosed, getById, update, removeItems,   // CRUD/query surface as functions-over-CircleItemStore
 } from './taskCrud.js';
 export { createTaskStore } from './createTaskStore.js';   // PLAN-capabilities-tasks-roles step 2 — ItemStore-compatible task surface (Emitter + audit + sync) over CircleItemStore
-export {                                                  // REQUESTABLE BRIDGE (P4b · J6) — a requestable offering, invoked, becomes a TASK (not an action)
-  requestableSkillHandler, offeringsToSkillDefinitions, REQUEST_TASK_KIND, REQUEST_SOURCE_KIND,
-} from './requestableBridge.js';
 export { createGenericAtomHandlers } from './genericAtomHandlers.js';  // B · Layer 1 §1b — generic CRUD-by-atom over any noun
 export { memoryDataSource } from './memoryDataSource.js'; // Map-backed DataSource (no-pod / tests)
 export { createCircleStores } from './circleStores.js';  // per-circle store registry (web≡mobile)
@@ -132,6 +129,7 @@ export {
 export {
   ENTRY_KINDS, VIEWER_FACING_SYSTEM_KINDS, LANE, RETAIN, UNKNOWN_KIND, RETENTION_DEFAULTS,
   entryKind, isSystemKind, isAuditKind, retentionOf, retentionOfEntry, RECORD_STATEMENTS, retentionWindowFor,
+  RECORD_DECISION_KINDS, keptDecisionKeys, isKeptDecision,   // the decisions a kept settings change names
   conversationKinds, kindWakes, governanceWakes,
   SIGNS, SUBJECT, ACCEPTS, SYNC, bindingOf,   // the binding columns — declared 2026-09-15, read by a fitness test until the rails read them
   isMirroredKind,   // what the person's own history mirror keeps (docs/decisions.md 2026-11-13)

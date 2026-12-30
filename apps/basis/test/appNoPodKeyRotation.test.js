@@ -31,7 +31,7 @@ import {
   goOffline, goOnline, until, teardown,
 } from './support/pairRealAgents.js';
 
-const GID = 'sealed-circle';
+let GID;
 
 describe('no-pod group-key rotation — key-events in the log (three real agents over a shared InternalBus)', () => {
   let A; let B; let C;
@@ -45,7 +45,7 @@ describe('no-pod group-key rotation — key-events in the log (three real agents
     await connectNodesOverBus([A, B, C]);
 
     // A creates ONE circle; B and C both join it (real join over the peer bridge → membership trail).
-    await createCircle(A, { groupId: GID, name: 'Sealed Circle' });
+    await createCircle(A, { setId: (id) => { GID = id; }, name: 'Sealed Circle' });
     await joinExistingCircle(A, B, { groupId: GID, handle: 'bee' });
     await joinExistingCircle(A, C, { groupId: GID, handle: 'cee' });
 

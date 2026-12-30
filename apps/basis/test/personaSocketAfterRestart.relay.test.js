@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const W = 'werk-circle';
+let W;
 
 describe("a persona's own socket after a restart", () => {
   let relay; const nodes = [];
@@ -37,8 +37,7 @@ describe("a persona's own socket after a restart", () => {
     const first = await bootRealAgentNode('first', { agentOpts: { ...disk, deviceLog: log } });
     await first.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: () => {}, awaitRelayReady: true });
     const w = (await first.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
-    expect((await first.agent.callSkill('household', 'bindCirclePersona', { circleId: W, personaId: w, relayUrl: relay.url })).ok).toBe(true);
-    await createCircle(first, { groupId: W, name: 'Werk' });
+    ({ groupId: W } = await createCircle(first, { personaId: w, relayUrl: relay.url, name: 'Werk' }));
     const personaKey = first.agent.persona(w).chatId.pubKey;
     const onRelay = (node) => { try { return node.agent.sa.relays.list({ identity: personaKey }).map((r) => r.url); } catch { return []; } };
     expect(onRelay(first), 'the join opened the persona socket').toContain(relay.url);

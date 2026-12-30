@@ -37,6 +37,7 @@
 
 import { actionsForStreamRow } from '../../src/v2/streamActions.js';
 import { taskStatusShown } from '../../src/v2/taskRows.js';
+import { paintItemLine } from './itemDeliveryLine.js';
 import { chatComposerVisible } from '../../src/v2/circleTabs.js';
 import { alphaViewModes } from '../../src/v2/alphaSurface.js';
 import { deliveryPresentation } from '../../src/v2/deliverySettings.js';
@@ -45,11 +46,14 @@ import { labelShown } from '../../src/v2/personLabel.js';
 import { renderMandateLegibility } from './mandatePicker.js';
 // media — the sealed media-card chip renders via the existing shared
 // domAdapter branch (renderToDom → renderMediaCard), NOT a re-implementation.
-import { renderToDom } from '../../src/web/domAdapter.js';
+import { renderToDom, openMediaLightbox, mediaThumbnail } from '../../src/web/domAdapter.js';
+import { chatLineFoot, chatLineFace, chatLineFile } from '../../src/v2/chatLine.js';
+import { messageMenuRows } from '../../src/v2/menuWindows.js';
 import { renderCircleScreen } from './circleScreen.js';
 import { renderCircleNoticeboard } from './circleNoticeboard.js';
 import { closeRemovedButton } from './closeRemovedButton.js';
 import { buildAttachControl } from './attachControl.js';
+import { PICKABLE_MIMES } from '../../src/v2/attachmentEncoder.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { pickRowText } from '../../src/v2/rowText.js';
 import { embedButtonText } from '../../src/v2/replyEmbeds.js';
@@ -60,13 +64,17 @@ import { chunkBubble } from '../../src/v2/chunkBubble.js';
 // D / Surface 2 — the ⋯ overflow roster is PROJECTED from manifest.actions via
 // the shared selector (platform + feature gated), NOT a hardcoded MORE_ITEMS list.
 import { circleActions } from '../../src/v2/actionProjection.js';
+import { moreMenuRows } from '../../src/v2/menuWindows.js';
+import { openMenu, paintHeader, paintTabs } from './uiParts.js';
+import { circleViewHead } from '../../src/v2/circleHead.js';
 import { basisManifest } from '../../src/index.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { paintFace } from './faceView.js';
-import { timeWords } from '../../src/v2/whenWords.js';
 
 export function renderCircleView(container, {
   circle = {},
+  itemDeliveryOf = null,   // (item) => the line under an item written here that has not left this device (followItemDelivery)
+  taskItemOf = null,   // (row) => the item a tasks tab row stands for, as the line is asked (the shared taskRowItem)
   noRelay = false,   // this device knows no relay: the composer says the message waits
   rows = [],
   onBack,
@@ -74,7 +82,7 @@ export function renderCircleView(container, {
   onAction,
   onEmbedButton = null,   // S6.A — tap an inline manifest button on a bot reply
   onEmbedOpen = null,     // tap a "See also" embed chip → open the item's screen
-  onReportMessage = null, // §8 — report a message to the circle's admins (per-bubble affordance)
+  onReportMessage = null, // §8 — report a message to the circle's admins (a row of the line's long-press menu, messageMenuRows)
   more = null,
   composerPlaceholder = null,
   composerPrefill = null,   // convergence — the ✏ edit opens the composer with the point's current text
@@ -117,6 +125,9 @@ export function renderCircleView(container, {
   // `deliveryWaitingFor(msgId)` — `{ sent, of }` while a circle line still waits for members without an address (the
   // delivery map's `waitingOf`): the chip says how many it was sent to, in place of the rung's words
   deliveryWaitingFor = null,
+  // `deliveryRelayGaveUpFor(msgId)` — the relay's give-up reason, or null (the map's `relayGaveUpOf`): a retry hint
+  // beside the rung, never a rung of its own
+  deliveryRelayGaveUpFor = null,
   localActor = null,
   onRetryDelivery = null,
   // Mandate ("entrust" / toevertrouwen) — the viewer's identity signals decide
@@ -185,6 +196,9 @@ export function renderCircleView(container, {
   // circle's current one, the members tab opens with a re-accept affordance. The host wires
   // this to the acceptGroupRules op; absent → the banner still informs, without a button.
   onAcceptRules = null,
+  // "On your list": `() => Promise<entries>` — what the person claimed in this circle, from their own personal list
+  // (the agent's `onYourList`, shared with the phone); painted above the tabs once it answers, nothing when empty
+  onYourList = null,
   // media — the sealed media path (live wiring). Both optional; without them the
   // composer + bubbles render exactly as before.
   //   `onAttachMedia(file)`  host runs the picked image through createMediaEmbed (sealed
@@ -213,24 +227,43 @@ export function renderCircleView(container, {
   t,
 } = {}) {
   const tr = translatorOr(t, 'circleView.js');
+  // WHAT THE PERSON WAS TYPING SURVIVES A RENDER of the same circle (a message landing, its settings arriving): the
+  // render below starts from an empty container, and a half-written message went with it. Kept: the text, and the
+  // focus and caret when the composer had them (the "+" and "⋯" menus are windows on their own layer, untouched by it).
+  // Never carried into ANOTHER circle; an edit's prefill wins.
+  const kept = (() => {
+    const was = container.querySelector?.('.circle-view__composer-input');
+    if (!was || container.dataset.circleId !== String(circle?.id ?? '')) return null;
+    return { value: was.value, focused: document.activeElement === was, start: was.selectionStart, end: was.selectionEnd };
+  })();
   container.innerHTML = '';
   container.classList.add('circle-view');
+  container.dataset.circleId = String(circle?.id ?? '');
 
-  // Header — back · title · more.
-  const header = document.createElement('div');
-  header.className = 'circle-view__header';
-
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'circle-view__back';
-  back.textContent = tr('circle.back');
-  back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
-  header.appendChild(back);
-
-  const title = document.createElement('h2');
-  title.className = 'circle-view__title';
-  title.textContent = circle.name || circle.id || '';
-  header.appendChild(title);
+  // The head: the shared header part — the back link above ("‹ Circles": circleHead.js says where it goes and what it
+  // says), the circle's name with the "⋯" beside it. The tabs follow right under it. A circle that is a contact's
+  // conversation (the help bot's) wears the contact's head instead: "‹ Contacts", its name, no tabs, no "⋯", no count.
+  const head = circleViewHead(circle, tr, Array.isArray(tabs) ? tabs : []);
+  const viewTabs = Array.isArray(tabs) ? head.tabs : tabs;
+  const moreActions = head.menu ? collectMoreActions(more, tr, policy, availability, viewerIsAdmin) : [];
+  const header = paintHeader({
+    back: { label: head.back.place, onBack: () => { if (typeof onBack === 'function') onBack(); } },
+    title: head.title,
+    // the menu is the shared window, titled with the circle's name, a row per action (moreMenuRows): on its own layer,
+    // so a change landing between the tap and the choice repaints the view under it and leaves the window open
+    button: moreActions.length > 0 ? {
+      label: '⋯', variant: 'ghost', a11yLabel: tr('circle.view.more'),
+      onPress: () => openMenu({
+        title: circle?.name || String(circle?.id ?? ''),
+        className: 'circle-view__more-menu',
+        t: tr,
+        rows: moreActions.map((a) => ({
+          label: a.label, opens: a.opens, disabled: a.disabled === true, reason: a.reason ?? null,
+          className: 'circle-view__more-item', dataset: { action: a.id }, onPress: a.run,
+        })),
+      }),
+    } : null,
+  }, { hooks: { head: 'circle-view__header', back: 'circle-view__back', title: 'circle-view__title', button: 'circle-view__more' } });
 
   // Chat ↔ Screen pill (v2 §4 board "De mode switch").
   // Only renders when the host wires `onViewMode`; otherwise the
@@ -255,57 +288,19 @@ export function renderCircleView(container, {
       });
       toggle.appendChild(btn);
     }
-    header.appendChild(toggle);
+    header.querySelector('.cc-header__row').insertBefore(toggle, header.querySelector('.cc-header__button'));
   }
 
-  const moreActions = collectMoreActions(more, tr, policy, availability, viewerIsAdmin);
-  if (moreActions.length > 0) {
-    const moreBtn = document.createElement('button');
-    moreBtn.type = 'button';
-    moreBtn.className = 'circle-view__more';
-    moreBtn.setAttribute('aria-label', tr('circle.view.more'));
-    moreBtn.textContent = '⋯';
-    moreBtn.addEventListener('click', () => {
-      const menu = container.querySelector('.circle-view__more-menu');
-      if (menu) menu.classList.toggle('is-open');
-    });
-    header.appendChild(moreBtn);
-  }
   container.appendChild(header);
 
-  if (circle.memberCount != null) {
+  if (head.memberLine && circle.memberCount != null) {
     const meta = document.createElement('div');
     meta.className = 'circle-view__meta';
     meta.textContent = tr('circle.members', { count: circle.memberCount });
     container.appendChild(meta);
   }
+  if (typeof onYourList === 'function') container.appendChild(paintOnYourList(onYourList, tr));
 
-  if (moreActions.length > 0) {
-    const menu = document.createElement('div');
-    menu.className = 'circle-view__more-menu';
-    for (const a of moreActions) {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'circle-view__more-item';
-      item.dataset.action = a.id;
-      item.textContent = a.label;
-      // greyed by the one fold: shown, and not runnable — the op exists here, this member may not do it
-      if (a.disabled) item.disabled = true;
-      if (a.reason) {
-        item.title = a.reason;
-        const why = document.createElement('small');
-        why.className = 'circle-view__more-reason';
-        why.textContent = a.reason;
-        item.append(document.createElement('br'), why);
-      }
-      item.addEventListener('click', () => {
-        menu.classList.remove('is-open');
-        if (!a.disabled) a.run();
-      });
-      menu.appendChild(item);
-    }
-    container.appendChild(menu);
-  }
 
   // body switches by active tab. CONVERSATION = the chat-style
   // bubble stream + day-dividers; all other tabs are placeholders for
@@ -315,28 +310,20 @@ export function renderCircleView(container, {
   // `??` would treat the `Array.isArray && tabs[0]?.id` short-circuit's
   // false as non-nullish; fall back through plain `||` instead so the
   // no-tabs case ends up on 'conversation' (the CONVERSATION render path).
-  const firstTabId = Array.isArray(tabs) && tabs.length > 0 ? tabs[0].id : null;
-  const effectiveTab = activeTab || firstTabId || 'conversation';
-  // the circle's tab row, directly under its name and sticky there (on the web; the phone keeps a bottom bar for
-  // thumb reach). It used to come AFTER the pane, so a short pane left it floating mid-screen and a long one hid it
-  // at the end. Only with ≥ 2 tabs (a single-tab circle has nothing to switch), never in screen mode (one page).
-  if (Array.isArray(tabs) && tabs.length >= 2 && viewMode !== 'screen') {
-    const bar = document.createElement('nav');
-    bar.className = 'circle-view__tabs';
-    bar.setAttribute('aria-label', tr('circle.view.tabs_label'));
-    for (const tab of tabs) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'circle-view__tab';
-      btn.dataset.tab = tab.id;
-      if (tab.id === effectiveTab) btn.classList.add('is-active');
-      btn.textContent = tab.label ?? tr(tab.labelKey);
-      btn.addEventListener('click', () => {
-        if (typeof onTab === 'function') onTab(tab.id);   // the open tab too: a tap re-reads it
-      });
-      bar.appendChild(btn);
-    }
-    container.appendChild(bar);
+  const firstTabId = Array.isArray(viewTabs) && viewTabs.length > 0 ? viewTabs[0].id : null;
+  // a contact's conversation has only the conversation, whatever tab was open last
+  const effectiveTab = head.asContact ? 'conversation' : (activeTab || firstTabId || 'conversation');
+  // the circle's tab row, directly under its name and sticky there, on both shells (the shared tabs part: ordinary
+  // letters, scrolling sideways when five do not fit). Only with ≥ 2 tabs (a single-tab circle has nothing to switch),
+  // never in screen mode (one page).
+  if (Array.isArray(viewTabs) && viewTabs.length >= 2 && viewMode !== 'screen') {
+    container.appendChild(paintTabs({
+      tabs: viewTabs.map((tab) => ({ id: tab.id, label: tab.label ?? tr(tab.labelKey) })),
+      active: effectiveTab,
+      label: tr('circle.view.tabs_label'),
+      onTab: (id) => { if (typeof onTab === 'function') onTab(id); },   // the open tab too: a tap re-reads it
+      hooks: { row: 'circle-view__tabs', tab: 'circle-view__tab' },
+    }));
   }
   // S1 #1 — in the noticeboard tab the body owns its own composer, so the chat
   // composer + inline form below are suppressed.
@@ -354,22 +341,16 @@ export function renderCircleView(container, {
     // means "host hasn't loaded yet" — show the empty-state for
     // a clean first paint.  circleScreen handles per-block status
     // (ok / empty / error) internally.
-    renderCircleScreen(body, { blocks: screenBlocks ?? [], t: tr, onAction: onScreenAction, onEmbedOpen });
+    renderCircleScreen(body, { blocks: screenBlocks ?? [], t: tr, onAction: onScreenAction, onEmbedOpen, deliveryOf: itemDeliveryOf });
   } else if (effectiveTab === 'noticeboard' && noticeboard) {
     // S1 #1 — the circle noticeboard (its own composer + post list).
     renderCircleNoticeboard(body, {
-      posts:    noticeboard.posts ?? [],
-      intent:   noticeboard.intent ?? 'ask',
-      busy:     noticeboard.busy ?? false,
+      // everything the host gives, never a list of names: an option left off such a list is built and reaches nobody
+      ...noticeboard,
+      // except the "+" menu's commands: on the board their answers would land in the conversation. Only the image entry
+      attachMenu: [],
+      deliveryOf: itemDeliveryOf,
       t:        tr,
-      onPost:   noticeboard.onPost,
-      onAction: noticeboard.onAction,
-      onIntent: noticeboard.onIntent,
-      // inline image attachments.
-      attachment:       noticeboard.attachment ?? null,
-      onAttach:         noticeboard.onAttach,
-      onClearAttach:    noticeboard.onClearAttach,
-      onViewAttachment: noticeboard.onViewAttachment,
       onEmbedOpen,
       // a circle an admin removed this person from: the board reads, it does not post
       readOnlyNote: typeof onCloseRemoved === 'function' ? tr(composerNoteKey ?? 'circle.membership.removed_note') : null,
@@ -383,6 +364,7 @@ export function renderCircleView(container, {
       tasks: Array.isArray(tasks) ? tasks : [],
       tr, onAction, onAddTask, viewerWebid, viewerIsAdmin, availability,
       members: Array.isArray(members) ? members : [], revealPolicy,
+      deliveryOf: itemDeliveryOf, taskItemOf,
     });
   } else if (effectiveTab === 'lists') {
     listsTab?.render?.(body);
@@ -412,7 +394,7 @@ export function renderCircleView(container, {
       }
       body.appendChild(renderBubble(row, {
         tr, onAction,
-        deliveryStateFor, deliveryReasonFor, deliveryWaitingFor, localActor, onRetryDelivery,
+        deliveryStateFor, deliveryReasonFor, deliveryWaitingFor, deliveryRelayGaveUpFor, localActor, onRetryDelivery,
         onEmbedButton, onEmbedOpen,
         media,
         viewerWebid, viewerIsAdmin, availability,
@@ -497,8 +479,10 @@ export function renderCircleView(container, {
     const attachControl = buildAttachControl({
       attachMenu, attachFileOpId,
       onAttach: onAttachMedia, onAttachCommand, onPinEntry,
+      // the circle's "+ → File" offers every type the one list stores (PDF, songs, voice notes, text), not pictures only
+      fileAccept: [...PICKABLE_MIMES].join(','),
       cls: (s) => `circle-view__${s}`,
-      tr, menuLabelKey: 'circle.view.attach',
+      tr, menuLabelKey: 'circle.view.attach', title: tr('circle.view.attach_title', { name: circle?.name || String(circle?.id ?? '') }),
     });
     if (attachControl) form.appendChild(attachControl);
 
@@ -509,6 +493,10 @@ export function renderCircleView(container, {
     input.placeholder = composerPlaceholder ?? tr('circle.view.composer_placeholder');
     input.setAttribute('aria-label', tr('circle.view.composer_placeholder'));
     if (composerPrefill) { input.value = composerPrefill; setTimeout(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }, 0); }
+    else if (kept?.value) {
+      input.value = kept.value;
+      if (kept.focused) setTimeout(() => { try { input.focus(); input.setSelectionRange(kept.start ?? input.value.length, kept.end ?? input.value.length); } catch { /* focus is a courtesy */ } }, 0);
+    }
     form.appendChild(input);
 
     const send = document.createElement('button');
@@ -596,8 +584,9 @@ export function renderCircleView(container, {
       const text = input.value.trim();
       if (!text) return;
       if (history) history.push(text);
-      onSend(text);
+      // cleared BEFORE the send: a send that renders at once must not find the sent text and keep it (above)
       input.value = '';
+      onSend(text);
       paintSuggest([]);
       // Keep focus so a quick burst of messages feels native.
       input.focus();
@@ -645,7 +634,7 @@ export function renderCircleView(container, {
  * The chips come from the SAME selector the chat stream uses (invariant #1/#3); the
  * host wires their taps (`onAction`) to the tasks agent + the mandate picker.
  */
-function renderTakenTab(body, { tasks = [], tr, onAction, onAddTask, viewerWebid = null, viewerIsAdmin = false, availability = null, members = [], revealPolicy = 'pairwise' } = {}) {
+function renderTakenTab(body, { tasks = [], tr, onAction, onAddTask, viewerWebid = null, viewerIsAdmin = false, availability = null, members = [], revealPolicy = 'pairwise', deliveryOf = null, taskItemOf = null } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'circle-view__taken';
 
@@ -704,6 +693,9 @@ function renderTakenTab(body, { tasks = [], tr, onAction, onAddTask, viewerWebid
       }
       card.appendChild(actRow);
     }
+    // a task added here that has not left this device says so, asked by the task's own id (the host's `taskItemOf`: the
+    // shared `taskRowItem`; the row's id is not the item's)
+    if (typeof taskItemOf === 'function') paintItemLine(card, taskItemOf(row), deliveryOf, tr);
     wrap.appendChild(card);
   }
   body.appendChild(wrap);
@@ -875,22 +867,39 @@ function renderLedenTab(body, { members = null, unreachable = null, selfWebid = 
  * Exported since the contact thread's own bubbles carry the same state (the two-phone walk's rows 9 and 11): one
  * builder, one set of classes, so a DM and a circle message can never word or shape the same fact differently.
  */
-export function buildDeliveryChip(state, { tr, onRetryDelivery = null, rowId = null, reason = null, waiting = null } = {}) {
-  const p = deliveryPresentation(state, { reason, waiting });
+export function buildDeliveryChip(state, { tr, onRetryDelivery = null, rowId = null, reason = null, waiting = null, relayGaveUp = null } = {}) {
+  const p = deliveryPresentation(state, { reason, waiting, relayGaveUp });
   if (!p) return null;
   const label = tr(p.labelKey, p.labelVars);
-  const el = document.createElement(p.retryable ? 'button' : 'span');
-  el.className = `circle-view__bubble-delivery circle-view__bubble-delivery--${p.state}`;
+  // the relay's give-up: its words BESIDE the rung's, shown, and the chip a retry (the shared presentation decides)
+  const hint = p.hintKey ? tr(p.hintKey) : null;
+  const said = hint ? `${label} · ${hint}` : label;
+  // THE MARK, and the words only where the presentation keeps them in view (a failure, a wait on the person); else the
+  // short words beside it ("2 of 5") or none. The words are always the label and the pointer's title, and a tap puts
+  // them in the line; once they show, a tap that can help is the retry.
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = `cc-btn cc-btn--ghost circle-view__bubble-delivery circle-view__bubble-delivery--${p.state}`;   // a text button of the family
   el.dataset.deliveryState = p.state;
-  el.setAttribute('aria-label', label);
-  el.title = label;
-  el.textContent = p.glyph;
-  if (p.retryable) {
-    el.type = 'button';
-    el.addEventListener('click', () => { if (typeof onRetryDelivery === 'function') onRetryDelivery(rowId); });
-  } else {
-    el.setAttribute('role', 'status');
-  }
+  el.setAttribute('aria-label', said);
+  el.title = said;
+  const shortWords = p.shortKey ? tr(p.shortKey, p.shortVars) : null;
+  const paint = (open) => {
+    el.dataset.words = open ? 'shown' : 'mark';
+    el.textContent = open ? `${p.glyph} ${label}` : (shortWords ? `${p.glyph} ${shortWords}` : p.glyph);
+    if (open && hint) {
+      el.dataset.deliveryHint = 'relay-gave-up';
+      const words = document.createElement('span');
+      words.className = 'circle-view__bubble-delivery-hint';
+      words.textContent = ` ${hint}`;
+      el.appendChild(words);
+    }
+  };
+  paint(p.wordsInView);
+  el.addEventListener('click', () => {
+    if (el.dataset.words !== 'shown') { paint(true); return; }
+    if (p.retryable && typeof onRetryDelivery === 'function') onRetryDelivery(rowId);
+  });
   return el;
 }
 
@@ -918,7 +927,7 @@ export function buildDeliveryChip(state, { tr, onRetryDelivery = null, rowId = n
  * @returns {boolean} whether a chip was found or placed
  */
 export function paintDeliveryChip(root, rowId, state, {
-  tr, onRetryDelivery = null, reason = null, waiting = null,
+  tr, onRetryDelivery = null, reason = null, waiting = null, relayGaveUp = null,
   // the contact thread's bubbles carry the same chip under their own class names (`cc-cthread__*`)
   bubbleClass = 'circle-view__bubble', metaClass = 'circle-view__bubble-meta',
 } = {}) {
@@ -926,22 +935,30 @@ export function paintDeliveryChip(root, rowId, state, {
   const bubble = root.querySelector(`.${bubbleClass}[data-row-id="${CSS.escape(String(rowId))}"]`);
   if (!bubble) return false;
   const existing = bubble.querySelector('.circle-view__bubble-delivery');
-  const next = buildDeliveryChip(state, { tr, onRetryDelivery, rowId, reason, waiting });
+  const next = buildDeliveryChip(state, { tr, onRetryDelivery, rowId, reason, waiting, relayGaveUp });
   if (!next) { existing?.remove(); return true; }   // a state that shows nothing must CLEAR the old chip
+  next.classList.add('circle-view__foot-part');
   if (existing) existing.replaceWith(next);
   else {
-    // No chip yet (the message was sent in a state that shows nothing). It belongs at the end of the
-    // bottom meta line, which is where the initial render puts it.
+    // No chip yet (the message was sent in a state that shows nothing). It belongs in the grey line under the bubble,
+    // last, after the time and who can read it, which is where the initial render puts it (chatLineFoot's order).
     const meta = bubble.querySelector(`.${metaClass}`) ?? bubble;
     meta.appendChild(next);
   }
   return true;
 }
 
+/** The card's media with its View bound to the message's author: a file this device does not hold is asked of them. */
+function withPoster(media, posterRef) {
+  if (typeof media?.openFull !== 'function') return media ?? {};
+  return { ...media, openFull: (line) => media.openFull(line, { posterRef }) };
+}
+
 function renderBubble(row, {
   tr, onAction,
   // δ.2 — delivery-icon plumbing; all three are optional.
-  deliveryStateFor = null, deliveryReasonFor = null, deliveryWaitingFor = null, localActor = null, onRetryDelivery = null,
+  deliveryStateFor = null, deliveryReasonFor = null, deliveryWaitingFor = null, deliveryRelayGaveUpFor = null,
+  localActor = null, onRetryDelivery = null,
   // S6.A — manifest-driven inline buttons carried on the bot event (payload.buttons).
   onEmbedButton = null,
   // tap a "See also" embed chip → open the referenced item's screen.
@@ -956,9 +973,17 @@ function renderBubble(row, {
   // §8 — report this message to the circle's admins (shown on others' human messages).
   onReportMessage = null,
 } = {}) {
+  // THE LINE (`.circle-view__bubble`, found by its row id): the small face beside someone else's line, then a column
+  // with the frame around what was said (`body`) and the one grey line under it (`meta`, chatLineFoot). The look is
+  // CHAT_LINE_LOOK (src/v2/uiParts.js) through the `--chat-*` properties; what goes where is src/v2/chatLine.js.
   const el = document.createElement('div');
   el.className = 'circle-view__bubble';
   el.dataset.rowId = row.id ?? '';
+  const col = document.createElement('div');
+  col.className = 'circle-view__bubble-col';
+  const body = document.createElement('div');
+  body.className = 'circle-view__bubble-body';
+  col.appendChild(body);
 
   // Bulletin restyle — the LLM-forward consent/handoff card. A bot bubble carrying
   // `payload.consent` styles as the reference card (dashed rust border, peach fill);
@@ -987,21 +1012,21 @@ function renderBubble(row, {
     const sender = document.createElement('div');
     sender.className = 'circle-view__bubble-sender';
     sender.textContent = senderText;
-    el.appendChild(sender);
+    body.appendChild(sender);
   }
 
-  // "only you" vs "whole circle" scope — one presentation of the message's `scope`
-  // data property (messageScope.js). Only on real chat bubbles; absent → 'self'.
-  // Bulletin restyle: demoted from a top chip to the bottom meta line (appended
-  // there below, together with delivery state + timestamp).
-  const _payload = row.event?.payload;
-  let scopeEl = null;
-  if (_payload && _payload.kind === 'chat-message') {
-    const scope = _payload.scope === 'circle' ? 'circle' : 'self';
-    scopeEl = document.createElement('span');
-    scopeEl.className = `circle-view__scope circle-view__scope--${scope}`;
-    scopeEl.textContent = tr(`circle.scope.${scope}`);
+  // the small avatar beside what someone else said: their initial on their own colour (chatLineFace; none on mine,
+  // none for the app). The colour is the person's (looks.js), set here because it is theirs, not the theme's.
+  const face = chatLineFace(row, { mine: isMine, label: senderText });
+  if (face) {
+    const f = document.createElement('span');
+    f.className = 'circle-view__face';
+    f.setAttribute('aria-hidden', 'true');   // the name is in the bubble; a screen reader should not hear it twice
+    f.textContent = face.initial;
+    if (face.colour) { f.style.background = face.colour.avatar; f.dataset.colour = face.colour.id; }
+    el.appendChild(f);
   }
+  el.appendChild(col);
 
   // The item's small kind chip (the shared item-kind vocabulary, the same icon and word as an embed chip of that
   // type). Plain chat carries none.
@@ -1011,7 +1036,7 @@ function renderBubble(row, {
     tag.className = 'circle-view__bubble-kind';
     tag.dataset.kind = kindChip.type;
     tag.textContent = `${kindChip.icon} ${tr(kindChip.labelKey)}`;
-    el.appendChild(tag);
+    body.appendChild(tag);
   }
 
   // A row with no text of its own falls back to a label for its TYPE — and if no such label is declared,
@@ -1022,13 +1047,25 @@ function renderBubble(row, {
   const typeKey = `circle.streamAction.${row.type ?? 'unknown'}`;
   const typeLabel = tr(typeKey);
   const fullText = pickRowText(row) ?? (typeLabel === typeKey ? '' : typeLabel) ?? '';
+  // a file said in words (chatLineFile): its name, then what it is ("Text file"), in place of the line's own text and
+  // of a box inside the bubble. A picture keeps showing itself (its card, below).
+  const cardEmbed = row.event?.payload?.card;
+  const file = chatLineFile(cardEmbed, fullText);
+  // every file is said in words, a picture too (its thumbnail above them): its name once, never its mime, its size in
+  // pixels or a kind icon (Frits 2026-12-27). What the line says beside the file (`file.text`) stays under it.
+  const fileInWords = !!file;
+  if (fileInWords) body.appendChild(paintFileInWords(file, cardEmbed, { tr, media: withPoster(media, row.event?.actor ?? null) }));
   const text = document.createElement('div');
   text.className = 'circle-view__bubble-text';
   // Chunk long BOT bubbles (verify-summary et al.) to a preview + a "Show more" toggle; short bubbles and
   // non-bot lines render whole. Same chunkBubble the mobile shell uses → identical truncation.
   const isBot = row.event?.actor === 'bot';
   const { head, rest } = isBot ? chunkBubble(fullText) : { head: fullText, rest: '' };
-  if (rest === '') { text.textContent = fullText; el.appendChild(text); }
+  if (fileInWords) {
+    // the file's words stand for the line; words said beside it stay
+    if (file.text) { text.textContent = file.text; body.appendChild(text); }
+  }
+  else if (rest === '') { text.textContent = fullText; body.appendChild(text); }
   else {
     let open = false;
     const toggle = document.createElement('button');
@@ -1036,12 +1073,12 @@ function renderBubble(row, {
     toggle.className = 'cc-btn cc-btn--quiet circle-view__bubble-more';
     const paint = () => {
       text.textContent = open ? fullText : `${head}…`;
-      toggle.textContent = tr(open ? 'circle.bubble.show_less' : 'circle.bubble.show_more', { defaultValue: open ? 'Show less' : 'Show more' });
+      toggle.textContent = tr(open ? 'circle.bubble.show_less' : 'circle.bubble.show_more');
     };
     toggle.addEventListener('click', () => { open = !open; paint(); });
     paint();
-    el.appendChild(text);
-    el.appendChild(toggle);
+    body.appendChild(text);
+    body.appendChild(toggle);
   }
 
   // A message carrying an embed CARD (`payload.card`) renders it through the shared domAdapter
@@ -1050,12 +1087,12 @@ function renderBubble(row, {
   // explicitly, so the other three rendered as nothing — the adapter could paint them all along.
   // `media.opener` opens a photo's sealed inline thumbnail; no opener (or a wrong key) → the chip's
   // placeholder. Best-effort: a chip failure never eats the bubble.
-  const cardEmbed = row.event?.payload?.card;
-  if (cardEmbed && typeof cardEmbed.kind === 'string' && cardEmbed.kind.endsWith('-card')) {
+  if (!fileInWords && cardEmbed && typeof cardEmbed.kind === 'string' && cardEmbed.kind.endsWith('-card')) {
     try {
-      el.appendChild(renderToDom(
+      body.appendChild(renderToDom(
         { kind: 'embed-card', embed: cardEmbed, messageId: row.id, lifecycleState: 'live' },
-        { doc: document, media: media ?? {}, t: tr },
+        // the card's View asks the message's author for a file this device does not hold
+        { doc: document, media: withPoster(media, row.event?.actor ?? null), t: tr },
       ));
     } catch { /* placeholder-less failure — the text line stands */ }
   }
@@ -1076,7 +1113,7 @@ function renderBubble(row, {
     } else {
       prov.textContent = tr(provenance.llmUsed ? 'circle.view.provenance_llm' : 'circle.view.provenance_direct');
     }
-    el.appendChild(prov);
+    body.appendChild(prov);
   }
 
   // Per-row action chips (Ik help / Negeer / Ik doe ze …).  Substrate
@@ -1100,18 +1137,7 @@ function renderBubble(row, {
       });
       actRow.appendChild(btn);
     }
-    el.appendChild(actRow);
-  }
-
-  // §8 — report affordance on ANOTHER member's human message (not own, not a bot). Files a
-  // `message` report into the governance report host (→ the admin Reports section).
-  if (typeof onReportMessage === 'function' && !rowIsOwn && row?.actor !== 'bot' && row?.id) {
-    const rep = document.createElement('button');
-    rep.type = 'button';
-    rep.className = 'cc-btn cc-btn--quiet circle-view__bubble-report';
-    rep.textContent = tr('circle.governance.report_message');
-    rep.addEventListener('click', () => onReportMessage(row.id, row));
-    el.appendChild(rep);
+    body.appendChild(actRow);
   }
 
   // Mandate legibility — when a task row carries issued mandates
@@ -1122,7 +1148,7 @@ function renderBubble(row, {
     ?? row.event?.payload?.source?.taskGrants
     ?? null;
   if (Array.isArray(taskGrants) && taskGrants.length) {
-    el.appendChild(renderMandateLegibility(taskGrants, { t: tr }));
+    body.appendChild(renderMandateLegibility(taskGrants, { t: tr }));
   }
 
   // embeds[] — cross-object "See also" chips the message carries (a bot reply
@@ -1149,7 +1175,7 @@ function renderBubble(row, {
       if (tappable) chip.addEventListener('click', () => onEmbedOpen({ type: e.type, ref: e.ref, screen }));
       wrap.appendChild(chip);
     }
-    el.appendChild(wrap);
+    body.appendChild(wrap);
   }
 
   // S6.A — manifest-driven inline buttons (the resurrected "inline menu"): an op
@@ -1182,7 +1208,7 @@ function renderBubble(row, {
       btn.addEventListener('click', () => onEmbedButton(b));   // pass the whole button so a non-circle source survives
       bRow.appendChild(btn);
     }
-    if (bRow.childNodes.length) el.appendChild(bRow);
+    if (bRow.childNodes.length) body.appendChild(bRow);
   }
 
   // δ.2 — delivery-state icon for locally-sent chat messages.  Only
@@ -1195,43 +1221,112 @@ function renderBubble(row, {
   // Delivery state, driven by the SHARED presentation table (`deliverySettings.js`) rather than an
   // if/else per state. The chain this replaced knew three states and would have rendered the far-end ones
   // — `reached-device`, `stored` — as silence, in the one place they are worth showing.
-  let deliveryEl = null;
-  if (typeof deliveryStateFor === 'function' && isMine) {
-    // States marked `show: false` render nothing — the happy path stays clean.
-    deliveryEl = buildDeliveryChip(deliveryStateFor(row.id), {
-      tr, onRetryDelivery, rowId: row.id,
+  // THE ONE GREY LINE under the bubble (chatLineFoot): who can read it · how far my own line got · when. Always there,
+  // never pills; the separators are the look's (`--chat-foot-join`, between the parts). The delivery part is the ONE
+  // chip builder (`buildDeliveryChip`), so the in-place repaint below draws the same thing.
+  const foot = chatLineFoot(row, {
+    mine: isMine,
+    delivery: typeof deliveryStateFor === 'function' && isMine ? {
+      state: deliveryStateFor(row.id),
       reason: typeof deliveryReasonFor === 'function' ? deliveryReasonFor(row.id) : null,
       waiting: typeof deliveryWaitingFor === 'function' ? deliveryWaitingFor(row.id) : null,
+      relayGaveUp: typeof deliveryRelayGaveUpFor === 'function' ? deliveryRelayGaveUpFor(row.id) : null,
+    } : null,
+  });
+  // the line's menu: the rows the shared menu module says (`messageMenuRows`: "Report message" on someone else's line,
+  // to the circle's admins). Reporting is a safety path, so it is reached four ways: a right-click (a long press in
+  // Chrome on Android fires the same event; iOS Safari does not), the "⋯" button on the line (always shown where there
+  // is no hover), and the keyboard: the line takes focus, the ContextMenu key or Shift+F10 opens it. No rows = no menu,
+  // no button, no focus stop; the browser's own menu stays.
+  const menuRows = messageMenuRows(row, { mine: rowIsOwn || isMine, canReport: typeof onReportMessage === 'function' });
+  if (menuRows.length) {
+    const acts = { report: () => onReportMessage(row.id, row) };
+    const openLineMenu = () => openMenu({
+      title: senderText ?? '',
+      className: 'circle-view__message-menu', t: tr,
+      rows: menuRows.filter((r) => typeof acts[r.id] === 'function').map((r) => ({
+        label: tr(r.labelKey), sub: r.subKey ? tr(r.subKey) : null, opens: r.opens, danger: r.danger,
+        className: 'circle-view__message-menu-item', dataset: { action: r.id }, onPress: acts[r.id],
+      })),
     });
+    el.tabIndex = 0;
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); openLineMenu(); });
+    el.addEventListener('keydown', (e) => {
+      if (e.target !== el) return;   // a button inside the line keeps its own keys
+      if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); openLineMenu(); }
+    });
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'cc-btn cc-btn--ghost circle-view__line-more';   // a text button of the family (BUTTON_LOOK)
+    more.textContent = '⋯';
+    more.setAttribute('aria-label', tr('circle.message_menu.open'));
+    more.addEventListener('click', openLineMenu);
+    el.appendChild(more);
   }
 
-  // Bottom meta line (the site's `.msg .src` pattern): ONE small mono line with
-  // delivery state · audience scope · timestamp, in that order.
-  const metaChildren = [];
-  if (deliveryEl) metaChildren.push(deliveryEl);
-  if (scopeEl) metaChildren.push(scopeEl);
-  const timeText = formatTimeLabel(row.ts);
-  if (timeText) {
-    const time = document.createElement('span');
-    time.className = 'circle-view__bubble-time';
-    time.textContent = timeText;
-    metaChildren.push(time);
-  }
-  if (metaChildren.length) {
+  if (foot.parts.length) {
     const meta = document.createElement('div');
-    meta.className = 'circle-view__bubble-meta';
-    for (const c of metaChildren) meta.appendChild(c);
-    el.appendChild(meta);
+    meta.className = `circle-view__bubble-meta circle-view__bubble-meta--${foot.align}`;
+    for (const part of foot.parts) {
+      let node = null;
+      if (part.part === 'audience') {
+        node = document.createElement('span');
+        node.className = `circle-view__scope circle-view__scope--${part.scope}`;
+        node.textContent = tr(part.key);
+      } else if (part.part === 'delivery') {
+        node = buildDeliveryChip(deliveryStateFor(row.id), {
+          tr, onRetryDelivery, rowId: row.id,
+          reason: typeof deliveryReasonFor === 'function' ? deliveryReasonFor(row.id) : null,
+          waiting: typeof deliveryWaitingFor === 'function' ? deliveryWaitingFor(row.id) : null,
+          relayGaveUp: typeof deliveryRelayGaveUpFor === 'function' ? deliveryRelayGaveUpFor(row.id) : null,
+        });
+      } else if (part.part === 'time') {
+        node = document.createElement('span');
+        node.className = 'circle-view__bubble-time';
+        node.textContent = part.text;
+      }
+      if (node) { node.classList.add('circle-view__foot-part'); meta.appendChild(node); }
+    }
+    col.appendChild(meta);
   }
 
   return el;
 }
 
-function formatTimeLabel(ts) {
-  if (typeof ts !== 'number' || !Number.isFinite(ts)) return '';
-  // The household's clock, the same on every shell ("23:22") — not the BROWSER's locale, which painted "11:22 PM"
-  // in a Dutch screen whenever the browser itself was English.
-  return timeWords(ts);
+/**
+ * A file in a bubble, said in words (chatLineFile): a picture's thumbnail first (the sealed inline one, opened with the
+ * circle's key by the shared card renderer's `mediaThumbnail`), then its name — a text button that opens it when this
+ * device can (the circle's gated read, `media.openFull`) — and under it what it is ("Text file", "Picture").
+ */
+function paintFileInWords(file, card, { tr, media }) {
+  const box = document.createElement('div');
+  box.className = 'circle-view__file';
+  const line = card?.snapshot?.source && typeof card.snapshot.source === 'object' ? card.snapshot.source : null;
+  const canOpen = !!(line && typeof media?.openFull === 'function');
+  const open = () => openMediaLightbox(document, { openFull: media.openFull, line, mime: line.enc?.mime ?? card.snapshot?.mime, alt: file.name, t: tr });
+  if (file.picture) {
+    const thumb = mediaThumbnail(document, card, { opener: media?.opener, alt: file.name });
+    if (thumb) {
+      if (canOpen) { thumb.classList.add('cc-media-thumb--clickable'); thumb.addEventListener('click', open); }
+      box.appendChild(thumb);
+    }
+  }
+  const name = document.createElement(canOpen ? 'button' : 'span');
+  name.className = 'circle-view__file-name';
+  if (canOpen) name.classList.add('cc-btn', 'cc-btn--ghost');   // a text button: the ghost kind (uiParts.js BUTTON_LOOK)
+  name.textContent = file.name || tr(file.kindKey);
+  if (canOpen) {
+    name.type = 'button';
+    name.addEventListener('click', open);
+  }
+  box.appendChild(name);
+  if (file.name) {
+    const kind = document.createElement('span');
+    kind.className = 'circle-view__file-kind';
+    kind.textContent = tr(file.kindKey);
+    box.appendChild(kind);
+  }
+  return box;
 }
 
 /**
@@ -1343,18 +1438,41 @@ function formatDayLabel(ts, tr) {
 function collectMoreActions(more, tr, policy, availability = null, viewerIsAdmin = false) {
   if (!more || typeof more !== 'object') return [];
   const out = [];
-  for (const action of circleActions(basisManifest, { policy, platform: 'web', availability, isAdmin: viewerIsAdmin })) {
-    const fn = more[action.id];
+  for (const row of moreMenuRows(circleActions(basisManifest, { policy, platform: 'web', availability, isAdmin: viewerIsAdmin }))) {
+    const fn = more[row.id];
     if (typeof fn === 'function') {
       out.push({
-        id: action.id, label: tr(action.labelKey), run: fn,
-        ...(action.disabled ? { disabled: true } : {}),
-        // why it is greyed (an admin-only entry for a member) — said beside it, not left to a dead click
-        ...(action.reasonKey ? { reason: tr(action.reasonKey) } : {}),
+        id: row.id, label: tr(row.labelKey), run: fn, opens: row.opens,
+        ...(row.disabled ? { disabled: true } : {}),
+        // why it cannot be used yet (an admin-only entry while the roster is unknown) — said under it, not a dead click
+        ...(row.reasonKey ? { reason: tr(row.reasonKey) } : {}),
       });
     }
   }
   return out;
 }
 
+/** The "On your list" block: hidden until the read answers with at least one entry (the phone's block, alike). */
+function paintOnYourList(load, tr) {
+  const block = document.createElement('section');
+  block.className = 'circle-view__on-your-list';
+  block.dataset.testid = 'circle-detail-on-your-list';
+  block.hidden = true;
+  Promise.resolve().then(load).then((entries) => {
+    const list = Array.isArray(entries) ? entries : [];
+    if (!list.length) return;
+    const title = document.createElement('h3');
+    title.className = 'circle-view__on-your-list-title';
+    title.textContent = tr('circle.on_your_list');
+    block.appendChild(title);
+    for (const e of list) {
+      const row = document.createElement('div');
+      row.className = 'circle-view__on-your-list-row';
+      row.textContent = e?.text || e?.title || e?.label || String(e?.id ?? '');
+      block.appendChild(row);
+    }
+    block.hidden = false;
+  }, () => { /* no read, no block */ });
+  return block;
+}
 

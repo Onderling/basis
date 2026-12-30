@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { createCircleStores, memoryDataSource } from '@onderling/item-store';
-import { createCircleCacheMedium } from '../../src/v2/circleCacheMedium.js';
+import { createCircleCacheMedium, podKeyOf } from '../../src/v2/circleCacheMedium.js';
 
 // A mock circle pod: a StorageBackend (put/get/list), plus a visible seal so we can assert ciphertext.
 function mockPod() {
@@ -36,19 +36,21 @@ describe('createCircleCacheMedium — sealed write-through / read-through', () =
     const medium = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'A', resolvePod: async () => ({ backend: pod.backend, sealed: true, strategy: pod.strategy }) });
     const res = await medium.write(URI, 'hello');
     expect(res.queued).toBeUndefined();                    // pod reachable → not parked
-    expect(await pod.backend.get(URI)).toBe('SEALED(hello)');   // ciphertext on the pod, never 'hello'
+    expect(await pod.backend.get(podKeyOf(URI))).toBe('SEALED(hello)');   // ciphertext on the pod (relative to its root), never 'hello'
   });
 
-  it('a FRESH device opens the item by reading through the pod (A writes → pod → B opens)', async () => {
+  it('a FRESH device does NOT read a row through the pod: a row enters only as a judged statement', async () => {
     const pod = mockPod();
     const resolvePod = async () => ({ backend: pod.backend, sealed: true, strategy: pod.strategy });
     const a = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'A', resolvePod });
     await a.write(URI, 'device-A-note');
+    expect(await pod.backend.get(podKeyOf(URI))).toBe('SEALED(device-A-note)');   // the write still goes through
 
-    // Device B: a fresh LOCAL cache, same pod → local miss → read-through → OPENED plaintext.
-    // (The medium is a core.DataSource adapter: `read` returns the VALUE, not the PseudoPod's {bytes} record.)
-    const b = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'B', resolvePod });
-    expect(await b.read(URI)).toBe('device-A-note');
+    // Device B: a fresh local cache, same pod → a local miss stays a miss, and nothing is cached.
+    const localB = createMemoryBackend();
+    const b = createCircleCacheMedium({ localBackend: localB, deviceId: 'B', resolvePod });
+    expect(await b.read(URI)).toBeNull();
+    expect(await b.read(URI)).toBeNull();
   });
 
   it('honest degrade: no pod (offline) → the write PARKS in the queue, nothing hits the pod', async () => {
@@ -80,38 +82,65 @@ describe('createCircleCacheMedium — as a circle store medium (via createCircle
     });
     await stores.getStore('pod-circle').put({ type: 'task', text: 'buy milk' });
 
-    // The circle's item landed on the pod as CIPHERTEXT (sealed), under its container.
-    const podKeys = await pod.backend.list('mem://circles/pod-circle/');
+    // The circle's item landed on the pod as CIPHERTEXT (sealed), under the circle pod's items container.
+    const podKeys = await pod.backend.list('items/');
     expect(podKeys.length).toBeGreaterThan(0);
     for (const k of podKeys) expect(await pod.backend.get(k)).toMatch(/^SEALED\(/);
   });
 });
 
-describe('createCircleCacheMedium — catch-up enumeration (a fresh device DISCOVERS pod items)', () => {
-  it('a fresh device sees nothing until catchUp, then lists everything the pod holds', async () => {
+describe('createCircleCacheMedium — a fresh device does not take rows from the pod', () => {
+  it('rows another device wrote to the pod are not listed: they arrive as statements, never as rows', async () => {
     const pod = mockPod();
     const resolvePod = async () => ({ backend: pod.backend, sealed: true, strategy: pod.strategy });
-
-    // Device A writes two items to the pod-backed circle.
     const mediumA = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'A', resolvePod });
     const a = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => mediumA });
     await a.getStore('c1').put({ type: 'task', text: 'one' });
-    await a.getStore('c1').put({ type: 'task', text: 'two' });
-
-    // Device B: a FRESH local cache, same pod. It has no local keys → list() finds nothing (the gap).
     const mediumB = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'B', resolvePod });
     const b = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => mediumB });
-    expect(await b.getStore('c1').list()).toHaveLength(0);        // read-through per-key can't help — B has no ids
-
-    // Catch-up enumerates the pod + reads each through → the store's next list() discovers them.
-    const { pulled } = await mediumB.catchUp();
-    expect(pulled).toBe(2);
-    const items = await b.getStore('c1').list();
-    expect(items.map((i) => i.text).sort()).toEqual(['one', 'two']);
+    expect(await b.getStore('c1').list()).toHaveLength(0);
+    expect(typeof mediumB.catchUp, 'a row catch-up would put pod rows in the store unjudged').toBe('undefined');
   });
 
-  it('catchUp is a no-op honest-degrade when the pod is unreachable', async () => {
-    const medium = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'B', resolvePod: async () => null });
-    expect(await medium.catchUp()).toEqual({ pulled: 0 });
+  it("a row only on the pod is not in the store by its id: the lane's read of a statement's row finds nothing", async () => {
+    const pod = mockPod();
+    const resolvePod = async () => ({ backend: pod.backend, sealed: true, strategy: pod.strategy });
+    const mediumA = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'A', resolvePod });
+    const a = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => mediumA });
+    const forged = await a.getStore('c1').put({ type: 'task', text: 'put on the pod, never stated' });
+    const mediumB = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'B', resolvePod });
+    const b = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => mediumB });
+    expect(await b.getStore('c1').get(forged.id)).toBeNull();
+    expect(await b.getStore('c1').list()).toHaveLength(0);   // and it was not cached by that read
+  });
+});
+
+// A row's write lands on the circle's pod: the store writes at its logical root (`mem://circles/<id>/items/<id>.json`),
+// which the pod refuses as an address outside it; mapped onto the circle's pod root it lands, and N writes leave
+// nothing parked (each parked write was a new queue entry, kept in persistent storage, without bound).
+import { podStorageBackend } from '@onderling/pod-client';
+
+describe('createCircleCacheMedium — a row lands on the circle pod', () => {
+  const ROOT = 'pseudo-pod://central/circles/c1';
+  function strictPod() {
+    const files = new Map();
+    const inside = (uri) => { if (!String(uri).startsWith(`${ROOT}/`)) throw Object.assign(new Error(`outside the pod: ${uri}`), { code: 'FORBIDDEN' }); };
+    const podClient = {
+      write: async (uri, body) => { inside(uri); files.set(uri, body); },
+      read: async (uri) => { inside(uri); if (!files.has(uri)) throw Object.assign(new Error('nf'), { code: 'NOT_FOUND' }); return { content: files.get(uri) }; },
+      list: async () => ({ entries: [] }),
+    };
+    return { files, backend: podStorageBackend(podClient, { base: ROOT }) };
+  }
+
+  it('N row writes land under the circle pod root and leave no queue', async () => {
+    const pod = strictPod();
+    const medium = createCircleCacheMedium({ localBackend: createMemoryBackend(), deviceId: 'A', resolvePod: async () => ({ backend: pod.backend, sealed: false, strategy: null, circleRootUri: ROOT }) });
+    const store = createCircleStores({ dataSource: memoryDataSource(), registry, dataSourceFor: () => medium }).getStore('c1');
+    for (let i = 0; i < 5; i += 1) await store.put({ type: 'task', text: `taak ${i}` });
+    const [one] = await store.list();
+    await store.put({ ...one, text: 'nog eens' });
+    expect(await medium.pseudoPod.writeThroughPendingCount()).toBe(0);
+    expect([...pod.files.keys()].filter((k) => k.startsWith(`${ROOT}/items/`))).toHaveLength(5);
   });
 });

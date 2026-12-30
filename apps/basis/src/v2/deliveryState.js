@@ -24,6 +24,22 @@ export {
   deliveryStates, isDeliveryState, advanceDelivery,
 } from '@onderling/kring-host/deliveryState';
 
+/**
+ * Did a send GO OUT, in the secure agent's own terms: anything but `delivered: false`, and not held. A route answers
+ * its own shape when it delivers (`{held: false, delivered: true}`, or the transport's raw answer with no `delivered`
+ * at all); `{held: true, delivered: false}` is held for later, `{delivered: false}` refused or not acked
+ * (createSecureAgent's `notDeliveredThrows`). Counting only `delivered === true` made the Nearby room say it reached
+ * nobody while its offer arrived. This is a fact about the wire, not the ladder: what a person is SHOWN about a message
+ * is the delivery state above (`deliveryAfterSend`), never this.
+ * @param {any} r  a send's answer
+ * @returns {boolean}
+ */
+export function sendWentOut(r) {
+  if (!r || typeof r !== 'object') return false;
+  if (r.delivered === true) return true;
+  return r.held !== true && r.delivered !== false;
+}
+
 /** Every state → its locale key. Shared, so web and mobile cannot word the same fact differently. */
 export const DELIVERY_LABELS = Object.freeze({
   [DELIVERY.PENDING]:       'circle.chat.delivery.pending',
@@ -32,6 +48,24 @@ export const DELIVERY_LABELS = Object.freeze({
   [DELIVERY.MAYBE]:         'circle.chat.delivery.maybe_received',
   [DELIVERY.STORED]:        'circle.chat.delivery.stored',
 });
+
+/** Why a circle line waits while a restored device's history is not back (restoreHold.js): its reason here, and the mark
+ *  on its log entry (`payload.heldFor`), so a restart still knows the line and still sends it. */
+export const HELD_FOR_HISTORY = 'circle-history';
+/** …and while the address this device speaks from is retired in the circle: on a restored device, until the person retires
+ *  their other devices; … */
+export const HELD_FOR_RETIRE = 'retire-first';
+/** … on a restored device that still has to retire the others and that no member answered: they may be away, or may have
+ *  retired the address it came back at, which nobody tells it (circleLanes.js). Either way out lets the line go. */
+export const HELD_FOR_HISTORY_OR_RETIRE = 'history-or-retire';
+/** … on any other, until the new address another device of the person moved to is handed to it. */
+export const HELD_FOR_ADDRESS = 'address-moving';
+const HELD_REASONS = new Set([HELD_FOR_HISTORY, HELD_FOR_RETIRE, HELD_FOR_HISTORY_OR_RETIRE, HELD_FOR_ADDRESS]);
+/** Whether a delivery reason is one of those: the line is kept here and goes by itself. */
+export const isHeldReason = (reason) => HELD_REASONS.has(reason);
+/** A chat line kept back and not signed yet. Only the device that wrote it signs it, so it stays there until then: the
+ *  person's mirror and export leave it out, and one that arrives is refused. */
+export const isHeldLine = (e) => e?.type === 'chat-message' && isHeldReason(e.payload?.heldFor) && !e.payload.statement;
 
 /**
  * A failure's reason → its own words, when the fan knew why (`fanOutReason`, kept beside the state by the delivery map).
@@ -42,6 +76,11 @@ export const DELIVERY_REASON_LABELS = Object.freeze({
   'persona-no-connection': 'circle.chat.delivery.persona_no_connection',
   // …or the message is HELD for that reason (a hold-forward send): waiting, not failed — it goes out by itself
   'persona-waiting': 'circle.chat.delivery.persona_waiting',
+  // a circle line kept while a restored device waits for that circle's history (restoreHold.js): it goes by itself after
+  [HELD_FOR_HISTORY]: 'circle.chat.delivery.history_waiting',
+  [HELD_FOR_RETIRE]: 'circle.chat.delivery.retire_waiting',
+  [HELD_FOR_HISTORY_OR_RETIRE]: 'circle.chat.delivery.history_or_retire_waiting',
+  [HELD_FOR_ADDRESS]: 'circle.chat.delivery.address_waiting',
   // a turn to a contact held on this device until it has a connection (no connection point yet): waiting, not failed
   'held': 'circle.chat.delivery.held_waiting',
   // the one person this turn was for could not be reached right now — retrying helps once they are
@@ -50,7 +89,15 @@ export const DELIVERY_REASON_LABELS = Object.freeze({
   'unknown-address': 'circle.chat.delivery.unknown_address',
   // still sending after a while, for no reason anyone named (`createAppDeliveryMap`): waiting, not failed
   'waiting-for-connection': 'circle.chat.delivery.waiting_for_connection',
+  // refused at the send gate for the wire: the other side refused this build's Basis version (this device is older) …
+  'wire-older': 'circle.chat.delivery.wire_older',
+  // … or this device refused theirs (they are older): nothing goes until they update
+  'wire-peer-older': 'circle.chat.delivery.wire_peer_older',
 });
+
+/** Beside a failure: this device let a held copy go (its time ran out, or the hold was full), and nothing sends that one
+ *  again but a retry. It has no words of its own; it keeps another member's re-tell from calling the line sent. */
+export const HOLD_LET_GO = 'hold-let-go';
 
 /**
  * WHO A LINE STILL WAITS FOR: the `state` of the silent `delivery-state` log entry a circle fan writes when some members
@@ -60,6 +107,12 @@ export const DELIVERY_REASON_LABELS = Object.freeze({
 export const DELIVERY_WAITING_ENTRY = 'on-its-way';
 /** Its words on the bubble, in place of the rung's while someone waits: `{{reached}}` sent of `{{of}}`. */
 export const DELIVERY_WAITING_LABEL = 'circle.chat.delivery.on_its_way';
+
+/**
+ * The words BESIDE the rung when the relay gave up on a message (the map's `relayGaveUpOf`): a retry hint, not a rung,
+ * not a reason, never synced. The rung keeps its own words; a tap on the hint re-sends under the same id.
+ */
+export const DELIVERY_RELAY_GAVE_UP_HINT = 'circle.chat.delivery.relay_gave_up_hint';
 
 /** How long a message may say "sending" before it says it is waiting for a connection. */
 export const PENDING_SAYS_WAITING_MS = param({ key: 'delivery.pendingSaysWaitingMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });

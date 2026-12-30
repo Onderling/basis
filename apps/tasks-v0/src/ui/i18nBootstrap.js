@@ -32,7 +32,7 @@
  *
  * DOM attribute conventions:
  *   - `data-i18n="key"`             → sets `.textContent = t(key)`
- *   - `data-i18n-html="key"`        → sets `.innerHTML = t(key)` (CAUTION: caller verifies the JSON value is safe)
+ *   - `data-i18n-html="key"`        → sets `.innerHTML` from the locale value (ours); each `{{param}}` lands as TEXT in a slot, never as markup
  *   - `data-i18n-attr-<name>="key"` → sets `el.setAttribute(name, t(key))`
  *   - `data-i18n-params='{"x":1}'`  → optional JSON params for interpolation
  *
@@ -179,7 +179,11 @@ export function walkAndTranslate(root) {
   for (const el of root.querySelectorAll('[data-i18n-html]')) {
     const key = el.getAttribute('data-i18n-html');
     if (!key) continue;
-    el.innerHTML = t(key, _readParams(el));
+    const params = _readParams(el);
+    el.innerHTML = _withSlots(key, params);
+    for (const slot of el.querySelectorAll('[data-i18n-param]')) {
+      slot.textContent = String(params?.[slot.getAttribute('data-i18n-param')] ?? '');
+    }
   }
   // data-i18n-attr-<name> — for title, placeholder, aria-label, etc.
   for (const el of root.querySelectorAll('*')) {
@@ -190,6 +194,17 @@ export function walkAndTranslate(root) {
       el.setAttribute(attrName, t(a.value));
     }
   }
+}
+
+/**
+ * The locale value of `key` for an HTML place: the value itself is ours (the locale files), a param may come from
+ * anyone, so each `{{name}}` that has a param becomes an empty `<span data-i18n-param="name">` the walker fills with
+ * textContent after the parse. A missing param stays the literal `{{name}}`, as in `t()`.
+ */
+function _withSlots(key, params) {
+  const raw = t(key);
+  if (!params || typeof params !== 'object') return raw;
+  return raw.replace(/\{\{(\w+)\}\}/g, (m, name) => (params[name] !== undefined ? `<span data-i18n-param="${name}"></span>` : m));
 }
 
 function _readParams(el) {

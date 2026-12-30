@@ -48,7 +48,7 @@ export const SHARE_POSTURES = Object.freeze(['closed', 'copy', 'trusted', 'regis
 export const isCanonicalPosture = (p) => p === 'canonical';
 
 /**
- * Walk an item's own string fields and run each through `openText`. `openText` (the sealing/`open` shape)
+ * Walk an item's strings, at any depth, and run each through `openText`. `openText` (the sealing/`open` shape)
  * passes non-sealed text through unchanged, so this is safe to run over every string field — plaintext
  * stays plaintext, only sealed envelopes are opened. Returns a NEW item (never mutates the stored one).
  *
@@ -57,10 +57,16 @@ export const isCanonicalPosture = (p) => p === 'canonical';
  */
 export async function unsealItem(item, openText) {
   if (!item || typeof item !== 'object' || typeof openText !== 'function') return item;
-  const out = { ...item };
-  for (const [k, v] of Object.entries(item)) {
-    if (typeof v === 'string') out[k] = await openText(v);
-  }
+  return mapStrings(item, openText);
+}
+
+/** The value with every string in it, at any depth, run through `fn`; a NEW value, its shape, numbers and flags as they were. */
+async function mapStrings(value, fn) {
+  if (typeof value === 'string') return fn(value);
+  if (Array.isArray(value)) { const out = []; for (const v of value) out.push(await mapStrings(v, fn)); return out; }
+  if (!value || typeof value !== 'object') return value;
+  const out = {};
+  for (const [k, v] of Object.entries(value)) out[k] = await mapStrings(v, fn);
   return out;
 }
 
@@ -77,13 +83,14 @@ export const SEAL_RESERVED_KEYS = Object.freeze(new Set([
 ]));
 
 /**
- * WRITE-SIDE symmetric companion to `unsealItem` — walk an item's own CONTENT string fields and run each
+ * WRITE-SIDE symmetric companion to `unsealItem` — walk an item's own CONTENT, every string at any depth (labels in a
+ * list, a photo's name, a nested preview: readable beside a sealed text they give it away), and run each
  * through `sealText` (a per-string sealer, e.g. the injected `recipientStrategy({recipients}).seal`), leaving
- * the reserved structural keys (`SEAL_RESERVED_KEYS`) untouched so the item stays listable/attributable.
+ * the item's own reserved structural keys (`SEAL_RESERVED_KEYS`) untouched so the item stays listable/attributable.
  * Returns a NEW item (never mutates the stored one). The crypto is INJECTED — item-store never imports
  * `@onderling/pod-client` (invariant #5); `sealText` carries the recipient public keys in its closure.
  *
- * Read-side symmetry: `unsealItem(item, open)` opens EVERY string field, and a non-sealed field passes
+ * Read-side symmetry: `unsealItem(item, open)` opens EVERY string, and a non-sealed field passes
  * through `open` unchanged — so sealing only the content fields here round-trips cleanly (the reserved
  * plaintext keys pass straight through the reader's `open`).
  *
@@ -95,7 +102,7 @@ export async function sealItem(item, sealText, { reserved = SEAL_RESERVED_KEYS }
   if (!item || typeof item !== 'object' || typeof sealText !== 'function') return item;
   const out = { ...item };
   for (const [k, v] of Object.entries(item)) {
-    if (typeof v === 'string' && v.length > 0 && !reserved.has(k)) out[k] = await sealText(v);
+    if (!reserved.has(k)) out[k] = await mapStrings(v, (text) => (text ? sealText(text) : text));
   }
   return out;
 }

@@ -25,6 +25,8 @@ export const SCREEN_SECTIONS = Object.freeze({
   memberCard: Object.freeze([
     Object.freeze({ id: 'membercard-preset', titleKey: 'circle.memberCard.preset_label' }),
     Object.freeze({ id: 'membercard-sees',   titleKey: 'circle.memberCard.sees' }),
+    // what they offer here, each with the one Ask button
+    Object.freeze({ id: 'membercard-offerings', titleKey: 'circle.memberCard.offerings' }),
     Object.freeze({ id: 'membercard-hides',  titleKey: 'circle.memberCard.hides' }),
   ]),
   // A file someone sent in a contact thread: an image shows itself, every file its name and size, and a way to keep it
@@ -66,8 +68,13 @@ export const SCREEN_SECTIONS = Object.freeze({
   // question asked here and each circle offered here; the field at the bottom), or — not in it — one line and the way
   // to join it.
   nearbyConversation: Object.freeze([
+    // a card someone here shared that the contact door held (they were not chosen): who, and Accept, until a tap
+    Object.freeze({ id: 'nearby-cards-at-door', titleKey: null }),
     Object.freeze({ id: 'nearby-chat',     titleKey: null }),
     Object.freeze({ id: 'nearby-chat-off', titleKey: null }),
+    // who is here, on this tab too (the walk found them only under Questions); a tap on a row: a contact's thread, or
+    // for anyone else one line on how to reach them (`row.tap`, nearbyScreen.js)
+    Object.freeze({ id: 'nearby-peers',    titleKey: null }),
   ]),
   // Questions: the ask field, the person's own asks (who heard it, its answers), the room's asks (why one fits), who is
   // here, and circles offered here.
@@ -81,10 +88,10 @@ export const SCREEN_SECTIONS = Object.freeze({
     Object.freeze({ id: 'nearby-invites',   titleKey: 'circle.nearbyScreen.invites_title' }),
   ]),
   vandaagCustomise: Object.freeze([
+    // the pages first (as tabs, "+ New page" last), then the page's name and circles; the foot holds Undo and Remove page
+    Object.freeze({ id: 'customise-page',   titleKey: null }),
     Object.freeze({ id: 'customise-blocks', titleKey: 'circle.vandaag.blocks_title' }),
     Object.freeze({ id: 'customise-add',    titleKey: 'circle.vandaag.add_block_title' }),
-    Object.freeze({ id: 'customise-page',   titleKey: 'circle.vandaag.page_title' }),
-    Object.freeze({ id: 'customise-undo',   titleKey: 'circle.vandaag.undo' }),
   ]),
 });
 

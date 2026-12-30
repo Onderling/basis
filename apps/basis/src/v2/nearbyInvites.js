@@ -202,8 +202,13 @@ export function receiveInvite(payload, fromAddress, now = () => Date.now()) {
  * deliberately no "save for later": a broadcast invite expires in minutes by design, so keeping one would
  * be keeping a dead code and a record of a room you were in.
  */
-export function inviteActions(invite, { now = () => Date.now() } = {}) {
+export function inviteActions(invite, { now = () => Date.now(), isInCircle = () => false } = {}) {
   if (!isInviteLive(invite, now)) return { actions: [], note: 'invite-expired' };
+  // a circle this device is in (the join from this very offer worked): said so, and the one action opens it; the same
+  // Join after a join that worked read as a join that failed (two phones, 2026-12-23)
+  let inIt = false;
+  try { inIt = isInCircle?.(invite?.circleId) === true; } catch { inIt = false; }
+  if (inIt) return { actions: ['open-joined-circle'], note: 'joined' };
   return {
     actions: ['join-published-circle'],
     // Shown to the joiner: this is a real join with a real gate, not a preview.

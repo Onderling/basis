@@ -56,7 +56,7 @@ const chatIn = (node) => node.eventLog.query({}).map((e) => e?.payload?.text ?? 
 /** The walk: Anna's phone founds a shared-pod circle, Bram's joins, Bram goes away, Anna posts and stops, the relay goes,
  *  Bram comes back to the front and must hold the post read from the pod. `openBeforeJoin`: whether Anna's circle view
  *  was open (its pod producer built) when she admitted Bram. */
-async function walk({ circle, openBeforeJoin }) {
+async function walk({ openBeforeJoin }) {
   let relay; let anna; let bram;
   try {
       relay = await startJourneyRelay();
@@ -68,7 +68,8 @@ async function walk({ circle, openBeforeJoin }) {
       await signedIn(anna, 'A');
       await signedIn(bram, 'B');
 
-      const { created, state: made } = await createCircle(anna, { groupId: circle, name: 'Pod samen', storage: 'shared', groupPodUri: `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/${circle}/`, handle: 'anna' });
+      // the pod folder is the person's to name (the wizard's field), never made from the id: the create mints that
+      const { created, groupId: circle, state: made } = await createCircle(anna, { name: 'Pod samen', storage: 'shared', groupPodUri: `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/pod-samen-${Date.now().toString(36)}/`, handle: 'anna' });
       // …and what the phone's create wizard does next: the chosen policy into the phone's own policy store
       await anna.persistPolicy(circle, policyPatchFromState(made));
       // the launcher shows the new circle: its view builds the circle's pod producer before anyone is invited (or, the
@@ -119,12 +120,12 @@ async function walk({ circle, openBeforeJoin }) {
 
 SUITE('syncing through a pod, on the phone', () => {
   it('Bram, away while Anna posted, comes back to the front with no relay and reads the post from the pod', async () => {
-    await walk({ circle: 'pod-sync-phone', openBeforeJoin: true });
+    await walk({ openBeforeJoin: true });
   }, 240_000);
 
   // An admission on the key owner's device before its producer is built (the circle not opened since a restart) must
   // still grant the joiner's pod: the grant does not route to nothing, the pod WebID is not lost.
   it('Anna admitted Bram before her phone had opened the circle: Bram still reads the post from the pod', async () => {
-    await walk({ circle: 'pod-sync-phone-late', openBeforeJoin: false });
+    await walk({ openBeforeJoin: false });
   }, 240_000);
 });

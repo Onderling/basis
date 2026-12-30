@@ -45,8 +45,9 @@ describe('a send that answered delivered: false is not a delivery', () => {
     const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, holdStore: h.store, onHeldSent: (e) => sent.push(e), holdMaxDeliveryFailures: 50 });
     const tx = new SaysNotDelivered(bus, anna.identity.pubKey);
     await anna.addSecureTransport('relay', tx);
-    const B = await AgentIdentity.generate(new VaultMemory());
-    const bram = await createSecureAgent({ vault: new VaultMemory(), identity: B, warnOnInsecure: false, onPeerMessage: (m) => received.push(m?.payload?.msgId) });
+    const bVault = new VaultMemory();   // the agent takes its key from its vault
+    const B = await AgentIdentity.generate(bVault);
+    const bram = await createSecureAgent({ vault: bVault, warnOnInsecure: false, onPeerMessage: (m) => received.push(m?.payload?.msgId) });
     await bram.addSecureTransport('relay', new InternalTransport(bus, B.pubKey));
     const close = async () => { await anna.shutdown(); await bram.shutdown(); };
     return { anna, tx, B: B.pubKey, sent, received, h, close };

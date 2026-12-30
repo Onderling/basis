@@ -59,10 +59,13 @@ if [ "$PROFILE" = personal ]; then
   ask TG_BOT_TOKEN "Telegram bot token for your assistant"
   ask TG_ALLOWED_CHAT_IDS "Your Telegram chat id(s), comma-separated (empty = open door)" ""
   ask PRIVATEMODE_API_KEY "Privatemode API key (the assistant's confidential LLM route)"
+  # whether direct messages land on this box rather than on the phone (you can move it later in the app's My data)
+  ask PRIMARY_ANSWER "Should this box be your main contact address, where direct messages land? (yes/no)" yes
   RELAY_DOMAIN=""; ACME_EMAIL=""
 else
   ask RELAY_DOMAIN "Relay hostname (DNS A-record must point here)"
 fi
+case "${PRIMARY_ANSWER:-no}" in y|Y|yes|Yes|YES|j|J|ja|Ja|JA) ONDERLING_PRIMARY_DEVICE_FLAG=1 ;; *) ONDERLING_PRIMARY_DEVICE_FLAG=0 ;; esac
 COMPANION_RELAY_URL="${COMPANION_RELAY_URL:-}"; TG_BOT_TOKEN="${TG_BOT_TOKEN:-}"; TG_ALLOWED_CHAT_IDS="${TG_ALLOWED_CHAT_IDS:-}"
 case "$PROFILE" in platform|feedback-project) ask POD_DOMAIN "Pod hostname (DNS A-record must point here)" ;; esac
 case "$PROFILE" in feedback-project)
@@ -115,15 +118,16 @@ BOX_DIR=$BOX_DIR
 RELAY_DOMAIN=$RELAY_DOMAIN
 POD_DOMAIN=$POD_DOMAIN
 ACME_EMAIL=$ACME_EMAIL
-# pod: WAC (default) or ACP — decide before first boot (runbook B6): @css:config/file-acp.json
-CSS_CONFIG=
+# pod: ACP only (docs/decisions.md, 2026-08-27); set before first boot, never changed after (runbook B6)
+CSS_CONFIG=@css:config/file-acp.json
 # companion: the relay it dials (empty = this box's own relay); its owner CLAIMS it with the code in its log
 COMPANION_RELAY_URL=$COMPANION_RELAY_URL
 # personal: the assistant's Telegram bot + who may talk to it
 TG_BOT_TOKEN=$TG_BOT_TOKEN
 TG_ALLOWED_CHAT_IDS=$TG_ALLOWED_CHAT_IDS
-# personal: this box is the person's PRIMARY contact address (1 = direct messages land here, not on the phone; the phone gets them by the carry)
-ONDERLING_PRIMARY_DEVICE=1
+# personal: this box is the person's PRIMARY contact address (1 = direct messages land here, not on the phone; the phone gets them
+# by the carry). Asked at install; claimed at start only while no other device holds it, so a move in the app stays.
+ONDERLING_PRIMARY_DEVICE=$ONDERLING_PRIMARY_DEVICE_FLAG
 # backups (role backup): interval in seconds; targets in data/backup-targets/*.env
 BACKUP_INTERVAL=86400
 # feedback-project: hostnames, the bots' Privatemode key, the chatId→pseudonym secret, the pod the bots write to

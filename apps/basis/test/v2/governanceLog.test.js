@@ -64,7 +64,7 @@ describe('foldGovernance', () => {
   it('groups multiple proposals; open sort before closed', () => {
     const events = [
       proposeEvent({ proposalId: 'closed', action: 'changeRule', by: 'admin0', at: 1 }),
-      resolveEvent({ proposalId: 'closed', status: DECISION_STATUS.REJECTED, at: 2 }),
+      resolveEvent({ proposalId: 'closed', status: DECISION_STATUS.REJECTED, by: 'admin0', at: 2 }),   // a close names its closer
       proposeEvent({ proposalId: 'open', action: 'removeMember', subject: 'm3', by: 'admin0', at: 3 }),
     ];
     const { proposals } = foldGovernance(events, { policy: VOTE_POLICY, members: members5, now: 50 });

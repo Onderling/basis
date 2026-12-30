@@ -80,8 +80,8 @@ export { circleSourcesFromAgent, makeResolvingCallSkill, DEFAULT_CIRCLE_ORIGINS 
 export { loadCircleItems, normalizeContentItem }      from './v2/circleContent.js';
 export { quickCreateCircle }                          from './v2/circleCreate.js';
 export { itemCircleId, isInCircle, scopeItems }       from './v2/circleScope.js';
-export { scopePinboardCallSkill, scopedWriteFailureKey, keepForCircle, SCOPED_WRITE_OPS, SCOPED_LIST_OPS, isNoticeboardPost, responderChoices, noticeboardIntentOf, NOTICEBOARD_INTENTS, SYSTEM_PINBOARD_TYPES, NOTICEBOARD_REFRESH_EVENTS } from './v2/circlePinboardScope.js';
-export { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, SealingKeyPairMissingError, isSealedPosture, sealedAnswer, memberStatusReader } from './v2/circlePodProducer.js';
+export { scopePinboardCallSkill, scopedWriteFailureKey, sendKeepingWords, keepForCircle, SCOPED_WRITE_OPS, SCOPED_LIST_OPS, isNoticeboardPost, responderChoices, noticeboardIntentOf, NOTICEBOARD_INTENTS, SYSTEM_PINBOARD_TYPES, NOTICEBOARD_REFRESH_EVENTS } from './v2/circlePinboardScope.js';
+export { createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, SealingKeyPairMissingError, isSealedPosture, sealedAnswer, memberStatusReader } from './v2/circlePodProducer.js';
 export { checkKeyAudience, runKeyAudienceCheck } from './v2/keyAudienceCheck.js';
 export { createPodReadBack } from './v2/podReadBack.js';
 export { realPodRouting, podRootFromWebid, circleRootFor, recordedCirclePodUri, ownsCircleRoot } from './v2/circleRealPod.js';
@@ -96,7 +96,6 @@ export {
   defaultViewModeFromPolicy,
   DEFAULT_MEMBER_OVERRIDE, normalizeMemberOverride, mergeMemberOverride,
   // split @-mention vs every-message push toggles.
-  shouldPushNotify,
 } from './v2/circlePolicy.js';
 export {
   createCirclePolicyStore, localStoragePolicyIo,
@@ -170,7 +169,7 @@ export { buildCommandPool, suggestCommands, createInputHistory } from './v2/comm
 // field the same chat-native way (web + mobile); the mobile core/followUp.js re-exports these.
 export { beginFollowUp, beginFormFollowUp, completeFollowUp, completeMultiFieldFollowUp, pickPromptKey } from '@onderling/kring-host/followUp';
 // Shared one-line circle bot reply text (web + mobile) — verb-aware Added:/Completed: phrasing.
-export { circleReplyText } from './v2/circleReply.js';
+export { circleReplyText, circleReplySaid } from './v2/circleReply.js';
 // 1:1-bot chat gate — the CONVERSATION assistant-header strip shows ONLY in a genuine 1:1-with-a-bot
 // chat, hidden on multi-person circles (web ≡ mobile; one shared decision).
 export { oneToOneBotLabel } from './v2/botChat.js';
@@ -206,8 +205,6 @@ export {
 } from './v2/circleRecipeBlocks.js';
 // γ.3 — recipe conflict detection + resolution (Phase 9 sync absorption).
 export { detectRecipeConflicts, applyResolution } from './v2/recipeConflict.js';
-// γ.4 — rules-doc + circle-policy conflict detection + resolution (same flow).
-export { detectRulesConflicts,  applyRulesResolution, decisionsForMerges } from './v2/rulesConflict.js';
 // γ-next.recipe — receiver + pending-cache substrate for the recipe broadcast.
 export { makeCircleRecipePeerHandler }              from './v2/circleRecipeReceiver.js';
 export { createCircleRecipePendingStore }           from './v2/circleRecipePending.js';
@@ -245,7 +242,8 @@ export {
 } from './v2/reciprocity.js';
 // skill-match source: rank circle members / agents / hop candidates
 // against a free-text question. Renderer is `buildOfferingMatches`.
-export { findOfferingMatches, tokenize as tokenizeOfferingQuery } from '@onderling/kring-host/findOfferingMatches';
+export { tokenize as tokenizeOfferingQuery } from '@onderling/kring-host/findOfferingMatches';
+export { findOfferingMatches, buildFindExtras, askFitsOffering } from './v2/offeringFit.js';
 // Nearby screen model: intersect local-network peers with my skills.
 export {
   buildNearbyModel,
@@ -255,7 +253,7 @@ export {
 export { createProximitySession, nearbyActions } from './v2/circleProximity.js';
 export { makeNearbySessionAdapter }             from './v2/nearbyDiscoverability.js';
 export { createNetworkChangeWatcher }           from './v2/networkChangeWatcher.js';
-export { createNearbyScreen, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, nearbyVisibilityKey }
+export { createNearbyScreen, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, NEARBY_INVITE_NOTES, nearbyVisibilityKey, nearbyStateLine }
                                                 from './v2/nearbyScreen.js';
 export {
   createAsk, isAskLive, evaluateIncomingAsk, askActions, answerAsk,
@@ -287,18 +285,24 @@ export {
 export { registerCircleAddresses, unregisterCircleAddresses, registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays }
                                                 from './v2/circleAddressRegistration.js';
 export {
-  createConnectionPoints, POINT_SOURCE, POINT_SOURCE_LABELS, POINT_KIND, POINT_STATUS_LABELS,
-  pointStatus, relayUrlsForCircles, contactRelayScope,
+  createConnectionPoints, pointAddErrorKey, isRelayUrl, POINT_SOURCE, POINT_SOURCE_LABELS, POINT_KIND, POINT_STATUS_LABELS,
+  pointStatus, relayUrlsForCircles, contactRelayScope, cardPointLeftOut, cardPointOnAddSheet,
   // The RN launcher consumes these three via this entry — they were MISSING here (Metro interop turns a
   // missing named export into `undefined`, so the points screen crashed only when opened; the
   // basisIndexExports guard in basis-mobile now pins every launcher import against this entry).
   adoptExistingRelay, asyncStorageConnectionPointsIo, localStorageConnectionPointsIo,
   bootRelayUrls,
   recordJoinedCirclePoints,
+  withRiddenCircles, pointCarriesLine, pointRemoveImpactLines,
+  // the invite's relay and a removed point that was the relay setting (the phone launcher reads both through this entry)
+  inviteRelayUrl, removingForgetsRelaySetting,
+  takeUpPoint,           // the one way a point is taken up: by hand, and the point a restore or an offer names
+  takeUpPointByHand,     // recorded as the person's own, then taken up: the points screen's add
 } from './v2/connectionPoints.js';
 export {
-  createFallbackOffer, fallbackOfferStateIo, OFFER_AFTER_PEERS, OFFER_COOLDOWN_MS,
+  createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION, OFFER_AFTER_PEERS, OFFER_COOLDOWN_MS,
 } from './v2/addressFallback.js';
+export { membersStillWithoutAddress } from './v2/missingAddresses.js';
 // Re-exported THROUGH the composer: a shell imports basis and nothing else from apps/
 // (`shellLayering.test.js`), so basis-mobile reaches pinboard's fallback-report hook via here.
 export { setAddressFallbackReportHook } from '@onderling-app/pinboard';
@@ -340,7 +344,7 @@ export {
 // Stream per-row actions + pinned compose.
 export { actionsForStreamRow, buildStreamComposeContext } from './v2/streamActions.js';
 // Taken (tasks) tab — task-store item → stream-row projection (shared web≡mobile).
-export { buildTaskRows, taskItemToStreamRow, taskStatusOf, taskStatusShown } from './v2/taskRows.js';
+export { buildTaskRows, taskItemToStreamRow, taskStatusOf, taskStatusShown, taskRowItem } from './v2/taskRows.js';
 // the /transports line both shells paint (the mode by its label, never the value 'relay')
 export { transportsStatusLine } from './v2/circleSettingsControls.js';
 // holiday-mode extension shortcuts + outgoing auto-reply.
@@ -368,7 +372,7 @@ export { normalizeCircleMembers, circleMemberCount } from '@onderling/kring-host
 // 5.9d — Proof-of-Location placeholder seam (real attestation deferred).
 export { getCirclePolStatus, formatPolStatus, formatAttestedAt } from './v2/circlePol.js';
 export {
-  COMPLAINT_TYPES, ADVISOR_DEFAULTS, makeTooBusyEvent, computeAdvice,
+  COMPLAINT_TYPES, ADVISOR_DEFAULTS, makeTooBusyEvent, computeAdvice, advisorShownKey,
 } from './v2/circleAdvisor.js';
 export {
   OFFERING_AXES, DEFAULT_OFFERING, normalizeOffering, mergeOffering,
@@ -385,9 +389,6 @@ export {
 export {
   RULES_FIELDS, RULES_QUESTIONS, DEFAULT_RULES_DOC,
   normalizeRulesDoc, buildRulesDoc, isRulesComplete, isRulesEmpty,
-  // γ.2 — per-circle rules document store (was inline localStorage in
-  // launcher up to β).  Adds a single hook point for version capture.
-  createCircleRulesStore, localStorageRulesIo,
 } from './v2/circleRules.js';
 export {
   DEFAULT_AVAILABILITY, normalizeAvailability, mergeAvailability, isPushSuppressed,
@@ -400,7 +401,15 @@ export {
   THEME_PREFS, DEFAULT_THEME_PREF, THEME_PREF_KEY,
   normalizeThemePref, resolveThemeName, createThemePrefStore, asyncStorageThemePrefIo,
 } from './v2/themePref.js';
-export { buildMijViewModel } from './v2/personaView.js';
+export {
+  LOOK_IDS, DEFAULT_LOOK, LOOKS, PERSON_COLOURS, LOOK_PARAM_KEY, LOOK_EVENING_PARAM_KEY, EVENING_FROM_PARAM_KEY,
+  EVENING_UNTIL_PARAM_KEY, normalizeLook, personColour, isEvening, lookAt, palette, lookChoiceModel, lookNow,
+  lookSettingsFrom, headerColourSeed,
+} from './v2/looks.js';
+export { APPEARANCE_OP, THEME_PARAM_KEY } from './v2/appearance.js';
+// the start: the logo, then its line becomes the tab bar's edge (both shells paint it from this)
+export { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, startLinePlays, startLogo, startLineFrames } from './v2/startLine.js';
+export { buildMijViewModel, coarsenessLine } from './v2/personaView.js';
 export { loadMijModel } from './v2/mijLoader.js';
 export { offeringKeyFor } from './v2/offeringKey.js';
 export { runFind } from './find.js';
@@ -421,7 +430,9 @@ export {
 // Shared locale blocks (`circle.*`, `consequence.*`, `role.*`) — both shells merge these so they can't drift.
 export { sharedCircleLocale, sharedConsequenceLocale, sharedRoleLocale, sharedHostLocale, sharedNounLocale, sharedLocale, mergeShared } from './locales/index.js';
 export { fieldAfterLoad } from './v2/fieldAfterLoad.js';
+export { yourNameOf, saveYourName } from './v2/yourName.js';   // "Your name": the one name field (the person's own editor)
 export { itemKindChip } from './v2/embedChips.js';
 
 // an admin's settings save: stated to the circle, written here only when that went out (web and phone)
 export { statingPolicyStore, saveCircleSettings } from './v2/policyUpdateLane.js';
+export { qrFit, QR_DENSE_VERSION } from './v2/qrFit.js';   // will a camera read this code: both shells' QR painters ask it

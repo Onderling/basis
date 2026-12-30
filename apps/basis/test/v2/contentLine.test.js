@@ -133,9 +133,9 @@ describe('the one decision, asked by a rail', () => {
     const { circleCapabilityVerdict } = await import('../../src/v2/circleActGate.js');
     const { allManifests } = await import('../../src/v2/manifestSources.js');
     const manifests = allManifests();
-    const offPolicy = { capabilities: { 'lists add list-item': { enabled: false } } };
+    const offPolicy = { features: { lists: true }, capabilities: { 'lists add list-item': { enabled: false } } };   // the app on, the row off
     expect(circleCapabilityVerdict({ app: 'lists', atom: 'add', noun: 'list-item', manifests, policy: offPolicy })).toEqual({ allow: false, code: 'capability-denied' });
-    expect(circleCapabilityVerdict({ app: 'lists', atom: 'add', noun: 'list-item', manifests, policy: {} })).toEqual({ allow: true });
+    expect(circleCapabilityVerdict({ app: 'lists', atom: 'add', noun: 'list-item', manifests, policy: { features: { lists: true } } })).toEqual({ allow: true });
     // an app the circle switched off refuses every row of its types, whatever the atom
     expect(circleCapabilityVerdict({ app: 'tasks', atom: 'add', noun: 'task', manifests, policy: { features: { tasks: false } } })).toEqual({ allow: false, code: 'app-disabled' });
   });
@@ -148,10 +148,10 @@ describe('an item statement, judged by its type', () => {
     const manifests = allManifests();
     expect(itemTypeCapability(manifests, 'list-item')).toEqual({ app: 'lists', noun: 'list-item' });
     expect(itemTypeCapability(manifests, 'no-such-type')).toBe(null);
-    const addOff = { capabilities: { 'lists add list-item': { enabled: false } } };
+    const addOff = { features: { lists: true }, capabilities: { 'lists add list-item': { enabled: false } } };   // the app on, the row off
     expect(itemStatementVerdict({ manifests, policy: addOff, type: 'list-item', act: 'add' })).toEqual({ allow: false, code: 'capability-denied' });
     expect(itemStatementVerdict({ manifests, policy: addOff, type: 'list-item', act: 'remove' })).toEqual({ allow: true });
-    expect(itemStatementVerdict({ manifests, policy: {}, type: 'list-item', act: 'add' })).toEqual({ allow: true });
+    expect(itemStatementVerdict({ manifests, policy: { features: { lists: true } }, type: 'list-item', act: 'add' })).toEqual({ allow: true });
   });
 
   it('a change is taken when ANY change atom of the type is on, refused when all are off', async () => {

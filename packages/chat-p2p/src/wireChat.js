@@ -119,6 +119,10 @@ export function wireChat({
       nonce:        env.id,
       // Phase 39 — caller-supplied extra wire fields (`attachment` inline bytes, `attachments` fanout metadata, …).
       ...(ex.wireExtras && typeof ex.wireExtras === 'object' ? ex.wireExtras : {}),
+      // the message's own type and subtype, after the extras: an extra of that name replaced them, and every receiver
+      // dropped the message as one of a type it does not take (a fanned-out post carried its item's `type`)
+      type:         emitEnvelopeType,
+      subtype:      env.kind,
     };
     return { type: 'message', parts: [{ type: 'DataPart', data: payload }] };
   }
@@ -219,6 +223,8 @@ export function wireChat({
       // only; no banner / notification).
       let isContact = false;
       let matchesSkills = false;
+      // the post's type as the sender stored it (`postType`; `type` is the message's own)
+      const postType = data.postType ?? data.kind ?? 'request';
       try {
         // the contact book when the host gives one (a book row IS a contact); else the member map's relation
         isContact = typeof contacts?.get === 'function'
@@ -226,10 +232,14 @@ export function wireChat({
           : (await members?.resolveByWebid(data.fromWebid))?.relation === 'contact';
       } catch {}
       try {
+        // its type and kind as the sender sent them: a post that states no side meets nothing (the driver matcher)
         const post = {
+          type:       postType,
+          kind:       data.kind ?? null,
           text:       typeof data.text === 'string' ? data.text : '',
           categoryId: data.categoryId ?? null,
           skillTags:  Array.isArray(data.skillTags) ? data.skillTags : [],
+          requiredSkills: Array.isArray(data.requiredSkills) ? data.requiredSkills : [],
         };
         // a contact-fanout post is in no circle (its envelope names none): it is judged by the default self
         matchesSkills = typeof matchesMine === 'function' && (await matchesMine(null, post)) === true;
@@ -237,7 +247,8 @@ export function wireChat({
       const notifyWorthy = isContact || matchesSkills;
 
       await itemStore.addItems([{
-        type:       data.kind ?? 'request',
+        type:       postType,
+        ...(data.kind ? { kind: data.kind } : {}),
         text:       data.text ?? '(broadcast)',
         requiredSkills: data.requiredSkills ?? [],
         visibility: 'household',

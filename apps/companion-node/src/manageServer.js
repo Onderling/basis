@@ -40,7 +40,6 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <h1>🌳 Companion node</h1>
 <div id="app">…</div>
 <script>
-const $=(h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild};
 const TKEY='onderling-manage-token';
 const tok=()=>localStorage.getItem(TKEY);
 async function api(op,data){const r=await fetch('/manage/api/'+op,{method:'POST',headers:{'authorization':'Bearer '+tok(),'content-type':'application/json'},body:JSON.stringify({data:data||{}})});return {status:r.status,body:await r.json()}}
@@ -64,7 +63,7 @@ async function dash(){
  const tn=(s.tenants||[]).map(t=>'<div class="row"><span class="'+(t.on?'on':'off')+'">'+(t.on?'on':'off')+'</span> '+esc(t.id)+'</div>').join('');
  app.innerHTML=
   '<div class="card"><div class="row"><strong>Status</strong> <span class="'+(s.connected?'on':'off')+'">'+(s.connected?'connected':'offline')+'</span></div>'+
-  '<p class="muted">relay: <code>'+esc(s.relayUrl||'—')+'</code> · uptime '+Math.round((s.uptimeMs||0)/1000)+'s · inbox '+(s.inboxCount||0)+'</p></div>'+
+  '<p class="muted">relay: <code>'+esc(s.relayUrl||'—')+'</code> · uptime '+Number(Math.round((Number(s.uptimeMs)||0)/1000))+'s · inbox '+Number(s.inboxCount||0)+'</p></div>'+
   '<div class="card"><strong>Tenants</strong>'+tn+'</div>'+
   '<div class="card"><strong>Revoke a grant</strong><div class="row"><input id="tid" placeholder="token id"><button onclick="revoke()">Revoke</button></div><p id="rmsg" class="muted"></p></div>'+
   '<p class="muted"><button onclick="localStorage.removeItem(TKEY);location.reload()">Unpair this browser</button></p>';

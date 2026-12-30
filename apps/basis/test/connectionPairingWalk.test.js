@@ -92,7 +92,7 @@ describe('THE WALK — offer → tick → deliver → the view acts', () => {
     const parsed = parsePairingOffer(offer);
     expect(parsed.ok).toBe(true);
     const args = compileConnectionGrant({
-      viewPubKey: parsed.viewPubKey, ops: ['params.set-param'], sections: ['fam'], label: parsed.label,
+      viewPubKey: parsed.viewPubKey, ops: ['params.setAppearance'], sections: ['fam'], label: parsed.label,
     });
     const granted = await A.callSkill('household', 'grantSurface', { ...args, nonce: parsed.nonce });
     expect(granted.ok).toBe(true);
@@ -109,8 +109,8 @@ describe('THE WALK — offer → tick → deliver → the view acts', () => {
     // proven by the connection working, not by a success flag.
     await trustForGrant(A, view.pubKey);
     const res = await actAsConnection(A, {
-      callerPubKey: view.pubKey, opId: 'params.set-param',
-      args: { key: 'display.theme', value: 'dark' },
+      callerPubKey: view.pubKey, opId: 'params.setAppearance',
+      args: { mode: 'dark' },
       token: accepted.tokens[0]?.toJSON?.() ?? accepted.tokens[0],
     });
     expect(res.ok, `the paired view could not act: ${JSON.stringify(res)}`).toBe(true);
@@ -119,7 +119,7 @@ describe('THE WALK — offer → tick → deliver → the view acts', () => {
     // 5 — and it appears in the owner's list as a connection, with what it may do.
     const listed = await A.callSkill('household', 'listSurfaceGrants', {});
     expect(listed.surfaces).toHaveLength(1);
-    expect(listed.surfaces[0]).toMatchObject({ viewPubKey: view.pubKey, label: 'laptop', ops: ['params.set-param'] });
+    expect(listed.surfaces[0]).toMatchObject({ viewPubKey: view.pubKey, label: 'laptop', ops: ['params.setAppearance'] });
   }, 60_000);
 
   it('a grant made WITHOUT an offer is not delivered anywhere — nothing to answer', async () => {
@@ -132,7 +132,7 @@ describe('THE WALK — offer → tick → deliver → the view acts', () => {
       deliverConnectionGrant: async (to, payload) => { inbox.push({ to, payload }); },
     });
     await A.surfaceGrantsReady();
-    const r = await A.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.set-param'] });
+    const r = await A.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.setAppearance'] });
     expect(r.ok).toBe(true);
     expect(r.delivered).toBeUndefined();     // no nonce ⇒ no delivery attempt, and no false claim
     expect(inbox).toHaveLength(0);

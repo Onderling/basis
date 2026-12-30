@@ -219,6 +219,36 @@ export const WRITE_WHATS = Object.freeze(['content', 'preference', 'control', 'k
 export const REVEALS = Object.freeze(['keys', 'none']);
 
 /**
+ * WHAT A READ RANGES OVER — `reads: { scope }` on a read's op row, the read's twin of `writes.scope`:
+ *   • `circle`  — one circle's things, the circle the call names (`circleArg`), else the one open on the device;
+ *   • `circles` — several circles at once, whatever circle the call names (my tasks across circles, the list of my
+ *                 circles, which circles an appointment could go to);
+ *   • `person`  — the person's own things, no circle's;
+ *   • `device`  — this device and the software on it.
+ * A connection held to some circles may call a `circle` read for one of them and a `person`/`device` read; a
+ * `circles` read only with every circle ticked. A read that declares none counts as `circles`.
+ * @type {ReadonlyArray<'circle'|'circles'|'person'|'device'>}
+ */
+export const READ_SCOPES = Object.freeze(['circle', 'circles', 'person', 'device']);
+
+/**
+ * WHO A SIGNED STATEMENT IS ACCEPTED FROM, by every device that receives it: `acceptedFrom` on an op row that appends
+ * to a circle's lane (`appends`), a list of one or more of:
+ *   • `member`  — any member of the circle, about anything the lane carries;
+ *   • `self`    — a member, about their own row only (their leaving, their name, their own keys), or a joiner about
+ *                 the row they ask for, on the redemption they name;
+ *   • `admin`   — an admin of the circle;
+ *   • `founder` — whoever made the circle;
+ *   • `maker`   — the member who made the thing it changes (an item type may open its rows to every member).
+ * It says where the authority is CHECKED: on the receiving device, because an op's own check stops only a
+ * well-behaved app. A statement that names anything but `member` acts on others in some case; each has a journey in
+ * which a member who lacks the authority signs it and an honest device does not take it (the basis app's
+ * `test/support/hostileOps.js`, held by its fitness test).
+ * @type {ReadonlyArray<'member'|'self'|'admin'|'founder'|'maker'>}
+ */
+export const ACCEPTED_FROM = Object.freeze(['member', 'self', 'admin', 'founder', 'maker']);
+
+/**
  * How heavy an op is: a number from 1 to 6 that FOLLOWS from what the row declares, never declared itself.
  *   1 reads · 2 writes my own content or preference (person/device) · 3 writes a circle's content or preference ·
  *   4 writes my own control · 5 writes a circle's control · 6 writes keys, or any op that `reveals: 'keys'` (its

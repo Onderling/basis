@@ -24,7 +24,7 @@ import { bootAppCircle, rosterOf, hasMember, untilTrue, sendCircleChat } from '.
 
 export const name = 'J-eviction (who may remove, what removal does, and what the removed can still reach)';
 
-const CIRCLE = 'e2e-eviction';
+let CIRCLE;
 
 export async function run({ relayUrl }) {
   const { results, check } = checker();
@@ -32,7 +32,7 @@ export async function run({ relayUrl }) {
 
   try {
     circle = await bootAppCircle({
-      relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'], outsiders: ['zus'],
+      relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'], outsiders: ['zus'],
     });
     const [anne, bram, cato] = circle.people;
     const [zus] = circle.outsiders;

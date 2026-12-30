@@ -114,6 +114,7 @@ export async function removeCircleMember({
   } catch (err) { res = { error: err?.message ?? 'remove-failed' }; }
   if (res?.error) { out.error = res.error; return out; }
   out.ok = true;
+  if (res?.keyChange) out.keyChange = res.keyChange;   // whether the circle's key moved with it (the op's own answer)
 
   // 3 — stop being able to seal to their per-circle address. Hygiene, not the protection.
   if (goneAddress && agent) {
@@ -185,6 +186,11 @@ export async function leaveCircleLocally({ agent = null, callSkill = null, circl
   // directions: nothing should still be arriving at that per-circle address, and if something does,
   // the honest answer is "no roster recorded for this address" rather than a stale allow-list.
   try { out.snapshotDropped = agent?.forgetCircleSenders?.(circleId) === true; }
+  catch { /* best-effort */ }
+
+  // The groups index ("shares a circle with me") is what serves this person's key chain and scopes a contact's relays:
+  // a circle you left must leave it too, else a member of it is still answered as if you shared it, until the next start.
+  try { agent?._circleGroupsIndex?.removeCircle?.(circleId); }
   catch { /* best-effort */ }
 
   if (typeof unregister === 'function') {

@@ -106,6 +106,10 @@ export function resolveGovernance({ action, policy, actor = null, members = [], 
       if (tally.no > 0) return { status: DECISION_STATUS.REJECTED, decisionClass, reason: 'admin-no', tally };
       return { status: DECISION_STATUS.PENDING, decisionClass, reason: 'awaiting-admin', tally };
     }
+    // an admin's own act, folded here before its close arrived (the close is its own statement, fanned after it): the
+    // outcome is that admin's to record, not this viewer's to judge. Read without the close it is open, never rejected:
+    // a rejection here was shown to the member it removed, and an admin's sweep wrote it as a close of its own.
+    if (typeof by === 'string' && isAdmin(by)) return { status: DECISION_STATUS.PENDING, decisionClass, reason: 'admin-act-closing' };
     return { status: DECISION_STATUS.REJECTED, decisionClass, reason: 'not-admin' };
   }
 

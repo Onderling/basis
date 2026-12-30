@@ -87,7 +87,7 @@ export {
   foldKeyEvents, readKeyChain, currentGroupKey, openAcrossKeyChain,
   resolveCircleStorage, circleStorageClient,
   podStorageBackend,   // adapt a Solid pod to the blind StorageBackend port (ciphertext-only; seal is the gate)
-  messageRef, tsFromRef, writeSealedMessage, readSealedMessage, readSealedMessagesSince,   // Phase-3 sealed circle-log over a StorageBackend
+  messageRef, rowsPrefix, tsFromRef, writeSealedMessage, readSealedMessage, readSealedMessagesSince,   // Phase-3 sealed circle-log over a StorageBackend
   SEAL_SCHEMES, chooseSealScheme, resolveSealStrategy, sealForAudience, openSealedEnvelope,   // the one seal resolver
 } from './sealing/index.js';
 
@@ -110,4 +110,3 @@ export { TombstoneStore }         from './TombstoneStore.js';
 export { MemoryTombstones }       from './tombstones/MemoryTombstones.js';
 export { IndexedDBTombstones }    from './tombstones/IndexedDBTombstones.js';
 export { AsyncStorageTombstones } from './tombstones/AsyncStorageTombstones.js';
-export { FileTombstones }         from './tombstones/FileTombstones.js';

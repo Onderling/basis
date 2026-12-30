@@ -18,12 +18,12 @@ import { VaultMemory } from '@onderling/vault';
 import {
   bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown,
 } from '../support/pairRealAgents.js';
-import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
+import { bindCircleAddressKeysFor, feedHouseholdRoster, reindexCircle } from '../../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../../src/v2/enrollOffer.js';
 import { leaveCircleLocally } from '../../src/v2/circleMembershipHygiene.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const X = 'leave-follows-x'; const Y = 'leave-follows-y'; const Z = 'leave-follows-z';   // Z stays: the sibling carry rides a circle the devices share
+let X; let Y; let Z;   // Z stays: the sibling carry rides a circle the devices share
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const myCircles = async (n) => (await n.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? [];
 const registryHas = async (n, cid) => {
@@ -43,8 +43,10 @@ describe('a circle left on one device is left on the person\'s others', () => {
       bootRealAgentNode('A', { itemsLane: true, agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() } }),
     ]);
     bus = await connectNodesOverBus([B, A]);
+    ({ groupId: X } = await createCircle(B, { name: 'X' }));
+    ({ groupId: Y } = await createCircle(B, { name: 'Y' }));
+    ({ groupId: Z } = await createCircle(B, { name: 'Z' }));
     for (const cid of [X, Y, Z]) {
-      await createCircle(B, { groupId: cid, name: cid });
       const j = await joinExistingCircle(B, A, { groupId: cid, handle: 'anna' });
       expect(j.joined?.ok, JSON.stringify(j.joined)).toBe(true);
       await bindCircleAddresses([B, A], cid);
@@ -81,18 +83,35 @@ describe('a circle left on one device is left on the person\'s others', () => {
     const known = await until(async () => ((await A.agent.ownDeviceAddressesOf('default')).includes(A2.agent.ownDeviceAddress('default')) ? true : null), { timeout: 15000, step: 100 });
     expect(known, 'the phone never learned the enrolled device in its device map').toBe(true);
 
+    // the groups index ("shares a circle with me": the person-key chain is served by it) holds X with B, on both devices
+    const sharesX = (n) => n.agent._circleGroupsIndex.groupsFor(B.pubKey).includes(X);
+    for (const n of [A, A2]) await feedHouseholdRoster({ agent: n.agent, circleId: X });
+    expect([sharesX(A), sharesX(A2)], 'the index never held X with B').toEqual([true, true]);
+
     // ── A LEAVES X — the shells' shared op ──────────────────────────────────────────────────────────
     const left = await leaveCircleLocally({ agent: A.agent, callSkill: (app, op, args) => A.agent.callSkill(app, op, args), circleId: X });
     expect(left.ok, JSON.stringify(left)).toBe(true);
     expect(await myCircles(A), 'A dropped X').not.toContain(X);
     expect(await registryHas(A, X), 'A\'s registry record for X is gone (a restore must not re-open it)').toBe(false);
     expect(await registryHas(A, Y), '…and Y\'s stays').toBe(true);
+    expect(sharesX(A), 'A\'s own index still counts B as sharing X: its person-key chain is still served to B').toBe(false);
+    await reindexCircle({ agent: A.agent, circleId: X });   // what A's lane does when its own leave lands there
+    expect(sharesX(A), 'the leave landing on A\'s own lane put X back in its index').toBe(false);
+    await bindCircleAddressKeysFor({ agent: A.agent, circleId: X });   // what a member of X who writes to A makes A do
+    expect(sharesX(A), 'binding the addresses of X put it back in A\'s index').toBe(false);
+    await feedHouseholdRoster({ agent: A.agent, circleId: X });
+    expect(sharesX(A), 'feeding the roster of X put it back in A\'s index').toBe(false);
 
     // A2 FOLLOWS: X leaves its list, its registry, its rosters — and it says nothing on the lane
-    const followed = await until(async () => ((await myCircles(A2)).includes(X) ? null : true), { timeout: 20000, step: 250 });
+    // the follow is done when BOTH halves are: the marker takes the circle off the list first and the registry record
+    // goes in a second step after it, so a slow runner reads the list as left while the record is still there
+    const followed = await until(async () => (((await myCircles(A2)).includes(X) || await registryHas(A2, X)) ? null : true), { timeout: 20000, step: 250 });
     expect(followed, 'A2 never left X').toBe(true);
     expect(await registryHas(A2, X)).toBe(false);
     expect(await myCircles(A2), 'A2 is still in Y').toContain(Y);
+    expect(sharesX(A2), 'A2 followed the leave, but its index still counts B as sharing X').toBe(false);
+    await reindexCircle({ agent: A2.agent, circleId: X });
+    expect(sharesX(A2), 'a landing on A2\'s lane put X back in its index').toBe(false);
     // B folded exactly ONE leave for A in X — the leaving device's; the follower added none
     const bSees = await until(async () => (leavesOnLane(B, X, A.pubKey) >= 1 ? true : null), { timeout: 15000, step: 250 });
     expect(bSees, `B never folded A's leave in X — A holds ${leavesOnLane(A, X, A.pubKey)} leave(s) for itself; A2 holds ${leavesOnLane(A2, X, A.pubKey)}; B's X lane: ${JSON.stringify(B.agent.membershipRail.storedStatements(X).map((st) => [st?.body?.kind, String(st?.body?.subject).slice(0, 8)]))}`).toBe(true);
@@ -119,7 +138,9 @@ describe('a circle left on one device is left on the person\'s others', () => {
     expect(await myCircles(A2), 'dark: A2 still holds Y').toContain(Y);
     A2._routerRef.fn = live;               // back
     expect((await A2.agent.circleFollowSync.requestFromSiblings()).requested).toBeGreaterThan(0);
-    const followed = await until(async () => ((await myCircles(A2)).includes(Y) ? null : true), { timeout: 20000, step: 250 });
+    // the follow is done when BOTH halves are: the marker takes the circle off the list first and the registry record
+    // goes in a second step after it, so a slow runner reads the list as left while the record is still there
+    const followed = await until(async () => (((await myCircles(A2)).includes(Y) || await registryHas(A2, Y)) ? null : true), { timeout: 20000, step: 250 });
     expect(followed, 'A2 never left Y after asking its siblings').toBe(true);
     expect(await registryHas(A2, Y)).toBe(false);
     expect(yAddress, 'A2 had a per-circle address for Y').toBeTruthy();

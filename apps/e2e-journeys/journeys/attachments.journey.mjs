@@ -20,7 +20,7 @@ import { bootAppCircle, untilTrue, sendCircleChat } from './_app.mjs';
 
 export const name = 'J-attachments (a file travels with the message — and plaintext is refused)';
 
-const CIRCLE = 'e2e-attachments';
+let CIRCLE;
 
 /** A well-formed SEALED attachment: a blob ref plus the sealed marker the validator demands. */
 const sealedAttachment = () => ({
@@ -34,7 +34,7 @@ export async function run({ relayUrl }) {
   let circle = null;
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
     const post = (node, args) => node.agent.callSkill('pinboard', 'postRequest', args);
 

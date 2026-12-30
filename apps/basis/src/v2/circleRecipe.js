@@ -32,8 +32,9 @@
  * Forward-compat: normalize drops unknown block types silently so a v3
  * deployment that adds a new block type doesn't break older clients.
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { localStorageObjectVersions } from '@onderling/kring-host/objectVersionsStorage';
-import { sealedKeyValue } from './localStoreSeal.js';
+import { sealedKeyValue, jsonKv } from './localStoreSeal.js';
 import { isFeatureEnabled } from './circlePolicy.js';
 
 /**
@@ -254,7 +255,7 @@ export function updateRecipe(book, recipeId, mutator) {
  * Per-circle RecipeBook store.  One book per circle; the book holds N
  * recipes.  Injectable {load, save} so pod io can swap in later.
  *
- *   const store = createCircleRecipeStore({ io: localStorageRecipeIo() });
+ *   const store = createCircleRecipeStore({ io: localStorageRecipeIo(sealedKeyValue(localStorage, { name: 'the circle recipe' })) });
  *   const book = await store.get(circleId);
  *   await store.update(circleId, (cur) => addRecipe(cur, 'Standaard'));
  *
@@ -315,21 +316,19 @@ export function createCircleRecipeStore({ io = {}, versions } = {}) {
 /** A device's own circle-recipe store, SEALED at rest (the recipe and its versions) — what the web shell composes. */
 export function localCircleRecipeStore(storage = globalThis.localStorage) {
   const sealed = sealedKeyValue(storage, { name: 'the circle recipe' });
-  return createCircleRecipeStore({ io: localStorageRecipeIo(sealed), versions: localStorageObjectVersions('recipe', sealed) });
+  return createCircleRecipeStore({ io: localStorageRecipeIo(sealed), versions: localStorageObjectVersions('recipe', sealed, undefined, { versionsPrefix: storageName('objectVersionKeys') }) });
 }
 
-/** localStorage-backed io.  Key: `cc.circleRecipe.<circleId>`. */
-export function localStorageRecipeIo(storage = globalThis.localStorage) {
-  const key = (id) => `cc.circleRecipe.${id}`;
+/** localStorage-backed io.  Key: `basis.circleRecipe.<circleId>`. */
+export function localStorageRecipeIo(storage) {   // no default: a raw localStorage would write the recipe plain
+  const key = (id) => `${storageName('circleRecipe')}${id}`;
+  const kv = storage ? jsonKv(storage, { name: 'the circle recipe', kind: 'settings' }) : null;
   return {
     load: async (id) => {
-      try {
-        const s = await storage?.getItem(key(id));   // awaited: a sealed storage answers async
-        return s ? JSON.parse(s) : null;
-      } catch { return null; }
+      try { return kv ? await kv.getJson(key(id)) : null; } catch { return null; }   // not JSON = kept + refused + said
     },
     save: async (id, book) => {
-      try { await storage?.setItem(key(id), JSON.stringify(book)); } catch { /* quota / disabled / no content key yet */ }
+      try { await kv?.setItem(key(id), JSON.stringify(book)); } catch { /* quota / disabled / no content key yet */ }
     },
   };
 }

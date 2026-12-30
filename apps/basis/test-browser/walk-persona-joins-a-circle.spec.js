@@ -7,6 +7,7 @@
  *   PEER_TEST_PORT=5273 PEER_TEST_RELAY=ws://127.0.0.1:8796 npx playwright test --project=relay test-browser/walk-persona-joins-a-circle.spec.js
  */
 import { test, expect } from '@playwright/test';
+import { openCircleAdd } from './helpers.js';
 import { bootPeers, teardown, gotoCircles, createCircle, openCircleMatching, toChat, getInvite, sendChat, readBubbles, tileNames, shot } from './peerHarness.js';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
@@ -23,7 +24,7 @@ const PERSONA = `Werk${stamp}`;
 async function joinAsPersona(page, inviteUri, personaId) {
   await gotoCircles(page);
   page.once('dialog', (d) => d.accept(inviteUri));
-  await page.locator('.circle-launcher__join').first().click();
+  await openCircleAdd(page, 'join');   // I have an invitation: in the empty list, else in the "+ Add" window
   await page.waitForTimeout(2500);
   const card = page.locator('.cc-mydata-modal__card');
   const rules = card.locator('.cc-wizard-check input[type="checkbox"]').first();

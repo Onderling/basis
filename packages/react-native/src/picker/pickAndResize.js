@@ -122,6 +122,22 @@ export async function pickAndResize({ mode, preset, max = 4, _modules } = {}) {
   return [];
 }
 
+/**
+ * Resize a picture this module did not pick (the document picker handed over its uri): its size is read first, since
+ * nothing reported it and a resize without it would draw a square, then it takes the same steps as a library pick.
+ *
+ * @param {string}       uri
+ * @param {PickerPreset} preset
+ * @param {object}       [opts._modules]  inject {manipulateAsync, SaveFormat} for tests
+ * @returns {Promise<PickedImage>}  throws when the uri is no picture the manipulator can read
+ */
+export async function resizeImageAt(uri, preset, { _modules } = {}) {
+  if (!preset) throw new Error('resizeImageAt: preset required');
+  const { manipulateAsync, SaveFormat } = _modules ?? await _loadDefaults();
+  const asItIs = await manipulateAsync(uri, [], {});
+  return _processAsset({ uri, width: asItIs?.width, height: asItIs?.height }, preset, { manipulateAsync, SaveFormat });
+}
+
 // ── Internals ────────────────────────────────────────────────────────────────
 
 async function _loadDefaults() {
@@ -138,12 +154,19 @@ async function _processAsset(asset, preset, { manipulateAsync, SaveFormat }) {
   const { uri, width, height } = asset;
   if (!uri) throw new Error('imagePicker: asset has no uri');
 
-  const dims = _scaleToFit(width ?? 0, height ?? 0, preset.maxEdgePx);
-  const full = await manipulateAsync(
-    uri,
-    [{ resize: { width: dims.width, height: dims.height } }],
-    { compress: preset.quality,      format: SaveFormat.JPEG, base64: true },
-  );
+  // A preset with a byte target (`maxBytes`) encodes smaller, a step at a time, until the picture fits: first a lower
+  // quality, then a shorter edge. Without one, the picture is encoded once at the preset.
+  const steps = _renditionSteps(preset);
+  let dims = null; let full = null;
+  for (const step of steps) {
+    dims = _scaleToFit(width ?? 0, height ?? 0, step.edge);
+    full = await manipulateAsync(
+      uri,
+      [{ resize: { width: dims.width, height: dims.height } }],
+      { compress: step.quality, format: SaveFormat.JPEG, base64: true },
+    );
+    if (!preset.maxBytes || Math.floor((full.base64 ?? '').length * 0.75) <= preset.maxBytes) break;
+  }
 
   const thumbDims = _scaleToFit(width ?? 0, height ?? 0, preset.thumbEdgePx);
   const thumb = await manipulateAsync(
@@ -163,6 +186,19 @@ async function _processAsset(asset, preset, { manipulateAsync, SaveFormat }) {
     bytes,
     thumbnail: `data:${MIME_OUT};base64,${thumb.base64 ?? ''}`,
   };
+}
+
+/** The encodings to try, largest first: the preset alone, or (with `maxBytes`) lower qualities, then shorter edges. */
+function _renditionSteps(preset) {
+  if (!preset.maxBytes) return [{ edge: preset.maxEdgePx, quality: preset.quality }];
+  const steps = [];
+  for (const scale of [1, 0.75, 0.56, 0.42, 0.32]) {
+    const edge = Math.round(preset.maxEdgePx * scale);
+    for (const quality of [preset.quality, 0.6, 0.45]) {
+      if (quality <= preset.quality) steps.push({ edge, quality });
+    }
+  }
+  return steps;
 }
 
 function _scaleToFit(srcW, srcH, maxEdge) {

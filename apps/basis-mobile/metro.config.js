@@ -26,6 +26,9 @@ const { withOnderlingPreset } = require('@onderling/react-native/metro-preset');
 
 const projectRoot = __dirname;
 const repoRoot    = path.resolve(__dirname, '../..');
+// pinboard's own `exports` map, read once: the one place that says which file a `/lib/*` subpath is
+let _pinboardExports = null;
+const pinboardExports = () => (_pinboardExports ??= require(path.resolve(repoRoot, 'apps/pinboard/package.json')).exports ?? {});
 
 const _cfg = withOnderlingPreset({
   projectRoot,
@@ -166,10 +169,15 @@ const _cfg = withOnderlingPreset({
       }
 
       // 2. Pinboard's @onderling-app/pinboard/lib/* — real files live in src/lib/.
+      //    The file is the one pinboard's package.json `exports` names (`./lib/attachments` is `Attachments.js`):
+      //    built from the subpath's spelling it missed on a case-sensitive disk while node, which reads the map, passed.
       if (moduleName.startsWith('@onderling-app/pinboard/lib/')) {
         const sub = moduleName.slice('@onderling-app/pinboard/lib/'.length);
+        const exported = pinboardExports()[`./lib/${sub}`];
         return {
-          filePath: path.resolve(repoRoot, 'apps/pinboard/src/lib', sub + '.js'),
+          filePath: typeof exported === 'string'
+            ? path.resolve(repoRoot, 'apps/pinboard', exported)
+            : path.resolve(repoRoot, 'apps/pinboard/src/lib', sub + '.js'),
           type:     'sourceFile',
         };
       }

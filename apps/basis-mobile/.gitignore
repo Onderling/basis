@@ -2,3 +2,6 @@ node_modules
 node_modules/
 dist-web
 artifacts/
+
+# the signed release APK and app bundle (scripts/release-apk.sh)
+dist-android/

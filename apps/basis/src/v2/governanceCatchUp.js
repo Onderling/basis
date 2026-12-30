@@ -12,9 +12,10 @@
  * chat protocol's offer/mode machinery exists because chat is big and windowed; governance is neither).
  */
 import { GOV_EVENT } from './governanceLog.js';
-import { catchUpTargets } from './catchUpTargets.js';
+import { catchUpTargets, targetsByMember, askMembers } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
 import { RECORD_STATEMENTS } from '@onderling/item-store';
+import { ownAsk, askerOf, answerTo } from './ownAsk.js';
 
 export const GOV_CATCHUP_REQUEST = 'circle-governance-catchup-request';
 export const GOV_CATCHUP_BATCH   = 'circle-governance-catchup-batch';
@@ -30,16 +31,24 @@ const RETRY_REFUSED_MS = 2000;
  * @param {{ storedStatements: Function, ingest: Function }} deps.rail  the governance rail (makeGovernanceRail)
  * @param {(peerAddr: string, payload: object, opts?: object) => Promise<*>|*} deps.sendToPeer  opts carries `holdKey`
  * @param {(circleId: string) => void} [deps.onChange]   re-render an open panel after a batch lands
+ *   A repeated batch runs it too, and the governance lane needs that: a settings change that came before its author's admin
+ *   role is applied by the next answer, nothing else tries again.
+ * @param {(circleId: string) => void} [deps.onNew]   once per batch that held something NEW here: what follows a change of
+ *   who is a member (circleLanes `membershipLanded`), which reads the roster and is too dear for a repeated answer
  * @param {(fromPeerAddr: string, circleId: string) => Promise<boolean>|boolean} [deps.mayServe]
- *   whether to answer this peer's request. Default: serve (the V1 catch-up posture — every circle member is a
- *   known peer, and every statement is a SIGNED fact the receiver re-verifies; the residual exposure is the
- *   proposal/vote metadata itself, the same the live fan already carries). Wire a roster check to narrow.
+ *   whether to answer this peer's request: the composer says who may ask (circleLanes `serveMembersOnly`). Without it
+ *   nobody is answered.
+ * @param {(circleId: string) => Promise<string[]>} [deps.noAddressFor]  the members this device has no address for: an ask
+ *   to a whole circle names them (missingAddresses.js, the membership lane only)
+ * @param {(a: {circleId: string, to: string, names: string[], own: object|null}) => Promise<void>} [deps.tellAddresses]  answers
+ *   those; `own`: the announcement the asker sent of itself
  */
-export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null } = {}) {
+export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null, ownAnnouncementFor = null, noAddressFor = null, tellAddresses = null, onNew = null } = {}) {
   // Lane-parametrized: the governance pair by default; a second lane (membership) passes its own pair —
   // one mechanism, per-lane wire names. (Content lanes don't use this — they ride the windowed
   // `frontierReplay`; pull-all is for the small deny-wins lanes where completeness is the point.)
   const REQ = subtypes?.request ?? GOV_CATCHUP_REQUEST;
+  const { isOwnAsk, askerField } = ownAsk(askerId);
   const BATCH = subtypes?.batch ?? GOV_CATCHUP_BATCH;
   if (!rail || typeof rail.storedStatements !== 'function' || typeof rail.ingest !== 'function') {
     throw new Error('governanceCatchUp: a governance rail (storedStatements + ingest) is required');
@@ -54,8 +63,15 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     if (!payload || payload.subtype !== REQ) return;
     const { circleId } = payload;
     if (typeof circleId !== 'string' || !circleId) return;
+    // my OWN ask, come back to me (a restored device holds the person's old address again): never answered here
+    if (isOwnAsk(payload)) return;
     try {
-      if (mayServe && !(await mayServe(fromPeerAddr, circleId))) return;
+      // who may ask is the composer's to say (circleLanes `serveMembersOnly`); a lane nobody said it for serves nobody
+      if (typeof mayServe !== 'function' || !(await mayServe(fromPeerAddr, circleId))) return;
+      // beside the statements, and also when there are none to serve
+      if (Array.isArray(payload.noAddressFor) && typeof tellAddresses === 'function') {
+        Promise.resolve(tellAddresses({ circleId, to: fromPeerAddr, names: payload.noAddressFor, own: payload.announcement ?? null })).catch(() => { /* the next start asks again */ });
+      }
       // the record statements first (`RECORD_STATEMENTS`: the settings history), so a busy lane never pushes one of them
       // past the batch: a joiner needs the whole chain to place a content statement's line, a head alone cannot
       const all = rail.storedStatements(circleId);
@@ -75,22 +91,43 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
       // only what this device can still vouch for (checked here, now), then what this requester may hold of them
       // (the lane's own rule — the governance lane narrows its report kinds)
       const vouched = sendOnOnlyChecked(statements, circleId, rail);
+      // said, not swallowed: a joiner that refuses a settings change because its decision never came needs this line
+      // on the SERVING device to tell "withheld here" from "never held here" (a phone walk, 2026-11-27)
+      if (vouched.length < statements.length && typeof console !== 'undefined') {
+        const kept = new Set(vouched);
+        const kinds = statements.filter((s) => !kept.has(s)).map((s) => s?.body?.kind ?? (s?.tombstone ? 'tombstone' : '?'));
+        console.warn(`[${REQ}] ${circleId}: withheld ${kinds.length} of ${statements.length} statements this device cannot vouch for (${kinds.join(', ')})`);
+      }
       const served = typeof narrowServe === 'function' ? await narrowServe(vouched, { fromPeerAddr, circleId }) : vouched;
-      if (served.length === 0) return;   // nothing to serve — silence, not an empty batch
-      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served }, { circleId });
+      // nothing to serve — silence, not an empty batch; unless the asker needs to hear it (a restored device holds its
+      // statements in this circle until a lane has answered: "I hold nothing here" is that answer — restoreHold.js)
+      if (served.length === 0 && payload.answerEmpty !== true) return;
+      // the answer names its question: it can be held a long time, and come when another one is out (ownAsk.js)
+      // …and, when asked, my own announcement (only mine: the lane's own option says how to build it)
+      let own = null;
+      if (payload.withOwnAddress === true && typeof ownAnnouncementFor === 'function') { try { own = ownAnnouncementFor(circleId) ?? null; } catch { own = null; } }
+      await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: served, ...answerTo(payload), ...(own ? { announcement: own } : {}) }, { circleId });
     } catch { /* serving is best-effort — the requester retries on its next reconnect */ }
   }
 
   /** RECEIVE — every statement passes the rail's full ingest gate; unverifiable ones drop, the rest land. */
-  async function onBatch(_fromPeerAddr, payload) {
+  async function onBatch(_fromPeerAddr, payload, { to = null } = {}) {
     if (!payload || payload.subtype !== BATCH) return;
     const { circleId, statements } = payload;
     if (typeof circleId !== 'string' || !circleId || !Array.isArray(statements)) return;
     let landed = 0;
+    let fresh = 0;   // of those, the ones that were not here yet
+    const react = (took, added) => {
+      for (const [n, fn] of [[took, onChange], [added, onNew]]) {
+        if (n > 0 && typeof fn === 'function') { try { fn(circleId); } catch { /* what follows never breaks ingest */ } }
+      }
+    };
     const refused = [];
     for (const s of statements.slice(0, MAX_BATCH)) {
       try {
-        if ((await rail.ingest(circleId, s))?.ok) landed += 1;
+        const r = await rail.ingest(circleId, s);
+        if (r?.ok && !r.existed) fresh += 1;
+        if (r?.ok) landed += 1;
         else refused.push(s);
       } catch { /* one bad statement never blocks the rest */ }
     }
@@ -103,22 +140,21 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     // retries the VERIFY, it never weakens it.
     if (refused.length > 0) {
       setTimeout(async () => {
-        let relanded = 0;
+        let relanded = 0; let added = 0;
         for (const s of refused) {
-          try { if ((await rail.ingest(circleId, s))?.ok) relanded += 1; } catch { /* still refused → next reconnect */ }
+          try {
+            const r = await rail.ingest(circleId, s);
+            if (r?.ok) { relanded += 1; if (!r.existed) added += 1; }
+          } catch { /* still refused → next reconnect */ }
         }
-        if (relanded > 0 && typeof onChange === 'function') {
-          try { onChange(circleId); } catch { /* re-render is best-effort */ }
-        }
+        react(relanded, added);
       }, RETRY_REFUSED_MS);
     }
-    if (landed > 0 && typeof onChange === 'function') {
-      try { onChange(circleId); } catch { /* re-render is best-effort */ }
-    }
+    react(landed, fresh);
     // a batch ARRIVED and was ingested, whatever it added: this device now holds what that source holds for the circle
     // (a new point waits for this before it signs — it may already have held all of it)
     if (typeof onBatchFrom === 'function') {
-      try { onBatchFrom(circleId, _fromPeerAddr); } catch { /* the listener never breaks ingest */ }
+      try { onBatchFrom(circleId, _fromPeerAddr, to, askerOf(payload)); } catch { /* the listener never breaks ingest */ }
     }
     return { landed, refused: refused.length };
   }
@@ -130,7 +166,15 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
   // a key on that circle's roster, and a member who has proved a per-circle address is refused by their
   // canonical key on purpose. Nine refusals per reconnect, silently, measured 2026-09-14: the pull-all
   // catch-ups between members had never served once. The reply below is scoped the same way.
-  const requestFrom = (peerAddr, circleId) => sendToPeer(peerAddr, { subtype: REQ, circleId }, { holdKey: `${REQ}:${circleId}`, circleId });
+  // `asker`: an ask of its own (a restored circle's ask-back), named in the answer, so that one answer can be told apart
+  // `withOwnAddress`: the answer carries the answering member's own proven announcement (a restored circle's ask-back
+  // learns the member and where they are in one answer: restoredCircleAskBack.js)
+  const requestFrom = (peerAddr, circleId, { asker = null, withOwnAddress = false, missing = [], own = null } = {}) => {
+    let needsAnswer = false;
+    try { needsAnswer = typeof answerEmpty === 'function' && answerEmpty(circleId) === true; } catch { needsAnswer = false; }
+    const named = typeof asker === 'string' && asker ? { asker } : (needsAnswer ? askerField() : {});
+    return sendToPeer(peerAddr, { subtype: REQ, circleId, ...(needsAnswer ? { answerEmpty: true } : {}), ...named, ...(withOwnAddress === true ? { withOwnAddress: true } : {}), ...(missing.length ? { noAddressFor: missing, ...(own ? { announcement: own } : {}) } : {}) }, { holdKey: `${REQ}:${circleId}${named.asker ? `:${peerAddr}` : ''}`, circleId });
+  };
 
   /**
    * The reconnect kick: request every circle's governance statements from that circle's reachable members
@@ -160,16 +204,17 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
    * own join: earlier joins, roles, evictions) never reached it, and the creator's row on the joiner had no
    * person key. Best-effort per peer; any one complete peer suffices (idempotent ingest).
    */
-  // AT THE MEMBER'S PER-CIRCLE ADDRESS (2026-09-21): the same ladder the fan climbs, from the derived roster — never
+  // AT THE MEMBER'S PER-CIRCLE ADDRESSES (2026-09-21): the same ladder the fan climbs, from the derived roster — never
   // the global webid `listGroupRoster` names, which met the member at its canonical door and drew a canonical
   // greeting the requester's gate refused (`catchUpTargets`).
   async function requestCircle(circleId, { callSkill }) {
     const targets = await catchUpTargets({ callSkill, circleId, selfWebid, allowGlobal });
-    let requested = 0;
-    for (const t of targets) {
-      try { await requestFrom(t.addr, circleId); requested += 1; } catch { /* next peer */ }
-    }
-    return { requested };
+    let missing = [];
+    try { missing = typeof noAddressFor === 'function' ? await noAddressFor(circleId) : []; } catch { missing = []; }
+    // whoever answers tells the named ones where this device is, and they take it only with this member's own word
+    let own = null;
+    if (missing.length && typeof ownAnnouncementFor === 'function') { try { own = ownAnnouncementFor(circleId) ?? null; } catch { own = null; } }
+    return { requested: await askMembers(targetsByMember(targets), (addr) => requestFrom(addr, circleId, { missing, own })) };
   }
 
   return { onRequest, onBatch, requestFrom, requestAll, requestCircle, subtypes: { request: REQ, batch: BATCH } };

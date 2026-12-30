@@ -39,6 +39,20 @@ export { THREAD_LANGS };
 const isMode = (m) => MEMORY_MODES.includes(m);
 
 /**
+ * The settings a person chooses for their thread, each with the test that it differs from the standard: what a dropped
+ * row (`drop`) gives back to the standard, so the reply can say so. Memory is compared by the mode in force.
+ */
+const CHOSEN_SETTINGS = Object.freeze({
+  lang:            (v) => v != null,
+  reminders:       (v) => v != null && v !== 'on',
+  overview:        (v) => v === 'on',
+  view:            (v) => v != null && v !== 'inline',
+  quiet:           (v) => v != null,
+  reminderDefault: (v) => v != null,
+  reminderExtras:  (v) => v != null && Object.keys(v).length > 0,
+});
+
+/**
  * Rows by id kept in a DataSource (a sealed one on the box), one path per row — the door's thread rows, its
  * admission state.
  * @param {{read:Function, write:Function, list:Function}} ds
@@ -53,7 +67,10 @@ function checkLayer(layer) {
   return { mode: layer.mode, rules: [...new Set(rules)] };
 }
 
-export function dataSourceRowStore(ds, prefix = 'mem://basis/bot-threads/') {
+/** Where a thread's row sits in a data source (`dataSourceRowStore`): the prefix, then the thread id URI-encoded. */
+export const THREAD_ROW_PREFIX = 'mem://basis/bot-threads/';
+
+export function dataSourceRowStore(ds, prefix = THREAD_ROW_PREFIX) {
   const pathOf = (id) => `${prefix}${encodeURIComponent(id)}`;
   const parse = (v) => { if (v == null) return null; try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { return null; } };
   return {
@@ -83,7 +100,8 @@ export function memoryThreadStore() {
  * @param {object} a
  * @param {{append:Function, query:Function}} a.eventLog  the device log the turns are kept on
  * @param {{get:Function, put:Function, list:Function}} [a.store]  the thread rows
- * @param {() => unknown} [a.memoryDefault]  the admin's default mode (the parameter's value); invalid → `short`
+ * @param {(threadId: string) => unknown} [a.memoryDefault]  the default mode for a thread with no setting (the admin's
+ *   parameter); invalid → `short`
  * @param {number} [a.memoryTurns]
  * @param {() => number} [a.now]
  * @param {(msg: string, err?: unknown) => void} [a.onWarn]
@@ -100,15 +118,17 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
   let seq = 0;
 
   const rowOf = (id) => rows.get(id) ?? { id, type: 'chat-thread', name: id };
+  // the store's writes in the order they were made, so a row dropped (`drop`) is not put back by a save still under way
+  let writes = Promise.resolve();
   function save(row) {
     rows.set(row.id, row);
-    Promise.resolve().then(() => store.put(row)).catch((e) => warn(`[bot-threads] ${row.id}: not saved`, e));
+    writes = writes.then(() => store.put(row)).catch((e) => warn(`[bot-threads] ${row.id}: not saved`, e));
     return row;
   }
   const modeOf = (id) => {
     const own = rows.get(id)?.memory;
     if (isMode(own)) return own;
-    const d = memoryDefault();
+    const d = memoryDefault(id);   // the default may differ per thread (a row set aside: `plusThreadsStore.js`)
     return isMode(d) ? d : DEFAULT_MEMORY_MODE;
   };
 
@@ -117,6 +137,25 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
     async load() {
       for (const r of await store.list()) if (r?.id) rows.set(r.id, r);
       return rows.size;
+    },
+    /**
+     * Drop one thread's row, here and in the store: its settings (memory mode, language and the rest) go with it, so
+     * nothing a backup or the history mirror's head carries shows the thread was there (`/vergeet`). A later turn
+     * starts a new row, with the defaults. Says what went back to the standard: `reset` (any chosen setting, memory
+     * included) and `memoryBack` (memory was off and is on again), so the person is told, never left to find out.
+     * @returns {Promise<{dropped: boolean, reset: boolean, memoryBack: boolean}>}
+     */
+    async drop(id) {
+      if (!id) return { dropped: false, reset: false, memoryBack: false };
+      const row = rows.get(id) ?? null;
+      const memoryBefore = modeOf(id);
+      const dropped = rows.delete(id);
+      const memoryNow = modeOf(id);
+      writes = writes.then(() => store.remove?.(id)).catch((e) => warn(`[bot-threads] ${id}: row not removed`, e));
+      await writes;
+      const memoryBack = memoryBefore === 'off' && memoryNow !== 'off';
+      const reset = memoryBefore !== memoryNow || Object.entries(CHOSEN_SETTINGS).some(([k, differs]) => differs(row?.[k]));
+      return { dropped, reset, memoryBack };
     },
     modeOf,
     /** @param {string} id @param {string} mode */
@@ -250,17 +289,23 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
     },
     /** The engine's memory: what a thread remembers, and the last turns it reads. */
     memory: {
-      remember(threadId, who, text) {
+      /**
+       * `passed`: this turn sent the person's line somewhere (`{to, name, at}`), for the sheet to find the reply; `held`: it
+       * asks the person's yes for a program's act (`{id, asker}`, its answer `{id, asker, outcome}`), for the sheet's
+       * buttons. The model gets neither. Returns whether the turn was kept (memory off keeps nothing).
+       */
+      remember(threadId, who, text, { passed = null, held = null } = {}) {
         const words = String(text ?? '').trim();
-        if (!threadId || !words || modeOf(threadId) === 'off') return;
+        if (!threadId || !words || modeOf(threadId) === 'off') return false;
         const ts = now();
         const voice = who === 'assistant' ? 'assistant' : who === 'system' ? 'system' : 'you';
         seq += 1;
         eventLog.append({
           id: `bot-turn:${ts.toString(36)}:${seq}:${Math.random().toString(36).slice(2, 8)}`,
           type: ASSISTANT_TURN_KIND, app: 'basis', ts, actor: voice === 'you' ? threadId : 'bot',
-          payload: { kind: ASSISTANT_TURN_KIND, threadId, who: voice, text: words },
+          payload: { kind: ASSISTANT_TURN_KIND, threadId, who: voice, text: words, ...(passed ? { passed } : {}), ...(held ? { held } : {}) },
         });
+        return true;
       },
       recent(threadId) {
         if (!threadId || modeOf(threadId) === 'off') return [];
@@ -283,7 +328,7 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
         for (const e of eventLog.query({})) {   // most recent first
           const p = e?.payload;
           if (e?.type !== ASSISTANT_TURN_KIND || p?.threadId !== threadId || typeof p.text !== 'string') continue;
-          out.push({ who: p.who, text: p.text, ts: e.ts });
+          out.push({ who: p.who, text: p.text, ts: e.ts, ...(p.passed ? { passed: p.passed } : {}), ...(p.held ? { held: p.held } : {}) });
           if (out.length >= n) break;
         }
         return out.reverse();

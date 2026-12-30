@@ -94,3 +94,24 @@ describe('the wizard kit positions (a label handed to a helper becomes the scree
     expect(hits("<Field label={t('a.b')} placeholder={t('a.c')} />")).toEqual([]);
   });
 });
+
+// Three shapes a phone screen wrote English in that the guard did not see (the settings wizard's pod part, 2026-11-27):
+// a <Text> whose sentence runs over several lines, a choice between two words in a JSX expression, and an error or
+// status setter handed a sentence.
+describe('the phone shapes the guard missed', () => {
+  const hitsIn = (src) => findHardcoded(['x.js'], () => src).map((h) => h.text);
+  it('a <Text> whose sentence runs over several lines', () => {
+    expect(hitsIn('<Text style={s.hint}>\n  Sign in to a Solid pod so your data syncs.\n  Real OIDC is still in development.\n</Text>'))
+      .toEqual(['Sign in to a Solid pod so your data syncs. Real OIDC is still in development.']);
+  });
+  it('a choice between two words in a JSX expression', () => {
+    expect(hitsIn("<Text>{busy ? 'Opening browser…' : 'Sign in to pod'}</Text>")).toEqual(['Opening browser…', 'Sign in to pod']);
+    expect(hitsIn("<View pointerEvents={busy ? 'none' : 'auto'} />")).toEqual([]);   // tokens stay quiet
+  });
+  it('an error or status setter handed a sentence', () => {
+    expect(hitsIn("setPodError('Please enter an issuer URL.');")).toEqual(['Please enter an issuer URL.']);
+    expect(hitsIn("setPodError(t('circle.wizard.settings.pod_no_issuer'));")).toEqual([]);
+    expect(hitsIn("flash('✓ Relay applied');")).toEqual(['✓ Relay applied']);   // the wizard's short notice
+    expect(hitsIn("flash(`✓ ${r.message}`);")).toEqual([]);
+  });
+});

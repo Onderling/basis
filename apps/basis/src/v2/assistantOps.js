@@ -840,11 +840,13 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
     const dropped = typeof admin.screens?.dropAll === 'function' ? await admin.screens.dropAll(row.id) : 0;
     // …and is no longer in the household's circle on their own app (by the key they linked)
     const evicted = linkedKeyOf(row) && typeof admin.householdInApp?.evict === 'function'
-      ? ((await admin.householdInApp.evict(linkedKeyOf(row)).catch(() => null))?.removed ?? 0) : 0;
+      ? await admin.householdInApp.evict(linkedKeyOf(row)).catch(() => ({ removed: 0, left: 1 })) : null;
     // …and their agenda link goes dark (the file dropped from the companion)
     if (typeof admin.feeds?.end === 'function') await admin.feeds.end(row.id).catch(() => {});
     const said = t('circle.bot.revoked', { who: row.displayName ?? row.id });
-    const parts = [said, ...(dropped ? [t('circle.bot.revoked_screens', { n: dropped })] : []), ...(evicted ? [t('circle.bot.revoked_circle')] : [])];
+    const parts = [said, ...(dropped ? [t('circle.bot.revoked_screens', { n: dropped })] : []), ...(evicted?.removed ? [t('circle.bot.revoked_circle')] : []),
+      ...(evicted?.left ? [t('circle.bot.revoked_circle_left')] : []),
+      ...(evicted?.keyKept ? [t('circle.bot.revoked_key_kept')] : [])];
     return { ok: true, message: parts.join(' ') };
   }
 
@@ -1077,7 +1079,10 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
     if (typeof pass !== 'string' || pass.length < MIN_PASSPHRASE) return { ok: false, error: { code: 'too-short', message: tp('circle.bot.export_key_too_short', { n: MIN_PASSPHRASE }) } };
     if (op === 'assistant-export-key-set' && args?.passphraseAgain !== pass) return { ok: false, error: { code: 'mismatch', message: tp('circle.bot.export_key_mismatch') } };
     if (op === 'assistant-export-key-unlock' && !key.exists()) return { ok: false, error: { code: 'no-key', message: tp('circle.bot.export_key_none') } };
-    const note = op === 'assistant-export-key-set' && key.exists() ? tp('circle.bot.stepup_export_key_replaces') : null;
+    if (op === 'assistant-export-key-unlock' && key.unreadable?.()) return { ok: false, error: { code: 'key-unreadable', message: tp('circle.bot.export_key_unreadable') } };
+    const note = op !== 'assistant-export-key-set' ? null
+      : key.unreadable?.() ? tp('circle.bot.stepup_export_key_replaces_unreadable')
+      : key.exists() ? tp('circle.bot.stepup_export_key_replaces') : null;
     return { ok: true, args: { passphrase: pass }, shown: '—', ...(note ? { note } : {}) };
   }
 
@@ -1091,7 +1096,7 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
       return { ok: true, message: tp(r.replaced ? 'circle.bot.export_key_replaced' : 'circle.bot.export_key_set') };
     }
     const r = await key.unlock(passphrase);
-    if (!r.ok) return { ok: false, error: { code: r.reason, message: tp(r.reason === 'wrong-passphrase' ? 'circle.bot.export_key_wrong' : 'circle.bot.export_key_none') } };
+    if (!r.ok) return { ok: false, error: { code: r.reason, message: tp(r.reason === 'wrong-passphrase' ? 'circle.bot.export_key_wrong' : r.reason === 'key-unreadable' ? 'circle.bot.export_key_unreadable' : 'circle.bot.export_key_none') } };
     return { ok: true, message: tp('circle.bot.export_key_unlocked') };
   }
 
@@ -1254,14 +1259,23 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
 
   /**
    * `/vergeet` — the person's own thread emptied, now: every turn of it on this device (the log's purge, scoped to their
-   * thread). From their private door only. What the turns did stays — it is the household's, in its stores.
+   * thread), and the thread's row with its settings (memory mode, language), so a restore shows no trace of it. From their
+   * private door only. What the turns did stays — it is the household's, in its stores. The reply is said in the
+   * thread's language before the row goes.
    */
   async function forgetOp(person, ctx) {
     if (!person || typeof threads?.memory?.forget !== 'function') return { ok: false, error: 'unwired' };
     const tp = personT(person);
     if (!(await fromPrivateDoor(person, ctx))) return { ok: false, error: { code: 'not-private', message: tp('circle.bot.forget_not_private') } };
     const count = threads.memory.forget(person);
-    return { ok: true, message: tp('circle.bot.forget_done', { count }) };
+    const done = tp('circle.bot.forget_done', { count });
+    const dropped = await threads.drop?.(person);
+    // a setting the person chose goes back to the standard with the row: said, never silent (memory off coming back on most)
+    const reset = dropped?.memoryBack ? 'circle.bot.forget_settings_reset_memory' : (dropped?.reset ? 'circle.bot.forget_settings_reset' : null);
+    const message = reset ? `${done} ${tp(reset)}` : done;
+    // the history mirror's head carries the thread rows' settings: written again now, so the backup has no trace of it
+    try { await callSkill('household', 'flushHistoryMirror', { head: true }); } catch { /* a host with no mirror */ }
+    return { ok: true, message };
   }
 
   /**

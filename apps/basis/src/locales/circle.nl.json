@@ -1,4 +1,8 @@
 {
+  "circle_required": {
+    "text": "Voor welke kring is dit? Open de kring, of noem hem.",
+    "doc": "The answer to an act that names no circle while none is open: there is no default place it could go."
+  },
   "title": {
     "text": "Jouw kringen",
     "doc": "Heading of the circle launcher (board 1B)."
@@ -27,8 +31,8 @@
   },
   "plus": {
     "chat": {
-      "text": "Chat",
-      "doc": "The opened '+' (docked in the tab bar): the button to the person's own conversation, on the '+''s own spot by default."
+      "text": "Assistent",
+      "doc": "The opened '+' (docked in the tab bar): the button to the assistant panel, on the '+''s own spot by default."
     },
     "scan": {
       "text": "Scan",
@@ -219,8 +223,8 @@
           "doc": "Join wizard: present the address used in another circle ({{name}} = that circle)."
         },
         "hint": {
-          "text": "Het verbindingspunt ziet niet dat je kringen bij elkaar horen. Leden die in beide kringen zitten wel.",
-          "doc": "Join wizard: the honest sentence about a new address. It hides the link from the relay, not from members of both circles."
+          "text": "Andere verbindingspunten en leden van maar één kring zien niet dat je kringen bij elkaar horen. Het verbindingspunt dat je met beide kringen deelt ziet het wel, net als leden die in beide zitten.",
+          "doc": "Join wizard: the honest sentence about a new address. It hides the link from other relays and from members of one circle; a relay both circles share sees it over one socket, as do members of both circles."
         },
         "hint_same": {
           "text": "Het verbindingspunt en de leden van beide kringen zien dat dit dezelfde persoon is.",
@@ -277,10 +281,14 @@
           "doc": "Join wizard step 3: the fold holding the optional name, the persona, how much you show and the address."
         }
       },
+      "name_not_kept": {
+        "text": "Je doet mee. De naam {{name}} is nog niet bewaard voor deze kring, dus een latere nieuwe naam kan daar te zien zijn. Druk nog eens om hem te bewaren.",
+        "doc": "Join wizard: the join stands, but the name chosen for this circle only was not written to its record; the button tries the write again ({{name}} = that name)."
+      },
       "new_persona": {
         "hint": {
-          "text": "Helemaal los, ook voor leden? Doe mee als nieuwe persona.",
-          "doc": "Join wizard: the real separation. A new persona is a different person to everyone, members included."
+          "text": "Een andere naam geldt alleen in deze kring: wie je rechtstreeks een bericht stuurt, ziet je eigen naam. Ook daar helemaal los? Doe mee als nieuwe persona.",
+          "doc": "Join wizard: what another name does not hide (a direct message shows the persona's own name), and the real separation: a new persona is a different person to everyone, members included."
         },
         "button": {
           "text": "Als nieuwe persona",
@@ -309,6 +317,10 @@
     "making": {
       "text": "De uitnodiging wordt gemaakt.",
       "doc": "The invite right after a circle is made, while it is being built (a few seconds): on screen at once, so nothing else is tapped meanwhile."
+    },
+    "nkn_kept_on": {
+      "text": "Zonder verbindingspunt blijft NKN aan voor deze persona tot de uitnodiging afloopt. Wie je uitnodigt kan er alleen over meedoen als een eigen persona met NKN aan; anders is een verbindingspunt nodig.",
+      "doc": "Under the invite when it was made with no connection point: the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so."
     },
     "hint": {
       "text": "Scan dit op het andere apparaat om lid te worden van deze kring.",
@@ -362,6 +374,10 @@
       "text": "Ook aankondigen in de buurt-kamer (15 min)",
       "doc": "The door from the invite QR into the Nearby room broadcast (PLAN-nearby §5). Admin-only by construction: only an admin holds a uri."
     },
+    "announce_nearby_needs_point": {
+      "text": "Mensen in de buurt zien dit, maar kunnen nog niet meedoen: meedoen met een kring vraagt een verbindingspunt (hetzelfde wifi-netwerk is nog niet genoeg). Stel er een in bij Instellingen, Verbinding.",
+      "doc": "Under Also announce, on an invite that names no relay (this device has no connection point): a join leaves only as the joiner's circle address, which a local network does not carry, so nobody nearby can join it yet."
+    },
     "announce_nearby_done": {
       "text": "Aangekondigd aan {{reached}} van {{peers}} in de buurt",
       "doc": "Real reach, like an ask: peers the transport handed it to."
@@ -369,6 +385,10 @@
     "announce_nearby_nobody": {
       "text": "Nu niemand in de buurt — open eerst In de buurt",
       "doc": "The room is empty or this device is not listening; nothing was sent."
+    },
+    "announce_nearby_not_in_room": {
+      "text": "Je bent nog niet in de buurt-kamer: open eerst In de buurt, en kondig het dan aan",
+      "doc": "Others are listed nearby, but this device has not entered the Nearby room (no room key: Nearby not opened since the app started); nothing was sent. The room is entered by opening Nearby, where the person chooses who they are there."
     },
     "announce_nearby_failed": {
       "text": "Aankondigen is niet gelukt",
@@ -386,14 +406,34 @@
       "text": "Deze uitnodiging is niet meer geldig. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join: the code is unknown, expired or rotated away (`invalid-or-expired-code`)."
     },
+    "join_pair_missing": {
+      "text": "Je app stuurde niet alles mee wat deze kring nodig heeft om je binnen te laten. Werk de app bij en probeer deze uitnodiging opnieuw.",
+      "doc": "The inviter's device refused the join: the request did not carry, signed by the joiner, what lets the members recognise their next key (`join-pair-missing`). An older app leaves it out."
+    },
+    "own_invite": {
+      "text": "Je zit nu niet in deze kring, en deze uitnodiging is op je eigen apparaat gemaakt, dus daarmee kom je er niet in. Vraag een andere beheerder om een uitnodiging.",
+      "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
+    },
+    "pair_full": {
+      "text": "Dit is een gesprek tussen twee mensen, en die zijn er al. Niemand anders kan erbij.",
+      "doc": "A join refused: the invite is into a pair circle (a contact conversation) that already holds two people."
+    },
+    "cannot_reach_you": {
+      "text": "Deze kring kan je zo niet bereiken: hij heeft geen gedeelde pod, en je vroeg zonder verbindingspunt. Vraag een uitnodiging met een verbindingspunt, of stel er een in, en probeer het opnieuw.",
+      "doc": "A join refused by the admin: asked over NKN, into a circle with no shared pod that would reach the joiner afterwards."
+    },
     "join_refused": {
       "text": "De kring liet je niet binnen met deze uitnodiging. Vraag wie je uitnodigde om een nieuwe.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
     }
   },
-  "members": {
+  "members_one": {
+    "text": "{{count}} lid",
+    "doc": "Member count on a circle tile and the circle header, for one member; {{count}} interpolated."
+  },
+  "members_other": {
     "text": "{{count}} leden",
-    "doc": "Member count on a circle tile; {{count}} interpolated."
+    "doc": "Member count on a circle tile and the circle header, for more than one (or none); {{count}} interpolated."
   },
   "admin_via": {
     "founder": {
@@ -421,6 +461,12 @@
     "acknowledge": {
       "text": "Ik heb het gezien",
       "doc": "The one button on the caretaker notice. Tapping it emits the caretaker’s own signed statement (the acknowledgeCaretaker op), which is what stops the notice repeating. The device must never sign on render: the whole value of the signature is that it means the person SAW it, not that a screen was drawn."
+    }
+  },
+  "sharing": {
+    "can_be_copied": {
+      "text": "Wat je in een kring deelt, kunnen de leden kopiëren en doorgeven. Basis kan het niet terughalen.",
+      "doc": "Said once, in the conversation, after the first line this person shared in any circle; to them alone (shareNotice.js). One line on how sharing works, instead of a notice per feature. The limits page says the same. Wording by Frits, 2026-12-25."
     }
   },
   "membership": {
@@ -467,6 +513,14 @@
     "leaving_note_held": {
       "text": "Verlaten — je hoofdapparaat is offline. De kring verdwijnt zodra het terug is.",
       "doc": "The same, when the main device is offline: the leave waits for it."
+    },
+    "write_after_leave": {
+      "text": "Je bent uit deze kring gegaan, dus er wordt niets aan toegevoegd.",
+      "doc": "A write (a list, an entry, a share) into a circle the person has left: refused, nothing is written."
+    },
+    "write_after_removal": {
+      "text": "Je bent geen lid meer van deze kring, dus er wordt niets aan toegevoegd.",
+      "doc": "A write (a list, an entry, a share) into a circle an admin removed the person from: refused, nothing is written."
     },
     "not_reachable": {
       "text": "Je bereikt {{name}} nog niet. Wijzigingen komen aan zodra {{name}} of een ander lid weer online is.",
@@ -543,9 +597,71 @@
     "unnamed": {
       "text": "Kring zonder naam",
       "doc": "A circle's tile, header and Today tag when nobody's name for it reached this device (joined through an invite that carried none): never its key."
+    },
+    "filter_hint": {
+      "text": "Zoek een kring op naam",
+      "doc": "The name filter in the Circles list's header: the field's placeholder and label. It filters by the name shown, nothing inside a circle."
+    },
+    "filter_none": {
+      "text": "Geen kring heet ‘{{query}}’.",
+      "doc": "The Circles list when the name filter leaves no circle: said instead of an empty list."
+    },
+    "add_title": {
+      "text": "Een kring toevoegen",
+      "doc": "Title of the Circles \"+ Add\" window."
+    },
+    "add_new_sub": {
+      "text": "Begin een nieuwe en nodig mensen uit",
+      "doc": "The quiet line under \"Make a circle\" in the Circles \"+ Add\" window and the empty list."
+    },
+    "add_join_sub": {
+      "text": "Scan de code of plak de link",
+      "doc": "The quiet line under \"I have an invitation\" in the Circles \"+ Add\" window and the empty list."
     }
   },
   "tile": {
+    "you": {
+      "text": "Jij",
+      "doc": "A circle tile's preview of the person's own last line, in front of it ('Jij: …'); the circle's own answer has no name in front."
+    },
+    "said": {
+      "chore_claimed": {
+        "text": "{{noun}} '{{title}}' is opgepakt{{when}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task taken by the person; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_theirs": {
+        "text": "{{noun}} '{{title}}' is van {{name}}{{when}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task now someone's ({{name}}); {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_given": {
+        "text": "{{noun}} '{{title}}' is toegewezen{{when}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task assigned to someone; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_open": {
+        "text": "{{noun}} '{{title}}' is van niemand meer.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given back to nobody; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_due": {
+        "text": "{{noun}} '{{title}}' staat op {{when}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given a day; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_removed": {
+        "text": "{{noun}} '{{title}}' is weggehaald.",
+        "doc": "A circle tile's preview of the circle's own answer about a task removed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_edited": {
+        "text": "{{noun}} '{{title}}' is aangepast.",
+        "doc": "A circle tile's preview of the circle's own answer about a task changed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_held": {
+        "text": "{{noun}} '{{title}}' is van {{who}}{{when}}.",
+        "doc": "A circle's tile: its answer that a task is held, by whom and when, named by the declared noun."
+      },
+      "chore_nobody": {
+        "text": "{{noun}} '{{title}}' heeft nog niemand{{when}}.",
+        "doc": "A circle's tile: its answer that nobody holds a task yet, named by the declared noun."
+      }
+    },
     "menu": {
       "pin": {
         "text": "Vastzetten boven",
@@ -582,6 +698,10 @@
       "take_out": {
         "text": "Terugzetten",
         "doc": "Tile menu — back into the list (the same act, undone)."
+      },
+      "put_away_sub": {
+        "text": "Uit de lijst, nog steeds lid",
+        "doc": "Tile menu — the grey line under \"Put away\": the circle leaves the list, your place in it stays."
       }
     }
   },
@@ -616,12 +736,8 @@
     "doc": "Shown while circles are being fetched."
   },
   "back_mydata": {
-    "text": "← Mijn gegevens",
+    "text": "‹ Mijn gegevens",
     "doc": "Back link from a screen behind My data (availability, shared with me, blocked) to My data — one key for all of them."
-  },
-  "back": {
-    "text": "← kringen",
-    "doc": "Back link from a circle detail view to the launcher."
   },
   "persona_default_name": {
     "text": "Je standaardpersona",
@@ -643,6 +759,14 @@
     "paste_placeholder": {
       "text": "Plak een code, een link of een claimregel",
       "doc": "Me → Scan on web (no camera): the paste prompt."
+    },
+    "botlink_for_chat": {
+      "text": "Deze code is voor de chat met je bot: plak hem daar.",
+      "doc": "A scanned or pasted bot-link offer (onderling-koppel:): the app made it for the chat with the person's bot, so the scanner says where it goes and opens nothing."
+    },
+    "not_for_here": {
+      "text": "Deze code hoort hier niet. Scan hem vanuit Scannen, of open waar hij voor is.",
+      "doc": "A scanner opened for one purpose (connecting a screen) read a code of another kind: it routes only its own kind and says so."
     }
   },
   "membercard_close": {
@@ -683,16 +807,24 @@
       }
     },
     "delivery": {
+      "relay_gave_up_hint": {
+        "text": "Het verbindingspunt probeert het niet meer · tik om opnieuw te sturen",
+        "doc": "Naast de eigen bezorgwoorden van een bericht: het verbindingspunt (relay) waar het wachtte heeft het opgegeven (zijn tijdslimiet of een maximum). Dat is het woord van het verbindingspunt, geen bewijs dat het mislukte, dus het bericht houdt zijn stand; een tik stuurt het opnieuw onder hetzelfde id, en een bevestiging haalt deze regel weg."
+      },
       "on_its_way": {
         "text": "Verstuurd naar {{reached}} van {{of}}; de rest volgt",
         "doc": "Een kringbericht ging naar de leden van wie dit apparaat het adres kende; de anderen hadden er nog geen. Het gaat vanzelf naar ieder van hen zodra hun adres aankomt, en dan krijgt dit bericht weer de gewone woorden. {{reached}} telt verzendingen, nooit bevestigingen."
+      },
+      "on_its_way_short": {
+        "text": "{{reached}} van {{of}}",
+        "doc": "Beside the one tick under my own line while some recipients wait for an address: how many it went to. The whole sentence (on_its_way) comes back after a tap and is the screen reader's label."
       },
       "waiting_for_connection": {
         "text": "Nog niet verzonden: wacht op een verbinding",
         "doc": "Een bericht dat na een tijdje nog verstuurd wordt: het wacht op dit apparaat tot er een verbinding is, en gaat dan vanzelf."
       },
       "maybe_received": {
-        "text": "Verzonden · nog niet bevestigd",
+        "text": "Verzonden, nog niet bevestigd",
         "doc": "Het is van dit apparaat vertrokken. Of het is aangekomen weten we niet, tenzij de ander dat zelf laat weten."
       },
       "stored": {
@@ -719,6 +851,22 @@
         "text": "Niet verstuurd: deze persona heeft geen verbinding met de kring (tik om opnieuw te proberen)",
         "doc": "The circle belongs to one of your personas and that persona has no connection of its own to the circle's relay right now, so the message did not leave (it is never sent under another identity). Retryable once the connection is back."
       },
+      "history_waiting": {
+        "text": "Wacht op een antwoord van een ander lid van deze kring. Daarna gaat het vanzelf.",
+        "doc": "A line written in a circle whose history a restored device is still getting back: kept here, signed and sent by itself once a member answered. Not a failure, no retry."
+      },
+      "retire_waiting": {
+        "text": "Wacht tot je je andere apparaten intrekt. Daarna gaat het vanzelf.",
+        "doc": "A line written on a restored device that still speaks from an address the members have retired: kept here, signed and sent by itself once the person retired their other devices. Not a failure, no retry."
+      },
+      "history_or_retire_waiting": {
+        "text": "Wacht op een antwoord van een ander lid van deze kring, of tot je je andere apparaten intrekt. Daarna gaat het vanzelf.",
+        "doc": "A line written on a restored device that still has to retire the person's other devices, in a circle where no member answered: they may be away, or may have retired the address this device came back at (nobody tells it). Either one lets the line go: kept here, signed and sent by itself. Not a failure, no retry."
+      },
+      "address_waiting": {
+        "text": "Wacht op je nieuwe adres in deze kring, van je andere apparaat. Zodra dat er is, gaat dit vanzelf.",
+        "doc": "A line written while another device of the person moved their address in the circle and this one does not have the new one yet: kept here, signed and sent by itself once it has. Not a failure, no retry."
+      },
       "held_waiting": {
         "text": "Wacht tot er een verbinding is. Het gaat dan vanzelf.",
         "doc": "A message to a contact is held on this device because it has no connection to send on (no connection point yet). Not a failure: it leaves by itself once there is one, and the bubble moves on. Pairs with the pending state."
@@ -730,6 +878,14 @@
       "peer_unreachable": {
         "text": "Niet bereikt, misschien offline (tik om opnieuw te proberen)",
         "doc": "A message to one person did not reach them right now: their device is not on any connection point we share. Retryable."
+      },
+      "wire_older": {
+        "text": "Niet verstuurd: dit apparaat heeft een oudere Basis. Werk Basis bij om weer met elkaar te praten",
+        "doc": "A send the send gate refused because the other side refused this device's Basis version; nothing left this device."
+      },
+      "wire_peer_older": {
+        "text": "Niet verstuurd: de ander gebruikt een oudere Basis. Zodra die is bijgewerkt praten jullie weer",
+        "doc": "A send the send gate refused because this device refuses the other side's older Basis version; nothing left this device."
       }
     },
     "unknown_sender": {
@@ -752,17 +908,21 @@
     },
     "failed": {
       "text": "Dat is niet gelukt.",
-      "doc": "The shared act strip: the act failed and nothing said why. Stays until the next act or a tap."
+      "doc": "The shared act strip: the act failed and nothing said why. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
+    },
+    "held_history": {
+      "text": "Nog niet verstuurd: dit apparaat haalt na het herstel zijn geschiedenis nog terug. Probeer het opnieuw als het is bijgewerkt.",
+      "doc": "The shared act strip: a restored device's act in a circle whose history has not answered yet (restoreHold.js `history-loading`); nothing was signed or sent. Stays like a failure."
     },
     "failed_with": {
       "text": "Dat is niet gelukt: {{error}}",
-      "doc": "The shared act strip: the act failed with words from the op or the error. Stays until the next act or a tap."
+      "doc": "The shared act strip: the act failed with words from the op or the error. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
     }
   },
   "tabs": {
     "conversation": {
-      "text": "Gesprek",
-      "doc": "SP-13.3 — circle bottom-tab."
+      "text": "Chat",
+      "doc": "A circle's first tab, under its name (always there, always first): the circle's chat. The same word as its switch in circle settings."
     },
     "noticeboard": {
       "text": "Prikbord",
@@ -821,12 +981,12 @@
   },
   "scope": {
     "self": {
-      "text": "alleen jij",
-      "doc": "Message scope badge — private to you (not shared with the circle)."
+      "text": "Alleen jij",
+      "doc": "Who can read a chat line, first on the grey line under its bubble (chatLineFoot): kept to you, not shared with the circle."
     },
     "circle": {
-      "text": "hele kring",
-      "doc": "Message scope badge — reaches every member of the circle."
+      "text": "Hele kring",
+      "doc": "Who can read a chat line, first on the grey line under its bubble (chatLineFoot): every member of the circle."
     }
   },
   "calendar": {
@@ -978,7 +1138,7 @@
   "help": {
     "circle_name": {
       "text": "Uitleg",
-      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot) — the tile + circle header title. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
+      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot): the circle's own stored name. Opened, it reads as the bot's contact, whose head says the bot's name (circle.onboarding.help_name), not this one. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
     },
     "consent_prompt": {
       "text": "Daar heb ik geen vast antwoord op. Wil je dat ik het aan de vertrouwelijke assistent vraag? Je vraag wordt dan doorgestuurd.",
@@ -1143,8 +1303,8 @@
       "doc": "SP-13.4 — a11y group label."
     },
     "attach": {
-      "text": "Foto toevoegen",
-      "doc": "media P1 — bijlage-knop in de circle-composer (verzegeld media-pad); alleen zichtbaar als de circle een content-verzegelstrategie heeft."
+      "text": "Iets toevoegen",
+      "doc": "De \"+\" naast het invoerveld (aria-label en titel, beide shells): opent het menu met wat hier kan."
     },
     "bot_header": {
       "text": "de kring-assistent",
@@ -1157,6 +1317,10 @@
     "provenance_llm": {
       "text": "· beantwoord met hulp van het taalmodel",
       "doc": "Bulletin restyle — transparantie-badge onder een bot-antwoord waarvoor het taalmodel is gebruikt. Alleen getoond als het bericht payload.provenance draagt."
+    },
+    "attach_title": {
+      "text": "Toevoegen aan {{name}}",
+      "doc": "The title of the composer's \"+\" window: what can be added here, named for the circle (or contact) it adds to."
     }
   },
   "advanced": {
@@ -1525,8 +1689,8 @@
       "doc": "A block's cap. n = how many rows."
     },
     "plus": {
-      "text": "Toevoegen",
-      "doc": "Vandaag → the '+' beside 'Pas aan': add an own note or an own appointment (the person's own store; never a circle)."
+      "text": "Assistent",
+      "doc": "The '+' and the panel it opens: the person's own assistant (a conversation with their own model, slash commands and forms) and what they can make. Its title, and the '+''s name when closed."
     },
     "plus_own": {
       "text": "Eigen {{noun}}",
@@ -1588,9 +1752,105 @@
       "text": "Zeg wat je wilt — \"notitie: melk\"",
       "doc": "The free line at the top of the \"+\" sheet: placeholder with two examples of what can be typed."
     },
+    "plus_undo": {
+      "text": "Ongedaan maken",
+      "doc": "The \"+\" card after an act that was done at once (how the app looks): the button that puts it back."
+    },
+    "plus_keep": {
+      "text": "Zo laten",
+      "doc": "The \"+\" card after an act that was done at once: the button that leaves it as it is now."
+    },
     "plus_own_confirm": {
       "text": "“{{line}}”: {{act}}. Zal ik dat doen?",
       "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
+    },
+    "plus_post_ask": {
+      "text": "Vraag aan de kring: “{{text}}”?",
+      "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
+    },
+    "plus_message_ask": {
+      "text": "“{{text}}” naar de kring sturen?",
+      "doc": "The \"+\" card for a message to a circle (\"stuur een bericht naar de kring: ik ben later\"): the message itself, one button per circle; it reaches everyone, so nothing is sent before a button."
+    },
+    "plus_message_remember": {
+      "text": "Volgende keer zonder vragen, als ik het zelf typ",
+      "doc": "The \"+\" card for a message the person typed, to one place: a box; kept on the persona when the message went, taken off in Mij. A line a model worded never has it."
+    },
+    "plus_reply_from": {
+      "text": "Uit je gesprek met {{name}}",
+      "doc": "The \"+\" conversation, under a line sent on to a person or a bot: above their first line back, which stands between quotes."
+    },
+    "plus_reply_circle": {
+      "text": "In {{name}}, na jouw bericht",
+      "doc": "The same, for a circle: the first line by another member after it, which need not be an answer."
+    },
+    "plus_reply_open": {
+      "text": "Openen",
+      "doc": "The same quote: the button to that thread or circle."
+    },
+    "plus_message_ask_to": {
+      "text": "“{{text}}” sturen?",
+      "doc": "The \"+\" card for a message to a person or a bot: the message itself; who gets it is on each button. Nothing is sent before a button."
+    },
+    "plus_message_to": {
+      "text": "Naar {{name}}",
+      "doc": "The \"+\" card's button that sends the message to this person or bot."
+    },
+    "plus_message_waiting": {
+      "text": "Dit gaat naar {{name}} zodra er verbinding is.",
+      "doc": "What the \"+\" says when a message from its card is kept on this device until there is a connection."
+    },
+    "plus_message_filtered": {
+      "text": "{{name}} vraagt om gevoelige gegevens weg te laten; die zijn eruit gehaald.",
+      "doc": "Added after a sent message when the contact asks for a filter and it changed the words that left."
+    },
+    "plus_message_nobody": {
+      "text": "Dat kan ik niet sturen: ik zie geen bericht, of niemand met die naam bij je kringen en contacten.",
+      "doc": "The \"+\" was asked to send a message, but there are no words to send or no circle or contact has that name."
+    },
+    "plus_message_sent": {
+      "text": "Gestuurd naar {{name}}.",
+      "doc": "What the \"+\" says after a message from its card went to a circle: the circle's name."
+    },
+    "plus_circle_confirm": {
+      "text": "“{{line}}” zetten als {{act}}?",
+      "doc": "The \"+\" card for an act that lands on the other members' screens (an appointment, a task), shown first even where one circle reads the line: the line, what it becomes (circle.vandaag.plus_card_act.*), the circle on the button; nothing runs before it."
+    },
+    "plus_setting_ask": {
+      "assistant-memory_off": {
+        "text": "Dit gesprek voortaan niet meer onthouden? Elk bericht staat dan op zichzelf.",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-memory_short": {
+        "text": "Voortaan alleen de laatste paar berichten van dit gesprek onthouden?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-memory_long": {
+        "text": "Voortaan meer van dit gesprek onthouden: de laatste berichten, en later ook wat ik over het huishouden weet?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_nl": {
+        "text": "Je voortaan in het Nederlands antwoorden?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_en": {
+        "text": "Je voortaan in het Engels antwoorden?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_auto": {
+        "text": "Je voortaan antwoorden in de taal waarin je schrijft?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      }
+    },
+    "plus_card_act": {
+      "calendar_addEvent": {
+        "text": "een afspraak in de agenda van de kring",
+        "doc": "What a \"+\" line becomes in a circle's calendar, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      },
+      "tasks_addTask": {
+        "text": "een klusje voor de kring",
+        "doc": "What a \"+\" line becomes in a circle's chores, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      }
     },
     "plus_circle_ask": {
       "text": "“{{line}}”: in welke kring?",
@@ -1641,7 +1901,7 @@
       "doc": "The free line could not be read: the person fills the fields."
     },
     "plus_no_model": {
-      "text": "Er is geen eigen model ingesteld. Zonder model werken de vaste woorden (zoals \"zet melk op Boodschappen\" of \"notitie: ...\"), de knoppen hieronder en \"help\". Een model instellen: {{path}}.",
+      "text": "Er is geen eigen model ingesteld, en deze testversie van Onderling biedt er geen. Zonder model werken de vaste woorden (zoals \"zet melk op Boodschappen\" of \"notitie: ...\"), de knoppen hieronder en \"help\". Een model instellen: {{path}}.",
       "doc": "The \"+\" with NO own model set, for a line the plain reading did not take: no model is set, what works without one, and the way to the setting ({{path}}: the screens' own labels joined by arrows)."
     },
     "plus_act_saved": {
@@ -1657,19 +1917,19 @@
       "doc": "The \"+\": a read it ran (one the model picked) answered no items and carries no name to say it by."
     },
     "plus_model_refused": {
-      "text": "Je eigen model weigert de vraag (je sleutel of je tegoed?). Je instelling: {{path}}. De vaste woorden en de knoppen werken wel.",
-      "doc": "The \"+\": the person's OWN model refused the call (their key, their credit, a 4xx); {{path}} is the way to their model setting. Never \"the admin knows\": it is their own route."
+      "text": "Je eigen model weigert de vraag: {{reason}}. Je instelling: {{path}}. De vaste woorden en de knoppen werken wel.",
+      "doc": "The \"+\": the person's OWN model refused the call (a 4xx); {{reason}} is what the provider answered (its own words, else its status), {{path}} the way to their model setting. Never \"the admin knows\": it is their own route."
     },
     "plus_model_slow": {
       "text": "Je eigen model is nu te traag om op tijd te antwoorden. Probeer het zo nog eens; de vaste woorden en de knoppen werken wel.",
       "doc": "The \"+\": the person's own model did not answer in time (a timeout, after the retries)."
     },
     "plus_model_unreachable": {
-      "text": "Je eigen model is nu niet bereikbaar. Probeer het straks opnieuw; de vaste woorden en de knoppen werken wel.",
-      "doc": "The \"+\": the person's own model is set but could not be reached for this line."
+      "text": "Je eigen model is nu niet bereikbaar: {{reason}}. Je instelling: {{path}}. Probeer het straks opnieuw; de vaste woorden en de knoppen werken wel.",
+      "doc": "The \"+\": the person's own model is set but could not be reached for this line; {{reason}} is the provider's or the connection's own words, {{path}} the way to their model setting."
     },
     "plus_route_none": {
-      "text": "Geen eigen model ingesteld: de vaste woorden en de knoppen werken.",
+      "text": "Geen eigen model ingesteld (deze testversie biedt er geen): de vaste woorden en de knoppen werken.",
       "doc": "The line at the top of the \"+\" conversation when no own model is set."
     },
     "plus_route_confidential": {
@@ -1766,11 +2026,19 @@
     },
     "onboarding_handle_failed": {
       "text": "Je naam kon niet worden opgeslagen. Probeer het nog eens.",
-      "doc": "The name card could not save (any refusal other than a taken name)."
+      "doc": "A name could not be saved (Today's name card, or \"Your name\" in the person's own editor)."
     },
     "onboarding_handle_unusable": {
       "text": "Gebruik letters of cijfers in je naam.",
-      "doc": "What was typed holds nothing a name can be made of (only symbols)."
+      "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
+    },
+    "onboarding_handle_bot": {
+      "text": "Die naam hoort bij een bot in een van je kringen. Kies een andere naam.",
+      "doc": "A name typed as the person's name (Today's name card, \"Your name\", the settings) is the name a current bot of one of their circles goes by: not saved, since the roster refuses it."
+    },
+    "onboarding_handle_partly": {
+      "text": "Deels opgeslagen: je naam in kringen is veranderd, de naam op je kaart niet. Probeer het nog eens.",
+      "doc": "The person's name: the name in circles was saved, the name on their card could not be (Today's name card, \"Your name\", the settings)."
     },
     "onboarding_intro_title": {
       "text": "Nieuw bij Basis?",
@@ -1836,6 +2104,10 @@
       "text": "Je hebt nog geen verbindingspunt",
       "doc": "Today card when this device knows no relay (there is no baked-in one)."
     },
+    "onboarding_reach_nobody": {
+      "text": "Niemand kan je nu bereiken: je hebt geen verbindingspunt en NKN staat uit. Voeg een verbindingspunt toe, of zet daar NKN aan voor een contact of voor jezelf.",
+      "doc": "Today card with no connection point AND NKN off for this profile: nobody can reach the person (decision 2026-12-03). Plain words, the button opens the connection points."
+    },
     "onboarding_reach_hint": {
       "text": "Berichten wachten tot er een is. Wat nu al werkt: Nearby, een code die je samen scant, en het verbindingspunt dat met een uitnodiging meekomt.",
       "doc": "What waits, and what works already without a relay. Plain sentences, no dash constructions."
@@ -1843,6 +2115,18 @@
     "onboarding_reach_add": {
       "text": "Verbindingspunt toevoegen",
       "doc": "Opens the connection points."
+    },
+    "onboarding_retire_title": {
+      "text": "Je oude apparaat telt nog als jou",
+      "doc": "Today's set-up card title after a restore, from its first start until a retire of the other devices goes through (also when none was tried yet)."
+    },
+    "onboarding_retire_hint": {
+      "text": "Je andere apparaten zijn nog niet ingetrokken. Tot dan telt je oude apparaat nog als jou, en versturen in je kringen kan mislukken.",
+      "doc": "Today's set-up card after a restore: the other devices are not retired yet (none tried, or one stopped part way); until then the old device counts as the person."
+    },
+    "onboarding_retire_finish": {
+      "text": "Mijn andere apparaten intrekken",
+      "doc": "The retire card's button, in the Settings item's own words: opens Retire my other devices (the circles, and I was the only one in these)."
     },
     "plus_line_read": {
       "text": "Lees",
@@ -1904,6 +2188,58 @@
       "text": "'{{line}}': niet gedaan. Er is niets opgeslagen.",
       "doc": "The \"+\" conversation: a card (which place, or make a list) was answered with Cancel; the line was not done and nothing was stored."
     },
+    "plus_send_ask": {
+      "text": "Voordat dit naar {{host}} gaat",
+      "doc": "The \"+\" card before text that looks like a bank account, citizen number, phone number or e-mail address goes to a model a company runs: heading, with the host."
+    },
+    "plus_send_ask_unnamed": {
+      "text": "Voordat dit naar je model gaat",
+      "doc": "The same card where the route has no host to name."
+    },
+    "plus_send_found": {
+      "text": "“{{value}}” lijkt op {{kind}}.",
+      "doc": "The same card: one line per value found, with what it looks like (plus_send_kind_*)."
+    },
+    "plus_send_kind_iban": {
+      "text": "een rekeningnummer",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_bsn": {
+      "text": "een burgerservicenummer (BSN)",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_phone": {
+      "text": "een telefoonnummer",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_email": {
+      "text": "een e-mailadres",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_limit": {
+      "text": "Deze controle herkent hoe zoiets eruitziet, niet wat je tekst betekent.",
+      "doc": "The same card: what the check does not do, so nobody leans on it."
+    },
+    "plus_send_without": {
+      "text": "Zonder versturen",
+      "doc": "The same card, first button: the model sees a placeholder."
+    },
+    "plus_send_written": {
+      "text": "Versturen zoals het er staat",
+      "doc": "The same card, second button."
+    },
+    "plus_send_no": {
+      "text": "Niet nu",
+      "doc": "The same card, third button: nothing is sent."
+    },
+    "plus_send_remember": {
+      "text": "Niet meer vragen, volgende keer hetzelfde doen",
+      "doc": "The same card, a box: keeps the answer for the kinds shown, on the persona; taken off in Mij."
+    },
+    "plus_send_not_sent": {
+      "text": "Niet naar je model gestuurd.",
+      "doc": "The \"+\" conversation, after \"Not now\" on that card."
+    },
     "plus_intro_own": {
       "text": "Dit is je eigen assistent. Ik werk met jouw notities, afspraken en lijsten.",
       "doc": "The \"+\" the first time a self's conversation opens, line 1: what it is (Fable's words, plan step B)."
@@ -1941,8 +2277,8 @@
       "doc": "A later open of the \"+\": the circles ({{circle}}, comma-separated) the person joined since they were last told; said once."
     },
     "plus_help_reads": {
-      "text": "Ik kan laten zien: {{reads}}",
-      "doc": "\"help\" in the \"+\": what it reads here ({{reads}}: its read ops by their \"/\" names), generated."
+      "text": "Je kunt me vragen: {{reads}}",
+      "doc": "\"help\" in the \"+\": what it reads here ({{reads}}: each read op's description, as parts of one line: \"show the lists, show what is planned\"), generated."
     },
     "plus_help_makes": {
       "text": "Ik kan voor je maken: {{acts}}",
@@ -1971,6 +2307,42 @@
     "plus_not_understood": {
       "text": "Dat begreep ik niet. Probeer bijvoorbeeld: {{example}}",
       "doc": "The \"+\" when the model found nothing to do in a line: not understood, with one line it does read here that is close to what was typed ({{example}}). Fable's words."
+    },
+    "page_name": {
+      "text": "Naam",
+      "doc": "Customise window: the row with the page's name, before Rename."
+    },
+    "page_circles": {
+      "text": "Kringen op deze pagina",
+      "doc": "Customise window: the row that opens which circles a page of one's own shows."
+    },
+    "remove_from_page": {
+      "text": "Van deze pagina halen",
+      "doc": "Customise window: the red text button inside an opened block; takes the block off the page."
+    },
+    "new_page_tab": {
+      "text": "+ Nieuwe pagina",
+      "doc": "Customise window: the last of the page tabs; makes a new page."
+    },
+    "block_open": {
+      "text": "Keuzes voor {{name}}",
+      "doc": "Customise window: what a screen reader says for the mark that opens or closes a block's choices."
+    },
+    "pick_back": {
+      "text": "Terug",
+      "doc": "Customise window: back from a list of circles to the page."
+    },
+    "page_name_save": {
+      "text": "Bewaren",
+      "doc": "Customise window: saves the page's new name."
+    },
+    "add": {
+      "text": "Toevoegen",
+      "doc": "Customise window: adds a block to the page, at the end of its row."
+    },
+    "chosen": {
+      "text": "Gekozen",
+      "doc": "Customise window: under the one circle picked in a list."
     }
   },
   "screens": {
@@ -2098,7 +2470,7 @@
         "doc": "Vandaag's onboarding strip (three cards that go as each is done)."
       },
       "awaiting": {
-        "text": "Wacht op jou",
+        "text": "Voor jou",
         "doc": "Mij's \"what is waiting for you\" block (each chip opens where the thing lives)."
       }
     },
@@ -2210,7 +2582,7 @@
         "doc": "α.1d — add input."
       },
       "back_to_book": {
-        "text": "← alle schermen",
+        "text": "‹ alle schermen",
         "doc": "α.1d — back to book."
       },
       "recipe_missing": {
@@ -2472,6 +2844,14 @@
     }
   },
   "settings": {
+    "own_agents_hint": {
+      "text": "Uit: een bot of agent in deze kring kan je niets sturen.",
+      "doc": "Under the switch Agents may contact me in a circle's settings: what switching it off does."
+    },
+    "own_tasks_hint": {
+      "text": "Een taak die je in deze kring oppakt, staat ook op je eigen lijst, Mijn dingen, zolang hij van jou is.",
+      "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
+    },
     "decisionDeadline": {
       "text": "Beslistijd",
       "doc": "Settings axis label — how long a governed decision stays open before an admin may force it."
@@ -2552,6 +2932,30 @@
       "share": {
         "text": "Delen",
         "doc": "The capability-matrix label for the share verb (an appointment shared: calendar shareEvent), beside the other verb labels (L1052)."
+      },
+      "submit": {
+        "text": "Indienen",
+        "doc": "The label of the submit verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "approve": {
+        "text": "Goedkeuren",
+        "doc": "The label of the approve verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "reject": {
+        "text": "Afwijzen",
+        "doc": "The label of the reject verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "revoke": {
+        "text": "Intrekken",
+        "doc": "The label of the revoke verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "archive": {
+        "text": "Archiveren",
+        "doc": "The label of the archive verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "unarchive": {
+        "text": "Uit het archief halen",
+        "doc": "The label of the unarchive verb in a capability row (verb and noun), beside the other verb labels."
       }
     },
     "verb_what": {
@@ -2748,15 +3152,19 @@
     },
     "wakeNudges": {
       "text": "Dit apparaat wekken bij nieuwe berichten",
-      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; off by default)."
+      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; on by default: decisions 2026-07-31)."
     },
     "wakeNudges_hint": {
-      "text": "Staat standaard uit. Aan: het verbindingspunt stuurt een leeg weksignaal via de pushdienst van je platform zodra er een bericht klaarstaat. Die dienst ziet alleen dát er iets klaarstaat en wanneer — nooit van wie of wat.",
+      "text": "Staat standaard aan. Het verbindingspunt stuurt een leeg weksignaal via de pushdienst van je platform zodra er een bericht klaarstaat. Die dienst ziet alleen dát er iets klaarstaat en wanneer — nooit van wie of wat. Het verbindingspunt dat je gebruikt kan zien dat je kringen daar bij één apparaat horen; andere verbindingspunten niet.",
       "doc": "offline delivery M1 — states the metadata floor: what the push service learns."
     },
     "wakeNudges_disabled": {
       "text": "Niet beschikbaar op dit platform — een open tabblad ontvangt al live.",
       "doc": "offline delivery M1 — shown where the platform has no OS push path (web)."
+    },
+    "wakeNudges_not_built": {
+      "text": "Deze versie kan je telefoon nog niet wekken.",
+      "doc": "The phone wake switch, greyed where this build carries no push yet (expo-notifications not in it): on by default, so it says why it is off (Fable 2026-12-22, L767)."
     },
     "relay_applied": {
       "text": "Verbindingspunt ingesteld: {{url}}",
@@ -2892,6 +3300,14 @@
       "text": "{{what}}: {{to}}",
       "doc": "A proposal sets a setting; {{what}} the setting, {{to}} its new option."
     },
+    "change_who": {
+      "text": "Wie beslist over “{{what}}”: {{to}}",
+      "doc": "A proposal changes who decides an action; {{what}} the action (the governance screen's word), {{to}} the decision class."
+    },
+    "kinds_none": {
+      "text": "niets",
+      "doc": "A proposal turns every kind of the conversation off: what the conversation contains then."
+    },
     "change_other": {
       "text": "en {{n}} andere",
       "doc": "The rest of a proposal's changes, counted."
@@ -2911,6 +3327,10 @@
     "send_proposal": {
       "text": "Voorstel sturen →",
       "doc": "Save-button label when consensus is required."
+    },
+    "proposal_sent": {
+      "text": "Voorstel verstuurd: {{what}}. Het geldt zodra er genoeg stemmen zijn.",
+      "doc": "After Send proposal: the change waits for the admins' vote; {{what}} lists what it changes."
     },
     "pending": {
       "text": "Wijzigingen moeten eerst door mede-admins worden goedgekeurd.",
@@ -3178,69 +3598,21 @@
       "text": "Mijn instellingen voor deze kring",
       "doc": "Personal override sheet heading (board 6A)."
     },
-    "chatOff": {
-      "text": "Chat uitzetten",
-      "doc": "Override: silence this circle's chat for me."
-    },
-    "revealOpen": {
-      "text": "Mijn naam tonen aan alle leden",
-      "doc": "Override: reveal my real name circle-wide."
-    },
     "agentsMayContactMe": {
       "text": "Agents mogen mij aanspreken",
       "doc": "Override: allow LLM agents to address me."
-    },
-    "push": {
-      "text": "Pushmeldingen",
-      "doc": "Override section (P6.M4)."
-    },
-    "pushOnMention": {
-      "text": "Pushmelding bij @jou",
-      "doc": "Push when mentioned — default on."
-    },
-    "pushOnEveryMessage": {
-      "text": "Pushmelding bij elk bericht",
-      "doc": "Push on every message — default off."
-    },
-    "flowThrough": {
-      "text": "Doorstroom naar Mijn dingen",
-      "doc": "Override section: route circle items into my personal circle."
     },
     "tasksToPersonal": {
       "text": "Taken → Mijn dingen",
       "doc": "Override: claimed circle tasks land in my personal list."
     },
-    "calendarToPersonal": {
-      "text": "Agenda → mijn agenda",
-      "doc": "Override: circle events also show in my calendar."
-    },
     "notices": {
       "text": "Regels die ik wil zien",
       "doc": "Member override: the private per-kind choice over the circle’s notice defaults (decision 4)."
-    }
-  },
-  "member": {
-    "notifications": {
-      "section_title": {
-        "text": "Meldingen",
-        "doc": "α.5b · audit #6 — heading of the per-circle push-toggles block on the personal override sheet (board 6A)."
-      },
-      "on_mention": {
-        "text": "Bij @-vermelding",
-        "doc": "α.5b — push toggle: notify me when someone @-mentions me in this circle (default on)."
-      },
-      "on_message": {
-        "text": "Bij elk bericht",
-        "doc": "α.5b — push toggle: notify me for every new chat message in this circle (default off — noisy)."
-      },
-      "on_new_item": {
-        "text": "Bij nieuw item",
-        "doc": "α.5b — push toggle: notify me when a new noticeboard / agenda / task / announcement item is added in this circle (default on)."
-      },
-      "on_proposal": {
-        "text": "Bij nieuw voorstel",
-        "doc": "α.5b — push toggle: notify me when a multi-admin voorstel (P6.2) is created in this circle (default on)."
-      }
+    },
+    "fold": {
+      "text": "{{app}} · {{on}} van {{total}}",
+      "doc": "A circle's settings, the person's own part: the closed fold of one app's capabilities — the app's name and how many of them the person takes part in."
     }
   },
   "availability": {
@@ -3388,9 +3760,35 @@
       "text": "Wie biedt dit aan",
       "doc": "Heading over the matches the asker sees under their own ask on the noticeboard (released offerings only)."
     },
+    "ask": {
+      "button_away": {
+        "text": "Vragen (afwezig: kan een dag duren)",
+        "doc": "The Ask button when the member says they are away."
+      },
+      "field": {
+        "text": "Je vraag",
+        "doc": "Label and placeholder of the question field under Ask."
+      },
+      "sent": {
+        "text": "Verstuurd. Het antwoord komt bij je berichten.",
+        "doc": "After sending a question about an offering."
+      },
+      "not_private": {
+        "text": "Niet verstuurd. Het kan nu niet privé naar deze persoon. Probeer het later nog eens.",
+        "doc": "The question was not sent: no seal could be made for that member, and a question never goes unsealed."
+      },
+      "failed": {
+        "text": "Niet verstuurd. Probeer het later nog eens.",
+        "doc": "The question was not sent, for any other reason."
+      },
+      "open": {
+        "text": "Open het gesprek",
+        "doc": "After a question was sent: open the conversation with them."
+      }
+    },
     "match_ask": {
       "text": "Vragen",
-      "doc": "Under my ask: open the contact thread with this match."
+      "doc": "Under my ask and on a member card: ask this member about what they offer."
     },
     "match_skip": {
       "text": "Overslaan",
@@ -3630,6 +4028,10 @@
       "text": "Er is nu geen beheerder online — probeer het later opnieuw. De uitnodiging blijft geldig.",
       "doc": "The no-admin-online notice at join (J-NP2). Without it this failure is indistinguishable from a broken invite, and nobody retries."
     },
+    "join_no_own_route": {
+      "text": "Je aanmelding kon niet worden verstuurd: dit apparaat heeft geen verbinding die je eigen adres draagt. Stel een verbindingspunt in bij Instellingen, Verbinding, en probeer het opnieuw. De uitnodiging blijft geldig.",
+      "doc": "At join, when the redeem found no route that carries the joiner's own per-circle address: no relay, or a relay the admin is not on. A local network (the Nearby room, the same Wi-Fi) does not count: it carries only this device's own key, never a circle address. With no connection point set at all it is said at once; with one coming up, after the wait. Never sent another way. Not the admin's absence; the joiner's fix is a connection point."
+    },
     "delivery_section": {
       "text": "Bezorging",
       "doc": "My-data section for the two delivery settings."
@@ -3762,6 +4164,10 @@
       "text": "Dat is geen adres van een verbindingspunt. Het begint met ws:// of wss://.",
       "doc": "Shown when the typed address is not a websocket endpoint."
     },
+    "point_add_plain_ws": {
+      "text": "Dit adres is niet beveiligd. Een verbindingspunt buiten je eigen apparaat of thuisnetwerk begint met wss://.",
+      "doc": "Shown when the typed address is a plain ws:// address to a public host; such a point is only used over a secured (wss://) connection."
+    },
     "point_add_failed": {
       "text": "Toegevoegd aan de lijst, maar verbinden lukte niet. Het probeert het opnieuw.",
       "doc": "The point is recorded but the socket did not open — honest about both halves rather than reporting success."
@@ -3787,7 +4193,7 @@
       "doc": "Cancel removal."
     },
     "tab_conversation": {
-      "text": "Gesprek",
+      "text": "Chat",
       "doc": "Nearby's first tab: the room chat (or, when not in it, one line and the way to join)."
     },
     "tab_questions": {
@@ -3842,6 +4248,14 @@
       "text": "Dit is echt meedoen — de kring controleert je nog steeds.",
       "doc": "Note on every broadcast invite: nothing about the carrier weakens the gate."
     },
+    "invite_joined": {
+      "text": "Je zit in deze kring.",
+      "doc": "Under a circle offered in the Nearby room when this device is already in it (the join from the offer worked); its one action opens the circle."
+    },
+    "action_open_joined": {
+      "text": "Open de kring",
+      "doc": "The one action on a Nearby room offer for a circle this device is in: opens that circle."
+    },
     "invite_expired": {
       "text": "Deze uitnodiging is verlopen.",
       "doc": "A broadcast invite expires in minutes by design."
@@ -3880,15 +4294,23 @@
     },
     "menu_title": {
       "text": "In de buurt instellen",
-      "doc": "The gear menu's title on Nearby; also the gear button's accessible name."
+      "doc": "The Nearby menu's title; the state line at the top of Nearby opens it."
+    },
+    "unknown_title": {
+      "text": "In de buurt",
+      "doc": "The state line at the top of Nearby while the app cannot tell yet whether the room sees you; it opens the Nearby menu like any state."
+    },
+    "state_door": {
+      "text": "Wijzigen",
+      "doc": "The word that ends the state line at the top of Nearby: the line opens the Nearby menu (how you are here, your card, the room chat)."
     },
     "menu_close": {
       "text": "Sluiten",
-      "doc": "The gear menu's close button (its accessible name)."
+      "doc": "The Nearby menu's close button (its accessible name)."
     },
     "menu_here": {
       "text": "Hoe je hier bent",
-      "doc": "The gear menu's first group: the three ways to be in the Nearby room."
+      "doc": "The Nearby menu's first group: the three ways to be in the Nearby room."
     },
     "here_visible": {
       "text": "Zichtbaar",
@@ -3896,15 +4318,15 @@
     },
     "here_visible_body": {
       "text": "Mensen hier zien je naam en kaartje.",
-      "doc": "Under 'Visible' in the gear menu."
+      "doc": "Under 'Visible' in the Nearby menu."
     },
     "here_quiet": {
       "text": "Even stil",
-      "doc": "Gear menu, how you are here: see the room without being seen, for this visit only."
+      "doc": "Gear menu, how you are here: not seen and not seeing (no link is opened or answered), for this visit only."
     },
     "here_quiet_body": {
-      "text": "Jij ziet wie er is, zij zien jou niet. Alleen deze keer.",
-      "doc": "Under 'Quiet for now' in the gear menu."
+      "text": "Niemand hier ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en stil maak je er geen. Je eigen apparaten blijven verbonden. Alleen deze keer.",
+      "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
       "text": "Helemaal uit",
@@ -3912,11 +4334,11 @@
     },
     "here_off_body": {
       "text": "Er wordt niets gezocht en niets aangekondigd.",
-      "doc": "Under 'Fully off' in the gear menu."
+      "doc": "Under 'Fully off' in the Nearby menu."
     },
     "menu_show": {
       "text": "Wat je laat zien",
-      "doc": "The gear menu's second group."
+      "doc": "The Nearby menu's second group."
     },
     "menu_appear_as": {
       "text": "Je verschijnt als {{name}}",
@@ -3932,11 +4354,11 @@
     },
     "menu_chat_off": {
       "text": "Je ziet het gesprek niet en niemand kan je daar iets zeggen.",
-      "doc": "Under the chat switch in the gear menu while it is off."
+      "doc": "Under the chat switch in the Nearby menu while it is off."
     },
     "menu_intro_again": {
       "text": "De uitleg van In de buurt nog eens lezen",
-      "doc": "The gear menu's last line."
+      "doc": "The Nearby menu's last line."
     },
     "card_title": {
       "text": "Jouw kaartje",
@@ -4022,6 +4444,22 @@
       "text": "Aan {{sent}} van {{peers}} in de buurt gevraagd",
       "doc": "Broadcast result. Names the real reach rather than claiming everyone heard it."
     },
+    "how_to_reach": {
+      "text": "Om met {{name}} te praten: stel een vraag in de buurt, of deel je kaartje als die persoon antwoordt.",
+      "doc": "Nearby, a tap on a person with no card from them this visit: how to reach them (no claim about who they are; the room key is per visit)."
+    },
+    "ask_sent_left": {
+      "text": "Aan {{sent}} van {{peers}} in de buurt gevraagd. Niet bereikt: {{who}}.",
+      "doc": "Broadcast result when it missed someone: the real reach, then who was not reached and why ({{who}}: left_failed / left_held, joined)."
+    },
+    "left_failed": {
+      "text": "{{name}} (geen verbinding)",
+      "doc": "One person an ask did not reach: the send could not go out."
+    },
+    "left_held": {
+      "text": "{{name}} (nog niet aangekomen)",
+      "doc": "One person an ask did not reach yet: it waits until their device answers."
+    },
     "ask_heard": {
       "text": "Door {{heard}} van {{peers}} in de buurt gehoord",
       "doc": "Receipt count for a room ask: peers whose shell confirmed it landed (the same delivery receipt chat uses)."
@@ -4047,7 +4485,7 @@
       "doc": "Visibility banner heading in ghost mode."
     },
     "hidden_body": {
-      "text": "Jij ziet wie er is; zij zien jou niet.",
+      "text": "Niemand in de buurt ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en verborgen maak je er geen.",
       "doc": "Visibility banner body in ghost mode."
     },
     "not_chosen_title": {
@@ -4114,6 +4552,18 @@
       "text": "Dit apparaat kan geen mensen in de buurt vinden: een browser heeft geen wifi-zoeken of Bluetooth. Open Onderling op je telefoon om hier mensen te ontmoeten.",
       "doc": "Nearby's top line on a device that cannot discover anyone (a browser has no Wi-Fi discovery or Bluetooth): the room stays empty here; the phone is where people meet nearby."
     },
+    "unnamed_peer": {
+      "text": "Naamloos {{n}}",
+      "doc": "Iemand hier die geen naam laat zien, genummerd voor dit bezoek: nooit een stuk van de sleutel."
+    },
+    "unnamed_count_one": {
+      "text": "Nog 1 hier die geen naam laat zien",
+      "doc": "Onder de lijst: één persoon laat geen naam en niets zien; geteld, niet getoond."
+    },
+    "unnamed_count": {
+      "text": "Nog {{count}} hier die geen naam laten zien",
+      "doc": "Onder de lijst: hoeveel er geen naam en niets laten zien; geteld, niet getoond."
+    },
     "anon_peer": {
       "text": "iemand",
       "doc": "Fallback row label."
@@ -4158,9 +4608,45 @@
       "text": "Je hebt gedeeld hoe je bereikbaar bent.",
       "doc": "Thread line after sharing."
     },
+    "reach_not_shared_address": {
+      "text": "Je kaart is niet gedeeld: er staat geen adres op. Je adres wordt nu nooit gedeeld; dat kun je wijzigen bij Instellingen → Verbinding.",
+      "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to: the person's address is set to never be shared."
+    },
+    "reach_not_shared_self": {
+      "text": "Je kaart is niet gedeeld: kies eerst als wie je in deze ruimte bent, bovenaan dit scherm.",
+      "doc": "Nearby, after pressing Share: nothing left, because no self entered the room (several are switched on and none was chosen for the room yet)."
+    },
+    "reach_not_shared_card": {
+      "text": "Je kaart is niet gedeeld: dit apparaat kon je kaart niet maken. Probeer het opnieuw.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device could not make or sign a card for the self in the room."
+    },
+    "reach_not_shared_room": {
+      "text": "Je kaart is niet gedeeld: je bent niet meer in de ruimte In de buurt.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device is no longer in the Nearby room."
+    },
+    "reach_not_shared_failed": {
+      "text": "Je kaart kon niet worden verstuurd. Probeer het opnieuw terwijl jullie allebei dichtbij zijn.",
+      "doc": "Nearby, after pressing Share: the card could not be sent to the other person."
+    },
     "reach_received": {
       "text": "{{name}} deelde hoe die bereikbaar is — je kunt {{name}} nu ook van huis uit bereiken.",
       "doc": "Thread line when their reach arrived (stored on this device like a business card)."
+    },
+    "reach_shared_with": {
+      "text": "Je hebt met {{name}} gedeeld hoe je bereikbaar bent.",
+      "doc": "Notice and thread line after sharing: names whom the card went to."
+    },
+    "card_at_door": {
+      "text": "{{name}} deelde hoe die bereikbaar is. Dat wacht bij je verzoeken tot je het accepteert.",
+      "doc": "A card shared in the room by someone you did not share yours with: held as a message request, shown here with Accept."
+    },
+    "held_accept": {
+      "text": "Accepteren",
+      "doc": "Accept the card waiting at the door: they go into your contacts."
+    },
+    "card_at_door_failed": {
+      "text": "Die kaart kon niet worden toegevoegd. Hij staat nog bij je verzoeken.",
+      "doc": "Accept on a held card did not go through."
     },
     "reach_ask_back": {
       "text": "{{name}} deelde hoe die bereikbaar is — ook delen?",
@@ -4180,19 +4666,23 @@
     },
     "share_card_with": {
       "text": "Deel je kaart met {{name}}",
-      "doc": "On an answer to my ask: hand over how to reach me (my own address, the relay) and ask for theirs. The only way from the room to a contact."
+      "doc": "On an answer to my ask: hand over my contact card (the card of the self I am in the room as) and ask for theirs. The only way from the room to a contact."
     },
     "earlier_in_room": {
       "text": "Eerder, in de ruimte",
       "doc": "A contact thread: the header of a kept Nearby visit with this person (shown after a card share; kept on this device only, for the person's chosen number of days)."
     },
     "my_ask_row": {
-      "text": "Jouw vraag · door {{heard}} gehoord · nog {{min}} min",
-      "doc": "The row for an ask I sent: the receipt count (same delivery receipt chat uses) and the clock (L66c)."
+      "text": "Jouw vraag: “{{text}}” · door {{heard}} gehoord · nog {{min}} min",
+      "doc": "The row for an ask I sent: its own words, heard by how many (the receipts chat uses, at least everyone who answered), and the minutes it still stands."
     },
     "as_self": {
       "text": "Je verschijnt hier als {{name}}.",
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."
+    },
+    "as_self_nobody": {
+      "text": "Niemand hier ziet jou, en jij ziet ook niemand: namen komen over een verbinding, en als niemand maak je er geen. Je eigen apparaten blijven verbonden.",
+      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: the device hides as under Quiet, so nobody sees it and it sees nobody."
     },
     "as_self_pick": {
       "text": "Als wie verschijn je hier?",
@@ -4234,6 +4724,18 @@
       "text": "Je bent nu bereikbaar via het verbindingspunt van {{name}}.",
       "doc": "Said once after a scan when this device had no relay and now uses the card's; {{name}} is the contact."
     },
+    "point_adopt_ask": {
+      "text": "De kaart van {{name}} gebruikt het verbindingspunt {{point}}. Dit apparaat heeft nog geen eigen verbindingspunt. Wil je {{point}} ook als het jouwe gebruiken, zodat mensen je erlangs kunnen bereiken?",
+      "doc": "Asked after adding a contact when this device has no connection point of its own: may it use the card's point as its own? Nothing changes without a yes. {{name}} the contact, {{point}} the host."
+    },
+    "point_adopt_yes": {
+      "text": "Gebruiken",
+      "doc": "The yes to point_adopt_ask."
+    },
+    "point_adopt_no": {
+      "text": "Niet nu",
+      "doc": "The no to point_adopt_ask: the point still serves that contact."
+    },
     "header_one": {
       "text": "{{name}} laat zien wat hij aanbiedt",
       "doc": "Nearby's top line when one person here shows what they offer; {{name}} is their label."
@@ -4272,7 +4774,7 @@
     },
     "wizard1_yes": {
       "text": "Ja, als {{name}}",
-      "doc": "First-time wizard, step 1: become visible as the chosen self (the gear menu's Zichtbaar)."
+      "doc": "First-time wizard, step 1: become visible as the chosen self (the Nearby menu's Zichtbaar)."
     },
     "wizard1_yes_plain": {
       "text": "Ja",
@@ -4289,6 +4791,10 @@
     "wizard2_text": {
       "text": "Dit zien de mensen hier van je. Meer niet.",
       "doc": "First-time wizard, step 2: what the card is."
+    },
+    "wizard2_name_becomes_yours": {
+      "text": "Je hebt nog geen naam: dit wordt je naam, ook in je kringen.",
+      "doc": "First-time wizard, step 2, under the name field: shown only when the general persona has no name yet; the name typed becomes it."
     },
     "wizard2_name": {
       "text": "Naam",
@@ -4324,10 +4830,10 @@
     },
     "wizard3_switch": {
       "text": "Meedoen met het gesprek",
-      "doc": "First-time wizard, step 3: the chat switch (the same allow as the gear menu's)."
+      "doc": "First-time wizard, step 3: the chat switch (the same allow as the Nearby menu's)."
     },
     "wizard3_under": {
-      "text": "Alles wat je hier koos, vind je terug achter het tandwiel in In de buurt.",
+      "text": "Alles wat je hier koos, open je weer met de regel bovenaan In de buurt.",
       "doc": "First-time wizard, step 3: where these choices live afterwards."
     },
     "wizard_back": {
@@ -4396,6 +4902,10 @@
     }
   },
   "memberCard": {
+    "offerings": {
+      "text": "Biedt aan",
+      "doc": "Member card: heading over what this member offers here, each with an Ask button."
+    },
     "persona_lede": {
       "text": "Wat dit lid aan jou heeft laten zien.",
       "doc": "Member-persona card lede — what a tapped member reveals to me (§2)."
@@ -4698,12 +5208,6 @@
         "doc": "Rules summary label (/group-rules): the circle's tags."
       }
     },
-    "conflict": {
-      "title": {
-        "text": "Twee van jullie hebben de regels bewerkt",
-        "doc": "γ.4 — modal heading when an incoming rules doc diverges from local; every other resolver locale string is reused from circle.recipe.conflict.*."
-      }
-    },
     "none": {
       "text": "Deze kring heeft nog geen regels.",
       "doc": "/group-rules for a circle without rules."
@@ -4808,6 +5312,10 @@
     }
   },
   "lists": {
+    "personal_list": {
+      "text": "Mijn dingen",
+      "doc": "The name of the person's own list that what an older version kept in its default household store (shopping, errands, repairs, schedule) moved into."
+    },
     "no_self": {
       "text": "Niet bewaard: dit apparaat heeft geen eigen ik in deze kring.",
       "doc": "A lists write in a circle this device holds no self for: refused, nothing written (a row names its maker by the circle's self, never the local 'me')."
@@ -4855,10 +5363,6 @@
     "added": {
       "text": "Op de lijst {{name}}: {{text}}.",
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
-    },
-    "no_circle": {
-      "text": "Open eerst een kring.",
-      "doc": "The composable lists feature, spoken from the waist."
     },
     "need_item": {
       "text": "Zeg welk item.",
@@ -5158,6 +5662,14 @@
       "text": "Delen intrekken mislukt: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
     },
+    "stop_needs_pod": {
+      "text": "Log in bij je pod om het delen van \"{{item}}\" te stoppen: deze kring houdt inhoud versleuteld, en het delen wordt op de pod ingetrokken. Tot dan blijft het gedeeld.",
+      "doc": "Stop sharing in a sealed circle with no pod session right now: refused, and the share stays until the pod is signed in."
+    },
+    "taken_out": {
+      "text": "\"{{item}}\" wordt niet meer gedeeld met {{circle}}. Wie het al opende, houdt wat die zag.",
+      "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
+    },
     "screen_title": {
       "text": "Delen",
       "doc": "objective L — title/back-label of the mobile cross-circle share screen (CircleShareScreen)."
@@ -5286,6 +5798,18 @@
       "text": "✓ {{label}}",
       "doc": "Generic one-line confirmation (verbs other than add/complete)."
     },
+    "words_stayed": {
+      "text": "Wat anderen in deze kring schreven bleef op dit apparaat: {{host}} zou het kunnen lezen.",
+      "doc": "Under the circle assistant's answer when its model is a company's (or a route this app did not check): the circle's items and other people's messages were not sent. Host of the model."
+    },
+    "words_stayed_unnamed": {
+      "text": "Wat anderen in deze kring schreven bleef op dit apparaat: anderen zouden het kunnen lezen op de weg naar je model.",
+      "doc": "The same line where the route has no host to name."
+    },
+    "send_once": {
+      "text": "Stuur het mee voor deze ene vraag",
+      "doc": "The button under that line: asks the same question again, now with what the circle holds about it. Only this once."
+    },
     "basic_mode": {
       "text": "💬 Ik kan nu knoppen en korte opdrachten aan (zoals “melk toevoegen” of /list). In je eigen woorden met de assistent chatten kan even niet.",
       "doc": "Contextual 'smart chat unavailable' reply (onLlmUnavailable) — shown when the bot is addressed with free text but the LLM is off/unreachable. Deliberately plain-language for non-technical users: never says LLM/endpoint, frames it as 'basic mode'. Covers both reasons (off + unreachable) with no false 'try again'."
@@ -5330,6 +5854,8 @@
     "memory_short": "Ik onthoud de laatste paar berichten van dit gesprek.",
     "memory_long": "Ik onthoud de laatste berichten van dit gesprek, en later ook wat ik over het huishouden weet.",
     "forget_done": "Vergeten: ik heb niets meer van ons gesprek ({{count}} berichten weg). Wat je op een lijst of in de agenda zette, blijft staan.",
+    "forget_settings_reset": "Je instellingen voor dit gesprek staan weer op de standaard.",
+    "forget_settings_reset_memory": "Je instellingen voor dit gesprek staan weer op de standaard: ik onthoud weer de laatste paar berichten. Met /geheugen off zet je dat weer uit.",
     "forget_not_private": "Zeg /vergeet in je eigen chat met mij, niet hier. Er is niets vergeten.",
     "lang_set": "Ik antwoord je voortaan in: {{lang}}.",
     "lang_auto": "Ik antwoord je weer in de taal waarin je schrijft.",
@@ -5934,6 +6460,8 @@
     "menu_agenda": "Agenda-link",
     "household_circle_name": "Huishouden",
     "revoked_circle": "Uit het huishouden in de app gehaald.",
+    "revoked_circle_left": "Diegene zit nog in het huishouden in de app: eruit halen lukte nu niet. Geef dezelfde opdracht over een paar minuten opnieuw.",
+    "revoked_key_kept": "Diegene kan misschien nog lezen wat daar komt tot de sleutel is vervangen; dat lukte nu niet.",
     "inapp_invite_link": "Je uitnodiging voor het huishouden in je eigen app. Alleen jij kunt hem gebruiken, één keer, binnen 24 uur. Tik op deze link op je telefoon; de app opent met de uitnodiging:\n{{link}}\n\nOpent hij niet, plak dan dit in de app bij Kringen → Lid worden:\n{{invite}}",
     "menu_roles": "Rollen",
     "value_standard": "standaard (de beheerder beslist meer)",
@@ -6181,6 +6709,8 @@
     "secret_check_limit": "Let op: de aanbieder van het taalmodel weigert: limiet of saldo (status {{status}}). Vrije vragen krijgen geen antwoord tot dat is opgelost; opdrachten en knoppen werken.",
     "secret_check_refused": "Let op: de aanbieder van het taalmodel weigert (status {{status}}). Vrije vragen krijgen geen antwoord tot dat is opgelost; opdrachten en knoppen werken.",
     "stepup_export_key_replaces": "Er is al een sleutel: bestanden die daarmee zijn verzegeld, gaan alleen open met het oude wachtwoord.",
+    "stepup_export_key_replaces_unreadable": "De sleutel op de box is niet te lezen (gemaakt door een nieuwere versie, of beschadigd): een nieuwe sleutel vervangt hem. Bestanden die met de oude sleutel zijn verzegeld, gaan nog open met hun eigen wachtwoord.",
+    "export_key_unreadable": "De sleutel op de box is niet te lezen (gemaakt door een nieuwere versie, of beschadigd). Er is niets veranderd: stel een nieuwe sleutel in, of open de sleutel die een bestand meedraagt.",
     "export_key_too_short": "Het wachtwoord moet minstens {{n}} tekens hebben. Niets gevraagd, niets veranderd.",
     "export_key_none": "Er staat nog geen exportsleutel op de box.",
     "export_key_set": "De exportsleutel staat erop: elke nacht wordt de export ermee verzegeld. Bewaar het wachtwoord buiten de box.",
@@ -6378,6 +6908,14 @@
       "text": "Het woord '{{word}}' van {{title}} gebruik ik al voor iets anders. Kies in het bestand op de box een ander woord.",
       "doc": "The household bot's /toolbox door and a toolbox's tools (L1035)."
     },
+    "toolbox_switches_unreadable": {
+      "text": "Ik kan niet lezen welke gereedschapskisten aan staan, dus ik verander er nu niets aan. Er is niets weg. Blijft dit staan, gebruik dan Meld een probleem.",
+      "doc": "The household bot's /toolbox door: the stored toolbox switches could not be read (a vault entry that will not decrypt, or a value that does not parse), so a switch on or off is refused and nothing is written over them."
+    },
+    "toolbox_name_reserved": {
+      "text": "De naam '{{name}}' is van Basis zelf. Geef deze gereedschapskist in het bestand op de box een andere naam.",
+      "doc": "The household bot's /toolbox door: a placed toolbox whose name is one Basis stores under (basis, circle, cc, onderling) is refused before it is switched on. name = the toolbox's name."
+    },
     "toolbox_more_gone": {
       "text": "Die lijst is weg; zoek opnieuw.",
       "doc": "A \"meer\" tapped after its list of things was replaced or went old: nothing to page; search again (ledger L1035)."
@@ -6520,21 +7058,9 @@
       "text": "Nog geen contacten. Voeg een bot toe, of een peer die je via het mesh tegenkomt verschijnt hier.",
       "doc": "P5 — empty state of the contacts roster."
     },
-    "add": {
-      "text": "+ Bot toevoegen",
-      "doc": "P5 — button on the contacts roster to add a bot by URL/address."
-    },
-    "add_prompt": {
-      "text": "Botadres: een webadres (de agent card), een peer-adres of een contactkaart",
-      "doc": "P5 — prompt when adding a bot or a contact card (C13 fast rung)."
-    },
     "add_failed": {
       "text": "Kon die bot niet toevoegen — controleer de URL/het adres.",
       "doc": "P5 — shown when discoverA2A / add fails."
-    },
-    "invite_not_contact": {
-      "text": "Dat is een kringuitnodiging, geen contactkaart — gebruik hiervoor “Lid worden van een kring”.",
-      "doc": "C13 — a onderling-invite:// pasted in the contact-add box: the VERIFIED rung belongs to the join flow."
     },
     "added": {
       "text": "{{name}} toegevoegd.",
@@ -6618,10 +7144,6 @@
       "text": "offline",
       "doc": "P5 — roster row badge when the contact is unreachable."
     },
-    "open": {
-      "text": "Open chat",
-      "doc": "P5 — open a contact's 1:1 DM thread."
-    },
     "thread_title": {
       "text": "Chat met {{name}}",
       "doc": "P5 — header of a contact DM thread."
@@ -6639,7 +7161,7 @@
       "doc": "P5 — send button in the DM-thread composer."
     },
     "back": {
-      "text": "← Contacten",
+      "text": "‹ Contacten",
       "doc": "P5 — back link from a DM thread to the roster."
     },
     "sending": {
@@ -6659,15 +7181,27 @@
       "doc": "Contact DM thread header note when the contact declared a pre-send redaction floor: the participant sees that structured personal data (id numbers, IBAN, phone, e-mail) is redacted locally before sending."
     },
     "sealed_person": {
-      "text": "Verzegeld voor de persoon",
-      "doc": "Thread header of a direct message. This device holds the contact's current person key (from their card, or a shared circle), so each message is sealed to the person and a device they revoke cannot read it."
+      "text": "Berichten zijn verzegeld voor de persoon",
+      "doc": "The contact's own words (a tap on their name in the thread): a direct message here is sealed to the PERSON (this device holds their current person key), so a device they retire cannot read it. The thread header says nothing in this case."
     },
     "sealed_device": {
-      "text": "Alleen verzegeld voor het apparaat",
-      "doc": "Thread header of a direct message. No person key on record for this contact yet: messages are sealed to the device that holds their address, as before. Their next card, or a circle you share, brings the key."
+      "text": "Vergrendeld voor een van hun apparaten",
+      "doc": "Thread header of a direct message, the weaker case: no person key on record for this contact yet, so messages are sealed to the device that holds their address. Also shown when the app could not read which case it is: silence means the strong case. A tap opens sealed_device_explain."
+    },
+    "sealed_checking": {
+      "text": "Nagaan hoe dit vergrendeld is…",
+      "doc": "Thread header of a direct message while the app is still reading what messages here are locked to (it may read shared circles' rosters). Neutral on purpose: an empty header means the strong case, so the header is never empty before the read lands."
+    },
+    "sealed_checking_explain": {
+      "text": "Deze app gaat nog na of wat je hier schrijft vergrendeld is voor {{name}} of voor een van hun apparaten.",
+      "doc": "Behind a tap on sealed_checking in a direct-message thread. {{name}} is the contact's name."
+    },
+    "sealed_device_explain": {
+      "text": "Alleen dat apparaat kan openen wat je hier schrijft. Het is nog niet vergrendeld voor {{name}} op al hun apparaten.\n\nHun volgende kaartje, of een kring waar jullie allebei in zitten, laat deze app je berichten vergrendelen voor {{name}} op al hun apparaten. Vanaf dan kan een apparaat dat ze intrekken ze niet lezen.",
+      "doc": "Behind a tap on sealed_device in a direct-message thread: what the weaker case means and what makes it the strong one. {{name}} is the contact's name."
     },
     "lookalike_hint": {
-      "text": "Twee contacten gebruiken deze naam — dit is de handle (of sleutel) van deze.",
+      "text": "Twee contacten lijken hier op elkaar. Dit zegt welke het is: hun handle, hun sleutel, of welke persona van jou ze kennen.",
       "doc": "contacten — tooltip on the handle/key painted beside a display name two or more contacts share."
     },
     "was_named": {
@@ -6681,6 +7215,14 @@
     "unread_tab": {
       "text": "Contacten: {{count}} nieuw",
       "doc": "Accessible label of the count on the Contacten tab: every contact's unread, summed."
+    },
+    "filter_hint": {
+      "text": "Zoek een contact op naam",
+      "doc": "The name filter in the Contacts list's header: the field's placeholder and label. It filters by the name shown, not by what was said."
+    },
+    "filter_none": {
+      "text": "Geen contact heet ‘{{query}}’.",
+      "doc": "The Contacts list when the name filter leaves no contact: said instead of an empty list."
     },
     "lens": {
       "title": {
@@ -6732,6 +7274,30 @@
       "add": {
         "text": "Toevoegen",
         "doc": "Add sheet — confirm the add."
+      },
+      "point_known": {
+        "text": "Bereikbaar via {{point}}, een verbindingspunt dat je al gebruikt.",
+        "doc": "Add sheet — the card's connection point is one this device already rides; only named. {{point}} is the host."
+      },
+      "point_new": {
+        "text": "Bereikbaar via {{point}}. Dat verbindingspunt is nieuw voor jou: direct nadat je {{name}} toevoegt, maakt dit apparaat er één keer verbinding mee om te kijken of het antwoordt, en vanaf dan ziet het je chatadres en je IP-adres. Met het toevoegen van {{name}} keur je dat goed.",
+        "doc": "Add sheet — the card's connection point is new to this device; says when it is dialled (right after the add, the check that the card works) and what it then sees; adding the contact is the approval."
+      },
+      "point_local": {
+        "text": "De kaart van {{name}} noemt {{point}}, een adres op je eigen apparaat of netwerk. Een kaart van iemand anders kan je apparaat daar niet mee laten verbinden; het wordt dus niet gebruikt tenzij je er zelf voor kiest.",
+        "doc": "Add sheet — the card names only an address on the own machine or network; left out, and why."
+      },
+      "point_take_up": {
+        "text": "Dit verbindingspunt alleen voor dit contact gebruiken",
+        "doc": "Add sheet — button under the left-out local point: the person chooses it for this contact only; nothing else of hers uses it."
+      },
+      "point_chosen": {
+        "text": "De kaart van {{name}} noemt {{point}}, een adres op je eigen apparaat of netwerk. Je koos ervoor het alleen voor {{name}} te gebruiken: verder gaat er niets van jou heen.",
+        "doc": "Add sheet — the left-out local point after the person chose it for this contact only. {{point}} is the host, {{name}} the contact."
+      },
+      "point_silent": {
+        "text": "{{point}} gaf zojuist geen antwoord. Een bericht aan {{name}} wacht tot het dat wel doet.",
+        "doc": "After the add — the card's connection point was tried and did not answer. {{point}} is the host."
       }
     },
     "added_named": {
@@ -6754,15 +7320,35 @@
       "text": "Kopieer de tekst hierboven en plak die in een QR-maker. De ander scant hem en voegt je toe met /add-contact, met het vertrouwen dat jij voorstelt.",
       "doc": "Hint in the /share-my-contact record."
     },
-    "add_person": {
-      "text": "+ Persoon toevoegen",
-      "doc": "Contacts: add a person — opens the scanner (web: paste their link or card), the same door as Me's Scan."
-    },
     "blocked": {
       "text": "Geblokkeerd op dit apparaat",
       "doc": "A door at the foot of Contacten: the people this device blocks, and the one place a block is undone."
     },
     "held": {
+      "ask_off": {
+        "text": "Dit was een vraag over iets wat je aanbiedt, maar daarover neem je in die kring geen vragen aan.",
+        "doc": "Remark on a message that was a question about something the person offers, while questions about it are off (or it is not shown in that circle). Only the person sees it."
+      },
+      "ask_unknown": {
+        "text": "Dit was een vraag over iets wat je niet aanbiedt.",
+        "doc": "Remark on a message that was a question about something the person does not offer (any more). Only the person sees it."
+      },
+      "ask_elsewhere": {
+        "text": "Dit was een vraag over iets wat je aanbiedt, maar niet uit een kring die jullie delen.",
+        "doc": "Remark on a message that was a question naming a circle the sender and the person do not share, or not sent through it."
+      },
+      "ask_unsealed": {
+        "text": "Dit was een vraag over iets dat je aanbiedt. Die kwam niet verzegeld binnen en staat daarom niet in je lijst.",
+        "doc": "Remark on a message that was a question about an offering which did not come sealed to the person."
+      },
+      "ask_not_kept": {
+        "text": "Dit was een vraag over iets wat je aanbiedt. Die kon niet op je lijst.",
+        "doc": "Remark on a message that was a question the list could not take (it is full, or keeping it failed)."
+      },
+      "dismiss": {
+        "text": "Weghalen",
+        "doc": "Button beside such a remark on a question: takes the remark away. The message stays."
+      },
       "cut": {
         "text": "Dit bericht was te lang en is ingekort."
       },
@@ -6802,6 +7388,164 @@
         "text": "Genegeerd ({{n}})",
         "doc": "The fold holding ignored requests. {{n}} is how many."
       }
+    },
+    "questions": {
+      "turn": {
+        "asks": {
+          "text": "Vraag over: {{offering}}",
+          "doc": "Line above the words of a question that arrived. {{offering}} is what it is about."
+        },
+        "asked": {
+          "text": "Jouw vraag over: {{offering}}",
+          "doc": "Line above the words of a question the person sent."
+        },
+        "accepted": {
+          "text": "Aangenomen: {{offering}}",
+          "doc": "Line above the words of the message that accepts a question."
+        },
+        "declined": {
+          "text": "Afgewezen: {{offering}}",
+          "doc": "Line above the words of the message that declines a question."
+        },
+        "answered": {
+          "text": "Antwoord over: {{offering}}",
+          "doc": "Line above the words of the message that answers a question."
+        },
+        "undelivered": {
+          "text": "Niet bezorgd: {{offering}}",
+          "doc": "The line above the turn that tells the asker their question about an offering never got through the other side's door."
+        }
+      },
+      "decline_words": {
+        "text": "Nee, helaas: {{offering}}.",
+        "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "undelivered_words": {
+        "text": "Je vraag kon niet worden bezorgd: {{offering}}. Er is niets van bewaard.",
+        "doc": "The words a device sends back, in its owner's language, when its door could not let a member's question in (too large, too busy, nowhere to hold it); says nothing about the offering."
+      },
+      "accept_words": {
+        "text": "Ja, dat is goed: {{offering}}.",
+        "doc": "The message the asker gets when the person accepts their question. {{offering}} is what it was about."
+      },
+      "not_told": {
+        "text": "Je antwoord kon niet worden verstuurd. De ander heeft het niet.",
+        "doc": "Under a question whose answer could not be sent: the answer is kept here, the asker does not have it."
+      },
+      "title": {
+        "text": "Vragen over wat je aanbiedt",
+        "doc": "Heading of the questions section in Contacten, under the requests: questions circle members put to the person about something they offer."
+      },
+      "from": {
+        "text": "{{name}}, in {{circle}}",
+        "doc": "A question row: who asked and in which circle. {{name}} is the name they chose in that circle, {{circle}} the circle's name."
+      },
+      "from_name": {
+        "text": "{{name}}",
+        "doc": "A question row when this device has no name for the circle: who asked only."
+      },
+      "from_unnamed": {
+        "text": "Iemand in {{circle}}",
+        "doc": "A question row when this device has no name for who asked: the circle only. Never their key."
+      },
+      "from_unknown": {
+        "text": "Iemand in een van je kringen",
+        "doc": "A question row when this device has a name for neither the asker nor the circle."
+      },
+      "about": {
+        "text": "Over: {{offering}}",
+        "doc": "A question row: which offering the question is about. {{offering}} is the start of the offering's own text."
+      },
+      "accept": {
+        "text": "Aannemen",
+        "doc": "Button on an open question: the person takes it on."
+      },
+      "answer": {
+        "text": "Beantwoorden",
+        "doc": "Button on an open or accepted question: opens a field for the person's answer."
+      },
+      "decline-told": {
+        "text": "Afwijzen en laten weten",
+        "doc": "Button on an open question: the person turns it down, and who asked gets a message saying so."
+      },
+      "decline": {
+        "text": "Stil afwijzen",
+        "doc": "Button on an open question: the person turns it down and nothing is sent."
+      },
+      "answer_hint": {
+        "text": "Je antwoord",
+        "doc": "Placeholder of the answer field under a question."
+      },
+      "answer_done": {
+        "text": "Versturen",
+        "doc": "Button beside the answer field: keeps the answer with the question and sends it to who asked."
+      },
+      "your_answer": {
+        "text": "Je antwoord: {{answer}}",
+        "doc": "Under an answered question: what the person answered."
+      },
+      "state": {
+        "accepted": {
+          "text": "Aangenomen",
+          "doc": "State line of a question the person accepted."
+        },
+        "answered": {
+          "text": "Beantwoord",
+          "doc": "State line of a question the person answered."
+        },
+        "declined": {
+          "text": "Afgewezen",
+          "doc": "State line of a question the person declined."
+        }
+      }
+    },
+    "wire_older": {
+      "text": "Dit apparaat is ouder dan dat van {{name}}: werk Basis bij om weer met elkaar te praten",
+      "doc": "On a contact's row while their device refuses this device's Basis version (the wire refusal): this device is the older one."
+    },
+    "wire_peer_older": {
+      "text": "{{name}} gebruikt een oudere Basis. Zodra die is bijgewerkt praten jullie weer",
+      "doc": "On a contact's row while this device refuses their Basis version (the wire refusal): they are on the older one."
+    },
+    "not_understood": {
+      "text": "{{name}} kan nog niet alles ontvangen wat je stuurt (oudere Basis)",
+      "doc": "On a contact's row when their device answered that it could not receive a kind of message this device sent (an older build: the not-understood answer)."
+    },
+    "add_bot_confirm_host": {
+      "text": "Bot toevoegen van {{host}}?",
+      "doc": "Before a bot is added from an address (nothing is fetched before the yes): the host named."
+    },
+    "add_bot_confirm_addr": {
+      "text": "Bot toevoegen: {{addr}}?",
+      "doc": "Before a bot is added from a peer address: its name, or the start of the address."
+    },
+    "add_title": {
+      "text": "Een contact toevoegen",
+      "doc": "Title of the Contacts \"+ Add\" window."
+    },
+    "add_lead": {
+      "text": "Een contactkaart, een uitnodiging of het adres van een bot.",
+      "doc": "The sentence above the paste field in the Contacts \"+ Add\" window: what the field takes."
+    },
+    "add_scan": {
+      "text": "Scan een code",
+      "doc": "The quiet button in the Contacts \"+ Add\" window that opens the scanner (phone only: web has no camera)."
+    },
+    "add_hint": {
+      "text": "Of plak het hier",
+      "doc": "Placeholder of the paste field in the Contacts \"+ Add\" window."
+    },
+    "add_submit": {
+      "text": "Toevoegen",
+      "doc": "The one primary button of the Contacts \"+ Add\" window, grey until something is pasted."
+    },
+    "show_my_card": {
+      "text": "Laat mijn eigen kaart zien",
+      "doc": "Row in the Contacts \"+ Add\" window: opens the own card (the share-my-card view)."
+    },
+    "show_my_card_sub": {
+      "text": "Om de ander te laten scannen",
+      "doc": "The quiet line under \"Show my own card\"."
     }
   },
   "pairedDevices": {
@@ -6981,6 +7725,10 @@
       "text": "Kon die afbeelding niet toevoegen.",
       "doc": "S5 — image encode failed."
     },
+    "attach_type_refused": {
+      "text": "Dit soort bestand kan er niet bij. Wel kan: {{types}}.",
+      "doc": "Shown when a picked file is of a type that cannot be attached; names the types that can (the one allowed list)."
+    },
     "attach_fetching": {
       "text": "Volledige afbeelding ophalen…",
       "doc": "S5 — recipient is fetching full bytes."
@@ -7015,17 +7763,13 @@
       "text": "Mij",
       "doc": "S2 — heading of the profile (Mij) screen."
     },
-    "identity": {
-      "text": "Identiteit",
-      "doc": "S2 — profile identity section."
+    "your_name": {
+      "text": "Je naam",
+      "doc": "The person's own editor: the one name field. What is typed is what members see, as typed (the card's name and the name in circles); no uniqueness question."
     },
-    "handle": {
-      "text": "Gebruikersnaam",
-      "doc": "S2 — handle field label."
-    },
-    "displayName": {
-      "text": "Weergavenaam",
-      "doc": "S2 — display-name field label."
+    "your_name_hint": {
+      "text": "Leden zien deze naam zoals je hem typt.",
+      "doc": "The person's own editor: the line under the one name field."
     },
     "save": {
       "text": "Opslaan",
@@ -7060,8 +7804,8 @@
       "doc": "S2 — a11y label for the per-offering remove button."
     },
     "location": {
-      "text": "Locatie",
-      "doc": "S2 — location section."
+      "text": "Je plek",
+      "doc": "The person's own editor: the label over the place (search a place, use it, clear it)."
     },
     "loc_current": {
       "text": "Huidig: {{label}}",
@@ -7208,8 +7952,8 @@
       "doc": "Mij → the door beside the name that opens the person's own editor (name, handle, location, picture, what each circle sees)."
     },
     "logReport": {
-      "text": "Kopieer logboek / Meld een probleem →",
-      "doc": "The door on My data that shows this device's log (event codes and numbers only) and lets the person copy it."
+      "text": "Meld een probleem",
+      "doc": "The settings home's door (Help band) to this device's log (event codes and numbers only), which the person may copy. No arrow in the text: the row draws its own mark."
     },
     "no_name_yet": {
       "text": "Nog geen naam",
@@ -7248,7 +7992,7 @@
       "doc": "S5 — heading of the my-data screen."
     },
     "back": {
-      "text": "← Mij",
+      "text": "‹ Mij",
       "doc": "S5 — back to the profile."
     },
     "storage": {
@@ -7266,6 +8010,14 @@
     "pod_local": {
       "text": "Alleen lokaal (geen pod)",
       "doc": "S5 — no pod attached."
+    },
+    "pod_expired": {
+      "text": "Je aanmelding bij je pod is verlopen. Meld je opnieuw aan om je kopie bij te houden.",
+      "doc": "My data's pod line (and the history mirror's line) when a webid is held but the session can no longer reach the pod (no valid access token, no refresh token that can renew it)."
+    },
+    "pod_sign_in_again": {
+      "text": "Opnieuw aanmelden",
+      "doc": "My data: the button beside an expired pod sign-in."
     },
     "pod_sign_in": {
       "text": "Inloggen op een pod",
@@ -7319,9 +8071,37 @@
       "text": "Verbonden via {{url}}",
       "doc": "Relay saved + reconnected."
     },
-    "relay_off": {
-      "text": "geen verbindingspunt",
-      "doc": "Shown as {{url}} when the setting is cleared and there's no env fallback."
+    "relay_refused_NEEDS_CODE": {
+      "text": "Dit verbindingspunt vraagt om een testcode. Vraag de beheerder om een code en vul die in bij het adres.",
+      "doc": "The Connection field after a save whose relay refused this device for want of its operator's tester code (relaySavedLine: refused)."
+    },
+    "relay_refused_BAD_CODE": {
+      "text": "Die testcode klopt niet voor dit verbindingspunt ({{url}}).",
+      "doc": "The Connection field after a save whose relay refused the tester code this device sent (relaySavedLine: refused)."
+    },
+    "relay_refused_CODE_FULL": {
+      "text": "De testplaatsen van dit verbindingspunt zijn allemaal bezet ({{url}}).",
+      "doc": "The Connection field after a save whose relay's tester code admits no more devices (relaySavedLine: refused)."
+    },
+    "relay_code_kept": {
+      "text": "Voor dit verbindingspunt is een testcode bewaard. Typ een nieuwe om hem te vervangen.",
+      "doc": "The Connection field, under the tester code box: this device keeps a code for the address shown (never the code itself)."
+    },
+    "relay_code_not_kept": {
+      "text": "{{url}} is opgeslagen, maar de testcode niet: dit scherm kan hem niet bewaren. Vul hem in bij de vraag als er geen verbindingspunt bekend is, of gebruik de uitnodigingslink.",
+      "doc": "The Connection field after a save on a host that cannot keep the tester code typed beside it (relaySavedLine: codeNotKept)."
+    },
+    "relay_code_placeholder": {
+      "text": "Testcode (alleen als je er een kreeg)",
+      "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."
+    },
+    "relay_not_reached": {
+      "text": "Opgeslagen, maar op {{url}} antwoordde niets. De app blijft het proberen.",
+      "doc": "The Connection field after a save whose relay did not answer within the wait (relaySavedLine: reached false)."
+    },
+    "relay_cleared": {
+      "text": "Geen verbindingspunt: alleen directe verbindingen.",
+      "doc": "The Connection field after it was emptied and saved, with no address left to connect to (relaySavedLine)."
     },
     "relay_error": {
       "text": "Verbinden mislukt: {{msg}}",
@@ -7376,12 +8156,76 @@
       "doc": "S5 — heading of the reveal-mnemonic dialog."
     },
     "mnemonic_warn": {
-      "text": "Schrijf deze woorden op en bewaar ze ergens veilig. Iedereen met deze zin kan jouw identiteit herstellen. Hij wordt maar één keer getoond.",
+      "text": "Schrijf deze woorden op en bewaar ze ergens veilig. Iedereen met deze zin kan jouw identiteit herstellen. Open hem alleen waar niemand kan meekijken.",
       "doc": "S5 — reveal-mnemonic warning."
     },
     "mnemonic_none": {
-      "text": "Op dit apparaat is geen herstelzin beschikbaar.",
-      "doc": "S5 — reveal-mnemonic empty state."
+      "text": "Dit apparaat bewaart je herstelzin niet: het is hersteld met je woorden, toegevoegd vanaf een ander apparaat, of je woorden zijn hier teruggetypt, zodat een telefoon die wordt meegenomen ze niet kan weggeven. De woorden die je hebt opgeschreven werken nog steeds; bewaar ze goed, dit apparaat kan ze niet nog eens tonen.",
+      "doc": "My data, the recovery phrase dialog: what a device without the phrase says (restored, added, or its words typed back; it keeps no seed, by design)."
+    },
+    "mnemonic_lock_ask": {
+      "text": "Typ de vergrendelcode van deze browser om je woorden te zien.",
+      "doc": "The recovery phrase dialog, before the words: the browser has a lock code, and the reveal asks it (checked in the op)."
+    },
+    "mnemonic_no_lock": {
+      "text": "Deze browser heeft geen vergrendelcode, dus iedereen achter deze computer kan deze woorden openen. Je kunt er een instellen bij Instellingen → Herstel.",
+      "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
+    },
+    "mnemonic_lock_prompt": {
+      "text": "Ontgrendel je telefoon om je woorden te zien.",
+      "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."
+    },
+    "mnemonic_lock_not_passed": {
+      "text": "Je woorden blijven verborgen: de telefoon is niet ontgrendeld.",
+      "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."
+    },
+    "mnemonic_no_screen_lock": {
+      "text": "Deze telefoon heeft geen schermvergrendeling, dus wie hem vasthoudt kan deze woorden openen. Je kunt er een instellen in de instellingen van de telefoon.",
+      "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."
+    },
+    "mnemonic_typeback": {
+      "text": "Ik heb ze opgeschreven: typ ze terug",
+      "doc": "The recovery phrase dialog, under the words: go on to typing every word back."
+    },
+    "typeback_body": {
+      "text": "Typ alle woorden, op volgorde, zoals je ze hebt opgeschreven. Kloppen ze, dan bewaart dit apparaat ze niet meer: het kan ze niet nog eens tonen, en je papier is de weg terug.",
+      "doc": "Typing the words back: what happens when they are right (the device stops keeping the root)."
+    },
+    "typeback_confirm": {
+      "text": "Bevestigen",
+      "doc": "Typing the words back: the button that checks them and moves the device off the root."
+    },
+    "typeback_wrong": {
+      "text": "Dat zijn niet helemaal jouw woorden. Kijk op je papier en probeer het opnieuw.",
+      "doc": "Typing the words back: one or more words are wrong, or the phrase is another person's. Nothing changed."
+    },
+    "typeback_failed": {
+      "text": "Dat lukte niet. Je woorden staan nog op dit apparaat; probeer het later opnieuw.",
+      "doc": "Typing the words back: the words were right but the move did not happen. Nothing changed."
+    },
+    "typeback_done": {
+      "text": "Klaar. Dit apparaat bewaart je woorden niet meer: je papier is de weg terug.",
+      "doc": "Typing the words back: right, and the device no longer keeps the root."
+    },
+    "check_mnemonic": {
+      "text": "Mijn woorden controleren",
+      "doc": "My data, recovery: type your words and the device says whether they are right."
+    },
+    "check_body": {
+      "text": "Typ je woorden om ze te controleren. Ze worden alleen op dit apparaat gecontroleerd en niet bewaard.",
+      "doc": "Check my words: what the check does (on the device, nothing sent, nothing kept)."
+    },
+    "check_submit": {
+      "text": "Controleren",
+      "doc": "Check my words: the button."
+    },
+    "check_right": {
+      "text": "Dit zijn jouw woorden.",
+      "doc": "Check my words: the words are this person's."
+    },
+    "check_wrong": {
+      "text": "Dit zijn niet jouw woorden, of een ervan klopt niet.",
+      "doc": "Check my words: the words are not this person's, or a word is wrong."
     },
     "notifications": {
       "text": "Meldingen",
@@ -7396,8 +8240,8 @@
       "doc": "spiegel-statusregel als de schakelaar uit staat."
     },
     "history_on": {
-      "text": "Aan — {{count}} berichten gespiegeld, verzegeld, naar je eigen opslag.",
-      "doc": "spiegel-statusregel als hij loopt."
+      "text": "Aan. Je pod bewaart je geschiedenis, verzegeld: je berichten en je kringen met hun leden ({{count}} stuks). Een herstel brengt ze terug.",
+      "doc": "spiegel-statusregel als hij loopt: wat de pod bewaart, in één gewone zin (standaard aan zodra er een pod is gekoppeld)."
     },
     "start_title": {
       "text": "Openen op",
@@ -7416,16 +8260,20 @@
       "doc": "Start-screen choice: the tab used last on this device."
     },
     "devices_needs_phrase": {
-      "text": "Dit apparaat deelt je eigen gegevens nog niet met je andere apparaten: typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken).",
+      "text": "Dit apparaat deelt je eigen gegevens nog niet met je andere apparaten: typ je herstelzin één keer op dit apparaat (Instellingen → Herstel → Persona's op dit apparaat, niets aanvinken).",
       "doc": "My data, devices section, on a device without the recovery seal: its own lanes carry nothing until the phrase is typed once."
     },
     "history_needs_phrase": {
-      "text": "Nog niet: typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken).",
+      "text": "Nog niet: typ je herstelzin één keer op dit apparaat (Instellingen → Herstel → Persona's op dit apparaat, niets aanvinken).",
       "doc": "history mirror state line on a device that has no recovery seal yet."
     },
     "history_waiting": {
       "text": "Aanzetten…",
       "doc": "spiegel-statusregel tussen de flip en de eerste status."
+    },
+    "history_other_version": {
+      "text": "Je geschiedenis op je pod is geschreven door een versie van de app van vóór een gegevenswijziging; er wordt niets van teruggelezen. Wat je vanaf nu doet, wordt bewaard.",
+      "doc": "spiegel-statusregel als de geschiedenis op de pod van een andere gegevensversie is (een release met een gegevensbreuk): er is niets van gelezen."
     },
     "history_error": {
       "text": "Opslag niet bereikbaar: {{error}}. Nieuwe poging bij de volgende wijziging.",
@@ -7446,6 +8294,14 @@
     "history_export": {
       "text": "Verzegeld archief downloaden",
       "doc": "spiegel-exportknop — eenmalig verzegeld archief van het hele apparaatlog."
+    },
+    "history_export_note": {
+      "text": "Dit bestand kun je nog niet terugzetten in de app.",
+      "doc": "Mijn gegevens, geschiedenis: de regel onder de knop voor het verzegelde archief. Niets in de app leest het bestand nog terug, dus het mag niet voor een back-up doorgaan."
+    },
+    "pod_member_lists": {
+      "text": "De ledenlijsten van mijn kringen op mijn pod bewaren, zodat een herstel ze terugbrengt",
+      "doc": "My data, pod section: the switch for whether the registry's pod copy also carries each circle's member list (param pod.carriesMemberLists)."
     },
     "notif_on": {
       "text": "Push-meldingen staan aan op dit apparaat.",
@@ -7478,6 +8334,14 @@
     "theme": {
       "text": "Weergave",
       "doc": "Mij — display theme (system/light/dark) section heading."
+    },
+    "language_name_nl": {
+      "text": "Nederlands",
+      "doc": "The Dutch choice of the app's language, named in Dutch in every language so a person finds theirs."
+    },
+    "language_name_en": {
+      "text": "English",
+      "doc": "The English choice of the app's language, named in English in every language so a person finds theirs."
     },
     "theme_system": {
       "text": "Systeem",
@@ -7580,7 +8444,7 @@
       "doc": "J-CS10 — name the escape rather than leaving a dead end."
     },
     "pod_local_consequence": {
-      "text": "Alles hier staat alleen op dit apparaat. Raak je het kwijt of installeer je opnieuw, dan haalt je herstelzin terug wie je bent — niet je kringen of je gesprekken. Koppel een pod, of exporteer een herstelbestand, om hier ergens anders mee verder te kunnen.",
+      "text": "Alles hier staat alleen op dit apparaat. Raak je het kwijt of installeer je opnieuw, dan haalt je herstelzin terug wie je bent, niet de lijst van je kringen. Die lijst komt terug uit een pod of uit een herstelbestand dat je hebt bewaard; heb je geen van beide, dan nodigt iemand in elke kring je opnieuw uit.",
       "doc": "Said where the state is shown, not only when someone tries to leave with it (2026-08-02). A wipe-and-restore walk proved the phrase brings back the identity and no circles; someone who learns that at the moment they switch devices learns it too late to act on."
     },
     "receive_personas": "Persona's op dit apparaat",
@@ -7660,6 +8524,102 @@
     "connection_unpair": {
       "text": "Ontkoppelen",
       "doc": "Trekt de koppeling in: nieuwe berichten gaan niet meer mee, en handelingen worden geweigerd."
+    },
+    "connection_all_circles": {
+      "text": "elke kring",
+      "doc": "De sectie die een koppeling aan geen kring in het bijzonder bindt: de handelingen werken in al je kringen, en ze ziet ze allemaal. Bewust aangevinkt."
+    },
+    "connection_circles_hold": {
+      "text": "De handelingen werken alleen in de kringen die je hieronder aanvinkt. Zonder kring werken ze in geen enkele: alleen je eigen dingen en dit apparaat.",
+      "doc": "Boven de handelingen op het koppelformulier: de aangevinkte kringen binden ook de handelingen, op je apparaat gecontroleerd bij elke aanroep."
+    },
+    "connection_op_across_circles": {
+      "text": "werkt over kringen heen: alleen met elke kring aangevinkt",
+      "doc": "Naast een grijze handeling die meerdere kringen tegelijk leest."
+    },
+    "connection_op_needs_circle": {
+      "text": "heeft een kring nodig: vink er hieronder een aan",
+      "doc": "Naast een grijze handeling die in één kring werkt, terwijl er geen kring is aangevinkt."
+    },
+    "connection_ceiling": {
+      "text": "Werkt zonder het je te vragen",
+      "doc": "Boven de keuze voor het plafond op het koppelformulier: tot welk gewicht de handelingen van het programma lopen zonder het eerst te vragen."
+    },
+    "connection_ceiling_1": {
+      "text": "alleen lezen",
+      "doc": "Plafond 1: alleen handelingen die lezen lopen zonder vragen."
+    },
+    "connection_ceiling_2": {
+      "text": "lezen, en wijzigingen in je eigen dingen",
+      "doc": "Plafond 2: lezen en je eigen inhoud lopen zonder vragen."
+    },
+    "connection_ceiling_3": {
+      "text": "ook wijzigingen in de kringen die je aanvinkt",
+      "doc": "Plafond 3: ook kringinhoud loopt zonder vragen."
+    },
+    "connection_op_asks_first": {
+      "text": "vraagt het je eerst",
+      "doc": "Naast een handeling boven het plafond: het programma moet het eerst vragen voordat het loopt."
+    },
+    "connection_yes_card": {
+      "text": "'{{program}}' wil: {{what}}{{where}}{{details}}. Doen? (verzoek {{id}})",
+      "doc": "A card in the person's own '+': a connected program asks to do an act above the ceiling they gave it; Yes/No below it."
+    },
+    "connection_yes_card_where": {
+      "text": ", in {{circle}}",
+      "doc": "On the card, after the act: the circle it lands in."
+    },
+    "connection_yes_card_details": {
+      "text": " ({{details}})",
+      "doc": "On the card, after the act: what the program filled in (name: value, short)."
+    },
+    "connection_yes_circle_unnamed": {
+      "text": "een kring van je",
+      "doc": "The circle on the card when its name is not known here."
+    },
+    "connection_yes_program_unnamed": {
+      "text": "Een gekoppeld programma",
+      "doc": "The program's name on the card when the connection has no label."
+    },
+    "connection_yes_yes": {
+      "text": "Ja",
+      "doc": "The card's yes button."
+    },
+    "connection_yes_no": {
+      "text": "Nee",
+      "doc": "The card's no button."
+    },
+    "connection_yes_done": {
+      "text": "Gedaan: {{what}}.",
+      "doc": "The card closed: the act ran after the yes."
+    },
+    "connection_yes_declined": {
+      "text": "Niet gedaan: je zei nee.",
+      "doc": "The card closed: the person said no."
+    },
+    "connection_yes_expired": {
+      "text": "Niet gedaan: het verzoek wachtte te lang.",
+      "doc": "The card closed: no answer in time, or the app restarted."
+    },
+    "connection_yes_replaced": {
+      "text": "Niet gedaan: het programma vroeg iets nieuwers.",
+      "doc": "The card closed: the same program asked again."
+    },
+    "connection_yes_failed": {
+      "text": "Niet gedaan: het lukte niet, of de koppeling mag het niet meer.",
+      "doc": "The card closed: the act failed, or the connection was ended while it waited."
+    },
+    "connection_yes_nothing": {
+      "text": "Dat verzoek wacht niet meer.",
+      "doc": "A tap on a card that no longer waits."
+    },
+    "connection_yes_not_here": {
+      "text": "Een verzoek van een koppeling beantwoord je alleen in je eigen app.",
+      "doc": "The answer came from somewhere other than the person's own app."
+    },
+    "connection_yes_usage": {
+      "text": "Antwoord met ja of nee en de code van het verzoek.",
+      "doc": "The answer could not be read."
     },
     "connection_device_section": {
       "text": "apparaatinstellingen",
@@ -7765,10 +8725,6 @@
       "text": "Koppelen is niet gelukt. Probeer het opnieuw.",
       "doc": "Refusal: the grant op failed."
     },
-    "mnemonic_written": {
-      "text": "Opgeschreven",
-      "doc": "The recovery-phrase dialog opened from Vandaag's key card: the words are saved; the card goes."
-    },
     "mnemonic_later": {
       "text": "Later",
       "doc": "The recovery-phrase dialog opened from Vandaag's key card: put the card away for a few days."
@@ -7816,7 +8772,7 @@
       "doc": "S3 — group admin panel title + ⋯ menu entry."
     },
     "back": {
-      "text": "← Terug",
+      "text": "‹ Terug",
       "doc": "S3 — back from the admin panel."
     },
     "members": {
@@ -7981,6 +8937,9 @@
       "text": "{{name}} zit niet meer in deze kring. Andere kringen die jullie delen blijven ongewijzigd.",
       "doc": "B4 — confirmation after removing a member; states the per-circle scope, which is the thing that used to be untrue."
     },
+    "removed_key_kept": {
+      "text": "{{name}} zit niet meer in deze kring, maar kan misschien nog lezen wat er komt tot de sleutel van de kring is vervangen. Dat lukte nu niet."
+    },
     "remove_proposed": {
       "text": "Er staat een voorstel open om {{name}} te verwijderen: deze kring beslist dat samen. Je ziet het als er besloten is.",
       "doc": "Na Verwijderen in een kring die samen over verwijderen beslist: er is nog niets gebeurd, er staat een voorstel open."
@@ -8047,7 +9006,7 @@
   },
   "media": {
     "outgoing": {
-      "text": "📷 {{name}}",
+      "text": "{{icon}} {{name}}",
       "doc": "media P1 — tekstregel van een uitgaand media-bericht (de fan-out draagt nu alleen tekst; de lokale bubbel toont ook de verzegelde chip)."
     },
     "view": {
@@ -8067,7 +9026,7 @@
   },
   "aboutme": {
     "back": {
-      "text": "← Profielen",
+      "text": "‹ Profielen",
       "doc": "personas#1 — terug naar de profielen-/agents-lijst."
     },
     "title": {
@@ -8220,6 +9179,60 @@
     }
   },
   "governance": {
+    "act": {
+      "propose_pending": {
+        "text": "Voorstel verstuurd. Het geldt zodra er genoeg stemmen zijn.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): still open."
+      },
+      "propose_approved": {
+        "text": "Besloten, en uitgevoerd.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): accepted at once or now."
+      },
+      "propose_rejected": {
+        "text": "Voorstel verstuurd, en afgewezen.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): turned down."
+      },
+      "vote_pending": {
+        "text": "Je stem telt mee. Het besluit wacht op meer stemmen.",
+        "doc": "The act strip after a vote on a proposal: still open."
+      },
+      "vote_approved": {
+        "text": "Je stem telt mee: het voorstel is aangenomen.",
+        "doc": "The act strip after a vote on a proposal: accepted at once or now."
+      },
+      "vote_rejected": {
+        "text": "Je stem telt mee: het voorstel is afgewezen.",
+        "doc": "The act strip after a vote on a proposal: turned down."
+      },
+      "tally_pending": {
+        "text": "Geteld: nog niet beslist.",
+        "doc": "The act strip after the votes are counted (Decide): still open."
+      },
+      "tally_approved": {
+        "text": "Geteld: aangenomen.",
+        "doc": "The act strip after the votes are counted (Decide): accepted at once or now."
+      },
+      "tally_rejected": {
+        "text": "Geteld: afgewezen.",
+        "doc": "The act strip after the votes are counted (Decide): turned down."
+      },
+      "override": {
+        "text": "Je hebt het als beheerder besloten.",
+        "doc": "The act strip after an admin decided a proposal over the vote."
+      },
+      "report_file": {
+        "text": "Melding verstuurd naar de beheerders.",
+        "doc": "The act strip after a member reported something."
+      },
+      "report_dismiss": {
+        "text": "Melding terzijde gelegd.",
+        "doc": "The act strip after an admin set a report aside."
+      },
+      "report_act": {
+        "text": "Melding afgehandeld.",
+        "doc": "The act strip after an admin acted on a report."
+      }
+    },
     "title": {
       "text": "Besluiten",
       "doc": "Governance panel heading — the circle's open + settled governed decisions (Phase 4 §5 L4)."
@@ -8299,8 +9312,24 @@
       "doc": "Governance — an admin forces a stuck member-vote once past its deadline (escape-hatch b)."
     },
     "tally": {
-      "text": "{{yes}} van {{need}} nodig · {{of}} leden",
+      "text": "{{yes}} van de {{need}} benodigde stemmen · {{of}} leden",
       "doc": "Governance — the running vote tally."
+    },
+    "tally_enough": {
+      "text": "Genoeg stemmen: {{yes}} van {{need}}",
+      "doc": "Governance: the count once a proposal has enough votes."
+    },
+    "tally_final": {
+      "text": "{{yes}} voor, {{no}} tegen",
+      "doc": "Governance: the count of a proposal decided against, closed, or no longer able to pass."
+    },
+    "other_settings": {
+      "text": "{{n}} andere instellingen",
+      "doc": "Governance: a settings change whose settings cannot be named, counted."
+    },
+    "other_settings_one": {
+      "text": "1 andere instelling",
+      "doc": "Governance: a settings change with one setting it cannot name."
     },
     "deadline": {
       "text": "sluit {{when}}",
@@ -8336,7 +9365,7 @@
     },
     "report_message": {
       "text": "Bericht melden",
-      "doc": "Governance §8 — the per-bubble button to report a chat message to the admins."
+      "doc": "Governance §8 — the row in a chat line's menu (long press, right-click, ⋯ or the keyboard) that reports the message to the admins."
     },
     "report_member": {
       "text": "Lid melden",
@@ -8355,6 +9384,9 @@
     "enacted": {
       "text": "Gedaan: het besluit is uitgevoerd."
     },
+    "enacted_key_kept": {
+      "text": "Gedaan: die persoon is uit de kring, maar kan misschien nog lezen wat er komt tot de sleutel van de kring is vervangen. Dat lukte nu niet."
+    },
     "enact_failed": {
       "text": "Dit kon niet worden uitgevoerd. Probeer het nog eens."
     },
@@ -8367,6 +9399,10 @@
     "notify_vote_opened": {
       "text": "Er is een besluit geopend: {{action}} — je stem is misschien nodig",
       "doc": "Governance — in-app nudge when a decision opens on another device (governanceWakeHint gates to propose)."
+    },
+    "notify_about_you": {
+      "text": "Er is een besluit over jou geopend: {{action}}",
+      "doc": "The same line, to the person the opened decision would remove: it asks them for no vote."
     },
     "reports_title": {
       "text": "Meldingen",
@@ -8399,10 +9435,162 @@
       "doc": "Governance settings — heading over the per-action decision-class controls (admin-only)."
     }
   },
-  "mij": {
+  "labels": {
     "title": {
-      "text": "Mij — persona's",
-      "doc": "mij#personas — kop van het Mij→persona's-overzicht (vervangt de Over-mij-overlay)."
+      "text": "Labels waarmee de telefoon van een ander dit kan vinden. Er wordt er geen gebruikt tot je erop tikt.",
+      "doc": "the label chips under an offering, a goal or an ask being written: what they are for, and that each starts off until tapped."
+    },
+    "none_cost": {
+      "text": "Zonder label vindt een telefoon dit alleen met een model op het eigen apparaat van de eigenaar.",
+      "doc": "the label chips: shown when no label is left, so skipping says what it costs."
+    },
+    "chip_on": {
+      "text": "Label {{label}}, in gebruik. Tik om het weg te laten.",
+      "doc": "the label chips: a screen reader's words for a chip that is on."
+    },
+    "chip_off": {
+      "text": "Label {{label}}, weggelaten. Tik om het te gebruiken.",
+      "doc": "the label chips: a screen reader's words for a chip that is off."
+    }
+  },
+  "match": {
+    "not_for_me": {
+      "text": "niets voor mij",
+      "doc": "noticeboard — small button under a post matched with my own offerings or interests; opens the two answers."
+    },
+    "not_this_post": {
+      "text": "alleen dit bericht",
+      "doc": "noticeboard — answer to 'not for me': this post is not shown as a match again; nothing else changes."
+    },
+    "stop_label": {
+      "text": "geen matches meer op ‘{{label}}’",
+      "doc": "noticeboard — answer to 'not for me': stop matching on this label, in every circle, until taken back in the profile."
+    },
+    "quiet_offer": {
+      "text": "Je zei een paar keer ‘niets voor mij’ bij berichten over ‘{{label}}’. Zulke matches voortaan stil tonen, zonder melding?",
+      "doc": "noticeboard — the offer after a few 'not for me' on one label: set that offering to quiet in this circle."
+    },
+    "quiet_offer_yes": {
+      "text": "Stil tonen",
+      "doc": "noticeboard — accept the quiet offer."
+    },
+    "quiet_offer_no": {
+      "text": "Zo laten",
+      "doc": "noticeboard — decline the quiet offer."
+    },
+    "stopped_title": {
+      "text": "Geen matches op deze labels",
+      "doc": "mij#circles — heading of the list of labels the person stopped matching on (this device)."
+    },
+    "stopped_resume": {
+      "text": "weer matchen op ‘{{label}}’",
+      "doc": "mij#circles — button that takes a stopped label back."
+    },
+    "reason_labels": {
+      "text": "jullie noemen allebei: {{labels}}",
+      "doc": "why this phone thinks a post or a nearby ask fits what its owner offers or cares about: the labels both carry. Shown under the post, on the ask and in the notification."
+    },
+    "reason_category": {
+      "text": "hetzelfde soort hulp",
+      "doc": "a match's reason when only the category is shared: weaker than a label, never notified."
+    },
+    "reason_model": {
+      "text": "een model zegt: {{text}}",
+      "doc": "a match's reason when a model the person set judged it: the model's own sentence."
+    },
+    "notify": {
+      "text": "Dit past misschien bij jou: “{{title}}” ({{reason}})",
+      "doc": "the notification when a post fits what the person offers or cares about; title = the start of the post, reason = one of the reason_* lines."
+    },
+    "notify_untitled": {
+      "text": "Dit past misschien bij jou ({{reason}})",
+      "doc": "the same notification for a post with no text (a picture only)."
+    },
+    "judge_unusable": {
+      "text": "Een model gaf een antwoord over dit bericht, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
+      "doc": "onder een bericht op het prikbord: het model zei 'past' zonder bruikbare reden; de match vervalt."
+    },
+    "judge_unusable_notify": {
+      "text": "Een model gaf een antwoord over “{{title}}”, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
+      "doc": "de melding daarvan, bij een binnenkomend bericht."
+    },
+    "judge_unusable_notify_untitled": {
+      "text": "Een model gaf een antwoord over een nieuw bericht, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
+      "doc": "dezelfde melding voor een bericht zonder tekst."
+    }
+  },
+  "mij": {
+    "asking_title": {
+      "text": "Mensen mogen mij vragen in {{circle}}",
+      "doc": "mij#circles: heading of the per-circle list of shown offerings with the on/off choice whether questions about them come into the list."
+    },
+    "asking_note": {
+      "text": "Aan: een vraag erover van iemand uit deze kring komt in je lijst, met aannemen, beantwoorden en afwijzen. Uit: die komt tussen je berichten. Wie je kan schrijven verandert hier niet door.",
+      "doc": "mij#circles: under the heading, what the switch does and does not do."
+    },
+    "asking_for": {
+      "text": "Mensen mogen mij vragen over: {{what}}",
+      "doc": "mij#circles: a screen reader's name for the on/off control of one row."
+    },
+    "may_ask": {
+      "no": {
+        "text": "uit",
+        "doc": "mij#circles: questions about this offering come among the messages."
+      },
+      "yes": {
+        "text": "aan",
+        "doc": "mij#circles: questions about this offering come into the list."
+      }
+    },
+    "matching_title": {
+      "text": "Gebruiken om te matchen in {{circle}}",
+      "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."
+    },
+    "matching_note": {
+      "text": "Je telefoon vergelijkt deze met wat in deze kring wordt geplaatst. Daarvoor wordt niets verstuurd, en de kring ziet alleen wat je laat zien.",
+      "doc": "mij#circles — one line under the heading: what matching is and is not."
+    },
+    "matching_for": {
+      "text": "Gebruiken om te matchen: {{what}}",
+      "doc": "mij#circles — a screen reader's name for the three-way control of one row."
+    },
+    "matching_usual": {
+      "text": "niet gekozen: dit is het gebruikelijke",
+      "doc": "mij#circles — small note on a row whose value the person never chose (the kind's default)."
+    },
+    "add_matching_title": {
+      "text": "Gebruiken om te matchen",
+      "doc": "mij#drivers — the add form of an offering, interest or goal: heading of the three-way matching choice, the kind's usual value pre-selected."
+    },
+    "add_matching_note": {
+      "text": "Vooraf gekozen: het gebruikelijke. Wat je kiest geldt in de kringen waar je nu in zit; een kring waar je later bij komt begint met het gebruikelijke. Per kring pas je het aan bij de kringen.",
+      "doc": "mij#drivers — the add form: under the three-way matching choice, what a pick does now and what a circle joined later gets."
+    },
+    "add_matching_unwritten": {
+      "text": "Niet opgeslagen voor matchen in: {{circles}}. Stel het daar in bij de kringen.",
+      "doc": "mij#drivers — after an add: the circles where the matching choice picked in the add form could not be written ({{circles}} = their names)."
+    },
+    "match_mode": {
+      "off": {
+        "text": "uit",
+        "doc": "mij#circles — the three-way matching choice: this phone does not compare it."
+      },
+      "quiet": {
+        "text": "stil",
+        "doc": "mij#circles — the three-way matching choice: a match shows as a line under the post, no notification."
+      },
+      "notify": {
+        "text": "meld het mij",
+        "doc": "mij#circles — the three-way matching choice: a match also notifies."
+      }
+    },
+    "called_here": {
+      "text": "Hier heet je {{name}}",
+      "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."
+    },
+    "title": {
+      "text": "Naam en persona's",
+      "doc": "The title of the person's own editor: the words of the Me panel's row that opens it."
     },
     "profilePicture": {
       "text": "Profielfoto",
@@ -8417,16 +9605,8 @@
       "doc": "mij#personas — de profielen konden niet geladen worden (registry niet bereikbaar)."
     },
     "general_eyebrow": {
-      "text": "Mijn algemene persona",
-      "doc": "mij#personas — sectie 1 eyebrow-label (bulletin-stijl, roest, mono)."
-    },
-    "general_tagline": {
-      "text": "de waarheidslaag",
-      "doc": "mij#personas — sectie 1 tagline: het standaardprofiel is de waarheidslaag."
-    },
-    "ladder_hint": {
-      "text": "ladder: {{ladder}}",
-      "doc": "mij#personas — mono hint met de grofheids-ladder van een eigenschap (fijnst → ∅)."
+      "text": "Over jou, in het algemeen",
+      "doc": "The person's own editor: the label over the general persona's facts (place, age, role, household) and what they offer."
     },
     "rung": {
       "district": {
@@ -8474,8 +9654,8 @@
         "doc": "mij#personas — laddersport: het hele item (drijfveer/vaardigheid deelt heel of niet)."
       },
       "none": {
-        "text": "∅",
-        "doc": "mij#personas — laddersport: niets delen (de lege sport)."
+        "text": "niet gedeeld",
+        "doc": "How coarsely a circle may see a fact: not at all (the fact is not shared with it). Not 'hidden': that is the word for a person hidden from a room."
       }
     },
     "availability": {
@@ -8528,13 +9708,13 @@
       "text": "≈ {{category}}",
       "doc": "mij#personas — subtiele badge: de grove categorie waar dit item onder delen toe vergrofd."
     },
-    "personas_eyebrow": {
-      "text": "Persona's",
-      "doc": "mij#personas — sectie 2 eyebrow-label."
+    "offers_eyebrow": {
+      "text": "Wat je aanbiedt en zoekt",
+      "doc": "The person's own editor: the label over the card of what they offer and the goals they look for."
     },
-    "personas_tagline": {
-      "text": "filters + uitzonderingen op de algemene",
-      "doc": "mij#personas — sectie 2 tagline: persona's zijn filters/uitzonderingen op de waarheidslaag."
+    "personas_eyebrow": {
+      "text": "Je persona's",
+      "doc": "The person's own editor: the label over the personas, one card each."
     },
     "plus_ceiling": {
       "text": "Wat de + voor me mag doen",
@@ -8560,6 +9740,26 @@
       "text": "Wie er in een kring bij mag en hoe een kring is ingesteld, regel je zelf. Dat gaat nooit via de +.",
       "doc": "under the row: what the + never does, whatever the ceiling (a circle's members and settings)."
     },
+    "sent_unasked": {
+      "text": "Gaat de deur uit zonder te vragen",
+      "doc": "mij#personas: a persona card: heading of what the person ticked \"do not ask again\" for: kinds of value, and places a typed line goes to."
+    },
+    "sent_unasked_written": {
+      "text": "naar het model van een bedrijf, zoals het er staat",
+      "doc": "the same list: this kind is sent as it stands."
+    },
+    "sent_unasked_without": {
+      "text": "naar het model van een bedrijf, maar weggelaten",
+      "doc": "the same list: the model sees a placeholder for this kind."
+    },
+    "sent_unasked_to": {
+      "text": "{{name}}: wat je daarvoor typt gaat meteen",
+      "doc": "the same list: a circle, a person or a bot a line the person types in the \"+\" goes to at once."
+    },
+    "sent_unasked_remove": {
+      "text": "Vraag het weer",
+      "doc": "the same list: a button per line that takes it off."
+    },
     "first_messages": {
       "text": "Wie mag deze persona als eerste schrijven",
       "doc": "mij#personas — persona-kaart: kop van de keuze wie een eerste privébericht mag sturen (eigenschap firstMessages)."
@@ -8584,10 +9784,6 @@
       "text": "Eerst vragen, zoals ieder ander: hun bericht wacht als verzoek",
       "doc": "mij#personas — uit: het eerste privébericht van een kringlid is een verzoek, zoals van een vreemde."
     },
-    "truth_tag": {
-      "text": "waarheidslaag",
-      "doc": "mij#personas — tag op de root-persona-kaart (roest rand)."
-    },
     "follows_general": {
       "text": "↑ volgt algemeen",
       "doc": "mij#personas — kaartregel: deze eigenschap erft van de algemene persona."
@@ -8597,8 +9793,8 @@
       "doc": "mij#personas — roest merkteken: eigen (afwijkende) waarde op deze persona."
     },
     "absent": {
-      "text": "∅",
-      "doc": "mij#personas — kaartregel: eigenschap ontbreekt (nergens een waarde)."
+      "text": "niet gedeeld",
+      "doc": "A persona's card: this fact is not shared by this persona."
     },
     "new_persona": {
       "text": "+ nieuwe persona",
@@ -8621,12 +9817,8 @@
       "doc": "mij#personas — title-tekst op de uitgeschakelde toevoeg-kaart (geen createProfile op)."
     },
     "circles_eyebrow": {
-      "text": "Per kring",
-      "doc": "mij#personas — sectie 3 eyebrow-label."
-    },
-    "circles_tagline": {
-      "text": "wie ziet wat",
-      "doc": "mij#personas — sectie 3 tagline."
+      "text": "Wat elke kring ziet",
+      "doc": "The person's own editor: the label over what each circle sees of the person."
     },
     "col_circle": {
       "text": "kring",
@@ -8769,9 +9961,61 @@
     "awaiting_title_last": {
       "text": "{{list}} en {{last}}",
       "doc": "The \"Wacht op jou\" block title: the kinds before the last ({{list}}) and the last one ({{last}})."
+    },
+    "coarseness": {
+      "text": "Een kring kan dit zien als: {{choices}}",
+      "doc": "The person's own editor, on a fact's own page (opened from its row): how coarsely a circle may see it, in words ({{choices}}: the choices, finest first)."
+    },
+    "coarseness_or": {
+      "text": "{{rest}} of {{last}}",
+      "doc": "Joins the last choice of the coarseness line to the others ('district, municipality, region or not shared')."
     }
   },
   "attach": {
+    "appt_title": {
+      "text": "Wat is het?",
+      "doc": "The appointment form (+ → Appointment in a circle): what the appointment is."
+    },
+    "appt_when": {
+      "text": "Wanneer?",
+      "doc": "The appointment form (+ → Appointment in a circle): the moment."
+    },
+    "appt_duration": {
+      "text": "Hoe lang (niet verplicht)",
+      "doc": "The appointment form (+ → Appointment in a circle): how long it lasts, in a person's words (\"1 hour\")."
+    },
+    "appt_location": {
+      "text": "Waar (niet verplicht)",
+      "doc": "The appointment form (+ → Appointment in a circle): the place."
+    },
+    "appt_share": {
+      "text": "Ook sturen naar (een naam, niet verplicht)",
+      "doc": "The appointment form (+ → Appointment in a circle): a contact it is sent to as well."
+    },
+    "list_name": {
+      "text": "Naam van de lijst",
+      "doc": "The new-list form (+ → New list): the list's name."
+    },
+    "list_which": {
+      "text": "Welke lijst?",
+      "doc": "The list-item form (+ → List item): the list it goes on."
+    },
+    "list_item_text": {
+      "text": "Wat komt erop?",
+      "doc": "The list-item form (+ → List item): the entry's words."
+    },
+    "list_quantity": {
+      "text": "Hoeveel (niet verplicht)",
+      "doc": "The list-item form (+ → List item): how many, a whole number; empty means one."
+    },
+    "list_assignee": {
+      "text": "Voor wie (niet verplicht)",
+      "doc": "The list-item form (+ → List item): on a chores list, the person it is for."
+    },
+    "list_due": {
+      "text": "Wanneer klaar (niet verplicht)",
+      "doc": "The list-item form (+ → List item): on a chores list, the day it is due."
+    },
     "card": {
       "text": "Kaart",
       "doc": "P2/J4 — attach-menu label for the /embed op (attach an existing item card)."
@@ -8792,6 +10036,14 @@
       "text": "Taak",
       "doc": "Het +-menu-item dat een taak maakt in dit gesprek."
     },
+    "task_text": {
+      "text": "Wat moet er gebeuren?",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): the task's words."
+    },
+    "task_notes": {
+      "text": "Notities (mag leeg)",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): extra notes on the task."
+    },
     "new_list": {
       "text": "Nieuwe lijst",
       "doc": "A \"+\" menu entry for the composable lists."
@@ -8799,6 +10051,22 @@
     "list_item": {
       "text": "Lijstitem",
       "doc": "A \"+\" menu entry for the composable lists."
+    },
+    "ask": {
+      "text": "Iets vragen",
+      "doc": "Het +-menu-item dat een vraag op het prikbord zet."
+    },
+    "offer": {
+      "text": "Iets aanbieden",
+      "doc": "Het +-menu-item dat een aanbod op het prikbord zet."
+    },
+    "lend": {
+      "text": "Iets uitlenen",
+      "doc": "Het +-menu-item dat iets om uit te lenen op het prikbord zet."
+    },
+    "post_text": {
+      "text": "Waar gaat het om?",
+      "doc": "Het prikbordformulier uit het +-menu (vragen, aanbieden, uitlenen): de woorden van het bericht."
     },
     "file_held": {
       "text": "{{name}} wacht op hen. Het gaat zodra ze online zijn.",
@@ -8879,6 +10147,12 @@
       "doc": "Fallback-melding tekst."
     }
   },
+  "restart_required": {
+    "title": "Basis moet opnieuw starten",
+    "body": "Basis moet opnieuw starten om dit af te maken. Sluit Basis helemaal af en open het weer. Tot dan wordt hier niets bewaard.",
+    "how": "Zo doe je dat: open de lijst met recente apps, veeg Basis weg en open Basis opnieuw.",
+    "reload": "Opnieuw starten"
+  },
   "receive_personas": {
     "close": "Sluiten",
     "remove_rekey_failed": "Dat lukte niet helemaal: de persona is van dit apparaat gehaald, maar de sleutel van het apparaat kon niet over. De volgende start vraagt je herstelzin.",
@@ -8916,7 +10190,7 @@
     "title": "Dit apparaat toevoegen",
     "ceremony": "Dit apparaat wordt toegevoegd",
     "body": {
-      "text": "Typ de herstelzin van dit account om dit apparaat toe te voegen. Heb je een herstelbestand? Laad het daarna (Mijn gegevens → Herstelbestand laden): dan zijn je kringen er meteen. De herstelzin zelf wordt nooit opgeslagen.",
+      "text": "Typ de herstelzin van dit account om dit apparaat toe te voegen. Heb je een herstelbestand? Laad het daarna (Instellingen → Herstel → Herstelbestand laden): dan zijn je kringen er meteen. De herstelzin zelf wordt nooit opgeslagen.",
       "doc": "The add-a-device ceremony: the phrase is what adds the device; the recovery file (sealed to the phrase) comes after and brings the circles' member lists."
     },
     "mnemonic_placeholder": "Herstelzin (24 woorden)",
@@ -8952,11 +10226,12 @@
     "status_ready": "Je bent weer jezelf, en je kringen zijn er.",
     "status_pod": "Ze kwamen van je pod.",
     "status_local": "Ze kwamen van dit apparaat.",
+    "status_file": "Ze kwamen uit je herstelbestand.",
     "empty_title": "Je bent weer jezelf. Je kringen zijn hier niet.",
-    "empty_body": "De herstelzin brengt terug wie je bent, niet de lijst van kringen waar je in zat. Die lijst staat op je pod, of in een herstelbestand dat je bewaarde. Heb je geen van beide, dan kan iemand uit elke kring je opnieuw uitnodigen; je komt terug als hetzelfde lid.",
+    "circles_come_back": "Je herstelzin brengt terug wie je bent. Je kringen komen terug uit je pod of uit een herstelbestand dat je hebt bewaard; heb je geen van beide, dan nodigt iemand in elke kring je opnieuw uit.",
     "source_file": "Herstelbestand laden",
+    "source_pod": "Log in op mijn pod",
     "source_later": "Nu niet",
-    "later_title": "Prima. Je kunt later een bestand laden onder Mijn gegevens.",
     "intent_question": "Zou iemand anders je oude telefoon nog kunnen gebruiken?",
     "intent_broken": "Nee, hij is kapot of gewist",
     "intent_lost": "Misschien, hij is kwijt of gestolen",
@@ -8967,9 +10242,18 @@
     "done_loud": "Klaar. Je oude telefoon kan in geen enkele kring meer als jou optreden. Wat hij al las blijft gelezen; nieuws bereikt hem niet meer.",
     "done_adding": "Klaar. Beide apparaten blijven werken.",
     "done_devices": "Ingetrokken apparaten:",
+    "retire_working": "Je andere apparaten worden buiten gebruik gezet. Een apparaat dat je net hebt hersteld, vraagt het eerst aan de andere leden: is er niemand online, dan kan dat een paar minuten duren. Antwoordt niet elke kring, dan weigeren je eigen apparaten de andere wel vanaf nu, maar je kringen zien die nog als jou. Probeer het dan later opnieuw.",
+    "held_silent_line": "In {{circle}} kwam geen antwoord van {{names}}.",
+    "silent_line": "Niet bereikt: {{names}}. Bij hen kan je oude apparaat nog voor jou doorgaan. Is dat zo, doe dit dan nog een keer als ze terug zijn.",
     "err_not_yours": "Dat bestand is niet gemaakt met jouw herstelzin.",
     "err_unreadable": "Dat is geen herstelbestand.",
-    "err_failed": "Dat is niet gelukt. Je kunt het opnieuw proberen onder Mijn gegevens."
+    "err_pod_empty": "Je pod heeft nog geen kringen voor je. Laad een herstelbestand, of vraag iemand in elke kring je opnieuw uit te nodigen.",
+    "err_pod_failed": "Het inloggen op je pod is niet afgerond. Er is niets veranderd; je kunt het opnieuw proberen bij Instellingen → Mijn gegevens.",
+    "err_failed": "Dat is niet gelukt.",
+    "err_history_loading": "Je oude apparaat is nog niet buiten gebruik gezet. Dit apparaat kon je geschiedenis nog niet nakijken in: {{circles}}. Tot dat lukt, gaat het buiten gebruik zetten niet door, en geldt je oude apparaat in al je kringen nog als jij.",
+    "alone_line": "Volgens je herstelbestand was je de enige in: {{circles}}. Niemand anders kan daar je geschiedenis nakijken. Is er sindsdien niemand bijgekomen, zeg dat dan: het buiten gebruik zetten gaat dan door zodra je andere kringen ook hebben geantwoord.",
+    "alone_button": "Ik was de enige in deze kringen",
+    "no_point_line": "Dit apparaat heeft geen verbindingspunt, en daarlangs bereiken de anderen in die kringen het. Stel er een in bij Instellingen, Verbinding, en probeer het dan opnieuw."
   },
   "replace": {
     "title": "Dit is nu mijn telefoon",
@@ -8977,16 +10261,21 @@
     "body": "Typ de herstelzin. Al je andere apparaten worden in al je kringen ingetrokken, en wat zij konden lezen komt mee naar dit apparaat. Gebruik dit na een kapotte of verloren telefoon.",
     "submit": "Mijn andere apparaten intrekken",
     "done": "Klaar. Je andere apparaten zijn overal ingetrokken; dit apparaat gaat verder.",
-    "failed": "Dat is niet gelukt."
+    "failed": "Dat is niet gelukt.",
+    "outcome_history_loading": "Je eigen apparaten en helpers weigeren je andere apparaten vanaf nu.\nAl je kringen zien die apparaten nog als jou tot dit gelukt is. Je geschiedenis is op dit apparaat nog niet terug in: {{circles}}. Meld je aan bij je pod, of ga weer online zodat de apparaten van de andere leden kunnen antwoorden, en probeer het dan opnieuw.",
+    "outcome_partial_key": "Je andere apparaten zijn ingetrokken, maar je eigen sleutel kon niet overal worden vernieuwd. Tot dat lukt, kan het verloren apparaat op sommige plekken nog voor jou doorgaan. Doe dit nog een keer; helpt dat niet, doe het dan op een ander apparaat van je."
   },
   "revoke": {
     "title": "Apparaat intrekken",
     "ceremony": "Apparaat wordt ingetrokken",
-    "body": "Typ de herstelzin om dit apparaat overal in te trekken. Zijn sleutels worden in al je kringen geweigerd; het apparaat zelf wordt een eiland.",
+    "body": "Typ de herstelzin om dit apparaat overal in te trekken. Zijn sleutels worden in al je kringen geweigerd; het apparaat zelf wordt een eiland. Wat het al heeft geopend, blijft erop staan: geen app kan dat terughalen. Was het bij je pod ingelogd, verander dan je podwachtwoord bij je podaanbieder.",
     "submit": "Dit apparaat intrekken",
     "done": "Apparaat ingetrokken. Elke kring weigert nu zijn sleutels.",
+    "not_finished": "Het intrekken is nog niet klaar. Dit apparaat moet nog horen wat het ingetrokken apparaat het laatst in je kringen heeft veranderd. Tot dan zien sommige kringen het ingetrokken apparaat nog voor jou aan. Het gaat vanzelf verder zodra dat binnen is; houd de app open en online.",
     "failed": "Intrekken is mislukt.",
-    "outcome_partial": "Ingetrokken in de kringen van de persona's op dit apparaat. Herhaal dit op een apparaat met je algemene persona — daar wordt het apparaat ook uit je algemene kringen gezet."
+    "outcome_history_loading": "Je geschiedenis staat nog niet terug op dit apparaat. Tot dat zo is, ondertekent dit apparaat niets in je kringen, zodat niets wat het ondertekent botst met wat je vorige apparaat ondertekende. Meld je aan bij je pod of ga weer online, en probeer het dan opnieuw. Er is nog niets ingetrokken.",
+    "outcome_partial": "Ingetrokken in de kringen van de persona's op dit apparaat. Herhaal dit op een apparaat met je algemene persona — daar wordt het apparaat ook uit je algemene kringen gezet.",
+    "outcome_partial_key": "Apparaat ingetrokken, maar je eigen sleutel kon niet overal worden vernieuwd. Tot dat lukt, kan het verloren apparaat op sommige plekken nog voor jou doorgaan. Doe dit nog een keer; helpt dat niet, doe het dan op een ander apparaat van je."
   },
   "companionClaim": {
     "title": "Een companion claimen",
@@ -9059,16 +10348,12 @@
       }
     },
     "recovery": {
-      "after_restore_hint": {
-        "text": "Je kringen zitten niet in de herstelzin. Meld je na het herladen aan bij je pod, of laad je herstelbestand onder Mijn gegevens, om ze terug te krijgen.",
-        "doc": "Recovery file (plan A2) — said on the phrase wizard's success step, where the person is looking."
-      },
       "export_title": {
         "text": "Je herstelbestand",
         "doc": "Recovery file (plan A2, 2026-09-04) — the pod-less carrier of the circle list, sealed to the phrase."
       },
       "export_intro": {
-        "text": "Dit bestand bevat de lijst van je kringen en apparaten, verzegeld met je herstelzin. Zonder de zin heeft niemand er iets aan. Bewaar het naast je herstelzin, niet in plaats daarvan.",
+        "text": "Dit bestand bevat de lijst van je kringen, met de naam en de regels van elke kring, en je apparaten, verzegeld met je herstelzin. Zonder de zin heeft niemand er iets aan. Bewaar het naast je herstelzin, niet in plaats daarvan.",
         "doc": "Recovery file (plan A2, 2026-09-04) — the pod-less carrier of the circle list, sealed to the phrase."
       },
       "export_ready": {
@@ -9139,8 +10424,12 @@
         "text": "Het laden is niet gelukt. Probeer het opnieuw.",
         "doc": "Recovery file (plan A2, 2026-09-04) — the pod-less carrier of the circle list, sealed to the phrase."
       },
+      "file_name": {
+        "text": "herstel",
+        "doc": "the word in a recovery file's name (onderling-<word>-<local time>.json); letters, digits and dashes only."
+      },
       "err_needs_phrase": {
-        "text": "Typ je herstelzin één keer op dit apparaat (Mijn gegevens → Persona's op dit apparaat, niets aanvinken); daarna maakt het weer back-ups.",
+        "text": "Typ je herstelzin één keer op dit apparaat (Instellingen → Herstel → Persona's op dit apparaat, niets aanvinken); daarna maakt het weer back-ups.",
         "doc": "export refused on a device that has no recovery seal yet (enrolled before it existed): how to get it."
       }
     },
@@ -9292,8 +10581,8 @@
         }
       },
       "your_name": {
-        "text": "Jouw naam in deze kring",
-        "doc": "The founder's handle field in the create wizard, asked when their profile has none — directly under the circle's own name field, so it names whose name it is."
+        "text": "Jouw naam",
+        "doc": "The founder's handle field in the create wizard, asked when their profile has none — directly under the circle's own name field, so it names whose name it is. It saves the person's own name, seen in every circle, so it does not say 'in this circle'."
       },
       "review_persona": {
         "text": "Gestart als",
@@ -9407,6 +10696,10 @@
         "text": "Hoe lang de uitnodigingscode bruikbaar blijft. Kort is veiliger voor even delen (standaard 1 uur); lang past bij rustiger aansluiten (168 = een week). Een beheerder kan later een nieuwe code maken.",
         "doc": "Create wizard (web): a field hint."
       },
+      "pod_uri_refused": {
+        "text": "Dit is geen pod-adres dat de app kan gebruiken. Het begint met https:// en er staat geen ? of # in.",
+        "doc": "Create wizard, both shells: under the pod address while it is no usable address, and on the review when the create was stopped for it."
+      },
       "pod_uri_hint": {
         "text": "Nodig voor centrale en gemengde opslag.",
         "doc": "Create wizard (web): a field hint."
@@ -9501,53 +10794,29 @@
         "text": "Verbinding",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
-      "handle": {
-        "text": "Handle",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "handle_hint": {
-        "text": "kleine letters, cijfers, koppeltekens",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
       "save": {
         "text": "Opslaan",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_name": {
-        "text": "Weergavenaam",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_hint": {
-        "text": "Hoe anderen je zien",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "holiday": {
         "text": "Vakantiestand",
         "doc": "Mobile settings wizard: the holiday toggle."
       },
-      "save_handle": {
-        "text": "Handle opslaan",
-        "doc": "Mobile settings wizard: save the handle."
-      },
-      "save_display": {
-        "text": "Weergavenaam opslaan",
-        "doc": "Mobile settings wizard: save the display name."
-      },
-      "display_placeholder": {
-        "text": "Wat anderen zien",
-        "doc": "Mobile settings wizard: display-name field placeholder."
-      },
       "other_url": {
         "text": "Anders (voer URL in)",
         "doc": "Mobile settings wizard: the custom-relay option."
       },
-      "provider_inrupt": {
-        "text": "Inrupt Pod Spaces",
-        "doc": "Settings wizard (phone): a pod provider (a product name)."
+      "pod_hint": {
+        "text": "Log in bij je eigen Solid-pod om daar een kopie van je gegevens te bewaren. Inloggen opent je browser.",
+        "doc": "Mobile settings wizard, pod part: what signing in to a pod does here."
       },
-      "handle_placeholder": {
-        "text": "bijv. alice",
-        "doc": "Settings wizard (phone): the handle placeholder."
+      "pod_no_issuer": {
+        "text": "Kies een podaanbieder, of vul het adres in.",
+        "doc": "Mobile settings wizard: Sign in pressed with no provider chosen and no address entered."
+      },
+      "pod_disconnecting": {
+        "text": "Loskoppelen…",
+        "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
       },
       "title": {
         "text": "Instellingen",
@@ -9564,7 +10833,7 @@
         "doc": "Phone wizard (src/rn) — keyed 2026-10-22 when the hard-coded-strings guard was widened to src/rn."
       },
       "ack_lost": {
-        "text": "Ik begrijp dat mijn huidige identiteit en lokale gegevens VERLOREN gaan.",
+        "text": "Ik begrijp dat dit apparaat niet meer is wie het nu is, en dat ik daarna niet meer bij de gegevens van die persoon hier kan.",
         "doc": "Phone wizard (src/rn) — keyed 2026-10-22 when the hard-coded-strings guard was widened to src/rn."
       },
       "ack_undone": {
@@ -9626,6 +10895,30 @@
       "phrase_hint": {
         "text": "Woorden gescheiden door één spatie.",
         "doc": "Restore wizard (web): under the phrase field."
+      },
+      "already_you": {
+        "text": "Dit ben je al op dit apparaat. Er hoeft niets hersteld te worden, en er is niets veranderd.",
+        "doc": "Restore wizard, step 1: the phrase typed is the one this device already is (checkPhrase); a restore would only forget the running self, so it stops here, before the confirm step."
+      },
+      "file_label": {
+        "text": "Herstelbestand (optioneel)",
+        "doc": "Restore wizard, both shells, step 1: the optional recovery file beside the phrase."
+      },
+      "file_hint": {
+        "text": "Heb je een herstelbestand gemaakt, voeg het hier toe: dan kom je terug op het adres dat je kringen nu kennen. Zonder bestand laad je het daarna, en nemen je kringen je terug bij je eerste vervanging.",
+        "doc": "Restore wizard, both shells, step 1: under the optional file."
+      },
+      "file_pick": {
+        "text": "Kies een bestand",
+        "doc": "Restore wizard (phone), step 1: the button that opens the file picker."
+      },
+      "file_chosen": {
+        "text": "Bestand: {{name}}",
+        "doc": "Restore wizard, both shells, step 1: the chosen recovery file's name."
+      },
+      "err_file_epoch": {
+        "text": "De kringadressen in dit bestand komen niet uit deze herstelzin. Herstel zonder het bestand en laad het daarna bij Herstelbestand.",
+        "doc": "Restore wizard, both shells: no address in the file derives from this phrase. Never a silent restore at the first address."
       },
       "button": {
         "text": "Nu herstellen",
@@ -9750,8 +11043,12 @@
     }
   },
   "boot_content_unreadable": {
-    "text": "Je gegevens op dit apparaat konden niet worden geopend. Er is niets veranderd: alles staat er nog. Probeer het opnieuw; blijft dit gebeuren, herstel dan met je herstelzin (dat begint dit apparaat opnieuw en haalt je kringen terug).",
+    "text": "Je gegevens op dit apparaat konden niet worden geopend. Er is niets veranderd: alles staat er nog. Probeer het opnieuw; blijft dit gebeuren, herstel dan met je herstelzin (dat begint dit apparaat opnieuw; je kringen komen terug uit een pod, een herstelbestand of een nieuwe uitnodiging).",
     "doc": "Launcher (ledger L1115): the content key is stored but could not be read at the start; nothing was minted or written. Try again first, the phrase second."
+  },
+  "boot_key_missing": {
+    "text": "Deze telefoon heeft je gegevens, maar niet je sleutel. Herstel met je herstelzin om ze te openen.",
+    "doc": "Launcher: the device holds the app's data but not the key that opens it (a reinstall that brought Android's copy of the data back without the KeyStore keys). The one door offered is starting over from the recovery phrase."
   },
   "boot_retry": {
     "text": "Opnieuw proberen",
@@ -9764,6 +11061,88 @@
   "stored_value_unreadable_ok": {
     "text": "Oké",
     "doc": "Launcher (ledger L1115): dismisses the refused-save notice; it is said once a session."
+  },
+  "lock": {
+    "title": {
+      "text": "Basis is op slot",
+      "doc": "Web: the lock screen at an open, when the person locked their Basis in this browser (the browser lock)."
+    },
+    "field": {
+      "text": "Je code of wachtzin",
+      "doc": "Web: the lock screen's one field."
+    },
+    "open": {
+      "text": "Openen",
+      "doc": "Web: the lock screen's button."
+    },
+    "opening": {
+      "text": "Bezig met openen",
+      "doc": "Web: painted before the slow opening of the lock starts (about a second)."
+    },
+    "wrong": {
+      "text": "Dat is niet de code. Probeer het nog eens.",
+      "doc": "Web: the lock screen after a wrong code or passphrase."
+    },
+    "forgot": {
+      "text": "Vergeten? Begin dit apparaat opnieuw met je herstelzin.",
+      "doc": "Web: the lock screen's way out of a forgotten code: the existing start-over page."
+    },
+    "section_title": {
+      "text": "Slot",
+      "doc": "Settings, the recovery group: the lock section's title (web: the switch; phone: the fact line)."
+    },
+    "state_on": {
+      "text": "Aan. Basis vraagt je code elke keer dat het in deze browser opent.",
+      "doc": "Web settings: the lock is on."
+    },
+    "state_off": {
+      "text": "Uit. Wie deze browser opent, opent Basis.",
+      "doc": "Web settings: the lock is off."
+    },
+    "switch_label": {
+      "text": "Basis op slot met een code",
+      "doc": "Web settings: the lock switch."
+    },
+    "field_again": {
+      "text": "Dezelfde code nog eens",
+      "doc": "Web settings: the second field when the lock is switched on."
+    },
+    "plain_line": {
+      "text": "Een code houdt iemand achter deze computer tegen. Iemand die de bestanden van deze browser kopieert, houdt hij niet tegen. Vergeet je hem, dan begin je opnieuw met je herstelzin. Laat de browser deze code niet bewaren.",
+      "doc": "Web settings: what the lock does and does not stop, shown before it is switched on."
+    },
+    "empty": {
+      "text": "Typ een code of een wachtzin.",
+      "doc": "Web settings: the lock form with an empty field."
+    },
+    "mismatch": {
+      "text": "De twee codes zijn niet gelijk.",
+      "doc": "Web settings: the lock form when the second code differs."
+    },
+    "confirm_on": {
+      "text": "Zet het slot aan",
+      "doc": "Web settings: confirms switching the lock on."
+    },
+    "confirm_off": {
+      "text": "Zet het slot uit",
+      "doc": "Web settings: confirms switching the lock off (asks the code once)."
+    },
+    "working": {
+      "text": "Even geduld",
+      "doc": "Web settings: painted before the slow derivation of the code starts."
+    },
+    "failed": {
+      "text": "Dat lukte niet. Er is niets veranderd.",
+      "doc": "Web settings: the lock could not be switched; the key door is unchanged."
+    },
+    "lock_now": {
+      "text": "Nu op slot",
+      "doc": "Web settings: locks Basis at once (the lock is on); the page opens on the lock screen."
+    },
+    "phone_fact": {
+      "text": "Op deze telefoon beschermt de schermvergrendeling van de telefoon je sleutel. Heb je er geen, stel er dan een in bij de instellingen van de telefoon.",
+      "doc": "Phone settings: the lock section's fact line (the phone has no code of its own; its screen lock does this job)."
+    }
   },
   "start_over": {
     "lede": {
@@ -9895,7 +11274,7 @@
       "doc": "Onderschrift bij een bericht met een bestandskaart."
     },
     "photo": {
-      "text": "📷 {{title}}",
+      "text": "{{icon}} {{title}}",
       "doc": "Onderschrift bij een bericht met een fotokaart."
     }
   },
@@ -10195,7 +11574,7 @@
   },
   "hostFrame": {
     "back": {
-      "text": "← terug naar {{site}}",
+      "text": "‹ terug naar {{site}}",
       "doc": "The one line at the top of a HOSTED web build, linking back to the site that hosts it (a build value; a self-built shell has no line). site = the site's name from the build, or its host."
     }
   },
@@ -10207,6 +11586,120 @@
     "reload": {
       "text": "Herladen",
       "doc": "The bar's one action: reload the page to get the newer build."
+    }
+  },
+  "storeNotice": {
+    "newer": {
+      "text": "Een deel van wat dit apparaat bewaart is gemaakt door een nieuwere versie van Basis en kan hier niet gelezen worden. Er is niets veranderd. Werk de app bij.",
+      "doc": "The notice at the top when a store on this device holds data a NEWER build wrote (its format is unknown here). Nothing was changed or saved over."
+    },
+    "unreadable": {
+      "text": "Een deel van wat dit apparaat bewaart kan niet gelezen worden. Er is niets veranderd. Blijft dit staan, gebruik dan Meld een probleem.",
+      "doc": "The notice at the top when a store on this device holds data that does not parse or could not be read (not a newer version). Nothing was changed or saved over."
+    },
+    "costAfterUpdate": {
+      "text": "Wat je hier nu verandert in {{what}}, wordt pas bewaard na de update.",
+      "doc": "Second line under the newer-version notice. what = the kinds of stores affected as plain words (circle.storeNotice.kind.*), joined."
+    },
+    "costNotSaved": {
+      "text": "Wat je hier nu verandert in {{what}}, wordt niet bewaard.",
+      "doc": "Second line under the not-readable notice (no update fixes it). what = the kinds of stores affected as plain words, joined."
+    },
+    "reportHint": {
+      "text": "Blijft dit staan, gebruik dan Meld een probleem.",
+      "doc": "Third line of the notice when BOTH a newer build's data and damaged data are on this device: the headline says 'update the app', so the damaged part keeps its own way out."
+    },
+    "and": {
+      "text": " en ",
+      "doc": "Joins the last two kind words in the cost line ('berichten en lijsten')."
+    },
+    "kind": {
+      "messages": {
+        "text": "berichten",
+        "doc": "A store kind as a person names it: messages (chats, the outbox)."
+      },
+      "lists": {
+        "text": "lijsten",
+        "doc": "A store kind: lists (a circle's lists, the household)."
+      },
+      "tasks": {
+        "text": "taken",
+        "doc": "A store kind: tasks."
+      },
+      "posts": {
+        "text": "het prikbord",
+        "doc": "A store kind: the pinboard's posts."
+      },
+      "settings": {
+        "text": "instellingen",
+        "doc": "A store kind: settings."
+      },
+      "data": {
+        "text": "andere gegevens",
+        "doc": "A store kind nobody classed: other data on this device."
+      }
+    }
+  },
+  "nkn": {
+    "settings_title": {
+      "text": "NKN: elkaar bereiken zonder verbindingspunt",
+      "doc": "Connection points screen: the NKN section's heading (decision 2026-12-03)."
+    },
+    "settings_persona": {
+      "text": "Altijd aan voor dit profiel",
+      "doc": "Connection points: NKN always on for this profile (every contact and device can reach it)."
+    },
+    "settings_own_devices": {
+      "text": "Mijn eigen apparaten",
+      "doc": "Connection points: NKN between this profile's own devices, for a period or always."
+    },
+    "settings_own_ended": {
+      "text": "NKN tussen je eigen apparaten is afgelopen.",
+      "doc": "Connection points: the own-devices period ran out."
+    },
+    "contact_label": {
+      "text": "NKN voor deze persoon",
+      "doc": "Thread menu: the NKN switch for this contact (decision 2026-12-03). NKN reaches them with no connection point."
+    },
+    "choice_off": {
+      "text": "Uit",
+      "doc": "An NKN period: off."
+    },
+    "choice_hour": {
+      "text": "Een uur",
+      "doc": "An NKN period."
+    },
+    "choice_day": {
+      "text": "Een dag",
+      "doc": "An NKN period."
+    },
+    "choice_week": {
+      "text": "Een week",
+      "doc": "An NKN period."
+    },
+    "choice_always": {
+      "text": "Altijd",
+      "doc": "An NKN period."
+    },
+    "contact_ended": {
+      "text": "NKN voor deze persoon is afgelopen. Zet het weer aan om elkaar zonder verbindingspunt te bereiken.",
+      "doc": "Thread: the period the person picked ran out (said, not a switch silently gone dark)."
+    },
+    "ask": {
+      "text": "Deze persoon is alleen via NKN bereikbaar. NKN aanzetten voor deze persoon?",
+      "doc": "Asked on opening a contact whose card names NKN only while NKN is off for them."
+    },
+    "ask_always": {
+      "text": "Altijd aan: bij Verbindingspunten",
+      "doc": "Under the question: always is set with the connection points, not in a thread."
+    },
+    "ask_not_now": {
+      "text": "Nu niet",
+      "doc": "Closes the question; it comes back the next time the thread opens."
+    },
+    "runs_none": {
+      "text": "Dit apparaat gebruikt geen NKN: het is alleen via zijn verbindingspunt bereikbaar.",
+      "doc": "The box (a device with no screen) runs no NKN client: what /nkn and /set-nkn answer there (decision 2026-12-03)."
     }
   },
   "shareContact": {
@@ -10249,6 +11742,22 @@
     "link_withdraw": {
       "text": "Link intrekken",
       "doc": "Button on the share panel: the link stops letting its opener write directly; a new link is shown (Frits 2026-11-12)."
+    },
+    "routes_label": {
+      "text": "Hoe je bereikbaar bent via deze kaart",
+      "doc": "Share panel: above the route ticks, shown when the card can name more than one route (decision 2026-12-03)."
+    },
+    "route_relay": {
+      "text": "Verbindingspunt",
+      "doc": "Share panel tick: the card names the connection point (relay) you are on."
+    },
+    "route_nkn": {
+      "text": "NKN, rechtstreeks zonder verbindingspunt",
+      "doc": "Share panel tick: the card names your profile's own NKN address."
+    },
+    "routes_hint": {
+      "text": "Er blijft er minstens een aan.",
+      "doc": "Share panel, under the route ticks: the last one cannot be switched off."
     }
   },
   "tasks": {
@@ -10610,6 +12119,18 @@
     }
   },
   "refusal": {
+    "admin-only": {
+      "text": "Dat kan alleen een kringbeheerder.",
+      "doc": "A door's words for a refusal, by its code: an act only a circle admin may do (posting an announcement, the circle's code), asked by a member."
+    },
+    "attachments-need-cache": {
+      "text": "Foto's kunnen hier nog niet bij een bericht. Plaats het zonder.",
+      "doc": "A door's words for a refusal, by its code: a noticeboard post with pictures on a device that has no place to keep them."
+    },
+    "attachments-too-many": {
+      "text": "Dat zijn te veel foto's voor één bericht.",
+      "doc": "A door's words for a refusal, by its code: a noticeboard post with more pictures than one post carries."
+    },
     "role": {
       "text": "Dat kan jouw rol hier niet: je kunt alleen kijken.",
       "doc": "A door's words for a refusal, by its code (the one refusal shape: {layer, code})."
@@ -10967,8 +12488,8 @@
   },
   "switcher": {
     "title": {
-      "text": "Laat zien als",
-      "doc": "The header switcher: which of this device's selves (personas) the app shows now."
+      "text": "Welke persona's de app laat zien",
+      "doc": "Which of this device's selves (personas) the app shows now: the Me panel's row and the title of the window it opens."
     },
     "all": {
       "text": "Alle",
@@ -11014,6 +12535,10 @@
       "history_mirror": {
         "text": "Je geschiedenis bewaren in je eigen opslag",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "pod_carriesMemberLists": {
+        "text": "Je pod bewaart ook de ledenlijsten van je kringen",
+        "doc": "A setting's label (projected from the parameter register): whether the registry's pod copy also carries each circle's member list (on by default)."
       },
       "history_restore_recencyDays": {
         "text": "Bij herstellen eerst de laatste … dagen",
@@ -11063,6 +12588,22 @@
         "text": "Weergave",
         "doc": "A setting's label (projected from the parameter register)."
       },
+      "display_look": {
+        "text": "Uiterlijk",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_lookEvening": {
+        "text": "Warmer in de avond",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningFrom": {
+        "text": "Avond begint om (uur)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningUntil": {
+        "text": "Avond eindigt om (uur)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
       "app_lang": {
         "text": "Taal",
         "doc": "A setting's label (projected from the parameter register)."
@@ -11070,6 +12611,10 @@
       "relay_url": {
         "text": "Verbindingspunt",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_dropUnusableSilently": {
+        "text": "Onbruikbare match-antwoorden van een model weglaten zonder het te zeggen",
+        "doc": "Het label van een instelling (uit het parameterregister), te zien bij Geavanceerde instellingen: uit = de persoon hoort het als het match-antwoord van een model geen bruikbare reden had."
       },
       "app_developer": {
         "text": "Ontwikkelaarsweergave",
@@ -11231,6 +12776,18 @@
       },
       "dark": {
         "text": "Donker",
+        "doc": "A choice on the settings screen."
+      },
+      "cool": {
+        "text": "Koel",
+        "doc": "A choice on the settings screen."
+      },
+      "neutral": {
+        "text": "Neutraal",
+        "doc": "A choice on the settings screen."
+      },
+      "warm": {
+        "text": "Warm",
         "doc": "A choice on the settings screen."
       },
       "lang_device": {
@@ -11401,12 +12958,64 @@
     "assistant": "Assistent",
     "devices": "Apparaten",
     "recovery": "Herstel",
-    "back": {
-      "text": "← Instellingen",
-      "doc": "Back link from a settings group (and the Advanced screen) to the settings home."
+    "band_app": {
+      "text": "Deze app",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
+    "band_device": {
+      "text": "Dit apparaat en je account",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
+    "band_help": {
+      "text": "Hulp en feedback",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
+    "band_developer": {
+      "text": "Ontwikkelaar",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    }
+  },
+  "settings_search": {
+    "field": {
+      "text": "Instelling zoeken",
+      "doc": "The search field at the top of the settings home and of a circle's settings (Frits 2026-12-24): searches what the manifest declares as settings."
+    },
+    "none": {
+      "text": "Geen instelling gevonden",
+      "doc": "Said under the settings search field when nothing declared matches."
+    },
+    "kw": {
+      "theme": {
+        "text": "donker, licht, kleuren, uiterlijk",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "language": {
+        "text": "Engels, Nederlands, English",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "relay": {
+        "text": "server, adres, verbindingspunt",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "recovery_phrase": {
+        "text": "woorden, back-up, sleutel",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "storage": {
+        "text": "pod, opslag, gegevens",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "remove_everything": {
+        "text": "verwijderen, wissen, account, resetten, opruimen",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      }
     }
   },
   "feedback": {
+    "contact_name": {
+      "text": "Feedback",
+      "doc": "The name every shell gives the build's feedback contact, whatever its card says: the card names the maker's device, like the help bot and the app's own sender (Frits 2026-12-22)."
+    },
     "plus": {
       "text": "Feedback geven",
       "doc": "The \"+\" sheet act and the Instellingen door that open the feedback contact's thread."
@@ -11496,6 +13105,68 @@
       "doc": "'Nieuw voor jou' on Today: the notification projection's rows (what came in for the person, from others, not yet read on any of their devices)."
     }
   },
+  "looks": {
+    "group": {
+      "text": "Uiterlijk",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "cool": {
+      "text": "Koel",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "neutral": {
+      "text": "Neutraal",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "warm": {
+      "text": "Warm",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening": {
+      "text": "Warmer in de avond",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening_sub": {
+      "text": "Vanaf de avond een stap warmer",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode": {
+      "text": "Licht of donker",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_system": {
+      "text": "Zoals de telefoon staat",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_light": {
+      "text": "Licht",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_dark": {
+      "text": "Donker",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "said_changed": {
+      "text": "Zo ziet de app er nu uit: {{look}}, {{mode}}. {{evening}}",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_now": {
+      "text": "De app staat op: {{look}}, {{mode}}. {{evening}}",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_evening_on": {
+      "text": "In de avond een stap warmer.",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_evening_off": {
+      "text": "In de avond blijft het zo.",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_unknown": {
+      "text": "“{{value}}” kan ik niet kiezen. Er zijn drie kleuren: {{looks}}. En voor licht of donker: {{modes}}.",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    }
+  },
   "introDeck": {
     "welcome_title": {
       "text": "Welkom",
@@ -11504,6 +13175,14 @@
     "welcome_body": {
       "text": "Basis is een app van Onderling om dingen te regelen met de mensen om je heen: je huishouden, je straat, je club. Je gegevens staan op je eigen apparaat, niet bij ons.",
       "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+    },
+    "look_title": {
+      "text": "Hoe moet het eruitzien",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
+    },
+    "look_body": {
+      "text": "Kies wat prettig is voor je ogen. Je kunt het altijd veranderen in Instellingen.",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
     },
     "circles_title": {
       "text": "Kringen",
@@ -11543,7 +13222,7 @@
     },
     "nearby_body": {
       "text": "Bij In de buurt zie je wie er dichtbij ook openstaat, alleen als jij en zij dat aanzetten. Je kunt een vraag stellen (\"wie heeft een boormachine?\"). Die gaat naar wie er openstaat; hun apparaat kijkt zelf of het past bij wat zij aanbieden, en jij hoort het alleen als zij antwoorden.",
-      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js). Also shown once under the Nearby title, the first time this device opens Nearby (nearbyFirstOpenIntro)."
     },
     "keys_title": {
       "text": "Je sleutels",
@@ -11592,6 +13271,9 @@
       "doc": "The first open: three doors the first time the app opens on a device (src/v2/firstOpen.js)."
     }
   },
+  "framed_refused": {
+    "text": "Basis opent alleen in een eigen venster, niet binnen een andere pagina. Open het direct op zijn eigen adres."
+  },
   "persona_button": {
     "settings": {
       "text": "Instellingen",
@@ -11603,17 +13285,141 @@
     }
   },
   "persona_panel": {
-    "close": {
-      "text": "Sluiten",
-      "doc": "The persona panel (behind the persona button): its close button."
+    "availability_sub": {
+      "text": "Of anderen je nu kunnen bereiken",
+      "doc": "The Me panel (behind the persona button): the grey line under the availability row, which says the presence now and has a Change button."
     },
-    "availability_row": {
-      "text": "{{state}} · tik om te wijzigen",
-      "doc": "The persona panel: the one availability row, the state now ({{state}}, the shared reading words) and that a tap changes it; a tap opens the availability screen."
+    "change": {
+      "text": "Wijzigen",
+      "doc": "The Me panel: the availability row's own text button; it opens the availability screen."
+    },
+    "name_row": {
+      "text": "Naam en persona's",
+      "doc": "The Me panel: the row that opens the person's own editor (the name, the place, the personas and what each circle sees). Also the title of that window."
+    },
+    "name_row_sub": {
+      "text": "Wie je bent, per kring",
+      "doc": "The Me panel: the grey line under 'Name and personas'."
+    },
+    "devices_row": {
+      "text": "Je apparaten",
+      "doc": "The Me panel: one row that opens Devices under the gear (the list lives there only; devices are the person's, not one persona's)."
+    },
+    "devices_count_one": {
+      "text": "{{count}} apparaat",
+      "doc": "The Me panel: the grey line under 'Your devices', the number of devices (singular)."
+    },
+    "devices_count_other": {
+      "text": "{{count}} apparaten",
+      "doc": "The Me panel: the grey line under 'Your devices', the number of devices (plural)."
+    },
+    "helpers_count_one": {
+      "text": "{{count}} helper",
+      "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), singular."
+    },
+    "helpers_count_other": {
+      "text": "{{count}} helpers",
+      "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), plural."
+    }
+  },
+  "message_menu": {
+    "open": {
+      "text": "Meer bij dit bericht",
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {
-    "text": "← {{place}}",
-    "doc": "Back link to the tab the person came from, named by that tab (the settings home, share my card, shared with me)."
+    "text": "‹ {{place}}",
+    "doc": "Back link to the tab or settings group the person came from, named by it (the settings home, share my card, shared with me; the connection points screen names its settings group, Connection)."
+  },
+  "assistant": {
+    "tab_conversation": {
+      "text": "Chat",
+      "doc": "The assistant panel's first tab: the conversation with the person's own assistant (its thread and its line)."
+    },
+    "tab_make": {
+      "text": "Maken",
+      "doc": "The assistant panel's second tab: what the person pinned and their own acts (a note, an appointment, feedback), each opening its form."
+    }
+  },
+  "qrCode": {
+    "dense": {
+      "text": "Deze code is erg fijn: een camera kan hem missen. Stuur de link, toon de code groter, of zet het scherm feller.",
+      "doc": "Under any QR code whose version is above 15 (both shells, qrFit.js): the person showing it is told a camera may miss it, with the ways out."
+    },
+    "too_big": {
+      "text": "Deze code bevat te veel om te tekenen. Stuur de link.",
+      "doc": "Instead of a QR code that cannot be drawn at all (both shells, qrFit.js), e.g. add a device with many circles."
+    }
+  },
+  "window": {
+    "close": {
+      "text": "Sluiten",
+      "doc": "The close mark of every window (its spoken label): the window's ✕, the only way to close it besides a touch outside it, the back key and a swipe down."
+    }
+  },
+  "add_window": {
+    "button": {
+      "text": "+ Toevoegen",
+      "doc": "The one button in the Circles and Contacts headers: opens the list's \"+ Add\" window (manifest addWindows)."
+    }
+  },
+  "remove_everything": {
+    "title": {
+      "text": "Alles van dit apparaat verwijderen",
+      "doc": "Settings section and button: take Basis off this device (there is no server account; everything is on the device)."
+    },
+    "lede": {
+      "text": "Verwijdert wat Basis op dit apparaat bewaart: je sleutel, je kringen, berichten en bestanden hier, en de instellingen van dit apparaat. Het haalt je niet uit je kringen en niet van je andere apparaten; de bevestiging zegt wat blijft. Met je herstelzin kun je terugkomen, op dit apparaat of een ander.",
+      "doc": "Under the section title: what the act removes, that it does not take the person out of circles or off their other devices, and that the phrase brings them back."
+    },
+    "confirm_title": {
+      "text": "Alles van dit apparaat verwijderen?",
+      "doc": "The confirm before the removal."
+    },
+    "confirm_body": {
+      "text": "Basis start opnieuw en verwijdert alles wat het op dit apparaat bewaart voordat het iets opent.\n\nWat blijft:\n• je blijft lid van je kringen, en zij krijgen geen bericht\n• dit apparaat blijft in de lijst van je apparaten op je andere apparaten, tot je het daar verwijdert\n• wat je op een pod zette, blijft daar\n• een verbindingspunt kan nog een tijd berichten voor je bewaren\n• bestanden die je buiten Basis bewaarde, zoals een herstelbestand\n• wat de andere leden hebben\n\nZonder je herstelzin kun je niet als jezelf terugkomen.",
+      "doc": "The confirm's body: when it happens, everything that stays (circles, the device list on other devices, the pod, a connection point's queue, saved files, the other members), and that only the phrase brings the person back."
+    },
+    "confirm_yes": {
+      "text": "Alles verwijderen",
+      "doc": "Confirm button: the removal goes ahead."
+    },
+    "confirm_no": {
+      "text": "Bewaren",
+      "doc": "Cancel button: nothing is removed."
+    },
+    "not_here": {
+      "text": "Dit apparaat heeft geen instellingenscherm om het van te verwijderen. Een box verwijder je door zijn gegevensmap te wissen.",
+      "doc": "Said where the op runs on a box: it has no screen, and whoever runs it removes its folder."
+    },
+    "failed": {
+      "text": "Basis kon het verwijderen op dit apparaat niet voorbereiden; er is niets verwijderd. Probeer het opnieuw.",
+      "doc": "The mark could not be written: nothing happened."
+    },
+    "blocked": {
+      "text": "Nog niet alles kon worden verwijderd: Basis is open in een ander tabblad. Sluit de andere tabbladen en open Basis opnieuw; het gaat vanzelf verder.",
+      "doc": "At the start after a removal: a database another tab holds. The next start tries again."
+    },
+    "retry": {
+      "text": "Nog niet alles kon worden verwijderd. Open Basis opnieuw; het gaat vanzelf verder.",
+      "doc": "At the start after a removal: the clear did not finish. The next start tries again."
+    },
+    "answered_elsewhere": {
+      "text": "Een ander Basis-tabblad op dit apparaat antwoordde eerst. Dit tabblad gaat verder met dat antwoord.",
+      "doc": "At the start after a removal was asked, in a browser tab whose answer another tab of the same browser decided first (it kept everything, or removed it and was done): said once, then the start goes on."
+    },
+    "removing_elsewhere": {
+      "text": "Een ander Basis-tabblad op dit apparaat verwijdert al alles. Dit tabblad begint opnieuw en maakt het af.",
+      "doc": "At the start after a removal was asked, in a browser tab that said keep it after another tab of the same browser had begun the removal: said once, then the start goes on and the removal finishes."
+    },
+    "go_on": {
+      "text": "Verder",
+      "doc": "The one button under the removal's words about another tab: the start goes on."
+    },
+    "at_start": {
+      "text": "Je vroeg om alles te verwijderen wat Basis op dit apparaat bewaart. Nu verwijderen, of alles bewaren?",
+      "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."
+    }
   }
 }

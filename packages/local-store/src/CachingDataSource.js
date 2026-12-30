@@ -295,6 +295,10 @@ export class CachingDataSource extends DataSource {
    *
    * Best-effort: failure flips online → false and re-throws so the
    * caller can decide whether to surface a banner.
+   *
+   * NO CALLER YET, and it REPLACES local values with the pod's. The settings pod medium's list answers on a real pod
+   * since the sealed source lists relative keys (before, it read nothing there), so a first caller over settings would
+   * overwrite this device's settings with the pod's: decide the merge before calling it.
    */
   async pullFromInner(prefix = '') {
     if (!this.#inner) return 0;

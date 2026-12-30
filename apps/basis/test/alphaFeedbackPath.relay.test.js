@@ -36,7 +36,7 @@ import { seedContactCard } from '../src/v2/seededContact.js';
 import { pinboardContactToRow } from '../src/v2/contactsSource.js';
 
 const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url));
-const CIRCLE = 'thuis-feedback-circle';
+let CIRCLE;
 
 /** The card the runner prints, decoded — how a fresh install learns where to write to the maker. */
 function cardFrom(stdout) {
@@ -94,7 +94,7 @@ describe('the alpha feedback path — a fresh install reaches the maker, and the
 
     // ── Frits' phone: his account, one circle (the sibling rail rides circles), on the relay. ──────
     phone = await bootPhone(vaults, relayUrl);
-    await createCircle(phone, { groupId: CIRCLE, name: 'Thuis' });
+    await createCircle(phone, { setId: (id) => { CIRCLE = id; }, name: 'Thuis' });
     await bindCircleAddresses([phone], CIRCLE);
 
     // ── The box: enrolled phone-first (the offer, the phrase), then started for real. ─────────────

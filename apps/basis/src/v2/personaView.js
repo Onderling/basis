@@ -26,10 +26,11 @@
 
 import { firstContactRows, FIRST_CONTACT_CONTROLS } from './firstContact.js';
 import { plusCeilingRow } from './plusCeilingRow.js';
+import { sentUnaskedRow } from './sentUnaskedRow.js';
 
 const FIRST_CONTACT_KEYS = new Set(FIRST_CONTACT_CONTROLS.map((c) => c.key));
 import { attributeKeys, bucketsFor } from '@onderling/attribute-charter';
-import { isDriverValue, OFFERINGS_INHERIT_KEY, normalizeDriverKind, deriveOfferingCategory, OFFERINGS_TAXONOMY, AVAILABILITY_STATES, availabilityState, locationLabel, isPresentedAttributeKey } from '@onderling/agent-registry';
+import { isDriverValue, OFFERINGS_INHERIT_KEY, normalizeDriverKind, deriveOfferingCategory, OFFERINGS_TAXONOMY, AVAILABILITY_STATES, availabilityState, locationLabel, isPresentedAttributeKey, chosenHandleOf, circleMembershipsOf, onDeviceMatchMode, chosenMatchMode, isDisclosed, isRequestable } from '@onderling/agent-registry';
 
 /** The free-text "when" note of a structured availability value ({ state, when }), or null. */
 function availabilityWhen(value) {
@@ -74,10 +75,10 @@ export function valueL10nFor(key) { return VALUE_L10N[key] ?? null; }
 export const LOCATION_KEY = 'location';
 const LOCATION_DISPLAY_LADDER = Object.freeze(['coords', 'district', 'municipality', 'region', 'in-area', 'none']);
 
-/* ── Ladder labels (Mij → persona's) ─────────────────────────────────────────
- * Rung KEYS per charter attribute, shown finest→coarsest ending in the empty
- * rung ('none' → "∅"). The shells translate each rung via
- * t('circle.mij.rung.<rung>') so the labels localise like everything else.
+/* ── How coarse (Mij → persona's) ────────────────────────────────────────────
+ * Rung KEYS per charter attribute, finest→coarsest ending in the empty rung
+ * ('none': not shared). The shells say them in words on a fact's own page
+ * (`coarsenessLine`), each rung through t('circle.mij.rung.<rung>').
  *
  * TODO(vocabulary): source these from a registered `propertyVocabulary`
  * (createVocabulary + descriptors) once the base descriptors for the charter
@@ -99,6 +100,20 @@ export const DRIVER_LADDER = Object.freeze(['all', 'none']);
 
 /** The ladder rung keys for a charter attribute, or null when none is known. */
 export function ladderFor(key) { return PROPERTY_LADDERS[key] ?? null; }
+
+/**
+ * How coarsely a circle may see a fact, in words, finest first, on the fact's own page (both shells): "A circle can see
+ * this as: district, municipality, region or not shared". No ladder, no arrow, no ∅ (the design of 2026-12-24, rule 9).
+ * Empty for a fact with fewer than two choices.
+ * @param {string[]|null} ladder   the rung keys (`ladderFor`)
+ * @param {(k: string, v?: object) => string} t
+ */
+export function coarsenessLine(ladder, t) {
+  if (!Array.isArray(ladder) || ladder.length < 2 || typeof t !== 'function') return '';
+  const words = ladder.map((r) => t(`circle.mij.rung.${r}`));
+  const last = words.pop();
+  return t('circle.mij.coarseness', { choices: t('circle.mij.coarseness_or', { rest: words.join(', '), last }) });
+}
 
 /* ── own / inherit resolution ────────────────────────────────────────────────
  * The registry stores a profile's properties as MODE ENTRIES:
@@ -200,6 +215,40 @@ function driverEntries(raw) {
  * Pure — zero DOM; web + mobile project this one model (invariants #1/#2).
  */
 
+/** The facts besides the charter attributes a person sets themselves and a card may show. */
+const PERSON_FACING_EXTRA_KEYS = new Set([AVAILABILITY_KEY, LOCATION_KEY]);
+
+/**
+ * Is `key` a fact a person said, one a persona card may show as a row? The charter attributes, availability, the place,
+ * and a driver or offering (a driver-shaped value under any key). Everything else in a profile's properties map is the
+ * registry's own (device delegations, circle memberships, the picture, markers, the first-contact choices, the name and
+ * the handle) and is never a row.
+ * @param {string} key
+ * @param {*} [rawEntry]  the key's raw (possibly mode-shaped) entry on the persona
+ */
+export function isPersonFacingKey(key, rawEntry) {
+  if (typeof key !== 'string' || !key || key.startsWith('_') || isPresentedAttributeKey(key) || FIRST_CONTACT_KEYS.has(key)) return false;
+  if (attributeKeys().includes(key) || PERSON_FACING_EXTRA_KEYS.has(key)) return true;
+  return isDriverValue(ownValueOf(rawEntry));
+}
+
+/**
+ * The title a persona is shown under, in both shells: the name a person gave it (a persona's own name, else the name
+ * the person saved, the `name` property), never its id. The general persona without one is titled by the shared word
+ * (`nameKey`, said through t()); a shell paints `name ?? t(nameKey)`.
+ * @param {{id: string, name?: string, properties?: object}} p
+ * @param {string} [defaultId='default']
+ * @returns {{name: string|null, nameKey: string|null}}
+ */
+export function personaTitle(p, defaultId = 'default') {
+  const given = typeof p?.name === 'string' && p.name.trim() && p.name !== p.id ? p.name.trim() : null;
+  const saved = ownValueOf(p?.properties?.name);
+  const name = given ?? (typeof saved === 'string' && saved.trim() ? saved.trim() : null);
+  if (name) return { name, nameKey: null };
+  if (p?.id === defaultId) return { name: null, nameKey: 'circle.persona_default_name' };
+  return { name: String(p?.id ?? ''), nameKey: null };
+}
+
 /** Normalise a circle's charter (when the host has one) to {requests:[{key,maxRung,purpose}]}. */
 function normaliseCharter(charter) {
   const items = Array.isArray(charter?.requests) ? charter.requests : null;
@@ -264,16 +313,19 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
     ladder: LOCATION_DISPLAY_LADDER,
   });
   const generalDrivers = driverEntries(defaultRaw).map((d) => ({ ...d, ladder: DRIVER_LADDER }));
+  // the place is one fact: the person sets it in "Your place" on top of the editor (the same `location` property), so it
+  // is no second row under "About you"; it stays among what a circle may be offered (`addable`)
+  const generalRows = generalProperties.filter((gp) => gp.key !== LOCATION_KEY);
+  const generalPlace = generalProperties.find((gp) => gp.key === LOCATION_KEY);
 
   // ── 2 · persona cards ────────────────────────────────────────────────────
-  // Row keys = the charter attributes + every extra key any persona declares
-  // (drivers/offerings included), so an override never disappears from its card.
+  // Row keys = the charter attributes + the person-facing facts any persona holds (availability, place, its drivers and
+  // offerings), so an override never disappears from its card. An ALLOW-list (`isPersonFacingKey`): the same properties
+  // map also holds the registry's own fields (device delegations, circle memberships, the picture, markers, the
+  // first-contact choices, the name), and a field nobody can say must never become a row.
   const keyOrder = [...attributeKeys()];
   for (const p of list) {
-    // a key with a leading underscore is a marker (no row): the offerings answer, a migration's note; and the handle is an
-    // attribute the self's own statements present, never a disclosure choice (no row either)
-    // the first-contact choices are not rows: the card shows them as their own controls (firstContact.js)
-    for (const k of Object.keys(p.properties ?? {})) if (!k.startsWith('_') && !isPresentedAttributeKey(k) && !FIRST_CONTACT_KEYS.has(k) && !keyOrder.includes(k)) keyOrder.push(k);
+    for (const k of Object.keys(p.properties ?? {})) if (!keyOrder.includes(k) && isPersonFacingKey(k, p.properties[k])) keyOrder.push(k);
   }
   const personaCards = list.map((p) => {
     const isDefault = p.id === defaultId;
@@ -287,7 +339,7 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
     });
     // who may write to this persona first: its two first-contact controls (firstContact.js), with the values in force
     // and how far the person's own "+" goes for it (plusCeilingRow.js), inherited from the general persona
-    return { id: p.id, name: (typeof p.name === 'string' && p.name) ? p.name : p.id, isDefault, entries, firstContact: firstContactRows(p), plusCeiling: plusCeilingRow(p, { general: dflt }) };
+    return { id: p.id, ...personaTitle(p, defaultId), isDefault, entries, firstContact: firstContactRows(p), plusCeiling: plusCeilingRow(p, { general: dflt }), sentUnasked: sentUnaskedRow(p, { general: dflt }) };
   });
 
   // ── 3 · per circle: who sees what ────────────────────────────────────────
@@ -307,7 +359,7 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
           if (entry?.enabled !== true) continue;
           rows.push({
             personaId:   p.id,
-            personaName: (typeof p.name === 'string' && p.name) ? p.name : p.id,
+            ...(({ name, nameKey }) => ({ personaName: name, personaNameKey: nameKey }))(personaTitle(p, defaultId)),
             key,
             rung: (typeof entry.rung === 'string' && entry.rung) ? entry.rung : null,
             released: (released && released[key] !== undefined) ? displayValue(released[key]) : null,
@@ -329,10 +381,36 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
       // memo, so a second device that never shared can still stop it.
       const onLane = (c.sharedOnLane && typeof c.sharedOnLane === 'object' && !Array.isArray(c.sharedOnLane))
         ? Object.keys(c.sharedOnLane).length > 0 : false;
+      // the name chosen for this circle only (the join's mask), off the record of the self that is in it: the person's
+      // own view says what this circle calls them, where it is not the persona's name (one name everywhere otherwise)
+      const chosenName = list.map((p) => chosenHandleOf(p, c.id)).find(Boolean) ?? null;
+      // "USE FOR MATCHING", a line per driver: the drivers of the self that is in this circle (a persona's circle is
+      // the persona's; its own drivers over the general ones), each with its value here and whether the person chose
+      // it or it is the kind's default. Listed whether the circle sees the driver or not: matching is not showing.
+      const self = list.find((p) => p.id !== defaultId && circleMembershipsOf(p)?.[c.id]) ?? dflt;
+      const selfDrivers = new Map(generalDrivers.map((d) => [d.key, d]));
+      if (self && self !== dflt) for (const d of driverEntries(self.properties ?? {})) selfDrivers.set(d.key, d);
+      const matching = self ? [...selfDrivers.values()].map((d) => ({
+        personaId: self.id,
+        key: d.key,
+        kind: d.kind,
+        text: d.text || d.tags.join(', '),
+        mode: onDeviceMatchMode(self.disclosure, c.id, d.key, d.kind),
+        chosen: chosenMatchMode(self.disclosure, c.id, d.key) != null,
+      })) : [];
+      // "PEOPLE MAY ASK ME", a line per offering this circle SEES: asking needs showing, so an offering that is not
+      // shown has no line
+      const asking = self ? [...selfDrivers.values()]
+        .filter((d) => d.kind === 'offering' && isDisclosed(self.disclosure, c.id, d.key))
+        .map((d) => ({ personaId: self.id, key: d.key, text: d.text || d.tags.join(', '), on: isRequestable(self.disclosure, c.id, d.key) })) : [];
       return {
         circleId: c.id,
         name: (typeof c.name === 'string' && c.name) ? c.name : c.id,
+        chosenName,
         rows,
+        matching,
+        matchingPersonaId: self?.id ?? null,   // the self whose disclosure holds the matching choice here
+        asking,
         addable,
         canWithdraw: rows.length === 0 && onLane,
         charter: normaliseCharter(c.charter),
@@ -342,8 +420,21 @@ export function buildMijViewModel({ personas, defaultId = 'default', circles, re
   return {
     ok: !!dflt,
     defaultId: dflt?.id ?? null,
-    general: { id: dflt?.id ?? null, name: dflt?.name ?? dflt?.id ?? null, properties: generalProperties, drivers: generalDrivers },
+    general: { id: dflt?.id ?? null, ...(dflt ? personaTitle(dflt, defaultId) : { name: null, nameKey: null }), properties: generalRows, place: generalPlace, drivers: generalDrivers },
     personas: personaCards,
     circles: circleRows,
   };
+}
+
+/**
+ * What the persona panel shows for its model, in both shells: `loading` while no model came yet (the first load still
+ * runs), `unavailable` for a model that is not ok (the load failed), `panel` otherwise. A slow load never reads as a
+ * failed one.
+ * @param {object|null|undefined} model  buildMijViewModel's result, or nothing yet
+ * @returns {{show: 'loading'|'unavailable'|'panel', key: string|null}}
+ */
+export function personaPanelState(model) {
+  if (model == null) return { show: 'loading', key: 'circle.loading' };
+  if (model.ok !== true) return { show: 'unavailable', key: 'circle.mij.unavailable' };
+  return { show: 'panel', key: null };
 }

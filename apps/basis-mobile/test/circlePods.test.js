@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * Mobile per-circle pod producers + content-seal strategy (RN parity with web). Drives the
  * REAL sealing substrate (pure-JS tweetnacl/@noble — RN-safe) over an in-memory pseudo-pod
@@ -86,7 +87,7 @@ describe('mobile circlePods', () => {
   it('authenticated OidcSessionRN → real-pod routing using the session\'s authenticated fetch', () => {
     const fetch = vi.fn();
     const session = {
-      isAuthenticated: () => true,
+      canAuthenticate: () => true,
       webid: 'https://me.pod/profile/card#me',
       getAuthenticatedFetch: () => fetch,
     };
@@ -101,7 +102,7 @@ describe('mobile circlePods', () => {
   });
 
   it('not-authenticated session → null (falls back to pseudo-pod)', () => {
-    setCirclePodSession({ current: { isAuthenticated: () => false, webid: null, getAuthenticatedFetch: () => {} } });
+    setCirclePodSession({ current: { canAuthenticate: () => false, webid: null, getAuthenticatedFetch: () => {} } });
     expect(getActiveRealPodRouting()).toBeNull();
     setCirclePodSession(null);
   });

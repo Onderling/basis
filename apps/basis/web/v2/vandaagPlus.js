@@ -4,9 +4,13 @@
  * own row, Remove (and, for an act that shares, the contacts to share it with). Painted from the shared model (`PLUS_ACTS`); what a save, a read or a removal does is the host's.
  * Pure render.
  */
-import { PLUS_ACTS, plusLabel, plusCardWords, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
+import { PLUS_ACTS, plusLabel, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
+import { sendCardWords } from '../../src/v2/sentUnaskedRow.js';
+import { replyFor, replyQuoteWords } from '../../src/v2/passedReply.js';
+import { heldCardOpen } from '../../src/v2/connectionYes.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
+import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf } from '../../src/v2/assistantTabs.js';
 
 export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null, actId = null, values = {}, line = '', editing = false, error = null, onPick, onSave, onRead, onRemove, onClose,
   // opened on an own row whose act shares ("Delen met…"): the contacts it can go to, and what a pick does
@@ -16,6 +20,8 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   // the line reads to an act more than one circle holds: the card (`{line, to: [{circleId, name}]}`) — a pick runs it in
   // that circle (`onCircleRun(circleId)`), Cancel drops it (`onCircleCancel`); `done`: the line an act that ran says
   circleCard = null, onCircleRun, onCircleCancel, done = null,
+  // the question before sensitive text goes to a company's model (the door's `askSend`), and its answer
+  sendCard = null, onSendAnswer,
   // the own acts in the order to offer them (most used first: `orderedPlusActs`); absent, the declared order
   acts = PLUS_ACTS,
   // Vastgezet: the pins to paint (`paintablePins`, each with its `label` and `key`); a tap → `onOpenPin(pin)`, × →
@@ -23,11 +29,17 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   pinned = [], onOpenPin, onUnpin, pinnedActIds = [], onTogglePin,
   // the kept conversation (`createPlusThread(...).turns()`: `{who, text}`, oldest first) and how to empty it
   turns = [], onForget,
+  // a connected program's card among the turns (`heldCardOpen`): its Yes / No → `onHeldAnswer(held, yes)`
+  onHeldAnswer,
+  // the replies to lines passed on, each a quote from its own thread (`passedReply.js`), and the way there
+  replies = [], onOpenReply,
   // what the "+" says as it opens (the door's `opening()`): `{intro: {lines, tryLabel, examples}}` the first time, `{news}`
   // once for the circles joined since, else nothing. A tap on an example puts it in the line; it does not send.
   opening = null,
   // what can be typed here: `suggestFor(value)` → the lines to offer (shared `plusSuggest` over the sheet's pool)
-  suggestFor = null } = {}) {
+  suggestFor = null,
+  // the assistant panel's two tabs (`assistantTabs.js`): the one the person last chose, and what a tap on a tab does
+  tab = null, onTab } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'vandaagPlus.js');
   container.innerHTML = '';
@@ -35,6 +47,26 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   const title = document.createElement('h3');
   title.textContent = tr(editing ? 'circle.vandaag.plus_edit' : 'circle.vandaag.plus');
   container.appendChild(title);
+  // which tab shows (an open form shows on Maken, where it is painted), and the two tabs under the title
+  const shown = assistantTabFor({ chosen: tab, actId, editing });
+  if (!editing) {
+    const strip = document.createElement('div');
+    strip.className = 'circle-vandaag-plus__tabs';
+    strip.setAttribute('role', 'tablist');
+    for (const x of ASSISTANT_TABS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cc-btn cc-btn--ghost circle-vandaag-plus__tab';
+      b.dataset.tab = x.id;
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(x.id === shown));
+      b.textContent = tr(x.labelKey);
+      b.addEventListener('click', () => onTab?.(x.id));
+      strip.appendChild(b);
+    }
+    container.appendChild(strip);
+  }
+  const inShown = new Set(assistantSectionsOf(shown));
   // the sheet's DECLARED sections (`screenSections.js` plusSheet), in order, each by its id (= `data-section`)
   const sec = {};
   for (const d of sectionsOf('plusSheet')) {
@@ -46,7 +78,7 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     sec[d.id] = el;
   }
   const act = PLUS_ACTS.find((a) => a.id === actId) ?? null;
-  const asking = Array.isArray(selves) && selves.length > 1 && !asSelf;
+  const asking = assistantAsksSelf({ selves, asSelf });
   if (asking) {
     const ask = document.createElement('p');
     ask.textContent = tr('circle.vandaag.plus_as');
@@ -62,7 +94,7 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     }
   } else {
     // which route answers this conversation, and whether it is confidential (the shared line, `plusRouteLine`)
-    if (!editing && routeLine) {
+    if (!editing && routeLine && shown === 'gesprek') {
       const route = document.createElement('p');
       route.className = 'circle-vandaag-plus__route';
       route.textContent = routeLine;
@@ -104,6 +136,9 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
         li.className = `circle-vandaag-plus__turn circle-vandaag-plus__turn--${turn.who === 'you' ? 'you' : 'assistant'}`;
         li.textContent = turn.text;
         list.appendChild(li);
+        if (typeof onHeldAnswer === 'function' && heldCardOpen(turn, turns)) list.appendChild(heldCardButtons(turn.held, { tr, onHeldAnswer }));
+        const q = replyFor(turn, replies);
+        if (q) list.appendChild(replyQuote(q, { tr, onOpenReply }));
       }
       sec['plus-thread'].appendChild(list);
       if (typeof onForget === 'function') {
@@ -284,6 +319,8 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   }
   // a section with nothing in it is not shown (its heading over nothing would be noise)
   for (const el of Object.values(sec)) if (!el.querySelector('button, form, input')) el.hidden = true;
+  // a section of the other tab is not shown
+  for (const [id, el] of Object.entries(sec)) if (!inShown.has(id)) el.hidden = true;
   if (circleCard && Array.isArray(circleCard.to) && circleCard.to.length) {
     const box = document.createElement('div');
     box.className = 'circle-vandaag-plus__card';
@@ -292,21 +329,57 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     const words = plusCardWords(circleCard, { t: tr });
     q.textContent = words.question;
     box.appendChild(q);
+    // "next time without asking", where the card offers it (shared words; phone twin: the same box)
+    const again = words.remember ? document.createElement('input') : null;
+    if (again) again.type = 'checkbox';   // sets: op:setSentUnasked — with the button pressed, for its place
     for (const r of circleCard.to) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__card-in';
-      b.dataset.circleId = r.circleId;
+      b.dataset.circleId = r.circleId ?? r.contactId;
       b.textContent = words.labelFor(r);
-      b.addEventListener('click', () => onCircleRun?.(r.circleId));
+      b.addEventListener('click', () => onCircleRun?.(r.ref ?? r.circleId, { remember: again?.checked === true }));
       box.appendChild(b);
     }
     const no = document.createElement('button');
     no.type = 'button';
     no.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__card-no';
-    no.textContent = tr('circle.confirm.cancel');
+    no.textContent = plusCardNoLabel(circleCard, { t: tr });
     no.addEventListener('click', () => onCircleCancel?.());
     box.appendChild(no);
+    if (again) {
+      const label = document.createElement('label');
+      again.className = 'circle-vandaag-plus__card-remember';
+      label.append(again, ` ${words.remember}`);
+      box.appendChild(label);
+    }
+    container.appendChild(box);
+  }
+  // the question before sending (shared words: sendCardWords; phone twin: VandaagPlusModal)
+  if (sendCard) {
+    const words = sendCardWords(sendCard, { t: tr });
+    const box = document.createElement('div');
+    box.className = 'circle-vandaag-plus__card circle-vandaag-plus__send';
+    for (const text of [words.question, ...words.found, words.limit]) {
+      const p = document.createElement('p');
+      p.textContent = text;
+      box.appendChild(p);
+    }
+    const again = document.createElement('label');
+    const tick = document.createElement('input');
+    tick.type = 'checkbox';   // sets: op:setSentUnasked — with the answer pressed, for the kinds on the card
+    tick.className = 'circle-vandaag-plus__send-remember';
+    again.append(tick, ` ${words.remember}`);
+    for (const a of words.answers) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__send-answer';
+      b.dataset.how = a.how;
+      b.textContent = a.label;
+      b.addEventListener('click', () => onSendAnswer?.({ how: a.how, remember: tick.checked }));
+      box.appendChild(b);
+    }
+    box.appendChild(again);
     container.appendChild(box);
   }
   // an answer or error the thread already holds is not said twice (shared rule: plusAnswerLineShown)
@@ -332,9 +405,42 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
   // not leave the person looking at old turns with the line below the fold (phone twin: VandaagPlusModal's scrollTo).
   // Guarded: a layout-less DOM (tests) has no scrollIntoView, and the sheet may not be attached yet on this frame.
   const lineEl = container.querySelector('.circle-vandaag-plus__line');
-  if (lineEl && !editing && typeof lineEl.scrollIntoView === 'function') {
+  if (lineEl && !editing && shown === 'gesprek' && typeof lineEl.scrollIntoView === 'function') {
     const bring = () => { try { lineEl.scrollIntoView({ block: 'nearest' }); } catch { /* layout-less DOM */ } };
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(bring); else bring();
   }
   return container;
+}
+/** Somebody else's words in the conversation, marked as theirs (shared words: replyQuoteWords; phone twin: VandaagPlusModal). */
+function replyQuote(q, { tr, onOpenReply }) {
+  const words = replyQuoteWords(q, { t: tr });
+  const li = document.createElement('li');
+  li.className = 'circle-vandaag-plus__reply';
+  const from = document.createElement('p');
+  from.textContent = words.from;
+  const said = document.createElement('blockquote');
+  said.textContent = words.text;
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'cc-btn cc-btn--quiet circle-vandaag-plus__reply-open';
+  open.textContent = words.open;
+  open.addEventListener('click', () => onOpenReply?.(q));
+  li.append(from, said, open);
+  return li;
+}
+
+
+/** A waiting card's Yes and No (phone twin: VandaagPlusModal's card row). */
+function heldCardButtons(held, { tr, onHeldAnswer }) {
+  const row = document.createElement('li');
+  row.className = 'circle-vandaag-plus__held';
+  for (const [yes, key] of [[true, 'circle.mydata.connection_yes_yes'], [false, 'circle.mydata.connection_yes_no']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `cc-btn ${yes ? 'cc-btn--primary' : 'cc-btn--ghost'} circle-vandaag-plus__held-${yes ? 'yes' : 'no'}`;
+    b.textContent = tr(key);
+    b.addEventListener('click', () => { for (const x of row.querySelectorAll('button')) x.disabled = true; onHeldAnswer(held, yes); });
+    row.appendChild(b);
+  }
+  return row;
 }

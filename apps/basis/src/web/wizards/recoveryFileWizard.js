@@ -19,7 +19,7 @@ export function renderRecoveryExportWizard({ container, doc, callSkill, onClose,
   loadExportChoices({ state, callSkill }).then(() => rerender());
   async function run() {
     rerender();
-    await submitExport({ state, callSkill });
+    await submitExport({ state, callSkill, t });
     if (state.file && typeof onDispatched === 'function') { try { onDispatched({ ok: true }); } catch { /* shell hook */ } }
     rerender();
   }

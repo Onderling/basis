@@ -31,10 +31,11 @@ const CIRCLE_LINES = Object.freeze([
  * @param {Function} a.t
  * @param {string} [a.lang]
  * @param {object|null} [a.llm]
+ * @param {{kind?: string}|null} [a.llmRoute]  the route `llm` answers by: the runner keeps other people's words off one somebody outside can read
  * @param {Function|null} [a.interpret]
  * @param {Function|null} [a.expand]
  */
-export async function composeCircleRunner({ circleId, bridge, roleOf, agentCall, catalogue, t, lang = 'nl', llm = null, interpret = null, expand = null }) {
+export async function composeCircleRunner({ circleId, bridge, roleOf, agentCall, catalogue, t, lang = 'nl', llm = null, llmRoute = null, interpret = null, expand = null }) {
   const hostCall = (app, op, args = {}) => agentCall(app, op, { ...args, circleId });
   const lists = await circleListsFor(hostCall);
   // the circle's memory: kept for the process, never on the device log (the box forgets a circle it leaves); a circle
@@ -53,7 +54,7 @@ export async function composeCircleRunner({ circleId, bridge, roleOf, agentCall,
     admit: async ({ uid }) => (roleOf(uid) ? uid : { refused: 'not-a-member' }),
     threads,
     loadItems: loadListItems({ callSkill: hostCall }),
-    ...(llm ? { llm, interpret } : {}),
+    ...(llm ? { llm, llmRoute, interpret } : {}),
     promptLines: [...promptLinesForLists(lists), ...CIRCLE_LINES],
     roleFor: (threadId) => roleOf(threadId),
     scopeToRole: scopeCatalogueToRole,

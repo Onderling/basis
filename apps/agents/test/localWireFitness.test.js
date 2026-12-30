@@ -251,6 +251,8 @@ function buildWireDefs(registry, tokens = null, versionStoreFor = null, catalogu
     wire('setProfileProperty'),
     wire('setPlusCeiling'),
     wire('getPlusCeiling'),
+    wire('setSentUnasked'),
+    wire('getSentUnasked'),
     wire('getProfileProperties'),
     wire('setProfileDriver'),
     wire('getProfileDrivers'),

@@ -31,6 +31,13 @@
  *                            (DEFAULT empty = NOBODY; a real deploy sets this)
  *
  *   -- push wake (enable by setting PUSH_PROVIDER=expo) --
+ *   RELAY_TESTER_CODE        one shared code the operator hands out (at least 12 characters): set, a device registers only
+ *                    with it (refused NEEDS_CODE / BAD_CODE / CODE_FULL). Unset = the relay is open, as before. Never
+ *                    logged. RELAY_TESTER_ADDRESSES (default 500: how many addresses the code admits in all),
+ *                    RELAY_TESTER_MSGS_PER_DAY (default 2000 a day from each), RELAY_WITHOUT_CODE (`refuse`, the
+ *                    default, or `small`: let an address without the code in on RELAY_SMALL_MSGS_PER_DAY, default 50,
+ *                    and RELAY_SMALL_QUEUE_BYTES, default 256k held for it, for at most RELAY_SMALL_ADDRESSES, default
+ *                    1000). The count is in memory: a restart starts it again.
  *   RELAY_NAMES              comma-separated names (host, with a port when not the default) this relay answers
  *                            to: a device's address proof names the relay it dialled, and only these count (the
  *                            Host header is the caller's, never a source of a name). Unset = only private names
@@ -51,7 +58,7 @@
 // root node_modules linking @onderling/relay. The package's OWN @onderling/* deps still
 // resolve from packages/relay/node_modules — only this outer hop must be relative.
 import { readFileSync } from 'node:fs';
-import { startRelay, getLanIp, ExpoPushSender, PushTokenRegistry, SqlitePushTokenStore, SqliteForwardStore, loadSqlite } from '../../packages/relay/index.js';
+import { startRelay, getLanIp, ExpoPushSender, PushTokenRegistry, SqlitePushTokenStore, SqliteForwardStore, loadSqlite, testerCodeFromEnv, operatorBytes, operatorNumber } from '../../packages/relay/index.js';
 
 const port = parseInt(process.env.PORT ?? '8787', 10);
 const host = process.env.HOST ?? '0.0.0.0';
@@ -138,6 +145,7 @@ if (process.env.QUEUE_DB) {
 }
 
 const relayNamesList = (process.env.RELAY_NAMES ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+const testerCode = testerCodeFromEnv(process.env, { operatorBytes, operatorNumber });   // unset = open, as before
 const { port: boundPort, tls, feeds: feedInfo } = await startRelay({
   relayNames: relayNamesList,
   peerDiscovery: process.env.PEER_DISCOVERY === '1',   // OFF by default — a presence + linkage oracle; disclose when on
@@ -148,6 +156,7 @@ const { port: boundPort, tls, feeds: feedInfo } = await startRelay({
   ...(pushTokenRegistry ? { pushTokenRegistry } : {}),
   forwardStore,
   acceptedGroups,
+  ...(testerCode ? { testerCode } : {}),
   // a person's agenda link, GET /feed/<node>/<id>.<k>.ics, forwarded to the node that holds it; nothing held here
   feeds: true,
   log: true,

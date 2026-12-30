@@ -42,7 +42,12 @@ const MODE = process.argv.includes('--json') ? 'json'
 // JavaScript, no test could see it (nothing renders these files), and the phone answered
 // "Property 'requestClose' doesn't exist" on the next open. Pointing the existing guard at the
 // directory catches exactly that, and the directory was clean when it was added.
-const SCOPED_ROOTS = ['apps/basis-mobile/src', 'apps/basis/src/rn'];
+//
+// `apps/basis/src/core/agent` joined on 2026-12-18: the agent's split moves bodies out of realAgent's closure into
+// modules of their own, and a moved body can keep naming what the closure held (a lost import, or a closure name).
+// That loads fine and throws only on the path that runs it, where a catch may swallow it: one such slip was found
+// only by hand. The folder was clean when it was added; `typeof x` is not counted (it never throws).
+const SCOPED_ROOTS = ['apps/basis-mobile/src', 'apps/basis/src/rn', 'apps/basis/src/core/agent'];
 
 function walkJs(absDir, out = []) {
   for (const ent of readdirSync(absDir, { withFileTypes: true })) {
@@ -118,6 +123,9 @@ export function findScopeLeaks(src) {
       // Resolves to a binding somewhere in the scope chain (module, enclosing
       // function, block, …)? Then it is legitimately in scope — not a leak.
       if (path.scope.getBinding(name)) return;
+      // `typeof x` never throws for an undeclared name: it is how shared code asks which runtime it is in
+      // (`typeof window !== 'undefined'`). eslint's no-undef skips it by default too.
+      if (path.parentPath?.isUnaryExpression({ operator: 'typeof' })) return;
       // Flow/TS type-position identifiers never reach here from plain JS.
       const line = path.node.loc?.start.line ?? 0;
       const key = `${name}:${line}`;
@@ -147,7 +155,7 @@ function main() {
     for (const [name, where] of byName) console.log(`${name}\n  ${where.join('\n  ')}`);
     process.exit(hits.length ? 1 : 0);
   }
-  if (!hits.length) { console.log('✓ no cross-scope reference leaks in the scoped RN shells'); process.exit(0); }
+  if (!hits.length) { console.log('✓ no cross-scope reference leaks in the scanned folders (RN shells, agent modules)'); process.exit(0); }
   console.error('✗ cross-scope reference leak(s) — a sibling component references a name not in its scope\n');
   for (const h of hits) console.error(`  ${h.file}:${h.line}  '${h.name}' is not defined in this component's scope (parent-scope leak → on-device ReferenceError)`);
   console.error(`\n${hits.length} leak(s). Thread the value in as a PROP, or move the declaration into the component.`);

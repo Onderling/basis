@@ -31,6 +31,7 @@ import { SENDER_KEY_FIELD }                           from '../../src/security/s
 import { AgentIdentity }                              from '../../src/identity/AgentIdentity.js';
 import { VaultMemory }                                from '@onderling/vault';
 import { mkEnvelope, P }                              from '../../src/Envelope.js';
+import { claiming } from '../support/claiming.js';
 
 const newIdentity = () => AgentIdentity.generate(new VaultMemory());
 
@@ -71,7 +72,7 @@ describe('a valid signature from a non-member is refused', () => {
     const strangerId  = await newIdentity();
     const strangerSec = new SecurityLayer({ identity: strangerId });
     strangerSec.registerPeer(ours.pubKey, ours.pubKey);
-    const env = strangerSec.encrypt(
+    const env = claiming(strangerSec).encrypt(
       mkEnvelope(P.OW, strangerId.pubKey, ours.pubKey, { subtype: 'chat', text: 'ik hoor erbij' }),
     );
 
@@ -101,7 +102,7 @@ describe('a valid signature from a non-member is refused', () => {
     const strangerId  = await newIdentity();
     const strangerSec = new SecurityLayer({ identity: strangerId });
     strangerSec.registerPeer(ours.pubKey, ours.pubKey);
-    const forged = strangerSec.encrypt(
+    const forged = claiming(strangerSec).encrypt(
       mkEnvelope(P.OW, MEMBER_ADDRESS, ours.pubKey, { subtype: 'chat', text: 'leen me 500 euro' }),
     );
 
@@ -124,7 +125,7 @@ describe('a valid signature from a non-member is refused', () => {
 
     const memberSec = new SecurityLayer({ identity: memberId });
     memberSec.registerPeer(ours.pubKey, ours.pubKey);
-    const env = memberSec.encrypt(
+    const env = claiming(memberSec).encrypt(
       mkEnvelope(P.OW, MEMBER_ADDRESS, ours.pubKey, { subtype: 'chat', text: 'hoi buren' }),
     );
 
@@ -158,12 +159,12 @@ describe('a key that belongs in ONE circle does not belong in another', () => {
     annaSec.registerPeer(oursB.pubKey, oursB.pubKey);
 
     // In circle A: fine.
-    expect(victim.decryptAndVerify(annaSec.encrypt(
+    expect(victim.decryptAndVerify(claiming(annaSec).encrypt(
       mkEnvelope(P.OW, ANNA_IN_A, oursA.pubKey, { text: 'in de circle' }),
     )).payload.text).toBe('in de circle');
 
     // The same key, the same sender, one address to our left: refused.
-    expect(() => victim.decryptAndVerify(annaSec.encrypt(
+    expect(() => victim.decryptAndVerify(claiming(annaSec).encrypt(
       mkEnvelope(P.OW, ANNA_IN_A, oursB.pubKey, { text: 'en in het koor' }),
     ))).toThrow(expect.objectContaining({ code: SEC.SENDER_NOT_AUTHORIZED }));
   });
@@ -182,7 +183,7 @@ describe('a key that belongs in ONE circle does not belong in another', () => {
     // First contact, out of circle: a hello to our canonical identity establishes their key.
     const contactId  = await newIdentity();
     const contactSec = new SecurityLayer({ identity: contactId });
-    const hi = contactSec.encrypt(
+    const hi = claiming(contactSec).encrypt(
       mkEnvelope(P.HI, contactId.pubKey, victimId.pubKey, { pubKey: contactId.pubKey }),
     );
     expect(() => victim.decryptAndVerify(hi)).not.toThrow();
@@ -191,7 +192,7 @@ describe('a key that belongs in ONE circle does not belong in another', () => {
     // Now the same known-and-trusted contact addresses our circle identity. Knowing them is not
     // being in a circle with them.
     contactSec.registerPeer(ours.pubKey, ours.pubKey);
-    expect(() => victim.decryptAndVerify(contactSec.encrypt(
+    expect(() => victim.decryptAndVerify(claiming(contactSec).encrypt(
       mkEnvelope(P.OW, contactId.pubKey, ours.pubKey, { text: 'mag ik erbij' }),
     ))).toThrow(expect.objectContaining({ code: SEC.SENDER_NOT_AUTHORIZED }));
   });
@@ -210,7 +211,7 @@ describe('the carried key cannot be swapped', () => {
     const strangerId  = await newIdentity();
     const strangerSec = new SecurityLayer({ identity: strangerId });
     strangerSec.registerPeer(victimId.pubKey, victimId.pubKey);
-    const forged = strangerSec.encrypt(
+    const forged = claiming(strangerSec).encrypt(
       mkEnvelope(P.OW, 'anna-in-circle', victimId.pubKey, { text: 'ik ben Anna' }),
     );
     forged[SENDER_KEY_FIELD] = memberId.pubKey;   // claim the member's key without holding it
@@ -269,7 +270,7 @@ describe('a replayed envelope is refused, authorized or not', () => {
 
     const memberSec = new SecurityLayer({ identity: memberId });
     memberSec.registerPeer(ours.pubKey, ours.pubKey);
-    const env = memberSec.encrypt(
+    const env = claiming(memberSec).encrypt(
       mkEnvelope(P.OW, 'anna-in-circle', ours.pubKey, { text: 'eenmaal' }),
     );
 

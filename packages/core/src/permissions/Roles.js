@@ -66,6 +66,18 @@ export function roleRank(role) {
 }
 
 /**
+ * Whether a role holds a circle's admin authority: it outranks or equals `coordinator`. An unknown or missing role does
+ * not (fail closed). The ONE answer the admin-only gates (pinboard's handlers, the membership writers) and the menus that
+ * offer those acts (basis `adminStateOf`) both ask, so an act is offered exactly where it will be taken.
+ * @param {string|null|undefined} role
+ * @returns {boolean}
+ */
+export function isCircleAdminRole(role) {
+  const rank = roleRank(role);
+  return rank !== undefined && rank >= STANDARD_RANKS.coordinator;
+}
+
+/**
  * Whether the role id is recognised — a standard role or a registered custom role.
  * @param {string} role
  * @returns {boolean} true if role is recognised (standard or registered custom).

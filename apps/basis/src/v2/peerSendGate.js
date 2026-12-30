@@ -62,6 +62,20 @@ export const PERSON_ALLOWLIST = Object.freeze([
 ]);
 
 /**
+ * THE WIRE REFUSAL at the send gate: a peer one side refused for its wire (the core agent's `wireRefusal(address)`, set by
+ * its receive gate or by the peer's refusal frame) gets NOTHING from this device until an envelope with an accepted wire
+ * arrives from it, which clears the mark. The reason names which side is older, so the bubble says the right thing.
+ * @param {{side: 'we-refused'|'they-refused', wire?: number|null}|null} refusal
+ * @returns {null|{refused: 'wire', reason: 'wire-peer-older'|'wire-older'}}
+ */
+export function wireRefusedSend(refusal) {
+  if (!refusal || typeof refusal !== 'object') return null;
+  if (refusal.side === 'we-refused') return { refused: 'wire', reason: 'wire-peer-older' };
+  if (refusal.side === 'they-refused') return { refused: 'wire', reason: 'wire-older' };
+  return null;
+}
+
+/**
  * Which allowlist entry lets a person-key send through, from the facts the agent holds about `to`.
  * @param {{inviteExchange?: 'joiner'|'answer'|null, contact?: object|null, addressFallback?: boolean}} [facts]
  * @returns {{allowedBy: string, origin?: string, side?: string}}
@@ -302,7 +316,12 @@ export function createCircleAddressIndex() {
       }
       return next.size;
     },
-    forget(circleId) { drop(circleId); },
+    /** @returns {string[]} the addresses that were that circle's alone (another circle's stay in use) */
+    forget(circleId) {
+      const had = [...(byCircle.get(circleId) ?? [])];
+      drop(circleId);
+      return had.filter((a) => !byAddress.has(a));
+    },
     /**
      * What this device knows about `address`: `{ circleId }` (a member's circle address in exactly one of my circles),
      * `{ ambiguous: true }` (two or more of my circles claim it: KNOWN to be a circle address, so never the person

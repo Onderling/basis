@@ -23,11 +23,15 @@
  * Statements in are the VERIFIED spine bodies (verifySpine passed): `{ kind, circleId, subject, author,
  * parentHash, hash, payload? }`, kind ∈ 'join' · 'leave' · 'evict' · 'role' (payload `{ role:'admin'|'member' }`).
  */
+import { verifyJoinPair } from '../identity/joinPair.js';
+import { foundingGivesId } from '../identity/foundingId.js';
+
 
 import { parentsOf } from './authorChain.js';
 
 /** Kinds this fold understands; anything else is ignored (a future kind folds where its own head does). */
 import { hashHex } from '../hashHex.js';
+import { RAIL_PAYLOAD_FIELDS } from './spineStatement.js';
 
 /**
  * THE caretaker succession order — one implementation, exported so nothing computes a second one.
@@ -168,7 +172,9 @@ export function causalPlace(statements, a, b) {
  * admitted by the circle's creation or its seed (a founder, a seeded member) and is 'in'. Once such a member is removed
  * the answer is null, not 'out' (there is no admission to place the exit after): safe, the change is not made.
  * @param {{ folded: object, statements: Array<object>, webid: string, after?: (string|null) }} a
- * @returns {{ status: ('in'|'out'|null), reason?: string }}
+ * An 'in' names the admission it was judged by (`admission`, the join's hash; null where there is none), so a caller can
+ * tell one stay of a member from the next.
+ * @returns {{ status: ('in'|'out'|null), admission?: (string|null), reason?: string }}
  */
 export function memberStatusFrom({ folded, statements = [], webid, after = null } = {}) {
   if (!folded || typeof webid !== 'string' || !webid) return { status: null, reason: 'no-fold' };
@@ -180,11 +186,11 @@ export function memberStatusFrom({ folded, statements = [], webid, after = null 
   }
   const admission = after ?? folded.lastJoinBy?.[webid] ?? null;
   const exit = folded.lastExitBy?.[webid] ?? null;
-  if (!admission) return onRoster && !exit ? { status: 'in' } : { status: null, reason: 'no-admission' };
-  if (!exit) return onRoster ? { status: 'in' } : { status: null, reason: 'not-admitted' };
+  if (!admission) return onRoster && !exit ? { status: 'in', admission: null } : { status: null, reason: 'no-admission' };
+  if (!exit) return onRoster ? { status: 'in', admission } : { status: null, reason: 'not-admitted' };
   const place = causalPlace(statements, admission, exit);
   if (place === 'after') return { status: 'out' };
-  if (place === 'before') return onRoster ? { status: 'in' } : { status: null, reason: 'not-admitted' };
+  if (place === 'before') return onRoster ? { status: 'in', admission } : { status: null, reason: 'not-admitted' };
   return { status: null, reason: place === 'concurrent' ? 'concurrent' : 'exit-not-held' };
 }
 
@@ -215,6 +221,33 @@ function depthOf(stmts) {
 }
 
 /**
+ * What a membership act RESTS ON, for its signer to name in `deps`: the latest admission or exit and the latest role of
+ * the person it is about and of the person who signs it. The fold skips a parent it does not hold, so an act chained only
+ * to its author's previous statement sits at the start of the lane when that one never arrived: a leave before the join it
+ * ends, a removal before its author's rank. Named here, the order no longer hangs on a statement in between. They are
+ * ancestors already, so on a device that holds everything no depth changes.
+ * @param {Array<object>} bodies  the lane's statement bodies the signer holds
+ * @param {{kind: string, subject: string, ref: string}} act  `ref`: the member the signer is
+ * @returns {string[]} statement hashes; empty for a kind that changes nobody's standing
+ */
+export function membershipGrounds(bodies, { kind, subject, ref } = {}) {
+  const standing = ['join', 'leave', 'evict', 'role'];
+  if (!standing.includes(kind)) return [];
+  const list = (Array.isArray(bodies) ? bodies : []).filter((b) => typeof b?.hash === 'string');
+  const depth = depthOf(list);
+  const latest = new Map();   // person + (role | in-or-out) → the deepest such statements (concurrent ones all)
+  for (const b of list) {
+    if (!standing.includes(b.kind) || (b.subject !== subject && b.subject !== ref)) continue;
+    const key = `${b.kind === 'role' ? 'role' : 'place'}\n${b.subject}`;
+    const had = latest.get(key);
+    const d = depth.get(b.hash);
+    if (!had || d > had.d) latest.set(key, { d, hashes: [b.hash] });
+    else if (d === had.d) had.hashes.push(b.hash);
+  }
+  return [...new Set([...latest.values()].flatMap((x) => x.hashes))];
+}
+
+/**
  * Fold spine membership statements into the roster head.
  *
  * @param {Array<object>} statements  VERIFIED spine bodies (verifySpine passed) for ONE circle.
@@ -241,6 +274,8 @@ function depthOf(stmts) {
  *   independently — the statement stays on the log as evidence, the joiner lands on nobody's roster.
  *   Founders and seed members never fold via `join`, so the gate cannot touch them. Absent (the
  *   default), joins fold exactly as before — the projector opts in, the kernel stays pure.
+ * @param {Array<object>|null} [opts.unheardJoins]  joins the host does not hand in because their author's key forked; they
+ *   admit nobody, and say only what their subject brought (`joinPairs`)
  * @returns {{ members: string[], admins: string[], rulesAccepted: Record<string,string>, handles: Record<string,string>,
  *   adminProvenance: Record<string,string>, caretakerAcknowledged: Record<string,string> }}
  *   sorted members/admins for a stable, comparable result, plus each member's latest accepted
@@ -249,7 +284,7 @@ function depthOf(stmts) {
  *   `'founder'` · `'role'` · `` `caretaker:<hash>` `` (see the note where `adminVia` is built), plus
  *   which caretakers have SIGNED for their own appointment (`caretakerAcknowledged`: ref → seed hash).
  */
-export function foldRoster(statements, { founders = [], seed = null, rulesGate = null, founderKinds = {}, governedGate = null } = {}) {
+export function foldRoster(statements, { founders = [], seed = null, rulesGate = null, founderKinds = {}, governedGate = null, unheardJoins = null } = {}) {
   // THE GOVERNED GATE (the circle's "who decides" at the receiver): the host may hand one predicate, asked for another
   // person's `evict` and `role` only, with the admins at THIS depth; a statement it refuses does not take effect. Never
   // asked for a person's own acts (a self-leave, stepping down from one's own admin role, the caretaker's
@@ -284,14 +319,65 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     forkAt.set(author, at);
     forkSeed.set(author, seedHash);
   }
-  const live = stmts.filter((s) => !(forkAt.has(s.author) && (depth.get(s.hash) ?? 0) >= forkAt.get(s.author)));
+  // THE WAY BACK AFTER A FORK (Frits 2026-12-04). An admission of the forked person signed by SOMEONE ELSE, causally
+  // past the fork, that names the address it admits (`payload.circleAddress`: the joiner's proven address, as an
+  // admin's join from a redeem carries it) gives the person's voice back for what THAT address signs after the
+  // admission. The forked key stays dead: an admission naming a key that signed the fork gives it nothing, and the
+  // person cannot name their own way back. Matched on the signing key the rail hands beside the ref (`authorKey`).
+  //
+  // DECIDED INSIDE THE ORDERED FOLD: only an admission the fold ACCEPTS gives the voice back (recorded where the join
+  // folds, below), so a join the fold refuses (a plain member's, a removed person's) names nothing. A statement past
+  // its author's fork is weighed at its own depth, after every shallower admission has been decided.
+  //
+  // PER SIGNING KEY, a key that forks is dead from its own fork on: the original key at the first fork, and an
+  // address given back that forks in turn from that fork. The second fork removes the person again (as the first
+  // did), but only when it is an address the circle was hearing; a dead key forking again changes nothing.
+  const keyForkAt = new Map();   // `${author}\n${signing key}` → the causal depth of that key's first fork
+  const keyForkSeed = new Map(); // the same key → its smallest forked sibling hash
+  for (const [author, hashes] of forks) {
+    for (const st of stmts) {
+      if (st.author !== author || !hashes.has(st.hash)) continue;
+      const k = `${author}\n${st.authorKey ?? st.author}`;
+      const d = depth.get(st.hash) ?? Infinity;
+      if (!keyForkAt.has(k) || d < keyForkAt.get(k)) keyForkAt.set(k, d);
+      if (!keyForkSeed.has(k) || st.hash < keyForkSeed.get(k)) keyForkSeed.set(k, st.hash);
+    }
+  }
+  const admittedAt = new Map();  // `${person}\n${address}` → the depth of the first ACCEPTED admission naming it
+  const pastFork = (s) => forkAt.has(s.author) && (depth.get(s.hash) ?? 0) >= forkAt.get(s.author);
+  // heard: an accepted admission named this address at a shallower depth, and the address has not forked by now
+  const voiced = (s) => {
+    if (!pastFork(s)) return true;
+    const k = `${s.author}\n${s.authorKey ?? s.author}`;
+    const at = depth.get(s.hash) ?? 0;
+    const admitted = admittedAt.get(k);
+    return admitted !== undefined && at > admitted && !(keyForkAt.get(k) <= at);
+  };
   // Deterministic total order: causal depth (parents before children), then author, then hash.
-  const ordered = [...live].sort((a, b) =>
+  const byPlace = (a, b) =>
     (depth.get(a.hash) - depth.get(b.hash)) || (a.author < b.author ? -1 : a.author > b.author ? 1 : 0)
-    || (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0),
-  );
+    || (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0);
+  const ordered = [...stmts].sort(byPlace);
 
   const founderSet = new Set(founders.filter((f) => typeof f === 'string' && f));
+  // WHAT EACH MEMBER BROUGHT WHEN THEY JOINED (identity/joinPair.js): whose phrase may speak for them, and their first
+  // person key. The FIRST that counts decides, a later one changes neither. What counts: a founder's own creation (a
+  // member's `create` founds nothing), or a join the fold ACCEPTED (below) that somebody else signed. Never a join its
+  // own subject signed: the member's lost device can sign that one, at any place in the lane it likes.
+  const joinPairs = Object.create(null);
+  const takePair = (s) => {
+    if (joinPairs[s.subject]) return;
+    const pair = verifyJoinPair(s.payload?.joinPair, { circleId: s.circleId, memberWebid: s.subject });
+    if (pair) joinPairs[s.subject] = { ...pair, hash: s.hash };
+  };
+  // A FOUNDER'S PAIR is the one from the creation whose facts give the circle's id (foundingId.js): a lost device of the
+  // founder can write a second creation, at any place in the lane, carrying a pair of its own (signed by the member key it
+  // holds), but it cannot make that pair's facts give the id. Every other creation of the founder sets nothing.
+  const founderCreates = shaped.filter((x) => x.kind === 'create' && x.author === x.subject && founderSet.has(x.author)).sort(byPlace);
+  for (const s of founderCreates) {
+    const p = verifyJoinPair(s.payload?.joinPair, { circleId: s.circleId, memberWebid: s.subject });
+    if (p && typeof p.nonce === 'string' && foundingGivesId(s.circleId, { founder: s.subject, commitment: p.commitment, personKey: p.personKey, nonce: p.nonce })) takePair(s);
+  }
   // a member's KIND — 'function' only, from the statement that admitted it: a founder's own creation (handed in by the
   // caller from the verified \`create\` statement, as the founders are), or an admin-authored join (below)
   const kinds = {};
@@ -301,6 +387,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
   // start IN but are ordinary (evictable) — a later evict/leave in the spine removes them like any member.
   const members = new Set([...founderSet, ...asKeys(seed?.members)]);
   const admins  = new Set([...founderSet, ...asKeys(seed?.admins)]);
+  const everAdmin = new Set(admins);   // who may have let somebody in, whatever came of them later (see the pairs, at the end)
   const rulesAccepted = Object.create(null);   // subject → latest accepted rules version (fold-ordered)
   // subject → the handle they presented on their latest folded join. The redemption row that also carries it
   // reaches only the device that admitted them; the join reaches every device, so this is where the others
@@ -310,6 +397,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
   // fork's removal). Kept when they are back — membership answers "in or out"; this answers "how did they last go",
   // which a rejoin on an invite they hold is decided by (left → may; removed → needs a new invite).
   const lastExit = Object.create(null);
+  const usedRedemptions = new Map();   // subject → the redemption rows their joins have named (a redemption admits once)
   // subject → the HASH of the statement that made their latest exit, in the same fold order (a fork's removal: the
   // forked sibling it was seeded from). With `causalPlace` a reader can ask "did this exit come AFTER that admission?"
   const lastExitBy = Object.create(null);
@@ -388,9 +476,9 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
   // of its evictor (the demotion sees the eviction, so folds deeper) stays applied. Only genuinely CONCURRENT
   // acts (a demotion and an evict at the same depth, neither seeing the other) resolve by deny-wins here.
   // …the fork depths are batches too: a key that forks at a depth where nothing else lands is still removed there.
-  const depths = [...new Set([...ordered.map((s) => depth.get(s.hash)), ...[...forkAt.values()].filter(Number.isFinite)])].sort((a, b) => a - b);
+  const depths = [...new Set([...ordered.map((s) => depth.get(s.hash)), ...[...forkAt.values(), ...keyForkAt.values()].filter(Number.isFinite)])].sort((a, b) => a - b);
   for (const d of depths) {
-    const batch = ordered.filter((s) => depth.get(s.hash) === d);
+    const batch = ordered.filter((s) => depth.get(s.hash) === d && voiced(s));
     const adminBefore = new Set(admins);
     const memberBefore = new Set(members);
     const canAct = (author) => adminBefore.has(author) && memberBefore.has(author);
@@ -448,12 +536,21 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     for (const [author, at] of forkAt) {
       if (at === d) { removed.add(author); removedBy.set(author, forkSeed.get(author)); removedHow.set(author, 'evict'); }
     }
+    // …and an address given back that forks in turn, here (the first fork's own key is handled just above)
+    for (const [k, at] of keyForkAt) {
+      if (at !== d) continue;
+      const author = k.slice(0, k.indexOf('\n'));
+      const admitted = admittedAt.get(k);
+      if (at === forkAt.get(author) || admitted === undefined || admitted >= at) continue;
+      removed.add(author); removedBy.set(author, keyForkSeed.get(k)); removedHow.set(author, 'evict');
+    }
     for (const s of batch) {
       if (s.kind === 'leave' && s.author === s.subject) { removed.add(s.subject); removedBy.set(s.subject, s.hash); if (!removedHow.has(s.subject)) removedHow.set(s.subject, 'leave'); }
       else if (s.kind === 'evict' && canEvict(s.author) && !founderSet.has(s.subject) && governed(s, adminBefore)) { removed.add(s.subject); removedBy.set(s.subject, s.hash); removedHow.set(s.subject, 'evict'); }
     }
     const joined = new Set();
     const joinedBy = new Map();   // subject → the hash of the join that admits them at this depth
+    const acceptedJoins = [];     // every join that took effect at this depth (the way back reads these)
     for (const s of batch) {
       if (s.kind !== 'join' || !joinPassesGate(s)) continue;
       // A join signed by SOMEONE ELSE — an admin confirming a remote joiner — stands on that author's authority AT
@@ -461,8 +558,18 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
       // readmit someone who left"; a concurrently demoted admin admits nobody — L127 review). A self-signed join needs no authority here: it stands on its redemption row,
       // which the roster read checks where the rows are.
       if (s.author !== s.subject && !canAuthorise(s.author)) continue;
+      // A REDEMPTION ADMITS ONCE. A self-signed join stands on the redemption row it names (`payload.redemptionRef`, which
+      // the roster read checks exists); after an exit, a self-signed join that names no row, or a row an earlier join of
+      // theirs already named, admits nobody. A removed member keeps their old row, and the lane that carries their join
+      // binds by the trail rows (it cannot judge by the roster it makes), so without this their own join was their way
+      // back. The real way back is a new invite: a new row, or the admin's own join for them.
+      const ref = s.payload && typeof s.payload === 'object' ? s.payload.redemptionRef : undefined;
+      if (s.author === s.subject && lastExit[s.subject]
+        && (typeof ref !== 'string' || !ref || usedRedemptions.get(s.subject)?.has(ref))) continue;
+      if (typeof ref === 'string' && ref) usedRedemptions.set(s.subject, (usedRedemptions.get(s.subject) ?? new Set()).add(ref));
       joined.add(s.subject);
       joinedBy.set(s.subject, s.hash);
+      acceptedJoins.push(s);
       // The acceptance rides the join's signed payload — record it with the membership it establishes.
       const v = s.payload && typeof s.payload === 'object' ? s.payload.rulesAccepted : undefined;
       if (typeof v === 'string' && v) rulesAccepted[s.subject] = v;
@@ -475,9 +582,20 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
 
     // Apply: removals win over same-depth joins/promotes (deny-wins).
     for (const x of removed)  { members.delete(x); admins.delete(x); adminVia.delete(x); delete rulesAccepted[x]; delete handles[x]; delete props[x]; delete kinds[x]; lastExit[x] = removedHow.get(x) ?? 'evict'; if (removedBy.get(x)) lastExitBy[x] = removedBy.get(x); }
+    for (const s of acceptedJoins) if (s.author !== s.subject && !removed.has(s.subject)) takePair(s);
     for (const x of joined)   if (!removed.has(x)) { members.add(x); if (joinedBy.get(x)) lastJoinBy[x] = joinedBy.get(x); }
+    // THE WAY BACK, decided here: an admission the fold just ACCEPTED, signed by someone else, past the person's fork,
+    // names the address that is heard again from the next depth on (see `voiced` above)
+    for (const s of acceptedJoins) {
+      if (s.author === s.subject || !forkAt.has(s.subject) || d <= forkAt.get(s.subject) || removed.has(s.subject)) continue;
+      const named = s.payload && typeof s.payload === 'object' ? s.payload.circleAddress : undefined;
+      if (typeof named !== 'string' || !named) continue;
+      const k = `${s.subject}\n${named}`;
+      if (!admittedAt.has(k)) admittedAt.set(k, d);
+    }
     for (const x of promoted) if (!removed.has(x)) { members.add(x); admins.add(x); adminVia.set(x, 'role'); }
     for (const x of demoted)  { admins.delete(x); adminVia.delete(x); }
+    for (const x of admins) everAdmin.add(x);
 
     // `rules-accept` — re-acceptance after a rules change (task #80 slice d's statement kind; the fold
     // understands it from day one so catch-up replay is version-independent). SELF-only (author signs
@@ -505,7 +623,7 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
       const p = s.payload && typeof s.payload === 'object' ? s.payload : null;
       if (!p || p.authorRef !== s.subject) continue;                       // self-only
       if (!members.has(s.subject)) continue;                                // members only
-      const keys = Object.keys(p).filter((k) => k !== 'authorRef');
+      const keys = Object.keys(p).filter((k) => !RAIL_PAYLOAD_FIELDS.includes(k));   // the rail's own fields are not said
       if (keys.length === 0 || keys.some((k) => !MEMBER_PROPS_FIELD_SET.has(k))) continue;   // the allowlist: refused whole
       if ('personaProperties' in p && !isPlainMap(p.personaProperties)) continue;          // a map or nothing — refused whole
       if ('kind' in p && !MEMBER_KINDS.includes(p.kind)) continue;                         // one of the two words — refused whole
@@ -608,13 +726,50 @@ export function foldRoster(statements, { founders = [], seed = null, rulesGate =
     for (const x of [...removed, ...demoted]) delete caretakerAcknowledged[x];
   }
 
+  // A join that does not count because its author's key forked (here, or at the host: `unheardJoins`) admits nobody, and
+  // still says what its subject brought: the pair is the subject's own signature. Only where an admin signed it, and
+  // last, so that a pair from a join the fold accepted goes first.
+  const unheard = [...ordered.filter((s) => s.kind === 'join' && !voiced(s)), ...(unheardJoins ?? [])].filter((s) => s.author !== s.subject && everAdmin.has(s.author));
+  if (unheard.length) {
+    const at = depthOf([...shaped, ...(unheardJoins ?? [])]);
+    for (const s of unheard.sort((a, b) => (at.get(a.hash) - at.get(b.hash)) || (a.hash < b.hash ? -1 : 1))) takePair(s);
+  }
+
   const adminProvenance = Object.create(null);
   for (const a of [...admins].sort()) adminProvenance[a] = adminVia.get(a) ?? 'role';
   // The dead statements: see `propSetters`. Sorted so the list itself is identical on every device.
+  //
+  // NOT WHILE THE AUTHOR'S CHAIN HAS A GAP (L1299, Fable's ruling 2026-11-30). The order above ranks a statement over
+  // its PRESENT parents only, so a statement whose own parent has not arrived (lost, or held back by a relay) can rank
+  // below an older one and look overwritten. Compacting it then threw its bytes away for good, and when the gap filled
+  // the older value stayed: a "stop sharing" lost to the share before it. So a statement with a gap anywhere along its
+  // author's own `parentHash` chain on this device is never named dead; it waits until the chain is whole. The ORDER
+  // rule is unchanged: during the gap the roster shows what the present statements say (the honest answer here).
+  const byHashAll = new Map(shaped.map((s) => [s.hash, s]));
+  // memoised per hash (the fold's hot path): a statement's answer is its parent's, so one walk serves its whole chain
+  const gapMemo = new Map();
+  const gapBelow = (hash) => {
+    const path = []; const onPath = new Set();
+    let cursor = byHashAll.get(hash)?.parentHash ?? null;
+    let gap = false;
+    while (cursor) {
+      if (gapMemo.has(cursor)) { gap = gapMemo.get(cursor); break; }
+      const parent = byHashAll.get(cursor);
+      if (!parent) { gap = true; break; }
+      if (onPath.has(cursor)) break;   // a forged parent-loop ends the walk (no gap of its own)
+      path.push(cursor); onPath.add(cursor);
+      cursor = parent.parentHash ?? null;
+    }
+    // every statement walked has the same answer below it: a missing link under it, or none
+    for (const h of path) gapMemo.set(h, gap);
+    gapMemo.set(hash, gap);
+    return gap;
+  };
   const superseded = propStatements
     .filter((st) => !st.setsHandle && st.fields.length > 0 && st.fields.every((f) => propSetters.get(st.subject)?.get(f) !== st.hash))
+    .filter((st) => !gapBelow(st.hash))
     .map((st) => st.hash).sort();
-  return { members: [...members].sort(), admins: [...admins].sort(), rulesAccepted, adminProvenance, caretakerAcknowledged, handles, props, superseded, lastExit, lastExitBy, lastJoinBy, kinds };
+  return { members: [...members].sort(), admins: [...admins].sort(), rulesAccepted, adminProvenance, caretakerAcknowledged, handles, props, superseded, lastExit, lastExitBy, lastJoinBy, kinds, joinPairs };
 }
 
 export default foldRoster;

@@ -48,6 +48,7 @@ import { AgentIdentity }         from '../../src/identity/AgentIdentity.js';
 import { encode as b64encode }   from '../../src/crypto/b64.js';
 import { VaultMemory }           from '@onderling/vault';
 import { mkEnvelope, P }         from '../../src/Envelope.js';
+import { claiming } from '../support/claiming.js';
 
 const newIdentity = () => AgentIdentity.generate(new VaultMemory());
 /** The retired push rotation's proof, byte for byte as it was built: the OLD key's signature over its sorted JSON. */
@@ -74,7 +75,7 @@ describe('an inbound HI cannot overwrite a roster-backed binding', () => {
     // ── Mallory sends ONE HI claiming to be at Alice's circle address, carrying HER OWN pubKey.
     // `_from` is still a plain field on the wire; no transport binds it to the actual sender.
     const mallorySec = new SecurityLayer({ identity: malloryId });
-    const hi = mallorySec.encrypt(
+    const hi = claiming(mallorySec).encrypt(
       mkEnvelope(P.HI, ALICE_CIRCLE_ADDR, victimId.pubKey, { pubKey: malloryId.pubKey, ack: false }),
     );
 
@@ -103,7 +104,7 @@ describe('an inbound HI cannot overwrite a roster-backed binding', () => {
 
     // Step 1 of the attack — the substituting hello. Rejected, and harmless.
     expect(() => victim.decryptAndVerify(
-      mallorySec.encrypt(
+      claiming(mallorySec).encrypt(
         mkEnvelope(P.HI, ALICE_CIRCLE_ADDR, victimId.pubKey, { pubKey: malloryId.pubKey, ack: false }),
       ),
     )).toThrow(expect.objectContaining({ code: SEC.SENDER_NOT_BOUND }));
@@ -111,7 +112,7 @@ describe('an inbound HI cannot overwrite a roster-backed binding', () => {
     // Step 2 — a perfectly ordinary encrypted message, signed by Mallory, stamped as coming from Alice's
     // address. The signature is hers and verifies; the key is not Alice's and is refused. It never
     // reaches a payload at all.
-    const forged = mallorySec.encrypt(
+    const forged = claiming(mallorySec).encrypt(
       mkEnvelope(P.OW, ALICE_CIRCLE_ADDR, victimId.pubKey, { subtype: 'chat', text: 'lend me 500 euro' }),
     );
     expect(() => victim.decryptAndVerify(forged)).toThrow(
@@ -132,7 +133,7 @@ describe('an inbound HI cannot overwrite a roster-backed binding', () => {
 
     // A well-formed signature over DIFFERENT bytes: sign, then tamper. Verify returns false.
     const mallorySec = new SecurityLayer({ identity: malloryId });
-    const hi = mallorySec.encrypt(
+    const hi = claiming(mallorySec).encrypt(
       mkEnvelope(P.HI, ALICE_CIRCLE_ADDR, victimId.pubKey, { pubKey: malloryId.pubKey }),
     );
     hi._topic = 'tampered-after-signing';
@@ -155,19 +156,19 @@ describe('the establish half — first contact still works', () => {
     // Genuine first contact: neither side has ever heard of the other.
     expect(bob.getPeerKey(aliceId.pubKey)).toBeNull();
 
-    const hi = alice.encrypt(
+    const hi = claiming(alice).encrypt(
       mkEnvelope(P.HI, aliceId.pubKey, bobId.pubKey, { pubKey: aliceId.pubKey, ack: false }),
     );
     expect(() => bob.decryptAndVerify(hi)).not.toThrow();
     expect(bob.getPeerKey(aliceId.pubKey)).toBe(aliceId.pubKey);
 
     // The reciprocal hello, then real encrypted traffic in both directions.
-    const hiBack = bob.encrypt(
+    const hiBack = claiming(bob).encrypt(
       mkEnvelope(P.HI, bobId.pubKey, aliceId.pubKey, { pubKey: bobId.pubKey, ack: true }),
     );
     alice.decryptAndVerify(hiBack);
 
-    const msg = alice.encrypt(
+    const msg = claiming(alice).encrypt(
       mkEnvelope(P.OW, aliceId.pubKey, bobId.pubKey, { subtype: 'chat', text: 'hoi' }),
     );
     expect(bob.decryptAndVerify(msg).payload.text).toBe('hoi');
@@ -184,7 +185,7 @@ describe('the establish half — first contact still works', () => {
 
     // Alice re-hellos from her circle address — the ordinary case after a reconnect, and the case
     // `bindCircleAddressKeys` has already covered from the roster. Nothing changes, nothing is refused.
-    const hi = alice.encrypt(
+    const hi = claiming(alice).encrypt(
       mkEnvelope(P.HI, ALICE_CIRCLE_ADDR, bobId.pubKey, { pubKey: aliceId.pubKey, ack: false }),
     );
     const seen = bob.decryptAndVerify(hi);
@@ -203,7 +204,7 @@ describe('the establish half — first contact still works', () => {
     const alice = new SecurityLayer({ identity: aliceId });
     const bob   = new SecurityLayer({ identity: bobId });
 
-    const hi = alice.encrypt(
+    const hi = claiming(alice).encrypt(
       mkEnvelope(P.HI, 'some-unknown-address', bobId.pubKey, { pubKey: aliceId.pubKey }),
     );
     hi._topic = 'tampered-after-signing';
@@ -245,7 +246,7 @@ describe('a key that changed is never taken from an envelope', () => {
 
     // Signed by the key we hold; announcing a new one, with nothing to back the announcement.
     const aliceSec = new SecurityLayer({ identity: aliceId });
-    const hi = aliceSec.encrypt(
+    const hi = claiming(aliceSec).encrypt(
       mkEnvelope(P.HI, ALICE_CIRCLE_ADDR, victimId.pubKey, { pubKey: aliceNew.pubKey, ack: false }),
     );
 
@@ -274,7 +275,7 @@ describe('a key that changed is never taken from an envelope', () => {
     const aliceNewSec = new SecurityLayer({ identity: aliceNew });
     const env = mkEnvelope(P.HI, ALICE_CIRCLE_ADDR, victimId.pubKey, { pubKey: aliceNew.pubKey });
     env._rotationProof = proof;
-    const hi = aliceNewSec.encrypt(env);
+    const hi = claiming(aliceNewSec).encrypt(env);
 
     expect(() => victim.decryptAndVerify(hi)).toThrow();
     expect(victim.getPeerKey(ALICE_CIRCLE_ADDR), 'the binding did not move').toBe(aliceId.pubKey);
@@ -298,7 +299,7 @@ describe('an old push-rotation proof stapled to an envelope changes nothing', ()
 
     const mallorySec = new SecurityLayer({ identity: malloryId });
     mallorySec.registerPeer(victimId.pubKey, victimId.pubKey);
-    const env = mallorySec.encrypt(
+    const env = claiming(mallorySec).encrypt(
       mkEnvelope(P.OW, ALICE_CIRCLE_ADDR, victimId.pubKey, { subtype: 'chat' }),
     );
     env._rotationProof = proof;
@@ -323,7 +324,7 @@ describe('an old push-rotation proof stapled to an envelope changes nothing', ()
 
     const bystander = new SecurityLayer({ identity: await newIdentity() });
     bystander.registerPeer(victimId.pubKey, victimId.pubKey);
-    const env = bystander.encrypt(
+    const env = claiming(bystander).encrypt(
       mkEnvelope(P.OW, ALICE_CIRCLE_ADDR, victimId.pubKey, { subtype: 'chat' }),
     );
     env._rotationProof = proof;

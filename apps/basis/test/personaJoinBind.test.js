@@ -40,20 +40,20 @@ describe('bindCirclePersona — the circle is the persona\'s before the redeem',
 });
 
 describe('the redeem leaves as the circle\'s persona', () => {
-  it('sends AS the persona with its person key; a default circle sends as before', async () => {
+  it('sends AS the persona, with what that self brings to the circle; a default circle sends as before', async () => {
     const sent = [];
     const pendingMap = new Map();
     const send = makeSendGroupRedeemRequest({
       sendPeer: async (addr, payload, opts) => { sent.push({ addr, payload, opts }); },
       pendingMap, timeoutMs: 50, logger: { warn() {} },
-      currentPersonKey: () => ({ version: 1, pubKey: 'default-person-key' }),
+      joinPairFor: (gid) => ({ commitment: `c-${gid}`, personKey: { version: 1, pubKey: `key-${gid}` }, sig: 's' }),
       circleSelfFor: (gid) => (gid === 'persona-circle' ? { webid: 'B', sendAs: 'B', personKey: { version: 1, pubKey: 'b-person-key' } } : { webid: 'D', sendAs: null, personKey: null }),
     });
     await send({ adminPeerAddr: 'admin', groupId: 'persona-circle', code: 'x' }).catch(() => {});
     await send({ adminPeerAddr: 'admin', groupId: 'default-circle', code: 'y' }).catch(() => {});
     expect(sent[0].opts?.sendAs).toBe('B');
-    expect(sent[0].payload.personKey).toEqual({ version: 1, pubKey: 'b-person-key' });
+    expect(sent[0].payload.joinPair).toEqual({ commitment: 'c-persona-circle', personKey: { version: 1, pubKey: 'key-persona-circle' }, sig: 's' });
     expect(sent[1].opts?.sendAs).toBeUndefined();
-    expect(sent[1].payload.personKey).toEqual({ version: 1, pubKey: 'default-person-key' });
+    expect(sent[1].payload.joinPair).toMatchObject({ commitment: 'c-default-circle' });
   });
 });

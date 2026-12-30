@@ -17,7 +17,7 @@ import { MEMBERSHIP_CATCHUP_SUBTYPES } from '../src/v2/membershipRail.js';
 import { propagateCircleAddressesAfterJoin } from '../src/v2/circleAddressAnnounce.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'late-recipient';
+let GROUP;
 const log = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
 const WINDOW_MS = 2_000;   // the re-tell window, shortened so the "not reachable yet" line can be seen
 const roleOf = async (node, webid) => (await readRoster(node, GROUP)).find((m) => m.webid === webid)?.role ?? null;
@@ -32,7 +32,7 @@ describe('a statement fanned to a short roster', () => {
     B = await bootRealAgentNode('bea', { agentOpts: log() });
     D = await bootRealAgentNode('dirk', { agentOpts: log() });
     await connectNodesOverRelay([A, B, D], { relayUrl: relay.url });
-    await pairCircle(A, B, { groupId: GROUP, name: 'Laat', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Laat', handle: 'bea' });
     await bindCircleAddresses([A, B], GROUP);
     // Bea becomes an admin, so a new member can join through her
     expect((await A.agent.callSkill('pinboard', 'setMemberRole', { groupId: GROUP, memberWebid: B.pubKey, role: 'admin' }))?.error ?? null).toBeNull();
@@ -51,6 +51,8 @@ describe('a statement fanned to a short roster', () => {
       await Promise.all([B, D].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: GROUP })));
       const dirkAddr = D.agent.circleAddressFor(GROUP);
       expect((await readRoster(A, GROUP)).some((m) => (m.circleAddresses ?? [m.circleAddress]).includes(dirkAddr)), 'Anna already knew Dirk — the case proves nothing').toBe(false);
+      // Dirk has read who is in the circle (his catch-up after the join): without it he would know Anna from nowhere
+      expect(await until(async () => ((await readRoster(D, GROUP)).some((m) => m.webid === A.pubKey) ? true : null), { timeout: 20_000, step: 200 }), 'Dirk never read Anna in the circle').toBe(true);
       // from here only a FAN can reach Dirk: his catch-up answers are dropped
       D._routerRef.fn = (env) => (env?.payload?.subtype === MEMBERSHIP_CATCHUP_SUBTYPES.batch ? undefined : dirkPrior?.(env));
       // Anna signs while her roster lacks Dirk's address (her outgoing fan still works; only her inbox is shut)

@@ -39,12 +39,20 @@ describe('renderOfferingMatches', () => {
     expect(el.querySelector('.circle-offering-matches__empty').textContent).toBe('circle.offerings.no_matches');
   });
 
-  it('onBack fires from the back button', () => {
+  it('onBack fires from the back button, which names the place it returns to', () => {
     const el = mount();
     const onBack = vi.fn();
-    renderOfferingMatches(el, { matches, t, onBack });
-    el.querySelector('.circle-offering-matches__back').click();
+    renderOfferingMatches(el, { matches, t, onBack, backLabel: '‹ Noticeboard' });
+    const back = el.querySelector('.circle-offering-matches__back');
+    expect(back.textContent).toBe('‹ Noticeboard');
+    back.click();
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('no back button without words for where it goes (never an empty one)', () => {
+    const el = mount();
+    renderOfferingMatches(el, { matches, t, onBack: vi.fn() });
+    expect(el.querySelector('.circle-offering-matches__back')).toBeNull();
   });
 });
 

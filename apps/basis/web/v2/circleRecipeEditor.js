@@ -63,7 +63,7 @@ export function renderRecipeEditor(container, {
   editingRecipeId = null,
   t,
   policy,   // the circle's policy: a feature's block is offered only where that feature is on (absent: every block)
-  onOpenRecipe, onBackToBook, onBack,
+  onOpenRecipe, onBackToBook, onBack, backLabel = '',
   onAddRecipe, onRenameRecipe, onRemoveRecipe, onSetActive,
   onAddBlock, onRemoveBlock, onMoveBlock, onUpdateBlock,
   // γ.3 — incoming-recipe / conflict-resolver opts (optional).
@@ -86,7 +86,7 @@ export function renderRecipeEditor(container, {
   } else {
     renderBookMode(container, {
       book, tr,
-      onBack, onOpenRecipe, onAddRecipe, onRenameRecipe, onRemoveRecipe, onSetActive,
+      onBack, backLabel, onOpenRecipe, onAddRecipe, onRenameRecipe, onRemoveRecipe, onSetActive,
     });
   }
 
@@ -199,12 +199,12 @@ async function persistMerged({ recipeStore, circleId, book, merged }) {
 
 function renderBookMode(container, {
   book, tr,
-  onBack, onOpenRecipe, onAddRecipe, onRenameRecipe, onRemoveRecipe, onSetActive,
+  onBack, backLabel, onOpenRecipe, onAddRecipe, onRenameRecipe, onRemoveRecipe, onSetActive,
 }) {
   const back = document.createElement('button');
   back.type = 'button';
   back.className = 'cc-btn cc-btn--quiet circle-recipe-editor__back';
-  back.textContent = tr('circle.back');
+  back.textContent = backLabel;   // the host names the place it returns to (the circle: backToCircle)
   back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
   container.appendChild(back);
 

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Solid OIDC session manager for Node — SolidVault. Peer of @onderling/oidc-session-rn (the React Native variant). Extracted from @onderling/core/storage 2026-05-11.",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "MPL-2.0",
   "homepage": "https://github.com/Onderling/basis/tree/master/packages/oidc-session#readme",
   "repository": {
     "type": "git",
@@ -19,7 +19,8 @@
   ],
   "main": "index.js",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./issuers": "./src/issuers.js"
   },
   "scripts": {
     "test": "vitest run",

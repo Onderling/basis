@@ -46,10 +46,13 @@ import { basisManifest } from '../../../../basis/src/index.js';
 // Same shared source the web renderer uses (invariants #1/#2).
 import { resolveControlEnablement, settingsControlsFromManifest } from '../../../../basis/src/v2/circleSettingsControls.js';
 import { isAdvancedSetting } from '../../../../basis/src/v2/alphaSurface.js';
+import { circleOwnRows, circleOwnParts, circleOwnFoldLabel, circleOwnRowLabel, circleOwnPatch, CIRCLE_OWN_HEADING_KEY } from '../../../../basis/src/v2/circleOwnSettings.js';
 import { settingsSaveNeedsProposal } from '../../../../basis/src/v2/circlePolicy.js';
 import { policySaveControlFor } from '../../../../basis/src/v2/circleRoleControl.js';
 import { policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../../../basis/src/v2/governanceAppWiring.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import { SettingsSearchField, useSettingsFoundStyle, ScreenHeader, Fold } from './Parts.js';
+import { circleSettingsSearch, SETTINGS_FOUND_MARK_MS } from '../../../../basis/src/v2/settingsSearch.js';   // "Find a setting" inside a circle's settings
 
 // Phase 4 §9 — the Connection & transport controls, read once from the static basisManifest.
 const SETTINGS_CONTROLS = settingsControlsFromManifest(basisManifest);
@@ -75,7 +78,7 @@ const ENUM_AXES = SETTINGS_ENUM_AXES;
 const SETTINGS_PAGE = pageForOpMobile(basisManifest, 'settings');
 
 export default function CircleSettingsScreen({
-  store, onProposePolicy, circleId, onBack,
+  store, onProposePolicy, circleId, onBack, backPlace = '',
   // the circle's OPEN policy proposals (`openPolicyProposals` over the host's governance handle): their state shows under the fields
   loadPolicyProposals = null,
   // an admin's answer to an open proposal (the governance vote): `(circleId, proposalId, 'yes'|'no')`
@@ -109,7 +112,19 @@ export default function CircleSettingsScreen({
   const insets = useSafeAreaInsets();   // clear the status bar: the back link under it could not be tapped
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   const [working, setWorking] = useState(null);
+  // the person's own part of this page (circleOwnSettings.js): their override for the circle, saved at once by its row
+  const [ownOverride, setOwnOverride] = useState(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve(overrideStore?.get?.(circleId)).then((o) => { if (live) setOwnOverride(o ?? null); }).catch(() => {});
+    return () => { live = false; };
+  }, [overrideStore, circleId]);
+  const setOwn = useCallback(async (key, on) => {
+    if (!overrideStore?.update) return;
+    try { setOwnOverride(await overrideStore.update(circleId, circleOwnPatch(key, on, ownOverride))); } catch { /* the row shows what is held */ }
+  }, [overrideStore, circleId, ownOverride]);
   const [expanded, setExpanded] = useState({});
+  const [openFolds, setOpenFolds] = useState({});   // the own part's folds the person opened (app names)
   // May THIS viewer's Save count? The policy is the admins' (a member's statement is dropped by every other device):
   // the roster + who I am, read once; until they answer, Save waits greyed (fail closed).
   const [saveRoster, setSaveRoster] = useState({ members: [], myRef: '' });
@@ -136,6 +151,32 @@ export default function CircleSettingsScreen({
   useEffect(() => { refreshPolicyProposals(); }, [refreshPolicyProposals]);
   // the alpha's "Geavanceerd" fold (alphaSurface.js ADVANCED_SETTINGS) — closed until tapped; web parity
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  // "Find a setting" (web parity): this circle's declared controls, searched; a result scrolls its row into view and
+  // marks it, opening the fold first when the row is folded there
+  const [findQuery, setFindQuery] = useState('');
+  const findResults = circleSettingsSearch(basisManifest, findQuery, { t });
+  const foundStyle = useSettingsFoundStyle();
+  const [foundCtl, setFoundCtl] = useState(null);
+  const scrollRef = useRef(null);
+  const connYRef = useRef(0);
+  const rowYRef = useRef({});
+  const pendingRef = useRef(null);
+  const scrollToRow = (id) => scrollRef.current?.scrollTo({ y: Math.max(0, connYRef.current + rowYRef.current[id] - theme.space.lg), animated: true });
+  const rowLayout = (id) => (e) => {
+    rowYRef.current[id] = e.nativeEvent.layout.y;
+    if (pendingRef.current === id) { pendingRef.current = null; scrollToRow(id); }
+  };
+  const chooseFound = (r) => {
+    setFindQuery('');
+    if (r.folded) setAdvancedOpen(true);
+    setFoundCtl(r.id);
+    if (rowYRef.current[r.id] === undefined) pendingRef.current = r.id; else scrollToRow(r.id);
+  };
+  useEffect(() => {
+    if (!foundCtl) return undefined;
+    const h = setTimeout(() => setFoundCtl(null), SETTINGS_FOUND_MARK_MS);
+    return () => clearTimeout(h);
+  }, [foundCtl]);
   const [guidedOpen, setGuidedOpen] = useState(false);   // Theme B — guided-setup chatbot modal
   const [storageNote, setStorageNote] = useState(null);  // §4 — pinboard storage-policy rejection note
   const baselinePodRef = useRef(undefined);              // §4 — pod tier at load (push only on change)
@@ -257,7 +298,10 @@ export default function CircleSettingsScreen({
       // only what changed (applied over the policy as it is when an admin accepts it); nothing changed → nothing to propose
       const patch = policyPatch(entryPolicyRef.current, working);
       if (Object.keys(patch).length === 0) { onBack?.(); return; }
-      await onProposePolicy?.(circleId, patch, { asMember: saveControl.propose === true });
+      // not sent (the act strip says why: a held restore's history, a missing handle) → the screen stays, the change on
+      // it as the person made it, to send again (web parity: circleApp's settings save stays on `!sent.ok`)
+      const sent = await onProposePolicy?.(circleId, patch, { asMember: saveControl.propose === true });
+      if (sent && sent.ok === false) return;
       await refreshPolicyProposals();
     } else {
       // a save the circle never got is not a save: nothing changed here, say so and stay (try again)
@@ -295,17 +339,17 @@ export default function CircleSettingsScreen({
   return (
     <>
     <View style={styles.page} testID="circle-settings">
-      <View style={styles.bar}>
-        <Pressable onPress={onBack} accessibilityRole="button" testID="circle-settings-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
-        </Pressable>
-      </View>
-      {/* D / consumer-switch (MOBILE) — header label FROM the manifest
-          projection: `settings` op's surfaces.page.labelKey → renderMobile →
-          pageLabel → t(). Falls back to t('circle.settings.title') when no page. */}
-      <Text style={styles.title}>{pageLabel(SETTINGS_PAGE, t, t('circle.settings.title'))}</Text>
+      {/* the page header (the shared part): "‹ <the circle>" on its own line above the title. The title comes from the
+          manifest projection: the `settings` op's surfaces.page.labelKey → renderMobile → pageLabel → t(); else
+          t('circle.settings.title'). */}
+      <ScreenHeader back={typeof onBack === 'function' ? { label: backPlace, onBack } : null}
+        title={pageLabel(SETTINGS_PAGE, t, t('circle.settings.title'))} testID="circle-settings-header" backTestID="circle-settings-back" />
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body} testID="circle-settings-scroll">
+      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body} testID="circle-settings-scroll">
+        {SETTINGS_CONTROLS.length ? (
+          <SettingsSearchField value={findQuery} onChange={setFindQuery} placeholder={t('circle.settings_search.field')} results={findResults}
+            noneText={t('circle.settings_search.none')} labelOf={t} onChoose={chooseFound} testID="circle-settings-search" />
+        ) : null}
         {/* Theme B — walk the basics in chat, then pre-fill the form below (the GUI hand-off). */}
         <Pressable
           style={styles.guided}
@@ -330,6 +374,36 @@ export default function CircleSettingsScreen({
             />
           </View>
         ))}
+
+        {/* the person's own part: their switches for this circle, saved at once (not by the circle's Save) — web parity */}
+        {overrideStore?.update ? (
+          <View testID="circle-settings-own">
+            <Text style={styles.section}>{t(CIRCLE_OWN_HEADING_KEY)}</Text>
+            {circleOwnParts(circleOwnRows(ownOverride, { policy: working, sources })).map((part) => {
+              const ownRow = (r) => (
+                <View key={r.key}>
+                  <View style={styles.row}>
+                    <Text style={styles.rowLabel}>{circleOwnRowLabel(r, t)}</Text>
+                    <Switch /* sets: store:member-override — the person's own choice for this circle */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
+                      value={r.on}
+                      onValueChange={(v) => { setOwn(r.key, v); }}
+                      testID={`own-${r.key}`}
+                    />
+                  </View>
+                  {r.hintKey ? <Text style={styles.ownHint}>{t(r.hintKey)}</Text> : null}
+                </View>
+              );
+              if (part.kind === 'head') return <Text key={`head-${part.key}`} style={styles.ownGroup}>{t(part.key)}</Text>;
+              if (part.kind === 'row') return ownRow(part.row);
+              return (
+                <Fold key={`fold-${part.app}`} label={circleOwnFoldLabel(part, t)} open={!!openFolds[part.app]}
+                  onToggle={(open) => setOpenFolds((f) => ({ ...f, [part.app]: open }))} testID={`own-fold-${part.app}`}>
+                  {part.rows.map(ownRow)}
+                </Fold>
+              );
+            })}
+          </View>
+        ) : null}
 
         {/* S6.C deep — which whole apps this circle composes (catalogue scope). */}
 
@@ -382,14 +456,14 @@ export default function CircleSettingsScreen({
         {/* Phase 4 §9 — Connection & transport controls (manifest-declared). The enabledWhen fold
             greys out incompatible options (route × capability); web parity with circleSettings.js. */}
         {SETTINGS_CONTROLS.length ? (
-          <View testID="circle-settings-connection">
+          <View testID="circle-settings-connection" onLayout={(e) => { connYRef.current = e.nativeEvent.layout.y; }}>
             <Text style={styles.section}>{t('circle.settings.connection')}</Text>
             {SETTINGS_CONTROLS.filter((ctl) => advancedOpen || !isAdvancedSetting(`control:${ctl.id}`)).map((ctl) => {
               const cs = controlEnable[ctl.id] || { enabled: true };
               if (ctl.kind === 'choice') {
                 const current = transport?.mode || (ctl.of && ctl.of[0]);
                 return (
-                  <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}`}>
+                  <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}`}>
                     <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                     <View style={styles.chipRow}>
                       {(ctl.of || []).map((opt) => {
@@ -412,7 +486,7 @@ export default function CircleSettingsScreen({
                 // Decision 3's admin control — same shared row model as web, so neither shell can offer a
                 // different set of kinds or compute a different next list (invariants #1/#2).
                 return (
-                  <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}`}>
+                  <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}`}>
                     <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                     <View style={styles.chipRow}>
                       {multiControlRows(ctl, working).map((r) => (
@@ -432,7 +506,7 @@ export default function CircleSettingsScreen({
               }
               if (ctl.kind === 'text') {
                 return (
-                  <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}`}>
+                  <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}`}>
                     <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                     <ThemedTextInput style={styles.input} value={relayInput} editable={cs.enabled}
                       placeholder={t('circle.settings.relayEndpoint_placeholder')} autoCapitalize="none"
@@ -455,7 +529,7 @@ export default function CircleSettingsScreen({
                 // Device-scoped toggle (wake-nudges): state lives on the DEVICE (`transport`),
                 // dispatches its op via runControl — never a circle-policy patch (web parity).
                 return (
-                  <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}${cs.enabled ? '' : '-disabled'}`}>
+                  <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}${cs.enabled ? '' : '-disabled'}`}>
                     <View style={styles.row}>
                       <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                       <Switch /* sets: op:* — the control's declared op */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
@@ -463,13 +537,13 @@ export default function CircleSettingsScreen({
                         onValueChange={(v) => runControl(ctl.opId, { [ctl.arg]: v })} testID={`control-${ctl.id}-switch`} />
                     </View>
                     {ctl.hintKey ? <Text style={styles.hintText}>{t(ctl.hintKey)}</Text> : null}
-                    {!cs.enabled && ctl.disabledHintKey ? <Text style={styles.note}>{t(ctl.disabledHintKey)}</Text> : null}
+                    {!cs.enabled && (cs.hintKey || ctl.disabledHintKey) ? <Text style={styles.note}>{t(cs.hintKey || ctl.disabledHintKey)}</Text> : null}
                   </View>
                 );
               }
               // toggle → circle-policy field (patch), route-gated by enabledWhen.
               return (
-                <View key={ctl.id} style={styles.controlRow} testID={`control-${ctl.id}${cs.enabled ? '' : '-disabled'}`}>
+                <View key={ctl.id} onLayout={rowLayout(ctl.id)} style={[styles.controlRow, foundCtl === ctl.id && foundStyle]} testID={`control-${ctl.id}${cs.enabled ? '' : '-disabled'}`}>
                   <View style={styles.row}>
                     <Text style={styles.rowLabel}>{t(ctl.labelKey)}</Text>
                     <Switch /* sets: policy:* — the control's declared policy field */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
@@ -477,7 +551,7 @@ export default function CircleSettingsScreen({
                       onValueChange={(v) => patch({ [ctl.policyField]: v })} testID={`control-${ctl.id}-switch`} />
                   </View>
                   {ctl.hintKey ? <Text style={styles.hintText}>{t(ctl.hintKey)}</Text> : null}
-                  {!cs.enabled && ctl.disabledHintKey ? <Text style={styles.note}>{t(ctl.disabledHintKey)}</Text> : null}
+                  {!cs.enabled && (cs.hintKey || ctl.disabledHintKey) ? <Text style={styles.note}>{t(cs.hintKey || ctl.disabledHintKey)}</Text> : null}
                 </View>
               );
             })}
@@ -495,7 +569,7 @@ export default function CircleSettingsScreen({
           <Text style={styles.advancedToggleText}>{advancedOpen ? '▾' : '▸'} {t('circle.settings.advanced')}</Text>
         </Pressable>
         {/* the folded group, in one place (web parity: the <details> fold sits below the essentials) */}
-        {ENUM_AXES.filter((axis) => isAdvancedSetting(`axis:${axis}`)).map((axis) => (
+        {ENUM_AXES.filter((axis) => advancedOpen && isAdvancedSetting(`axis:${axis}`)).map((axis) => (
           <View key={axis}>
             <Text style={styles.section}>{t(`circle.settings.${axis}`)}</Text>
             {CIRCLE_POLICY_ENUMS[axis].map((opt) => {
@@ -776,13 +850,12 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   advancedToggle: { paddingVertical: 10, marginTop: 14 },
   advancedToggleText: { fontWeight: '600', color: theme.color.inkSoft },
   page:        { flex: 1, paddingHorizontal: 16, paddingTop: 12 + (insets?.top ?? 0), backgroundColor: theme.color.paper },
-  bar:         { flexDirection: 'row', alignItems: 'center', minHeight: 22 },
-  back:        { fontSize: 13, color: theme.color.inkSoft },
-  title:       { fontSize: 24, fontWeight: '600', fontFamily: theme.font.serif, color: theme.color.ink, marginVertical: 10 },
   body:        { paddingBottom: 24 },
   section:     { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: theme.color.inkSoft, marginTop: 16, marginBottom: 4 },
   row:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7 },
   rowLabel:    { fontSize: 14, color: theme.color.ink, flexShrink: 1, paddingRight: 8 },
+  ownHint:     { fontSize: theme.type.small, color: theme.color.inkSoft, marginBottom: theme.space.sm },
+  ownGroup:    { fontSize: theme.type.small, fontWeight: theme.weight.medium, color: theme.color.ink, marginTop: theme.space.md },
   // radio-as-box — selected option boxed with a terracotta ring.
   optBox:        { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, backgroundColor: theme.color.paper, paddingHorizontal: 12, marginBottom: 8 },
   optBoxSelected:{ borderColor: theme.color.accent, backgroundColor: theme.color.card },

@@ -18,8 +18,8 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const X = 'thuis-circle';
-const Y = 'werk-circle';
+let X;
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
 const contactsOf = async (node) => (await node.agent.callSkill('pinboard', 'listContacts', {}))?.contacts ?? [];
@@ -51,13 +51,13 @@ describe("a profile's facts follow to the devices holding that self — without 
     phone = await bootRealAgentNode('phone', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
-    await createCircle(phone, { groupId: X, name: 'Thuis' });
+    await createCircle(phone, { setId: (id) => { X = id; }, name: 'Thuis' });
     await bindCircleAddresses([phone], X);
     w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: w, relayUrl: relay.url })).ok).toBe(true);
-    const st = createInitial();
-    st.groupId = Y; st.name = 'Werk'; st.purpose = 't'; st.persona = w;
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+    const st = createInitial();   // the create mints the id, for the persona, bound first (the agent's seam)
+    st.name = 'Werk'; st.purpose = 't'; st.persona = w; st.relayUrl = relay.url;
+    Y = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], X, Y);
     box = await enrol('box', (await phone.agent.callSkill('household', 'buildEnrollOffer', {})).uri, ['default']);
     laptop = await enrol('laptop', (await phone.agent.callSkill('household', 'buildEnrollOffer', {})).uri, ['default', w]);

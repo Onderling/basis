@@ -11,7 +11,7 @@
  * (`pickWebBackend` on web, `createAsBackend` on mobile) must sit inside `sealedLocalBackend(...)`.
  *
  * The same rule covers the per-circle KEY vault, and that one is why this guard is not paranoia. The
- * vault at `cc-circle-pod` holds two private keys per circle. It is built in the SHELLS, so
+ * vault at `basis.circle-pod` holds two private keys per circle. It is built in the SHELLS, so
  * `realAgent`'s `sealedVault()` never reached it, and its rows sat readable on the disk right next to
  * the content they decrypt — found 2026-09-10, by a test that read the raw store instead of the store.
  * A vault constructor in a shell must sit inside `sealedLocalVault(...)`.
@@ -40,6 +40,10 @@ const FILES = [
   // makes sure the snapshot's backend keeps its wrapper on both shells.
   { path: 'apps/basis/web/v2/circleApp.js',                        factory: 'backendSnapshotIo', wrapper: 'sealedLocalBackend' },
   { path: 'apps/basis-mobile/App.js',                              factory: 'backendSnapshotIo', wrapper: 'sealedLocalBackend' },
+  // A RECEIVED FILE'S BYTES, kept beside the thread (IndexedDB on web, a file on the phone). Written as the plain base64
+  // of the photo until 2026-11-25, while the thread pointing to it was sealed. The box keeps no file bytes.
+  { path: 'apps/basis/web/v2/circleApp.js',                        factory: 'createAttachmentBlobStore',   wrapper: 'sealedBlobStore' },
+  { path: 'apps/basis-mobile/src/core/agentBundle.js',             factory: 'createAttachmentBlobStoreRN', wrapper: 'sealedBlobStore' },
 ];
 
 /**
@@ -48,8 +52,11 @@ const FILES = [
  */
 const SAME_SEAL = { sealedLocalBackend: ['sealedLocalBackend', 'sealedNamedBackend'] };
 
+/** Where each wrapper is defined, for the Fix line. */
+const SEAL_HOME = { sealedLocalBackend: 'apps/basis/src/v2/localStoreSeal.js', sealedLocalVault: 'apps/basis/src/v2/localStoreSeal.js', sealedBlobStore: 'apps/basis/src/v2/attachmentBlobStore.js' };
+
 /** Sealed by realAgent instead, so the shell hands it over bare. Matched on the store name. */
-const SEALED_ELSEWHERE = /cc-agent-registry/;
+const SEALED_ELSEWHERE = /basis.agent-registry|storageName\('agentRegistry'\)/;   // by its name, or its register id
 
 const problems = [];
 let checked = 0;
@@ -74,8 +81,37 @@ for (const { path, factory, wrapper } of FILES) {
     // an unrelated call cannot vouch for one.
     const window = lines.slice(Math.max(0, i - 3), i + 4).join('\n');
     if ((SAME_SEAL[wrapper] ?? [wrapper]).some((w) => window.includes(`${w}(`))) return; // the ordinary, correct shape
-    problems.push({ path, line: i + 1, text: line.slice(0, 120) });
+    problems.push({ path, line: i + 1, text: `${line.slice(0, 120)}\n      Fix: wrap the ${factory}(…) construction in ${wrapper}(…) within three lines of it (${SEAL_HOME[wrapper] ?? 'apps/basis/src/v2/localStoreSeal.js'}); if it is genuinely sealed somewhere else, say so where the exemption is listed (SEALED_ELSEWHERE in scripts/lint-sealed-at-rest.mjs).` });
   });
+}
+
+// A STORE A SHELL BUILDS FOR ITSELF through the persist builder. `buildHouseholdDataSource` without a strategy
+// returns the adapter unsealed: the contact DMs on web and phone and the phone's circle lists were written as plain
+// text that way (found 2026-11-25) while the box sealed its copy, and the factory list above never named the builder.
+// In a shell file every call must carry a strategy within a few lines; `buildShellSealedDataSource`
+// (src/v2/shellSealedDataSource.js) is the way a shell builds one: sealed, and never before the key.
+{
+  const { readdirSync, statSync } = await import('node:fs');
+  const SHELL_ROOTS = ['apps/basis/web', 'apps/basis-mobile/src', 'apps/basis-mobile/App.js', 'apps/basis/bin'];
+  const shellFiles = [];
+  const walk = (rel) => {
+    let st; try { st = statSync(rel); } catch { return; }
+    if (st.isFile()) { if (/\.(m?js)$/.test(rel) && !/\.test\.|\.spec\./.test(rel)) shellFiles.push(rel); return; }
+    for (const n of readdirSync(rel)) { if (n === 'node_modules' || n.startsWith('.') || n === 'test' || n === 'dist') continue; walk(`${rel}/${n}`); }
+  };
+  for (const r of SHELL_ROOTS) walk(r);
+  for (const path of shellFiles) {
+    const lines = readFileSync(path, 'utf8').split('\n');
+    lines.forEach((raw, i) => {
+      const line = raw.trim();
+      if (line.startsWith('*') || line.startsWith('//') || line.startsWith('import ')) return;
+      if (!/\bbuildHouseholdDataSource\s*\(/.test(line)) return;
+      checked += 1;
+      const window = lines.slice(i, i + 4).join('\n');
+      if (/\bstrategy\s*:/.test(window)) return;
+      problems.push({ path, line: i + 1, text: `${line.slice(0, 100)}  ← a shell's own store without the content seal: use buildShellSealedDataSource` });
+    });
+  }
 }
 
 if (problems.length) {

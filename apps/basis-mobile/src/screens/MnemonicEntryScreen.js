@@ -47,6 +47,8 @@ export default function MnemonicEntryScreen({ onSubmit, onCancel } = {}) {
     >
       <Text style={styles.title}>{t('mnemonic.entry.title')}</Text>
       <Text style={styles.lede}>{t('mnemonic.entry.lede')}</Text>
+      {/* where the circles come from: ONE sentence for every restore screen (the welcome's, this one, the finish) */}
+      <Text style={styles.lede}>{t('circle.restore_finish.circles_come_back')}</Text>
 
       <ThemedTextInput
         style={styles.input}

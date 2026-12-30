@@ -88,7 +88,28 @@ describe('scope-leak guard', () => {
     expect(names(src)).not.toContain('prop');
   });
 
-  it('forward protection: the scanned RN shell is clean today', () => {
+  // A body moved out of the agent's closure into a module of its own keeps naming what the closure held. It loads
+  // fine and throws only on the path that runs it; a catch around that path swallows the ReferenceError.
+  it('flags a closure name a module moved out of the agent still uses', () => {
+    const src = `
+import { sealFor } from './seal.js';
+export function rekeyPersona({ persona }) {
+  const next = keyRail.next(persona);   // keyRail lived in the agent's closure
+  return sealFor(next);
+}`;
+    expect(names(src)).toEqual(['keyRail']);
+  });
+
+  it('does NOT flag an undeclared name under typeof (how shared code asks which runtime it runs in)', () => {
+    const src = `export const inBrowser = () => typeof window !== 'undefined' && typeof indexedDB !== 'undefined';`;
+    expect(names(src)).toEqual([]);
+  });
+
+  it('the agent modules are scanned: what the agent split moves out is held too', () => {
+    expect(scopedFiles().some((f) => f.startsWith('apps/basis/src/core/agent/'))).toBe(true);
+  });
+
+  it('forward protection: every scanned folder is clean today', () => {
     const dirty = [];
     for (const rel of scopedFiles()) {
       const leaks = findScopeLeaks(readFileSync(join(REPO_ROOT, rel), 'utf8'));

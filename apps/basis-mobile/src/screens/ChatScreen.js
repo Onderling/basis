@@ -60,9 +60,12 @@ import { makePeerRouter }      from '../../../basis/src/core/handlers/peerRouter
 // The phone's inbound wiring, composed once (src/core/phoneInboundWiring.js) over the handler map every shell shares
 // (src/v2/inboundWiring.js); this screen hands in only its paint.
 import { buildPhoneInboundWiring } from '../core/phoneInboundWiring.js';
+import { circleMediaBlobs } from '../core/circleMedia.js';
 import { stashEnrollOffer }   from '../../../basis/src/v2/enrollOffer.js';
 import { useTheme }          from './v2/themeContext.js';
 import { consumeEnrollOffer, consumeCircleEntry } from '../../../basis/src/v2/enrollOffer.js';
+import { takeUpPoint } from '../../../basis/src/v2/connectionPoints.js';
+import { phonePointTakeUp } from '../core/relaySettingRN.js';
 import { makeCirclePolicyStoreRN } from '../core/circleStoresRN.js';
 import { makeHandleChatMessage }
                                from '../../../basis/src/core/handlers/chatMessage.js';
@@ -84,6 +87,7 @@ import { makeCalendarOutboundHook }
 import { interceptButtonTap }       from '../core/buttonSpecials.js';
 import { buildMobileLocalBuiltins } from '../core/hostOps.js';
 import { wizardModalFor }           from '../core/wizardRegistry.js';
+import { pickRecoveryFile }         from '../core/pickRecoveryFile.js';
 import { EventLog }                 from '../../../basis/src/eventLog.js';
 import LogsPanel                    from '../../../basis/src/rn/screens/LogsPanel.js';
 import RecordDetailModal            from '../../../basis/src/rn/screens/RecordDetailModal.js';
@@ -99,6 +103,7 @@ import { OidcSessionRN }            from '@onderling/oidc-session-rn';
 import * as SecureStore             from 'expo-secure-store';
 import { ExpoSecureStore }          from '@onderling/react-native/ports';
 import AsyncStorage                 from '@react-native-async-storage/async-storage';
+import { matchDeclines } from '../core/matchDeclinesStore.js';   // this phone's "not for me" list, read by the matcher
 import SlashFAB            from '../rn/SlashFAB.js';
 import ThreadDrawer        from '../rn/ThreadDrawer.js';
 import MultiFieldFormBubble from '../rn/MultiFieldFormBubble.js';
@@ -107,11 +112,11 @@ import MultiFieldFormBubble from '../rn/MultiFieldFormBubble.js';
 // values matching one of the registered URI schemes (onderling-contact://,
 // onderling-invite://, basis://).  Substrate at
 // @onderling/react-native/qr/view wraps react-native-qrcode-svg.
-import { QrCodeView }     from '@onderling/react-native/qr/view';
+import QrWithNote         from './v2/QrWithNote.js';
 import QrScannerModal     from '../rn/QrScannerModal.js';
 // L125 — a scanned contact card asks first what the contact will see of you (web parity)
-import { classifyQrPayload } from '@onderling/react-native/qr';
-import { getBasisClassifiers } from '../core/qrClassifiers.js';
+import { routeScan, scanSayKey } from '../../../basis/src/v2/scanRoute.js';   // the one scan router (lint-scan-schemes)
+import { keepRelayCode } from '../../../basis/src/v2/inviteDeepLink.js';   // a link's relay tester code
 // Extension install (feedback-extension mobile parity) — consent sheet + controller.
 import ExtensionConsentSheet from './v2/ExtensionConsentSheet.js';
 import { useExtensionInstall } from '../core/extensionInstallRN.js';
@@ -156,6 +161,7 @@ export default function ChatScreen({
   // The receiver path here routes through it; rehydrator + future catch-up paths
   // share the same instance so dedup state is unified.  Pre-ε.1 prop name
   // `circleChatDedup` no longer exists — App.js owns the inbox now.
+  addressesLearned = null,    // the App-owned fallback offer looks again: a member's address was learned
   chatStoredReceipt = null,   // the App-owned receipt sender — shared with the inbox (one policy, two paths)
   // Delivery honesty — the shared per-message map (App.js owns it); inbound receipts advance it here.
   deliveryStateMap = null,
@@ -163,10 +169,6 @@ export default function ChatScreen({
   // so the launcher's editor sees the same store the receiver writes to.
   circleRecipePendingStore = null,
   circleRecipeDedup = null,
-  // γ-next.rules — pending-rules cache + dedup, mirrors the recipe wire.
-  // Launcher's rules editor reads from this store; receiver writes here.
-  circleRulesPendingStore = null,
-  circleRulesDedup = null,
   // The circle's policy on the governance lane (App.js builds it): applied here, where the governance rail is.
   circlePolicyLane = null,
   // 5.4c (2026-05-30) — App.js owns the OidcSessionRN so the v2 circle
@@ -237,7 +239,13 @@ export default function ChatScreen({
   // OidcSessionRN holds tokens in SecureStore (restored on mount).
   // `buildMobilePodAuth` adapts both into the podAuth shape that
   // localBuiltins (signin / signout / whoami) consumes.
-  const authHook = useBasisAuth();
+  // THE CHOSEN PROVIDER reaches the hook as its prop (its issuer is a prop and re-discovers when it changes): a sign-in
+  // asks for a provider (`chooseIssuer`) and waits until the hook is ready for it (`hookNow`, podAuth.js). Until
+  // 2026-11-27 the hook was made with no issuer, so every choice signed in at the default provider.
+  const [authIssuer, setAuthIssuer] = useState(undefined);   // undefined = the package's default provider
+  const authHook = useBasisAuth(authIssuer ? { issuer: authIssuer } : {});
+  const authHookRef = useRef(authHook);
+  authHookRef.current = authHook;
   // 5.4c — prefer the App-owned sessionRef so the v2 circle launcher
   // shares this OidcSessionRN.  Standalone mounts (older tests, future
   // harnesses) fall back to a screen-local ref.
@@ -253,7 +261,10 @@ export default function ChatScreen({
     sessionRef.current?.restoreFromVault?.().catch(() => { /* fresh install */ });
   }, [sessionRefProp, sessionRef]);
   const podAuth = useMemo(() => {
-    const base = buildMobilePodAuth({ hook: authHook, session: sessionRef.current });
+    const base = buildMobilePodAuth({
+      hook: authHook, session: sessionRef.current,
+      hookNow: () => authHookRef.current, chooseIssuer: (url) => setAuthIssuer(url),
+    });
     // 5.4c — fire onSessionChanged after operations that mutate the
     // session, so App.js can refresh the circle launcher's podWriter
     // ref without ChatScreen needing to know about it.
@@ -278,6 +289,7 @@ export default function ChatScreen({
   const podAuthRef = useRef(podAuth);
   podAuthRef.current = podAuth;
   const stablePodAuth = useMemo(() => ({
+    completesInPlace: true,   // podAuth.js: the signin op waits for the phone's sign-in and says how it ended
     startSignIn: (...a) => podAuthRef.current.startSignIn(...a),
     signOut: (...a) => podAuthRef.current.signOut(...a),
     getCurrentSession: (...a) => podAuthRef.current.getCurrentSession?.(...a),
@@ -454,14 +466,15 @@ export default function ChatScreen({
     // only its paint: the main-thread bubble and how it asks the catch-up's consent question (a platform dialog here,
     // a circle bubble on web). The default handler below (the main-thread bubble) stays the screen's.
     const { handlers, lanes } = buildPhoneInboundWiring({
-      bundle, agent, callSkill, contactChannel,
+      bundle, agent, callSkill, contactChannel, t,
+      getMatchDeclines: () => matchDeclines.read(),   // what the person said "not for me" to, on this phone
       // the bundle's shared redeem map, so a join made from the launcher correlates here too; the ref is the fallback
       pendingRedeems: pendingPeerRedeems ?? pendingPeerRedeemsRef.current,
       sharedWithMeStore: sharedWithMeStore ?? null,
-      eventLog: eventLogRef.current, deliveryStateMap, chatStoredReceipt, onCirclesChanged,
+      eventLog: eventLogRef.current, deliveryStateMap, chatStoredReceipt, addressesLearned, onCirclesChanged,
       recipe: circleRecipePendingStore ? { pendingStore: circleRecipePendingStore, dedup: circleRecipeDedup } : null,
-      rules: circleRulesPendingStore ? { pendingStore: circleRulesPendingStore, dedup: circleRulesDedup } : null,
       circlePolicyLane,
+      circleMediaBlobs,
       paint: {
         addMainBubble,
         // Above the auto-allow ceiling the person gets the real question, as a platform dialog here.
@@ -479,7 +492,7 @@ export default function ChatScreen({
       },
     });
     const { gov: govCatchUp, membership: memCatchUp, key: keyCatchUp,
-            task: itemsCatchUp, chat: chatCatchUp, podChat: podChatCatchUp } = lanes.catchUps;
+            task: itemsCatchUp, chat: chatCatchUp, pod: podCatchUp } = lanes.catchUps;
 
     // THE START QUEUE (shared, startQueue.js) — once per app launch; after that the LIVE fan keeps the log current. The
     // circle on screen first, then my own devices (grants first), then every other circle, one step at a time: every
@@ -510,6 +523,9 @@ export default function ChatScreen({
         sendPeerMessage: (to, payload, opts2) => bundle.agent.sendPeerMessage(to, payload, opts2),
         storage: AsyncStorage,
         registerCirclePresence: (ids) => bundle.registerCirclePresence?.(ids),
+        // the point a restore's file or an offer names for a circle: taken up as a point added by hand is (with no
+        // relay yet it becomes the relay), and listed as that circle's (web parity)
+        takeUpPoint: async (url, circleId) => takeUpPoint(url, await phonePointTakeUp(bundle, AsyncStorage, { circleId })),
         // The content lanes' targeted pulls (tasks + chat), aimed at the offer's sibling by
         // address — the requestAll kicks walk the roster, still empty on an enrolling boot.
         contentPulls: (circleId, siblingAddress) => Promise.allSettled([
@@ -533,27 +549,27 @@ export default function ChatScreen({
     // The build's feedback contact is OFFERED at the feedback door, never added here (web parity): a boot adds
     // nobody to the book.
     // Pod-only circles never fan — read their statement rows back on the same kick.
-    if (podChatCatchUp && !globalThis.__onderlingPodChatCatchUpKicked) {
-      globalThis.__onderlingPodChatCatchUpKicked = true;
+    if (podCatchUp && !globalThis.__onderlingPodCatchUpKicked) {
+      globalThis.__onderlingPodCatchUpKicked = true;
       setTimeout(async () => {
         try {
-          await podChatCatchUp.catchUpAll(await myCircleIds(bundle.callSkill));
+          await podCatchUp.catchUpAll(await myCircleIds(bundle.callSkill));
         } catch { /* best-effort — the next launch retries */ }
       }, 4000);
     }
     // …and when a circle is opened and when the app comes back to the front (web parity; no timer)
-    if (podChatCatchUp && !globalThis.__onderlingPodReadBack) {
-      globalThis.__onderlingPodReadBack = composePhonePodReadBack({ podChatCatchUp, callSkill: bundle.callSkill });
+    if (podCatchUp && !globalThis.__onderlingPodReadBack) {
+      globalThis.__onderlingPodReadBack = composePhonePodReadBack({ podCatchUp, callSkill: bundle.callSkill });
       AppState.addEventListener?.('change', (st) => { if (st === 'active') globalThis.__onderlingPodReadBack?.onForeground().catch(() => {}); });
     }
     // Background-fetch: when the OS grants a background slot, run the SAME catch-ups the boot kicks
     // run — pod chat read-back + frontier replay — so messages land while the app is backgrounded.
-    if ((podChatCatchUp || chatCatchUp) && !globalThis.__onderlingBgSyncWired) {
+    if ((podCatchUp || chatCatchUp) && !globalThis.__onderlingBgSyncWired) {
       globalThis.__onderlingBgSyncWired = true;
       wireBackgroundSync({
         runOnce: async () => {
           try {
-            if (podChatCatchUp) await podChatCatchUp.catchUpAll(await myCircleIds(bundle.callSkill));
+            if (podCatchUp) await podCatchUp.catchUpAll(await myCircleIds(bundle.callSkill));
             if (chatCatchUp) await chatCatchUp.requestAll({ callSkill: bundle.callSkill });
           } catch { /* a background slot is best-effort; the next slot retries */ }
         },
@@ -1408,6 +1424,8 @@ export default function ChatScreen({
             // the launcher's join gets (agentBundle `joinWizardSeams`). This host is where a TAPPED INVITE LINK lands; it
             // once passed no address seam, so a join from a link wrote no membership record. Other wizards ignore them.
             {...(bootState.kind === 'ready' ? (bootState.bundle.joinWizardSeams ?? {}) : {})}
+            // the recovery file's picker: the restore wizard offers its optional file with it; other wizards ignore it
+            onPickFile={pickRecoveryFile}
             // Post-join reachability (G13). Only consumed by JoinGroupWizardModal; other wizards ignore it.
             //
             // This host is where a TAPPED INVITE LINK lands, and it passed neither of the two things a join
@@ -1549,9 +1567,12 @@ export default function ChatScreen({
     const url = pendingLinkRef.current;
     if (!url) return;
     pendingLinkRef.current = null;
-    const res = classifyQrPayload(url, getBasisClassifiers());
-    console.info(`[link] drained → kind=${res?.kind ?? 'none'}`);
-    onQrScanResult(res);
+    // through the one router: a link that opens nothing here (made for the bot's chat) is said, never dropped
+    const r = routeScan(url);
+    console.info(`[link] drained → kind=${r?.kind ?? 'none'}`);
+    const say = r.kind !== 'unknown' ? scanSayKey(r) : null;
+    if (say) { sayToPerson(t(say)); return; }
+    onQrScanResult({ kind: r.kind, payload: r.payload });
   }
 
   // What a link says to the person, from this HIDDEN shell (App.js mounts it out of sight for its peer wiring): a native
@@ -1589,6 +1610,8 @@ export default function ChatScreen({
       // and a mismatch silently renders nothing (the bug: /scan-qr of
       // a onderling-invite:// did nothing because 'joinGroup' wasn't a
       // registered wizard).
+      // a relay tester code the link brought (`?relay=&code=`) is kept for that relay first, as the launcher's scan does
+      if (payload && typeof payload === 'object') await keepRelayCode(bootState?.bundle?.callSkill, payload);
       setPendingWizard({ opId: 'joinGroupWizard', args: { invite: payload } });
       return;
     }
@@ -1761,7 +1784,7 @@ function MessageBubble({ msg, onButtonTap, onFollowUpTap, onQuickReplyTap, onFor
                 </Text>
                 {valueIsQr && (
                   <View style={styles.recordQrFrame}>
-                    <QrCodeView value={f.value} size={200} />
+                    <QrWithNote value={f.value} size={200} />
                   </View>
                 )}
               </View>

@@ -87,8 +87,8 @@ describe('the primer stands on its own', () => {
 describe('presence covers what the substrate holds, not what the launcher shows', () => {
   it('web takes the circle ids for relay registration from listMyCircles, never from the render cache alone', () => {
     const bare = code(SHELLS.web);
-    const fn = bare.slice(bare.indexOf('function registerCirclePresence('), bare.indexOf('\n}', bare.indexOf('function registerCirclePresence(')));
-    expect(fn, 'registerCirclePresence must read the substrate').toMatch(/listMyCircles/);
+    const fn = bare.slice(bare.indexOf('function registerPresenceRound('), bare.indexOf('\n}', bare.indexOf('function registerPresenceRound(')));
+    expect(fn, 'the presence round must read the substrate').toMatch(/listMyCircles/);
   });
   it('the launcher list is a VIEW: it hides pair circles, and that is fine — presence must not read it', () => {
     expect(code('apps/basis/src/v2/circleModel.js')).toMatch(/isPairCircleId/);

@@ -245,16 +245,21 @@ export function claimClusterEqual(a, b) {
  * @param {object} base      the row the content merge kept
  * @param {object|null} local
  * @param {object} incoming
- * @param {Array<{clock:string, fields:string[]}>} sets
+ * @param {Array<{clock:string, fields:string[], stamped?:boolean}>} sets
  * @returns {object} `base` with every set taken from its newer side (a new object only when something changed)
  */
 export function mergeFieldClocks(base, local, incoming, sets) {
   if (!Array.isArray(sets) || sets.length === 0 || !base) return base;
-  const at = (row, clock) => (Number.isFinite(row?.[clock]) ? row[clock] : -Infinity);
+  // a STAMPED set (the store's own counter) counts no newer than its row's own clock: a writer cannot make one set
+  // outlast the rest of the row by stamping it high
+  const at = (row, clock, stamped) => {
+    const v = Number.isFinite(row?.[clock]) ? row[clock] : -Infinity;
+    return stamped && Number.isFinite(row?.clock) ? Math.min(v, row.clock) : v;
+  };
   let out = base;
-  for (const { clock, fields } of sets) {
-    const l = at(local, clock);
-    const i = at(incoming, clock);
+  for (const { clock, fields, stamped = false } of sets) {
+    const l = at(local, clock, stamped);
+    const i = at(incoming, clock, stamped);
     if (l === i) continue;                       // same clock: the content winner's set stands
     const from = l > i ? local : incoming;
     if (from === base) continue;

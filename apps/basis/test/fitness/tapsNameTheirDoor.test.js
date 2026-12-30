@@ -32,16 +32,17 @@ const NOT_A_PERSONS_ACT = {
     // `removeReportedItem`: an admin carrying out a governed report decision (the governance layer is its gate), the
     // fallback after `deleteCircleItem` (a call to an op nobody declares: ledger L1048)
     'pinboard.cancelRequest': 1,
-    // the after-claim hook: the claim was the person's act (and was asked); mirroring it into their own primary circle
-    // follows from their own flow-through setting, written by the device for them
-    'tasks.addTask': 1,
   },
-  'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js': {
-    'tasks.addTask': 1,   // the after-claim hook, the phone's twin of web's
-  },
+  // (the after-claim mirror was a door-less addTask in both shells; it is the agent's now, into the own store)
   // shared code
   'apps/basis/src/v2/householdExport.js': {
     'lists.createList': 1,   // restoring an export: the owner's own restore, recreating the household's lists
+  },
+  'apps/basis/src/v2/pairRoster.js': {
+    'pinboard.leaveGroup': 1,   // a pair circle that holds a third person is left by the device ("keep a pair a pair")
+  },
+  'apps/basis/src/v2/pairPastTwo.js': {
+    'pinboard.leaveGroup': 1,   // a held pair circle whose roster grows past two is left by the device ("keep a pair a pair")
   },
   'apps/basis/src/v2/householdTemplate.js': {
     'lists.createList': 1,   // the bot's first start making its template's lists: the device's own act

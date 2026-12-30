@@ -17,7 +17,7 @@ import { toEventLogItem } from '@onderling/item-store';
  *
  * @param {{msgId:string, ts:number, circleId:string, actor:string, text:string, buttons?:Array, scope?:string, embeds?:Array, card?:object, provenance?:(string|{llmUsed?:boolean}), consent?:*}} a
  */
-export function circleChatMessageEvent({ msgId, ts, circleId, actor, text, buttons, scope, embeds, card, review, provenance, consent }) {
+export function circleChatMessageEvent({ msgId, ts, circleId, actor, text, buttons, scope, embeds, card, review, provenance, consent, said }) {
   // Delegate to the ONE canonical Envelope→render-event projection
   // (connectivity Phase 2 collapse). This builder is now the optimistic-local
   // caller of `toEventLogItem`: it passes the LOCAL-ONLY presentation fields
@@ -36,7 +36,9 @@ export function circleChatMessageEvent({ msgId, ts, circleId, actor, text, butto
   //   `review` — a structured Stage-1 feedback review ({intro, points, labels}); rendered as
   //   editable per-point cards. Private by construction (scope 'self'), never fans out.
   //   `provenance` / `consent` — bot-bubble presentation markers; local-only, never fanned out.
-  return toEventLogItem({ msgId, ts, circleId, actor, text, buttons, scope, embeds, card, review, provenance, consent });
+  //   `said` — what a reply line says before its words ({key, vars}), for a place that words it otherwise; never fanned to
+  //   the circle's members (only the person's own sealed history mirror carries it, with the rest of their log).
+  return toEventLogItem({ msgId, ts, circleId, actor, text, buttons, scope, embeds, card, review, provenance, consent, said });
 }
 
 /**
@@ -142,11 +144,19 @@ const heldForPersonaConnection = (r) => {
   const outcomes = Array.isArray(r?.outcomes) ? r.outcomes : [];
   return outcomes.length > 0 && outcomes.every((o) => o?.outcome === 'held:persona-no-connection');
 };
+/** NO COPY LEFT THIS DEVICE: every member's copy was held here (no connection, a peer not yet seen alive, …), beside at most
+ *  members with no address. `maybe-received` says it left; it did not. The held copies go out by themselves, and the
+ *  shells move the bubble on when they do (`onHeldSent`). */
+const isHeldOutcome = (o) => typeof o?.outcome === 'string' && (o.outcome === 'held' || o.outcome.startsWith('held:'));
+const heldOnThisDevice = (r) => {
+  const outcomes = Array.isArray(r?.outcomes) ? r.outcomes : [];
+  return outcomes.some(isHeldOutcome) && outcomes.every((o) => isHeldOutcome(o) || o?.outcome === 'no-address');
+};
 
 export function classifyFanOut(r) {
   if (r?.error) return 'failed';                 // chat-unavailable / members-unavailable → transient
   const errors = Array.isArray(r?.errors) ? r.errors : [];
-  if (errors.length === 0 && heldForPersonaConnection(r)) return 'pending';   // still here; goes out once it can
+  if (errors.length === 0 && heldOnThisDevice(r)) return 'pending';   // still here; goes out once it can
   // A clean fan-out means the send left this device — not that it arrived. Decision 1 (2026-07-29): that
   // is `maybe-received`, because we asked for nothing we are willing to show and heard nothing back. The
   // retired `sent` said the same thing in a word that reads like success.
@@ -179,17 +189,20 @@ export function broadcastCircleFanOut({ rawCallSkill, circleId, msgId, text, ts,
     // the chat rail's sign-the-appended-entry hook, and receivers verify at their rail before anything
     // renders. What fans is signed; a bot bubble or self-scoped line never fans, so it never needs a
     // signature. No signature (no rail / no circle key resolvable) is a DELIVERY FAILURE, marked
-    // honestly on the bubble — the unsigned envelope is gone.
+    // honestly on the bubble — the unsigned envelope is gone. `{ held: <reason> }` instead of a statement: the host keeps
+    // the line and sends it itself later, so nothing goes now and the bubble waits, with that reason.
     .then(async () => {
       const statement = typeof signStatement === 'function'
         ? await Promise.resolve(signStatement(circleId, msgId)).catch(() => null)
         : null;
+      if (typeof statement?.held === 'string') return { held: statement.held };
       if (!statement) throw new Error('no circle signing available — message not fanned');
       return rawCallSkill('pinboard', 'broadcastCircleChatStatement', {
         groupId: circleId, event: statement, msgId, ts,
       });
     })
     .then((r) => {
+      if (typeof r?.held === 'string') { mark('pending', r.held); return; }
       const state = classifyFanOut(r);
       if (state !== 'maybe-received') console.info('[circle-chat] fan-out', state, '—', r?.error ?? r?.errors);
       mark(state, fanOutReason(r));

@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * Guard (roles-authority reconciliation): pinboard skills must NOT gate
  * authority with inline role-string comparisons like
@@ -36,9 +37,9 @@ describe('no inline role-string authority gates in pinboard skills', () => {
   });
 
   it('sources authority from the canonical core helper', () => {
-    // Imports the canonical rank fn from core and gates via the local helper.
+    // Imports core's admin predicate (rank >= coordinator, the one the menus ask too) and gates via the local name.
     expect(code).toMatch(/from '@onderling\/core'/);
-    expect(code).toMatch(/roleRank/);
+    expect(code).toMatch(/const isCircleAdmin = isCircleAdminRole;/);
     expect(code).toMatch(/isCircleAdmin\(/);
   });
 });

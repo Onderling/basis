@@ -34,7 +34,7 @@ export async function createDriver() {
       lastState = stateName;
       const text = STATE_TEXT[stateName] ?? `Folio: ${stateName}`;
       // eslint-disable-next-line no-console
-      console.log(`folio tray [windows]: ${text}`);
+      console.log(`folio tray [windows]: ${text}`);   // log-content-ok: the tray's own state
     },
     onClick(handler) {
       clickHandler = typeof handler === 'function' ? handler : (() => {});

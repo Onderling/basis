@@ -95,6 +95,14 @@
     "what": "Ignore a request; you can still accept it later.",
     "params": {"from": "from whom", "persona": "as which persona"}
   },
+  "listOfferingAsks": {
+    "what": "Show the questions people asked about what you offer.",
+    "params": {"persona": "as which persona", "state": "open, accepted, answered or declined"}
+  },
+  "decideOfferingAsk": {
+    "what": "Accept, answer or decline a question about what you offer.",
+    "params": {"id": "which question", "verdict": "accept, answer, decline-told or decline (quietly)", "text": "your answer", "persona": "as which persona"}
+  },
   "mintSharedCard": {
     "what": "Make a link someone can add you as a contact with.",
     "params": {"persona": "as which persona"}
@@ -125,7 +133,7 @@
   },
   "getContactShareQr": {
     "what": "Show the code someone can add you as a contact with.",
-    "params": {"trust": "how much trust", "extra-relays": "extra connection points", "persona": "as which persona"}
+    "params": {"trust": "how much trust", "extra-relays": "extra connection points", "persona": "as which persona", "routes": "which ways to reach you"}
   },
   "conflictDisputeWizard": {
     "what": "Raise an objection in your circle.",
@@ -154,6 +162,10 @@
   "memberStatus": {
     "what": "Show how things stand with a member of the circle.",
     "params": {"webid": "who", "after": "since when"}
+  },
+  "myCircleExit": {
+    "what": "Say whether you left this circle, or were removed from it.",
+    "params": {"selves": "as whom"}
   },
   "getGroupRules": {
     "what": "Show your circle's rules.",
@@ -269,7 +281,7 @@
   },
   "createGroupV2": {
     "what": "Make a circle you run, with rules and invites.",
-    "params": {"groupId": "a fixed label", "name": "the name", "rules": "the rules", "storagePolicy": "where the data rests", "groupPodUri": "the circle's pod", "inviteExpiresInHours": "for how many hours an invite holds", "inviteMaxRedemptions": "how often an invite works", "keyRotationMode": "when the key changes", "rotationDays": "after how many days"}
+    "params": {"groupId": "a fixed label", "personaId": "the persona that founds it", "name": "the name", "rules": "the rules", "storagePolicy": "where the data rests", "groupPodUri": "the circle's pod", "inviteExpiresInHours": "for how many hours an invite holds", "inviteMaxRedemptions": "how often an invite works", "keyRotationMode": "when the key changes", "rotationDays": "after how many days"}
   },
   "redeemMembershipCode": {
     "what": "Join a circle with a code.",
@@ -277,7 +289,7 @@
   },
   "verifyMembershipCodeForPeer": {
     "what": "As admin, check the code of someone who wants to join.",
-    "params": {"groupId": "which circle", "code": "the code", "requesterWebid": "who wants to join", "circleAddress": "the address in the circle", "circleAddressProof": "the proof for that address"}
+    "params": {"groupId": "which circle", "code": "the code", "requesterWebid": "who wants to join", "circleAddress": "the address in the circle", "circleAddressProof": "the proof for that address", "mustKeepSharedPod": "only if its pod reaches them", "refuseWith": "the refusal to give"}
   },
   "recordRemoteRedemption": {
     "what": "Record that an admin confirmed your joining.",
@@ -301,7 +313,7 @@
   },
   "getCurrentMembershipCode": {
     "what": "Show the code to invite someone.",
-    "params": {"groupId": "which circle"}
+    "params": {"groupId": "which circle", "code": "which invite: what became of it"}
   },
   "rotateMyGroupCode": {
     "what": "Make a new invite code; the old one stops working.",
@@ -317,7 +329,7 @@
   },
   "recordRosterSeed": {
     "what": "Take over the member list from your other device.",
-    "params": {"groupId": "which circle", "rows": "the members", "members": "who is in it"}
+    "params": {"groupId": "which circle", "rows": "the members", "members": "who is in it", "rules": "the circle's name and rules, your own"}
   },
   "getGroupRulesUpdateStatement": {
     "what": "Show the signed change of the rules.",
@@ -333,7 +345,7 @@
   },
   "addContactFromQr": {
     "what": "Add a contact with a scanned code.",
-    "params": {"linkToken": "through which link", "payload": "what the code holds", "persona": "through which persona", "revealPreset": "how much they see of you"}
+    "params": {"linkToken": "through which link", "payload": "what the code holds", "persona": "through which persona", "revealPreset": "how much they see of you", "pointsChosen": "their local points you chose for them"}
   },
   "acceptResponder": {
     "what": "Choose someone who responded to your post.",
@@ -359,9 +371,13 @@
     "what": "Send a change to an item to the circle.",
     "params": {"groupId": "which circle", "event": "what happened", "msgId": "the message's mark", "ts": "when"}
   },
-  "broadcastCircleRules": {
-    "what": "Send the rules to the circle.",
-    "params": {"groupId": "which circle", "rulesDoc": "the rules", "fromActor": "from whom", "msgId": "the message's mark", "ts": "when"}
+  "broadcastCircleMedia": {
+    "what": "Send a file posted in the circle to its members, once.",
+    "params": {"groupId": "which circle", "key": "the file's mark", "sealed": "the sealed file", "fromActor": "from whom", "msgId": "the message's mark", "to": "to whom", "ts": "when"}
+  },
+  "askCircleMedia": {
+    "what": "Ask the member who posted a file in the circle for it, when this device missed it.",
+    "params": {"groupId": "which circle", "key": "the file's mark", "digest": "the file's fingerprint, as the post names it", "to": "to whom"}
   },
   "broadcastCircleRecipe": {
     "what": "Send a shared template to the members.",

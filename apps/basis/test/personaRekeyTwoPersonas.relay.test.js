@@ -14,8 +14,8 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const X = 'twee-p-circle';
-const Y = 'twee-q-circle';
+let X;
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
 
@@ -50,12 +50,13 @@ describe('a revoked device held two personas', () => {
     for (const c of circles) { const ok = consumed.circles?.find((x) => x.circleId === c)?.ok; expect(ok, `${label} rejoined ${c}: ${JSON.stringify(consumed)}${ok ? '' : ` — seed asked of (per persona, first is asked): ${await who()}`}`).toBe(true); }
     return node;
   }
-  async function found(circleId, pid, name) {
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId, personaId: pid, relayUrl: relay.url })).ok).toBe(true);
-    const st = createInitial();
-    st.groupId = circleId; st.name = name; st.purpose = 't'; st.persona = pid;
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+  async function found(pid, name) {
+    const st = createInitial();   // the create mints the id, for the persona, bound first (the agent's seam)
+    st.name = name; st.purpose = 't'; st.persona = pid; st.relayUrl = relay.url;
+    const circleId = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;
+    expect(circleId).toBeTruthy();
     await bindCircleAddresses([phone], circleId);
+    return circleId;
   }
 
   beforeAll(async () => {
@@ -65,8 +66,8 @@ describe('a revoked device held two personas', () => {
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     p = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     q = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Club' })).id;
-    await found(X, p, 'Werk');
-    await found(Y, q, 'Club');
+    X = await found(p, 'Werk');
+    Y = await found(q, 'Club');
     laptop = await enrolHolding('laptop', [p], [X]);
     lost = await enrolHolding('lost', [p, q], [X, Y]);
     // the phone's rosters know the lost device's addresses under P and Q

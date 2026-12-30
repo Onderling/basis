@@ -53,7 +53,9 @@ describe('the recovery phrase comes from the owner root, and only on the key car
   it('tolerates the skill being unavailable: an error reads as no words (the screen then says so), never a throw', () => {
     const at = CODE.indexOf("'key-show'");
     const near = CODE.slice(at, at + 500);
-    expect(near).toMatch(/res\.error/);
+    // the answer is read by the shared revealSaid (basis ownerPhraseWords.js), which takes an error as no words and a
+    // refused lock as a line to say: pinned in apps/basis/test/v2/ownerPhraseWords.test.js
+    expect(near).toMatch(/revealSaid\(res\)/);
     expect(near).toMatch(/catch\(/);
   });
 });

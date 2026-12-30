@@ -76,6 +76,12 @@ const ATTR = /setAttribute\(\s*['"](?:aria-label|title|placeholder|alt)['"]\s*,\
 const JSX_TEXT = /<Text\b[^>]*>\s*([A-Z][A-Za-z][^<>{}\n]*\s[^<>{}\n]*)<\/Text>/g;
 // A capitalised value; isProse decides whether it is prose — one word counts too (`label="Kind"`, `label="Posting…"`
 // went through when this demanded a space).
+// …and three phone shapes it did not see (the settings wizard's pod part, found 2026-11-27): a <Text> whose sentence runs
+// over several lines (JSX_TEXT stops at a newline), a choice between two words in a JSX expression
+// (`{busy ? 'Opening browser…' : 'Sign in to pod'}`), and an error or status setter handed a sentence
+const JSX_TEXT_LINES = /<Text\b[^>]*>([^<>{}]*\n[^<>{}]*)<\/Text>/g;
+const JSX_CHOICE = /\{\s*[^{}?'"`]+\?\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*:\s*(['"])((?:\\.|(?!\3)[^\\])*)\3\s*\}/g;
+const SETTER = /\b(?:set[A-Z]\w*(?:Error|Message|Status|Notice|Hint)|flash)\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*\)/g;
 const JSX_PROP = /\b(?:placeholder|accessibilityLabel|accessibilityHint|title|label|intro|hint)=["']([A-Z][^"']*)["']/g;
 
 /**
@@ -222,6 +228,15 @@ export function findHardcoded(files, read = (f) => readFileSync(f, 'utf8')) {
         if (!isProse(text)) continue;
         if (re === LINES && isThrown(src, m.index)) continue;
         hits.push({ file, line: src.slice(0, m.index).split('\n').length, text });
+      }
+    }
+    const at = (index) => src.slice(0, index).split('\n').length;
+    for (const re of [JSX_TEXT_LINES, JSX_CHOICE, SETTER]) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(src))) {
+        const texts = re === JSX_TEXT_LINES ? [m[1].replace(/\s+/g, ' ').trim()] : re === JSX_CHOICE ? [m[2], m[4]] : [m[2]];
+        for (const text of texts) if (isProse(text)) hits.push({ file, line: at(m.index), text });
       }
     }
     for (const k of kitHits(src)) {

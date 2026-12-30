@@ -31,6 +31,7 @@ import { keyManifest } from './keyManifest.js';
 import { grantsManifest } from './grantsManifest.js';
 import { itemsManifest } from './itemsManifest.js';
 import { chatManifest } from './chatManifest.js';
+import { messagesManifest } from './messagesManifest.js';
 import { assistantManifest } from './assistantManifest.js';
 import { toolsManifest } from './toolsManifest.js';   // a circle's toolboxes (L1035): the box's door, beside the assistant
 import { isGenericOpId, decodeGenericOpId } from '@onderling/app-manifest';
@@ -55,9 +56,10 @@ export function catalogueManifests({ householdManifest: injected } = {}) {
   ];
 }
 
-/** The plumbing manifests: the parameter register, then the device-log lanes. */
+/** The plumbing manifests: the parameter register, the one op that passes a line on, then the device-log lanes. */
 export const PLUMBING_MANIFESTS = Object.freeze([
   paramsManifest,
+  messagesManifest,
   governanceManifest,
   membershipManifest,
   keyManifest,

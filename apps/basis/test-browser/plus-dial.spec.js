@@ -24,6 +24,12 @@ test('the "+" sits in the bar between Kringen and Contacten, and opens into Chat
   const plus = page.locator('.circle-tabbar__plus');
   await plus.click();
   await expect(plus).toHaveAttribute('data-dial', 'chat');
+  // the word on the "+"'s own spot ("Assistant") reads on ONE line inside the button, never wrapped or cut
+  const fit = await plus.evaluate((b) => {
+    const r = document.createRange(); r.selectNodeContents(b);
+    return { lines: new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size, over: b.scrollWidth - b.clientWidth };
+  });
+  expect(fit, 'the middle word fits on one line').toEqual({ lines: 1, over: 0 });
   await expect(page.locator('.circle-plusdial__btn')).toHaveCount(2);
   await expect(page.locator('.circle-plusdial__btn[data-dial="scan"]')).toBeVisible();
   await expect(page.locator('.circle-plusdial__btn[data-dial="share"]')).toBeVisible();

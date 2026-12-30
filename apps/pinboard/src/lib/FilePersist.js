@@ -23,29 +23,29 @@
  * `Project Files/Substrates/substrate-candidates.md`.
  */
 
-import { trackPendingSave } from '@onderling/local-store';
+import { saveSchedule, onePerFile, mapSnapshotGate } from '@onderling/local-store';
 
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 export class FilePersist {
   #path;
-  #saveDelayMs;
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  #pendingTimer = null;
-  #untrack = null;
+  #schedule;
   /** Most recent saved-to-disk snapshot (for diffing / no-op skip). */
   #lastSerialised = null;
+  #gate = null;
+  #kind;
 
   /**
    * @param {object} args
    * @param {string} args.path                 absolute file path (created on first save)
    * @param {number} [args.saveDelayMs=200]    debounce window (ms)
    */
-  constructor({ path, saveDelayMs = 200 } = {}) {
+  constructor({ kind = 'posts', path, saveDelayMs = 200 } = {}) {
+    this.#kind = kind;   // what it holds as a person names it, for the not-readable notice
     if (typeof path !== 'string' || !path) throw new TypeError('FilePersist: path required');
     this.#path        = path;
-    this.#saveDelayMs = saveDelayMs;
+    this.#schedule = saveSchedule({ save: (map) => this.save(map), delayMs: saveDelayMs });
   }
 
   /**
@@ -56,7 +56,8 @@ export class FilePersist {
    * @returns {Promise<Map<string, any>>}
    */
   async load() {
-    try { return await this.loadStrict(); } catch { return new Map(); }   // corrupt / unreadable → empty (silent recovery)
+    // not readable → empty for the cache above, and every save refused (the gate); a store move uses loadStrict
+    try { return await this.loadStrict(); } catch { return new Map(); }
   }
 
   /**
@@ -67,12 +68,15 @@ export class FilePersist {
   async loadStrict() {
     let raw;
     try { raw = await readFile(this.#path, 'utf-8'); }
-    catch (err) { if (err && err.code === 'ENOENT') return new Map(); throw err; }
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') throw new Error('FilePersist: not a store snapshot');
+    catch (err) { if (err?.code === 'ENOENT') return this.#gateOf().read(null); this.#gateOf().readFailed(); throw err; }
+    const map = this.#gateOf().read(raw);
+    if (this.#gateOf().notReadable) throw new Error(`not a store snapshot (${this.#gateOf().notReadable})`);
     this.#lastSerialised = raw;
-    return new Map(Object.entries(parsed));
+    return map;
   }
+
+  /** The snapshot's format and the refusal to save over one this build could not read (`mapSnapshotGate`). */
+  #gateOf() { return (this.#gate ??= mapSnapshotGate(this.#path, { kind: this.#kind })); }
 
   /**
    * Write a Map to disk atomically (write to `.tmp`, rename).
@@ -81,14 +85,17 @@ export class FilePersist {
    * @param {Map<string, any>} map
    */
   async save(map) {
-    const obj = Object.fromEntries(map);
-    const serialised = JSON.stringify(obj);
-    if (serialised === this.#lastSerialised) return;       // no-op skip
-    await mkdir(dirname(this.#path), { recursive: true });
-    const tmp = `${this.#path}.tmp`;
-    await writeFile(tmp, serialised, 'utf-8');
-    await rename(tmp, this.#path);
-    this.#lastSerialised = serialised;
+    // one at a time: two saves of one file would share the temp file
+    return onePerFile(this.#path, async () => {
+      const serialised = this.#gateOf().encode(map);
+      if (serialised == null) return;   // not readable at load: nothing is saved over it
+      if (serialised === this.#lastSerialised) return;       // no-op skip
+      await mkdir(dirname(this.#path), { recursive: true });
+      const tmp = `${this.#path}.tmp`;
+      await writeFile(tmp, serialised, 'utf-8');
+      await rename(tmp, this.#path);
+      this.#lastSerialised = serialised;
+    });
   }
 
   /**
@@ -97,35 +104,11 @@ export class FilePersist {
    *
    * @param {Map<string, any>} map
    */
-  scheduleSave(map) {
-    if (this.#pendingTimer) clearTimeout(this.#pendingTimer);
-    this.#untrack?.();
-    // Snapshot inside the timer fires so a write during debounce
-    // delay is included in the eventual save.
-    const run = () => this.save(map).catch(() => { /* swallow — caller's onError handler is upstream */ });
-    // tracked while it waits: a shell flushes it at once when the page or the app goes away
-    this.#untrack = trackPendingSave(async () => {
-      if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-      this.#untrack = null;
-      await run();
-    });
-    this.#pendingTimer = setTimeout(() => {
-      this.#pendingTimer = null;
-      this.#untrack?.(); this.#untrack = null;
-      run();
-    }, this.#saveDelayMs);
-  }
+  scheduleSave(map) { this.#schedule.schedule(map); }
 
   /** Force any pending debounced save to flush now. */
-  async flush(map) {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-    await this.save(map);
-  }
+  async flush(map) { this.#schedule.cancel(); await this.save(map); }
 
   /** Cancel any pending debounced save without saving. */
-  cancel() {
-    if (this.#pendingTimer) { clearTimeout(this.#pendingTimer); this.#pendingTimer = null; }
-    this.#untrack?.(); this.#untrack = null;
-  }
+  cancel() { this.#schedule.cancel(); }
 }

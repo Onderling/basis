@@ -14,21 +14,26 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 
-const CIRCLE = 'point-sealed-circle';
+let CIRCLE;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 
-describe('the key lane from the point, sealed', () => {
+// BOTH ARRIVAL ORDERS of the box's own ceremony: as the messages come, and with the retirement of the box's old address
+// folded on the box BEFORE any key statement that address signed (a key version a retired address signed binds when the
+// live chain builds on it: keyRail.js `liveVersionDescends`; before that rule the box refused its own rotations here)
+describe.each([{ retirementFirst: false }, { retirementFirst: true }])('the key lane from the point, sealed (the retirement first: $retirementFirst)', ({ retirementFirst }) => {
   let relay; let A; let B; let A2;
   afterAll(async () => { await teardown(A, B, A2); try { await relay?.close?.(); } catch { /* */ } });
 
   it('the box removes a member: one rotation by the point, the removed member is cut off, the box still reads', async () => {
     relay = await startJourneyRelay();
     [A, B] = await Promise.all([
-      bootRealAgentNode('A', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() } }),
-      bootRealAgentNode('B'),
+      // every node with its device log, as a shell composes it: without one a node has no membership lane, so it could
+      // never answer a restored device's membership catch-up (the restore's hold waits for that answer)
+      bootRealAgentNode('A', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), deviceLog: new EventLog({ initial: [], muted: [] }) } }),
+      bootRealAgentNode('B', { agentOpts: { deviceLog: new EventLog({ initial: [], muted: [] }) } }),
     ]);
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
-    await createCircle(A, { groupId: CIRCLE, name: 'Point sealed' });
+    await createCircle(A, { setId: (id) => { CIRCLE = id; }, name: 'Point sealed' });
     const joined = await joinExistingCircle(A, B, { groupId: CIRCLE, handle: 'bea' });
     expect(joined.joined?.ok, JSON.stringify(joined.joined)).toBe(true);
     await bindCircleAddresses([A, B], CIRCLE);
@@ -93,7 +98,7 @@ describe('the key lane from the point, sealed', () => {
     await A.agent.callSkill('pinboard', 'recordCircleAddressAnnouncement', { groupId: CIRCLE, ...ann });
     await A.circleControlAgentRouter.grantRecipient({ groupId: CIRCLE, publicKey: sealingPublicKeyFromNetworkKey(lostAddr), ownerWebId: A.pubKey });   // the announce handler names the owner
     const lostKey = sealingPublicKeyFromNetworkKey(lostAddr);
-    const { foldKeyEvents } = await import('@onderling/pod-client');
+    const { foldKeyEvents, readKeyChain, currentGroupKey, makeOpener } = await import('@onderling/pod-client');
     // the CURRENT recipients, as the key fold reads the phone's key lane (a grant adds to a version; a rotation moves on)
     const latestRecipients = async () => foldKeyEvents(await keyEventsFromRail(A.agent.keyRail, CIRCLE), { groupId: CIRCLE })?.recipients ?? [];
     expect(await until(async () => ((await latestRecipients()).includes(lostKey) ? true : null), { timeout: 15000, step: 200 }), 'the lost key was never a recipient').toBe(true);
@@ -102,18 +107,66 @@ describe('the key lane from the point, sealed', () => {
     const keyRail = A2.agent.keyRail;
     const origAppend = keyRail.append.bind(keyRail);
     keyRail.append = async (...x) => { boxKeyAppends += 1; return origAppend(...x); };
+    // the forced order: a key statement from the address the box is about to retire waits until the box folded that
+    // retirement (the order a slow relay or a late carry gives)
+    const boxOld = A2.agent.circleAddressFor(CIRCLE);
+    const boxRetired = async () => (((await A2.agent.callSkill('pinboard', 'listGroupMembers', { groupId: CIRCLE }))?.members ?? [])
+      .find((m) => m.webid === A2.pubKey)?.retiredAddresses ?? []).some((x) => (x?.address ?? x) === boxOld);
+    const boxIngest = A2.agent.keyRail.ingest;
+    let heldBack = 0;
+    if (retirementFirst) {
+      A2.agent.keyRail.ingest = async (cid, st) => {
+        if (st?.body?.author === boxOld && !(await boxRetired())) {
+          heldBack += 1;
+          await until(async () => ((await boxRetired()) ? true : null), { timeout: 30000, step: 100 });
+        }
+        return boxIngest(cid, st);
+      };
+    }
     const r = await A2.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: lostId, circleIds: [CIRCLE] });
     expect(r?.ok, JSON.stringify(r)).toBe(true);
     expect(await until(async () => ((await latestRecipients()).includes(lostKey) ? null : true), { timeout: 20000, step: 200 }),
       'the point never rotated past the revoked device\'s key').toBe(true);
     keyRail.append = origAppend;
     expect(boxKeyAppends, 'the box wrote on the key lane itself').toBe(0);
+    // the box holds every key version the point holds, the ones its old address signed among them
+    const versions = async (node) => (await keyEventsFromRail(node.agent.keyRail, CIRCLE)).map((e) => `v${e.version}:${String(e.sealed).slice(-12)}`).sort().join(',');
+    expect(await until(async () => ((await versions(A2)) === (await versions(A)) ? true : null), { timeout: 20000, step: 200 }),
+      `the box holds ${await versions(A2)}, the point ${await versions(A)}`).toBe(true);
+    A2.agent.keyRail.ingest = boxIngest;
+    if (retirementFirst) expect(heldBack, 'the forced order held nothing back: it tested the usual order').toBeGreaterThan(0);
+    // the point took the next root too: from its move until the rotation to its new address it holds no key, and the app
+    // seals nothing (sealHold.js). The helper below asks no hold, so it waits for the key itself
+    expect(await until(() => { try { return currentGroupKey(readKeyChain(A.keyEventStore.list(CIRCLE), { groupId: CIRCLE, opener: makeOpener(A.agent.circleSealingKeyPairFor(CIRCLE).privateKey) })) ? true : null; } catch { return null; } }, { timeout: 20000, step: 50 }),
+      'the point never got a key for the address it moved to').toBe(true);
     // what comes next is sealed to the survivors — the box (the person) among them
     const env = await postSealed({ admin: A, members: [A2], groupId: CIRCLE, text: 'na de intrekking' });
     const opened = await until(() => { try { return readSealed(A2, env, CIRCLE) === 'na de intrekking' ? true : null; } catch { return null; } }, { timeout: 15000, step: 200 });
-    expect(opened, `the box cannot read after its own ceremony — the phone at ${String(A.agent.circleAddressFor(CIRCLE)).slice(0, 8)}, the box at ${String(A2.agent.circleAddressFor(CIRCLE)).slice(0, 8)}; re-key ${JSON.stringify(r?.rekey)}`).toBe(true);
+    // on a red, the box's key chain says why (a refused key statement prints nothing): the versions it holds, and the
+    // verdict its own key lane gives each key statement the phone holds and it lacks (not delivered, or refused, and why)
+    const boxKeyChain = async () => {
+      try {
+        const held = await keyEventsFromRail(A2.agent.keyRail, CIRCLE);
+        const fold = foldKeyEvents(held, { groupId: CIRCLE });
+        const versions = fold ? [fold.version, ...(fold.history ?? []).map((h) => h.version)] : [];
+        const hashOf = (st) => st?.body?.hash ?? st?.hash ?? null;
+        const boxHas = new Set((A2.agent.keyRail.storedStatements(CIRCLE) ?? []).map(hashOf));
+        const lacks = (A.agent.keyRail.storedStatements(CIRCLE) ?? []).filter((st) => !boxHas.has(hashOf(st)));
+        const row = (await A2.agent.callSkill('pinboard', 'listGroupMembers', { groupId: CIRCLE }))?.members?.find((m) => m.webid === A2.pubKey) ?? null;
+        const retired = new Set((row?.retiredAddresses ?? []).map((x) => x?.address ?? x));
+        const verdicts = [];
+        for (const st of lacks) {
+          let v;
+          try { v = await A2.agent.keyRail.verify(CIRCLE, st); } catch (err) { v = { ok: false, reason: `threw: ${err?.message ?? err}` }; }
+          const by = String(st?.body?.author ?? '?');
+          verdicts.push(`${st?.body?.kind ?? '?'} by ${by.slice(0, 8)}${retired.has(by) ? ' (an address the box retired)' : ''}: ${v?.ok ? 'not delivered (the box would take it)' : `refused, ${v?.reason}`}`);
+        }
+        return `the box's key chain: versions ${JSON.stringify(versions)} from ${held.length} event(s); the phone's ${lacks.length} key statement(s) the box lacks: ${verdicts.join('; ') || 'none'}`;
+      } catch (err) { return `the box's key chain could not be read: ${err?.message ?? err}`; }
+    };
+    expect(opened, `the box cannot read after its own ceremony — the phone at ${String(A.agent.circleAddressFor(CIRCLE)).slice(0, 8)}, the box at ${String(A2.agent.circleAddressFor(CIRCLE)).slice(0, 8)}; re-key ${JSON.stringify(r?.rekey)}; ${opened ? '' : await boxKeyChain()}`).toBe(true);
     // …and the claim itself: the REVOKED device's own key opens nothing that came after
-    const { sealingKeyPairFromNetworkKey, readKeyChain, openAcrossKeyChain, open } = await import('@onderling/pod-client');
+    const { sealingKeyPairFromNetworkKey, openAcrossKeyChain, open } = await import('@onderling/pod-client');
     const { deriveCircleSeed, b64encode } = await import('@onderling/core');
     const lostPriv = sealingKeyPairFromNetworkKey(b64encode(deriveCircleSeed(lostSeed, CIRCLE))).privateKey;
     let lostChain = [];

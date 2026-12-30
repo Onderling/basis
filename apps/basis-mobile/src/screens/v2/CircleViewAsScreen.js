@@ -14,7 +14,7 @@ import { useTheme } from './themeContext.js';
 import { viewAsDirectory } from '@onderling-app/basis';
 import { t } from '../../core/localisation.js';
 
-export default function CircleViewAsScreen({ members = [], policy = 'pairwise', onBack }) {
+export default function CircleViewAsScreen({ members = [], policy = 'pairwise', onBack, backLabel = '' }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [viewer, setViewer] = useState({ kind: 'stranger' });
@@ -31,7 +31,7 @@ export default function CircleViewAsScreen({ members = [], policy = 'pairwise', 
     <View style={styles.page} testID="circle-viewas">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-viewas-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{backLabel}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.viewAs.title')}</Text>

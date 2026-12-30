@@ -1,9 +1,10 @@
 // Join step 3, "who joins": one line naming the name members will see, and a fold for another name or more privacy.
 // The name is for people (any letters, spaces, capitals); it is no longer an identifier with a format rule.
+// @reads-source
 import { describe, it, expect } from 'vitest';
 import {
   initialState, isValidName, joinName, joinAsLine, joinNeedsName, joinAsNewPersona, addressHintKey, setLinkChoice,
-  finalSubmit, prepareJoinIdentity,
+  finalSubmit, prepareJoinIdentity, joinFoldStartsOpen, typeJoinName,
 } from '../../../src/core/wizards/joinGroupState.js';
 
 const t = (k, v) => (v ? `${k}|${JSON.stringify(v)}` : k);
@@ -24,6 +25,25 @@ describe('the name a person uses in a circle', () => {
 describe('who joins', () => {
   const personas = [{ id: 'default', name: 'default' }, { id: 'p-werk', name: 'Werk' }];
 
+  it('keeps the fold with the name field open while the name is typed, when the persona has none', () => {
+    // The phone shut the fold on the first letter ("S" is a valid name), unmounted the field, and joined as "S".
+    const s = stateWith({ personas });
+    expect(joinFoldStartsOpen(s)).toBe(true);
+    for (const typed of ['S', 'Sa', 'Sam']) {
+      s.handle = typed;
+      expect(joinFoldStartsOpen(s)).toBe(true);
+    }
+    expect(joinName(s)).toBe('Sam');
+  });
+  it('keeps the fold open once a name is typed in it, also when the persona has a name of its own', () => {
+    const s = stateWith({ personas, profileName: 'Frits' });
+    expect(typeJoinName(s, 'F')).toBe(s);
+    expect(s.handle).toBe('F');
+    expect(s.foldOpen).toBe(true);
+  });
+  it('starts the fold shut when the persona already has a name', () => {
+    expect(joinFoldStartsOpen(stateWith({ personas, profileName: 'Frits' }))).toBe(false);
+  });
   it('is the person under their own name when nothing is chosen', () => {
     const s = stateWith({ personas, profileName: 'Frits' });
     expect(joinName(s)).toBe('Frits');
@@ -129,5 +149,19 @@ describe('the stored name in circles is a last resort, never a key piece', () =>
     expect(s.profileName).toBe('Frits');
     expect(s.personaHandles).toEqual({ default: 'Frits B', 'p-werk': 'Frits van Werk' });
     expect(s.ownIds).toEqual([KEY]);
+  });
+});
+
+// THE SENTENCE UNDER A NEW ADDRESS SAYS WHAT HOLDS (2026-12-23): one relay, over one socket, sees that the addresses
+// belong together (the per-relay concession, decisions 2026-07-28). The sentence used to say the connection point
+// cannot see it, which on a shared relay is untrue for everyone. Other members and other connection points do not.
+describe('the new-address sentence', () => {
+  it('names the connection point both circles share as one that does see it, in English and Dutch', async () => {
+    const { readFileSync } = await import('node:fs');
+    const text = (lang) => JSON.parse(readFileSync(new URL(`../../../src/locales/circle.${lang}.json`, import.meta.url), 'utf8')).join.wizard.link.hint.text;
+    expect(text('en')).not.toMatch(/^The connection point cannot see/);
+    expect(text('en')).toMatch(/connection point you share/i);
+    expect(text('nl')).not.toMatch(/^Het verbindingspunt ziet niet/);
+    expect(text('nl')).toMatch(/verbindingspunt dat je .*deelt/i);
   });
 });

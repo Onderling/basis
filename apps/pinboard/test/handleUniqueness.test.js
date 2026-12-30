@@ -20,10 +20,13 @@ import { describe, it, expect } from 'vitest';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { joiner } from './support/joiner.js';
 
 const ANNE  = 'https://id.example/anne';
-const BOB   = 'https://id.example/bob';
-const CAROL = 'https://id.example/carol';
+const bob = await joiner();
+const BOB = bob.webid;
+const carol = await joiner();
+const CAROL = carol.webid;
 const GROUP = 'oosterpoort';
 const RULES = { purpose: 'circle', admins: [ANNE], houseRules: ['wees aardig'] };
 
@@ -55,7 +58,7 @@ describe('setMyHandle — per-circle handle uniqueness', () => {
     const bundle = await buildBundle({ members: [{ webid: ANNE, role: 'admin' }] });
     const r = await callSkill(bundle.agent, 'createGroupV2', { groupId: GROUP, name: 'X', rules: RULES }, ANNE);
     const joined = await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: GROUP, code: r.code, requesterWebid: BOB, peerDisplay: 'jan' }, ANNE);
+      { rulesAccepted: '1', groupId: GROUP, code: r.code, ...bob.brings(GROUP), peerDisplay: 'jan' }, ANNE);
     expect(joined.error).toBeUndefined();
     return bundle;
   }
@@ -116,12 +119,12 @@ describe('join-redeem — per-circle handle uniqueness (admin/host side)', () =>
   it('admits a second joiner with a name another member already has', async () => {
     const { bundle, code } = await adminWithCode();
     const first = await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: BOB, peerDisplay: 'jan' }, ANNE);
+      { rulesAccepted: '1', groupId: GROUP, code, ...bob.brings(GROUP), peerDisplay: 'jan' }, ANNE);
     expect(first.error).toBeUndefined();
     expect(first.redemptionId).toBeTruthy();
 
     const second = await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: CAROL, peerDisplay: 'jan' }, ANNE);
+      { rulesAccepted: '1', groupId: GROUP, code, ...carol.brings(GROUP), peerDisplay: 'jan' }, ANNE);
     expect(second.error).toBeUndefined();
     const reds = await bundle.itemStore.listOpen({ type: 'membership-redemption' });
     expect(reds.some((i) => i?.source?.redeemedBy === CAROL)).toBe(true);
@@ -130,18 +133,18 @@ describe('join-redeem — per-circle handle uniqueness (admin/host side)', () =>
   it('admits "Jan" beside a joiner already on "jan"', async () => {
     const { bundle, code } = await adminWithCode();
     await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: BOB, peerDisplay: 'jan' }, ANNE);
+      { rulesAccepted: '1', groupId: GROUP, code, ...bob.brings(GROUP), peerDisplay: 'jan' }, ANNE);
     const clash = await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: CAROL, peerDisplay: 'Jan' }, ANNE);
+      { rulesAccepted: '1', groupId: GROUP, code, ...carol.brings(GROUP), peerDisplay: 'Jan' }, ANNE);
     expect(clash.error).toBeUndefined();
   });
 
   it('lets the SAME joiner re-present their own handle (not a collision)', async () => {
     const { bundle, code } = await adminWithCode();
     await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: BOB, peerDisplay: 'jan' }, ANNE);
+      { rulesAccepted: '1', groupId: GROUP, code, ...bob.brings(GROUP), peerDisplay: 'jan' }, ANNE);
     const again = await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: GROUP, code, requesterWebid: BOB, peerDisplay: 'jan' }, ANNE);
+      { rulesAccepted: '1', groupId: GROUP, code, ...bob.brings(GROUP), peerDisplay: 'jan' }, ANNE);
     expect(again.error).toBeUndefined();
     expect(again.redemptionId).toBeTruthy();
   });
@@ -155,9 +158,9 @@ describe('join-redeem — per-circle handle uniqueness (admin/host side)', () =>
       { groupId: 'circle-b', name: 'B', rules: { purpose: 'circle', admins: [ANNE] } }, ANNE);
 
     const inA = await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: 'circle-a', code: a.code, requesterWebid: BOB, peerDisplay: 'jan' }, ANNE);
+      { rulesAccepted: '1', groupId: 'circle-a', code: a.code, ...bob.brings('circle-a'), peerDisplay: 'jan' }, ANNE);
     const inB = await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: 'circle-b', code: b.code, requesterWebid: CAROL, peerDisplay: 'jan' }, ANNE);
+      { rulesAccepted: '1', groupId: 'circle-b', code: b.code, ...carol.brings('circle-b'), peerDisplay: 'jan' }, ANNE);
     expect(inA.error).toBeUndefined();
     expect(inB.error).toBeUndefined();
     expect(inB.redemptionId).toBeTruthy();

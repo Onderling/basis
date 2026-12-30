@@ -13,25 +13,30 @@
  * polyfills aren't loaded (the portable core in src/core/ has no RN
  * imports).
  */
+import { storageName } from '../basis/src/v2/storageRegister.js';   // every storage name from the one register
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as sodium from 'react-native-libsodium';
 import { installPhoneSignatureEquation, installPhoneSigning, installPhoneSecretbox } from '../basis/src/v2/signatureEquations.js';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { View, Pressable, Text, StyleSheet, BackHandler, AppState } from 'react-native';
-import { flushPendingSaves } from '@onderling/local-store';
+import { flushPendingSaves, notReadableStores, onNotReadableChange } from '@onderling/local-store';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { asyncStorageMappingsStore, MAPPINGS_DEVICE } from './src/core/mappingsStoreRN.js';
+import { sweepCircleFileCopies } from './src/core/fileSave.js';
 import * as SecureStore from 'expo-secure-store';
+import * as LocalAuthentication from 'expo-local-authentication';
 
 import { theme } from './src/screens/v2/theme.js';
 import { ThemeProvider } from './src/screens/v2/themeContext.js';
 
 import ChatScreen from './src/screens/ChatScreen.js';
 import CircleLauncherScreen from './src/screens/v2/CircleLauncherScreen.js';
+import ConfirmWindowHost from './src/screens/v2/ConfirmWindowHost.js';
 import RestoreFlowModal from './src/screens/v2/RestoreFlowModal.js';
 import { pendingEnrollOffer, restoreFinishApplies } from '../basis/src/v2/enrollOffer.js';
 import RestoreFinishModal from './src/screens/v2/RestoreFinishModal.js';
+import RestartRequiredScreen from './src/screens/v2/RestartRequiredScreen.js';
 import ActStateBar from './src/rn/ActStateBar.js';
 // Delivery honesty (2026-07-28) — the ONE per-message delivery map, lifted here so ChatScreen's
 // peer-router (inbound receipts) and CircleLauncherScreen's bubbles (rendering) share an instance.
@@ -39,9 +44,10 @@ import ActStateBar from './src/rn/ActStateBar.js';
 import { createAppDeliveryMap } from '../basis/src/v2/deliveryState.js';
 import { onStoredValueRefused } from '../basis/src/v2/localStoreSeal.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks } from '../basis/src/v2/startOver.js';
+import { finishRemoveEverythingAtBoot, cancelRemoveEverything, isRemoveMark, removeClearBegan } from '../basis/src/v2/removeEverythingHere.js';
 import * as FileSystem from 'expo-file-system';
 import { makeSecureStoreRootKeyStore } from './src/core/secureStoreRootKeyStore.js';
-import { wipePhone as wipePhoneWith, confirmStartOver, confirmCancelCleared } from './src/core/startOverPhone.js';
+import { wipePhone as wipePhoneWith, phoneClearedInThisRun, confirmStartOver, confirmCancelCleared, confirmRemoveAtStart } from './src/core/startOverPhone.js';
 
 /** This phone's wipe for a start-over (L1115). */
 const wipePhone = () => wipePhoneWith({ AsyncStorage, SecureStore, FileSystem });
@@ -49,18 +55,19 @@ import { makeGiveUpConsumers } from '../basis/src/v2/deliveryGiveUp.js';
 import {
   makeReceiptSender, asyncStorageDeliveryIo, createDeliverySettingsStore,
   setDeliverySettingsChangedHook,
-  createFallbackOffer, fallbackOfferStateIo, setAddressFallbackReportHook,
+  createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, membersStillWithoutAddress, setAddressFallbackReportHook,
   // #36 — the retention choice comes from the parameter register, applied to the shared EventLog at boot.
   retentionFromDays,
 } from '@onderling-app/basis';
 import FirstRunWelcomeScreen from './src/screens/FirstRunWelcomeScreen.js';
 import MnemonicEntryScreen from './src/screens/MnemonicEntryScreen.js';
-import { initLocalisation, subscribeLang, t } from './src/core/localisation.js';
+import { initLocalisation, subscribeLang, t, deviceLang } from './src/core/localisation.js';
 import { bootAgentBundle } from './src/core/agentBundle.js';
 import { bootMark } from '../basis/src/log/bootTimeline.js';
 import { attachSurfacePrefAgent } from './src/core/surfacePrefStore.js';
 import { attachThemeAgent } from './src/screens/v2/themeContext.js';
 import { asyncStorageRelayIo, resolveRelayUrl } from '../basis/src/v2/relayPref.js';
+import { flushOnLeave } from '../basis/src/v2/flushOnLeave.js';
 import {
   shouldShowFirstRunWelcome, markWelcomeDismissed,
 } from './src/core/firstRun.js';
@@ -74,17 +81,17 @@ import { createAsBackend } from '@onderling/react-native/pseudo-pod-adapter';
 import { sealedLocalBackend, sealedKeyValue } from '../basis/src/v2/localStoreSeal.js';   // every local store seals at rest — one shared call, web ≡ mobile
 import { backendSnapshotIo } from '../basis/src/v2/eventLogPersistence.js';
 import { OidcSessionRN } from '@onderling/oidc-session-rn';
-import { circlePodWriterFor } from './src/core/phonePodSession.js';
+import { circlePodWriterFor, openPodSessionDoor } from './src/core/phonePodSession.js';
 // γ-next.recipe — per-circle pending-recipe cache (AsyncStorage-backed).
 // One store per app; shared between ChatScreen (receiver) and
 // CircleLauncherScreen (editor pull + send-side clear).
 import { makeCircleRecipePendingStoreRN } from './src/core/circleRecipePendingStorageRN.js';
+import { setCircleMediaCallSkill, boardSealFor } from './src/core/circleMedia.js';
 import { initCirclePods, circleControlAgentRouter, setCirclePodSession, setCircleKeyEventWiring, setCircleWriteGate, provisionCircleMedium, circleSendDataMove, circlePodWrite, getCirclePodFetch, getActiveRealPodRouting, getCirclePodWebId } from './src/core/circlePods.js';
 // γ-next.rules — per-circle pending-rules cache (AsyncStorage-backed).
 // Mirrors the recipe wire: ChatScreen writes via the receiver,
 // CircleLauncherScreen reads on rules-screen open + clears after the
 // γ.4 resolver applies / discards.
-import { makeCircleRulesPendingStoreRN } from './src/core/circleRulesPendingStorageRN.js';
 // γ-next.policy — per-circle pending-policy cache (AsyncStorage-backed).
 // Mirrors the rules wire: ChatScreen writes via the receiver,
 // CircleLauncherScreen's settings editor reads on open + clears after
@@ -96,6 +103,7 @@ import { makeCircleMembraneOpts, makeCircleGroupsIndex } from '../basis/src/v2/c
 import { makeMemberOverrideStoreRN } from './src/core/circleStoresRN.js';
 import { runPendingForget, markerVaultOver } from '../basis/src/v2/enrolForgets.js';
 import Constants from 'expo-constants';
+import { StartLineCover, leaveStartLine } from './src/rn/StartLineCover.js';
 
 // THE SIGNATURE CHECK: libsodium's C over JSI behind the one strict rule. The kernel takes it only after it agreed on
 // the edge-case vectors and on an honest and a tampered signature; until then (and on a refusal) tweetnacl answers.
@@ -111,11 +119,19 @@ export default function App() {
   const [localeReady, setLocaleReady] = useState(false);
   const [, setLangVersion] = useState(0);   // bumped on app-language change → re-render the tree with new t()
   useEffect(() => subscribeLang(() => setLangVersion((v) => v + 1)), []);
+  // A circle file opened in another app left a plain copy if this app was ended while the viewer had it: it goes now.
+  useEffect(() => {
+    sweepCircleFileCopies().catch(() => {});
+  }, []);
   // An app sent to the background writes what is waiting: the stores save behind a short debounce, and the
   // system may end a backgrounded app without another word — the last change would be lost.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background' || state === 'inactive') flushPendingSaves().catch(() => {});
+      // the stores AND the person's copy on their pod (the history mirror): one shared act, `flushOnLeave`
+      if (state === 'background' || state === 'inactive') {
+        const b = bundleRef.current;
+        flushOnLeave({ flushPendingSaves, callSkill: typeof b?.callSkill === 'function' ? (app, op, args) => b.callSkill(app, op, args) : null }).catch(() => {});
+      }
     });
     return () => sub.remove();
   }, []);
@@ -133,6 +149,9 @@ export default function App() {
   //                  a fresh one.
   //  - 'dismissed' — proceed with the normal boot path.
   const [firstRun, setFirstRun] = useState('checking');
+  // a first screen without the tab bar (the welcome, a restore or start-over page): the start's logo has nothing to
+  // land on, so it goes; once gone it stays gone for this start
+  useEffect(() => { if (['show', 'restart', 'startover', 'restore'].includes(firstRun)) leaveStartLine(); }, [firstRun]);
   // Bulletin design (2026-07): system fonts only — the Source Serif
   // useFonts load is gone with the linen theme.
   // there is no separate classic chat shell as a
@@ -147,6 +166,10 @@ export default function App() {
   const [restoreFlowPending, setRestoreFlowPending] = useState(false);
   // A phrase ceremony ran on this device and the restore-finish flow has not asked yet (web parity).
   const [restoreFinishPending, setRestoreFinishPending] = useState(false);
+  // An op's result asked for a restart: this process is the device's former self and writes nothing (restartRequired.js).
+  // The agent holds the state, so a remount inside the same process paints the stop again.
+  const [restartStop, setRestartStop] = useState(false);
+  useEffect(() => bundle?.agent?.onRestartRequired?.(() => setRestartStop(true)), [bundle]);
   const [bootError, setBootError] = useState(null);
   // the boot's error itself (the launcher reads its kind: `bootFailureNotice`), a counter "try again" bumps to run the
   // boot once more, and a save refused because the value it would replace could not be opened (L1115)
@@ -157,6 +180,9 @@ export default function App() {
   const [storedRefusal, setStoredRefusal] = useState(false);
   const storedRefusalSaid = useRef(false);
   useEffect(() => onStoredValueRefused(() => { if (!storedRefusalSaid.current) setStoredRefusal(true); }), []);
+  // Data this phone keeps but a store could not read (kept, never saved over): the launcher says so, from the register.
+  const [unreadableStores, setUnreadableStores] = useState(() => notReadableStores());
+  useEffect(() => onNotReadableChange((list) => setUnreadableStores(list)), []);
   const dismissStoredRefusal = useCallback(() => { storedRefusalSaid.current = true; setStoredRefusal(false); }, []);
 
   // Shared EventLog: boot-time agent events + ChatScreen's inbound peer
@@ -213,6 +239,12 @@ export default function App() {
     fallbackOfferRef.current = createFallbackOffer({
       // Its memory across restarts: a declined offer stays declined for its cooldown, not until the next boot.
       io: fallbackOfferStateIo(sealedKeyValue(AsyncStorage, { name: 'the fallback offer', overwritable: true })),   // a remembered 'no': lost, the offer is simply made again (L1115)
+      // only about members who stay without an address, and gone again when they have one
+      stillWithout: membersStillWithoutAddress((...a) => bundleRef.current.callSkill(...a)),
+      onReached: () => {
+        pendingFallbackOfferRef.current = null;
+        if (takeBackFallbackOffer(eventLogRef.current)) circleBotSinkRef.current?.({ takenBack: true });
+      },
       onOffer: (payload) => {
         const sink = circleBotSinkRef.current;
         if (sink) { sink(payload); fallbackOfferRef.current.decline(); }
@@ -286,19 +318,6 @@ export default function App() {
   if (!circleRecipeDedupRef.current) {
     circleRecipeDedupRef.current = new Set();
   }
-  // γ-next.rules — shared circle-rules-broadcast pending store.
-  // ChatScreen's peer-router writes via the receiver handler;
-  // CircleLauncherScreen's rules editor reads on mount + clears after
-  // the γ.4 resolver applies/discards.
-  const circleRulesPendingStoreRef = useRef(null);
-  if (!circleRulesPendingStoreRef.current) {
-    circleRulesPendingStoreRef.current = makeCircleRulesPendingStoreRN(AsyncStorage);
-  }
-  // γ-next.rules — shared LRU dedup for the rules-broadcast handler.
-  const circleRulesDedupRef = useRef(null);
-  if (!circleRulesDedupRef.current) {
-    circleRulesDedupRef.current = new Set();
-  }
   // THE CIRCLE'S POLICY ON THE GOVERNANCE LANE (web parity: circleApp's `circlePolicyLane`) — built once and handed
   // to both screens: ChatScreen APPLIES it (it holds the governance rail), the launcher STATES it (an admin's save,
   // the founder's first write). It replaced the settings-save broadcast, which a joiner never received.
@@ -349,15 +368,17 @@ export default function App() {
     const w = await circlePodWriterFor(sessionRef.current);
     circlePodWriterRef.current = w;
     if (w) dlog.boot('circle pod writer ready @', w.podRoot);
+    // the pod session is ready (a cold start's session restored after the agent booted, or a sign-in in place): the
+    // registry's pod mirror attaches now, through the same op the sign-in calls (a no-op when it is already attached).
+    // When the bundle is not up yet, its boot opens the door instead (below, after `bundleRef.current = b`).
+    openPodSessionDoor({ bundle: bundleRef.current, writer: w });
   }, []);
   const getCirclePodWriter = useCallback(() => circlePodWriterRef.current, []);
 
   useEffect(() => {
     // Follow the device locale (English default, Dutch when the device is nl) so the app UI matches the
     // a bot's language — Hermes has Intl, so no expo-localization dependency.
-    let lng = 'en';
-    try { if (String(Intl.DateTimeFormat().resolvedOptions().locale || '').toLowerCase().startsWith('nl')) lng = 'nl'; } catch { /* default en */ }
-    initLocalisation({ lng }).then(() => setLocaleReady(true));
+    initLocalisation({ lng: deviceLang() }).then(() => setLocaleReady(true));
   }, []);
 
   // the chat shell is no longer a separate routable screen, so
@@ -371,16 +392,37 @@ export default function App() {
   useEffect(() => {
     // FIRST: a start-over cut short (L1115) opens its phrase page again before anything reads. The mark clears nothing
     // by itself: the phrase is asked again, checked against the mark's fingerprint
+    // A REMOVAL OF EVERYTHING asked in Settings is finished here, before that, after one tap (a mark alone clears
+    // nothing; "keep it" removes it): the clear, then a first start; not finished, it says to open the app again (the
+    // mark stays, so the next start goes on).
     readStartOverMark(markerVaultOver(AsyncStorage))
       .catch(() => null)
-      .then((mark) => { if (mark) { setStartOverMark(mark); return 'startover'; } return shouldShowFirstRunWelcome(AsyncStorage); })
-      .then((show) => { bootMark('firstrun.checked', { welcome: !!show }); setFirstRun(show === 'startover' ? 'startover' : (show ? 'show' : 'dismissed')); })
+      .then(async (mark) => {
+        if (isRemoveMark(mark)) {
+          await initLocalisation({ lng: deviceLang() }).catch(() => {});   // the ask in the person's language
+          // a clear that began and did not finish is not asked again: it goes on (one process here: no other answer
+          // can come between, so the phone needs no lock around it)
+          if (!removeClearBegan(mark) && !(await confirmRemoveAtStart(t))) {
+            await cancelRemoveEverything(markerVaultOver(AsyncStorage)).catch(() => {});
+            return shouldShowFirstRunWelcome(AsyncStorage);
+          }
+          const gone = await finishRemoveEverythingAtBoot({
+            mark, markerVault: markerVaultOver(AsyncStorage), wipe: () => wipePhoneWith({ AsyncStorage, SecureStore, FileSystem, beforeAnyBoot: true, allFiles: true }),
+          }).catch(() => ({ ok: false }));
+          // not run = no removal asked any more (the finish reads the mark again): a start as before
+          return gone.ok || !gone.ran ? shouldShowFirstRunWelcome(AsyncStorage) : 'removefailed';
+        }
+        if (mark) { setStartOverMark(mark); return 'startover'; }
+        return shouldShowFirstRunWelcome(AsyncStorage);
+      })
+      .then((show) => { bootMark('firstrun.checked', { welcome: !!show }); setFirstRun(show === 'startover' || show === 'removefailed' ? show : (show ? 'show' : 'dismissed')); })
       .catch(() => setFirstRun('show'));
   }, []);
 
   // THE FIRST OPEN's door (basis/src/v2/firstOpen.js): which one was chosen on the welcome, run by the launcher once
   // it is up (the scanner, the introduction); "just continue" asks for nothing more
   const [firstOpenDoor, setFirstOpenDoor] = useState(null);
+  const [openPointsRequest, setOpenPointsRequest] = useState(0);   // bumped to send the launcher to its connection points
   const dismissFirstRun = useCallback((door = 'continue') => {
     markWelcomeDismissed(AsyncStorage).catch(() => { /* non-fatal */ });
     setFirstOpenDoor(typeof door === 'string' ? door : 'continue');
@@ -393,7 +435,7 @@ export default function App() {
   // back to 'show'.
   const startRestore = useCallback(() => setFirstRun('restore'), []);
   // START THIS DEVICE OVER FROM YOUR PHRASE (L1115), from the start-failure notice: the phrase first and checked, the
-  // confirm in words, then the shared order (startOver.js): mark, wipe, the ordinary restore, unmark; then the boot
+  // confirm in words, then the shared order (startOver.js): mark, wipe, the ordinary restore, unmark; then the restart
   const [startOverMark, setStartOverMark] = useState(null);   // a start-over cut short, found at boot
   const startOver = useCallback(() => setFirstRun('startover'), []);
   const submitStartOver = useCallback(async (phrase) => {
@@ -408,7 +450,7 @@ export default function App() {
     if (!r.ok) return r;
     try { await markWelcomeDismissed(AsyncStorage); } catch { /* non-fatal */ }
     setBootError(null); setBootFailure(null); setStartOverMark(null);
-    setFirstRun('dismissed');   // the boot runs again, on the restored device
+    setFirstRun('restart');   // never a boot in this run: what it built before the clear still holds the old key
     return r;
   }, [startOverMark]);
   // Cancel. No start-over under way: back to the app, nothing changed. One cut short (any mark: a stop inside the clear
@@ -460,6 +502,8 @@ export default function App() {
     // welcome to clear) before booting.  Boot generates an identity in
     // the vault, which would race a future restore-from-mnemonic path.
     if (firstRun !== 'dismissed') return;
+    // a start-over cleared the phone in this run (done, or cancelled after it failed): the next start boots
+    if (phoneClearedInThisRun()) { setFirstRun('restart'); return; }
     let cancelled = false;
     (async () => {
       try {
@@ -508,9 +552,9 @@ export default function App() {
         } catch { /* a clear that cannot run never blocks a launch */ }
 
         const deviceLogIo = backendSnapshotIo(
-          sealedLocalBackend(createAsBackend({ AsyncStorage, scope: 'cc-device-log' }), { scope: 'cc-device-log' }),
+          sealedLocalBackend(createAsBackend({ AsyncStorage, scope: storageName('deviceLog') }), { scope: storageName('deviceLog') }),
         );
-        const SEED_FLAG = 'cc.firstBootSeeded.v1';
+        const SEED_FLAG = storageName('firstBootSeeded');
         const alreadySeeded = await AsyncStorage.getItem(SEED_FLAG).catch(() => null) === '1';
         let eventSeq = 0;
         bootMark('agent.boot');
@@ -533,6 +577,7 @@ export default function App() {
             ...makeCircleMembraneOpts({
               overrideStore: makeMemberOverrideStoreRN(AsyncStorage),
               groupsIndex: circleGroupsIndexRef.current,
+              policyStore: makeCirclePolicyStoreRN(AsyncStorage),   // the circle's `agents` policy (web the same)
             }),
           },
           // The per-user address-fallback setting, read LIVE (batch 4, web≡mobile) — a sync read off
@@ -550,6 +595,8 @@ export default function App() {
           // The owner-root seed's key door — the OS keystore (Android Keystore / iOS Keychain
           // via expo-secure-store). The phrase itself is never persisted.
           secureStore: SecureStore,
+          // the phone's screen lock, asked by the OS before the recovery phrase is shown (deviceLockPresence.js)
+          localAuth: LocalAuthentication,
           // The restore-settings FLOW (web parity): the boot hooks only raise a flag — they fire
           // DURING boot, before the bundle exists, and the flow's first act is a waist call. The
           // modal (gated on the bundle state below) starts the declared flow, whose probe
@@ -584,7 +631,7 @@ export default function App() {
           // sealed mirror on the user's own pod under an opaque name when signed in.
           // NOT wrapped here on purpose: realAgent seals the registry itself, because it also owns the
           // pod mirror's strategy and the two must be the same key. Wrapping it again would seal twice.
-          registryBackend: createAsBackend({ AsyncStorage, scope: 'cc-agent-registry' }),
+          registryBackend: createAsBackend({ AsyncStorage, scope: storageName('agentRegistry') }),
           provisionRegistryMedium: async (strategy) => createRegistryPodMedium({
             fetch:   getCirclePodFetch(),
             podRoot: getActiveRealPodRouting()?.podRoot ?? null,
@@ -606,8 +653,10 @@ export default function App() {
           podWebId: getCirclePodWebId,   // a pod-backed circle's redeem names this device's pod WebID to the admin
           // G11 — the no-pod key-event fan's transport (a REMOVE → rotation fans the new key to the
           // remaining members). The bundle injects its peer sender + skill dispatch at boot.
-          setKeyEventWiring: setCircleKeyEventWiring,
+          // …and the same skill dispatch carries a circle file's bytes to the members (circleMedia.js)
+          setKeyEventWiring: (wiring) => { setCircleKeyEventWiring(wiring); setCircleMediaCallSkill(wiring?.callSkill ?? null); },
           setWriteGate: setCircleWriteGate,
+          boardSeal: boardSealFor(makeCirclePolicyStoreRN(AsyncStorage), t),   // a board write is sealed whichever door it came through
           // Extension mappings (feedback-extension) — load installed extensions from AsyncStorage at boot,
           // verify them against the base catalogue, and merge the accepted ones into the dispatch catalogue.
           mappingsStore:    asyncStorageMappingsStore(AsyncStorage),
@@ -636,6 +685,8 @@ export default function App() {
         // closure built above.  Must happen BEFORE the rehydrator
         // fires (next block) so the first ingest call sees callSkill.
         bundleRef.current = b;
+        // the pod session may have been restored before this boot: open its door now ('podSessionReady', idempotent)
+        openPodSessionDoor({ bundle: b, writer: circlePodWriterRef.current });
         // The Nearby room confirms landed asks/cards/chat/invites with the SAME receipt chat uses, and
         // counts receipts on the SAME delivery map — no second receipt path (nearbyRoomBinding.js).
         try {
@@ -694,13 +745,31 @@ export default function App() {
     return () => { cancelled = true; };
   }, [firstRun, bootAttempt]);
 
-  if (!localeReady) return null;
-  if (firstRun === 'checking') return null;   // probe still in-flight
+  // before the first screen is known: the start's logo, as Android's own start drew it (the cover follows the phone's
+  // light or dark here; the person's look comes with the theme provider)
+  if (!localeReady) return <StartLineCover />;
+  if (firstRun === 'checking') return <StartLineCover />;   // probe still in-flight
   if (firstRun === 'show') {
     return (
       <SafeAreaProvider>
         <StatusBar style="auto" />
         <FirstRunWelcomeScreen onDoor={dismissFirstRun} onRestore={startRestore} />
+      </SafeAreaProvider>
+    );
+  }
+  if (firstRun === 'removefailed') {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="auto" />
+        <RestartRequiredScreen visible removalNotFinished />
+      </SafeAreaProvider>
+    );
+  }
+  if (firstRun === 'restart') {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="auto" />
+        <RestartRequiredScreen visible />
       </SafeAreaProvider>
     );
   }
@@ -746,11 +815,10 @@ export default function App() {
             bootError={bootError}
             eventLog={eventLogRef.current}
             chatStoredReceipt={(info) => chatReceiptSenderRef.current(info)}
+            addressesLearned={() => fallbackOfferRef.current?.recheck()}
             deliveryStateMap={deliveryStateMapRef.current}
             circleRecipePendingStore={circleRecipePendingStoreRef.current}
             circleRecipeDedup={circleRecipeDedupRef.current}
-            circleRulesPendingStore={circleRulesPendingStoreRef.current}
-            circleRulesDedup={circleRulesDedupRef.current}
             circlePolicyLane={circlePolicyLaneRef.current}
             sessionRef={sessionRef}
             onSessionChanged={refreshCirclePodWriter}
@@ -764,6 +832,7 @@ export default function App() {
           onRetryBoot={retryBoot}
           onStartOver={startOver}
           storedRefusal={storedRefusal}
+          unreadableStores={unreadableStores}
           onDismissStoredRefusal={dismissStoredRefusal}
           deliveryStateMap={deliveryStateMapRef.current}
           registerCircleBotSink={registerCircleBotSink}
@@ -776,6 +845,8 @@ export default function App() {
           // the first open's door, run once the launcher is up (the welcome chose it before the first boot)
           firstOpenDoor={firstOpenDoor}
           onFirstOpenDoorDone={() => setFirstOpenDoor(null)}
+          // bumped by a screen outside the launcher that sends the person to the connection points (the restore finish)
+          openPointsRequest={openPointsRequest}
           sessionRef={sessionRef}
           podAuth={podAuth}
           eventLog={eventLogRef.current}
@@ -796,7 +867,15 @@ export default function App() {
           visible={restoreFinishPending && !!bundle}
           callSkill={bundle?.callSkill}
           onClose={() => setRestoreFinishPending(false)}
+          // no connection point after a restore: the finish screen's button opens the launcher's connection points
+          onOpenPoints={() => setOpenPointsRequest((n) => n + 1)}
         />
+        {/* the confirm gate's question, in the shared window (any screen's runConfirmGate hands it windowConfirmPresenter) */}
+        <ConfirmWindowHost />
+        {/* last, over everything: the stop after a restart-required result — no close, no input */}
+        <RestartRequiredScreen visible={restartStop} />
+        {/* the start: the logo until the first screen is there, then its line becomes the tab bar's edge */}
+        <StartLineCover />
       </View>
       </ThemeProvider>
     </SafeAreaProvider>

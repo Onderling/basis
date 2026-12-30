@@ -7,13 +7,14 @@
  * `contactReplyInbox` (ChatScreen's peer router pushes into it). Message state is
  * platform glue (React state); the channel contract is shared web≡mobile.
  */
+import { contactParts } from '../../../../basis/src/v2/contactId.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { presendFloorFor } from '../../../../basis/src/v2/presendFloor.js';
 import { contactSendRoute } from '../../../../basis/src/v2/contactsSource.js';
 import { PERSONA_BUTTON_SIDE_CLEARANCE } from './fab.js';
-import { contactSealMark } from '../../../../basis/src/v2/contactSealMark.js';
+import { contactSealChecking, followContactSeal } from '../../../../basis/src/v2/contactSealMark.js';
 import { earlierRoomMessages } from '../../../../basis/src/v2/nearbyKept.js';
 import { createComposerCommands } from '../../../../basis/src/v2/composerCommands.js';
 import { t } from '../../core/localisation.js';
@@ -22,10 +23,15 @@ import { saveFileToChosenPlace, fileSaveWords } from '../../core/fileSave.js';
 import { useTheme } from './themeContext.js';
 import { subscribeContactReplies } from '../../core/contactReplyInbox.js';
 import FaceView from './FaceView.js';
+import ChoiceSheet from './ChoiceSheet.js';
 // L125 — "what does this contact see of you?", beside Verbergen (web parity)
 import { useContactLensSheet } from '../../../../basis/src/rn/ContactLensSheet.js';
+import { contactNknState, contactNknArgs, CONTACT_NKN_CHOICES, CONTACT_NKN_ASK } from '../../../../basis/src/v2/contactNkn.js';
+import { personaOfContact } from '../../../../basis/src/v2/contactPersona.js';
 // L114 — delete as a relationship act (hide + leave the pair circle), and the words above a returning turn (web parity)
-import { heldNoteKey } from '../../../../basis/src/v2/heldNote.js';
+import { heldNoteKey, heldNoteDismissable } from '../../../../basis/src/v2/heldNote.js';
+import { offeringFieldsOf, offeringTurnLine } from '../../../../basis/src/v2/offeringAskTurn.js';
+import Btn from './Btn.js';
 import { deleteContact, returnedMarkerKey } from '../../../../basis/src/v2/contactDelete.js';
 import { contactThreadSelfFor } from '../../../../basis/src/v2/contactLens.js';
 import { unregisterCircleAddressesOnRelays } from '../../../../basis/src/v2/circleAddressRegistration.js';
@@ -34,12 +40,13 @@ import { basisManifest } from '../../../../basis/src/index.js';
 import { attachEntriesFor } from '../../../../basis/src/v2/attachEntries.js';
 import { settleContactAttach } from '../../../../basis/src/v2/contactAttachOutcome.js';
 import { trackContactTurn } from '../../../../basis/src/v2/contactTurnDelivery.js';
+import { reachShareNotice, nearbyNoticeText } from '../../../../basis/src/v2/nearbyRoomBinding.js';   // what a card share says: shared, or why not
 import DeliveryChip from '../../rn/DeliveryChip.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 // `onRead` — the host's seen-mark: called for every inbound turn painted while this thread is open (web parity).
 // `deliveryStateMap` — the SHARED per-message map (App.js owns it; receipts land there): my own bubbles read it.
-export default function ContactThreadScreen({ bundle, contact, onBack, onRead, resolvePicture = null, draft = '', deliveryStateMap = null }) {
+export default function ContactThreadScreen({ bundle, contact, onBack, onRead, resolvePicture = null, draft = '', deliveryStateMap = null, onOpenPoints = null, onMoved = null }) {
   const onReadRef = useRef(onRead); onReadRef.current = onRead;
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar, as the launcher does
@@ -47,7 +54,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const channel = bundle?.contactChannel ?? null;
   const registry = bundle?.contactSkills ?? null;
   const contactId = contact?.contactId;
-  const peerAddr = contact?.peerAddr ?? contactId;
+  const peerAddr = contact?.peerAddr ?? contactParts(contactId).webid;
   // where a turn goes: a co-member shown from the peer graph is written to at their circle address (the send gate)
   const sendTo = useMemo(() => contactSendRoute(contact, peerAddr), [contact, peerAddr]);
   // THE SAME "+" AS A CIRCLE'S COMPOSER (web parity): the projector's contact-scoped entries, each run as an op addressed
@@ -57,7 +64,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const runContactAttach = useCallback(async (entry) => {
     setAttachOpen(false);
     let r = null;
-    try { r = await bundle?.callSkill?.(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr }); } catch (err) { r = { error: err?.message ?? String(err) }; }
+    try { r = await bundle?.callSkill?.(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr, contactId }); } catch (err) { r = { error: err?.message ?? String(err) }; }
     // the shared settle step: the sent file joins our side of the thread; a line only when the bubble cannot say it
     const { file, messageId, state, say } = await settleContactAttach(r, { channel, contactId, peerAddr, t });
     // the sent file's state goes on the same map every own bubble reads, so its chip paints as a typed turn's does
@@ -70,14 +77,36 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const floor = useMemo(() => presendFloorFor(contact), [contact]);
   // What a direct message to this contact is sealed to — the agent's own seal resolution, painted in the header
   // (web parity — showContactThread does the same). Decided async after the first paint: no mark until then.
-  const [sealedMark, setSealedMark] = useState(null);
+  // the neutral "checking" line until the status read lands: an empty header is the strong case (web the same)
+  const [sealedMark, setSealedMark] = useState(contactSealChecking);
+  // the seal's words, open after a tap (the weaker line's explanation, or the strong case on a tap on the name)
+  const [sealNote, setSealNote] = useState(null);
+  const toggleSealNote = useCallback((text) => setSealNote((cur) => (cur === text ? null : text)), []);
+  // NKN FOR THIS PERSON (contactNkn.js, web parity): from the agent's one view; a pick goes through household.setNknChoice
+  const nknPersona = personaOfContact(contact);
+  const [nkn, setNkn] = useState(null);
+  const [nknAskClosed, setNknAskClosed] = useState(false);
+  const loadNkn = useCallback(async () => {
+    let view = null;
+    try { view = await bundle?.callSkill?.('household', 'getNknChoices', nknPersona && nknPersona !== 'default' ? { persona: nknPersona } : {}); } catch { view = null; }
+    setNkn(contactNknState({ row: contact, contactId, view }));
+  }, [bundle, contact, contactId, nknPersona]);
+  useEffect(() => { loadNkn(); }, [loadNkn]);
+  const setNknChoice = useCallback(async (choice) => {
+    const args = contactNknArgs({ contactId, choice, persona: nknPersona });
+    if (!args) return;
+    try { await bundle?.callSkill?.('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+    await loadNkn();
+  }, [bundle, contactId, nknPersona, loadNkn]);
+  // the ⋯ menu and the NKN period picker: one sheet, painted with every choice (Android's alert holds three buttons)
+  const [sheet, setSheet] = useState(null);   // null | 'more' | 'nkn'
+  const pickNkn = useCallback(() => { setSheet('nkn'); }, []);
   useEffect(() => {
-    let live = true;
-    const statusFor = bundle?.agent?.contactSeal?.statusFor;
-    if (typeof statusFor !== 'function' || !peerAddr) { setSealedMark(null); return undefined; }
-    statusFor(peerAddr).then((status) => { if (live) setSealedMark(contactSealMark(status)); }).catch(() => { /* no mark rather than a wrong one */ });
-    return () => { live = false; };
-  }, [bundle, peerAddr]);
+    // no resolution here, a read that failed or one that does not land within the register's wait is the weaker case:
+    // silence means the strong one (the shared follower decides; web the same)
+    setSealedMark(contactSealChecking());
+    return followContactSeal({ statusFor: bundle?.agent?.contactSeal?.statusFor, peerAddr, contactId, paint: setSealedMark });
+  }, [bundle, peerAddr, contactId]);
   // the bot's skills, shown as in-thread quick actions (dispatched to
   // the bot via the registry, distinct from a conversational turn).
   const skills = registry?.skillsFor?.(contactId) ?? [];
@@ -88,23 +117,21 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
 
   // A thread may open WITH its first lines — the ask that was answered and the answer (Nearby).
   const [messages, setMessages] = useState(() => (Array.isArray(contact?.seed) ? contact.seed : []));
-  // Rehydrate the DURABLE thread on open (web parity — showContactThread does the same): without it a
-  // received file existed in the store and the screen opened empty. BOTH keys, because an unsolicited
-  // inbound (a peer-wire file, a first DM) persists under the sender's ADDRESS while turns echo the
-  // contactId — for a saved contact those differ.
+  const seeded = Array.isArray(contact?.seed) ? contact.seed.length : 0;
+  // Rehydrate the DURABLE thread on open (web parity: showContactThread does the same): the channel says what the
+  // thread holds.
   useEffect(() => {
     let alive = true;
     (async () => {
-      if (typeof channel?.rehydrate !== 'function') return;
+      if (typeof channel?.history !== 'function') return;
       try {
-        const a = await channel.rehydrate(contactId);
-        const b = (peerAddr && peerAddr !== contactId) ? await channel.rehydrate(peerAddr) : [];
-        const durable = [...a, ...b].sort((x, y) => (x.ts ?? 0) - (y.ts ?? 0));
+        const durable = await channel.history(contactId, peerAddr);
         // a Nearby visit this person's card linked: 'earlier, in the room', kept on this device only
         let earlier = [];
         try { earlier = earlierRoomMessages(bundle?.agent?.earlierInTheRoom?.(peerAddr ?? contactId) ?? [], t); } catch { earlier = []; }
         if (!alive || (durable.length === 0 && earlier.length === 0)) return;
-        setMessages((prev) => (prev.length ? prev : [...earlier, ...durable].map((m) => ({
+        // the history goes ABOVE the lines the thread opened with (its seed); a thread already written in stays as it is
+        const fromDisk = [...earlier, ...durable].map((m) => ({
           id: mkId(), origin: m.origin, text: m.text ?? '',
           ...(m.messageId ? { messageId: m.messageId } : {}),   // the id the turn was sent under: what its chip is keyed by
           ...(m.buttons ? { buttons: m.buttons } : {}),
@@ -112,11 +139,13 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
           ...(m.file ? { file: m.file } : {}),
           ...(m.returned ? { returned: true } : {}),
           ...(m.held ? { held: m.held } : {}),   // a turn held after a refusal: what it could not keep (heldNote.js)
-        }))));
+          ...offeringFieldsOf(m),   // a question about an offering, or its answer: the line above the words
+        }));
+        setMessages((prev) => (prev.length > seeded ? prev : [...fromDisk, ...prev]));
       } catch { /* best-effort — an empty thread is the honest fallback */ }
     })();
     return () => { alive = false; };
-  }, [channel, contactId, peerAddr]);
+  }, [channel, contactId, peerAddr, seeded]);
   // Rung 4 (nearby threads): "share how to reach me" + the other side's ask-back bar.
   const room = bundle?.nearbyRoom ?? null;
   const [pendingReach, setPendingReach] = useState(() => room?.pendingReachFrom?.(peerAddr) ?? null);
@@ -127,11 +156,9 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   // the press itself goes down with it: sharing how to reach me happens only from a press on these two
   const shareReach = async (wantBack, trigger, event) => {
     const r = await room?.shareReach?.(peerAddr, { wantBack, press: { trigger, event } });
-    if (r?.ok) {
-      room?.settleReach?.(peerAddr);
-      setPendingReach(null);
-      setMessages((prev) => [...prev, { id: mkId(), origin: 'user', text: t('circle.nearbyScreen.reach_shared_you') }]);
-    }
+    const said = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
+    if (r?.ok) { room?.settleReach?.(peerAddr); setPendingReach(null); }
+    if (said) setMessages((prev) => [...prev, { id: mkId(), origin: r?.ok ? 'user' : 'bot', text: nearbyNoticeText(said, t) }]);
   };
   // a draft to start with (the feedback door's prefill) — the person reads it, writes on, and sends it themselves
   const [input, setInput] = useState(typeof draft === 'string' ? draft : '');
@@ -185,7 +212,8 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   const openLens = useCallback(async () => {
     const r = await lens.openLens(contactId, contact?.name).catch(() => ({ saved: false }));
     if (r && !r.saved) setError(true);
-  }, [lens, contactId, contact]);
+    else if (r && r.contactId !== contactId) onMoved?.(r.contactId);   // another persona's contact now: its thread, there
+  }, [lens, contactId, contact, onMoved]);
   // DELETE (L114): asked first — the confirm is the undo — then hide + leave the pair circle.
   const confirmDelete = useCallback(() => {
     const who = name;
@@ -207,13 +235,15 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
   }, [bundle, contact, contactId, onBack]);
   // THE ⋯ (Frits, the UX sitting: "I do like the dot menu"): Hide / Show with what hiding is and is not, and Delete; the
   // platform's own sheet (web: a small menu under the ⋯)
-  const openMore = useCallback(() => {
-    Alert.alert(name, t('circle.contacts.hide_note'), [
-      { text: t(hidden ? 'circle.contacts.unhide' : 'circle.contacts.hide'), onPress: () => { toggleHidden(); } },
-      { text: t('circle.contacts.delete'), style: 'destructive', onPress: () => confirmDelete() },
-      { text: t('circle.contacts.lens.cancel'), style: 'cancel' },
-    ]);
-  }, [name, hidden, toggleHidden, confirmDelete]);
+  const openMore = useCallback(() => { setSheet('more'); }, []);
+  const sheetChoices = sheet === 'nkn'
+    ? CONTACT_NKN_CHOICES.map((c) => ({ key: c, label: t(`circle.nkn.choice_${c}`), checked: c === nkn?.choice, onPress: () => { setNknChoice(c); } }))
+    : [
+      { key: 'hide', label: t(hidden ? 'circle.contacts.unhide' : 'circle.contacts.hide'), onPress: () => { toggleHidden(); } },
+      // NKN for this person: only when their card names an NKN address (web parity: the menu's switch)
+      ...(nkn ? [{ key: 'nkn', label: t('circle.nkn.contact_label'), onPress: () => pickNkn() }] : []),
+      { key: 'delete', label: t('circle.contacts.delete'), destructive: true, onPress: () => confirmDelete() },
+    ];
   const scrollRef = useRef(null);
 
   // Route inbound replies for THIS thread (by threadId echo, else sender addr).
@@ -221,7 +251,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
     return subscribeContactReplies((reply) => {
       // …by the PERSON the channel resolved (a turn over the pair route comes from their per-circle address), by
       // the echoed thread id (a bot), or by the sender address (an older wire).
-      const forThis = reply.contactId === contactId || (reply.threadId && reply.threadId === contactId) || reply.fromAddr === peerAddr;
+      const forThis = channel?.isOfThread?.(reply, contactId, peerAddr) === true;
       if (!forThis) return;
       // The turn that brought a hidden contact back says so (`returned`, web parity): the row is shown again,
       // and the marker paints above this bubble. A DIRECT arrival is pushed before its persist decides that, so
@@ -243,9 +273,18 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
         ...(reply.replyTo ? { replyTo: reply.replyTo } : {}),
         ...(reply.file ? { file: reply.file } : {}),
         ...(reply.returned === true ? { returned: true } : {}),
+        ...(reply.held ? { held: reply.held } : {}),
+        ...offeringFieldsOf(reply),
       }]);
     });
-  }, [contactId, peerAddr]);
+  }, [channel, contactId, peerAddr]);
+
+  // the remark on a question that could not go to the list, put away: off the stored turn, then off the screen
+  const dismissNote = useCallback((m) => {
+    channel?.dismissNote?.(m.messageId)?.then?.((gone) => {
+      if (gone) setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, held: undefined } : x)));
+    })?.catch?.(() => {});
+  }, [channel]);
 
   // Dispatch a named skill to the bot (registry → sendA2ATask) + append the reply.
   const runSkill = useCallback(async (skillId, args = {}) => {
@@ -292,7 +331,10 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
         {/* The contact's face beside their name (web parity: contactThread's header slot) — so the person you
             opened is visibly the person you tapped in Contacten. */}
         <FaceView row={contact ?? { name }} size={26} resolvePicture={resolvePicture} />
-        <Text style={styles.title} numberOfLines={1}>{t('circle.contacts.thread_title', { name })}</Text>
+        <Pressable style={styles.titleTap} onPress={sealedMark ? () => toggleSealNote(t(sealedMark.nameKey)) : undefined}
+          accessibilityRole={sealedMark ? 'button' : 'text'} testID="contact-thread-title">
+          <Text style={styles.title} numberOfLines={1}>{t('circle.contacts.thread_title', { name })}</Text>
+        </Pressable>
         {/* who you are here, top right: its tap opens the lens (which persona they know, and how much); then the ⋯ with
             the acts on the contact. One row that the title gives way to (web parity: contactThread's header). */}
         {hidden !== null ? (
@@ -310,15 +352,46 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
       {/* The mark and the contact's actions get a row of their own that WRAPS: in one row with the title they ran
           past a phone's edge and could not be tapped — hiding, inspecting and deleting a contact did not exist. */}
       <View style={styles.actions} testID="contact-thread-actions">
-        {sealedMark ? (
-          <Text style={[styles.sealed, sealedMark.level === 'person' ? styles.sealedPerson : null]} testID="contact-thread-sealed" accessibilityLabel={t(sealedMark.key)}>
-            {`${sealedMark.level === 'person' ? '🔐' : '🔒'} ${t(sealedMark.key)}`}
-          </Text>
+        {/* the seal: nothing in the normal case (sealed to the person); the weaker case one plain line, its words
+            behind a tap (the shared contactSealMark decides; web the same) */}
+        {sealedMark?.header ? (
+          <Pressable onPress={() => toggleSealNote(t(sealedMark.header.explainKey, { name }))} accessibilityRole="button"
+            accessibilityLabel={t(sealedMark.header.key)} testID="contact-thread-sealed">
+            <Text style={styles.sealed}>{`${t(sealedMark.header.key)} \u203A`}</Text>
+          </Pressable>
         ) : null}
       </View>
+      {sealNote ? <Text style={styles.sealNote} testID="contact-thread-seal-note">{sealNote}</Text> : null}
       {lens.sheet}
+      <ChoiceSheet visible={!!sheet} onClose={() => setSheet(null)} choices={sheetChoices}
+        title={sheet === 'nkn' ? t('circle.nkn.contact_label') : name}
+        note={sheet === 'more' ? t('circle.contacts.hide_note') : null}
+        testID={sheet === 'nkn' ? 'contact-thread-nkn' : 'contact-thread-more-sheet'} />
       {floor ? (
         <Text style={styles.floor} testID="contact-thread-floor">{`🛡 ${t('circle.contacts.presend_floor')}`}</Text>
+      ) : null}
+      {/* NKN for this person: the question when their card names NKN only and it is off for them, else an ended period */}
+      {nkn?.ask && !nknAskClosed ? (
+        <View style={styles.nknAsk} testID="contact-thread-nkn-ask">
+          <Text style={styles.nknAskText}>{t('circle.nkn.ask')}</Text>
+          <View style={styles.nknAskRow}>
+            {CONTACT_NKN_ASK.map((c) => (
+              <Pressable key={c} onPress={() => setNknChoice(c)} accessibilityRole="button" style={styles.nknAskBtn} testID={`contact-thread-nkn-${c}`}>
+                <Text style={styles.nknAskBtnText}>{t(`circle.nkn.choice_${c}`)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {typeof onOpenPoints === 'function' ? (
+            <Pressable onPress={onOpenPoints} accessibilityRole="button" testID="contact-thread-nkn-always">
+              <Text style={styles.nknAskLink}>{t('circle.nkn.ask_always')}</Text>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => setNknAskClosed(true)} accessibilityRole="button" testID="contact-thread-nkn-later">
+            <Text style={styles.nknAskLink}>{t('circle.nkn.ask_not_now')}</Text>
+          </Pressable>
+        </View>
+      ) : nkn?.ended ? (
+        <Text style={styles.floor} testID="contact-thread-nkn-ended">{t('circle.nkn.contact_ended')}</Text>
       ) : null}
 
       <ScrollView keyboardShouldPersistTaps="handled"
@@ -339,12 +412,20 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
           {heldNoteKey(m.held) ? (
             <Text style={styles.system} testID={`contact-held-${m.id}`}>{t(heldNoteKey(m.held))}</Text>
           ) : null}
+          {/* the remark on a question that could not go to the list can be put away (web: contactThread.js) */}
+          {m.messageId && heldNoteDismissable(m.held) ? (
+            <Btn variant="quiet" label={t('circle.contacts.held.dismiss')} testID={`contact-held-dismiss-${m.id}`} onPress={() => dismissNote(m)} />
+          ) : null}
           <View style={[styles.msg, m.origin === 'user' ? styles.msgUser : styles.msgBot]}>
             <View style={[styles.bubble, m.origin === 'user' ? styles.bubbleUser : styles.bubbleBot]}>
               {/* A turn that answers a NOTICEBOARD POST says so — it lands here from a person the reader
                   may never have spoken to. web≡mobile with contactThread.js's reply marker. */}
               {m.replyTo ? (
                 <Text style={styles.replyRef} testID={`contact-reply-ref-${m.id}`}>{t('circle.contacts.reply_to_post')}</Text>
+              ) : null}
+              {/* a question about something offered, or the answer to one, says so above its words (shared `offeringTurnLine`) */}
+              {offeringTurnLine(m) ? (
+                <Text style={styles.replyRef} testID={`contact-offering-ref-${m.id}`}>{t(offeringTurnLine(m).key, offeringTurnLine(m).params)}</Text>
               ) : null}
               {/* A received peer-wire file rides the turn: the bubble's DECLARED sections (`screenSections.js`), in order,
                   each by its id — an image shows itself, every file its name and size, and a way to keep it. */}
@@ -388,6 +469,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
               <DeliveryChip
                 state={deliveryStateMap.get?.(m.messageId) ?? null}
                 reason={deliveryStateMap.reasonOf?.(m.messageId) ?? null}
+                relayGaveUp={deliveryStateMap.relayGaveUpOf?.(m.messageId) ?? null}
                 rowId={m.messageId}
                 onRetry={onRetryDelivery}
                 testIDPrefix="contact-delivery"
@@ -504,12 +586,19 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4, paddingRight: PERSONA_BUTTON_SIDE_CLEARANCE },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, rowGap: 2, marginBottom: 8 },
   floor: { fontSize: 12, color: theme.color.inkSoft, paddingHorizontal: 12, paddingVertical: 4 },
-  sealed: { fontSize: 12, color: theme.color.inkSoft },
-  sealedPerson: { color: theme.color.green },   // STATUS colour: sealed to the person
+  nknAsk:        { marginHorizontal: 12, marginVertical: 6, padding: 10, borderRadius: 8, backgroundColor: theme.color.paper2 },
+  nknAskText:    { fontSize: 14, color: theme.color.ink, marginBottom: 8 },
+  nknAskRow:     { flexDirection: 'row', flexWrap: 'wrap' },
+  nknAskBtn:     { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: theme.color.accent, marginRight: 8, marginBottom: 6 },
+  nknAskBtnText: { fontSize: 14, fontWeight: '600', color: theme.color.accentContrast },
+  nknAskLink:    { fontSize: 14, color: theme.color.accent, marginTop: 6 },
+  sealed: { fontSize: theme.type.meta, color: theme.color.inkSoft },
+  sealNote: { fontSize: theme.type.small, color: theme.color.inkSoft, marginBottom: theme.space.sm, paddingHorizontal: theme.space.md },
   more: { paddingHorizontal: 8, paddingVertical: 2 },
   moreText: { fontSize: 22, lineHeight: 24, color: theme.color.ink },
   system: { fontSize: 12, color: theme.color.inkSoft, textAlign: 'center', paddingVertical: 4, fontStyle: 'italic' },
   back: { fontSize: 13, color: theme.color.inkSoft },
+  titleTap: { flexShrink: 1 },
   title: { flexShrink: 1, fontFamily: theme.font.serif, fontSize: 18, fontWeight: '600', color: theme.color.ink },
   log: { flex: 1 },
   msg: { maxWidth: '82%' },

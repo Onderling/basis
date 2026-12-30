@@ -31,6 +31,9 @@
  * needs the booted agent's callSkill/sendPeerMessage — is attached after boot). No
  * production code changed; this uses only already-exported seams.
  */
+import { contactRowNamed } from '../../src/v2/contactId.js';
+import { circleMediaDoors } from '../../src/v2/circleMediaFan.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { flushPendingSaves } from '@onderling/local-store';
 
 import { InternalBus, InternalTransport } from '@onderling/core';
@@ -41,9 +44,10 @@ import {
   PodClient, generateKeypair as podGenerateKeypair,
 } from '@onderling/pod-client';
 import { createPseudoPod, createMemoryBackend } from '@onderling/pseudo-pod';
+import { createCircleCacheMedium } from '../../src/v2/circleCacheMedium.js';
 import { VaultMemory } from '@onderling/vault';
 import { setDeviceDelegation } from '@onderling/agent-registry';
-import { makeKeyEventLogSink } from '@onderling/kring-host/keyEventLogSink';
+import { makeKeyEventLogSink, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
 
 import { createRealHouseholdAgent } from '../../src/web/realAgent.js';
 // G13 step C — the harness must do what the app does at boot, or every send routes to a per-circle
@@ -54,37 +58,42 @@ import { runKeyAudienceCheck } from '../../src/v2/keyAudienceCheck.js';
 import { createCirclePodProducer, createCircleControlAgentRouter, memberStatusReader } from '../../src/v2/circlePodProducer.js';
 import { openerForIdentity } from '../../src/v2/sharedCopyOpener.js';
 import { createKeyEventStore, openViaKeyEvents } from '../../src/v2/keyEventStore.js';
-import { makePeerRouter } from '../../src/core/handlers/peerRouter.js';
+import { makePeerRouter, NOT_TAKEN } from '../../src/core/handlers/peerRouter.js';
 // The contact-thread channel + its own-devices fan — composed here ONLY when a walk asks for it
 // (`contactChannel: true`), so every existing node keeps sending contact turns to `received`.
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
-import { createPairRoster } from '../../src/v2/pairRoster.js';
+import { createPairRoster, findPairCircle } from '../../src/v2/pairRoster.js';
+import { consumeCircleEntry } from '../../src/v2/enrollOffer.js';
 import { announceOwnCircleAddress } from '../../src/v2/circleAddressAnnounce.js';
-import { makeCircleGroupsIndex } from '../../src/v2/circleMembrane.js';
+import { makeCircleGroupsIndex, makeCircleMembraneOpts } from '../../src/v2/circleMembrane.js';
 import { makeCircleReachable } from '../../src/v2/householdRosterPairing.js';
 import { createContactDmStore } from '../../src/v2/contactDmStore.js';
 import {
-  makeKeyPeerHandler, KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES, projectKeyEventsIntoStore,
+  makeKeyPeerHandler, KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES, projectKeyEventsIntoStore, keyLaneLanded,
 } from '../../src/v2/keyRail.js';
 import { makeGovernanceCatchUp } from '../../src/v2/governanceCatchUp.js';
+import { missingAddressHooks } from '../../src/v2/missingAddresses.js';
 import {
   makeHandleGroupRedeemRequest,
   makeSendGroupRedeemRequest,
   makeHandleGroupRedeemResponse,
+  REDEEM_WAIT_MS,
 } from '../../src/core/handlers/groupRedeem.js';
 // B2 — the exact per-circle address announcing wiring both shells use.
 import {
-  makeCircleAddressAnnouncePeerHandler, propagateCircleAddressesAfterJoin,
+  makeCircleAddressAnnouncePeerHandler, propagateCircleAddressesAfterJoin, ownAnnouncementFor,
 } from '../../src/v2/circleAddressAnnounce.js';
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { carryLandedStatement } from '../../src/v2/circleLanes.js';
+import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
+import { makePodLaneCatchUp, podReadBackLanes } from '../../src/v2/podLaneCatchUp.js';
+import { ITEMS_LANE } from '../../src/v2/itemsManifest.js';
 import { OWN_DEVICES_SCOPE } from '../../src/v2/grantsManifest.js';
 import { GRANTS_BROADCAST } from '../../src/v2/grantsRail.js';
-import { rosterBindingVerifier, makeMembershipPeerHandler, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from '../../src/v2/membershipRail.js';
+import { rosterBindingVerifier, makeMembershipPeerHandler, makeGapAsk, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from '../../src/v2/membershipRail.js';
 import { makeCircleGovernancePeerHandler, makeCircleReportPeerHandler } from '../../src/v2/circleLogReceiver.js';
 import { makeGovernanceRail } from '../../src/v2/governanceAppWiring.js';
 import { narrowReportStatements } from '../../src/v2/reportLane.js';
@@ -100,6 +109,7 @@ import {
   setStoragePolicy as createGroupSetStorage,
 } from '../../src/core/wizards/createGroupState.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
+import { createConnectionPoints, circleRelayUrls, recordJoinedCirclePoints, recordMadeCirclePoints, inviteRelayUrl } from '../../src/v2/connectionPoints.js';
 
 /** Quiet logger so the handler modules don't spam the test output. */
 const QUIET = { info() {}, warn() {}, error() {}, debug() {} };
@@ -149,7 +159,7 @@ const LIVE_NODES = new Set();
  * makes — so an address-revoke fanned to it lands; two walks had wired that by hand. The full suite
  * stayed green: the equilibrium tests keep the minimal composition, which has no rail.)
  */
-export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 8000, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null } = {}) {
+export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null, podMedium = false, membrane = null } = {}) {
   const routerRef = { fn: null };
   // A CENTRAL POD (opt-in, `makeCentralPod()`): the shared custody module both shells compose
   // (`createCirclePodCustody`), over ONE pod every node of the walk is handed, with the posture the walk names.
@@ -160,6 +170,13 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     sealStrategyFor: async () => null,
   }) : null;
   const podAgentOpts = podCustody ? { pinboardCircleDataMove: podCustody.circleSendDataMove, pinboardPodWrite: podCustody.circlePodWrite } : {};
+  // `podMedium`: the circle stores run over the cache medium, as a shell's `provisionCircleMedium` does for a pod circle (a
+  // row written through to the pod, never read back by its id); the default household circle stays local
+  if (podCustody && podMedium) {
+    podAgentOpts.provisionCircleMedium = (cid) => (cid === 'household' ? null : createCircleCacheMedium({
+      localBackend: createMemoryBackend(), deviceId: `${label}-${cid}`, resolvePod: () => podCustody.resolveCirclePodCustody(cid),
+    }));
+  }
   // The device log the lane rides. Handed to the factory below exactly as both shells hand theirs.
   const deviceLog = itemsLane ? new EventLog({ initial: [], muted: [] }) : null;
   const received = [];
@@ -186,12 +203,26 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   // The peer → kringen index the shells keep (`circleGroupsIndex`): which circles this device shares with a peer —
   // what the DM seal reads a contact's root-revealed key from, and what the pair roster's route needs.
   const groupsIndex = makeCircleGroupsIndex();
+  // The connection points, as both shells keep them: a circle is recorded on the relay it rides (at a join, from the
+  // invite; at a create, from the relay this device knows), and the agent scopes a send by that record.
+  const points = createConnectionPoints();
+  const relayRef = { url: null };   // this node's own relay, set when it connects over one (`connectNodesOverRelay`)
   const agent = await createRealHouseholdAgent({
     circlesForPeer: (addr) => groupsIndex.groupsFor(addr),
+    circlePointsFor: (cid) => circleRelayUrls(points.list(), cid),
+    // every relay of a test is on this machine: a card's point there is used, as a public one is on a real device
+    // (a test of the rule itself boots with `cardPointsMayBeLocal: false`, the default of every shell)
+    cardPointsMayBeLocal,
+    onCircleMade: ({ circleId }) => recordMadeCirclePoints({ store: points, circleId, saved: relayRef.url }),
     // Test-only seam: the browser wires this inside connectPeerTransport; in node
     // we hand it in via the existing secureAgentOpts pass-through. Ref-indirected
     // so the router can be built after boot with the live callSkill/sendPeerMessage.
-    secureAgentOpts: { onPeerMessage: (env) => routerRef.fn?.(env) },
+    secureAgentOpts: {
+      onPeerMessage: (env) => routerRef.fn?.(env),
+      // `membrane: { overrideStore, policyStore }` (opt-in): the receive membrane as the shells compose it, over this
+      // node's own groups index (the roster feed fills it)
+      ...(membrane ? makeCircleMembraneOpts({ overrideStore: membrane.overrideStore, groupsIndex, policyStore: membrane.policyStore ?? null }) : {}),
+    },
     // The real per-circle control-agent router (S4) — the same one circleApp.js wires as pinboardControlAgent.
     pinboardControlAgent: circleControlAgentRouter,
     // A fresh, code-minting REAL circle must show only real members — keep demo
@@ -206,6 +237,9 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     allowAddressFallback: false,
     // the central pod's send seams (empty without one)
     ...podAgentOpts,
+    // as the box composes it: a roster read asked from inside its own run is refused, and the test that caused one fails
+    // (test/support/rosterReentryCheck.setup.js): the shared code the phone runs is held to it by every test that boots a node
+    rosterReadContext: new AsyncLocalStorage(),
     // Per-test agent options, threaded straight into the production factory. The one this exists
     // for today is `allowAddressFallback: false` — the per-user "rather undeliverable than routed
     // over my one global key" setting. A test that claims to prove per-circle addressing works
@@ -231,14 +265,16 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   // circleAddress roster rows, so the DEFAULT binding here resolves through the live in-process node
   // registry: it asks the claimed member's OWN agent for its circle key and compares — the same fact a
   // roster row attests, established through the test process's omniscience instead of the announce flow.
-  // A test probing binding FAILURE overrides with `verifyChatBinding`.
+  // A test probing binding FAILURE overrides with `verifyChatBinding`; `'production'` leaves the rail its own.
   const rosterBinding = rosterBindingVerifier(callSkill);
   const chatRail = makeChatRail({
+    // the restore's hold, as the agent's own lane asks it: a restored node signs no line until its history answered
+    mayChain: agent.restoreMayChain ?? null, cannotSpeakIn: agent.cannotSpeakIn ?? null,
     eventLog: chatEventLog,
     circleIdentityFor: agent.circleIdentityFor,
     myRef: agent.identity.chat.pubKey,
     callSkill,
-    verifyBinding: verifyChatBinding ?? (async (q) => {
+    verifyBinding: verifyChatBinding === 'production' ? null : verifyChatBinding ?? (async (q) => {
       const { author, ref, circleId } = q ?? {};
       // MEMBERSHIP FIRST, from the circle's own record — the same question production's verifier
       // asks. A binding is two facts: this key belongs to this ref, AND this ref belongs to this
@@ -273,6 +309,12 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
       try { return await rosterBinding(q); } catch { return false; }
     }),
   });
+  // …and what it held goes out as the hold's answers free it, as the agent's own lane does (realAgent: chatRail.signHeld)
+  agent.onRestoreAnswer?.(async () => {
+    for (const { circleId, statement } of await chatRail.signHeld()) {
+      callSkill('pinboard', 'broadcastCircleChatStatement', { groupId: circleId, event: statement, msgId: statement.body.subject, ts: Date.now() }).catch(() => {});
+    }
+  });
   // ── The contact thread (opt-in) ────────────────────────────────────────────────────────────────
   // Composed the way a shell composes it: the shared channel over the shared DM store, handed the
   // agent's ready-made own-devices fan. A DM is addressed to a PERSON, so on a relay it lands at
@@ -283,19 +325,21 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   const notedPeers = new Set();      // senders the contact channel made a row of (the shells' peer-graph upsert)
   const returned = [];               // hidden contacts a landed turn brought back (the shells' `onReturned`), in order
   // the pair roster (L105), composed as both shells do — the redeem sender is built below, late-bound
-  const pairSeams = { sendPeerRedeem: null, membershipCatchUp: null };
+  const pairSeams = { sendPeerRedeem: null, pullLanes: null };
   // The post-join step EVERY join runs, as both shells compose it (web `circleOnJoined`, mobile `onCircleJoined`): register
   // this device's per-circle address, bind the others', PULL the circle's lanes, then announce. One function, handed to the
   // pair roster below AND to `joinExistingCircle`'s wizard join. Without it on the wizard join, this device's per-circle
   // address was never on the bus, so the admin's membership fan to it was held unreachable and a co-member never learned a
   // later joiner; the harness's mesh introductions hid that (no shell sends them).
-  const onJoined = async ({ circleId }) => {
+  const onJoined = async ({ circleId, invite = null }) => {
     const r = await makeCircleReachable({
-      agent, circleId,
+      agent, circleId, invite,
+      // the joined circle's point from what the invite carried, as both shells record it
+      recordPoints: ({ invite: inv, circleId: cid }) => recordJoinedCirclePoints({ store: points, invite: inv, circleId: cid }),
       // the presence half as the shells run it: this device's per-circle address (and the person address) bound on
       // its transport, so a message to it over the pair roster can land — `bindCircleAddresses`, for this node
-      registerCirclePresence: () => pairSeams.bindSelf?.(circleId),
-      pullLanes: (cid) => pairSeams.membershipCatchUp?.requestCircle(cid, { callSkill: (a, o, g) => callSkill(a, o, g) }),
+      registerCirclePresence: async () => { if (pairSeams.presenceTakes) await new Promise((r) => { setTimeout(r, pairSeams.presenceTakes); }); return pairSeams.bindSelf?.(circleId); },
+      pullLanes: (cid) => pairSeams.pullLanes?.(cid),   // every lane, the key's too, as web, phone and box pull them
     });
     // …and ANNOUNCE (the shells' presence step does: prime, then announce) — this device's address with its ceremony
     // commitment, which is what lets the other side fold this person's rotations
@@ -305,6 +349,9 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
   const pairRoster = createPairRoster({
     selfWebid: pubKey,
     selfWebidOf: (personaId) => agent.personaWebid?.(personaId) ?? null,   // as the shells compose it
+    // a pair circle founded through the point: its invite waits for the creation to land here (as every shell composes it)
+    createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
+    ownAddresses: () => agent.ownAddresses?.() ?? [],   // every self of this person, as the shells compose it
     callSkill: (app, op, args) => callSkill(app, op, args),
     sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
     circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,
@@ -328,16 +375,17 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
         identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
         // a hidden contact who writes again comes back (L106), composed as the shells do: the book says who is
         // hidden; the landing unhides the row. Recorded too, so a walk can assert the marker's moment.
-        isKept: (id) => agent.isKeptContact?.(id) ?? false,   // as the shells compose it: receipts only to kept contacts
-        isHidden: async (contactId) => ((await agent.callSkill('pinboard', 'listContacts', {}))?.contacts ?? []).some((c) => (c.webid ?? c.pubKey) === contactId && c.hidden === true),
+        isKept: (id, to) => agent.isKeptContact?.(id, to) ?? false,   // as the shells compose it: receipts only to kept contacts
+        isHidden: async (contactId) => contactRowNamed((await agent.callSkill('pinboard', 'listContacts', {}))?.contacts, contactId)?.hidden === true,
         onReturned: async (contactId) => { await agent.callSkill('pinboard', 'setContactHidden', { webid: contactId, hidden: false }); returned.push(contactId); },
         // the first message carries my card; an arriving card goes into the book — as the shells compose it
         myCard: async (personaId = null) => { try { return (await agent.callSkill('pinboard', 'getContactShareQr', personaId ? { persona: personaId } : {}))?.payload ?? null; } catch { return null; } },
-        onCard: async ({ card }) => { await agent.callSkill('pinboard', 'addContactFromQr', { payload: card }); },
+        onCard: async ({ card, persona = null }) => { await agent.callSkill('pinboard', 'addContactFromQr', { payload: card, ...(persona ? { persona } : {}) }); },
         sealFor: agent.contactSeal?.sealFor ?? null,   // sealed to the person's current key, as the shells compose it
         openFor: agent.contactSeal?.openFor ?? null,
         authFor: agent.linkedTurnAuth ?? null,          // a turn to a linked bot carries this device's statement, as the shells compose it
         messageRequests: agent.messageRequests ?? null,   // a stranger's first message is a request, as the shells compose it
+        offeringAsks: agent.offeringAsks ?? null,   // a question about what I offer is judged behind the door, as the shells compose it
         localActor: pubKey,
         fanToOwnDevices: agent.contactTurnFan,
         // the pair roster (L105), composed as both shells do. A walk of the CARD-ONLY path (the chain pull after a
@@ -346,44 +394,89 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
       })
     : null;
   /** A turn that arrived DIRECTLY (a contact's DM or a bot's reply): store it, which also fans it. */
-  const landContactTurn = ({ fromAddr, text, messageId, replyTo, ts, buttons }) => {
+  const landContactTurn = ({ contactId: named, fromAddr, text, messageId, replyTo, ts, buttons, held, offeringAsk, offeringAnswer }) => {
     // the thread is keyed by IDENTITY (the shells' `identityOf`): a turn over the pair roster arrives from the
     // contact's per-circle address there, and must land in the same thread as one from their profile address
-    const contactId = agent.identityOfAddress?.(fromAddr) ?? fromAddr;
-    contactThreadChannel?.persistInbound({ contactId, fromAddr, text, messageId, replyTo, ts, buttons })
+    const contactId = named ?? agent.identityOfAddress?.(fromAddr) ?? fromAddr;
+    contactThreadChannel?.persistInbound({ contactId, fromAddr, text, messageId, replyTo, ts, buttons, held, offeringAsk, offeringAnswer })
       ?.catch?.(() => { /* durability is best-effort here, as in the shells */ });
   };
 
   // The chat lane's catch-up — the same frontier replay the shared lane table builds for both shells
   // (`circleLanes.js`), so a walk can pull a circle's conversation from a member by address the way
   // the enrol/restore consume does (`contentPulls`).
-  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES });
-  // the pod chat read-back the lane table builds (`circleLanes.catchUps.podChat`), on a central-pod node only
-  const podChatCatchUp = podCustody ? makePodChatCatchUp({ rail: chatRail, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog }) : null;
+  // the restore's hold hears each lane's answer, as the shells' lane table wires it (circleLanes.restoreHoldHooks)
+  const hold = restoreHoldHooks(agent);
+  const chatCatchUp = makeFrontierReplay({ rail: chatRail, sendToPeer: sendPeer, subtypes: CHAT_CATCHUP_SUBTYPES, ...hold.held, ...serveMembersOnly(agent), onAnswered: hold.answered(chatRail) });
+  // the pod read-back the lane table builds (`circleLanes.catchUps.pod`: chat's rows and the items lane's), on a
+  // central-pod node only; the agent reads it when a pod circle opens, as with the shells' lane table
+  const podCatchUp = podCustody ? podReadBackLanes([
+    makePodChatCatchUp({ rail: chatRail, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog }),
+    agent.itemsRail ? makePodLaneCatchUp({ rail: agent.itemsRail, lane: ITEMS_LANE, podReadSince: podCustody.circlePodReadSince, dataMoveFor: podCustody.circleSendDataMove, eventLog: chatEventLog,
+      isLaneEntry: (e, circleId) => e?.type === ITEMS_LANE && e.circleId === circleId }) : null,
+  ]) : null;
+  agent.setPodStatementsReadBack?.(podCatchUp);
   // The membership lane's catch-up pair (registered below when the node has the rail), exposed on the node so a
   // walk can run the pull a fresh joiner makes (`requestCircle`) instead of replaying the admin's spine by hand.
+  // a membership change that lands, by fan or catch-up: what every shell's lane table does with it (circleLanes.js)
+  const govChangeRef = { current: null };   // the reaction to a landed governance statement, composed below
+  const onMembershipLanded = membershipLanded(agent, null, { govChange: (cid) => govChangeRef.current?.(cid) });
+  agent.setMembershipReaction?.(onMembershipLanded);
   const membershipCatchUp = agent.membershipRail
-    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onBatchFrom: (cid) => agent.spineBatchArrived?.(cid) })
+    ? makeGovernanceCatchUp({ rail: agent.membershipRail, sendToPeer: sendPeer, subtypes: MEMBERSHIP_CATCHUP_SUBTYPES, onNew: onMembershipLanded, ownAnnouncementFor: (cid) => ownAnnouncementFor({ agent, circleId: cid }), ...missingAddressHooks({ agent, sendToPeer: sendPeer }), ...hold.held, ...serveMembersOnly(agent), onBatchFrom: (cid, from, to, asker) => { agent.spineBatchArrived?.(cid); hold.answered(agent.membershipRail)(cid, from, to, asker); } })
     : null;
-  pairSeams.membershipCatchUp = membershipCatchUp;
+  // a circle restored from a file asks a stranger back once: the same registration the shared lane table makes
+  agent.setRestoredAskBack?.((circleId, address, asker) => membershipCatchUp?.requestFrom(address, circleId, { asker, withOwnAddress: true }));
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
   if (membershipCatchUp) {
-    agent.setSpineCatchUp?.(async (circleId, { own = [] } = {}) => {
-      for (const a of own) { try { await membershipCatchUp.requestFrom(a, circleId); } catch { /* next */ } }
-      try { await membershipCatchUp.requestCircle(circleId, { callSkill: (...x) => agent.callSkill(...x) }); } catch { /* next */ }
+    // AS THE SHARED TABLE (circleLanes.js): a point's catch-up asks membership, governance and key, from own devices
+    // first; the one-lane ask (`only`, a held circle's key lane) asks the key lane alone. (On the membership lane alone
+    // this harness hid a key store that fell behind its lane: keyStoreBehindTheLane.test.js.)
+    agent.setSpineCatchUp?.(async (circleId, { own = [], only = null } = {}) => {
+      const lanesFor = (only === 'key' ? [keyCatchUpRef.current] : [membershipCatchUp, govCatchUpRef.current, keyCatchUpRef.current]).filter(Boolean);
+      for (const a of own) for (const lane of lanesFor) { try { await lane.requestFrom(a, circleId); } catch { /* next */ } }
+      for (const lane of lanesFor) { try { await lane.requestCircle(circleId, { callSkill: (...x) => agent.callSkill(...x) }); } catch { /* next */ } }
     });
   }
+  // a circle that refused a member's envelope is pulled once when its roster gains a key: the same registration the
+  // shared lane table makes, over the catch-ups this harness composes (the refs fill in below)
+  const pullLanes = (circleId) => pullCircleLanes(   // …and what a shell asks for each circle at its start
+    { membership: hold.sayingAsked(membershipCatchUp), gov: govCatchUpRef.current, key: keyCatchUpRef.current, task: itemsCatchUpRef.current, chat: chatCatchUp },
+    circleId, { callSkill: (...x) => agent.callSkill(...x) },
+  );
+  agent.setCatchUpAfterRefusal?.(pullLanes);
+  pairSeams.pullLanes = pullLanes;
   pairSeams.bindSelf = (circleId) => bindCircleAddresses([nodeRef.current], circleId);
   const nodeRef = { current: null };
   const carryToSiblings = typeof agent.siblingCarry?.carry === 'function' ? (p, o) => agent.siblingCarry.carry(p, o) : null;
   const settingsSeams = { current: null };   // the settings lane, when asked for (`settingsLane`)
   const itemsCatchUpRef = { current: null };  // the items lane's catch-up, as composed below
   const govCatchUpRef = { current: null };    // the governance catch-up, as composed below
+  const keyCatchUpRef = { current: null };    // the key lane's catch-up, as composed below
+  const govRailRef = { current: null };       // the governance rail, as composed below
+  // a held ceremony asks this node's catch-ups for the lanes it waits on, as the shells' lane table hands them
+  hold.askWith({
+    membership: membershipCatchUp,
+    get key() { return keyCatchUpRef.current; },
+    get gov() { return govCatchUpRef.current; },
+    get task() { return itemsCatchUpRef.current; },
+    chat: chatCatchUp,
+  }, { membership: agent.membershipRail, key: agent.keyRail, get gov() { return govRailRef.current; }, task: agent.itemsRail, chat: chatRail });
+  // this device's blob store for circle files, and what its two doors refused (the shells hand the inbound wiring theirs)
+  const circleMediaBlobs = (() => { const m = new Map(); return { m, put: async (k, v) => { m.set(k, v); }, get: async (k) => m.get(k) ?? null }; })();
+  const circleMediaRefused = [];
   const handlers = {
+    // as the shells compose them (inboundWiring → circleMediaDoors): a member's file kept, a member's ask answered
+    ...(() => {
+      const doors = circleMediaDoors({ blobs: circleMediaBlobs, agent, callSkill: agent.callSkill, refusedAt: () => (why) => circleMediaRefused.push(why) });
+      return { 'circle-media-bytes': doors.bytes, 'circle-media-request': doors.request };
+    })(),
     // as every shell composes it (`circleLanes.js`): a statement that landed from a member, or passed without being
     // kept, goes on to my other devices by the one sibling carry (a no-op on a one-device person)
     [CHAT_STATEMENT_BROADCAST]: makeChatPeerHandler({
       rail: chatRail,
+      // a pod-signal circle fans a ref to its pod row, as the shells' lane table resolves it
+      ...(podCustody ? { resolveRef: podCustody.circleResolveRef } : {}),
       onPassed: (circleId, statement, fromPeerAddr) => carryLandedStatement({ carry: carryToSiblings, subtype: CHAT_STATEMENT_BROADCAST, circleId, statement, fromPeerAddr, msgId: statement?.body?.payload?.msgId ?? statement?.body?.subject ?? null }),
       onLanded: (circleId, entry, fromPeerAddr, statement) => carryLandedStatement({ carry: carryToSiblings, subtype: CHAT_STATEMENT_BROADCAST, circleId, statement, fromPeerAddr, msgId: entry?.id ?? null }),
     }),
@@ -400,6 +493,7 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
       // The ADMIN half of per-circle addressing (web ≡ mobile ≡ harness): the reply carries OUR proven
       // per-circle address, so the joiner records it instead of knowing us only by our global key.
       circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
+      sendAsFor: (gid) => agent.circleSelf?.(gid)?.sendAs ?? null,   // the reply speaks as the key the invite names
       signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
       // B2 (web ≡ mobile ≡ harness): after admitting a member, hand the circle their proven
       // per-circle address and hand them the circle's — the step neither joiner can do for itself.
@@ -410,7 +504,13 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     'group-redeem-response': makeHandleGroupRedeemResponse({ pendingMap, logger: QUIET }),
     // B2 receive half — record an announced per-circle address, then refresh the binding + the
     // authorize snapshot from one roster read.
-    'circle-address-announce': makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET }),
+    // as both shells hand it: a proven device address joins the sealed circle's key on the device that owns its root
+    'circle-address-announce': makeCircleAddressAnnouncePeerHandler({
+      agent, logger: QUIET,
+      grantSealedAudience: (circleId, address, ownerWebId = null) => circleControlAgentRouter.grantRecipient({
+        groupId: circleId, publicKey: sealingPublicKeyFromNetworkKey(address), ownerWebId,
+      }),
+    }),
     // Sealed circle — the PRODUCTION receive handler records a fanned key-event into the PRODUCTION per-circle
     // key-event log (the none key-chain carrier), de-duped by version. This is the real app's receive path,
     // dispatched by the real `makePeerRouter` — not a harness stand-in. Folding happens on read (`readSealed`).
@@ -418,16 +518,22 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     // (signature + chain + rotateKey authority) and the node's key-event store refreshes as the
     // lane's projection — the production shells' exact wiring.
     ...(agent.keyRail ? (() => {
-      const refresh = (cid) => projectKeyEventsIntoStore({ rail: agent.keyRail, store: keyEventStore, circleId: cid }).catch(() => {});
+      const refresh = (cid) => keyLaneLanded({ rail: agent.keyRail, store: keyEventStore, router: circleControlAgentRouter })(cid).catch(() => {});
       agent.onOwnKeyStatement?.(refresh);   // as buildCircleLanes does for the shells: a statement written here, too
       const keyCU = makeGovernanceCatchUp({
         rail: agent.keyRail,
         sendToPeer: sendPeer,
         subtypes: KEY_CATCHUP_SUBTYPES,
         onChange: refresh,
+        ...hold.held, ...serveMembersOnly(agent),
+        onBatchFrom: hold.answered(agent.keyRail),
       });
+      keyCatchUpRef.current = keyCU;
       return {
-        [KEY_STATEMENT_BROADCAST]: makeKeyPeerHandler({ rail: agent.keyRail, onChange: refresh }),
+        // …and handed to the person's other devices, as every shell does (circleLanes.js): the relay gives a shared
+        // circle address to one socket, so without it only one of them ever holds a key another admin made
+        [KEY_STATEMENT_BROADCAST]: makeKeyPeerHandler({ rail: agent.keyRail, onChange: refresh,
+          onLanded: (circleId, statement, fromPeerAddr) => carryLandedStatement({ carry: carryToSiblings, subtype: KEY_STATEMENT_BROADCAST, circleId, statement, fromPeerAddr, msgId: `key:${statement?.body?.hash ?? ''}` }) }),
         [keyCU.subtypes.request]: keyCU.onRequest,
         [keyCU.subtypes.batch]:   keyCU.onBatch,
       };
@@ -444,7 +550,8 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
       // harness's LEGACY-group pairing records no circleAddress on its roster rows (the trail-recorded
       // binding for this path lands with the membership rider) — a repro that fans signed governance
       // supplies the binding explicitly rather than weakening the verify.
-      const govRail = makeGovernanceRail({ eventLog: chatEventLog, circleIdentityFor: agent.circleIdentityFor, myRef: '', callSkill, verifyBinding: verifyGovernanceBinding ?? undefined });
+      const govRail = makeGovernanceRail({ eventLog: chatEventLog, circleIdentityFor: agent.circleIdentityFor, myRef: '', callSkill, verifyBinding: verifyGovernanceBinding ?? undefined, mayChain: agent.restoreMayChain ?? null });
+      govRailRef.current = govRail;
       // THE SETTINGS LANE (opt-in `settingsLane`), composed as the three shells compose it (`makeCirclePolicyLane` over this
       // device's policy store, the roster read through the waist, handed its governance rail at boot): an admin states a
       // settings change through it, every landed governance statement applies it, and the content rails judge by the
@@ -470,17 +577,18 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
         applyRulesUpdates({ rail: govRail, callSkill, circleId: cid }).catch(() => {});
         settingsSeams.current?.lane.apply(cid, govRail).catch(() => {});
       };
+      govChangeRef.current = onChange;
       // …and the governance CATCH-UP pair the shells compose (circleLanes.js `gov`): a member who joins after a statement
       // was made (an admin's policy update before the invite) asks for it, and this node serves it. Without it a joiner
       // never received a policy signed before it joined (found 2026-11-13 by the phone's '+' walk: lists stayed off).
       // Reports are served only to their readers, as the shells narrow them.
       const govCatchUp = makeGovernanceCatchUp({
-        rail: govRail, sendToPeer: sendPeer, onChange,
+        rail: govRail, sendToPeer: sendPeer, onChange, onNew: onMembershipLanded, ...hold.held, ...serveMembersOnly(agent), onBatchFrom: hold.answered(govRail),
         narrowServe: (statements, who) => narrowReportStatements(statements, who, { callSkill: (...a) => agent.callSkill(...a) }),
       });
       govCatchUpRef.current = govCatchUp;
       return {
-        'circle-governance-broadcast': makeCircleGovernancePeerHandler({ eventLog: chatEventLog, rail: govRail, onChange }),
+        'circle-governance-broadcast': makeCircleGovernancePeerHandler({ eventLog: chatEventLog, rail: govRail, onChange, onLanded: (cid) => onMembershipLanded(cid) }),
         [govCatchUp.subtypes.request]: govCatchUp.onRequest,
         [govCatchUp.subtypes.batch]:   govCatchUp.onBatch,
       };
@@ -491,14 +599,15 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     // `ChatScreen.js`), over the rail the factory built on this node's device log. Its ingest verifies
     // the statement and causally merges the item snapshot into the circle's store head, which is what
     // makes an item written on A appear in B's store.
-    ...(agent.itemsRail ? { [ITEMS_BROADCAST]: makeItemsPeerHandler({ rail: agent.itemsRail }) } : {}),
+    ...(agent.itemsRail ? { [ITEMS_BROADCAST]: makeItemsPeerHandler({ rail: agent.itemsRail, ...(podCustody ? { resolveRef: podCustody.circleResolveRef } : {}) }) } : {}),
     // …and its catch-up, as the shells compose it (circleLanes.js `task`): a member who joins after a list, chore or
     // appointment was made pulls it from here. The person's own scope is never served on a circle's catch-up.
     ...(agent.itemsRail ? (() => {
       const cu = makeFrontierReplay({
         rail: agent.itemsRail, sendToPeer: sendPeer, subtypes: ITEMS_CATCHUP_SUBTYPES,
         statementsFor: (circleId) => agent.itemsRail.catchUpStatements(circleId),
-        mayServe: (_fromPeerAddr, circleId) => circleId !== OWN_DEVICES_SCOPE,
+        ...hold.held, ...serveMembersOnly(agent),
+        onAnswered: hold.answered(agent.itemsRail),
       });
       itemsCatchUpRef.current = cu;
       return {
@@ -519,7 +628,8 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     // address-revoke could reach the member it was fanned to; a node with the rail and no receiver is
     // the "two green tests flanking a dead seam" shape.
     ...(membershipCatchUp ? {
-      [MEMBERSHIP_BROADCAST]: makeMembershipPeerHandler({ rail: agent.membershipRail }),
+      // the gap ask, as the shells' lanes compose it (L1299)
+      [MEMBERSHIP_BROADCAST]: makeMembershipPeerHandler({ rail: agent.membershipRail, onChange: onMembershipLanded, onGap: makeGapAsk({ requestCircle: membershipCatchUp.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) }),
       [membershipCatchUp.subtypes.request]: membershipCatchUp.onRequest,
       [membershipCatchUp.subtypes.batch]:   membershipCatchUp.onBatch,
     } : {}),
@@ -535,7 +645,8 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     ...(agent.ownDeviceRecordsHandler ? { [agent.ownDeviceRecordsSubtype]: agent.ownDeviceRecordsHandler } : {}),
     ...(agent.ownAddressRetireHandler ? { [agent.ownAddressRetireSubtype]: agent.ownAddressRetireHandler } : {}),
     ...(agent.spineActHandler ? { [agent.spineActSubtype]: agent.spineActHandler } : {}),
-    ...(agent.circleRootHandler ? { [agent.circleRootSubtype]: agent.circleRootHandler } : {}),
+    // a test may keep the next root at this device's door (`node.beforeCircleRoot`), as a relay that delivers it late does
+    ...(agent.circleRootHandler ? { [agent.circleRootSubtype]: async (...a) => { await nodeRef.current?.beforeCircleRoot?.(); return agent.circleRootHandler(...a); } } : {}),
     ...(agent.spineAckHandler ? { [agent.spineAckSubtype]: agent.spineAckHandler } : {}),
     // The roster seed (pod-less enroll S1) — the same registration both shells make.
     ...(agent.rosterSeed ? {
@@ -571,17 +682,18 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
     sendPeer,
     pendingMap,
     inviteExchange: agent.inviteExchange ?? null,   // as both shells: the request to the invite's address
-    currentPersonKey: () => agent.personKey?.() ?? null,   // as both shells: the first person key rides the join
+    relayPending: () => true,   // the harness's bus stands in for the relay: a route may come (the shells pass relayMayCome)
+    joinPairFor: (gid) => agent.joinPairFor?.(gid) ?? null,   // as the shells: what this self brings on the join
     circleAddressFor: agent.circleAddressFor,
     // …and prove it (web ≡ mobile ≡ harness): a fresh per-circle address is signed with its own key.
     signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
+    memberProofFor: (gid, addr) => agent.memberProofFor?.(gid, addr) ?? null,
     circleSelfFor: (gid) => agent.circleSelf?.(gid) ?? null,   // as the three shells: a persona's redeem leaves as it
     profileKind:   () => agent.profileKind?.() ?? 'person',     // as the three shells: a bot's node says so
     podWebId:      () => podWebId,   // as web and mobile hand their pod session's WebID (the box: none)
-    // The redeem is a full round-trip (request → admin → response). Over a mesh
-    // transport (real NKN) each leg pays a several-second cold-start, so the
-    // in-process default (8s) is too tight; the NKN gate boots with a larger
-    // budget. Bus/relay gates keep the fast default.
+    // The joiner waits as long as the app does (REDEEM_WAIT_MS). A default of its own (8 s until 2026-12-15) made a
+    // join into a larger circle end as admin-unreachable on a loaded machine, a failure the app would not have had.
+    // A test about the failure itself passes a short wait; the NKN gate passes a longer one.
     timeoutMs: redeemTimeoutMs,
     logger: QUIET,
   });
@@ -589,20 +701,37 @@ export async function bootRealAgentNode(label = 'agent', { redeemTimeoutMs = 800
 
   routerRef.fn = makePeerRouter({
     handlers,
-    // Everything else (plain chat-message bubbles, etc.) lands here for assertions.
-    defaultHandler: (from, payload) => { received.push({ from, payload }); },
+    // Everything else (plain chat-message bubbles, etc.) lands here for assertions. Taken only when it is a chat turn
+    // (a body), as the phone's chat fallback does: anything else is refused, so a named subtype nobody handles is
+    // answered as not understood, the way a shell answers it.
+    defaultHandler: (from, payload) => {
+      received.push({ from, payload });
+      return (typeof payload?.body === 'string' && payload.body) ? undefined : NOT_TAKEN;
+    },
     logger: QUIET,
   });
 
-  const node = { agent, pubKey, received, sendPeerRedeem, pendingMap, label, pairRoster, onJoined,
+  const node = { agent, pubKey, received, sendPeerRedeem, pendingMap, label, pairRoster, onJoined, points, relayRef,
+    circleMediaBlobs, circleMediaRefused,
     // the inbound subtypes this node answers (a fitness test compares them with the lane table the shells compose)
     handlerSubtypes: Object.keys(handlers),
     // this device's presence in a circle: its per-circle address bound on its transport (the shells' `registerCirclePresence`)
     registerPresence: (cid) => pairSeams.bindSelf?.(cid),
-    keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, podChatCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
+    // …and how long a join's own presence step takes here, in ms: seconds on a phone, nothing on a laptop
+    joinPresenceTakes: (ms) => { pairSeams.presenceTakes = ms; },
+    keyEventStore, sealedContent, circlePods, circleControlAgentRouter, chatEventLog, chatRail, chatCatchUp, pullLanes, podCatchUp, podCustody, membershipCatchUp, deviceLog, contactThreadChannel, contactTurnsSeen, contactTurnsRefused, notedPeers, returned, _routerRef: routerRef,
     // the settings lane (`settingsLane`: {lane, policies, govRail}) and the items catch-up, for a walk that drives them
-    settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current };
+    settings: settingsSeams.current, itemsCatchUp: itemsCatchUpRef.current, govCatchUp: govCatchUpRef.current, keyCatchUp: keyCatchUpRef.current,
+    // the governance rail itself (proposals, votes, rules, reports), for a walk that signs on it
+    govRail: govRailRef.current };
   nodeRef.current = node;
+  // SIBLINGS FOLLOW A CIRCLE as every shell composes it: a circle another device of the person founded or joined is taken
+  // up here by the same per-circle step (registry record, presence, roster seed)
+  agent.circleFollowSync?.setConsume((entry) => consumeCircleEntry({
+    agent, callSkill: (app, op, args) => agent.callSkill(app, op, args),
+    sendPeerMessage: (to, payload, o) => agent.sendPeerMessage(to, payload, o),
+    registerCirclePresence: (ids) => bindCircleAddresses([node], ids),
+  }, entry));
   // a re-key moved this persona's circle addresses: register them as the shells do
   agent.onCircleRootMoved?.(async ({ circleIds }) => { await bindCircleAddresses([node], circleIds); });
   LIVE_NODES.add(node);
@@ -676,6 +805,7 @@ export async function connectAgentsOverNkn(a, b) {
  */
 export async function connectNodesOverRelay(nodes, { relayUrl }) {
   for (const n of nodes.filter(Boolean)) {
+    if (n.relayRef) n.relayRef.url = relayUrl;   // the relay this device knows: what its invites and its made circles name
     await n.agent.connectPeerTransport({
       relayUrl,
       onPeerMessage: (env) => n._routerRef.fn?.(env),
@@ -731,12 +861,14 @@ export async function goOnline(node, { announceTo = null } = {}) {
  * needs to assert (the invite URI, the join result, the resolved groupId).
  */
 export async function pairCircle(admin, joiner, {
-  groupId = 'peer-circle',
+  groupId: given = null,
+  setId = null,
   name = 'Peer Circle',
   handle = 'peerbee',
   purpose = 'node pairing test',
 } = {}) {
-  const { created } = await createCircle(admin, { groupId, name, purpose });
+  // an id GIVEN is a circle that exists already: the joiner joins that one
+  const { created, groupId } = given ? { created: null, groupId: given } : await createCircle(admin, { setId, name, purpose });
   const { invite, joined } = await joinExistingCircle(admin, joiner, { groupId, handle });
   // Both sides now do exactly what the shells do after a join:
   //   1. bind their per-circle address on the transport (the boot-call half), and
@@ -782,6 +914,7 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
         transport: port, relayUrl: g.url, circleIds: g.ids,
         circleAddressFor: (cid) => n.agent?.circleAddressFor?.(cid) ?? null,
         circleAddressSignerFor: (cid) => n.agent?.circleAddressSignerFor?.(cid) ?? null,
+        formerAddressesFor: (cid) => n.agent?.formerCircleAddressesFor?.(cid) ?? [],
         alsoAddresses: n.agent?.ownAddressBindingsFor?.(g.ids[0]) ?? [],
       });
     }
@@ -793,6 +926,7 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
       circleIds: rest,
       circleAddressFor: (cid) => n.agent?.circleAddressFor?.(cid) ?? null,
       circleAddressSignerFor: (cid) => n.agent?.circleAddressSignerFor?.(cid) ?? null,
+      formerAddressesFor: (cid) => n.agent?.formerCircleAddressesFor?.(cid) ?? [],
       alsoAddresses: n.agent?.ownAddressBindings?.() ?? [],   // the person address, as the shells register it
     });
     // …and on EVERY other relay socket the node holds, as the shells register (`registerCircleAddressesOnRelays` over
@@ -805,6 +939,7 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
         transport: r.port, relayUrl: r.url, circleIds: rest,
         circleAddressFor: (cid) => n.agent?.circleAddressFor?.(cid) ?? null,
         circleAddressSignerFor: (cid) => n.agent?.circleAddressSignerFor?.(cid) ?? null,
+      formerAddressesFor: (cid) => n.agent?.formerCircleAddressesFor?.(cid) ?? [],
         alsoAddresses: n.agent?.ownAddressBindings?.() ?? [],
       });
     }
@@ -813,15 +948,31 @@ export async function bindCircleAddresses(nodes, ...circleIds) {
 
 
 /**
+ * The pair circle `node` holds with `contactWebid`, found as the app finds it (`findPairCircle`: a held `pair-` circle
+ * whose members are the two of them); waits until there is one. `self`: the self the contact knows (a persona's chat
+ * key; the node's own by default). The id is minted by its founder's create, so no one can sum it beforehand.
+ */
+export async function pairCircleWith(node, contactWebid, { self = node.pubKey, timeout = 30000 } = {}) {
+  const callSkill = (app, op, args) => node.agent.callSkill(app, op, args);
+  const id = await until(() => findPairCircle({ callSkill, contactWebid, self }), { timeout, step: 300 });
+  if (!id) throw new Error(`pairCircleWith: ${node.label ?? 'the node'} holds no pair circle with ${String(contactWebid).slice(0, 12)}`);
+  return id;
+}
+
+/**
  * Create a circle via the real create-wizard op path (createGroupState.finalSubmit → pinboard.createGroupV2).
  * The single-admin creator step, split out so ONE circle can then take MULTIPLE joiners (the sealed-circle
  * three-member case) instead of `pairCircle` minting a fresh circle per pair.
+ *
+ * The id is MINTED by the create, as the app's create mints it (the agent's createGroupV2 seam), for `personaId` when
+ * given, and returned as `groupId`; `setId` hands it to a variable of the test's own. Only a circle that exists has an id.
  */
-export async function createCircle(admin, { groupId = 'peer-circle', name = 'Peer Circle', purpose = 'node pairing test', handle = null, kind = 'household', storage = null, groupPodUri = null, inviteMaxRedemptions = null } = {}) {
+export async function createCircle(admin, { setId = null, personaId = null, relayUrl = null, name = 'Peer Circle', purpose = 'node pairing test', handle = null, kind = 'household', storage = null, groupPodUri = null, inviteMaxRedemptions = null } = {}) {
   const adminCallSkill = (app, op, args) => admin.agent.callSkill(app, op, args);
   // the kind, picked as the wizard's first step asks it (a new circle has none until someone picks one)
   let state = createGroupChooseKind(createGroupInitialState(), kind, null);
-  state.groupId = groupId;
+  if (typeof personaId === 'string' && personaId) state.persona = personaId;
+  if (typeof relayUrl === 'string' && relayUrl) state.relayUrl = relayUrl;   // the persona's socket, dialled when bound
   state.name = name;
   state.purpose = purpose;
   // how many people one invite may admit, as the wizard's ceiling field sets it (the kind's template fills it otherwise)
@@ -837,6 +988,8 @@ export async function createCircle(admin, { groupId = 'peer-circle', name = 'Pee
   }
   const { result: created, state: outState, named } = await createGroupFinalSubmit({ state, callSkill: adminCallSkill });
   if (!created) throw new Error(`createGroupV2 failed: ${outState?.submitError ?? 'unknown'}`);
+  const groupId = created.groupId;
+  setId?.(groupId);
   await named;
   // the founder's presence in the new circle, as both shells register it once the launcher reloads after a create
   // (web: the create wizard's onDispatched → registerCirclePresence; mobile: the launcher's load). Without it the
@@ -851,12 +1004,14 @@ export async function createCircle(admin, { groupId = 'peer-circle', name = 'Pee
  * in-process transport (the real join wizard op path → group-redeem peer bridge → membership trail). Callable
  * repeatedly against one circle to admit several members.
  */
-export async function joinExistingCircle(admin, joiner, { groupId = 'peer-circle', handle = 'peerbee', forFunction = false, podUrl = null } = {}) {
+export async function joinExistingCircle(admin, joiner, { groupId, handle = 'peerbee', forFunction = false, podUrl = null } = {}) {
   const adminCallSkill = (app, op, args) => admin.agent.callSkill(app, op, args);
   const joinerCallSkill = (app, op, args) => joiner.agent.callSkill(app, op, args);
 
   // the circle's own self as the admin to redeem with, as the shells name it
-  const invite = await buildCircleInviteUri({ callSkill: adminCallSkill, circleId: groupId, adminPeerAddr: admin.agent.circleSelf?.(groupId)?.webid ?? admin.pubKey, ...(forFunction ? { forFunction: true } : {}), ...(podUrl ? { podBacked: true, podUrl } : {}) });
+  // the relay the invite names, as the shells choose it: the circle's recorded point, else the relay the admin knows
+  const relayUrl = admin.points ? inviteRelayUrl({ circleId: groupId, pointsFor: (id) => admin.points.pointsFor(id), saved: admin.relayRef?.url ?? null, list: admin.points.list() }) : null;
+  const invite = await buildCircleInviteUri({ callSkill: adminCallSkill, circleId: groupId, ...(relayUrl ? { relayUrl } : {}), adminPeerAddr: admin.agent.circleSelf?.(groupId)?.webid ?? admin.pubKey, ...(forFunction ? { forFunction: true } : {}), ...(podUrl ? { podBacked: true, podUrl } : {}) });
   if (invite?.error) throw new Error(`buildCircleInviteUri failed: ${invite.error}`);
 
   const joined = await joinCircleFromInvite({
@@ -1018,9 +1173,11 @@ export async function sealCircleViaProducer({ admin, members = [], groupId }) {
     statementSubtype: KEY_STATEMENT_BROADCAST,
     sendPeer: (addr, payload, opts) => admin.agent.sendPeerMessage(addr, payload, opts),
     sendOptions: SEALED_SEND,
-    resolveRecipientAddrs: (event) => {
-      const recips = new Set(Array.isArray(event?.recipients) ? event.recipients : []);
-      return memberNodes.filter((n) => recips.has(memberSealingPubKey(n, groupId))).map((n) => n.pubKey);
+    // who an event is for, by the shells' own match over the roster (any address a member stands on), then the node
+    resolveRecipientAddrs: async (event) => {
+      const rows = (await admin.agent.callSkill('pinboard', 'listGroupMembers', { groupId }))?.members ?? [];
+      const to = new Set(recipientWebidsFromRoster(event, rows, { deriveSealingKey: sealingPublicKeyFromNetworkKey }));
+      return memberNodes.filter((n) => to.has(n.pubKey)).map((n) => n.pubKey);
     },
   });
 
@@ -1029,6 +1186,7 @@ export async function sealCircleViaProducer({ admin, members = [], groupId }) {
     generateKeypair: podGenerateKeypair, makePodClient: makeNodePodClient,
     // the admin's own per-circle sealing key pair, as both shells hand it (the agent's derivation)
     sealingKeyPair: admin.agent.circleSealingKeyPairFor(groupId),
+    sealingKeyPairNow: () => admin.agent.circleSealingKeyPairFor(groupId),   // read at use: after a re-key, the new address's pair
     keyEventLog,
   });
   admin.circlePods.set(groupId, producer);
@@ -1089,6 +1247,7 @@ export async function shareDeviceRecords(nodes, profileId = 'default') {
 
 export async function teardown(...nodes) {
   for (const n of nodes) { try { LIVE_NODES.delete(n); } catch { /* */ } }
+
   // what every shell does when it goes away (the box on stop, web on pagehide, mobile on background): the saves still
   // waiting on their debounce are made now — else a node booted next on the same disk can miss the last write
   try { await flushPendingSaves(); } catch { /* defensive */ }

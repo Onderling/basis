@@ -14,6 +14,9 @@ export const APP_FEATURE = Object.freeze({
   tasks:      'tasks',
   calendar:   'calendar',
   folio:      'lists',
+  // the composable lists app: a circle with lists off makes no list, whichever door asks (it was missing, so a tap made
+  // one where the tab was hidden)
+  lists:      'lists',
 });
 
 /** The policy.features key gating an app's surfaces, or null when ungated (core). */

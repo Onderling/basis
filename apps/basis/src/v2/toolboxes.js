@@ -13,10 +13,14 @@
  * What leaves on a call: the tool's id and its input (the words of the question), nothing about the person or circle.
  * The wire is `toolboxClient.js`. Pure composition: the store, the key reader and `fetch` are handed in.
  */
-import { readToolboxCard, callTool, readItemList, fetchThumbs } from './toolboxClient.js';
+import { isReservedName } from './storageRegister.js';
+import { jsonKv } from './localStoreSeal.js';
+import { reportNotReadable } from '@onderling/local-store';
+import { readToolboxCard, callTool, readItemList, fetchThumbs, thumbIdsInOrder } from './toolboxClient.js';
 import { firstPartyFirstWords } from '@onderling/app-manifest';
 import { GATE_WORDS } from './gateWords.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { homeNetworkKind } from '@onderling/core';
 
 const ON_KEY = 'tools.on';
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
@@ -36,7 +40,7 @@ function pageAddressOk(s, { overHttp = null } = {}) {
   if (u.protocol !== 'http:' || u.username || u.password) return false;
   if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return true;
   // PLAIN HTTP IN THE HOME NETWORK (L1183), only as the operator's explicit choice in the placed file and only on a
-  // private address: the card says the risk before the yes (an active attacker on the same network can alter the page's
+  // home-network host (`privateHomeHost`: core's one rule minus the kinds declared below): the card says the risk before the yes (an active attacker on the same network can alter the page's
   // code as it loads; the data between page and bot stays sealed end to end)
   return overHttp === PAGE_OVER_HTTP_HOME && privateHomeHost(u.hostname);
 }
@@ -44,15 +48,22 @@ function pageAddressOk(s, { overHttp = null } = {}) {
 /** The placed file's explicit choice for a page on plain http in the home network. */
 export const PAGE_OVER_HTTP_HOME = 'home-network';
 
-/** A private IPv4 address (10/8, 172.16/12, 192.168/16) or a `.local` name: the home network, never the internet. */
-function privateHomeHost(host) {
-  const h = String(host ?? '').toLowerCase();
-  if (/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.local$/.test(h)) return true;
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
-  if (!m) return false;
-  const [a, b, c, d] = m.slice(1).map(Number);
-  if ([a, b, c, d].some((n) => n > 255)) return false;
-  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+/**
+ * The kinds of the home network (core's one rule, `homeNetworkKind`) a toolbox page may NOT be served from over plain
+ * http, and why. The relay takes the whole home network: what crosses a plain ws relay is sealed end to end, so a
+ * wider set costs little there. A page over plain http is unsigned code painted for the person:
+ *   - `shared` (100.64/10): on carrier NAT the neighbours share that network, so it is not the home; this also means
+ *     no page over a Tailscale address (accepted until asked for);
+ *   - `loopback`: `pageAddressOk` takes `localhost` and `127.0.0.1` in its own line, exactly; nothing else on loopback;
+ *   - `single-label`: a name without a dot is answered by whatever network the phone is on, and a page address is
+ *     opened by a person's own device, where a compose service name never resolves.
+ */
+const PAGE_NOT_OVER_HTTP = new Set(['shared', 'loopback', 'single-label']);
+
+/** May a toolbox page be served over plain http from this host: the home network minus `PAGE_NOT_OVER_HTTP`. */
+export function privateHomeHost(host) {
+  const kind = homeNetworkKind(host);
+  return kind !== null && !PAGE_NOT_OVER_HTTP.has(kind);
 }
 
 /** A placed file as the operator wrote it, or null when it is not one (a bad name, address or words). */
@@ -93,7 +104,22 @@ const shownOf = (p) => JSON.stringify({ url: p.url, words: p.words, ...(p.ops ? 
 const originOf = (u) => { try { return new URL(u).origin; } catch { return null; } };
 
 export function makeToolboxOps({ store, placedOf = async () => [], keyOf, fetch = globalThis.fetch, log = () => {}, takenWords = () => new Set(), appUrl = null } = {}) {
-  const readOn = async () => { try { const v = JSON.parse((await store.get(ON_KEY)) ?? '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+  // THE SWITCHES ARE NEVER WRITTEN OVER WHEN THEY COULD NOT BE READ: a vault entry that will not decrypt, or a value
+  // that does not parse, reads as 'nothing on' for the gate, and every switch is refused until it reads again (said
+  // once, into the box's one notice). Before, the next switch wrote a one-toolbox map over every other yes.
+  const kv = jsonKv({ getItem: (k) => store.get(k), setItem: (k, v) => store.set(k, v) }, { name: 'the toolbox switches', kind: 'settings' });
+  let onUnreadable = null;
+  const readOn = async () => {
+    try {
+      const v = await kv.getJson(ON_KEY);
+      onUnreadable = null;
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch {
+      onUnreadable = 'read-failed';
+      try { reportNotReadable({ name: 'the toolbox switches', kind: 'settings', reason: 'read-failed' }); } catch { /* never breaks a read */ }
+      return {};
+    }
+  };
   const placed = async () => { try { return (await placedOf() ?? []).map(readPlaced).filter(Boolean); } catch { return []; } };
   const keyFor = async (name) => { try { const k = await keyOf(name); return typeof k === 'string' && k.trim() ? k.trim() : null; } catch { return null; } };
   // the words of the toolboxes that are ON, held in memory for the deterministic gate (a rule answers synchronously)
@@ -103,7 +129,14 @@ export function makeToolboxOps({ store, placedOf = async () => [], keyOf, fetch 
     // only a toolbox whose placed record is still what the admin's yes was shown (a changed one is off until a new yes)
     words = ps.filter((p) => onMap[p.name]?.shown === shownOf(p)).flatMap((p) => p.words.map((w) => ({ ...w, toolbox: p.name, title: onMap[p.name].title ?? p.name })));
   };
-  const writeOn = async (onMap) => { await store.set(ON_KEY, JSON.stringify(onMap)); await remember(onMap); };
+  /** Write the switches; false (nothing written) when the stored ones could not be read — the op says so. */
+  const writeOn = async (onMap) => {
+    if (onUnreadable) return false;
+    try { await kv.setItem(ON_KEY, JSON.stringify(onMap)); }   // refused while a value that does not parse is kept
+    catch (err) { if (err?.name === 'StoredValueUnreadable') return false; throw err; }
+    await remember(onMap);
+    return true;
+  };
 
   return {
     /** Read once at start, so the gate knows the words of what is on before the first switch of this run. */
@@ -131,6 +164,8 @@ export function makeToolboxOps({ store, placedOf = async () => [], keyOf, fetch 
      */
     async addToolbox({ name, confirm = false } = {}) {
       const n = String(name ?? '').trim();
+      // a name Basis stores under is not a toolbox's to take (its page shares the web origin): refused before anything
+      if (isReservedName(n)) { log('tools', 'refused', { check: 'switch-on', reason: 'toolbox-name-reserved' }); return { ok: false, code: 'toolbox-name-reserved', name: n }; }
       const p = (await placed()).find((x) => x.name === n);
       if (!p) return { ok: false, code: 'toolbox-not-placed', name: n };
       if (!(await keyFor(n))) { log('tools', 'refused', { check: 'switch-on', reason: 'toolbox-no-key' }); return { ok: false, code: 'toolbox-no-key', name: n }; }
@@ -159,7 +194,7 @@ export function makeToolboxOps({ store, placedOf = async () => [], keyOf, fetch 
       if (!confirm) return { ok: true, pending: true, name: n, title: card.name || n, url: p.url, words: p.words, receives, ...(p.page ? { page: p.page } : {}), ...(p.pageOverHttp ? { pageOverHttp: p.pageOverHttp } : {}) };
       const onMap = await readOn();
       onMap[n] = { title: card.name || n, endpoint: card.endpoint, tools: card.tools.map((t) => ({ id: t.id, name: t.name })), shown: shownOf(p) };
-      await writeOn(onMap);
+      if (!(await writeOn(onMap))) return { ok: false, code: 'toolbox-switches-unreadable', name: n };
       return { ok: true, on: true, name: n, title: onMap[n].title };
     },
 
@@ -169,7 +204,7 @@ export function makeToolboxOps({ store, placedOf = async () => [], keyOf, fetch 
       const onMap = await readOn();
       if (!onMap[n]) return { ok: false, code: 'toolbox-off', name: n };
       delete onMap[n];
-      await writeOn(onMap);
+      if (!(await writeOn(onMap))) return { ok: false, code: 'toolbox-switches-unreadable', name: n };
       return { ok: true, on: false, name: n };
     },
 
@@ -187,7 +222,8 @@ export function makeToolboxOps({ store, placedOf = async () => [], keyOf, fetch 
      * A member uses a tool of an ON toolbox. Refused before anything leaves when the toolbox is off or not placed, the
      * tool is not one its card offered, or its key is not on the box. A list of things comes back as choices (`items`).
      * `pictures`: the asking door shows pictures (the box then fetches them); false for a words door. `forScreen`: the
-     * caller is a connected screen (a toolbox's page), which gets the toolbox's own `output` beside `items`.
+     * caller is a connected screen (a toolbox's page), which gets the toolbox's own `output` beside `items`, and its
+     * pictures as `thumbs: {identifier: {mime, data}}` (never on the rows). `toolPicturesFor` decides `pictures`.
      */
     async useTool({ toolbox, tool, input } = {}, { pictures = true, forScreen = false } = {}) {
       const n = String(toolbox ?? '').trim();
@@ -207,9 +243,29 @@ export function makeToolboxOps({ store, placedOf = async () => [], keyOf, fetch 
       const items = pictures ? await fetchThumbs(list.items, { endpoint: live.endpoint, key, fetch }) : list.items.map(({ image, ...x }) => x);
       // `output`: the toolbox's own answer, unchanged, ONLY for a screen (a toolbox's page builds on it); a chat door gets
       // `items` alone (half the bytes, and none of the shops' image addresses the rows dropped)
-      return { ok: true, name: n, title: live.title, tool, items, ...(forScreen ? { output: r.output } : {}) };
+      if (!forScreen) return { ok: true, name: n, title: live.title, tool, items };
+      // a screen's pictures ride ONCE, as a map by the thing's identifier (what its page finds in `output`); its order is
+      // `thumbIdsInOrder` over the same list, which `screenAnswerFits` reads again from `output` when it must shrink it
+      const thumbs = {};
+      const byId = new Map(items.filter((x) => x?.thumb && x.ref?.ref).map((x) => [x.ref.ref, x.thumb]).reverse());
+      for (const id of thumbIdsInOrder(items)) if (byId.has(id)) thumbs[id] = byId.get(id);
+      const rows = items.map(({ thumb, ...x }) => x);
+      return { ok: true, name: n, title: live.title, tool, items: rows, output: r.output, ...(Object.keys(thumbs).length ? { thumbs } : {}) };
     },
   };
+}
+
+/**
+ * Whether a tool call's answer carries pictures. A screen (a toolbox's own page) only when it asks (`pictures: true`):
+ * its page cannot load the toolbox's image address itself, and a page that paints no picture should not pay for the
+ * bytes. A chat door when it shows photos (`canSendPhoto(chatId)`: Telegram yes, the in-app thread no), whatever the
+ * call says.
+ * @param {{pictures?: boolean}} args @param {{via?: string, chatId?: string}} ctx @param {(chatId: string) => boolean} canSendPhoto
+ * @returns {boolean}
+ */
+export function toolPicturesFor(args, ctx, canSendPhoto) {
+  if (ctx?.via === 'screen') return args?.pictures === true;
+  return canSendPhoto?.(ctx?.chatId) === true;
 }
 
 const PARAM = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
@@ -341,6 +397,8 @@ const REFUSAL_KEY = Object.freeze({
   'toolbox-error': 'toolbox_unreachable', 'toolbox-timeout': 'toolbox_timeout', 'tool-not-offered': 'toolbox_tool_not_offered', 'toolbox-word-taken': 'toolbox_word_taken',
   'tool-error': 'toolbox_tool_failed', 'toolbox-bad-answer': 'toolbox_failed',
   'toolbox-page-is-app-origin': 'toolbox_page_app_origin',
+  'toolbox-switches-unreadable': 'toolbox_switches_unreadable',
+  'toolbox-name-reserved': 'toolbox_name_reserved',
 });
 
 /**

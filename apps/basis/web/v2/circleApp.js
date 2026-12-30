@@ -18,10 +18,13 @@
 
 // Buffer polyfill (with base64url) — on-device signing runs in this browser bundle;
 // installed for side effects, must precede any code that signs a contribution. See the shim's header.
+import { contactParts, contactRowNamed } from '../../src/v2/contactId.js';
+import { buildShellSealedDataSource } from '../../src/v2/shellSealedDataSource.js';   // a shell's own store: sealed, never before the key
+import { storageName } from '../../src/v2/storageRegister.js';   // every storage name from the one register
 import { pinsOf, pinKey, paintablePins, openPin } from '../../src/v2/plusPins.js';
 import { usageRows } from '../../src/v2/actionFrequency.js';
 import { processRefusalLog, noteKeyFanFailed } from '../../src/v2/refusalLog.js';
-import { circleAvailabilityFor } from '../../src/v2/opAvailability.js';
+import { circleAvailabilityFor, adminStateOf, viewerAdminState } from '../../src/v2/opAvailability.js';
 import { isPairCircleId } from '../../src/v2/pairCircleId.js';
 import { dayHeader, dateLocaleOf } from '../../src/v2/whenWords.js';
 import { startScreenShell } from './screenShell.js';
@@ -37,15 +40,16 @@ import '../../src/web/shims/bufferPolyfill.js';
 // Dev: mirror the privacy-first structured log (@onderling/logger) to the browser console. Prod fills the
 // buffer only; a bug-report door reads it (pending — see the report kind's appender note). PII-safe.
 import { configureLog, consoleSink } from '@onderling/logger';
-import { flushPendingSaves } from '@onderling/local-store';
+import { flushPendingSaves, notReadableStores, onNotReadableChange } from '@onderling/local-store';
 if (import.meta.env?.DEV) configureLog({ sink: consoleSink });
 
 import { createPeek } from '../../src/v2/circlePeek.js';
 import { myCircleIds } from '../../src/v2/myCircleIds.js';
-import { readTestModel, testModelProviders } from '../../src/v2/testModel.js';
+import { readTestModel, testModelProviders, testModelSetting } from '../../src/v2/testModel.js';
+import { startsWhenFramed } from '../../src/web/ownWindow.js';
 import { initLocalisation, t, setLang, detectDeviceLang, currentLang,
   parseInput, mergeManifests, resolveDispatch, runDispatch, scopeReadyDispatch,
-  scopePinboardCallSkill, scopedWriteFailureKey, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
+  scopePinboardCallSkill, sendKeepingWords, createPodReadBack, createCirclePodProducer, createCircleControlAgentRouter, notePodAgentFor, realPodRouting, circleRootFor, recordedCirclePodUri, ownsCircleRoot, seedCircleRoster, createProducerKeyWait, followRestoreAnswers, isSealedPosture, sealedAnswer, memberStatusReader, runKeyAudienceCheck,
   circleStoreMode,
   isNoticeboardPost,
   NOTICEBOARD_REFRESH_EVENTS,
@@ -57,24 +61,25 @@ import { initLocalisation, t, setLang, detectDeviceLang, currentLang,
 // pseudo-pod machinery is web-layer (kept out of the shared src so it stays portable);
 // the producer just consumes the injected makePodClient/generateKeypair.
 import { PodClient, generateKeypair as podGenerateKeypair, createSealedPodClient, SolidOidcAuth,
-  createSealedPodDataSource, podGroupPrefix,
   recipientStrategy as podRecipientStrategy,
   sealingPublicKeyFromNetworkKey as podSealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 // #36 pod-sync — the shared factory that builds the register's self-sealed, path-mapped settings pod inner
 // (kept in src/ so web ≡ mobile by construction; the shell only composes it, no routing logic — invariant 1).
 import { createSettingsPodMedium } from '../../src/v2/settingsPodMedium.js';
-import { inviteDeepLink } from '../../src/v2/inviteDeepLink.js';
+import { inviteDeepLink, linkRelayCode, keepRelayCode, withoutRelayCode } from '../../src/v2/inviteDeepLink.js';
 import { alphaViewMode, isAlphaTab, ALPHA_FALLBACK_TAB } from '../../src/v2/alphaSurface.js';
 import { runPendingForget, markerVaultOver, circleIdsFrom } from '../../src/v2/enrolForgets.js';
+import { finishRemoveEverythingAtBoot, cancelRemoveEverything, removalTurns, isRemoveMark, removeClearBegan, removeAnsweredWords, ANSWERED_ELSEWHERE } from '../../src/v2/removeEverythingHere.js';
+import { removeBrowserExtras } from './browserRemoval.js';
 import { checkPhraseForThisDevice, startDeviceOver, readStartOverMark, cancelStartOver, cancelStartOverAsks, wipeKeyValueStorage, deleteDatabases, restorePhraseWithoutAgent, START_OVER_PENDING_KEY } from '../../src/v2/startOver.js';
 import { isBasisStorageKey, isBasisDatabase, BASIS_DB_NAMES } from '../../src/v2/basisStorageNames.js';
-import { pickRootKeyStore } from '../../src/core/agent/ownerRootCustody.js';
+import { pickRootKeyStore, openKeyDoorAtBoot } from '../../src/core/agent/ownerRootCustody.js';
 import { makeBrowserVault } from '@onderling/secure-agent';
-import { DEFAULT_PERSONA } from '../../src/v2/contactPersona.js';
-import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor } from '../../src/v2/contactLens.js';
+import { DEFAULT_PERSONA, personaOfContact } from '../../src/v2/contactPersona.js';
+import { contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, contactThreadSelfFor, onContactAdded } from '../../src/v2/contactLens.js';
 import { renderContactLensPanel } from './contactLensPanel.js';
 import { deleteContact } from '../../src/v2/contactDelete.js';
-import { restoreFinishOutcome } from '../../src/v2/restoreFinishView.js';
+import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn, replayFlow, flowWorkingKey } from '../../src/v2/restoreFinishView.js';
 import { createHistoryPodMedium } from '../../src/v2/historyMirror.js';
 import { createRegistryPodMedium } from '../../src/v2/registryCarrier.js';
 import { createPseudoPod } from '@onderling/pseudo-pod';
@@ -94,8 +99,12 @@ import { discoverPodRoot, createPodWriter } from '../../src/web/podStorage.js';
 import { catalogueManifests } from '../../src/v2/manifestSources.js';
 import { buildCircleLlmProviders } from '../../src/v2/circleLlmProviders.js';
 import { interpretToCommand } from '../../src/v2/interpretCommand.js';
-import { DEVELOPER_PARAM_KEY } from '../../src/v2/paramsService.js';
+import { DEVELOPER_PARAM_KEY, POD_MEMBER_LISTS_PARAM_KEY } from '../../src/v2/paramsService.js';
 import { createRelayPrefStore, localStorageRelayIo, resolveRelayUrl } from '../../src/v2/relayPref.js';
+import { flushOnLeave } from '../../src/v2/flushOnLeave.js';
+import { followCircleChanges } from '../../src/v2/followCircleChanges.js';
+import { createShellReads } from '../../src/v2/burstWindow.js';
+import { createProposalCounts } from '../../src/v2/proposalCounts.js';
 import {
   normalizeRetentionDays, retentionFromDays, DEFAULT_RETENTION_DAYS, daysToMs,
 } from '../../src/v2/retentionPref.js';
@@ -104,22 +113,23 @@ import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } fr
 // re-recording the boundary-authentication snapshot from a fresh roster read, which is the step that
 // makes a removal a security change rather than a list edit. web ≡ mobile by construction.
 import { leaveCircleLocally } from '../../src/v2/circleMembershipHygiene.js';
-import { removeMemberDoor, changeRulesDoor, changeRoleDoor, changeSettingsDoor, readCircleRules, rulesForSave } from '../../src/v2/governanceDoors.js';
+import { removeMemberDoor, doorNoticeKey, afterRemovalNotice, changeRulesDoor, changeRoleDoor, changeSettingsDoor, readCircleRules, rulesForSave } from '../../src/v2/governanceDoors.js';
 // "Never share my global address" (Frits, 2026-07-29) — a per-user PUBLICATION lock, distinct from the
 // routing fallback: a global address seen in two contexts collapses two personas into one person.
-import { shareableAddress, SHARE_NKN_ADDRESS_PARAM_KEY } from '../../src/v2/addressSharing.js';
+import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../src/v2/addressSharing.js';
 import {
-  createConnectionPoints, adoptExistingRelay, adoptInheritedPoint, localStorageConnectionPointsIo, recordJoinedCirclePoints, POINT_KIND,
+  createConnectionPoints, adoptExistingRelay, adoptInheritedPoint, adoptPointQuestion, localStorageConnectionPointsIo, recordJoinedCirclePoints,
   // Used at module scope to pick the boot relay; it was never imported, so loading the web shell threw
   // `bootRelayUrl is not defined` before anything rendered — a BLANK PAGE, not a degraded one.
   bootRelayUrl, bootRelayUrls,
-  createRelayQuestion,
+  createRelayQuestion, withRiddenCircles,
+  inviteRelayUrl, removingForgetsRelaySetting, takeUpPoint, takeUpPointByHand, circleRelayUrls, recordMadeCirclePoints,
 } from '../../src/v2/connectionPoints.js';
 import { renderConnectionPoints } from './circleConnectionPoints.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
 import { createCircleCacheMedium } from '../../src/v2/circleCacheMedium.js';
 import { addressesBot } from '../../src/v2/circleDispatch.js';
-import { createAssistantEngine, assistantReplyText } from '../../src/v2/assistantEngine.js';
+import { createAssistantEngine } from '../../src/v2/assistantEngine.js';
 import { followUpClaim } from '../../src/v2/assistantFollowUp.js';
 // Conversation memory — recent circle turns woven into the bot's interpret context.
 import { recentCircleTurns } from '../../src/v2/circleMemory.js';
@@ -128,6 +138,7 @@ import { createClarifyingDispatch } from '../../src/v2/clarifyingDispatch.js';
 import { runConfirmGate } from '../../src/v2/confirmGate.js';
 import { renderConfirmDialog } from './confirmDialog.js';
 import { renderRelayQuestionDialog } from './relayQuestionDialog.js';
+import { relayRefusalSince, saveRelayWithCode } from '../../src/v2/relayCodes.js';   // why a relay refused this device (its tester code)
 // …and the confirmation the roster's role control puts in front of a promotion / a step-back, built
 // from the op's own declaration + the consequence THIS change carries (shared; mobile builds the same).
 import { roleChangeConfirm, removeMemberConfirm, roleChangeNoticeWords, ownSpineOutboxLine, policySaveControlFor } from '../../src/v2/circleRoleControl.js';
@@ -142,8 +153,8 @@ import {
 } from '../../src/v2/screenDrilldown.js';
 import { createInputHistory } from '../../src/v2/commandSuggest.js';
 import { beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp } from '@onderling/kring-host/followUp';
-import { circleReplyText } from '../../src/v2/circleReply.js';
-import { ceremonyOutcomeText, ceremonyFinished } from '../../src/v2/ceremonyOutcome.js';
+import { circleReplyText, circleReplySaid } from '../../src/v2/circleReply.js';
+import { ceremonyOutcomeText, ceremonyFinished, ceremonyHeldChoices } from '../../src/v2/ceremonyOutcome.js';
 import { personasHereRows } from '../../src/v2/personasHere.js';
 import { oneToOneBotLabel } from '../../src/v2/botChat.js';
 // Telling someone the circle became theirs. The decision (WHO is told, and whether they have signed
@@ -165,7 +176,7 @@ import { renderRecordScreen } from './recordScreen.js';
 // personas#1 — the "Mij → persona's" surface (general persona + persona cards + per-circle sharing)
 // + its shared read-model; the one "About me" on both shells (the single-persona About-me it replaced is retired).
 import { renderMij } from './circleMij.js';
-import { saveDriver, removeDriver } from '../../src/v2/driversSection.js';
+import { saveDriver, removeDriver, matchChoiceTargets, matchUnwrittenNote } from '../../src/v2/driversSection.js';
 import { loadMijModel } from '../../src/v2/mijLoader.js';
 // feedback-extension P2c — load downloadable extension mappings + the load-time sandbox gate.
 import { loadMappings } from '@onderling/pod-routing/mappings';
@@ -176,9 +187,10 @@ import { buildConsentModel, installMapping } from '../../src/v2/extensionInstall
 import { createContactSkillRegistry } from '../../src/v2/contactSkillsLive.js';
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
 import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRequestRows } from '../../src/v2/messageRequestAccept.js';
-import { blockedFirst, blockedAll } from '../../src/v2/directDoors.js';
+import { loadOfferingAskRows, answerOfferingAsk, setMayAsk } from '../../src/v2/offeringAskList.js';
+import { offeringFieldsOf } from '../../src/v2/offeringAskTurn.js';
 import { createPairRoster } from '../../src/v2/pairRoster.js';
-import { contactSealMark } from '../../src/v2/contactSealMark.js';
+import { contactSealChecking, followContactSeal } from '../../src/v2/contactSealMark.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../src/v2/syncSelection.js';
 import { presendFloorFor } from '../../src/v2/presendFloor.js';
 import { loadBookRows, loadContactRoster, sealedContactNameStore } from '../../src/v2/contactsSource.js';
@@ -193,34 +205,48 @@ import { addBotToGraph } from '../../src/v2/addBot.js';
 import { createLocalStoragePeerBackend } from '../../src/web/localStoragePeerBackend.js';
 import { renderContactsRoster } from './contactsRoster.js';
 import { withHelpContact, contactOpenTarget, tileCircles, helpDoorTarget } from '../../src/v2/helpContact.js';
-import { renderCircleProfile } from './circleProfile.js';
 import { renderProfileBasics } from './profileBasics.js';
 import { newPersonaArgs } from '../../src/v2/newPersona.js';
 import { renderVandaagPlus } from './vandaagPlus.js';
+import { sealBoardWrites, boardPostOpener } from '../../src/v2/sealedBoardCall.js';
 import { renderPersonaPanel } from './personaPanel.js';
-import { personaPanelModel } from '../../src/v2/personaPanel.js';
+import { personaPanelModel, mePanelView } from '../../src/v2/personaPanel.js';
+import { meActionsFor } from '../../src/v2/meActionProjection.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '../../src/v2/plusDial.js';
+import { addWindowFor } from '../../src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
+import { heldCardAnswer } from '../../src/v2/connectionYes.js';
 import { createPlusDoor, conversationSelf, plusRouteLine } from '../../src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
-import { plusSuggestionPool, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
+import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../src/v2/circleGate.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../src/v2/onboardingStrip.js';
+import { saveYourName } from '../../src/v2/yourName.js';   // "Your name" in the person's own editor: one field, both facts
+import { typeBackSaid, checkSaid } from '../../src/v2/ownerPhraseWords.js';
+import { paintQr } from '../../src/web/paintQr.js';
 import { renderPersonaButton } from './personaButton.js';
 import { connectedAtRelay } from '../../src/v2/mijWords.js';
+import { watchRelayConnected } from '../../src/v2/connectionWatch.js';
 import { loadPersonaAvatar, pictureRefOf } from '../../src/v2/personaAvatar.js';
+import { parseThemeCache, themeCacheValue } from '../../src/v2/themePref.js';
+import { lookNow, lookSettingsFrom, headerColourSeed, lookChoiceModel, DEFAULT_LOOK } from '../../src/v2/looks.js';
+import { APPEARANCE_OP, THEME_PARAM_KEY } from '../../src/v2/appearance.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../src/v2/personaSet.js';
 import { renderPersonaSwitcher } from './personaSwitcher.js';
 import { renderCircleAdminPanel } from './circleAdminPanel.js';
-import { renderCircleMyData } from './circleMyData.js';
+import { renderCircleMyData, podIssuerField } from './circleMyData.js';
 import { renderSettingsHome, renderCircleSettingsChooser } from './circleSettingsHome.js';
-import { settingsGroupFor, settingsGroupForAction, settingsBackFor } from '../../src/v2/settingsHome.js';
-import { connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice } from '../../src/v2/connections.js';
+import { settingsGroupFor, settingsGroupForAction, settingsBackFor, SETTINGS_PAGE_CHROME } from '../../src/v2/settingsHome.js';
+import { SETTINGS_FOUND_MARK_MS } from '../../src/v2/settingsSearch.js';
+import { connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice, connectionCircles } from '../../src/v2/connections.js';
 import { createAppScreenPairing } from '../../src/v2/appScreenPairing.js';
 import {
   createDeliverySettingsStore, localStorageDeliveryIo, setDeliverySettingsChangedHook, withDelivery, makeReceiptSender, makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState,
 } from '../../src/v2/deliverySettings.js';
-import { createFallbackOffer, fallbackOfferStateIo } from '../../src/v2/addressFallback.js';
+import { createFallbackOffer, fallbackOfferStateIo, takeBackFallbackOffer, FALLBACK_OFFER_ACTION } from '../../src/v2/addressFallback.js';
+import { followItemDelivery, listNodeItem } from '../../src/v2/itemDelivery.js';
+import { repaintItemLines } from './itemDeliveryLine.js';
+import { membersStillWithoutAddress } from '../../src/v2/missingAddresses.js';
 import { setAddressFallbackReportHook } from '@onderling-app/pinboard';
 import { conversationKindsOf, knownConversationKindsOf, showsInConversation } from '../../src/v2/conversationKinds.js';
 // key management: reuse the existing restore wizard
@@ -235,31 +261,36 @@ import { enableWebPush, disableWebPush, getWebPushState } from '../../src/web/we
 // Objective D / Surface 4 — generic docked side-panel renderer for manifest ops
 // that declare `surfaces.page` (first LIVE consumer: the my-data relay-URL editor).
 import { openPagePanel } from '../../src/web/pagePanel.js';
-import { routeScan, scanOpResultWords } from '../../src/v2/scanRoute.js';   // Me → Scan / `/scan-qr`: the route table of declared targets
+import { routeScan, scanOpResultWords, scanSayKey, botAddConfirm } from '../../src/v2/scanRoute.js';   // Me → Scan / `/scan-qr`: the route table of declared targets
 import { opFormOrRun } from '../../src/forms/opFormOrRun.js';   // a declared op with part of its args known: the form, or it runs
 import { makePickerFetcher, ceremonyChoices } from '../../src/forms/pickerChoices.js';
 import { renderForm } from '../../src/web/domForm.js';
 // client-side image-attachment encoder (Canvas resize + thumbnail → the
 // inbound shape pinboard.postRequest expects).
-import { encodeImageFile } from '../../src/v2/attachmentEncoder.js';
+import { encodeImageFile, attachRefusal } from '../../src/v2/attachmentEncoder.js';
 // media — the LIVE sealed-media composition for the active circle: the circle's own
 // seal strategy + a (dev-grade, in-memory) bucket + the deny-by-default gate feed
 // createMediaEmbed's injected seams. Sealed-only: a p0/p1 circle composes to null and
 // the circle composer shows NO attach affordance. Swap point for real infra (S3/R2 +
 // Solid verifier) is recorded in circleMediaGateway.js.
 import { createCircleMediaComposition, makeDevMediaBucket } from '../../src/v2/circleMediaGateway.js';
+import { createFanMediaBucket, circleBoxesOf, FAN_FILE_MAX_BYTES } from '../../src/v2/circleMediaFan.js';
+import { viewCircleFile, forgetPostFiles, openCircleCardLine } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
-import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
+import { createOpenDecisions } from '../../src/v2/openDecisions.js';
+import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
+import { policyMoved } from '../../src/v2/policyChangeWords.js';   // an open circle drawn again when its policy moved
 import { GOVERNANCE_OPEN_ACTION } from '../../src/v2/governanceNotices.js';
 import { voteFailedLine, enactOutcomeLine } from '../../src/v2/governanceView.js';
 // The lane table both shells (and a headless device) build from one place.
-import { buildCircleLanes, pullCircleLanes } from '../../src/v2/circleLanes.js';
+import { pullCircleLanes } from '../../src/v2/circleLanes.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../../src/v2/rulesUpdateLane.js';
 import { saveCircleSettings, statingPolicyStore, makeCirclePolicyLane, sealedPolicyHeadStore, membersOfViaSkill } from '../../src/v2/policyUpdateLane.js';
 import { stashEnrollOffer, consumeEnrollOffer, consumeCircleEntry, enrollOfferLink, enrollOfferFromLink, pendingEnrollOffer, restoreFinishApplies, openOfferPersonas, ENROL_PERSONAS_PARAM, ENROL_GENERAL_PARAM, enrolPickState, togglePick, pickerRows, pickPrimary, enrolPickArgs, enrollOfferErrorKey } from '../../src/v2/enrollOffer.js';
 import { installWebSignatureEquation } from '../../src/v2/signatureEquations.js';
 import { runStartQueue, startQueueSiblings } from '../../src/v2/startQueue.js';
 import { createVersionWatch } from '../../src/v2/appVersion.js';
+import { storeNoticeView } from '../../src/v2/storeNotice.js';
 import { renderUpdateBar } from './updateBar.js';
 import { renderHostFrame } from './hostFrameBar.js';
 import { hostFrameOf } from '../../src/v2/hostFrame.js';
@@ -267,17 +298,17 @@ import { renderPersonCard } from './personCard.js';
 import { createPersonClock, webAppState } from '../../src/v2/personClock.js';
 import { personWeekOn, switchPersonWeek } from '../../src/v2/personWeekOverview.js';
 import { contactCardFromLink, loadShareMyContact, sharedLinkState, sharedLinkWords, withdrawSharedLink } from '../../src/v2/contactCardLink.js';
+import { flipCardRoute } from '../../src/v2/cardRoutes.js';
+import { contactNknState, contactNknArgs, nknSettingsState, nknSettingsArgs } from '../../src/v2/contactNkn.js';
 import { buildContactUnread, totalUnread, sealedContactSeenStore } from '../../src/v2/contactUnread.js';
 import { createCircleSeenMarks, circleSeenMarksIo } from '../../src/v2/circleSeenMarks.js';
 import { renderShareMyContact } from './shareMyContact.js';
 import { backendSnapshotIo } from '../../src/v2/eventLogPersistence.js';
 import { buildSubjectLabeler, subjectLabelerFor } from '../../src/v2/governanceView.js';
-import { foldGovernance } from '../../src/v2/governanceLog.js';
 import { noticeWants } from '../../src/v2/noticeSettings.js';
-import { makeCircleGovernancePeerHandler } from '../../src/v2/circleLogReceiver.js';
 import { renderGovernancePanel } from './circleGovernancePanel.js';
-import { createMediaEmbed } from '../../src/core/handlers/mediaEmbed.js';
-import { openThumbnail } from '@onderling/blob-gateway';
+import { createMediaEmbed, circleFileMessage } from '../../src/core/handlers/mediaEmbed.js';
+import { makeCirclePictureResolver } from '../../src/web/pictureResolver.js';   // a sealed picture ref → an object URL, its type from the bytes
 // S6.A — manifest-driven inline buttons on bot replies (the resurrected "inline menu").
 import { embedButtonsForReply, embedsFromReply } from '../../src/v2/replyEmbeds.js';
 // S6.C — per-user preference selecting which projection (inline / screen / minimal) renders.
@@ -296,14 +327,7 @@ import { withCalendarOutbound } from '../../src/core/handlers/calendarOutbound.j
 // embeds[] — resolve a cross-object ref to a live title for the "See also" chips.
 import { enrichEmbedsWithTitles } from '../../src/v2/embedResolve.js';
 // Calendar INBOUND ingest — receive invite/RSVP/cancel envelopes from peers.
-import { makeHandleCalendarInvite } from '../../src/core/handlers/calendarInvite.js';
-import { makeHandleFileShare }      from '../../src/core/handlers/fileShare.js';
-import { makeHandleThreadedChat }   from '../../src/core/handlers/threadedChat.js';
 import { replyToPost }              from '../../src/v2/replyToPost.js';
-import { makeHandleCalendarRsvp }   from '../../src/core/handlers/calendarRsvp.js';
-import { makeHandleCirclePost }     from '../../src/core/handlers/circlePost.js';
-import { landedNoticeboardHandler } from '../../src/v2/noticeboardCarry.js';
-import { makeHandleCalendarCancel } from '../../src/core/handlers/calendarCancel.js';
 // Theme B — the settings chatbot: template-driven guided setup (remote-loadable, bundled fallback).
 import { renderGuidedSetup } from './guidedSetupPanel.js';
 import { startGuidedSetup, submitGuidedStep, guidedPolicyPatch, loadSettingsTemplate, DEFAULT_SETTINGS_TEMPLATE } from '../../src/v2/guidedSetup.js';
@@ -345,7 +369,8 @@ import { showConsentCard } from '../../src/web/extensionConsentCard.js';
 import { createUserLlmDefaultStore, localStorageUserLlmIo } from '../../src/v2/userLlmDefault.js';
 import { createSingleFlight } from '../../src/v2/singleFlight.js';
 import { askMatchChoices, askMatchThreadId, createAskMatchSkips, localStorageAskMatchSkipsIo } from '../../src/v2/askMatches.js';
-import { applyUserLlmRuntime, validateUserLlmConfig, ownModelClient, ownRouteOf } from '../../src/v2/userLlmRuntime.js';
+import { applyUserLlmRuntime, validateUserLlmConfig, ownModelClient, ownRouteOf, circleRoutesOf } from '../../src/v2/userLlmRuntime.js';
+import { circleAssistantReply, sendOnceLine } from '../../src/assistant/circleWords.js';
 import { createRealHouseholdAgent } from '../../src/web/realAgent.js';
 import { EventLog } from '../../src/eventLog.js';
 // basis's own ops, mounted on the agent's waist at boot. Until this, the v2 web shell was the only
@@ -354,12 +379,13 @@ import { EventLog } from '../../src/eventLog.js';
 import { createLocalBuiltins } from '../../src/core/localBuiltins.js';
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { composerReplyToStream } from '../../src/v2/composerReply.js';
-import { attachEntriesFor, attachEntryForType } from '../../src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs, attachEntryPinnable } from '../../src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
 import { listsManifest } from '../../../lists/manifest.js';
-import { makeListsOps } from '../../src/v2/listsOps.js';
+import { makeListsOps, submitListAdd } from '../../src/v2/listsOps.js';
+import { openCircleForWrite } from '../../src/v2/circleWriteOpen.js';   // a write opens its circle; one left is refused
 import { rowAuthorFor } from '../../src/v2/rowAuthor.js';
 import { runBrief, createBriefCache } from '../../src/brief.js';
 import { runFind } from '../../src/find.js';
@@ -368,7 +394,10 @@ import { runFind } from '../../src/find.js';
 // time by circleView to surface pending/failed icons.
 import { createAppDeliveryMap } from '../../src/v2/deliveryState.js';
 // Phase 2 — shared circle chat send primitives (optimistic event + best-effort fan-out), web + mobile.
-import { circleChatMessageEvent, broadcastCircleFanOut } from '@onderling/kring-host/circleBroadcast';
+import { circleChatMessageEvent } from '@onderling/kring-host/circleBroadcast';
+import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../src/v2/circleLine.js';
+import { sendContactLine } from '../../src/v2/passLine.js';
+import { circleReplyRows, contactReplyRows } from '../../src/v2/passedReply.js';
 import { makeKeyEventLogSink, recipientAddrsFromRoster, recipientWebidsFromRoster } from '@onderling/kring-host/keyEventLogSink';
 // "only you" vs "whole circle" — message scope (a data property; the badge renders it).
 import { scopeForReply } from '../../src/v2/messageScope.js';
@@ -392,43 +421,42 @@ import { deviceDelegationsOf, ownedNodesOf } from '@onderling/agent-registry';
 // write; receive → re-read the changed rows). No values on the wire, no chat bubble, no wake.
 // per-circle ADDRESS announcing: the receive half, and the admin's post-join propagation.
 import {
-  makeCircleAddressAnnouncePeerHandler, propagateCircleAddressesAfterJoin, makeThisDevicePrimary, makePrimaryResultWords, announceOwnCircleAddress,
+  makeThisDevicePrimary, makePrimaryResultWords, announceOwnCircleAddress,
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
 import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
-import { buildTaskRows } from '../../src/v2/taskRows.js';
+import { circleHeadBack, backToCircle, circleViewHead } from '../../src/v2/circleHead.js';
+import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 // D1 (§5A) — per-circle action-frequency counter behind the quickActions block.
 import { createActionFrequencyStore, actionFrequencyIo } from '../../src/v2/actionFrequency.js';
 import { makePeerRouter } from '../../src/core/handlers/peerRouter.js';
 // No-pod group-key rotation, RECEIVE side: record a fanned key-event into the local per-circle log +
 // fold the recorded events into the key chain on a content read (the counterpart to the key-event log sink).
-import { createKeyEventStore, wrapStrategyWithKeyEventFold, strategyFromKeyLog } from '../../src/v2/keyEventStore.js';
-import { KEY_STATEMENT_BROADCAST, projectKeyEventsIntoStore, selfMayEstablishKey } from '../../src/v2/keyRail.js';
+import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEventStore.js';
+import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf, keyRefreshInFlight } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
-import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse, makeSendGroupRedeemRequest } from '../../src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle": the same request/ack + orchestrator trio, wired
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
 // drivers #5 (b) — flag noticeboard posts that resonate with my private drivers (on-device match).
-import { annotateResonantPosts } from '../../src/core/handlers/driverMatchNotify.js';
+import { annotateResonantPosts, judgeDropSilentlyOf } from '../../src/core/handlers/driverMatchNotify.js';
+import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';
+import { createMatchDeclines, localStorageMatchDeclinesIo, sayNotForMe } from '../../src/v2/matchDeclines.js';   // the persona's "use for matching" choice per driver in a circle
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
-import { loadCircleStoragePod } from '../../src/v2/circleStoragePolicy.js';
+import { loadCircleStoragePod, circleKeepsSharedPod } from '../../src/v2/circleStoragePolicy.js';
 // connectivity — populate the app PeerGraph with the admin's per-transport
 // addresses from a decoded invite BEFORE the redeem, so the secure router resolves
 // the relay/nkn wire address (`addressesOf`) instead of degrading to the bare pubKey.
 import { decodeInvite as decodeInviteForPopulate, populateAdminAddressesFromInvite } from '../../src/core/wizards/joinGroupState.js';
 import { feedHouseholdRoster, makeCircleReachable } from '../../src/v2/householdRosterPairing.js';
 // γ-next.recipe — receiver + pending-cache substrate for the recipe broadcast.
-import { makeCircleRecipePeerHandler } from '../../src/v2/circleRecipeReceiver.js';
 import { createCircleRecipePendingStoreLocal } from '../../src/v2/circleRecipePendingStorage.js';
-// γ-next.rules — receiver + pending-cache substrate for the rules broadcast.
-import { makeCircleRulesPeerHandler } from '../../src/v2/circleRulesReceiver.js';
-import { createCircleRulesPendingStoreLocal } from '../../src/v2/circleRulesPendingStorage.js';
 // γ-next.policy — receiver + pending-cache substrate for the policy broadcast.
 // δ.1 — per-screen materialized-blocks cache (cache-first render + bg refresh).
 import { createScreenBlocksCacheLocal } from '../../src/v2/screenBlocksCacheStorage.js';
-import { createKeptCircles, keptCircleRow, keptPictureView, mayKeepPicture } from '../../src/v2/keptPicture.js';   // the kept picture: shown until the live state is caught up (phone parity)
+import { createKeptCircles, keptCirclesStorage, keptCircleRow, keptPictureView, mayKeepPicture } from '../../src/v2/keptPicture.js';   // the kept picture: shown until the live state is caught up (phone parity)
 import {
   createCircleRecipeStore, localStorageRecipeIo, localCircleRecipeStore, getActiveRecipe,
   addRecipe, renameRecipe, removeRecipe, setActiveRecipe,
@@ -440,22 +468,24 @@ import { materializeRecipe, materializeBlock } from '../../src/v2/circleRecipeBl
 import { localUserScreenStore, getActiveScreen } from '../../src/v2/userScreens.js';
 import { ensureVandaagBook, expandedPage, customiseModel, customiseOp, vandaagLandingKey } from '../../src/v2/vandaag.js';
 import { createScreenHead } from '../../src/v2/screenHead.js';
-import { watchCircleChanges } from '../../src/v2/headCircleWatch.js';
+import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
-import { renderVandaagCustomise } from './vandaagCustomise.js';
+import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
+import { openWindow, paintHeader } from './uiParts.js';
+import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹ <place>", both shells
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
 import { renderCircleView, paintDeliveryChip } from './circleView.js';
-import { makeCircleLists } from '@onderling/kring-host/circleLists';  // composable lists (shared web≡mobile)
+import { circleListsOverAgent } from '../../src/v2/circleListsService.js';   // a circle's lists over the agent's circle store
 // the app-level cross-circle SHARE op. The {onShare, policy} binder + resource-URI resolver are
 // pod-layer, composed at the pod site below; the op logic itself is shared (web≡mobile) in circleShare.js.
 import { sealItem, memoryDataSource } from '@onderling/item-store';
 import { createContactDmStore } from '../../src/v2/contactDmStore.js';
-import { createAttachmentBlobStore } from '../../src/v2/attachmentBlobStore.js';
+import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachmentBlobStore.js';
 import {
   outOfCircleShareOffered,
   shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
-  shareErrorStatusKey,
+  shareErrorStatusKey, writableStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
 import { renderRecipientPicker } from './recipientPicker.js';
@@ -491,7 +521,7 @@ function openCircleConfirmDialog(request) {
 // The lists service over THE CIRCLE'S OWN STORE — `agent.circleStoreFor(circleId)`, the same
 // `CircleItemStore` a task, a message and a noticeboard post live in.
 //
-// It used to build its own IndexedDB DataSource (`cc-circle-lists-state`) and its own store registry, so
+// It used to build its own IndexedDB DataSource (`basis.circle-lists-state`) and its own store registry, so
 // a circle had TWO stores: the one the rail mirrors and the one lists wrote to. The architecture names
 // that exactly — "two stores for one circle is a defect, not a design", and "a type that reaches a peer
 // some other way is a second implementation of sync". Nothing carried a list to anybody; the feature
@@ -502,7 +532,8 @@ let _circleListsPromise = null;
 function getDefaultCircleLists() {
   if (!_circleListsPromise) {
     _circleListsPromise = (async () => {
-      return makeCircleLists({ storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId) });
+      // the one composition every shell uses (circleListsService.js): the circle's own store, opened before a share writes
+      return circleListsOverAgent(() => circleHouseholdAgent);
     })();
   }
   return _circleListsPromise;
@@ -524,7 +555,7 @@ function getContactDmStore() {
     _contactDmStorePromise = (async () => {
       try {
         let dataSource;
-        try { dataSource = await buildHouseholdDataSource({ dbName: 'cc-contact-dm-state', storeName: 'items' }); }
+        try { dataSource = await buildShellSealedDataSource({ dbName: storageName('contactDms'), storeName: 'items', kind: 'messages' }); }   // sealed at rest, built once the key is there
         catch { dataSource = null; }
         // The shared wrapper (web ≡ mobile): one constructor for the durable DM home, both shells.
         return createContactDmStore({ dataSource, localActor: LOCAL_ACTOR });
@@ -567,7 +598,7 @@ async function getCircleShareEnforcement(circleId, policy) {
         const prod     = await ensureCirclePod(circleId, policy);
         const strategy = await getCircleSealStrategy(circleId, policy);
         const sharing  = prod?.podClient?.sharing;             // client.sharing = { grant, list } (resourceUri shape)
-        // This device's per-circle sealing identity (the canonical controller key — already a group-key
+        // This device's per-circle sealing identity (already a group-key
         // recipient). Best-effort; absent ⇒ the shared builder skips the canonical hooks.
         let idKey = null;
         try { idKey = prod?.sealingIdentity ? await prod.sealingIdentity.ensure() : null; } catch { idKey = null; }
@@ -656,12 +687,12 @@ async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recip
  * invocable callable path (used by the substrate test + any future member-removal / un-share event). Rotates
  * the item's group key to the remaining origin recipients + ACP-revokes the departing WebID(s).
  */
-async function unshareItemFromCircle({ itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients } = {}) {
+async function unshareItemFromCircle({ itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare = false } = {}) {
   return revokeItemShare({
     resolveService: _circleServiceFor,
     enforcementFor: _shareEnforcementFor,
     policyOf: _circlePolicy,
-    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
+    itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare,
   });
 }
 
@@ -685,13 +716,13 @@ async function shareItemToContact({ itemId, fromCircleId, toCircleId, by, recipi
     // NOTICE emitters (routed by the circle's `notifyOutOfCircle` setting): `admins` pings the circle admins,
     // `post` lands a category-tagged noticeboard post. Both best-effort — a notice never fails the share.
     // `notify` (admins) → @onderling/notify-envelope wiring is a follow-up; today it records the event.
-    notify: (payload) => { try { console.info?.('[share] out-of-circle', payload); } catch { /* noop */ } },
+    notify: () => { try { console.info?.('[share] out-of-circle'); } catch { /* noop */ } },
     // `post` → write the tagged post to the source circle's noticeboard item store (reuses the existing
     // `type:'post'` machinery). The `category:'permission-log'` tag lets a future logging section filter it out.
     post: async (taggedPost) => {
       try {
         const svc = await _circleServiceFor(taggedPost.fromCircleId);
-        const store = svc?.stores?.getStore?.(taggedPost.fromCircleId);
+        const store = await writableStoreOf(svc, taggedPost.fromCircleId);   // a write: the circle opened first
         if (store && typeof store.put === 'function') await store.put(taggedPost, { by: taggedPost.by });
       } catch { /* best-effort */ }
     },
@@ -797,7 +828,7 @@ import { renderCircleScreen } from './circleScreen.js';
 import { renderRecipeEditor } from './circleRecipeEditor.js';
 // ε.6 — multi-offer catch-up chooser modal (opt-in via
 // policy.catchUpChooserMode === 'prompt').
-import { computeAdvice, makeTooBusyEvent } from '../../src/v2/circleAdvisor.js';
+import { computeAdvice, makeTooBusyEvent, advisorShownKey } from '../../src/v2/circleAdvisor.js';
 import { mergeOffering, normalizeOffering, offeringsMatchingEnabled } from '@onderling/kring-host/circleOfferings';
 import { buildCircleFiles, circleFilesFromListFiles } from '../../src/v2/circleFolio.js';
 import { myThingsFromListFiles } from '../../src/v2/folioMyThings.js';
@@ -805,9 +836,10 @@ import {
   sharedFilesFromListFiles, FOLIO_SHARE_FILTERS,
 } from '../../src/v2/folioSharedFilters.js';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
+import { nearbyFirstOpenIntro } from '../../src/v2/introDeck.js';
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
-import { createNearbyRoomBinding, faceNoticeFor } from '../../src/v2/nearbyRoomBinding.js';
+import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
 import { earlierRoomMessages } from '../../src/v2/nearbyKept.js';
 import { subscribeToNetworkChange } from '../../src/web/networkChangeSource.js';
 import { renderCircleNearby } from './circleNearby.js';
@@ -834,7 +866,7 @@ import { resolveCircleEmbedder } from '../../src/v2/embedPicker.js';
 import { quickCreateCircle } from '../../src/v2/circleCreate.js';
 import { setActiveCircle, getActiveCircle, subscribeActiveCircle } from '../../src/v2/activeCircle.js';
 import { normalizeCircleMembers, recipientSealKeyFromMembers } from '@onderling/kring-host/circleMembers';
-import { buildFindExtras } from '@onderling/kring-host/findExtras';
+import { buildFindExtras } from '../../src/v2/offeringFit.js';
 import { executeBulkDispatch } from '../../src/bulkOps.js';
 import { mergeCirclePolicy, mergeMemberOverride, settingsSaveNeedsProposal, policyPatch } from '../../src/v2/circlePolicy.js';
 // Phase 4 §9 — the manifest-declared settings controls (transport-mode · relay endpoint · private-DM).
@@ -846,21 +878,21 @@ import { parseCircleBuiltin } from '../../src/v2/circleComposerBuiltins.js';
 import { createAgentRequestStore } from '../../src/v2/agentRequest.js';
 import { buildTilePreviews, seenOnLeave, subscribeTileChanges } from '../../src/v2/circleTilePreviews.js';
 import { createReadMarks } from '../../src/v2/readMarks.js';
-import { makeAfterClaimHook } from '../../src/v2/claimRouter.js';
 import { mergeAvailability } from '../../src/v2/memberAvailability.js';
 import { createAvailabilityStore, localStorageAvailabilityIo, podAvailabilityIo, tieredAvailabilityIo } from '../../src/v2/memberAvailability.js';
 import { renderCircleAvailability } from './circleAvailability.js';
 import {
-  onPolicyPostureChange,
+  onPolicyPostureChange, onCirclePolicyChange,
   createCirclePolicyStore, localStoragePolicyIo, localCirclePolicyStore,
   createMemberOverrideStore, localStorageOverrideIo,
 } from '../../src/v2/circlePolicyStore.js';
 // β.5 — per-user "pin to top" store + adapter.
 import { createCirclePinStore, localStoragePinIo } from '../../src/v2/circlePinStore.js';
+import { sealedNknChoiceStore } from '../../src/v2/nknSwitch.js';   // NKN per persona: the person's choices
 // SILENT out-of-circle delivery — the per-user "shared with me" store + adapter, and the inbound handler that
 // lands relayed sealed copies into it (peer router subtype `shared-copy`).
 import { createSharedWithMeStore, localStorageSharedWithMeIo, podSharedWithMeIo, tieredSharedWithMeIo } from '../../src/v2/sharedWithMeStore.js';
-import { makeHandleSharedCopy } from '../../src/core/handlers/sharedCopyReceive.js';
+import { buildInboundWiring } from '../../src/v2/inboundWiring.js';
 // SILENT out-of-circle delivery — the "shared with me" VIEW (web DOM projector) + the shared
 // open selector. The nav entry lives on the Mij profile (personal, cross-circle inbox).
 import { renderSharedWithMe } from './sharedWithMe.js';
@@ -875,16 +907,54 @@ import { openerForIdentity } from '../../src/v2/sharedCopyOpener.js';
 import { renderCircleViewAs } from './circleViewAs.js';
 // §2 — the MEMBERS-tab card views + their shared reveal projections (member-persona / self-view).
 import { renderMemberPersonaCard, renderSelfViewCard } from './circleMemberCard.js';
+import { askStateIn, sendOfferingAsk } from '../../src/v2/offeringAskForm.js';
 import { memberPersonaView, selfViewSplit } from '../../src/v2/memberCards.js';
-import { renderCircleLauncher } from './circleLauncher.js';
+import { renderCircleLauncher, launcherIsShowing } from './circleLauncher.js';
 import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
+import { armStartLine, landStartLine, leaveStartLine } from './startScreen.js';
 import { renderCircleSettings } from './circleSettings.js';
-import { renderCircleOverride } from './circleOverride.js';
+import { circleOwnPatch } from '../../src/v2/circleOwnSettings.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../../src/v2/circleSecurityPriming.js';
+import { createPresenceRounds } from '../../src/v2/presenceRounds.js';
 import { makeGiveUpConsumers } from '../../src/v2/deliveryGiveUp.js';
 // The SHARED security-status report — the same function mobile reaches through the builtins table.
 import { securityStatus } from '../../src/core/localBuiltins.js';
 import { makeCircleMembraneOpts, makeCircleGroupsIndex } from '../../src/v2/circleMembrane.js';
+
+// the key door this tab built at its start (the browser lock): one object, so an opened door stays open in this tab;
+// `appLockOn`: whether the person's lock is on (read at the start, changed by the settings switch)
+let keyDoor = null;
+let appLockOn = false;
+// THE OTHER TABS of this browser: a door key opened in one tab lives in that tab only, so "lock now", or the lock
+// switched on or off, in one tab tells the others; each drops its door key and reloads (onto the lock screen, or, after
+// an off, into an open door). The lock is for
+// someone else at the same computer, and a second tab left open would be their way in. No channel: this tab only.
+// ONE channel object per tab: a message reaches every OTHER object of the same name, this tab's own included.
+let keyDoorTabs = null;
+const tabsChannel = () => { try { keyDoorTabs ??= new BroadcastChannel('onderling-key-door'); } catch { /* none */ } return keyDoorTabs; };
+function tellOtherTabsLocked() {
+  try { tabsChannel()?.postMessage('locked'); } catch { /* this tab only */ }
+}
+// a removal of everything asked in this tab: the others start again too, so none holds a database open for the clear
+function tellOtherTabsRemoving() {
+  try { tabsChannel()?.postMessage('removing'); } catch { /* this tab only */ }
+}
+// the start's ask was answered in this tab (kept, or the clear done): another tab still asking starts again and reads
+// the mark as it is now, so it cannot act on the one it read before
+function tellOtherTabsRemoveDecided() {
+  try { tabsChannel()?.postMessage('remove-decided'); } catch { /* this tab only */ }
+}
+function listenForOtherTabsLocking() {
+  try {
+    const c = tabsChannel();
+    if (c) c.onmessage = (e) => {
+      if (e?.data === 'removing') { window.location.reload(); return; }
+      if (e?.data !== 'locked') return;
+      try { keyDoor?.lock?.(); } catch { /* reloading anyway */ }
+      window.location.reload();
+    };
+  } catch { /* this tab only */ }
+}
 
 // actor label stamped on local chat-message events. Real WebID/
 // peer-display wiring lands with peer broadcast.
@@ -927,6 +997,9 @@ function circleComposerCommands() {
 function listsOpsForShell() {
   return makeListsOps({
     storeFor: (circleId) => circleHouseholdAgent?.circleStoreFor?.(circleId),
+    peekStoreFor: (circleId) => circleHouseholdAgent?.circleStorePeek?.(circleId) ?? null,   // a read op looks, never builds
+    // an op that writes into a circle opens it first, so its sync runs (the phone's twin in phoneAppOps)
+    openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill: rawCallSkill, exitOf: circleHouseholdAgent?.circleExitOf, ensureCircleSync: circleHouseholdAgent?.ensureCircleSync }),
     t,
     activeCircle: () => getActiveCircle(),
     // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the phone's twin in phoneAppOps)
@@ -962,6 +1035,8 @@ function mountBasisOpsOnAgent(agent) {
     encodeImage: encodeImageFile,
     briefRunner: (o) => runBrief({ catalogue: circleCatalogue, callSkill: rawCallSkill, cache: _briefCache, bypassCache: o?.bypassCache }),
     findRunner:  (o) => runFind({ catalogue: circleCatalogue, callSkill: rawCallSkill, query: o?.query }),
+    // remove everything from this device: the op marks here and asks the restart (the stop's reload); the start clears
+    removeEverythingDevice: { markerVault: markerVaultOver(window.localStorage) },
     connectPeer: async () => {
       if (!_peerAgent) throw new Error('no peer transport on this composition');
       await tryConnectPeerTransport(_peerAgent, _peerRouter, { awaitRelayReady: true });
@@ -1045,7 +1120,22 @@ async function tryConnectPeerTransport(agent, peerMessageRouter, { awaitRelayRea
 // the transport, asked to speak as an alias it does not hold, fell back to the primary, and the contact refused
 // that first HI as "a member's canonical identity where they sign per-circle" (one refusal in every log; the
 // handshake completed on a later retry). A caller that does not care still need not await.
-async function registerCirclePresence(agent = _peerAgent, extraCircleIds = []) {
+const _presenceRounds = new WeakMap();   // agent → its rounds
+function registerCirclePresence(agent = _peerAgent, extraCircleIds = [], opts = {}) {
+  if (!agent) return Promise.resolve();
+  let rounds = _presenceRounds.get(agent);
+  if (!rounds) {
+    rounds = createPresenceRounds({
+      register: (ids) => registerPresenceRound(agent, ids),
+      announce: (circleIds) => announceCircleAddresses({ agent, circleIds }),
+    });
+    _presenceRounds.set(agent, rounds);
+  }
+  return rounds(extraCircleIds, opts);
+}
+
+/** One registering round: the circles it covered, or null when nothing may be announced from here. */
+async function registerPresenceRound(agent, extraCircleIds) {
   // EVERY CIRCLE THE SUBSTRATE HOLDS — the pair circles included (2026-09-21). `circlesCache` is the LAUNCHER's list,
   // and `loadCircles` filters pair circles out of it (hidden tiles, by design). Reading presence from it meant a pair
   // circle's per-circle address was registered on the relay at the join and never again: after a reload the
@@ -1064,7 +1154,7 @@ async function registerCirclePresence(agent = _peerAgent, extraCircleIds = []) {
   // cold boot — exactly when priming matters most.
   try { await primeCircleSecurity({ agent, circleIds }); }
   catch (err) { console.warn('[circleApp] circle security priming failed:', err?.message ?? err); }
-  if (!CIRCLE_RELAY_URL || !agent?.relay?.supportsAliases) return;
+  if (!CIRCLE_RELAY_URL || !agent?.relay?.supportsAliases) return null;
   const points = getConnectionPoints();
   const circlesForPoint = (url) => points.circlesFor(url);
   circlesForPoint.pointsFor = (cid) => points.pointsFor(cid);   // the reverse view the scoper duck-types
@@ -1083,33 +1173,55 @@ async function registerCirclePresence(agent = _peerAgent, extraCircleIds = []) {
       // each self on its own sockets: a persona's circle registers on the persona's, beside its own person address
       relaysOf: (cid) => agent.relaysFor?.(cid) ?? null,
       alsoAddressesOf: (cid) => agent.ownAddressBindingsFor?.(cid) ?? [],
+      // …and where each circle moved from at the last re-key, on the same relays (a member away through it writes there)
+      formerAddressesFor: (cid) => agent.formerCircleAddressesFor?.(cid) ?? [],
       circlesForPoint,
       // The relay this device connects to IS the deployment default — unmapped circles land here alone.
       defaultRelayUrl: CIRCLE_RELAY_URL,
       onError: (err, cid) => console.warn(`[circleApp] circle-address register failed (${cid}):`, err?.message ?? err),
     });
-    // ONLY NOW announce. Before the aliases are bound the announcement is signed by the canonical key and
-    // every recipient refuses it, while the fan reports success (measured 2026-08-02). Web previously
-    // fired the primer and this call unawaited, so it RACED; mobile lost deterministically.
-    await announceCircleAddresses({ agent, circleIds });
+    return circleIds;   // ONLY NOW the announce (presenceRounds.js): before the aliases are bound every member refuses it
   } catch (err) {
     console.warn('[circleApp] circle-address registration failed:', err?.message ?? err);
+    return null;
   }
 }
 
 // In-app relay setting (Settings → Mij): persist the URL, update the resolved value, and RECONNECT the
 // peer transport live so it takes effect without a page reload. Returns `{ ok, effective }` — the URL now
 // in use (the setting, or the env fallback when cleared). web≡mobile (mobile mirrors this in hostOps).
-async function applyRelayUrl(url) {
+/** Save the relay setting (empty = none) without dialling: the half of `applyRelayUrl` a removed point needs too. */
+async function saveRelaySetting(url) {
   const saved = await relayPrefStore.set(url);
   // The bare key stays the PRE-BOOT CACHE (the transport connects before the agent boots); the
   // register is the authority (device-params consolidation). Same-value echoes are idempotent.
   circleHouseholdAgent?.callSkill?.('params', 'set-param', { key: 'relay.url', value: saved ?? '' })
     .catch(() => { /* the cache stands */ });
   CIRCLE_RELAY_URL = resolveRelayUrl(saved, CIRCLE_RELAY_ENV);
+}
+
+/** What `takeUpPoint` needs from this shell (its relay setting, its set-relay, its points list): one composition for the
+ *  points screen's Add and for the point a restore's file or an enrol offer names. */
+function pointTakeUp(circleId = null) {
+  return {
+    circleId, points: getConnectionPoints(), saved: localStorageRelayIo().load(), primaryUrl: _peerAgent?.relay?.url ?? null,
+    setRelay: applyRelayUrl,
+    addRelay: (u) => _peerAgent?.addRelay?.(u, { awaitReady: true }),
+    registerPresence: () => registerCirclePresence(_peerAgent),
+  };
+}
+
+async function applyRelayUrl(url) {
+  await saveRelaySetting(url);
   if (_peerAgent) {
-    try { await tryConnectPeerTransport(_peerAgent, _peerRouter); }
+    // the person pressed "Save & connect": wait for the relay's socket (bounded), so the line says what it answered
+    const since = Date.now();
+    try { await tryConnectPeerTransport(_peerAgent, _peerRouter, { awaitRelayReady: true }); }
     catch (err) { return { ok: false, error: err?.message ?? String(err), effective: CIRCLE_RELAY_URL }; }
+    const outcome = _peerAgent.relayConnectOutcome?.() ?? null;
+    // …and when the relay turned this device away for its operator's tester code, that reason (never the code)
+    const refused = relayRefusalSince(_peerAgent, CIRCLE_RELAY_URL, since);
+    if (CIRCLE_RELAY_URL && outcome?.waited) return { ok: true, effective: CIRCLE_RELAY_URL, reached: outcome.ok === true, ...(refused ? { refused } : {}) };
   }
   return { ok: true, effective: CIRCLE_RELAY_URL };
 }
@@ -1128,16 +1240,17 @@ refreshRelayKnown();
 
 async function askRelayIfNone() {
   if (!(await relayQuestion.check()).ask) return;
-  const url = await new Promise((resolve) => {
+  const answer = await new Promise((resolve) => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     renderRelayQuestionDialog(container, {
       t,
-      onResolve: (u) => { try { container.remove(); } catch { /* already gone */ } resolve(u); },
+      onResolve: (u, code) => { try { container.remove(); } catch { /* already gone */ } resolve(u ? { url: u, code } : null); },
     });
   });
-  if (!url) { relayQuestion.later(); return; }
-  const r = await applyRelayUrl(url);
+  if (!answer?.url) { relayQuestion.later(); return; }
+  // the code typed with it is kept for that address before the setting dials it (the Connection field's same save)
+  const r = await saveRelayWithCode({ callSkill: rawCallSkill, apply: applyRelayUrl, url: answer.url, code: answer.code });
   refreshRelayKnown();
   if (!r?.ok) console.warn('[circleApp] the relay was saved but did not connect:', r?.error);
 }
@@ -1199,12 +1312,6 @@ const circlePolicyLane = makeCirclePolicyLane({
 // localStorage now; pod io can swap in later without touching callers.
 const recipeStore = localCircleRecipeStore();   // sealed at rest, the recipe and its versions
 
-/** This device's global address, or null when the user refuses to publish it. Read per call —
- *  the LIVE register value (the device-params consolidation; pre-boot reads serve the default). */
-const myShareableNknAddr = () => shareableAddress(
-  circleHouseholdAgent?.peer?.address ?? null,
-  () => circleHouseholdAgent?.getParamValue?.(SHARE_NKN_ADDRESS_PARAM_KEY) !== false,
-);
 
 // D1 (§5A) — per-circle action-frequency counter (the quickActions row).
 // Persists its snapshot on every bump, SEALED (which ops the person uses); the stored snapshot is read once the content
@@ -1229,11 +1336,6 @@ const DEFAULT_SCREEN_RECIPE = Object.freeze({
 // `incomingRecipe` opt.  localStorage now; pod-sync swap is the
 // same shape as the other stores.
 const circleRecipePendingStore = createCircleRecipePendingStoreLocal();
-// γ-next.rules — per-circle "incoming rules" cache.  Receiver writes
-// here on every valid circle-rules-broadcast envelope; the rules
-// editor reads on mount + passes the cached doc via γ.4's
-// `incomingRules` opt.  Same shape as the recipe store.
-const circleRulesPendingStore = createCircleRulesPendingStoreLocal();
 // δ.1 — per-screen materialized-blocks cache.  The Screens view-mode
 // reads this on open to render instantly while the fresh materialize
 // runs in the background; on result the view swaps + the cache
@@ -1242,7 +1344,7 @@ const circleRulesPendingStore = createCircleRulesPendingStoreLocal();
 const screenBlocksCache = createScreenBlocksCacheLocal();
 // THE KEPT CIRCLES LIST (keptPicture.js, phone parity): the last caught-up list, sealed; kept here so the web has the
 // same picture as the phone. Painting it before the agent is whole is a later step (this boot paints after the read).
-const keptCirclesStore = createKeptCircles(sealedKeyValue(globalThis.localStorage, { name: 'the kept circles list', strict: true, waitForKey: true }));
+const keptCirclesStore = createKeptCircles(keptCirclesStorage(globalThis.localStorage));
 // α.3 — per-user screens store.  One book per user (not per-circle); the
 // active screen drives the new Screens tab.
 const userScreenStore = localUserScreenStore();
@@ -1250,7 +1352,7 @@ const overrideStore = createMemberOverrideStore(localStorageOverrideIo());
 // The mute membrane's circle↔person index — fed by every roster read (householdRosterPairing), consumed
 // by the receive path (circleEnforcement). One per agent; attached to the agent post-boot below.
 const circleGroupsIndex = makeCircleGroupsIndex();
-// β.5 — pin store (single keyless map at `cc.circlePinned`).
+// β.5 — pin store (single keyless map at `basis.circlePinned`).
 const pinStore = createCirclePinStore(localStoragePinIo());
 // Per-user pod writer — built lazily from the restored Solid session
 // (`window.onderlingPodSession`, set once sign-in completes below) and
@@ -1267,7 +1369,7 @@ const perUserPodWriter = () => {
   return _perUserPodWriter;
 };
 // SILENT out-of-circle delivery — per-user "shared with me" store. TIERED
-// (Frits' call): localStorage (`cc.sharedWithMe`) is canonical; when a
+// (Frits' call): localStorage (`basis.sharedWithMe`) is canonical; when a
 // signed-in pod writer is present the sealed copies are mirrored to
 // `onderling/cc-shared-with-me/received.json` so they SURVIVE + SYNC across the
 // user's devices. Received copies land here via the peer router
@@ -1291,7 +1393,7 @@ const availabilityStore = createAvailabilityStore(
 // persisted pending proposals (multi-admin consensus).
 // persisted pending agent-add requests. Reuses
 // the same {load, save} adapter shape as the proposal store.
-const AGENT_REQ_STORE_KEY = 'cc.agentRequestQueue';
+const AGENT_REQ_STORE_KEY = storageName('agentRequestQueue');
 const agentRequestIo = sealedJsonIo(globalThis.localStorage);   // sealed at rest: pending agent-add requests
 const agentRequestStore = createAgentRequestStore({
   io: {
@@ -1322,8 +1424,19 @@ let personClock = null;
  * the theme control. The pre-paint hook in index.html reads the same key at boot; 'system' = follow the OS.
  */
 function getThemePref() {
-  // pre-boot cache of display.theme
-  try { return localStorage.getItem('basis.theme') || 'system'; } catch { return 'system'; }
+  // pre-boot cache of display.theme (its value also carries the painted look and colour: themePref.js parseThemeCache)
+  try { return parseThemeCache(localStorage.getItem(storageName('theme'))).pref; } catch { return 'system'; }
+}
+/** Write the pre-boot cache: the preference, the look painted and the avatar's colour, in the one value. */
+function writeThemeCache(part) {
+  try {
+    // pre-boot cache of display.theme
+    const cur = parseThemeCache(localStorage.getItem(storageName('theme')));
+    const v = themeCacheValue({ ...cur, ...part });
+    // pre-boot cache of display.theme — written through so the pre-paint hook sees the new choice
+    if (v == null) localStorage.removeItem(storageName('theme'));
+    else localStorage.setItem(storageName('theme'), v);
+  } catch { /* best-effort */ }
 }
 
 /**
@@ -1333,20 +1446,63 @@ function getThemePref() {
  * be lexically nearest, which is exactly the confusion these hoists exist to remove.
  */
 function setThemePref(v) {
-  if (v !== 'system' && v !== 'light' && v !== 'dark') return false;
-  try {
-    // pre-boot cache of display.theme — written through so the pre-paint hook sees the new choice
-    if (v === 'system') localStorage.removeItem('basis.theme');
-    else localStorage.setItem('basis.theme', v);
-  } catch { /* best-effort */ }
+  if (!stampTheme(v)) return false;
   // The register is the AUTHORITY (device-params consolidation); localStorage stays the
   // PRE-PAINT CACHE (index.html's boot hook reads it before any script runs). Same-value
   // echoes from the reconcile are idempotent.
-  circleHouseholdAgent?.callSkill?.('params', 'set-param', { key: 'display.theme', value: v })
+  circleHouseholdAgent?.callSkill?.('params', APPEARANCE_OP, { mode: v })
     .catch(() => { /* the cache stands; the register converges on the next set */ });
+  return true;
+}
+/** Paint light, dark or the system's choice, and keep it for the next load's first paint. Writes no setting. */
+function stampTheme(v) {
+  if (v !== 'system' && v !== 'light' && v !== 'dark') return false;
+  writeThemeCache({ pref: v });
   if (v === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = v;
   return true;
+}
+/** How the app looks was set by any door (a control, the "+", a command): paint it as the register now holds it. */
+function paintAppearance() {
+  stampTheme(circleHouseholdAgent?.getParamValue?.(THEME_PARAM_KEY));
+  applyLook();
+}
+
+/**
+ * THE LOOK (src/v2/looks.js): Cool, Neutral or Warm, one step warmer in the evening, and the accent in the colour of
+ * the header avatar. theme.css holds every look's values; this only stamps which one (data-look; none = the standard)
+ * and the person's two colour forms. Called at boot, when the page comes to the front, when the header's self changes
+ * and when a look setting is set — never on a clock while the page is in view.
+ */
+let _lookColour = null;
+function applyLook() {
+  const root = document.documentElement;
+  const now = lookNow({
+    settings: lookSettingsFrom((k) => circleHouseholdAgent?.getParamValue?.(k)),
+    seed: headerColourSeed(_selfSet.held, writeAs(_selfSet.on) ?? 'default'),
+  });
+  if (now.look === DEFAULT_LOOK) delete root.dataset.look;
+  else root.dataset.look = now.look;
+  _lookColour = now.colour;
+  if (now.colour) root.dataset.colour = now.colour.id;
+  else delete root.dataset.colour;
+  // the next load's first paint is already this look and colour (the pre-paint hook in index.html reads the cache)
+  writeThemeCache({ look: now.look, colour: now.colour?.id ?? null });
+  return now;
+}
+/** The introduction's look card: the choice as it stands, and where each pick goes. */
+function introLookChoice() {
+  return {
+    model: () => lookChoiceModel({ ...lookSettingsFrom((k) => circleHouseholdAgent?.getParamValue?.(k)), themePref: getThemePref() }),
+    onLook: (id) => setLook({ look: id }),
+    onEvening: (on) => setLook({ evening: on === true ? 'on' : 'off' }),
+    onMode: (id) => { setThemePref(id); },
+  };
+}
+/** Set one look setting (the look, the evening switch) through the one op, then repaint the look. */
+async function setLook(args) {
+  try { await circleHouseholdAgent?.callSkill?.('params', APPEARANCE_OP, args); } catch { /* the old value stands */ }
+  applyLook();
 }
 
 /**
@@ -1397,6 +1553,10 @@ const pullRosterForCircle = async ({ circleId }) => {
 // msgId 'pending' → 'sent' | 'failed' as broadcastCircleMessage
 // resolves; the circle renderer reads it at render time.
 const deliveryStateMap = createAppDeliveryMap();   // the substrate map + the 'waiting for a connection' words
+// the line under an item written here that has not left (a list row, a task, a post): the same map, followed from the log
+let itemDelivery = null;
+/** The line for an item, in its own circle (a cross-circle block names it), else the circle on screen. */
+const itemDeliveryOf = (item) => itemDelivery?.presentationOf(item?.circleId ?? getActiveCircle?.() ?? null, item?.id) ?? null;
 // …and REDRAW when a RECEIPT advances a message. `broadcastFanOut` announces its own transitions
 // (`onChange: rerender`), so the receipt was the one writer with nothing to announce it: it arrived, the
 // map advanced to `stored`, and the bubble kept saying "maybe received" until an unrelated render
@@ -1478,7 +1638,7 @@ async function refreshConnections() {
 // `householdManifest` (realAgent returns it verbatim), so it only ever added a duplicate.
 const connectionManifestSources = () => CONNECTION_MANIFESTS;
 /** The circles a connection can be granted sight of — the same list the rest of the shell renders. */
-const circleListForConnections = () => circlesCache.filter(Boolean).map((c) => ({ id: c.id, name: c.name ?? c.label ?? c.id }));
+const circleListForConnections = () => connectionCircles(circlesCache);   // the launcher's own list (connections.js)
 let sources = {};
 // The 2-arg RESOLVING waist — named apart from the targeted 3-arg `rawCallSkill` on purpose: the two
 // shared the name `callSkill` in most scopes, differing only in arity, and a caller picking the wrong
@@ -1491,6 +1651,9 @@ const _bootSearch = (typeof window !== 'undefined' && window.location) ? window.
 // the fragment the app was opened with, before any handler scrubs a link from it (the first open reads it: a link is
 // the scan door, already answered)
 const _bootHash = (typeof window !== 'undefined' && window.location) ? window.location.hash : '';
+// a relay's tester code a link brought (`#relaycode=`) is read from `_bootHash` once and taken out of the address bar
+// at once: never in the history, a bookmark or a shared screenshot
+scrubRelayCodeFromLocation();
 let rawCallSkill = null;     // (appOrigin, opId, args) — for createGroupV2
 // THE SHARED ACT STATE (actState.js): every act the person just took paints pending · done · failed through ONE strip,
 // whatever screen dispatched it — the waist is wrapped once where `rawCallSkill` is made (below, at agent boot). The
@@ -1525,8 +1688,8 @@ function circleOnJoined({ circleId, invite = null }) {
     // Rule 1 — the joined circle's connection point(s), from what the invite carried (its pod and/or its relay),
     // recorded FIRST so presence and the pull below aim at the circle's relay. Best-effort: never blocks a join.
     recordPoints: ({ invite: inv, circleId: cid }) => recordJoinedCirclePoints({ store: getConnectionPoints(), invite: inv, circleId: cid }),
-    // The new circle is not in `circlesCache` yet, so pass it explicitly rather than waiting for a refresh.
-    registerCirclePresence: () => registerCirclePresence(_peerAgent, [circleId]),
+    // The new circle is not in `circlesCache` yet: the shared step hands it over (`[circleId]`) and it is unioned in.
+    registerCirclePresence: (ids, o) => registerCirclePresence(_peerAgent, ids, o),
     pullLanes: (cid) => pullCircleLanes({ membership: memCatchUpShell, gov: govCatchUpShell, key: keyCatchUpShell, task: itemsCatchUpShell, chat: chatCatchUpShell }, cid, { callSkill: rawCallSkill }),
     // its posture is not known until its policy arrives (the policy lane's write clears the mark)
     markPolicyPending: (cid) => policyStore.markPending(cid),
@@ -1544,8 +1707,9 @@ let memCatchUpShell = null;
 let keyCatchUpShell = null;          // pull-all key-lane catch-up (the group-key chain's offline half)          // the membership lane's catch-up (same mechanism, its own subtypes)
 let itemsCatchUpShell = null;         // the items lane's catch-up (serves stored entries + signed live heads)
 let chatCatchUpShell = null;
+let shownCircleRepaint = null;   // the shown circle's repaint (set when one opens): a change that lands later asks for it
 let shownCircleId = null;           // the circle on screen (the start queue pulls it first)         // the chat lane's catch-up (windowed frontier replay + the consent rung)
-let podChatCatchUpShell = null;      // pod-only circles' statement read-back (the pod is the meeting point)
+let podCatchUpShell = null;      // pod circles' statement read-back, chat and items (the pod is the meeting point)
 let podReadBackShell = null;         // the read-back on opening a circle and on coming back to the front
 // The pod-session's AUTHED fetch (set on sign-in) — lets embed-ref resolution
 // read the user's OWN private-pod items; null when signed out → resolution falls
@@ -1594,6 +1758,9 @@ const CIRCLE_EMBED_APIKEY  = import.meta.env?.VITE_CIRCLE_EMBED_APIKEY ?? CIRCLE
 // configurable without a rebuild. localStorage is sync, so resolve it here at module-init — before the
 // boot-time tryConnectPeerTransport reads it. Empty setting ⇒ env fallback. `applyRelayUrl` reconnects live.
 const CIRCLE_RELAY_ENV     = import.meta.env?.VITE_CIRCLE_RELAY_URL ?? null;
+// A contact card's point on the own machine or network is used only when this is set: the journey server's argument
+// (its relays are all on this machine), never a build of the app (`cardPointLeftOut`, connectionPoints.js).
+const CARD_POINTS_MAY_BE_LOCAL = import.meta.env?.VITE_CARD_POINTS_MAY_BE_LOCAL === '1';
 // The contact the app ships with (the alpha's feedback path: Frits himself, as a person in Contacten).
 // A build-time card beside the app-native relay; absent ⇒ no seeded contact (seededContact.js).
 const SEEDED_CONTACT_CARD  = import.meta.env?.VITE_SEEDED_CONTACT_CARD ?? null;
@@ -1630,12 +1797,15 @@ const deliveryByMessageId  = { get: (id) => deliveryStateMap.get(id) };
 const fallbackOffer = createFallbackOffer({
   // Its memory across restarts: a declined offer stays declined for its cooldown, not until the next reload.
   io: fallbackOfferStateIo(sealedKeyValue(globalThis.localStorage, { name: 'the fallback offer', overwritable: true })),   // a remembered 'no': lost, the offer is simply made again (L1115)
+  // only about members who stay without an address, and gone again when they have one
+  stillWithout: membersStillWithoutAddress((...a) => rawCallSkill(...a)),
+  onReached: () => { if (takeBackFallbackOffer(eventLog)) _circleRender?.rerender?.(); },
   onOffer: () => {
     // One-tap accept: the button flips the setting IN the bubble. The cooldown still arms on showing
     // (`decline()`), so an ignored offer stays quiet for a week; a tapped one clears the evidence instead.
     _circleRender?.botBubble(
       `${t('circle.nearbyScreen.delivery_fallback_hint')} ${t('circle.nearbyScreen.delivery_fallback_cost')}`,
-      { buttons: [{ id: 'delivery:allow-fallback', action: 'delivery:allow-fallback', label: t('circle.nearbyScreen.delivery_fallback_enable') }] },
+      { buttons: [{ id: FALLBACK_OFFER_ACTION, action: FALLBACK_OFFER_ACTION, label: t('circle.nearbyScreen.delivery_fallback_enable') }] },
     );
     fallbackOffer.decline();
   },
@@ -1686,12 +1856,13 @@ function ensureNearbyRoom(agent = _peerAgent) {
   if (_nearbyRoom || !agent || typeof agent.sendPeerMessage !== 'function') return _nearbyRoom;
   _nearbyIdentity = createNearbyIdentity({
     callSkill: (app, op, args) => agent.callSkill?.(app, op, args),
-    relayUrl: () => (typeof CIRCLE_RELAY_URL === 'string' && CIRCLE_RELAY_URL ? CIRCLE_RELAY_URL : null),
-    shareNkn: () => agent?.getParamValue?.(SHARE_NKN_ADDRESS_PARAM_KEY) === true,
-    nknAddress: () => agent?.peer?.address ?? null,
     roomSelf: () => nearbyRoomSelfNow().self,
-    // the room self's own address (its chat key): what a shared card names
-    selfAddress: (selfId) => agent?.nearbyRoomOwnerOf?.(selfId) ?? null,
+    // the room self's own chat key signs the card it shares (the key that card names)
+    signAs: (selfId, roomKey, card) => agent?.nearbyRoomOwnerSign?.(selfId, roomKey, card) ?? null,
+    // a card shared in the room is decided at the contact channel's door, as a first turn carrying it is
+    door: (m) => (circleContactChannel?.cardAtDoor ? circleContactChannel.cardAtDoor(m) : 'no-door'),
+    // Accept on the room screen is the message request's own accept (the one every Contacten row uses)
+    acceptRequest: (from, persona) => acceptMessageRequest({ callSkill: rawCallSkill, channel: circleContactChannel, from, ...(persona ? { persona } : {}) }),
   });
   _nearbyRoom = createNearbyRoomBinding({
     sendPeerMessage: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
@@ -1704,22 +1875,24 @@ function ensureNearbyRoom(agent = _peerAgent) {
       card: (x) => circleHouseholdAgent?.nearbyKeeper?.(() => null)?.card(x),
     },
     deliveryMap: deliveryStateMap,   // the SAME map chat's receipts advance
-    // What the room is told about me — the face and "share how to reach me" — decided once (nearbyIdentity.js); this
-    // shell hands in only where its face choice lives and how it reaches its relay and NKN address.
+    // What the room is told about me — the face and "share how to reach me" (my card) — and what happens to a card
+    // that arrives (into the book), decided once (nearbyIdentity.js).
     myFace: () => _nearbyIdentity.myFace(),
-    myAddresses: () => _nearbyIdentity.myAddresses(),
+    myReachCard: (roomKey) => _nearbyIdentity.myReachCard(roomKey),
+    takeCard: (card, m) => _nearbyIdentity.takeReachCard(card, m),
+    acceptCard: (contactId) => _nearbyIdentity.acceptReachCard(contactId),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
   // An answer to MY ask stays in the room (the Nearby screen shows it under the ask); it opens no thread.
-  // Rung 4, receive side: a card names the person's OWN address. That address, never the room key it came from, is the
-  // contact: store what they chose to give, and open the thread with them, which says so.
+  // Rung 4, receive side: the card is in the book by now (the binding took it through the one add). The contact is the
+  // book row, never the room key the card came from: open the thread with them, which says so.
   _nearbyRoom.subscribeToReach((r) => {
-    if (!r?.address) return;
-    const face = _nearbyRoom.presenceOf?.(r.from)?.label ?? String(r.address).slice(0, 8);
-    openNearbyContact(r.address, face, r.transports);
-    const th = contactThreads.get(r.address);
+    if (!r?.contactId) return;
+    const face = r.name ?? _nearbyRoom.presenceOf?.(r.from)?.label ?? String(r.contactId).slice(0, 8);
+    openNearbyContact(r.contactId, face, r.address);
+    const th = contactThreads.get(r.contactId);
     if (th) { th.messages.push({ origin: 'bot', text: t('circle.nearbyScreen.reach_received', { name: face }) }); }
-    if (_activeContactThread?.contactId === r.address) _activeContactThread.rerender();
+    if (_activeContactThread?.contactId === r.contactId) _activeContactThread.rerender();
   });
   return _nearbyRoom;
 }
@@ -1787,7 +1960,7 @@ function resolveOnboardingTemplate() {
 let circleBot = null;            // createCircleDispatch instance (handle(text, ctx) → {via,cmd})
 let circleClarify = null;        // createClarifyingDispatch (for candidate-button picks, later)
 let circleCatalogue = null;        // the merged dispatch catalogue (built in buildCircleBot) — feeds the composer slash-suggest
-let circleBaseSources = [];      // the merged manifest sources (module-scoped so showSettings/showOverride can build the settings form + freedom matrix)
+let circleBaseSources = [];      // the merged manifest sources (module-scoped so showSettings can build the settings form + freedom matrix)
 let circleManifestsByOrigin = {}; // {appOrigin → manifest}, module-scoped for the list-screen panel's row actions
 
 // D-mig-1b — the declared list-screen surfaces (contacts + noticeboard) are now
@@ -1812,8 +1985,10 @@ let circleWiredMoreIds = null;
  * The pieces were already here and already duplicated — the capability matrix is built from the same
  * two stores in three places. This is the one that surfaces should use.
  */
-async function circleOpAvailability(circleId) {
-  return circleAvailabilityFor(circleId, { policyStore, overrideStore, sources: circleBaseSources, catalogue: circleCatalogue, manifestsByOrigin: circleManifestsByOrigin });
+// `isAdmin`: the viewer's admin state where the caller knows it (the open circle's "+"); left out, an admin-only op is
+// judged by its handler alone
+async function circleOpAvailability(circleId, { isAdmin } = {}) {
+  return circleAvailabilityFor(circleId, { policyStore, overrideStore, sources: circleBaseSources, catalogue: circleCatalogue, manifestsByOrigin: circleManifestsByOrigin, isAdmin });
 }
 
 // The attach menu, narrowed to what this circle can actually dispatch. Empty until the circle's
@@ -1951,13 +2126,13 @@ let circleSendPeerRedeem = null;         // makeSendGroupRedeemRequest(...) boun
 // (people, from the pinboard group roster — never bots). Assigned in the boot fn
 // (which owns `agent`); module-level so `showDetail` (open-circle) can call it.
 let feedHouseholdRosterForCircle = null;
-// a dedicated vault for per-circle sealing identities + controller keys + the
+// a dedicated vault for per-circle sealing identities + the pair each circle's key lists for this device + the
 // persisted group-key resource (durability). IndexedDB-backed so a sealed circle's keys
 // survive reloads; falls back to in-memory where IndexedDB is unavailable.
 // SEALED at rest: it holds two private keys per circle. It is built here rather than in `realAgent`,
 // which is why `sealedVault()` never reached it and its rows sat readable — see `sealedLocalVault`.
 const circleVault = sealedLocalVault((() => {
-  try { return new VaultIndexedDB({ dbName: 'cc-circle-pod' }); }
+  try { return new VaultIndexedDB({ dbName: storageName('circlePodVault') }); }
   catch { return new VaultMemory(); }
 })());
 const circlePods = new Map();    // circleId → per-circle pod producer (sealing identity + control agent)
@@ -1987,6 +2162,10 @@ function recordCircleKeyEvent(circleId, event) {
   if (recorded) circleSealStrategies.delete(circleId);
   return recorded;
 }
+// A NEWER KEY VERSION STORED, by either way into the store (a recorded event, the lane's refresh): the strategy and
+// what was COMPOSED from it go (the media gateway keeps the strategy's seal, the share enforcement its lists), so
+// nothing kept goes on sealing under the version a removed member or a revoked device holds.
+circleKeyEventStore.onNewerVersion((circleId) => { circleSealStrategies.delete(circleId); circleMediaCompositions.delete(circleId); _shareEnforcementByCircle.delete(circleId); });
 // routes pinboard membership events (redeem/leave) to the joined circle's producer, so
 // a new member's sealing key is wrapped into that circle's group key (multi-member sealing).
 // V0: routes to a LIVE producer (circle opened on this device); seeding from prior redemptions
@@ -2025,28 +2204,18 @@ async function buildCircleSealStrategy(circleId, policy) {
   try {
     await refreshCircleHistoryKeys(circleId);
     const prod = await ensureCirclePod(circleId, policy);
-    if (prod?.controlAgent && prod.sealingIdentity) {
-      const idKey = await prod.sealingIdentity.ensure();
-      // a MEMBER's device of a circle without a pod may not establish its key: its strategy is the KEY LOG's (the
-      // founder's key events folded, opened with this device's key pair; null until one reached it), so a rotation's
-      // new version is what its next write seals under. Everyone else: the key resource, as before.
-      strat = (prod.keyFromLog === true)
-        ? (idKey?.privateKey ? strategyFromKeyLog({ events: circleKeyEventStore.list(circleId), groupId: circleId, posture: policy?.storagePosture, privateKey: idKey.privateKey }) : null)
-        : await prod.controlAgent.sealingStrategy(idKey.privateKey);
-      // No-pod defence-in-depth: wrap the reader so content sealed under a group-key version carried in the
-      // LOG (a key-event fanned to this device, not the pod key resource) still opens. The pod strategy is
-      // tried FIRST and unchanged; only on its miss do we trial the chain FOLDED from the recorded key-events,
-      // using this device's per-circle sealing opener. The events are read lazily at open time (later fans land
-      // after this strategy is cached). Additive — a circle with no key-events behaves exactly as before.
-      if (strat && idKey?.privateKey) {
-        strat = wrapStrategyWithKeyEventFold(strat, {
-          listEvents: () => circleKeyEventStore.list(circleId), groupId: circleId, privateKey: idKey.privateKey,
-          // …and the history sidecar (the replace ceremony's absorbed keys), read lazily. Sync by contract:
-          // the shell keeps a per-circle snapshot the agent refreshes after a ceremony.
-          extraChain: () => circleHistoryKeys.get(circleId) ?? null,
-        });
-      }
-    }
+    // assembled once for every shell (circleContentStrategy): the producer's key pair read now, the key log for a
+    // member's device of a circle without a pod, the fold over the stored key events and the history sidecar at
+    // open, and the seal hold after an address move
+    strat = await circleContentStrategy({
+      producer: prod, circleId, posture: policy?.storagePosture,
+      listEvents: () => circleKeyEventStore.list(circleId),
+      extraChain: () => circleHistoryKeys.get(circleId) ?? null,
+      heldAbove: () => (_peerAgent?.sealHeldAbove?.(circleId) ?? null),
+      onRefused: () => _peerAgent?.retryHeldRotation?.(circleId),
+      // a seal waits for the store's refresh from the lane that runs now (a rotation not yet in the store)
+      refreshInFlight: () => keyRefreshInFlight({ store: circleKeyEventStore, circleId }),
+    });
   } catch { strat = null; }
   // "none" is the plaintext answer, so it is kept only for a circle that does not seal; a sealed circle without a strategy
   // (no key pair yet, a key not opened yet) asks again next time instead of being written in the clear for good
@@ -2054,12 +2223,14 @@ async function buildCircleSealStrategy(circleId, policy) {
   return strat;
 }
 
-// media — one DEV bucket per app session (in-memory: uploads don't survive a reload
-// and never leave this device — honest v1; the real S3/R2 bucket is the recorded swap
-// point in circleMediaGateway.js). Compositions are cached per circle so the session
-// ACL's grants (which refs the local actor may re-read through the gate) persist across
-// circle re-opens.
-const devMediaBucket = makeDevMediaBucket();
+// media — a circle file's sealed bytes are kept in this device's attachment store and fanned once to every member
+// (circleMediaFan.js); a member's device keeps them through the `circle-media-bytes` door the inbound wiring builds
+// over the same store. Compositions are cached per circle so the session ACL's grants (which refs the local actor may
+// re-read through the gate) persist across circle re-opens.
+const circleMediaBlobs = sealedBlobStore(createAttachmentBlobStore());   // sealed at rest, like the thread
+// the owner-sealed SOURCE of a profile picture stays on this device, in memory, as before: what a circle sees is its
+// re-sealed copy, which goes through that circle's composition (and so is fanned)
+const selfMediaBucket = makeDevMediaBucket();
 const circleMediaCompositions = new Map();   // circleId → Promise<composition|null>
 // a policy write that changes the circle's pod or posture: the producer, the strategy, the media composition and the share
 // enforcement built from the old one go (mobile parity); the next use builds them from the policy in force
@@ -2074,6 +2245,12 @@ function getCircleMediaComposition(circleId, policy) {
   }
   return circleMediaCompositions.get(circleId);
 }
+
+// what a board write is sealed with, and an arriving post opened with: this device's policies, keys and media
+const boardSeal = {
+  policyOf: (cid) => policyStore.get(cid), strategyFor: getCircleSealStrategy, t,
+  mediaFor: async (cid, p) => { const c = await getCircleMediaComposition(cid, p); return c?.mediaGateway ? { mediaGateway: c.mediaGateway, localActor: LOCAL_ACTOR, t } : null; },
+};
 
 // media P-live — compose the circle's sealed-media gateway. When a blob-gate edge is
 // CONFIGURED (VITE_CIRCLE_MEDIA_EDGE_URL) and this device has a signing identity, go
@@ -2107,7 +2284,13 @@ async function resolveCircleMediaComposition(circleId, policy) {
     return comp;
   }
   return createCircleMediaComposition({
-    circleId, getSealStrategy, localActor: LOCAL_ACTOR, bucket: devMediaBucket,
+    circleId, getSealStrategy, localActor: LOCAL_ACTOR,
+    bucket: createFanMediaBucket({
+      blobs: circleMediaBlobs, circleId,
+      fan: ({ key, sealed, to }) => rawCallSkill('pinboard', 'broadcastCircleMedia', { groupId: circleId, key, sealed, ...(to ? { to } : {}) }),
+      // a file over the fan's cap goes to the circle's box alone, which gives it while this device is away
+      boxes: () => circleBoxesOf({ callSkill: rawCallSkill, circleId, except: [LOCAL_ACTOR] }),
+    }),
   });
 }
 
@@ -2245,6 +2428,8 @@ async function buildCirclePod(circleId, policy) {
     const ownsRoot = !routing || ownsCircleRoot({ podRoot: routing.podRoot, circleRootUri });
     const producer = await createCirclePodProducer({
       circleId, storagePosture, vault: circleVault, generateKeypair: podGenerateKeypair, sealingKeyPair,
+      sealingKeyPairNow: () => (_peerAgent?.circleSealingKeyPairFor?.(circleId) ?? null),   // after a re-key: the pair of the address this device presents now
+      leftKeys: () => (_peerAgent?.sealingKeysLeftIn?.(circleId) ?? []),   // the addresses left here never get the key again
       makePodClient: routing ? routing.makePodClient : makeCirclePodClient,
       circleRootUri,
       // only the pod that holds the circle's root takes access rules from this device: on a central-pod circle a
@@ -2253,6 +2438,7 @@ async function buildCirclePod(circleId, policy) {
       ownsRoot,
       // only a device whose self may admit in the circle mints its first key (the key rail's own rule)
       mayEstablish: () => selfMayEstablishKey({ callSkill: rawCallSkill, circleId, selfRef: (_peerAgent?.circleSelf?.(circleId)?.webid ?? _peerAgent?.identity?.chat?.pubKey ?? null) }),
+      keyLane: keyLaneOf({ circleId, store: circleKeyEventStore, rail: _peerAgent?.keyRail ?? null, mayChain: _peerAgent?.restoreMayChain ?? null, askFirst: _peerAgent?.askKeyLaneFirst ?? null }),
       keyEventLog,
     });
     circlePods.set(circleId, producer);
@@ -2265,6 +2451,10 @@ async function buildCirclePod(circleId, policy) {
       // the agent IS bound and still gives no key pair: a fault, said, not a wait nobody drains again
       processRefusalLog().note({ tag: 'key', lane: 'key', check: 'producer', reason: 'no-sealing-key-pair' });
     }
+    // the roster or the circle's key history is not here yet (a restored phone): built when the hold answers
+    if (err?.code === 'ESTABLISH_NOT_KNOWN') { producerKeyWait.note(circleId, policy); return null; }
+    // a key or key copy that is there but cannot be read (the group-key copy): nothing was changed
+    if (err?.code === 'key-unreadable') processRefusalLog().note({ tag: 'key', lane: 'key', check: 'producer', reason: `key-unreadable:${err.what ?? 'key'}` });
     if (typeof console !== 'undefined') console.warn('[circleApp] ensureCirclePod failed:', err?.message ?? err);
     return null;
   }
@@ -2277,8 +2467,9 @@ function ensureCirclePodSeeded(circleId, policy) {
     .then((prod) => {
       if (!prod?.controlAgent) return prod;
       return seedCircleRoster({ callSkill: rawCallSkill, circleId, router: circleControlAgentRouter, deriveSealingKey: podSealingPublicKeyFromNetworkKey })
-        // the producer has started and its roster is seeded: one audience round (the key owner's device only)
-        .then(() => runKeyAudienceCheck({ circleId, producer: prod, callSkill: rawCallSkill }))
+        // the producer has started and its roster is seeded: one audience round (the key owner's device only), through
+        // the router's one-round-per-circle runner, never beside a round a landing started
+        .then(() => circleControlAgentRouter.audienceRound(circleId))
         .then(() => prod);
     });
 }
@@ -2301,6 +2492,8 @@ const {
 const contactThreads = new Map();
 // The matches I skipped under my own asks — this device only (localStorage), never the circle.
 const askMatchSkips = createAskMatchSkips(localStorageAskMatchSkipsIo());
+// What I said "not for me" to under a match (posts, labels): this device only, sealed, read by the matcher.
+const matchDeclines = createMatchDeclines(localStorageMatchDeclinesIo());
 let _activeContactThread = null; // { contactId, rerender } — set while a DM thread is on screen
 let circlePendingFollowUp = null;// a single-field needsForm awaiting the user's next message (conversational elicitation)
 let circlePendingFormFollowUp = null; // a 2+-field needsForm → inline multi-field form (mobile parity); cleared on submit
@@ -2311,18 +2504,20 @@ function noteCircleBotTurn(r, query) {
   const reply = r && r.via === 'llm-reply' && typeof r.reply === 'string' ? r.reply.trim() : '';
   circleAwaitingBotReply = reply && /\?/.test(reply) ? { question: reply, query: String(query || '') } : null;
 }
+let _stopOpenDecisions = null;    // the open circle's read of its open decisions stops following the log when another opens
 let _circleRender = null;         // { circleId, botBubble(text, opts?) — opts.buttons/scope/embeds ride payload, fanOut(msgId,text,ts) } — set by showCircle
 let _clarifyScope = null;        // scope of the last clarify ask(), so a candidate button taps pick() on it
 let _lastCircleListing = null;    // { appOrigin, items } from the most-recent list reply, for bulk "/done all"
 const _fileShareInbox = new Map();   // fileId → {name,mime,dataB64,size} of a received peer file, for [Download]
 const _chatCatchUpPendingAllows = new Map();   // circleId → allow() of a pending chat-history offer awaiting the user's yes
 
-// Turn an inline base64 file body (from a received file-share) into a real browser download.
-function triggerBlobDownloadFromBase64(dataB64, name, mime) {
+// Turn an inline base64 file body (from a received file-share) into a real browser download. The sender's `mime` is
+// not the blob's type: a blob URL is this page's origin, and a download needs no type, so it is always octet-stream.
+function triggerBlobDownloadFromBase64(dataB64, name, _mime) {
   const bin = atob(dataB64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
   const a = document.createElement('a');
   a.href = url; a.download = name || 'file'; a.style.display = 'none';
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -2341,14 +2536,14 @@ const circleInputHistory = createInputHistory();
 // #7). Same @onderling/pseudo-pod substrate the circle pods run on. Objective L:
 // browser-PERSISTENT (IndexedDB) so embedded vectors survive a reload instead of
 // re-embedding; falls back to in-memory under SSR / tests (no `indexedDB`).
-const circleSearchVectorStore = sealedLocalBackend(pickWebBackend('cc-circle-rag'), { scope: 'cc-circle-rag' });
+const circleSearchVectorStore = sealedLocalBackend(pickWebBackend(storageName('circleRag')), { scope: storageName('circleRag') });
 
 function buildCircleBot(agent) {
   // Merged catalogue (the LLM tool list + dispatch catalogue) — mirrors main.js.
   // The ONE catalogue list, in dispatch order (tasks before household, agents last — the reasons live
   // with the list): `src/v2/manifestSources.js`, which the mobile shell reads too.
   const baseSources = catalogueManifests({ householdManifest: agent.manifest }).map((manifest) => ({ manifest }));
-  circleBaseSources = baseSources;   // expose to the module-level showSettings/showOverride
+  circleBaseSources = baseSources;   // expose to the module-level showSettings
   let rawCatalogue = mergeManifests(baseSources, { runtime: 'browser' });
   // S6.A — manifests keyed by appOrigin, for computing inline embed buttons on
   // bot replies (computeEmbedButtons looks ops up here by the op's appOrigin).
@@ -2368,7 +2563,7 @@ function buildCircleBot(agent) {
   // scoping — DEFAULT_CIRCLE_ORIGINS alone would drop them. (V0: treat all accepted mappings as app-scoped;
   // per-circle scope is a later refinement.)
   let mappingOrigins = [];
-  const mappingsStore = localStorageMappingsStore(sealedKeyValue(globalThis.localStorage, { name: 'the extension mappings', strict: true }));   // V0 web store, sealed at rest; swap for a pseudo-pod at 3.3c
+  const mappingsStore = localStorageMappingsStore(sealedKeyValue(globalThis.localStorage, { name: 'the extension mappings', strict: true }), { prefix: storageName('mappingsWeb') });   // V0 web store, sealed at rest; swap for a pseudo-pod at 3.3c
   // S6.C deep — base scope = the 5 circle apps (+ accepted extension mappings); the
   // active circle's policy.apps narrows it further (intersection), so a circle can
   // compose only the apps it uses. null/empty policy.apps → all (no dead circles).
@@ -2456,13 +2651,7 @@ function buildCircleBot(agent) {
   // backend, so a fresh graph over the same store rehydrates automatically.
   // sealed at rest (the contacts' peer graph); built here, after the agent, so the content key exists
   circlePeerGraph = new PeerGraph({ storageBackend: createLocalStoragePeerBackend({ storage: sealedKeyValue(globalThis.localStorage, { name: 'the peer graph', strict: true }) }) });
-  // Phase-2 · Piece-2 (B2 wiring) — hand the app-owned peer registry to the
-  // secure-agent's SHARED RoutingStrategy so the cross-peer send path resolves
-  // the transport-appropriate wire address per peer (relay → pubKey, NKN →
-  // native addr) via `PeerGraph.addressesOf`, instead of using the canonical id
-  // verbatim on every transport. Best-effort: an older agent surface without
-  // the seam just keeps the pre-slice-2 (address === id) behaviour.
-  try { agent.sa?.attachPeerGraph?.(circlePeerGraph); } catch { /* seam optional */ }
+  // the router reads this graph through the agent (`peerGraph` handed at its construction, a getter: built here, later)
   circleCoreAgent = agent.sa?.agent ?? null;   // the core chat agent — discoverA2A's hello/native-upgrade target
   if (typeof window !== 'undefined') {
     window.onderlingCirclePods = circlePods;   // S4 debug / e2e seam
@@ -2480,12 +2669,16 @@ function buildCircleBot(agent) {
   // A received file's BYTES go to IndexedDB under the file id (2026-09-03), never into the DM
   // thread's snapshot item. A snapshot store holds one serialised value; a photo inside it is what
   // takes the whole thread down on a device with a per-row read ceiling.
-  const circleAttachmentBlobs = createAttachmentBlobStore();
+  const circleAttachmentBlobs = sealedBlobStore(createAttachmentBlobStore());   // sealed at rest, like the thread
   // THE PAIR ROSTER (L105): the roster a contact lacks, made automatically on the first exchange from the circle
   // mechanics — the invite rides the turn, the join is the shared path, the founder is the webid that sorts first.
   circlePairRoster = createPairRoster({
     // who I am to a contact: its persona's webid when it is filed under one
     selfWebidOf: (personaId) => agent.personaWebid?.(personaId) ?? null,
+    // a pair circle founded through the point: its invite waits for the creation to land here (as every shell composes it)
+    createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
+    // every self of this person (each persona's key): another of my selves on a pair roster is me, not a third
+    ownAddresses: () => agent.ownAddresses?.() ?? [],
     selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? agent.identity?.pubKey,
     callSkill: (app, op, args) => rawCallSkill ? rawCallSkill(app, op, args) : agent.callSkill(app, op, args),
     sendPeerRedeem: (...a) => (circleSendPeerRedeem ? circleSendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
@@ -2502,7 +2695,7 @@ function buildCircleBot(agent) {
   });
   circleContactChannel = createContactThreadChannel({
     // a receipt only to someone the person kept (a non-hidden contact, or a contact's other device)
-    isKept: (id) => agent.isKeptContact?.(id) ?? false,
+    isKept: (id, to) => agent.isKeptContact?.(id, to) ?? false,
     // a contact filed under a persona talks to THAT persona — sent as it, nothing of the default along
     selfFor: (peerAddr) => agent.contactSelf?.(peerAddr) ?? null,
     blobStore: circleAttachmentBlobs,
@@ -2536,6 +2729,8 @@ function buildCircleBot(agent) {
     authFor: agent.linkedTurnAuth ?? null,
     // a first message from someone the person did not choose is a request, decided before anything is kept
     messageRequests: agent.messageRequests ?? null,
+    // a question about what the person offers, or an answer to one they asked: judged behind that door, and the way out
+    offeringAsks: agent.offeringAsks ?? null,
     // what THIS device keeps of contact turns and of a file's bytes (Mij / My data → sync selection)
     selection: makeSyncSelection({ getParamValue: (k) => agent.getParamValue?.(k) }),
     localActor: LOCAL_ACTOR,
@@ -2585,6 +2780,8 @@ function buildCircleBot(agent) {
             try { getConnectionPoints().addManually(relayParam); }
             catch { /* the list is a convenience; never block a join on it */ }
             for (let i = 0; i < 40 && !_peerAgent; i++) await new Promise((r) => setTimeout(r, 500));
+            // the relay's tester code, when the link brought one: kept for that relay before it is dialled
+            await keepRelayCode(rawCallSkill, linkRelayCode(_bootSearch + _bootHash));
             try { await dialRelayUrl(relayParam); } catch { /* relay best-effort */ }
           }
           if (joinParam) {
@@ -2619,7 +2816,7 @@ function buildCircleBot(agent) {
   const useTestModel = () => {
     if (!testModel) return;
     Object.assign(llmProviders, testModelProviders(testModel));
-    userDefault = { preset: 'local-ollama', llmBaseUrl: 'http://127.0.0.1:11434', mode: 'local' };
+    userDefault = testModelSetting(testModel);
   };
   useTestModel();
   // Task #13 / #37 — whether the route actually in effect is the confidential preset (Privatemode/TEE).
@@ -2645,7 +2842,8 @@ function buildCircleBot(agent) {
   // degrades to LEXICAL-only with NO embed call (invariant #7 + llmTool gate).
   // eslint-disable-next-line no-func-assign -- published to module scope; see the declaration
   const resolveCircleRagEmbedder = async () => {
-    try { return resolveCircleEmbedder({ circlePolicy: await policyFor(), userDefault, providers: embedProviders }) || null; }
+    // the route the embedder sends to: on one somebody outside can read, search is by words (the shared rule decides)
+    try { return resolveCircleEmbedder({ circlePolicy: await policyFor(), userDefault, providers: embedProviders, route: circleRoutesOf(userDefault, { env: ENV_LLM }).embed }) || null; }
     catch { return null; }
   };
   circleResolveRagEmbedder = resolveCircleRagEmbedder;   // reachable from the agent boot (see declaration)
@@ -2791,7 +2989,7 @@ function buildCircleBot(agent) {
       // task / event), so the bubble shows a "See also" chip linking to it. Title
       // is taken from the reply → no resolution needed.
       const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
-      _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds });
+      _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds, said: circleReplySaid(reply) });
       // Remember the most-recent listing so a bulk "/done all" can fan out over it (classic thread.lastListing).
       if (Array.isArray(reply?.payload?.items)) _lastCircleListing = { appOrigin: entry?.appOrigin, items: reply.payload.items };
       // Classic parity: after a /find reply, enrich with in-circle skill matches + an optional hop
@@ -2871,6 +3069,12 @@ function buildCircleBot(agent) {
       // Objective D — an ambiguous-slash choice: re-issue the chosen app-qualified command (with the
       // original body preserved) through the normal bot dispatch, which now parses to a unique app.
       if (action.startsWith('slash:')) { circleBot?.handle?.(action.slice('slash:'.length), {}); return; }
+      // "send once" under an answer that lacked the circle's words → the same question again, with them.
+      const once = sendOnceLine(action);
+      if (once != null) {
+        Promise.resolve(circleBot?.sendOnce?.(once, { id: getActiveCircle() })).then((r) => { if (r) noteCircleBotTurn(r, once); }).catch(() => {});
+        return;
+      }
       // a disambiguation candidate → re-run the pending command with the chosen target bound.
       if (action.startsWith('clarify:')) { circleClarify?.pick?.(action.slice('clarify:'.length), _clarifyScope || {}); return; }
       // download a received peer file (bytes stashed when the file-share arrived).
@@ -2951,8 +3155,12 @@ function buildCircleBot(agent) {
     userDefault: () => userDefault,
     llmProviders,
     interpret: interpretToCommand,
+    // On a route somebody outside can read, the circle's words stay here (the engine's rule); read live, per turn.
+    route: () => circleRoutesOf(userDefault, { env: ENV_LLM }).llm,
+    embedRoute: () => circleRoutesOf(userDefault, { env: ENV_LLM }).embed,
     // Conversation memory — the recent circle turns, so follow-ups resolve against context.
-    recentTurns: () => recentCircleTurns({
+    recentTurns: (o) => recentCircleTurns({
+      ...o,
       // what the circle's conversation shows, as the thread does (the phone reads the thread's own rows)
       rows: circleRows({ events: eventLog.query({ excludeMuted: true }), circles: circlesCache, circleId: getActiveCircle() })
         .filter((r) => showsInConversation(r.event, knownConversationKindsOf(getActiveCircle()))),
@@ -3001,7 +3209,11 @@ function buildCircleBot(agent) {
     // + passed its msgId in ctx) — same as mobile.
     postToCircle: (text, ctx) => { if (ctx?.msgId) _circleRender?.fanOut(ctx.msgId, text, ctx.ts); },
     // Addressed the bot, but the LLM mapped it to no tool → reply instead of going silent.
-    onNoMatch: (_text, _ctx, opts) => { _circleRender?.botBubble(assistantReplyText(opts, t, 'circle.bot.unknown')); },
+    // When circle words stayed here, the bubble says so and offers to send them for this one question.
+    onNoMatch: (line, _ctx, opts) => {
+      const { text, buttons } = circleAssistantReply(opts, { line, route: circleRoutesOf(userDefault, { env: ENV_LLM }).llm, t, fallbackKey: 'circle.bot.unknown' });
+      _circleRender?.botBubble(text, buttons ? { buttons } : undefined);
+    },
     // Smart chat off / unreachable → plain-language "basic mode" reply (contextual indicator, no badge).
     onLlmUnavailable: () => { _circleRender?.botBubble(t('circle.bot.basic_mode')); },
     botName: CIRCLE_BOT_NAME,
@@ -3062,18 +3274,31 @@ function feedbackScreenState() {
 let _contactUnread = {};           // the last computed unread map (contactId → {unread, lastTs}); the bar reads its sum
 // A screen behind a tab (a settings group, a sub-screen) hides the tab bar: the tab's head is not shown any more, so a
 // change it hears waits for the next landing instead of painting the tab over the screen that is open.
+// a page under the settings button (its home, a group, the chooser, the log report, Advanced) stands in the frame by
+// the shared rule (`SETTINGS_PAGE_CHROME`, the phone's too): the bar shows, no tab is lit, and no gear
+let _onSettingsPage = false;
 function hideTabBar() {
+  if (_onSettingsPage) { _onSettingsPage = false; if (_personaButtonEl) paintPersonaButton(); }
   _vandaagHead?.hide();
   _mijHead?.hide();
   _mijShown += 1;
   _plusOpen = false;   // a screen without the bar has no "+" to keep open
   hideCircleTabBar(tabBarEl);
+  leaveStartLine();   // the start's logo goes at once: this screen does not stand on the bar
+}
+
+function showSettingsPage() {
+  hideTabBar();   // what leaving a tab does: the heads hide, the "+" folds, the start's line goes
+  _onSettingsPage = true;
+  if (SETTINGS_PAGE_CHROME.tabBar) paintTabBar();
+  if (_personaButtonEl) paintPersonaButton();
 }
 
 function showTabBar(active) {
   // Every top-level screen passes here; a DM thread is no longer on screen once one does, so a turn arriving for
   // it must not repaint the thread over whatever is showing.
   _activeContactThread = null;
+  _onSettingsPage = false;   // a tab again: the gear comes back (paintPersonaButton below)
   if (active !== 'screens') _vandaagHead?.hide();   // Vandaag is not shown: a change waits for the next landing
   _activeTab = active;
   paintTabBar();
@@ -3086,7 +3311,7 @@ function showTabBar(active) {
 /** The bar as it stands: the active tab, its counts, and the docked "+" (open or closed). */
 function paintTabBar() {
   renderCircleTabBar(tabBarEl, {
-    active: _activeTab, t,
+    active: _onSettingsPage ? SETTINGS_PAGE_CHROME.activeTab : _activeTab, t,
     onScreens: showScreens,
     onCircles: showLauncher,
     onNearby: showNearby,
@@ -3094,6 +3319,7 @@ function paintTabBar() {
     badges: { contacten: totalUnread(_contactUnread) },
     plus: { dial: plusDialNow(), open: _plusOpen, onPress: onPlusPress },
   });
+  landStartLine(tabBarEl);   // the first time only: the start's line becomes this bar's edge
 }
 
 // THE "+", docked in the bar (manifest `plus`, shared plusDial.js): which button sits where, and what a press does, are
@@ -3114,12 +3340,33 @@ function runPlusTarget(button) {
   views[target?.to]?.();
 }
 
+/** A "+ Add" window row's declared target (manifest `addWindows`): an op through the waist, or the view this shell
+ *  paints for its nav name — the same views the Today card's doors and the "+" open. */
+function runAddRow(row) {
+  const target = row?.target;
+  if (target?.kind === 'op') { Promise.resolve(rawCallSkill('basis', target.opId, {})).catch(() => {}); return; }
+  const views = { createCircle: () => createCircle(), joinCircle: () => showJoinCircle(), shareContact: () => showShareMyContact() };
+  views[target?.to]?.();
+}
+
 // THE PERSONA BUTTON — top-right on every tab: the persona's picture or initials; a tap opens the person's own editor.
 // Loaded once (and again after the editor closes); every tab repaints the one element.
 let _personaButton = null;          // { name, initials, picture } from the shared loader
 let _availabilityNow = null;        // the stored availability: the persona button's ring and the panel's row say it
 // …with the connection: the relay fact the connection points list shows (connected at one of this device's relays)
 const connectedNow = () => { try { return connectedAtRelay(_peerAgent?.relays?.list?.() ?? []); } catch { return false; } };
+// …and the button repaints when that fact changes, not only on the next tab change: after a cold start the first read
+// comes before the relay socket opens (the shared `watchRelayConnected`, started once the agent is there)
+let _connectedWatchOff = null;
+function watchConnectedForButton(agent) {
+  try { _connectedWatchOff?.(); } catch { /* already gone */ }
+  let first = true;
+  _connectedWatchOff = watchRelayConnected(agent, () => {
+    if (first) { first = false; return; }
+    if (_personaButtonEl) paintPersonaButton();
+    _panelRepaint?.();   // an open Me panel's availability row says the same fact (phone parity: its row follows too)
+  });
+}
 let _personaButtonUrl = null;       // the picture, opened with this device's own opener
 let _personaButtonEl = null;
 // THE SWITCHER'S SET: this device's selves (`personasHere`) and which of them the app shows (the screens book's
@@ -3156,8 +3403,8 @@ function paintPersonaButton() {
   }
   placePersonaButton();
   // the persona button opens the persona panel over the tab; the settings button beside it, the settings home
-  renderPersonaButton(_personaButtonEl, { avatar: _personaButton, pictureUrl: _personaButtonUrl, availability: _availabilityNow, connected: connectedNow(), t,
-    onOpen: () => showPersonaPanel(), onSettings: () => showSettingsHome({ from: _activeTab }) });
+  renderPersonaButton(_personaButtonEl, { avatar: _personaButton, pictureUrl: _personaButtonUrl, colour: _lookColour, availability: _availabilityNow, connected: connectedNow(), t,
+    onOpen: () => showPersonaPanel(), onSettings: _onSettingsPage && !SETTINGS_PAGE_CHROME.gear ? undefined : () => showSettingsHome({ from: _activeTab }) });
 }
 async function refreshPersonaButton() {
   try {
@@ -3170,22 +3417,30 @@ async function refreshPersonaButton() {
     const resolve = makeCirclePictureResolver(opener);
     _personaButtonUrl = _personaButton.picture && resolve ? (await Promise.resolve(resolve(_personaButton.picture)).catch(() => null)) : null;
   } catch { /* the initials stand */ }
+  applyLook();   // the accent is the colour of the self the header shows
   _availabilityNow = await Promise.resolve().then(() => availabilityStore.get()).catch(() => null);
   paintPersonaButton();
 }
 // the switcher: tick selves (an op on the book: logged, undoable), "alle", or open a self's own editor
 function showPersonaSwitcher() {
-  const { card, close } = _restoreOverlay();
-  const paint = () => renderPersonaSwitcher(card, {
-    model: switcherModel({ book: _screensBook ?? {}, held: _selfSet.held }), t,
-    onAct: async ({ opId, args }) => {
-      await rawCallSkill('basis', opId, args).catch(() => null);
-      await refreshPersonaButton();
-      paint();
-    },
-    onEdit: (id) => { close(); openAboutMePanel(id); },
-    onClose: () => { close(); repaintActiveTab(); },
-  });
+  // the shared window; after a tick it is painted again with the new model (the old one goes without closing the flow)
+  let w = null;
+  let repainting = false;
+  const paint = () => {
+    if (w) { repainting = true; w.close(); repainting = false; }
+    const layer = document.createElement('div');
+    document.body.appendChild(layer);
+    w = renderPersonaSwitcher(layer, {
+      model: switcherModel({ book: _screensBook ?? {}, held: _selfSet.held }), t,
+      onAct: async ({ opId, args }) => {
+        await rawCallSkill('basis', opId, args).catch(() => null);
+        await refreshPersonaButton();
+        paint();
+      },
+      onEdit: (id) => { w.close(); openAboutMePanel(id); },
+      onClose: () => { layer.remove(); if (!repainting) repaintActiveTab(); },
+    });
+  };
   paint();
 }
 /** Repaint whichever top-level tab is showing (after the switcher changed what it shows). */
@@ -3217,6 +3472,8 @@ async function refreshContactUnread() {
   return _contactUnread;
 }
 function repaintContactBadge() {
+  // on a settings page the bar shows with no tab lit: only its count is painted again (showTabBar would light a tab)
+  if (_onSettingsPage) { if (tabBarEl?.childElementCount) paintTabBar(); return; }
   if (_activeTab && tabBarEl?.childElementCount) showTabBar(_activeTab);
 }
 // A turn from a contact landed and is STORED (the count reads the store): if its thread is not on screen, the row
@@ -3243,8 +3500,11 @@ async function showContacts() {
   // first messages from people not chosen: the requests section at the top (only when there is one)
   let requests = [];
   try { requests = messageRequestRows((await rawCallSkill('pinboard', 'listMessageRequests', {}))?.requests ?? []); } catch { requests = []; }
+  // questions circle members put to me about what I offer: under the requests (only when there is one)
+  const questions = await loadOfferingAskRows({ callSkill: rawCallSkill, circleNameOf: (id) => (circlesCache ?? []).find((c) => c?.id === id)?.name ?? null });
   renderContactsRoster(rootEl, {
-    contacts, unread, t, requests,
+    contacts, unread, t, requests, questions,
+    onQuestion: async (id, verdict, text) => { await answerOfferingAsk({ callSkill: rawCallSkill, id, verdict, text }); showContacts().catch(() => {}); },
     onAccept: async (from) => {
       const r = await acceptMessageRequest({ callSkill: rawCallSkill, channel: circleContactChannel, from }).catch(() => null);
       if (r?.accepted && r.turns > 0) noteNewContactTurn(from, 'bot');   // the held turns are new: the tab and the row say so
@@ -3258,14 +3518,13 @@ async function showContacts() {
       const target = contactOpenTarget(contacts.find((c) => c.contactId === contactId) ?? { contactId });
       if (target.kind === 'circle') showDetail(target.circleId); else showContactThread(contactId);
     },
-    // a person: the scanQr op (web: the paste prompt), routed by what it reads — Me's Scan, the same door
-    onAddPerson: () => runMeAction('scan'),
     // the people this device blocks (once a door on My data): at the foot of Contacten
     onBlocked: showBlocked,
-    onAdd: () => {
-      const input = (globalThis.prompt?.(t('circle.contacts.add_prompt')) || '').trim();
-      if (input) addBotFromInput(input);
-    },
+    // ONE "+ Add", its window declared in the manifest (`addWindows`): the pasted text goes through the one router as
+    // the Contacts add field (a card, an invite, a bot); "Show my own card" opens the share-my-card view
+    addWindow: addWindowFor(basisManifest, 'contacts'),
+    onAddRow: runAddRow,
+    onAddText: ({ text }) => takeScannedText(text, { for: addWindowFor(basisManifest, 'contacts')?.field?.for ?? null }),
   });
 }
 
@@ -3297,11 +3556,11 @@ async function contactReturned(contactId) {
 }
 // A card that arrived with a message, already checked to name its sender: into the book through the one decoder
 // (a re-add merges over an existing row and leaves a hidden mark alone), then the row on screen gets its name.
-async function contactCardArrived({ contactId, card }) {
+async function contactCardArrived({ contactId, card, persona = null }) {
   // The persona is recorded EXPLICITLY even here, where nobody was asked: a card arriving with a message has
   // no moment to choose in. Writing `default` says "they see your default self", which is true and checkable;
   // leaving it absent would mean "not recorded" and push the question onto every later reader.
-  try { await rawCallSkill('pinboard', 'addContactFromQr', { payload: card, persona: DEFAULT_PERSONA }); } catch { return; }
+  try { await rawCallSkill('pinboard', 'addContactFromQr', { payload: card, persona: persona ?? DEFAULT_PERSONA }); } catch { return; }
   const thread = contactThreads.get(contactId);
   if (thread) {
     try { const row = (await loadAllContacts()).find((c) => c.contactId === contactId); if (row?.name && row.name !== contactId) thread.name = row.name; } catch { /* the next open names it */ }
@@ -3312,7 +3571,7 @@ async function contactCardArrived({ contactId, card }) {
 // The one Contacten read (shared with mobile): the graph less aliases and my own addresses, the book, merged, and
 // every contact with a pair roster here named by what they said on it.
 // every read of the roster also notes each contact's pair circle (`_contactPairCircle`, beside the turns above)
-const loadAllContacts = () => loadContactRoster({ peerGraph: circlePeerGraph, agent: _peerAgent, callSkill: rawCallSkill, names: contactNames })
+const loadAllContacts = () => loadContactRoster({ peerGraph: circlePeerGraph, agent: _peerAgent, callSkill: rawCallSkill, names: contactNames, feedbackCard: SEEDED_CONTACT_CARD })
   .then((rows) => { for (const r of rows ?? []) if (r?.contactId) _contactPairCircle.set(r.contactId, r.pairCircleId ?? null); return rows; });
 
 /**
@@ -3463,24 +3722,32 @@ async function loadTaskGrants({ taskId, circleId } = {}) {
 // asks — persona and level, prefilled with the default and your usual level; later, the thread header changes it.
 // The logic is `src/v2/contactLens.js`; the pair roster's own id function names the pair circle for both.
 function openLensForm(extra) { mountMyDataWizard(renderContactLensPanel, { t, ...extra }); }
+// A contact added through the sheet (a pasted card, a shared link, the scan route): the Contacts list, when it is the
+// one painted, reads the book again (the shared `onContactAdded`; phone parity: ContactsScreen).
+onContactAdded(() => { if (rootEl?.querySelector?.('.cc-contacts')) showContacts().catch(() => {}); });
 /** Add a card AFTER the sheet: the chosen lens, or `null` when the person closed it (nothing added). */
 async function addContactWithSheet(payload, { linkToken = null } = {}) {
-  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill });
+  const model = await contactAddSheetModel({ payload, callSkill: rawCallSkill, cardPointOf: (points, o) => _peerAgent?.cardPointFor?.(points, o) ?? null });
   // not a card this decoder reads: hand it to pinboard as before, which refuses it with its own reason
   if (!model) return rawCallSkill('pinboard', 'addContactFromQr', { payload, persona: DEFAULT_PERSONA });
   const choice = await new Promise((resolve) => openLensForm({
     mode: 'add', model, onSubmit: (c) => resolve(c), onCancel: () => resolve(null),
   }));
   if (!choice) return null;
-  const r = await addContactAs({ callSkill: rawCallSkill, payload, ...choice, linkToken, pairCircleIdOf: circlePairRoster?.pairCircleIdFor, adoptPoint: adoptContactPoint });
+  const r = await addContactAs({ callSkill: rawCallSkill, payload, ...choice, linkToken, pointsChosen: model.chosen, pairCircleIdOf: circlePairRoster?.pairCircleIdFor, adoptPoint: adoptContactPoint, checkPoint: (points, o) => _peerAgent?.cardPointAnswers?.(points, o) ?? null });
   if (r?.adoptedSay) globalThis.alert?.(r.adoptedSay);
+  // the card's point was tried at the add (the shared `addContactAs`): one that did not answer is said, once
+  r?.pointChecked?.then((line) => { if (line) globalThis.alert?.(t(line.key, line.params)); });
   return r;
 }
-/** A device with no relay of its own adopts the point a scanned card brought (the shared `adoptInheritedPoint`). */
+/** A device with no relay of its own adopts the point a scanned card brought (the shared `adoptInheritedPoint`), only
+ *  with the person's yes to the shared question (`adoptPointQuestion`; phone twin: RelayQuestionModal's adopter). */
 async function adoptContactPoint(contact) {
   const r = await adoptInheritedPoint({
     store: getConnectionPoints(), knowsRelay: await refreshRelayKnown(), points: contact?.points ?? [],
     dial: (url) => _peerAgent?.addRelay?.(url, { awaitReady: true }), name: nameShown(contact, t), t,
+    cardPointsMayBeLocal: CARD_POINTS_MAY_BE_LOCAL,
+    accept: async (q) => { const w = adoptPointQuestion(q); return globalThis.confirm?.(t(w.ask.key, w.ask.params)) === true; },
   });
   if (r.adopted) refreshRelayKnown();
   return r;
@@ -3488,7 +3755,7 @@ async function adoptContactPoint(contact) {
 /** The thread header's "what they see": the row's lens, changed in place, the release said on the pair circle. */
 async function openContactLens(contactId, name) {
   let row = null;
-  try { row = ((await rawCallSkill('pinboard', 'listContacts', {}))?.contacts ?? []).find((c) => c?.webid === contactId) ?? null; } catch { row = null; }
+  try { row = contactRowNamed((await rawCallSkill('pinboard', 'listContacts', {}))?.contacts, contactId); } catch { row = null; }
   const pairCircleIdOf = circlePairRoster?.pairCircleIdFor;
   const model = await contactLensModel({ callSkill: rawCallSkill, row: row ?? { webid: contactId }, pairCircleIdOf });
   openLensForm({
@@ -3497,6 +3764,10 @@ async function openContactLens(contactId, name) {
       const r = await changeContactLens({ callSkill: rawCallSkill, contactId, ...choice, shareRelease: shareCircleRelease, pairCircleIdOf });
       const personaName = model.personas.find((p) => p.id === choice.persona)?.name ?? choice.persona;
       globalThis.alert?.(r?.error ? t('circle.contacts.lens.failed') : t('circle.contacts.lens.saved', { name: nameShown({ name }, t, { ids: [contactId] }), persona: personaName }));
+      if (r?.contactId && r.contactId !== contactId) {   // another persona's contact now: its thread, there, and nothing of it left here
+        contactThreads.delete(contactId);
+        showContactThread(r.contactId);
+      }
     },
   });
 }
@@ -3547,8 +3818,8 @@ async function addBotFromInput(input) {
   } catch (err) {
     if (err?.code === 'cancelled') return;   // the person closed the sheet — nothing was added, nothing to say
     console.warn('[circleApp] add bot failed:', err?.message ?? err);
-    // A circle invite pasted in the contact box is the VERIFIED rung — point at the join flow.
-    globalThis.alert?.(t(err?.code === 'circle-invite' ? 'circle.contacts.invite_not_contact' : 'circle.contacts.add_failed'));
+    // an invite never reaches here: the router sends it to the join (Contacten's one add field)
+    globalThis.alert?.(t('circle.contacts.add_failed'));
   }
   showContacts();
 }
@@ -3556,7 +3827,8 @@ async function addBotFromInput(input) {
 // a 1:1 DM thread with a contact-bot. The conversational turn goes over
 // the contact-thread channel (sa.peer → mdns/relay/nkn); the async reply lands
 // via `onContactReply` (registered in the peer router) and re-renders here.
-async function showContactThread(contactId, { draft = '' } = {}) {
+async function showContactThread(id, { draft = '' } = {}) {
+  const contactId = (await circleContactChannel?.contactFor?.(id)) ?? id;   // whose contact, when the opener named only the person
   hideTabBar();
 
   let row = null;
@@ -3568,7 +3840,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   // person you tapped rather than a second guess at who they are.
   const face = row?.face ?? null;
   const resolveFace = circlePictureResolver(row?.pairCircleId);
-  const peerAddr = row?.peerAddr ?? contactThreads.get(contactId)?.peerAddr ?? contactId;
+  const peerAddr = row?.peerAddr ?? contactThreads.get(contactId)?.peerAddr ?? contactParts(contactId).webid;
   if (!contactThreads.has(contactId)) contactThreads.set(contactId, { name, peerAddr, messages: [] });
   const thread = contactThreads.get(contactId);
   // a draft to start the composer with (the feedback door's prefill): it stays in the composer until the person sends
@@ -3580,14 +3852,27 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   // every turn, and said in the header so the participant knows before typing.
   const floor = presendFloorFor(row);
   // What a direct message to this contact is sealed to — the agent's own seal resolution, painted in the header.
-  // Decided once per open, after the first paint: no mark until then, never a wrong one.
-  let sealedMark = null;
+  // Decided once per open, after the first paint: until then the neutral "checking" line (an empty header is the strong
+  // case, so it would claim that early), then the mark the status read gives.
+  const sealLabels = (mark) => ({ level: mark.level, nameLabel: t(mark.nameKey), header: mark.header ? { label: t(mark.header.key), explain: t(mark.header.explainKey, { name }) } : null });
+  let sealedMark = sealLabels(contactSealChecking());
   // Verbergen / Tonen (L106): every person gets the control — a contact from the book, and a stranger who wrote
   // to me (a peer-graph row; hiding them puts them in the book, hidden). A bot does not: a bot is removed, not
   // hidden. `null` keeps the header without it.
   let hidden = (row && !row.isBot) ? row.hidden === true : null;
   // who you are in this thread (the persona this contact knows): the header's avatar, top right; read once, then painted
   let selfHere = null;
+  // NKN FOR THIS PERSON (contactNkn.js): from the agent's one view; a pick goes through household.setNknChoice
+  const nknPersona = personaOfContact(row);
+  const nknPersonaArg = nknPersona && nknPersona !== 'default' ? { persona: nknPersona } : {};
+  let nknHere = null;
+  let nknAskClosed = false;
+  const loadNknHere = async () => {
+    let view = null;
+    try { view = await rawCallSkill('household', 'getNknChoices', nknPersonaArg); } catch { view = null; }
+    nknHere = contactNknState({ row, contactId, view });
+  };
+  await loadNknHere();
 
   // Phase 2 (C3 / the G18 fix): rehydrate the DURABLE thread on open so a reload
   // shows the conversation history (best-effort; ephemeral mode / no history → no-op).
@@ -3599,13 +3884,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   // duplicated; a turn with no id (an older live push) is kept as it is.
   if (typeof circleContactChannel?.rehydrate === 'function') {
     try {
-      // BOTH keys: turns echo the contactId, but an unsolicited inbound (a peer-wire file, a first
-      // DM) persists under the sender's ADDRESS — for a saved pinboard contact those differ, and reading
-      // one key showed a thread that forgot its files.
-      const durable = await circleContactChannel.rehydrate(contactId);
-      const byAddr = (peerAddr && peerAddr !== contactId)
-        ? await circleContactChannel.rehydrate(peerAddr) : [];
-      const merged = [...durable, ...byAddr].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0));
+      const merged = await circleContactChannel.history(contactId, peerAddr);
       if (merged.length) {
         const seen = new Set(merged.map((m) => m.messageId).filter(Boolean));
         const notYetDurable = thread.messages.filter((m) => !m.messageId || !seen.has(m.messageId));
@@ -3616,6 +3895,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
           ...(m.file ? { file: m.file } : {}),
           ...(m.returned ? { returned: true } : {}),
           ...(m.held ? { held: m.held } : {}),   // a turn held after a refusal: what it could not keep (heldNote.js)
+          ...offeringFieldsOf(m),   // a question about an offering, or its answer: the line above the words
         })).concat(notYetDurable);
       }
     } catch { /* best-effort — a rehydrate failure just shows an empty thread */ }
@@ -3649,7 +3929,7 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   const contactAttach = attachEntriesFor({ manifestsByOrigin: { basis: basisManifest }, scope: 'contact' });
   const onContactAttach = async (entry) => {
     let r = null;
-    try { r = await rawCallSkill(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr }); } catch (err) { r = { error: err?.message ?? String(err) }; }
+    try { r = await rawCallSkill(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr, contactId }); } catch (err) { r = { error: err?.message ?? String(err) }; }
     // the shared settle step: the sent file joins our side of the thread; a line only when the bubble cannot say it
     const { file, messageId, state, say } = await settleContactAttach(r, { channel: circleContactChannel, contactId, peerAddr, t });
     // the sent file's state goes on the same map every own bubble reads, so its chip paints as a typed turn's does
@@ -3671,10 +3951,10 @@ async function showContactThread(contactId, { draft = '' } = {}) {
     // self-cleaning: once this thread is no longer the one on screen (a tab, another thread), the subscription ends itself
     if (_activeContactThread?.leave !== unsubscribeDelivery) { unsubscribeDelivery(); return; }
     if (!thread.messages.some((x) => x.messageId === msgId)) return;
-    paintDeliveryChip(rootEl, msgId, state, { tr: t, onRetryDelivery, reason: deliveryStateMap.reasonOf(msgId), bubbleClass: 'cc-cthread__bubble', metaClass: 'cc-cthread__meta' });
+    paintDeliveryChip(rootEl, msgId, state, { tr: t, onRetryDelivery, reason: deliveryStateMap.reasonOf(msgId), relayGaveUp: deliveryStateMap.relayGaveUpOf(msgId), bubbleClass: 'cc-cthread__bubble', metaClass: 'cc-cthread__meta' });
   });
   const rerender = () => renderContactThread(rootEl, {
-    deliveryStateFor, deliveryReasonFor, onRetryDelivery,
+    deliveryStateFor, deliveryReasonFor, deliveryRelayGaveUpFor: (msgId) => deliveryStateMap.relayGaveUpOf(msgId), onRetryDelivery,
     cannotWrite: !!thread.sendTo?.blocked,
     attachMenu: contactAttach, onAttachCommand: onContactAttach,
     // Rung 4: the ask-back bar and the share action ride the message list as button rows — the thread
@@ -3683,6 +3963,10 @@ async function showContactThread(contactId, { draft = '' } = {}) {
     inputValue: thread.draft ?? '',
     face,
     resolvePicture: resolveFace,
+    // the remark on a question that could not go to the list, put away: off the stored turn, then off the screen
+    onDismissNote: (m) => {
+      circleContactChannel?.dismissNote?.(m.messageId)?.then?.((gone) => { if (gone) { delete m.held; rerender(); } })?.catch?.(() => {});
+    },
     messages: (() => {
       const room = ensureNearbyRoom();
       const pending = room?.pendingReachFrom?.(thread.peerAddr);
@@ -3707,6 +3991,17 @@ async function showContactThread(contactId, { draft = '' } = {}) {
     onOpenLens: () => { openContactLens(contactId, thread.name).catch(() => {}); },
     self: selfHere,
     deletedAt: row?.deletedAt ?? null,
+    nkn: nknHere,
+    nknAskClosed,
+    onSetNkn: async (choice) => {
+      const args = contactNknArgs({ contactId, choice, persona: nknPersona });
+      if (!args) return;
+      try { await rawCallSkill('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+      await loadNknHere();
+      rerender();
+    },
+    onCloseNknAsk: () => { nknAskClosed = true; rerender(); },
+    onOpenPoints: () => showConnectionPoints(),
     // DELETE (L114): hide + leave the pair circle, asked first — the confirm is the undo
     onDelete: hidden === null ? null : () => { deleteContactWithConfirm(contactId, thread.name).catch(() => {}); },
     onBack: showContacts,
@@ -3717,10 +4012,9 @@ async function showContactThread(contactId, { draft = '' } = {}) {
       if (b?.id === 'reach-back-yes') {
         // the click itself goes down with it: sharing back how to reach me happens only from a press here
         const r = await room?.shareReach?.(thread.peerAddr, { wantBack: false, press: { trigger: 'reach-back-yes', event: ev ?? null } });
-        if (r?.ok) {
-          room?.settleReach?.(thread.peerAddr);
-          thread.messages.push({ origin: 'user', text: t('circle.nearbyScreen.reach_shared_you') });
-        }
+        const said = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
+        if (r?.ok) room?.settleReach?.(thread.peerAddr);
+        if (said) thread.messages.push({ origin: r?.ok ? 'user' : 'bot', text: nearbyNoticeText(said, t) });
         rerender();
       }
     },
@@ -3761,15 +4055,15 @@ async function showContactThread(contactId, { draft = '' } = {}) {
   contactSeen.mark(contactId, Date.now()).then(() => { if (_contactUnread[contactId]) _contactUnread[contactId].unread = 0; }).catch(() => {});
   // …and it acknowledges a rename: the "was: …" line under the row clears once you have been in the thread.
   contactNames.seen(contactId, name).catch(() => { /* the marker is a courtesy */ });
-  // The seal status is async (it may read shared circles' rosters): mark once it is known, if this thread is still the open one.
-  if (typeof _peerAgent?.contactSeal?.statusFor === 'function') {
-    _peerAgent.contactSeal.statusFor(peerAddr).then((status) => {
-      if (_activeContactThread?.contactId !== contactId) return;   // the participant has moved on
-      const mark = contactSealMark(status);
-      sealedMark = { level: mark.level, label: t(mark.key) };
-      rerender();
-    }).catch(() => { /* no mark rather than a wrong one */ });
-  }
+  // The seal status is async (it may read shared circles' rosters): painted once it is known, if this thread is still
+  // the open one. No resolution here, or a read that failed, is the weaker case: silence means the strong one.
+  const paintSeal = (mark) => {
+    if (_activeContactThread?.contactId !== contactId) return;   // the participant has moved on
+    sealedMark = sealLabels(mark);
+    rerender();
+  };
+  // the shared follower: the read's answer, or the weaker line when it fails or does not land within the register's wait
+  followContactSeal({ statusFor: _peerAgent?.contactSeal?.statusFor, peerAddr, contactId, paint: paintSeal });
 }
 
 // #13 — pull human-readable text out of a remote-skill result (the channel's
@@ -3792,19 +4086,19 @@ function replyTextFromResult(res) {
 // the contactId for a native peer); appends the other party's bubble and
 // re-renders if that thread is on screen. For a brand-new thread (someone DMs you
 // first), resolves their display name from the merged directory, best-effort.
-function onContactReply({ contactId: keyedBy, fromAddr, threadId, text, buttons, messageId, replyTo, ts, file }) {
+function onContactReply({ contactId: keyedBy, fromAddr, threadId, text, buttons, messageId, replyTo, ts, file, held, offeringAsk, offeringAnswer }) {
   // The PERSON, when the caller resolved one (Frits 2026-09-03: threads are keyed by identity, so the
   // same peer arriving over a second route joins the thread you already have with them). A bot reply
   // still routes by its echoed threadId; an unresolved sender still falls back to their address.
   const contactId = keyedBy
     ?? ((threadId && contactThreads.has(threadId)) ? threadId : fromAddr);
-  const painted = paintContactTurn({ contactId, fromAddr, origin: 'bot', text, buttons, messageId, replyTo, file, ts });
+  const painted = paintContactTurn({ contactId, fromAddr, origin: 'bot', text, buttons, messageId, replyTo, file, ts, held, offeringAsk, offeringAnswer });
   // Phase 2 (C3 / the G18 fix): persist the inbound turn so the thread is durable
   // in BOTH directions (dedup on messageId is shared with sendTurn's outbound). Persisting is also
   // what hands the turn to my OTHER DEVICES, so their thread reads the same as this one.
   // …and the persist decides whether THIS turn brought a hidden contact back: the bubble then carries the marker.
   try {
-    circleContactChannel?.persistInbound?.({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, file })
+    circleContactChannel?.persistInbound?.({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, file, held, offeringAsk, offeringAnswer })
       ?.then?.((r) => {
         if (r?.returned && painted) { painted.returned = true; if (_activeContactThread?.contactId === contactId) _activeContactThread.rerender(); }
         if (!r?.deduped) noteNewContactTurn(contactId, 'bot');
@@ -3826,19 +4120,20 @@ async function onOwnDeviceContactTurn(wire) {
     origin:    landed.origin,
     text: landed.text, buttons: landed.buttons, messageId: landed.messageId,
     replyTo: landed.replyTo, file: landed.file, returned: landed.returned, ts: landed.ts,
+    held: landed.held, offeringAsk: landed.offeringAsk, offeringAnswer: landed.offeringAnswer,
   });
   noteNewContactTurn(landed.contactId, landed.origin);   // stored already (the channel persisted before answering)
 }
 
 // The render half every arriving turn shares: put the bubble in its thread, paint if that thread is
 // on screen, and give a thread nobody has named yet a real name when the directory can supply one.
-function paintContactTurn({ contactId, fromAddr, origin, text, buttons, messageId, replyTo, file, returned, ts }) {
+function paintContactTurn({ contactId, fromAddr, origin, text, buttons, messageId, replyTo, file, returned, ts, held, offeringAsk, offeringAnswer }) {
   let thread = contactThreads.get(contactId);
   const isNew = !thread;
   if (isNew) { thread = { name: contactId, peerAddr: fromAddr, messages: [] }; contactThreads.set(contactId, thread); }
   // `file` — a received peer-wire file (photo, document) rides the turn; the thread is its durable home.
   // `returned` — this turn brought a hidden contact back; the renderer paints the marker above it.
-  const bubble = { origin, text, buttons, messageId, ...(replyTo ? { replyTo } : {}), ...(file ? { file } : {}), ...(returned ? { returned: true } : {}) };
+  const bubble = { origin, text, buttons, messageId, ...(replyTo ? { replyTo } : {}), ...(file ? { file } : {}), ...(returned ? { returned: true } : {}), ...(held ? { held } : {}), ...offeringFieldsOf({ offeringAsk, offeringAnswer }) };
   thread.messages.push(bubble);
   if (_activeContactThread?.contactId === contactId) {
     _activeContactThread.rerender();
@@ -3861,20 +4156,28 @@ function paintContactTurn({ contactId, fromAddr, origin, text, buttons, messageI
   return bubble;
 }
 
-// The circles' seen-marks (`cc.circleSeenAt`), held by the shared `createCircleSeenMarks`: sealed at rest, loaded when
+// The circles' seen-marks (`basis.circleSeenAt`), held by the shared `createCircleSeenMarks`: sealed at rest, loaded when
 // the content key arrives, `null` ("not known yet": no unread counts) until then; an open before the load is applied to
 // the loaded map, never written over it (ledger L1085). The synchronous readers below read the in-memory copy.
+// The circles list repaints where it is showing (no open circle, the circles tab), and is painted at its next visit
+// otherwise: one line for every change the list shows (a seen mark, a landed line, a store it cannot read, a name).
+function repaintLauncherIfShown() {
+  // SHOWING means the list is what the root holds now, not only "circles tab, no circle open": a screen opened from
+  // the circles tab (share my contact) paints into the same root (`launcherIsShowing`, the share walk 2026-11-29)
+  if (!launcherIsShowing(rootEl, { activeCircle: getActiveCircle(), activeTab: _activeTab })) return;
+  try { paintLauncher(); } catch { /* the next visit paints it */ }
+}
 const circleSeenMarks = createCircleSeenMarks(circleSeenMarksIo(globalThis.localStorage));
 const readSeenAt = () => circleSeenMarks.current();
 circleSeenMarks.subscribe(() => {
   _vandaagHead?.invalidate();   // Vandaag's "circles with news" counts what is not yet seen
   _mijHead?.invalidate();       // …and Mij's unread reading
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* the next visit paints it */ } }
+  repaintLauncherIfShown();
 });
 // …and a LINE THAT LANDS while the circles list is on screen (shared rule: subscribeTileChanges, mobile alike): the tile
 // shows it and its count at once. `onCircleStored` repaints only an OPEN circle; with the list showing nothing did.
 subscribeTileChanges(eventLog, () => {
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* the next visit paints it */ } }
+  repaintLauncherIfShown();
 });
 onShellContentSeal(() => {
   circleSeenMarks.load().catch(() => {});
@@ -3908,7 +4211,7 @@ function refreshUnreadMyRefs() {
 // landing surface is the admin's `policy.view` front door
 // (defaultViewModeFromPolicy): 'screen' → screen, 'chat'/'cross-stream'
 // → chat.  Once the user flips the pill, their choice persists and wins.
-const VIEW_MODE_KEY = 'cc.circleViewMode';
+const VIEW_MODE_KEY = storageName('circleViewMode');
 function readViewMode(id, policy = null) {
   try {
     const raw = window.localStorage.getItem(VIEW_MODE_KEY);
@@ -3982,10 +4285,16 @@ let _bootFailure = null;   // the agent boot's error, if it died — painted on 
 // A save refused because the value it would replace could not be opened (L1115): said on the launcher, once heard.
 let _storedRefusal = false;
 let _storedRefusalSaid = false;   // said once a session: dismissed, it does not come back
+// DATA THIS DEVICE KEEPS BUT CANNOT READ: a store that could not read what it holds keeps it and refuses every save
+// over it; the launcher says so (the one shared notice), repainted whenever the register changes.
+onNotReadableChange(() => {
+  repaintLauncherIfShown();
+});
+
 onStoredValueRefused(() => {
   if (_storedRefusal || _storedRefusalSaid) return;
   _storedRefusal = true;
-  if (getActiveCircle() == null && _activeTab === 'circles') { try { paintLauncher(); } catch { /* painted at the next visit */ } }
+  repaintLauncherIfShown();
 });
 
 /**
@@ -4010,6 +4319,12 @@ async function circlesChangedUnderneath() {
   // repaint only the circles list it changes, and only when it is the tab showing (not over Vandaag, Contacten, Mij)
   if (getActiveCircle() == null && _activeTab === 'circles') { try { await refreshLauncherSights(); paintLauncher(); } catch { /* the next visit paints it */ } }
 }
+
+// A membership change landed: the open circle's members and the circles list are read again, once per burst (phone alike).
+const membershipReads = createShellReads((ids) => {
+  for (const circleId of ids) pullRosterForCircle({ circleId }).catch(() => { /* best-effort */ });
+  return circlesChangedUnderneath();
+});
 
 function paintLauncher() {
   // project the EventLog into per-circle previews; tiles show a
@@ -4040,13 +4355,16 @@ function paintLauncher() {
     mutedMap:  launcherMutedMap,
     bootFailure: _bootFailure,
     storedRefusal: _storedRefusal,
+    storeNotice: storeNoticeView(notReadableStores(), t),
     onDismissStoredRefusal: () => { _storedRefusal = false; _storedRefusalSaid = true; try { paintLauncher(); } catch { /* the next visit */ } },
     onRetryBoot:  () => window.location.reload(),
     onStartOver:  () => openStartOverPage(),
     t,
     onOpenCircle: showDetail,
-    onNewCircle:  createCircle,
-    onJoinCircle: showJoinCircle,
+    // the one "+ Add" and its window (manifest `addWindows`): "Make a circle", "I have an invitation"
+    addWindow:    addWindowFor(basisManifest, 'circles'),
+    onAddRow:     runAddRow,
+    onInvite:     (id) => showCircleInvite(id),
     onPin:        onPinCircle,
     onMute:       onMuteCircle,
     onSettings:   (id) => showSettings(id),
@@ -4061,14 +4379,14 @@ function paintLauncher() {
 function showLauncher() {
   setActiveCircle(null);
   refreshUnreadMyRefs();
-  try { sessionStorage.removeItem('cc.activeCircle'); } catch { /* ignore */ }
+  try { sessionStorage.removeItem(storageName('activeCircle')); } catch { /* ignore */ }
   // β.1 — Stream/Availability/Hop/Nearby/My-things buttons are gone from the launcher; those surfaces
   // are reachable via the Screens + Mij tabs. The `show*` functions stay defined below.
   paintLauncher();
   showTabBar('circles');
   // Refresh proposal counts in the background so the next launcher render shows yellow badges where
   // consensus is waiting. Async so the first paint isn't blocked.
-  refreshLauncherProposals().catch(() => { /* ignore */ });
+  refreshLauncherProposals();
   // β.5 — pull fresh pin + mute state, then RE-PAINT (not re-enter showLauncher — see paintLauncher)
   // so a just-toggled state shows immediately, without looping.
   //
@@ -4153,26 +4471,21 @@ async function onLeaveCircle(id, circle) {
 // both shapes wait for the same admins, so collapsing them into one
 // "needs your attention" badge keeps the launcher legible.
 let launcherProposals = {};
-async function refreshLauncherProposals() {
-  const next = {};
-  for (const c of circlesCache) {
-    let n = 0;
-    try {
-      if (govShellRail) {
-        const { events } = await govShellRail.readVerified(c.id);
-        const fold = foldGovernance(events, { policy: {}, members: [], now: Date.now() });
-        n += fold.proposals.filter((p) => !p.closed && p.action === 'changePolicy').length;
-      }
-    } catch { /* ignore */ }
-    try { n += await agentRequestStore.countPending(c.id); } catch { /* ignore */ }
-    if (n > 0) next[c.id] = n;
-  }
-  const sameKeys = Object.keys(next).length === Object.keys(launcherProposals).length
-    && Object.keys(next).every((k) => next[k] === launcherProposals[k]);
-  launcherProposals = next;
-  // a background count: repaint the circles list only when it is the tab showing
-  if (!sameKeys && getActiveCircle() == null && _activeTab === 'circles') showLauncher();
-}
+let launcherGov = null;   // the shell's governance binding, built once for the badge's read
+const refreshLauncherProposals = createProposalCounts({
+  circleIds: () => circlesCache.map((c) => c.id),
+  countFor: async (id) => {
+    // the shared read the phone's launcher uses too (its roster, its kept closes): never a fold of the shell's own
+    const votes = govShellRail ? await openPolicyProposals(launcherGov ??= shellGovernance(), id).then((r) => r.proposals.length, () => 0) : 0;
+    return votes + await Promise.resolve(agentRequestStore.countPending(id)).catch(() => 0);
+  },
+  onCounts: (counts) => {
+    launcherProposals = counts;
+    // a background count: repaint the circles list only when it is the tab showing
+    if (getActiveCircle() == null && _activeTab === 'circles') showLauncher();
+  },
+});
+refreshLauncherProposals.follow(eventLog);   // a proposal or a vote that lands
 
 // Nearby screen on web. mDNS isn't live in the browser
 // (substrate path is mobile-only today), so peers stay [] and the
@@ -4206,11 +4519,7 @@ function getConnectionPoints() {
 
 /** The relay urls a circle recorded (pods are not relays). Read live from the shared store. */
 function relayUrlsForCircle(circleId) {
-  try {
-    return getConnectionPoints().pointsFor(circleId)
-      .filter((p) => p?.kind !== POINT_KIND.POD && p?.adopted !== false)
-      .map((p) => p.url);
-  } catch { return []; }
+  try { return circleRelayUrls(getConnectionPoints().list(), circleId); } catch { return []; }
 }
 /** Every adopted relay point besides the primary — what boot dials in addition (2026-09-08). */
 function extraRelayUrlsAtBoot() {
@@ -4230,9 +4539,33 @@ function showConnectionPoints() {
   const store = getConnectionPoints();
   let removing = null;
   let addError = null;
+  // NKN on this screen (contactNkn.js `nknSettingsState`): this profile always, my own devices; from the agent's one view
+  let nkn = null;
+  const loadNkn = async () => {
+    let view = null;
+    try { view = await rawCallSkill('household', 'getNknChoices', {}); } catch { view = null; }
+    nkn = nknSettingsState(view);
+  };
+  const onSetNkn = async (scope, choice) => {
+    const args = nknSettingsArgs({ scope, choice });
+    if (!args) return;
+    try { await rawCallSkill('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+    await loadNkn();
+    draw();
+  };
+  loadNkn().then(() => draw()).catch(() => {});
 
+  // each point's circles: the ones recorded at a join AND the ones riding it now (one answer with the recovery file).
+  // The "Carries:" line and the remove warning both read THIS list (L1405).
+  const shownPoints = () => withRiddenCircles(store.list(), {
+    circleIds: (circlesCache ?? []).map((c) => c?.id).filter(Boolean),
+    relays: _peerAgent?.relays?.list?.() ?? [], relaysOf: (cid) => _peerAgent?.relaysFor?.(cid) ?? null,
+  });
   const draw = () => renderConnectionPoints(rootEl, {
-    points: store.list(), t, removing, addError,
+    points: shownPoints(),
+    // the "Carries:" line names each circle (pointCarriesLine), from the names this device's circle list holds
+    nameOf: (cid) => (circlesCache ?? []).find((c) => c?.id === cid)?.name ?? null,
+    t, removing, addError, nkn, onSetNkn,
     // The LIVE list decides what each row says. The store remembers points; only the agent knows which of
     // them have a socket right now, and since 2026-09-08 that is several at once.
     relays: _peerAgent?.relays?.list?.() ?? [],
@@ -4240,27 +4573,31 @@ function showConnectionPoints() {
     onBack: () => showMyData({ group: 'connection' }),
     onAdopt: (url) => { store.adopt(url); draw(); },
     // Ask before removing: the impact report is the point of this screen.
-    onRemove: (url) => { removing = { url, ...store.impactOfRemoving(url) }; draw(); },
+    onRemove: (url) => { removing = { url, ...store.impactOfRemoving(url, shownPoints()) }; draw(); },
     onCancelRemove: () => { removing = null; draw(); },
     // Removing DISCONNECTS. Leaving the socket open on a point the person just deleted is the list
     // claiming one thing while the transport does another — the disagreement this screen exists to end.
     onConfirmRemove: (url) => {
       store.remove(url); removing = null; draw();
-      Promise.resolve(_peerAgent?.relays?.remove?.(url)).catch(() => { /* the point is gone either way */ });
+      // the removed point was the saved relay setting: empty it, or the device still "knows" a relay it was told to forget
+      const forget = removingForgetsRelaySetting({ url, saved: localStorageRelayIo().load() }) ? saveRelaySetting(null) : null;
+      Promise.all([forget, Promise.resolve(_peerAgent?.relays?.remove?.(url))])
+        .catch(() => { /* the point is gone either way */ })
+        // "nobody can reach you" follows: the agent's one view is read again
+        .then(() => loadNkn()).then(() => draw()).catch(() => {});
     },
-    onAdd: (url) => { addRelayByHand(url, store, draw).then(() => { /* draw() inside */ }); },
+    onAdd: (url) => { addRelayByHand(url, store, draw).then(() => loadNkn()).then(() => draw()).catch(() => {}); },
   });
   draw();
 
   /** Record it, then dial it. Both halves are reported: a point that is listed but not connected is a
    *  different (and recoverable) state from one that was never accepted at all. */
   async function addRelayByHand(url, pointsStore, redraw) {
-    if (!pointsStore.addManually(url)?.ok) { addError = 'circle.nearbyScreen.point_add_invalid'; redraw(); return; }
-    addError = null; redraw();
-    try {
-      const r = await _peerAgent?.addRelay?.(url, { awaitReady: true });
-      addError = r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null;
-    } catch { addError = 'circle.nearbyScreen.point_add_failed'; }
+    // the one way a point is taken up by hand (shared: connectionPoints.js `takeUpPointByHand`): listed, then with no
+    // relay yet it becomes the relay (saved, dialled as the primary, the circle addresses registered on it), else it is
+    // added beside it
+    const r = await takeUpPointByHand(url, { ...pointTakeUp(), points: pointsStore }, { onListed: () => { addError = null; redraw(); } });
+    addError = r.errorKey;
     redraw();
   }
 }
@@ -4281,6 +4618,14 @@ function showNearby() {
   const mesh = null;
   // whether the room self chose a level: until it did, the device is never announced (read below, async)
   let roomLevelSet = false;
+  // the first open on this device: the introduction's Nearby words under the title, for this open (marked seen at once)
+  let firstOpenIntro = null;
+  onboardingFlags.isNearbyIntroSeen().then((seen) => {
+    firstOpenIntro = nearbyFirstOpenIntro({ seen });
+    if (!firstOpenIntro) return;
+    onboardingFlags.markNearbyIntroSeen();
+    if (nearbyScreen) draw(nearbyScreen.model());
+  }).catch(() => {});
   nearbyScreen = createNearbyScreen({
     ...(ensureNearbyRoom()?.screenDeps() ?? {}),
     // an ask is weighed against THE ROOM SELF's drivers (on this device, never sent); the shared-skills line shows its offerings
@@ -4295,6 +4640,8 @@ function showNearby() {
     t,
     // Only what this host can carry out; `request-join` needs the ask/invite exchange (Nearby F + H).
     supportedActions:   ['invite-to-circle', 'open-shared-circle'],
+    // an offer for a circle this browser is in says so and opens it (the view is drawn fresh each time it opens)
+    isInCircle: (id) => (circlesCache ?? []).some((c) => c?.id === id),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   });
 
@@ -4307,7 +4654,7 @@ function showNearby() {
   let wizard = null;      // the first-time wizard while it is open: `{step, notice}` (`nearbyWizardPress` moves it)
   // which self the level is for: null while the room still asks who enters
   const roomSelfId = () => { const s = nearbyRoomSelfNow().self; return s?.asking ? null : (s?.id ?? null); };
-  const markAsked = (id) => { try { localStorage.setItem(`basis.${nearbyAskedKey(id)}`, '1'); } catch { /* best-effort */ } };
+  const markAsked = (id) => { try { localStorage.setItem(`${storageName('nearbyAsked')}${id}`, '1'); } catch { /* best-effort */ } };
   const changeLevel = async (v) => {
     const id = roomSelfId();
     const w = await _nearbyIdentity?.setLevel?.(v);
@@ -4333,6 +4680,13 @@ function showNearby() {
       markAsked: () => { if (id) markAsked(id); },
       setAllow: (key, value) => { nearbyScreen.setAllow(key, value); writeNearbyAllows(nearbyScreen.model().allows); },
       showCard: (fields) => nearbyScreen.showCard(fields),
+      // the card's name names a persona that has none; the room is told the new face (the decision: nearbyIdentity.js)
+      nameSelf: async (label) => {
+        const r = await _nearbyIdentity?.nameRoomSelf?.(label);
+        if (r?.ok) _nearbyHandle = r.name;   // the room's "you appear as" says it on the next paint
+        return r;
+      },
+      announceFace: () => ensureNearbyRoom()?.announceFace?.(),
       // the card reaches the room in its own time; its outcome is the card editor's notice ("shown to 3 of 5")
       cardShown: (r) => { notice = r.ok ? { key: 'card_shown', vars: { sent: r.sent, peers: r.peers } } : { key: r.notice ?? 'ask_expired' }; if (nearbyScreen) draw(nearbyScreen.model()); },
     });
@@ -4345,7 +4699,7 @@ function showNearby() {
     nearbyScreen?.levelChanged();
     const id = roomSelfId();
     let asked = true;
-    try { asked = id ? !!localStorage.getItem(`basis.${nearbyAskedKey(id)}`) : true; } catch { asked = true; }
+    try { asked = id ? !!localStorage.getItem(`${storageName('nearbyAsked')}${id}`) : true; } catch { asked = true; }
     const fu = nearbyFirstUse({ self: id ? { id } : { asking: true }, asked, levelSet: st.set });
     if (fu.mark) markAsked(id);
     if (fu.ask && !wizard) wizard = { step: 1 };   // an open wizard stays open (a self picked in step 1 re-reads the level)
@@ -4356,7 +4710,7 @@ function showNearby() {
   }) ?? null;
 
   const draw = (model) => renderCircleNearby(rootEl, {
-    model, t, composing, notice,
+    model, t, composing, notice, intro: firstOpenIntro,
     // who this device enters the room as — and, when several selves are ticked and none chosen, the one question
     roomSelf: {
       view: nearbyRoomSelfNow().view,
@@ -4379,16 +4733,27 @@ function showNearby() {
       // line then follows the receipts ("heard by 2 of 5").
       lastAsk = r.ok ? { id: r.ask?.id ?? null, peers: r.peers } : null;
       // a refusal the controller can name (hidden from the room) says so; any other says the ask lapsed
-      notice = r.ok
-        ? { key: 'ask_sent', vars: { sent: r.sent, peers: r.peers } }
-        : { key: r.notice ?? 'ask_expired' };
+      // sent: the screen's own words for the reach, and who it missed and why (`askReachNotice`, both shells)
+      notice = r.ok ? r.notice : { key: r.notice ?? 'ask_expired' };
       draw(nearbyScreen.model());
     },
     onAskAction: handleNearbyAskAction,
     // 'deel je kaart' on an answer to my ask: the one way from the room to a contact (the click goes down with it)
     onShareCard: async (from, ev) => {
       const r = await _nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: ev ?? null } });
-      notice = r?.ok ? { key: 'reach_shared_you' } : null;
+      notice = reachShareNotice(r);   // shared, or why not (a refused share is said, never silent)
+      draw(nearbyScreen.model());
+    },
+    // Accept on a card the contact door held: the request's own accept; the thread then opens as for any card taken
+    onAcceptCard: async (from, ev) => {
+      const r = await _nearbyRoom?.acceptCardAtDoor?.(from, { press: { trigger: 'held-accept', event: ev ?? null } });
+      notice = r?.ok || r?.gone ? null : { key: 'card_at_door_failed' };   // a request already gone just leaves
+      draw(nearbyScreen.model());
+    },
+    // a tap on a person (the model's `row.tap`): a contact's thread through the Contacts list's own door; else how to reach them
+    onPersonTap: (tap) => {
+      if (tap?.kind === 'contact') { showContactThread(tap.contactId); return; }
+      notice = tap?.notice ?? null;
       draw(nearbyScreen.model());
     },
     level: roomLevel,
@@ -4418,6 +4783,11 @@ function showNearby() {
     onInviteAction: (action, invite) => {
       // A broadcast invite joins through the SAME path as a scanned QR — that is the point of step H: the
       // carrier changed, the object and the gate did not.
+      if (action === 'open-joined-circle') {
+        const joined = (circlesCache ?? []).find((c) => c?.id === invite?.circleId);
+        if (joined) { closeNearby(); showDetail(joined); }
+        return;
+      }
       if (action !== 'join-published-circle' || !invite?.uri) return;
       closeNearby();
       showJoinCircle(invite.uri);
@@ -4451,26 +4821,21 @@ function showNearby() {
 }
 
 /**
- * A card shared in the room made a CONTACT: rung 4, the deliberate exchange. The card names the person's own address
- * (never the room key it came from), and that is who the contact is: kept in the peer graph with how to reach them,
- * marked `nearby` so the list can say where you met, and the thread with them opens.
+ * A card shared in the room made a CONTACT: rung 4, the deliberate exchange. The card is in the book (the one add); the
+ * thread with that book row opens, written to at the address the card names.
  */
-function openNearbyContact(address, label, transports = null) {
-  if (!address) return;
-  if (!contactThreads.has(address)) contactThreads.set(address, { name: label, peerAddr: address, messages: [] });
-  try {
-    circlePeerGraph?.upsert?.({ type: 'native', pubKey: address, name: label, ...(transports ? { transports } : {}), reachable: true, nearby: true })
-      ?.catch?.(() => {});
-  } catch { /* the thread opens regardless */ }
+function openNearbyContact(contactId, label, peerAddr) {
+  if (!contactId) return;
+  if (!contactThreads.has(contactId)) contactThreads.set(contactId, { name: label, peerAddr: peerAddr ?? contactId, messages: [] });
   closeNearby();
-  showContactThread(address);
+  showContactThread(contactId);
 }
 
 // The room face: 'name' (default) · 'handle' · 'none' — per device, like the allows.
 // WHO THIS DEVICE ENTERS THE NEARBY ROOM AS: the switcher's set decides (nearbyIdentity.js); with several ticked, the last
 // answer here is the default — kept per device, nothing more durable
-function readNearbySelf() { try { return localStorage.getItem('basis.nearbySelf'); } catch { return null; } }
-function writeNearbySelf(id) { try { if (typeof id === 'string' && id) localStorage.setItem('basis.nearbySelf', id); } catch { /* best-effort */ } }
+function readNearbySelf() { try { return localStorage.getItem(storageName('nearbySelf')); } catch { return null; } }
+function writeNearbySelf(id) { try { if (typeof id === 'string' && id) localStorage.setItem(storageName('nearbySelf'), id); } catch { /* best-effort */ } }
 // the general persona's handle, as the room sees it — read when Nearby opens (showNearby)
 let _nearbyHandle = null;
 function nearbyRoomSelfNow() {
@@ -4479,10 +4844,10 @@ function nearbyRoomSelfNow() {
   return { r, view, self: roomSelfFor(r, _selfSet.held) };
 }
 // The room's per-device allows (card / chat) — kept across opens, this browser only.
-function readNearbyAllows() { try { const raw = localStorage.getItem('basis.nearbyAllows'); return raw ? JSON.parse(raw) : null; } catch { return null; } }
+function readNearbyAllows() { try { const raw = localStorage.getItem(storageName('nearbyAllows')); return raw ? JSON.parse(raw) : null; } catch { return null; } }
 function writeNearbyAllows(next) {
   if (!next || typeof next !== 'object') return;
-  try { localStorage.setItem('basis.nearbyAllows', JSON.stringify({ card: next.card === true, chat: next.chat === true })); } catch { /* best-effort */ }
+  try { localStorage.setItem(storageName('nearbyAllows'), JSON.stringify({ card: next.card === true, chat: next.chat === true })); } catch { /* best-effort */ }
 }
 let _unsubscribeNearbyHeard = null;
 function closeNearby() {
@@ -4527,7 +4892,7 @@ async function showMyThings() {
   hideTabBar();
   let files = [];
   const rerender = () => renderCircleMyThings(rootEl, {
-    files, t, onBack: showLauncher,
+    files, t, onBack: showLauncher, backLabel: circleHeadBack(t).text,
   });
   rerender();
   if (resolveSkill) {
@@ -4566,9 +4931,11 @@ function vandaagHead() {
     // a change in a circle the list does not hold yet (joined elsewhere, through an offer, by an op) re-reads the list first
     subscribe: [watchCircleChanges({
       onCircleChanged: (fn) => circleHouseholdAgent.onCircleChanged(fn),
-      knows: (cid) => (circlesCache ?? []).some((c) => c?.id === cid),
-      refresh: async () => { circlesCache = await loadLauncherCircles(); },
-    }), (fn) => eventLog.subscribe(fn)],
+      knows: (cid) => knowsNamedCircle(circlesCache, cid),   // held AND named: a name that lands re-reads the list
+      refresh: async () => { circlesCache = await loadLauncherCircles(); repaintLauncherIfShown(); },   // a name that landed paints on the list too
+    }), (fn) => eventLog.subscribe(fn),
+    // the restore's hold: the retire card comes and goes with the retire, whichever door ran it (phone parity)
+    (fn) => circleHouseholdAgent.onRestoreHoldChanged?.(fn)],
   });
   _vandaagHead.onUpdate((blocks) => { if (_activeTab === 'screens' && getActiveCircle() == null) paintVandaagBlocks(blocks); });
   return _vandaagHead;
@@ -4578,7 +4945,7 @@ let _vandaagOnMore;
 function paintVandaagBlocks(blocks) {
   if (!_vandaagBody || !_vandaagBody.isConnected) return;
   _screenViewBlocks = blocks;
-  renderCircleScreen(_vandaagBody, { blocks, t, refreshing: false, onAction: onScreenAction, onMore: _vandaagOnMore });
+  renderCircleScreen(_vandaagBody, { blocks, t, refreshing: false, onAction: onScreenAction, onMore: _vandaagOnMore, deliveryOf: itemDeliveryOf });
 }
 
 async function showScreens() {
@@ -4626,7 +4993,7 @@ async function _showVandaag({ landing = false } = {}) {
     for (const page of book.screens) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'cc-btn cc-btn--quiet circle-vandaag__page';
+      b.className = `cc-btn cc-btn--quiet circle-vandaag__page${page.id === screen?.id ? ' is-active' : ''}`;
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(page.id === screen?.id));
       b.dataset.pageId = page.id;
@@ -4640,7 +5007,7 @@ async function _showVandaag({ landing = false } = {}) {
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'circle-vandaag__back';
-    back.textContent = `← ${t('circle.screen.more_back')}`;
+    back.textContent = backText(t('circle.screen.more_back'));
     back.addEventListener('click', () => { _expandedBlockId = null; _showVandaag(); });
     head.appendChild(back);
   } else {
@@ -4669,7 +5036,7 @@ async function _showVandaag({ landing = false } = {}) {
   if (token !== _showActiveScreenToken) return;
   if (Array.isArray(cached)) {
     _screenViewBlocks = cached;
-    renderCircleScreen(body, { blocks: cached, t, refreshing: true, onAction: onScreenAction, onMore });
+    renderCircleScreen(body, { blocks: cached, t, refreshing: true, onAction: onScreenAction, onMore, deliveryOf: itemDeliveryOf });
   } else {
     renderCircleScreen(body, { blocks: null, t });
   }
@@ -4690,7 +5057,7 @@ async function _showVandaag({ landing = false } = {}) {
   // read, so the live read normally replaces it at once; a landing before that keeps the kept day and is not kept
   const view = keptPictureView({ kept: Array.isArray(cached) ? cached : null, live: blocks, caughtUp: _circlesKnown });
   _screenViewBlocks = view.value ?? [];
-  renderCircleScreen(body, { blocks: _screenViewBlocks, t, refreshing: view.refreshing, onAction: onScreenAction, onMore });
+  renderCircleScreen(body, { blocks: _screenViewBlocks, t, refreshing: view.refreshing, onAction: onScreenAction, onMore, deliveryOf: itemDeliveryOf });
   if (cacheKey && mayKeepPicture({ caughtUp: _circlesKnown })) screenBlocksCache.set(cacheKey, blocks).catch(() => { /* ignore */ });
 }
 
@@ -4780,9 +5147,11 @@ async function materializeVandaag() {
       pendingDeviceOffer: () => pendingEnrollOffer(window.localStorage),
       sharedWithMeCount: async () => (await sharedWithMeStore.list()).length,
       // the onboarding strip: every circle (not only the shown ones), and this device's mark for the intro card
-      introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
+      introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags, { wordsHere: () => circleHouseholdAgent?.recoveryWordsHere?.() }),
       // the reach card: does this device know any relay (the relay question's own predicate)
       relayKnown: () => relayQuestion.knows(),
+      // the retire card: a restored device whose other devices are not retired yet (the agent's own mark)
+      retirePending: () => circleHouseholdAgent?.restoreHoldStatus?.()?.retirePending === true,   // the agent, relay or none
     },
   });
 }
@@ -4799,6 +5168,7 @@ let mijGov = null;
 function shellGovernance({ myWebid = '' } = {}) {
   return bindCircleGovernance({
     eventLog, callSkill: rawCallSkill, getPolicy: (cid) => policyStore.get(cid),
+    actState,   // a person's acts on it (propose, vote, decide, the reports) said on the act strip, in their own words
     agent: _peerAgent,   // an enacted removal is the whole removal (unbind + the authorize snapshot)
     // the self this device is in each circle — a persona's circle is the persona's (governance judges and signs as it)
     myRef: (cid) => mySelfIn(cid) ?? myWebid, genId: () => `gov-${Math.random().toString(36).slice(2, 10)}`, broadcast: govBroadcast,
@@ -4824,14 +5194,28 @@ function runMeAction(id) {
 // the "+" is the person's kept assistant thread: its turns are the bot's own turn entries on THIS shell's log (the
 // chat retention class, never carried), one thread per person; composed once, again when the person changes
 let _plusThread = null;
+let _plusThreadAgent = null;   // the agent it was composed over: a new agent (a sign-in, a restore) composes it again
 function plusThreadNow() {
   const id = plusThreadId(circleHouseholdAgent?.identity?.chat?.pubKey ?? null);
-  if (!_plusThread || _plusThread.threadId !== id) _plusThread = createPlusThread({ threads: createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: id });
+  if (!_plusThread || _plusThread.threadId !== id || _plusThreadAgent !== circleHouseholdAgent) {
+    _plusThreadAgent = circleHouseholdAgent;
+    _plusThread = createPlusThread({ threads: circleHouseholdAgent?.plusThreads?.() ?? createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: id });   // the agent's: a held card obeys its memory
+  }
   return _plusThread;
 }
 
 function showVandaagPlus({ edit = null } = {}) {
-  const { card, close } = _restoreOverlay();
+  // THE ASSISTANT PANEL: a floating card over the current tab, the tab bar still visible below it. A touch outside it and
+  // Escape leave the way "Klaar" does (`leave`: a form the line opened and nobody saved is settled in the conversation)
+  const { wrap, card, close: closeWrap } = _restoreOverlay();
+  wrap.classList.add('cc-assistant-backdrop');
+  card.classList.add('cc-assistant-panel');
+  const onKey = (e) => { if (e.key === 'Escape') leave(); };
+  document.addEventListener('keydown', onKey);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap) leave(); });
+  const close = () => { document.removeEventListener('keydown', onKey); closeWrap(); };
+  // the tab the person last chose (Gesprek / Maken: `assistantTabs.js`), remembered on this device
+  let tab = (() => { try { return localStorage.getItem(storageName('assistantTab')); } catch { return null; } })();
   // opened on an own row: its act, its words, its id — Save changes it, Remove takes it away
   let actId = edit?.act?.id ?? null;
   let values = edit?.values ?? {};
@@ -4847,7 +5231,7 @@ function showVandaagPlus({ edit = null } = {}) {
   const refreshPins = async () => {
     const pins = pinsOf(_screensBook ?? {});
     const ids = [...new Set(pins.filter((p) => p.kind === 'bookmark').map((p) => p.circleId))];
-    const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleOpAvailability(cid).catch(() => null)])));
+    const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleOpAvailability(cid, { isAdmin: await viewerAdminState(cid, { callSkill: rawCallSkill, self: mySelfIn(cid) }) }).catch(() => null)])));
     const entries = attachEntriesFor({ manifestsByOrigin: circleManifestsByOrigin ?? {} });
     pinnedView = paintablePins(pins, { circles: myCircles(), availabilityOf: (cid) => avs[cid] ?? null, ownActIds: PLUS_ACTS.map((x) => x.id) }).map((p) => {
       if (p.kind === 'own') { const a = PLUS_ACTS.find((x) => x.id === p.actId); return { ...p, key: pinKey(p), label: a ? plusLabel(t, a) : p.actId }; }
@@ -4878,13 +5262,14 @@ function showVandaagPlus({ edit = null } = {}) {
   // pool of suggestions, computed once at open — a suggestion is a line the "+" reads here
   const plusCircles = () => Promise.all((circlesCache ?? []).filter((c) => c?.id && !isPairCircleId(c.id)).map(async (c) => ({
     // `unnamed`: no name reached this circle yet (its name is the placeholder): the "+" waits for the real one
-    id: c.id, name: c.name ?? '', ...(c.unnamed ? { unnamed: true } : {}), manifestsByOrigin: circleManifestsByOrigin ?? {}, availability: await circleOpAvailability(c.id).catch(() => null),
+    // the viewer named: an admin-only act only for an admin, and an unknown role keeps it out (phone twin `plusCircles`)
+    id: c.id, name: c.name ?? '', ...(c.unnamed ? { unnamed: true } : {}), manifestsByOrigin: circleManifestsByOrigin ?? {}, availability: await circleOpAvailability(c.id, { isAdmin: await viewerAdminState(c.id, { callSkill: rawCallSkill, self: mySelfIn(c.id) }) }).catch(() => null),
     lists: await circleListsFor((app, op, args = {}) => rawCallSkill(app, op, { ...args, circleId: c.id })).catch(() => []),
   })));
   // the person's OWN lists, of the self ticked in the header (read as that self, so another self's are never read)
   const ownLists = () => plusOwnLists((app, opId, args) => call({ app, opId, args }));
   let suggestionPool = [];
-  plusCircles().then((circles) => { suggestionPool = plusSuggestionPool({ circles, lang: currentLang() }); }).catch(() => {});
+  plusCircles().then((circles) => plusSuggestionPoolInSlices({ circles, lang: currentLang() })).then((pool) => { suggestionPool = pool; }).catch(() => {});
   // a circle's act the line read: as the person, through the waist with the circle named, so the circle's own doors
   // and governance decide (the "+" has no authority the circle's composer lacks); the reply line says what happened
   // `door`: the door the line came through when the "+" ran it at once (`phrase`); none for a pick on the card (a tap)
@@ -4900,8 +5285,8 @@ function showVandaagPlus({ edit = null } = {}) {
   };
   // the person's own "+" door, composed for this open: their own model as it is set now, these circles; the conversation
   // follows the self the "+" writes as (its thread, its memory, what it reads, its Forget: `selfKeyOf`, `readAs`)
-  // EVERY way out of the sheet but a save (Klaar, a bookmark that opens its circle, an act that runs at once; the overlay
-  // has no Escape or backdrop close): a form the "+" opened from a line still unsaved is refused, nothing is stored, and
+  // EVERY way out of the panel but a save (Klaar, a touch outside, Escape, a bookmark that opens its circle, an act that
+  // runs at once): a form the "+" opened from a line still unsaved is refused, nothing is stored, and
   // the conversation says so (the shared door's `settled`; phone twin: VandaagPlusModal closeSheet)
   const leave = () => { if (actId && !editId) plusDoorNow().settled({ asSelf }, { saved: false }).catch(() => null); close(); };
   let _door = null;
@@ -4914,9 +5299,13 @@ function showVandaagPlus({ edit = null } = {}) {
         // what no op shows (a proposal declined, a line placed nowhere) in the person's own record (ownActions.js)
         noteOwn: (e) => circleHouseholdAgent?.noteOwnAct?.(e),
         householdManifest: circleHouseholdAgent?.manifest, t, lang: currentLang(),
-        circles: plusCircles, ownListsOf: () => ownLists(), runInCircle: (command, circleId, _asSelf, door) => runInCircle(command, circleId, door),
+        circles: plusCircles, contacts: () => loadAllContacts(), ownListsOf: () => ownLists(), runInCircle: (command, circleId, _asSelf, door) => runInCircle(command, circleId, door),
+        // who can read the route: on a company's, sensitive text is asked about first (`askSend`)
+        ownRoute: () => circleOwnRoute(),
         // help's last line: the route that answers (the header's own line), read when help is asked (last: it holds a brace)
-        routeLine: () => plusRouteLine(circleOwnRoute(), { t }) });
+        routeLine: () => plusRouteLine(circleOwnRoute(), { t }),
+        // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation)
+        replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await circleContactChannel?.rehydrate?.(id)) } });
     }
     return _door;
   };
@@ -4928,16 +5317,47 @@ function showVandaagPlus({ edit = null } = {}) {
   if (editId && edit?.act?.share) plusShareTargets(edit.act, rawCallSkill).then((list) => { shareTargets = list; paint(); }).catch(() => { shareTargets = []; paint(); });
   // what the "+" says as it opens (the shared door's `opening`: the intro the first time, what is new once); asked once
   let opening = null;
+  // the question before sending, while a turn waits for its answer
+  let sendCard = null;
+  /** What the door answered, on the sheet. */
+  const showRead = (r) => {
+    // several selves ticked and none picked: the sheet shows the choice (it does already); nothing was read
+    if (r?.askSelf) { error = null; paint(); return; }
+    if (r?.askSend) { sendCard = r.askSend; done = null; error = null; }
+    else if (r?.card) { circleCard = r.card; error = null; }
+    else if (r?.actId) { actId = r.actId; values = { ...values, ...(r.values ?? {}) }; error = null; }
+    else if (r?.done) { done = r.done; error = null; }
+    else error = r?.error ?? t('circle.vandaag.plus_line_unread');
+    paint(); readReplies();
+  };
+  // the replies to lines passed on: read when the sheet opens, after each turn and for another self (phone twin: the sheet's effect)
+  let replies = [];
+  const readReplies = () => {
+    const self = conversationSelf(asSelf, selves.length);
+    if (editId || !self) return;
+    plusDoorNow().replies({ asSelf: self }).then((r) => { if (r.length || replies.length) { replies = r; paint(); } }).catch(() => {});
+  };
   const paint = () => renderVandaagPlus(card, {
     lang: currentLang(),
-    t, actId, values, line, error, selves, asSelf, editing: !!editId, shareTargets, circleCard, done, opening,
+    t, actId, values, line, error, selves, asSelf, editing: !!editId, shareTargets, circleCard, sendCard, done, opening,
     routeLine: plusRouteLine(circleOwnRoute(), { t }),
     turns: conversationSelf(asSelf, selves.length) ? plusDoorNow().turns({ asSelf: conversationSelf(asSelf, selves.length) }) : [],
+    replies,
+    onOpenReply: (q) => { leave(); if (q.kind === 'circle') showDetail(q.id); else showContactThread(q.id); },
+    // a connected program's card: Yes / No answer it on this device (the one op), then the thread shows how it ended
+    onHeldAnswer: async (held, yes) => {
+      const c = heldCardAnswer(held, yes);
+      const r = await rawCallSkill(c.app, c.op, c.args).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
+      if (r?.ok === false) error = typeof r.error === 'string' ? r.error : (r.error?.message ?? null);
+      paint();
+    },
     // under the line: on "/" the door's commands (the "/" list), else the lines it reads here (the shared door; phone twin)
     suggestFor: (typed) => plusDoorNow().suggest(typed, { pool: suggestionPool }),
     // forgetting the conversation is the door's own op (`assistant-forget`), as in a private Telegram chat
     onForget: async () => { await plusDoorNow().forget({ asSelf: conversationSelf(asSelf, selves.length) }); paint(); },
     acts: orderedPlusActs(PLUS_ACTS, actionFrequency),
+    tab,
+    onTab: (id) => { tab = id; try { localStorage.setItem(storageName('assistantTab'), id); } catch { /* the default stands */ } paint(); },
     pinned: pinnedView,
     pinnedActIds: pinsOf(_screensBook ?? {}).filter((p) => p.kind === 'own').map((p) => p.actId),
     onTogglePin: (actId) => {
@@ -4953,7 +5373,7 @@ function showVandaagPlus({ edit = null } = {}) {
       if (r.kind === 'own') { actId = r.actId; error = null; paint(); return; }
       _pendingPinOpen = r; leave(); showDetail(r.circleId);
     },
-    onPickSelf: (id) => { asSelf = id; paint(); },
+    onPickSelf: (id) => { asSelf = id; replies = []; paint(); readReplies(); },
     onPick: (id) => {
       const picked = PLUS_ACTS.find((a) => a.id === id);
       // an act that makes nothing and asks nothing (feedback) runs at once: no empty form in between
@@ -4968,26 +5388,25 @@ function showVandaagPlus({ edit = null } = {}) {
     // the free line: what it understood selects the act and fills the fields (editable), never a circle
     // …and when the plain reading misses, the person's own model reads it (only theirs; none set = no model)
     onRead: async (text) => {
-      line = text; circleCard = null; done = null;
+      line = text; circleCard = null; sendCard = null; done = null;
       // the ONE "+" door (shared with the phone): help, then the plain reading, then the person's own model through the
       // assistant engine; the line and what it answered are kept in the thread
       // a slow model is said while the person waits ("even geduld"); its answer replaces it (phone twin: the sheet's onRead)
       const r = await plusDoorNow().read(text, { asSelf, onSlow: () => { done = t('circle.bot.slow'); error = null; paint(); } });
-      // several selves ticked and none picked: the sheet shows the choice (it does already); nothing was read
-      if (r?.askSelf) { error = null; paint(); return; }
-      if (r?.card) { circleCard = r.card; error = null; }
-      else if (r?.actId) { actId = r.actId; values = { ...values, ...(r.values ?? {}) }; error = null; }
-      else if (r?.done) { done = r.done; error = null; }
-      else error = r?.error ?? t('circle.vandaag.plus_line_unread');
-      paint();
+      showRead(r);
     },
-    onCircleRun: async (circleId) => {
+    // the answer on the question before sending: the same turn goes on, or nothing is sent (the shared door)
+    onSendAnswer: async (answer) => {
+      const asked = sendCard; sendCard = null; paint();
+      if (asked) showRead(await plusDoorNow().answerSend(asked, answer, { asSelf, onSlow: () => { done = t('circle.bot.slow'); error = null; paint(); } }));
+    },
+    onCircleRun: async (circleId, how) => {
       const card = circleCard; circleCard = null;
       if (!card) return;
       // the pick on the card: no new line, the run's answer kept (the same shared exchange)
       // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
-      await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; });   // the yes by the door of the line, as the no is
-      paint();
+      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; }, card, { ...how, to: circleId }) ?? {});   // the yes by the door of the line, as the no is
+      paint(); readReplies();
     },
     // the card's no: the line was not done, said in the conversation (as a closed form is)
     onCircleCancel: async () => { const card = circleCard; circleCard = null; error = null; await plusDoorNow().cardRefused({ asSelf }, card); paint(); },
@@ -5023,18 +5442,32 @@ function showVandaagPlus({ edit = null } = {}) {
     } : null,
     onClose: () => leave(),
   });
-  paint();
+  paint(); readReplies();
   refreshPins().catch(() => {});
 }
 
 function showVandaagCustomise() {
-  const { card, close } = _restoreOverlay();
   // the edits run one after another, and closing waits for the last one — so the page never paints a book from
   // before an edit still in flight
   let pending = Promise.resolve();
-  const paint = () => renderVandaagCustomise(card, {
+  // what is open in the window and which list shows: the window's own paint state, kept between paints
+  let ui = CUSTOMISE_UI_START;
+  const w = openWindow({
+    title: t('circle.vandaag.customise_title'),
+    className: 'vandaag-customise__window',
+    onClose: async () => {
+      await pending;
+      _screensBook = await userScreenStore.get();
+      _showVandaag();
+    },
+  });
+  w.sheet.appendChild(w.foot);
+  const paint = () => renderVandaagCustomise(w.body, {
+    foot: w.foot,
     model: customiseModel(_screensBook ?? { screens: [], activeId: null }, { circles: circlesCache ?? [] }),
     t,
+    ui,
+    onUi: (next) => { ui = next; paint(); },
     onAct: (act, args) => {
       pending = pending.then(async () => {
         const { opId, args: opArgs } = customiseOp(act, args ?? {});
@@ -5042,12 +5475,6 @@ function showVandaagCustomise() {
         _screensBook = await userScreenStore.get();
         paint();
       });
-    },
-    onClose: async () => {
-      close();
-      await pending;
-      _screensBook = await userScreenStore.get();
-      _showVandaag();
     },
   });
   paint();
@@ -5088,6 +5515,8 @@ function onScreenAction(action) {
   else if (action?.kind === 'key-later') { onboardingFlags.snoozeKey(keySnoozeUntil()).then(() => _showVandaag()); }
   // the reach card: the connection points, where a relay is added (the question that asks stays quiet after 'Later')
   else if (action?.kind === 'open-points') showConnectionPoints();
+  // the retire card: Retire my other devices again (the one retire screen: the circles, and "I was the only one")
+  else if (action?.kind === 'open-retire') showReplaceDeviceFlow({ onClosed: () => { circleSealStrategies.clear(); _showVandaag(); } });
   else if (action?.kind === 'create-circle') openCreateCircleWizard();
   else if (action?.kind === 'join-circle') showJoinCircle();
   // a card's one action that IS an op (a chore done): through the waist, then the page repaints
@@ -5120,41 +5549,40 @@ function mijHead() {
   return _mijHead;
 }
 
-/** Mij from its tab: the one way in that reads the head as it is. */
-// THE PERSONA PANEL (`src/v2/personaPanel.js`): what the persona button opens, over the tab that is showing — the
-// declared Me's short view (the name with "Aanpassen", "Deel mijn kaart", my devices and helpers), one tab per persona
-// when the device holds several, and the "Laat zien als" switcher as a door. Read through Mij's head, as the tab did.
+// THE ME PANEL (`src/v2/personaPanel.js`): what the persona button opens, over the tab that is showing, in the shared
+// window (title = the name, ✕): a tab per persona when the device holds several, then the rows the shared `mePanelView`
+// lists (the availability with "Change", "Name and personas" ›, "Which personas the app shows" › with several, "Your
+// devices" ›) and "Share my card" as its primary button. The name and the device count come from the declared Me
+// blocks, read through Mij's head.
 let _panelClose = null;
+let _panelRepaint = null;   // the open panel painted again from what it holds (the relay fact changed)
 async function showPersonaPanel(selected = null) {
   _panelClose?.();
   await refreshSelfSet();
   // the tab it opens on: the one asked for, else the one persona the switcher shows, else the general self
   const model = personaPanelModel({ held: _selfSet.held, selected: selected ?? writeAs(_selfSet.on) });
-  const { card, close } = _restoreOverlay();
   let open = true;
-  const shut = () => { if (!open) return; open = false; _mijPaint = null; _panelClose = null; close(); };
-  _panelClose = shut;
-  card.parentElement?.addEventListener('click', (e) => { if (e.target === card.parentElement) shut(); });   // a touch outside closes
-  const body = renderPersonaPanel(card, { model, t,
-    // the availability row: the state in words, a tap to change it; saved, the ring follows and the tab is back
-    availability: _availabilityNow, connected: connectedNow(),
-    onAvailability: () => { shut(); showAvailability({ onDone: () => { refreshPersonaButton(); backToTab(); } }); },
-    onTab: (id) => showPersonaPanel(id),
-    onShowAs: () => { shut(); showPersonaSwitcher(); },
-    onClose: shut,
-  });
   let blocks = null;
-  const profilePage = pageForOp(basisManifest, 'me');
-  const rerender = () => { if (open) renderCircleProfile(body, {
-    t, blocks, profilePage,
-    onBlockAction: (a) => {
-      if (a?.kind === 'edit-me') { shut(); openAboutMePanel(model.selected); }
-      else if (settingsGroupForAction(a)) { shut(); showMyData({ group: settingsGroupForAction(a) }); }   // devices, agents
+  const view = () => mePanelView({ model, blocks, availability: _availabilityNow, connected: connectedNow(),
+    shown: _selfSet.on, actions: meActionsFor(basisManifest), t });
+  const layer = document.createElement('div');
+  document.body.appendChild(layer);
+  const w = renderPersonaPanel(layer, { view: view(), t,
+    onRow: (id) => {
+      if (id === 'availability') { shut(); showAvailability({ onDone: () => { refreshPersonaButton(); backToTab(); } }); }   // saved, the ring follows
+      else if (id === 'name') { shut(); openAboutMePanel(model.selected); }
+      else if (id === 'show-as') { shut(); showPersonaSwitcher(); }
+      else if (id === 'devices') { shut(); showMyData({ group: settingsGroupForAction({ kind: 'open-my-data' }) }); }
     },
+    onTab: (id) => showPersonaPanel(id),
     // the Me actions are DECLARED (manifest `meActions`); this is what each id does here
-    onMeAction: (id) => { shut(); runMeAction(id); },
-  }); };
-  rerender();
+    onAction: (id) => { shut(); runMeAction(id); },
+    onClose: () => { open = false; _mijPaint = null; _panelClose = null; _panelRepaint = null; layer.remove(); },
+  });
+  function shut() { if (open) w.close(); }
+  _panelClose = shut;
+  const rerender = () => { if (open) w.repaint(view()); };
+  _panelRepaint = rerender;
   const mijSelf = model.mijSelf ? { ...model.mijSelf, deviceId: circleHouseholdAgent?.persona?.(model.mijSelf.id)?.enrolledDevice?.deviceId ?? null } : null;
   _mijPaint = (b) => { blocks = b; rerender(); };
   const counted = (...a) => { _mijReads.ops += 1; return rawCallSkill(...a); };
@@ -5180,12 +5608,14 @@ function backToTab() { repaintActiveTab(); }
 // this app's own URL with the card in the fragment; opening it adds the contact (see the boot's `#contact=` hook).
 // Every showing mints a NEW link (L806, Frits 2026-11-12): its first opener reaches me directly, anyone after is a
 // request; the panel says the link's state and offers to withdraw it (a fresh link is shown after).
-async function showShareMyContact() {
+// The route ticks (cardRoutes.js) hold while the panel is open; a flip shows the card again with the routes ticked.
+async function showShareMyContact(routes = null) {
   hideTabBar();
-  const { payload, link, qr, token } = await loadShareMyContact({ callSkill: rawCallSkill, appUrl: `${window.location.origin}${window.location.pathname}` });
+  const { payload, link, qr, token, available, ticked } = await loadShareMyContact({ callSkill: rawCallSkill, appUrl: `${window.location.origin}${window.location.pathname}`, routes });
   const linkState = token ? sharedLinkWords(await sharedLinkState({ callSkill: rawCallSkill, token }), { t, lang: currentLang() }) : null;
-  const onWithdraw = token ? async () => { await withdrawSharedLink({ callSkill: rawCallSkill, token }); await showShareMyContact(); } : null;
-  renderShareMyContact(rootEl, { payload, link, qr, linkState, onWithdraw, t, onBack: backToTab, backLabel: t('circle.back_to', { place: t(settingsBackFor(_activeTab, basisManifest).labelKey) }) });
+  const onWithdraw = token ? async () => { await withdrawSharedLink({ callSkill: rawCallSkill, token }); await showShareMyContact(ticked); } : null;
+  const onFlipRoute = (route) => { showShareMyContact(flipCardRoute(available, ticked, route)); };
+  renderShareMyContact(rootEl, { payload, link, qr, linkState, onWithdraw, available, ticked, onFlipRoute, t, onBack: backToTab, backLabel: t('circle.back_to', { place: t(settingsBackFor(_activeTab, basisManifest).labelKey) }) });
 }
 
 // SILENT out-of-circle delivery — the "shared with me" inbox (a Mij sub-screen). Reads the
@@ -5254,7 +5684,7 @@ async function showBlocked() {
 
 /** This device's log as the person may copy it (codes + numbers only); nothing is sent from here. */
 function showLogReport() {
-  hideTabBar();
+  showSettingsPage();
   const { text, n } = logReportView({ version: APP_VERSION || null, at: Date.now() });
   renderLogReport(rootEl, { text, n, t, onBack: () => showSettingsHome() });   // its door is at the foot of the settings home
 }
@@ -5269,7 +5699,7 @@ function showLogReport() {
  * surface-less opId lands here automatically; nothing can be invisible by omission.
  */
 async function showAdvanced() {
-  hideTabBar();
+  showSettingsPage();
   const ops = advancedOpRows({ manifests: Object.values(circleManifestsByOrigin) });
   let params = [];
   try { params = (await rawCallSkill('params', 'list-user-params', {}))?.params ?? []; } catch { /* register absent → ops only */ }
@@ -5277,15 +5707,8 @@ async function showAdvanced() {
   rootEl.innerHTML = '';
   const wrap = document.createElement('div');
   wrap.className = 'cc-advanced';
-  const h = document.createElement('h2');
-  h.textContent = t('circle.advanced.title');
-  wrap.appendChild(h);
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'cc-btn cc-btn--quiet';
-  back.textContent = t('circle.settings_home.back');
-  back.addEventListener('click', () => showSettingsHome());
-  wrap.appendChild(back);
+  // the page header (the shared part): back to the settings home on its own line, above the title
+  wrap.appendChild(paintHeader({ back: { label: t('circle.settings_home.title'), onBack: () => showSettingsHome() }, title: t('circle.advanced.title') }));
 
   // ── the settable values ────────────────────────────────────────────────────
   const ph = document.createElement('h3');
@@ -5404,12 +5827,18 @@ async function showMyData(opts) {
   const group = typeof opts?.group === 'string' ? settingsGroupFor(basisManifest, opts.group) : null;
   // every section lives in a group now: without one there is nothing to show but the groups themselves
   if (!group) { showSettingsHome(); return; }
-  // a ceremony or wizard that closes comes back to the screen it was opened from
-  const again = () => showMyData(opts);
+  // a ceremony or wizard that closes comes back to the screen it was opened from (a scanned offer is taken once)
+  const again = () => showMyData({ ...opts, screenOffer: null, focus: null });
+  // the row "Find a setting" opened this screen at: in view and marked while the screen first paints (its late
+  // repaints, as the assistant's state arrives, keep it in view for the mark's time)
+  const focusUntil = typeof opts?.focus === 'string' ? Date.now() + SETTINGS_FOUND_MARK_MS : 0;
+  const focusNow = () => (Date.now() < focusUntil ? opts.focus : null);
+  let screenOffer = opts?.screenOffer ?? null;
+  const takeScreenOffer = () => { const o = screenOffer; screenOffer = null; return o; };
   try { deliverySettingsCache = await deliverySettingsStore.get(); } catch { /* keep the defaults */ }
   // the selves this device holds now (a persona made since the last refresh): the pairing form asks which one a screen is for
   try { await refreshSelfSet(); } catch { /* the set as held stands */ }
-  hideTabBar();
+  showSettingsPage();
   let dataLocation = {}; let podStatus = {}; let privacy = []; let metrics = {}; let devices = []; let companions = []; let companionsPending = null;
   // 'How the bot shows actions' only for a person with a bot that acts (a contact bot other than Help)
   let showBotActions = false;
@@ -5443,6 +5872,7 @@ async function showMyData(opts) {
     try { const w = makePrimaryResultWords(r); window.alert(t(w.key, w.params)); } catch { /* headless */ }
   };
   const onViewMnemonic = () => showMnemonicReveal();
+  const onCheckMnemonic = () => showCheckMnemonic();
   // web-push toggle. State is read from the live PushManager so the screen
   // reflects reality; toggling subscribes/unsubscribes + tells pinboard.
   let notifications = { supported: false, permission: 'default', subscribed: false };
@@ -5466,7 +5896,7 @@ async function showMyData(opts) {
     // localStorage stays the PRE-BOOT CACHE (i18n initialises before the agent); the register is
     // the authority (device-params consolidation).
     // pre-boot cache of app.lang
-    try { localStorage.setItem('circle.app.lang', lng); } catch { /* best-effort */ }
+    try { localStorage.setItem(storageName('language'), lng); } catch { /* best-effort */ }
     circleHouseholdAgent?.callSkill?.('params', 'set-param', { key: 'app.lang', value: lng })
       .catch(() => { /* the cache stands */ });
     if (group) showMyData({ group: group.id }); else showSettingsHome();
@@ -5507,8 +5937,8 @@ async function showMyData(opts) {
     names: { ...Object.fromEntries((circlesCache ?? []).map((c) => [c.id, c.name ?? ''])), [OWN_USAGE_SCOPE]: t('circle.mydata.frequent_own') }, t,
     labelOf: (scope, key) => { if (scope !== OWN_USAGE_SCOPE) return null; const a = PLUS_ACTS.find((x) => x.id === key); return a ? plusLabel(t, a) : key; },
   });
-  const rerender = () => renderCircleMyData(rootEl, { dataLocation, podStatus, privacy, metrics, t, onBack: showSettingsHome,
-    only: group.sections.map((sec) => sec.id), groupTitle: t(group.labelKey),
+  const rerender = () => renderCircleMyData(rootEl, { screenOffer: takeScreenOffer(), dataLocation, podStatus, privacy, metrics, t, onBack: showSettingsHome,
+    only: group.sections.map((sec) => sec.id), groupTitle: t(group.labelKey), focus: focusNow(),
     frequent: frequentRows(), onClearFrequent: () => { actionFrequency.clear(); rerender(); },
     // the person's own record (ownActions.js): its switch (the registered param, set through the waist), how much is
     // kept, a file to save, the wipe — the agent's own methods, as the history export is
@@ -5536,7 +5966,30 @@ async function showMyData(opts) {
     // disconnect the pod (the `signout` op, through the waist), then read the state again; a bot's /koppel link, pasted
     onSignOut: () => Promise.resolve(rawCallSkill('basis', 'signout', {})).catch(() => null).then(() => again()),
     onLinkBot: typeof _openBotLink === 'function' ? _openBotLink : null,
-    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onRestore, onEnroll, onReceivePersonas, devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
+    // The person's lock on this browser: host acts onto the key door. The code goes ONLY into the door's own calls
+    // below; nothing here logs it, stores it or hands it to the waist (no op), and a failure is reported by code alone.
+    appLock: typeof keyDoor?.setLock === 'function' ? {
+      on: appLockOn,
+      set: async (code) => {
+        try { await keyDoor.setLock(code); } catch { return { ok: false, code: 'failed' }; }
+        // another open tab holds the door's old shape: it reloads onto the lock screen
+        tellOtherTabsLocked();
+        appLockOn = true; again(); return { ok: true };
+      },
+      clear: async (code) => {
+        // asked once, and checked on a SECOND door object: a wrong code never touches this tab's open door
+        const probe = pickRootKeyStore({ fallbackVault: makeBrowserVault(storageName('vaultOwnerRoot')) });
+        if (!(await probe.unlock(code).catch(() => false))) return { ok: false, code: 'wrong' };
+        try { await keyDoor.clearLock(); } catch { return { ok: false, code: 'failed' }; }
+        // another open tab still holds the locked shape's door key: a seed it wrote now would be sealed under a key the
+        // store no longer uses and lost at the next read. It reloads and finds the open door.
+        tellOtherTabsLocked();
+        appLockOn = false; again(); return { ok: true };
+      },
+      // the door key leaves this tab's memory, and every other tab's; the reload opens on the lock screen
+      lockNow: () => { tellOtherTabsLocked(); keyDoor.lock(); window.location.reload(); },
+    } : null,
+    onSignIn, podIssuerDefault: podAuth.resolveIssuer()?.url ?? null, podIssuers: podAuth.KNOWN_ISSUERS, onViewMnemonic, onCheckMnemonic, onRestore, onEnroll, onReceivePersonas, onRemoveEverything: async () => { const r = await rawCallSkill('basis', 'remove-everything-here', { confirmed: true }); if (r?.ok) tellOtherTabsRemoving(); return r; }, devicesNeedPhrase: circleHouseholdAgent?.hasRecoverySeal?.() === false, onExportRecovery, onImportRecovery, onReplaceDevice, onClaimCompanion, onMakePrimary, devices, thisDeviceId: circleHouseholdAgent?.myDeviceId?.() ?? null, deviceName: browserDeviceName(globalThis.navigator?.userAgent), onRevokeDevice, notifications, onToggleNotifications,
     // MY AGENTS — the nodes this person owns, and what another agent (their household bot) may do there. The picker's
     // rows come from the node itself and the shared projection; the grant is one op through the waist.
     companions,
@@ -5604,7 +6057,10 @@ async function showMyData(opts) {
     surfacePref: circleSurfacePref.get(), onSetSurfacePref: showBotActions ? onSetSurfacePref : null, appLang: currentLang(), onSetAppLang, themePref: getThemePref(), onSetTheme: (v) => { if (setThemePref(v)) rerender(); }, chatAi, userLlm: userLlmCfg, onSaveUserLlm, validateUserLlm: validateUserLlmConfig,
     // in-app relay setting (no rebuild): the field shows the saved setting; env is the placeholder fallback. Edited
     // inline, as on the phone (the set-relay op's own handler, `applyRelayUrl`)
-    relayUrl: resolveRelayUrl(localStorageRelayIo().load(), ''), relayEnvUrl: CIRCLE_RELAY_ENV, onSaveRelay: applyRelayUrl,
+    relayUrl: resolveRelayUrl(localStorageRelayIo().load(), ''), relayEnvUrl: CIRCLE_RELAY_ENV,
+    // a tester code typed beside the address is kept for it first (`saveRelayWithCode`); the field says only THAT one is kept
+    onSaveRelay: (url, code) => saveRelayWithCode({ callSkill: rawCallSkill, apply: applyRelayUrl, url, code }),
+    relayCodeKept: (url) => !!_peerAgent?.relayCodes?.has(url),
     // The personal history mirror — live health from the agent + the switch through the one
     // kind-gated write (the agent starts/stops the sink LIVE on the flip).
     // where the app opens on this device (a user param; the same write as every setting)
@@ -5628,6 +6084,14 @@ async function showMyData(opts) {
       try { await circleHouseholdAgent.callSkill('params', 'set-param', { key: 'history.mirror', value: !on }); } catch { /* the row re-reads the truth */ }
       setTimeout(rerender, 400);   // give the live flip a beat, then show the real state
       rerender();
+    },
+    // the member lists on the pod: the same one kind-gated write as every setting (the next pod copy reads it)
+    podMemberLists: {
+      on: circleHouseholdAgent?.getParamValue?.(POD_MEMBER_LISTS_PARAM_KEY) === true,
+      onToggle: async (next) => {
+        try { await circleHouseholdAgent.callSkill('params', 'set-param', { key: POD_MEMBER_LISTS_PARAM_KEY, value: next === true }); } catch { /* the row re-reads the truth */ }
+        rerender();
+      },
     },
     onExportHistory: async () => {
       try {
@@ -5680,6 +6144,9 @@ async function showMyData(opts) {
     if (circleRealPodRouting?.podRoot) dataLocation = { ...dataLocation, podRoot: circleRealPodRouting.podRoot };
   } else if (sess?.signInError) {
     podStatus = { ...podStatus, signedIn: false, signInError: sess.signInError };   // the last sign-in came back failed
+  } else if (sess && sess.ok !== false) {
+    // not signed in by the session's own answer: a webid it still holds is a sign-in that has EXPIRED (podStatusLine)
+    podStatus = { ...podStatus, signedIn: false, webid: sess.webid ?? null };
   }
   privacy = Array.isArray(priv?.sections) ? priv.sections : [];
   metrics = (met?.snapshot && typeof met.snapshot === 'object') ? met.snapshot : {};
@@ -5709,7 +6176,7 @@ function showFirstOpen() {
 function openIntroDeck() {
   // every way out (its buttons, a click outside the card) paints Today again: the repaint the flag write sets off is not
   // reliably there in time (the click-outside spec was flaky under a full-suite load, 2026-11-17)
-  mountMyDataWizard(({ container, onClose }) => renderIntroDeck({ container, t, onClose }), { afterClose: () => _showVandaag() });
+  mountMyDataWizard(({ container, onClose }) => renderIntroDeck({ container, t, onClose, look: introLookChoice() }), { afterClose: () => _showVandaag() });
 }
 
 function openHelpDoor() {
@@ -5724,15 +6191,15 @@ let _settingsFrom = null;
 async function showSettingsHome({ from } = {}) {
   if (from !== undefined) _settingsFrom = from;
   const back = settingsBackFor(_settingsFrom, basisManifest);
-  // Advanced (raw parameter keys) at the foot, only behind the developer switch
+  // Advanced (raw parameter keys) in the Developer band, only behind the developer switch
   let developer = false;
   try { developer = (await circleHouseholdAgent?.callSkill?.('params', 'get-param', { key: DEVELOPER_PARAM_KEY }))?.value === true; } catch { /* off */ }
-  hideTabBar();
+  showSettingsPage();
   renderSettingsHome(rootEl, {
     t, onBack: () => { const show = { screens: showScreens, circles: showLauncher, contacten: showContacts, nearby: showNearby }[back.tab] ?? showScreens; show(); },
-    backLabel: t('circle.back_to', { place: t(back.labelKey) }),
+    backPlace: t(back.labelKey),
     onAdvanced: developer ? showAdvanced : undefined,
-    onOpenGroup: (id) => showMyData({ group: id }),
+    onOpenGroup: (id, { focus } = {}) => showMyData({ group: id, focus }),
     onOpenPerCircle: showSettingsCircleChooser,
     // another door at the foot (feedback): its op, through the waist, naming this screen's id (never words)
     onOpenDoor: (d) => {
@@ -5753,7 +6220,7 @@ async function showSettingsHome({ from } = {}) {
 
 /** "Per kring": the person's circles, each opening that circle's own settings screen (a door, never a copy). */
 function showSettingsCircleChooser() {
-  hideTabBar();
+  showSettingsPage();
   renderCircleSettingsChooser(rootEl, {
     t, onBack: showSettingsHome,
     circles: (circlesCache ?? []).map((c) => ({ id: c.id, name: c.name ?? '' })),
@@ -5809,6 +6276,14 @@ const SCAN_PAINTERS = {
     showContacts();
   },
   joinGroup:         (needs, text) => showJoinCircle(String(text).trim()),   // the whole text: the app's own link carries its relay
+  // a screen's connect code: Apparaten opens with the offer in 'connect a screen' (the pick of its code follows there)
+  screenPairing:     (needs) => showMyData({ group: settingsGroupForAction({ kind: 'connect-screen' }), screenOffer: needs.offer }),
+  // a bot: asked first (its host or address named), nothing fetched before the yes; then the shared add
+  addBot:            (needs) => {
+    const q = botAddConfirm(needs.input);
+    if (globalThis.confirm?.(t(q.key, q.params))) return addBotFromInput(needs.input);
+    return undefined;
+  },
   'enroll-device':   (needs) => showEnrollDeviceFlow({ needs }),
   'claim-companion': (needs) => showClaimCompanionFlow({ needs }),
   // the code names the address; the circle is the person's pick (none asked with one circle)
@@ -5836,12 +6311,23 @@ async function runOpFromScan(target, needs) {
   }));
 }
 
-/** What `scanQr` hands over on web (the paste prompt): through the route table to its declared target's painter. */
-async function takeScannedText(text) {
-  const r = routeScan(text);
+/** What `scanQr` hands over on web (the paste prompt): through the route table to its declared target's painter.
+ *  `for`: the purpose of the field it came from (`SCAN_PURPOSES`: the Contacts add field). */
+async function takeScannedText(text, { for: purpose = null } = {}) {
+  const r = routeScan(text, { for: purpose });
+  // a code that opens nothing (unreadable, or made for the bot's chat) is said in its own words
+  const say = scanSayKey(r);
+  if (say) { globalThis.alert?.(t(say)); return; }
   const paint = r.target ? SCAN_PAINTERS[r.target.id] : undefined;
   if (paint === undefined) { globalThis.alert?.(t('scan_qr.scan_unknown')); return; }
   await paint(r.needs, text, r.target);
+}
+
+function scrubRelayCodeFromLocation() {
+  try {
+    const shown = withoutRelayCode(window.location.href);
+    if (shown) window.history.replaceState(window.history.state, '', shown);
+  } catch { /* no window (a test's import) */ }
 }
 
 async function showJoinCircle(inviteArg) {
@@ -5852,11 +6338,13 @@ async function showJoinCircle(inviteArg) {
   // tolerate a full deep-link (https://…/?join=<invite>&relay=…): pull the invite out of it
   if (/^https?:\/\//i.test(invite)) {
     let relay = null;
+    const pastedLink = invite;
     try { const u = new URL(invite); const j = u.searchParams.get('join'); relay = u.searchParams.get('relay'); if (j) invite = j; } catch { /* keep as-is */ }
     // …and the relay the app's own link names, BESIDE this device's own (as the `?join=&relay=` landing and mobile's
     // scan do): a relay-only admin is reachable only there.
     if (relay) {
       try { getConnectionPoints().addManually(relay); } catch { /* the list is a convenience */ }
+      await keepRelayCode(rawCallSkill, linkRelayCode(pastedLink));
       try { await dialRelayUrl(relay); } catch { /* best-effort */ }
     }
   }
@@ -5941,11 +6429,6 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   // the admin a joiner redeems with is the circle's OWN self (a persona's circle: the persona) — never the default's
   // address in a persona's circle, which the joiner's trail would record as its confirming admin
   const adminPeerAddr = _peerAgent?.circleSelf?.(circleId)?.webid ?? circleHouseholdAgent?.householdSelfAddr ?? null;
-  // the admin's NKN native address (distinct from the pubKey), so a pure-NKN
-  // joiner can route the redeem handshake. Best-effort: null when NKN isn't up.
-  // …gated: with sharing off the invite simply carries no NKN address, and a joiner falls back to the
-  // relay endpoint. An invite is one of the places the address would otherwise travel furthest.
-  const adminNknAddr = myShareableNknAddr();
   // embed the circle's freedom template in the invite so the joiner can review its
   // opt-outable capabilities at join (see circleConsent.js). Best-effort: a missing policy just omits it.
   let invitePolicy = {};
@@ -5964,25 +6447,31 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   let inviteStorage = null;
   try { inviteStorage = await loadCircleStoragePod({ callSkill: rawCallSkill, circleId }); }
   catch { inviteStorage = null; }
-  const invitePodBacked = inviteStorage?.pod === 'shared' || inviteStorage?.pod === 'hybrid';
+  const invitePodBacked = circleKeepsSharedPod(inviteStorage);
   // The RELAY endpoint (invite-carries-endpoint decision): the relay THIS circle rides per the
   // connection-points mapping, else the device's live relay. A pasted invite has no deep-link context,
   // so this is how the joiner learns where the circle lives; rule 1 records it on their device at join.
-  let inviteRelayUrl = null;
+  // A point added by hand counts (shared `inviteRelayUrl`): the device's boot-time relay alone said "no connection point".
+  let relayForInvite = null;
   try {
-    const relayPoint = getConnectionPoints().pointsFor(circleId).find((p) => (p?.kind ?? 'relay') === 'relay');
-    inviteRelayUrl = relayPoint?.url ?? CIRCLE_RELAY_URL ?? null;
-  } catch { inviteRelayUrl = CIRCLE_RELAY_URL ?? null; }
+    const points = getConnectionPoints();
+    relayForInvite = inviteRelayUrl({
+      circleId, pointsFor: (id) => points.pointsFor(id),
+      saved: localStorageRelayIo().load(), arg: CIRCLE_RELAY_ENV, list: points.list(),
+    });
+  } catch { relayForInvite = CIRCLE_RELAY_URL ?? null; }
   let r;
   try {
     r = await buildCircleInviteUri({
-      callSkill: rawCallSkill, circleId, adminPeerAddr, adminNknAddr,
+      callSkill: rawCallSkill, circleId, adminPeerAddr,
+      // the admin persona's NKN address is the agent's answer (under the publication lock); no shell computes it
+      inviteNkn: circleHouseholdAgent?.inviteNkn,
       capabilities: invitePolicy.capabilities,
       apps:         invitePolicy.apps,
       offeringsMatching: inviteOfferingsMatching,
       podBacked: invitePodBacked,
       podUrl:    invitePodBacked ? (inviteStorage?.groupPodUri ?? null) : null,
-      relayUrl:  inviteRelayUrl,
+      relayUrl:  relayForInvite,
       ...(forFunction ? { forFunction: true } : {}),
     });
   }
@@ -6001,15 +6490,24 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   // Scannable deep-link: a phone camera opens the hosted app with ?join=<invite> (+ the admin's current
   // relay, so one scan configures transport AND joins). showJoinCircle tolerates the raw invite too (paste).
   const relayForLink = resolveRelayUrl(localStorageRelayIo().load(), CIRCLE_RELAY_ENV);
-  const deepLink = inviteDeepLink(location, r.uri, relayForLink);   // wherever THIS app is served (a path under a site too)
+  // …and that relay's tester code beside it, only for the relay this device uses (never shown: it rides the QR only)
+  const deepLink = inviteDeepLink(location, r.uri, relayForLink, relayForLink ? (_peerAgent?.relayCodes?.codeFor(relayForLink) ?? null) : null);   // wherever THIS app is served (a path under a site too)
   const canvas = document.createElement('canvas');
   canvas.width = 220; canvas.height = 220;
   canvas.style.cssText = 'display:block;margin:10px auto;background:#fff;max-width:220px'; // hex-ok: QR scanner contrast
   card.appendChild(canvas);
-  import('qrcode').then((m) => (m.default ?? m).toCanvas(canvas, deepLink, { width: 220, margin: 1, errorCorrectionLevel: 'L' }, () => {})).catch(() => { canvas.remove(); });
+  void paintQr(canvas, deepLink, { width: 220, ecl: 'L', t });
   const hint = document.createElement('p');
   hint.textContent = t(forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint');
   card.appendChild(hint);
+  // made with no connection point: this persona's NKN stays on until the invite ends, and the admin is told so
+  if (r.nknKeptOn) {
+    const kept = document.createElement('p');
+    kept.dataset.role = 'invite-nkn-kept-on';
+    kept.textContent = t('circle.invite.nkn_kept_on');
+    kept.style.cssText = 'font-size:12px;opacity:.8';
+    card.appendChild(kept);
+  }
   // how many places this invite still has. The admin holding a code is the one person who can
   // act on the number, and until now nothing anywhere said it (web ≡ mobile: same line, same key).
   let used = null;
@@ -6063,13 +6561,19 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
     announce.disabled = true;
     const res = await ensureNearbyRoom()?.announceInvite({ uri: r.uri, circleId, expiresAt: r.expiresAt ?? null })
       ?? { ok: false, reason: 'nobody-nearby' };
-    announced.textContent = res.ok
-      ? t('circle.invite.announce_nearby_done', { reached: res.reached ?? 0, peers: res.peers ?? 0 })
-      : t(res.reason === 'nobody-nearby' ? 'circle.invite.announce_nearby_nobody' : 'circle.invite.announce_nearby_failed');
+    announced.textContent = announceInviteText(res, t) ?? '';   // the reach, or why not (decided once, both shells)
     announce.disabled = false;
   });
   card.appendChild(announce);
   card.appendChild(announced);
+  const reachNote = announceReachNote(r, t);   // no relay on the invite: nobody nearby can join it yet (decided once)
+  if (reachNote) {
+    const note = document.createElement('p');
+    note.dataset.testid = 'invite-announce-needs-point';
+    note.style.cssText = 'font-size:12px;opacity:.8';
+    note.textContent = reachNote;
+    card.appendChild(note);
+  }
   // A bot's own invite: single-use, and the admin's signed join then says the bot is one (only when it runs as a bot).
   if (!forFunction) {
     const forBot = document.createElement('button');
@@ -6096,10 +6600,9 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
 // the one phrase that re-derives every profile incl. the default profile's pseudonym. Shown in
 // the same modal overlay with a destructive warning. (Was the pinboard `getMnemonicOnce`,
 // which revealed the unrelated pinboard sub-agent seed — not the recovery phrase.)
-async function showMnemonicReveal({ fromKeyCard = false } = {}) {
-  let res = null;
-  try { res = await rawCallSkill('household', 'revealOwnerPhrase', {}); } catch { res = null; }
-  const words = (res && !res.error && (res.mnemonic ?? res.phrase ?? res.words)) || '';
+// The op asks for this browser's lock code where one is set; the dialog only paints the question. Once the words are
+// on paper the person types them back (`confirmOwnerPhrase`) and this browser stops keeping them.
+function mnemonicDialog() {
   const overlay = document.createElement('div');
   overlay.className = 'cc-mydata-modal';
   const card = document.createElement('div');
@@ -6107,46 +6610,151 @@ async function showMnemonicReveal({ fromKeyCard = false } = {}) {
   const h = document.createElement('h3');
   h.textContent = t('circle.mydata.mnemonic_title');
   card.appendChild(h);
-  if (words) {
-    const warn = document.createElement('p');
-    warn.className = 'cc-mydata-mnemonic__warn';
-    warn.textContent = t('circle.mydata.mnemonic_warn');
-    const pre = document.createElement('pre');
-    pre.className = 'cc-mydata-mnemonic__words';
-    pre.textContent = Array.isArray(words) ? words.join(' ') : String(words);
-    card.appendChild(warn);
-    card.appendChild(pre);
-  } else {
-    const empty = document.createElement('p');
-    empty.textContent = t('circle.mydata.mnemonic_none');
-    card.appendChild(empty);
-  }
-  const done = document.createElement('button');
-  done.type = 'button';
-  done.className = 'cc-wizard-btn cc-wizard-btn-primary';
-  done.textContent = t('common.close');
-  done.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } });
-  // opened from Vandaag's key card: the person says what they did with the words — saved ends the card, later
-  // puts it away for a while
-  if (fromKeyCard && words) {
-    const close = () => { try { overlay.remove(); } catch { /* */ } _showVandaag(); };
-    done.textContent = t('circle.mydata.mnemonic_written');
-    done.dataset.testid = 'mnemonic-written';
-    done.addEventListener('click', () => { onboardingFlags.markKeySaved().then(close); });
-    const later = document.createElement('button');
-    later.type = 'button';
-    later.className = 'cc-wizard-btn';
-    later.dataset.testid = 'mnemonic-later';
-    later.textContent = t('circle.mydata.mnemonic_later');
-    later.addEventListener('click', () => { onboardingFlags.snoozeKey(keySnoozeUntil()).then(close); });
-    card.appendChild(done);
-    card.appendChild(later);
-  } else {
-    card.appendChild(done);
-  }
   overlay.appendChild(card);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
   document.body.appendChild(overlay);
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+  const button = (key, primary = false) => { const b = el('button', `cc-wizard-btn${primary ? ' cc-wizard-btn-primary' : ''}`, t(key)); b.type = 'button'; return b; };
+  // everything below the heading goes, for the next step
+  const clear = () => { while (card.childNodes.length > 1) card.removeChild(card.lastChild); };
+  return { overlay, card, el, button, clear, close: () => { try { overlay.remove(); } catch { /* */ } } };
+}
+
+// THE DEVICE'S OWN LOCK, asked while the op wants it: the code goes only into the op, and a wrong one asks again
+function askLockCodeThen(d, reveal) {
+  return new Promise((resolve) => {
+    d.clear();
+    d.card.appendChild(d.el('p', null, t('circle.mydata.mnemonic_lock_ask')));
+    const field = d.el('input', 'cc-mydata-mnemonic__code');
+    field.type = 'password';
+    field.autocomplete = 'off';
+    field.placeholder = t('circle.lock.field');
+    field.dataset.testid = 'mnemonic-lock-code';
+    const wrong = d.el('p', 'cc-mydata-mnemonic__wrong');
+    const open = d.button('circle.lock.open', true);
+    open.dataset.testid = 'mnemonic-lock-open';
+    const cancel = d.button('common.close');
+    cancel.addEventListener('click', () => { d.close(); resolve(null); });
+    const go = async () => {
+      const res = await reveal(field.value);
+      field.value = '';
+      if (res?.error === 'lock-code-wrong' || res?.error === 'lock-code-needed') { wrong.textContent = t('circle.lock.wrong'); return; }
+      resolve(res);
+    };
+    open.addEventListener('click', go);
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    for (const x of [field, wrong, open, cancel]) d.card.appendChild(x);
+    field.focus();
+  });
+}
+
+async function showMnemonicReveal({ fromKeyCard = false } = {}) {
+  const reveal = async (lockCode) => {
+    try { return await rawCallSkill('household', 'revealOwnerPhrase', lockCode ? { lockCode } : {}); } catch { return null; }
+  };
+  const d = mnemonicDialog();
+  let res = await reveal();
+  if (res?.error === 'lock-code-needed') res = await askLockCodeThen(d, reveal);
+  if (!d.overlay.isConnected) return;
+  d.clear();
+  const { card } = d;
+  const words = (res && !res.error && (res.mnemonic ?? res.phrase ?? res.words)) || '';
+  if (words) {
+    card.appendChild(d.el('p', 'cc-mydata-mnemonic__warn', t('circle.mydata.mnemonic_warn')));
+    card.appendChild(d.el('pre', 'cc-mydata-mnemonic__words', Array.isArray(words) ? words.join(' ') : String(words)));
+    // no lock to ask on this browser: said, with where to set one
+    if (res.noLock === true) card.appendChild(d.el('p', 'cc-mydata-mnemonic__nolock', t('circle.mydata.mnemonic_no_lock')));
+  } else {
+    card.appendChild(d.el('p', null, t('circle.mydata.mnemonic_none')));
+  }
+  const after = () => { d.close(); if (fromKeyCard) _showVandaag(); };
+  if (words) {
+    // the words are on paper: typing them back ends the card, and this browser stops keeping them
+    const back = d.button('circle.mydata.mnemonic_typeback', true);
+    back.dataset.testid = 'mnemonic-written';
+    back.addEventListener('click', () => showTypeBack(d, { fromKeyCard }));
+    card.appendChild(back);
+  }
+  if (fromKeyCard && words) {
+    // opened from Vandaag's key card: later puts it away for a while
+    const later = d.button('circle.mydata.mnemonic_later');
+    later.dataset.testid = 'mnemonic-later';
+    later.addEventListener('click', () => { onboardingFlags.snoozeKey(keySnoozeUntil()).then(after); });
+    card.appendChild(later);
+  } else {
+    const done = d.button('common.close', !words);
+    done.addEventListener('click', after);
+    card.appendChild(done);
+  }
+}
+
+// TYPE THE WORDS BACK, every one: right = `confirmOwnerPhrase` moves this browser off the root (the card ends); the
+// words are cleared from the field whatever the answer
+function showTypeBack(d, { fromKeyCard = false } = {}) {
+  d.clear();
+  const { card } = d;
+  card.appendChild(d.el('p', null, t('circle.mydata.typeback_body')));
+  const field = d.el('textarea', 'cc-mydata-mnemonic__typeback');
+  field.rows = 4;
+  field.autocomplete = 'off';
+  field.spellcheck = false;
+  field.placeholder = t('circle.enroll.mnemonic_placeholder');
+  field.dataset.testid = 'mnemonic-typeback';
+  const said = d.el('p', 'cc-mydata-mnemonic__said');
+  const confirm = d.button('circle.mydata.typeback_confirm', true);
+  confirm.dataset.testid = 'mnemonic-typeback-confirm';
+  const cancel = d.button('common.close');
+  cancel.addEventListener('click', () => { d.close(); if (fromKeyCard) _showVandaag(); });
+  confirm.addEventListener('click', async () => {
+    confirm.disabled = true;
+    let r = null;
+    try { r = await rawCallSkill('household', 'confirmOwnerPhrase', { mnemonic: field.value }); } catch { r = null; }
+    field.value = '';
+    confirm.disabled = false;
+    const now = typeBackSaid(r);   // shared with the phone (ownerPhraseWords.js)
+    if (!now.done) { said.textContent = t(now.key); return; }
+    await onboardingFlags.markKeySaved().catch(() => {});
+    d.clear();
+    card.appendChild(d.el('p', null, t(now.key)));
+    if (r.reloadRequired) {
+      const go = d.button('circle.enroll.reload', true);
+      go.addEventListener('click', () => { try { window.location.reload(); } catch { /* */ } });
+      card.appendChild(go);
+    } else {
+      const done = d.button('common.close', true);
+      done.addEventListener('click', () => { d.close(); if (fromKeyCard) _showVandaag(); });
+      card.appendChild(done);
+    }
+  });
+  for (const x of [field, said, confirm, cancel]) card.appendChild(x);
+  field.focus();
+}
+
+// CHECK MY WORDS, on any device: `restoreOwnerPhrase` with `checkOnly` restores nothing and asks nobody; the field is
+// cleared after each check
+function showCheckMnemonic() {
+  const d = mnemonicDialog();
+  const { card } = d;
+  card.appendChild(d.el('p', null, t('circle.mydata.check_body')));
+  const field = d.el('textarea', 'cc-mydata-mnemonic__typeback');
+  field.rows = 4;
+  field.autocomplete = 'off';
+  field.spellcheck = false;
+  field.placeholder = t('circle.enroll.mnemonic_placeholder');
+  field.dataset.testid = 'mnemonic-check';
+  const said = d.el('p', 'cc-mydata-mnemonic__said');
+  const check = d.button('circle.mydata.check_submit', true);
+  check.dataset.testid = 'mnemonic-check-submit';
+  check.addEventListener('click', async () => {
+    let r = null;
+    try { r = await rawCallSkill('household', 'restoreOwnerPhrase', { mnemonic: field.value, checkOnly: true }); } catch { r = null; }
+    field.value = '';
+    said.textContent = t(checkSaid(r));
+  });
+  const done = d.button('common.close');
+  done.addEventListener('click', () => d.close());
+  for (const x of [field, said, check, done]) card.appendChild(x);
+  field.focus();
 }
 
 // the composable LISTS panel: a circle's `list` containers + their `list-item` children,
@@ -6190,31 +6798,35 @@ function renderListsInto(body, circleId) {
   let pendingAddTo = null;   // container node id awaiting an inline add-input
   let pendingHint = null;    // the chosen child type for the pending input (from the picker), or null = default
   let pendingPick = null;    // { node, kinds } — a container awaiting a TYPE choice (the ambiguous-type picker)
+  let pendingText = '';      // what the person typed into the add-input, kept when the add was refused
+  let pendingLine = null;    // why the last add did not go (the shared act line), shown under the kept text
 
   const typeLabel = (type) => t(`circle.container.type.${type}`, undefined, type);
 
   async function draw() {
-    // sealed pod-backed lists for this circle when a pod session + sealing strategy exist
-    // (else the memoised IDB/memory default). policyStore holds the circle's storagePosture.
+    // the circle's lists service (one, over the circle's own store); policyStore holds the circle's storagePosture
     let listsPolicy = null;
     try { listsPolicy = (await policyStore.get(circleId)) ?? {}; } catch { /* default posture */ }
     const svc = await getCircleLists(circleId, listsPolicy);
     body.replaceChildren();
     if (openListId) {
       const back = document.createElement('button');
-      back.type = 'button'; back.className = 'cc-lists-panel__back'; back.textContent = `← ${t('circle.lists.title')}`;
-      back.addEventListener('click', () => { openListId = null; pendingAddTo = null; pendingPick = null; draw(); });
+      back.type = 'button'; back.className = 'cc-lists-panel__back'; back.textContent = backText(t('circle.lists.title'));
+      back.addEventListener('click', () => { openListId = null; pendingAddTo = null; pendingPick = null; pendingText = ''; pendingLine = null; draw(); });
       body.appendChild(back);
-      const tree = await svc.tree(circleId, openListId);
+      const tree = await svc.lookTree(circleId, openListId);   // a look: never builds the store (it paints when the circle opens)
       if (tree) {
         body.appendChild(renderContainerCard(tree, {
           t,
+          // an entry added here that has not left this device says so, by the entry's own id (shared: followItemDelivery)
+          deliveryOf: itemDeliveryOf, itemOf: (node) => listNodeItem(node, circleId),
           onAdd: (node) => {
             // type picker: an AMBIGUOUS container (≥2 accepted types, no default) picks the type FIRST;
             // a container with a default goes straight to the input.
             const { ambiguous, kinds } = svc.addKinds(node.type);
             if (ambiguous) { pendingPick = { node, kinds }; pendingAddTo = null; }
             else { pendingAddTo = node.id; pendingHint = null; pendingPick = null; }
+            pendingText = ''; pendingLine = null;
             draw();
           },
           onRowAction: async (op, node) => {
@@ -6247,25 +6859,33 @@ function renderListsInto(body, circleId) {
         const addInput = document.createElement('input');
         addInput.type = 'text'; addInput.className = 'cc-lists-panel__add-input';
         addInput.placeholder = pendingHint ? typeLabel(pendingHint) : t('circle.lists.add_prompt');
+        addInput.value = pendingText;
         const addSubmit = document.createElement('button');
         addSubmit.type = 'submit'; addSubmit.className = 'cc-lists-panel__create'; addSubmit.textContent = t('circle.lists.create');
         addForm.append(addInput, addSubmit);
         addForm.addEventListener('submit', async (e) => {
           e.preventDefault();
-          const v = addInput.value.trim(); const target = pendingAddTo; const hint = pendingHint;
-          pendingAddTo = null; pendingHint = null;
-          if (v && target) {
-            toldTap(await rawCallSkill('lists', 'addToList', { circleId, list: target, text: v, ...(hint ? { kind: hint } : {}) }, { door: 'tap' }));
-          }
+          // the add through the one op; the typed text goes only when it answered ok (submitListAdd, the phone's too)
+          const { result, keepText } = await submitListAdd({ callSkill: rawCallSkill, circleId, target: pendingAddTo, text: addInput.value, hint: pendingHint });
+          if (result) toldTap(result);
+          pendingText = keepText;
+          // a refusal says so in the one act line (an availability refusal is said by toldTap already)
+          pendingLine = result && result.ok === false && result.refusal?.layer !== 'availability' ? (actStateLine({ state: 'failed', result }, { t })?.text ?? null) : null;
+          if (!keepText) { pendingAddTo = null; pendingHint = null; }
           draw();
         });
         body.appendChild(addForm);
+        if (pendingLine) {
+          const why = document.createElement('p');
+          why.className = 'cc-lists-panel__add-error'; why.setAttribute('role', 'status'); why.textContent = pendingLine;
+          body.appendChild(why);
+        }
         setTimeout(() => { try { addInput.focus(); } catch { /* */ } }, 0);
       }
       return;
     }
     // ── the container index: lists AND boards, each with a type badge ──────────────────────────────────
-    const containers = await svc.listContainers(circleId);
+    const containers = await svc.lookContainers(circleId);   // a look, as the phone's lists screen reads
     if (!containers.length) {
       const empty = document.createElement('div');
       empty.className = 'cc-lists-panel__empty'; empty.textContent = t('circle.lists.empty');
@@ -6303,6 +6923,16 @@ function renderListsInto(body, circleId) {
     body.appendChild(form);
   }
   draw();
+  // a list or entry a member made LANDS here without leaving the tab (the agent's change feed; the phone follows the
+  // same one) — not while the person is typing in this view, and no longer once the view is gone
+  const typing = () => body.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '');
+  const stopFollowing = followCircleChanges({
+    onCircleChanged: circleHouseholdAgent?.onCircleChanged, circleId, owner: body,   // one follower per body
+    onChange: () => {
+      if (!body.isConnected) { stopFollowing(); return; }
+      if (!typing() && !pendingPick) draw();
+    },
+  });
 }
 
 // S6.B — open a dedicated screen (tasks / agenda) as a dismissable panel, the
@@ -6321,6 +6951,27 @@ function _restoreOverlay() {
   wrap.appendChild(card);
   document.body.appendChild(wrap);
   return { wrap, card, close: () => wrap.remove() };
+}
+
+// THE RESTART STOP (restartRequired.js): an op's result asked for a restart, so this page is the device's former self and
+// the waist refuses every write. Over every other card, no close; its one button reloads the page, which is the web's
+// restart (the page cannot be left running as the former self, as the phone cannot). Phone twin:
+// RestartRequiredScreen.js; the box exits.
+function showRestartStop() {
+  if (document.getElementById('cc-restart-stop')) return;
+  const { wrap, card } = _restoreOverlay();
+  wrap.id = 'cc-restart-stop';
+  wrap.style.zIndex = '9500';
+  const h = document.createElement('h3');
+  h.textContent = t('circle.restart_required.title');
+  const p = document.createElement('p');
+  p.textContent = t('circle.restart_required.body');
+  const go = document.createElement('button');
+  go.type = 'button';
+  go.className = 'cc-btn cc-btn--primary';
+  go.textContent = t('circle.restart_required.reload');
+  go.addEventListener('click', () => { try { window.location.reload(); } catch { /* */ } });
+  card.append(h, p, go);
 }
 
 // PERSONAS ON THIS DEVICE — the restore picker (and any time): the person's personas this device does not run yet,
@@ -6516,9 +7167,7 @@ function showEnrollDeviceFlow({ needs = null } = {}) {
     canvas.width = 220; canvas.height = 220;
     canvas.style.cssText = 'display:block;max-width:220px;margin:8px 0;background:#fff'; // hex-ok: QR scanner contrast
     card.appendChild(canvas);
-    import('qrcode').then((mod) => {
-      (mod.default ?? mod).toCanvas(canvas, built.uri, { width: 220, margin: 1, errorCorrectionLevel: 'M' }, () => {});
-    }).catch(() => { canvas.remove(); });   // the copyable text below stays the fallback
+    void paintQr(canvas, built.uri, { width: 220, ecl: 'M', t });   // the copyable text below stays the fallback
     // The person chooses HOW to share: the QR above, the raw code, or — for anything with a
     // browser at the other end — a clickable LINK wrapping the identical payload.
     const copyRow = (value, label) => {
@@ -6727,7 +7376,7 @@ function showClaimCompanionFlow({ onClosed, needs = null } = {}) {
     inputName: 'claim', placeholderKey: 'circle.companionClaim.placeholder', rows: 2,
   });
 }
-function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = 'mnemonic', placeholderKey = 'circle.enroll.mnemonic_placeholder', rows = 3, needs = null } = {}) {
+function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = 'mnemonic', placeholderKey = 'circle.enroll.mnemonic_placeholder', rows = 3, needs = null, typedBefore = '' } = {}) {
   // THE ONE PAINTER FOR THE DECLARED DEVICE CEREMONIES (mobile twin: CeremonyFlowModal): revoke ONE device (the
   // My-data device row that opened this names it), REPLACE — retire every other device —, or CLAIM a companion. Each
   // runs on THIS device; the typed thing is the proof and the submit tap the person's consent. A pick a step declares
@@ -6735,14 +7384,19 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
   const FLOW = householdManifest.flows.find((f) => f.id === flowId);
   const OPS = new Map(householdManifest.operations.map((o) => [o.id, o]));
   const runner = createFlowRunner({ ops: OPS, callSkill: (opId, args) => rawCallSkill('household', opId, args) });
+  const given = {};   // the input each step got: after "I was the only one in these" the retire runs again with it
   const { card, close } = _restoreOverlay();
   let inst = null;
   let choices = {};      // a pick's choices (offered, never filled)
   const picked = {};
-  let typed = '';        // what was typed survives a repaint (a pick repaints)
+  let typed = typedBefore;   // what was typed survives a repaint (a pick repaints) and a retry
   const done = () => { close(); try { onClosed?.(); } catch { /* */ } };
   const fetchChoices = makePickerFetcher((app, op, args) => rawCallSkill(app, op, args), 'household', t);
-  const step = async (r) => { inst = r; choices = await ceremonyChoices(renderFlow(FLOW, inst, { ops: OPS }).form, fetchChoices); paint(); };
+  const step = async (r) => { busy = false; inst = r; choices = await ceremonyChoices(renderFlow(FLOW, inst, { ops: OPS }).form, fetchChoices); paint(); };
+  // a run in progress (the retire can take seconds, or minutes while a circle's history answers): the screen says it
+  // is working and offers nothing to press until the answer comes (phone twin: CeremonyFlowModal)
+  let busy = false;
+  const working = () => { busy = true; paint(); };
 
   const paint = () => {
     const view = renderFlow(FLOW, inst, { ops: OPS });
@@ -6750,6 +7404,11 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
     const h = document.createElement('h3');
     h.textContent = t(`circle.${keyPrefix}.title`);
     card.appendChild(h);
+    if (busy) {
+      const w = document.createElement('p'); w.className = 'muted'; w.dataset.flowWorking = '1';
+      w.textContent = t(flowWorkingKey(FLOW, inst)); card.appendChild(w);
+      return;
+    }
 
     if (view.status === 'awaiting-input' && view.form) {
       const p = document.createElement('p');
@@ -6780,7 +7439,10 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
       go.className = 'cc-btn cc-btn--primary';
       go.textContent = t(`circle.${keyPrefix}.submit`);
       go.addEventListener('click', () => {
-        runner.resume(FLOW, inst, { input: { [inputName]: input.value, ...picked, ...(deviceId ? { deviceId } : {}) } })
+        const fed = { [inputName]: input.value, ...picked, ...(deviceId ? { deviceId } : {}) };
+        if (inst?.awaiting?.step) given[inst.awaiting.step] = fed;
+        working();
+        runner.resume(FLOW, inst, { input: fed })
           .then(step).catch(() => done());
       });
       card.appendChild(go);
@@ -6799,13 +7461,35 @@ function showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName = '
     const msg = document.createElement('p');
     msg.textContent = ceremonyOutcomeText({ keyPrefix, outcome, out: inst?.steps?.ceremony?.out, t });
     card.appendChild(msg);
+    // a retire the restore's hold stopped offers what the restore's finish screen offers (one op, one reading): the
+    // missing connection point, and the circles the person was alone in (phone twin: CeremonyFlowModal)
+    const again = () => { close(); showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName, placeholderKey, rows, needs, typedBefore: typed }); };
+    const { alone, noPoint } = ceremonyHeldChoices({ outcome, out: inst?.steps?.ceremony?.out, t });
+    if (noPoint) {
+      const line = document.createElement('p'); line.textContent = t(noPoint.lineKey); card.appendChild(line);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'cc-btn cc-btn--primary';
+      b.textContent = t(noPoint.buttonKey);
+      b.addEventListener('click', () => { done(); showConnectionPoints(); });
+      card.appendChild(b);
+    }
+    if (alone) {
+      const line = document.createElement('p'); line.textContent = t(alone.lineKey, alone.lineParams); card.appendChild(line);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'cc-btn cc-btn--primary';
+      b.textContent = t(alone.buttonKey);
+      b.addEventListener('click', async () => {
+        working();
+        await confirmAloneIn((app, op, args) => rawCallSkill(app, op, args), alone.ids);
+        replayFlow(runner, FLOW, { needs: needs ?? {}, given }).then(step).catch(() => done());   // the retire again, by itself
+      });
+      card.appendChild(b);
+    }
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'cc-btn cc-btn--primary';
     btn.textContent = finished ? t('common.close', { defaultValue: 'Sluiten' }) : t('circle.enroll.retry');
     btn.addEventListener('click', () => {
       if (finished) return done();
-      close(); showCeremonyFlow({ flowId, keyPrefix, deviceId, onClosed, inputName, placeholderKey, rows });
+      again();
     });
     card.appendChild(btn);
     if (!finished) {
@@ -6834,7 +7518,17 @@ function showRestoreFinishFlow() {
   const { card, close } = _restoreOverlay();
   let inst = null;
   const finish = () => { close(); circleSealStrategies.clear(); };
-  const submit = (input) => runner.resume(FLOW, inst, { input }).then((r) => { inst = r; paint(); }).catch(() => finish());
+  // the input each step got (never the file: a replay does not import it again), for the retire after the alone tap
+  const given = {};
+  // a run in progress: the screen says it is working and offers nothing to press until the answer comes (phone twin:
+  // RestoreFinishModal)
+  let busy = false;
+  const landed = (r) => { busy = false; inst = r; paint(); };
+  const submit = (input) => {
+    if (inst?.awaiting?.step && inst.awaiting.step !== 'source') given[inst.awaiting.step] = input;
+    busy = true; paint();
+    return runner.resume(FLOW, inst, { input }).then(landed).catch(() => finish());
+  };
   const button = (label, onClick, primary = false) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
     if (primary) b.className = 'cc-wizard-btn cc-wizard-btn-primary';
@@ -6848,12 +7542,13 @@ function showRestoreFinishFlow() {
     const view = renderFlow(FLOW, inst, { ops: OPS });
     card.innerHTML = '';
     const h = document.createElement('h3'); h.textContent = t('circle.restore_finish.title'); card.appendChild(h);
+    if (busy) { const w = para(t(flowWorkingKey(FLOW, inst)), 'muted'); w.dataset.flowWorking = '1'; card.appendChild(w); return; }
     const status = inst?.steps?.status?.out ?? {};
 
     if (view.status === 'awaiting-input' && view.form) {
       if (view.form.step === 'source') {
         card.appendChild(para(t('circle.restore_finish.empty_title')));
-        card.appendChild(para(t('circle.restore_finish.empty_body'), 'muted'));
+        card.appendChild(para(t('circle.restore_finish.circles_come_back'), 'muted'));
         const input = document.createElement('input'); input.type = 'file'; input.accept = '.json,application/json';
         input.className = 'cc-wizard-input';
         let fileText = null;
@@ -6865,12 +7560,17 @@ function showRestoreFinishFlow() {
         });
         card.appendChild(input);
         card.appendChild(button(t('circle.restore_finish.source_file'), () => { if (fileText) submit({ source: 'file', file: fileText }); }, true));
+        // the pod the screen names: the shared sign-in, through the flow's own source step (phone twin: RestoreFinishModal)
+        // the pod the screen names: its provider chosen here (the same field as My data, empty after a wipe), then the
+        // shared sign-in through the flow's own source step (phone twin: RestoreFinishModal)
+        const podIssuer = podIssuerField(card, { tr: t, value: '', issuers: podAuth.KNOWN_ISSUERS });
+        card.appendChild(button(t('circle.restore_finish.source_pod'), () => { const issuer = podIssuer.value.trim(); if (issuer) submit({ source: 'pod', issuer }); }));
         card.appendChild(button(t('circle.restore_finish.source_later'), () => submit({ source: 'later' })));
         return;
       }
       if (view.form.step === 'intent') {
         card.appendChild(para(t('circle.restore_finish.status_ready')));
-        card.appendChild(para(t(status.carrier === 'pod' ? 'circle.restore_finish.status_pod' : 'circle.restore_finish.status_local'), 'muted'));
+        card.appendChild(para(t(restoreFinishCameFrom(inst)), 'muted'));
         card.appendChild(para(t('circle.restore_finish.intent_question')));
         for (const intent of ['broken', 'lost', 'adding']) {
           card.appendChild(button(t(`circle.restore_finish.intent_${intent}`), () => submit({ intent })));
@@ -6892,9 +7592,25 @@ function showRestoreFinishFlow() {
     }
 
     // terminal: say what happened, by the branch that was walked (the one shared decision — `restoreFinishView.js`)
-    const { messageKey, retry, retiredCount } = restoreFinishOutcome(inst);
-    card.appendChild(para(t(messageKey)));
+    const { messageKey, messageParams, retry, retiredCount, closeAtOnce, alone, noPoint, silentLines } = restoreFinishOutcome(inst, { t });
+    if (closeAtOnce) return finish();   // "Not now": no last screen to tap away
+    card.appendChild(para(t(messageKey, messageParams ?? undefined)));
+    // why the history could not be checked: no connection point on this device; one button opens the connection points
+    if (noPoint) {
+      card.appendChild(para(t(noPoint.lineKey)));
+      card.appendChild(button(t(noPoint.buttonKey), () => { finish(); showConnectionPoints(); }, true));
+    }
     if (retiredCount > 0) card.appendChild(para(`${t('circle.restore_finish.done_devices')} ${retiredCount}`, 'muted'));
+    for (const l of silentLines) card.appendChild(para(t(l.lineKey, l.lineParams)));
+    // the circles the recovery file lists with only this person: the person's word lifts the hold there, then the retire again
+    if (alone) {
+      card.appendChild(para(t(alone.lineKey, alone.lineParams)));
+      card.appendChild(button(t(alone.buttonKey), async () => {
+        busy = true; paint();
+        await confirmAloneIn((app, op, args) => rawCallSkill(app, op, args), alone.ids);
+        replayFlow(runner, FLOW, { given }).then(landed).catch(() => finish());   // the retire again, by itself
+      }, true));
+    }
     card.appendChild(button(retry ? t('circle.enroll.retry') : t('common.close', { defaultValue: 'Sluiten' }), () => {
       if (!retry) return finish();
       close(); showRestoreFinishFlow();
@@ -7147,6 +7863,8 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
         circleNameOf: (id) => (circlesCache ?? []).find((c) => c?.id === id)?.name ?? null,
         onRowAction: ({ opId, itemId }) => { try { overlay.remove(); } catch { /* */ } circleDispatchReady?.({ opId, args: { id: itemId } }); },
         onRowOpen,
+        // a row written here that has not left this device says so (shared: followItemDelivery + the screen model)
+        deliveryOf: (item) => itemDelivery?.presentationOf(item?.circleId ?? circleId, item?.id) ?? null,
       });
     } catch { body.textContent = t('circle.screen.empty'); }
     return;
@@ -7157,7 +7875,7 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
     const mat = await materializeBlock({ block, circleId, hostOps: { callSkill: rawCallSkill, eventLog, circles: circlesCache, fetchImpl: circleAuthedFetch || undefined } });
     // highlightRef — when this panel was opened from a "See also" chip, scroll
     // to + flash the referenced item once its block has materialized.
-    renderCircleScreen(body, { blocks: [mat], t, highlightRef });
+    renderCircleScreen(body, { blocks: [mat], t, highlightRef, deliveryOf: itemDeliveryOf });
   } catch { renderCircleScreen(body, { blocks: [], t }); }
 }
 
@@ -7172,44 +7890,32 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
 // shared code (src/v2/personaView.js — web ≡ mobile); this is a thin shell.
 async function openAboutMePanel(personaId) {
   const id = typeof personaId === 'string' ? personaId : String(personaId ?? '');
-  const overlay = document.createElement('div');
-  overlay.className = 'cc-screen-panel';
+  // the shared window (uiParts.js): title, ✕, a click outside, Escape and a swipe down close it; no Save at its foot,
+  // only the name has its own Save beside it. Closing repaints the persona button (a new picture or name shows at once).
   const card = document.createElement('div');
-  card.className = 'cc-screen-panel__card';
-  const head = document.createElement('div');
-  head.className = 'cc-screen-panel__head';
-  const title = document.createElement('h3');
-  title.textContent = t('circle.mij.title');
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'cc-screen-panel__close';
-  close.setAttribute('aria-label', t('common.close'));
-  close.textContent = '✕';
-  // closing the editor repaints the persona button (a new picture or name shows at once)
-  close.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } refreshPersonaButton(); });
-  head.appendChild(title); head.appendChild(close);
-  card.appendChild(head);
-  // the person's own basics on top (handle, name, location) — Mij's "Edit" leads here; the persona layer below
+  card.className = 'cc-persona-editor';
+  openWindow({ title: t('circle.mij.title'), body: card, t, onClose: () => refreshPersonaButton() });
+  // the person's own basics on top (your name, the place) — Mij's "Edit" leads here; the five cards below
   const basicsEl = document.createElement('div');
   if (id === 'default' || id === '') card.appendChild(basicsEl);
   const body = document.createElement('div');
   card.appendChild(body);
-  overlay.appendChild(card);
   let profile = {};
   let geocodeResult = null;
   let busy = false;
+  let nameError = null;
+  let generalPlace = null;   // the shared view model's general.place: under "Your place", how coarsely a circle sees it
   const loadBasics = async () => {
     try { profile = (await rawCallSkill('pinboard', 'getMyProfile', {}).catch(() => null))?.entry ?? {}; } catch { /* keep */ }
     drawBasics();
   };
   const drawBasics = () => renderProfileBasics(basicsEl, {
-    profile, geocodeResult, busy, t,
-    onSaveProfile: async ({ handle, displayName }) => {
-      busy = true; drawBasics();
-      try {
-        if (handle && handle !== profile.handle) await rawCallSkill('pinboard', 'setMyHandle', { handle });
-        if (displayName !== (profile.displayName ?? '')) await rawCallSkill('pinboard', 'setMyDisplayName', { displayName });
-      } catch { /* surfaced on reload */ }
+    profile, place: generalPlace, geocodeResult, busy, nameError, t,
+    // "Your name": one field, both facts as typed, no uniqueness question (the shared saveYourName)
+    onSaveName: async (value) => {
+      busy = true; nameError = null; drawBasics();
+      const r = await saveYourName(value, { callSkill: rawCallSkill, profile });
+      nameError = r.ok ? null : r.error;
       busy = false; await loadBasics();
     },
     onGeocode: async (query) => {
@@ -7228,19 +7934,21 @@ async function openAboutMePanel(personaId) {
     },
   });
   if (basicsEl.parentNode) { drawBasics(); loadBasics(); }
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) { overlay.remove(); refreshPersonaButton(); } });
-  document.body.appendChild(overlay);
 
   // Load → build model → render; re-run after each edit so the surface always
   // reflects the persisted state (not the optimistic tap).
+  let mijMatchUnwritten = null;   // the last add's matching choice some circle refused, said until the next save
   const draw = async () => {
     // The SHARED loader (src/v2/mijLoader.js) — same sequence as mobile by
     // construction; runs the phase-D roster-skills migration for the active
     // circle first (marker-guarded, free after the first time).
+    // a load that throws is a failed one (`ok: false`: the panel says so), never a panel left on "Loading…"
     const model = await loadMijModel({
       callSkill: rawCallSkill, personaId: id, circles: circlesCache,
       activeCircleId: getActiveCircle(),
-    });
+    }).catch(() => ({ ok: false }));
+    generalPlace = model?.general?.place ?? null;
+    if (basicsEl.parentNode) drawBasics();
     // Profile picture (media persona attribute). The Mij editor edits the GENERAL
     // persona — the truth layer — so the picture is sealed to the OWNER'S OWN key
     // (the self-sealed source copy), never to a circle. The per-circle RE-SEAL on
@@ -7281,9 +7989,11 @@ async function openAboutMePanel(personaId) {
       },
       // The drivers (offerings · interests · goals) on the general persona, through the one shared write path.
       onSaveDriver: async (section, input) => {
-        await saveDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', section, input });
+        const res = await saveDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', section, input, matchTargets: matchChoiceTargets(model) });
+        mijMatchUnwritten = matchUnwrittenNote(model, section, res, t);
         await draw();
       },
+      matchUnwritten: mijMatchUnwritten,
       onRemoveDriver: async (key) => {
         await removeDriver({ callSkill: rawCallSkill, personaId: model.defaultId ?? 'default', key });
         await draw();
@@ -7300,10 +8010,24 @@ async function openAboutMePanel(personaId) {
         try { await rawCallSkill('agents', 'setProfileDisclosure', { id: forPersonaId ?? (model.defaultId ?? 'default'), contextId, key, enabled }); } catch { /* */ }
         await draw();
       },
+      // the labels stopped with "not for me", and the way back (this device's list)
+      stoppedLabels: (await matchDeclines.read()).labels,
+      onResumeLabel: async (label) => { await matchDeclines.resumeLabel(label); await draw(); },
+      // "use for matching" for one driver in one circle: off · quiet · notify (the shared setMatchMode)
+      onSetMatchMode: async (circleId, key, mode, forPersonaId) => {
+        await setMatchMode({ callSkill: rawCallSkill, personaId: forPersonaId ?? (model.defaultId ?? 'default'), circleId, key, mode });
+        await draw();
+      },
+      // "people may ask me" about an offering this circle sees (the shared setMayAsk)
+      onSetMayAsk: async (circleId, key, on, forPersonaId) => {
+        await setMayAsk({ callSkill: rawCallSkill, personaId: forPersonaId ?? (model.defaultId ?? 'default'), circleId, key, on });
+        await draw();
+      },
       // personas#2 — push a persona's current disclosure for `contextId` up to the circle roster.
       onShareToCircle: (contextId, forPersonaId) => shareCircleRelease(contextId, forPersonaId),
     });
   };
+  renderMij(body, { model: null, t, lang: currentLang() });   // while the first load runs: the loading word
   await draw();
 }
 
@@ -7339,29 +8063,29 @@ function openGuidedSetupPanel({ onDone } = {}) {
 }
 
 // full-size image viewer for a noticeboard attachment, in a dismissable overlay.
-/** Uint8Array → standard base64 for a `data:` URL (web `btoa`, node `Buffer` fallback). */
-function bytesToStdB64(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
-  return (typeof btoa === 'function') ? btoa(bin) : Buffer.from(bytes).toString('base64');
-}
-
-function showImageModal(src, { pending = false } = {}) {
+// returns a painter: called again, it puts the arrived picture in place of the waiting thumbnail (no second overlay)
+function showImageModal(src, { pending = false, note: noteKey = null } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'cc-image-modal';
   const img = document.createElement('img');
   img.className = 'cc-image-modal__img';
-  img.src = src;
   img.alt = t('circle.noticeboard.attach');
   overlay.appendChild(img);
-  if (pending) {
-    const note = document.createElement('div');
-    note.className = 'cc-image-modal__note';
-    note.textContent = t('circle.noticeboard.attach_fetching');
-    overlay.appendChild(note);
-  }
+  const note = document.createElement('div');
+  note.className = 'cc-image-modal__note';
+  note.textContent = t('circle.noticeboard.attach_fetching');
+  // the line under the picture: waiting for the bytes, or the viewer's own words (`note`, a t() key: a file from before
+  // this version, viewCircleFile)
+  const paint = (uri, { pending: waits = false, note: says = null } = {}) => {
+    img.src = uri;
+    const words = says ? t(says) : (waits ? t('circle.noticeboard.attach_fetching') : null);
+    if (words) { note.textContent = words; if (!note.isConnected) overlay.appendChild(note); }
+    if (!words && note.isConnected) note.remove();
+  };
+  paint(src, { pending, note: noteKey });
   overlay.addEventListener('click', () => { try { overlay.remove(); } catch { /* */ } });
   document.body.appendChild(overlay);
+  return paint;
 }
 
 // availability/quiet-hours/hopping (the former Mij body), now a sub-screen of Mij.
@@ -7582,6 +8306,18 @@ async function runHelpLlm(id, query) {
 
 let _openOverride = {};   // the open circle's member override (my private per-circle choices), read at open
 
+/** A screen inside a circle goes back to the circle, and its back link names it (circleHead.js). */
+function circleBackLabel(id) {
+  return circleBack(id).text;
+}
+/** The circle a page returns to, by its name ("Familie"): for the shared page header, which puts "‹" before it. */
+function circleBackPlace(id) {
+  return circleBack(id).place;
+}
+function circleBack(id) {
+  return backToCircle(circlesCache.find((c) => c.id === id) || removedCirclesCache.find((c) => c.id === id) || { id });
+}
+
 async function showDetail(id) {
   await refreshRelayKnown();   // the composer says when a message would wait (no connection point)
   hideTabBar();
@@ -7590,7 +8326,7 @@ async function showDetail(id) {
   // OBJ-2 S1c-shell — (re)feed the household sync roster with THIS circle's members
   // so items added here fan out to them. Member-only + deduped; safe to call often.
   feedHouseholdRosterForCircle?.(id)?.catch?.(() => {});
-  try { sessionStorage.setItem('cc.activeCircle', id); } catch { /* ignore */ }
+  try { sessionStorage.setItem(storageName('activeCircle'), id); } catch { /* ignore */ }
   // 52.25 — this circle's embed policy may differ from the last → re-resolve
   // folio /zoek's embedder (or null it for an 'off' circle). Best-effort.
   try { circleSyncFolioNoteEmbedder?.(); } catch { /* /zoek stays lexical */ }
@@ -7621,6 +8357,12 @@ async function showDetail(id) {
 // rows as chat bubbles, wire an inline composer that publishes a
 // chat-message event scoped to this circle.  Inbound peer broadcast
 // slash-command parsing land in.
+/** The open circle's Tasks tab follows its change feed through ONE follower (`followCircleChanges`' owner). */
+const TASKS_TAB_FOLLOWER = {};
+/** The open circle follows its policy through ONE listener: opening a circle stops the previous one. */
+let _stopFollowingOpenPolicy = null;
+/** The circle opened again because its policy moved while open, and the tab it was on. */
+let _reopenOnTab = null;
 function showCircle(id, circle, policy) {
   shownCircleId = id ?? null;
   // S6.C deep — scope the bot catalogue (tools + slash-suggest) to the apps THIS
@@ -7638,7 +8380,6 @@ function showCircle(id, circle, policy) {
     settings: () => showSettings(id),
     lists:    () => openListsPanel(id),   // the composable lists/container UI
     contacts: () => openCircleScreenPanel('contacts'),   // the filterable list-screen (GUI entry point)
-    override: () => showOverride(id),
     viewAs:   () => showViewAs(id),
     advisor:  () => showAdvisor(id),
     skills:   () => showSkills(id),
@@ -7677,7 +8418,8 @@ function showCircle(id, circle, policy) {
   });
   (async () => {
     try {
-      const av = await circleOpAvailability(id);
+      // the viewer's role is not known yet (the roster is asked below): an admin-only act waits out of the "+"
+      const av = await circleOpAvailability(id, { isAdmin: null });
       circleAvailabilityNow = av;
       // An entry declaring `via: 'media'` is exempt, and that is the same rule read correctly rather
       // than a special case: it never reaches `resolveDispatch` at all, so the catalogue has no say
@@ -7690,15 +8432,26 @@ function showCircle(id, circle, policy) {
       // a BOOKMARK opened from the "+" sheet: this circle, that op's form — the same path a tap on the entry takes here
       if (_pendingPinOpen?.circleId === id) {
         const want = _pendingPinOpen; _pendingPinOpen = null;
-        const entry = circleAttachMenu.find((e) => e.appOrigin === want.appOrigin && e.opId === want.opId);
+        const entry = circleAttachMenu.find((e) => attachEntryPinnable(e) && e.appOrigin === want.appOrigin && e.opId === want.opId);
         if (entry) Promise.resolve().then(() => attachCommandDispatch(entry)).catch(() => {});
       }
     } catch { circleAttachMenu = []; }
     try { rerender(); } catch { /* the circle may have closed */ }
+    // …and once the roster says who I am here, the "+" again: an admin gets the admin's acts, a member is sure not to
+    try {
+      const role = await ensureMyRole();
+      if (getActiveCircle() !== id || role === null) return;
+      circleAvailabilityNow = await circleOpAvailability(id, { isAdmin: adminStateOf(role) });
+      circleAttachMenu = circleAttachEntriesNow();
+      rerender();
+    } catch { /* the "+" stays as it was */ }
   })();
   // per-circle bottom tabs derived from policy.features.
   const tabs = buildCircleTabs(policy, t);
-  let activeTab = DEFAULT_CIRCLE_TAB;
+  // opened again because its policy moved while it was open: back on the tab the person was on, while it is still there
+  const reopenTab = _reopenOnTab?.circleId === id ? _reopenOnTab.tab : null;
+  _reopenOnTab = null;
+  let activeTab = reopenTab && tabs.some((x) => x?.id === reopenTab) ? reopenTab : DEFAULT_CIRCLE_TAB;
   // Chat ↔ Screen pill state, persisted per circle. §4 — the
   // admin's policy.view sets the landing surface until the user overrides.
   let viewMode = readViewMode(id, policy);
@@ -7753,29 +8506,30 @@ function showCircle(id, circle, policy) {
   // so PEERS render the same chip — the inline thumb is sealed with the circle key the
   // receiving shell's gateway already composes an opener for.
   async function circleAttachMedia(file) {
-    if (!circleMedia) return;
-    const embed = await createMediaEmbed({}, {
+    // the tap never does nothing: a circle with no sealed media yet says so (the phone says the same)
+    if (!circleMedia) { _circleRender?.botBubble(t('media.no_gateway')); return; }
+    // the one shared step both shells run for the "+ → File" entry: seal it, then the line that says it
+    const r = await circleFileMessage({
       file, mediaGateway: circleMedia.mediaGateway, encodeImage: encodeImageFile,
       localActor: LOCAL_ACTOR, t,
     });
-    if (!embed || embed.ok === false) {
-      _circleRender?.botBubble(embed?.error ?? t('media.upload_failed', { error: '' }));
+    if (!r.ok) {
+      if (!r.cancelled) _circleRender?.botBubble(r.error);
       return;
     }
-    const msgId = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}`;
-    const ts = Date.now();
-    const text = t('circle.media.outgoing', { name: file?.name ?? '' });
+    const { embed, text } = r;
     // Local append keeps the FULL embed (incl. `stored`); the fan-out's wire copy is
     // whitelist-projected inside broadcastCircleFanOut.
-    eventLog.append(circleChatMessageEvent({
-      msgId, ts, circleId: id, actor: LOCAL_ACTOR, text, scope: 'circle', card: embed,
-    }));
+    const { msgId, ts } = appendCircleLine({ eventLog, circleId: id, text, card: embed });
     rerender();
     broadcastFanOut({ msgId, text, ts, card: embed });
   }
   let noticeboardPosts = [];
   let noticeboardIntent = 'ask';
   let noticeboardBusy = false;
+  let noticeboardQuietOffer = null;   // {driverKey, label, word} after a few "not for me" on one label, until answered
+  let noticeboardDraft = '';   // what the person typed, kept until the post lands (sendKeepingWords)
+  let noticeboardLabelsOn = [];   // the label chips the person tapped on, kept with the words
   // Taken (tasks) tab — the circle's tasks, projected to stream rows via the shared
   // `buildTaskRows`. Loaded from the composed tasks agent's `listOpen` (scoped to THIS
   // circle by the explicit `circleId` arg the tasks resolver reads). Refreshed on open,
@@ -7854,6 +8608,7 @@ function showCircle(id, circle, policy) {
         // translator does the conversion (web ≡ mobile) — reading `kind` straight into the badge is
         // what printed `CIRCLE.NOTICEBOARD.INTENT.BORROW` on both shells.
         type:         noticeboardIntentOf(it),
+        postType:     it.postType ?? it.type ?? null,   // the stored type: what the matcher reads (postSide)
         addedBy:      it.addedBy,
         // The roster label, through the same reveal ladder the conversation and the screen-mode
         // noticeboard block use — this tab showed a shortened raw address at every post while the
@@ -7889,6 +8644,13 @@ function showCircle(id, circle, policy) {
           posts:      noticeboardPosts,
           // the drivers of the self this device is in this circle (a persona's circle is the persona's)
           getDrivers: async () => (await rawCallSkill('agents', 'getProfileDrivers', { id: profileIdOfCircle(id) }))?.drivers ?? {},
+          // a driver that self switched off for matching in this circle is not compared
+          getMatchModes: () => matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id }),
+          // a post or a label I said "not for me" to is not shown as a match again
+          getDeclines: () => matchDeclines.read(),
+          // a model's unusable answer about a post is said under it, unless the person chose silence
+          dropSilently: judgeDropSilentlyOf(rawCallSkill),
+          t,
         });
       } catch { /* resonance is a nicety; never block the board */ }
     } catch { noticeboardPosts = []; }
@@ -8026,28 +8788,34 @@ function showCircle(id, circle, policy) {
   // encode a picked image into the inbound-attachment shape + hold it pending.
   async function noticeboardAttach(file) {
     try {
-      const encoded = await encodeImageFile(file);
+      // encoded for the circle's file cap: every member gets a copy (the fan bucket refuses more)
+      const encoded = await encodeImageFile(file, { maxBytes: FAN_FILE_MAX_BYTES });
       if (!encoded) return;
       noticeboardPendingAttachment = { encoded, thumbnail: encoded.thumbnail, name: file?.name || '' };
     } catch (err) {
-      globalThis.alert?.(t('circle.noticeboard.attach_failed', { defaultValue: err?.message ?? 'attach failed' }));
+      // a type outside the one list names what is allowed (attachRefusal, the decision both shells call)
+      const refusal = attachRefusal(err);
+      globalThis.alert?.(t(refusal.key, refusal.vars));
       noticeboardPendingAttachment = null;
     }
     rerender();
   }
 
-  async function noticeboardPost({ intent, text, dueAt }) {
+  async function noticeboardPost({ intent, text, dueAt, requiredSkills, categoryId }) {
+    noticeboardDraft = text;
     noticeboardBusy = true; rerender();
     const pending = noticeboardPendingAttachment;
-    try {
-      await pinboardCall('pinboard', 'postRequest', {
-        intent, text,
-        ...(dueAt ? { dueAt } : {}),
-        ...(pending ? { attachments: [pending.encoded] } : {}),
-      });
-      noticeboardPendingAttachment = null;   // consumed on success; keep it on failure so the user can retry
-    }
-    catch (err) { globalThis.alert?.(t(scopedWriteFailureKey(err))); }
+    const { landed, failureKey } = await sendKeepingWords(() => pinboardCall('pinboard', 'postRequest', {
+      intent, text,
+      ...(dueAt ? { dueAt } : {}),
+      // the labels the person tapped on and their category (the composer's chips, `postLabelArgs`)
+      ...(Array.isArray(requiredSkills) && requiredSkills.length ? { requiredSkills } : {}),
+      ...(categoryId ? { categoryId } : {}),
+      ...(pending ? { attachments: [pending.encoded] } : {}),
+    }));
+    // consumed when it landed; on a refusal the words and the image stay so the person can post again
+    if (landed) { noticeboardDraft = ''; noticeboardLabelsOn = []; noticeboardPendingAttachment = null; }
+    else globalThis.alert?.(t(failureKey));
     noticeboardBusy = false;
     await loadNoticeboard();
   }
@@ -8068,23 +8836,23 @@ function showCircle(id, circle, policy) {
     if (!entry || !entry.opId) return;
     const required = (Array.isArray(entry.params) ? entry.params : []).filter((p) => p?.required);
     if (required.length > 0) { openAttachEntryForm(entry); return; }
-    await runComposerOp(entry.opId, {}, entry.appOrigin);
+    await runComposerOp(entry.opId, attachEntryArgs(entry), entry.appOrigin);
   }
 
   /** The op's own form, in the docked page panel — the same one the Advanced drawer opens. */
   function openAttachEntryForm(entry) {
     const origin = entry.appOrigin ?? 'basis';
     const declared = (circleManifestsByOrigin?.[origin]?.operations ?? basisManifest.operations)
-      .find((o) => o.id === entry.opId) ?? { id: entry.opId, params: entry.params };
-    const op = {
-      ...declared,
-      surfaces: { ...(declared.surfaces ?? {}), page: { kind: 'side-panel', title: entry.label ? t(entry.label) : entry.opId } },
-    };
+      .find((o) => o.id === entry.opId) ?? null;
+    // the entry's form (its declared fields, its label as title), not the op's raw params: shared with the phone
+    const op = attachFormOp(entry, declared, t);
     openPagePanel({
       container: ensurePagePanel(), doc: document, op, appOrigin: origin,
       // The form dispatches; this is where its reply becomes a card or a note, exactly as a no-arg tap does.
-      callSkill: async (app, opId, args) => runComposerOp(opId, args, app),
+      callSkill: async (app, opId, args) => runComposerOp(opId, attachEntryArgs(entry, args), app),   // a preset's fixed args ride along
       onClose: () => {}, onDispatched: () => {}, t,
+      // a field that names a thing already here (the list an entry goes on) is chosen from THIS circle's, not typed
+      pickerFetcher: makePickerFetcher((app, op, a = {}) => rawCallSkill(app, op, { ...a, circleId: id }), origin, t),
     });
   }
 
@@ -8117,41 +8885,30 @@ function showCircle(id, circle, policy) {
     // A note is the bot's local answer to the person who asked — `botBubble` defaults it to scope
     // 'self', which is exactly right: `/whoami` carries a session id and nobody else's business.
     if (out.kind === 'note') { _circleRender?.botBubble(out.text); return; }
-    const msgId = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}`;
-    const ts = Date.now();
     // The card's own row actions — claim the task, RSVP the event, share it on. A card without them is
     // a picture of a thing; with them it is the thing, which is the whole reason a card beats a line of
     // text. The buttons are the manifest's answer (`computeEmbedButtons`), not this shell's.
     let buttons;
     try { buttons = computeEmbedButtons({ manifestsByOrigin: circleManifestsByOrigin ?? {}, embed: out.card }); }
     catch { buttons = undefined; }
-    eventLog.append(circleChatMessageEvent({
-      msgId, ts, circleId: id, actor: LOCAL_ACTOR, text: out.text, scope: 'circle', card: out.card,
-      buttons: buttons?.length ? buttons : undefined,
-    }));
+    const { msgId, ts } = appendCircleLine({ eventLog, circleId: id, text: out.text, card: out.card,
+      buttons: buttons?.length ? buttons : undefined });
     rerender();
     broadcastFanOut({ msgId, text: out.text, ts, card: out.card });
   }
 
   // Sealed media (2026-07-11): open the full-size image by unsealing the blob through THIS
   // circle's media gateway (`openFullImage` → `openBlob`, gated + decrypted client-side) —
-  // the SAME read path basis's own circle images use. No pinboard byte round-trip: pinboard
-  // holds only the opaque pointer. The sealed thumbnail (already opened for the chip) stands
-  // in while the full image resolves, and on a wrong key / denial we keep it.
-  async function noticeboardViewAttachment({ att }) {
-    const line = att && att.source;
-    if (circleMedia && line && typeof line === 'object' && line.enc) {
-      try {
-        const { bytes, media } = await circleMedia.openFullImage(line);
-        const mime = (media && media.mime) || att.mime || 'image/jpeg';
-        showImageModal(`data:${mime};base64,${bytesToStdB64(bytes)}`);
-        return;
-      } catch { /* denied / wrong key → fall back to the sealed thumbnail below */ }
-    }
-    if (att && att.thumbnail) showImageModal(att.thumbnail, { pending: true });
+  // the SAME read path basis's own circle images use. Not held here: the sealed thumbnail shows,
+  // marked waiting, the poster is asked, and the picture replaces it when it comes
+  // (`viewCircleFile`, the one decision web and phone call).
+  async function noticeboardViewAttachment({ post, att }) {
+    let paint = null;
+    await viewCircleFile({ media: circleMedia, att, post, circleId: id, callSkill: pinboardCall,
+      show: (uri, st) => { if (paint) paint(uri, st); else paint = showImageModal(uri, st); } });
   }
 
-  async function noticeboardAction({ action, post, responder = null, match = null }) {
+  async function noticeboardAction({ action, post, responder = null, match = null, word = null, accept = false }) {
     // Opened AFTER the board reload below — the reload repaints the circle view, and a thread opened
     // before it was painted over the instant it appeared (browser story 4 found it).
     let openThreadWith = null;
@@ -8164,12 +8921,15 @@ function showCircle(id, circle, policy) {
         const r = await replyToPost({
           callSkill: pinboardCall, contactChannel: circleContactChannel, itemId: post.id, body,
           notePeer: (addr) => circlePeerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() }),
-          identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr,
+          identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr, persona: profileIdOfCircle(id),
         });
         toldTap(r);
-        if (r.ok && r.toPubKey) openThreadWith = r.toPubKey;
+        if (r.ok && r.contactId) openThreadWith = r.contactId;
       } else if (action === 'cancel') {
-        toldTap(await pinboardCall('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' }));
+        const done = await pinboardCall('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' });
+        toldTap(done);
+        // its files go from this device only (forgetPostFiles, decisions 2026-12-23)
+        await forgetPostFiles({ media: circleMedia, post, result: done });
       } else if (action === 'report') {
         // §8 unification — a post report is now a governance report event (propagates +
         // shows in the governance Reports section + act→remove), not the older reportPost item.
@@ -8178,9 +8938,9 @@ function showCircle(id, circle, policy) {
       } else if (action === 'markReturned') {
         toldTap(await pinboardCall('pinboard', 'markReturned', { requestId: post.id }, { door: 'tap' }));
       } else if (action === 'askMatch' && match) {
-        // Ask: the contact thread with the person who offers it (nothing is sent until I write)
+        // the contact thread with the person who offers it: after a question was sent, or where none can be
         const choice = (post.matches ?? []).find((m) => m.webid === match);
-        const threadId = askMatchThreadId(choice, { identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
+        const threadId = askMatchThreadId(choice, { persona: profileIdOfCircle(id), identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
         if (threadId) {
           if (!contactThreads.has(threadId)) contactThreads.set(threadId, { name: choice.label, peerAddr: choice.address, messages: [] });
           await showContactThread(threadId);
@@ -8188,6 +8948,14 @@ function showCircle(id, circle, policy) {
         return;
       } else if (action === 'skipMatch' && match) {
         await askMatchSkips.add(post.id, match);
+      } else if (action === 'notForMe') {
+        // this post only, or (with a word) no more matches on that label; after a few it offers the quiet setting
+        const modeOf = await matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id });
+        noticeboardQuietOffer = (await sayNotForMe({ declines: matchDeclines, post, word, modeOf })).offerQuiet;
+      } else if (action === 'quietOffer') {
+        const offer = noticeboardQuietOffer;
+        noticeboardQuietOffer = null;
+        if (accept && offer) await setMatchMode({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id, key: offer.driverKey, mode: 'quiet' });
       } else if (action === 'accept' && responder) {
         toldTap(await pinboardCall('pinboard', 'acceptResponder', { requestId: post.id, responderWebid: responder }, { door: 'tap' }));
       } else if (action === 'mute') {
@@ -8219,12 +8987,23 @@ function showCircle(id, circle, policy) {
     // Shared fan-out (Phase 2); onChange = web's rerender. `signStatement` is the chat lane's cutover
     // hook: the already-appended entry is signed in place and the SIGNED statement fans (receivers
     // verify at their rail); without a rail/circle key the legacy plain envelope goes, honestly.
-    broadcastCircleFanOut({
+    fanCircleLine({
       rawCallSkill, circleId: id, msgId, text, ts, card, deliveryStateMap, onChange: rerender,
       signStatement: (cid, mid) => _peerAgent?.chatRail?.signEntry?.(cid, mid) ?? null,
     });
   }
 
+  // Whether this circle's view is what shows: the circle stays the active one while a screen of it (Decisions, settings)
+  // stands in its place, and a background repaint would draw the conversation over that screen.
+  const viewShows = () => getActiveCircle() === id && !!rootEl?.querySelector?.('.circle-view__more');
+  // Which decisions are still open here; read again when a decision or the membership moves, repainted when it differs.
+  let openDecisionsGov = null;
+  const openDecisions = createOpenDecisions({
+    governance: () => (openDecisionsGov ??= shellGovernance()), circleId: id,
+    onChange: () => { if (viewShows()) rerender(); },
+  });
+
+  shownCircleRepaint = () => { if (shownCircleId === id) rerender(); };
   const rerender = () => {
     // the per-circle surface is a CHAT projection: it excludes the log's silent system lane
     // (the silent system lane). The cross-circle Stream tab is the firehose.
@@ -8254,6 +9033,7 @@ function showCircle(id, circle, policy) {
         // bubbles show no label for that window, never a wire-claimed name.
         members:  circleRoster,
         viewerId: myWebid || null,
+        openDecisions: openDecisions.ids(),   // "A decision opened" only while it is open
         policy:   policy?.revealPolicy ?? 'pairwise',
       }),
       deliveryByMessageId,
@@ -8266,6 +9046,9 @@ function showCircle(id, circle, policy) {
     }
     renderCircleView(rootEl, {
       noRelay: !_relayKnownNow,
+      // a task, an entry or a post written here that has not left this device says so (shared: followItemDelivery)
+      itemDeliveryOf: (item) => itemDelivery?.presentationOf(item?.circleId ?? id, item?.id) ?? null,
+      taskItemOf: (row) => taskRowItem(row),   // the tasks tab asks the line by the task's own id, not the row's
       circle, rows, t,
       // §8 — report another member's message to the admins (a governance `message` report).
       onReportMessage: (msgId, row) => {
@@ -8290,7 +9073,7 @@ function showCircle(id, circle, policy) {
       // via the row's `isOwn` path inside the renderer.
       viewerWebid: myWebid || null,
       // null while the roster has not answered (an admin-only ⋯ entry waits greyed), then known: true or false
-      viewerIsAdmin: myCircleRole === null ? null : myCircleRole === 'admin',
+      viewerIsAdmin: adminStateOf(myCircleRole),
       // D / Surface 2 — feeds the ⋯ overflow menu's manifest-projected feature gate.
       policy,
       tabs, activeTab,
@@ -8301,6 +9084,7 @@ function showCircle(id, circle, policy) {
       tasks: circleTasks,
       // the Lists tab: the circle's lists body, painted into the tab
       listsTab: { render: (el) => renderListsInto(el, id) },
+      onYourList: typeof circleHouseholdAgent?.onYourList === 'function' ? () => circleHouseholdAgent.onYourList(id) : null,   // claimed here, on my own list
       ...(attachEntryForType(circleAttachMenu, 'task') ? { onAddTask: addTaskFromTab } : {}),   // only where a task can be made here
       // G16 — the MEMBERS tab's trail-roster + the viewer's own webid (badges "jij").
       // The view only reads these when the members tab is active.
@@ -8332,7 +9116,7 @@ function showCircle(id, circle, policy) {
         const help = parseHelpAction(b?.action);
         if (help) { handleHelpAction(id, help); return; }
         // One-tap fallback accept (the offer bubble's button).
-        if (b?.action === 'delivery:allow-fallback') { acceptFallbackOffer(); return; }
+        if (b?.action === FALLBACK_OFFER_ACTION) { acceptFallbackOffer(); return; }
         // The caretaker signing for the appointment nobody made (the notice bubble's button).
         if (b?.action === 'caretaker:acknowledge') { acknowledgeCaretakerNotice(); return; }
         // "A decision opened" leads in: the Decisions screen, the same call the circle menu's entry makes
@@ -8357,7 +9141,13 @@ function showCircle(id, circle, policy) {
       // media — the sealed attach affordance + the chip's opener. Both null until the
       // circle's media composition resolves (and forever for p0/p1 — sealed-only).
       onAttachMedia: circleMedia ? circleAttachMedia : null,
-      media: circleMedia ? { opener: circleMedia.mediaGateway.opener } : null,
+      // the card's View opens the file through THIS circle's media (a picture in the lightbox; a PDF, song or text as itself);
+      // one this device does not hold is asked of the member who posted the message (openCircleCardLine, as the phone does)
+      media: circleMedia ? { opener: circleMedia.mediaGateway.opener, openFull: async (line, { posterRef = null } = {}) => {
+        const r = await openCircleCardLine({ media: circleMedia, line, circleId: id, posterRef, callSkill: pinboardCall });
+        if (r.error) throw new Error(r.error);
+        return r.res;
+      } } : null,
       // (J4) — the projected attach menu for the chat composer's "+". The FILE
       // entry (embed-file) uses onAttachMedia above; every other entry dispatches
       // via onAttachCommand → dispatchReady (params gathered by the form machinery).
@@ -8372,7 +9162,17 @@ function showCircle(id, circle, policy) {
         intent:   noticeboardIntent,
         busy:     noticeboardBusy,
         onPost:   noticeboardPost,
+        draft:    noticeboardDraft,
+        onDraft:  (v) => { noticeboardDraft = v; },
+        labelsOn: noticeboardLabelsOn,
+        onLabels: (v) => { noticeboardLabelsOn = v; },
         onAction: noticeboardAction,
+        quietOffer: noticeboardQuietOffer,
+        // Ask under a match: a question to that member about what they offer, my ask's own words to start with
+        ...(_peerAgent?.offeringAsks?.ask ? {
+          onSendAsk: (post, m, text) => sendOfferingAsk({ ask: _peerAgent.offeringAsks.ask, circleId: id, who: m.webid, offering: m.offering, text }),
+          askStateOf: (post, m) => askStateIn(offeringAskStates, `${id}|${post.id}|${m.webid}|${m.offering}`, { text: post.text ?? '' }),
+        } : {}),
         onIntent: (it) => { noticeboardIntent = it; rerender(); },
         // inline image attachments. The attach affordance is gated on the SAME
         // resolved media composition (`circleMedia` = getCircleMediaComposition(id, policy))
@@ -8415,6 +9215,7 @@ function showCircle(id, circle, policy) {
       deliveryStateFor: (msgId) => deliveryStateMap.get(msgId),
       deliveryReasonFor: (msgId) => deliveryStateMap.reasonOf(msgId),
       deliveryWaitingFor: (msgId) => deliveryStateMap.waitingOf?.(msgId) ?? null,
+      deliveryRelayGaveUpFor: (msgId) => deliveryStateMap.relayGaveUpOf(msgId),
       localActor: LOCAL_ACTOR,
       // δ.2 — retry on the failed icon tap.  Re-fires the SAME msgId
       // (idempotent receiver-side dedup).  Looks up the original text
@@ -8464,7 +9265,13 @@ function showCircle(id, circle, policy) {
         // Re-materialize so the row's own ordering reflects the new count.
         loadScreen();
       },
-      onBack:   showLauncher,
+      // back to where the head says it goes: the circle list, or Contacten for a contact's conversation (the help bot)
+      onBack:   () => {
+        if (circleViewHead(circle, t).back.to !== 'contacten') { showLauncher(); return; }
+        setActiveCircle(null);
+        try { sessionStorage.removeItem(storageName('activeCircle')); } catch { /* ignore */ }
+        showContacts().catch(() => {});
+      },
       onSend:   async (text) => {
         const line = String(text ?? '').trim();
         if (!line) return;
@@ -8624,11 +9431,10 @@ function showCircle(id, circle, policy) {
         // fanning out; replies render into the circle stream via _circleRender. 
         // Optimistic local append + best-effort peer fan-out. The msgId is shared so receiver-side dedup
         // suppresses any echo. δ.2 tracks delivery state (pending → sent | failed) for the bubble icon.
-        const msgId = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}`;
-        const ts    = Date.now();
         // A plain typed line fans out to the whole circle → scope 'circle'. (A line the bot
-        // intercepts as a command posts its OWN scoped reply; the user's words still went out.)
-        eventLog.append(circleChatMessageEvent({ msgId, ts, circleId: id, actor: LOCAL_ACTOR, text: line, scope: 'circle' }));
+        // intercepts as a command posts its OWN scoped reply; the user's words still went out.) Step one of the one
+        // send of a circle line (`circleLine.js`, the "+" message takes the same); the bot or the fallback fans it.
+        const { msgId, ts } = appendCircleLine({ eventLog, circleId: id, text: line });
         rerender();
         // Task #13 Phase 2 — standing help Q&A. When the Onderling-bot is ADDRESSED in this circle (the
         // 1:1 help circle: always; a group: only when @-tagged, per the shared `botIsAddressed` gate),
@@ -8683,7 +9489,7 @@ function showCircle(id, circle, policy) {
       const mid = `circle-${id}-${Date.now()}-${(seq += 1).toString(36)}-bot`;
       // S6.A — opts.buttons ride payload.buttons. scope ('self'|'circle') — a bot reply is
       // private unless it represents a shared action; absent → renderer defaults to 'self'.
-      eventLog.append(circleChatMessageEvent({ msgId: mid, ts: Date.now(), circleId: id, actor: 'bot', text, buttons: opts?.buttons, scope: opts?.scope ?? (opts?.review ? 'self' : undefined), embeds: opts?.embeds, review: opts?.review, provenance: opts?.provenance, consent: opts?.consent }));
+      eventLog.append(circleChatMessageEvent({ msgId: mid, ts: Date.now(), circleId: id, actor: 'bot', text, buttons: opts?.buttons, scope: opts?.scope ?? (opts?.review ? 'self' : undefined), embeds: opts?.embeds, review: opts?.review, provenance: opts?.provenance, consent: opts?.consent, said: opts?.said ?? undefined }));
       rerender();
     },
     // Local echo of the user's own line. Local-only — NOT fanned out to peers.
@@ -8703,6 +9509,7 @@ function showCircle(id, circle, policy) {
       tr: t,
       reason: deliveryStateMap.reasonOf(msgId),
       waiting: deliveryStateMap.waitingOf?.(msgId) ?? null,
+      relayGaveUp: deliveryStateMap.relayGaveUpOf(msgId),
       onRetryDelivery: (retryId) => {
         const evt = eventLog.query({ excludeMuted: true }).find((e) => e.id === retryId);
         const text = evt?.payload?.text;
@@ -8723,9 +9530,54 @@ function showCircle(id, circle, policy) {
   // Taken tab — load the circle's tasks in the background so the tab is populated the
   // moment it's opened (a task created via /addtask or the bot also lands here). Fail-soft.
   loadTasks().catch(() => {});
+  // …and the OPEN Tasks tab follows the circle's change feed (the Lists tab's way, the phone's too): a task made by the
+  // tab's own form, the "+", the bot or a member paints without the tab being left. One follower: opening another
+  // circle replaces it, and a circle no longer open stops it.
+  const stopFollowingTasks = followCircleChanges({
+    onCircleChanged: circleHouseholdAgent?.onCircleChanged, circleId: id, owner: TASKS_TAB_FOLLOWER,
+    onChange: () => {
+      if (getActiveCircle() !== id) { stopFollowingTasks(); return; }
+      if (activeTab === 'tasks') loadTasks().catch(() => {});
+    },
+  });
+  // The circle's settings can change while it is open (an admin's save on another device, a vote decided). Its tabs,
+  // gates and "+" are drawn from the policy read on opening, so a change the policy store announces (whichever path
+  // wrote it; the change feed fires earlier, when the statement lands) opens it again on the same tab. Only while this
+  // circle's view is what shows: on another screen (its settings), the way back opens it from the policy anyway. What the
+  // person is doing is kept: the composer's text survives the render (circleView.js), and an open form panel (a task
+  // being filled in) holds the redraw until it closes, since its answer lands through this view.
+  _stopFollowingOpenPolicy?.();
+  let holding = false;
+  const redrawIfMoved = async () => {
+    if (getActiveCircle() !== id) { stopFollowingPolicy(); return; }
+    if (!viewShows()) return;
+    const panel = document.getElementById('page-panel');
+    if (panel && !panel.hidden) {
+      if (holding) return;
+      holding = true;
+      const watch = new MutationObserver(() => {
+        if (!panel.hidden) return;
+        watch.disconnect(); holding = false;
+        redrawIfMoved().catch(() => {});
+      });
+      watch.observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+      return;
+    }
+    let now = null;
+    try { now = await policyStore.get(id); } catch { return; }   // not readable: the circle stays as drawn
+    if (getActiveCircle() !== id || !policyMoved(policy, now)) return;
+    stopFollowingPolicy();
+    _reopenOnTab = { circleId: id, tab: activeTab };
+    showDetail(id).catch(() => {});
+  };
+  const stopFollowingPolicy = onCirclePolicyChange((cid) => { if (cid === id) redrawIfMoved().catch(() => {}); });
+  _stopFollowingOpenPolicy = stopFollowingPolicy;
   // Sender labels (batch 4) — the chat tab needs the roster the moment it paints, not first when
   // the MEMBERS tab is opened. Same lazy loader; it rerenders on completion. Fail-soft.
   loadRoster().catch(() => {});
+  _stopOpenDecisions?.();
+  _stopOpenDecisions = openDecisions.follow(eventLog);
+  openDecisions.refresh().catch(() => {});
   // Task #13 — first time the help circle opens, run the guided onboarding conversation as the
   // Onderling-bot's chat (idempotent via the persisted onboardingDone flag + a per-session guard).
   maybeStartOnboarding(id).catch((err) => console.warn('[circleApp] onboarding start failed', err?.message ?? err));
@@ -8785,7 +9637,7 @@ async function showSkills(id) {
     skill,
     t,
     onChange: (patch) => { skill = mergeOffering(skill, patch); rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     onSave: async () => {
       await offeringDrafts.save(id, skill);
       showDetail(id);
@@ -8852,7 +9704,7 @@ function showRecipeEditor(circleId) {
       circleId,
       onIncomingApplied: () => clearPending(),
       onIncomingDiscarded: () => clearPending(),
-      onBack:         () => showDetail(circleId),
+      onBack:         () => showDetail(circleId), backLabel: circleBackLabel(circleId),
       onOpenRecipe:   (rid) => { mode = 'recipe'; editingRecipeId = rid; rerender(); },
       onBackToBook:   () => { mode = 'book'; editingRecipeId = null; rerender(); },
       onAddRecipe:    (name) => apply((cur) => addRecipe(cur, name)),
@@ -8994,15 +9846,14 @@ function showFolio(id) {
     },
     // descend into / climb out of folders derived from file paths.
     onNavigate: (path) => { currentPath = path; rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
   });
   rerender();
   load();
   loadCaps();   // resolve the capability matrix, then re-render.
 }
 
-// Circle rules document (boards 3B/3C) — editor persists per circle
-// (cc.circleRules.<id>); "preview" shows the Agree/Decline consent screen.
+// Circle rules document: "preview" shows the Agree/Decline consent screen.
 // Threading the consent into the real join flow is the follow-on.
 // THE CIRCLE'S RULES: the screen reads the circle's rules head (what the invite carries and a joiner agrees to) and
 // saves through the circle's rule for changing them (governanceDoors.js): where any admin may, written at once and
@@ -9016,7 +9867,7 @@ async function showRules(id) {
     t,
     notice,
     onChange: (patch) => { doc = normalizeRulesDoc({ ...doc, ...patch }); rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     onSave: async () => {
       let r;
       try { r = await changeRulesDoor({ governance: shellGovernance(), circleId: id, rules: rulesForSave(head, doc), actorRef: mySelfIn(id) ?? null }); }
@@ -9030,11 +9881,10 @@ async function showRules(id) {
 }
 
 // Advisor cooldown (≤1 card/month) persists per-circle in localStorage.
-const advisorSeenKey = (id) => `cc.advisorShown.${id}`;
 function showAdvisor(id) {
   const rerender = () => {
     let lastShownAt = null;
-    try { const s = localStorage.getItem(advisorSeenKey(id)); if (s) lastShownAt = Number(s); } catch { /* ignore */ }
+    try { const s = localStorage.getItem(advisorShownKey(id)); if (s) lastShownAt = Number(s); } catch { /* ignore */ }
     const advice = computeAdvice({
       events: eventLog.query({ excludeMuted: true }),
       circleId: id,
@@ -9045,10 +9895,10 @@ function showAdvisor(id) {
       t,
       onTooBusy: () => { eventLog.append(makeTooBusyEvent({ circleId: id })); rerender(); },
       onDismiss: () => {
-        try { localStorage.setItem(advisorSeenKey(id), String(Date.now())); } catch { /* ignore */ }
+        try { localStorage.setItem(advisorShownKey(id), String(Date.now())); } catch { /* ignore */ }
         rerender();
       },
-      onBack: () => showDetail(id),
+      onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     });
   };
   rerender();
@@ -9058,6 +9908,8 @@ function showAdvisor(id) {
 // viewer (me) may see of THAT member. The sees/hides split re-runs the built
 // reveal rules (memberPersonaView → splitViewAsAttributes); this only fetches my
 // webid + the circle policy and draws the returned split.
+// the Ask buttons' states (what is typed, what was said), per circle, member and offering: this page's lifetime
+const offeringAskStates = new Map();
 async function showMemberPersona(id, member) {
   if (!member) { showDetail(id); return; }
   const policy = (await policyStore.get(id))?.revealPolicy ?? 'pairwise';
@@ -9069,7 +9921,15 @@ async function showMemberPersona(id, member) {
   const _comp = await getCircleMediaComposition(id, policy).catch(() => null);
   const resolvePicture = makeCirclePictureResolver(_comp?.mediaGateway?.opener);
   renderMemberPersonaCard(rootEl, {
-    member, split, t, onBack: () => showDetail(id), resolvePicture,
+    member, split, t, onBack: () => showDetail(id), backLabel: circleBackLabel(id), resolvePicture,
+    ...(_peerAgent?.offeringAsks?.ask && member.circleAddress && member.id !== myWebid ? {
+      onSendAsk: (o, text) => sendOfferingAsk({ ask: _peerAgent.offeringAsks.ask, circleId: id, who: member.id, offering: o.text, text }),
+      askStateOf: (o) => askStateIn(offeringAskStates, `${id}|card|${member.id}|${o.key}`),
+      onOpenThread: () => {
+        const threadId = askMatchThreadId({ address: member.circleAddress }, { persona: profileIdOfCircle(id), identityOf: (addr) => _peerAgent?.identityOfAddress?.(addr) ?? addr });
+        if (threadId) showContactThread(threadId);
+      },
+    } : {}),
     // §8 — file a report against this member (goes to the circle's admins).
     onReport: (m) => {
       const ref = m?.webid || m?.id;
@@ -9094,22 +9954,6 @@ function circlePictureResolver(circleId, policy = null) {
   };
 }
 
-// Resolve a profile-picture SEALED media ref → an object-URL of its sealed inline
-// thumbnail (avatar-sized; no gate/fetch — the thumb ships in the manifest line),
-// via the circle's content opener. Undefined when no opener; null when no thumb /
-// unseal fails (the card then leaves an empty <img>, never plaintext).
-function makeCirclePictureResolver(opener) {
-  if (typeof opener !== 'function') return undefined;
-  return (ref) => {
-    try {
-      const bytes = openThumbnail({ line: ref, opener });
-      if (!bytes) return null;
-      const mime = (ref && ref.enc && ref.enc.mime) || 'image/jpeg';
-      return URL.createObjectURL(new Blob([bytes], { type: mime }));
-    } catch { return null; }
-  };
-}
-
 // The profile-picture seal path lives ONCE in the shared module (web ≡ mobile);
 // this shell only injects its identity + dev bucket + per-circle composition getter.
 // `getSelfMediaComposition` memoises the owner-sealed SOURCE composition (sealed to my
@@ -9119,7 +9963,7 @@ let _selfMediaComp;
 function getSelfMediaComposition() {
   if (_selfMediaComp === undefined) {
     _selfMediaComp = buildSelfMediaComposition({
-      identity: circleCoreAgent?.identity, bucket: devMediaBucket, localActor: LOCAL_ACTOR,
+      identity: circleCoreAgent?.identity, bucket: selfMediaBucket, localActor: LOCAL_ACTOR,
     }).catch(() => null);
   }
   return _selfMediaComp;
@@ -9133,9 +9977,7 @@ const resealPersonaMediaForCircle = makeResealMediaForCircle({
 // Wave C tail A — fan a just-appended governance/report event to the circle's members so
 // the one log replicates (receivers ingest it into their own EventLog). Best-effort; the
 // stable entry id is the msgId so re-delivery dedups. Injected into bindCircleGovernance.
-// When the governance panel is open, an ingested peer event re-renders it live (set by
-// showGovernance's rerender; nulled on back). null ⇒ panel closed, nothing to refresh.
-let _govRerender = null;
+// An open governance panel follows its circle through the agent's change feed (showGovernance), not through this.
 // "A decision opened" is RENDERED from the proposal statement on the log (`governanceNotices.js`, through
 // `chatRows`) — the appended `gov-notif` nudge that used to live here is retired (2-TER's rule: no write
 // whose payload is derivable from an entry already on the log). `type: 'notification'` keeps its real job.
@@ -9172,8 +10014,8 @@ async function showGovernance(id) {
   const gov = shellGovernance({ myWebid });
   rootEl.innerHTML = '';
   const back = document.createElement('button');
-  back.type = 'button'; back.className = 'cc-btn cc-btn--quiet cc-governance__back'; back.textContent = t('circle.back');   // the key carries its own arrow
-  back.addEventListener('click', () => { _govRerender = null; showDetail(id); });
+  back.type = 'button'; back.className = 'cc-btn cc-btn--quiet cc-governance__back'; back.textContent = circleBackLabel(id);   // back to the circle, named (it said "← ← circles": the button added an arrow to the key's)
+  back.addEventListener('click', () => { showDetail(id); });
   rootEl.appendChild(back);
   const host = document.createElement('div');
   rootEl.appendChild(host);
@@ -9234,7 +10076,12 @@ async function showGovernance(id) {
       },
     });
   };
-  _govRerender = rerender;   // let an ingested peer vote/report refresh the open panel live
+  // an OPEN panel follows its circle: a proposal or a vote from another device paints live (the agent says a governance
+  // statement in its log is a change to the circle; the phone's Decisions screen follows the same one)
+  const stopFollowing = followCircleChanges({
+    onCircleChanged: circleHouseholdAgent?.onCircleChanged, circleId: id, owner: host,   // one follower per panel
+    onChange: () => { if (!host.isConnected) { stopFollowing(); return; } rerender().catch(() => {}); },
+  });
   await rerender();
 }
 
@@ -9258,7 +10105,7 @@ async function showSelfView(id) {
     split: selfViewSplit({ me, viewer, policy, circleId: id }),
     t,
     onPickViewer: (v) => { viewer = v; rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
     resolvePicture,
   });
   rerender();
@@ -9273,7 +10120,7 @@ async function showViewAs(id) {
   const rerender = () => renderCircleViewAs(rootEl, {
     members, policy, viewer, t,
     onPickViewer: (v) => { viewer = v; rerender(); },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backLabel: circleBackLabel(id),
   });
   rerender();
   if (resolveSkill) {
@@ -9282,23 +10129,6 @@ async function showViewAs(id) {
       if (getActiveCircle() === id) rerender();
     } catch { /* keep empty */ }
   }
-}
-
-async function showOverride(id) {
-  let working = await overrideStore.get(id);
-  // the circle's admin policy tells us which caps are enabled + opt-outable.
-  let circlePolicy = {};
-  try { circlePolicy = (await policyStore.get(id)) ?? {}; } catch { /* default */ }
-  const rerender = () => renderCircleOverride(rootEl, {
-    override: working,
-    t,
-    sources: circleBaseSources,
-    policy: circlePolicy,
-    onChange: (patch) => { working = mergeMemberOverride(working, patch); rerender(); },
-    onBack: () => showDetail(id),
-    onSave: async () => { _openOverride = await overrideStore.update(id, working); showDetail(id); },
-  });
-  rerender();
 }
 
 // group admin panel (member roster + role changes + remove + announcements). Reached from
@@ -9333,6 +10163,7 @@ async function showAdmin(id) {
     const out = await adminOutboundShares({
       resolveService: _circleServiceFor, fromCircleId: id, circleIds: circlesCache.map((c) => c.id),
       policy: await _circlePolicy(id).catch(() => null),
+      circleNames: Object.fromEntries(circlesCache.filter((c) => c?.name).map((c) => [c.id, c.name])),
     });
     outboundShares = out.shares;
     outboundCanonical = out.revocable;
@@ -9363,7 +10194,7 @@ async function showAdmin(id) {
             // THE DOOR (governanceDoors.js): a role change follows this circle's settings rule; an admin stepping down
             // from their own role goes at once
             const r = await changeRoleDoor({ governance: shellGovernance({ myWebid }), callSkill: rawCallSkill, circleId: id, memberWebid: m.webid, role: control.role, actorRef: mySelfIn(id) ?? myWebid });
-            notice = r.outcome === 'proposed' ? t('circle.admin.role_proposed', { name }) : t(roleChangeNoticeWords(r.outcome === 'done' ? r.result : null, control).key, { name });
+            notice = r.outcome === 'done' ? t(roleChangeNoticeWords(r.result, control).key, { name }) : t(doorNoticeKey(r, { proposed: 'circle.admin.role_proposed' }), { name });
           } catch { notice = t('circle.admin.refused'); }
           busy = false; await load();
         },
@@ -9375,7 +10206,7 @@ async function showAdmin(id) {
     onStopShare: async (s) => {
       if (!s?.itemId) return;
       notice = null; busy = true; rerender();
-      const r = await unshareItemFromCircle({ itemId: s.itemId, fromCircleId: id, toCircleId: s.toCircleId })
+      const r = await unshareItemFromCircle({ itemId: s.itemId, fromCircleId: id, toCircleId: s.toCircleId, wholeShare: true })
         .catch((cause) => ({ ok: false, error: cause?.message ?? 'unknown' }));
       const w = stopShareWords(r, s);
       notice = t(w.key, w.params);
@@ -9389,16 +10220,15 @@ async function showAdmin(id) {
     // a confirm first, as making someone an admin has (the op's own `ui.confirm`): a removal is one tap from a list
     onRemove: (m) => runConfirmGate({ request: removeMemberConfirm({ name: rosterRowShown(m, { viewerId: mySelfIn(id) ?? myWebid, policy: revealPolicy, t }), t }), present: openCircleConfirmDialog, execute: async () => {
       notice = null; busy = true; rerender();
-      let removed = false;
+      let removed = false; let r = null;
       try {
         // THE DOOR (governanceDoors.js): a removal goes through this circle's rule for removing. Where any admin may,
         // it is done at once (governance enacts the whole removal, `removeCircleMember`, and leaves its trail); where
         // the circle decides together, a proposal opens and nobody is removed yet.
         const name = rosterRowShown(m, { viewerId: mySelfIn(id) ?? myWebid, policy: revealPolicy, t });
-        const r = await removeMemberDoor({ governance: shellGovernance({ myWebid }), circleId: id, memberWebid: m.webid, actorRef: mySelfIn(id) ?? myWebid });
-        if (r.outcome === 'done') { removed = true; notice = t('circle.admin.removed', { name }); }
-        else if (r.outcome === 'proposed') notice = t('circle.admin.remove_proposed', { name });
-        else notice = t('circle.admin.refused');
+        r = await removeMemberDoor({ governance: shellGovernance({ myWebid }), circleId: id, memberWebid: m.webid, actorRef: mySelfIn(id) ?? myWebid });
+        removed = r.outcome === 'done';
+        notice = t(doorNoticeKey(r, { done: 'circle.admin.removed', proposed: 'circle.admin.remove_proposed' }), { name });
       } catch { notice = t('circle.admin.refused'); }
       // objective L — auto-revoke: on a SUCCESSFUL removal, rotate this circle's outbound canonical shares away
       // from the departing member (reuses revokeAllForMember → revokeItemShare). BEST-EFFORT — a revoke failure
@@ -9420,7 +10250,7 @@ async function showAdmin(id) {
             recipient: m.webid,
           });
           const w = memberRevokeWords(res);
-          if (w) notice = t(w.key, w.params);
+          notice = afterRemovalNotice(r, notice, w ? t(w.key, w.params) : null);
         } catch { /* best-effort — the removal already succeeded, never block it */ }
       }
       busy = false; await load();
@@ -9476,7 +10306,7 @@ async function showSettings(id) {
       try { await gov.vote({ circleId: id, proposalId: a.proposalId, choice }); } catch { /* it stays open; the note says so */ }
       try { working = await policyStore.get(id); entryPolicy = working; } catch { /* keep the form */ }
       try { ({ proposals: pending } = await openPolicyProposals(gov, id)); } catch { /* */ }
-      refreshLauncherProposals().catch(() => { /* ignore */ });
+      refreshLauncherProposals.now(id);
       rerender();
     };
     return { text: t('circle.settings.proposal_from', { who: a.who, what: policyChangeText(a.changes, t) }), onAccept: () => answer('yes'), onDecline: () => answer('no') };
@@ -9497,8 +10327,18 @@ async function showSettings(id) {
   // source of truth for surfaces; no more hardcoded tr('circle.settings.title')).
   const settingsPage = pageForOp(basisManifest, 'settings');
 
+  // the person's own part of the page (circleOwnSettings.js): their override, saved at once by its row
+  let ownOverride = null;
+  try { ownOverride = (await overrideStore.get(id)) ?? null; } catch { ownOverride = null; }
+  const ownOpenFolds = new Set();   // the own part's folds the person opened, kept across the repaint a switch makes
   const rerender = () => renderCircleSettings(rootEl, {
     saveControl: saveCtl,
+    ownOverride,
+    ownOpenFolds,
+    onSetOwn: async (key, on) => {
+      try { ownOverride = await overrideStore.update(id, circleOwnPatch(key, on, ownOverride)); _openOverride = ownOverride; } catch { /* the row shows what is held */ }
+      rerender();
+    },
     policy: working,
     t,
     // Display theme — the SAME per-device preference "Mijn gegevens" shows, surfaced here too because this
@@ -9577,7 +10417,7 @@ async function showSettings(id) {
       rerender();
       return t('circle.recipeApply.applied');
     },
-    onBack: () => showDetail(id),
+    onBack: () => showDetail(id), backPlace: circleBackPlace(id),
     onSave: async () => {
       if (!asProposal()) {
         // Save says what happened (the walk: it said nothing). The policy save is not an op — a local store and the
@@ -9611,14 +10451,15 @@ async function showSettings(id) {
       // only what changed (applied over the policy as it is when an admin accepts it); nothing changed → nothing to propose
       const patch = policyPatch(entryPolicy, working);
       if (Object.keys(patch).length === 0) { showDetail(id); return; }
-      await gov.propose({
-        circleId: id, action: 'changePolicy', subject: patch,
-        actor: { role: saveCtl.propose ? 'member' : 'admin' },
-      });
+      // the governance handle tells the act strip (governanceActs.js): it says the proposal was sent and what it changes,
+      // as the screen closes on it; not sent → the strip says it failed, and the screen stays
+      const sent = await proposePolicyChange(gov, { circleId: id, patch, asMember: saveCtl.propose === true })
+        .catch((err) => ({ ok: false, error: String(err?.message ?? err) }));
+      if (!sent?.ok) { rerender(); return; }
       try { ({ proposals: pending } = await openPolicyProposals(gov, id)); } catch { /* */ }
       // refresh the launcher's voorstellen badge map so the
       // tile reflects the new pending count on the next launcher visit.
-      refreshLauncherProposals().catch(() => { /* ignore */ });
+      refreshLauncherProposals.now(id);
       showDetail(id);
     },
   });
@@ -9631,11 +10472,47 @@ async function showSettings(id) {
 // fresh start of the app. The page always opens on a FRESH load, before the boot opens a single store: a database this
 // tab already holds cannot be deleted (no store here closes on `versionchange`), so the door only asks for the page
 // (`START_OVER_PAGE_KEY`, a per-tab view choice that clears nothing) and reloads.
-const START_OVER_PAGE_KEY = 'basis.startOverPage';
-const START_OVER_MARK_KEY = `cc-owner-root:${START_OVER_PENDING_KEY}`;
+const START_OVER_PAGE_KEY = storageName('startOverPage');
+const START_OVER_MARK_KEY = `${storageName('vaultOwnerRoot')}${START_OVER_PENDING_KEY}`;
 function openStartOverPage() {
   try { window.sessionStorage.setItem(START_OVER_PAGE_KEY, '1'); } catch { /* the page opens on this load only */ }
   window.location.reload();
+}
+
+// THE LOCK SCREEN (the browser lock): painted at an open when the person locked their Basis in this browser, before
+// the agent exists, so nothing of theirs is behind it. One field, the wrong-code line, and the way out of a forgotten
+// code (the start-over page). The shell paints and passes what was typed; `openKeyDoorAtBoot` asks, the door decides.
+// "Opening" is painted, and the browser given a frame to show it, BEFORE the slow derivation blocks the page.
+function keyDoorLockScreen() {
+  const root = document.getElementById('circle-root') ?? document.body;
+  const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.append(...kids); return n; };
+  const said = el('p', { role: 'alert', class: 'lock-screen__said', 'data-testid': 'lock-said' });
+  // autocomplete off (best effort, browsers differ): a code the browser saved and fills in undoes the lock
+  const field = el('input', { type: 'password', class: 'lock-screen__field', autocomplete: 'off', 'aria-label': t('circle.lock.field'), 'data-testid': 'lock-field' });
+  const open = el('button', { type: 'submit', class: 'cc-btn cc-btn--primary', 'data-testid': 'lock-open' }, t('circle.lock.open'));
+  const forgot = el('button', { type: 'button', class: 'cc-btn cc-btn--link', 'data-testid': 'lock-forgot' }, t('circle.lock.forgot'));
+  forgot.addEventListener('click', () => openStartOverPage());
+  const form = el('form', { class: 'lock-screen__form' }, el('label', {}, t('circle.lock.field'), field), open, said);
+  const page = el('section', { class: 'lock-screen', 'data-testid': 'lock-screen' }, el('h2', {}, t('circle.lock.title')), form, forgot);
+  let answer = null;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!answer) return;
+    const give = answer; answer = null;
+    open.disabled = true; said.textContent = t('circle.lock.opening');
+    const typed = field.value;
+    requestAnimationFrame(() => setTimeout(() => give(typed), 0));
+  });
+  root.replaceChildren(page);
+  return {
+    ask: ({ wrong }) => new Promise((resolve) => {
+      answer = resolve; open.disabled = false;
+      said.textContent = wrong ? t('circle.lock.wrong') : '';
+      if (wrong) field.value = '';
+      field.focus();
+    }),
+    close: () => page.remove(),
+  };
 }
 // The clear takes only what is Basis's by name (basisStorageNames.js): the origin is shared with the public site and the
 // toolbox screen pages. A delete another tab blocks fails the start-over with 'blocked' ("close the other tabs").
@@ -9651,10 +10528,94 @@ async function wipeThisBrowser() {
 async function canClearThisBrowser() {
   return typeof globalThis.indexedDB?.databases === 'function' ? { ok: true } : { ok: false, code: 'cannot-list' };
 }
+// The removal's clear: the start-over's, and what a removal also takes from a browser (the pod sign-in, the service
+// workers with their push subscription, the caches: browserRemoval.js).
+async function wipeThisBrowserForRemoval() {
+  await wipeThisBrowser();
+  await removeBrowserExtras({ localStorage: window.localStorage, sessionStorage: window.sessionStorage, serviceWorker: globalThis.navigator?.serviceWorker ?? null, caches: globalThis.caches ?? null });
+}
+// The one tap at the start before a removal clears (a mark is plain text: one nobody asked for clears nothing alone).
+function askRemoveAtStart() {
+  const root = document.getElementById('circle-root') ?? document.body;
+  return new Promise((resolve) => {
+    // another tab answered first: start again here, with the mark as that answer left it, and say so after the reload
+    const onOther = (e) => { if (e?.data === 'remove-decided') { rememberRemoveAnsweredElsewhere(ANSWERED_ELSEWHERE); window.location.reload(); } };
+    try { tabsChannel()?.addEventListener('message', onOther); } catch { /* this tab only */ }
+    const page = document.createElement('section');
+    page.className = 'start-over';
+    page.dataset.testid = 'remove-at-start';
+    const h = document.createElement('h2');
+    h.textContent = t('circle.remove_everything.confirm_title');
+    const p = document.createElement('p');
+    p.textContent = t('circle.remove_everything.at_start');
+    const button = (key, cls, yes) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `cc-btn ${cls}`;
+      b.dataset.testid = yes ? 'remove-at-start-yes' : 'remove-at-start-no';
+      b.textContent = t(key);
+      b.addEventListener('click', () => {
+        try { tabsChannel()?.removeEventListener('message', onOther); } catch { /* this tab only */ }
+        page.remove(); resolve(yes);
+      });
+      return b;
+    };
+    page.append(h, p, button('circle.remove_everything.confirm_yes', 'cc-btn--danger', true), button('circle.remove_everything.confirm_no', 'cc-btn--quiet', false));
+    root.append(page);
+  });
+}
+// THE START'S ANSWER ANOTHER TAB DECIDED: this tab's "keep it" came after the other's clear began, its "remove" found
+// the mark gone (the other kept it, or removed it and was done), or the other's answer reloaded it while it asked. The
+// tab then starts as that answer left the device, and says so once: a person who chose one thing is not left to find
+// out that the other happened. Kept for the one reload in this tab's session storage (a removal's clear empties it, so
+// the boot takes it before anything is cleared).
+const REMOVE_ANSWERED_KEY = storageName('removeAnsweredElsewhere');
+function rememberRemoveAnsweredElsewhere(code) {
+  try { window.sessionStorage.setItem(REMOVE_ANSWERED_KEY, String(code)); } catch { /* not said after the reload */ }
+}
+function takeRemoveAnsweredElsewhere() {
+  try { const code = window.sessionStorage.getItem(REMOVE_ANSWERED_KEY); window.sessionStorage.removeItem(REMOVE_ANSWERED_KEY); return code || null; } catch { return null; }
+}
+function sayRemoveAnsweredElsewhere(code) {
+  const root = document.getElementById('circle-root') ?? document.body;
+  const words = removeAnsweredWords(code);
+  return new Promise((resolve) => {
+    const page = document.createElement('section');
+    page.className = 'start-over';
+    page.dataset.testid = 'remove-answered-elsewhere';
+    const h = document.createElement('h2');
+    h.textContent = t('circle.remove_everything.title');
+    const p = document.createElement('p');
+    p.setAttribute('role', 'status');
+    p.textContent = t(words.say);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cc-btn cc-btn--primary';
+    b.dataset.testid = 'remove-answered-elsewhere-go-on';
+    b.textContent = t(words.button);
+    b.addEventListener('click', () => { page.remove(); resolve(); });
+    page.append(h, p, b);
+    root.append(page);
+  });
+}
+// A removal of everything that did not finish at this start: what to do, in words; the mark stays, so it goes on by itself.
+function showRemoveNotFinished(code) {
+  const root = document.getElementById('circle-root') ?? document.body;
+  const page = document.createElement('section');
+  page.className = 'start-over';
+  page.dataset.testid = 'remove-not-finished';
+  const h = document.createElement('h2');
+  h.textContent = t('circle.remove_everything.title');
+  const p = document.createElement('p');
+  p.setAttribute('role', 'alert');
+  p.textContent = t(code === 'blocked' ? 'circle.remove_everything.blocked' : 'circle.remove_everything.retry');
+  page.append(h, p);
+  root.replaceChildren(page);
+}
 function showStartOver({ mark = null } = {}) {
   const root = document.getElementById('circle-root') ?? document.body;
   const markerVault = markerVaultOver(window.localStorage);
-  const rootKeyStore = () => pickRootKeyStore({ fallbackVault: makeBrowserVault('cc-owner-root:') });
+  const rootKeyStore = () => pickRootKeyStore({ fallbackVault: makeBrowserVault(storageName('vaultOwnerRoot')) });
   const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'onclick') n.addEventListener('click', v); else n.setAttribute(k, v); } for (const c of kids) n.append(c); return n; };
   const said = el('p', { role: 'alert', class: 'start-over__said' });
   const box = el('textarea', { rows: '4', class: 'start-over__phrase', 'aria-label': t('circle.start_over.phrase_label'), autocomplete: 'off', spellcheck: 'false' });
@@ -9678,7 +10639,7 @@ function showStartOver({ mark = null } = {}) {
         said.textContent = t('circle.start_over.working');
         const r = await startDeviceOver({
           phrase: checked.phrase, fingerprint: checked.fingerprint, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowser,
-          restore: (p) => restorePhraseWithoutAgent({ mnemonic: p, rootKeyStore: rootKeyStore(), chatVault: makeBrowserVault('cc-chat-id:'), markerVault: makeBrowserVault('cc-owner-root:') }),
+          restore: (p) => restorePhraseWithoutAgent({ mnemonic: p, rootKeyStore: rootKeyStore(), chatVault: makeBrowserVault(storageName('vaultChatId')), markerVault: makeBrowserVault(storageName('vaultOwnerRoot')) }),
         }).catch(() => ({ ok: false, code: 'storage' }));
         if (r.ok) { window.location.reload(); return; }
         said.textContent = t({ blocked: 'circle.start_over.error_blocked', 'cannot-list': 'circle.start_over.error_cannot_list' }[r.code] ?? 'circle.start_over.error_storage');
@@ -9709,19 +10670,61 @@ let offerPendingAtBoot = false;
 // App language: a persisted user choice (the Mij toggle) wins over the device locale; localStorage is the pre-boot
 // cache of app.lang. Before the boot's first paint — the start-over page (L1115) paints before the rest of the boot too.
 async function initAppLocale() {
-  let stored = null; try { stored = localStorage.getItem('circle.app.lang'); } catch { /* no storage */ } // pre-boot cache of app.lang
+  let stored = null; try { stored = localStorage.getItem(storageName('language')); } catch { /* no storage */ } // pre-boot cache of app.lang
   await initLocalisation({ lng: (stored === 'nl' || stored === 'en') ? stored : detectDeviceLang() });
 }
 
 async function boot() {
+  armStartLine();   // the start's logo goes after a while even if no screen says so
   // FIRST OF ALL (L1115): a start-over cut short, or the start-over page asked for, opens its phrase page before anything
   // reads or opens a store. A mark clears nothing by itself: the phrase is asked again.
   try {
-    const mark = await readStartOverMark(markerVaultOver(window.localStorage));
+    let mark = await readStartOverMark(markerVaultOver(window.localStorage));
+    let answeredElsewhere = takeRemoveAnsweredElsewhere();   // before a clear empties this tab's session storage
+    // REMOVE EVERYTHING FROM THIS DEVICE, asked in Settings: the clear runs here, before anything opens a store, and the
+    // start goes on as a first start. Not finished (another tab holds a database): said, and the next start tries again.
+    if (isRemoveMark(mark)) {
+      await initAppLocale().catch(() => {}); leaveStartLine();
+      const markerVault = markerVaultOver(window.localStorage);
+      // every tab of this browser answers in turn (a Web Lock): a "keep it" here cannot take the mark from under a clear
+      // another tab began, and a "remove" re-reads after a keep elsewhere
+      const exclusive = removalTurns(globalThis.navigator?.locks ?? null);
+      // a clear that began and did not finish is not asked again: it goes on
+      if (!removeClearBegan(mark) && !(await askRemoveAtStart())) {
+        const kept = await cancelRemoveEverything(markerVault, { exclusive });
+        // another tab began the clear meanwhile: start again, which finishes it, and say so after the reload
+        if (!kept.kept) { rememberRemoveAnsweredElsewhere(kept.code ?? 'clearing'); window.location.reload(); return; }
+        tellOtherTabsRemoveDecided();
+      } else {
+        // the finish reads the mark again (another tab may have kept it meanwhile): nothing asked any more = a start; a
+        // re-read that fails is not finished, said
+        const gone = await finishRemoveEverythingAtBoot({ mark, markerVault, canClear: canClearThisBrowser, wipe: wipeThisBrowserForRemoval, exclusive });
+        if (gone.ran && !gone.ok) { showRemoveNotFinished(gone.code); return; }
+        if (gone.ran) tellOtherTabsRemoveDecided();
+        if (gone.code === ANSWERED_ELSEWHERE) answeredElsewhere = gone.code;
+      }
+      mark = null;
+    }
+    if (answeredElsewhere) { await initAppLocale().catch(() => {}); leaveStartLine(); await sayRemoveAnsweredElsewhere(answeredElsewhere); }
     let asked = false;
     try { asked = window.sessionStorage.getItem(START_OVER_PAGE_KEY) === '1'; window.sessionStorage.removeItem(START_OVER_PAGE_KEY); } catch { /* no page asked */ }
-    if (mark || asked) { await initAppLocale().catch(() => {}); showStartOver({ mark }); return; }
+    if (mark || asked) { await initAppLocale().catch(() => {}); leaveStartLine(); showStartOver({ mark }); return; }
   } catch { /* the ordinary boot */ }
+  // THE KEY DOOR, next (the browser lock): built ONCE here and asked before anything else starts. A locked door paints
+  // the lock screen and the boot waits for the person's secret: no relay socket, no sync, no store opened before it.
+  // The same door, open, is the agent's (an opened door's key lives in that one object).
+  keyDoor = pickRootKeyStore({ fallbackVault: makeBrowserVault(storageName('vaultOwnerRoot')) });
+  try {
+    if ((await keyDoor.status()) === 'locked') {
+      await initAppLocale().catch(() => {});
+      leaveStartLine();
+      const screen = keyDoorLockScreen();
+      await openKeyDoorAtBoot(keyDoor, { askSecret: screen.ask });
+      screen.close();
+    }
+    appLockOn = (await keyDoor.status()) === 'unlocked' && typeof keyDoor.setLock === 'function';
+    listenForOtherTabsLocking();
+  } catch (e) { console.warn(`[key door] could not be asked at the start: ${e?.message ?? e}`); }
   // THE SIGNATURE CHECK: WebCrypto's batch behind the one strict rule, after its self-test (the vectors, an honest and a
   // tampered signature); a browser without Ed25519 in WebCrypto keeps tweetnacl. Reads then check ahead in one batch.
   try { const eq = await installWebSignatureEquation(globalThis.crypto?.subtle); console.info(`[security] signature equation: ${eq.ok ? eq.name : `tweetnacl (${eq.reason})`}`); } catch { /* tweetnacl stays */ }
@@ -9750,7 +10753,7 @@ async function boot() {
   // Hydration happens INSIDE the agent now, at the first moment the content key exists — see the note
   // there. Reading it here, before that, handed back a sealed envelope and started the log empty on
   // every reload. The shell's job is the storage; when to read it is the agent's.
-  const deviceLogIo = backendSnapshotIo(sealedLocalBackend(pickWebBackend('cc-device-log'), { scope: 'cc-device-log' }));
+  const deviceLogIo = backendSnapshotIo(sealedLocalBackend(pickWebBackend(storageName('deviceLog')), { scope: storageName('deviceLog') }));
   rootEl = document.getElementById('circle-root');
   tabBarEl = document.getElementById('circle-tabbar');
   // IS THIS TAB THE BUILD THE SITE SERVES? A page never updates itself: on 2026-09-19 a laptop ran the build from
@@ -9768,8 +10771,10 @@ async function boot() {
   // A LEAVING PAGE WRITES WHAT IS WAITING. The stores save behind a short debounce; a reload or a closed tab inside
   // that window lost the change (an appointment added and the tab closed at once — a tester's first move). Hidden is
   // the last moment a page is sure to get on a phone's browser; pagehide covers a reload and a closed tab.
-  window.addEventListener('pagehide', () => { flushPendingSaves().catch(() => {}); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPendingSaves().catch(() => {}); });
+  // The person's copy on their pod too (the history mirror writes every two seconds): one shared act, `flushOnLeave`.
+  const leave = () => flushOnLeave({ flushPendingSaves, callSkill: circleHouseholdAgent ? (app, op, args) => circleHouseholdAgent.callSkill(app, op, args) : null });
+  window.addEventListener('pagehide', () => { leave().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leave().catch(() => {}); });
   await initAppLocale();
   // A hosted build links back to its site, above everything else (no frame ⇒ nothing).
   renderHostFrame(document.body, { frame: HOST_FRAME, t });
@@ -9813,6 +10818,13 @@ async function boot() {
 
   try {
     const agent = await createRealHouseholdAgent({
+      // the contacts' peer graph, for the router's per-transport addresses: built after the agent (it is sealed with the
+      // agent's content key), so handed as a getter; the agent attaches it, no shell does
+      peerGraph: () => circlePeerGraph,
+      // the key door the boot asked (and, when locked, opened with the person's secret): the agent reads THIS one
+      rootKeyStore: keyDoor,
+      // the person's NKN choices, sealed at rest: every persona's NKN client runs only while the reader says on
+      nknChoices: sealedNknChoiceStore(globalThis.localStorage),
       // the person's one availability record: away matches no offering (the post matcher, on this device)
       availability: () => availabilityStore.get(),
       // the agent's own lines (list and calendar defaults, task confirmations, a paused circle) in the person's language
@@ -9820,7 +10832,7 @@ async function boot() {
       // a circle's appointments are that circle's store's items (read and written with its id); no circle → my own calendar
       ...PERSON_NODE_STORE_OPTS,
       // …which is my OWN store (the own-devices scope): sealed, in IndexedDB, back after a reload
-      ownStore: lazyOwnStore({ dbName: 'cc-own-devices', storeName: 'items' }),
+      ownStore: lazyOwnStore({ dbName: storageName('ownDevices'), storeName: 'items' }),
       publishEvent: publishEventToLog,
       // The membership rider: hand the DEVICE LOG so membership statements ride its membership lane
       // (signed, fanned, verified, caught-up) and the roster folds the rail's verified bodies.
@@ -9847,7 +10859,7 @@ async function boot() {
       // object, never replace it: the give-up consumers ride the same bag.
       secureAgentOpts: {
         ...makeGiveUpConsumers({ deliveryMap: deliveryStateMap }),
-        ...makeCircleMembraneOpts({ overrideStore, groupsIndex: circleGroupsIndex }),
+        ...makeCircleMembraneOpts({ overrideStore, groupsIndex: circleGroupsIndex, policyStore }),   // + the circle's `agents` policy
       },
       // The per-user address-fallback setting, read LIVE (batch 4) — a function, so a toggle flip
       // reaches the very next send without an agent reboot. The seam inside (`reliableSend`'s
@@ -9858,6 +10870,10 @@ async function boot() {
       // from its invite, and nothing else. The seam existed; no shell handed the map in, so the scope was
       // always empty and every circle rode whatever relay came first.
       circlePointsFor: (cid) => relayUrlsForCircle(cid),
+      cardPointsMayBeLocal: CARD_POINTS_MAY_BE_LOCAL,
+      // …and a circle MADE here is recorded on the relay it rides, as a joined one is from its invite: without the
+      // record the founder's sends to it and to its members named no route (every create passes the agent's seam).
+      onCircleMade: ({ circleId }) => recordMadeCirclePoints({ store: getConnectionPoints(), circleId, saved: localStorageRelayIo().load(), arg: CIRCLE_RELAY_ENV }),
       // …and which kringen I share with a PERSON, so a message with no circle (a DM, a receipt) can ride a
       // relay they are actually on. The index is the roster feed's own (`householdRosterPairing` fills it).
       circlesForPeer: (addr) => circleGroupsIndex.groupsFor(addr),
@@ -9871,20 +10887,20 @@ async function boot() {
       // PERSISTENT chat identity (the secure-agent peer address). Without a persistent vault the
       // identity is in-memory and ROTATES on every page reload — so this device's address changes,
       // the circle roster's recorded address goes stale, and peers can no longer reach it (no-pod
-      // sync silently dies after a refresh). localStorage-backed, same 'cc-chat-id:' prefix the
+      // sync silently dies after a refresh). localStorage-backed, same 'basis.chat-id:' prefix the
       // mobile bundle uses (VaultAsyncStorage) → stable address across reloads, web≡mobile.
-      chatVault: new VaultLocalStorage({ prefix: 'cc-chat-id:' }),
-      pinboardPersistDb: { dbName: 'cc-pinboard-state', storeName: 'items' },
+      chatVault: new VaultLocalStorage({ prefix: storageName('vaultChatId') }),
+      pinboardPersistDb: { dbName: storageName('pinboard'), storeName: 'items' },
       // OBJ-2 S1e (web) — persist the household store in IndexedDB so items survive
       // a reload (mobile already threads its AsyncStorage descriptor). Parity with pinboard.
-      householdPersistDb: { dbName: 'cc-household-state', storeName: 'items' },
+      householdPersistDb: { dbName: storageName('household'), storeName: 'items' },
       // #36 — persist the PARAMETER REGISTER's settings (retention etc.) in IndexedDB so a set-param survives
       // a reload (cross-app-settings shared.json / devices/<id>.json layout, on this store).
-      settingsPersistDb: { dbName: 'cc-settings-state', storeName: 'settings' },
+      settingsPersistDb: { dbName: storageName('settings'), storeName: 'settings' },
       // The outbox — held messages + the dead-address verdict — survives a reload (device-local, never the pod).
-      outboxPersistDb: { dbName: 'cc-outbox-state', storeName: 'outbox' },
+      outboxPersistDb: { dbName: storageName('outbox'), storeName: 'outbox' },
       // Push subscriptions: their own device-local store (never the pod, never a sibling).
-      pinboardPushPersistDb: { dbName: 'cc-push-device', storeName: 'subscriptions' },
+      pinboardPushPersistDb: { dbName: storageName('pushDevice'), storeName: 'subscriptions' },
       // #36 pod-sync — when signed in, hand realAgent the SELF-SEALED settings pod inner so agent/circle
       // params ride the user's OWN pod (not a device-local island): `attachInner` write-throughs the local
       // cache to `<pod>/basis/settings/…`, sealed to this agent's key. Not signed in → null → local-only
@@ -9902,7 +10918,7 @@ async function boot() {
       // a sealed mirror on the user's own pod under an opaque name. Same shape as the settings medium.
       // NOT wrapped here on purpose: realAgent seals the registry itself, because it also owns the pod
       // mirror's strategy and the two must be the same key. Wrapping it again would seal twice.
-      registryBackend: pickWebBackend('cc-agent-registry'),
+      registryBackend: pickWebBackend(storageName('agentRegistry')),
       provisionRegistryMedium: async (strategy) => {
         try {
           return await createRegistryPodMedium({
@@ -9969,20 +10985,33 @@ async function boot() {
     });
     agent._circleGroupsIndex = circleGroupsIndex;   // the roster feed fills it (householdRosterPairing)
     circleHouseholdAgent = agent;   // OBJ-2 — expose to showSettings (sibling fn) for the paired-devices panel
+    // THE POD SESSION IS READY (phone twin: App.js, when its pod writer is ready): the web restores its session BEFORE
+    // the agent boots (handleRedirect above), so the boot attached every mirror and this call finds them attached; it
+    // is the same moment, said through the same op, so a session that ever comes after the boot still attaches them
+    if (podSession) Promise.resolve(agent.callSkill?.('household', 'podSessionReady', {})).catch(() => {});
     // Reconcile the three boot-cached device prefs FROM the register (the authority; the caches
     // only exist because the pre-paint hook, i18n init, and the transport connect all run before
     // this line). Register wins; each apply routes through the pref's own live door, whose
     // write-through then echoes the same value back — idempotent by construction.
     (() => {
       try {
-        const th = agent.getParamValue?.('display.theme');
-        if ((th === 'light' || th === 'dark' || th === 'system') && th !== getThemePref()) setThemePref(th);
+        const th = agent.getParamValue?.(THEME_PARAM_KEY);
+        if (th !== getThemePref()) stampTheme(th);
+        agent.onAppearanceChanged?.(paintAppearance);
+        // a line passed on from the "+" goes out by the sends the two composers use (phone twin: CircleLauncherScreen)
+        agent.passLineBy?.({
+          circle: async (circleId, text) => {
+            sendCircleLine({ eventLog, rawCallSkill, deliveryStateMap, circleId, text, signStatement: (cid, mid) => _peerAgent?.chatRail?.signEntry?.(cid, mid) ?? null });
+            return { ok: true, name: (circlesCache ?? []).find((c) => c?.id === circleId)?.name ?? '' };
+          },
+          contact: async (contactId, text) => sendContactLine({ channel: circleContactChannel, rows: await loadAllContacts(), contactId, text, deliveryMap: deliveryStateMap }),
+        });
         const lg = agent.getParamValue?.('app.lang');
         // pre-boot cache of app.lang
-        let cachedLang = null; try { cachedLang = localStorage.getItem('circle.app.lang'); } catch { /* no storage */ }
+        let cachedLang = null; try { cachedLang = localStorage.getItem(storageName('language')); } catch { /* no storage */ }
         if ((lg === 'nl' || lg === 'en') && lg !== cachedLang) {
           // pre-boot cache of app.lang
-          try { localStorage.setItem('circle.app.lang', lg); } catch { /* best-effort */ }
+          try { localStorage.setItem(storageName('language'), lg); } catch { /* best-effort */ }
           setLang(lg).catch(() => {});
         }
         const ru = agent.getParamValue?.('relay.url');
@@ -9991,6 +11020,10 @@ async function boot() {
         }
       } catch { /* the caches stand — the next explicit set converges both */ }
     })();
+    // the look follows the person (the register is up now); again whenever the page comes back to the front, so the
+    // evening step happens on opening, never under someone's eyes
+    applyLook();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyLook(); });
     // #36 — apply the persisted chat-retention (hydrated into the register at agent boot) to the live eventLog,
     // so a value set on another device (via shared.json/pod) — or last session — takes effect on this boot.
     try { eventLog.setRetention(retentionFromDays(agent.getParamValue('retention.chatDays'))); } catch { /* prune failure must not block boot */ }
@@ -10013,7 +11046,7 @@ async function boot() {
     // OBJ-2 — joiner-side peer-redeem sender (shared factory), correlated by circlePendingRedeems.
     circleSendPeerRedeem = makeSendGroupRedeemRequest({
       sendPeer:        (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
-      currentPersonKey: () => agent.personKey?.() ?? null,   // the first person key rides the join (2026-09-16)
+      joinPairFor: (gid) => agent.joinPairFor?.(gid) ?? null,   // what this self brings, signed by it, on the join
       circleSelfFor:   (gid) => agent.circleSelf?.(gid) ?? null,   // WHO joins: the circle's persona (its redeem leaves as it)
       profileKind:     () => agent.profileKind?.() ?? 'person',   // a bot's node says so; the admin decides what it means
       isPeerConnected: () => agent.isPeerReachable?.() ?? (agent.peer?.status === 'connected'),
@@ -10023,10 +11056,12 @@ async function boot() {
       // …and PROVE it: a fresh per-circle address is signed with its own key (source circle == the
       // circle being joined), so the admin records it instead of dropping it as unproven.
       signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
+      memberProofFor: (gid, addr) => agent.memberProofFor?.(gid, addr) ?? null,
       // a pod-backed circle's redeem tells the admitting admin which pod WebID to grant
       podWebId: () => circleOwnerWebId,
       // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
       inviteExchange: agent.inviteExchange ?? null,
+      relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
     });
     // pinboard's own store is NOT attached to the person's pod: the write-through never reached a pod in this app
     // (no pod routing on the bundle, so the first flush refused a mem:// key and the store's cache went offline), and
@@ -10046,9 +11081,12 @@ async function boot() {
       if (restoreFinishApplies({ restorePending: agent.restorePending?.() === true, offerPending: offerPendingAtBoot })) setTimeout(() => showRestoreFinishFlow(), 0);
       // …an add-a-device from an offer is not a restore: drop the note without the flow (the offer brings the circles)
       else if (agent.restorePending?.()) agent.dismissRestorePending?.().catch?.(() => {});
+      // an op's result asked for a restart: the stop, over everything (restartRequired.js)
+      agent.onRestartRequired?.(() => showRestartStop());
       // basis's ops reach the waist from here on: the drawer's rows, and anything else that dispatches
       // `callSkill('basis', …)`, now land in the table below instead of the agent's bare default.
-      rawCallSkill = withCalendarOutbound(agent.callSkill, {
+      // every write to a circle's board is sealed (or refused) here, whichever door it came through
+      rawCallSkill = withCalendarOutbound(sealBoardWrites(agent.callSkill, boardSeal), {
         sendPeer: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
         // transport-NEUTRAL: true if NKN OR relay is up (sendPeerMessage routes
         // over whichever; keying on peer.status alone wrongly skips on relay).
@@ -10076,6 +11114,7 @@ async function boot() {
         govShellRail = makeGovernanceRail({
           eventLog, circleIdentityFor: circleIdentityForShell,
           myRef: _who?.webid ?? _who?.webId ?? '', callSkill: rawCallSkill,
+          mayChain: agent.restoreMayChain ?? null,   // the restore's hold (restoreHold.js)
         });
       } catch { govShellRail = null; }
       // the policy lane folds with the same rail — a save brings the lane's head up to date before it counts past it
@@ -10088,10 +11127,9 @@ async function boot() {
       const govChanged = (cid) => {
         applyRulesUpdates({ rail: govShellRail, callSkill: rawCallSkill, circleId: cid, readPolicy: circlePolicyLane.readPolicy }).catch(() => {});
         circlePolicyLane.apply(cid, govShellRail).catch(() => {});
-        if (getActiveCircle() === cid) _govRerender?.();
       };
       // The five lanes' catch-ups are built once, further down, together with the chat lane's —
-      // one table for every shell (`buildCircleLanes`). `govChanged` above is this shell's reaction
+      // one table for every shell (`buildInboundWiring`). `govChanged` above is this shell's reaction
       // to a landed governance statement, and is handed to that call.
       // Route the auto-resolving callSkill through the calendar-wrapped one too,
       // so button-driven calendar dispatches fan out as well as the bot path.
@@ -10149,13 +11187,45 @@ async function boot() {
       // The SIGNED chat receive path (the content re-root): a fanned statement verifies at the agent's
       // chat rail — signature + the roster binding (the eviction gate) — and lands as the ONE render
       // entry (bubble + proof) — the device log is the record — with the delivery receipt and the repaint.
-      // THE LANE TABLE, built once for every shell (`buildCircleLanes`): the five signed lanes with
-      // their catch-ups, plus the personal ones — grants, the roster seed, and the turns this person's
-      // own devices hand each other. This shell passes only its own reactions: what to repaint, where
-      // a projection lives, and how it asks the catch-up's consent question.
-      const circleLanes = buildCircleLanes({
-        agent,
-        sendToPeer: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
+      // THE INBOUND TABLE, built once for every painting shell (`buildInboundWiring`): the lane table (the five signed
+      // lanes with their catch-ups, plus the personal ones) and every direct entry with its own check (who may write a
+      // calendar event, a shared copy, a recipe; the refusal log). This shell passes only its own reactions: what to
+      // repaint, where a projection lives, how it asks the catch-up's consent question, and where a turn lands.
+      const { handlers: inboundHandlers, lanes: circleLanes } = buildInboundWiring({
+        agent, callSkill: rawCallSkill, publishEvent: publishEventToLog,
+        eventLog, govRail: govShellRail, onGovChange: govChanged,
+        contactChannel: circleContactChannel, onContactReply,
+        pendingRedeems: circlePendingRedeems,
+        // a member admitted into a PAIR circle is its co-admin (the pair roster's rule); and an open invite catches up:
+        // an admin's own admission is a local write, so the membership lane's signal never fires for it
+        onAdmitted: (a) => { refreshOpenInvite().catch(() => {}); return circlePairRoster?.onAdmitted?.(a); },
+        // Sealed-circle audience: a proven device address joins the group key's readers when THIS device holds the
+        // circle's producer; no-ops otherwise.
+        grantSealedAudience: (circleId, address, ownerWebId = null) => circleControlAgentRouter.grantRecipient({
+          groupId: circleId, publicKey: podSealingPublicKeyFromNetworkKey(address), ownerWebId,
+        }),
+        applyIncomingReceipt: (payload, from) => applyIncomingReceipt(payload, from),
+        nearbyRoom: ensureNearbyRoom(agent),
+        // a recipe broadcast is stashed per circle; the editor pulls it on mount
+        recipe: { pendingStore: circleRecipePendingStore, dedup: new Set() },
+        // a circle file's sealed bytes a member fanned, kept where this device's own posts keep theirs
+        circleMedia: { blobs: circleMediaBlobs },
+        calendar: { addMainBubble: (bubble) => {
+          const title = bubble?.embed?.snapshot?.title;
+          if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));
+        } },
+        // a file, or an answer to one of OUR noticeboard posts, lands in THAT SENDER's contact thread (the DM glue)
+        deliverToContactThread: (turn) => onContactReply(turn),
+        notePeer: (addr) => circlePeerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
+        sharedWithMeStore,
+        // a noticeboard post from another member lands through the items lane; the hook bridges it into pinboard's index
+        noticeboardLanded: true,
+        openPost: boardPostOpener(boardSeal),   // a sealed post is matched, and named, by its words
+        t,   // a match's notification is stored worded
+        getMatchDeclines: () => matchDeclines.read(),   // a label I stopped does not notify
+        addressesLearned: () => fallbackOffer.recheck(),   // an offer about members who now have an address goes away
+        logger: console,
+        lanes: {
         govRail: govShellRail,
         eventLog,
         resolveRef: circleResolveRef,
@@ -10169,10 +11239,10 @@ async function boot() {
         ],
         on: {
           govChange: govChanged,
-          keyChange: (cid) => projectKeyEventsIntoStore({ rail: agent.keyRail, store: circleKeyEventStore, circleId: cid }).catch(() => {}),
+          keyChange: (cid) => keyLaneLanded({ rail: agent.keyRail, store: circleKeyEventStore, router: circleControlAgentRouter })(cid).catch(() => {}),
           // …and the circles list: a leave made on a device that is not the point is signed there and lands back here
           // seconds after the launcher re-read, so the left circle's tile would stay until a reload
-          membershipChange: (cid) => { pullRosterForCircle({ circleId: cid }).catch(() => { /* best-effort */ }); circlesChangedUnderneath().catch(() => {}); },
+          membershipChange: membershipReads,
           chatLanded: ({ msgId, circleId: cid, fromPeerAddr, source }) => onCircleStored({ msgId, circleId: cid, fromPeerAddr, source }),
           chatChange: (cid) => { if (cid === _circleRender?.circleId) { try { _circleRender?.rerender?.(); } catch { /* the entry landed either way */ } } },
           // Above the auto-allow ceiling the person gets the real question, as a circle bubble here.
@@ -10185,17 +11255,18 @@ async function boot() {
           },
           ownDeviceTurn: (wire) => onOwnDeviceContactTurn(wire),
         },
+        },
       });
       govCatchUpShell     = circleLanes.catchUps.gov;
       memCatchUpShell     = circleLanes.catchUps.membership;
       keyCatchUpShell     = circleLanes.catchUps.key;
       itemsCatchUpShell    = circleLanes.catchUps.task;
       chatCatchUpShell    = circleLanes.catchUps.chat;
-      podChatCatchUpShell = circleLanes.catchUps.podChat;
+      podCatchUpShell = circleLanes.catchUps.pod;
       // the pod read-back also runs when a circle is opened and when the page comes back to the front (no timer)
-      if (podChatCatchUpShell && !podReadBackShell) {
+      if (podCatchUpShell && !podReadBackShell) {
         podReadBackShell = createPodReadBack({
-          catchUp: podChatCatchUpShell,
+          catchUp: podCatchUpShell,
           listCircleIds: () => myCircleIds(rawCallSkill),
         });
         try {
@@ -10204,24 +11275,6 @@ async function boot() {
           });
         } catch { /* no document: nothing to hear */ }
       }
-      // γ-next.recipe — recipe-broadcast receiver.  Stashes inbound
-      // recipes per-circle; the editor pulls on mount + passes via
-      // γ.3's `incomingRecipe` opt.
-      const circleRecipeDedup   = new Set();
-      const circleRecipeHandler = makeCircleRecipePeerHandler({
-        pendingStore: circleRecipePendingStore,
-        dedup:        circleRecipeDedup,
-        logger:       console,
-      });
-      // γ-next.rules — rules-broadcast receiver.  Stashes inbound rules
-      // docs per-circle; the rules editor pulls on mount + passes via
-      // γ.4's `incomingRules` opt.
-      const circleRulesDedup    = new Set();
-      const circleRulesHandler  = makeCircleRulesPeerHandler({
-        pendingStore: circleRulesPendingStore,
-        dedup:        circleRulesDedup,
-        logger:       console,
-      });
       const sendToPeerForCU = (addr, env) =>
         (typeof agent?.sendPeerMessage === 'function')
           ? agent.sendPeerMessage(addr, env)
@@ -10241,154 +11294,40 @@ async function boot() {
       agent.identityLinks?.onLinked?.((e) => { if (!e?.unlinked) identityLinkSheet?.linked(); });
       const peerMessageRouter = makePeerRouter({
         handlers: {
-          // The five signed lanes and the personal ones, from the ONE table every shell builds
-          // (`buildCircleLanes`). What stays below is what only THIS shell can answer: bubbles,
-          // wizard stashes, the nearby room, and the threads it paints.
-          ...circleLanes.handlers,
-          // Delivery honesty — the peer's app stored our message; advance the shared δ.2 map to `stored`.
-          // The shared receiver validates (rebuilt, `from` off the wire), checks the sender against the
-          // circle's roster, and the map's monotonic rule orders it. Fire-and-forget: the roster read is a
-          // skill call and the router does not await handlers, so it delays the bubble, not the receive loop.
-          'delivery-receipt':        blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => { ensureNearbyRoom(agent)?.onReceipt(from, payload); applyIncomingReceipt(payload, from); }),
-          'circle-recipe-broadcast':  circleRecipeHandler,
-          'circle-rules-broadcast':   circleRulesHandler,
-          'circle-governance-broadcast': makeCircleGovernancePeerHandler({ eventLog, rail: govShellRail, onLanded: circleLanes.landedCarrier?.governance, onChange: (cid) => {
-            // A landed statement may be a rules-update — fold it into the local rules head (cheap
-            // pre-scan; no-op for vote churn), then re-render.
-            applyRulesUpdates({ rail: govShellRail, callSkill: rawCallSkill, circleId: cid, readPolicy: circlePolicyLane.readPolicy }).catch(() => {});
-            circlePolicyLane.apply(cid, govShellRail).catch(() => {});
-            if (getActiveCircle() === cid) _govRerender?.();
-          } }),
-          // Calendar INBOUND — receive what the fan-out sends. invite persists
-          // the event locally (→ shows on the calendar surface) + a circle
-          // heads-up; rsvp/cancel apply to local calendar state. (A richer
-          // time-card-with-RSVP-buttons bubble in the circle is a follow-up.)
-          'calendar-invite':         blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarInvite({
-            callSkill:     rawCallSkill,
-            addMainBubble: (bubble) => {
-              const title = bubble?.embed?.snapshot?.title;
-              if (title) _circleRender?.botBubble(t('circle.calendar.invited', { title }));
-            },
-            publishEvent:  publishEventToLog,
-          })),
-          'calendar-rsvp':           blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill: rawCallSkill, publishEvent: publishEventToLog })),
-          'calendar-cancel':         blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarCancel({ callSkill: rawCallSkill, publishEvent: publishEventToLog })),
-          // a peer shared a file → it lands in THAT SENDER's contact thread (durable + live via the
-          // same onContactReply glue every DM turn uses). It used to drop a bot bubble into whatever
-          // circle happened to be open — a file from a person, announced by nobody's bot, in a room
-          // the sender may not even be in.
-          'file-share':              blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleFileShare({
-            deliverToThread: ({ contactId, fromAddr, file, messageId, sealed }) => {
-              onContactReply({ contactId, fromAddr, text: '', file, messageId, ...(sealed ? { sealed } : {}) });
-            },
-            identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-            // A file sealed to the person opens with my key for the version it names (the text turn's seal).
-            openFor: (sealed, fromAddr) => agent.contactSeal?.openFor?.(sealed, fromAddr) ?? null,
-            // a file from someone the person did not choose is refused (the channel's door decides who is known)
-            isKnownSender: (contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(contactId, fromAddr, to) : true),
-            // A first file makes the sender a contact row (the graph otherwise only learns at send time).
-            notePeer: (addr) => circlePeerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
-            publishEvent: publishEventToLog,
-          })),
-          // a peer answered one of OUR noticeboard posts → the reply lands in THAT REPLIER's contact
-          // thread (the same glue), marked with the post it answers. Before this the subtype had no
-          // router entry here, so a reply to a post was silently dropped on web.
-          'chat-message':            blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleThreadedChat({
-            deliverToThread: ({ contactId, fromAddr, text, messageId, ts, replyTo }) => {
-              onContactReply({ contactId, fromAddr, text, messageId, ts, replyTo });
-            },
-            notePeer: (addr) => circlePeerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
-            identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-            noteAnswer: (addr, requestId) => agent.noteAnswer?.(addr, requestId),
-            // a turn from someone the person did not choose is not kept (the channel's door decides who is known)
-            isKnownSender: (contactId, fromAddr, to) => (circleContactChannel?.knownSender ? circleContactChannel.knownSender(contactId, fromAddr, to) : true),
-          })),
-          // SILENT out-of-circle delivery — a peer pushed a sealed COPY straight to us. Land it in the per-user
-          // "shared with me" store; the surface opens each with this device's own network-derived sealing key.
-          'shared-copy':             blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleSharedCopy({
-            store:        sharedWithMeStore,
-            publishEvent: publishEventToLog,
-          })),
-          // OBJ-2 membership — the no-pod join handshake (shared core, same as the classic shells):
-          // admin verifies an incoming redeem + replies; joiner resolves the pending request on response.
-          'group-redeem-request':    blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemRequest({
-            callSkill: rawCallSkill,
-            // a member admitted into a PAIR circle is its co-admin (the pair roster's rule)
-            // …and an open invite catches up: an admin's own admission is a local write, so the membership lane's
-            // signal (circlesChangedUnderneath) never fires for it
-            onAdmitted: (a) => { refreshOpenInvite().catch(() => {}); return circlePairRoster?.onAdmitted?.(a); },
-            sendPeer: (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts),
-            // a code bound to one person is theirs from any of their addresses (the canonical chat key)
-            identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-            publishEvent: publishEventToLog,
-            // the one answer to a proven request may leave on the person key (the send gate's invite exchange)
-            inviteExchange: agent.inviteExchange ?? null,
-            // …and return OUR per-circle address for the circle being joined, proven the same way the
-            // joiner proves theirs, so per-circle addressing works in both directions from the join on.
-            circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
-            signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
-            // and hand the circle the newcomer's proven per-circle address (and the newcomer
-            // the circle's). Nothing else can: a fresh joiner cannot address the other members yet,
-            // and they cannot address the joiner. Mobile wires the identical seam.
-            propagateCircleAddresses: ({ circleId, newMemberWebid }) =>
-              propagateCircleAddressesAfterJoin({ agent, circleId, newMemberWebid }),
-          })),
-          'group-redeem-response':   blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemResponse({ pendingMap: circlePendingRedeems })),
-          // a member (or the admin, relaying) says where they answer in this circle. Each
-          // announcement carries its own proof, so the carrier is not trusted; recording refreshes
-          // the sealing binding AND the authorize snapshot together.
-          'circle-address-announce': makeCircleAddressAnnouncePeerHandler({
-            agent,
-            // Sealed-circle audience (the custody arc): a proven device address joins the group
-            // key's readers when THIS device holds the circle's producer; no-ops otherwise.
-            grantSealedAudience: (circleId, address, ownerWebId = null) => circleControlAgentRouter.grantRecipient({
-              groupId: circleId, publicKey: podSealingPublicKeyFromNetworkKey(address), ownerWebId,
-            }),
-          }),
-          // personas#2 — post-join persona-property push: admin records the member's disclosure onto
-          // the roster + acks; the member resolves the pending push on the ack.
-          // profile-update propagation — the roster owner says "row X changed, keys [a,b]"; we
-          // record it as a SILENT stream entry (never a chat bubble, never a wake) and re-read
-          // those rows from the roster. The values are never on this wire.
-          // The Nearby room's inbound side — asks, answers, cards, room chat, broadcast invites (nearbyRoomBinding.js).
-          // the Nearby room: people in the same room, direct contact (not a circle): a block refuses them
-          ...blockedAll((a) => agent?.messageRequests?.isBlocked?.(a), ensureNearbyRoom(agent)?.handlers ?? {}),
-          // a contact-bot's reply in its 1:1 DM thread (guarded: the channel
-          // is null if buildCircleBot threw, and must not break the peer router).
-          // S1 #3 — also handle an inbound PEER DM (contact-msg): a person's message
-          // lands in the thread with them (onContactReply routes by sender addr).
-          ...(circleContactChannel
-            ? {
-                [circleContactChannel.subtypes.in]:  blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), circleContactChannel.replyHandler(onContactReply)),
-                [circleContactChannel.subtypes.out]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), circleContactChannel.messageHandler(onContactReply)),
-              }
-            : {}),
+          // every entry from the ONE inbound table (`buildInboundWiring`, above): the lanes, the room, the contact
+          // channel, and each direct entry with its own check. This shell adds no entry of its own.
+          ...inboundHandlers,
         },
       });
       _peerAgent = agent; _peerRouter = peerMessageRouter;   // for applyRelayUrl (live relay reconnect)
+      watchConnectedForButton(agent);
       // the agent is up, so are its per-circle sealing key pairs: build the producers that waited for them
-      producerKeyWait.drain((id, pol) => {
+      const buildWaitingProducers = () => producerKeyWait.drain((id, pol) => {
         // what was derived while the circle had no producer goes, so the next ask builds it on the producer
         circleSealStrategies.delete(id); circleMediaCompositions.delete(id); _shareEnforcementByCircle.delete(id);
         return ensureCirclePodSeeded(id, pol);
       }).catch(() => {});
+      buildWaitingProducers();
+      // a restored phone: the ones that waited for the circle's key history, and the rotations refused until it answered
+      followRestoreAnswers({ onAnswer: agent.onRestoreAnswer, build: buildWaitingProducers, circles: () => circlePods.keys(), router: circleControlAgentRouter });
       refreshUnreadMyRefs();
       readMarks.refresh().catch(() => {});
       // a sibling's marks landed in the own store: re-read the set
       readMarks.follow((fn) => agent.onCircleChanged?.(fn));
-      // A noticeboard post from another member LANDS in the circle store through the items lane (one carry);
-      // the shell bridges it into pinboard's index + the notification — the same handler the old envelope fed.
-      agent.setNoticeboardLandedHook?.(landedNoticeboardHandler({
-        // …resonating with the drivers of the self this device is in that circle (a persona's circle is the persona's)
-        handleCirclePost: makeHandleCirclePost({ callSkill: rawCallSkill, publishEvent: publishEventToLog, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
-        self: agent.identity?.pubKey ?? null,
-      }));
       // Rebuild the delivery ladder from the ONE log (the outbox-as-projection): my recent sends seed
       // maybe-received (which also restores the receipt gate's key set — an empty post-restart map was
       // refusing receipts for pre-restart sends), logged receipts advance to stored. The agent's own
       // circle-open re-fan pushes what is still owed.
       try { rehydrateDeliveryState({ eventLog, deliveryMap: deliveryStateMap, localActor: LOCAL_ACTOR }); }
       catch { /* the live ladder still works from here on */ }
+      try {
+        itemDelivery?.stop();
+        itemDelivery = followItemDelivery({ eventLog, deliveryMap: deliveryStateMap });
+        // an item's line moved (it waits, its copy went out): the rows on screen marked as that item repaint their line
+        // alone, wherever they are (a list, a task, a post); never a full render, which would rebuild the composer
+        itemDelivery.subscribe((circleId, itemId) => { repaintItemLines(document, itemId, itemDelivery?.presentationOf(circleId, itemId) ?? null, t); });
+      }
+      catch { /* an item then shows no line; it still syncs */ }
       tryConnectPeerTransport(agent, peerMessageRouter).catch(() => { /* logged inside */ });
 
       // OBJ-2 S1c-shell — feed the household no-pod sync roster from a circle's
@@ -10475,6 +11414,9 @@ async function boot() {
           sendPeerMessage: (to, payload, opts2) => agent.sendPeerMessage(to, payload, opts2),
           storage: window.localStorage,
           registerCirclePresence: (ids) => registerCirclePresence(agent, ids),
+          // the point a restore's file or an offer names for a circle: taken up as a point added by hand is (with no
+          // relay yet it becomes the relay), and listed as that circle's
+          takeUpPoint: (url, circleId) => takeUpPoint(url, pointTakeUp(circleId)),
           // The content lanes' targeted pulls (tasks + chat), aimed at the offer's sibling by
           // address — the requestAll kick below walks the roster, still empty on an enrolling boot.
           contentPulls: (circleId, siblingAddress) => Promise.allSettled([
@@ -10486,7 +11428,7 @@ async function boot() {
         // sibling's carry lands — and asked for on connect, for what happened while this tab was closed.
         agent.circleFollowSync?.setConsume((entry) => consumeCircleEntry(enrolDeps, entry));
         // a circle carried in from a sibling (joined, left, or its put-away mark): the launcher follows, live
-        agent.circleFollowSync?.onLanded?.(() => { circlesChangedUnderneath().catch(() => {}); });
+        agent.circleFollowSync?.onLanded?.((r) => { membershipReads.now(r?.circleId); });
         agent.circleFollowSync?.requestFromSiblings().catch(() => {});
         agent.bootstrapFromStashedOffer = () => consumeEnrollOffer(enrolDeps).then((r) => {
           if (r?.consumed) console.log('[enroll-offer] bootstrap:', JSON.stringify(r.circles?.map((c) => ({ id: c.circleId, ok: c.ok, steps: c.steps }))));
@@ -10499,39 +11441,19 @@ async function boot() {
         (async () => {
           try {
             const ids = await myCircleIds(rawCallSkill);
-            await podChatCatchUpShell?.catchUpAll(ids);
+            await podCatchUpShell?.catchUpAll(ids);
           } catch { /* best-effort — the next reconnect retries */ }
         })();
         // Seed the household roster for the active circle (re-fed on open below).
         feedHouseholdRosterForCircle(getActiveCircle()).catch(() => {});
       }, 1500);
-      // wire the claim-router hook now that callSkill + override
-      // store are both available.  On claim with `tasksToPersonal` on,
-      // mirror the claimed task into the primary circle so it shows up in
-      // "Mijn dingen".  Uses the existing primary circle (`cc-default`);
-      // future slice (followup) will surface the resulting mirror
-      // tasks in an "ON YOUR LIST" section on the circle detail.
-      if (typeof agent.setAfterClaimHook === 'function') {
-        agent.setAfterClaimHook(makeAfterClaimHook({
-          getOverride:       (id) => overrideStore.get(id),
-          resolveCircleName: async (id) => circlesCache.find((c) => c.id === id)?.name ?? null,
-          addToPersonalCircle: async ({ text, originCircleId, originCircleName, originTaskId, tag }) => {
-            try {
-              return await agent.callSkill('tasks', 'addTask', {
-                text,
-                circleId:           'cc-default',
-                originCircleId,
-                originCircleName,
-                originTaskId,
-                tags:             [tag],
-              });
-            } catch (err) {
-              console.warn('[circleApp] mirror addTask failed:', err?.message ?? err);
-              return null;
-            }
-          },
-        }));
-      }
+      // the claim mirror ("Tasks → My things"): the agent writes a claimed task's copy into the person's own personal
+      // list (claimMirror.js, shared); this shell hands only the circle's switch and its name
+      agent.useClaimMirror?.({
+        getOverride:       (id) => overrideStore.get(id),
+        resolveCircleName: async (id) => circlesCache.find((c) => c.id === id)?.name ?? null,
+        onChanged: (id) => { if (id && id === shownCircleId) shownCircleRepaint?.(); },   // the copy landed: "On your list" reads again
+      });
     }
   } catch (err) {
     // Said on the launcher too (`bootFailure`): a dead boot must not paint as an empty account.
@@ -10569,4 +11491,14 @@ async function boot() {
 
 // A `/scherm` link (or the bot's "Open het scherm" button inside Telegram) opens the web app as a SCREEN for a household
 // bot (no account, no person's agent): the screen shell instead of the app.
-if (isScreenAddress(window.location.hash, window.location.search)) startScreenShell(window); else boot();
+// Only in a window of its own (ledger L1041): framed by another page, the main app does not start and the page says
+// why; a screen address starts (Telegram shows the screen's Web App in a frame; `startsWhenFramed`).
+async function refuseFramed() {
+  try { await initLocalisation({ lng: detectDeviceLang() }); } catch { /* the key's own text stays */ }
+  const p = document.createElement('p');
+  p.setAttribute('data-framed', 'refused');
+  p.textContent = t('circle.framed_refused');
+  document.body.replaceChildren(p);
+}
+const atScreenAddress = isScreenAddress(window.location.hash, window.location.search);
+if (!startsWhenFramed(window, { screen: atScreenAddress })) refuseFramed(); else if (atScreenAddress) startScreenShell(window); else boot();

@@ -30,20 +30,13 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
   // relay-only deployments expose the address as relay.address; NKN as peer.address; fall back to the
   // household self-address (the pubKey peers route to). Never pair with ourselves.
   const self = agent.peer?.address ?? agent.relay?.address ?? agent.householdSelfAddr ?? null;
-  // The mute membrane's index rides the SAME roster read (one read, two consumers). The rows' `addr`
-  // field is `redeemedBy`/`confirmedBy` — documented in deriveRoster as the WEBID (the person's stable
-  // id; in basis it equals the canonical pubKey). It is NOT a per-circle address — those live in a
-  // separate field and must never enter an alias index. The index is host-attached
-  // (`agent._circleGroupsIndex`) so every existing call site feeds it without a signature change.
-  const gidx = agent._circleGroupsIndex ?? null;
   let added = 0;
   const want = new Set();
-  for (const m of (Array.isArray(r?.members) ? r.members : [])) {
+  const rows = Array.isArray(r?.members) ? r.members : [];
+  for (const m of rows) {
     // Per-circle (OBJ-2 Phase 6): pair the member into THIS circle's mirror, not a global roster.
     if (m?.addr && m.addr !== self) { want.add(m.addr); try { agent.addCirclePeer(circleId, m.addr); added += 1; } catch { /* */ } }
-    if (gidx) indexMember(gidx, circleId, m);
   }
-
   // ── AND UNPAIR WHOEVER THE ROSTER NO LONGER NAMES ───────────────────────────────────────────────
   // This loop used to only ADD. The recipient set could therefore never shrink, so a removed member
   // went on receiving everything the circle published — the removal reached the roster, the keys and
@@ -120,10 +113,53 @@ export async function feedHouseholdRoster({ agent, circleId } = {}) {
  * per-circle address, a DM FROM the global key, and "which kringen am I in with this sender" must answer
  * either. Idempotent, and the index never breaks priming or pairing.
  */
-function indexMember(gidx, circleId, m) {
-  for (const key of new Set([m?.addr, m?.webid, m?.pubKey])) {
-    if (typeof key === 'string' && key) { try { gidx.add(circleId, key); } catch { /* never fatal */ } }
-  }
+/**
+ * THE ONE WRITE OF THE GROUPS INDEX: the circle's members are exactly the rows of a FULL members read
+ * (`listGroupMembers`), by every key a row names; who left, leaves. An empty read changes nothing: far likelier a failed
+ * read than an empty circle.
+ *
+ * A circle this person is OUT of (left, or removed by an admin) is taken out instead: the fold still names its members,
+ * so each read of it (the exit landing on this device's own lane, a message from a member whose binding the exit forgot,
+ * a roster batch) put the circle back, and this person's key chain was served to them again. Whether they are out is
+ * asked only when the rows lack their own: that question (`listMyCircles`) folds every circle, and at start every circle
+ * is written here. A row of one's own answers it; a joiner whose row has not landed yet is neither left nor removed.
+ * @returns {Promise<boolean>} whether the members were written
+ */
+async function indexCircle(agent, circleId, rows, out = undefined) {
+  const gidx = agent?._circleGroupsIndex ?? null;
+  if (!gidx || !rows.length) return false;
+  if (out === undefined ? await outOfCircle(agent, circleId, rows) : out) { gidx.removeCircle?.(circleId); return false; }
+  try { gidx.setCircle(circleId, rows.flatMap((m) => [m?.addr, m?.webid, m?.pubKey])); } catch { /* never fatal */ }
+  // …its proven bots, by every key their row names (the inbound agent gate asks "is this peer an agent HERE"), and my
+  // own address in it (the gate's "which circle is this envelope in": the address of mine it was sent to)
+  try { gidx.setAgents?.(circleId, rows.filter((m) => m?.provenKind === 'function').flatMap((m) => [m?.addr, m?.webid, m?.pubKey])); } catch { /* never fatal */ }
+  try { gidx.setOwnAddress?.(circleId, agent.circleAddressFor?.(circleId) ?? null); } catch { /* never fatal */ }
+  return true;
+}
+
+/** Is this person OUT of the circle these rows are of: 'left', 'removed', or null (in it, or not known). */
+async function outOfCircle(agent, circleId, rows) {
+  const me = agent.circleSelf?.(circleId)?.webid ?? agent.identity?.pubKey ?? agent.peer?.address ?? null;
+  if (!rows.length || (me && rows.some((m) => (m?.webid ?? m?.addr) === me))) return null;
+  try {
+    const mine = await agent.callSkill('pinboard', 'listMyCircles', {});
+    if ((mine?.left ?? []).includes(circleId)) return 'left';
+    if ((mine?.removed ?? []).some((r) => r?.id === circleId)) return 'removed';
+  } catch { /* unread: taken as in it */ }
+  return null;
+}
+
+/**
+ * Re-read a circle's members into the groups index alone: what a member's device does when a membership statement
+ * lands (circleLanes `membershipLanded`), so a member removed elsewhere stops "sharing a circle" here at once, not at
+ * the next start or circle-open. Not the peer bindings: those follow their own triggers.
+ * @returns {Promise<boolean>} whether the index was set
+ */
+export async function reindexCircle({ agent, circleId } = {}) {
+  if (!agent?._circleGroupsIndex || typeof agent?.callSkill !== 'function' || !circleId) return false;
+  let res;
+  try { res = await agent.callSkill('pinboard', 'listGroupMembers', { groupId: circleId }); } catch { return false; }
+  return indexCircle(agent, circleId, Array.isArray(res?.members) ? res.members : []);
 }
 
 export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
@@ -133,6 +169,14 @@ export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
   try { res = await agent.callSkill('pinboard', 'listGroupMembers', { groupId: circleId }); }
   catch { return { bound: 0, skipped: 0, members: [] }; }
   const members = Array.isArray(res?.members) ? res.members : [];
+  // A circle this person LEFT binds nobody: an announcement from a member still on its way when they left asked for this
+  // refresh, and put back the addresses and the sender list the leave had just taken off the device.
+  const out = await outOfCircle(agent, circleId, members);
+  if (out === 'left') {
+    try { agent.forgetCircleSenders?.(circleId); } catch { /* best-effort */ }
+    await indexCircle(agent, circleId, members, out);
+    return { bound: 0, skipped: members.length, members };
+  }
   // Decision 1 step 3 — the SAME rows also say who may speak in this circle. Recorded here rather
   // than from a second read, because the sealing binding and the authorize snapshot are two uses of
   // one fact, and a second read is how they come to disagree. Best-effort and never fatal: a device
@@ -145,8 +189,7 @@ export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
   // a direct message could not be routed over a relay the recipient's kring rides until you had visited
   // that kring. This runs for every circle at boot (`primeCircleSecurity`), off a read that already
   // happened, so the map is complete before anyone taps anything.
-  const gidx = agent._circleGroupsIndex ?? null;
-  if (gidx) for (const m of members) indexMember(gidx, circleId, m);
+  await indexCircle(agent, circleId, members, out);
   return {
     ...bindCircleAddressKeys({
       members,
@@ -197,9 +240,14 @@ export async function bindCircleAddressKeysFor({ agent, circleId } = {}) {
  *   the pull left with no points for the circle, over a transport that held no alias of ours, signed as the
  *   canonical self, and was refused at the admin (the joiner never got the creator's person key on two
  *   relays). The pair-roster join has no `onDispatched`, so a pair circle never recorded its point at all.
- * @returns {Promise<{points: string[], registered: boolean, bound: number, skipped: number, pulled: boolean}>}
+ * @returns {Promise<{points: string[], registered: boolean, bound: number, skipped: number, pulling: Promise<boolean>}>}
+ *   settles once presence and the binding are done; `pulling` settles when the pull is answered (true) or failed (false)
  */
 export async function makeCircleReachable({ agent, circleId, invite = null, recordPoints = null, registerCirclePresence, pullLanes, markPolicyPending = null } = {}) {
+  // This join pulls every lane below, and says so now: on a restored device whose history is still awaited, the circle's
+  // first messages would ask the same members the same lanes, seconds before the pull does (heldCircleHeard.js).
+  let giveBack = null;
+  if (typeof pullLanes === 'function') { try { giveBack = agent?.circleLanesAsked?.(circleId) ?? null; } catch { giveBack = null; } }
   // a JOINED circle's posture is not known until its policy arrives: marked first, before anything can write in it
   if (typeof markPolicyPending === 'function' && circleId) { try { await markPolicyPending(circleId); } catch { /* the mark is best-effort */ } }
   let points = [];
@@ -208,8 +256,19 @@ export async function makeCircleReachable({ agent, circleId, invite = null, reco
     catch (err) { if (typeof console !== 'undefined') console.warn(`[circle] joined ${circleId} but could not record its connection point: ${err?.message ?? err}`); }
   }
   let registered = false;
+  let announced = Promise.resolve();
   if (typeof registerCirclePresence === 'function') {
-    try { await registerCirclePresence(); registered = true; }
+    // the JOINED circle is handed over: the substrate's list may not hold it yet, and a shell that registered only
+    // that list left the new circle's address off the relay until a restart (every shell unions what it is given)
+    // Waited for until the address is on the relay, not until every member has been told it: that fan waits for each member
+    // and held a phone's join sheet on "connecting" for 12 s of 14. A host that does not say when is waited for whole.
+    try {
+      await new Promise((resolve, reject) => {
+        announced = Promise.resolve().then(() => registerCirclePresence(circleId ? [circleId] : [], { onRegistered: resolve }));
+        announced.then(resolve, reject);
+      });
+      registered = true;
+    }
     catch (err) {
       // Best-effort, but NOT silent (review, 2026-07-30). A join that succeeds while registration fails
       // leaves the member on the roster at an address their own device never announced — reachable by
@@ -226,12 +285,21 @@ export async function makeCircleReachable({ agent, circleId, invite = null, reco
   let bound = { bound: 0, skipped: 0 };
   try { bound = await bindCircleAddressKeysFor({ agent, circleId }); }
   catch { /* a roster read that fails must not undo the registration above */ }
-  let pulled = false;
-  if (typeof pullLanes === 'function') {
-    try { await pullLanes(circleId); pulled = true; }
-    catch (err) {
+  // The pull is STARTED here and not awaited: it is answered by the circle's other members, who may be offline for hours
+  // (the relay holds the request), and an open circle repaints when the answer lands (the browser walk
+  // walk-late-pull-repaint). Awaited, it held the join wizard on "connecting" for a minute on a phone. The presence
+  // register and the binding above stay awaited: a join that closes before its address is on the relay is unreachable.
+  // It leaves after the announce, as ever: a member who does not know this address yet refuses the request.
+  const pulling = typeof pullLanes === 'function'
+    ? announced.catch(() => {}).then(() => pullLanes(circleId)).then((lanes) => {
+      // nobody could be asked (or the host does not say): whoever is heard may make the circle be asked again
+      if (!(Array.isArray(lanes) && lanes.some((l) => l?.value?.requested > 0))) giveBack?.();
+      return true;
+    }, (err) => {
+      giveBack?.();
       if (typeof console !== 'undefined') console.warn(`[circle] joined ${circleId} but could not pull its lanes — the roster fills in at the next reconnect: ${err?.message ?? err}`);
-    }
-  }
-  return { points, registered, bound: bound.bound ?? 0, skipped: bound.skipped ?? 0, pulled };
+      return false;
+    })
+    : Promise.resolve(false);
+  return { points, registered, bound: bound.bound ?? 0, skipped: bound.skipped ?? 0, pulling };
 }

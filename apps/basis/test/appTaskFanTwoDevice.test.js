@@ -46,7 +46,7 @@ import {
   until, teardown, sendInCircle } from './support/pairRealAgents.js';
 
 // A shared circle whose tasks both devices should see.
-const CIRCLE_ID = 'shared-chores';
+let CIRCLE_ID;
 // A known-paired peer → no first-contact HI wait / no handshake backoff needed.
 const WARM = { hold: true, firstSendTimeoutMs: 2000, retryDelays: [] };
 
@@ -87,7 +87,7 @@ describe('a task created on one device reaches another device\'s TASKS store (th
     // verifies the sender's key↔ref binding against the circle roster — so a `addCirclePeer` stand-in
     // (which records a transport peer but no membership) is refused, correctly. Pairing for real is
     // what gives B a roster to verify A against.
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'Shared chores', handle: 'bee' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'Shared chores', handle: 'bee' });
 
     // Warm the handshake while both are online (so delivery is deterministic, not a
     // first-contact HI failure).

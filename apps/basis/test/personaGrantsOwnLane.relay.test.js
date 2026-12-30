@@ -23,7 +23,7 @@ import { AgentIdentity } from '@onderling/core';
 import { GRANTS_BROADCAST } from '../src/v2/grantsRail.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const Y = 'werk-circle';
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const short = (a) => (a ? `${String(a).slice(0, 12)}…` : null);
 
@@ -44,10 +44,10 @@ describe("a persona's grants ride its own lane", () => {
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
     const w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     const W = phone.agent.persona(w);
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: w, relayUrl: relay.url })).ok).toBe(true);
-    const st = createInitial();
-    st.groupId = Y; st.name = 'Werk'; st.purpose = 't'; st.persona = w;
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+    const st = createInitial();   // the create mints the id, for the persona, bound first (the agent's seam)
+    st.name = 'Werk'; st.purpose = 't'; st.persona = w; st.relayUrl = relay.url;
+    Y = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], Y);
 
     const offer = await phone.agent.callSkill('household', 'buildEnrollOffer', {});
@@ -84,7 +84,7 @@ describe("a persona's grants ride its own lane", () => {
     // the phone pairs a view AS Werk
     const view = await AgentIdentity.generate(new VaultMemory());
     const before = relayLines.length;
-    const granted = await phone.agent.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.set-param'], label: 'werkscherm', persona: w });
+    const granted = await phone.agent.callSkill('household', 'grantSurface', { viewPubKey: view.pubKey, ops: ['params.setAppearance'], label: 'werkscherm', persona: w });
     expect(granted?.ok, JSON.stringify(granted)).toBe(true);
     const onBox = async () => ((await box.agent.callSkill('household', 'listSurfaceGrants', {}))?.surfaces ?? []).find((s) => s.viewPubKey === view.pubKey) ?? null;
     let row = await until(onBox, { timeout: 15_000, step: 250 });

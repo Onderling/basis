@@ -29,8 +29,8 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { memberLabelFor } from '../src/v2/circleStream.js';
 import { EventLog } from '../src/eventLog.js';
 
-const X = 'circle-x-default';
-const Y = 'circle-y-persona';
+let X;
+let Y;
 const short = (k) => (typeof k === 'string' ? `${k.slice(0, 8)}…` : String(k));
 
 describe('two circles, two selves: what the co-member of both can tie together', () => {
@@ -61,8 +61,8 @@ describe('two circles, two selves: what the co-member of both can tie together',
       bootRealAgentNode('cor', { itemsLane: true, contactChannel: true, agentOpts: { allowAddressFallback: false, deviceLog: new EventLog({ initial: [], muted: [] }) } }),
     ]);
     await connectNodesOverRelay([anne, cor], { relayUrl: relay.url });
-    await createCircle(cor, { groupId: X, name: 'Straat' });
-    await createCircle(cor, { groupId: Y, name: 'Werk' });
+    await createCircle(cor, { setId: (id) => { X = id; }, name: 'Straat' });
+    await createCircle(cor, { setId: (id) => { Y = id; }, name: 'Werk' });
 
     // 1. X as the default self, as the wizard does without a persona
     await joinExistingCircle(cor, anne, { groupId: X, handle: 'anne-x' });

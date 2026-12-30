@@ -16,7 +16,7 @@ import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js
 import { primeCircleSecurity } from '../../src/v2/circleSecurityPriming.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'circle-catch-up-from-someone-else';
+let CIRCLE;
 const settle = (ms = 1500) => new Promise((r) => setTimeout(r, ms));
 const settleMember = async (node, circleId) => { await bindCircleAddresses([node], circleId); await bindCircleAddressKeysFor({ agent: node.agent, circleId }); };
 const rowOf = (roster, webid) => roster.find((m) => m?.webid === webid) ?? null;
@@ -29,7 +29,7 @@ describe('a catch-up gets a damaged statement from someone who holds it whole', 
     const opts = (name) => { logs[name] = new EventLog({ initial: [], muted: [] }); return { agentOpts: { allowAddressFallback: false, deviceLog: logs[name] } }; };
     [admin, bram, cato, dave] = await Promise.all(['admin', 'bram', 'cato', 'dave'].map((n) => bootRealAgentNode(n, opts(n))));
     await connectNodesOverRelay([admin, bram, cato, dave], { relayUrl: relay.url });
-    await createCircle(admin, { groupId: CIRCLE, name: 'C' });
+    await createCircle(admin, { setId: (id) => { CIRCLE = id; }, name: 'C' });
     await settleMember(admin, CIRCLE);
     for (const [who, handle] of [[bram, 'bram'], [cato, 'cato']]) {
       expect((await joinExistingCircle(admin, who, { groupId: CIRCLE, handle })).joined.ok).toBe(true);

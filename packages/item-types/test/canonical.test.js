@@ -64,6 +64,7 @@ describe('Canonical types — registration via default registry', () => {
       'neighbourhood-job',
       'note',
       'offer',
+      'offering-ask',
       'post-answers',
       'read-marks',
       'removed-entry',

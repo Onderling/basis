@@ -52,15 +52,16 @@
  */
 
 import {
-  defineSkill, roleRank, ROLES, verifyCircleLink,
+  defineSkill, verifyCircleLink, isCircleAdminRole,
   CIRCLE_ADDRESS_ANNOUNCE_KIND, verifyCircleAddressAnnouncement, verifyCircleAddressAnnouncements,
-  createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM,
+  createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM, foldRoster,
   verifyCeremonyReveal, isCeremonyKind as isCeremonyStatementKind, ceremonyRevealFacts, PERSON_KEY_KIND, verifyPersonKeyChain, memberStatusFrom,
+  verifyJoinPair, foundingGivesId, memberProofVersion, encodeInviteUri,
 } from '@onderling/core';
 import { wireSkill } from '@onderling/sdk';
 import { pinboardManifest } from '../../manifest.js';
 import { sealingPublicKeyFromNetworkKey as deriveSealingKeyFromAddress } from '@onderling/pod-client';   // one sealing key family: the join grant wraps to the proven address's image
-import { validateCanonical, isNoticeboardPost, isNoticeboardPostType } from '@onderling/item-types';
+import { validateCanonical, isNoticeboardPost, isNoticeboardPostType, OFFERING_ASK_STATES } from '@onderling/item-types';
 
 // Rows no listing hands out, whatever it is asked for: the admin's invite code (the code itself is in it) and the poster's
 // record of who answered. Each is read where it is used (the invite and redeem paths; the poster's own reads).
@@ -71,7 +72,7 @@ import { changedReleaseKeys } from '@onderling/agent-registry';
 import { itemTreeFor, toWireRefEnvelope } from '@onderling/item-store';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 // The circle storage postures — one vocabulary, in the package that owns the persisted shape.
-import { isCircleStoragePosture, normaliseCircleStoragePosture, posturePodUriRequired } from '@onderling/pod-routing';
+import { isCircleStoragePosture, normaliseCircleStoragePosture, posturePodUriRequired, postureHasSharedPod } from '@onderling/pod-routing';
 // The circle fan-out CORE lives in the circles substrate now; pinboard injects its deps + helpers.
 // The per-circle ADDRESS announce/record logic lives there too (same DI lift), as does the
 // roster read (the persona-property write + the roster-updated fan retired 2026-09-22: the release is the member's own statement on the membership lane).
@@ -83,7 +84,8 @@ import {
   verifyMembershipCodeForPeer as verifyMembershipCodeForPeerCore,
   leaveGroup as leaveGroupCore,
   acceptGroupRules as acceptGroupRulesCore,
-  removeMember as removeMemberCore,
+  removeMember as removeMemberCore, removalAddressesOf,
+  circleNamesFromRules,
 } from '@onderling/circles';
 import { validatePinboardItem, intentToCanonicalDraft } from '../lib/canonicalAdapter.js';
 
@@ -108,7 +110,7 @@ const _reportAddressFallback = makeFallbackReporter(undefined, {
 import { getPrivacyNotice } from '../lib/privacyNotice.js';
 import { categoryFor, TAXONOMY } from '../lib/offeringsMatch.js';
 import { findNearDuplicate } from '../lib/dupCheck.js';
-import { deriveRoster, proveLinksAhead } from '../lib/deriveRoster.js';
+import { deriveRoster, proveLinksAhead, boundAddressesOf } from '../lib/deriveRoster.js';
 // B4 — who has LEFT or been REMOVED from ONE circle. The rule lives in one place so the roster
 // projection, the fan-out roster and the legacy MemberMap fallback cannot disagree about who is in.
 // B5 — how many people ONE invite may admit: circle ceiling → per-invite choice → system cap,
@@ -139,19 +141,15 @@ import { encodeContactCard, decodeContactCard } from '../lib/contactCard.js';
  * unknown / missing roles, and `undefined >= n` is `false`, so unknown roles
  * fail closed — identical pass/fail set to the old inline comparison for the
  * five standard roles, plus any custom role registered at coordinator rank or
- * above is now correctly admitted.
- *
- * @param {string|undefined|null} role
- * @returns {boolean}
+ * above is now correctly admitted. The predicate is core's `isCircleAdminRole`, the same one the menus that offer
+ * these acts ask (basis `adminStateOf`), so an act is offered exactly where it is taken.
  */
+const isCircleAdmin = isCircleAdminRole;
 /** The rules row a joiner writes when the invite carried no circle name: its text, and the one thing `listMyCircles`
  *  must never read back as the name (it holds the circle's key). One definition for the writer and the reader. */
 const mirroredRulesPlaceholder = (groupId) => `Rules for ${groupId} (mirrored from invite)`;
-
-function isCircleAdmin(role) {
-  const rank = roleRank(role);
-  return rank !== undefined && rank >= roleRank(ROLES.COORDINATOR);
-}
+/** The circles already said to have no rules row here, once per START (the process): see `listMyCircles`. */
+const RULES_ROW_SAID = new Set();
 
 /**
  * Cross-pod ref soft cap on `postRequest({embeds: [...]})`. Eight
@@ -206,21 +204,6 @@ function dataArgs(parts) {
   if (!Array.isArray(parts)) return {};
   const dp = parts.find((p) => p?.type === 'DataPart');
   return dp?.data ?? {};
-}
-
-/**
- * Encode an object as a base64url-encoded compact JSON string — the body of
- * `onderling-invite://` payloads. A contact card has its own compact codec (`lib/contactCard.js`).
- */
-function _encodeQrPayload(obj) {
-  const json = JSON.stringify(obj);
-  const bytes = new TextEncoder().encode(json);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
-  const std = (typeof btoa === 'function')
-    ? btoa(bin)
-    : Buffer.from(bytes).toString('base64');
-  return std.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
 /**
@@ -417,15 +400,16 @@ async function grantPodAccess(controlAgent, { webId, sealingPublicKey, role = 'm
   try { await controlAgent.addMember({ webId, publicKey: sealingPublicKey, role, groupId, ...(podAgent ? { podAgent } : {}), ...(admittedBy ? { admittedBy } : {}) }); }
   catch { metrics?.record?.('control-agent-grant-failed'); }
 }
-async function revokePodAccess(controlAgent, { webId, force = false, policy = 'graceful', groupId, metrics }) {
+async function revokePodAccess(controlAgent, { webId, force = false, policy = 'graceful', groupId, metrics, addresses = null, othersAddresses = null }) {
   if (!webId) return null;
   let result = null;
   if (controlAgent) {
     // Rotate the content key (forward secrecy) + re-seal history per policy (graceful keeps the
     // departed's prior access; ban strips it). See packages/pod-client controlAgent.removeMember.
     // Routed per circle by the control-agent ROUTER (`groupId`), so this half was already local.
-    try { result = await controlAgent.removeMember({ webId, force, policy, groupId }); }
+    try { result = await controlAgent.removeMember({ webId, force, policy, groupId, ...(addresses ? { addresses, othersAddresses: othersAddresses ?? [] } : {}) }); }
     catch (err) {
+      result = { keyChange: 'not-changed' };
       metrics?.record?.('control-agent-revoke-failed');
       // BEST-EFFORT, BUT NOT SILENT. Key management is recoverable and the membership record is the
       // source of truth, so a failure here must not fail the leave/removal — that part is deliberate.
@@ -680,6 +664,33 @@ async function getGroupRulesCore(scope, a, ctx) {
   return { rules: latest };
 }
 
+// WHAT THE FOLD OF ONE CIRCLE SAYS OF ONE SELF: their last exit, whether they are on the roster, an admin, and how many
+// are in it. The circle list asks it for every circle, a write into one circle for that one (`myCircleExit`). The host
+// may keep it per circle and asker until that circle changes (`membershipRead.kept`); null where the circle has no
+// roster yet, which is never kept.
+async function circleSaysOf(scope, gid, self) {
+  const kept = typeof scope.membershipRead?.kept === 'function' ? scope.membershipRead.kept : (_gid, _self, run) => run();
+  return kept(gid, self, async () => {
+    let folded = null;
+    const rows = await projectCircleRoster({
+      store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor, membershipRead: scope.membershipRead,
+      selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
+    });
+    const mine = Array.isArray(rows) ? rows.find((m) => (m?.webid ?? m?.id) === self) : null;
+    const exit = folded?.lastExit?.[self] ?? null;
+    return Array.isArray(rows) || exit
+      ? { exit, onRoster: !!mine, admin: !!mine && isCircleAdmin(mine.role), ...(Array.isArray(rows) ? { members: rows.length } : {}) }
+      : null;
+  });
+}
+
+/** A self's exit from a circle, read from what the fold says of them: their last word is a leave (an admin's evict) and
+ *  they are off its roster. `'left'`, `'removed'` or null. The circle list and a write's check read it the same. */
+export function exitOfSays(says) {
+  if (!says || says.onRoster) return null;
+  return says.exit === 'leave' ? 'left' : (says.exit === 'evict' ? 'removed' : null);
+}
+
 /**
  * IS THIS MEMBER STILL IN, AFTER THE ADMISSION A KEY CHANGE FOLLOWS? The question every join's key grant asks again on
  * each recompute (a grant recomputed after a lost race must not put back someone removed meanwhile). Read from the SAME
@@ -710,6 +721,16 @@ async function memberStatusCore(scope, a) {
   return memberStatusFrom({ folded, statements, webid, after: asked });
 }
 
+/**
+ * A CIRCLE'S CURRENT BOTS by name, from its folded roster: `provenKind: 'function'` is the admitting admin's word, never
+ * a member's own claim. The one rule both name doors ask: the admin at a join (`botNamesIn`) and `setMyHandle`.
+ */
+async function botNamesInCircle(scope, groupId, from) {
+  const r = await listGroupMembersCore(scope, { groupId }, { from });
+  return (r?.members ?? []).filter((m) => m?.provenKind === 'function' && typeof m.handle === 'string' && m.handle.trim())
+    .map((m) => ({ webid: m.webid, handle: m.handle }));
+}
+
 async function listGroupMembersCore(scope, a, ctx) {
   // Thin wrapper: the full roster-read logic — the foreign-caller ALLOWLIST gate AND the
   // local-viewer release read — lives in `@onderling/circles` (`listCircleMembers`). Pinboard
@@ -729,13 +750,16 @@ async function listGroupMembersCore(scope, a, ctx) {
   const project = (circleSignerFor || membershipRead || selfSigner || skipSpine)
     ? ((a2) => projectCircleRoster({ ...a2, circleSignerFor, membershipRead, selfSigner, skipSpine, withRetirements }))
     : projectCircleRoster;
-  return listCircleMembers(
+  const r = await listCircleMembers(
     {
       store, members, projectCircleRoster: project,
       rosterCallerIsForeign, gateRosterReplyForPeer,
     },
     { a, from: ctx?.from ?? null, localActor: scope.localActorIn ? scope.localActorIn(a?.groupId ?? groupId) : localActor, groupId },
   );
+  // every address the fold ever bound, to a local caller (a peer's gated reply is a new list without it): the ask-back's read
+  const bound = r?.members?.boundAddresses;
+  return Array.isArray(bound) ? { ...r, bound } : r;
 }
 
 /**
@@ -759,7 +783,8 @@ async function listGroupMembersCore(scope, a, ctx) {
 export async function projectCircleRoster({ store, groupId, circleSignerFor, membershipRead, selfSigner = null, skipSpine = false, withRetirements = false, observeFold = null } = {}) {
   if (!store || typeof store.listOpen !== 'function' || !groupId) return null;
   let redemptions = [];
-  try { redemptions = await store.listOpen({ type: 'membership-redemption' }); } catch { redemptions = []; }
+  // `groupId` narrows a routed store to this circle's stores; without it every open circle is read for rows dropped below
+  try { redemptions = await store.listOpen({ type: 'membership-redemption', groupId }); } catch { redemptions = []; }
   const forGroup = (redemptions ?? []).filter((i) => i?.source?.groupId === groupId);
   // Founder(s) — the creator never redeems their own code, so a circle whose only member is its
   // creator has an EMPTY redemption trail and must still project that one member. Derived from the
@@ -768,109 +793,56 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   // peer-carried rules UPDATE's verified `updatedBy`.
   //
   // There is deliberately NO fallback to the MemberMap here. See the absence rule below.
-  // FOUNDERS — derived from the trail's ADMISSION STRUCTURE, not from who recorded a rules item.
-  //
-  //     founders = { every non-null `confirmedBy` } minus { every `redeemedBy` }
-  //
-  // Two facts make this sound, and both hold on any device holding any part of the trail: the
-  // creator admitted people, so they appear as `confirmedBy`; and a founder never redeems their own
-  // code, so they never appear as `redeemedBy` — whereas a member's `redeemedBy` row IS their
-  // membership.
-  //
-  // A member cannot forge their way in. To be derived a founder they must appear as somebody's
-  // admitter AND nowhere as a redeemer, but their own membership row keeps them in the right-hand
-  // set; the subtraction removes them. Writing a row that names themselves as `confirmedBy` fails
-  // the same way. The forgery is refused on every device INCLUDING their own.
-  //
-  // Rows on the `intro` / `announce` channels carry no `confirmedBy` and contribute nothing: only a
-  // real admission names an admitter. And a promoted admin who then admits people appears in both
-  // sets, so promotion grants admin without ever granting foundership.
-  //
-  // What this replaces: harvesting `addedBy` off `group-rules` items. On a MIRRORED store `addedBy`
-  // is the local recorder rather than the author, so every device read itself as the circle's
-  // founder — and a member's own rules write promoted them to admin two steps later.
+  // FOUNDERS — the author of the creation whose facts give the circle's id (core foundingId.js), folded in by
+  // `addGenesisFounders` below once the spine has been read. Nothing else founds: not who admitted people, not who
+  // recorded a rules item (on a MIRRORED store `addedBy` is the local recorder, so every device read itself as the
+  // founder). A device that does not hold the creation yet has no founder for the circle until the lane brings it.
   const founderWebids = new Set();
   const founderKinds = {};   // founder → 'function', from its own verified creation statement
   const founderFacts = {};   // founder → what their creation statement says: their proven address, their handle
-  {
-    const admitters = new Set();
-    const redeemers = new Set();
-    for (const it of forGroup) {
-      const src = it?.source ?? {};
-      // A REDEEMER is someone the trail ADMITTED — never someone who wrote a row about themselves. A device
-      // announces its own per-circle address as a trail row with `redeemedBy = me` and no admitter, and
-      // counting that as a redemption subtracted every creator from their own founder set the moment they
-      // announced (the 08-27 lockout's second door, found 2026-09-16: the creator's admin-signed joins were
-      // then dropped as "someone else's join without a founder's authority", so a joiner's person key never
-      // reached the creator's roster). Admissions, not rows — the same rule `addGenesisFounders` states.
-      if (typeof src.redeemedBy === 'string' && src.redeemedBy && src.channel !== 'announce') redeemers.add(src.redeemedBy);
-      if (typeof src.confirmedBy === 'string' && src.confirmedBy) admitters.add(src.confirmedBy);
-    }
-    for (const w of admitters) if (!redeemers.has(w)) founderWebids.add(w);
-    // The circle's own CREATION statement is folded in below, once the spine has been read — see
-    // `addGenesisFounders`. It has to wait for that read because a creation statement can arrive by
-    // EITHER route (the lane, or the store-spine in a log-less composition), and a founder that only
-    // one route can see is a founder half the compositions do not have.
-  }
   /**
-   * Fold the circle's CREATION statements into the founder set. A brand-new circle has admitted
-   * nobody, so the admission structure above cannot name its creator — which locked that creator out
-   * of the circle they had just made. `create` says "I made this", signed with the per-circle key.
-   *
-   * Accepted as foundership only where this device can already corroborate the author:
-   *   • the trail names them as somebody's admitter (they really did admit people here), or
-   *   • this device holds NO ADMISSIONS for the circle — which is exactly what a new circle is, and
-   *     where the only holder of it is its creator. Admissions, not rows: a device writes rows about
-   *     ITSELF (an `announce` of its own per-circle address) that admit nobody, and counting those
-   *     closed this window on the founder's own first act (L52).
-   * So on a circle with members, a member's self-signed `create` names an author the trail already
-   * places among the redeemers, and it confers nothing.
+   * Fold the circle's CREATION statement into the founder set: its author founded the circle only when the facts its
+   * pair says (the founder's commitment, their first person key, the nonce) give the circle's id. A second creation, a
+   * member's own `create`, a creation for an id someone chose: none gives the id, and none founds. A creation that gives
+   * it can be said again, at any place in the lane, by a lost device of the founder: what the founder says there about
+   * themselves (their address, handle and kind) counts only while every such creation says the same. When two disagree
+   * none of it counts (deny-wins): no place in the lane, no hash and no order of reading says which one is real.
    */
+  const founds = (b) => {
+    const pair = verifyJoinPair(b?.payload?.joinPair, { circleId: groupId, memberWebid: b.author });
+    return typeof pair?.nonce === 'string'
+      && foundingGivesId(groupId, { founder: b.author, commitment: pair.commitment, personKey: pair.personKey, nonce: pair.nonce });
+  };
+  const foundingSays = new Map();   // founder → what their founding creations say about them; null once two disagree
   const addGenesisFounders = (bodies) => {
-    // WHICH rows count as "this device has a trail". Only an ADMISSION can corroborate an author, and
-    // only `confirmedBy` names an admitter — the same rule the founder derivation above states. The
-    // gate used to count EVERY row in `forGroup`, and that is what locked founders out of their own
-    // circles (L52, found by walking the real app 2026-08-27):
-    //
-    //   create the circle                → 0 rows  → the creation statement folds, founder derived ✓
-    //   this device announces ITS OWN     → 1 row   → `forGroup.length === 0` is now false, and an
-    //   per-circle address (channel                   announce row carries no `confirmedBy`, so the
-    //   'announce', redeemedBy = me)                  admission derivation yields nothing either
-    //                                    → founder LOST, permanently: not admin, cannot invite,
-    //                                      cannot promote anyone, in a circle they just made.
-    //
-    // The window closed on a row the founder wrote about THEMSELVES. Counting admissions keeps the
-    // anti-forgery property exactly as it was — the moment real admissions exist, a self-signed
-    // `create` must still be corroborated by the trail, and a member's own row places them among the
-    // redeemers where the subtraction removes them.
-    const admissions = forGroup.filter((it) => {
-      const c = it?.source?.confirmedBy;
-      return typeof c === 'string' && !!c;
-    });
     for (const b of bodies ?? []) {
       if (b?.kind !== 'create' || typeof b.author !== 'string' || !b.author) continue;
       if (b.author !== b.subject) continue;                       // self-subject only
-      if (admissions.length === 0 || founderWebids.has(b.author)) {
-        founderWebids.add(b.author);
-        // a function profile that FOUNDS says so in its own signed creation: the founder is the circle's root
-        // authority, so the claim grants nothing it could not take; the fold carries it as the founder's kind
-        if (b.payload && typeof b.payload === 'object' && b.payload.kind === 'function') founderKinds[b.author] = 'function';
-        // …and what the founder said about themselves there: their per-circle address (proven like a joiner's;
-        // deriveRoster checks the proof before it projects) and the handle they go by
-        const p = b.payload && typeof b.payload === 'object' ? b.payload : {};
-        founderFacts[b.author] = {
-          groupId,
-          ...(typeof p.circleAddress === 'string' && typeof p.circleAddressProof === 'string' ? { circleAddress: p.circleAddress, circleAddressProof: p.circleAddressProof } : {}),
-          ...(typeof p.peerDisplay === 'string' && p.peerDisplay ? { handle: p.peerDisplay } : {}),
-        };
-      }
+      if (!founds(b)) continue;
+      founderWebids.add(b.author);
+      // what the founder said about themselves: their per-circle address (proven like a joiner's; deriveRoster checks
+      // the proof before it projects), the handle they go by, and a function profile's kind (the founder is the
+      // circle's root authority, so the claim grants nothing it could not take)
+      const p = b.payload && typeof b.payload === 'object' ? b.payload : {};
+      const says = {
+        ...(typeof p.circleAddress === 'string' && typeof p.circleAddressProof === 'string' ? { circleAddress: p.circleAddress, circleAddressProof: p.circleAddressProof, ...(typeof p.memberProof === 'string' ? { memberProof: p.memberProof } : {}) } : {}),
+        ...(typeof p.peerDisplay === 'string' && p.peerDisplay ? { handle: p.peerDisplay } : {}),
+        ...(p.kind === 'function' ? { kind: 'function' } : {}),
+      };
+      const seen = foundingSays.get(b.author);
+      if (seen === undefined) foundingSays.set(b.author, says);
+      else if (seen !== null && JSON.stringify(seen) !== JSON.stringify(says)) foundingSays.set(b.author, null);
+      const agreed = foundingSays.get(b.author);
+      const { kind = null, ...facts } = agreed ?? {};
+      founderFacts[b.author] = { groupId, ...facts };
+      if (kind === 'function') founderKinds[b.author] = 'function'; else delete founderKinds[b.author];
     }
   };
   // The circle's policy blob rides the same read: the LATEST rules item's `source.rules`
-  // (same tie-break as _findLatestGroupRules) feeds the fold's maxDevicesPerMember cap.
+  // (same tie-break as _findLatestGroupRules) feeds the fold's rules gate on joins.
   let latestRulesItem = null;
   try {
-    const rules = await store.listOpen({ type: 'group-rules' });
+    const rules = await store.listOpen({ type: 'group-rules', groupId });
     for (const it of rules ?? []) {
       if (it?.source?.groupId !== groupId) continue;
       if (typeof it?.source?.rules === 'object' && it.source.rules) {
@@ -881,7 +853,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
         }
       }
       // NOTHING here confers founder authority any more — this read is for the POLICY BLOB alone
-      // (`latestRulesItem`, whose `rules` feeds the fold's device cap and rules gate).
+      // (`latestRulesItem`, whose `rules` feeds the fold's rules gate).
       //
       // What used to be here: `addedBy` off every rules item, plus a mirror's `updatedBy`. On a
       // mirrored store `addedBy` is the local recorder rather than the author, so a device could
@@ -924,11 +896,17 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   // (the admin as recorded on a joiner's trail). Unverifiable → the statement is IGNORED — the strengthen-only
   // fold means it can never corrupt who-is-in. A statement WITHOUT authorRef is legacy (author IS the ref).
   let selfBinding = null;
+  // …and this device's OTHER selves there (`others`: each persona's own key in this circle, with its ref). A leave takes
+  // the circle off the persona that was in it, so the circle's self here is the default afterwards: without these the
+  // persona's own leave bound to nobody on its own device and was skipped, and the persona stayed on its own roster.
+  let ownOthers = [];
   if (typeof circleSignerFor === 'function') {
     try {
       const r = await circleSignerFor(groupId);
       const id = r?.identity ?? r;
       if (id?.pubKey) selfBinding = { pubKey: id.pubKey, ref: r?.ref ?? id.pubKey };
+      const others = typeof r?.others === 'function' ? await r.others() : r?.others;   // a function: asked only here, never per signing
+      ownOthers = (Array.isArray(others) ? others : []).filter((o) => typeof o?.pubKey === 'string' && o.pubKey && typeof o?.ref === 'string' && o.ref && o.pubKey !== selfBinding?.pubKey);
     } catch (err) {
       // Said out loud: without its own per-circle key this device reads its own statements as someone else's.
       console.error(`[pinboard] no per-circle signer for ${groupId}: ${err?.message ?? err} — own statements will not bind to this device`);
@@ -947,7 +925,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   if (!selfBinding && selfSigner?.pubKey && selfSigner?.ref) {
     selfBinding = { pubKey: selfSigner.pubKey, ref: selfSigner.ref };
   }
-  const resolveAuthor = (body) => {
+  const resolveAuthor = (body, pairs = {}) => {
     const claimed = body?.payload?.authorRef;
     if (typeof claimed !== 'string' || !claimed) {
       // Legacy: the author is already the member ref — UNLESS it is our own device key, which speaks
@@ -959,6 +937,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     if (selfBinding && body.author === selfBinding.pubKey && claimed === selfBinding.ref) {
       return { ...body, author: claimed };
     }
+    if (ownOthers.some((o) => o.pubKey === body.author && o.ref === claimed)) return { ...body, author: claimed };
     // A trail row can hold a SET of proven addresses (primary slot + the plural extras written by the
     // announce path) — a statement signed at ANY of them binds to the member, same trust as the
     // primary: every pair on the row was proof-verified before it was written. CEREMONY statements
@@ -975,14 +954,15 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     const isCeremonyKind = isCeremonyStatementKind(body.kind);
     const facts = isCeremonyKind ? ceremonyRevealFacts(body) : null;
     const wellFormed = body.kind !== PERSON_KEY_KIND || (facts !== null && body.subject === claimed);
-    const revealBinds = (commitment) => !!commitment && wellFormed && verifyCeremonyReveal(body.payload?.reveal, {
-      circleId: body.circleId, kind: body.kind, subject: body.subject, authorRef: claimed, commitment, facts,
+    // a founder's commitment is made from the creation's nonce, which their pair carries (core foundingId.js)
+    const revealBinds = (pair) => !!pair?.commitment && wellFormed && verifyCeremonyReveal(body.payload?.reveal, {
+      circleId: body.circleId, kind: body.kind, subject: body.subject, authorRef: claimed, commitment: pair.commitment, facts,
+      nonce: typeof pair.nonce === 'string' ? pair.nonce : null,
     });
     for (const it of forGroup) {
       const src = it?.source ?? {};
       if (isCeremonyKind) {
-        if (src.redeemedBy === claimed && revealBinds(src.ceremonyCommitment)) return { ...body, author: claimed };
-        if (src.confirmedBy === claimed && revealBinds(src.confirmedByCeremonyCommitment)) return { ...body, author: claimed };
+        if ((src.redeemedBy === claimed || src.confirmedBy === claimed) && revealBinds(pairs[claimed])) return { ...body, author: claimed };
         continue;
       }
       if (rowHolds(src.circleAddress, src.circleAddresses, body.author)
@@ -994,14 +974,49 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   };
   let spineStatements = [];
   let ceremonyRetirements = [];
+  let joinPairs = null;
+  let unheardJoins = null;   // joins left out below for their author's fork: what the joiner brought stands
+  /** What each member brought when they joined (core joinPair.js), by the roster's own fold over `bodies`. */
+  const joinPairsOf = (bodies) => foldJoins(bodies).joinPairs;
+  const foldJoins = (bodies) => foldRoster(bodies, {
+    founders: [...founderWebids, ...(bodies ?? []).filter((b) => b?.kind === 'create' && b.author === b.subject && founds(b)).map((b) => b.author)],
+  });
+  let trailAdmitted = null;   // the trail-only read: webid → the addresses their landed join or creation admitted
+  let laterPersonKeys = [];   // …and the person keys said since, by their root's reveal: an older word ends there too
   if (skipSpine) {
     // TRAIL + display only (the binding verifiers' read): no statement fold, no spine store —
     // the trail carries the address facts a verifier needs, and reading the statements here
     // would recurse into the very verification that asked. The one exception: the CEREMONY retirements (address-
     // revoke, bound by the root's reveal against the plain trail's commitment — no recursion), so a retired address
     // still binds what it signed before it stopped (a re-key retires the address a person's history was signed with).
+    // the PLAIN trail is what a ceremony statement is checked against, so it says whose phrase may speak for each member:
+    // read off the statements this lane took in (each checked as it landed), never through their bindings again
+    trailAdmitted = new Map();
+    if (typeof membershipRead?.landed === 'function') {
+      // `landed` hands each author as the MEMBER REF it signed as (its authorRef), the signing address beside it as
+      // `authorKey`: so a founder's own creation gives its pair here too, and `author !== subject` means somebody else
+      try {
+        const landed = membershipRead.landed(groupId) ?? [];
+        const folded = foldJoins(landed);
+        const admits = (webid, a) => trailAdmitted.set(webid, [...(trailAdmitted.get(webid) ?? []), a]);
+        for (const b of landed) {
+          // a founder never joins: each landed creation that gives the id speaks for the address it was written from
+          // (two that disagree give the ROW no address, and each still binds what its own key signed)
+          if (b?.kind === 'create' && b.author === b.subject && founds(b) && b.payload?.circleAddress === b.authorKey) {
+            founderWebids.add(b.author);
+            admits(b.author, { address: b.authorKey, proof: b.payload.circleAddressProof, memberProof: b.payload.memberProof });
+          }
+          if (b?.kind === 'join' && b.hash && folded.lastJoinBy?.[b.subject] === b.hash && typeof b.payload?.circleAddress === 'string') admits(b.subject, { address: b.payload.circleAddress });
+        }
+        if (!withRetirements) joinPairs = folded.joinPairs;
+      } catch { joinPairs = null; }
+    }
     if (withRetirements && typeof membershipRead?.ceremony === 'function') {
-      try { ceremonyRetirements = ((await membershipRead.ceremony(groupId))?.bodies ?? []).filter((b) => b?.kind === 'address-revoke'); } catch { ceremonyRetirements = []; }
+      try {
+        const said = (await membershipRead.ceremony(groupId))?.bodies ?? [];
+        ceremonyRetirements = said.filter((b) => b?.kind === 'address-revoke');
+        laterPersonKeys = said.filter((b) => b?.kind === 'person-key');
+      } catch { ceremonyRetirements = []; laterPersonKeys = []; }
     }
   } else if (typeof membershipRead === 'function') {
     // THE RAIL (the membership rider): statements live on the DEVICE LOG's membership lane — the injected
@@ -1013,14 +1028,24 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     //     admin AT THAT CAUSAL POINT (`canAct`, as for role and evict — Frits 2026-09-24, L127: any admin may
     //     re-admit someone who left). This was founders-only, so a promoted admin could never re-admit anyone.
     try {
-      const { bodies } = await membershipRead(groupId);
+      const { bodies, forkedKeys } = await membershipRead(groupId);
       addGenesisFounders(bodies);          // creation first: the join filter below reads the result
+      // A FORKED KEY'S ACTS ON OTHERS (an admission, a removal, a role change) signed at or after its fork do not count;
+      // the person stays, their own acts stand. Judged by causal place, so every device folds the same (the rail names
+      // the forked keys and the parents they forked off; the host's judge reads the place).
+      const stands = typeof membershipRead.forkedActJudge === 'function'
+        ? membershipRead.forkedActJudge({ forkedKeys, statements: bodies ?? [] }) : () => true;
+      unheardJoins = (bodies ?? []).filter((b) => b.kind === 'join' && b.author !== b.subject && !stands(b));
       spineStatements = (bodies ?? []).filter((b) => {
+        // a statement of the phrase is not that key's act: its reveal was checked at the rail, whoever's key is on the
+        // envelope. By KIND: a field on the payload is the signer's to add
+        if (b.author !== b.subject && !isCeremonyStatementKind(b.kind) && !stands(b)) return false;
         if (b.kind !== 'join') return true;
         if (b.author === b.subject) {
           const ref = b.payload?.redemptionRef;
           return typeof ref === 'string' && !!ref
-            && forGroup.some((it) => it.id === ref && it?.source?.redeemedBy === b.subject);
+            // an admission, never an announced address: that row says where somebody is, not that they were let in
+            && forGroup.some((it) => it.id === ref && it?.source?.redeemedBy === b.subject && it.source.channel !== 'announce');
         }
         return true;   // the fold decides, by the author's authority at that depth
       });
@@ -1028,15 +1053,17 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   } else {
   try {
     const spineItems = await store.listOpen({ type: SPINE_STATEMENT_ITEM });
+    const held = [];
     for (const it of spineItems ?? []) {
       if (it?.source?.groupId !== groupId) continue;
       const stmt = it?.source?.statement;
       const v = stmt && verifySpine(stmt, { expectedCircleId: groupId });
-      if (v && v.ok) {
-        const resolved = resolveAuthor(v.body);
-        if (resolved) spineStatements.push(resolved);
-      }
+      if (v && v.ok) held.push(v.body);
     }
+    // the joins first: a ceremony statement is checked against what its member brought when they joined
+    spineStatements = held.filter((b) => !isCeremonyStatementKind(b.kind)).map((b) => resolveAuthor(b)).filter(Boolean);
+    const pairs = joinPairsOf(spineStatements);
+    spineStatements.push(...held.filter((b) => isCeremonyStatementKind(b.kind)).map((b) => resolveAuthor(b, pairs)).filter(Boolean));
     // A log-less composition writes its spine to the STORE, so the creation statement arrives here
     // rather than on the lane. Same corroboration, same result — otherwise a circle's creator would
     // hold it only in compositions that happen to have a device log.
@@ -1050,7 +1077,7 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   if (forGroup.length === 0 && founderWebids.size === 0) return null;
 
   // the link proofs the fold will check, checked first with the thread given back between them (the fold is synchronous)
-  await proveLinksAhead({ redemptions: forGroup, founderWebids: [...founderWebids], founderFacts });
+  await proveLinksAhead({ redemptions: forGroup, founderWebids: [...founderWebids], founderFacts, spineStatements });
   const rosterArgs = {
     redemptions: forGroup,
     founderWebids: [...founderWebids],
@@ -1059,6 +1086,12 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // Authoritative ONLY on the rail path: its statements carry verified per-circle-key bindings. The
     // legacy store path keeps the pre-rider semantics until pinboard dissolves.
     foldAuthoritative: typeof membershipRead === 'function',
+    // the trail-only read (a binding verifier's) sees no statement, so it keeps the announced addresses it is asked about
+    announcedRowsAdmit: skipSpine,
+    trailAdmitted,
+    laterPersonKeys,
+    circleId: groupId,
+    selfRef: selfBinding?.ref ?? null,
     rules: latestRulesItem?.source?.rules ?? null,
     // The CURRENT rules version (monotonic integer: createGroupV2 starts at 1, updateGroupRules
     // increments). The fold's rules gate derives its valid set {1..current} from it.
@@ -1066,6 +1099,9 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // The signed spine deltas fold ON TOP of the trail head (the cutover model — no data migration).
     spineStatements,
     ceremonyRetirements,
+    earliestCut: typeof membershipRead?.earliestCut === 'function' ? (address, cuts) => membershipRead.earliestCut(groupId, address, cuts) : null,
+    joinPairs,
+    unheardJoins,
     // The fold's compaction verdict goes back to the rail (L121): only on the rail path, only when the fold names
     // something, fire-and-forget — a read never waits on a write.
     onFolded: (folded) => {
@@ -1090,9 +1126,20 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // the circle's rule is KNOWN to need a vote here: a gate that could not be built holds every governed change back
     // (fail closed) until the next read can judge it; a person's own acts never ask it
     if (typeof governedGate !== 'function') governedGate = () => false;
-    return deriveRoster(Object.assign({}, rosterArgs, { governedGate }));
+    return withBoundAddresses(deriveRoster(Object.assign({}, rosterArgs, { governedGate })), rosterArgs);
   }
-  return deriveRoster(rosterArgs);
+  return withBoundAddresses(deriveRoster(rosterArgs), rosterArgs);
+}
+
+/**
+ * The rows, carrying every address the fold ever bound (`boundAddresses`, deriveRoster.js `boundAddressesOf`) on the
+ * array itself: one read, one cache. Not a row, so nothing that maps the rows carries it; `listGroupMembers` says it to
+ * a local caller as `bound`, never to a peer (a gated reply is a new list).
+ */
+function withBoundAddresses(rows, args) {
+  if (!Array.isArray(rows)) return rows;
+  Object.defineProperty(rows, 'boundAddresses', { value: boundAddressesOf({ ...args, rows }), enumerable: false });
+  return rows;
 }
 
 async function respondToItemCore(scope, a, ctx) {
@@ -1304,7 +1351,7 @@ export function buildSkills({
   // device-log entries, beneath the store. Closing a circle you were removed from uses it. Absent → nothing to forget.
   forgetCircleContent = null,
   // The person key this device announces on a join or create (host-injected `() => {version, pubKey} | null`).
-  currentPersonKey = null,
+  joinPairFor = null,
   // THE PERSON'S OWN PROFILE (handle, display name, availability, place) — lib/selfProfile.js; the host injects it over
   // the persona record, so whoAmI, getMyProfile and the join read one record.
   selfProfile = null,
@@ -1422,23 +1469,49 @@ export function buildSkills({
   // a member; else the membership lane's last exit for them, in the fold's own order (`lastExit`: their leave, or an
   // admin's evict). Left → may join again on an invite they hold; removed → needs a new one. Null when nothing can
   // say.
-  const verdictWithRoster = () => (args) => inviteRedemptionVerdict({
-    ...args,
-    memberStatus: async (gid, webid) => {
-      let folded = null;
-      const rows = await projectCircleRoster({
-        store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor,
-        membershipRead: scope.membershipRead, selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
-      });
-      if (!Array.isArray(rows)) return null;
-      if (rows.some((m) => (m?.webid ?? m?.id) === webid)) return 'member';
-      const onLane = folded?.lastExit?.[webid];
-      const last = onLane ?? null;
-      if (last === 'evict') return 'removed';
-      if (last === 'leave') return 'left';
-      return null;
-    },
-  });
+  // where someone stands in a circle by the roster this device folds: member · removed · left · outside (never in it,
+  // as far as this device knows) · null (no roster could be read)
+  // …and, of a member, whether they were an admin no longer by something read here
+  const standingOf = async (gid, webid) => {
+    let folded = null;
+    let statements = [];
+    const rows = await projectCircleRoster({
+      store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor,
+      membershipRead: scope.membershipRead, selfSigner: scope.selfSigner ?? null, observeFold: (f, s) => { folded = f; statements = Array.isArray(s) ? s : []; },
+    });
+    if (!Array.isArray(rows)) return { status: null };
+    const row = rows.find((m) => (m?.webid ?? m?.id) === webid);
+    // `demoted`: no admin now, and a statement read here took it from them: a lower role, or their removal or leave before
+    // they were let in again (a device that has read no such thing cannot say)
+    const tookAdmin = (b) => b?.subject === webid && (b.kind === 'evict' || b.kind === 'leave' || (b.kind === 'role' && b.payload?.role !== 'admin'));
+    if (row) return { status: 'member', demoted: !isCircleAdmin(row.role) && statements.some(tookAdmin) };
+    const last = folded?.lastExit?.[webid];
+    if (last === 'evict') return { status: 'removed' };
+    if (last === 'leave') return { status: 'left' };
+    return { status: 'outside' };
+  };
+  const memberStatus = async (gid, webid) => (await standingOf(gid, webid)).status;
+  const verdictWithRoster = () => (args) => inviteRedemptionVerdict({ ...args, memberStatus });
+  /** This device's own person left the circle, was removed, or is no admin of it any more, by the roster folded here.
+   *  `outside` is not enough: a device that has read only part of a circle (just restored) may still hold a good invite. */
+  // The circle's storage policy `{policy, groupPodUri}`: the live config first, then the latest group-rules item, then
+  // `none` (never assume a pod). One lookup for `getCircleStoragePolicy` and the code check of a join asked over NKN.
+  const circleStoragePolicyOf = async (gid) => {
+    const live = bundle?.podRouting?.circlePolicy?.(gid);
+    if (live && typeof live === 'object' && typeof live.policy === 'string') {
+      return { policy: live.policy, groupPodUri: live.groupPodUri ?? null };
+    }
+    const stored = (await _findLatestGroupRules(store, gid))?.source?.rules?.storage;
+    if (stored && typeof stored === 'object') return { policy: stored.policy ?? 'none', groupPodUri: stored.groupPodUri ?? null };
+    return { policy: 'none', groupPodUri: null };
+  };
+  const admitterMayNot = async (gid) => {
+    const { status, demoted } = await standingOf(gid, localActorIn(gid));
+    return status === 'removed' || status === 'left' || demoted === true;
+  };
+  /** This device's own person, asking their own device, for a circle they are not in now: an invite of their own making. */
+  const onOwnInvite = async (gid, from) => from === localActorIn(gid)
+    && ['removed', 'left', 'outside'].includes(await memberStatus(gid, from));
   const storeFor = () => scope;
   const op = (id) => {
     const found = pinboardManifest.operations.find((o) => o.id === id);
@@ -1494,10 +1567,10 @@ export function buildSkills({
    * Returns what is now on record, or null when nothing could be recorded.
    */
   const linkKeyRefusedFor = new Set();
-  const adoptContactPersonKey = async (webid, claimed, links) => {
+  const adoptContactPersonKey = async (webid, claimed, links, persona = null) => {
     if (!bundle?.contacts || !claimed || !Number.isInteger(claimed.version) || claimed.version < 1 || typeof claimed.pubKey !== 'string' || !claimed.pubKey) return null;
     const claimedPin = (typeof claimed.linkKeyPub === 'string' && claimed.linkKeyPub) ? claimed.linkKeyPub : null;
-    const existing = (await bundle.contacts.get?.(webid))?.personKey ?? null;
+    const existing = (await bundle.contacts.get?.(webid, { persona }))?.personKey ?? null;
     let next = null;
     if (!existing) next = { version: claimed.version, pubKey: claimed.pubKey, ...(claimedPin ? { linkKeyPub: claimedPin } : {}) };
     else {
@@ -1514,7 +1587,7 @@ export function buildSkills({
       else return existing;   // nothing the chain vouches for beyond what is known — keep it
       if (next.version === existing.version && next.pubKey === existing.pubKey && (next.linkKeyPub ?? null) === (existing.linkKeyPub ?? null)) return existing;
     }
-    await bundle.contacts.addContact({ webid, personKey: next });
+    await bundle.contacts.addContact({ webid, personKey: next }, { self: persona });
     return next;
   };
   const emitSpine = (typeof membershipEmit === 'function')
@@ -1590,6 +1663,12 @@ export function buildSkills({
         ...(typeof card.peerAddr === 'string' && card.peerAddr ? { peerAddr: card.peerAddr } : {}),
         // The card's relays become the contact's POINTS — where a message to them goes first.
         ...(Array.isArray(card.relays) && card.relays.length ? { points: card.relays.filter((u) => typeof u === 'string' && u) } : {}),
+        // …and those of them the person chose on the add sheet although they name her own network: for this contact only
+        ...(Array.isArray(a.pointsChosen) && Array.isArray(card.relays) && a.pointsChosen.some((u) => card.relays.includes(u))
+          ? { pointsChosen: a.pointsChosen.filter((u) => typeof u === 'string' && card.relays.includes(u)) } : {}),
+        // The card's own NKN address, proven by the card's key (decodeContactCard keeps it only then): where a line to
+        // them goes over NKN. The newest card is their word: one without it (their publication lock on) clears it.
+        nknAddr: typeof card.nknAddr === 'string' && card.nknAddr ? card.nknAddr : null,
         // A node's card says where its agenda links are served (a household's companion): kept, so a bot builds the link
         // from the contact it holds.
         ...(typeof card.serves === 'string' && /^https?:\/\//.test(card.serves) ? { serves: card.serves } : {}),
@@ -1605,15 +1684,17 @@ export function buildSkills({
         // the shared link's one-time token, when the card came from a link (L806): the first turn to them carries it
         ...(typeof a.linkToken === 'string' && /^[A-Za-z0-9_-]{16,}$/.test(a.linkToken) ? { linkToken: a.linkToken } : {}),
         trustLevel,
-      });
+      }, { self: 'default' });   // no persona named: the general persona's own contact, beside another's
       metrics?.record?.('contact-added-from-qr');
       // The card's person key: the first one is taken on the card's word (the same trust as its profile key — the
       // person handed it over); a later card must chain from the version already known.
-      const pk = card.personKey ? await adoptContactPersonKey(card.webid, card.personKey, card.personKeyLinks) : null;
+      const pk = card.personKey ? await adoptContactPersonKey(card.webid, card.personKey, card.personKeyLinks, a.persona ?? 'default') : null;
       return { contact: m, ...(pk ? { personKey: pk } : {}) };
   }
 
-  return [
+  // a skill of this set, by id, for another to ask (read when called, never while the set is built)
+  const ownSkill = (id) => skills.find((sk) => sk.id === id)?.handler ?? null;
+  const skills = [
     /**
      * postRequest({text, intent?, kind?, requiredSkills?, dueAt?, timeoutMs?, expectClaims?})
      *
@@ -1682,6 +1763,9 @@ export function buildSkills({
           // post's text + skillTags/requiredSkills (itemSignature), so tagging already works without this.
           ...(a.driverSignature && typeof a.driverSignature === 'object' && !Array.isArray(a.driverSignature)
             ? { driverSignature: a.driverSignature } : {}),
+          // the category the author accepted with the post's labels; only one the taxonomy knows is kept
+          ...(typeof a.categoryId === 'string' && TAXONOMY.categories.some((c) => c.id === a.categoryId)
+            ? { categoryId: a.categoryId } : {}),
         },
       };
       if (typeof a.dueAt === 'number') itemDraft.dueAt = a.dueAt;
@@ -1889,7 +1973,8 @@ export function buildSkills({
               attachments:   toBroadcastShape(persistedAttachments),
               text:          item.text,
               // Phase 52.7.2 cut-over — canonical type + kind.
-              type:          item.type,
+              // the item's type as `postType`: `type` is the wire message's own
+              postType:      item.type,
               kind:          item.kind ?? null,
               dueAt:         item.dueAt ?? null,
               targets,
@@ -2191,6 +2276,15 @@ export function buildSkills({
       const a = dataArgs(parts);
       const v = validateHandle(a.handle ?? '');
       if (!v.ok) return { error: 'invalid-handle', reason: v.reason };
+      // A BOT'S NAME IS ITS OWN: the name in circles reaches every circle the self is on, so a name a current bot of
+      // any of them goes by (case-blind; the bot itself excepted) is refused before anything is written, at this one
+      // door every name-setter goes through (the name card, a create, a join, Nearby)
+      const want = v.handle.trim().toLowerCase();
+      const circles = new Set([...(((await ownSkill('listMyCircles')?.({ from }).catch(() => null))?.circles) ?? []), ...(typeof a.groupId === 'string' && a.groupId ? [a.groupId] : [])]);
+      for (const gid of circles) {
+        const bots = await botNamesInCircle(scope, gid, from).catch(() => []);
+        if (bots.some((b) => b.webid !== from && b.handle.trim().toLowerCase() === want)) return { error: 'handle-taken', reason: 'handle-taken', bot: true };
+      }
       const updated = await selfProfile?.set?.(from, { handle: v.handle });
       if (!updated) return { error: 'not-a-self-here' };
       return { handle: v.handle, _sync: simulateSync() };
@@ -2312,7 +2406,7 @@ export function buildSkills({
     defineSkill('createGroupWithRules', async ({ parts, from }) => {
       // Thin wrapper: the write lives in `@onderling/circles` (`createGroupWithRules`, §8c slice-a). Pinboard
       // injects the store + its `_sync` producer and passes the parsed args + carrier.
-      return createGroupWithRules({ store, simulateSync, emitSpine, currentPersonKey }, { a: dataArgs(parts), from });
+      return createGroupWithRules({ store, simulateSync, emitSpine, joinPairFor }, { a: dataArgs(parts), from });
     }, {
       description: 'Persist a group\'s governance rules (V1 admin wizard output).',
       visibility:  'authenticated',
@@ -2337,7 +2431,7 @@ export function buildSkills({
       // invite-ceiling clamp + cap, and a best-effort pod-routing policy push (the closure carries the
       // optional chain over an absent bundle — legacy/test setups where podRouting isn't wired).
       return createGroupV2({
-        store, members, metrics, simulateSync, emitSpine, currentPersonKey,
+        store, members, metrics, simulateSync, emitSpine, joinPairFor, rulesUpdateEmit,
         clampInviteMaxRedemptions, INVITE_REDEMPTION_SYSTEM_CAP,
         validateStoragePolicy: _validateStoragePolicy,
         buildStoragePolicy:    _buildStoragePolicy,
@@ -2360,16 +2454,7 @@ export function buildSkills({
     defineSkill('getCircleStoragePolicy', async ({ parts }) => {
       const a = dataArgs(parts);
       if (typeof a.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
-      const live = bundle?.podRouting?.circlePolicy?.(a.groupId);
-      if (live && typeof live === 'object' && typeof live.policy === 'string') {
-        return { policy: live.policy, groupPodUri: live.groupPodUri ?? null };
-      }
-      const rulesItem = await _findLatestGroupRules(store, a.groupId);
-      const stored    = rulesItem?.source?.rules?.storage;
-      if (stored && typeof stored === 'object') {
-        return { policy: stored.policy ?? 'none', groupPodUri: stored.groupPodUri ?? null };
-      }
-      return { policy: 'none', groupPodUri: null };
+      return circleStoragePolicyOf(a.groupId);
     }, {
       description: "A3: read the circle's storage policy (§II.2: no-pod / centralised / decentralised / hybrid).",
       visibility:  'authenticated',
@@ -2525,6 +2610,9 @@ export function buildSkills({
      *   — Phase 25.4.  Admins always.  Members only when the group's
      *   keyRotationMode is 'peer-distributable'.  Returns the latest
      *   non-expired code so the caller can pass it OOB to a newcomer.
+     *   With `code`: what became of THAT code (`state`: open | superseded | used | expired; `no-code` when the circle
+     *   never issued it), admin-only whatever the mode. The device that made an invite asks it to end what it kept up
+     *   for that invite (its NKN, kept on for an invite with no connection point) when the invite ends sooner.
      */
     defineSkill('getCurrentMembershipCode', async ({ parts, from }) => {
       const a = dataArgs(parts);
@@ -2538,6 +2626,21 @@ export function buildSkills({
           ? await isCircleAdminOfCircle(a.groupId ?? groupId, from) : null);
       }
       if (mode === 'admin-only' && !isAdmin) return { error: 'admin-only' };
+
+      if (typeof a.code === 'string' && a.code) {
+        if (!isAdmin) return { error: 'admin-only' };
+        const item = (await store.listOpen({ type: 'membership-code' }))
+          .find((i) => i?.source?.groupId === a.groupId && i.source?.code === a.code);
+        if (!item) return { error: 'no-code' };
+        let state = 'open';
+        if (typeof item.source.supersededAt === 'number') state = 'superseded';
+        else if (!codeRedeemableNow(item)) state = 'expired';
+        else {
+          const v = await inviteRedemptionVerdict({ store, groupId: a.groupId, codeItem: item, requesterWebid: null });
+          if (Number.isFinite(v.max) && v.used >= v.max) state = 'used';
+        }
+        return { code: a.code, state, expiresAt: item.source.expiresAt };
+      }
 
       const latest = await _findLatestActiveCode(store, a.groupId);
       if (!latest) return { error: 'no-code' };
@@ -2576,10 +2679,10 @@ export function buildSkills({
       // (`redeemMembershipCode`, §8c slice-b). Pinboard injects the store + helpers and binds the trailing
       // group-key grant to `grantPodAccess(controlAgent, …)` (the key custodian stays here, not in circles).
       return redeemMembershipCodeCore({
-        store, members, metrics, simulateSync, emitSpine, currentPersonKey,
+        store, members, metrics, simulateSync, emitSpine,
         grantKey: (opts) => grantPodAccess(controlAgent, opts),
         deriveSealingKey: deriveSealingKeyFromAddress,
-        codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink,
+        codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink, onOwnInvite,
       }, { a: dataArgs(parts), from });
     }, {
       description: 'Present a membership code obtained out-of-band; records redemption.',
@@ -2613,14 +2716,12 @@ export function buildSkills({
         grantKey: (opts) => grantPodAccess(controlAgent, opts),
         deriveSealingKey: deriveSealingKeyFromAddress,
         codeRedeemableNow, inviteRedemptionVerdict: verdictWithRoster(), INVITE_LIMIT_REACHED, verifyCircleLink,
-        withHandleClaim,
+        withHandleClaim, admitterMayNot,
+        // a join asked over NKN needs the pod the members share: the same storage answer `getCircleStoragePolicy` gives
+        keepsSharedPod: async (gid) => postureHasSharedPod((await circleStoragePolicyOf(gid)).policy),
         // the circle's current bots, from the folded roster (provenKind: the admitting admin's word, never a member's
         // own claim): a joiner may not take a bot's name
-        botNamesIn: async (gid) => {
-          const r = await listGroupMembersCore(scope, { groupId: gid }, { from });
-          return (r?.members ?? []).filter((m) => m?.provenKind === 'function' && typeof m.handle === 'string')
-            .map((m) => ({ webid: m.webid, handle: m.handle }));
-        },
+        botNamesIn: (gid) => botNamesInCircle(scope, gid, from),
       }, { a: dataArgs(parts), from });
     }, {
       description: 'Admin-side peer validator: confirms a joiner-presented code + records redemption.',
@@ -2878,7 +2979,7 @@ export function buildSkills({
       // (`recordCircleAddress`). Pinboard injects the store, the proof verifier,
       // and its `_sync` producer, and passes the parsed args + carrier context.
       return recordCircleAddress(
-        { store, verifyCircleAddressAnnouncement, simulateSync },
+        { store, verifyCircleAddressAnnouncement, simulateSync, memberProofVersion },
         { a: dataArgs(parts), from, localActor: localActorIn(dataArgs(parts).groupId) },
       );
     }, {
@@ -2952,15 +3053,12 @@ export function buildSkills({
        * Collected from EVERY rules row for the circle, not only the ones this device authored: a joiner
        * holds the circle's rules without having written them, and they are owed its name just as much.
        */
-      const names = new Map();
+      // THE ONE NAME READ (circleNamesFromRules): the highest-version head that carries a name, never the key, never a
+      // joiner's placeholder (a shell shows no name rather than a key)
+      const names = circleNamesFromRules(rules, { isPlaceholder: (label, gid) => label === mirroredRulesPlaceholder(gid) });
       for (const it of rules) {
         const gid = it?.source?.groupId;
         if (typeof gid !== 'string' || !gid) continue;
-        const label = typeof it.text === 'string' ? it.text.trim() : '';
-        // a joiner's copy made from an invite that carried no name holds a placeholder with the circle's key in it:
-        // not a name (a shell shows no name rather than a key)
-        if (label === mirroredRulesPlaceholder(gid)) continue;
-        if (label && !names.has(gid)) names.set(gid, label);
         if (it?.addedBy !== from) continue;
         ids.add(gid);
       }
@@ -2974,23 +3072,32 @@ export function buildSkills({
       // keys unbound — ran when the evict folded), but a person's shells still show it, marked and read-only, until they
       // close it (which forgets the circle's rows here). A box lists `circles` only.
       const removed = [];
+      const memberCounts = {};
       for (const gid of [...ids]) {
-        let folded = null;
-        let rows = null;
-        try {
-          rows = await projectCircleRoster({
-            store: scope.store, groupId: gid, circleSignerFor: scope.circleSignerFor, membershipRead: scope.membershipRead,
-            selfSigner: scope.selfSigner ?? null, observeFold: (f) => { folded = f; },
-          });
-        } catch { rows = null; }
-        const exit = folded?.lastExit?.[from];
-        const onRoster = Array.isArray(rows) && rows.some((m) => (m?.webid ?? m?.id) === from);
-        if ((exit === 'leave' || exit === 'evict') && !onRoster) { ids.delete(gid); (exit === 'evict' ? removed : left).push(gid); }
+        let says = null;
+        try { says = await circleSaysOf(scope, gid, from); } catch { says = null; }
+        const { admin = false, members = null } = says ?? {};
+        // the roster read above also says how many are in it: the list row's "N members" (none where no roster folded)
+        if (Number.isInteger(members)) memberCounts[gid] = members;
+        // A CIRCLE WITH NO RULES ROW HERE (the Fairphone's nameless circle, 2026-11-30: its rules row and code gone with no
+        // delete anywhere) is said once per start, with counts and admin yes/no only, never a row's content: the next
+        // one is caught with its data. Its name, its invite's rules and a rules change all hang on that row.
+        if (!RULES_ROW_SAID.has(gid) && !rules.some((it) => it?.source?.groupId === gid)) {
+          RULES_ROW_SAID.add(gid);
+          let codes = 0;
+          try { codes = (await store.listOpen({ type: 'membership-code' })).filter((it) => it?.source?.groupId === gid).length; } catch { codes = 0; }
+          const redemptionsHere = redemptions.filter((it) => it?.source?.groupId === gid).length;
+          console.warn(`[rules] circle ${String(gid).slice(0, 12)}: no rules row here (codes ${codes}, redemptions ${redemptionsHere}, admin ${admin ? 'yes' : 'no'})`);
+        }
+        const out = exitOfSays(says);
+        if (out) { ids.delete(gid); (out === 'removed' ? removed : left).push(gid); }
       }
       return {
         circles: [...ids],
         // Names alongside the ids, so a shell never has to show an identifier where a name belongs.
         names: Object.fromEntries([...ids].filter((g) => names.has(g)).map((g) => [g, names.get(g)])),
+        // …and how many members each has (the folded roster), so a shell's row can say "N members"
+        memberCounts: Object.fromEntries([...ids].filter((g) => g in memberCounts).map((g) => [g, memberCounts[g]])),
         // …the circles this device's person LEFT — what a sibling that slept through the leave is told on connect…
         left,
         // …and the ones an admin removed them from, with their names: shown read-only until the person closes them.
@@ -3000,6 +3107,33 @@ export function buildSkills({
     }, {
       description: 'List the circle groupIds the calling actor is a member or admin of, with the names people gave them.',
       visibility:  'authenticated',
+    }),
+    /**
+     * HAS THIS DEVICE'S PERSON LEFT THIS ONE CIRCLE, or been removed from it? The same reading the circle list makes of
+     * each circle (`circleSaysOf` + `exitOfSays`), for one circle, of every self the caller names (`selves`: this
+     * device's own, the default and each persona; absent, the caller). A leave takes the circle off the persona that
+     * was in it, so afterwards the circle is nobody's on this device: which self left cannot be asked of the circle.
+     * Out = no self named is on its roster, and one of them left it (removed: an admin's evict). Asked before every
+     * write into a circle: kept reads of one circle, not a list of every circle.
+     * `{exit: 'left'|'removed'|null}`; null also where nothing could be read (a read failing is not a leave).
+     */
+    defineSkill('myCircleExit', async ({ parts, from }) => {
+      const a = dataArgs(parts) ?? {};
+      const groupId = a.groupId;
+      if (typeof groupId !== 'string' || !groupId) return { exit: null, error: 'missing-groupId' };
+      const named = Array.isArray(a.selves) ? a.selves.filter((x) => typeof x === 'string' && x) : [];
+      const selves = named.length ? [...new Set(named)] : [from];
+      let exit = null;
+      for (const self of selves) {
+        let says = null;
+        try { says = await circleSaysOf(scope, groupId, self); } catch { says = null; }
+        if (says?.onRoster) return { exit: null };
+        exit = exit ?? exitOfSays(says);
+      }
+      return { exit };
+    }, {
+      description: 'Has this device\'s person (the selves named) left this circle, or been removed from it? left / removed / null, by the fold of its membership lane.',
+      visibility:  'private',
     }),
     /**
      * CLOSE a circle an admin removed me from. Refused unless the fold says so (my last word there is an `evict` and I
@@ -3314,6 +3448,57 @@ export function buildSkills({
     }),
 
     /**
+     * broadcastCircleMedia({groupId, key, sealed, msgId?, ts?})
+     *   — a circle file's sealed bytes, to every member once (files in a circle). The circle media composition's fan
+     *   bucket calls it when a member posts a file; receivers keep the bytes in their device blob store
+     *   (basis `circleMediaFan.js`, the `circle-media-bytes` door). Only the sealed text travels.
+     */
+    defineSkill('broadcastCircleMedia', async ({ parts, from }) => {
+      const a = dataArgs(parts);
+      const _groupId = a.groupId ?? groupId;
+      if (!_groupId)                                          return { error: 'groupId-required' };
+      if (typeof a.key !== 'string' || !a.key)                return { error: 'key-required' };
+      if (typeof a.sealed !== 'string' || !a.sealed)          return { error: 'sealed-required' };
+      const msgId = typeof a.msgId === 'string' && a.msgId ? a.msgId : `circle-media-${a.key}`;
+      const ts = typeof a.ts === 'number' && Number.isFinite(a.ts) ? a.ts : Date.now();
+      return broadcastToCircle({
+        circleId: _groupId, kind: 'circle-media-bytes', from,
+        extras: { circleId: _groupId, msgId, ts, key: a.key, sealed: a.sealed, fromActor: a.fromActor ?? from ?? null },
+        metric: 'circle-media-fanout',
+        // `to` narrows it to the members named: the answer to a member who asked for a file goes to that member alone
+        only: Array.isArray(a.to) ? a.to.filter((x) => typeof x === 'string' && x) : null,
+      });
+    }, {
+      description: "Send a circle file's sealed bytes to every other member once (chat.send subtype:circle-media-bytes), or with `to` to those members alone; receivers keep them in their device blob store.",
+      visibility:  'authenticated',
+    }),
+
+    /**
+     * A member whose device missed a circle file asks the member who posted it (`to`: the poster alone) for its bytes
+     * (chat.send subtype:circle-media-request, `{circleId, key, digest}`). The poster's device answers through
+     * `broadcastCircleMedia` narrowed to the asker (basis `circleMediaFan.js`, the `circle-media-request` door).
+     */
+    defineSkill('askCircleMedia', async ({ parts, from }) => {
+      const a = dataArgs(parts);
+      const _groupId = a.groupId ?? groupId;
+      const to = Array.isArray(a.to) ? a.to.filter((x) => typeof x === 'string' && x) : [];
+      if (!_groupId)                                          return { error: 'groupId-required' };
+      if (typeof a.key !== 'string' || !a.key)                return { error: 'key-required' };
+      if (typeof a.digest !== 'string' || !a.digest)          return { error: 'digest-required' };
+      if (to.length === 0)                                    return { error: 'to-required' };
+      return broadcastToCircle({
+        circleId: _groupId, kind: 'circle-media-request', from,
+        // the file's digest (the post's line names it): the device asked answers only with the copy it names
+        extras: { circleId: _groupId, msgId: `circle-media-request-${a.key}-${Date.now()}`, ts: Date.now(), key: a.key,
+          digest: a.digest },
+        metric: 'circle-media-request', only: to,
+      });
+    }, {
+      description: "Ask the member who posted a circle file for its bytes (chat.send subtype:circle-media-request to that member alone).",
+      visibility:  'authenticated',
+    }),
+
+    /**
      * broadcastCircleRecipe({groupId, recipe, msgId, ts?})
      *   — γ-next.recipe — circle screen recipe fan-out to every member
      *   of a circle.  Sibling of `broadcastCircleMessage`: same fan-out
@@ -3351,47 +3536,10 @@ export function buildSkills({
     }),
 
     /**
-     * broadcastCircleRules({groupId, rulesDoc, msgId, ts?})
-     *   — γ-next.rules — circle rules document fan-out to every member
-     *   of a circle.  Sibling of `broadcastCircleRecipe`: same fan-out
-     *   plumbing (chat.send, WebID→pubKey resolution, signing,
-     *   transport routing), different subtype + payload.
-     *
-     *   Receivers route the envelope to basis's
-     *   `makeCircleRulesPeerHandler`, which stashes the rules doc in a
-     *   per-circle "pending" cache.  The rules editor reads the cache
-     *   on next open and passes it via γ.4's `incomingRules` opt; the
-     *   resolver pops if the incoming diverges from local.
-     *
-     *   Best-effort + fire-and-forget: per-peer failures land in the
-     *   returned `errors[]` array but never throw.
-     */
-    defineSkill('broadcastCircleRules', async ({ parts, from }) => {
-      const a = dataArgs(parts);
-      const _groupId = a.groupId ?? groupId;
-      if (!_groupId)                                                  return { error: 'groupId-required' };
-      if (!a.rulesDoc || typeof a.rulesDoc !== 'object')              return { error: 'rulesDoc-required' };
-      if (typeof a.msgId !== 'string' || !a.msgId)                    return { error: 'msgId-required' };
-
-      const ts = typeof a.ts === 'number' && Number.isFinite(a.ts) ? a.ts : Date.now();
-
-      // Fan the rules doc out via the ONE shared circle-broadcast core (chat.send
-      // subtype `circle-rules-broadcast`); receivers cache it as pending.
-      return broadcastToCircle({
-        circleId: _groupId, kind: 'circle-rules-broadcast', from,
-        extras: { circleId: _groupId, msgId: a.msgId, ts, rulesDoc: a.rulesDoc, fromActor: a.fromActor ?? from ?? null },
-        metric: 'circle-rules-fanout',
-      });
-    }, {
-      description: 'Fan a circle rules document out to every other member via chat.send subtype:circle-rules-broadcast; receivers cache as pending incomingRules for the γ.4 conflict resolver.',
-      visibility:  'authenticated',
-    }),
-
-    /**
      * broadcastCircleGovernance({groupId, event, msgId, ts?})
      *   — Wave C: fan a governance event (a propose / vote / resolve) out to every member
      *   so the one circle log replicates. Receivers ingest it into their local EventLog
-     *   (deduped by the event's stable id). Sibling of broadcastCircleRules; same plumbing.
+     *   (deduped by the event's stable id). Sibling of broadcastCircleRecipe; same plumbing.
      */
     defineSkill('broadcastCircleGovernance', async ({ parts, from }) => {
       const a = dataArgs(parts);
@@ -3404,12 +3552,15 @@ export function buildSkills({
       // routine and must not. This used to be re-derived here because pinboard cannot import basis app code
       // (invariant #5), which meant the rule existed TWICE and was held together by a fitness test. It now
       // comes from the shared substrate table (`@onderling/item-store` entryKinds), so there is one rule.
+      // `only` (member webids): told again to members whose address this device did not hold at the first fan, to them alone
+      const only = Array.isArray(a.only) && a.only.length ? a.only : null;
       const wakes = kindWakes('governance', a.event);
       return broadcastToCircle({
         circleId: _groupId, kind: 'circle-governance-broadcast', from,
         extras: { circleId: _groupId, msgId: a.msgId, ts, event: a.event },
         metric: 'circle-governance-fanout',
         noWake: !wakes,
+        ...(only ? { only } : {}),
       });
     }, {
       description: 'Fan a governance event (propose/vote/resolve) to every other member via chat.send subtype:circle-governance-broadcast; receivers ingest it into their local EventLog. Only a propose wakes an offline device (governanceWakeHint).',
@@ -3540,6 +3691,9 @@ export function buildSkills({
       return broadcastToCircle({
         circleId: _groupId, kind: 'circle-items-broadcast', from,
         extras: { circleId: _groupId, msgId: a.msgId, ts, event: a.event },
+        // a pod-signal circle writes the signed statement to its pod (the items lane's own rows) and fans a ref to it;
+        // a re-tell to named members (`only`) carries the statement itself, as before
+        ...(only ? {} : { podRow: { subtype: 'circle-items-broadcast', circleId: _groupId, msgId: a.msgId, ts, event: a.event, lane: 'items' } }),
         metric: 'circle-items-fanout',
         noWake: true,
         ...(only ? { only } : {}),
@@ -3665,6 +3819,12 @@ export function buildSkills({
       const a = dataArgs(parts);
       if (typeof a.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
       if (typeof a.rules !== 'object' || a.rules === null) return { error: 'rules object required' };
+      // A RULES CHANGE KEEPS THE CIRCLE'S NAME (it lives in the doc, circleName.js): a doc saved without one carries the
+      // current name on, so the new head and its statement are named, never keyed (measured: v2's text was the key)
+      if (!(typeof a.rules.name === 'string' && a.rules.name.trim())) {
+        const current = circleNamesFromRules(await store.listOpen({ type: 'group-rules' }), { isPlaceholder: (label, gid) => label === mirroredRulesPlaceholder(gid) }).get(a.groupId);
+        if (current) a.rules = { ...a.rules, name: current };
+      }
       // THE CIRCLE'S ADMIN GATE, asked of the circle (Frits, 2026-08-23 — local ops DO gate).
       //
       // The binding gate is still the receiver's: `applyRulesUpdates` refuses a member-authored
@@ -3745,9 +3905,17 @@ export function buildSkills({
       if (!Number.isFinite(version) || version < 1) return { error: 'version must be a positive integer' };
       const latest = await _findLatestGroupRules(store, a.groupId);
       const localVersion = Number.parseInt(latest?.source?.version ?? latest?.source?.rules?.version ?? 0, 10) || 0;
-      if (version <= localVersion) return { applied: false, version: localVersion };
       const statement = (a.statement && typeof a.statement === 'object'
         && a.statement.body && typeof a.statement.sig === 'string') ? a.statement : null;
+      // ONE SOURCE (L1313): the invite's mirrored copy is the doc shown before the join, the lane's SIGNED doc is the truth
+      // the device converges on. A signed statement of the SAME version replaces an unsigned head (the invite's copy, or
+      // a head written before the making signed its v1); a signed head is never replaced by an equal version.
+      const replacesUnsigned = version === localVersion && statement && !latest?.source?.statement;
+      // …and a head whose own statement does not count after all (the caller judged it: signed with a key its person had left,
+      // or one that forked) gives way to a lower version. Named by its hash, so only that very head.
+      const headHash = latest?.source?.statement?.body?.hash ?? null;
+      const replacesWithdrawn = !!statement && !!headHash && statement.body.hash !== headHash && Array.isArray(a.insteadOf) && a.insteadOf.includes(headHash);
+      if (version <= localVersion && !replacesUnsigned && !replacesWithdrawn) return { applied: false, version: localVersion };
       const [item] = await store.addItems([{
         type:       'group-rules',
         text:       a.rules.name ?? a.groupId,
@@ -3783,6 +3951,23 @@ export function buildSkills({
     defineSkill('recordRosterSeed', async ({ parts, from }) => {
       const a = dataArgs(parts);
       if (typeof a.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
+      // THE CIRCLE'S RULES ROWS (its name is their text), from the owner's own recovery file: ingested as stored, id-preserved,
+      // author and statement untouched (nothing re-signed); a newer head the rules lane brings later folds on top by version
+      const rulesRows = (Array.isArray(a.rules) ? a.rules : []).filter((r) => r
+        && typeof r.id === 'string' && r.id
+        // a read through listOpen renders a rules row as `type: 'post'`: known by its rules doc, stored back as group-rules
+        && (r.type === 'group-rules' || r.kind === 'group-rules' || (r.source?.rules && typeof r.source.rules === 'object'))
+        && r.source?.groupId === a.groupId);
+      // ONLY THE DEVICE'S OWN CALL (the recovery file's import) may land rules rows: a rules head names the circle and is
+      // read for its founder authority, and this op checks only shape. A peer's rules are refused, nothing landed; the
+      // rules a member sends arrive by the rules lane, whose statement is verified (recordGroupRulesUpdate)
+      if (rulesRows.length && from !== localActorIn(a.groupId)) return { error: 'rules-own-only' };
+      let rulesIngested = 0;
+      if (rulesRows.length && typeof store.ingestItems === 'function') {
+        const got = await store.ingestItems(rulesRows.map((r) => ({ ...r, type: 'group-rules' })), { actor: from, reason: 'roster-seed' });
+        rulesIngested = got?.ingested ?? 0;
+      }
+      if ((!Array.isArray(a.rows) || a.rows.length === 0) && rulesRows.length) return { ingested: 0, skipped: 0, rulesIngested, membersRecorded: 0 };
       if (!Array.isArray(a.rows) || a.rows.length === 0) return { error: 'rows required' };
       // Redemption-SHAPED rows only: what `projectCircleRoster` consumes is the source facet
       // (groupId + redeemedBy), while the ITEM type is the legacy 'post' with kind
@@ -3954,6 +4139,8 @@ export function buildSkills({
         // the gate refuses, rather than falling through to a global cache that says everyone is an
         // admin of everything.
         circleRoleOf: async ({ circleId, webid }) => circleRoleOfCore(circleId, webid),
+        // every address the departing member's row ever named, and those the members who stay stand under
+        addressesOf: async ({ circleId, webid }) => removalAddressesOf((await listGroupMembersCore(scope, { groupId: circleId }, { from }))?.members ?? [], webid),
       }, { a: dataArgs(parts), from });
     }, {
       description: 'Admin-only: remove a member — record it + rotate the group key + drop them from the mesh (policy: graceful|ban).',
@@ -3966,13 +4153,13 @@ export function buildSkills({
      * getInviteQrPayload({invite})
      *   — produce the canonical string an invite QR encodes.  Apps
      *   pass this to any QR-rendering library; Pinboard ships no
-     *   renderer.  Wire shape: a `onderling-invite://` URL whose path
-     *   is a compact-JSON base64url-encoded invite token.
+     *   renderer.  Wire shape: core's `encodeInviteUri` (`onderling-invite://<base32>`),
+     *   the one writer of the code.
      */
     defineSkill('getInviteQrPayload', async ({ parts }) => {
       const a = dataArgs(parts);
       if (!a.invite || typeof a.invite !== 'object') return { error: 'invite required' };
-      return { payload: `onderling-invite://${_encodeQrPayload(a.invite)}` };
+      return { payload: encodeInviteUri(a.invite) };
     }, {
       description: 'Canonical encoding of an invite for QR/URL display.',
       visibility:  'authenticated',
@@ -4013,6 +4200,9 @@ export function buildSkills({
         ...(typeof a.peerAddr === 'string' && a.peerAddr ? { peerAddr: a.peerAddr } : {}),
         // A household bot's card says it is one — for display and the add-flow's words only, never for trust
         ...(a.bot === true ? { bot: true } : {}),
+        // the persona's own NKN address and its two proofs (basis's realAgent; @onderling/core personaNkn.js)
+        ...(typeof a.nknAddr === 'string' && /^[0-9a-f]{64}$/.test(a.nknAddr) && typeof a.nknProof === 'string' && typeof a.nknKeyProof === 'string'
+          ? { nknAddr: a.nknAddr, nknProof: a.nknProof, nknKeyProof: a.nknKeyProof } : {}),
         // Where this person can be FOUND — the relay(s) the caller chose to put on the card (basis
         // hands in the primary by default and any extra the person ticked). A message to a contact
         // rides these before any kring's relay; two people who share no kring have no other route.
@@ -4195,7 +4385,7 @@ export function buildSkills({
       const a = dataArgs(parts);
       if (!bundle?.contacts) return { error: 'no-contacts' };
       try {
-        const m = await bundle.contacts.setTrustLevel(a.webid, a.level ?? null);
+        const m = await bundle.contacts.setTrustLevel(a.webid, a.level ?? null, { persona: a.persona ?? null });
         return { contact: m };
       } catch (err) {
         return { error: err?.message ?? String(err) };
@@ -4214,6 +4404,7 @@ export function buildSkills({
         const m = await bundle.contacts.setHidden(a.webid, a.hidden === true, Number.isFinite(a.hiddenAt) ? a.hiddenAt : Date.now(), {
           // L114: a delete is a hide that also left the pair circle — recorded so a return can say so
           deleted: a.deleted === true, deletedAt: Number.isFinite(a.deletedAt) ? a.deletedAt : null,
+          persona: a.persona ?? null,   // whose contact: a person two personas know is two
         });
         return { contact: m };
       } catch (err) {
@@ -4282,7 +4473,7 @@ export function buildSkills({
             ...(persona ? { persona } : {}),
             ...(['handle', 'profile', 'full'].includes(a.revealPreset) ? { revealPreset: a.revealPreset, personaAt: Date.now() } : {}),
             trustLevel: 'bekend',
-          }) }
+          }, { self: 'default' }) }
           : { contact: null };
       if (added?.error) return added;
       await bundle.messageRequests.remove(a.from, { persona });
@@ -4311,6 +4502,29 @@ export function buildSkills({
       return request ? { request } : { error: 'no-such-request' };
     }, {
       description: 'Ignore a request: it stays, marked, and can still be accepted. The sender sees nothing different.',
+      visibility:  'authenticated',
+    }),
+
+    // ── Questions about what I offer: one own row per question, the answer its state (lib/OfferingAsks.js) ──
+    /** listOfferingAsks({persona?, state?}) — this self's questions, the open ones first. */
+    defineSkill('listOfferingAsks', async ({ parts }) => {
+      const a = dataArgs(parts);
+      if (!bundle?.offeringAsks) return { asks: [] };
+      const state = OFFERING_ASK_STATES.includes(a.state) ? a.state : null;
+      return { asks: await bundle.offeringAsks.list({ persona: a.persona ?? null, state }) };
+    }, {
+      description: 'List the questions circle members put to you about what you offer (open first).',
+      visibility:  'authenticated',
+    }),
+
+    /** decideOfferingAsk({id, verdict: accept|answer|decline-told|decline, text?, persona?}) — the person's answer, as state on the row. */
+    defineSkill('decideOfferingAsk', async ({ parts }) => {
+      const a = dataArgs(parts);
+      if (!bundle?.offeringAsks) return { error: 'no-contacts' };
+      const done = await bundle.offeringAsks.decide(a.id, { verdict: a.verdict, text: typeof a.text === 'string' ? a.text : '', persona: a.persona ?? null });
+      return done.ok ? { ask: done.ask } : { error: done.reason };
+    }, {
+      description: 'Accept, answer or decline a question about what you offer. It is kept on your own devices only.',
       visibility:  'authenticated',
     }),
 
@@ -4351,7 +4565,7 @@ export function buildSkills({
       const a = dataArgs(parts);
       if (!bundle?.contacts) return { error: 'no-contacts' };
       if (typeof a.webid !== 'string' || !a.webid) return { error: 'webid-required' };
-      try { await bundle.contacts.clearLinkToken(a.webid); return { cleared: true }; } catch (err) { return { error: err?.message ?? String(err) }; }
+      try { await bundle.contacts.clearLinkToken(a.webid, { persona: a.persona ?? null }); return { cleared: true }; } catch (err) { return { error: err?.message ?? String(err) }; }
     }, {
       description: 'Drop the shared link token a contact row kept, once the first turn to them carried it (self only).',
       visibility:  'private',
@@ -4380,6 +4594,7 @@ export function buildSkills({
           revealPreset: a.revealPreset ?? null,
           // a landing carries the sibling's time; a person's own tap gets now
           personaAt: Number.isFinite(a.personaAt) ? a.personaAt : Date.now(),
+          from: a.from ?? null,   // whose contact it is now
         });
         return { contact: m };
       } catch (err) {
@@ -4395,7 +4610,7 @@ export function buildSkills({
       const a = dataArgs(parts);
       if (!bundle?.contacts) return { error: 'no-contacts' };
       try {
-        const m = await bundle.contacts.setTags(a.webid, a.tags ?? []);
+        const m = await bundle.contacts.setTags(a.webid, a.tags ?? [], { persona: a.persona ?? null });
         return { contact: m };
       } catch (err) {
         return { error: err?.message ?? String(err) };
@@ -4411,7 +4626,7 @@ export function buildSkills({
       if (!bundle?.contacts) return { error: 'no-contacts' };
       if (typeof a.webid !== 'string' || !a.webid) return { error: 'webid required' };
       try {
-        const pk = await adoptContactPersonKey(a.webid, a.personKey, a.links);
+        const pk = await adoptContactPersonKey(a.webid, a.personKey, a.links, a.persona ?? null);
         return pk ? { ok: true, personKey: pk } : { ok: false, reason: 'not-adopted' };
       } catch (err) { return { error: err?.message ?? String(err) }; }
     }, {
@@ -4423,7 +4638,7 @@ export function buildSkills({
       const a = dataArgs(parts);
       if (!bundle?.contacts) return { error: 'no-contacts' };
       try {
-        const m = await bundle.contacts.setFlag(a.webid, a.flag, !!a.value);
+        const m = await bundle.contacts.setFlag(a.webid, a.flag, !!a.value, { persona: a.persona ?? null });
         return { contact: m };
       } catch (err) {
         return { error: err?.message ?? String(err) };
@@ -4593,8 +4808,9 @@ export function buildSkills({
     /* ── Post relevance ──────────────────────────────────────────── */
 
     /**
-     * scorePostRelevance({ text, categoryId?, tags?, circleId? })
+     * scorePostRelevance({ text, intent, categoryId?, tags?, circleId? })
      *   — Does the post meet what I offer: the host's `matchesMine` over the drivers of the self I am in that circle.
+     *   `intent` is the post's board word (ask · offer · lend · announcement); a post that states none meets nothing.
      *   Returns `{matched, via: 'offering'}` on a match, `{matched: false, reason}` otherwise.
      */
     defineSkill('scorePostRelevance', async ({ parts, from }) => {
@@ -4606,7 +4822,7 @@ export function buildSkills({
       if (typeof a.text !== 'string' || !a.text) return { error: 'text required' };
 
       const mine = typeof bundle?.matchesMine === 'function'
-        ? await bundle.matchesMine(a.circleId ?? null, { text: a.text, categoryId: a.categoryId ?? null, skillTags: Array.isArray(a.tags) ? a.tags : [] }).catch(() => false)
+        ? await bundle.matchesMine(a.circleId ?? null, { text: a.text, ...(typeof a.intent === 'string' && a.intent ? { intent: a.intent } : {}), categoryId: a.categoryId ?? null, skillTags: Array.isArray(a.tags) ? a.tags : [] }).catch(() => false)
         : false;
       return mine ? { matched: true, via: 'offering' } : { matched: false, reason: 'no-offering-match' };
     }, {
@@ -4630,6 +4846,7 @@ export function buildSkills({
       visibility:  'authenticated',
     }),
   ];
+  return skills;
 }
 
 // ── Group-aware skill dispatch wrapper ─────────────────────────────────────

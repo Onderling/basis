@@ -354,6 +354,25 @@ describe('SolidPodSource — delete', () => {
 /* ─────────────────────────────────────────────────────────────────────────── */
 
 describe('SolidPodSource — list', () => {
+  it('lists a container on React Native, whose fetch busts the cache with a "?_=<time>" query', async () => {
+    // React Native's fetch is whatwg-fetch: for `cache: 'no-cache'` (which this source sets on every request) it appends
+    // `?_=<time>` to a GET's url, so the response's url, and with it the container's own subject (`<>`), carries the
+    // query. The contained-resources lookup asked for the url without it and found nothing: every container on a phone
+    // listed empty (the history restore read 0 entries there, 2026-11-30).
+    const turtle = `
+      @prefix ldp: <http://www.w3.org/ns/ldp#> .
+      <> a ldp:Container, ldp:BasicContainer ; ldp:contains <a.md>, <sub/> .
+    `;
+    const fetchFn = async (url, init = {}) => {
+      const busted = init.cache === 'no-cache' || init.cache === 'no-store' ? `${url}?_=1796048377290` : String(url);
+      if (String(url) !== `${POD}notes/`) return makeRes({ status: 404, statusText: 'Not Found', url: busted });
+      return makeRes({ body: turtle, contentType: 'text/turtle', url: busted });
+    };
+    const source = new SolidPodSource({ podUrl: POD, fetch: fetchFn });
+    const result = await source.list('/notes/');
+    expect(result.entries.map((e) => e.uri).sort(), 'the container listed empty: its subject carried the cache-buster').toEqual([`${POD}notes/a.md`, `${POD}notes/sub/`]);
+  });
+
   it('returns container entries', async () => {
     // Inrupt's getSolidDataset parses Turtle; respond with a container
     // listing using `ldp:contains`.

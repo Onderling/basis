@@ -19,14 +19,16 @@ export default function PersonaButton({ avatar, availability = null, connected =
   const insets = useSafeAreaInsets();
   const ring = availabilityRing(availability, { connected });
   const size = PERSONA_BUTTON.size;
+  // the avatar's own colour (looks.js personColour, its first form): the same colour as the screen's accent
+  const own = theme.personColour ?? null;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={personaButtonLabel(availability, { connected, t })} testID="persona-button"
       style={{ position: 'absolute', top: (insets?.top ?? 0) + PERSONA_BUTTON.top - RING, right: PERSONA_BUTTON.right - RING, width: size + 2 * RING, height: size + 2 * RING,
         borderRadius: size / 2 + RING, borderWidth: RING, borderColor: theme.color[ring.token], alignItems: 'center', justifyContent: 'center' }}>
-      <View testID={`persona-button-ring-${ring.state}`} style={{ width: size - 2, height: size - 2, borderRadius: (size - 2) / 2, overflow: 'hidden', backgroundColor: theme.color.accent, alignItems: 'center', justifyContent: 'center' }}>
+      <View testID={`persona-button-ring-${ring.state}`} style={{ width: size - 2, height: size - 2, borderRadius: (size - 2) / 2, overflow: 'hidden', backgroundColor: own ? own.avatar : theme.color.accent, alignItems: 'center', justifyContent: 'center' }}>
         {avatar.uri
           ? <Image source={{ uri: avatar.uri }} style={{ width: size - 2, height: size - 2 }} accessibilityLabel={avatar.name ?? ''} />
-          : <Text style={{ color: theme.color.white, fontWeight: '700', fontSize: 13 }}>{avatar.initials ?? '?'}</Text>}
+          : <Text style={{ color: own ? theme.color.onTint : theme.color.white, fontWeight: '700', fontSize: 13 }}>{avatar.initials ?? '?'}</Text>}
       </View>
     </Pressable>
   );

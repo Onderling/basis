@@ -36,7 +36,7 @@ export { createCircleFanOut } from './circleFanOut.js';
 // half (`fanCircleAddresses`). Pure DI lift out of pinboard; the caller injects the
 // store, the core verify helpers, the announce kind, and the fan.
 export { recordCircleAddress, fanCircleAddresses } from './circleAddress.js';
-export { isRosterTrailItem, isLaneCarriedItem } from './rosterTrail.js';
+export { isLaneCarriedItem } from './rosterTrail.js';
 
 // Roster read, plus the full member
 // roster read (`listCircleMembers` — the read with the per-peer ALLOWLIST projection).
@@ -49,14 +49,17 @@ export {
 
 // Circle-creation writers (§8c slice-a, ZERO-KEY) — pure DI lift out of pinboard; the group key bootstraps
 // lazily on the first addMember, so creation moves without the key-custody plumbing.
-export { createGroupWithRules, createGroupV2 } from './circleCreate.js';
+export { createGroupWithRules, createGroupV2, creationStatement } from './circleCreate.js';
 
 // Key-coupled membership writers (§8c slice-b) — the membership-STATE bodies of the four writers lifted as
 // pure store functions; the single trailing group-key grant/revoke is left as an INJECTED `grantKey`/
 // `revokeKey` hook, so circles never holds the key custodian (`controlAgent`). Pinboard binds the hook to
 // `grant/revokePodAccess`.
 export {
-  redeemMembershipCode, verifyMembershipCodeForPeer, leaveGroup, removeMember, acceptGroupRules,
-  emitMemberProps, MEMBER_PROPS_FIELDS,
+  redeemMembershipCode, verifyMembershipCodeForPeer, leaveGroup, removeMember, acceptGroupRules, signHeldJoins,
+  emitMemberProps, memberPropsPerCircle, MEMBER_PROPS_FIELDS,
 } from './circleMembershipWriters.js';
 export { hasHumanRules } from './circleRulesDoc.js';
+// the addresses a removal takes the key from, and those of who stays (decision 2026-12-18), for every removal path
+export { removalAddressesOf } from './removalAddresses.js';
+export { circleNamesFromRules } from './circleName.js';

@@ -26,16 +26,22 @@
  */
 
 import { makeGovernanceCatchUp } from './governanceCatchUp.js';
+import { missingAddressHooks } from './missingAddresses.js';
+import { ownAnnouncementFor } from './circleAddressAnnounce.js';
 import { makeCircleReportPeerHandler } from './circleLogReceiver.js';
 import { narrowReportStatements } from './reportLane.js';
-import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from './membershipRail.js';
+import { makeMembershipPeerHandler, makeGapAsk, MEMBERSHIP_BROADCAST, MEMBERSHIP_CATCHUP_SUBTYPES } from './membershipRail.js';
 import { makeSyncSelection, HOLD_EVERYTHING } from './syncSelection.js';
 import { GRANTS_BROADCAST } from './grantsRail.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from './itemsRail.js';
 import { OWN_DEVICES_SCOPE, isOwnPlaceId } from './grantsManifest.js';
 import { makeFrontierReplay, CATCHUP_ASK_FEW } from './frontierReplay.js';
 import { makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from './chatRail.js';
+import { makePodLaneCatchUp, podReadBackLanes } from './podLaneCatchUp.js';
+import { ITEMS_LANE } from './itemsManifest.js';
 import { KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES, makeKeyPeerHandler } from './keyRail.js';
+import { reindexCircle } from './householdRosterPairing.js';
+import { leavePairPastTwo } from './pairPastTwo.js';
 
 /** A no-op reaction, so every hook is optional and a missing one is silence rather than a crash. */
 const NOOP = () => {};
@@ -53,6 +59,50 @@ export function carryLandedStatement({ carry, subtype, circleId, statement, from
 }
 
 /**
+ * THE RESTORE'S HOLD, as every catch-up composition wires it (restoreHold.js): a restored device signs nothing in a lane
+ * of a circle until that lane's catch-up answered in full, so each lane reports its answer (`answered(rail)` →
+ * `{onBatchFrom | onAnswered}`), and a held device asks the pull-all lanes for an answer even when it is empty (`held`).
+ * @param {object} agent
+ */
+export function restoreHoldHooks(agent) {
+  // `to`: the own address the answer arrived at (the peer router names it); `asker`: the ask id it answers (ownAsk.js)
+  const answered = (rail) => (circleId, fromPeerAddr, to = null, asker = null) => { try { agent?.restoreCatchUpAnswered?.(circleId, rail?.entryKind, fromPeerAddr, to, asker); } catch { /* the hold stays as it was */ } };
+  const held = {
+    answerEmpty: () => { try { return agent?.restoreHeld?.() === true; } catch { return false; } },
+    askerId: () => { try { return agent?.restoreAskId ?? null; } catch { return null; } },
+  };
+  /**
+   * Hand the agent the asker a held act calls (`agent.setRestoreCatchUp`): ask THIS composition's catch-ups for the lanes
+   * still held in a circle. `catchUps` is `{membership, gov, key, task, chat}` (any may be null), each named by its rail.
+   */
+  const askWith = (catchUps, rails) => {
+    agent?.setRestoreCatchUp?.(async (circleId, lanes, { own = [] } = {}) => {
+      // read at the ask, so a composition may hand catch-ups it builds later (getters)
+      const byLane = new Map();
+      for (const [k, rail] of Object.entries(rails ?? {})) if (rail?.entryKind && catchUps?.[k]) byLane.set(rail.entryKind, catchUps[k]);
+      const callSkill = (...a) => agent.callSkill(...a);
+      await Promise.allSettled((lanes ?? []).flatMap((lane) => {
+        const cu = byLane.get(lane);
+        return [...own.map((addr) => cu?.requestFrom?.(addr, circleId)), cu?.requestCircle?.(circleId, { callSkill })];
+      }));
+    });
+  };
+  /**
+   * The membership catch-up as a join's and a start's pull use it. Both begin with this lane, so its ask of a circle says
+   * that the circle is asked now: a held circle is not asked again for whoever answers it (heldCircleHeard.js).
+   */
+  const sayingAsked = (cu) => (typeof cu?.requestCircle === 'function' ? {
+    ...cu,
+    requestCircle: async (circleId, o) => {
+      const giveBack = agent?.circleLanesAsked?.(circleId);
+      let r = null;
+      try { r = await cu.requestCircle(circleId, o); return r; } finally { if (!(r?.requested > 0)) giveBack?.(); }
+    },
+  } : cu);
+  return { answered, held, askWith, sayingAsked };
+}
+
+/**
  * Build the lane half of a shell's peer-router table.
  *
  * @param {object} a
@@ -62,9 +112,9 @@ export function carryLandedStatement({ carry, subtype, circleId, statement, from
  * @param {(addr: string, payload: object, opts?: object) => any} [a.sendToPeer]
  *   how a catch-up asks; defaults to the agent's own send.
  * @param {object|null} [a.govRail]  the governance rail (each shell builds its own today).
- * @param {object|null} [a.eventLog] the device log, for the pod-only chat read-back.
- * @param {Function} [a.resolveRef]  resolve a fanned pod REF to its sealed row (chat).
- * @param {Function} [a.podReadSince] · @param {Function} [a.dataMoveFor]  the pod-only chat read-back.
+ * @param {object|null} [a.eventLog] the device log, for the pod read-back's watermark.
+ * @param {Function} [a.resolveRef]  resolve a fanned pod REF to its sealed row (chat and items).
+ * @param {Function} [a.podReadSince] · @param {Function} [a.dataMoveFor]  the pod read-back (chat and items).
  * @param {Function} [a.extraGovStatementsFor]  the durable-head serve for the governance catch-up.
  * @param {object} [a.on]  the shell's reactions, all optional:
  *   `govChange(circleId)` · `keyChange(circleId)` · `membershipChange(circleId)` ·
@@ -72,9 +122,75 @@ export function carryLandedStatement({ carry, subtype, circleId, statement, from
  *   `chatCatchUpOffer({circleId, count, approxBytes, allow})` · `chatRefused({circleId, fromPeerAddr, reason})` ·
  *   `ownDeviceTurn(wire)`.
  * @returns {{ handlers: Object<string, Function>, catchUps: object, chatStatementHandler: object|null, landedCarrier: {governance: Function} }}
- *   `handlers` is spread into the router; `catchUps` holds `{gov, membership, key, task, chat, podChat}`
+ *   `handlers` is spread into the router; `catchUps` holds `{gov, membership, key, task, chat, pod}`
  *   for the connect-time kicks, each null when its rail is absent.
  */
+/**
+ * WHO A CATCH-UP IS SERVED TO, on every circle lane: a live address on that circle's roster, or another device of this
+ * person. The door (the sender check) asks the roster only for what arrives at a circle address; a request can also arrive
+ * at the person's or the device's own address, where a stranger may write, so the serve asks for itself. Nobody else gets
+ * an answer, not even an empty one. The person's own scope is never served here: it has its own catch-up, between their
+ * devices only. An agent that cannot say who is a member serves nobody.
+ */
+export function serveMembersOnly(agent) {
+  return {
+    mayServe: async (fromPeerAddr, circleId) => {
+      if (circleId === OWN_DEVICES_SCOPE || typeof agent?.mayServeCircle !== 'function') return false;
+      const may = (await agent.mayServeCircle(fromPeerAddr, circleId)) === true;
+      if (!may) console.info(`[catch-up] not served: the asker is no live address in ${circleId}`);
+      return may;
+    },
+  };
+}
+
+/**
+ * AN ADDRESS WAS RETIRED: what it decided for others is judged again (`actWithdrawn`, governanceAppWiring.js), so a rules or
+ * settings change forged with a lost device's key and applied here before gives way. Only when a retirement, or the
+ * statement it ends at, is new here: every other membership change leaves the settings as they are. The first change after
+ * a start asks once, for one that landed as the app closed.
+ */
+function retirementLanded(agent, govChange) {
+  const seen = new Map();   // circleId → what was held of its retirements at the last look
+  return (circleId) => {
+    try {
+      const bodies = (agent?.membershipRail?.storedStatements?.(circleId) ?? []).map((s) => s?.body).filter(Boolean);
+      const ends = bodies.filter((b) => b.kind === 'address-revoke');
+      if (!ends.length) return;
+      const held = new Set(bodies.map((b) => b.hash));
+      const now = `${ends.length}:${ends.filter((b) => held.has(b.payload?.upTo)).length}`;
+      if (seen.get(circleId) === now) return;
+      seen.set(circleId, now);
+      govChange(circleId);
+    } catch { /* the next governance statement judges it */ }
+  };
+}
+
+/**
+ * WHAT EVERY DEVICE DOES WHEN A MEMBERSHIP CHANGE LANDS in a circle (live, by catch-up, or carried by a sibling): the
+ * cached roster reads go, and who may speak in the circle is recorded again from the new fold, so a removed member's
+ * key is refused at this device's sender check from then on and a joiner's admitted. Before, only the device that
+ * made the change re-recorded: a co-member kept admitting a removed key, and only each lane's own ingest check stood
+ * in the way. `shellReaction` is a shell's own addition on top; this part is not its choice, which is why it is the
+ * default rather than a hook. The lane table uses it, and so does the test harness that composes the lanes itself.
+ * @param {object} agent
+ * @param {((circleId: string) => void)|null} [shellReaction]
+ * @param {{ govChange?: (circleId: string) => void }} [on]  the shell's reaction to a landed governance statement: run when an address was retired
+ * @returns {(circleId: string, o?: { shell?: boolean }) => void}  `shell: false` leaves the shell's addition out
+ */
+export function membershipLanded(agent, shellReaction = null, { govChange = NOOP } = {}) {
+  const onRetirement = retirementLanded(agent, govChange);
+  return (circleId, { shell = true } = {}) => {
+    try { agent?.rosterReads?.invalidate(circleId); } catch { /* a cache that will not clear is not fatal */ }
+    try { agent?.rereadCircleSenders?.(circleId)?.catch?.(() => {}); } catch { /* the next park or boot reads it again */ }
+    // …and who this person shares a circle with (groupsIndex.js): a member removed elsewhere leaves it now
+    reindexCircle({ agent, circleId }).catch(() => { /* the next circle-open or start reads it again */ });
+    // …and a pair circle whose roster now names a third person is left (a pair stays a pair)
+    leavePairPastTwo(agent, circleId).catch(() => { /* the next move reads it again */ });
+    try { if (shell) shellReaction?.(circleId); } catch { /* the shell's reaction never breaks ingest */ }
+    onRetirement(circleId);
+  };
+}
+
 export function buildCircleLanes({
   agent,
   sendToPeer = null,
@@ -99,12 +215,8 @@ export function buildCircleLanes({
   // of it here, or the device that rotated keeps sealing from a key chain without its own new version
   if (keyChange !== NOOP) agent.onOwnKeyStatement?.(keyChange);
 
-  // A landed membership batch changes the roster, so the cached reads must go. A shell may add its own
-  // reaction on top; this part is not its choice, which is why it is the default rather than a hook.
-  const onMembership = (circleId) => {
-    try { agent.rosterReads?.invalidate(circleId); } catch { /* a cache that will not clear is not fatal */ }
-    try { membershipChange?.(circleId); } catch { /* the shell's reaction never breaks ingest */ }
-  };
+  const onMembership = membershipLanded(agent, membershipChange, { govChange });
+  agent.setMembershipReaction?.(onMembership);   // for what is stored outside this table (membershipStored.js)
 
   // ── the catch-ups ────────────────────────────────────────────────────────────────────────────
   // Where a request goes: each other member's PER-CIRCLE address from the derived roster; the global key only when
@@ -114,11 +226,17 @@ export function buildCircleLanes({
   // devices first, the rest at random) and widen on silence or a gap. The deny-wins lanes below (governance, membership,
   // keys) keep asking everyone: a removal held by one honest member must still arrive.
   const askFew = { askFew: CATCHUP_ASK_FEW, ownAddressFor: (cid) => { try { return agent.circleAddressFor?.(cid) ?? null; } catch { return null; } } };
+  const { answered, held, askWith, sayingAsked } = restoreHoldHooks(agent);
+  const serve = serveMembersOnly(agent);
   const gov = govRail ? makeGovernanceCatchUp({
     rail: govRail,
     sendToPeer: send,
     ...aim,
     onChange: govChange,
+    onNew: onMembership,   // a vote or a settings change can make a removal count that landed before it
+    ...held,
+    ...serve,
+    onBatchFrom: answered(govRail),
     // A report statement is served only to its readers — the circle's admins and the person who filed it
     // (`reportLane.js`, the same rule the report fan applies). The reported member never learns one exists.
     narrowServe: (statements, who) => narrowReportStatements(statements, who, { callSkill: (...a) => agent.callSkill(...a) }),
@@ -132,9 +250,18 @@ export function buildCircleLanes({
     sendToPeer: send,
     ...aim,
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
-    onChange: onMembership,
-    onBatchFrom: (circleId) => { try { agent.spineBatchArrived?.(circleId); } catch { /* the gate stays as it was */ } },
+    onNew: onMembership,
+    ownAnnouncementFor: (circleId) => ownAnnouncementFor({ agent, circleId }),
+    ...missingAddressHooks({ agent, sendToPeer: send }),
+    ...held,
+    ...serve,
+    onBatchFrom: (circleId, fromPeerAddr, to, asker) => {
+      try { agent.spineBatchArrived?.(circleId); } catch { /* the gate stays as it was */ }
+      answered(agent.membershipRail)(circleId, fromPeerAddr, to, asker);
+    },
   }) : null;
+  // A circle restored from a file asks a stranger it refused back ONCE, for this lane, with an ask id of its own
+  agent.setRestoredAskBack?.((circleId, address, asker) => membership?.requestFrom(address, circleId, { asker, withOwnAddress: true }));
 
   // Pull-all for keys — one small statement per version, so a long-offline or freshly enrolled device
   // converges on the circle's whole key chain rather than a window of it.
@@ -144,6 +271,9 @@ export function buildCircleLanes({
     ...aim,
     subtypes: KEY_CATCHUP_SUBTYPES,
     onChange: keyChange,
+    ...held,
+    ...serve,
+    onBatchFrom: answered(agent.keyRail),
   }) : null;
 
   // Content lanes never pull all of it. Tasks replay from the receiver's frontier, paging as needed,
@@ -155,8 +285,9 @@ export function buildCircleLanes({
     subtypes: ITEMS_CATCHUP_SUBTYPES,
     ...askFew,
     statementsFor: (circleId) => agent.itemsRail.catchUpStatements(circleId),
-    // the person's own scope is never served on a circle's catch-up: it has its own, between their devices only
-    mayServe: (fromPeerAddr, circleId) => circleId !== OWN_DEVICES_SCOPE,
+    ...held,
+    ...serve,
+    onAnswered: answered(agent.itemsRail),
   }) : null;
 
   // Chat replays the same way, with one rung above it: past the auto-allow ceiling the person is asked
@@ -168,18 +299,24 @@ export function buildCircleLanes({
     subtypes: CHAT_CATCHUP_SUBTYPES,
     ...askFew,
     onChange: chatChange,
+    ...held,
+    ...serve,
+    onAnswered: answered(agent.chatRail),
     ...(typeof chatRefused === 'function' ? { onRefused: chatRefused } : {}),
     ...(typeof chatCatchUpOffer === 'function' ? { onOffer: chatCatchUpOffer } : {}),
   }) : null;
 
-  // A pod-only circle never fans — the shared pod IS the meeting point — so its statements are read
-  // back from the pod on the same reconnect kick, through the rail's verify gate like any other.
-  const podChat = (agent.chatRail && typeof podReadSince === 'function') ? makePodChatCatchUp({
-    rail: agent.chatRail,
-    podReadSince,
-    dataMoveFor,
-    eventLog,
-  }) : null;
+  // A pod-only circle never fans — the shared pod IS the meeting point — and a pod-signal member who was away missed the
+  // refs: both read the circle's statements back from the pod (chat's rows and the items lane's), through each lane's
+  // rail gate like any other.
+  const podReadable = typeof podReadSince === 'function';
+  const pod = podReadBackLanes([
+    (agent.chatRail && podReadable) ? makePodChatCatchUp({ rail: agent.chatRail, podReadSince, dataMoveFor, eventLog }) : null,
+    (agent.itemsRail && podReadable) ? makePodLaneCatchUp({
+      rail: agent.itemsRail, lane: ITEMS_LANE, podReadSince, dataMoveFor, eventLog,
+      isLaneEntry: (e, circleId) => e?.type === ITEMS_LANE && e.circleId === circleId,
+    }) : null,
+  ]);
 
   // THE SIBLING CARRY — the person's other devices as a standing peer of every lane. Composed by the
   // host (basis: `makeSiblingCarry` over the proven own-device set); absent on a composition without
@@ -249,14 +386,17 @@ export function buildCircleLanes({
     : null;
 
   // The governance statement handler is built by each shell (it needs the shell's rail and re-render);
-  // this is the reaction a shell hands it as `onLanded`, so the carry stays one function.
+  // this is the reaction a shell hands it as `onLanded` (a NEW statement only), so the carry stays one function. And the
+  // roster is read again: where a removal needs a vote, the vote can land after the removal and is what makes it count.
   const landedCarrier = {
-    governance: (circleId, statement, fromPeerAddr) =>
-      carryLandedStatement({ carry, subtype: 'circle-governance-broadcast', circleId, statement, fromPeerAddr, msgId: `gov:${statement?.body?.hash ?? ''}` }),
+    governance: (circleId, statement, fromPeerAddr) => {
+      onMembership(circleId);
+      return carryLandedStatement({ carry, subtype: 'circle-governance-broadcast', circleId, statement, fromPeerAddr, msgId: `gov:${statement?.body?.hash ?? ''}` });
+    },
   };
 
   // A batch (or an offer) for a kring this device does not hold is refused on landing, like a fanned statement.
-  const unlessKringOff = (fn) => (typeof fn === 'function' ? (fromAddr, payload) => (payload?.circleId && !selection.kringOn(payload.circleId) ? undefined : fn(fromAddr, payload)) : fn);
+  const unlessKringOff = (fn) => (typeof fn === 'function' ? (fromAddr, payload, ctx) => (payload?.circleId && !selection.kringOn(payload.circleId) ? undefined : fn(fromAddr, payload, ctx)) : fn);
   const catchUpEntries = (cu) => (cu ? {
     [cu.subtypes.request]: cu.onRequest,
     [cu.subtypes.batch]:   unlessKringOff(cu.onBatch),
@@ -272,6 +412,8 @@ export function buildCircleLanes({
     ...(agent.itemsRail ? { [ITEMS_BROADCAST]: makeItemsPeerHandler({
       rail: agent.itemsRail,
       holds: holdsFor('tasks'),
+      // a pod-signal circle fans a REF to the statement's pod row: resolved here, then judged at the rail as any other
+      ...(typeof resolveRef === 'function' ? { resolveRef } : {}),
       onPassed: (circleId, statement, fromPeerAddr) =>
         carryLandedStatement({ carry, subtype: ITEMS_BROADCAST, circleId, statement, fromPeerAddr, msgId: `task:${statement?.body?.hash ?? ''}` }),
       onLanded: (circleId, statement, fromPeerAddr) =>
@@ -286,6 +428,10 @@ export function buildCircleLanes({
         onChange: onMembership,
         onLanded: (circleId, statement, fromPeerAddr) =>
           carryLandedStatement({ carry, subtype: MEMBERSHIP_BROADCAST, circleId, statement, fromPeerAddr, msgId: `mem:${statement?.body?.hash ?? ''}` }),
+        // A GAP IN AN AUTHOR'S CHAIN (L1299): the statement's own parent is not here, so ask the circle's members (the
+        // author among them) for the lane through the pull-all that exists. Once per missing hash per connect: a gap
+        // nobody can fill is not asked again until the next connect's kick.
+        ...(membership ? { onGap: makeGapAsk({ requestCircle: membership.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) } : {}),
       })),
     } : {}),
     ...catchUpEntries(membership),
@@ -348,17 +494,28 @@ export function buildCircleLanes({
   // A NEW POINT CATCHES UP FIRST: before it signs a circle's spine, it pulls that circle's membership, governance and key
   // statements — from the person's OWN devices first (the previous point most likely holds the newest own statement), then
   // from the circle's members. The agent opens the circle for signing when a membership batch has landed from any of them.
-  agent.setSpineCatchUp?.(async (circleId, { own = [], callSkill = null } = {}) => {
-    const lanesFor = [membership, gov, key].filter(Boolean);
+  // `only: 'key'` asks the key lane alone: a circle held for sealing whose rotation did not reach this device.
+  agent.setSpineCatchUp?.(async (circleId, { own = [], callSkill = null, only = null } = {}) => {
+    const lanesFor = (only === 'key' ? [key] : [membership, gov, key]).filter(Boolean);
     let asked = 0;
     for (const addr of own) for (const lane of lanesFor) { try { await lane.requestFrom(addr, circleId); asked += 1; } catch { /* next */ } }
     for (const lane of lanesFor) { try { asked += (await lane.requestCircle(circleId, { callSkill: callSkill ?? ((...a) => agent.callSkill(...a)) })).requested; } catch { /* next */ } }
     return { asked };
   });
 
+  // opening a pod circle reads its statements back (the agent's `ensureCircleSync`), never its rows
+  agent.setPodStatementsReadBack?.(pod);
+  const memberLane = withKringFilter(membership);
+  const catchUps = { gov: withKringFilter(gov), membership: sayingAsked(memberLane), key: withKringFilter(key), task: withKringFilter(task), chat: withKringFilter(chat), pod };
+  // a held act asks these catch-ups for exactly the lanes it still waits on (restoreHold.js)
+  askWith({ ...catchUps, membership: memberLane }, { gov: govRail, membership: agent.membershipRail, key: agent.keyRail, task: agent.itemsRail, chat: agent.chatRail });
+  // A circle that refused a member's envelope because the key was not on its roster yet is pulled once when the roster
+  // gains a key: every lane, since every fan shares that gap (a line, a list item, a vote); catchUpAfterRefusal.js decides when.
+  agent.setCatchUpAfterRefusal?.((circleId) => pullCircleLanes(catchUps, circleId, { callSkill: (...a) => agent.callSkill(...a) }));
+
   return {
     handlers,
-    catchUps: { gov: withKringFilter(gov), membership: withKringFilter(membership), key: withKringFilter(key), task: withKringFilter(task), chat: withKringFilter(chat), podChat },
+    catchUps,
     chatStatementHandler,
     keyStatementHandler,
     // the reaction a shell hands its own governance statement handler as `onLanded`

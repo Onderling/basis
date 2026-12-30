@@ -21,7 +21,7 @@ bottom (**S11 with the app KILLED**) passes on a real device.
   `../packages/relay/src/push/wakePayload.js` +
   `ReliableExpoPushSender` in `../packages/relay/src/push/ExpoPushSender.js` —
   alert-push + `mutable-content:1` + a **contentless** data body
-  (`{wake, hint}`). Proven by `../packages/relay/test/push/reliableWake.test.js`.
+  (`{ wake: true }`, nothing else). Proven by `../packages/relay/test/push/reliableWake.test.js`.
 - **The `.ios` adapter slots** (JS side satisfies the port contracts today):
   `../packages/react-native/src/ports/pushAdapters/IosPushAdapter.js` and
   `../packages/react-native/src/ports/backgroundAdapters/IosBackgroundAdapter.js`.
@@ -43,7 +43,7 @@ used by Signal and Element/Matrix, is an **alert push carrying
 1. The companion node / relay sends the **contentless reliable wake** (via
    `ReliableExpoPushSender`): an alert with `mutable-content:1`, a **generic
    placeholder alert** ("New activity") that names nobody and nothing, and data
-   `{wake, hint:'message-pending'}`.
+   `{ wake: true }` and nothing else (decision 2026-07-31: the wake is a doorbell, not an envelope).
 2. iOS invokes the **NSE (native, Swift)**. The NSE must:
    1. read the **App-Group-shared** session + recipient keys (written by the app
       via the `SecureStore` port into the shared container);

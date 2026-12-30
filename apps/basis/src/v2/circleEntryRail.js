@@ -22,6 +22,7 @@
  */
 import { processRefusalLog } from './refusalLog.js';
 import { signSpine, verifySpine, authorHead, frontier, isCeremonyKind, processSignatureMemo, processVerdictMemo, spineVerdictKey, signatureEquationBatches, spineSignedMessage, createTimeSlice } from '@onderling/core';
+import { laneBodies, authorTips } from './retiredContentCut.js';
 
 /**
  * @param {object} deps
@@ -41,7 +42,30 @@ import { signSpine, verifySpine, authorHead, frontier, isCeremonyKind, processSi
  * `member-props` today). A tombstone of any other kind is never made here, so one found in the log was planted: the
  * read side drops it. Empty by default: a lane that never compacts takes no tombstone at all.
  */
-export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog() } = {}) {
+/**
+ * A FORK NAMES ITS KEY. Beside the disputed refs (the person, which the vote count discounts), each read names the SIGNING
+ * KEY that forked and each parent it forked off (`null`: its first slot). Content alone, so every device that holds both
+ * siblings names the same; what the key signed is then judged by its causal place against those parents
+ * (forkedKeyActs.js). A person's next address, admitted by the retire ceremony, is another key and is not named.
+ */
+function forkTracker() {
+  const forkedKeys = new Map();
+  const seen = new Map();   // `${key}|${parent}` → Set(hash)
+  const keySiblings = (b) => {
+    if (typeof b?.author !== 'string' || !b.author || typeof b.hash !== 'string') return;
+    const k = `${b.author}|${b.parentHash ?? ''}`;
+    const set = seen.get(k) ?? new Set();
+    set.add(b.hash);
+    seen.set(k, set);
+    if (set.size < 2) return;
+    const parents = forkedKeys.get(b.author) ?? new Set();
+    parents.add(b.parentHash ?? null);
+    forkedKeys.set(b.author, parents);
+  };
+  return { forkedKeys, keySiblings };
+}
+
+export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKinds, verifyBinding, crossLanes = [], groundsOf = null, signatureMemo = null, verdictMemo = null, compactableKinds = [], refusalLog = processRefusalLog(), mayChain = null } = {}) {
   if (!eventLog || typeof eventLog.query !== 'function' || typeof eventLog.appendSilentEntry !== 'function') {
     throw new Error('circleEntryRail: an eventLog with query + appendSilentEntry is required');
   }
@@ -58,6 +82,8 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     : eventLog.query({})).filter((e) => e && e.type === entryKind && e.circleId === circleId && e.payload?.body);
   /** The stored signed statements for one circle (raw — verification is the read side's job). */
   const storedStatements = (circleId) => laneEntries(circleId).map((e) => e.payload);
+  /** The same, oldest ARRIVAL here first (the log reads newest-first). */
+  const statementsAsArrived = (circleId) => storedStatements(circleId).reverse();
   /** The same, with each statement's POSITION on this device's log (`seq`, stamped at append/ingest, never by
    *  a writer). A re-read hands it to the binding: a statement that landed here BEFORE a retirement landed
    *  keeps binding to the address it was signed with — revocation cuts the future, not the past. */
@@ -106,11 +132,43 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
    * The one write path. Returns `{ entry, statement }`, or null when no circle signer resolves
    * (the caller may fall back to its legacy path during the per-type cutover — one path per type at a time).
    */
-  async function appendOne(circleId, { kind, subject, payload, actor, signer } = {}) {
+  async function appendOne(circleId, { actor, statement: before = null, ...act } = {}) {
+    // one this person signed earlier (`sign`): written as it is, through the gate every statement passes. An append, not
+    // an ingest: it is this device's own act, and what follows a statement HEARD does not follow it.
+    if (before) { const r = await ingestOne(circleId, before); return r.ok ? { entry: r.entry, statement: before } : null; }
+    const signed = await signOne(circleId, act);
+    if (!signed) return null;
+    const { statement, ref } = signed;
+    const entry = eventLog.appendSilentEntry({
+      circleId, kind: entryKind, payload: statement, id: entryId(statement), actor: actor ?? ref,
+    });
+    return { entry, statement };
+  }
+
+  /**
+   * SIGNED AND NOT WRITTEN: the statement `append` would make now, for a caller that keeps it and writes it later
+   * (`append` with `statement`). Signed by the key this device has in the circle NOW, so it can be said after that key is gone. `after`: it
+   * follows this statement, itself signed and not written yet, instead of the author's head on the log.
+   * @returns {Promise<object|null>}
+   */
+  function sign(circleId, act = {}) {
+    return serialised(circleId, async () => (await signOne(circleId, act))?.statement ?? null);
+  }
+
+  async function signOne(circleId, { kind, subject, payload, signer, after = null } = {}) {
     if (!declaredKinds.includes(kind)) {
       // An undeclared kind is a bug at the DECLARING side — fail loudly at the write, never silently.
       throw new Error(`circleEntryRail(${entryKind}): kind "${kind}" is not declared [${declaredKinds.join(', ')}]`);
     }
+    // A RESTORED DEVICE WITHOUT ITS HISTORY chains from nothing: a second statement off the parent its earlier device
+    // already used, a fork every member answers by distrusting the address. Held until the history answered (restoreHold).
+    // `kind` rides along: a circle's creation passing the hold founds it there (restoreHold.js). A held statement is never
+    // dropped in silence: the log says what waited.
+    if (typeof mayChain === 'function' && !(await mayChain(circleId, entryKind, { kind }))) {
+      console.info(`[restore-hold] held a ${kind} in ${String(circleId).slice(0, 12)} (${entryKind}): this device's history there has not answered yet`);
+      return null;
+    }
+    // The signer AFTER that: a re-key can move this device's address while it waits (actsWaitForMove.js).
     let resolved = null;
     // A per-call signer override: ceremony statements are signed with the CEREMONY key
     // (phrase-derived), not the device's circle identity (custody D1).
@@ -119,16 +177,24 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     const ref = resolved?.ref ?? identity?.pubKey ?? null;
     if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
     const bodies = storedStatements(circleId).map((s) => s.body);
-    const parent = authorHead(bodies, identity.pubKey);
-    const deps = frontier(bodies).filter((h) => h !== parent);
+    const parent = after ?? authorHead(bodies, identity.pubKey);
+    // `groundsOf`: what an act of this lane rests on, named too, so its place does not hang on a statement in between arriving
+    const deps = [...frontier(bodies), ...(typeof groundsOf === 'function' ? groundsOf(bodies, { kind, subject, ref }) : [])].filter((h) => h !== parent);
+    // …and the author's OWN heads on the circle's linked lanes (`crossLanes`), in the signed payload as `laneHeads`: what
+    // this key signed there came before this statement, and only a link in the signed statement lets every device read
+    // that order. A fork judge keeps a forked key's acts from before its fork by it (forkedKeyActs.js). Not in `deps`:
+    // those are this lane's parents (the fold's depth, a gap's ask), and a hash from another lane is never here.
+    const laneHeads = [];
+    for (const lane of Array.isArray(crossLanes) ? crossLanes : []) {
+      if (typeof lane !== 'string' || !lane || lane === entryKind) continue;
+      // every one: another device of this person at the same address has its own, and nobody names it for that device
+      for (const head of authorTips(laneBodies(eventLog, lane, circleId), identity.pubKey)) if (!laneHeads.includes(head)) laneHeads.push(head);
+    }
     // The member ref rides the SIGNED payload — the read side verifies the binding, never trusts the claim.
     const statement = signSpine(identity, {
-      kind, circleId, subject, payload: { ...(payload ?? {}), authorRef: ref }, parent, deps,
+      kind, circleId, subject, payload: { ...(payload ?? {}), ...(laneHeads.length ? { laneHeads } : {}), authorRef: ref }, parent, deps,
     });
-    const entry = eventLog.appendSilentEntry({
-      circleId, kind: entryKind, payload: statement, id: entryId(statement), actor: actor ?? ref,
-    });
-    return { entry, statement };
+    return { statement, ref };
   }
 
   /**
@@ -231,6 +297,10 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       const mine = await signerFor(circleId);
       const myId = mine?.identity ?? mine;
       own = myId?.pubKey === author && (mine?.ref ?? myId.pubKey) === ref;
+      // …or one of this device's OTHER selves there (`others`: a persona's own key in this circle): a leave takes the
+      // circle off the persona, and its own leave must still bind on its own device
+      const others = !own && mine?.others ? (typeof mine.others === 'function' ? await mine.others() : mine.others) : null;
+      if (Array.isArray(others)) own = others.some((o) => o?.pubKey === author && o?.ref === ref);
     } catch { own = false; }
     if (own && !isCeremonyKind(kind)) return true;
     if (typeof verifyBinding === 'function') {
@@ -249,11 +319,17 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
    * Projection contract (governance): statement kind → `event`, statement subject → `proposalId`, the payload
    * carries the rest; the statement's own `authorRef` must BE the claimed actor (`voter` ?? `by`) — a valid
    * signature does not let a member act as someone else.
+   *
+   * VERIFIED IS NOT AUTHORISED: a statement lists here when it is signed, of a declared kind, and its key is bound to a
+   * row the circle's trail holds. That row outlives a removal, so a removed member's later statements list here too
+   * (the lane cannot judge by the roster it builds, and a statement made before a removal that lands late must count).
+   * Whether one TAKES EFFECT is the fold's: the author's authority at its causal point, deny-wins, a redemption admits once.
    */
   async function readVerified(circleId) {
     const events = [];
     const seenByAuthorParent = new Map();   // `${author}|${parent}` → Set(hash) — fork detection
     const disputedRefs = new Set();
+    const { forkedKeys, keySiblings } = forkTracker();   // the signing key that forked → the parents it forked off
     const stored = storedEntries(circleId);
     await checkAhead(stored, circleId);
     const slice = createTimeSlice();   // a read of many statements gives the thread back between checks
@@ -264,6 +340,9 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       if (!v.ok) continue;
       const b = v.body;
       if (!declaredKinds.includes(b.kind)) continue;
+      // THE KEY FORKED whatever it is bound to now: its signature on both siblings is the proof (a statement whose
+      // binding no longer holds, a retired address's, still shows that this key signed it)
+      keySiblings(b);
       const ref = b.payload?.authorRef;
       if (typeof ref !== 'string' || !ref) continue;
       const actor = b.payload.voter ?? b.payload.by ?? null;
@@ -274,12 +353,12 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       set.add(b.hash);
       seenByAuthorParent.set(forkKey, set);
       if (set.size > 1) disputedRefs.add(ref);                    // the self-verifying fork-proof
-      const { authorRef, ...payload } = b.payload;
+      const { authorRef, laneHeads, ...payload } = b.payload;   // the rail's own fields (RAIL_PAYLOAD_FIELDS) are not said
       // `hash` + `parentHash` ride into the projection so a fold can order one AUTHOR's statements by
       // their own chain (a revote supersedes by ancestry, never by a writer-stamped wall clock).
       events.push({ ...payload, kind: entryKind, event: b.kind, proposalId: b.subject, hash: b.hash, parentHash: b.parentHash ?? null, atSeq });
     }
-    return { events, disputed: disputedRefs };
+    return { events, disputed: disputedRefs, forkedKeys };
   }
 
   /**
@@ -287,11 +366,13 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
    * flat-event projection above. Same gates: verify, declared kind, actor==authorRef when claimed, the
    * key↔ref binding — and the AUTHOR IS RESOLVED TO ITS REF, because those folds' authority rules
    * (founders, self-authored leave, admin evict) live in ref space. Returns the disputed ref set alongside.
+   * Verified, not authorised: see readVerified.
    */
   async function readVerifiedBodies(circleId, { kinds = null } = {}) {
     const bodies = [];
     const seenByAuthorParent = new Map();
     const disputed = new Set();
+    const { forkedKeys, keySiblings } = forkTracker();
     const stored = storedEntries(circleId);
     await checkAhead(Array.isArray(kinds) ? stored.filter(({ statement: s }) => kinds.includes(s?.body?.kind)) : stored, circleId);
     const slice = createTimeSlice();
@@ -321,6 +402,9 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       if (!v.ok) continue;
       const b = v.body;
       if (!declaredKinds.includes(b.kind)) continue;
+      // THE KEY FORKED whatever it is bound to now: its signature on both siblings is the proof (a statement whose
+      // binding no longer holds, a retired address's, still shows that this key signed it)
+      keySiblings(b);
       const ref = b.payload?.authorRef;
       if (typeof ref !== 'string' || !ref) continue;
       // The read side verifies with the SAME kind-aware rule as ingest (decided 2026-08-20): what
@@ -339,7 +423,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
       // one person are two chains, not one author equivocating).
       bodies.push({ ...b, author: ref, authorKey: b.author, atSeq });
     }
-    return { bodies, disputed };
+    return { bodies, disputed, forkedKeys };
   }
 
   /**
@@ -383,7 +467,7 @@ export function makeCircleEntryRail({ eventLog, signerFor, entryKind, declaredKi
     && checkSigned(entry.circleId, entry.payload);
 
   // `deviceLog`: what a judge keyed per device reads by (the content judge's kept settings changes)
-  return { entryKind, deviceLog: eventLog, append, ingest, verify, readVerified, readVerifiedBodies, storedStatements, compact, checkSigned, checkEntry };
+  return { entryKind, deviceLog: eventLog, append, sign, ingest, verify, readVerified, readVerifiedBodies, storedStatements, statementsAsArrived, compact, checkSigned, checkEntry };
 }
 
 export default makeCircleEntryRail;

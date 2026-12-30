@@ -61,7 +61,7 @@ describe('pinboard manifest — Slice D.1 structural invariants', () => {
   // declaring a slash surface.
   // Withheld from a model on purpose (Fable's prune rulings, ledger L1025; record: plans/notes/NOTE-unreached-ops-2026-11-18):
   // plumbing a person never asks for, or a picker's feed. Every OTHER op still declares its hint.
-  const NO_MODEL = new Set(['broadcastCircleRules', 'getLatestPostAddedAt', 'listCirclePostsSince', 'listConsentingPeers', 'listOfferingCategories']);
+  const NO_MODEL = new Set(['getLatestPostAddedAt', 'listCirclePostsSince', 'listConsentingPeers', 'listOfferingCategories']);
   it('every op declares { id, verb, surfaces.chat.hint } (+ valid slash.command when present), but the ones withheld from a model', () => {
     for (const op of pinboardManifest.operations) {
       expect(op.id, `op missing id: ${JSON.stringify(op)}`).toBeTruthy();
@@ -167,8 +167,14 @@ describe('pinboard manifest — Slice D.1 structural invariants', () => {
   // 2026-10-30: +1, `dismissRemovedCircle` — closing a circle an admin removed you from (this device's copy only) → 84.
   // 2026-11-14: +1, `memberStatus` — is a member still in after the admission a key change follows (the key router's
   // question on every compute; internal, no door) → 94.
-  it('ships the full chat+slash surface (one pinboard manifest, 94 ops)', () => {
-    expect(pinboardManifest.operations.length).toBe(94);
+  // 2026-11-26: -1, `broadcastCircleRules` retired — nothing called it and its receivers' pending store was never
+  // read; a rules change travels the rules-update lane → 93.
+  // +1 broadcastCircleMedia (2026-12-22): a circle file's sealed bytes fan to the members beside the post → 94.
+  // +1 askCircleMedia (2026-12-23): a member whose device missed a circle file asks the poster for it → 95.
+  // +1 myCircleExit (2026-12-29): before a write into a circle, has this device's person left it or been removed
+  // (the outer waist's check; internal, no door) → 98.
+  it('ships the full chat+slash surface (one pinboard manifest, 98 ops)', () => {
+    expect(pinboardManifest.operations.length).toBe(98);
   });
 
   // No two ops may declare the same slash command (Part G hard guardrail
@@ -184,7 +190,7 @@ describe('pinboard manifest — Slice D.1 structural invariants', () => {
   // Part G dissolve (2026-06-17) — adds the app-local chat-shell types
   // 'post'/'contact'/'member' (used by the relocated ops' appliesTo +
   // the feed/contacts views) on top of the eight D.1 substrate types.
-  it('declares the substrate itemTypes, the three Part-G chat-shell types the held message request and the shared contact link', () => {
+  it('declares the substrate itemTypes, the three Part-G chat-shell types the held message request, the question about an offering and the shared contact link', () => {
     expect(pinboardManifest.itemTypes).toEqual([
       'ask',
       'offer',
@@ -197,6 +203,7 @@ describe('pinboard manifest — Slice D.1 structural invariants', () => {
       'contact',
       'member',
       'message-request',
+      'offering-ask',
       'shared-card',
     ]);
   });

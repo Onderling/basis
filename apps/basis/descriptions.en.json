@@ -57,7 +57,7 @@
   },
   "send-file": {
     "what": "Send someone a file.",
-    "params": {"peer": "who"}
+    "params": {"peer": "who", "contactId": "which of your contacts"}
   },
   "lookup-peer": {
     "what": "Look up someone's address through their pod.",
@@ -71,6 +71,10 @@
     "what": "Show whether your messages go signed and encrypted.",
     "params": {}
   },
+  "set-relay-code": {
+    "what": "Keep a connection point's tester code, for that point only.",
+    "params": {"code": "the tester code", "url": "the connection point it is for", "clear": "remove it"}
+  },
   "set-relay": {
     "what": "Choose the connection point, or remove it.",
     "params": {"url": "the address", "clear": "remove it"}
@@ -82,6 +86,10 @@
   "transports": {
     "what": "Show which connections work.",
     "params": {}
+  },
+  "remove-everything-here": {
+    "what": "Remove everything Basis keeps on this device; the app starts again empty.",
+    "params": {"confirmed": "that the person confirmed the removal"}
   },
   "settings": {
     "what": "Open the settings.",

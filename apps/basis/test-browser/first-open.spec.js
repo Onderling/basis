@@ -32,7 +32,7 @@ test('a first open shows the three doors; "just continue" leads to Today, and th
   expect(errs).toEqual([]);
 });
 
-test('"introduction" opens the seven cards over Today; Today has no intro card afterwards', async ({ page }) => {
+test('"introduction" opens the eight cards over Today; Today has no intro card afterwards', async ({ page }) => {
   await page.goto('/');
   await door(page, 'intro').click({ timeout: 20_000 });
   await expect(page.locator('.circle-intro')).toHaveAttribute('data-card', 'welcome', { timeout: 20_000 });

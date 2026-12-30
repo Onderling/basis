@@ -48,6 +48,19 @@ describe('the list', () => {
       .toBe('circle.nearbyScreen.point_carries');
   });
 
+  it('the line NAMES each circle a point carries, never its id (a circle with no name is the shared no-name label)', () => {
+    const tt = (k, p) => (k === 'circle.nearbyScreen.point_carries' ? `carries ${p.circles}` : k === 'circle.launcher.unnamed' ? 'unnamed' : k);
+    const el = render({ t: tt, nameOf: (id) => ({ 'cid-tuin': 'Moestuin' })[id] ?? null, points: [point({ circles: ['cid-tuin', 'cid-other'] })] });
+    expect(el.querySelector('.circle-points__carries').textContent).toBe('carries Moestuin, unnamed');
+  });
+
+  it('the back link names where it returns to: the Connection settings group, not the circles', () => {
+    const tt = (k) => (k === 'circle.settings_home.connection' ? 'Connection' : k);
+    const el = render({ t: tt, points: [], onBack: () => {} });
+    // the shared page header: "‹" and the place, on its own line above the title
+    expect(el.querySelector('.cc-header > .circle-points__back').textContent).toBe('‹ Connection');
+  });
+
   it('a point nothing uses says so', () => {
     const el = render({ points: [point({ circles: [] })] });
     expect(el.querySelector('.circle-points__carries').textContent)
@@ -144,7 +157,7 @@ describe('invariant 8', () => {
     const sel = 'button, .circle-points__intro, .circle-points__source, .circle-points__carries,'
       + ' .circle-points__impact-cutoff, .circle-points__impact-ok';
     for (const n of el.querySelectorAll(sel)) {
-      const txt = n.textContent.trim();
+      const txt = n.textContent.trim().replace(/^‹ /, '');   // the back mark is the shared one, not a word
       if (txt) expect(txt.startsWith('circle.'), `untranslated: "${txt}"`).toBe(true);
     }
   });

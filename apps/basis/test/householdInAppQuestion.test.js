@@ -29,7 +29,7 @@ function memStore() {
   return { get: async (id) => m.get(id) ?? null, put: async (row) => { m.set(row.id, { ...row }); return row; }, list: async () => [...m.values()], hide: async (id) => { const r = m.get(id); if (r) m.set(id, { ...r, hidden: true }); } };
 }
 
-async function door({ setting = null } = {}) {
+async function door({ setting = null, evictAnswers = [] } = {}) {
   const users = createBotUsers({ store: memStore() });
   await users.admit({ channel: 'telegram', uid: '9', displayName: 'Anne', role: 'admin' });
   await users.admit({ channel: 'telegram', uid: '42', displayName: 'Ann' });
@@ -52,8 +52,8 @@ async function door({ setting = null } = {}) {
     t, refusal: async () => null, threads: createBotThreads({ eventLog: new EventLog({ initial: [], muted: [] }), store: memoryThreadStore() }),
     admin: {
       users: async () => users.list(), identityLink: link,
-      householdInApp: { inviteFor: async (key) => { invited.push(key); return { ok: true, uri: `onderling-invite://for-${key.slice(0, 6)}`, link: `https://basis.example/app/?join=x-${key.slice(0, 6)}`, expiresAt: Date.now() + 86_400_000 }; }, evict: async (key) => { evicted.push(key); return { removed: 1 }; } },
-      revoke: async (who) => (await users.list()).find((u) => u.displayName === who) ?? null,
+      householdInApp: { inviteFor: async (key) => { invited.push(key); return { ok: true, uri: `onderling-invite://for-${key.slice(0, 6)}`, link: `https://basis.example/app/?join=x-${key.slice(0, 6)}`, expiresAt: Date.now() + 86_400_000 }; }, evict: async (key) => { evicted.push(key); return evictAnswers.shift() ?? { removed: 1 }; } },
+      revoke: (who) => users.revoke(who),
     },
   });
   const linkAnn = async () => {
@@ -128,6 +128,20 @@ describe('/revoke', () => {
     const d2 = await door({ setting: 'on' });
     await d2.call('assistant', 'assistant-revoke', { who: 'Ann' }, { caller: ADMIN, threadId: ADMIN, chatId: '9' });
     expect(d2.evicted).toEqual([]);
+  });
+
+  it('nothing could be signed: it says they are still in the household, and the same command again finishes it', async () => {
+    const d = await door({ setting: 'on', evictAnswers: [{ removed: 0, left: 1 }] });
+    await d.linkAnn();
+    const revoke = () => d.call('assistant', 'assistant-revoke', { who: 'Ann' }, { caller: ADMIN, threadId: ADMIN, chatId: '9' });
+    const first = await revoke();
+    expect(first.message).toContain('circle.bot.revoked ');
+    expect(first.message).toContain('circle.bot.revoked_circle_left');
+    expect((await d.users.list()).map((u) => u.displayName), 'the bot still admits them').toEqual(['Anne']);
+    const again = await revoke();
+    expect(again.ok, JSON.stringify(again)).toBe(true);
+    expect(d.evicted).toEqual([KEY, KEY]);
+    expect(again.message).not.toContain('revoked_circle_left');
   });
 });
 

@@ -19,6 +19,7 @@ import {
   podStorageBackend, writeSealedMessage, readSealedMessage, readSealedMessagesSince,
 } from '@onderling/pod-client';
 import { resolveCircleDataPolicy, circleHasPod } from './circleDataPolicy.js';
+import { settleKeyRefresh, KEY_REFRESH_NONE, KEY_REFRESH_SETTLED, KEY_REFRESH_TIMED_OUT, SEALED_KEY_NOT_READY } from './keyEventStore.js';
 
 /**
  * Build the per-circle pod custody-resolution surface over injected platform deps.
@@ -66,22 +67,32 @@ export function createCirclePodCustody({ ensureCirclePod, policyFor, sealStrateg
    * in place of the body). SEAL-OR-REFUSE: a sealed circle whose group key is not resolvable THROWS rather
    * than write plaintext — the caller then degrades to fan-out-full, loudly (invariant #7). A p0/p1 circle
    * writes unsealed by design (seal === null).
+   *
+   * `envelope.lane`: a lane other than chat (the items lane) keeps its rows beside chat's (`<circleId>~<lane>/`), so the
+   * chat read-back never meets an item statement and the items read-back never meets a chat line.
    */
   async function circlePodWrite(circleId, envelope) {
-    const c = await resolveCirclePodCustody(circleId);
+    let c = await resolveCirclePodCustody(circleId);
     if (!c) throw new Error(`circlePodWrite: no shared pod for circle ${circleId}`);                       // → fan-out-full degrade
+    // a refresh of the circle's key store that runs now is waited for, and the strategy asked again after it: a rotation
+    // in the lane the store did not show yet is not sealed past. A refresh that does not end in time refuses the write
+    // (the throw below), and the message is not lost: broadcastToCircle (packages/circles/src/circleFanOut.js, the
+    // podWrite catch) degrades to fan-out-full, loudly, and the body goes to every member directly instead of by pod ref
+    const settled = c.strategy ? await settleKeyRefresh(c.strategy) : KEY_REFRESH_NONE;
+    if (settled === KEY_REFRESH_TIMED_OUT) throw new Error(`circlePodWrite: sealed circle ${circleId}: ${SEALED_KEY_NOT_READY}`);
+    if (settled === KEY_REFRESH_SETTLED) c = (await resolveCirclePodCustody(circleId)) ?? c;
     if (c.sealed && !c.strategy) throw new Error(`circlePodWrite: sealed circle ${circleId} has no group key — refusing to write plaintext`);
-    const ref = await writeSealedMessage(c.backend, c.strategy?.seal ?? null, envelope);
+    const ref = await writeSealedMessage(c.backend, c.strategy?.seal ?? null, envelope, { lane: envelope?.lane ?? null });
     return { ref };
   }
 
-  /** Range-query + open the circle's shared-pod rows since a ts (the pod chat catch-up's reader). */
+  /** Range-query + open the circle's shared-pod rows since a ts (the pod read-back's reader); `q.lane` names a lane other than chat. */
   async function circlePodReadSince(circleId, q) {
     const c = await resolveCirclePodCustody(circleId);
     if (!c) return { items: [] };                                      // no pod → fall back to the local mirror
     if (c.sealed && !c.strategy) {
       // a sealed circle whose key this device cannot open reads NOTHING back from its pod: said, never silent
-      processRefusalLog().note({ tag: 'pod', lane: 'pod-chat', check: 'read-back', reason: 'pod-key-not-opened' });
+      processRefusalLog().note({ tag: 'pod', lane: q?.lane ? `pod-${q.lane}` : 'pod-chat', check: 'read-back', reason: 'pod-key-not-opened' });
       return { items: [] };
     }
     return readSealedMessagesSince(c.backend, c.strategy?.open ?? null, { circleId, ...q });

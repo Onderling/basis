@@ -24,11 +24,17 @@
  * Pure projections. The shells paint and dispatch; every write goes through the waist
  * (`grantSurface` · `revokeSurface` · `listSurfaceGrants`).
  */
-import { NEVER_DELEGABLE, isDeviceOp } from '@onderling/app-manifest';
+import { NEVER_DELEGABLE, isDeviceOp, opWeight } from '@onderling/app-manifest';
+import { opReach } from './connectionCircleHold.js';
+import { tooHeavyForConnection, ceilingOf } from './connectionCeiling.js';
 
 /** Sections a person can grant, beyond their circles. Kept tiny on purpose — a section is a thing
  *  someone can picture, not an entry-kind taxonomy. */
 export const DEVICE_SECTION = 'device';
+
+/** Every circle, ticked on purpose: the acts work in all of them, and the view sees all of them (`reads.circles: '*'`).
+ *  Without it a connection is held to the circles ticked one by one, and with none ticked to no circle. */
+export const ALL_CIRCLES_SECTION = '*';
 
 /**
  * The DO menu: which ops may be granted to a connection, derived from the composed manifests.
@@ -40,7 +46,7 @@ export const DEVICE_SECTION = 'device';
  *
  * @param {object} a
  * @param {object[]} a.manifests  the composed manifests (appId + operations[])
- * @returns {Array<{id:string, app:string, op:string, label:string, description:string}>} sorted
+ * @returns {Array<{id:string, app:string, op:string, label:string, description:string, reach:string, weight:number}>} sorted
  */
 export function connectionOpChoices({ manifests = [] } = {}) {
   // ONE withhold list, shared with the A2A surface. It used to be a second copy here, and the copies
@@ -59,15 +65,32 @@ export function connectionOpChoices({ manifests = [] } = {}) {
       if (typeof op !== 'string' || !op) continue;
       const id = `${app}.${op}`;
       if (withheld.has(id) || isDeviceOp(o)) continue;   // a device op is never a connection's (the group is the rule)
+      if (tooHeavyForConnection(m, o)) continue;   // the door refuses it too, by the same answer
       rows.push({
         id, app, op,
         label: o.title ?? o.label ?? op,
         description: o.description ?? '',
+        // what the act ranges over, for the hold at the door: one circle, several, or the person's own / this device
+        reach: opReach(m, o),
+        // how much it can change (1 read … 5 circle control): above the grant's ceiling it asks the person first
+        weight: opWeight(m, o),
       });
     }
   }
   rows.sort((a, b) => a.id.localeCompare(b.id));
   return rows;
+}
+
+/**
+ * The circles a connection can be granted sight of, as `{id, name}`: from the list the shell's LAUNCHER already holds
+ * (both shells), so My data shows the circles the launcher shows and follows it when they change — never a second read.
+ *
+ * @returns {Array<{id:string, name:string}>}
+ */
+export function connectionCircles(circles = []) {
+  return (Array.isArray(circles) ? circles : [])
+    .filter((c) => c && ((typeof c.id === 'string' && c.id) || (typeof c.groupId === 'string' && c.groupId)))
+    .map((c) => ({ id: c.id ?? c.groupId, name: c.name ?? c.label ?? c.id ?? c.groupId }));
 }
 
 /**
@@ -77,15 +100,50 @@ export function connectionOpChoices({ manifests = [] } = {}) {
  * @returns {Array<{id:string, kind:'circle'|'device', label:string}>}
  */
 export function connectionSectionChoices({ circles = [] } = {}) {
-  const rows = circles
-    .filter((c) => c && (typeof c.id === 'string' || typeof c.groupId === 'string'))
-    .map((c) => ({
-      id: c.id ?? c.groupId,
-      kind: 'circle',
-      label: c.name ?? c.label ?? c.id ?? c.groupId,
-    }));
+  // every circle first, a tick of its own (its label from t() at paint, as the device's)
+  const rows = [{ id: ALL_CIRCLES_SECTION, kind: 'all-circles', label: null }];
+  rows.push(...connectionCircles(circles).map((c) => ({ id: c.id, kind: 'circle', label: c.name })));
   rows.push({ id: DEVICE_SECTION, kind: 'device', label: null });   // label comes from t() at paint
   return rows;
+}
+
+/**
+ * Why an act cannot be granted with the sections ticked, as the door would refuse it (`connectionCircleHold.js`): the
+ * locale key of the one reason line beside the greyed act, or null when it can be ticked. An act across circles needs
+ * every circle; a one-circle act needs a circle (or every circle); the person's own and this device's acts need none.
+ * @param {{reach?: 'circle'|'circles'|'own'}} row  a row of `connectionOpChoices`
+ * @param {string[]} sections  the section ids ticked
+ * @returns {string|null}
+ */
+export function connectionOpOff(row, sections = []) {
+  const ticked = Array.isArray(sections) ? sections : [];
+  if (row?.reach === 'own' || ticked.includes(ALL_CIRCLES_SECTION)) return null;
+  if (row?.reach === 'circles') return 'circle.mydata.connection_op_across_circles';
+  return ticked.some((s) => s !== DEVICE_SECTION) ? null : 'circle.mydata.connection_op_needs_circle';
+}
+
+/**
+ * Whether a ticked act asks the person first, at the ceiling picked on the form: its weight is above it (up to circle
+ * control; heavier acts are not on the menu at all). The form marks it, and the door holds it for the person's yes.
+ * @param {{weight?: number}} row  a row of `connectionOpChoices`
+ * @param {number} ceiling  the ceiling picked (`connectionCeilingChoices`)
+ * @returns {boolean}
+ */
+export function connectionAsksFirst(row, ceiling) {
+  return typeof row?.weight === 'number' && row.weight > ceilingOf({ ceiling });
+}
+
+/**
+ * The picked acts a grant is made of: those the sections ticked leave on (`connectionOpOff`). An act ticked and then
+ * greyed by unticking a circle is not granted, so the grant never holds an act the door would refuse.
+ * @param {Array<{id: string, reach?: string}>} rows  `connectionOpChoices`
+ * @param {string[]} picked  the act ids ticked
+ * @param {string[]} sections  the section ids ticked
+ * @returns {string[]}
+ */
+export function connectionGrantableOps(rows, picked = [], sections = []) {
+  const byId = new Map((Array.isArray(rows) ? rows : []).map((r) => [r.id, r]));
+  return (Array.isArray(picked) ? picked : []).filter((id) => byId.has(id) && !connectionOpOff(byId.get(id), sections));
 }
 
 /**
@@ -98,11 +156,14 @@ export function connectionSectionChoices({ circles = [] } = {}) {
  * @param {string[]} a.ops            picked op ids (`app.op`)
  * @param {string[]} a.sections       picked section ids (circle ids and/or DEVICE_SECTION)
  * @param {string} [a.label]
+ * @param {number} [a.ceiling]  up to which weight its acts run without asking (`connectionCeilingChoices`)
  * @returns {object|null} args for `callSkill('household','grantSurface', …)`
  */
-export function compileConnectionGrant({ viewPubKey, ops = [], sections = [], label = null, persona = null } = {}) {
+export function compileConnectionGrant({ viewPubKey, ops = [], sections = [], label = null, persona = null, ceiling = null } = {}) {
   const pickedOps = [...new Set(ops.filter((o) => typeof o === 'string' && o))];
-  const circles = sections.filter((s) => typeof s === 'string' && s && s !== DEVICE_SECTION);
+  const all = sections.includes(ALL_CIRCLES_SECTION);
+  const circles = all ? ALL_CIRCLES_SECTION
+    : sections.filter((s) => typeof s === 'string' && s && s !== DEVICE_SECTION);
   const device = sections.includes(DEVICE_SECTION);
   if (pickedOps.length === 0 && circles.length === 0 && !device) return null;
   return {
@@ -114,6 +175,7 @@ export function compileConnectionGrant({ viewPubKey, ops = [], sections = [], la
     ...(label ? { label } : {}),
     // the self that issues it (a persona issues its grants as itself); absent on a device with one self
     ...(typeof persona === 'string' && persona ? { persona } : {}),
+    ...(Number.isInteger(ceiling) ? { ceiling } : {}),
   };
 }
 

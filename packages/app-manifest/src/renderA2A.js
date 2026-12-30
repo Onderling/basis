@@ -29,6 +29,7 @@
 export const NEVER_DELEGABLE = Object.freeze(new Set([
   // Secret material: the phrase IS the account. Handing it to a paired screen would hand over the account.
   'household.revealOwnerPhrase',
+  'household.confirmOwnerPhrase',
   'household.restoreOwnerPhrase',
   'household.restoreFromMnemonicWizard',
   // Device ceremonies: adding or cutting off a device is the custody boundary itself.
@@ -44,10 +45,15 @@ export const NEVER_DELEGABLE = Object.freeze(new Set([
   // The recovery file, restore, and which personas this device runs: the rest of the household's `device` group
   // (connectionSurfaceAgreement pins that every op of that group is here).
   'household.buildEnrollOffer', 'household.replaceDevice',
+  // the person's word that they were alone in a circle after a restore: lifts this device's own hold, nobody else's to say
+  'household.confirmAloneInCircles',
   'household.exportRecoveryFile', 'household.importRecoveryFile', 'household.listRecoveryCircles',
-  'household.restoreStatus', 'household.restoreSource', 'household.restoreIntent',
+  'household.restoreStatus', 'household.restoreSource', 'household.restoreIntent', 'household.podSessionReady',
+  'household.flushHistoryMirror',
   'household.listReceivablePersonas', 'household.receivePersonas',
   'household.listPersonasHere', 'household.pausePersona', 'household.resumePersona', 'household.removePersonaHere', 'household.setNearbyLevel',
+  // which of this person's selves and contacts ride NKN on this device: the person's own routing, never a connection's
+  'household.getNknChoices', 'household.setNknChoice',
   // what the person read, on their own devices: theirs alone, never a connection's to read or to mark
   'household.markRead', 'household.listReadMarks',
   // what this device handed the person's main device and has not seen signed — the device's own pending changes
@@ -76,6 +82,10 @@ export const NEVER_DELEGABLE = Object.freeze(new Set([
   // how far the person's own "+" goes per persona: the person's reach over their own things, set on their own page;
   // a connection that could read or raise it could steer the person's own assistant
   'agents.getPlusCeiling', 'agents.setPlusCeiling',
+  // what goes to a company's model without asking: a connection that could set it could stop the question
+  'agents.getSentUnasked', 'agents.setSentUnasked',
+  // a line said as the person, to a circle or a person: it goes out only from a card they pressed
+  'messages.passLine',
   // The pod session (2026-09-01). Signing in navigates a browser to an identity provider and signing out
   // ends the session every other grant is read under — neither is a thing to do TO someone from
   // somewhere else. Withheld here rather than merely omitted from the connection manifest list, because
@@ -108,9 +118,14 @@ export function isDeviceOp(op) {
  * @param {(parts:any)=>object} [opts.readArgs] — how to read args off the inbound Parts
  * @param {(handlerCtx:object, op:{appOrigin:string, opId:string})=>Promise<object|null>|object|null} [opts.ctxFor] — who
  *   a peer's call runs AS: the waist's ctx, from the verified call (its token's `actingAs`). Returning nothing refuses
- *   the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent,
- *   as before (a person's own agent: its screen IS the owner).
+ *   the call before the op (`not-bound`), and only the op's declared params pass. Absent → no ctx and the args as sent.
+ * @param {Iterable<string>} [opts.alsoPass] — with `ctxFor`: argument names that pass beside the declared params
+ *   (a person's connection names the circle its act lands in, which `refuseCall` judges)
  * @param {Iterable<string>} [opts.never] — the shell's own withheld ops (`app.opId`), besides the kernel's
+ * @param {(handlerCtx:object, op:object, args:object, manifest:object, ctx?:object)=>Promise<object|null>|object|null} [opts.refuseCall] — the shell's
+ *   own check of a verified call before the op runs (a connection held to its circles): a refusal `{layer, code}`
+ *   refuses it, `{held}` holds it for the person's yes (the caller hears `held` now, the op has not run), nothing lets
+ *   it go on
  * @returns {Array<{id:string, handler:Function, visibility:string, policy:string, description:string}>}
  *   Skill definitions, ready for `SkillRegistry.register`. NOT registered here — this is a projector, and
  *   deciding WHICH agent exposes them is the composing app's call, not the manifest's.
@@ -122,7 +137,10 @@ export function renderA2A(manifestOrList, args, opts = {}) {
   const extraNever = new Set(opts.never ?? []);
   const isNever = opts.isNeverDelegable ?? ((opId) => NEVER_DELEGABLE.has(opId) || extraNever.has(opId));
   const ctxFor = typeof opts.ctxFor === 'function' ? opts.ctxFor : null;
+  const alsoPass = [...(opts.alsoPass ?? [])];
   const readArgs = opts.readArgs ?? defaultReadArgs;
+  const refuseCall = typeof opts.refuseCall === 'function' ? opts.refuseCall : async () => null;
+  const refused = (r) => ({ ok: false, error: r.code, refusal: r });
 
   const out = [];
   const seen = new Set();
@@ -143,11 +161,18 @@ export function renderA2A(manifestOrList, args, opts = {}) {
         visibility:  'authenticated',
         description: op.surfaces?.chat?.hint ?? `${op.verb ?? 'call'} ${op.id}`,
         handler:     async (hctx) => {
-          if (!ctxFor) return callSkill(appOrigin, op.id, readArgs(hctx?.parts));
+          if (!ctxFor) {
+            const args = readArgs(hctx?.parts);
+            const r = await refuseCall(hctx ?? {}, op, args, manifest);
+            return r ? refused(r) : callSkill(appOrigin, op.id, args);
+          }
           // the shell answers as a person: no person for this call → refused before the op, never run as the host
           const ctx = await ctxFor(hctx ?? {}, { appOrigin, opId: op.id });
-          if (!ctx) return { ok: false, error: 'not-bound', refusal: { layer: 'admission', code: 'not-bound' } };
-          return callSkill(appOrigin, op.id, declaredOnly(readArgs(hctx?.parts), op), ctx);
+          if (!ctx) return refused({ layer: 'admission', code: 'not-bound' });
+          const args = declaredOnly(readArgs(hctx?.parts), op, alsoPass);
+          const r = await refuseCall(hctx ?? {}, op, args, manifest, ctx);
+          if (r?.held) return r.held;
+          return r ? refused(r) : callSkill(appOrigin, op.id, args, ctx);
         },
       });
     }
@@ -160,8 +185,8 @@ export function renderA2A(manifestOrList, args, opts = {}) {
  * someone else's code: a `circleId` would aim the op at another circle on this node, an `actor` or `threadId` at
  * another person, and the token says neither. `preview` passes where the op declares a confirm preview (a read).
  */
-function declaredOnly(args, op) {
-  const names = new Set((op.params ?? []).map((p) => p?.name).filter(Boolean));
+function declaredOnly(args, op, alsoPass = []) {
+  const names = new Set([...(op.params ?? []).map((p) => p?.name).filter(Boolean), ...alsoPass]);
   if (op.surfaces?.ui?.confirm?.preview === true) names.add('preview');
   return Object.fromEntries(Object.entries(args ?? {}).filter(([k]) => names.has(k)));
 }

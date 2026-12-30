@@ -16,7 +16,7 @@ import {
 } from './support/pairRealAgents.js';
 import { createCircleControlAgentRouter } from '../src/v2/circlePodProducer.js';
 
-const GID = 'key-follows-membership';
+let GID;
 const opens = (res, node) => { try { unwrapGroupKey(res, node.agent.circleSealingKeyPairFor(GID).privateKey); return true; } catch { return false; } };
 
 describe('a key grant follows membership', () => {
@@ -26,7 +26,7 @@ describe('a key grant follows membership', () => {
   it('a stale grant after a removal is dropped; the removed member who rejoins gets the key', async () => {
     [A, B, C] = await Promise.all([bootRealAgentNode('A'), bootRealAgentNode('B'), bootRealAgentNode('C')]);
     await connectNodesOverBus([A, B, C]);
-    await createCircle(A, { groupId: GID, name: 'Key follows' });
+    await createCircle(A, { setId: (id) => { GID = id; }, name: 'Key follows' });
     await joinExistingCircle(A, B, { groupId: GID, handle: 'bee' });
     await joinExistingCircle(A, C, { groupId: GID, handle: 'cee' });
     const producer = await sealCircleViaProducer({ admin: A, members: [B, C], groupId: GID });
@@ -69,7 +69,8 @@ describe('a key grant follows membership', () => {
     const calls = [];
     const controlAgent = { grantRecipient: async (a) => { calls.push(a); return { granted: true }; } };
     const notes = [];
-    const router = createCircleControlAgentRouter(() => ({ controlAgent }), { memberStatusOf: async () => 'in', refusals: { note: (r) => notes.push(r) } });
+    // the key owner's device (a member's device does not change the key at all: circlePodProducerNotOwner)
+    const router = createCircleControlAgentRouter(() => ({ controlAgent, ownsRoot: true }), { memberStatusOf: async () => 'in', refusals: { note: (r) => notes.push(r) } });
     const warn = console.warn; console.warn = () => {};
     try { await router.grantRecipient({ publicKey: 'pk', groupId: 'g' }); } finally { console.warn = warn; }
     expect(calls, 'no owner, no flag: nothing enrolled').toEqual([]);
@@ -82,7 +83,7 @@ describe('a key grant follows membership', () => {
     const writes = [];
     const controlAgent = { addMember: async ({ isMember }) => { if ((await isMember()) !== true) throw Object.assign(new Error('cannot say'), { code: 'MEMBER_UNKNOWN' }); writes.push(1); } };
     const notes = [];
-    const router = createCircleControlAgentRouter(() => ({ controlAgent }), {
+    const router = createCircleControlAgentRouter(() => ({ controlAgent, ownsRoot: true }), {
       memberStatusOf: async () => null,   // the read failed or could not place the admission
       refusals: { note: (r) => notes.push(r) },
     });

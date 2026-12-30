@@ -19,6 +19,9 @@
 // chronological — a range query "messages since ts" is `list('<circleId>/')` then a numeric ts filter, with
 // no store-side query language needed (the port only offers put/get/list). The `<circleId>/` prefix scopes
 // the walk to one circle; the `-<msgId>` suffix keeps two messages minted in the same millisecond distinct.
+//
+// A LANE other than chat keeps its rows beside chat's, never inside them: `<circleId>~<lane>/<paddedTs>-<msgId>`. Chat's
+// walk (`list('<circleId>/')`) never meets an items row, and an items walk never meets a chat line.
 
 /**
  * Fixed width for the zero-padded ms-epoch timestamp in a row key. 16 digits covers every valid ECMAScript
@@ -53,9 +56,14 @@ function canonicalMessage(env) {
  * @param {string} msgId
  * @returns {string} `<circleId>/<paddedTs>-<msgId>`
  */
-export function messageRef(circleId, ts, msgId) {
+export function messageRef(circleId, ts, msgId, { lane = null } = {}) {
   const t = Number.isFinite(ts) ? Math.max(0, Math.floor(ts)) : 0;
-  return `${circleId}/${String(t).padStart(TS_PAD, '0')}-${msgId}`;
+  return `${rowsPrefix(circleId, lane)}${String(t).padStart(TS_PAD, '0')}-${msgId}`;
+}
+
+/** The container prefix of one circle's rows on one lane (chat: no lane). */
+export function rowsPrefix(circleId, lane = null) {
+  return (typeof lane === 'string' && lane) ? `${circleId}~${lane}/` : `${circleId}/`;
 }
 
 /** Recover the ts a `messageRef` encodes (for the range filter on `list`). NaN when the key isn't ours. */
@@ -79,13 +87,13 @@ export function tsFromRef(ref) {
  * @param {{circleId:string, msgId:string, ts:number}} envelope  the wire/inbox chat envelope
  * @returns {Promise<string>} the stored ref
  */
-export async function writeSealedMessage(backend, seal, envelope) {
+export async function writeSealedMessage(backend, seal, envelope, { lane = null } = {}) {
   if (!backend || typeof backend.put !== 'function') throw new Error('writeSealedMessage: a StorageBackend is required');
   const { circleId, msgId, ts } = envelope || {};
   if (typeof circleId !== 'string' || !circleId) throw new Error('writeSealedMessage: circleId required');
   if (typeof msgId    !== 'string' || !msgId)    throw new Error('writeSealedMessage: msgId required');
   if (!Number.isFinite(ts))                      throw new Error('writeSealedMessage: finite ts required');
-  const ref  = messageRef(circleId, ts, msgId);
+  const ref  = messageRef(circleId, ts, msgId, { lane });
   const body = JSON.stringify(canonicalMessage(envelope));
   const stored = typeof seal === 'function' ? seal(body) : body;
   await backend.put(ref, String(stored));
@@ -120,10 +128,10 @@ export async function readSealedMessage(backend, open, ref) {
  *
  * @param {import('@onderling/core').StorageBackend} backend
  * @param {((text:string)=>string)|null} open
- * @param {{circleId:string, sinceTs?:number, max?:number}} q
+ * @param {{circleId:string, sinceTs?:number, max?:number, lane?:string}} q  `lane`: another lane's rows (chat: none)
  * @returns {Promise<{items:object[], truncated:boolean}>}
  */
-export async function readSealedMessagesSince(backend, open, { circleId, sinceTs = 0, max = 200 } = {}) {
+export async function readSealedMessagesSince(backend, open, { circleId, sinceTs = 0, max = 200, lane = null } = {}) {
   if (!backend || typeof backend.list !== 'function') throw new Error('readSealedMessagesSince: a StorageBackend is required');
   if (typeof circleId !== 'string' || !circleId) return { items: [], truncated: false };
   const cap = Math.max(1, Math.min(Number.isFinite(max) ? max : 200, 1000));
@@ -133,7 +141,7 @@ export async function readSealedMessagesSince(backend, open, { circleId, sinceTs
   // until one page plus one row is in hand (the extra row says more follow). Opening every row since the watermark
   // and slicing after cost a full read of the rest on every page. A key that is not ours (no ts) sorts last.
   const keyTs = (ref) => { const t = tsFromRef(ref); return Number.isFinite(t) ? t : Infinity; };
-  const refs = (await backend.list(`${circleId}/`))
+  const refs = (await backend.list(rowsPrefix(circleId, lane)))
     .filter((ref) => keyTs(ref) >= since)   // cheap key-only prune before the get/open
     .sort((a, b) => keyTs(a) - keyTs(b));
   const rows = [];

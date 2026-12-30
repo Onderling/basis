@@ -66,7 +66,7 @@ export function createCircleFanOut({
     } catch { return 'fan-out-full'; }
   }
 
-  async function broadcastToCircle({ circleId, kind, from, body = '', extras = {}, metric = null, envelope = null, noWake = false, only = null, alsoTo = null }) {
+  async function broadcastToCircle({ circleId, kind, from, body = '', extras = {}, metric = null, envelope = null, podRow = null, noWake = false, only = null, alsoTo = null }) {
     // Relay wake-gate (§ residual server-side wake work): a broadcast marked
     // `noWake` is hold-forwarded to offline members but must NOT fire an OS push
     // wake — routine governance events (individual votes/resolves) and reports
@@ -173,7 +173,10 @@ export function createCircleFanOut({
     // The circle's data-policy (`policy.pod`) decides HOW a message moves; we
     // consult it here, ABOVE the transport choice (reliableSend vs chat.send).
     const dataMove = await resolveCircleDataMove(circleId);
-    if ((dataMove === 'pod-signal' || dataMove === 'pod-only') && envelope) {
+    // What goes to the pod: chat's wire envelope, or the row another lane hands (`podRow`: the items lane's signed
+    // statement, `{subtype, circleId, msgId, ts, event, lane}`). A broadcast with neither fans in full, as before.
+    const podEnvelope = envelope ?? podRow;
+    if ((dataMove === 'pod-signal' || dataMove === 'pod-only') && podEnvelope) {
       // A REAL shared pod is written HERE, then peers are either
       // signalled with a REF envelope (`pod-signal`: `toWireRefEnvelope`, the
       // body replaced by the pod-row `ref`) or left to read the pod themselves
@@ -192,7 +195,7 @@ export function createCircleFanOut({
       if (podWrite) {
         let ref = null;
         try {
-          const res = await podWrite(circleId, envelope);
+          const res = await podWrite(circleId, podEnvelope);
           ref = (res && typeof res === 'object') ? (res.ref ?? null) : (typeof res === 'string' ? res : null);
         } catch (err) {
           console.warn(`[broadcastToCircle] podWrite for circle ${circleId} failed → degrading to fan-out-full:`, err?.message ?? err);
@@ -206,17 +209,19 @@ export function createCircleFanOut({
           // pod-signal: fan the REF envelope (the pod-row pointer) in place of
           // the full-body envelope, over the SAME transport the full fan uses.
           const refEnvelope = toWireRefEnvelope({
-            circleId, msgId: envelope.msgId, ts: envelope.ts, ref,
-            fromActor: envelope.fromActor ?? null, fromWebid: envelope.fromWebid ?? null,
-            media: envelope.media,
-            subtype: envelope.subtype,   // the ref routes to the same receive path the full envelope would
+            circleId, msgId: podEnvelope.msgId, ts: podEnvelope.ts, ref,
+            fromActor: podEnvelope.fromActor ?? null, fromWebid: podEnvelope.fromWebid ?? null,
+            media: podEnvelope.media,
+            subtype: podEnvelope.subtype,   // the ref routes to the same receive path the full envelope would
           });
           // NOTE (unchanged here, worth a look on its own): this ref fan passes no `circleId` /
           // `preferCircleAddress`, so unlike the full fan below it still routes to members' GLOBAL
           // keys rather than their per-circle addresses.
+          // another lane's row carries its statement in `extras.event`: the ref fan names the row and never carries it
+          const refExtras = envelope ? { ...extras, ref } : { circleId, msgId: podEnvelope.msgId, ts: podEnvelope.ts, ref, ...(extras.noWake ? { noWake: true } : {}) };
           const refFan = reliableSend
             ? await fanOutViaReliableSend({ members: fanTargets, reliableSend, selfWebid: from, envelope: refEnvelope })
-            : await fanOutToMembers({ members: fanTargets, chat, selfWebid: from, subtype: kind, threadId: circleId, body: '', extras: { ...extras, ref } });
+            : await fanOutToMembers({ members: fanTargets, chat, selfWebid: from, subtype: kind, threadId: circleId, body: '', extras: refExtras });
           if (metric) metrics?.record?.(metric);
           return { sent: refFan.sent, attempted: refFan.attempted, errors: refFan.errors, podSignal: true, ref };
         }

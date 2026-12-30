@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { verifyMembershipCodeForPeer } from '../src/circleMembershipWriters.js';
+import { joiner } from './support/joiner.js';
+
+const cee = await joiner();
 
 // A BOT'S NAME IS ITS OWN, at the front door too. People may share a name (2026-11-06), but a bot is addressed by its
 // name in chat, so the roster fold refuses a member-props that takes a bot's name. A JOIN carries a name as well, and the
@@ -35,7 +38,7 @@ describe('a joiner named like a current bot is refused at the redeem', () => {
   it('"huisbot" (any case) is refused with handle-taken, and nothing is written', async () => {
     const spine = [];
     const store = fakeStore();
-    const r = await verifyMembershipCodeForPeer(deps(spine, store), { a: { groupId: GROUP, code: 'ABC', requesterWebid: 'webid:cee', peerDisplay: ' huisbot ' }, from: 'webid:anne' });
+    const r = await verifyMembershipCodeForPeer(deps(spine, store), { a: { groupId: GROUP, code: 'ABC', ...cee.brings(GROUP), peerDisplay: ' huisbot ' }, from: 'webid:anne' });
     expect(r.error).toBe('handle-taken');
     expect(store.items.filter((i) => i.type === 'membership-redemption')).toHaveLength(0);
     expect(spine.find((s) => s.kind === 'join')).toBeUndefined();
@@ -43,7 +46,7 @@ describe('a joiner named like a current bot is refused at the redeem', () => {
 
   it('a joiner named like a PERSON is admitted (people may share a name)', async () => {
     const spine = [];
-    const r = await verifyMembershipCodeForPeer(deps(spine), { a: { groupId: GROUP, code: 'ABC', requesterWebid: 'webid:cee', peerDisplay: 'Jan' }, from: 'webid:anne' });
+    const r = await verifyMembershipCodeForPeer(deps(spine), { a: { groupId: GROUP, code: 'ABC', ...cee.brings(GROUP), peerDisplay: 'Jan' }, from: 'webid:anne' });
     expect(r.error).toBeUndefined();
     expect(spine.find((s) => s.kind === 'join')?.payload?.peerDisplay).toBe('Jan');
   });

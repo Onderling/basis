@@ -352,6 +352,33 @@ describe('a roster read that came back empty records nothing', () => {
     })).toBe(0);
   });
 
+  it('a read that holds our own row and nobody else is a good one: the last other member is gone', () => {
+    const read = (members) => ({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members, selfKeys: ['our-circle-key'], selfWebid: 'me', selfRef: 'me-here' });
+    for (const own of [{ webid: 'me', pubKey: 'pinboard-key' }, { webid: 'me-here' }, { webid: 'other-id', circleAddress: OURS_IN_CIRCLE }]) {
+      const auth = createCircleSenderAuthorization();
+      auth.recordCircleRoster(read([own, member('anna')]));
+      const anna = auth.snapshotFor(OURS_IN_CIRCLE).keys.find((k) => k.startsWith('anna'));
+      expect(auth.maySpeakIn('circle', anna)).toBe(true);
+      // nobody, or rows without ours: a failed read, the record stays
+      for (const failed of [[], [{ webid: 'ghost' }]]) {
+        expect(auth.recordCircleRoster(read(failed))).toBe(0);
+        expect(auth.maySpeakIn('circle', anna)).toBe(true);
+      }
+      auth.recordCircleRoster(read([own]));
+      expect(auth.maySpeakIn('circle', anna), JSON.stringify(own)).toBe(false);
+      expect(auth.authorizeSender({ senderKey: anna, ownAddress: OURS_IN_CIRCLE }).allow).toBe(false);
+    }
+  });
+
+  it('alone in the circle after a re-key: the address we moved off is no member any more', () => {
+    const auth = createCircleSenderAuthorization();
+    const at = (ownAddress) => auth.recordCircleRoster({ circleId: 'circle', ownAddress, members: [{ webid: 'me', circleAddress: ownAddress, circleAddresses: ownAddress === 'old' ? ['old', 'my-box'] : [ownAddress] }], selfKeys: [ownAddress], selfWebid: 'me' });
+    at('old');
+    expect(auth.maySpeakIn('circle', 'old')).toBe(true);
+    at('new');
+    expect([auth.maySpeakIn('circle', 'old'), auth.maySpeakIn('circle', 'my-box'), auth.maySpeakIn('circle', 'new')]).toEqual([false, false, true]);
+  });
+
   it('an absent own address records nothing at all', () => {
     const auth = createCircleSenderAuthorization();
     expect(auth.recordCircleRoster({ circleId: 'circle', ownAddress: null, members: [member('anna')] })).toBe(0);
@@ -450,3 +477,27 @@ describe('our own CURRENT person key is admitted live — before any roster, in 
     expect(broken.authorizeSender({ senderKey: 'pk', ownAddress: OURS_IN_CIRCLE }).allow).toBe(false);
   });
 });
+
+describe('a stranger a restored circle asked back', () => {
+  it('is let in as the awaited answer, on the stranger branch and where no roster is recorded (a circle of one); asked nothing, refused as before', () => {
+    const asked = new Set(['bea-in-circle']);
+    const unrecorded = [];
+    const auth = createCircleSenderAuthorization({
+      askedBack: (circleId, from) => circleId === 'circle' && asked.has(from),
+      onUnrecordedSender: ({ circleId, from }) => unrecorded.push([circleId, from]),
+    });
+    // a circle of one: noted, never recorded
+    auth.noteCircleAddress('circle', OURS_IN_CIRCLE);
+    const at = (from) => auth.authorizeSender({ senderKey: from, from, ownAddress: OURS_IN_CIRCLE });
+    expect(at('bea-in-circle')).toMatchObject({ allow: true, reason: SENDER_REASON.ASKED_BACK });
+    expect(at('cas-in-circle').allow, 'not asked back').toBe(false);
+    expect(unrecorded, 'the sender the ask-back may ask').toEqual([['circle', 'cas-in-circle']]);
+    // recorded with somebody: the stranger branch, same door
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [member('anna')] });
+    expect(at('bea-in-circle')).toMatchObject({ allow: true, reason: SENDER_REASON.ASKED_BACK });
+    expect(at('cas-in-circle').allow).toBe(false);
+    asked.clear();
+    expect(at('bea-in-circle').allow, 'the circle cleared: refused as before').toBe(false);
+  });
+});
+

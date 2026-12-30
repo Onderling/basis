@@ -80,3 +80,42 @@ describe('a send from a young address that the receiver has not folded yet', () 
     await anna.shutdown(); await bram.shutdown();
   });
 });
+
+/**
+ * A RESTORED DEVICE LOOKS FOR THE ADDRESS ITS MEMBERS ADMIT: it asks from one address of its own, then from the next. The
+ * door refuses a retired one in silence. A peer not seen alive yet gets one attempt per interval, and that is counted per
+ * address we send FROM: counted per peer alone, the ask from the right address joined the hold and never went out.
+ */
+describe('two addresses of ours, the peer admits the second only', () => {
+  it('a refusal of the first does not keep the second from being tried', { timeout: 20_000 }, async () => {
+    const bus = new InternalBus();
+    const received = [];
+    const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, youngAddressWindowMs: 1, notYetAttemptIntervalMs: 60_000 });
+    const bram = await createSecureAgent({ vault: new VaultMemory(), onPeerMessage: (m) => received.push(m.payload?.msgId), warnOnInsecure: false });
+    const annaTx = new InternalTransport(bus, anna.identity.pubKey);
+    const bramTx = new InternalTransport(bus, bram.identity.pubKey);
+    await anna.addSecureTransport('relay', annaTx);
+    await bram.addSecureTransport('relay', bramTx);
+    const mine = async (agent, tx) => {
+      const seed = new Uint8Array(nacl.randomBytes(32));
+      const identity = await circleIdentity(seed, CIRCLE, new VaultMemory());
+      const address = deriveCircleAddress(seed, CIRCLE);
+      agent.registerSelfIdentity(address, identity);
+      await tx.addAddress(address);
+      return { address, key: identity.pubKey };
+    };
+    const retired = await mine(anna, annaTx);
+    const admitted = await mine(anna, annaTx);
+    const bramThere = await mine(bram, bramTx);
+    bram.registerPeerAddress(admitted.address, anna.identity.pubKey, { signingKey: admitted.key });
+    bram.setSenderAuthorizer(({ senderKey, ownAddress }) => {
+      if (!ownAddress) return allowSender('out-of-circle');
+      return senderKey === admitted.key ? allowSender('on-the-roster') : refuseSender('not-on-this-roster');
+    });
+    const ask = (from, msgId) => anna.peer.sendTo(bramThere.address, { subtype: 'ask', msgId }, { ...FAST, sendAs: from.address, guarantee: 'hold-forward' });
+    expect((await ask(retired, 'from-the-retired')).held, 'the door let the retired address in').toBe(true);
+    expect((await ask(admitted, 'from-the-admitted')).delivered, 'the ask from the admitted address joined the hold, untried').toBe(true);
+    expect(await until(() => received.includes('from-the-admitted'))).toBe(true);
+    await anna.shutdown(); await bram.shutdown();
+  });
+});

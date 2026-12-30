@@ -8,7 +8,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   createConnectionPoints, POINT_SOURCE, POINT_KIND, adoptExistingRelay,
-  localStorageConnectionPointsIo, asyncStorageConnectionPointsIo, recordJoinedCirclePoints, bootRelayUrl, bootRelayUrls, endpointToDialForInvite, pointStatus, relayUrlsForCircles, contactRelayScope
+  localStorageConnectionPointsIo, asyncStorageConnectionPointsIo, recordJoinedCirclePoints, bootRelayUrl, bootRelayUrls, endpointToDialForInvite, pointStatus, relayUrlsForCircles, contactRelayScope, cardPointOnAddSheet,
+  withRiddenCircles, riddenRelayUrls, pointCarriesLine, pointRemoveImpactLines,
+  recordMadeCirclePoints, circleRelayUrls, inviteRelayUrl,
 } from '../../src/v2/connectionPoints.js';
 
 const A = 'wss://a.example';
@@ -510,12 +512,184 @@ describe('contactRelayScope — a message to a PERSON rides the relays of the kr
     const withCard = (to, contactPoints) => contactRelayScope({
       to, contactPoints, circlesForPeer: (a) => circles[a] ?? [], circlePointsFor: (c) => points[c] ?? [],
     });
-    // Their own word first; a relay both name is not listed twice.
-    expect(withCard('anna', ['ws://card:9', 'ws://theirs:2'])).toEqual({ points: ['ws://card:9', 'ws://theirs:2', 'ws://mine:1'] });
+    // Their own word first; a relay both name is not listed twice (here it comes from the kring: named by the card
+    // alone, an address on the own network would be left out).
+    expect(withCard('anna', ['wss://card.example', 'ws://theirs:2'])).toEqual({ points: ['wss://card.example', 'ws://mine:1', 'ws://theirs:2'] });
     // No kring in common, but a card: that IS the route — the case that had none before.
     expect(withCard('carla', ['wss://card.example'])).toEqual({ points: ['wss://card.example'] });
     // A card naming nothing usable (a pod url, junk) adds nothing.
     expect(withCard('carla', ['https://pod.example', '', null])).toBeNull();
     expect(withCard('anna', ['nonsense'])).toEqual({ points: ['ws://mine:1', 'ws://theirs:2'] });
+  });
+
+  it('a card\'s point on the own machine or network is left out, unless this device rides it as its own', () => {
+    const withCard = (contactPoints, ridden = []) => contactRelayScope({
+      to: 'carla', contactPoints, ridden, cardPointsMayBeLocal: false, circlesForPeer: () => [], circlePointsFor: () => [],
+    });
+    // a stranger's card may not make this device open a socket to its own machine, its router or a neighbour's box
+    for (const local of ['ws://127.0.0.1:8787', 'ws://192.168.1.1:80', 'wss://192.168.1.1', 'wss://printer.local', 'ws://100.64.0.1:8787', 'wss://[::1]:9']) {
+      expect(withCard([local]), local).toBeNull();
+    }
+    // the public point beside it stays, in the card's order
+    expect(withCard(['ws://192.168.1.1:80', 'wss://card.example'])).toEqual({ points: ['wss://card.example'] });
+    // a point the person set herself (this device rides it as its own) is hers to use, whoever names it
+    expect(withCard(['ws://127.0.0.1:8787'], ['ws://127.0.0.1:8787'])).toEqual({ points: ['ws://127.0.0.1:8787'] });
+    expect(withCard(['ws://127.0.0.1:8787'], ['ws://127.0.0.1:9999'])).toBeNull();
+  });
+
+  it('a local point she chose for THIS contact on the add sheet is used for them (and only for them: it is their row\'s)', () => {
+    const scope = (chosen) => contactRelayScope({
+      to: 'carla', contactPoints: ['ws://192.168.1.20:8787'], chosen, cardPointsMayBeLocal: false, circlesForPeer: () => [], circlePointsFor: () => [],
+    });
+    expect(scope(['ws://192.168.1.20:8787'])).toEqual({ points: ['ws://192.168.1.20:8787'] });
+    expect(scope([])).toBeNull();
+    expect(scope(['ws://192.168.1.99:8787']), 'a choice of another point lets this one in nowhere').toBeNull();
+  });
+
+  it('a circle\'s local point is not a card\'s: the person joined that circle', () => {
+    const r = contactRelayScope({
+      to: 'anna', contactPoints: ['ws://10.0.0.5:8787'], cardPointsMayBeLocal: false,
+      circlesForPeer: () => ['k1'], circlePointsFor: () => ['ws://10.0.0.9:8787'],
+    });
+    expect(r).toEqual({ points: ['ws://10.0.0.9:8787'] });
+  });
+});
+
+describe('the circles a point carries: recorded at a join, and riding it now', () => {
+  it('a circle made on a point added by hand is carried by it (the screen said "No circle uses this yet")', () => {
+    const store = build();
+    store.addManually(A);
+    const shown = withRiddenCircles(store.list(), { circleIds: ['punt1525'], relays: [{ url: A }] });
+    expect(shown.find((p) => p.url === A).circles).toEqual(['punt1525']);
+  });
+  it('a persona\'s circle rides the persona\'s own sockets, not the default list; a joined record stays', () => {
+    const store = build();
+    store.addManually(A); store.addManually(B);
+    recordJoinedCirclePoints({ store, invite: { relayUrl: B }, circleId: 'joined' });
+    const shown = withRiddenCircles(store.list(), {
+      circleIds: ['werk', 'thuis'], relays: [{ url: A }], relaysOf: (c) => (c === 'werk' ? [{ url: B }] : null),
+    });
+    expect(shown.find((p) => p.url === A).circles).toEqual(['thuis']);
+    expect(shown.find((p) => p.url === B).circles.sort()).toEqual(['joined', 'werk']);
+    expect(riddenRelayUrls('werk', { relays: [{ url: A }], relaysOf: () => [B] })).toEqual([B]);
+  });
+});
+
+describe('the remove warning reads the circles the "Carries:" line reads (L1405)', () => {
+  it('a point that carries circles only by riding them warns that removing it cuts them off', () => {
+    const store = build();
+    store.addManually(A);
+    const shown = withRiddenCircles(store.list(), { circleIds: ['nknaan', 'start'], relays: [{ url: A }] });
+    expect(shown.find((p) => p.url === A).circles).toEqual(['nknaan', 'start']);
+    expect(store.impactOfRemoving(A, shown)).toMatchObject({ known: true, circles: ['nknaan', 'start'], losesReachability: ['nknaan', 'start'], stillReachable: [] });
+  });
+  it('a circle riding a second adopted point is still reachable; one riding only a suggested point is cut off', () => {
+    const store = build();
+    store.addManually(A); store.addManually(B);
+    store.suggest('wss://suggested.example', 'alleen');
+    const shown = withRiddenCircles(store.list(), {
+      circleIds: ['beide', 'alleen'], relays: [{ url: A }, { url: B }], relaysOf: (c) => (c === 'alleen' ? [{ url: A }] : null),
+    });
+    expect(store.impactOfRemoving(A, shown)).toMatchObject({ losesReachability: ['alleen'], stillReachable: ['beide'] });
+  });
+  it('a point the store does not hold stays unknown, whatever the shown list says', () => {
+    const store = build();
+    expect(store.impactOfRemoving(A, [{ url: A, circles: ['c1'], adopted: true }])).toMatchObject({ known: false, losesReachability: [] });
+  });
+});
+
+describe('the "Carries:" line names each circle a point carries, never its id', () => {
+  const t = (key, params) => (key === 'circle.nearbyScreen.point_carries' ? `Carries: ${params.circles}`
+    : key === 'circle.nearbyScreen.point_carries_none' ? 'No circle uses this yet'
+      : key === 'circle.launcher.unnamed' ? 'Circle without a name' : key);
+  const names = { 'cid-aaaaaaaaaaaaaaaaaaaaaaaa': 'Buurtmoestuin', 'cid-bbbbbbbbbbbbbbbbbbbbbbbb': '  ' };
+  const nameOf = (id) => names[id] ?? null;
+
+  it('names each circle; one without a name (or not known here) is the shared no-name label', () => {
+    const line = pointCarriesLine({ circles: ['cid-aaaaaaaaaaaaaaaaaaaaaaaa', 'cid-bbbbbbbbbbbbbbbbbbbbbbbb', 'cid-cccccccccccccccccccccccc'] }, { nameOf, t });
+    expect(line).toBe('Carries: Buurtmoestuin, Circle without a name, Circle without a name');
+    expect(line).not.toMatch(/cid-/);
+  });
+
+  it('a point no circle rides says so', () => {
+    expect(pointCarriesLine({ circles: [] }, { nameOf, t })).toBe('No circle uses this yet');
+    expect(pointCarriesLine({}, { nameOf, t })).toBe('No circle uses this yet');
+  });
+});
+
+describe('the remove warning names the circles it cuts off, never their ids (phone walk 2026-12-06)', () => {
+  const t = (key, params) => (key === 'circle.nearbyScreen.remove_cuts_off' ? `Removing this cuts off: ${params.circles}`
+    : key === 'circle.nearbyScreen.remove_still_ok' ? `Still reachable another way: ${params.circles}`
+      : key === 'circle.launcher.unnamed' ? 'Circle without a name' : key);
+  const names = { '0431870588954d01e92a312c': 'NknAan1419', '20c4b1f9ffaa3b1b3d2535d2': 'Start1932', 'cid-help': 'Help' };
+  const nameOf = (id) => names[id] ?? null;
+
+  it('both lines take the names the Carries line uses; a circle not known here is the no-name label', () => {
+    const lines = pointRemoveImpactLines({ losesReachability: ['0431870588954d01e92a312c', '20c4b1f9ffaa3b1b3d2535d2'], stillReachable: ['cid-help', 'cid-unknown'] }, { nameOf, t });
+    expect(lines.cutOff).toBe('Removing this cuts off: NknAan1419, Start1932');
+    expect(lines.stillOk).toBe('Still reachable another way: Help, Circle without a name');
+    expect(`${lines.cutOff} ${lines.stillOk}`).not.toMatch(/[0-9a-f]{24}|cid-/);
+  });
+
+  it('a side with no circles has no line', () => {
+    expect(pointRemoveImpactLines({ losesReachability: [], stillReachable: [] }, { nameOf, t })).toEqual({ cutOff: null, stillOk: null });
+    expect(pointRemoveImpactLines(null, { nameOf, t })).toEqual({ cutOff: null, stillOk: null });
+  });
+});
+
+describe('a relay held for one contact is not a point a circle rides', () => {
+  it('the live list\'s entry marked `contactOnly` is left out; the same relay unmarked counts', () => {
+    const relays = [{ url: 'wss://own.relay.test' }, { url: 'wss://card.relay.test', contactOnly: true }];
+    expect(riddenRelayUrls('thuis', { relays })).toEqual(['wss://own.relay.test']);
+    expect(riddenRelayUrls('thuis', { relays: relays.map((r) => ({ url: r.url, contactOnly: false })) })).toEqual(['wss://own.relay.test', 'wss://card.relay.test']);
+    expect(withRiddenCircles([{ url: 'wss://card.relay.test', circles: [] }], { circleIds: ['thuis'], relays })[0].circles).toEqual([]);
+  });
+});
+
+describe('a circle made on this device is recorded on the relay it rides', () => {
+  it('the relay this device knows becomes the circle\'s point, the same one its invites name', () => {
+    const store = createConnectionPoints();
+    expect(recordMadeCirclePoints({ store, circleId: 'thuis', saved: 'wss://own.relay.test' })).toEqual({ recorded: ['relay'] });
+    expect(circleRelayUrls(store.list(), 'thuis')).toEqual(['wss://own.relay.test']);
+    expect(inviteRelayUrl({ circleId: 'thuis', pointsFor: (id) => store.pointsFor(id), saved: 'wss://other.relay.test', list: store.list() })).toBe('wss://own.relay.test');
+  });
+  it('a device that knows no relay records nothing; a pod point is not a relay', () => {
+    const store = createConnectionPoints();
+    expect(recordMadeCirclePoints({ store, circleId: 'thuis' })).toEqual({ recorded: [] });
+    store.addPodPoint('https://pod.test/thuis/', 'thuis');
+    expect(circleRelayUrls(store.list(), 'thuis')).toEqual([]);
+  });
+});
+
+describe('the card\'s point on the add-contact screen: named before the contact is added', () => {
+  const at = (points, o = {}) => cardPointOnAddSheet({ points, ...o });
+  it('a card that names no usable point shows nothing', () => {
+    expect(at([])).toBeNull();
+    expect(at(['https://pod.example', 'nonsense', null])).toBeNull();
+    expect(at(undefined)).toBeNull();
+  });
+  it('a point this device already rides is only named', () => {
+    expect(at(['wss://relay.example'], { ridden: ['wss://relay.example'] })).toEqual({ url: 'wss://relay.example', host: 'relay.example', state: 'known' });
+  });
+  it('a new point is named as new: adding the contact is the approval', () => {
+    expect(at(['wss://relay.bea.example:8443/x'])).toEqual({ url: 'wss://relay.bea.example:8443/x', host: 'relay.bea.example:8443', state: 'new' });
+  });
+  it('a point on the own machine or network is named as left out; a usable one beside it is the one shown', () => {
+    expect(at(['ws://192.168.1.20:8787'])).toEqual({ url: 'ws://192.168.1.20:8787', host: '192.168.1.20:8787', state: 'local' });
+    expect(at(['ws://192.168.1.20:8787', 'wss://relay.example'])).toEqual({ url: 'wss://relay.example', host: 'relay.example', state: 'new' });
+    // ridden already (she set it herself): hers, only named
+    expect(at(['ws://192.168.1.20:8787'], { ridden: ['ws://192.168.1.20:8787'] }).state).toBe('known');
+    // a test host
+    expect(at(['ws://127.0.0.1:8787'], { cardPointsMayBeLocal: true }).state).toBe('new');
+  });
+  it('a left-out local point she chose for this contact is named as chosen', () => {
+    expect(at(['ws://192.168.1.20:8787'], { chosen: ['ws://192.168.1.20:8787'] })).toEqual({ url: 'ws://192.168.1.20:8787', host: '192.168.1.20:8787', state: 'chosen' });
+    // a public point beside it still goes first, as the send does
+    expect(at(['wss://relay.example', 'ws://192.168.1.20:8787'], { chosen: ['ws://192.168.1.20:8787'] }).state).toBe('new');
+  });
+  it('agrees with what the send will do: the point shown as usable is the first the scope gives', () => {
+    const points = ['ws://10.0.0.5:1', 'wss://a.example', 'wss://b.example'];
+    const scope = contactRelayScope({ to: 'carla', contactPoints: points, circlesForPeer: () => [] });
+    expect(at(points).url).toBe(scope.points[0]);
   });
 });

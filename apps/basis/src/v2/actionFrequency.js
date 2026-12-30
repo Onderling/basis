@@ -40,6 +40,7 @@
  * @param {{ onChange?: (snap: Record<string, Record<string, number>>) => void }} [opts]
  * @returns {ActionFrequencyStore}
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { featureActionLabelKey } from './circleTabs.js';
 import { sealedKeyValue } from './localStoreSeal.js';
 
@@ -159,7 +160,7 @@ export function usageRows(snap, { names = {}, t = (k) => k, labelOf = null } = {
 }
 
 /** Where the snapshot is kept on a device. */
-export const ACTION_FREQ_KEY = 'cc.actionFrequency';
+export const ACTION_FREQ_KEY = storageName('actionFrequency');
 
 /**
  * The action-frequency snapshot's io, SEALED at rest (ledger L1083: which ops the person uses), over localStorage (web)
@@ -167,9 +168,9 @@ export const ACTION_FREQ_KEY = 'cc.actionFrequency';
  * key exists (`onShellContentSeal`) and `merge` it in, and `save` is refused until then.
  */
 export function actionFrequencyIo(storage) {
-  const kv = sealedKeyValue(storage, { name: 'the action frequency', strict: true, resealAtStart: [ACTION_FREQ_KEY] });
+  const kv = sealedKeyValue(storage, { name: 'the action frequency', kind: 'data', strict: true, resealAtStart: [ACTION_FREQ_KEY] });
   return {
-    load: async () => { try { const s = await kv.getItem(ACTION_FREQ_KEY); return s ? JSON.parse(s) : null; } catch { return null; } },
+    load: async () => { try { return await kv.getJson(ACTION_FREQ_KEY); } catch { return null; } },   // not JSON = kept + refused + said
     save: async (snap) => { try { await kv.setItem(ACTION_FREQ_KEY, JSON.stringify(snap)); } catch { /* no content key yet */ } },
   };
 }

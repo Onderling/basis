@@ -19,6 +19,7 @@
  * @param {object} [p.sharedWithMeStore]
  * @param {object} p.eventLog             the device log
  * @param {object} [p.deliveryStateMap]   the shared per-message delivery map
+ * @param {function} [p.addressesLearned]  a member's address was recorded: the App-owned fallback offer looks again
  * @param {function} [p.chatStoredReceipt] the App-owned receipt sender
  * @param {function} [p.onCirclesChanged] the launcher re-reads its circles
  * @param {object} [p.recipe]             { pendingStore, dedup } or null
@@ -30,6 +31,9 @@
  * @returns {{ handlers: object, lanes: object, publishEvent: function }}
  */
 import { buildInboundWiring } from '../../../basis/src/v2/inboundWiring.js';
+import { followItemDelivery } from '../../../basis/src/v2/itemDelivery.js';
+import { setItemDelivery } from './itemDelivery.js';
+import { createShellReads } from '../../../basis/src/v2/burstWindow.js';
 import { makeReceiptReceiver, contactReceiptAddresses, rehydrateDeliveryState } from '../../../basis/src/v2/deliverySettings.js';
 import { makeGovernanceRail } from '../../../basis/src/v2/governanceAppWiring.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../../../basis/src/v2/rulesUpdateLane.js';
@@ -39,8 +43,9 @@ import { circleResolveRef, circlePodReadSince, circleSendDataMove, circleControl
 
 export function buildPhoneInboundWiring({
   bundle, agent, callSkill, contactChannel = null, pendingRedeems, sharedWithMeStore = null,
-  eventLog, deliveryStateMap = null, chatStoredReceipt = null, onCirclesChanged = null,
-  recipe = null, rules = null, circlePolicyLane = null,
+  eventLog, deliveryStateMap = null, chatStoredReceipt = null, addressesLearned = null, onCirclesChanged = null,
+  recipe = null, rules = null, circlePolicyLane = null, circleMediaBlobs = null,
+  t, getMatchDeclines = null,
   paint,
 }) {
   const { addMainBubble, chatCatchUpOffer } = paint;
@@ -62,11 +67,11 @@ export function buildPhoneInboundWiring({
   // devices. Keyed on the PERSON behind the sender (the channel's `contactId`), the key every row opens.
   // …and the persist decides whether THIS turn brought a hidden contact back: the live push then
   // carries the mark, so an open thread paints the marker above the bubble (web parity).
-  const landContactTurn = ({ contactId, fromAddr, text, buttons, messageId, replyTo, ts }) => {
+  const landContactTurn = ({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer }) => {
     // keyed by the PERSON the channel resolved behind the sender address (a turn over the pair route comes
     // from their per-circle address; keyed by that it sat in a thread no row opens — 2026-09-19)
-    contactChannel?.persistInbound?.({ contactId: contactId ?? fromAddr, fromAddr, text, buttons, messageId, replyTo, ts })
-      ?.then?.((r) => { if (r?.returned) pushContactReply({ fromAddr, threadId: fromAddr, messageId, returned: true, markerOnly: true }); })
+    contactChannel?.persistInbound?.({ contactId: contactId ?? fromAddr, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer })
+      ?.then?.((r) => { if (r?.returned) pushContactReply({ contactId, fromAddr, threadId: fromAddr, messageId, returned: true, markerOnly: true }); })
       ?.catch?.(() => { /* durability is best-effort; the live push still lands */ });
   };
 
@@ -95,6 +100,9 @@ export function buildPhoneInboundWiring({
   if (deliveryStateMap && eventLog) {
     try { rehydrateDeliveryState({ eventLog, deliveryMap: deliveryStateMap, localActor: 'me' }); }
     catch { /* the live ladder still works from here on */ }
+    // …and the line under an item written here that has not left (web parity: circleApp composes the same follower)
+    try { setItemDelivery(followItemDelivery({ eventLog, deliveryMap: deliveryStateMap })); }
+    catch { /* an item then shows no line; it still syncs */ }
   }
 
   // A contact's turn that lands in its thread answers with the SAME delivery receipt a circle member sends, under the
@@ -103,7 +111,7 @@ export function buildPhoneInboundWiring({
   try { contactChannel?.setLandedHook?.((info) => chatStoredReceipt?.(info)); } catch { /* the thread works without receipts */ }
 
   const govRail = bundle?.agent?.circleIdentityFor
-    ? makeGovernanceRail({ eventLog, circleIdentityFor: bundle.agent.circleIdentityFor, myRef: '', callSkill: bundle.callSkill })
+    ? makeGovernanceRail({ eventLog, circleIdentityFor: bundle.agent.circleIdentityFor, myRef: '', callSkill: bundle.callSkill, mayChain: bundle.agent.restoreMayChain ?? null })
     : null;
   // the policy lane folds with this rail — a save brings the lane's head up to date before it counts past it
   if (govRail) circlePolicyLane?.useRail(govRail);
@@ -116,7 +124,7 @@ export function buildPhoneInboundWiring({
   };
   const { handlers, lanes } = buildInboundWiring({
     agent, callSkill, publishEvent,
-    eventLog, govRail, onGovChange: govChanged,
+    eventLog, govRail, onGovChange: govChanged, addressesLearned,
     lanes: {
       govRail,
       eventLog,
@@ -131,9 +139,9 @@ export function buildPhoneInboundWiring({
       ],
       on: {
         govChange: govChanged,
-        // a landed membership change may be this person's own leave, signed on the main device: the launcher re-reads
-        // its circles (web parity — without it the left circle's tile stays until the next focus)
-        membershipChange: () => { onCirclesChanged?.(); },
+        // a landed membership change: the launcher re-reads its circles, once per burst (a join brings every member's
+        // statement). This person's own leave or removal comes by `circleFollowSync.onLanded` too, at once (ChatScreen)
+        membershipChange: createShellReads(() => onCirclesChanged?.()),
         keyChange: (cid) => refreshCircleKeyEventsFromLane(bundle?.agent?.keyRail, cid).catch(() => {}),
         chatLanded: ({ msgId, circleId: cid, fromPeerAddr, source }) => {
           try { chatStoredReceipt?.({ msgId, circleId: cid, fromPeerAddr, source }); }
@@ -147,10 +155,11 @@ export function buildPhoneInboundWiring({
           const landed = await contactChannel.applyOwnDeviceTurn(wire);
           if (landed.deduped) return;
           pushContactReply({
-            fromAddr: landed.fromAddr ?? landed.peerAddr, threadId: landed.contactId,
+            contactId: landed.contactId, fromAddr: landed.fromAddr ?? landed.peerAddr, threadId: landed.contactId,
             text: landed.text, buttons: landed.buttons, replyTo: landed.replyTo,
             messageId: landed.messageId, file: landed.file, origin: landed.origin,
             ...(landed.returned ? { returned: true } : {}),
+            held: landed.held, offeringAsk: landed.offeringAsk, offeringAnswer: landed.offeringAnswer,
           });
         },
       },
@@ -171,6 +180,8 @@ export function buildPhoneInboundWiring({
     applyIncomingReceipt: (payload, from) => applyIncomingReceipt?.(payload, from),
     nearbyRoom: bundle?.nearbyRoom ?? null,
     recipe,
+    // a circle file's sealed bytes a member fanned, kept where this device's own posts keep theirs
+    circleMedia: circleMediaBlobs ? { blobs: circleMediaBlobs } : null,
     rules,
     calendar: { addMainBubble },
     // A peer-wire file, or a reply to one of OUR noticeboard posts, lands in THAT SENDER's contact thread: persisted
@@ -179,7 +190,7 @@ export function buildPhoneInboundWiring({
     deliverToContactThread: (turn) => {
       contactChannel?.persistInbound?.(turn)?.catch?.(() => { /* durability is best-effort; the live push below still lands */ });
       pushContactReply({
-        fromAddr: turn.fromAddr, threadId: turn.contactId, text: turn.text,
+        contactId: turn.contactId, fromAddr: turn.fromAddr, threadId: turn.contactId, text: turn.text,
         ...(turn.file ? { file: turn.file } : {}),
         ...(turn.sealed ? { sealed: turn.sealed } : {}),
         ...('replyTo' in turn ? { replyTo: turn.replyTo } : {}),
@@ -188,6 +199,9 @@ export function buildPhoneInboundWiring({
     notePeer: (addr) => bundle?.peerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })?.catch?.(() => {}),
     sharedWithMeStore,
     noticeboardLanded: true,
+    openPost: bundle?.openBoardPost ?? null,   // a sealed post is matched, and named, by its words
+    t,   // a match's notification is stored worded
+    getMatchDeclines,   // this device's "not for me" list, read by the matcher
   });
   // Hand the bundle the catch-ups, so a join made from any screen pulls the circle's lanes (`onCircleJoined`).
   try { if (bundle) bundle.laneCatchUps = lanes.catchUps; } catch { /* a bundle without the slot */ }

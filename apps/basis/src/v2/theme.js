@@ -15,7 +15,9 @@
  *
  * THEME and THEME_DARK have the identical shape; consumers pick one.
  * `accent` is the ACTION color (ink — the bulletin's black button) and
- * `accentContrast` its text; `accentInk` is accent-colored TEXT (green).
+ * `accentContrast` its text; `accentInk` is accent-colored TEXT: the colour of the
+ * person's own avatar, set at paint time (./looks.js). THEME / THEME_DARK are the
+ * Warm look; ./looks.js holds all three (Cool, Neutral the standard, Warm).
  */
 
 export const THEME = {
@@ -27,12 +29,12 @@ export const THEME = {
     line:      '#d8d8cf', // borders / hairlines
     accent:    '#17181a', // primary buttons, active state — ink
     accentContrast: '#f7f7f4', // text/icons on accent
-    accentInk: '#a3402f', // accent-colored text, links, active tab — THE rust (A+C decision 2026-07-17)
+    accentInk: '#17181a', // accent-colored text, links, the "+": the person's own colour at paint time (looks.js palette); ink until it is known
     card:      '#ffffff', // framed-card inner / bot card container
     meBg:      '#e8e6da', // "me" chat bubble — warm light grey (right-aligned)
     botBg:     '#f1f4ee', // bot/other chat bubble fill (left-aligned)
     botLine:   '#dfe6da', // bot bubble hairline border (soft green-grey)
-    consentBg: '#faf1ea', // consent/handoff card fill (light peach; border = accentInk dashed)
+    consentBg: '#faf1ea', // consent/handoff card fill (light peach; border = accentInk dashed, the person's colour)
     green:   '#2e7d4f', greenBg: '#e9efe6', // STATUS only: delivered / lokaal / OFFER
     blue:    '#3f4f76', blueBg:  '#e0e4ee', // betaald / ASK / "via hop"
     amber:   '#7a5a1f', amberBg: '#ede5cf', // LEND
@@ -40,6 +42,8 @@ export const THEME = {
     trackOff:'#c9c8c0', // pill-toggle off track
     white:   '#ffffff',
     onTint:  '#17181a', // text ON a circle's avatar tint (the tints are pastel in both themes)
+    scrim:   'rgba(0,0,0,0.40)', // the dimming behind a window (the shared window part, src/v2/uiParts.js)
+    shadow:  'rgba(0,0,0,0.25)', // a window's shadow
   },
   font: {
     // Bold sans carries the identity; serif is a small accent (stats-strip
@@ -51,6 +55,20 @@ export const THEME = {
   },
   radius: { sm: 4, md: 8, lg: 10, pill: 999 },
   space:  { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 },
+  // The type scale: one name per letter size, so a size is changed here once for both shells (web reads them as
+  // --type-*, the phone as theme.type). meta = the small grey lines (a chat line's foot, a sender), small = a row's
+  // second line, body = what people wrote, lead = a window's title, title = a screen's title.
+  type:    { meta: 12, small: 13, body: 15, lead: 17, title: 22 },
+  leading: { tight: 1.25, body: 1.45 },           // line height, as a multiple of the letter size
+  weight:  { regular: '400', medium: '600', bold: '700' },
+  // a square thing's side, by what it is: `control` = the composer's send and attach buttons AND the face beside someone
+  // else's chat line (Frits 2026-12-27: the face as big as those buttons), so the two stay equal; `picture` = the own
+  // picture in Name and personas
+  box:     { control: 36, picture: 56 },
+  // how wide a window may grow, by what it is (on a narrow screen it takes the screen's width): `window` = a small
+  // window (a form, a choice; uiParts' openWindow), `panel` = a screen shown as a window over the page (the circle's
+  // screens opened from a menu). Changed here, once.
+  width:   { window: 440, panel: 560 },
 };
 
 // Same structure on a dark ground (the site's dark variant): the action
@@ -64,7 +82,7 @@ export const THEME_DARK = {
     line:      '#34362e',
     accent:    '#eceade',
     accentContrast: '#161713',
-    accentInk: '#d98a70',
+    accentInk: '#eceade',
     card:      '#1e1f1a',
     meBg:      '#2b2d25',
     botBg:     '#22291f', // bot/other chat bubble fill (dark)
@@ -77,10 +95,17 @@ export const THEME_DARK = {
     trackOff:'#3a3c34',
     white:   '#1e1f1a', // "white" surfaces follow the card surface in dark
     onTint:  '#17181a', // the tints stay pastel in dark, so their text stays dark (light ink vanished on them)
+    scrim:   'rgba(0,0,0,0.60)', // the dimming behind a window: darker on a dark ground
+    shadow:  'rgba(0,0,0,0.50)',
   },
-  font:   THEME.font,
-  radius: THEME.radius,
-  space:  THEME.space,
+  font:    THEME.font,
+  radius:  THEME.radius,
+  space:   THEME.space,
+  type:    THEME.type,
+  leading: THEME.leading,
+  weight:  THEME.weight,
+  box:     THEME.box,
+  width:   THEME.width,
 };
 
 // Soft per-circle avatar tints (each circle gets its own shade),

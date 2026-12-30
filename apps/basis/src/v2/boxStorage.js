@@ -12,8 +12,10 @@
  * What stays legible, as on every shell: the KEYS (file names here — a segment number, a policy's circle id). The
  * words never are.
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { buildHouseholdDataSource } from '../household/persist.js';
 import { backendSnapshotIo, fileKeyValueStorage } from './eventLogPersistence.js';
 import { sealedLocalBackend, sealedKeyValue, shellContentSeal } from './localStoreSeal.js';
@@ -55,6 +57,14 @@ export function fileStorageBackend(dir) {
   };
 }
 
+/** The device log's names before the declared storage rename: read from the declaration itself, so the drop happens
+ *  only for a break that is declared (and a release that carries it is held by `release:check`). */
+const DEVICE_LOG_FORMER_NAMES = (() => {
+  const declared = createRequire(import.meta.url)('./storageRegister.data-break.json');
+  const n = declared?.formerNames?.deviceLog;
+  return typeof n === 'string' && n ? [n] : [];
+})();
+
 /**
  * The box's device-log storage: a directory, sealed by the shell's content key — the same composition web uses
  * (`backendSnapshotIo(sealedLocalBackend(…))`). Hand it to the agent as `deviceLogIo`; do not hydrate it yourself.
@@ -62,8 +72,11 @@ export function fileStorageBackend(dir) {
  */
 export function boxDeviceLogIo(dir, { legacyFile = null } = {}) {
   // the refusal marks by the folder; the name sealed into each row is the device log's own, as on web and phone, so a
-  // data folder restored elsewhere still opens
-  const io = backendSnapshotIo(sealedLocalBackend(fileStorageBackend(dir), { scope: dir, name: 'cc-device-log' }));
+  // data folder restored elsewhere still opens. THE ONE EXCEPTION to "kept, not written over": a row sealed under the
+  // name the declared storage rename took away (`storageRegister.data-break.json`). Web and the phone open the new name
+  // as a new, empty store; the box keeps the same folder, so without this its old log blocked every save after the
+  // crossing and the log ran in memory, lost at each restart. Such a row is dropped once, said in the log.
+  const io = backendSnapshotIo(sealedLocalBackend(fileStorageBackend(dir), { scope: dir, name: storageName('deviceLog'), formerNames: DEVICE_LOG_FORMER_NAMES }));
   if (!legacyFile) return io;
   // THE ONE-TIME IMPORT of the plain `device-log.json` a box kept before this: the device log is the record its
   // lanes and memberships ride, and a box that came up without it would return to its circles as if it had never
@@ -117,18 +130,26 @@ export function boxStores(dataDir) {
     // the policy heads in the same file, through the shells' own store: strict, resealed at the start (web ≡ phone)
     policyHeadStore: sealedPolicyHeadStore(fileKeyValueStorage(paths.circlePolicy)),
     // Built after the agent booted (the key exists), like every other content store.
-    contactDmSource: () => buildHouseholdDataSource({ path: paths.contactDm }, { strategy: shellContentSeal() }),
+    contactDmSource: () => buildHouseholdDataSource({ path: paths.contactDm, kind: 'messages' }, { strategy: shellContentSeal() }),
     // The door's thread rows (memory mode, language, a pending ask) — the turns themselves are on the device log.
-    botThreadsSource: () => buildHouseholdDataSource({ path: paths.botThreads }, { strategy: shellContentSeal() }),
+    botThreadsSource: () => buildHouseholdDataSource({ path: paths.botThreads, kind: 'messages' }, { strategy: shellContentSeal() }),
     // Who may start talking to the door: the open cohort and the hashes of spent codes (never a code).
-    botAdmissionSource: () => buildHouseholdDataSource({ path: paths.botAdmission }, { strategy: shellContentSeal() }),
+    botAdmissionSource: () => buildHouseholdDataSource({ path: paths.botAdmission, kind: 'data' }, { strategy: shellContentSeal() }),
     // The circles a household bot joined on its admin's word (`/kring`): their ids and names, when, on whose word.
-    botCirclesSource: () => buildHouseholdDataSource({ path: paths.botCircles }, { strategy: shellContentSeal() }),
+    botCirclesSource: () => buildHouseholdDataSource({ path: paths.botCircles, kind: 'data' }, { strategy: shellContentSeal() }),
     // The host's own typed items (the own-devices store): the bot's planned work and that of the people it is the
     // device for — never a circle's.
-    ownDevicesSource: () => buildHouseholdDataSource({ path: paths.ownDevices }, { strategy: shellContentSeal() }),
+    ownDevicesSource: () => buildHouseholdDataSource({ path: paths.ownDevices, kind: 'data' }, { strategy: shellContentSeal() }),
   };
 }
+
+/**
+ * The file an agent's own vault is kept in on the box (`agent-vaults/<file>`, one per vault name the agent asks for):
+ * the register name with every character outside [a-z0-9-] dropped, so its separator goes (`cc-host-id:` →
+ * `cc-host-id.json`). Two names that differ only in a dropped character would share a file:
+ * `boxAgentVaultFile.test.js` holds every vault name of the storage register apart.
+ */
+export const boxAgentVaultFile = (prefix) => `${String(prefix).replace(/[^a-z0-9-]/gi, '')}.json`;
 
 /** The box's two vault files: the owner root's side and the chat side (the content key, the delegation record). */
 export const BOX_VAULT_FILES = Object.freeze(['vault.json', 'chat-vault.json']);

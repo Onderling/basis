@@ -15,7 +15,7 @@ describe('buildFindExtras', () => {
   it('fetches the roster via the injected callSkill, and asks nothing else', async () => {
     const calls = [];
     const callSkill = async (op) => { calls.push(op); return { members: [] }; };
-    const r = await buildFindExtras({ query: 'plumbing', circleId: 'c1', callSkill });
+    const r = await buildFindExtras({ query: 'plumbing', circleId: 'c1', callSkill, fits: () => null });
     expect(calls).toEqual(['listGroupMembers']);
     expect(r).toEqual({ offeringMatches: [] }); // no members → no matches
   });

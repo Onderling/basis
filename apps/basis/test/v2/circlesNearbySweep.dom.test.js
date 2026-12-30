@@ -6,6 +6,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { renderCircleLauncher } from '../../web/v2/circleLauncher.js';
+import basisManifest from '../../manifest.js';
+import { addWindowFor } from '../../src/v2/addWindows.js';
 import { renderCircleNearby } from '../../web/v2/circleNearby.js';
 import { nearbyRoomSelfView } from '../../src/v2/nearbyIdentity.js';
 
@@ -15,12 +17,12 @@ const model = () => ({ rows: [], counts: { total: 0, sharingAny: 0 }, ownProfile
 describe('Circles: one wording pair, one style', () => {
   it('the launcher\'s two acts say what Vandaag\'s Begin card says, in the same style', () => {
     const el = document.createElement('div');
-    renderCircleLauncher(el, { circles: [], t, onNewCircle: () => {}, onJoinCircle: () => {} });
-    const n = el.querySelector('.circle-launcher__new');
-    const j = el.querySelector('.circle-launcher__join');
-    expect(n.textContent).toBe('circle.vandaag.onboarding_begin_create');
-    expect(j.textContent).toBe('circle.vandaag.onboarding_begin_join');
-    expect(n.className.replace('circle-launcher__new', '')).toBe(j.className.replace('circle-launcher__join', ''));
+    renderCircleLauncher(el, { circles: [], t, addWindow: addWindowFor(basisManifest, 'circles'), onAddRow: () => {} });
+    const n = el.querySelector('.cc-add__row--new');
+    const j = el.querySelector('.cc-add__row--join');
+    expect(n.querySelector('.cc-row__label').textContent).toBe('circle.vandaag.onboarding_begin_create');
+    expect(j.querySelector('.cc-row__label').textContent).toBe('circle.vandaag.onboarding_begin_join');
+    expect(n.className.replace('cc-add__row--new', '')).toBe(j.className.replace('cc-add__row--join', ''));
   });
 });
 

@@ -25,12 +25,16 @@
  */
 import { selfRefIn } from './selfRef.js';
 import { signSpine, verifySpine, authorHead, frontier } from '@onderling/core';
-import { entryKindRegistryFromManifests, toEventLogItem, kindWakes, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { entryKindRegistryFromManifests, toEventLogItem, kindWakes } from '@onderling/item-store';
 import { cardForCircleWire } from '@onderling/kring-host/circleBroadcast';
 import { chatManifest, CHAT_LANE } from './chatManifest.js';
 import { rosterBindingVerifier } from './membershipRail.js';
+import { keepLinesOfTheAddressLeft } from './linesOfTheAddressLeft.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
-import { DELIVERY_WAITING_ENTRY } from './deliveryState.js';
+import { DELIVERY_WAITING_ENTRY, HELD_FOR_HISTORY, isHeldLine } from './deliveryState.js';
+import { MEMBERSHIP_LANE } from './membershipManifest.js';
+import { statementSupersedes } from './statementSupersedes.js';
+import { makePodLaneCatchUp } from './podLaneCatchUp.js';
 
 /** The statement kinds the chat lane carries — DERIVED from the manifest's declared appends. */
 export const CHAT_RAIL_KINDS = entryKindRegistryFromManifests(chatManifest).kindsFor(CHAT_LANE);
@@ -53,25 +57,46 @@ export const CHAT_CATCHUP_SUBTYPES = Object.freeze({
  * @param {string} a.myRef      this member's ref (webid == chat pubKey in the basis binding)
  * @param {Function} a.callSkill  the waist (roster lookups for the key↔ref binding)
  * @param {Function} [a.verifyBinding]  override the roster binding verifier (tests)
+ * @param {(circleId:string)=>Promise<string|null>} [a.cannotSpeakIn]  why no line may be signed from the address this device
+ *   stands at in the circle (a held reason, deliveryState.js), or null
  */
 /** The actors a chat line may carry without a signature: the shells' own optimistic line (`'me'`, web
  *  `LOCAL_ACTOR` and the phone's appendCircleMessage) and the local bot's bubbles and notices (`'bot'`). */
 const UNSIGNED_LOCAL_ACTORS = new Set(['me', 'bot']);
 
-export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null }) {
+export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, mayChain = null, cannotSpeakIn = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (!eventLog || typeof eventLog.query !== 'function' || typeof eventLog.append !== 'function') {
     throw new Error('chatRail: an eventLog with query + append is required');
   }
   if (typeof circleIdentityFor !== 'function') return null;
-  const bindingOkForeign = verifyBinding ?? rosterBindingVerifier(callSkill);
-
+  const left = keepLinesOfTheAddressLeft();   // refused for now: a retired address's line that came before what proves it
+  const bindingOkForeign = verifyBinding ?? rosterBindingVerifier(callSkill, { eventLog, onAwaitingCut: left.awaiting });
+  /**
+   * Whether the restore's hold keeps a line written here for now: until this circle's chat history answered (to chain from
+   * the real head), AND its membership did. A restored member list is as old as the recovery file, so a line sent on the
+   * chat's answer alone would go to someone removed since. And while the address this device speaks from is retired there
+   * (`cannotSpeakIn`): no member takes what it signs. Asked HERE and not in the hold: the retire that moves the address asks
+   * the hold first, and would wait for itself. Returns why the line is kept (a held reason), or null.
+   */
+  const keptFor = async (circleId) => {
+    const historyAway = typeof mayChain === 'function' && !((await mayChain(circleId, CHAT_LANE)) && (await mayChain(circleId, MEMBERSHIP_LANE)));
+    const why = typeof cannotSpeakIn === 'function' ? ((await cannotSpeakIn(circleId, { historyAway })) ?? null) : null;
+    return why ?? (historyAway ? HELD_FOR_HISTORY : null);
+  };
+  /** The circle's signer, or null. Asked AFTER `keptFor`: the address can move while that is read. */
+  const signerIn = async (circleId) => {
+    try { const id = await circleIdentityFor(circleId); return id?.pubKey && typeof id.sign === 'function' ? id : null; } catch { return null; }
+  };
   /** The stored signed chat statements for one circle (raw — verification is the read side's job). */
   const storedStatements = (circleId) => eventLog
     .query({})
     .filter((e) => e && e.type === CHAT_LANE && e.payload?.circleId === circleId && e.payload?.statement?.body)
     .map((e) => e.payload.statement)
     .reverse();   // the log is most-recent-first; statements chain oldest-first
+
+  /** The same: this lane already reads oldest arrival first (the circle rails do not). */
+  const statementsAsArrived = storedStatements;
 
   const findEntry = (msgId) => eventLog.query({}).find((e) => e && e.id === msgId && e.type === CHAT_LANE) ?? null;
 
@@ -82,12 +107,12 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
   };
 
   /** Is `author` (a circle key) genuinely `ref`'s key IN this circle? Self-binding, else the roster rows. */
-  async function bindingOk(author, ref, circleId) {
+  async function bindingOk(author, ref, circleId, hash) {
     try {
       const mine = await circleIdentityFor(circleId);
       if (mine?.pubKey === author) return refIn(circleId) === ref;
     } catch { /* fall through to the foreign resolver */ }
-    try { return !!(await bindingOkForeign({ author, ref, circleId })); } catch { return false; }
+    try { return !!(await bindingOkForeign({ author, ref, circleId, hash })); } catch { return false; }
   }
 
   /**
@@ -97,10 +122,18 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
    */
   async function appendMessage(circleId, { msgId, ts, text, actor, scope, card, embeds, buttons } = {}) {
     if (typeof msgId !== 'string' || !msgId) return null;
-    let identity = null;
-    try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
-    if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
+    const kept = await keptFor(circleId);
+    const identity = await signerIn(circleId);
+    if (!identity) return null;
     const at = typeof ts === 'number' ? ts : Date.now();
+    // HELD (restoreHold): the line lands unsigned, as the shells' optimistic bubble does, marked as held on its own log
+    // entry (a restart keeps it); `signHeld` signs it from the real head when the hold lifts. Never dropped, never
+    // chained from nothing.
+    if (kept) {
+      const held = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons });
+      const entry = eventLog.append({ ...held, payload: { ...held.payload, heldFor: kept } });
+      return { entry, statement: null };
+    }
     // The WIRE payload — the explicit whitelist of what leaves this device, inside the signature.
     const wire = {
       msgId, ts: at,
@@ -127,16 +160,33 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
    * render event first (unchanged code); the FAN then calls this to sign it: the wire payload is built
    * from the entry, the statement is attached in place (`append` replaces on id), and the statement is
    * returned for the signed fan. What never fans (bot bubbles, self-scoped lines) is never signed.
-   * Returns null when the entry is missing, already signed, or no circle signer resolves.
+   * Returns null when the entry is missing or no circle signer resolves, and `{ held: <reason> }` when the restore's
+   * hold keeps the line for now: waiting, not failed (`signHeld` sends it).
    */
   async function signEntry(circleId, msgId) {
+    const { statement = null, held = null } = (await signNow(circleId, msgId)) ?? {};
+    return held ? { held } : statement;
+  }
+
+  /** `signEntry`'s work, saying too whether THIS call signed it (`signedHere`): two runs may want the same line. */
+  async function signNow(circleId, msgId) {
+    const before = findEntry(msgId);
+    if (!before || before.payload?.circleId !== circleId) return null;
+    if (before.payload?.statement?.sig) return { statement: before.payload.statement };   // already signed (a retry re-fans it)
+    const kept = await keptFor(circleId);
+    const identity = await signerIn(circleId);
+    if (!identity) return null;
+    // THE LAST AWAIT IS ABOVE: from here to the append nothing else runs. So the line is read again now; signed meanwhile by
+    // another run (every lane's answer starts one, a tap on "send again" too), that statement stands. Two would fork the chain.
     const entry = findEntry(msgId);
-    if (!entry || entry.payload?.circleId !== circleId) return null;
-    if (entry.payload?.statement?.sig) return entry.payload.statement;   // already signed (a retry re-fans it)
-    let identity = null;
-    try { identity = await circleIdentityFor(circleId); } catch { identity = null; }
-    if (!identity?.pubKey || typeof identity.sign !== 'function') return null;
-    const p = entry.payload ?? {};
+    if (!entry) return null;
+    if (entry.payload?.statement?.sig) return { statement: entry.payload.statement };
+    const { heldFor, ...p } = entry.payload ?? {};   // signed, the line is not held any more
+    // held (restoreHold): the line stays unsigned and owed, and is signed and fanned when the hold lifts
+    if (kept) {
+      if (heldFor !== kept) eventLog.append({ ...entry, payload: { ...p, heldFor: kept } });
+      return { held: kept };
+    }
     const wire = {
       msgId, ts: entry.ts,
       ...(typeof p.text === 'string' ? { text: p.text } : {}),
@@ -151,7 +201,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     const deps = frontier(bodies).filter((h) => h !== parent);
     const statement = signSpine(identity, { kind: 'message', circleId, subject: msgId, payload: wire, parent, deps });
     eventLog.append({ ...entry, payload: { ...p, statement } });
-    return statement;
+    return { statement, signedHere: true };
   }
 
   /**
@@ -170,7 +220,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     if (!CHAT_RAIL_KINDS.includes(b.kind)) return { ok: false, reason: `undeclared kind: ${b.kind}` };
     const ref = b.payload?.authorRef;
     if (typeof ref !== 'string' || !ref) return { ok: false, reason: 'missing authorRef' };
-    if (!(await bindingOk(b.author, ref, circleId))) return { ok: false, reason: 'unverifiable key-ref binding' };
+    if (!(await bindingOk(b.author, ref, circleId, b.hash))) return { ok: false, reason: 'unverifiable key-ref binding' };
     return { ok: true, body: b };
   }
   // NOTE (2026-09-17): `ingest` repeats `verify`'s gate inline rather than awaiting it. Routing it through the
@@ -184,7 +234,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     const ref = b.payload?.authorRef;
     if (typeof ref !== 'string' || !ref) return { ok: false, reason: 'missing authorRef' };
     // The roster binding doubles as the EVICTION gate: no roster row → no landing.
-    if (!(await bindingOk(b.author, ref, circleId))) return { ok: false, reason: 'unverifiable key-ref binding' };
+    if (!(await bindingOk(b.author, ref, circleId, b.hash))) return { ok: false, reason: 'unverifiable key-ref binding' };
     const msgId = typeof b.payload.msgId === 'string' && b.payload.msgId ? b.payload.msgId : b.subject;
     if (typeof msgId !== 'string' || !msgId) return { ok: false, reason: 'missing msgId' };
     const existing = findEntry(msgId);
@@ -195,30 +245,9 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
       // (a valid signature must not let anyone overwrite someone else's message).
       if (prevAuthor !== null && prevAuthor !== b.author) return { ok: false, reason: 'msgId claimed by another author' };
       if (prevBody?.hash === b.hash) return { ok: true, entry: existing, existed: true };
-      // Same author, different statement on the same msgId (their resend/edit). The winner is decided by
-      // the author's OWN CHAIN, never by arrival order — the live fan and a catch-up batch deliver in
-      // different orders, and both devices must keep the same version:
-      //   • the existing statement is an ANCESTOR of the new one → the new supersedes (a real edit);
-      //   • the new one is an ancestor of the existing → a stale re-delivery, dropped as `existed`;
-      //   • incomparable (a fork off the same head) → the deterministic hash tiebreak, same everywhere.
-      if (prevBody?.hash) {
-        const chain = new Map(storedStatements(circleId).map((s) => [s.body.hash, s.body]));
-        chain.set(b.hash, b);
-        const ancestorOf = (fromHash, target) => {
-          let cursor = fromHash; const seen = new Set();
-          while (cursor && !seen.has(cursor)) {
-            if (cursor === target) return true;
-            seen.add(cursor);
-            cursor = chain.get(cursor)?.parentHash ?? null;
-          }
-          return false;
-        };
-        const newSupersedes = ancestorOf(b.parentHash ?? null, prevBody.hash);
-        const staleRedelivery = !newSupersedes && ancestorOf(prevBody.parentHash ?? null, b.hash);
-        if (staleRedelivery) return { ok: true, entry: existing, existed: true };
-        if (!newSupersedes && String(b.hash).localeCompare(String(prevBody.hash)) < 0) {
-          return { ok: true, entry: existing, existed: true };   // the fork's deterministic loser
-        }
+      // Same author, different statement on the same msgId (their resend/edit): the author's own chain decides.
+      if (prevBody?.hash && !statementSupersedes(b, prevBody, () => storedStatements(circleId).map((s) => s.body))) {
+        return { ok: true, entry: existing, existed: true };
       }
     }
     // Derive the render entry FROM THE VERIFIED BODY — never from any unsigned wrapper around it.
@@ -250,6 +279,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
    *  local bot's; one naming anyone else would show as THEIR message, so it is refused like a bad signature. */
   const checkEntry = (entry) => {
     if (!entry || entry.type !== CHAT_LANE) return false;
+    if (isHeldLine(entry)) return false;   // kept back on the device that wrote it, which signs it: here it would be signed a second time
     const p = entry.payload ?? {};
     if (p.statement === undefined || p.statement === null) {
       return UNSIGNED_LOCAL_ACTORS.has(entry.actor) || (typeof p.circleId === 'string' && entry.actor === refIn(p.circleId));
@@ -259,7 +289,22 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     return asText(p.text) === asText(p.statement.body?.payload?.text);
   };
 
-  return { entryKind: CHAT_LANE, appendMessage, signEntry, ingest, verify, storedStatements, hasEntry, checkSigned, checkEntry };
+  /**
+   * SIGN WHAT THE HOLD KEPT — when the restore's hold lifts: every line written meanwhile is signed now, from the real
+   * head, in the order it was written. Read from the log, so a line written before a restart goes too. Returns
+   * `[{circleId, statement}]` for the fan, only what this run signed; a line still held stays kept.
+   */
+  async function signHeld() {
+    const out = [];
+    const held = eventLog.query({}).filter(isHeldLine).reverse();   // the log is newest-first
+    for (const { id, payload: { circleId } } of held) {
+      const r = await signNow(circleId, id);
+      if (r?.signedHere) out.push({ circleId, statement: r.statement });
+    }
+    return out;
+  }
+
+  return left.on({ entryKind: CHAT_LANE, appendMessage, signEntry, signHeld, ingest, verify, storedStatements, statementsAsArrived, hasEntry, checkSigned, checkEntry });
 }
 
 /**
@@ -271,6 +316,7 @@ export function makeChatEmitter({ rail, fan = null }) {
   return async function emitChatMessage(circleId, fields) {
     const res = await rail.appendMessage(circleId, fields);
     if (!res) return null;
+    if (!res.statement) return res.entry;   // held: kept unsigned, fanned when the hold lifts (rail.signHeld)
     if (typeof fan === 'function') {
       try { fan(circleId, res.statement); } catch { /* fan is best-effort — catch-up reconciles */ }
     }
@@ -336,62 +382,14 @@ export function makeChatPeerHandler({ rail, onLanded = null, resolveRef = null, 
  *   every listed circle is probed (a pod-less circle's reader just returns nothing)
  * @param {{query: Function}} a.eventLog        for the since-watermark (newest landed chat entry per circle)
  */
-/** How far behind its newest landed chat entry the pod read-back starts again (idempotent ingest dedups the overlap). */
-export const POD_CATCHUP_OVERLAP_MS = param({ key: 'chat.podCatchUpOverlapMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 60 * 60 * 1000 });
-/** Pages the pod read-back reads per kick (the reader's page is 200 rows); the next kick reads on from where it landed. */
-export const POD_CATCHUP_MAX_PAGES = param({ key: 'chat.podCatchUpMaxPages', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 50 });
+export { POD_CATCHUP_OVERLAP_MS, POD_CATCHUP_MAX_PAGES } from './podLaneCatchUp.js';
 
+/** Chat's pod read-back: the lane reader over chat's rows, its watermark the newest landed chat entry. */
 export function makePodChatCatchUp({ rail, podReadSince, dataMoveFor = null, eventLog } = {}) {
-  if (!rail || typeof podReadSince !== 'function') return null;
-
-  async function catchUpCircle(circleId) {
-    if (typeof dataMoveFor === 'function') {
-      try {
-        const move = await dataMoveFor(circleId);
-        if (move !== 'pod-only' && move !== 'pod-signal') return { ingested: 0 };
-      } catch { return { ingested: 0 }; }
-    }
-    let sinceTs = 0;
-    try {
-      for (const e of eventLog?.query?.({}) ?? []) {
-        if (e?.type === CHAT_LANE && e.payload?.circleId === circleId && typeof e.ts === 'number' && e.ts > sinceTs) sinceTs = e.ts;
-      }
-    } catch { sinceTs = 0; }
-    let ingested = 0;
-    let from = Math.max(0, sinceTs - POD_CATCHUP_OVERLAP_MS);
-    // page by page: the reader answers one page forward from `from`; read on from the last row's ts while more follow
-    // The watermark is the newest LANDED chat entry: a kick whose pages held only refused rows lands nothing, so the
-    // next kick starts from the same watermark and reads those pages again (bounded by the page cap; no cursor kept).
-    for (let page = 0; page < POD_CATCHUP_MAX_PAGES; page += 1) {
-      let read;
-      try { read = await podReadSince(circleId, { sinceTs: from }); }
-      catch { return { ingested }; }
-      const rows = read?.items ?? [];
-      for (const row of rows) {
-        const statement = row?.event;
-        if (!statement?.body || !statement?.sig) continue;   // a pre-statement row: the migrated era's copy
-        try { const r = await rail.ingest(circleId, statement); if (r?.ok && !r.existed) ingested += 1; }
-        catch { /* one bad row never blocks the rest */ }
-      }
-      const last = rows[rows.length - 1]?.ts;
-      // done, or no progress (a full page of one ts): the next kick reads on from the newest landed entry
-      if (!read?.truncated || !Number.isFinite(last) || last <= from) break;
-      from = last;
-    }
-    return { ingested };
-  }
-
-  /** Kick every listed circle (the shells pass their live circle list). Best-effort per circle. */
-  async function catchUpAll(circleIds) {
-    let ingested = 0;
-    for (const cid of (Array.isArray(circleIds) ? circleIds : [])) {
-      if (typeof cid !== 'string' || !cid) continue;
-      try { ingested += (await catchUpCircle(cid)).ingested; } catch { /* next circle */ }
-    }
-    return { ingested };
-  }
-
-  return { catchUpCircle, catchUpAll };
+  return makePodLaneCatchUp({
+    rail, podReadSince, dataMoveFor, eventLog,
+    isLaneEntry: (e, circleId) => e?.type === CHAT_LANE && e.payload?.circleId === circleId,
+  });
 }
 
 /** Should this chat statement wake an offline device? Derived from the one shared kind table. */

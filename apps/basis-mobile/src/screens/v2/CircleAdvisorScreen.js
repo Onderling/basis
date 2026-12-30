@@ -11,19 +11,18 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useTheme } from './themeContext.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { computeAdvice, makeTooBusyEvent } from '@onderling-app/basis';
+import { computeAdvice, makeTooBusyEvent, advisorShownKey } from '@onderling-app/basis';
 import { t } from '../../core/localisation.js';
 
-const seenKey = (id) => `cc.advisorShown.${id}`;
 
-export default function CircleAdvisorScreen({ eventLog, circleId, onBack }) {
+export default function CircleAdvisorScreen({ eventLog, circleId, onBack, backLabel = '' }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [advice, setAdvice] = useState(null);
 
   const recompute = useCallback(async () => {
     let lastShownAt = null;
-    try { const s = await AsyncStorage.getItem(seenKey(circleId)); if (s) lastShownAt = Number(s); }
+    try { const s = await AsyncStorage.getItem(advisorShownKey(circleId)); if (s) lastShownAt = Number(s); }
     catch { /* fresh */ }
     const events = eventLog?.query ? eventLog.query({ excludeMuted: true }) : [];
     setAdvice(computeAdvice({ events, circleId, lastShownAt }));
@@ -37,7 +36,7 @@ export default function CircleAdvisorScreen({ eventLog, circleId, onBack }) {
   }, [eventLog, circleId, recompute]);
 
   const onDismiss = useCallback(async () => {
-    try { await AsyncStorage.setItem(seenKey(circleId), String(Date.now())); } catch { /* ignore */ }
+    try { await AsyncStorage.setItem(advisorShownKey(circleId), String(Date.now())); } catch { /* ignore */ }
     recompute();
   }, [circleId, recompute]);
 
@@ -45,7 +44,7 @@ export default function CircleAdvisorScreen({ eventLog, circleId, onBack }) {
     <View style={styles.page} testID="circle-advisor">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-advisor-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{backLabel}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.advisor.title')}</Text>

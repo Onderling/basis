@@ -1,6 +1,7 @@
 // openBlob.js — the client-side READ path (the exact inverse of uploadBlob).
 //
-//   openBlob({ ref, gate, token, opener, fetch? }) -> { bytes, ref, key, url, ciphertext, media }
+//   openBlob({ ref, gate, token, opener, fetch?, requireDigest? }) -> { bytes, ref, key, url, ciphertext, media }
+//   (a line with `enc.digest` opens only a copy that matches it; `requireDigest` refuses a line without one)
 //
 // Flow (all client-side; the host never sees plaintext — mirror of uploadBlob):
 //   1. ref -> bucket key                   (blob:// refs only; a manifest line or its `ref` string)
@@ -27,11 +28,18 @@
 import { isSealed } from '@onderling/pod-client/sealing';
 import { b64uToBytes } from './bytes.js';
 import { bucketKeyFromRef } from './ref.js';
+import { matchesSealedDigest } from './digest.js';
 
-export async function openBlob({ ref, gate, token, opener, fetch: fetchImpl } = {}) {
+export async function openBlob({ ref, gate, token, opener, fetch: fetchImpl, requireDigest = false } = {}) {
   // Accept a manifest line ({type,ref,enc}) or the bare ref string.
   const refStr = typeof ref === 'string' ? ref : ref && ref.ref;
   const key = bucketKeyFromRef(refStr); // throws the package's non-blob-ref error
+  // THE LINE'S DIGEST (digest.js): a copy is the file the poster sealed only when it matches. `requireDigest`: a reader
+  // that takes copies from others (a circle's members, its box) opens no line without one, nor a bare ref string
+  const digest = typeof ref === 'object' && ref ? ref.enc?.digest ?? null : null;
+  if (requireDigest && digest == null) {
+    throw Object.assign(new Error('openBlob: the line names no digest of its file (refusing a copy nothing can check)'), { code: 'BLOB_NO_DIGEST' });
+  }
   if (typeof gate !== 'function') {
     throw new Error('openBlob: gate(token, ref) => {url}|{denied} required');
   }
@@ -41,7 +49,7 @@ export async function openBlob({ ref, gate, token, opener, fetch: fetchImpl } = 
 
   // 2: resolve access through the poortwachter. Deny-by-default — anything short of
   // an explicit { url } is a denial (never try to reach the bucket around the gate).
-  const gated = await gate(token, refStr);
+  const gated = await gate(token, refStr, { digest });   // the line's digest names the copy (a bucket holding copies by digest)
   if (!gated || gated.denied || !gated.url) {
     const reason = gated && gated.reason ? ` (${gated.reason})` : '';
     throw new Error(`openBlob: access denied${reason}`);
@@ -62,11 +70,16 @@ export async function openBlob({ ref, gate, token, opener, fetch: fetchImpl } = 
   if (!isSealed(ciphertext)) {
     throw new Error('openBlob: fetched content is not a sealed envelope (refusing to return plaintext)');
   }
+  if (digest != null && !matchesSealedDigest(ciphertext, digest)) {
+    throw Object.assign(new Error('openBlob: the copy is not the file the line names (digest differs)'), { code: 'BLOB_DIGEST_MISMATCH' });
+  }
 
   // 4 + 5: client-side decrypt, then decode the b64u back to the original bytes.
   let opened;
   try {
-    opened = opener(ciphertext);
+    // the line goes along: a file sealed with its own key carries that key in it (`enc.fileKey`); an opener that
+    // needs no line (a circle's group opener) ignores it
+    opened = opener(ciphertext, typeof ref === 'object' ? ref : null);
   } catch (err) {
     throw new Error(`openBlob: unseal failed — ${err.message}`);
   }
@@ -99,7 +112,7 @@ export function openThumbnail({ ref, line, opener } = {}) {
   }
   let opened;
   try {
-    opened = opener(thumb);
+    opened = opener(thumb, manifestLine);
   } catch (err) {
     throw new Error(`openThumbnail: unseal failed — ${err.message}`);
   }

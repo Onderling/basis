@@ -21,10 +21,11 @@
  * calendar): the injected storage is wrapped in `sealedKeyValue` (strict). It has no reader yet (see above); when the
  * live half lands it runs on the person's act, after the agent's boot, so after the content key exists.
  */
+import { storageName } from '../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
 import { sealedKeyValue } from '../../../basis/src/v2/localStoreSeal.js';
 
-const STORAGE_KEY = 'cc.nativeCalendar.eventIdMap';
-const sealedIn = (storage) => sealedKeyValue(storage, { name: 'the calendar id map', strict: true });
+const STORAGE_KEY = storageName('nativeCalendarIds');
+const sealedIn = (storage) => sealedKeyValue(storage, { name: 'the calendar id map', kind: 'data', strict: true });
 
 /**
  * Pure-fn diff. `prev` and `next` are arrays of `{itemId, dueAt?,
@@ -129,9 +130,8 @@ export async function applyDiff({
 export async function loadEventIdMap({ storage } = {}) {
   if (!storage?.getItem) return {};
   try {
-    const raw = await sealedIn(storage).getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
+    const parsed = await sealedIn(storage).getJson(STORAGE_KEY);   // not JSON = kept + refused + said
+    if (!parsed) return {};
     return (parsed && typeof parsed === 'object') ? parsed : {};
   } catch {
     return {};

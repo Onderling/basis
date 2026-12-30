@@ -11,7 +11,7 @@ import { availabilityRing, personaButtonLabel } from '../../src/v2/mijWords.js';
 // a theme token name to its CSS variable (inkSoft → --ink-soft): the ring uses the existing palette only
 const cssVarOf = (token) => `var(--${String(token).replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)})`;
 
-export function renderPersonaButton(container, { avatar = null, pictureUrl = null, availability = null, connected = false, now = Date.now(), t, onOpen, onSettings } = {}) {
+export function renderPersonaButton(container, { avatar = null, pictureUrl = null, colour = null, availability = null, connected = false, now = Date.now(), t, onOpen, onSettings } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'personaButton.js');
   container.innerHTML = '';
@@ -34,6 +34,8 @@ export function renderPersonaButton(container, { avatar = null, pictureUrl = nul
     const span = document.createElement('span');
     span.className = 'cc-persona-button__initials';
     span.textContent = avatar?.initials ?? '?';
+    // the avatar's own colour (src/v2/looks.js personColour, its first form): the same colour as the screen's accent
+    if (colour?.avatar) { b.style.background = colour.avatar; b.style.color = 'var(--on-tint)'; b.dataset.colour = colour.id; }
     b.appendChild(span);
   }
   if (typeof onOpen === 'function') b.addEventListener('click', () => onOpen());

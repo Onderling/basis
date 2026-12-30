@@ -40,7 +40,7 @@ export async function createDriver({ exec: execImpl } = {}) {
         run(cmd, (err) => {
           if (err) {
             // eslint-disable-next-line no-console
-            console.log(`folio tray [macos]: ${stateName} (${text})`);
+            console.log(`folio tray [macos]: ${stateName} (${text})`);   // log-content-ok: the tray's own state
           }
           res();
         });

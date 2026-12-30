@@ -20,7 +20,7 @@ import {
 // objective L · Phase 2 — the SHARED (web≡mobile) out-of-circle recipient selector. Mobile uses the SAME
 // selector web's `renderRecipientPicker` does — no mobile fork (invariants #1/#2).
 import { pickableRecipients, outOfCircleLinkWarning } from '../../../basis/src/v2/shareRecipients.js';
-import { shareErrorStatusKey, shareFailureKey } from '../../../basis/src/v2/circleShare.js';
+import { shareErrorStatusKey, shareFailureKey, circleStoreOf, stopShareWords } from '../../../basis/src/v2/circleShare.js';
 
 /** The default wrapper set — the live composition root. Tests inject a fake `deps` in its place. */
 export const defaultShareDeps = {
@@ -46,7 +46,8 @@ export async function loadShareableItems({ circleId, policy, deps = defaultShare
   if (!circleId) return [];
   let svc;
   try { svc = await deps.getCircleLists(circleId, policy); } catch { svc = null; }
-  const store = svc?.stores?.getStore?.(circleId);
+  // no store yet (the agent is not up): nothing to share, and the screen says its empty words
+  const store = circleStoreOf(svc, circleId);
   if (!store || typeof store.list !== 'function') return [];
   let items;
   try { items = await store.list(); } catch { items = []; }
@@ -165,9 +166,13 @@ export async function stopSharing({
   let r;
   try {
     r = await deps.unshareItemFromCircle({
-      itemId: sourceId, fromCircleId: sourceCircle, toCircleId, recipient, policyOf,
+      itemId: sourceId, fromCircleId: sourceCircle, toCircleId, recipient, policyOf, wholeShare: true,
     });
   } catch (e) { return status(false, 'circle.share.revoke_failed', { error: e?.message ?? 'error' }); }
-  if (r?.ok) return status(true, 'circle.share.revoked', { recipient: recipient ?? '', item: sourceId });
+  // no share enforcement: the pointer went, which is no take-back; the shared words say so
+  // the item by its own text where the row has it (a person reads that, not the id)
+  const itemText = row.item?.text ?? row.item?.title ?? null;
+  if (r?.ok && r.pointerOnly) { const w = stopShareWords(r, { itemId: sourceId, itemText, toCircleId }); return status(true, w.key, w.params); }
+  if (r?.ok) return status(true, 'circle.share.revoked', { recipient: recipient ?? '', item: itemText ?? sourceId });
   return status(false, 'circle.share.revoke_failed', { error: r?.error ?? 'unknown' });
 }

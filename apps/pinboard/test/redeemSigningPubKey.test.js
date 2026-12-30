@@ -15,9 +15,11 @@ import { describe, it, expect, vi } from 'vitest';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { joiner } from './support/joiner.js';
 
 const ADMIN = 'https://id.example/admin';
-const BOB   = 'https://id.example/bob';   // stands in for BOB's secure-mesh signing address
+const bob = await joiner();
+const BOB = bob.webid;   // stands in for BOB's secure-mesh signing address
 const GROUP = 'oosterpoort';
 const RULES = { purpose: 'circle', admins: [ADMIN], houseRules: ['wees aardig'] };
 
@@ -123,7 +125,7 @@ describe('verifyMembershipCodeForPeer → capture requester signing pubKey (admi
     // `from` is the ADMIN; requesterWebid is set by the admin handler from the
     // authenticated NKN fromAddr (here BOB).
     await callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-      { rulesAccepted: '1', groupId: GROUP, code: r.code, requesterWebid: BOB }, ADMIN);
+      { rulesAccepted: '1', groupId: GROUP, code: r.code, ...bob.brings(GROUP) }, ADMIN);
 
     expect((await bundle.members.resolveByWebid(BOB)).pubKey).toBe(BOB);
     const items = await bundle.itemStore.listOpen({ type: 'membership-redemption' });

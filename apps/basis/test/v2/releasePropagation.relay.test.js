@@ -22,7 +22,7 @@ import {
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { shareDisclosureToCircle, createDisclosureShareMemo } from '../../src/core/handlers/personaPropsUpdate.js';
 
-const GROUP = 'circle-release-prop';
+let GROUP;
 async function settle(node) {
   await bindCircleAddresses([node], GROUP);
   await bindCircleAddressKeysFor({ agent: node.agent, circleId: GROUP });
@@ -41,7 +41,7 @@ describe('a released name reaches co-members (real relay, three devices)', () =>
     ]);
     await connectNodesOverRelay([admin, bram, cato], { relayUrl });
 
-    await createCircle(admin, { groupId: GROUP, name: 'Release Circle' });
+    await createCircle(admin, { setId: (id) => { GROUP = id; }, name: 'Release Circle' });
     await settle(admin);
     expect((await joinExistingCircle(admin, bram, { groupId: GROUP, handle: 'bram' })).joined.ok).toBe(true);
     await settle(bram);

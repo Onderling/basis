@@ -25,8 +25,8 @@ import { bootAppCircle, formCircle, rosterOf, hasMember, untilTrue, sendCircleCh
 
 export const name = 'J-scope (two circles, one person in both — what crosses, and what must not)';
 
-const HOUSE = 'e2e-scope-house';
-const STREET = 'e2e-scope-street';
+let HOUSE;
+let STREET;
 
 const chatSubjects = (node, circleId) =>
   node.chatRail.storedStatements(circleId).map((s) => s?.body?.subject);
@@ -41,11 +41,11 @@ export async function run({ relayUrl }) {
     // would make the unlinkability claim below vacuous — two different humans naturally have
     // different addresses, which proves nothing about whether one human can be tracked across circles.
     house = await bootAppCircle({
-      relayUrl, circleId: HOUSE, handles: ['anne', 'bram'], outsiders: ['cato'],
+      relayUrl, setId: (id) => { HOUSE = id; }, handles: ['anne', 'bram'], outsiders: ['cato'],
     });
     const [anne, bram] = house.people;
     const [cato] = house.outsiders;
-    await formCircle({ admin: anne, joiners: [cato], circleId: STREET, handles: ['cato'] });
+    ({ circleId: STREET } = await formCircle({ admin: anne, joiners: [cato], name: 'Straat', handles: ['cato'] }));
     // The same device, in both circles.
     const anneElsewhere = anne;
 

@@ -3,22 +3,9 @@
 ## CI / PR gating
 
 PRs are gated on `.github/workflows/test.yml`. Jobs run in parallel — one per
-package — on every PR and on every push to `master` / `track-H-folio`.
+package — on every PR and on every push to `development` and `live`. A PR merges only when its jobs are green.
 
-**Required** (must pass before merge):
-
-- `core`
-- `pod-client`
-- `relay`
-- `integration-tests`
-- `folio`
-
-**Informational** (does not block merge):
-
-- `react-native` — yellow / `continue-on-error: true` until the
-  `BleTransport.test.js` + `MdnsTransport.test.js` parser failures are sorted.
-
-See `.github/workflows/README.md` for a quick "what runs when" reference.
+What runs when, and what each run decides: `.github/workflows/README.md`.
 
 ## Local dev
 
@@ -41,8 +28,8 @@ Tests use [Vitest](https://vitest.dev). Unit tests live under
 
 ## Branches
 
-- Three long-lived branches: `development` (default; every PR lands here), `live` (the release gate; only
-  `development` merges into it), `master` (legacy, frozen). Everything else is a short-lived feature branch.
+- Two long-lived branches: `development` (default; every PR lands here) and `live` (the release gate; only
+  `development` merges into it). Everything else is a short-lived feature branch.
 - **A feature branch is deleted when its PR merges** — on origin by the repository setting, locally by the author.
   A branch that outlives its merge is a mistake, not an archive: the commits are on `development`.
 - History that must survive without a branch is a **tag** (`archive/pre-purge-app-trunk`) and a ref bundle outside

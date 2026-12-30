@@ -44,7 +44,7 @@ describe('a revoke from a device without the general persona', () => {
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect((await laptop.deviceRecordsOf('default'))?.[lostWire]?.revoked, 'tombstoned under the general persona').toBe(true);
     expect(r.outcome).toBe('partial');
-    expect(r.undone, 'only the general circles are left').toEqual(['general-circles']);
+    expect(r.undone, 'the general circles, and the key of the persona the phone held too, which this device cannot tell').toEqual(['general-circles', `person-key:${w}`]);
     // A LATER WRITE BY A DEVICE THAT NEVER SAW THE TOMBSTONE must not undo it: the phone (running, its own copy of the
     // registry, no tombstone in it) writes for any reason; a device restored from the phrase then reads the pod
     await phone.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: 'later', handle: 'a', address: 'y' });

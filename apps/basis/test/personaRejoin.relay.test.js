@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const Y = 'buurt-circle';
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
 
@@ -34,8 +34,7 @@ describe('a restored device rejoins a persona\'s circle as the persona', () => {
     const b = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Buurt' })).id;
     const B = phone.agent.persona(b);
     // Buurt founds Y (bound before the create, on its own socket); Cor joins it
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: b, relayUrl: relay.url })).ok).toBe(true);
-    await createCircle(phone, { groupId: Y, name: 'Buurt' });
+    ({ groupId: Y } = await createCircle(phone, { personaId: b, relayUrl: relay.url, name: 'Buurt' }));
     await bindCircleAddresses([phone], Y);
     await joinExistingCircle(phone, cor, { groupId: Y, handle: 'cor' });
     for (const n of [phone, cor]) { await bindCircleAddresses([n], Y); await bindCircleAddressKeysFor({ agent: n.agent, circleId: Y }); }

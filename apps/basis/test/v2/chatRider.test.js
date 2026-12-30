@@ -134,13 +134,13 @@ describe('the chat lane — one signed render entry per message', () => {
     ada.wire.length = 0;                                           // cato was offline for all of it
 
     const toCato = [];
-    const serve = makeFrontierReplay({
+    const serve = makeFrontierReplay({ mayServe: () => true,
       rail: ada.rail, subtypes: CHAT_CATCHUP_SUBTYPES, offerThreshold: 2,
       sendToPeer: (a, p) => toCato.push(p),
     });
     const offers = [];
     const toAda = [];
-    const pull = makeFrontierReplay({
+    const pull = makeFrontierReplay({ mayServe: () => true,
       rail: cato.rail, subtypes: CHAT_CATCHUP_SUBTYPES, autoAllow: 2,
       sendToPeer: (a, p) => toAda.push(p),
       onOffer: (o) => offers.push(o),                              // the chat surface's consent seam

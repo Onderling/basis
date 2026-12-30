@@ -306,7 +306,8 @@ half; this decision fixes the vocabulary and the bridge's shape for when it land
 
 ## 2026-07-18 — The skill/offering rename is executed; the requestable bridge is live
 
-**Status:** settled and shipped (`packages/agent-registry`, `packages/identity-resolver`,
+**Status:** the rename is settled and shipped; the bridge is replaced (2026-12-23, "A question about an offering is a
+typed private turn") (`packages/agent-registry`, `packages/identity-resolver`,
 `packages/offering-match`, `apps/basis`, `apps/pinboard`).
 
 **Context:** the 2026-07-17 decision fixed the *vocabulary* (skill = the invocable/A2A capability; a
@@ -360,6 +361,7 @@ per-inbound permission check on the invoke path remains `PolicyEngine.checkInbou
 ## 2026-07-18 — Roles are capability bundles that materialize signed cap-tokens on grant
 
 **Status:** settled and shipped (`packages/core/src/permissions` — `RoleBundle`, `RoleGrantManager`).
+Reversed 2026-12-25 by "The trust route: roles hand out no tokens (Frits decided)"; the code is not changed yet.
 
 **Context:** role names (admin / coordinator / member) gated actions via a per-skill `requiredRole`
 check, but a "role" was not a first-class object you could grant and revoke as a unit, and nothing bound
@@ -383,7 +385,8 @@ cap-tokens through the same substrate); `ADMIN_ROLE_BUNDLE` ships as the built-i
 
 ## 2026-07-18 — A property carries three independent disclosure axes: disclosed / matchable / requestable
 
-**Status:** settled and shipped (`packages/agent-registry` — `disclosure.js`, `resource.js`).
+**Status:** settled; what `requestable` does is amended (2026-12-23, "A question about an offering is a typed private
+turn"); shipped (`packages/agent-registry` — `disclosure.js`, `resource.js`).
 
 **Context:** "what I share" had been a single knob. But three genuinely different questions hang off one
 property: may its *value* be shown, may it participate in on-device *matching* without being shown, and
@@ -646,6 +649,8 @@ address at all.
 
 ## NKN is the contact-to-contact transport; circles ride relays or pods (2026-07-28)
 
+*Amended 2026-12-03, see "NKN per persona, switched on by the person; a contact chat may ride it".*
+
 An NKN client *is* an address — per-circle addressing over NKN would mean one client per circle, with each
 client's websocket set and fan-out, running on a phone. Rather than measure that cost, the decision is that
 it is the wrong shape: **NKN reaches a person; a circle is reached through a relay or through its pod.**
@@ -782,6 +787,10 @@ everything. That is a hosting decision, not a cryptographic one, and it is why s
 promise as the real answer rather than as a footnote. Relay diversity (2026-07-28) is the weaker version
 available to someone who does not self-host: split circles across relays and no single one sees two.
 
+*Amended 2026-12-22:* "the companion" here is your always-on device as defined on 2026-11-10 (architecture.md, the
+Surfaces home), not the companion-node app, which is being retired. The escape stands: the relay you run yourself is
+the only one that can link your circles.
+
 **What the UI owes the user.** Because the trade is *made by turning notifications on*, it has to be
 visible where that choice is made — on mobile, where push actually exists:
 
@@ -825,6 +834,26 @@ nothing produces — listed as a dated gap in the producer guard, so it cannot b
 What it costs: a sender never learns from the ladder that a message actually arrived. `stored` still
 exists, and still arrives — but only from a peer who chose to send receipts. That is the honest position:
 the only positive evidence we have is evidence somebody chose to give us.
+
+**Addition, 2026-11-26: a relay's give-up never moves the ladder.** A relay that drops a message it held (its
+time limit, a cap, or the over-rate resends running out) reports it to the sender, and the app used to answer with
+`failed`. But that report is the relay's word, not this device's knowledge: the message may have reached the other
+side some other way, and `failed` under-claims exactly as `sent` over-claimed. So the relay's report never changes the
+delivery state. The bubble keeps the rung it had and gets a retry hint beside it, a side fact on the delivery map
+(`relayGaveUpOf`). It is not a rung, not a reason, never synced and not logged: it is this device's own view. Both
+shells paint it from the one shared presentation (`deliveryPresentation`). The box has no bubble, so it only logs the
+report. A later real receipt moves the bubble on and clears the hint. A retry re-sends under the SAME message id, so
+a receiver that already has the message keeps one copy. `failed` stays for what this device itself knows: its own
+hold queue let the message go.
+
+**Addition, 2026-12-29 (Frits, 2026-12-28 and 2026-12-29): how far a line got is a mark, in the grey of the line.**
+Under my own line the rung is a small text mark: a clock while it is still here (or waits and goes by itself), one
+tick once it left, two ticks once their app has it. Two ticks say exactly what "Their app has it" says, never that it
+was read: there is no third mark and the ticks never take a colour, so nobody reads "blue = read" into them. The words
+are always the screen reader's label, the pointer's title, and come back in the line after a tap. A mark alone only
+where nothing is asked of the person: a failure, a line that cannot be delivered, a relay's give-up and a hold that
+waits on the person keep their words in view, and a failed line's tap stays the retry. One table decides it for both
+shells (`DELIVERY_PRESENTATION`, `deliveryPresentation` in `apps/basis/src/v2/deliverySettings.js`).
 
 ### 2 · Reachability-on-this-circle is answered ABOVE the send path
 
@@ -889,6 +918,8 @@ unrepresentable rather than merely discouraged.
 **Status:** settled (design); first implementation target chosen, not yet built. Sits on the settled
 2026-07-18 substrate — roles are capability bundles that materialize signed cap-tokens on grant
 (`RoleBundle` / `RoleGrantManager`), with `PolicyEngine` as the single enforcement point.
+Role-token half reversed 2026-12-25 by "The trust route: roles hand out no tokens (Frits decided)"; the mandate half
+stands.
 
 **Context:** with a capability-token substrate in place, the open question was *which* operations carry a
 token. Left unanswered, every new operation re-argues it, and the answer drifts per surface. The decision
@@ -966,6 +997,11 @@ functional gain is nil: the app has to open the connection and look either way.
 copy must derive it **after** waking, from what the device already holds — never from the push payload.
 Timing remains the residual channel, and is addressed separately by throttling and digests rather than by
 the payload.
+
+**Status:** settled and built (2026-12-26). Every wake sends `CONTENTLESS_WAKE` = `{ wake: true }`
+(`packages/relay/src/push/wakePayload.js`): the relay's offline wake and the companion inbox's wake. The payload check
+refuses any other key; the fitness test `apps/basis/test/fitness/wakeCarriesNothing.test.js` pins the shape and that
+no sender writes a wake payload of its own. No receiver read the old `hint`.
 
 ---
 
@@ -1354,6 +1390,18 @@ screen — a door, never a copy; (d) "Met mij gedeeld" is an inbox and becomes a
 Contacten. Both shells paint the groups from one manifest declaration (no shell lists a section by hand); rows are
 styled by kind (door · switch · fact). Custody-guarded sections stay guarded. Ledger: L436.
 
+*Amended 2026-12-26 (Frits):* the settings home follows the all-tabs drawing: one page with three labelled bands — This
+app (Appearance, Notifications, Assistant, Per circle) · This device and your account (Connection, Devices, Recovery,
+My data) · Help (Help, the introduction, Give feedback, Report a problem) — and a Developer band (Advanced) shown only
+with the developer switch on. The four screens of (b) stay, as rows in those bands; "Apparaten & sleutels" is two
+rows, Devices and Recovery. The bands are declared once in the manifest (`settingsBands`, each row's `band`) and both
+shells paint them. The settings pages show no gear and no lit tab; "Copy log / report a problem →" is "Report a
+problem" (the row draws its own mark). On 2026-12-27 Frits named the third band "Help and feedback" (its first
+row stays "Help") and had web show the tab bar on these pages too, no tab lit, as the phone does. (The door itself had
+already moved: the settings button beside the persona button on every tab, not a gear on Mij.) Ledger: L1147.
+
+Limits for a person: unchanged
+
 ## 2026-10-23 — The help bot is a contact, not a circle tile (Frits)
 
 The help circle "Uitleg" (`cc-help`, `helpCircle.js`) is a real 1:1 circle whose only other member is the
@@ -1724,6 +1772,8 @@ holds it, or one made programmatically, can still have it. The two walks pin wha
 
 ## 2026-11-14 — A circle link proof names the member; one address, one member in a circle (Frits, ledger answer; Fable ruled the shape)
 
+*Amended 2026-12-04: the member's key signs the link too; see "A new address for a member needs the member's own signature".*
+
 **Status:** decided and built.
 
 **Context:** the proof that a per-circle address belongs in a circle was a signature by the address's key over the
@@ -1770,7 +1820,8 @@ its posts unsealed.
   member; now the worst case is a member without the key, which the next start repairs. Every key change that adds
   someone asks again whether they are still in after the admission it acts on (pinboard's internal `memberStatus`).
 - **The key's audience follows the membership.** On the key owner's device the stored audience is compared with who
-  should hold it, and a holder the membership places out is revoked with the existing revoke. It never adds. If any of
+  should hold it, and a holder the membership places out is revoked with the existing revoke. (Since 2026-12-18 it also
+  adds one kind: an address the member's current person key vouches for.) If any of
   the lists it compares against cannot be read, nothing is revoked that round. It runs for group-key circles only.
 - **A sealed circle never falls back to plain text.** With no seal strategy a scoped write is refused, not stored in
   the clear. A joined circle's posture is NOT KNOWN until its policy arrived (the join's reply carries it, a mark holds
@@ -2008,6 +2059,26 @@ read that overlaps a write, a shared-pod post that shows only on opening the cir
 a box) are kept as a list of what a replacement must not repeat. No new pod feature without asking. Ledger: L995
 (L943 answered; L939, L941, L938 carried).
 
+## 2026-11-18 — Nothing that is not Basis runs on the web app's origin (Frits)
+
+**Context:** a toolbox's page was proposed to be hosted beside the web app. A browser separates pages by origin, never
+by path: everything a page keeps (local storage, IndexedDB, the service worker) is shared by every page on its origin,
+and a script on that origin can use the keys kept there, sealed or not (the root key's wrap key is usable by any
+same-origin code). Frits: "make this foolproof". Found while reading for it: the web app itself loaded its NKN library
+from a CDN, without an integrity hash and in a different version from the one the transport is tested against.
+
+**Decision:** the web app's origin runs the Basis bundle and nothing else. A toolbox's page, a plugin's view, any
+bundle we did not build gets an origin of its own (the realm, `docs/extending.md` §4, is the designed form). The page
+loads no script from another origin; its script policy names only its own scripts; the main app refuses to run in
+another page's frame. The one exception is a SCREEN address: Telegram's web client and some desktop clients show the
+screen's Web App ('Open het scherm') in a frame, a framing page cannot read into a frame of another origin, and a
+screen holds one screen's grant, never a person's keys, so a framed screen starts.
+
+**Consequences:** NKN is built into the web app from the installed package. The script policy allows `'unsafe-eval'`
+until the item-type validator's checks are compiled ahead of time. A frame rule in a response header waits on the web
+app's host (the static host sends no headers today). Whether the web app keeps its address beside the public site
+(`onderling.org/basis`, the site's origin) or moves to one of its own is Frits's to decide. When a toolbox's record
+names a page, switching it on is refused if that page's origin is the web app's. Ledger: L1041.
 ## 2026-11-18 — A circle uses an outside toolbox: one op for every tool, placed by the operator, switched on by the admin (Frits decided; Fable ruled the shapes)
 
 **Status:** decided; the door half built (the tool call from the box, `/toolbox`, the words); choices and a screen's
@@ -2151,9 +2222,9 @@ person's Basis keeps its keys.
 ## 2026-11-19 — Everything a shell writes to the device is sealed, unless it must be read before a key exists (Frits)
 
 **Status:** decided and built (2026-11-20). The stores and the small key-value stores of a person's content are
-sealed on every shell; `lint-sealed-key-value` counts every raw key-value write against a baseline in which each
-remaining one is named with its reason (sealed by its caller, not content, or not sealable), none as debt. What stays
-readable is listed in `docs/architecture.md`, the Agent home.
+sealed on every shell. Since 2026-11-25 the ruling sits on each row of the storage register (`seal`), held by
+`lint-storage-register` (it replaced `lint-sealed-key-value` and its baseline); the two trust-level vaults, its
+last debt, are sealed since the same day (the key holder keeps them readable across a ceremony). What stays readable is listed in `docs/architecture.md`, the Agent home.
 
 **Context:** the agent's vaults and the shells' stores were sealed, but small key-value values the shells write
 (settings, caches, marks) were decided one by one, and one of them held the person's own model endpoint with its API
@@ -2261,6 +2332,19 @@ proposal that decided it, and the lanes' tips. They are rare and small.
 every vote forever for no reader. **Not migrated:** circles whose older changes already compacted keep what they hold
 (fresh circles before the alpha); a device holding only a head treats everything older as unknown.
 
+**Addition (2026-11-27, Fable ruled):** the propose, votes and closing of the decision a KEPT settings change names
+(`payload.proposalId`, same circle) are kept with it and do not compact (`keptDecisionKeys` / `isKeptDecision` beside
+`RECORD_STATEMENTS`, read by the same prune). A device that receives a settings change tallies its decision itself and
+never takes a recorded outcome alone, so a joiner after the audit window refused every voted change whose decision had
+compacted. Other decisions keep compacting. A governance serve that withholds statements it cannot vouch for now says
+how many and which kinds.
+
+**Addition (2026-11-27, the same rule one lane over):** a voted REMOVAL or ROLE CHANGE names its decision the same way
+(the membership statement's `payload.proposalId`), and the roster fold re-tallies that proposal (`membershipGateFor`).
+The membership statement never expires, so its decision is kept with it (`DECISION_NAMING_STATEMENTS`: the settings
+change in the governance lane, `evict` and `role` in the membership lane). Without it a joiner after the window found
+no proposal, refused the removal, and showed the removed member on its roster.
+
 ## 2026-11-21 — The items lane judges what it applies; each device keeps its own proofs; a served head is taken only when asked (Fable ruled)
 
 **Status:** settled and built (`contentJudge.js`, `contentJudgments.js`, `keptPolicyChanges.js`, `itemsRail.js`,
@@ -2289,3 +2373,2358 @@ own links).
 **Alternatives:** *a sealed store per circle* for the proofs (proposed first): a second place beside the log, named in
 every forget list. *Restore the kept copy always*: a take-back of one change would wipe a later allowed one. *Judge a
 served head as an act*: the joiner case above. **Residuals** are in `docs/conventions/enforceability.md`.
+
+## 2026-11-26 — A person can lock their own Basis in the browser: optional, a short code allowed, no lock on the phone or the box (Frits decided; Fable briefed, Opus built)
+
+**What:** in the web app a person may switch on a lock and choose a code or a passphrase. From then on the app asks
+for it at every open, a reload included, before anything starts. The lock is real: the secret wraps the browser key
+door's key (one slot of the passphrase kind, the key derived by Argon2id at 46 MiB and t 2, parameters stored in the
+slot), so while it is locked no key in the browser can be used, also not from the developer tools or a copied profile.
+A short code is allowed, with a plain line that it stops someone at the computer and not someone who copies the
+browser's files. A forgotten code is not recoverable from the device: the way out is "start over" with the recovery
+phrase, reachable from the lock screen. Switching the lock on re-keys the door once; the old key is deleted only after
+a read back through the new slot. To change the code: switch it off and on again.
+
+**Why:** today whoever has the browser profile has the keys, and anyone at the computer opens the app. A lock that is
+only a screen in front of the app would stop neither: the key must not be usable while locked. Optional, because a
+person alone at their own computer may not want it; a short code allowed, because a lock nobody switches on protects
+nobody (Frits, 2026-11-26).
+
+**Not on the phone or the box:** the phone's key sits in the OS keystore behind the phone's own screen lock; the box
+starts unattended and has no person to ask. Both doors answer `unlocked` and have nothing to open.
+
+**Alternatives:** *a code screen without the wrap*: stops nobody who opens the developer tools. *The backup's 64 MiB at
+t 3*: about two seconds at every open in a browser (measured 2.08 s). *A passkey*, *an idle lock*, *changing the code
+in place*: later, in the full design; the slot format (an array with a `kind`) leaves room for them.
+
+## 2026-11-27 — A closed decision stands on its admin's closing (Fable ruled; Frits confirmed)
+
+**Decision:** a CLOSED decision is tallied against the members its closing counted, when an admin signed that closing
+(an admin on the roster now). The admin who closes a decision names the members it tallied against AND the role each
+had then, signed in the closing (`counted` on the resolve: ref and role); the tally uses those roles, never today's, so
+a promotion or a departure since changes nothing (admin-quorum counts the full admin set). A closing signed by anyone else, or one that names no members, keeps the roster as
+it is now. When two closings compete, an admin's wins over anyone else's. OPEN decisions are unchanged: the
+2026-11-15 entry ("No vote freeze") still holds for them, and the "joined since" line informs only.
+
+**Why:** every device re-tallied every decision against the roster as it is NOW, open or closed. A settings change voted
+1 of 1 needed 2 of 2 after one join, and every device refused it, the deciding admin's own included: one join quietly
+undid the circle's decisions (two phones and a browser walk, 2026-11-27). The join's own time could not mark the line:
+a same-device redeem signs the join as the joiner, with the joiner's clock, so a joiner could backdate itself into
+every closed decision.
+
+**The price:** an admin can close a decision on a roster of their choosing. An admin who admits alone could already
+reach any roster by admitting, so this gives an admin nothing new. Governed admissions (after the alpha) remove both.
+The closer must be an admin on the roster NOW: when the closing admin leaves or loses the role, their closed decisions
+are counted against today's roster again (open, after the alpha: it needs governed admissions or a provable order of
+roles).
+
+**Alternatives:** *the join's signed time against the closing's*: a joiner sets its own join's time. *A device keeps a
+change it kept once*: does not converge (a late joiner never saw the smaller roster). *Leave it*: a circle on
+member-vote loses its decided settings at every join.
+
+Where it lives: `apps/basis/src/v2/governanceReceiverGate.js` (`tallyRosterOf`), `governanceLog.js` (the closing's
+`counted`, an admin's closing first), `governanceOrchestrator.js` (the closer names its roster).
+
+## 2026-11-28 — A circle's name lives in its rules doc (Fable ruled, on Opus's reading)
+
+**Decision:** a circle's name is `rules.name` in its rules doc. The maker writes it (`createGroupV2`), a rules change
+keeps it (`editGroupRules` carries the current name on when the saved doc has none), and a rename is a rules change under
+the circle's own rules: no second mechanism. A rules head's text follows the name. The ONE name read
+(`circleNamesFromRules`, `@onderling/circles`) is the highest-version rules head that carries a name: `rules.name`, or,
+for a head from before, its text unless that text is the circle's key or a joiner's placeholder. Every place that shows
+a circle's name reads it through that one function (`listMyCircles`' `names`, which the shells, the invite and the
+recovery file's screen read).
+
+**Why:** a name is a fact of the circle that every member must agree on, so it belongs to the item that already travels
+to every member and folds by version. Measured over a real agent: a rules change wrote a newer head whose text was the
+circle's key, and the old read took the FIRST rules row, so a real rename would never have shown, and a nameless newer
+head would have shown the key had the read taken the newest.
+
+**Alternatives:** *the name in the registry's membership record*: it never carried one (`normaliseCircleMembership`
+keeps address, handle, proof, relays, key, sight), and it is one person's record, not the circle's. *A separate name
+item*: a second writer of a governance fact beside the rules doc.
+
+Where it lives: `packages/circles/src/circleName.js`, `packages/circles/src/circleCreate.js`,
+`apps/pinboard/src/skills/index.js` (`listMyCircles`, `editGroupRules`).
+
+## 2026-11-30 — With a pod attached, the person's history rides along: the history mirror is on by default (Frits decided; Fable ruled the shape, Opus built)
+
+**Decision:** the history mirror (`history.mirror`) is ON by default. It runs only with a pod session, so in effect it is
+on once a pod is attached, and a person can turn it off. The mirror copies the device log to the person's own pod,
+sealed: their messages, their circles and their memberships, the founding statement and every removal included. A
+restored device hydrates that history ONCE, by its own mark (`history-hydrated` in the sealed host vault), not "only
+into an empty log". The shells write what is waiting when the app is put away (`flushOnLeave`: the local stores and the
+mirror). Frits, 2026-11-30: *"Turning on the history mirror by default after signing in to a pod sounds great, as that
+is one of the promises of attaching a pod."* and, on a restore: *"restoring without history is barely restoring."*
+
+**Why:** a restore from the registry snapshot alone brought back the circle list and not the circle: a founder of a
+circle they made alone came back with no role, no name and no invite (measured on the phone and in a walk over the
+pod copy), because the snapshot leaves the membership trail out. The log carries membership as signed statements, and a restore
+checks each one as an arrival, so with the mirror on the restored founder is admin again (measured). The old empty-log
+rule skipped the whole restore after a single setting changed before the pod door opened (measured,
+`historyMirrorByDefault.test.js`).
+
+**What it closes and what it does not:** this is the fix for a pod-restored founder who is no longer admin. The
+registry snapshot stays the quick start only: it is NOT widened. Its member-list switch (`pod.carriesMemberLists`)
+stays OFF and is to be REMOVED, with the snapshot's roster part, after the alpha: the log carries membership.
+*(Reversed for the member list on 2026-12-25, Frits decided: the switch stays and is ON by default; see that entry.)* A phone
+lost while offline loses what it did offline: the mirror can only write when the pod can be reached (said, not fixed).
+
+**Alternatives:** *carry each circle's own rows in the snapshot always*: a second carrier of membership beside the log,
+older than the circle the moment it is written. *Keep the mirror opt-in*: a restore without history, which Frits ruled
+out.
+
+Where it lives: `apps/basis/src/v2/paramsService.js` (the default), realAgent's `historyMirrorSync` (the hydrate mark)
+and `flushHistoryMirror`, `apps/basis/src/v2/flushOnLeave.js` (both shells), `apps/basis/src/v2/historyMirror.js`.
+
+## 2026-12-02 — Several people or personas on one pod: each person's Basis copies sit in their own opaque space (Frits decided; Opus built)
+
+**Decision:** several people or personas, each with their own keys, may use one pod (Frits, 2026-11-27: no rule of one
+pod per person, no check at sign-in, Basis reads and judges nothing outside its own names). Everything Basis keeps on a
+pod for a person (the settings mirror's `shared.json` and device files, the history mirror's lanes and its `head.json`)
+sits under `s/<40 hex>/`, a name derived from the person's recovery seal identity (a hash over a deterministic signature,
+domain `onderling-pod-space-v1`), the identity those copies are sealed to. Every device of the person derives the same
+name; another person cannot compute it; the host learns only that a space exists. The registry's copy keeps its own
+opaque name (`registryPodName`, its own domain), one resource beside the space.
+
+**Why:** with fixed paths the second person on a pod had their settings HELD (the pod copy would not open under their
+key, so nothing of theirs was ever mirrored), the history head was last-writer-wins, and a restore listed the other
+person's batches, could not open them and answered `failed`, which kept the restore's hold.
+
+**What it does not do:** the pod login and the host still see that the spaces share one pod; separation is by key and
+name, not by access control. A file Basis cannot open is left alone. No compatibility: copies written under the old fixed
+paths are not read (a pod written before this change restores its circle list, through the registry, but not its
+settings or history). Built in `apps/basis/src/v2/podSpace.js`, wired in `realAgent`; pinned by
+`apps/basis/test/personasShareOnePod.test.js`.
+
+
+## 2026-12-03 — A restored device holds its own statements until its history answered; a circle it founds meanwhile is not held (Fable ruled, on Opus's probe)
+
+**Decision:** a device restored or enrolled from the person's phrase starts under the restore's hold: it signs nothing as
+an address the registry lists in a circle until that history has answered (the pod's history read, or a catch-up that
+answered the lane in full). A circle the device FOUNDS while held is the one exception the hold knows itself: its address
+has no history before its own creation, so nothing can fork. Only a real founding counts: the creation passes the same
+check as any statement (the registry did not list the circle at that moment); a creation for a circle the registry
+already lists is held like the rest. From the founding on, every lane of that circle chains. The founded circles are kept
+in the hold's own mark, so a restart between the founding and the first invite does not hold the founder again. A
+statement the hold refuses is logged, never dropped in silence.
+
+A vote or a proposal can decide at once, and what it enacts is signed on other lanes (added 2026-12-19): a removal and a
+role on the membership lane, the key change on the key lane. So a governance act waits until all three answered, or says
+the history is still loading. A decision enacted when it is seen stays open until then. Before, it waited for the
+governance lane alone: a removal said "done" while nobody was removed.
+
+**Why:** before this, the creation slipped through (the registry row is written right after it) and the founder's next
+statements, the newcomer's join and role, were held for good. A box enrolled by phrase that made a pair circle with a
+contact never admitted the contact, and the contact's reply reached none of the person's devices.
+
+**Alternatives:** *mark each lane of the founded circle answered* (`answerCircle` per lane): lost on a restart, and a lane
+added later is not covered. *Exempt any creation whose local lane is empty*: on a restored device every old circle's lane
+is empty too, so it would let a fork through.
+
+**Open:** a creation a non-point device hands to a point that is itself held is judged on the point by the same check,
+and can be held when the founder's circle-follow carry wrote the point's registry row first. Where it lives:
+`apps/basis/src/v2/restoreHold.js`, its wiring in realAgent (`mayChain`, the hold's mark), the log line in
+`apps/basis/src/v2/circleEntryRail.js`; pinned by `apps/basis/test/v2/restoreHold.test.js` and
+`apps/basis/test/heldFounderAdmits.relay.test.js`.
+
+## 2026-12-03 — NKN per persona, switched on by the person; a contact chat may ride it (Frits decided; Fable ruled the shape)
+
+Two people can reach each other over NKN when no relay is available, and privacy is not given up for it.
+
+**One NKN address per persona, never the main identity's.** The persona's NKN key is derived from the persona's SECRET under a label; the contact card carries the resulting address, signed by the card's key. No NKN address or seed is computed from public material: until this decision the seed was made from the identity's public key, so anyone holding a chat key could open a client on that person's NKN address and see who wrote to them and when (not the content). A fitness test holds that no NKN seed follows from a public key.
+
+**NKN is off until the person switches it on:** per contact, for an hour, a day, a week or always; for the persona itself, always; and for "my own devices", as one more entry with the same periods. A client runs only while one of those says on, also for a person with no connection point. One reader answers "is NKN on for this persona now"; a later rule (on by itself without a connection point) is one more value in that reader, nothing else. Someone with no connection point and NKN off can be reached by nobody, and the app says so.
+
+**A pair circle may ride NKN** between the two personas' NKN addresses. This amends 2026-07-28 ("NKN reaches a person; a circle is reached through a relay or through its pod"): a contact chat is a pair circle, so the old rule left two people without a relay unable to continue a contact made nearby. Larger circles stay on relays and pods; `supportsAliases` stays false.
+
+**The main-address fallback is retired for NKN:** nothing speaks over NKN as the main identity. What that client carried moves to the persona: an invite made with no connection point carries the NKN address of the persona that admins and keeps NKN on for that persona until the invite ends, and the admin is told so.
+
+**The card lists its routes,** and when sharing a contact each route is a tick, with at least one left on. A sender who has a relay reads from the card that a contact has only NKN, and is asked to switch NKN on for that person.
+
+Cost, accepted: every persona with NKN on is one more client on the device; a person who never switches it on and has no connection point is unreachable.
+
+## 2026-12-04 — A new address for a member needs the member's own signature (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry. AMENDED 2026-12-14: the signature is the member's current person key, not the member key.
+AMENDED 2026-12-16: an announcement never makes a member (at the end of this entry).
+
+**Context:** the proof that an address belongs to a member in a circle is signed by the ADDRESS's key over circle,
+address and member (2026-11-14). The member's own key signed nothing. So anyone who could reach a device could mint a
+fresh address key, sign a proof naming an existing member, and announce it: the device moved that member's row to the
+new address, sent their messages there, and let that key through as the member. Found while closing the stranger
+writes (the inbound table's read of 2026-12-04); a stranger could no longer make a NEW row, but could still take an
+existing one.
+
+**Decision:** an announcement carries `memberProof`: the member's own key's signature over the same link message. A
+device keeps a NEW address for a member already on its roster only when `memberProof` verifies against the member key
+on that row. The member signs where it states its address: on its own announcement and in its join (the redeem
+request). The roster row keeps the signature beside the address it came with, so a relay built from the row (the
+admin's re-tell to a member who missed the join, a person's other device) carries it on unchanged. Whoever carries
+it, it is checked against the member key: nobody's relay is trusted, the admin's included. An announcement without the
+field is refused for a new address and kept for one the row already holds. A row that does not exist yet keeps its
+own rule: only from a sender on that circle's roster, or one of the person's own devices.
+
+**Why:** the link now holds from both sides: the address says "I am this member's", the member says "this address is
+mine". Either alone can be made by someone else.
+
+**Alternatives:** *a sender rule alone* (only from the member, a co-member, or my own device): it breaks a restored
+device rejoining as its persona (a key nobody knows yet), and it trusts every co-member with every other member's
+row. *The self's device list as the vouch:* only the person's own devices hold it. *The identity link:* it is not
+per circle and names no circle address.
+
+**Alternatives, also:** *the field on the member's own announcement only:* a member who missed a join learns the
+newcomer's address only from the admin's re-tell, so they would wait for the newcomer's next start (four relay walks
+red).
+*The admin's relay counts as a vouch:* a second rule, and an admin's device taken over could move any member.
+
+**Open:** the founder's own address has no join; it reaches others through its own announcement. Pinned by `apps/basis/test/memberKeyOnEveryDevice.test.js` (an enrolled and a restored
+device both hold the member key). The wire changes
+with this (the next release breaks the wire anyway); circles keep their rows, a device on an older build cannot
+announce a new address to a newer one.
+
+**Amended 2026-12-16: only a folded join makes a member (Fable ruled).** This replaces "A row that does not exist yet
+keeps its own rule". An announcement brings an address and never a membership, with or without a device log:
+- An address for someone who is not a member here is kept on the trail (from a member or an own device only, as before).
+  It gives them no row, no voice and no key, and the announcement is answered as not taken yet.
+  The same for someone who was a member and is out: the address is kept in an announce row of its own, never in the
+  row of the join they made before (2026-12-17; written there, it stood on their row when they were let in again).
+- When their join folds, the kept address counts only if it is shown to be theirs: the join that let them in names it
+  (the admin checked it and signed it), until their person key changes; or the member's current person key vouched for
+  it. Any other falls away. The check that ties a signature to a member, which reads the trail without the fold, asks
+  the same of an announced address.
+- A join a person signs themselves stands on an admission row only, never on the row an announcement made.
+- One exception, on one device only: the person whose device it is. A device just added knows itself only from its own
+  announcement until its circle's record arrives, and with no roster it would hold back the answer that brings it.
+  That row says no role, so an admin's restored device may still let people in on an invite it holds: it refuses only
+  when it has read that the person left, was removed, or was made a plain member again; also when they were let in
+  again afterwards, until somebody makes them an admin.
+
+*Alternative:* refuse an early announcement outright: a newcomer whose address arrives before their join would then be
+unreachable until the next announcement.
+
+## 2026-12-04 — After a fork, an admission gives the voice back for the new address it names (Frits decided)
+
+**Status:** decided; built with this entry.
+
+**Context:** a key that signs two statements off one parent (a fork) is taken as stolen: the person is removed at the
+fork, and nothing their key signs from there counts (2026-09-25). An admin could admit them again, but the discount
+was by person and had no end: back on the roster, nothing they signed counted, on the forked key or a new device's,
+and they could not even leave. A legitimate restore can fork (a restored device signing before its history arrived).
+
+**Decision:** an admission of the forked person, signed by someone else and causally after the fork, that names the
+address it admits (the joiner's proven circle address, which an admin's join from a redeem now carries) gives the
+person's voice back for what THAT address signs after the admission. The forked key stays dead: an admission naming
+a key that signed the fork gives it nothing, and the person cannot name their own way back. Only an admission the
+fold ACCEPTS counts (a plain member's or a removed person's join names nothing), decided in the fold's own order. An
+address given back that forks in turn is dead from that fork and puts the person out again, as the first fork did; a
+further admission naming another address is the way back again. A key already dead that forks again removes nobody.
+
+**Why:** the circle decides whom to trust again (an admin admits), and the trust goes to a key that did not fork.
+
+**Alternatives:** *no way back* (as before): a person put out by a restore stays unheard for good. *Lift the discount
+for the person:* the stolen key would be heard again too.
+
+**Open:** an end-to-end walk (a fork, a re-admission by code, the new device heard on every member's device) is not
+written yet; the fold and the writer are tested on their own.
+
+## 2026-12-05 — A restored device does not keep the recovery phrase (Frits decided)
+
+**Status:** built; also when the ceremony's last step (the key door taking the device's own key) fails: the device
+is put back as it was before and the person is told the restore did not finish, never left holding the root.
+
+**Decision:** a device restored from the recovery phrase uses the words once and does not keep the seed behind them,
+like a device added from another device. It cannot show the words again; My data says so in plain words, and that
+the written-down words still work. Only a device that holds the owner root shows them (`revealOwnerPhrase`).
+
+**Why:** a phone that is taken while unlocked cannot give the words away.
+
+**Alternatives:** *a restored device keeps the seed like a first device* and can show the words: one rule for every
+full device, more to lose with the phone. Parked to consider after the alpha.
+
+## 2026-12-06 — A forked key's acts on others count only from before its fork; the retire's new address is clean (Fable ruled, on Opus's read)
+
+**Status:** decided; built for the rules and settings lanes, the roster read and the items lane's admin moderation (an
+admin's change or removal of someone else's row). A fork is read from the spine lanes only (membership, governance),
+where one device per person signs; the items lane is any-device under the persona's one circle key, so two siblings
+there are two devices, not a fork.
+
+**Context:** two checks of a fork disagreed. The membership rail marks a person disputed for two statements off one
+parent of any kind, but only from statements whose binding to the person still holds. The roster fold removes the
+author of a fork it sees. A restore that chains from an older head forks the old address, and its retire moves the
+person to a new one. On the next read the old sibling no longer binds, so neither check saw the fork, and a key that
+had forked kept an admin's reach over the rules. The dispute was also by person with no end. Applied as it was, an
+honest restored admin would have lost authority for good.
+
+**Decision:** the rail names the **forked key** from the signatures alone (whatever it binds to now), with each parent
+it forked off. What that key signs **acting on others** (a rules or settings change, an admission, a removal, a role
+change) counts only when it is the fork's parent or a causal ancestor of it (through parents and deps, on any lane).
+Concurrent with or after either sibling, it does not count. This is read from the statements alone, so every device
+that holds them judges the same. So that an honest act on one lane can be placed before a fork on the other, a statement
+on the membership or governance lane also names its author's own heads on the other one and on the items lane, in its signed payload
+(`laneHeads`). It is not a parent (`deps` stays this lane's own: the fold's depth and the gap ask read those), so a
+receiver asks nobody for it. Statements signed before this link stay unplaceable across lanes. The person stays on the roster; their own acts stand. **What lifts it:** the
+person's next address, admitted by the retire ceremony (it takes the phrase, which a thief does not have), never
+forked, so what it signs counts. Votes are still discounted by the person's ref (`disputed`). A fork the roster fold
+sees still removes the author there (2026-09-25, 2026-12-04).
+
+**A statement of the phrase is not the key's act (2026-12-24):** a retirement (`address-revoke`) and a person key bind by
+the root's reveal, checked before the roster reads them, whoever's key signed the envelope. So a fork of that key does
+not take them away. Otherwise a lost phone, which holds the retired address's key, undid its own retirement with one
+statement off the same parent. The exemption is by the statement's kind, never by a field on it: a field is the signer's
+to add. Where an address has two retirements that say differently where it stopped, the earlier in its chain counts, on
+every device, in whatever order they came.
+
+**Why:** a fork proves the key, not the person, is no longer trusted. A causal cut keeps what the key did before the
+fork (an old removal stays a removal) and is the same on every device. Arrival order would differ per device for good.
+
+**Alternatives:** *skip every act the forked key ever signed:* an honest restorer's old removals undone, the removed
+back in. *Skip by arrival order:* devices fold differently for good. *Only membership-kind forks count* (the old
+reading): a forked key keeps its reach over the rules.
+
+## 2026-12-07 — A re-key says the next address on the membership lane, before it retires the old one (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry.
+
+**Context:** a re-key introduced the next circle address by a live announcement only, then retired the old address
+on the membership lane. A member that missed the announcement (its phone off for two re-keys, or its device not yet
+admitting the sender) folded the retirement from catch-up and ended with a retired address and no live one: nothing
+on the lane named the successor, and the address it still held for the person was refused from then on. Found by a
+red test that keeps a member off the bus through two re-keys (red 2 to 3 runs in 6).
+
+**Decision:** the re-key appends the member's own `membership.address` statement for the next address (address, link
+proof, `primary`), said by the address being left while it still binds, before the retirement. This is the kind the
+2026-10-25 decision named and had not built: an address enters a row through its member's own statement, the fold
+admits it only when the link proof verifies and only on the author's own row, and a `primary` statement moves the
+primary (the last one in the fold's order). The statement is signed by the member's address on the row, so it carries
+the member's own signature as 2026-12-04 asks of a new address. The retirement still never waits for anything: deny-wins
+folds at once, and a retired address never comes back through a statement. Beside it, a device keeps hearing at an
+address it moved off while it holds that key (the sender check records the circle's roster there too, the same members),
+so a member's catch-up request sent to the old address is answered.
+
+**Why:** the retirement is on the lane, so its successor must be too: catch-up then always brings both, in any order.
+
+**Alternatives:** *the successor inside the retirement's payload:* a second path that writes an address, against
+2026-10-25 ("no other path may touch these fields"). *The retirement waits until the successor is admitted:* an
+attacker stalls a retirement by withholding a message. *The announcement rides the lane's catch-up:* announcements are
+not lane statements and carry no chain.
+
+**Open:** a join's address and a second device's address still enter by announcement and the join's payload only.
+A re-key run on a device that does not sign for the circle at that moment: settled on 2026-12-25, "A removal waits until this
+device has caught up" and "A removal while another device signs".
+
+## 2026-12-07 — A proposal's close counts from an admin or its own proposer; a close this device folded from an admin stays counted (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry.
+
+**Context:** the governance fold took a close (`resolve`) from anyone. It ranked an admin's above another's, but with
+no admin close a plain member's stood, and a closed proposal is frozen on every device: the admin's sweep skips it,
+`tally` returns its recorded status without enacting, `override` refuses, and no admin path closes it again. So any
+member held a veto over every vote, and could show an outcome ("approved", "rejected") nobody decided. The receiver
+gate was not skewed: it tallies a closed decision from its votes again.
+
+**Decision:** a close folds only from an admin (it enacts or rejects) or from the proposal's own proposer, withdrawing
+it (never recording it approved); anyone else's is not folded, in any arrival order. `governance.resolve` is accepted
+from `['self', 'admin']`, with a hostile journey. "Admin" is read off the roster as it is now, OR the close is one
+this device already folded while its author was an admin: that close is noted on the device's own log
+(`governance-close-kept`, a silent record kind, never dropped, never carried; `keptCloses.js`), and every governance
+fold reads those (a fitness test holds that each `foldGovernance` call passes them). Competing closes rank: an admin's now,
+then a kept one (it holds its proposal closed when nothing better exists, never beats a current admin's), then the
+proposer's withdrawal; the smallest hash within a rank. Without it, a close by an admin
+who was demoted or removed since would stop counting, and its proposal would open again: the admin's sweep would enact
+it a second time, and an op that then refuses would record a rejection nobody made. The settings changes live by the
+same rule (today's admins, the result kept: their head is stored).
+
+**Why:** only an admin enacts, and a proposer may take back their own word; a member closing someone else's proposal
+is a veto the circle never gave.
+
+**Risk, named:** the kept closes are per device. A device that first folds a close after its author's demotion (a late
+joiner, a phone offline through the demotion, a fresh or restored device) does not count it, and disagrees with a
+device that folded it before. Judging each governance statement's authority at its causal place (its `laneHeads`
+against the roles fold) makes every device agree; that is a row (L1430), for settings changes and closes together.
+
+**Alternatives:** *today's admins alone:* reopens every proposal an admin closed and left. *Any former admin:* a
+demoted admin could still close what comes after the demotion. *The closer's role from the close's own `counted`:*
+the closer signs that list itself.
+
+## 2026-12-07 — A device keeps the one circle root it moved off, so a member who missed a re-key reaches it after a restart (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry.
+
+**Context:** a re-key moves this device to a new address in each circle. A member who was away through it knows only
+the old one. While the device runs, it keeps listening at the old address and hands the member over (it speaks to
+it from there and introduces the new address again). A restart ended that: the vault slot held only the current
+root, so the restarted device held no key for the old address. It could neither listen there nor speak from it,
+and what it had held for the away member died with the run. In a circle of two, no one else carries the new address
+over.
+
+**Decision:** the persona's vault slot keeps exactly ONE previous root `{epoch, seed}` beside the current one,
+sealed the same way, never logged or mirrored. The next re-key replaces it; a step back to an earlier epoch and a
+restore keep none. With it, after a restart the device:
+
+- re-installs the previous root's per-circle identities (so what is sealed to the old address opens);
+- registers the old address on the relays that circle rides, beside the current one, never on another circle's;
+- hands a member that writes there over to the current address at once.
+
+It signs nothing in the circle with the old key; only the envelope of the hand-over is.
+
+**Why:** the hand-over is the only path for the member of a two-person circle, and a restart is ordinary (a phone
+that is closed). The seed adds no exposure: the revoked device that the re-key answered knew it already.
+
+**Path through a third member (kept):** a device without the previous root (restored, fresh) still reaches the
+member through the lane: the next address is said there as a `membership.address` statement, which a third member's
+catch-up carries over.
+
+**Not done here:** after a circle is left, the old address stays registered on its relay (traffic to it meets no
+roster and is refused) until the next re-key replaces it. Taking it off would add it to every leave path.
+
+## 2026-12-07 — A retired address's key version binds when the live chain builds on it (Fable ruled, on Opus's finding)
+
+**Context:** a retired address binds on content lanes by position: what landed on a device before the retirement did.
+A statement arriving has no position, so a device that folded a re-key's retirement before the key versions the old
+address signed refused them all. Measured: a member catching up after a re-key held only the new version, and a box
+that heard its own rotations after its retirement refused two of them; what was sealed under those versions was
+unreadable there.
+
+**Decision:** on the key lane only, a retired address's version binds when a version bound by an address that is not
+retired descends from it, through parents (its author's `parentHash` and its `deps`), among the statements the lane
+holds. Never a tip with no such descendant. The authority rule (who may establish, who may rotate) is applied first, the
+same as for any version. A version refused only because its live descendant has not landed yet is kept by the rail, in
+memory and bounded per circle (`keys.keptAwaitingDescendantPerCircle`, 16: each landing judges every kept one again), and judged again each time a statement lands; a
+restart loses it, and the lane's catch-up brings it again. Chat, items and grants keep the position rule.
+
+**Why:** the key chain is what every later message is opened with; losing a version loses what was sealed under it.
+A live address building on an old version vouches for it. A thief holding the retired key can sign, but nothing live
+builds on what it signs.
+
+**Risk, named:** a version the old address signed after its retirement that a live version then builds on binds; only
+an honest live signer builds on it, and it signed what it held. The fork rule and the recipients fold see only bound
+statements: a forgery is refused at ingest, so it never shows as a fork of the old chain.
+
+**Alternatives:** *the position rule alone:* the case above. *Asking the circle again when a parent is missing (the gap
+ask):* tried; in the box's forced order it asked one peer and the version did not come back. *Binding every retired
+address's version:* a thief's forgery would bind.
+
+## 2026-12-11 — What a member brings is set once, by the join that admitted them, and signed by them (Fable ruled, on Opus's finding)
+
+**Status:** decided; built with this entry.
+
+**Context:** two things on a member's row say who they are beyond the address: the commitment to their phrase (who may
+retire their devices) and their person key. Both could be set by things that prove too little. The commitment rode an
+address announcement, signed by the circle's key, which every full device of the person holds. The person key rode any
+join or creation, unsigned by the member, and the highest version won. So a device that was enrolled, and later lost,
+could give its person a key of its own without the phrase.
+
+**Decision:** what a member brings is one pair, the commitment and the first person key, signed by the member's own key
+over the circle and the member (`joinPair`). It counts from two places only: a join that the fold accepts and that
+somebody else signed, or a founder's own creation of the circle. The first that counts is the one; a later one changes
+neither. An admin's later fork does not take it away: the pair is the member's own signature. A join a person signs
+for themselves sets none. An announcement and the roster seed carry no commitment. Every
+later person key needs the phrase (a root reveal against the commitment), as before.
+
+**This is the static key naming at first contact, never later:** the member names the phrase that speaks for them once,
+when they come in, and the circle keeps that name. After it, only that phrase changes anything.
+
+**Why:** the member's signature says the pair is theirs, so an admin cannot hand a member a key; the other signer says
+it came with an admission, so the member's own lost device cannot hand itself one.
+
+**Alternatives:** *the member's signature alone:* a device of the person holds that key, so it signs a new pair.
+*The highest version wins:* a version is a number anybody can write. *The announcement keeps the commitment:* it is
+signed by a key a lost device keeps.
+
+**Amends:** 2026-10-25 (the commitment rides the person-key statement, first one wins): it rides the join. 2026-12-04
+(a new address needs the member's own signature) stands, and what it says about the admin's relay holds here too: the
+admin carries the pair, and the pair is checked against the member's key.
+
+## 2026-12-13 — A circle's founder is the one its id names (Fable ruled, on Opus's read)
+
+**Status:** decided; built with this entry.
+
+**Context:** a circle's founder was whoever wrote a creation statement for it, or whoever confirmed its first admissions.
+A device of the founder that was lost, and not revoked, holds the founder's member key, so it could write a second
+creation at a place in the lane that comes first, carrying a commitment and a person key of its own. Nothing in the lane
+said which creation was the real one.
+
+**Decision:** a circle's id is made from the facts of its creation: the founder's member key, the commitment to their
+phrase, their first person key and a nonce (`core/identity/foundingId.js`). Every way of making a circle mints its id
+that way and keeps the facts. The founder is the author of a creation whose signed pair says facts that give the id, and
+nobody else: confirming admissions founds nothing, and neither does a creation for an id somebody chose. The founder's
+pair (whose phrase speaks for them, their first person key) comes from that creation only. A creation that gives the id
+can be said again by a lost device; what the founder says about themselves in it (their address, handle and kind) counts
+only while every such creation says the same, and none of it counts once two disagree.
+
+A founder who leaves is gone like any member: a second creation, the real one said again, or their own join without an
+invite does not bring them back, and the other admins, or the caretaker, carry on. A founder let in again by an admin is
+a member, and keeps the pair of their creation. A device that does not hold a circle's creation yet knows no founder
+there: it shows the members its lane admits, and an act that needs the founder waits for the creation to arrive.
+
+**Why:** the id is the one fact every member already holds and nobody can change. Binding the founder to it ends the
+question of which creation came first: only one gives the id, and a lost device cannot make another that does.
+
+**Alternatives:** *the first creation by place in the lane:* a parentless creation has no place. *The lowest hash:* a
+lost device can search for one. *Creations that disagree set nothing (the rule of 2026-12-11):* it held the pair back
+but left the circle with a founder whose phrase spoke for nothing.
+
+**What it does not stop:** two people who each deleted the circle they shared (a pair circle) are first contacts
+again. The next invite makes a new circle, and a lost device that was not revoked can be the one to make it: nothing on
+either side remembers the other by then. And a founder's lost device that was not revoked can say the real creation
+again with an address of its own: it cannot take the founder's place that way, but the two creations then disagree, and
+the founder's row shows no address from either until the founder's retire (with the phrase) says the address it moves
+to and retires the lost one (`circleIdGate.test.js`). Until then members reach the founder by nothing on that row.
+
+**Amends:** 2026-12-11 (what a member brings is set once): a founder's pair comes from the creation that gives the id,
+not from the first creation that agrees with the others.
+
+**Amended 2026-12-16 (Fable ruled): the creation proves itself.** A founder never joins, so a device let in by another
+admin had nobody's statement for the founder's address. The creation now also carries
+the word of the founder's first person key over the address it is written from (`memberProof`). It binds when its pair
+gives the id and that word verifies under the pair's person key (`creationProof.js`). The word ages like every other
+(2026-12-14): a lost device keeps that key, so once a later person key is read, an address binds by that version's word
+or up to its retirement's cut. "Refuse a second creation where one has landed" was left out: the order of arrival would
+decide. A creation written before this carries no word; those circles are not repaired.
+
+## 2026-12-13 — The first device stops keeping the root once the words are typed back, and the reveal asks for the device's own lock (Frits decided; Fable ruled the shape)
+
+**Status:** decided; built for the web with this entry, then the phone's screens and the phone's lock.
+
+**Context:** the device where an account was created was the one device that kept the root, for as long as it lived. It
+could show the words again with one tap on an unlocked screen, and nothing asked the person to prove they had written
+them down. The reveal op's own comment said it took nothing on purpose: "possession of an unlocked device IS the
+authority, and asking for a secret to reveal a secret would be theatre". No entry here recorded that stance.
+
+**Decision:** once the person types EVERY word of the phrase back (household `confirmOwnerPhrase`), the device makes the
+same cutover a phrase ceremony makes: its storage is resealed under its own key, its delegation is written, and the root
+is dropped, and it is handed what a phrase ceremony hands (every persona it ran, their person keys, the recovery seal), so it
+still adds a device and exports a recovery file. Its next start is a delegation start; the words cannot be shown on it again. "Check my words" stays, on any
+device: the typed words are compared with the authority the device speaks as, without the network, and the root they
+make is dropped at once (`restoreOwnerPhrase` with `checkOnly`). Until the words are typed back, the reveal asks for the
+device's own lock where one is set, checked in the op, so a call that goes past the screen asks too: a browser's lock
+code (`revealOwnerPhrase` `lockCode`), the phone's screen lock through the phone's own prompt (the device credential
+counts, not biometrics only; the op takes no code there). A device without a lock is told so and offered one.
+
+**Why:** the device's lock is not the secret being shown. It is the difference between a device picked up unlocked and
+a person who knows its code. And a root kept for good on the first device makes that one device worth more to a thief
+than any other; typing every word back (not two of them) is also the only way to find a copying mistake before the day
+of need.
+
+**What it does not stop:** a check inside the op runs in the same process as the key. It stops the tap and the console
+line; it does not stop a person with tools on an unlocked browser. Nor does it slow a guess: a short lock code can be
+tried by a console loop, about a second a try (the lock's key derivation), so a four-digit code falls within hours.
+What would stop both is storage: the root on a device that has
+not confirmed kept under a key only the unlock releases (the phone's keystore with user authentication, the browser's
+lock slot). Not built here: larger than this step. After the cutover no device can show the words; the paper is the
+only copy until a second factor exists.
+
+**Alternatives:** *two words typed back:* they check 2 of 24, and a mistake elsewhere shows only on the day of need.
+*Keep the root and only ask the lock:* the first device stays the one worth stealing.
+
+**Amends:** the reveal's stance in `apps/household/manifest.js` (that it takes nothing), which had no entry here.
+
+## 2026-12-14 — A member's word for a new address is signed by their current person key, not the member key (Frits decided; Fable's proposal)
+
+**Status:** decided; built with this entry. Amends 2026-12-04 (a new address for a member needs the member's own
+signature): what signs changes, the rule stays.
+
+**Context:** since 2026-12-04 a new address goes on a member's row only with `memberProof`, the member's own signature
+over it, made with the member key. Every device of the person holds that key, a lost one and a revoked one too, and it
+never changes. So a revoked device could still vouch for an address of its own, at any member who had not folded the
+revoke yet, and the address stayed on the row after the fold. The person key is the key a revoke rotates (2026-09-16):
+after the rotation, the key a lost device holds is an old version.
+
+**Decision:** `memberProof` is signed by the person key the device holds now, over the circle, the address, the member
+and the key's version, and it names that version (`<version>:<signature>`). A receiver checks it against the person key
+the member's row shows, at that version, and nothing else: an older version is refused for good; a newer one is a
+rotation this device has not folded yet, so the announcement is answered as not taken and the copy that comes again
+after the fold is taken. A row with no person key takes no new address; a word
+that names a key version is then answered as not yet, so the copy comes again once the join is folded (2026-12-16). At the join the proof is checked against the
+first person key the joiner's own pair brings (2026-12-11). A device that holds no person key vouches for nothing.
+
+An announcement vouched at a newer version than the receiver folded carries the root-revealed statement that made it
+current; the receiver's own lane checks that statement and folds it, then the proof is checked again.
+
+**Why:** the key that vouches has to be one a revoke takes away. The member key names the person at first contact; it
+is never asked again later.
+
+**What it does not do yet:** an address that was vouched before the rotation stays on the row, and so does one a lost
+device planted at a member who had no key for the person yet; that is the next step (a row shows only what the current
+version vouched for: the entry below). A restored device holds version 1 until its first ceremony
+(the retire), which rotates above every version its rows show; until then it vouches for no new address, and the address
+it restored with is already on the row.
+
+**Alternatives:** *a root reveal per address* (the phrase vouches every address): the same holes close, but the honest
+paths that need no phrase (a restore without the retire, the announce at every start, the way back after a fork) would
+need a reveal kept and passed on. *Keep the member key and retire everything at the re-key:* closes only what the
+re-key sees.
+
+## 2026-12-14 — A row shows the addresses the member's current person key vouched for (Frits decided; Fable's proposal)
+
+**Status:** decided; built with this entry. Follows the entry above (part 3 of the same proposal).
+
+**Context:** with the entry above, a new address needs the word of the member's current person key. What an older
+version vouched for stayed on the row after a rotation, though every device of the person held that version, a lost
+one too: an address a lost laptop gave the person while it was still enrolled stayed after its revoke.
+
+**Decision:** each address keeps the member's words for it (`memberProof`), written only by the device's own receive
+door after it checked them. Once the fold knows the member's person key, an address that has words stays only when
+one of them is at the current version and verifies under that key; a word the fold cannot verify neither keeps an
+address nor displaces one that verifies. A rotation says the word for the address the person answers on in the
+rotation statement itself (`payload.vouches`, signed by the new key; the reveal does not cover it and needs not), and
+the fold reads those words only from the statement that is the member's current key, so a member who folds the
+version holds the word in the same fold. A rotation followed by a re-key
+moves the address and vouches the next one in the re-key's own introduction.
+
+An address that came by a path that carries no word is judged by that path, as before (the founder's address in the
+circle's creation statement carries one since 2026-12-16, see 2026-12-13): the admin's address on a join reply, a sibling's own address in a roster seed, the
+owner's own address in a recovery file.
+
+**Why:** the rotation is what a revoke does to the person's authority; a row that keeps what the old version said keeps
+the revoked device's word.
+
+**Limits, named:** (1) a device restored from the phrase holds person key version 1 until its first ceremony (the
+retire), which rotates above every version its rows show: until then it vouches for nothing new, and its announce at
+start is ignored where the rows show a later version. (2) A box that keeps its owner root derives every later version
+itself, so under this rule a stolen box still vouches addresses a rotation cannot drop: that is the root, the phrase's
+equal, not the person key, and the box's limit stands on the keys page until a phrase ceremony takes the root off it.
+
+**Alternatives:** *every address must carry a word at the current version, whatever path brought it:* the paths
+above carry none, so the founder's and the admin's addresses would leave every row at the first rotation. *The
+rotating device announces the standing address again after the rotation:* measured, the member folds the version first
+and drops the address in between, refusing what the person sends in that window.
+
+## 2026-12-14 — A restore finds its circle-root epoch from the file's own address, proven by the phrase (Fable agreed; Opus's proposal)
+
+**Status:** decided; built with this entry.
+
+**Context:** a re-key moves a self's circle root to the next epoch, and the members retire the address of the epoch
+before. A restore handed epoch 0: a device restored from a file written after a re-key came back on a retired address,
+and read nothing until its retire's seek found the epoch. The later roots derive only from the phrase, and a restored
+device keeps no phrase.
+
+**Decision:** the restore's phrase step takes the recovery file too, optionally (web, phone). While the phrase is in
+hand it opens the file with the seal the phrase derives and, per self, takes the highest epoch whose root derives one
+of the file's own addresses, searching up to `CIRCLE_ROOT_EPOCH_BOUND` (the bound the ceremony's seek uses). Nothing
+is added to the file. An epoch is per self: a self with one proven address has its epoch, whatever its other circles
+say. A file this phrase does not open, or one that names own addresses of which NONE is proven, is refused with words
+that say to restore without it; it is never read as epoch 0. Without the file the restore is as before.
+
+**Why not the root, or the epoch, in the file:** a removed device keeps the recovery seal and could open a newer file;
+a root there would undo the removal, and a number there would be the lost device's word. The address is only a hint,
+proven at root level: nothing a lost device holds decides the epoch.
+
+**Limits, named:** (1) only the general self comes back at the file's epoch; a persona received later
+(`receivePersonas`) comes back at epoch 0 and is found by the ceremony's seek. LIFTED the same day: `receivePersonas`
+proves each received self's epoch from its own row in its circles, by the same rule (`epochsFromOwnAddresses`); none
+proven, epoch 0 and the seek, as before. (2) The box restores by enrolment, whose
+offer hands the enrolling device's epochs; it has no phrase restore. (3) A file from a device that had no circle root
+(its addresses derived from the device seed) is refused here; it loads after a restore without it.
+
+**Amended 2026-12-15: what a retire does when no member answered (Fable ruled; Opus found it).** A restored phone could
+cut itself off: its retire re-keyed from an address the members had already retired, so no member took it, and the lost
+phone's address stood. (a) Every press of the retire seeks; before, a seek in vain was not repeated for five minutes.
+(b) When nobody answers and the pod lifted the hold, the device re-keys from the highest epoch its own rows prove, live or
+retired, not from the one it came back at. (c) Where that address is retired too, in a circle with another member, the
+retire signs nothing and says the history is still loading, naming the circle. (d) An answer counts only when it arrived
+at the address presented now: a member who was away answers late, at an epoch tried before. (e) The wait before a second
+attempt to a peer never seen alive is counted per address of ours it is sent from, or the ask from the right epoch is
+held back by the one from the wrong epoch. Limit, named: a pod copy older than the re-key proves nothing later, so with
+every member away such a phone can still cut itself off.
+
+## 2026-12-15 — A line written under the restore's hold waits for the member list too, and is kept in the log (amends 2026-12-03, "A restored device holds its own statements until its history answered"; Fable ruled the first part)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** the hold lifts per lane. A person's line was signed and sent as soon as the chat lane answered, also when
+the membership lane had not. A restored member list is as old as the recovery file, so that line went to someone removed
+since (seen over a relay, 2026-12-15). Held lines were also remembered in memory only: after a restart the line was never
+sent, and its bubble said it was.
+
+**Decision:** (1) a line a person writes in a held circle is signed when the circle's chat AND its membership answered.
+(2) The wait is a mark on the line's own log entry (`payload.heldFor`), read by `signHeld`, so a restart keeps it. (3) The
+bubble says what it waits for, not "Send failed"; the words move on when the log shows the line signed.
+(4) A line is signed once, whoever asks: the entry is read again after the last await, and a statement put there meanwhile
+stands. (5) Only the device that wrote a kept line signs it. The line stays out of the person's mirror and export until it
+is signed, and one that arrives is refused. (6) Every start signs the kept lines whose hold is gone.
+
+**Where:** `heldForHistory` and `signHeld` in `apps/basis/src/v2/chatRail.js`. Not in the hold itself (`mayChain`,
+`heldOf`): the retire asks the hold first and would wait for itself.
+
+**Limits, named:** only the chat lane asks for the member list. The other lanes a person writes in (items, governance)
+still go on their own answer; not measured yet. A phone lost while it keeps a line loses that line: it was never sent, and no
+copy holds it.
+
+## 2026-12-15 — The retire card stands outside Today's folded line, and the key card shows only where the words are (Frits decided the first; Fable ruled the second)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** Today folds its set-up cards into one closed line that counts them. After a restore whose retire was held,
+the card that finishes the retire sat in that fold, among cards that can wait, while the old device still counts as the
+person. The restored device also showed the key card, whose button opens words that device does not hold.
+
+**Decision:** (1) the retire card is visible at once, above the line, and the line does not count it. Only that card; the
+others stay folded. (2) The key card shows only on a device that still holds the recovery words. A restored device, and
+one whose words were typed back, shows none.
+
+**Where:** `materializeOnboarding` (`standing` beside `cards`) and `keyCardPending` in `apps/basis/src/v2/`; the agent
+answers `recoveryWordsHere` without showing the words or asking for the device's lock. Web and phone paint the same lists.
+
+## 2026-12-15 — What a person writes while their own address in a circle is retired is kept until it has moved (amends 2026-12-03, "A restored device holds its own statements until its history answered"; Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a phone restored from a file older than the last re-key comes back at an address the members have retired.
+A member's answer lifted the hold there, the line was signed with the retired address, was shown as sent, and reached
+nobody, also after the retire (seen over a relay in circles of two and three). No member answers a retired address any
+more (the entry below), so there the hold itself now keeps the line.
+
+**Decision:** (1) what counts is not who answered, but what this device's own membership lane shows. While the address it
+stands at in a circle is retired there, or is only being tried by the epoch seek, a line the person writes is kept, not
+signed. (2) It is signed from the new address and sent after the act that moves the address: the retire, the revoke of a
+device, or the next root taken from another device. (3) The bubble says which: on a restored device "Waiting until you
+retire your other devices", on any other "Waiting for your new address in this circle, from your other device".
+*Amended 2026-12-16:* since a circle's history is served to members only, nobody tells a restored device that its address
+is retired, unless its own history, read back from a pod, says so. While its retire is due and no member
+answered, the bubble names both ways out: a member's answer, or retiring the other devices.
+(4) A device that reads its own person's retirement of an address speaks to no member from it any more, as the device
+that retired it already did: the first lines after the move went out from the old address and were refused.
+
+**Where:** `ownAddressRetired` (`membershipRail.js`) and `addressStanding.js`, asked by `chatRail.js` where a line is
+signed. Not in `mayChain` or `heldOf`: the retire asks the hold first, and would wait for itself.
+
+**The other lanes, measured from the retired address:** a task reaches every member after the retire (the items lane
+serves it again from the new address), so it has no check. A proposal is refused in words while its lane has no answer,
+and passes after the retire.
+
+**Limits, named:** a person who never retires their other devices sends nothing in such a circle; the retire card on Today
+asks for it. A device that was itself removed cannot tell that from waiting for its new address: it keeps its line and
+says "once it is here", which never comes. Before this the line was shown as sent.
+
+## 2026-12-15 — A circle's history is served to its members and the person's own devices only (Fable ruled; Opus found it)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** the sender check asks a circle's roster only for what arrives at a circle address. At the person's and the
+device's own address anyone may write, because that is where a contact begins. A catch-up request was answered there
+without asking who sent it.
+
+**Decision:** (1) every circle lane (membership, governance, keys, items, chat) asks one function before it answers: the
+asker is an address the circle's record lists now, or another device of this person. Nobody else gets an answer, not even
+an empty one. (2) The record is the sender check's own; there is no second list. A roster not read yet, or a lane composed
+without the function, serves nobody. (3) The record is replaced by every read that found somebody, ourselves included:
+when the only other member is removed, or an own address is retired in a circle of one, the old key goes. A read that
+found nobody is a failed read and changes nothing. (4) A restored device asks the members from the circle's own address,
+never as the person: its retired devices hold that person key too.
+
+**Where:** `serveMembersOnly` (`circleLanes.js`), `maySpeakIn` and `recordCircleRoster` (`circleSenderAuthorization.js`),
+`consumeCircleEntry` (`enrollOffer.js`).
+
+**Limits, named:** what a member received before their removal stays with them. A member's device that has not read a
+removal yet still answers the removed one. A device restored from a file older than the last re-key gets no history, and
+is not told that its address is retired, until its own retire moved it to an address the members hold.
+
+## 2026-12-16 — Nobody becomes a member without what they bring at the join (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a joiner's request carries a pair signed by their member key: whose recovery words may speak for them, and
+their first person key (`joinPair.js`). It was optional: an app that left it out was let in. Such a member's later keys
+can be checked by nobody. Seen on two phones, in circles joined before the pair existed: after a retire the other member
+kept sending to an address the person had left, and the old address stayed admitted, so a lost device was not shut out.
+
+**Decision:** (1) the admitting device refuses a new join whose pair is missing, is signed by somebody else, or is
+signed for another circle, before any row, key grant or statement exists. (2) The joiner reads why, in words
+(`join-pair-missing`, one of the closed set of refusals). (3) Circles joined before the pair are not repaired: there are
+no users yet, and the next release starts fresh. Joining again on a new invite brings the pair.
+
+**Where:** `verifyMembershipCodeForPeer` (`circleMembershipWriters.js`), `inviteRefusals.js`.
+
+**Limits, named:** the check is the admitting device's. An admin on an older app can still sign a join without the pair,
+and the other members count that person in. Someone who is a member already and opens the invite again is answered as
+before, without the check.
+
+**Nobody admits themselves either (same day, Fable agreed; Opus measured it):** a join its own subject signs carries no
+pair, and no other member takes it. An admin who had left and opened the invite their own device made read "Joined",
+while the others never saw them. The device now refuses its own person an invite it holds itself, for a circle they are
+not in (`own-invite`, `redeemMembershipCode`), and says to ask another admin. Someone still in is answered as before.
+
+**Only an admin admits (same day, Fable ruled; Opus measured it):** the device of an admin who left, was removed, or was
+made a plain member again still held the code of their invite, and a newcomer who opened it read "Joined". After a leave
+no other member ever saw them. That device now answers as for any invite that is no longer valid. A device that has
+not read the change yet still admits.
+
+## 2026-12-16 — A conversation says "you were removed" only while the person is out, and "A decision opened" only while it is open (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a signed statement carries no time, so a device's log dates it when it lands. A restored phone caught up on
+a removal and a decision of nine days before, and told both under "today" to someone who was back in the circle.
+
+**Decision:** (1) the removal line shows only while the circle's member list has others in it and not this person; a list
+not read yet says nothing. "New for you" on Today does the same: no removal row for a circle the person is in. (2) The
+decision line shows only while the governance fold calls that decision open. (3) No
+signed time is added to the statements. (4) The notices read the rows a screen holds, which name a person `id`: one
+reader (`memberRef.js`) takes every shape. Before this they looked for `webid` only, so a new member was not named, and an
+admin was never told that a member's key forked.
+
+**Where:** `membershipNotices.js`, `governanceNotices.js`, `openDecisions.js` (one per open circle, in both shells).
+
+**Limits, named:** once the person is back in, or the decision is closed, the line is gone from the conversation; the
+statement stays on the log, and a closed decision stays on the Decisions screen. Someone removed twice who is out reads
+the line twice. Other lines ("you are now an admin", "someone joined") still carry the day they landed.
+
+## 2026-12-16 — A retire goes above the highest epoch any member answers at, not the first (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
+
+**Context:** the lost phone retired a device after the recovery file was made, and one member was away then. Restored from
+that file, the new phone asked where its members stand, and that member answered first, at the epoch before the re-key
+they missed. The retire went one up from there: to the very epoch the lost phone holds. It said it was done, and the
+lost phone's keys opened the new addresses. Seen in a test with two members in one circle.
+
+**Decision:** the epoch the phone stands at is asked beside the others, so an answer there no longer ends the search. A
+search goes on until every member asked has answered, or its window ends, and the highest epoch answered wins. Both lanes
+a ceremony signs in are asked from every address: a member who is behind cannot answer where the phone goes, and their
+circle would stay held for good. One press searches once, in every circle with another member.
+
+**An answer names its question** (Fable ruled). A member keeps an answer it could not deliver, also one the former phone
+asked for, and it arrives as soon as the restored phone listens at that address. It says what was so when it was
+written. So a held phone's questions carry an id of this start, a search's questions an id of that search, and every
+catch-up answer repeats it, in all five lanes. Only such an answer counts in a search, and only such an answer lifts the
+restore's hold. What an older answer carries is still read: each statement proves itself.
+
+*Alternative:* drop what is held for an address once that address is retired: the member may not have read the
+retirement yet, and that is the case this is about.
+
+**Limits, named:** a member whose app does not repeat the id counts as one that did not answer. With one member away every retire waits the whole window (15 s; more than one where the addresses do
+not fit in one round). When ONLY the member who is behind is there, the retire still goes to the epoch the lost phone
+holds (the entry after this one says how the person hears of it).
+
+**Where:** `restoreEpochSeek.js` (`createMemberAnswers`), `membersEpoch.js`, `otherEpochs.js`, `ownAsk.js`.
+
+## 2026-12-16 — A retire speaks to a member who is behind from the address they answered at (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
+
+**Context:** a member who missed a re-key admits only the address from before it, and refuses the one the phone goes
+to. With others in the circle they hear of the move from them. Alone in a circle with this person nobody tells them, so
+they never admitted the new phone, and went on admitting an address the lost phone can speak from. A member whose app
+answers at every address it is asked from had the same effect on the others: it pulls the phone above what they hold.
+
+**Decision:** for every lower epoch a member answered at in this press's search, in every circle, the retire sends that
+member the same signed introduction of the next address, as the address they answered at. Only as that address, to who
+answered there, and never held for later. The old address is retired there in the same step, unless the lane says it
+already is: its first retirement names where it stopped, and a second one could only let more of it stand. The receiving
+side is unchanged: a member who holds a newer epoch refuses the older address.
+
+**The person hears who did not answer**, once, by name, when the retire is done, and that one more press may be needed.
+Per circle: who answered in a shared circle and not in one alone with this person is named; they may be behind there.
+No card stands for every member who is away: most people have one, and it would never go. The card on Today comes back
+when a history arrives that shows this address was another device's: the lane then holds two first statements by it,
+where a device that takes an address over goes on from its last one (`ownAddressUsedElsewhere`). The next press goes one
+above. Only on a device whose own retire went through: an added device has nothing to retire.
+
+**Where:** `addressIntroductions.js` (`introduceWhereTheyAnswered`), `personaRekey.js`, `otherEpochs.js` (`say`),
+`membersEpoch.js` (`pressSearches`), `membershipRail.js`, `restoreFinishView.js` (`silentMembersLine`, both doors).
+
+**Limits, named:** a member who is behind, alone in a circle with this person, and away at the press is not told: until a
+later press finds them they admit the older address, and the lost phone counts as the person with them. They are named,
+but their history shows nothing newer, so no card comes back for them. A lost phone that signed nothing on a circle's
+membership lane from the shared address leaves nothing there to see. Where the addresses do not fit in one round,
+a later round asks the lower epochs only in circles with a member still silent (2026-12-18).
+
+## 2026-12-16 — An epoch is read off a row or a file up to 64, not 16 (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** every retire and every device removal moves a person one epoch on. Past 16 their own recovery file was
+refused as not from this phrase, and their rows proved nothing.
+
+**Decision:** `CIRCLE_ROOT_EPOCH_BOUND` is 64. A self's circles move together, so the epochs found already are tried
+first (`createEpochReader`): one circle is searched, the next ones mostly take one derivation.
+
+**Limits, named:** past 64 it is as it was past 16. A file that is not from this phrase costs the whole search for each
+of its circles before it is refused.
+
+## 2026-12-16 — A restored device asks from every address it may have had at once, and moves only when a member answers (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** before a retire, a restored device looks for the epoch its members hold. It moved to each in turn and waited
+one answer window there, so with everybody away a press took minutes. It counted up from where it stood: restored with the
+phrase alone it stood at the first epoch, its own rows showed the eleventh, the members held the twelfth, and it never
+asked from there. And every address it had tried kept its place at the relay, which lets one connection hold 64, so in
+nine circles the relay refused the rest.
+
+**Decision:** the device stays where it stands. For one answer window it also listens at the addresses the other
+epochs give each circle, as it does at a former one, and asks every member from each of them at once, on the
+two lanes a retire signs in. It moves once, to the highest address a member's answer arrived at. The epochs: the highest its own rows
+show live, six above every epoch those rows prove (or above where it stands, if that is higher), then the rows' other
+live ones. What does not fit in a relay's 64 goes in a next round. Every extra address is closed again whatever comes
+of it, and the connection is renewed after each round: a relay has no frame that gives an address back. The new connection holds every address before the old one closes, so nothing sent meanwhile is lost. An answer
+counts only from another member, and only when it says at which address it arrived. A question may leave only as the
+address it is asked from (`requireSendAs`), never held for later.
+
+**Rejected:** walking past every address and waiting once at the end. From an address a member refuses, the greeting is
+waited for in vain and later questions queue behind it, so a member who was online was missed.
+
+**Where:** `otherEpochs.js`, `membersEpoch.js`, `restoreEpochSeek.js`, and `renewSocket` in `RelayTransport.js`.
+
+**Limits, named:** for the time of one search the relay sees one device register all these addresses together, where it
+saw them one after the other on the same connection before. A member who answers after the window is found by the next press.
+An epoch is read
+off a row or a file only up to `CIRCLE_ROOT_EPOCH_BOUND`: past it they prove nothing, and a file is refused.
+
+## 2026-12-17 — A search asks from the likeliest addresses first, and waits for a member who greeted (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** on two phones the first retire after a restore said nobody had answered, with the member online. Her phone
+works through every greeting and question it gets, also from addresses it refuses: asked from some sixty at once, it came
+to the right one nine seconds after the window. The second press worked. Nothing was signed in between.
+
+**Decision:** a first round asks only from the two epochs below the highest the person's rows show live, that one, the
+two above what they prove, and the one the phone stands at, in every circle. The two below come first: a recovery file
+made after a re-key shows that re-key's epoch, and a member who missed it admits only the one below (2026-12-17, found
+by a check of the rulings: the retire stopped in that circle at every press). When nobody answered, or a member is still
+silent, a second round asks from all of them, the likely ones again in front, and EVERY epoch below the highest live
+one, down to the first: a member three re-keys behind the file admits none of the likely ones, and with nobody else in
+that circle both presses ended held, nothing revoked anywhere (2026-12-17, measured by a check of the rulings). Where the
+relay splits a round, finding somebody does not end that: the lower epochs go on being asked in every circle with a member
+still silent (2026-12-18, measured: with room for eight, the same circle was held again). A greeting
+that comes just after the first window would else reach a closed address. Both rounds are one search with one id, so an answer to the first that comes
+in the second counts. And a greeting a member
+sends to an address asked from keeps the window open for them, four windows (a minute) at most: a door greets back only an address it
+admits. It stays a sign. Only an answer with the search's own id counts.
+So does an answer to an earlier search of this start that comes in at an address asked from now: a member back after
+being away works through what the last press asked first, and in CI that took the second press past its first window.
+It never counts as found (ruling of 2026-12-17: it says what was admitted then); same four-window ceiling.
+
+**Where:** `restoreEpochSeek.js`; the greeting comes as the agent's `peer` event, which now says which address was greeted.
+
+**Limits, named:** a member three or more re-keys behind the file is found in the second round only, a window later. With nobody there, or one member away, a
+press takes one window more; with eight circles, one relay round more, and one more for each time the lower epochs of a
+circle with a silent member do not fit. An answer to an earlier press does not count in
+the next one: a member who answers only after a press ended is found by the next one. A member whose app greets and never answers
+keeps each of its searches open for the full four windows.
+
+## 2026-12-18 — A vote closed by an admin who has since left is counted again on today's members, as a named limit (Frits ruled)
+
+**Status:** decided; nothing built. The behaviour is the one of 2026-11-27, now written on the limits page.
+
+**Limits for a person:** changed, An old vote whose admin has left
+
+**Context:** since 2026-11-27 a closed decision is tallied against the members its closing counted, when the admin who
+signed the closing is an admin on the roster now (`tallyRosterOf`, `governanceReceiverGate.js`). When that admin has
+left or lost the role, the decision is tallied against today's roster again, and a change it allowed can be refused on
+every device. Except one an admin pushed through past its deadline: a device that folded the closing while that admin was
+one keeps it (`keptCloses.js`), a new or restored device refuses it. That entry named this as open until governed admissions or a provable order of roles.
+
+**Decision:** no build before the alpha. It stays as it is and is told to the person on the limits page, under "An old
+vote whose admin has left": what happens, and that a change which no longer stands can be voted on again.
+
+**Why:** keeping such a closing would need a rule for whose word anchors an old closing once its admin is gone. Any such
+rule either lets a former admin's closing outlive their role, or needs an order of roles that no device can prove yet.
+Both belong with governed admissions, after the alpha.
+
+**Alternatives:** *keep the closing of any admin who was one when they closed it*: the device cannot prove when a role
+ended, so a removed admin could still close on a roster of their choosing. *Ask the remaining admins to confirm old
+closings*: a new act and screen, after the alpha with governed admissions.
+
+## 2026-12-18 — A membership copy that was already held when the sender gave up on its address is told again too (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** after some deliveries unanswered a device gives up on an address until it shows life. Since 2026-12-17 a
+membership statement refused in that time is remembered and told again when the address is back. A copy that was held
+just before it was not: the flush that gave up dropped it, and the fan had heard "held". A slow member then never got
+that statement, a lost phone's revoke for one, until a catch-up.
+
+**Decision:** the secure agent hands a held message it drops for this reason back with its payload (`onHeldRefused`), and a
+membership copy is remembered like a refused one (`membershipLateRecipient.js` `heldRefused`): told again at the address's
+next sign of life, to that member when the roster names the address, else to the whole circle.
+
+**Limits, named:** the memory of what to tell again is this run's alone, while the verdict that an address is given up on is
+kept over a restart (six hours). After a restart in between, the statement reaches the member by the catch-up only. A
+copy dropped because it was held too long, or because the hold was full, is not told again: the catch-up covers it.
+The group-key statements' fan has no such memory.
+
+## 2026-12-18 — A catch-up names what it lacks in the middle, and a late statement does not undo what followed it (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** the catch-up of the chat and the items names the newest statements a device holds (its frontier), and the
+member who answers takes everything before them as held. A line or a list item missed in the middle (its copy refused
+when the sender had given up on the address, the next one landed) was therefore never sent again. Measured over a relay.
+
+**Decision:** the ask also names its holes, in one optional field, `lacks` (`laneHoles.js`): statements a held one points
+back to that are not held here, at most 20, the newest first. The answerer's walk does not enter a named one, so it and
+what only it leads to are served. A missing predecessor is a hole only while something older of the same writer is
+held: otherwise it aged out or was cleared, and would be brought back at every connect. When the members asked first
+leave a named hole open, three more are asked, once per start.
+
+With it, in the items lane: an add that lands after its removal is not put on the list again, and a removal that lands
+after the row was put back does not take it away. The statements' own links say which came later. Where a link is still
+missing, the statement lands as before and is looked at again when the next one arrives.
+
+A late removal is not void because something follows it: it takes away the row that was there before it, and the row is
+then what the statements after it make of it, each judged as it stands after the removal. One that was refused on
+arrival (it changed another's row) can be a new row of its own there; one the circle's switches refuse leaves no row. The
+answer is the same in every order of arrival, live and when the list is opened again.
+
+**Why the second half:** the store keeps no trace of a removed row. A catch-up that fills holes brings adds after their
+removals, and without this each would have put the removed item back.
+
+**Alternatives:** *the frontier alone, computed differently*: once the device has written after the hole, its own line
+points past it. *Pull everything, as the governance lane does*: those lanes are small, a conversation is not.
+
+**Limits, named:** a writer's first statements, missed with nothing older of theirs held, are not seen as a hole. A hole
+nobody can fill (an earlier wording of an edited line) is named at every connect. A hole is filled at a connect, not
+before. An answerer on an older build ignores the field.
+
+## 2026-12-18 — A circle restored from a file stays marked until another member's statement lands, also over a restart (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a circle restored from a recovery file may miss a member who joined after it was written, so a stranger
+refused there is asked back for the membership lane. The mark that allows it was kept in memory, and any answer cleared
+it, also one that held nothing.
+
+**Decision:** the mark is kept in the device's own vault, beside the restore's other keys (`restoredCircleAskBack.js`). It
+is cleared only when a statement by another member landed there and the folded roster names its author as a member. At
+most 20 addresses are asked back per circle in ten minutes (`restore.askBackMax`, `restore.askBackWindowMs`).
+
+**Why a window:** a fixed number would let a stranger with that many addresses shut the real member out until the app is
+started again. With a window they can only hold that member up.
+
+**Limits, named:** a member who was in the file and comes back first clears the mark. Someone who joined later and whom
+that member does not know of is then not asked back.
+
+## 2026-12-18 — A sealed circle's key follows the member's current person key (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** when a member's device announced an address, the key owner's device gave it the circle's key at once, also
+when the roster only kept it as waiting for a person key not folded yet. A made-up word was enough. And when a person
+key moved on after a lost device, the addresses only the old one vouched for left the roster but kept the key: the
+owner's round looked at retired addresses alone.
+
+**Decision:** the roster names both sets on the row, `vouchedAddresses` and `droppedAddresses`. The announcement gives the
+key only to an address the roster shows. The owner's round (`keyAudienceCheck.js`), which now also runs when a person
+key lands, does the rest:
+
+- it gives the key to a vouched address that does not have it, the member being in, both asked again inside the write,
+  in a recipient-sealed circle too. An address that came without a word is not given it by the round, and neither is a
+  device this device banned itself;
+- it takes the key from a dropped address, once another address of that member is vouched for, where this device's own
+  grant note ties the key to that member. All dropped ones go in one rotation, in every round that finds
+  any: a lost device can have planted many, and no later round is promised.
+
+**Why a rotation and not a ban for a dropped address:** it may be a good second device that has not said its new word
+yet. A ban takes it out of the history as well, and it would lose what it could read. When the address is retired after
+all, the ban still reaches the history.
+
+**When such a device comes back** with a word of the current person key, it also gets the versions since it last held the
+key, in the key file and on the key lane. Only a device this round took out itself, and only in the same stay of its
+member: the mark beside the grant note names the join that stay began with, so a member who left and joined again never
+gets what was sealed while they were out. A newcomer, and a device that was banned, get the current version only. The
+device is put among each version's recipients, not in an extra envelope beside them: a later ban looks for it there,
+and a ban of somebody else drops the extras.
+
+**On the key lane** two wraps of one key are now both kept when each reaches somebody the other does not (at most 8).
+Before, the larger one won: a version sealed again for a returning device, after a lost device was banned from it, is as
+large as the first, and which of the two stayed was chance.
+
+**Why apart from `retiredAddresses`:** a retirement is signed and has a place in the lane; what a retired address signed
+before it still counts. A dropped address has neither.
+
+**Alternatives:** *ask the door again when a person key lands*: the announcement is not kept, the row is. *Take a dropped
+address out at once*: a member whose own new word is still on its way would be without any device in the circle.
+
+## 2026-12-18 — A chat line or a list item refused or dropped when the sender gave up on an address is told again too (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a membership statement whose copy to a given-up address was refused, or dropped from the hold, is told again
+when that address shows life. A chat line and a list item in the same case were remembered by nobody, so the member
+waited for a catch-up.
+
+**Decision:** the same memory keeps them (`membershipLateRecipient.js` `notReached` and `heldRefused`), each told again by
+its own lane's fan, under the same message id, once, to that member when the roster names the address, else to the
+whole circle. No new store.
+
+**Two bounds, not one:** per circle the memory keeps the newest 200 membership statements and, apart from them, the newest
+50 chat lines and items. A refused line stays until its address shows life, so in one shared bound 200 lines pushed out an
+older address revoke. Content has the lower number because each line is a fan of its own when the address comes back; the
+member's catch-up brings the rest. A line the log still says somebody waits for is kept outside both, as before.
+
+**Limits, named:** the memory is this run's alone: after a restart of the sender in between, the member's catch-up brings
+it (the entry above).
+
+**The bubble (Fable ruled, the same day):** telling a line again is a retry, so its bubble does what a tap on retry does:
+from failed, through sending, to maybe-received, and never further without a receipt. Only when nobody's copy is refused
+or failed any more; a copy this device let go because its time ran out or the hold was full keeps the bubble on failed.
+The sender's memory says it on the log (`delivery-state`) and the bubble follows the log, on every shell.
+
+## 2026-12-18 — A removal takes the key from every device of the removed member (Fable ruled)
+
+**Status:** decided; built with this entry, also for the removal the point carries out for another device of the person
+(the act carries the addresses that device read from the member's row; the point adds its own roster's, one shared
+reading, `removalAddressesOf`).
+
+**Limits for a person:** changed, A member you removed
+
+**Context:** a removal rotated out the one key the key owner's member list holds for a person and then dropped every
+grant note about them. Their other devices kept the circle's key, with a ban too, and no later round could say whose
+those keys were.
+
+**Decision:** the removal names every key this device noted for that person. They leave in the same rotation, and a ban
+seals the history again without any of them. The notes go only after that write: when it failed or never ran, the
+owner's round still finds the keys. That round, which took out one holder a time, now takes out everybody the membership
+lane places out, in one rotation, each asked again inside the write.
+
+**Also without an entry in the member list:** that list is filled at a start and can lack the person; the noted keys are
+taken out all the same. A key that a member who stays holds in the list is never among them.
+
+**Limit, named:** the removal takes every address on the member's row too, vouched, dropped and retired. A key neither
+noted here nor an address on that member's row (another admin granted it, to an address the row does not name) is still
+kept and counted, as before.
+
+## 2026-12-18 — An owner restored on a new phone notes whose the keys in the file are (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, A member you removed
+
+**Context:** the notes that say for whom a key was granted are on the owner's phone only, and the recovery file does not
+carry them. Restored on a new phone, with the key file on a pod, the owner had no notes, so removing a member left that
+member's second device in the key.
+
+**Decision:** the owner's round notes a key that is in the file without a note, when its address is one the current person
+key of a member vouches for (`vouchedAddresses`) and that member is in, asked in the same round. There the address and
+the person each name the other: the address signed for the person, the person's key for the address. A note that is there
+is never changed. Nothing on this device's own person's row is noted: those addresses move by that person's re-key,
+which bans the old one itself.
+
+**Limits, named:** an address already dropped or retired before the restore, and one without a word, have nothing that ties
+them to the person: their keys stay, counted as unmapped, until a later key file leaves them out. So do the owner's own
+other addresses, until the owner's next re-key. The memory of devices taken out or banned is gone with the lost phone as
+well: a device taken out before the restore gets the current version when it comes back, not the ones it missed.
+
+**Alternative:** *carry the notes in the recovery file*: a file is as old as its last export, so a note in it can be
+missing or name a key that has moved on; the roster says it now.
+
+## 2026-12-19 — A restored owner takes the circle's key from the key lane (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, A member you removed
+
+**Context:** the recovery file carries no circle key. Without a pod, an owner's new phone found no key file and made a new
+version 1 beside the circle's own versions; the next removal made a second version 2, and the removed member could go on
+reading what the others sealed under the first. With a pod the file was there, but the new phone's controller key was not
+in it, and every grant opens the key with that one: nobody could be let in until a removal rotated the key.
+
+**Decision:**
+- No key file: the key comes from this device's key lane. A first key is made only when the lane answered and holds
+  nothing; "answered" is the restore hold's word, so "I was alone here" counts as an answer. Until then there is no
+  producer, and both shells build it when the hold answers.
+- While the hold stands no version is changed where the file is there either (`KEY_HISTORY_PENDING`); the round that runs
+  when the circle answers takes out who left.
+- A new version is above the highest the file AND the lane hold.
+- A key that the lane holds at or above the file's version and the file does not (it came late, or another admin without a
+  pod made it in their own file) is taken INTO the file, no rotation. When it reaches a key this device took out or
+  banned (and the roster does not have standing again), or one this device NOTED for a person who is out, the owner's
+  round rotates once, above both: to the file's holders, less who is out, and less whom the late key does not reach
+  unless this device's roster has them standing. So two admins who each took out another device arrive at the same
+  holders. A brake besides (`keys.rotatePastMax` in `keys.rotatePastWindowMs`, per key
+  taken out), for rosters that differ for a while. A device whose self is no admin any more rotates past nothing. The
+  round also runs when a key statement lands.
+- The new phone opens, grants and rotates with the key of its own address, which the circle's key already lists (the entry
+  below).
+
+**Limits, named:** the hold also lifts when the person's own history was read back from a pod and the answer window ended;
+a circle whose members were all offline then counts as answered. A late key that reaches a removed person's device which
+this device never noted is taken, not rotated past. The round looks at its own notes and at what it took out, not at the
+addresses the removed person had vouched for, so such a device reads on under that key, also where its address is known.
+Until the round has run, a member can seal under a late key that a removed person holds; where the brake held, until a
+round after the window.
+
+**Alternative:** *rotate past every key the file does not know*: two admins without a pod would go on above each other for
+ever. *Carry the key in the recovery file*: the file would then open the circle for whoever finds it, and it is
+as old as its last export.
+
+## 2026-12-19 — A device has one key in the circle's key: the one of its own address (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
+
+**Context:** each device made a random second key per circle, the controller key, and kept it in its vault. It stood in the
+circle's key without an address, a person or a device. A retire takes out the addresses of a lost phone and could not see
+this one: measured over a real restore, the lost phone opened the next version of the key and read what a member sealed
+under it, with and without a pod; a revoked tablet that had opened the circle on the shared pod too.
+
+**Decision:**
+- There is no controller key. The key of the device's own address in the circle opens, grants and rotates, as a share
+  outside the circle already did. A retire takes that one out.
+- A re-key moves the address first and changes the key after it, and the app can be closed in between. So the device keeps
+  in its vault the pair the key was last SEEN to list for it. Every change of the key first seals the own key in by that
+  pair, every version, in the same write; the pair is let go when the key is seen to list the new one. Also at the start.
+  A kept pair that cannot be read is not written over while the key lists no other address of this device.
+- **Only a device the key lists changes it.** A device that was put out may still reach the pod. It is not let in by the
+  random key of an older build, and it makes no rotation, which would list its own key again. The price: a device whose
+  address was left out of the key cannot rotate itself back in; a device that is listed lets it in.
+- The rotation a cut-off re-key still owes is tried again on a restored device when its history there answered.
+- A key file of an older build: each device takes its OWN controller key out, once, with one rotation, history too, and
+  then deletes it from its vault.
+
+**Limits, named:** the controller key of a device that is gone already cannot be named by anybody and stays in the key,
+counted as unmapped: only circles from before this build have one. An older device's own key file that it does not
+administer keeps its controller key as well.
+
+**Alternative:** *keep the controller key and take every key nobody can name out at a retire*: a share outside the circle
+stands in the same file and would go too. *Announce each device's controller key*: one more key to bind to a person, for
+nothing the address key does not do.
+
+---
+
+## 2026-12-20 — A proposal, a vote and a report are told again to a member whose address lands later (Fable ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** a fan reaches the members whose circle address the sender holds at that moment. Membership statements, chat
+lines and list items are remembered for the others and told again (the entries of 2026-12-18); governance statements were
+not. A vote cast just after somebody joined did not reach them, and a removal it decided did not hold on their device until
+their next catch-up.
+
+**Decision:** the governance and report fans go into the same memory (`lateRecipientWaits.js`), the same signed statement
+under the same message id, to that member when the roster names the address, else to the whole circle, also when a
+copy was refused or dropped. They share the bound of 50 per
+circle with chat lines and items.
+
+**A report is told again to its readers only**, the admins and the person who filed it, worked out at that moment
+(`reportLane.js` `reportRetellTo`, the rule the catch-up serve applies). When nobody can be named, nobody is told; it is
+never the whole circle.
+
+## 2026-12-23 — A circle's files are kept by every device, the box included; deleting a post deletes its file on that device only (Frits ruled)
+
+**Context:** a file posted in a circle travels to the members' devices (the fan bucket, up to about 150 KB) or is asked
+for from the member who posted it (`circle-media-request`). A member who was away asks while the poster may be away too.
+The box is the device that is on all along, and it kept no file.
+
+**Decision:** the box keeps a circle's files as the shells do (one file per key under its data folder, sealed at rest,
+`createFileBlobStore` under `sealedBlobStore`) and answers a member's ask for a file it holds, by the same rules as a
+phone: only a member on its own roster, only for the circle the file is held for, one asker once per key per few
+minutes. **Deleting a post deletes its file on the device where it is deleted, and nowhere else**: the other members'
+copies are theirs, as the post they already read is.
+
+**Not:** a delete that reaches other devices (a member who has the file keeps it, as they keep the post's words); a box
+that keeps what no member posted.
+
+Limits for a person: changed, Files in a circle
+
+## 2026-12-23 — Quiet on Nearby is not seen and not seeing (Frits gets a later choice)
+
+**Context:** on two phones a device on Quiet still made a newcomer show "1 more here". The quiet device dialled every
+device it discovered; a dial hands the newcomer its key and a link, and names come over links. A link opened before it
+went quiet kept carrying its key, and a hello that reached it was answered with a challenge it signs, which shows its key.
+
+**Decision:** while a device hides on an open Nearby view (Quiet, no level chosen yet, or appearing as nobody), it opens
+no link, answers no hello, and closes every link it holds except a sibling's (another device of the same person, proven
+by the whisper). The room lists only devices that announce right now. So a quiet device is not seen, and it sees nobody
+either; the screen says so. At rest (the view closed) it dials again, so a phone still finds its own siblings. Siblings
+both on Quiet meet over their other routes (relay, NKN).
+
+**Not:** seeing the room while unseen. That would need names without a link; Frits may choose it later.
+
+Limits for a person: changed, Quiet on Nearby
+
+---
+
+## 2026-12-23 — The person's own "+" and a circle's chat send other people's words to a model by the ROUTE; acting in a circle is by card (amends 2026-11-17)
+
+**Status:** settled (Frits, 2026-12-23, after a discussion on a clickable sketch); not built yet.
+
+**Context:** 2026-11-17 let the own "+" send the person's own things only, never a circle's rows, because setting your
+own route is your agreement about YOUR data and a circle's rows are other members' words too. Frits wants the "+" to be
+the one place to start anything, safely, with risks that can be explained. Two questions were mixed in that sentence:
+what the "+" may DO in a circle, and what a model may READ.
+
+**Decision:**
+1. **Doing.** The model may propose an act in a circle; it is shown as a card the person approves, except as rules 2
+   and 4 say. Proposing sends the person's line and the names of the acts, not the circle's rows, so this needs no
+   consent beyond 2026-11-17. The four levels per persona (off · look things up · own things · things in my circles
+   when I approve them) stay as they are, for now.
+2. **Without asking.** A card carries a box "next time, send to this one without asking". It is a yes for ONE target
+   (this bot, this circle), kept on the persona, listed and removed in the persona's settings; the "+" is never offered
+   the act that changes it. For a target with other people in it, the yes covers only a line the person typed
+   themselves: when a model wrote or changed the words, the card shows them. For a bot that is the person's alone it
+   also covers a line a model worded.
+3. **Reading.** Other people's words (a circle's rows, a reply from a circle or a bot that carries them) go to a model
+   only on a route nobody outside can read: a model on the person's own machine, or a confidential route this app has
+   checked itself. On a company's route they are not sent; the "+" says why and offers to send them for this one
+   question, with the senders' names left out. A confidential route the app has NOT checked counts as a company's
+   route.
+   *Amended 2026-12-23: except as rule 4 says, see "The circle says how its members' assistants behave in it".*
+4. **A circle whose members are all the person or bots of theirs** has no other person's words in it: there the "+"
+   reads and acts without a card, on any route. It is judged every turn; a bot that brings in messages from outside
+   (a chat service) does carry other people's words.
+   *Replaced 2026-12-23, see "The circle says how its members' assistants behave in it".*
+5. **A reply is a quote.** What a bot or a circle answers is shown in the "+" as a quote from that thread, with a link,
+   and is not kept in the "+" conversation's memory.
+6. **The person's own things** still go as written (2026-11-17). Before text that has the form of a bank account
+   number, a citizen number, a phone number (Dutch mobile or landline, or international with + or 00) or an e-mail
+   address goes to a company's route, the "+" asks, once per kind if the person says so. It knows the form of such a thing, not its meaning.
+7. **A circle's own chat follows rule 3**, the same rule in the same place. Until now it sent the circle's items to
+   whichever model the circle's policy names (the circle's own machine, a company's, or each member's own), with no
+   look at who can read that route.
+
+**Alternatives / why:** a new level per persona for "acts at once" — the levels measure how heavy an act is, and a
+stored level 3 would have changed meaning under people. A filter on names instead of a rule by route — it only
+strips sender fields, names inside a text stay, and it protects nothing where the text is read anyway. A consent
+card on every question — rejected in 2026-11-17 for the same reason as then. Persona types (a "work" persona that is
+stricter by default) — the risk of a work persona is its route, which the route line already says.
+
+**Consequences:** rule 7 changes a shipped behaviour. The page on what a person's account can and cannot do gains a
+heading on what a model the person set reads. The name hiding on "send this once" covers sender fields only, and the
+words must not promise more. Nothing is built by this entry, so the line below says unchanged; each PR that builds
+rule 3, 4 or 7 writes that heading on the page and a line here that names it.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — A match always states its reason, and two seekers do not meet
+
+**Status:** settled (Frits, 2026-12-23). Rule 1 has been in the code since the matcher was written
+(`packages/agent-registry/src/driverMatch.js`); it was never recorded here. Where a judge gives no sentence the code
+says a fixed "a semantic match", which is not the judging model's own sentence. Rules 2 to 5 are not built yet.
+
+**Context:** a person's phone compares what arrives (a post on a circle's board, an ask from someone nearby) with that
+person's own offerings and interests, including ones they show nobody. Nothing is sent to anyone for it; a
+model reads it only as rule 5 says.
+
+**Decision:**
+1. Every match is shown with the reason it was made: the shared label, or the judging model's own sentence. A score is
+   never a reason.
+   *Amended 2026-12-27 (Frits): a model's reason may be loose (a synonym, a related word), but there must be one. A
+   model's yes without a reason, or an answer that is not a yes or a no, is dropped, and the person is told, so they
+   can judge their model; a setting of theirs (`match.judge.dropUnusableSilently`) drops such answers without a word.*
+2. What meets what follows the two sides of a thing: an ask meets an offering; an offer meets something the person is
+   looking for; a post on a hobby or an interest meets the people who share it. Two people looking for the same thing
+   do not meet.
+   *Amended 2026-12-27 (Frits): a post that states neither side, nor that it is on a topic, meets nobody.*
+3. A match on the category alone is weaker than one on a label: it is worded differently and never notifies.
+4. The person steers it per offering or interest, per circle: off, quietly, or with a notification; and every match
+   can be dismissed, for this post or for that label. All of it stays on the person's own device.
+5. A model may judge a match only when the persona has said yes to that, as today, and only on a route nobody outside
+   can read (rule 3 of the entry above: the person's own machine, or a confidential route this app has checked itself):
+   the post is another person's words. There is no "send this once" for a match.
+   *Amended 2026-12-23, see "A company's model may judge a match when the person chooses it".*
+
+**Alternatives / why:** matching on labels alone, as built — a person looking for a hammer was matched with another
+person looking for one. A count for the asker ("3 people match") — in a small circle a count is a name.
+
+**Consequences:** the matcher reads a post's intent and a driver's kind. Labels come from one shared word table
+(Dutch and English onto one label); hobbies and interests have labels and no category.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — "Use for matching" is a three-way choice with a key of its own; its default is read on the owner's device only (amends 2026-07-18)
+
+**Status:** settled in the design Frits agreed (2026-12-23: off, quietly, notify me; a new offering notifies, hobbies
+and interests are quiet); built with this entry. The wording of this entry is the builder's and waits for Frits's reading.
+
+**Context:** 2026-07-18 gave a property three independent boolean axes: disclosed, matchable, requestable. Nothing on
+the owner's own device read `matchable`: the phone compared every driver with every post and notified on every match.
+Frits wants to steer that per driver per circle in three steps, and a boolean cannot hold three values (the setter and
+the reader both coerce it).
+
+**Decision:**
+1. The choice is one of `off`, `quiet`, `notify`, kept under a key of its own (`matchMode`) beside the three axes, per
+   driver per circle. Setting it moves `matchable` with it: `off` is false, `quiet` and `notify` are true. The three
+   axes of 2026-07-18 stay three booleans and stay independent of each other.
+2. `off`: the owner's phone does not compare that driver with what arrives in that circle. `quiet`: a match shows as a
+   line under the post and never notifies. `notify`: it also notifies the owner. Nothing is sent for any of the three.
+3. Where the owner chose nothing, the value is the default of the driver's kind: what a person offers or looks for
+   notifies, a hobby, an interest or a motivation is quiet. Outside any circle (an ask from someone nearby) the default
+   holds too.
+4. That default is read by ONE function, on the owner's own device (`onDeviceMatchMode`). It is never part of
+   `isMatchable`: that predicate decides what may be handed to another device for matching (`releasedForMatching`), and
+   a default there would hand over every driver its owner never chose for.
+
+**Alternatives / why:** a third value in `matchable` itself — every reader of the boolean would have to change, and the
+entry of 2026-07-18 says booleans. Writing the default into every existing driver's record — it changes what people
+have stored without their doing, and a later change of the default could not tell a choice from a leftover. Putting
+the default in `isMatchable` — see rule 4.
+
+**Consequences:** a hobby, an interest or a motivation that matched and notified until now is quiet until its owner
+says otherwise. A match's notification can be switched off per driver per circle. The profile screen gains a line per
+driver per circle. The box sends no match notification at all today (it composes no handler for a post that lands);
+this entry does not change that.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — A company's model may judge a match when the person chooses it (amends rule 5 of "A match always states its reason")
+
+**Status:** settled (Frits, 2026-12-23); not built yet.
+
+**Context:** rule 5 of that entry let a model judge a match only on a route nobody outside can read, with no way past it.
+Frits: a company's route may judge a match too, and that is up to the person in the end, because the app cannot enforce
+it. A circle's own settings, for where its words may be read and for "no model" (a circle's default), still count, until
+the person goes past each on purpose.
+
+**Decision:** rule 5 becomes:
+
+> 5. A model judges a match only when the persona has said yes to that, as today. By default it judges only on a
+>    route nobody outside can read. The person may widen that to any route, per persona, after a warning that names
+>    what is then sent to a company: the other person's post and the person's own offering or interest, a hidden one
+>    included. A post from a circle whose words stay on closed routes (rule 4) is then still not sent, unless the
+>    person widens that too, per circle, with the circle's setting named in the warning. A post from a circle set to
+>    "no model" is not judged at all, on any route, unless the person overrides that, per circle, after a warning that
+>    names that setting; it is the same yes as for their own "+". Each yes is kept on the
+>    persona, listed and removable there, holds until the person switches it off, and is never offered to the "+".
+>    A nearby ask from a stranger has no circle: the persona's widening alone decides. There is no "send this once"
+>    for a match.
+
+**"Rule 4" in that text** is the circle's setting "Where this circle's words may be read", whose default is: only on a
+route nobody outside can read. It is in the new rule 4, in the entry below, not in the rule 4 the "+" entry began with.
+Until the setting is built, every circle counts as one whose words stay on closed routes.
+
+**Not enforced:** the judging happens on the member's own device, where nobody else sees it. A changed app can send a
+circle's post to any model. So the circle's settings are norms here, not locks, and the app must not present them as one.
+
+**Alternatives / why:** closed routes only, as rule 5 said: stricter on paper, but it binds only people who keep this app
+as it is. The persona's yes alone, for every circle: it would pass over what a circle chose without the person noticing.
+An offer per match, as the "+" has for one question: a match is judged when a post arrives, with nobody there to ask.
+
+**Consequences:** three standing choices, each with its own warning: any route (per persona), past a circle's closed routes,
+and past a circle's "no model" (both per circle). The last lifts "no model" only, not the route. The author of a post is
+not told that a member's model at a company may read it. Nothing is built by this entry, so the line below says
+unchanged; the PR that builds it changes the limits page and says so.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-23 — The circle says how its members' assistants behave in it (replaces rule 4 of the "+" entry, amends its rule 3)
+
+**Status:** settled (Frits, 2026-12-23); not built yet.
+
+**Context:** rule 4 of the "+" entry let the "+" read and act without a card, on any route, in a circle whose members are
+all the person or bots of theirs. Frits asked whether that is too strict: he wants to steer things from his assistant in a
+circle of housemates with home automation, a public game circle, and a work circle of people and agents. In none of
+those is "everyone here is me" true, and whose bot a bot is cannot be proven. What matters is what the circle agreed.
+
+**Decision:** rule 4 becomes:
+
+> 4. **The circle says how its members' assistants behave in it**, in two settings changed as any setting of the
+>    circle is. "An assistant asks first" (default: yes): when a circle switches it off, a member may let their "+"
+>    do the circle's ordinary acts without a card, also in words a model chose; a role, a removal, the rules and a
+>    key are a card everywhere. "Where this circle's words may be read" (default: only on a route nobody outside can
+>    read): when a circle widens it, rule 3's offer is not asked there. Both are what this app does by default. They
+>    are not locks: a member who runs another app, or who copies the words out, is not stopped, and the app says so
+>    where the settings are shown.
+
+And rule 3 gains "except as rule 4 says". Rule 7 stands: a circle's own chat follows rule 3, and so reads the same setting.
+
+**Settled with it (Frits, 2026-12-23):**
+- One admin may widen either setting for everyone, where the circle lets any admin change its settings (the default).
+- A circle's "no model" is its default, and by default it holds for a member's own "+" and for the match judge too. A
+  member may override it, per circle, after a warning that names the circle's setting (Frits, 2026-12-24). It is one yes
+  for both: for their own "+", and for judging that circle's posts (rule 5, the entry above). The yes is kept as
+  rule 5's widening is: on the persona, listed and removable there, never offered to the "+". It lifts "no model" only:
+  on which route the words may then go is still rules 3 and 4. The circle's own chat stays without a model.
+- Someone about to join is told, by the app and not by the circle, when either setting is wider than its default.
+
+**What ends:** the automatic case. A circle of only the person and their bots starts with both defaults like any other;
+its one admin widens both in one save. Nothing of the old rule 4 was built, so no circle changes.
+
+**Not enforced:** nobody can see whether a member's app showed a card, whether it kept to a circle's "no model", or where
+it sent the words it may read. What does bind is who may change the settings, and every act the circle puts to a vote. The line at joining repeats what the
+inviter's device said. On a company's route the senders' names are replaced; a name inside a text stays.
+
+**Alternatives / why:** ownership as the test, as rule 4 had it: it needs proof that a bot is "mine", and it helps none of
+the three circles. Making every member agree to each act before it runs: the game and the light switch would stop working,
+and it still could not see how an act was made. The person alone decides: other members' words are not theirs alone.
+
+**Consequences:** which acts are "ordinary" is said per act, in the act's own declaration, with no as the default; how heavy
+an act is does not say whom it touches. In a circle that widens the second setting, what a member writes may be read at
+a company by another member's model. Nothing is built by this entry, so the line below says unchanged; the PR that builds
+the second setting changes the limits page and says so.
+
+Limits for a person: unchanged
+
+## 2026-12-23 — A question about an offering is a typed private turn, kept on the person's own devices (amends two entries of 2026-07-18)
+
+**Status:** settled (Frits, 2026-12-23, after a second opinion that compared seven ways); built with this entry.
+
+**Context:** two entries of 2026-07-18 describe the requestable bridge: an op `requestOffering` on the host agent that
+mints a `request` task the owner accepts, adapts or refuses. As built it was a local demo: no other person's device could
+reach it, and it did not check who asked. Making it real by minting into a circle's store would show every member of
+that circle who asked whom, because a circle's store syncs to all of them.
+
+**Decision:**
+1. The op `requestOffering` is gone.
+2. A question about an offering mints no task. It is a field on an ordinary private turn (`offeringAsk` on
+   `contact-msg`; the answer is `offeringAnswer`), so it passes the contact door as any private turn does, and it is
+   kept as one row on the person's own devices. Accept, answer and decline are state on that row. It travels SEALED or not
+   at all: where no seal can be made for that member the asker is told it cannot go privately now and nothing leaves, and
+   one that arrives unsealed is not listed. The same holds for an answer. There is no option to allow it.
+3. In the alpha `requestable` is honoured only where `disclosed` is on, for the same offering in the same circle. The
+   axes stay three in the data. An offering shown as a category only has no text a member can name, so it cannot be
+   asked about: a question that names it ends as unknown.
+4. `requestable` decides where a member's question LANDS: in the person's list, or among their messages. It gives nobody
+   the right to write, and takes it from nobody; that is the door's. In the alpha no bot asks on someone's behalf.
+5. A question goes to the member's address in the circle it names, never over the route two contacts share: that route
+   names the persona, not the circle the offering is shown in.
+6. A question that does not reach the list (another circle, not a member of it, an offering that is unknown, not shown or
+   not askable) is not dropped: its words are a plain message with a remark only the owner sees, and one code goes to
+   the refusal log. Nothing different is sent back, and no question gets a delivery receipt, kept or not, so the asker
+   cannot tell a hidden offering from none. The owner does see that someone named an offering they do not show.
+   A persona that does not let circle members write first holds the turn as a message request, with its words only: it
+   never reaches the list, and accepting the request later gives a plain message.
+7. The person who declines decides whether it is said: "Decline and say so" sends one turn, "Decline quietly" sends
+   nothing, and a question can simply be left. An answer is taken only for a question this person asked, from the address
+   it went to.
+8. There is no daily number for questions. A question the list takes does not count against the door's budget for
+   someone the person never wrote to; there is one open question per member per offering, and a second one updates the
+   first. A member who keeps asking is blocked, the whole person, per device. A question the list does not take is an
+   ordinary message and counts as one; otherwise naming anything at all would be a way past the budget.
+   *Amended 2026-12-27 (Frits): no question counts. A question from a member of the circle it names, to my address
+   there, never counts against that budget, whether the list takes it or not; a turn that only claims to be a question
+   (its sender is no member there) is an ordinary message and counts. The device's own cap on turns per hour from people
+   it does not know still holds for these questions: it protects the device, whoever writes. A member's question the
+   door refuses for real (too large, over that cap, nowhere to hold it; never a repeat of one already decided) is told
+   to its sender as not delivered, once per question (not when the person's list already holds that question), by a
+   notice that is not stored as a turn (so the sender does not count as written to), with fixed words that say nothing
+   about the offering.*
+9. The setting does not travel. Ask on something a member shows always sends the question; the asker's phone does not know,
+   and does not say, whether questions about it are on. Switching it on for something not shown is refused by the op. An
+   offering shown as a category only has no Ask button.
+
+**Alternatives / why:** the task in the circle's store: see the context. A message kind of its own: it would need its own
+door, and the contact door already decides who may write. A plain message with nothing typed: simplest, and what every
+failed question falls back to, but then there is no row, so no list, no accept a later step can build on, and nothing for
+the switch to decide. Telling the asker why a question failed: it would let any
+member find out what someone offers and does not show. Asking about something that is not shown, the 2026-07-18 entry's
+own example (a drill): it needs a way to say that something can be asked for without saying what, which nobody designed.
+Publishing the setting on the roster row, so that Ask could open the conversation where it is off: a new field every
+member reads, stale after a change, for something the owner's own phone already settles.
+
+**Later direction:** a task may follow an accept, never precede it. Once the owner accepts, the two may make a task of it,
+with accept, counter and decline; that keeps the 2026-07-18 idea that a request to a person is a task, at the point where
+the person has said yes. Not built.
+
+**Consequences:** a device on an older version shows a question's words as a plain message. The door's daily budget for
+someone the person never wrote to holds for messages, and not for members' questions (amended 2026-12-27). A function profile (a bot) keeps no such list: the words
+reach its assistant as any message's. `requestableBridge.js` is deleted from
+`packages/item-store`: only tests reached it.
+
+Limits for a person: changed, Who can put a question in your list
+
+## 2026-12-24 — A re-key says both facts before it moves: the next address, and that the old one is retired (the coordinator ruled, after two second opinions)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
+
+**Context:** a re-key retired the address it left as its last act, signed by the new address. An app closed in between left the
+old address standing, and a lost phone holds that address. The same day the retirement was made to survive that: signed and
+kept before the move, finished at the next start. What stayed open is the device that never starts again.
+
+**Decision:**
+- Three rounds over all circles, before this device moves: every introduction, the hand-over of the next root to the person's
+  other devices, every retirement. The retirement is today's `address-revoke`, sent by the old address itself: it binds by the
+  root's reveal, not by its envelope. The statement only; the ban of the key follows the move.
+- Its cut is the introduction. The reveal kept beforehand is replaced in the write that follows each introduction, so no two
+  cuts for one address leave the device. An introduction that went by the live announcement only has no place in the chain:
+  that circle's retirement waits until after the move, as before.
+- The whole statement is signed then, by the address being left, and kept with the reveal (added 2026-12-25). An app closed
+  before it was said sends that very statement at a later start. Signed only at that start, it was a first statement on the
+  next address's chain, beside one of the person's other device that had moved on: a fork, and a role that device had given
+  was undone. The re-key that runs on still signs one of its own right after its move: by that first statement a restored
+  device sees that a lost one had been at the address too.
+- From the first introduction until this device has moved, the person's own acts in those circles wait, and are then signed by
+  the next address (added 2026-12-25). Signed in between by the old one, past its introduction, no member took them: a role
+  given in that moment never counted. So one statement of the old address follows its introduction, the retirement.
+- The next root is kept sealed from before the first introduction, as `next` in the one circle-root slot. The start makes the
+  move with it when the own row shows that address, and gives it up when the row shows it retired or left.
+- The lane's introduction carries the person key's word, so another admin's device may grant the next address the key without
+  the person's device. A word that does not verify counts for nothing, neither for the address nor against it.
+- A re-key retires every live address on the own row that the phrase derives at some epoch, except the one it moves to: an
+  address that was introduced and never moved to may have its root on the device that is now lost. An address of a device
+  that holds no circle root derives from that device's own seed, and stays.
+
+**The price:** from the first retirement the kept next root alone is the person, in every circle, for whoever opens it; and
+the device has to finish the move, or the phrase is typed again. It is recoverable: the phrase re-keys above every epoch.
+
+**Alternatives:** *the reveal inside the introduction:* one statement, but a reveal kind of its own and a second carrier for
+every reader of a retirement. *Leave it at the next start:* a phone that is lost or broken in the middle of a removal leaves
+the person open to the device they were removing.
+
+**Not closed:** a circle with no other admin's device, while the person's own is off: the lost device cannot speak there, and
+reads on under the old key until the key changes.
+
+## 2026-12-25 — A connection is held to the circles ticked for it, at the person's own device
+
+**Status:** decided (the coordinator ruled the shape, from the designer's view); built with this entry.
+
+**Limits for a person:** unchanged
+
+**Context:** the pairing form shows the person's circles to tick beside the acts. The ticked circles only chose what the
+view's mirror lane carries: the act tokens named no circle, so a program allowed to list the open items for one circle
+could name another circle in its call and be answered. The screen said something the app did not do.
+
+**Decision:**
+1. The circles ticked bind the acts. The person's own device checks every call a connection makes, reads included, at
+   its A2A door, against the circles in the grant the call's token belongs to (the active entry on the grants lane, so
+   a grant made earlier is held too). A refused call is refused before the op runs.
+2. A one-circle act must name a ticked circle as `circleId`; a call naming another circle, none, or the circle only as
+   `groupId` is refused (`circle-not-held`).
+3. Every read says what it ranges over: `reads: { scope: 'circle' | 'circles' | 'person' | 'device' }`, the read's twin
+   of `writes.scope`. A read across circles is refused unless every circle is ticked (`across-circles`), never filtered
+   to the ticked ones afterwards. A read that declares nothing counts as across circles; a guard holds that every read
+   on the pairing form declares one. Acts on the person's own things and on this device need no circle.
+4. "Every circle" is a tick of its own (`reads.circles: '*'`), made on purpose. With no circle ticked a connection
+   reaches no circle: only the person's own things and this device.
+5. The form greys an act the circles ticked leave off, with one line of reason, and grants only the acts left on.
+
+**Alternatives:** *filter the answers to the ticked circles:* the larger version; it belongs with the lanes, and an act
+that runs half-way is harder to read than one refused. *No circle ticked means every circle:* what the form never said;
+nothing used a connection yet, so nothing breaks.
+
+**Not closed:** the household bot's screens are held to a person's role, not to circles.
+
+## 2026-12-25 — The pod copy carries each circle's member list by default, sealed (Frits decided)
+
+**Status:** decided; built with this entry. The switch moved to My data in #2171 (Frits, 12-25 answer sheet item 12): a
+plain switch in the pod section, no longer on the Advanced screen.
+
+**Limits for a person:** changed, The words alone do not bring back your circles
+
+**Context:** the pod copy of the registry carried each circle's rules rows (its name) and, only when the person turned
+it on, the member list. Off was the default (2026-11-30: the history mirror was to carry membership). On a phone walk a
+circle came back from the pod named, with nobody to reach: the restore had no member to announce itself to, and the
+mirror is not there when the pod was attached late or the history was never written.
+
+**Decision:** `pod.carriesMemberLists` is on by default. The member list rides in the one sealed body of the pod copy, as
+the recovery file carries it. A restore from the pod makes the same bootstrap offer a restore from the file makes: each
+circle's other members are told this device's new address and asked for every lane, and a circle the person is alone in
+still has its connection point taken up. The switch is on the Advanced screen (developer mode only, for now).
+
+**The price:** the person's pod now holds, sealed, who else is in each of their circles. The host sees one sealed body and
+cannot read or count it; whoever has the person's recovery words can.
+
+**Alternatives:** *keep it off and rely on the history mirror* (2026-11-30): a restore with nobody to reach whenever the
+mirror is missing. *Carry it unsealed:* never; the pod host would read other people's names.
+
+**Not closed:** a persona's circles come back through the file only; the pod path makes the offer for the general self.
+
+Where it lives: `apps/basis/src/v2/paramsService.js` (the default), realAgent's `bootstrapRestoredFromPod` (the offer
+after a pod pull in a restore's start), `recoveryBootstrap.js` (one offer for the file and the pod). Proven by
+`test/restoreFromPodReachesMembers.relay.test.js`.
+
+---
+
+## 2026-12-25 — The "+" asks before text with the form of a number or an address goes to a company's model (builds rule 6 of 2026-12-23)
+
+**Status:** built, web and phone; the question and its answers settled by Frits (2026-12-23), the details below by the
+builder and open to review.
+
+**Decision:**
+- The check stands around the model call, on the device, so it judges all one call carries: the line, the person's own
+  things looked up for it, a read handed back. It asks on every route a company can read, and on a route it cannot tell.
+- "Do not ask again" keeps the ANSWER, not only the kind: a kind ticked with "without it" is left out from then on. The
+  list stands on the persona (`_send.unasked`), is written by its own op only, and is the one list for whatever is later
+  sent without asking.
+- An answer covers the values the card showed. Earlier turns are not asked about again: their values go as placeholders.
+
+**Alternatives:** *always leave the values out, without a question:* a person who asks about a number would get an answer
+about a placeholder and not know why. *Ask about earlier turns too:* one number would bring the card back on every turn.
+
+**Not covered:** the box's Telegram assistant does not ask; it has no such card.
+
+Limits for a person: changed, What a company's model reads
+
+---
+
+## 2026-12-25 — A circle's chat keeps other people's words off a route somebody outside can read (builds rules 3 and 7 of 2026-12-23 for the circle's chat)
+
+**Status:** built, web, phone and the box's Telegram door (its model's route comes with the model, confidential and
+checked on the box); search by meaning follows the route in one place (`resolveCircleEmbedder`), also folio's note search
+on web (the phone's is by words only). The rule is Frits's (2026-12-23), the details below are the builder's and open to review.
+
+**Decision:**
+- One rule for both doors, `routeAsksFirst`: a model on the person's own machine, or a confidential route this app checked
+  itself, gets what it got before. Every other route, an unknown one too, does not. This changes what the app did: until
+  now a circle's chat sent the circle's items to whichever model was set.
+- What stays: the items looked up for a line, what others said, the assistant's own earlier answers (they hold the
+  circle's lists), and a list the model asks to see before it acts. That list is shown to the person instead. The line the
+  person typed and their own earlier messages go.
+- The chat says so, with the offer to send them for this one question, when the assistant did not act and something had
+  stayed. Not when it acted, and not when it showed a list: then there is nothing to miss.
+- "Send it for this one question" asks the same line again with those words. The senders' names are not in them: a looked-up
+  item is its kind and its text, another person's message goes without its sender, and a read that is not a list is not
+  handed back. A name inside a text stays.
+- Search by meaning would give its model every item of the circle, so on such a route search is by words, also after
+  "send once".
+- An address set in the build and not by the person counts as local only when it is on this machine.
+
+**Alternatives:** *Ask before every line:* rejected on 2026-11-17 for the "+", for the same reason. *Refuse the line:* a
+request such as "add milk" needs nobody's words and would stop working. *Say it on every answer:* it would stand under
+every "added" too.
+
+**Not covered:** the circle's own setting that widens this is not built, so every circle has the default. The "+" does not
+read a circle's items yet; when it does, it takes the same rule. Nobody can see what another member's app sends.
+
+Limits for a person: changed, What a company's model reads
+
+---
+
+## 2026-12-25 — What an address said before a re-key binds on the content lanes by its own chain, whatever arrived first (the coordinator ruled)
+
+**Status:** decided; built with this entry.
+
+**Limits for a person:** changed, Remove a lost device
+
+**Context:** on the content lanes (chat, items, rules and votes) a retired address bound only what had landed on a device before
+its retirement did. A member who was away hears the retirement first and the lines after it, from another member. Walked with
+three real agents: the line was refused at every try, one member had it and the other never got it.
+
+**Decision:**
+- No new field. A retirement names the address's last membership statement (`upTo`), and a membership statement names, signed,
+  its author's last statements on the other lanes (`laneHeads`). Chat joins those. A content lane binds what the retired address
+  signed up to those statements, back along its own chain (`retiredContentCut.js`).
+- `laneHeads` names every last statement of the author, not one: a second device of the person at the same address has its own.
+- The position rule stays beside it. What a member already has does not disappear.
+- A line that arrives before its proof is kept in memory and judged again when the line its author signed after it lands: the
+  key lane's rule, now one shared helper (`keptToJudgeAgain.js`). At most 500 per lane and circle.
+- What the person signs on these lanes while the re-key moves their address waits for the move, as their membership acts do.
+  It is asked in the check every rail already makes before it signs, so a rail a shell builds itself waits too.
+
+**Alternatives:** *the chain instead of the position rule:* it would also refuse a line forged with the lost device's key that
+reached a member before the retirement did, but it takes away lines a member already has, wherever the chain has a gap.
+*A field of its own on the retirement:* the same facts signed twice.
+
+**Not closed:** that forged line still stands. A retirement whose last membership statement was signed before the newest lines
+(an introduction that went out by the live announcement only) does not name them, and they bind by position alone. A gap in
+the chain, such as a line sent again under the same id or one past its keeping time, ends the proof there.
+
+---
+
+## 2026-12-25 — A preference the person sees change runs at once from the "+", with the way back (the coordinator ruled)
+
+**Status:** decided; built with `setAppearance`.
+
+**Context:** nothing the "+" proposes runs without a yes. For how the app looks, a card asking "shall I make it dark?" asks
+about something the person sees a moment later and can judge better then.
+
+**Decision:** an own preference (weight 2, kind `preference`) whose effect is on the screen at once runs without a card, and
+the answer's button puts back what stood there, through the same op. Only that: an own item is still a form or a card, and
+what decides who reaches what stays on its settings screen.
+How the "+" itself talks (its memory of the conversation, the language it answers in) is not such a look: the memory is what it
+keeps of the person. The person's own command changes it at once; a model's pick is a card that says what would change.
+
+**Alternatives:** *a card as for every write:* one tap more for something undone in one tap. *No undo, "say it again":* the
+person would have to remember what stood there.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-25 — A line passed on from the "+" is one op, always a card, sent by the sends that exist (the coordinator ruled)
+
+**Status:** decided; built with this entry: the op and its card. "Next time without asking" came after it (its own entry below). The
+reply as a quote came last (rules 2 and 5 of 2026-12-23 on the "+").
+
+**Context:** a message to a circle had a card whose yes sent it outside the waist, so the person's model and the "/" list could
+not reach it, and there was nothing for a person or a bot.
+
+**Decision:**
+- `passLine` takes the words and a place (a circle, or a contact, who may be a bot). It replaces the old card's own way out.
+- It holds no send. A shell gives the agent its two: a circle line's and a contact turn's, with the contact's address and filter.
+- Who the line comes from is decided there: the person's self in that circle, or the persona that contact knows. The persona
+  chosen in the "+" does not change it.
+- It weighs as a circle's content (3), so a persona kept to its own things has none of it. A connection from outside never gets it.
+- Every line is a card, also to a bot: whose bot a bot is cannot be shown, and a model may have worded the line.
+
+**Alternatives:** *an op per kind of place:* three names for one act. *A send of its own:* a second way out that could miss
+the filter or the signature.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-25 — A removal waits until this device has caught up, and finishes by itself when that comes late
+
+**Status:** built, web and phone.
+
+**Context:** when the removed device was the one that signed for the person, the device in hand takes the signing over and
+signs nothing until it has caught up. The re-key did not wait for that. It moved, and the person key that proves the new
+address was not said yet, so members refused the person at the new address and went on admitting the old one, which the
+removed device holds. It was not repaired while the app stayed open.
+
+**Decision:**
+- The re-key waits for the catch-up before it says anything, at most 15 seconds (`ceremony.rekeyCatchUpWaitMs`).
+- Past that it goes on. At the catch-up the address is said again from the address left, and only then is that one
+  retired, in the same session. Until then nothing owed is said in that circle.
+- The screen says the removal is not finished, in place of "every circle refuses its keys".
+
+**Alternatives:** *Wait without a bound:* with nobody online a removal would never end. *Retire at once and introduce
+later:* the members would hold no address of the person at all.
+
+**Not covered:** a device that is kept and signs for the person: the next entry.
+
+Limits for a person: changed, Remove a lost device
+
+---
+
+## 2026-12-25 — A removal while another device signs: that device says the next address, and retires the old one
+
+**Status:** built, web, phone and the always-on device.
+
+**Context:** spine statements come only from the point, and an always-on device is the point when there is one (2026-10-31).
+A removal run on the phone then said its next address by announcement only, and could not retire the old one before it
+moved: an app closed right after the move left the removed device's address standing until the next start.
+
+**Decision:**
+- The phone does not take the signing over from a device that is kept. It hands the introduction of the next address to it
+  and waits for the answer, at most 8 seconds (`ceremony.introducedByPointWaitMs`); a device that cannot be reached is not
+  waited for.
+- The answer names the signed statement. There the old address stops: the phone signs the retirement with that cut, while the
+  recovery words are in hand, and hands it over too, before it moves.
+- An introduction is good for that short time only. Signed later it would stand past the cut, so nobody signs it then.
+- Between that statement and its own move, the signing device keeps the person's other acts in that circle waiting, as the
+  phone does.
+
+**Alternatives:** *The phone takes the signing over for the removal:* against 2026-10-31, and the two devices could fork the
+chain. *The signing device runs the whole re-key:* it would need the recovery words.
+
+**Not covered:** the signing device is away or silent. The removal goes on as before, with the announcement only, so an app
+closed before its end finishes it at the next start. The validity time is read on two clocks: a signing device whose clock is
+ahead refuses the introduction, with the same result; one whose clock is behind can still sign an introduction that came late,
+and that statement then stands past the old address's end.
+
+Limits for a person: changed, Remove a lost device
+
+---
+
+## 2026-12-25 — "Next time without asking" for a line passed on: a place on the one list, and only for typed words
+
+**Status:** built, web and phone.
+
+**Context:** every line the "+" passes on is a card. The rules of 2026-12-23 give the person a "next time without asking".
+
+**Decision:**
+- The place goes on the persona's list `_send.unasked`, beside the kinds of value, by the same op (`setSentUnasked`, `to`). One
+  list, one row on the persona's card in Mij, each place taken off by a tap.
+- A line goes at once only when it came by a command or a fixed phrase, the words stand in it as they were typed, and it means one
+  place that is on the list of every self the turn reads for. A line a model worded is a card, also for that place.
+- The box to tick stands only on a card with one place. With a choice the same words would be asked again.
+- It is kept once the line went out, and the answer to every later line says to whom it went.
+
+**Alternatives:** *a list of its own for places:* two lists behind one promise. *Also for a model's lines:* a wrong line would
+leave with nobody having read it.
+
+**Not covered:** the same words, typed for one circle, are asked again once the person is in a second circle.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-25 — The trust route: roles hand out no tokens (Frits decided)
+
+**Status:** decided, not built. Reverses 2026-07-18 "Roles are capability bundles that materialize signed cap-tokens on
+grant" and the role-token half of 2026-07-30 "Two token kinds, and only two".
+
+**Context:** who may do what is answered in several places at once: role vocabularies, door limits beside each other,
+and a role that was to mint signed tokens on grant. In a circle a ladder already exists: `acceptedFrom` on the lane
+statements, judged by the device that receives them. Membership stays tokenless (2026-07-30).
+
+**Decision:** Frits, 2026-12-25:
+- Roles hand out no tokens.
+- The op weight (`opWeight`) is the ladder at a person's own doors (a connection, a bot's screen, an agent, the "+"),
+  not in a circle.
+- In a circle a role is a signed role definition in the circle's settings, judged through `acceptedFrom`.
+- `external` leaves the role templates; it becomes a task grant to a non-member.
+- A ceiling per own device comes later.
+
+Nothing is built with this entry.
+
+**Limits for a person:** unchanged
+
+---
+
+## 2026-12-26 — The reply to a line passed on is a quote, read from its own thread and kept nowhere else
+
+**Status:** built, web and phone.
+
+**Context:** the "+" sends a line on and says so; what came back was only in the other thread. The rules of 2026-12-23 ask for a
+quote with a link, outside the "+" memory.
+
+**Decision:**
+- The "+" keeps with its own turn where the line went and when. The sheet reads the first line by somebody else that came in
+  there after it and shows it under that turn: where it is from, the words between quotes, a button to the thread.
+- Nothing is copied. The model's memory of the conversation is made of the "+"'s own turns, so the quote is not in it; a line
+  erased in its thread is gone from the "+" too.
+- A contact's line counts by when it arrived here. In a circle it is the first line by another member, which need not be an
+  answer, so the heading says "after your line".
+
+**Alternatives:** *the reply as a turn of the conversation:* the model would get other people's words on any route. *Every line
+that follows:* the "+" would become a second inbox.
+
+**Not covered:** a reply that comes in while the sheet stands open shows after the next turn or the next opening.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — An address its own person just rotated past is not given the key again, before anything says it was left (the coordinator ruled)
+
+**Status:** built, in the shared round every shell runs.
+
+**Context:** a removal cut off by a closing app rotates the circle's key past the lost device at the next start, before the
+hand-over and the retirement have reached the members. Another member's device then saw the old address on the row, vouched
+for, without the key, and granted it: the lost device got the new version and could open what was sealed under it until the
+next rotation.
+
+**Decision:**
+- The round does not grant a key that stood in a version before and that a rotation by the row's present address left out.
+- It is skipped, not banned, and only until a hand-over that names either address is on the row; from then on the existing
+  rules decide.
+- An address added after that rotation was in no version before it, so it is let in as before.
+
+**Alternatives:** *a ban at once:* a lost device that is the present address could put a good one out for good. *Only after the
+hand-over:* that is the gap itself.
+
+**Not covered:** in the same window a lost device that is the present address can keep a good device waiting for the key. A
+wait can be made up; a key that was handed out cannot be taken back.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — A device asks a circle's key lane before it changes the key by itself (the coordinator ruled)
+
+**Status:** built, in the shared round; web and phone hand it the ask.
+
+**Context:** a member's device that missed a key version, and then took the same lost device out by itself, made a second key
+of that version. Both are true and every device seals with the same one of the two; whoever lacks that one could not read
+what was sealed under it until their next pull of the lanes.
+
+**Decision:**
+- Before the round takes anyone out, or rotates past a late key, it asks the key lane once (own devices first, then the
+  members) and judges the whole round again with what came. The ask is the one that existed; nothing new is sent.
+- The wait ends at the first statement that lands, or after 2.5 seconds: a member with nothing newer stays silent.
+- A circle asked within the last minute is not asked again before a rotation, or a round that cannot write would never stop.
+- After a new version of its own a device asks once more, without waiting.
+- A person who removes a member or a device does not wait for the ask: that change is always needed. The ask after it covers it.
+
+**Alternatives:** *only after the rotation:* the second key is made each time and has to be carried by everybody. *Keep refused
+statements:* a store an outsider could fill.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — A search for the members' epoch ends when they answered in both lanes, not in one (amends 2026-12-17, "A search asks from the likeliest addresses first"; the coordinator ruled)
+
+**Status:** built with this entry.
+
+**Context:** the search a restored device's retire makes asks each member about the membership and about the keys. It ended when
+every member had answered in ONE lane, moved the device and closed the addresses it had asked from. The last circle's key
+answer could still be on its way; the retire then gave that circle one answer window, and a member with a full queue did not
+get to it. The retire was refused with one circle of eight held (three runs, each time the last circle).
+
+**Decision:** a member has answered when they did in every lane asked. One who answered in one lane is on their way with the
+other: asked again halfway, and waited for as one who greeted, four windows (a minute) at most. Which epoch is found, and who
+counts as silent, is unchanged: one answer still settles that.
+
+**Alternatives:** *a longer window after the search:* the answer comes to an address the search closed, and a fixed time is too
+short again for a slower member. *Keep the addresses open after the search:* they take places at the relay the retire needs.
+
+**Limits, named:** a member whose app answers in one lane only keeps each of its searches open for the full four windows.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — What a retired address decided for others counts only when it is proven, not because it landed first (amends 2026-12-25, "What an address said before a re-key"; the coordinator ruled)
+
+**Status:** built with this entry.
+
+**Context:** a retired address binds what its own chain shows it signed before it stopped, and beside that whatever landed on a
+device before the retirement did. The second differs per device. A rules change forged with a lost device's key counted for the
+member who heard it before the retirement and not for the one who heard it after, and nothing brought them together. A device
+that had applied it never went below that version again. Walked with real agents.
+
+**Decision:**
+- As for a forked key (2026-12-06): what an address SAID stays by position; what it decides for OTHERS counts only when its chain
+  shows it came before the statement the retirement ends at. That is a rules or settings change, a proposal, a vote, a close, and
+  an admin's change or removal of someone else's item. A report being filed says something, so it stays.
+- An end that names no line means nothing was said there, so an act that turns up does not count. A retirement that names no
+  end proves nothing either way, and keeps the position rule.
+- A device goes back to the last rules or settings change that counts when the one it applied is an unproven act, or one of a
+  forked key past its fork. For no other reason: an admin who lost the role since keeps what they changed.
+- That is looked at when a retirement, or the statement it ends at, lands. The statement itself is kept, so a later proof
+  makes it count.
+
+**Measured first:** over the 32 test files with a removal or a restore, 218 addresses were retired; 81 of them had lines of
+their own on the removing device, and none of those was left unnamed.
+
+**Alternatives:** *the proof for everything said:* takes away messages members already have. *A named limit only:* members end
+with different rules for good.
+
+**Limits, named:** an act signed on the lost device that never reached the removing device stops counting. A forged one that did
+reach it before the removal is named with the rest, and counts. When no earlier change is held here any more, the applied one
+stays until an admin's next. An item an admin's forged act had already changed or removed here is not put back.
+
+Limits for a person: changed, Remove a lost device
+
+---
+
+## 2026-12-26 — A connection does no heavy act, until there is a yes per act (a stopgap; Frits agreed to one 2026-12-25, the coordinator ruled the shape)
+
+**Status:** built with this entry. It goes when an act can ask its person first.
+Ended 2026-12-27: each heavy act now asks its person first (the yes card, #2147, #2152); see the 2026-12-27 entry "A
+connection's heavy act asks its person first (the yes card)".
+
+**Context:** a connected screen acts for its person without them at hand. Of the 77 acts its form offered, 13 weigh 5 or 6: any
+setting, putting settings back from the pod, an invite (also as admin), pausing or archiving a circle, a task grant. None
+asked for a yes, on any shell.
+
+**Decision:** an act above weight 3 (`opWeight`), or one that states no weight, is no connection's. The form does not offer it, and
+the person's own device refuses it before a token is read, so a grant made earlier does not reach it either. One function
+answers both (`connectionCeiling.js`), from the weight and not from a list of names, so a new heavy act is out by itself.
+
+**Alternatives:** *a yes per act now:* the better end, and it needs a question on the person's device that no shell has yet.
+*A list of names:* the next heavy act is missed. *Off the form only:* another version of the app would still ask, and be answered.
+
+**Limits, named:** a connected screen changes no setting, only how the app looks. An older grant still lists the act it can no
+longer do. The household bot's screens are held to a person's role, not to this.
+
+Limits for a person: changed, What a connected screen may not do
+
+---
+
+## 2026-12-26 — Personas on one device are walled from each other; they meet only as contacts (Frits decided)
+
+**Status:** decided. Not built yet: the device today shares one contact book, one alias map, one peer graph and one "known" set
+across personas, and signs with the owner key when a sender is not registered. Each crossing is fixed in its own change.
+
+**Context:** a persona's own NKN client greeted contacts with the device's main key, and a second persona could send to an
+NKN address only another persona had learned. An audit then found the same root in more places: an incoming message is matched
+to the first contact row for its address in a book that holds every persona's rows, so a contact of one persona who writes to
+another can get a reply signed as the first. 2026-11-14 already said "a new persona is the real separation"; the code did not
+keep it.
+
+**Decision:** on one device, every lookup, send and answer acts for exactly one persona. It uses only that persona's contacts,
+peer keys and addresses, circles, items, grants and "known" set. To a persona, another persona's contact is a stranger. Nothing
+sent or answered is signed by, or names, another persona or the owner key. The general persona is a persona like any other.
+Personas meet only through named gates, as two contacts exchanging cards.
+
+- **A contact two personas know is two contacts,** each with its own row and its own thread.
+- **A block is per persona.** The block screen offers "all my personas" as an explicit choice.
+- **Named exceptions:** (1) the person's own screens may list across personas, read only; that view never feeds a door, a wire
+  check or a model. (2) The owner root keeps custody: derivation, restore, the recovery file, own-device sync, one sealed device
+  log and one pod space. (3) A model turn sees several personas only when the person ticked them. (4) The NKN switch and the
+  history mirror are per persona; "all my personas" only by the person's choice. (5) Settings may still inherit from the general
+  persona.
+- **A circle may mix relay, pod and NKN members.** At admission the admin's device checks that each member has a route. An NKN
+  member is reached at the persona's NKN address.
+
+**Alternatives:** *one block for the whole person:* a contact could test whether two personas are one person by being blocked by
+one and probing the other. *One contact row with a thread per persona:* the shared row is where the wrong-name reply came from.
+*The general persona as "you", seeing the others:* anything it sends could carry what the others know.
+
+**Limits, named:** one IP address or one relay socket can still tie personas together.
+
+Amends 2026-07-14 (a persona inherits contacts and circle memberships), 2026-07-28 and 2026-12-03 ("larger circles stay on relays
+and pods"), 2026-10-31 (one address per persona per circle: an NKN member has one address in all its circles) and 2026-11-12 (one
+block list per device). Sharpens 2026-11-14. Sharpened 2026-12-27: the wall stands at the outward edge; to the person, personas are masks of one self.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-26 — A board write is sealed at the shell's one agent call, not in the board's screen (builds "never plain text" of 2026-11-14 for every door; the coordinator ruled the scope)
+
+**Status:** built with this entry, web and phone; the box refuses.
+
+**Context:** only the board's own screen sealed. A post typed in the conversation, one the assistant or the "+" placed, and an
+admin's announcement were stored and carried in plain text in a circle that promised sealing. Measured in the web app.
+
+**Decision:**
+- Each shell wraps its one call into the agent (`sealBoardWrites`). A board write is sealed by the circle it names, or refused
+  with the board's own sentence when the key is not there. A new door is covered without knowing of it.
+- What a person reads back through that call is opened. What a model may see of a list is still decided by its route
+  (2026-12-25).
+- The box builds no key producer, so it refuses a board write into a sealed circle.
+
+**Alternatives:** *Seal at each door:* rejected, a forgotten door is what happened. *Seal inside the agent:* the keys and the
+circle's policy are the shell's; moving them is a larger change.
+
+**Not covered:** posts stored in plain text before this stay so. The labels made from a post's words: the next
+entry. An answer to a post (`body`) goes to its poster and is not sealed with the circle's key.
+
+**Limits for a person:** unchanged
+
+---
+
+## 2026-12-26 — What is made from a sealed text is sealed with it (the coordinator ruled it: labels opened only on a device that holds the circle's key)
+
+**Status:** built with this entry, web and phone.
+
+**Context:** a sealed post carried its own words beside it. The board's form makes labels from what is typed, all on by default,
+and they were stored and sent in plain text: "bord-woord tent" was sealed, with the labels `bord`, `woord`, `tent` next to it.
+
+**Decision:**
+- A board write's labels, tags, category and match signature are sealed with its text, as one sealed string, and opened where
+  the text is opened. Nothing derived from the words stays readable.
+- A post is opened as it arrives, before the driver match reads it. The match runs on the device that holds the key.
+- A copy shared to another circle or person has every string sealed, at any depth, except the item's own structural fields
+  (`SEAL_RESERVED_KEYS`). Before, only the top-level strings were.
+- Guard: every argument a board write takes is either sealed or named in the test with the reason it is not taken from the
+  words. A new argument fails until somebody says which it is.
+
+**What stays readable beside a sealed post:** who posted, when, in which circle, whether it is an ask, an offer or a loan, the
+date it is due, a photo's kind and size. In a shared copy also numbers, flags and the names of its fields.
+
+**Alternatives:** *No labels in a sealed circle:* rejected, matching would stop there. *A hash of each label:* rejected, a short
+word is found by trying words.
+
+**Not covered:** posts stored before this keep their readable labels. A post that arrives before the circle's key is on the
+device is not matched later. A device on an older version shows no labels on a new post.
+
+**Limits for a person:** unchanged
+
+## 2026-12-26: A membership act names what it rests on
+
+**Status:** built (`membershipGrounds`, `packages/core/src/security/rosterFold.js`).
+
+**Context:** the roster fold orders statements by their parents and skips a parent it does not hold. An act chained only to its
+author's previous statement sat at the start of the lane when that one never arrived. A leave then came before the join it
+ends, and the person stayed a member on that device: seen in CI, repeated on two real agents. A removal, a role change
+and an admission after an exit had the same hole.
+
+**Decision:** a join, a leave, a removal and a role change name in `deps` the latest admission or exit and the latest role
+of the person they are about and of the person who signs. The fold is unchanged. Whoever holds everything computes the
+same roster as before: what is named was an ancestor already.
+
+**Not chosen:** a fold that puts an act with a missing parent at the end. It would let an old leave undo a newer join.
+
+**Consequences:** a few hashes more in each such statement. Statements signed before this keep their old place.
+
+**Limits for a person:** unchanged
+
+---
+
+## 2026-12-27 — The repo's licence is MPL-2.0, and contributions come under the DCO (Frits decided)
+
+**Status:** settled (`LICENSE`, every package `LICENSE`, the `license` field of each non-private `package.json`,
+`CONTRIBUTING.md`).
+
+**Context:** the tracked files said Apache-2.0, but no entry here recorded that choice. Before the first packages are
+published, Frits wanted to settle it: closed services built on the platform are fine, contributing should be encouraged,
+and a commercial party should not be able to take the code over by forking it closed.
+
+**Decision:** the repo's own code is under the Mozilla Public License 2.0. Contributions come under the Developer
+Certificate of Origin (each commit carries `Signed-off-by:`, `git commit -s`), not under a contributor licence agreement.
+
+**Alternatives / why:** MPL-2.0 is copyleft per file: a changed version of one of our files stays open under MPL-2.0, while
+others can still combine our files with their own code under any licence. Apache-2.0 (the unrecorded choice this
+replaces) lets a fork close our files too. A whole-work copyleft (GPL, AGPL) would close off combining with closed code,
+which Frits wants to allow. The DCO over a CLA: no agreement to sign, and each contributor keeps the copyright in their own
+change.
+
+**Consequences:** third-party and vendored code keeps its own licence. The licence does not protect the name; whether
+to register it as a trademark is a separate question, not decided here. A check that every PR commit is signed off is
+not built yet.
+
+**Limits for a person:** unchanged
+
+---
+
+## 2026-12-27 — The persona wall stands at the outward edge; to the person, personas are masks of one self (Frits decided)
+
+**Status:** decided (direction). It sharpens 2026-12-26 "Personas on one device are walled from each other". Before
+anything is built on it, a second opinion and a design note come first.
+
+**Context:** 2026-12-26 walled personas from each other after an audit found leaks: a persona greeting with the device's
+main key, a second persona sending to an address only another had learned, a reply signed as the wrong persona. Every
+one of those is a leak towards OTHER people: it lets someone outside link two personas or see the wrong mask. From the
+person's own side, personas are not different agents: one agent, one owner, one device log and one pod space, with
+several masks.
+
+**Decision:** the wall stands at the outward edge. Whatever goes OUT under a persona (a send, an answer, a door, a
+connected program, a model turn, a device that holds only that persona) carries only that persona's keys, contacts,
+circles and data. Inside, for the person, the personas are one self: the person sees and holds what all of them have,
+without copies between them. Which masks an outward act may draw from is a rule the person sets (for example: the
+work persona's contacts, assistant and a work device never get the private persona's files).
+
+**Alternatives / why:** *a circle of one's own personas:* it would make copies between personas and devices, and it
+would need circle rules (invites, admission, reports) that mean nothing among one's own selves. *A master persona the
+others write to:* rejected 2026-12-26; anything it sends could carry what the others know. *The person split as
+strictly as the outward edge:* the person would have to share with themself.
+
+**Consequences:** the 2026-12-26 named exceptions still hold, and exception (1) (the person's own screens across
+personas) is the rule, not an exception: still never feeding a door, a wire check or a model unless the person picked
+those masks. Data a persona made stays that persona's at the edge, so moves keep a row with the persona that made it.
+How the "which masks may this draw from" rule looks is not designed yet.
+
+**Limits for a person:** unchanged
+
+## 2026-12-27 — A card's connection point serves that contact only, and a card changes no setting without a yes (Frits decided)
+
+**Status:** decided. It narrows 2026-10-30 "the relay travels with every share and a device without one adopts it".
+
+**Context:** a contact card names the connection points its writer chose. Two paths let a card change something of the
+person's own: a device with no point of its own saved the card's point as its own at the add, silently; and the add
+sheet's tap on a card's point on the person's own network made it one of her own points, where all her circle
+addresses were then registered.
+
+**Decision:** Frits, 2026-12-27: "it's all about choice, so changing settings should always ask the user to accept", and
+a stranger's point serves that one contact only. (1) The device without a point is asked first (`adoptInheritedPoint`'s
+`accept`, the words in `adoptPointQuestion`); no yes, nothing is saved or dialled. (2) The sheet's tap on a left-out
+local point chooses it for that contact only: it is kept on that contact's row (`pointsChosen`), the send to them may
+use it (`contactRelayScope`'s `chosen`), it is not listed as one of the person's points and no circle address is
+registered there. (3) The add sheet says that a new point is dialled right after the add, to check that the card works.
+
+**Alternatives / why:** *keep the silent adoption:* a card would reconfigure the device. *Keep the tap making the point
+hers:* a stranger's address would carry all her circles. A relay's owner decides who uses it; a personal relay (a box
+role) is an idea for after the alpha.
+
+**Limits for a person:** unchanged
+
+---
+
+## 2026-12-27 — A connection's heavy act asks its person first (the yes card)
+
+**Status:** built (#2147, #2152). Ends the 2026-12-26 stopgap "A connection does no heavy act, until there is a yes per act".
+
+**Context:** the stopgap kept every act above weight 3 off a connection's form. Frits wanted both: a ceiling the person
+sets per program, and heavy acts after a yes.
+
+**Decision:**
+- Each grant carries a ceiling, picked on the form and signed with the grant on the grants lane (`connectionCeiling.js`):
+  only reading (1), also the person's own things (2), or also changes in the circles ticked (3, the default; at most
+  `connections.maxWeight`). An act up to the ceiling runs without asking.
+- An act above the ceiling, up to circle control (weight 5), can be ticked; the form marks it "asks you first". At the
+  door it is held: the program hears that it waits, and a card in the "+" thread of the self that granted it, on the
+  device that took the call, asks the person. Examples: changing a setting, an invite, pausing, archiving or bringing
+  back a circle. Yes runs it once, as that self (`connectionActing.js`, `connectionYes.js`, the shared `stepUp.js`).
+- No, no answer within ten minutes (`assistant.stepUpTtlMs`), a newer request from the same program or a restart drops
+  it; it never runs. With the "+" memory off no card can be kept and the act is refused (`not-asked`). The answer op is
+  on the door's never list, so a program cannot answer its own card.
+- Never, with or without a yes, also for a grant made earlier: keys and anything that reveals one (weight 6: the
+  recovery words, the recovery file, putting settings back from the pod), a device op (adding or removing a device,
+  connecting another screen), the withheld ops (`NEVER_DELEGABLE`) and an act that states no weight. The form does not
+  offer them and the door refuses them before a token is read.
+
+**Alternatives / why:** *a ceiling only:* a heavy act stays out of reach of every program. *A yes for every act:* a
+reading program would ask all day. *The card in the household bot's chat:* that holder answers the bot's own question;
+the card is keyed by (person, asker), so a /bevestig never answers a program's card.
+
+Frits agreed 2026-12-30.
+
+**Limits for a person:** changed, What a connected screen may not do
+
+---
+
+## 2026-12-28 — A person's node has no tasks circle of its own; a task names its circle
+
+**Status:** decided by Frits 2026-12-27 (no default store keeps a person's things; claimed tasks go to the person's own
+list). This entry records the data that is no longer read.
+
+**Context:** the tasks engine gave every node a circle of its own, 'cc-default' ("Onderling tasks"). A task call that
+named no circle landed there, an invite or a pause named it by itself, and the "Tasks → My things" switch copied claimed
+tasks into it. No decision kept it.
+
+**Decision:** on a person's node (web, phone, a person's box) the engine has no such circle. A task call that names no
+circle is asked in the circle that is open, as a household call is, and refused with `circle-required` ("Which circle is
+this for?") when none is open. A door's call (a Telegram line on a person's box) never borrows the open circle, also
+when the host reads again on the door's behalf. A household bot keeps its own circle. The tasks kept in 'cc-default' are
+not read (declared in `apps/tasks-v0/src/browser.data-break.json`). A task claimed with "Tasks → My things" on is
+copied into the person's own personal list ("My things", the list the old household rows moved into) as an entry that
+says the circle it came from; the circle's "On your list" block reads it from there, on the web and the phone alike.
+
+**Alternatives / why:** *move the old tasks into the own store once, as the household rows moved:* nothing asked for it,
+and the household move was decided for rows a person's box held from Telegram. *Keep 'cc-default' as the person's
+"mine":* that is the private home circle Frits said he did not intend.
+
+**Limits for a person:** unchanged
+
+
+## 2026-12-29 — A stranger refused in any circle is asked back once; a newcomer carries their admin's signed join (Frits decided)
+
+**Status:** decided by Frits 2026-12-29 ("ok", on the second of three options).
+
+**Context:** an admin alone signs a newcomer's join, and only her device sends it out. When nothing of it left her device
+before she went off, nobody else in the circle held it: every other member, the circle's box included, refused the
+newcomer's validly-signed envelopes as a stranger's, his catch-up ask too, until she came back. The newcomer holds that
+signed join himself (the redeem's reply). A device already asked a refused stranger back once, but only in a circle
+restored from a recovery file.
+
+**Decision:** a stranger refused in any circle is asked back once, per address, for the membership lane, within the same
+window as before (`ASK_BACK_MAX` addresses in `ASK_BACK_WINDOW_MS`, per circle). The one envelope let through from that
+address is the membership answer naming that ask; it carries what the stranger holds (the admin's join of him) and his
+own address statement. They fold as any statement does: the join counts only with the admin's signature and the admin
+admin at that point of the lane. The carrier vouches for nothing. The restored-from-file mark stays for what else it
+says; it no longer decides the ask. A newcomer is heard as soon as any one device, his own included, can show the
+admin's signature on his join.
+
+Only an address the circle's fold NEVER bound is asked (coordinator ruling 2026-12-29 17:44): a removed member's, and a
+retired or revoked device address, stay refused at the door, unasked. That list (`boundAddressesOf`, deriveRoster.js)
+is read off the same fold as the roster and cached and dropped with it; when it cannot be read, nobody is asked (fail
+closed). What an asked address sends besides the answer is held (`restore.askBackHoldMax`, within the window) and
+delivered once the roster gains a key and the sender may speak; it is not dropped (a re-keyed member's lines were lost
+that way). On the asked side an ask-back is no sign that the asker admits the address it was sent to (it asks because
+it does not), so a re-keyed device does not move its speech to that address for that member (speakAsHeard.js).
+
+**Alternatives / why:** *another admin or the box carries the introduction:* before her word leaves her device nobody
+else holds it, so nobody has anything to carry. *A signed invite the box checks:* the invite carries no signature, the
+box could not know an invite is still good without the admin's later statements, and it would make the box an admitter
+(only a join makes a member; the admitting device checks the pair before any row exists, 2026-12-16).
+
+**Cost:** anyone who knows a device's circle address and the circle id can make it send one ask per address, inside the
+window. The asked learn nothing they did not already know (they wrote to that address in that circle).
+
+**Limits for a person:** unchanged

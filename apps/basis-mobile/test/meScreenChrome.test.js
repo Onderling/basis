@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * The Me screen and the member card, as a phone walk found them (2026-10-08):
  *   - Handle / Display name sat EMPTY for seconds after opening Me, editable, with Save live — what someone typed
@@ -14,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-const ME = read('../src/screens/v2/CircleProfileScreen.js');
+const ME = read('../src/screens/v2/PersonaPanelSheet.js');
 const BASICS = read('../src/screens/v2/ProfileBasics.js');
 const CARD = read('../src/screens/v2/CircleMemberCardScreen.js');
 const en = JSON.parse(read('../../basis/src/locales/circle.en.json'));
@@ -25,19 +26,25 @@ describe('Me — the identity fields wait for the profile', () => {
     expect(BASICS).toMatch(/const \[profileLoaded, setProfileLoaded\] = useState\(false\)/);
     expect(BASICS).toMatch(/if \(prof\) setProfileLoaded\(true\)/);
   });
-  it('both fields are editable only once loaded', () => {
-    expect(BASICS).toMatch(/testID="profile-handle"/);
-    expect((BASICS.match(/editable=\{profileLoaded\}/g) ?? []).length).toBe(2);
+  it('the one name field ("Your name") is editable only once loaded; no handle field beside it', () => {
+    expect(BASICS).toMatch(/testID="profile-name"/);
+    expect(BASICS).not.toMatch(/testID="profile-handle"|testID="profile-display"/);
+    expect((BASICS.match(/editable=\{profileLoaded\}/g) ?? []).length).toBe(1);
+  });
+  it('the save goes through the shared "Your name" save, never the two pinboard ops by hand', () => {
+    expect(BASICS).toMatch(/saveYourName\(name, \{ callSkill, profile \}\)/);
+    expect(BASICS).not.toMatch(/setMyHandle|setMyDisplayName/);
   });
   it('Save is disabled until loaded (and while saving)', () => {
     expect(BASICS).toMatch(/disabled=\{!profileLoaded \|\| busy\}/);
   });
 });
 
-describe('Me — the short view sits in the persona panel (a sheet from the bottom), never under the status bar', () => {
-  it('is painted inside PersonaPanelSheet, not as a full screen', () => {
+describe('Me — the panel is the phone\'s one window (a sheet from the bottom), never under the status bar', () => {
+  it('is the shared window, painted from the shared projection, not a full screen', () => {
     expect(ME).not.toMatch(/paddingTop: insets\?\.top/);
-    expect(read('../src/screens/v2/CircleLauncherScreen.js')).toMatch(/<PersonaPanelSheet[\s\S]{0,400}<CircleProfileScreen/);
+    expect(ME).toMatch(/<PartWindow\b/);
+    expect(read('../src/screens/v2/CircleLauncherScreen.js')).toMatch(/<PersonaPanelSheet visible=\{panelOpen\} view=\{panelView\}/);
   });
 });
 

@@ -25,14 +25,20 @@
  * injects `sendToPeer` + registers `replyHandler(onReply)` in its peer router.
  */
 
+import { contactIdOf, contactParts } from './contactId.js';
 import { createMessageRequestDoor } from './messageRequestDoor.js';
-import { heldNoteValid } from './heldNote.js';
-import { createAddressedDeliver, chatTurnsFromItems } from '@onderling/item-store';
+import { heldNoteValid, heldNoteDismissable } from './heldNote.js';
+import { offeringFieldsOf, offeringFieldsOnWire } from './offeringAskTurn.js';
+import { createAddressedDeliver, chatTurnsFromItems, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { cardNamesSender } from './contactCardLink.js';
 import { applyPresendFloor } from './presendFloor.js';
+import { createUnplacedTurns } from './unplacedTurns.js';
 
 /** Generic platform subtypes for a contact-thread turn / reply. */
 export const DEFAULT_CONTACT_SUBTYPES = { out: 'contact-msg', in: 'contact-reply' };
+
+/** How many circle members' cards this device holds until the person answers them (oldest dropped first). */
+const MEMBER_CARDS_MAX = param({ key: 'basis.contacts.memberCardsKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 500 });
 
 /**
  * @param {object} deps
@@ -140,39 +146,49 @@ export function createContactThreadChannel({
   // whose policy is 'open' (anyone may write; a bot's by default) lets a stranger's turn go on, within the stranger
   // budgets. Absent: every turn goes on, as before.
   messageRequests = null,
+  // A QUESTION ABOUT WHAT THE PERSON OFFERS, or an answer to one they asked (`agent.offeringAsks`, offeringAskTurn.js):
+  // a typed field on a person's turn, judged AFTER the door let the turn on. `arrived(turn)` answers what the turn
+  // carries from here on; the channel hands it this module's `sendTurn`, the one way out. Absent: the typed part of an
+  // arriving turn is ignored and its words land as any message's.
+  offeringAsks = null,
   // `onDoor({ verdict })`: told each door decision that kept a turn from the thread ('held' | 'dropped'), the verdict
   // only, never who or what (a host's walk log counts them). Optional.
   onDoor = null,
-  // A RECEIPT ONLY TO SOMEONE THE PERSON KEPT (Frits 2026-11-11): `isKept(contactId)` → true when the person holds a
+  // A RECEIPT ONLY TO SOMEONE THE PERSON KEPT (Frits 2026-11-11): `isKept(contactId, to)` → true when the person holds a
   // non-hidden row for them in the contact book (the agent's `isKeptContact`, which also follows a contact's other device
   // through the identity link). Kept means accepted: a circle member who wrote first is not kept until the person answers.
   // A receipt is a read and online signal; anyone the shell cannot vouch for gets none. Absent: none.
   isKept = null,
 } = {}) {
-  const keptNow = async (contactId) => {
+  const keptNow = async (contactId, to = null) => {
     if (typeof isKept !== 'function' || !contactId) return false;
-    try { return (await isKept(contactId)) === true; } catch { return false; }
+    try { return (await isKept(contactId, to)) === true; } catch { return false; }
   };
   // the person wrote to them first (an outbound turn of theirs in the thread): chosen, so their answer is never a request
-  const wroteTo = async (contactId) => {
+  // …as the persona this turn was written to (`to`): what another persona of theirs wrote does not count here
+  const wroteTo = async (contactId, to = null) => {
     if (!contactId) return false;
-    try { return (await rehydrateAll()).some((t) => t.contactId === contactId && t.origin === 'user'); } catch { return false; }
+    try { const id = await contactAt(contactId, to); return (await rehydrateAll()).some((t) => t.contactId === id && t.origin === 'user'); } catch { return false; }
   };
+  // WHICH CONTACT (`contactId.js`): the person as a contact of the persona a turn was written to, and the contact a turn
+  // of mine goes to. Without the agent's answer (no personas) the person is the contact.
+  const contactAt = async (id, to = null) => (contactParts(id).persona || typeof messageRequests?.contactIdAt !== 'function' ? id : messageRequests.contactIdAt(id, to));
+  const contactFor = async (id, scope = {}) => (typeof messageRequests?.contactIdFor === 'function' ? ((await messageRequests.contactIdFor(id, scope)) ?? id) : id);
   let requestDoor = null;
   // a circle member's card, held until the person answers them (answering makes the contact)
   const memberCards = new Map();
-  const MEMBER_CARDS_MAX = 500;
   /** The person writes to `peerAddr`: a member's held card goes into the book now (their answer is the choice). The
    *  turn waits for it: the send gate asks the book, and an answer judged before the card landed was held as unknown. */
-  const adoptMemberCard = (peerAddr) => {
-    const id = resolveId(peerAddr);
-    const held = memberCards.get(id) ?? memberCards.get(peerAddr);
-    if (!held || typeof onCard !== 'function') return null;   // nothing to adopt: the send is not delayed a tick
-    memberCards.delete(id); memberCards.delete(peerAddr);
-    return Promise.resolve(onCard({ contactId: id, fromAddr: held.fromAddr, card: held.card })).catch(() => {});
+  const adoptMemberCard = async (peerAddr, contactId) => {
+    const { persona } = contactParts(contactId);
+    const id = contactIdOf(resolveId(peerAddr), persona);
+    const held = memberCards.get(id);
+    if (!held || typeof onCard !== 'function') return;
+    memberCards.delete(id);
+    try { await onCard({ contactId: id, fromAddr: held.fromAddr, card: held.card, ...(persona ? { persona } : {}) }); } catch { /* the words go regardless */ }
   };
   const doorFor = () => (requestDoor ??= createMessageRequestDoor({
-    isKnown: (key) => messageRequests.isKnown(key),
+    isKnown: (key, to) => messageRequests.isKnown(key, to),
     iWrote: wroteTo,
     isMember: (m) => (typeof messageRequests.isMember === 'function' ? messageRequests.isMember(m) : false),
     coMember: typeof messageRequests.coMember === 'function' ? (m) => messageRequests.coMember(m) : null,
@@ -182,6 +198,10 @@ export function createContactThreadChannel({
     hold: (turn) => messageRequests.hold(turn),
     now,
   }));
+  // A turn on an address of mine that names no persona here yet (a circle this device does not know yet, as just after
+  // an enrolment) waits, as it came, and goes to this same door again when a circle changes here (unplacedTurns.js)
+  const unplaced = typeof messageRequests?.placesAddress === 'function' ? createUnplacedTurns({ placed: (to) => messageRequests.placesAddress(to) }) : null;
+  if (unplaced) messageRequests.onCircleChanged?.(() => { unplaced.retry().catch(() => {}); });
   /** The policy for first messages of the persona a turn was written to (`to`): 'open' or 'request' (the default). */
   const policyNow = async (to = null) => {
     if (typeof messageRequests?.policy !== 'function') return 'request';
@@ -197,9 +217,9 @@ export function createContactThreadChannel({
     if (!messageRequests || typeof messageRequests.isKnown !== 'function') return true;
     if ((await policyNow(to)) === 'open') return true;
     for (const k of [fromAddr, contactId]) {
-      try { if (k && (await messageRequests.isKnown(k)) === true) return true; } catch { /* next */ }
+      try { if (k && (await messageRequests.isKnown(k, to)) === true) return true; } catch { /* next */ }
     }
-    if (await wroteTo(contactId)) return true;
+    if (await wroteTo(contactId, to)) return true;
     try { return typeof messageRequests.isMember === 'function' && (await messageRequests.isMember({ contactId, fromAddr, to })) === true; } catch { return false; }
   }
   /** On the person's block list (by either the sender's address or the person behind it)? Asked first, by every direct door. */
@@ -228,6 +248,7 @@ export function createContactThreadChannel({
   // persona hears THAT persona's card on the next turn, not in a next session
   const cardSentTo = new Set();
   const cardKey = (peerAddr, self) => `${peerAddr}|${self?.personaId ?? ''}`;
+  const resolveContact = (id) => { const { webid, persona } = contactParts(id); return contactIdOf(resolveId(webid), persona); };
   const resolveId = (id) => { if (typeof identityOf !== 'function' || !id) return id; try { return identityOf(id) || id; } catch { return id; } };
   const holdsHere = () => (selection && typeof selection.holds === 'function' ? selection.holds('contacts') !== false : true);
   const keepsBytes = () => (selection && typeof selection.keepsBytes === 'function' ? selection.keepsBytes() !== false : true);
@@ -293,6 +314,13 @@ export function createContactThreadChannel({
     if (known?.addresses?.has?.(fromAddr) && typeof known.circleId === 'string') return { send: true, circleId: known.circleId };
     return { send: false };
   };
+  // which address of mine a turn arrived on: the persona it was written to, for the receipt (bounded, in memory)
+  const arrivedOn = new Map();
+  const noteArrivedOn = (fromAddr, messageId, to) => {
+    if (typeof messageId !== 'string' || !messageId || !to) return;
+    arrivedOn.set(`${fromAddr}\n${messageId}`, to);
+    while (arrivedOn.size > 200) arrivedOn.delete(arrivedOn.keys().next().value);
+  };
   const noteHeardAsMessage = (fromAddr, messageId, extra) => {
     if (typeof messageId !== 'string' || !messageId) return;
     heardAsMessage.set(`${fromAddr}\n${messageId}`, extra);
@@ -339,6 +367,7 @@ export function createContactThreadChannel({
     if (typeof env.extras?.card === 'string' && !env.extras?.sealed) payload.card = env.extras.card;
     if (typeof env.extras?.admission === 'string' && !env.extras?.sealed) payload.admission = env.extras.admission;
     if (env.extras?.auth && typeof env.extras.auth === 'object' && !env.extras?.sealed) payload.auth = env.extras.auth;
+    if (!env.extras?.sealed) Object.assign(payload, offeringFieldsOnWire(env.extras));
     // Sealed to the PERSON: the wire carries the box and no text — a device that holds the profile key but not the
     // person key (a revoked one) receives an envelope it cannot read.
     if (env.extras?.sealed) { payload.sealed = env.extras.sealed; payload.text = ''; }
@@ -356,17 +385,21 @@ export function createContactThreadChannel({
    * @param {string}  [turn.messageId]  caller-supplied id (else generated) — echoed on the reply's `replyTo`.
    * @param {string}  [turn.replyTo]    id of a prior bot message this answers (for IR round-trips).
    * @param {object}  [turn.sender]     `{ displayName?, webid? }` so the bot knows who it's talking to.
+   * @param {string} [turn.inCircle]  the turn goes to `peerAddr` as a member's address IN THIS CIRCLE and leaves as my
+   *   address there: never over the pair route, never to the person's own address, and with nothing along that names
+   *   either of us beyond the circle (no card, no pair roster, no link token, no webid). A question about an offering
+   *   and its answer travel so (`offeringAsk` / `offeringAnswer`), and only so.
    * @param {object|null} [turn.floor]  a pre-send redaction config for THIS turn (else `floorFor` decides).
    * @returns {{ messageId: string, sent: Promise<any>, text: string, redacted: number }}
    *   the (possibly generated) message id + a promise for the SEND-AND-PERSIST
    *   (not the reply, which arrives asynchronously through `replyHandler`), plus the text that
    *   actually left the device (redacted when a floor applied) and how many items the floor took.
    */
-  function sendTurn({ peerAddr, threadId, text, messageId, replyTo, sender, floor, admission } = {}) {
+  function sendTurn({ peerAddr, threadId, text, messageId, replyTo, sender, floor, admission, inCircle = null, offeringAsk, offeringAnswer } = {}) {
     if (!peerAddr) throw new Error('contactThreadChannel.sendTurn: peerAddr is required');
     if (typeof sendToPeer !== 'function') throw new Error('contactThreadChannel: sendToPeer is required');
-    // answering a circle member who wrote first is choosing them: their held card goes into the book
-    const adopted = adoptMemberCard(peerAddr);
+    const offering = offeringFieldsOf({ offeringAsk, offeringAnswer });
+    if (!inCircle && (offering.offeringAsk || offering.offeringAnswer)) throw new Error('contactThreadChannel.sendTurn: a question about an offering, or its answer, names the circle it goes through');
     const id = messageId ?? mkId();
     rememberSentTo(id, threadId, peerAddr);
     // The pre-send floor: what a contact declared is applied HERE, the one place every shell's turn
@@ -381,24 +414,46 @@ export function createContactThreadChannel({
       author: sender?.webid ?? localActor ?? null,
       body:   floored.text,
       extras: {
-        threadId,
-        threadKey: threadId,     // the LOCAL thread group id (the contact id)
+        threadId: contactParts(threadId).webid,   // on the wire: the person, never which of mine they are a contact of
+        threadKey: threadId,     // the LOCAL thread group id (the contact id; settled below)
         replyTo,
-        ...(sender?.displayName ? { displayName: sender.displayName } : {}),
-        ...(sender?.webid       ? { webid: sender.webid }             : {}),
+        ...offering,
+        ...(!inCircle && sender?.displayName ? { displayName: sender.displayName } : {}),
+        ...(!inCircle && sender?.webid       ? { webid: sender.webid }             : {}),
         // A code for a bot's door (from its card), on the first message to it.
         ...(typeof admission === 'string' && admission ? { admission } : {}),
       },
     };
+    // `inCircle`: to that address, in that circle, sealed from the persona that is in it. The one address is both the
+    // route and the peer, so a send that does not deliver is held for it and never tried at the person's own address.
+    const sendInCircle = async () => {
+      if (typeof sealFor === 'function') {
+        try { const s = await sealFor(peerAddr, { text: floored.text, ...offeringFieldsOnWire(offering) }, { circleId: inCircle }); if (s) envelope.extras.sealed = s; } catch { /* unsealed: decided below */ }
+      }
+      // a question about an offering, or an answer to one, names both: it never goes readable (there is no option for it)
+      if (!envelope.extras.sealed && (offering.offeringAsk || offering.offeringAnswer)) return { held: false, delivered: false, refused: 'unsealed', reason: 'unsealed' };
+      const res = await core.deliver(envelope, { to: peerAddr, sendOpts: { circleId: inCircle } });
+      if (!res?.deduped) await fanOwn({ direction: 'out', contactId: contact, peerAddr, replyTo, text: floored.text, messageId: id, ts: envelope.ts, ...offering });
+      return res?.sent?.refused ? { ...res, refused: res.sent.refused } : res;
+    };
     // The fan rides the SEND's promise, after the turn has actually gone out and been stored — so a
     // sibling is never shown a message that this device failed to send. What it carries is the
     // redacted text, the same bytes the contact received and the same bytes stored here.
+    let contact = threadId;   // which contact this goes to: settled first, in the send
     const sent = (async () => {
-      if (adopted) await adopted;   // the answer's card is in the book before the gate judges the send
+      if (typeof messageRequests?.contactIdFor === 'function') contact = (await contactFor(threadId ?? peerAddr, { circleId: inCircle })) ?? threadId;
+      envelope.extras.threadKey = contact;
+      rememberSentTo(id, contact, peerAddr);
+      // the same contact by the address written to: what the reads below ask by
+      const them = contactIdOf(peerAddr, contactParts(contact).persona);
+      // answering a circle member who wrote first is choosing them: their held card goes into the book, before the gate
+      // judges the send
+      if (memberCards.size) await adoptMemberCard(peerAddr, contact);   // nothing held: the send is not delayed a tick
       // a person on the block list gets no direct message from this device: refused with its reason, nothing on the wire
       if (typeof messageRequests?.isBlocked === 'function' && await blockedNow(resolveId(peerAddr), peerAddr)) return { held: false, delivered: false, refused: 'blocked', reason: 'blocked' };
+      if (inCircle) return sendInCircle();
       let self = null;
-      if (typeof selfFor === 'function') { try { self = (await selfFor(peerAddr)) ?? null; } catch { self = null; } }
+      if (typeof selfFor === 'function') { try { self = (await selfFor(them)) ?? null; } catch { self = null; } }
       if (self?.webid) {
         envelope.author = self.webid;
         envelope.extras.webid = self.webid;
@@ -407,7 +462,7 @@ export function createContactThreadChannel({
       // The pair roster: what THIS turn carries to make it (the founder's invite, or the other side's request).
       if (pair && typeof pair.prepare === 'function') {
         try {
-          const p = await pair.prepare(peerAddr, { name: sender?.displayName ?? null });
+          const p = await pair.prepare(them, { name: sender?.displayName ?? null });
           if (typeof p?.pairInvite === 'string') envelope.extras.pairInvite = p.pairInvite;
           if (p?.pairRequest === true) envelope.extras.pairRequest = true;
         } catch { /* the roster is made on a later turn; the message goes regardless */ }
@@ -415,7 +470,7 @@ export function createContactThreadChannel({
       // THE ROUTE: a contact with a pair roster is written to at their primary per-circle address there, over the
       // pair circle (as my per-circle address) — never at the profile address once the roster exists.
       let route = null;
-      if (pair && typeof pair.routeFor === 'function') { try { route = await pair.routeFor(peerAddr); } catch { route = null; } }
+      if (pair && typeof pair.routeFor === 'function') { try { route = await pair.routeFor(them); } catch { route = null; } }
       // My card rides on the FIRST message to this contact each session — the introduction: name, handle, where to
       // write back, the person key — inside the seal when there is one (below), in the clear otherwise. A name
       // changed later travels as my `member-props` on the pair roster's lane, which every device of theirs folds; the
@@ -434,7 +489,7 @@ export function createContactThreadChannel({
       // one-time token, INSIDE THE SEAL ONLY (never in the clear), and the row drops it once the turn has left.
       let linkToken = null;
       if (typeof messageRequests?.linkTokenFor === 'function' && typeof sealFor === 'function') {
-        try { const tk = await messageRequests.linkTokenFor(peerAddr); linkToken = typeof tk === 'string' && tk ? tk : null; } catch { linkToken = null; }
+        try { const tk = await messageRequests.linkTokenFor(them); linkToken = typeof tk === 'string' && tk ? tk : null; } catch { linkToken = null; }
       }
       let tokenSealed = false;
       // Sealed to the PERSON when their current key is known — the wire carries the box, not the text (and the
@@ -443,7 +498,7 @@ export function createContactThreadChannel({
       if (typeof sealFor === 'function') {
         try {
           const content = { text: floored.text, ...(linkToken ? { linkToken } : {}), ...(envelope.extras.pairInvite ? { pairInvite: envelope.extras.pairInvite } : {}), ...(envelope.extras.pairRequest ? { pairRequest: true } : {}), ...(envelope.extras.card ? { card: envelope.extras.card } : {}), ...(envelope.extras.admission ? { admission: envelope.extras.admission } : {}), ...(envelope.extras.auth ? { auth: envelope.extras.auth } : {}) };
-          const s = await sealFor(peerAddr, content);
+          const s = await sealFor(peerAddr, content, { contactId: them });
           // Sealed: the code travels inside the box only (it admits whoever holds it), and the turn's proof with it.
           if (s) { envelope.extras.sealed = s; delete envelope.extras.admission; delete envelope.extras.auth; tokenSealed = !!linkToken; }
         } catch { /* unsealed, as before */ }
@@ -454,13 +509,13 @@ export function createContactThreadChannel({
           : (self?.sendAs ? { sendOpts: { sendAs: self.sendAs } } : {})),
       });
       if (cardOnBoard) cardSentTo.add(cardKey(peerAddr, self));   // it left (delivered or held): they have it
-      if (tokenSealed && !res?.error) { try { await messageRequests.linkTokenSent?.(peerAddr); } catch { /* the next turn carries it again; the door lets the same opener on twice */ } }
+      if (tokenSealed && !res?.error) { try { await messageRequests.linkTokenSent?.(them); } catch { /* the next turn carries it again; the door lets the same opener on twice */ } }
       // A resend of a turn already stored has already been fanned once; fanning it again would put a
       // second copy on every sibling's wire for nothing.
       // the fan carries a persona's contact to THAT persona's devices only (the agent's fan is per self)
       if (!res?.deduped) {
         await fanOwn({
-          direction: 'out', contactId: threadId, peerAddr, replyTo,
+          direction: 'out', contactId: contact, peerAddr, replyTo,
           text: floored.text, messageId: id, ts: envelope.ts,
         });
       }
@@ -488,9 +543,10 @@ export function createContactThreadChannel({
    *   forth: each hand-off looks like a fresh arrival to the other.
    * @returns {Promise<{ itemId: string|null, deduped?: boolean }>}
    */
-  async function persistInbound({ contactId, fromAddr, text, messageId, buttons, replyTo, ts, file, viaOwnDevice = false, returned: carriedReturned = false, held: heldIn = null } = {}) {
+  async function persistInbound({ contactId, fromAddr, text, messageId, buttons, replyTo, ts, file, viaOwnDevice = false, returned: carriedReturned = false, held: heldIn = null, offeringAsk, offeringAnswer } = {}) {
     // a turn the door held after a refusal says what it could not keep (`heldNote.js`), stored and carried with the turn
     const held = heldNoteValid(heldIn);
+    const offering = offeringFieldsOf({ offeringAsk, offeringAnswer });
     // THE TURN THAT BRINGS A HIDDEN CONTACT BACK IS MARKED AS SUCH (L106). Decided where the turn first lands
     // (the contact is hidden here as it arrives), and then carried with the turn — stored, fanned, rehydrated —
     // so every device paints the one-line marker above THIS bubble, whether the row there was unhidden by the
@@ -499,8 +555,11 @@ export function createContactThreadChannel({
     // THE THREAD IS THE PERSON'S: whatever key the caller hands in — an older shell passing the wire address, a
     // sibling's carry keyed as that device saw it — the turn is stored under the identity behind it, so the one
     // thread a row opens holds every message, whichever address the sender used. Unknown ⇒ the key as given.
-    const who = resolveId(contactId || fromAddr);
-    const key = who;
+    // …AS A CONTACT OF THE PERSONA IT WAS WRITTEN TO (the address it arrived on); a sibling's carry names it already
+    const to = arrivedOn.get(`${fromAddr}\n${messageId}`) ?? null;
+    const given = resolveContact(contactId || fromAddr);
+    const who = viaOwnDevice ? given : await contactAt(given, to);
+    const { webid: key } = contactParts(who);
     const isReturn = carriedReturned === true || (!viaOwnDevice && await hiddenNow(who));
     const envelope = {
       id:     messageId ?? mkId(),
@@ -518,6 +577,7 @@ export function createContactThreadChannel({
         ...(file && typeof file === 'object' ? { file: fileToKeep(file) } : {}),
         ...(isReturn ? { returned: true } : {}),
         ...(held ? { held } : {}),
+        ...offering,
       },
     };
     // Hold nothing, still carry: a device that does not keep contact turns fans the turn (bytes included) to
@@ -536,11 +596,12 @@ export function createContactThreadChannel({
       // Only a turn that actually landed is worth fanning: a duplicate has already been fanned once,
       // and re-fanning it would put a second copy on every sibling's wire for nothing.
       if (!viaOwnDevice && !res?.deduped) {
-        await fanOwn({ direction: 'in', contactId: who, fromAddr, text, messageId, replyTo, ts, buttons, file, ...(isReturn ? { returned: true } : {}), ...(held ? { held } : {}) });
+        await fanOwn({ direction: 'in', contactId: who, fromAddr, text, messageId, replyTo, ts, buttons, file, ...(isReturn ? { returned: true } : {}), ...(held ? { held } : {}), ...offering });
         // …and the sender hears that it landed, the way a circle member does: the SAME receipt, the same per-person
         // setting (the hook is `makeReceiptSender`'s `onStored`; it decides whether anything goes). Only a turn that
-        // came straight from them and carries their id — a carried copy or a duplicate confirms nothing new.
-        if (typeof messageId === 'string' && messageId && typeof landedHook === 'function') {
+        // came straight from them and carries their id — a carried copy or a duplicate confirms nothing new. NEVER for a
+        // question about an offering, kept or not: a receipt for the one and not the other would tell them apart.
+        if (!offering.offeringAsk && !heldNoteDismissable(held) && typeof messageId === 'string' && messageId && typeof landedHook === 'function') {
           // The receipt goes back the way the turn came, or not at all. A turn from the contact's CANONICAL address
           // (the address is the identity) is answered plainly. A turn from a PER-CIRCLE address of theirs is answered
           // inside the pair circle — signed as my per-circle self, as a circle receipt is — when that address is on
@@ -548,9 +609,11 @@ export function createContactThreadChannel({
           // to a per-circle address is refused by their authorizer (measured 2026-11-07 on two web apps: "delivered",
           // never applied) AND hands the relay the link canonical-me ↔ their per-circle address, which that address
           // exists to withhold — so a per-circle address no pair roster explains gets NO receipt rather than that.
-          const scope = (await keptNow(who)) ? await receiptScopeFor({ who, fromAddr }) : { send: false };
+          const scope = (await keptNow(key, to)) ? await receiptScopeFor({ who, fromAddr }) : { send: false };
+          // …said by the persona this contact is filed under; inside a circle the circle's own self speaks
+          const as = scope.send && !scope.circleId && typeof selfFor === 'function' ? (await Promise.resolve(selfFor(who)).catch(() => null))?.sendAs ?? null : null;
           if (scope.send) {
-            try { await landedHook({ msgId: messageId, fromPeerAddr: fromAddr, source: 'receiver', ...(scope.circleId ? { circleId: scope.circleId } : {}) }); } catch { /* best-effort, as the circle's */ }
+            try { await landedHook({ msgId: messageId, fromPeerAddr: fromAddr, source: 'receiver', ...(scope.circleId ? { circleId: scope.circleId } : {}), ...(as ? { sendAs: as } : {}) }); } catch { /* best-effort, as the circle's */ }
           }
         }
       }
@@ -573,7 +636,9 @@ export function createContactThreadChannel({
    * @param {boolean} [turn.viaOwnDevice]  arrived from my own device's fan — store, do not re-send.
    * @returns {Promise<{ itemId: string|null, deduped?: boolean }>}
    */
-  function persistOutbound({ contactId, peerAddr, text, messageId, replyTo, ts, file, viaOwnDevice = false } = {}) {
+  async function persistOutbound({ contactId: given, peerAddr, text, messageId, replyTo, ts, file, viaOwnDevice = false, offeringAsk, offeringAnswer } = {}) {
+    const offering = offeringFieldsOf({ offeringAsk, offeringAnswer });
+    const contactId = viaOwnDevice ? given : await contactFor(given ?? peerAddr);
     if (!viaOwnDevice) rememberSentTo(messageId, contactId, peerAddr);   // a sent file (the "+") is mine too; a sibling's carry is not this device's send
     const envelope = {
       id:     messageId ?? mkId(),
@@ -583,12 +648,12 @@ export function createContactThreadChannel({
       body:   text ?? '',
       // A file this person sent from the thread's "+" (it went out by the send-file op) is kept on our side as a
       // received one is on theirs, so the thread shows what was sent.
-      extras: { threadId: contactId, threadKey: contactId, peerAddr, replyTo, ...(file && typeof file === 'object' ? { file: fileToKeep(file) } : {}) },
+      extras: { threadId: contactParts(contactId).webid, threadKey: contactId, peerAddr, replyTo, ...(file && typeof file === 'object' ? { file: fileToKeep(file) } : {}), ...offering },
     };
-    const persisted = holdsHere() ? Promise.resolve(core.persistOutbound(envelope, { to: peerAddr ?? contactId })) : Promise.resolve({ itemId: null, held: false });
+    const persisted = holdsHere() ? Promise.resolve(core.persistOutbound(envelope, { to: peerAddr ?? contactParts(contactId).webid })) : Promise.resolve({ itemId: null, held: false });
     return persisted.then(async (res) => {
       if (!viaOwnDevice && !res?.deduped) {
-        await fanOwn({ direction: 'out', contactId, peerAddr, text, messageId: envelope.id, replyTo, ts: envelope.ts, ...(file ? { file } : {}) });
+        await fanOwn({ direction: 'out', contactId, peerAddr, text, messageId: envelope.id, replyTo, ts: envelope.ts, ...(file ? { file } : {}), ...offering });
       }
       return res;
     });
@@ -610,11 +675,12 @@ export function createContactThreadChannel({
    */
   async function applyOwnDeviceTurn(wire = {}) {
     const { direction, peerAddr, fromAddr, text = '', messageId, replyTo, ts, buttons, file } = wire;
-    const contactId = resolveId(wire.contactId);
+    const contactId = resolveContact(wire.contactId);
     const outbound = direction === 'out';
+    const offering = offeringFieldsOf(wire);
     const res = outbound
-      ? await persistOutbound({ contactId, peerAddr, text, messageId, replyTo, ts, file, viaOwnDevice: true })
-      : await persistInbound({ contactId, fromAddr, text, messageId, buttons, replyTo, ts, file, viaOwnDevice: true, returned: wire.returned === true, held: outbound ? null : heldNoteValid(wire.held) });
+      ? await persistOutbound({ contactId, peerAddr, text, messageId, replyTo, ts, file, viaOwnDevice: true, ...offering })
+      : await persistInbound({ contactId, fromAddr, text, messageId, buttons, replyTo, ts, file, viaOwnDevice: true, returned: wire.returned === true, held: outbound ? null : heldNoteValid(wire.held), ...offering });
     return {
       contactId,
       origin:  outbound ? 'user' : 'bot',
@@ -623,11 +689,40 @@ export function createContactThreadChannel({
       text, messageId, replyTo, ts, buttons, file, fromAddr, peerAddr,
       ...(res?.returned === true ? { returned: true } : {}),
       ...(!outbound && heldNoteValid(wire.held) ? { held: heldNoteValid(wire.held) } : {}),
+      ...offering,
       ...(!outbound && wire.message === true ? { message: true } : {}),
       ...(!outbound && wire.message === true && typeof wire.admission === 'string' ? { admission: wire.admission } : {}),
       ...(!outbound && wire.message === true && wire.auth && typeof wire.auth === 'object' ? { auth: wire.auth } : {}),
     };
   }
+
+  /** Every stored turn. A contact re-filed under another persona took its thread along: settled here, on whichever of
+   *  this person's devices reads it (the row says from whom, and when). */
+  async function storedTurns() {
+    const store = await (typeof itemStore === 'function' ? itemStore() : itemStore);
+    if (!store || typeof store.listOpen !== 'function') return [];
+    if (typeof store.moveThread === 'function' && typeof messageRequests?.contactMoves === 'function') {
+      try { for (const m of await messageRequests.contactMoves()) await store.moveThread(m.from, m.to, m.at); } catch { /* the next read settles it */ }
+    }
+    try { return (await store.listOpen({})) ?? []; } catch { return []; }
+  }
+
+  /**
+   * What an open thread shows: its own turns, and (the general persona's contact) those stored under the address they
+   * were written from. Never another persona's thread with the same person.
+   */
+  async function history(contactId, peerAddr = null) {
+    const id = await contactFor(contactId);
+    const own = await rehydrate(id);
+    if (!peerAddr || peerAddr === id || contactParts(id).persona) return own;
+    const byAddr = core.attachBytes(chatTurnsFromItems(await storedTurns(), { threadKey: peerAddr }));
+    return [...own, ...(await byAddr)].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0));
+  }
+
+  /** Whether an arrived turn belongs in the open thread `contactId` (a shell's live push). The contact the channel
+   *  resolved decides; only a push that names none goes by the echoed thread id or the sender's address. */
+  const isOfThread = (turn, contactId, peerAddr = null) => (turn?.contactId ? turn.contactId === contactId
+    : ((turn?.threadId && turn.threadId === contactId) || turn?.fromAddr === peerAddr));
 
   /**
    * Rehydrate a contact's durable thread from the itemStore — the ordered turns
@@ -638,14 +733,10 @@ export function createContactThreadChannel({
    * @returns {Promise<Array<object>>}
    */
   async function rehydrate(contactId) {
-    let store = typeof itemStore === 'function' ? itemStore() : itemStore;
-    store = await store;
-    if (!store || typeof store.listOpen !== 'function') return [];
-    let items = [];
-    try { items = await store.listOpen({}); } catch { return []; }
+    const items = await storedTurns();
     // Re-attach each file's bytes from the blob store, so a renderer reading `turn.file.dataB64`
     // is unchanged by the fact that the item never held them.
-    return core.attachBytes(chatTurnsFromItems(items, { threadKey: contactId }));
+    return core.attachBytes(chatTurnsFromItems(items, { threadKey: await contactFor(contactId) }));
   }
 
   /**
@@ -655,11 +746,7 @@ export function createContactThreadChannel({
    * @returns {Promise<Array<{contactId: string|null, origin: 'user'|'bot', ts: number, messageId: string}>>}
    */
   async function rehydrateAll() {
-    let store = typeof itemStore === 'function' ? itemStore() : itemStore;
-    store = await store;
-    if (!store || typeof store.listOpen !== 'function') return [];
-    let items = [];
-    try { items = await store.listOpen({}); } catch { return []; }
+    const items = await storedTurns();
     return chatTurnsFromItems(items);
   }
 
@@ -691,24 +778,44 @@ export function createContactThreadChannel({
   }
 
   /** The founder's answer to a pair request: a turn carrying the invite and no words (consumed, never shown). */
-  async function answerPairRequest(peerAddr, threadId, prepared) {
+  async function answerPairRequest(peerAddr, threadId, prepared, persona = null) {
     if (!prepared?.pairInvite) return;
     const envelope = { id: mkId(), kind: subtypes.out, ts: now(), author: localActor, body: '', extras: { threadKey: peerAddr, threadId: threadId ?? peerAddr, peerAddr, pairInvite: prepared.pairInvite } };
     try {
       // to a contact filed under a persona: as that persona, without the default's seal (as `sendTurn`)
       let self = null;
-      if (typeof selfFor === 'function') { try { self = (await selfFor(peerAddr)) ?? null; } catch { self = null; } }
+      const them = contactIdOf(peerAddr, persona);
+      if (typeof selfFor === 'function') { try { self = (await selfFor(them)) ?? null; } catch { self = null; } }
       if (self?.webid) envelope.author = self.webid;
-      if (typeof sealFor === 'function') { const s = await sealFor(peerAddr, { text: '', pairInvite: prepared.pairInvite }); if (s) envelope.extras.sealed = s; }
+      if (typeof sealFor === 'function') { const s = await sealFor(peerAddr, { text: '', pairInvite: prepared.pairInvite }, { contactId: them }); if (s) envelope.extras.sealed = s; }
       if (self?.sendAs) await sendToPeer(peerAddr, buildContactWire(envelope), { sendAs: self.sendAs });
       else await sendToPeer(peerAddr, buildContactWire(envelope));
     } catch { /* the next turn carries it again */ }
+  }
+
+  /**
+   * A NOTICE, not a turn: sealed to a member's address in a circle and sent there, and nothing else. No thread turn is
+   * stored, no card is adopted and nobody counts as written to, so the door decides their next turn as before. The one
+   * user: the door could not let a member's question on (`offeringAsks.undelivered`).
+   * @returns {Promise<{delivered?: boolean, refused?: string}>}
+   */
+  async function sendNotice({ peerAddr, threadId, inCircle, text = '', offeringAnswer } = {}) {
+    const offering = offeringFieldsOf({ offeringAnswer });
+    if (!peerAddr || !inCircle || !offering.offeringAnswer || typeof sendToPeer !== 'function') return { refused: 'invalid' };
+    if (await blockedNow(resolveId(peerAddr), peerAddr)) return { refused: 'blocked' };   // nothing to a blocked person
+    const envelope = { id: mkId(), kind: subtypes.out, ts: now(), author: localActor ?? null, body: String(text ?? ''), extras: { threadId: contactParts(threadId).webid, threadKey: threadId, ...offering } };
+    if (typeof sealFor === 'function') {
+      try { const sealed = await sealFor(peerAddr, { text: envelope.body, ...offeringFieldsOnWire(offering) }, { circleId: inCircle }); if (sealed) envelope.extras.sealed = sealed; } catch { /* unsealed: refused below */ }
+    }
+    if (!envelope.extras.sealed) return { refused: 'unsealed' };
+    try { await sendToPeer(peerAddr, buildContactWire(envelope), { circleId: inCircle }); return { delivered: true }; } catch { return { refused: 'failed' }; }
   }
 
   function makeInboundHandler(subtype, cb) {
     return async function onContactInbound(fromAddr, payload, ctx = {}) {
       if (!payload || payload.subtype !== subtype) return;   // not ours
       if (typeof cb !== 'function') return;
+      if (unplaced && ctx?.judgedAgain !== true && await unplaced.keep(ctx?.to ?? null, () => onContactInbound(fromAddr, payload, { ...ctx, judgedAgain: true }))) return;
       let text = payload.text ?? '';
       let pairInvite = typeof payload.pairInvite === 'string' ? payload.pairInvite : null;
       let pairRequest = payload.pairRequest === true;
@@ -719,6 +826,8 @@ export function createContactThreadChannel({
       let auth = payload.auth && typeof payload.auth === 'object' ? payload.auth : null;
       // a shared link's one-time token: read from INSIDE the seal only (L806)
       let linkToken = null;
+      // a question about an offering, or an answer to one: beside a sealed turn only what is inside the seal counts
+      let offering = subtype === subtypes.out ? offeringFieldsOnWire(payload) : {};
       if (payload.sealed && typeof payload.sealed === 'object') {
         // sealed to the person: open with my key for the version it names, or drop — never hand a box up as text
         const content = typeof openFor === 'function' ? await openFor(payload.sealed, fromAddr).catch(() => null) : null;
@@ -730,16 +839,31 @@ export function createContactThreadChannel({
         if (typeof content.admission === 'string') admission = content.admission;
         if (content.auth && typeof content.auth === 'object') auth = content.auth;
         if (typeof content.linkToken === 'string' && content.linkToken) linkToken = content.linkToken;
+        offering = subtype === subtypes.out ? offeringFieldsOnWire(content) : {};
       }
+      noteArrivedOn(fromAddr, payload.messageId, ctx?.to ?? null);
+      // who wrote, as a contact of the persona they wrote to: the thread's key, and what their card and pair circle go by
+      const contact = typeof messageRequests?.contactIdAt === 'function' ? await contactAt(resolveId(fromAddr), ctx?.to ?? null) : resolveId(fromAddr);
+      const { persona } = contactParts(contact);
       // THE DOOR, before anything is kept: a sender the person did not choose is held as a request, and nothing below
       // runs for them (no card into the book, no pair roster, no thread turn, no receipt)
       if (messageRequests) {
-        const verdict = await decideAtDoor({ contactId: resolveId(fromAddr), fromAddr, text, card, messageId: payload.messageId ?? null, ts: Number.isFinite(payload.ts) ? payload.ts : null, to: ctx?.to ?? null, linkToken });
+        // a member's question is never counted as one of a stranger's few turns a day, whether the list takes it or not
+        let question = false;
+        const asked = { ...offering, fromAddr, to: ctx?.to ?? null, text, sealed: !!payload.sealed };
+        if (offering.offeringAsk && typeof offeringAsks?.isMemberQuestion === 'function') {
+          try { question = (await offeringAsks.isMemberQuestion(asked)) === true; } catch { question = false; }
+        }
+        // a member's question the door refused for real (too large, too busy, nowhere to hold it; not a repeat) is told to
+        // its sender as not delivered, once per question (`offeringAsks.undelivered` keeps which)
+        let refused = null;
+        const verdict = await decideAtDoor({ ...(question ? { question, onDropped: (r) => { refused = r; } } : {}), contactId: resolveId(fromAddr), fromAddr, text, card, messageId: payload.messageId ?? null, ts: Number.isFinite(payload.ts) ? payload.ts : null, to: ctx?.to ?? null, linkToken });
+        if (verdict === 'dropped' && question && refused && refused.reason !== 'duplicate') Promise.resolve(offeringAsks?.undelivered?.(asked)).catch(() => {});
         if (verdict !== 'known' && verdict !== 'member') { try { onDoor?.({ verdict }); } catch { /* a count never breaks a turn */ } return; }
         // a circle member writing first: a thread, but NOT a contact until the person answers. Their card waits for that
         // answer (bounded, in memory: a later turn carries it again); the pair roster is left until they are a contact.
         if (verdict === 'member') {
-          if (card) memberCards.set(resolveId(fromAddr), { card, fromAddr });
+          if (card) memberCards.set(contact, { card, fromAddr });
           while (memberCards.size > MEMBER_CARDS_MAX) memberCards.delete(memberCards.keys().next().value);
           card = null; pairInvite = null; pairRequest = false;
         }
@@ -747,15 +871,19 @@ export function createContactThreadChannel({
       // The sender's card — taken only when it names the person this message is from (the shell's read of the
       // address); the shell adds it to the book. Never on the thread; the words go on regardless.
       if (card && typeof onCard === 'function') {
-        const contactId = resolveId(fromAddr);
-        if (cardNamesSender(card, contactId)) { Promise.resolve(onCard({ contactId, fromAddr, card })).catch(() => {}); }
+        if (cardNamesSender(card, contactParts(contact).webid)) { Promise.resolve(onCard({ contactId: contact, fromAddr, card, ...(persona ? { persona } : {}) })).catch(() => {}); }
       }
       // The pair roster's material lands on its seam (never on the thread); the turn's words go on as always.
       if (pair) {
-        if (pairInvite && typeof pair.onInvite === 'function') { Promise.resolve(pair.onInvite(fromAddr, pairInvite)).catch(() => {}); }
-        if (pairRequest && typeof pair.onRequest === 'function') { Promise.resolve(pair.onRequest(fromAddr, { name: payload.displayName ?? null })).then((r) => (r ? answerPairRequest(fromAddr, payload.threadId, r) : null)).catch(() => {}); }
+        if (pairInvite && typeof pair.onInvite === 'function') { Promise.resolve(pair.onInvite(fromAddr, pairInvite, { persona })).catch(() => {}); }
+        if (pairRequest && typeof pair.onRequest === 'function') { Promise.resolve(pair.onRequest(fromAddr, { name: payload.displayName ?? null, persona })).then((r) => (r ? answerPairRequest(fromAddr, payload.threadId, r, persona) : null)).catch(() => {}); }
       }
       if (!text && !Array.isArray(payload.buttons) && (pairInvite || pairRequest)) return;   // roster material only: nothing to show
+      // …and where a question lands, or whether an answer is one: judged here, behind the door, by the agent's own reads
+      let landed = {};
+      if ((offering.offeringAsk || offering.offeringAnswer) && typeof offeringAsks?.arrived === 'function') {
+        try { landed = (await offeringAsks.arrived({ ...offering, fromAddr, to: ctx?.to ?? null, text, sealed: !!payload.sealed, ts: payload.ts })) ?? {}; } catch { landed = {}; }
+      }
       if (subtype === subtypes.out) noteHeardAsMessage(fromAddr, payload.messageId, { ...(admission ? { admission } : {}), ...(auth ? { auth } : {}) });
       cb({
         fromAddr,
@@ -763,7 +891,7 @@ export function createContactThreadChannel({
         // A turn over the pair route arrives from the contact's per-circle address there; keyed by that address it
         // sat in a thread no row opens, since the roster folds the address under the person (measured on two web
         // apps, 2026-09-19: every message after the first was invisible). Unknown ⇒ the address, as before.
-        contactId: resolveId(fromAddr),
+        contactId: contact,
         threadId:  payload.threadId,
         text,
         buttons:   Array.isArray(payload.buttons) ? payload.buttons : undefined,
@@ -771,12 +899,48 @@ export function createContactThreadChannel({
         messageId: payload.messageId,
         ...(admission ? { admission } : {}),
         ...(auth ? { auth } : {}),
+        ...landed,
       });
     };
   }
 
+  /**
+   * A CARD SHARED IN THE NEARBY ROOM, AT THIS DOOR (Frits 2026-12-04: an unasked card is a request): the room hands a card over with no
+   * words, and it is decided here as a first turn carrying that card is, by the same door and the same hold. Known →
+   * 'known' (the caller puts it in the book); not known → 'held' on the sender's message request with the card, which
+   * Accept puts in the book; a member of one of the persona's circles → 'member' (their card waits for the person's
+   * answer, as a member's first turn does); a blocked sender → 'blocked'; past the stranger budgets → 'dropped'.
+   * `chosen`: the person shared their own card with this sender in the room first, which is "I wrote to them first"
+   * recorded by the room (the room knows them by a room key until their card names them, so the thread cannot say it).
+   * @param {{card: string, contactId: string, fromAddr: string, to?: string|null, messageId?: string|null, chosen?: boolean}} m
+   * @returns {Promise<'known'|'member'|'held'|'dropped'|'blocked'>}
+   */
+  async function cardAtDoor({ card, contactId, fromAddr, to = null, messageId = null, chosen = false } = {}) {
+    if (await blockedNow(contactId, fromAddr)) return 'blocked';
+    if (chosen === true) return 'known';
+    const verdict = await decideAtDoor({ contactId: resolveId(contactId || fromAddr), fromAddr, text: '', card, messageId, to });
+    if (verdict === 'member' && card) {
+      memberCards.set(await contactAt(resolveId(contactId || fromAddr), to), { card, fromAddr });
+      while (memberCards.size > MEMBER_CARDS_MAX) memberCards.delete(memberCards.keys().next().value);
+    }
+    return verdict;
+  }
+
+  /** The person put a turn's remark away (`heldNoteDismissable`): it goes from the stored turn, on this device. */
+  async function dismissNote(messageId) {
+    const store = await (typeof itemStore === 'function' ? itemStore() : itemStore);
+    if (typeof messageId !== 'string' || !messageId || typeof store?.dropHeld !== 'function') return false;
+    return store.dropHeld(messageId, heldNoteDismissable);
+  }
+
+  // what the person's answers and their own questions leave by
+  offeringAsks?.sendWith?.(sendTurn, sendNotice);
+
   /** What runs when a contact's turn LANDS here (the shells hand it the delivery receipt sender). One; null unsets. */
   function setLandedHook(fn) { landedHook = typeof fn === 'function' ? fn : null; }
 
-  return { sendTurn, persistInbound, persistOutbound, applyOwnDeviceTurn, rehydrate, rehydrateAll, replyHandler, messageHandler, knownSender, setLandedHook, contactOfMessage, subtypes };
+  // the contacts list asks which threads there are (contactsSource.js), through the agent every shell hands it
+  if (messageRequests?.threads) messageRequests.threads.read = rehydrateAll;
+
+  return { contactFor, history, isOfThread, sendTurn, persistInbound, persistOutbound, applyOwnDeviceTurn, rehydrate, rehydrateAll, replyHandler, messageHandler, knownSender, cardAtDoor, setLandedHook, contactOfMessage, dismissNote, subtypes };
 }

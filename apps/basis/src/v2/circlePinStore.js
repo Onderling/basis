@@ -10,13 +10,14 @@
  * Storage is intentionally NOT keyed per-circle — pinning is a per-user
  * preference across the whole circle list, so the IO matches the
  * "keyless" availability store rather than the per-circle policy store.
- * Web wires localStorage at `cc.circlePinned`; mobile wires AsyncStorage
+ * Web wires localStorage at `basis.circlePinned`; mobile wires AsyncStorage
  * at the same key (see circleStoresRN.js + circleApp.js).
  *
  * The factory accepts `{ load, save }` directly (no `io` wrapper) to
  * mirror `createCirclePolicyStore` — consumers compose the adapter at
  * the call site.
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { sealedKeyValue } from './localStoreSeal.js';
 
 export function createCirclePinStore({ load, save } = {}) {
@@ -56,18 +57,17 @@ export function createCirclePinStore({ load, save } = {}) {
   };
 }
 
-/** localStorage-backed IO (web).  Single key: `cc.circlePinned`. */
+/** localStorage-backed IO (web).  Single key: `basis.circlePinned`. */
 export function localStoragePinIo(storage = globalThis.localStorage) {
-  const KEY = 'cc.circlePinned';
+  const KEY = storageName('circlePinned');
   // SEALED at rest (ledger L1083: which circles the person pinned), on web and phone alike. A read before the content
   // key WAITS for it: pins not known yet are not "no pins", and a toggle before it never writes a fresh map over them.
-  const kv = sealedKeyValue(storage, { name: 'the circle pins', strict: true, waitForKey: true, said: true, resealAtStart: [KEY] });
+  const kv = sealedKeyValue(storage, { name: 'the circle pins', kind: 'settings', strict: true, waitForKey: true, said: true, resealAtStart: [KEY] });
   return {
     // a storage error comes through (the store tells "could not read" from "nothing pinned"); not JSON / not openable
     // with this key reads as nothing
     load: async () => {
-      const s = await kv.getItem(KEY);
-      try { return s ? JSON.parse(s) : null; } catch { return null; }
+      return await kv.getJson(KEY);   // not JSON = kept + refused + said
     },
     save: async (value) => {
       try { await kv.setItem(KEY, JSON.stringify(value)); }

@@ -5,11 +5,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import { pickerChoices, makePickerFetcher, onlyChoice } from '../../src/forms/pickerChoices.js';
-import { pairCircleIdFor } from '../../src/v2/pairRoster.js';
 
 describe('pickerChoices', () => {
   it('a circle list: id and the name a person gave it; a pair circle is left out', () => {
-    const pair = pairCircleIdFor('me-key', 'them-key');
+    const pair = 'pair-0123456789abcdef01234567';
     expect(pickerChoices({ circles: ['thuis', { groupId: 'werk' }, pair], names: { thuis: 'Thuis' } }))
       .toEqual([{ id: 'thuis', label: 'Thuis' }, { id: 'werk', label: 'werk' }]);
   });

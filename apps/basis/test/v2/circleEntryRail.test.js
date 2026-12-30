@@ -41,6 +41,25 @@ const railFor = (eventLog, me, opts = {}) => makeCircleEntryRail({
   ...opts,
 });
 
+describe('the rail — signed now, written later', () => {
+  it('nothing is on the log until it is written; it follows the own head, or the unwritten one named; and it is written after the key is gone', async () => {
+    const log = fakeEventLog(); const alice = await member('webid:alice'); const next = await member('webid:alice');
+    let me = alice;
+    const rail = railFor(log, alice, { signerFor: async () => me, verifyBinding: async ({ ref }) => ref === 'webid:alice' });
+    const head = await rail.append(CIRCLE, { kind: 'propose', subject: 'p1', payload: { by: alice.ref } });
+    const one = await rail.sign(CIRCLE, { kind: 'resolve', subject: 'p1', payload: { by: alice.ref } });
+    const two = await rail.sign(CIRCLE, { kind: 'resolve', subject: 'p2', payload: { by: alice.ref }, after: one.body.hash });
+    expect(log.entries, 'signing wrote something').toHaveLength(1);
+    expect([one.body.parentHash, two.body.parentHash]).toEqual([head.statement.body.hash, one.body.hash]);
+    me = next;   // this device signs with another key now
+    for (const s of [one, two, one]) expect((await rail.append(CIRCLE, { statement: s }))?.statement).toEqual(s);
+    expect(await rail.append(CIRCLE, { statement: { ...two, sig: one.sig } }), 'written past the gate').toBeNull();
+    const read = await rail.readVerifiedBodies(CIRCLE);
+    expect(read.bodies.map((b) => b.hash).sort()).toEqual([head.statement.body.hash, one.body.hash, two.body.hash].sort());
+    expect([...read.forkedKeys.keys()], 'no key forked').toEqual([]);
+  });
+});
+
 describe('the rail — append (signed, chained, declared)', () => {
   it('propose + vote round-trip through the REAL governance fold', async () => {
     const log = fakeEventLog();
@@ -94,6 +113,18 @@ describe('the rail — verified read (the receiver-enforced half)', () => {
     await rail.append(CIRCLE, { kind: 'vote', subject: 'p1', payload: { voter: 'webid:bob', choice: 'yes' } });
     const { events } = await rail.readVerified(CIRCLE);
     expect(events.filter((e) => e.event === 'vote')).toHaveLength(0);   // authorRef ≠ claimed voter → dropped
+  });
+
+  it('a propose naming another as its proposer is dropped: a member cannot leave an admin\'s act open in an admin\'s name', async () => {
+    // an open any-admin proposal BY AN ADMIN reads as awaiting that admin's close (never rejected): that reading trusts
+    // `by`, so `by` must be the signer's own ref
+    const log = fakeEventLog();
+    const alice = await member('webid:alice');
+    const rail = railFor(log, alice);
+    await rail.append(CIRCLE, { kind: 'propose', subject: 'p1', payload: { action: 'removeMember', subject: 'webid:carol', by: 'webid:admin' } });
+    await rail.append(CIRCLE, { kind: 'propose', subject: 'p2', payload: { action: 'changeRule', by: alice.ref } });
+    const { events } = await rail.readVerified(CIRCLE);
+    expect(events.filter((e) => e.event === 'propose').map((e) => e.proposalId)).toEqual(['p2']);
   });
 
   it('CONCURRENT APPENDS CHAIN, NOT FORK — the append-order contract', async () => {
@@ -177,6 +208,27 @@ describe('the rail — verified read (the receiver-enforced half)', () => {
     expect(fold.proposals[0].votes).toHaveLength(0);                     // the equivocator's votes discounted
   });
 
+  it('a FORK names the forked KEY and the parent it forked off, in both reads; one statement is no fork', async () => {
+    const log = fakeEventLog();
+    const alice = await member('webid:alice');
+    const bob   = await member('webid:bob');
+    const rail = railFor(log, alice, {
+      verifyBinding: async ({ author, ref }) => (author === bob.identity.pubKey && ref === bob.ref),
+    });
+    await rail.append(CIRCLE, { kind: 'propose', subject: 'p1', payload: { action: 'removeMember', subject: 'webid:mel', by: alice.ref, at: 1 } });
+    const v1 = signSpine(bob.identity, { kind: 'vote', circleId: CIRCLE, subject: 'p1', payload: { voter: bob.ref, choice: 'yes', at: 2, authorRef: bob.ref }, parent: null });
+    expect((await rail.ingest(CIRCLE, v1)).ok).toBe(true);
+    expect((await rail.readVerified(CIRCLE)).forkedKeys.size, 'one statement is no fork').toBe(0);
+    const v2 = signSpine(bob.identity, { kind: 'vote', circleId: CIRCLE, subject: 'p1', payload: { voter: bob.ref, choice: 'no',  at: 3, authorRef: bob.ref }, parent: v1.body.hash });
+    const v3 = signSpine(bob.identity, { kind: 'vote', circleId: CIRCLE, subject: 'p1', payload: { voter: bob.ref, choice: 'yes', at: 4, authorRef: bob.ref }, parent: v1.body.hash });
+    expect((await rail.ingest(CIRCLE, v2)).ok).toBe(true);
+    expect((await rail.ingest(CIRCLE, v3)).ok).toBe(true);
+    for (const read of [await rail.readVerified(CIRCLE), await rail.readVerifiedBodies(CIRCLE)]) {
+      expect([...read.forkedKeys.keys()]).toEqual([bob.identity.pubKey]);
+      expect([...read.forkedKeys.get(bob.identity.pubKey)], 'the fork is off his first vote').toEqual([v1.body.hash]);
+    }
+  });
+
   it('ingest refuses: tampered signature · undeclared kind · missing authorRef · unverifiable binding', async () => {
     const log = fakeEventLog();
     const alice = await member('webid:alice');
@@ -205,6 +257,43 @@ describe('the rail — verified read (the receiver-enforced half)', () => {
 });
 
 // ── TOMBSTONES (L121) — the fold names dead member-props; the rail keeps the chain edge and sheds the bytes ──
+describe('a statement names its author\'s own heads on the circle\'s linked lanes (signed, beside its parents)', () => {
+  // an honest person: a rules change on one lane, later a statement on the other, then a fork there (a restore). The
+  // rules change came BEFORE the fork; only the cross-lane link lets every device see that from the statements alone.
+  it('the later statement on the other lane names the earlier one, so the fork judge keeps the earlier act', async () => {
+    const { forkedActJudge, forkViewOf } = await import('../../src/v2/forkedKeyActs.js');
+    const log = fakeEventLog();
+    const anna = await member('webid:anna');
+    const binds = { verifyBinding: async ({ author, ref }) => author === anna.identity.pubKey && ref === anna.ref };
+    const gov = railFor(log, anna, { entryKind: 'gov-lane', declaredKinds: ['rules-update'], crossLanes: ['mem-lane'], ...binds });
+    const mem = railFor(log, anna, { entryKind: 'mem-lane', declaredKinds: ['member-props'], crossLanes: ['gov-lane'], ...binds });
+    const rules = (await gov.append(CIRCLE, { kind: 'rules-update', subject: CIRCLE, payload: { version: 2 } })).statement;
+    const props = (await mem.append(CIRCLE, { kind: 'member-props', subject: anna.ref, payload: { displayName: 'A' } })).statement;
+    expect(props.body.payload.laneHeads, 'the membership statement does not name her rules change').toContain(rules.body.hash);
+    expect(props.body.deps ?? [], 'a hash from another lane is no parent here (a gap would ask for it)').not.toContain(rules.body.hash);
+    // the fork: two siblings off `props` (a restore that chained from it twice)
+    for (const name of ['B', 'C']) {
+      const sib = signSpine(anna.identity, { kind: 'member-props', circleId: CIRCLE, subject: anna.ref, payload: { displayName: name, authorRef: anna.ref }, parent: props.body.hash });
+      expect((await mem.ingest(CIRCLE, sib)).ok).toBe(true);
+    }
+    const view = await forkViewOf([gov, mem], CIRCLE);
+    expect([...view.forkedKeys.get(anna.identity.pubKey)]).toEqual([props.body.hash]);
+    const stands = forkedActJudge(view);
+    const rulesBody = view.statements.find((b) => b.hash === rules.body.hash);
+    expect(stands(rulesBody), 'her rules change from before the fork no longer counts').toBe(true);
+  });
+
+  it('a lane with no linked lanes names no heads, as before', async () => {
+    const log = fakeEventLog();
+    const anna = await member('webid:anna');
+    const gov = railFor(log, anna, { entryKind: 'gov-lane', declaredKinds: ['rules-update'] });
+    const mem = railFor(log, anna, { entryKind: 'mem-lane', declaredKinds: ['member-props'] });
+    await gov.append(CIRCLE, { kind: 'rules-update', subject: CIRCLE, payload: { version: 2 } });
+    const props = (await mem.append(CIRCLE, { kind: 'member-props', subject: anna.ref, payload: {} })).statement;
+    expect(props.body.payload.laneHeads).toBeUndefined();
+  });
+});
+
 describe('the rail — compact (tombstones on the fold\'s word)', () => {
   function fakeEventLogWithCompact() {
     const log = fakeEventLog();
@@ -338,19 +427,25 @@ describe('a read gives the thread back: checking never holds it for long (fast s
     const writer = railFor(log, alice);
     for (let i = 0; i < 6; i++) await writer.append(CIRCLE, { kind: 'propose', subject: `s-${i}`, payload: { action: 'x', subject: {}, by: alice.ref, at: i } });
     const busy = (ms) => { const end = Date.now() + ms; while (Date.now() < end) { /* a slow phone's check */ } };
-    const memo = createSignatureMemo({ verify: (m, s, k) => { busy(30); return AgentIdentity.verify(m, s, k); } });
+    // Counted, not timed: how many checks ran between two turns of the event loop. A wall-clock bound on the gap
+    // measured the machine (it failed once under the whole suite's load and passed alone). Each check here takes at
+    // least 30 ms and the slice gives the thread back once a stretch has run its 50 ms budget, so a stretch holds at
+    // most two checks however loaded the machine is (load only lengthens a check, which yields sooner); unsliced, the
+    // read holds all six in one stretch (~180 ms, past the 100 ms start target).
+    let inStretch = 0; let worst = 0; let checks = 0;
+    const memo = createSignatureMemo({ verify: (m, s, k) => { busy(30); checks += 1; inStretch += 1; worst = Math.max(worst, inStretch); return AgentIdentity.verify(m, s, k); } });
     const reader = railFor(log, alice, { signatureMemo: memo });
-    let last = Date.now(); let worst = 0; let running = true;
-    const tick = () => { const t = Date.now(); worst = Math.max(worst, t - last); last = t; if (running) setTimeout(tick, 0); };
+    let running = true;
+    const tick = () => { inStretch = 0; if (running) setTimeout(tick, 0); };
     setTimeout(tick, 0);
     await new Promise((r) => { setTimeout(r, 5); });
-    last = Date.now();
+    inStretch = 0;
     await reader.readVerified(CIRCLE);
     await reader.readVerifiedBodies(CIRCLE);
     running = false;
     await new Promise((r) => { setTimeout(r, 5); });
-    // the slice's budget is 50 ms per stretch; unsliced this read held the thread ~227 ms. 150 leaves room for a loaded runner
-    expect(worst, 'the read held the thread').toBeLessThan(150);
+    expect(checks, 'the read checked every statement').toBeGreaterThanOrEqual(6);
+    expect(worst, 'checks in one stretch without the event loop running').toBeLessThanOrEqual(2);
   });
 });
 

@@ -21,7 +21,7 @@ import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'circle-revoke-test';
+let GROUP;
 
 const rowFor = async (node, webid) => {
   const res = await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: GROUP });
@@ -51,7 +51,7 @@ describe('the device-revocation ceremony — the V2 stolen-device walk', () => {
     ]);
     bRef.node = B;
     await connectNodesOverBus([A, B]);
-    await pairCircle(A, B, { groupId: GROUP, name: 'Revoke walk', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Revoke walk', handle: 'bea' });
     // B ingests fanned membership statements through the PRODUCTION peer handler (the shells'
     // exact receive wiring), wired EXPLICITLY and only from here: installing it for every
     // harness node from boot changes the rail's ingest timeline during pairing and destabilises
@@ -117,6 +117,14 @@ describe('the device-revocation ceremony — the V2 stolen-device walk', () => {
     // nothing of A's is retired. Later ceremonies in this session do not migrate it again.
     expect(unseen.migrated, 'the first ceremony cut the first device over').toBe(true);
     expect(unseen.introduced ?? [], 'no address moves — the device was enrolled from its first boot').toEqual([]);
+    // That ceremony re-keyed the persona too (a device it never saw may have held the root). The ceremony below re-keys
+    // again: it starts once B has taken the first new address, so the two re-keys do not fall inside B's own record
+    // delay (the case left open below).
+    {
+      const now = A.agent.circleAddressFor(GROUP);
+      const onB = await until(async () => { const row = await rowFor(B, A.pubKey); return [row?.circleAddress, ...(row?.circleAddresses ?? [])].includes(now) ? true : null; }, { timeout: 15000, step: 100 });
+      expect(onB, 'B never took the address the first ceremony moved A to').toBe(true);
+    }
 
     // ── THE CEREMONY, on the surviving device. ──
     const r = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId, circleIds: [GROUP] });
@@ -218,4 +226,6 @@ describe('the device-revocation ceremony — the V2 stolen-device walk', () => {
       'the SURVIVING device was banned from its own circle',
     ).not.toContain(sealingPublicKeyFromNetworkKey(survivor));
   }, 120_000);
+  // TWO RE-KEYS BEFORE A MEMBER TOOK THE FIRST (its own record lagging, or its phone off): revokeTwoRekeysWhileAway.test.js.
+  // The re-key says the next address on the membership lane too, so the member's catch-up brings it.
 });

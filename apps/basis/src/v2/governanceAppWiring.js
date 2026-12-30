@@ -11,23 +11,41 @@ import { causalOrder } from '@onderling/core';
 import { selfRefIn } from './selfRef.js';
 import { makeCircleGovernance } from './governanceHost.js';
 import { removeCircleMember } from './circleMembershipHygiene.js';
-import { GOVERNANCE_KIND, foldGovernance } from './governanceLog.js';
+import { GOVERNANCE_KIND, foldGovernance, openProposals } from './governanceLog.js';
+import { HISTORY_LOADING } from './restoreHold.js';
 import { refusedCarriedChanges } from './governanceReceiverGate.js';
 import { denyWinsMerge } from './policyUpdateLane.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
 import { entryKindRegistryFromManifests } from '@onderling/item-store';
 import { governanceManifest, GOVERNANCE_LANE } from './governanceManifest.js';
-import { rosterBindingVerifier } from './membershipRail.js';
+import { rosterBindingVerifier, makeMembershipRail, actUnprovenOnRow } from './membershipRail.js';
+import { keepLinesOfTheAddressLeft } from './linesOfTheAddressLeft.js';
+import { MEMBERSHIP_LANE } from './membershipManifest.js';
+import { KEY_LANE } from './keyManifest.js';
+import { ITEMS_LANE } from './itemsManifest.js';
+import { forkViewOf, forkedActJudge } from './forkedKeyActs.js';
+import { contentCutOn } from './retiredContentCut.js';
 import { memberLabel } from './mandate.js';
 import { SETTINGS_ENUM_AXES } from './circlePolicy.js';
 import { policyChangeLines, policyChangeText } from './policyChangeWords.js';
+import { trackGovernanceActs } from './governanceActs.js';
 // the words for a policy change live in one small pure module ("Nieuw voor jou" reads them too); re-exported here
 export { policyChangeLines, policyChangeText };
+
+/**
+ * The lanes a governance act may sign on. A vote or a proposal can decide at once, and what it enacts is signed elsewhere:
+ * a removal and a role on the membership lane, the key change on the key lane. An act waits for all of them, or it would
+ * answer "done" and close its proposal over a change that was never signed.
+ */
+const ENACTS_ON = Object.freeze([GOVERNANCE_KIND, MEMBERSHIP_LANE, KEY_LANE]);
 
 /** The statement kinds the governance lane carries — DERIVED from the manifest's declared `appends` rows
  *  (the declared route: the manifest is the source; the rail enforces it at append AND ingest). They are the
  *  fold's own event vocabulary (propose/vote/resolve), so the projection needs no mapping table. */
 export const GOVERNANCE_RAIL_KINDS = entryKindRegistryFromManifests(governanceManifest).kindsFor(GOVERNANCE_LANE);
+
+/** What this lane carries that decides for others: all of it but a report being filed, which says something. */
+export const decidesForOthers = (kind) => kind !== REPORT_FILE_KIND;
 
 /**
  * Build the governance RAIL: signed, circle-scoped, chained entries on the device log.
@@ -35,8 +53,12 @@ export const GOVERNANCE_RAIL_KINDS = entryKindRegistryFromManifests(governanceMa
  * ends verify against the same declaration + binding rules. `circleIdentityFor` is the per-circle
  * signer resolver (realAgent's surface); `myRef` the member ref it represents. The key↔ref binding
  * for FOREIGN statements verifies against the roster's proof-checked circleAddress rows.
+ *
+ * @param {(circleId: string) => Iterable<string>} [a.adminsOf]  with `verifyBinding`, for a rail read from inside a
+ *   roster read: the admins from the rows that caller holds, so no check on this rail asks the roster. It may ignore
+ *   its `circleId`: such a rail is built for one circle's read (the membership gate's), so its rows are that circle's.
  */
-export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null }) {
+export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, adminsOf = null, mayChain = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
   // The default binding is the SAME set-aware verifier the membership rail uses (the derived
@@ -46,15 +68,44 @@ export function makeGovernanceRail({ eventLog, circleIdentityFor, myRef, callSki
   // refused as "unverifiable key-ref binding" wherever a composition relied on the default
   // (found 2026-08-20 while putting rules-updates on this lane; the harness had been supplying
   // the binding explicitly, which is why node repros passed).
-  return makeCircleEntryRail({
+  const left = keepLinesOfTheAddressLeft();   // refused for now: a retired address's statement that came before what proves it
+  const rail = makeCircleEntryRail({
+    mayChain,
     eventLog,
+    // …and names its author's own heads on the membership and items lanes (the mirror of the membership rail's link)
+    crossLanes: [MEMBERSHIP_LANE, ITEMS_LANE],
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
     entryKind: GOVERNANCE_KIND,
     declaredKinds: GOVERNANCE_RAIL_KINDS,
     // …and a REPORT statement lands only as its rule says (`reportLane.js`): a filed report's `by` is its author, a
     // resolution's author an admin — checked here, at ingest, so a live fan and a catch-up batch are held to it alike
-    verifyBinding: withReportAdmission(verifyBinding ?? rosterBindingVerifier(callSkill), callSkill),
+    verifyBinding: withReportAdmission(verifyBinding ?? rosterBindingVerifier(callSkill, { eventLog, onAwaitingCut: left.awaiting, needsProof: decidesForOthers }), callSkill, adminsOf),
   });
+  if (rail) left.on(rail);
+  // A FORKED KEY'S ACTS ON OTHERS (forkedKeyActs.js): the rules and settings lanes judge what a key signed by its causal
+  // place against the forks it made on EITHER lane, so this rail reads the membership lane beside its own (read only,
+  // over the same device log, with that lane's own binding rule). Never from inside a roster read: it reads the roster.
+  let membershipSide = null;
+  if (rail) {
+    rail.forkView = (circleId) => {
+      membershipSide ??= makeMembershipRail({ eventLog, circleIdentityFor, myRef, callSkill, mayChain });
+      return forkViewOf([rail, membershipSide], circleId);
+    };
+    // A CHANGE THIS DEVICE ALREADY APPLIED, AND THAT DOES NOT COUNT AFTER ALL: its statement stands on the lane here and its
+    // key is one the person left without proof that it came before, or forked before it. Only these two: an admin who lost
+    // the role since keeps what they changed.
+    const cut = contentCutOn(eventLog);
+    rail.actWithdrawn = async (circleId, hash) => {
+      const body = typeof hash === 'string' && hash ? (rail.storedStatements(circleId) ?? []).find((s) => s?.body?.hash === hash)?.body : null;
+      if (!body) return false;
+      try {
+        const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
+        if (rows.some((m) => (m?.webid ?? m?.addr ?? m?.ref) === body.payload?.authorRef && actUnprovenOnRow(m, body.author, hash, (...a) => cut(circleId, ...a)))) return true;
+        return !forkedActJudge(await rail.forkView(circleId))({ ...body, authorKey: body.author });
+      } catch { return false; }
+    };
+  }
+  return rail;
 }
 
 /**
@@ -75,15 +126,16 @@ export function makeGovernanceBroadcast(callSkill) {
 }
 
 /** The rail's key↔ref binding, then — for a report kind only — its admission rule. */
-function withReportAdmission(bind, callSkill) {
+function withReportAdmission(bind, callSkill, adminsOf = null) {
   return (q) => {
     if (!isReportStatementKind(q?.kind)) return bind(q);   // every other kind: the binding alone, unchanged
-    return Promise.resolve(bind(q)).then((ok) => (ok ? reportStatementAdmissible(q, { callSkill }) : false));
+    return Promise.resolve(bind(q)).then((ok) => (ok ? reportStatementAdmissible(q, { callSkill, adminsOf }) : false));
   };
 }
 import { makeCircleReports } from './reportHost.js';
 import { REPORT_FILE_KIND, REPORT_RESOLVE_KIND, isReportStatementKind, reportStatementAdmissible, reportReaders, reportEventOf } from './reportLane.js';
 import { REPORT_EVENT } from './reportModel.js';
+import { keptClosesFor } from './keptCloses.js';
 
 /**
  * The circle's membership as `{ref, role}` — the electorate every governance fold counts against.
@@ -171,14 +223,15 @@ export function policyEnactor({ setPolicy = null, statePolicy = null, saveSettin
   };
 }
 
-export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, genId, now = () => Date.now(), broadcast = null, removeReported = null, circleIdentityFor = null, setPolicy = null, statePolicy = null, saveSettings = null, policyVersionOf = null, spineGate = null, agent = null }) {
+export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, genId, now = () => Date.now(), broadcast = null, removeReported = null, circleIdentityFor = null, setPolicy = null, statePolicy = null, saveSettings = null, policyVersionOf = null, spineGate = null, agent = null, mayChain = null, actState = null }) {
   // Governance rides the RAIL, period: signed, circle-scoped, receiver-verified. The unsigned legacy
   // path was deleted with the cutover (one chained-statement primitive remains — signSpine); a composition
   // without a per-circle signer is a wiring bug, surfaced here rather than as silently-unsigned governance.
   // ONE answer to "who am I in this circle" for every side authority is judged on: the rail's signer, the members read, the
   // enact check, `iAmAdmin` and the report host — a persona's circle is the persona's on all of them, never the general one
   const refIn = selfRefIn(myRef);
-  const rail = makeGovernanceRail({ eventLog, circleIdentityFor, myRef: refIn, callSkill });
+  // the restore's hold (restoreHold.js): a restored device signs no vote it would chain from nothing
+  const rail = makeGovernanceRail({ eventLog, circleIdentityFor, myRef: refIn, callSkill, mayChain: mayChain ?? agent?.restoreMayChain ?? null });
   if (!rail) throw new Error('bindCircleGovernance: circleIdentityFor is required — governance entries are signed with the per-circle key');
   const fan = (channel, circleId, event, opts = undefined) => {
     if (typeof broadcast !== 'function') return;
@@ -205,15 +258,25 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
     return res.entry;
   };
   const getMembers = (circleId) => readCircleMembers({ callSkill, circleId, myRef, getPolicy });
+  // The lanes the restore's hold still stops THIS device on in a circle; none on a device that is not the point
+  const holdOn = mayChain ?? agent?.restoreMayChain ?? null;
+  const heldLanes = async (circleId, lanes) => {
+    if (typeof holdOn !== 'function' || typeof circleId !== 'string' || !circleId) return [];
+    if (spineGate && typeof spineGate.isPoint === 'function' && !spineGate.isPoint(circleId)) return [];
+    const open = await Promise.all(lanes.map((lane) => holdOn(circleId, lane)));
+    return lanes.filter((_, i) => !open[i]);
+  };
 
   const governance = makeCircleGovernance({
     callSkill, appendGovernanceEvent, getPolicy, getMembers,
+    mayEnactNow: async (circleId) => !(await heldLanes(circleId, ENACTS_ON)).length,
     localActorRef: refIn, newProposalId: genId, now, setPolicy: policyEnactor({ setPolicy, statePolicy, saveSettings }), policyVersionOf,
     // with this device's agent, an enacted removal is the WHOLE removal the members panel makes (unbind the member's
     // circle address, re-record the authorize snapshot), not the bare substrate op
     ...(agent ? { removeMember: (circleId, memberWebid, decided = {}) => removeCircleMember({ agent, callSkill, circleId, memberWebid, ...decided }) } : {}),
     // The fold's input: VERIFIED events + the disputed (equivocator) ref set, from the rail's read.
-    readGovernanceState: (circleId) => rail.readVerified(circleId),
+    // …with this device's kept closes beside the events (keptCloses.js): every fold of them reads both
+    readGovernanceState: async (circleId) => ({ ...((await rail.readVerified(circleId)) ?? {}), kept: keptClosesFor(rail.deviceLog, circleId) }),
     // the circle's verified membership statements: the Decisions view says how many members joined since a proposal
     ...(typeof agent?.membershipBodies === 'function' ? { readMembershipBodies: (circleId) => agent.membershipBodies(circleId) } : {}),
   });
@@ -271,7 +334,7 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
     if (!bodies.some((b) => b?.kind === 'rules-update' || b?.kind === 'policy-update')) return [];
     let policy = {}; let members = []; let state = { events: [], disputed: new Set() };
     try { [policy, members, state] = await Promise.all([getPolicy(circleId), getMembers(circleId), rail.readVerified(circleId)]); } catch { return []; }
-    const { proposals } = foldGovernance(state?.events ?? [], { policy: policy ?? {}, members, now: now(), disputed: state?.disputed ?? new Set() });
+    const { proposals } = foldGovernance(state?.events ?? [], { policy: policy ?? {}, members, now: now(), disputed: state?.disputed ?? new Set(), kept: keptClosesFor(rail.deviceLog, circleId) });
     return refusedCarriedChanges({ bodies, policy: policy ?? {}, members, proposals, merge: denyWinsMerge });
   };
   // the view, with the refused changes beside the proposals: who made each (named like a subject), never applied
@@ -286,7 +349,56 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
 
   // `appendGovernanceEvent` / `appendReportEvent`: what the POINT runs for a sibling's forwarded act (the same signing,
   // fan and report readers as an act of its own)
-  return { ...governance, view, refusedChanges, reports, rail, appendGovernanceEvent, appendReportEvent };
+  // a person's acts on it (propose, vote, decide, override, the reports) are told to the act strip in their own words
+  // (`actState`: the shell's; none on the box's forwarding point) — the fan they set off is carrying, never the act
+  // THE RESTORE'S HOLD, SAID (restoreHold.js): a person's act in a circle whose history has not answered on this restored
+  // device would be held by the rail in silence, and the act ended in the strip's bare failure. It asks that circle's
+  // history now and waits its window, as the retire ceremony does; still held, it signs nothing and answers
+  // `history-loading`, which the strip words. A device that is not the point signs nothing here: its act goes on to the point.
+  const heldAnswer = async (circleId, lanes) => {
+    const held = await heldLanes(circleId, lanes);
+    if (!held.length) return null;
+    let still = [circleId];
+    try { if (typeof agent?.restoreAwaitAnswers === 'function') still = await agent.restoreAwaitAnswers([circleId], held); } catch { still = [circleId]; }
+    return Array.isArray(still) && still.length ? { ok: false, outcome: HISTORY_LOADING, error: HISTORY_LOADING } : null;
+  };
+  const unlessHeld = (fn, lanes = ENACTS_ON) => (typeof fn === 'function' ? async (args = {}, ...rest) => (await heldAnswer(args?.circleId, lanes)) ?? fn(args, ...rest) : fn);
+  const acts = { ...governance };
+  for (const k of ['propose', 'vote', 'override', 'tally']) acts[k] = unlessHeld(governance[k]);
+  const heldReports = reports ? { ...reports } : reports;
+  // filing and dismissing a report are statements on the governance lane alone; acting on one can remove a member
+  if (heldReports) for (const k of ['file', 'dismiss', 'act']) heldReports[k] = unlessHeld(reports[k], k === 'act' ? ENACTS_ON : [GOVERNANCE_KIND]);
+  return trackGovernanceActs({ ...acts, view, refusedChanges, reports: heldReports, rail, appendGovernanceEvent, appendReportEvent }, actState);
+}
+
+/**
+ * A settings change filed as a governance proposal (`changePolicy`): a member's change, or an admin's under multi-admin
+ * consensus. The settings screens of both shells file it here; the handle tells the act strip (`governanceActs.js`),
+ * which says what was proposed and that it waits for the votes: the screen closes, and before this nothing told the
+ * person a vote was opened. No governance handle → it did not go out (`ok: false`), never a silent no-op.
+ * @param {{propose: Function}|null} gov   the circle's governance handle
+ * @param {{circleId: string, patch: object, asMember?: boolean}} a
+ * @returns {Promise<{ok: true, patch: object, proposalId?: string}|{ok: false, error: string}>}
+ */
+export async function proposePolicyChange(gov, { circleId, patch, asMember = false } = {}) {
+  if (!gov || typeof gov.propose !== 'function') return { ok: false, error: 'no-governance' };
+  const r = await gov.propose({ circleId, action: 'changePolicy', subject: patch, actor: { role: asMember ? 'member' : 'admin' } });
+  if (r?.ok === false) return { ok: false, error: r.error ?? r.reason ?? r.status ?? 'not-proposed', ...(r.outcome ? { outcome: r.outcome } : {}) };
+  return { ok: true, patch, ...(r?.proposalId ? { proposalId: r.proposalId } : {}) };
+}
+
+/** Every decision still open in a circle, as this device folds it now: the one read behind the two below. */
+async function openNow(gov, circleId, now) {
+  const ctx = await gov.getContext(circleId);
+  const fold = foldGovernance(ctx.events, {
+    policy: ctx.policy, members: ctx.members, now, disputed: ctx.disputed, kept: ctx.kept,
+  });
+  return { ctx, open: openProposals(fold) };
+}
+
+/** The ids of the decisions still open in a circle, of any kind: what the conversation's line asks (openDecisions.js). */
+export async function openDecisionIds(gov, circleId, { now = Date.now() } = {}) {
+  return (await openNow(gov, circleId, now)).open.map((p) => p.proposalId);
 }
 
 /**
@@ -296,14 +408,8 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
  * device-local side-store. Each row: { proposalId, subject (the policy patch), by, votes, decision }.
  */
 export async function openPolicyProposals(gov, circleId, { now = Date.now() } = {}) {
-  const ctx = await gov.getContext(circleId);
-  const fold = foldGovernance(ctx.events, {
-    policy: ctx.policy, members: ctx.members, now, disputed: ctx.disputed,
-  });
-  return {
-    proposals: (fold.proposals ?? []).filter((p) => !p.closed && p.action === 'changePolicy'),
-    members: ctx.members,
-  };
+  const { ctx, open } = await openNow(gov, circleId, now);
+  return { proposals: open.filter((p) => p.action === 'changePolicy'), members: ctx.members };
 }
 
 /**

@@ -97,7 +97,7 @@ export const calendarManifest = {
      * Optional `days` flag (default 7).
      */
     {
-      id:    'listEvents', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:    'listEvents', visibility: 'authenticated', group: 'data',
       // the person's own agenda serves it too (the agent's own-calendar route): offered in a circle and in their own "+"
       scopes: ['circle', 'own'],
       verb:  'list',
@@ -252,7 +252,7 @@ export const calendarManifest = {
     // Whom an own appointment can be shared with: exactly the contacts `shareEvent` accepts — the source of its `with`
     // pick, never a row a person taps. `internal` takes it out of coverage and the Other shelf.
     {
-      id:    'shareTargets', visibility: 'authenticated',
+      reads: { scope: 'circles' }, id:    'shareTargets', visibility: 'authenticated',
       scopes: ['circle', 'own'],
       verb:  'list',
       params: [],
@@ -264,7 +264,7 @@ export const calendarManifest = {
      * `getEventSnapshot(id)` — cardSnapshotSkill for /embed-time.
      */
     {
-      id:    'getEventSnapshot', visibility: 'authenticated',
+      reads: { scope: 'circle' }, id:    'getEventSnapshot', visibility: 'authenticated',
       scopes: ['circle', 'own'],
       verb:  'list',
       appliesTo: { type: 'calendar-event' },
@@ -284,7 +284,7 @@ export const calendarManifest = {
      * `briefSummary` — contributor.
      */
     {
-      id:    'briefSummary', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:    'briefSummary', visibility: 'authenticated', group: 'data',
       scopes: ['circle', 'own'],
       verb:  'list',
       params: [],
@@ -298,7 +298,7 @@ export const calendarManifest = {
      * location.
      */
     {
-      id:    'searchEvents', visibility: 'authenticated', group: 'data',
+      reads: { scope: 'circle' }, id:    'searchEvents', visibility: 'authenticated', group: 'data',
       scopes: ['circle', 'own'],
       verb:  'list',
       params: [

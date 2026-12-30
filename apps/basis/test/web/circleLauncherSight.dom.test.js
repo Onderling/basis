@@ -25,12 +25,13 @@ describe('the launcher folds what is out of sight', () => {
     renderCircleLauncher(el, { circles, t: (k) => k, sights: { b: { putAway: true, at: 1 } }, onPutAway });
     el.querySelector('[data-circle-id="a"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     const put = document.querySelector('.circle-launcher__tile-menu [data-action="put-away"]');
-    expect(put.textContent).toBe('circle.tile.menu.put_away');
+    expect(put.querySelector('.cc-row__label').textContent).toBe('circle.tile.menu.put_away');
+    expect(put.querySelector('.cc-row__sub').textContent).toBe('circle.tile.menu.put_away_sub');
     put.click();
     expect(onPutAway).toHaveBeenCalledWith('a', true);
     el.querySelector('[data-circle-id="b"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     const out = document.querySelector('.circle-launcher__tile-menu [data-action="put-away"]');
-    expect(out.textContent).toBe('circle.tile.menu.take_out');
+    expect(out.querySelector('.cc-row__label').textContent).toBe('circle.tile.menu.take_out');
     out.click();
     expect(onPutAway).toHaveBeenLastCalledWith('b', false);
   });

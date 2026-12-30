@@ -74,7 +74,8 @@ const LANES = readFileSync(dir('../../src/v2/circleLanes.js'), 'utf8');
 const WIRING = readFileSync(dir('../../src/v2/inboundWiring.js'), 'utf8');
 const BOX   = readFileSync(dir('../../bin/device-runner.mjs'), 'utf8');
 
-const webBlock    = region(WEB,    /const peerMessageRouter = makePeerRouter\(\{/, /\n\s*defaultHandler/);
+// The web's block is its router plus its call of the shared inbound table (the map itself is added by `routedBy`).
+const webBlock    = `${region(WEB, /const peerMessageRouter = makePeerRouter\(\{/, /\n\s*defaultHandler/)}\n${region(WEB, /buildInboundWiring\(\{/, /\n {6}\}\);/)}`;
 // The phone's block is the screen's builder plus the phone's own composition it calls (src/core/phoneInboundWiring.js);
 // the shared map (WIRING) is added by `routedBy` below, as for web.
 const mobileScreenBlock = region(MOBILE, /const buildPeerWiring = useCallback/, /const defaultHandler/);
@@ -104,7 +105,7 @@ describe('FITNESS — both shells route the same peer-message subtypes', () => {
     expect(subtypesOf(webBlock).has('circle-report-broadcast'), 'web routes reports itself').toBe(false);
     expect(subtypesOf(mobileBlock).has('circle-report-broadcast'), 'mobile routes reports itself').toBe(false);
     expect(subtypesOf(WIRING).has('circle-report-broadcast'), 'the shared wiring routes reports itself').toBe(false);
-    expect(BOX, 'the box no longer spreads the lane table').toMatch(/\.\.\.\w*[Ll]anes\.handlers/);
+    expect(BOX, 'the box no longer composes the shared table').toMatch(/buildInboundWiring\(/);
   });
 
   /** What a composition routes: its own block, plus the shared wiring's map when it builds through it. */
@@ -143,6 +144,17 @@ describe('FITNESS — both shells route the same peer-message subtypes', () => {
       'the shared table routes no catch-up at all — an offline device would never converge').toBeGreaterThan(1);
     expect(web.size,    'subtypes the web shell answers itself').toBeGreaterThan(8);
     expect(mobile.size, 'subtypes the mobile shell answers itself').toBeGreaterThan(8);
+  });
+});
+
+describe('FITNESS — the box builds its inbound table through the shared module', () => {
+  // The box had a router of its own with its own copies of the entries, so a check added to the shared table (who may
+  // write, the refusal log) reached both painting shells and not the box, the device that is always on.
+  const boxTable = region(BOX, /buildInboundWiring\(\{/, /\n\s*defaultHandler/);
+  it('composes the shared table', () => { expect(boxTable.length, 'the box does not call buildInboundWiring').toBeGreaterThan(200); });
+  it('constructs none of the shared handlers itself: only its own doors stand beside the table', () => {
+    const own = [...BOX.matchAll(/\b(makeHandle[A-Z]\w*|makeCircle\w*PeerHandler|buildCircleLanes|circleMediaDoors)\(/g)].map((m) => m[1]);
+    expect(own, 'handlers the box still builds itself').toEqual([]);
   });
 });
 

@@ -23,6 +23,7 @@
 import { matchesFilter } from './filter.js';
 import {
   ENTRY_KINDS, isSystemKind, isAuditKind, kindWakes, retentionOf, retentionOfEntry, RETENTION_DEFAULTS,
+  keptDecisionKeys, isKeptDecision,
 } from '@onderling/item-store';
 import { log } from '@onderling/logger';
 
@@ -264,6 +265,14 @@ export class EventLog {
   /** Monotonic storage handle, assigned on append and never accepted from a caller. */
   #seq = 0;
 
+  /**
+   * THE EARLIEST MOMENT ANYTHING THE LOG KEPT CAN EXPIRE (an entry's time plus its class's window, over what is neither a
+   * record nor a kept decision): a prune before it has nothing to drop and returns without walking. -Infinity = unknown,
+   * the next prune walks. A plain append lowers it for its own entry; every other change to the log or its windows makes
+   * it unknown (`#changed`, `setRetention`), so the same entries go at the same prune as a walk every time would give.
+   */
+  #nextExpiry = -Infinity;
+
   /** @type {{short: number, chat: number, audit: number}} */
   #retention;
 
@@ -321,6 +330,7 @@ export class EventLog {
   append(event) {
     if (!event || typeof event !== 'object') return undefined;
     if (typeof event.id !== 'string' || event.id === '') return undefined;
+    const momentBefore = this.#nextExpiry;   // a plain append keeps it, lowered for its own entry (below)
     // De-dup on the caller's id (the index answers whether it is there; only a re-append looks for its place)
     const existing = this.#index().byId.has(event.id) ? this.#events.findIndex((e) => e.id === event.id) : -1;
     // When THIS device first held the entry: kept across a re-append (a re-delivery is not a second arrival)
@@ -352,8 +362,10 @@ export class EventLog {
       const key = laneKey(stored.type, circleOfEntry(stored));
       const lane = this.#idx.byLane.get(key);
       if (lane) lane.unshift(stored); else this.#idx.byLane.set(key, [stored]);
+      for (const k of keptDecisionKeys([stored])) this.#idx.keptDecisions.add(k);
       this.#idx.version = this.#version;
     }
+    if (existing === -1) this.#nextExpiry = Math.min(momentBefore, this.#expiryOf(stored));
     this.prune();
     // Persist async — caller doesn't await.
     this.#persist(this.#events.slice()).catch(() => {});
@@ -394,6 +406,7 @@ export class EventLog {
     for (const k of ['short', 'chat', 'audit', 'room', 'own']) {
       if (typeof patch?.[k] === 'number' && patch[k] >= 0) this.#retention[k] = patch[k];
     }
+    this.#nextExpiry = -Infinity;   // the windows changed: what can expire when is unknown again
     const dropped = this.prune();
     // Persist the shrunk log, but do NOT notify subscribers: they are documented as receiving the
     // APPENDED entry, and a prune has none. Inventing a null-event would make every subscriber add a
@@ -429,6 +442,23 @@ export class EventLog {
     const deleted = before - this.#events.length;
     if (deleted) this.#persist(this.#events.slice()).catch(() => {});
     return deleted;
+  }
+
+  /**
+   * TAKE BACK lines of the conversation that this device said to its own person and that are no longer true (the offer
+   * to fall back on the main address, once everybody is reached). Conversation kinds by the app itself only, never a
+   * person's words and never the record. Persists the shrunk log; returns how many went.
+   *
+   * @param {(entry: LoggedEvent) => boolean} match
+   * @returns {number}
+   */
+  takeBack(match) {
+    if (typeof match !== 'function') return 0;
+    const before = this.#events.length;
+    this.#events = this.#events.filter((e) => !(PURGEABLE_KINDS.has(e.type) && e.actor === 'bot' && match(e)));
+    const gone = before - this.#events.length;
+    if (gone) { this.#changed(); this.#persist(this.#events.slice()).catch(() => {}); }
+    return gone;
   }
 
   /**
@@ -517,11 +547,16 @@ export class EventLog {
    */
   prune() {
     const now = this.#now();
+    if (now <= this.#nextExpiry) return 0;   // nothing kept can have expired yet: no walk
     const before = this.#events.length;
+    let next = Infinity;
     const keep = [];
     const fold = [];
+    // the decisions a kept settings change names (its propose, votes, closing): kept with it, a joiner tallies them
+    const decisions = this.#index().keptDecisions;
     for (const e of this.#events) {
       if (e.type === 'audit-summary') { keep.push(e); continue; }   // a fold never expires
+      if (isKeptDecision(e, decisions)) { keep.push(e); continue; }
       const cls = retentionOfEntry(e);   // a record statement inside an audit lane (`RECORD_STATEMENTS`) never expires
       // RECORD-class kinds never expire — the entry IS the record. Membership (the roster refolds from
       // these; one dropping away silently changes who-is-in on rebuild) and chat messages (the
@@ -530,13 +565,14 @@ export class EventLog {
       // overwritten, no handle) is TOMBSTONED through `compactEntries`, on the fold's word — never on a clock (L121).
       if (cls === 'record') { keep.push(e); continue; }
       const cutoff = now - (this.#retention[cls] ?? this.#retention.chat);
-      if (e.ts >= cutoff) { keep.push(e); continue; }
+      if (e.ts >= cutoff) { keep.push(e); next = Math.min(next, e.ts + (now - cutoff)); continue; }
       if (cls === 'audit') fold.push(e);   // past the detail window → compact, don't drop
       // short/chat past their window: dropped.
     }
     if (keep.length !== this.#events.length) this.#changed();   // keep is a subsequence: same length = unchanged
     this.#events = keep;
     for (const e of fold) this.#foldIntoSummary(e);
+    this.#nextExpiry = next;   // after the folds: a summary never expires, so the walk's minimum stands
     return before - this.#events.length;
   }
 
@@ -628,7 +664,15 @@ export class EventLog {
     return this.#index().byId.get(id) ?? null;
   }
 
-  #changed() { this.#version += 1; }
+  #changed() { this.#version += 1; this.#nextExpiry = -Infinity; }
+
+  /** When one entry can first be pruned (its time plus its class's window); Infinity for what never expires. */
+  #expiryOf(e) {
+    if (!e || e.type === 'audit-summary') return Infinity;
+    const cls = retentionOfEntry(e);
+    if (cls === 'record') return Infinity;
+    return (typeof e.ts === 'number' ? e.ts : -Infinity) + (this.#retention[cls] ?? this.#retention.chat);
+  }
 
   #index() {
     if (this.#idx && this.#idx.version === this.#version) return this.#idx;
@@ -641,7 +685,9 @@ export class EventLog {
       const lane = byLane.get(key);
       if (lane) lane.push(e); else byLane.set(key, [e]);
     }
-    this.#idx = { version: this.#version, byLane, byId };
+    // the decisions a kept statement names, held beside the index: the prune asks on every append, and a plain append
+    // adds only its own entry's key (below) instead of a scan of the whole log
+    this.#idx = { version: this.#version, byLane, byId, keptDecisions: keptDecisionKeys(this.#events) };
     return this.#idx;
   }
 

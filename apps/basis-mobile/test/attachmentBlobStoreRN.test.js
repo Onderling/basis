@@ -10,15 +10,24 @@ function fakeFs({ documentDirectory = 'file:///docs/', fail = null } = {}) {
   return {
     files,
     documentDirectory,
-    EncodingType: { Base64: 'base64' },
+    EncodingType: { Base64: 'base64', UTF8: 'utf8' },
     makeDirectoryAsync: vi.fn(async () => {}),
     writeAsStringAsync: vi.fn(async (p, v) => { if (fail === 'write') throw new Error('disk full'); files.set(p, v); }),
     getInfoAsync: vi.fn(async (p) => ({ exists: files.has(p) })),
     readAsStringAsync: vi.fn(async (p) => { if (fail === 'read') throw new Error('gone'); return files.get(p); }),
+    deleteAsync: vi.fn(async (p) => { files.delete(p); }),
   };
 }
 
 describe('createAttachmentBlobStoreRN', () => {
+  it('a file deleted on this device is gone from the filesystem (a post deleted here)', async () => {
+    const fs = fakeFs();
+    const s = createAttachmentBlobStoreRN({ fs });
+    await s.put('f8', 'QUJD');
+    await s.delete('f8');
+    expect(await s.get('f8')).toBe(null);
+    expect(fs.deleteAsync.mock.calls[0][1]).toEqual({ idempotent: true });
+  });
   it('writes the payload as a FILE, not a storage key, and reads it back', async () => {
     const fs = fakeFs();
     const s = createAttachmentBlobStoreRN({ fs });
@@ -27,7 +36,7 @@ describe('createAttachmentBlobStoreRN', () => {
     const [path, value, opts] = fs.writeAsStringAsync.mock.calls[0];
     expect(path).toBe('file:///docs/attachments/f1');
     expect(value).toBe('QUJD');
-    expect(opts.encoding).toBe('base64');
+    expect(opts.encoding).toBe('utf8');   // the value is sealed text (sealedBlobStore), never decoded as base64
   });
 
   it('keeps a file id from escaping the directory', async () => {

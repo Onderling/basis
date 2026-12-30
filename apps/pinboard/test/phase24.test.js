@@ -257,6 +257,20 @@ describe('Pinboard V2 Phase 24 — QR contact-share', () => {
     expect(again.contact.points, 'a later bare card does not erase what an earlier one said').toEqual(['wss://relay-one.example']);
   });
 
+  it('a local point the person chose on the add sheet is kept on THAT contact\'s row, only when the card named it', async () => {
+    const { bundle: srcBundle } = await buildBundle(ANNE);
+    const dst = await buildBundle('https://id.example/dst6');
+    const LOCAL = 'ws://192.168.1.20:8787';
+    const r = await callSkill(srcBundle.agent, 'getContactShareQr', { peerAddr: 'peer-anne', relays: [LOCAL] });
+    const add = await callSkill(dst.bundle.agent, 'addContactFromQr', { payload: r.payload, pointsChosen: [LOCAL, 'ws://10.0.0.1:1'] }, 'https://id.example/dst6');
+    expect(add.contact.pointsChosen, 'a point the card did not name is never chosen').toEqual([LOCAL]);
+    const listed = (await callSkill(dst.bundle.agent, 'listContacts', {}, 'https://id.example/dst6')).contacts;
+    expect(listed.find((c) => c.webid === ANNE)?.pointsChosen, 'the choice survives the store\'s whitelist').toEqual([LOCAL]);
+    // an add without a choice keeps the earlier one (the add is an upsert)
+    const again = await callSkill(dst.bundle.agent, 'addContactFromQr', { payload: r.payload }, 'https://id.example/dst6');
+    expect(again.contact.pointsChosen).toEqual([LOCAL]);
+  });
+
   it('addContactFromQr rejects malformed payload', async () => {
     const { bundle } = await buildBundle();
     expect(await callSkill(bundle.agent, 'addContactFromQr', { payload: 'not a contact url' }))

@@ -15,7 +15,7 @@ import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../src/v2/membe
 import { ownAnnouncementFor } from '../src/v2/circleAddressAnnounce.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'migration-box';
+let GROUP;
 const rowFor = async (node, webid) => {
   const res = await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: GROUP });
   return (res?.members ?? []).find((m) => m.webid === webid) ?? null;
@@ -34,7 +34,7 @@ describe('the migration never cuts a device out', () => {
     [A, B] = await Promise.all([bootRealAgentNode('A', { agentOpts: log() }), bootRealAgentNode('B', { agentOpts: log() })]);
     relay = await startJourneyRelay();
     await connectNodesOverRelay([A, B], { relayUrl: relay.url });
-    await pairCircle(A, B, { groupId: GROUP, name: 'Box blijft', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Box blijft', handle: 'bea' });
     await bindCircleAddresses([A, B], GROUP);
     wireMembership(B);
     // the box: enrolled with the phrase, then its circle-root slot removed — a device enrolled before the root existed

@@ -19,12 +19,13 @@
  * Pure composition: the secure agent is made by the shell (`makeAgent`, a persistent key for this browser), the
  * tokens are kept in the shell's storage. Nothing here touches a page.
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { DataPart, param, PARAM_SCOPE, PARAM_KIND } from '@onderling/core';
 import { encodePairingOffer, acceptConnectionGrant, CONNECTION_GRANT_SUBTYPE } from './connectionPairing.js';
 import { parseScreenLink, parseScreenStartLink, parseScreenLaunchLink, screenAddressFor } from './botScreens.js';
 import { screenCode, SCREEN_PAIRING_TTL_MS } from './screenDoor.js';
 import { launchDataFrom } from './telegramLaunch.js';
-import { SCREEN_STEP_UP_SUBTYPE, SCREEN_STEP_UP_TTL_MS, SCREEN_STEP_UP_UNANSWERED } from './screenStepUp.js';
+import { STEP_UP_SUBTYPE, STEP_UP_TTL_MS, STEP_UP_UNANSWERED } from './stepUp.js';
 import { SCREEN_NUDGE_SUBTYPE } from './screenNudge.js';
 
 /** The peer-message subtype a screen's offer travels as (the bot's router takes it). */
@@ -43,7 +44,7 @@ export const SCREEN_WAITING_EVERY_MS = param({ key: 'screen.waitingEveryMs', sco
  *  read after the last, inside the bot's per-screen call budget (a read costs a call per list). */
 export const HOUSEHOLD_SETTLE_MS = param({ key: 'screen.householdSettleMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 1_500 });
 
-const storeKey = (botAddress) => `onderling.screen.${botAddress}`;
+const storeKey = (botAddress) => `${storageName('screenClient')}${botAddress}`;
 const randomNonce = () => { const b = new Uint8Array(16); globalThis.crypto.getRandomValues(b); return [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); };
 
 /**
@@ -119,7 +120,7 @@ export function createScreenView({ link, makeAgent, storage, setTimer = (fn, ms)
       for (const fn of nudges) { try { fn(); } catch { /* a listener's fault is its own */ } }
       return true;
     }
-    if (from !== parsed.botAddress || payload?.subtype !== SCREEN_STEP_UP_SUBTYPE) return false;
+    if (from !== parsed.botAddress || payload?.subtype !== STEP_UP_SUBTYPE) return false;
     stopWaiting();
     emit({ outcome: String(payload.outcome ?? ''), op: typeof payload.op === 'string' ? payload.op : null });
     return true;
@@ -253,7 +254,7 @@ export function createScreenView({ link, makeAgent, storage, setTimer = (fn, ms)
       const data = (parts ?? []).map((p) => p?.data ?? p?.content).find((d) => d && typeof d === 'object');
       if (data?.pending === true) {
         stopWaiting();
-        waiting = setTimer(() => { waiting = null; emit({ outcome: SCREEN_STEP_UP_UNANSWERED, op: skill.split('.').pop() }); }, SCREEN_STEP_UP_TTL_MS);
+        waiting = setTimer(() => { waiting = null; emit({ outcome: STEP_UP_UNANSWERED, op: skill.split('.').pop() }); }, STEP_UP_TTL_MS);
       }
       return data ?? null;
     },

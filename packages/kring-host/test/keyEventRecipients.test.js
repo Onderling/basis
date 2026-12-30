@@ -48,6 +48,17 @@ describe('a key-event\'s recipients resolve from a roster that stores no sealing
       .toEqual(['addr:ada', 'addr:bo']);
   });
 
+  it('a version sealed to a member\'s OTHER device alone reaches that member', () => {
+    // a second device that was away gets the versions it missed, each as its own event: the member's main address has
+    // moved on since and is in none of them
+    const ada2 = { ...ada, circleAddresses: ['addr:ada', 'addr:ada-laptop'], vouchedAddresses: ['addr:ada', 'addr:ada-laptop'] };
+    const missed = { ...event, recipients: [derive('addr:ada-laptop')] };
+    expect(recipientWebidsFromRoster(missed, [ada2, bo], { deriveSealingKey: derive })).toEqual(['webid:ada']);
+    // an address the member no longer stands on names nobody
+    const gone = { ...ada, circleAddresses: ['addr:ada'], droppedAddresses: ['addr:ada-laptop'] };
+    expect(recipientWebidsFromRoster(missed, [gone, bo], { deriveSealingKey: derive })).toEqual([]);
+  });
+
   it('a STORED sealing key still wins over deriving one', () => {
     const stored = { ...ada, sealingPublicKey: derive('addr:ada') };
     expect(recipientAddrsFromRoster(event, [stored])).toEqual(['addr:ada']);

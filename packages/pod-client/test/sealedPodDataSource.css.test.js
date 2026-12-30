@@ -75,4 +75,16 @@ describeIf('createSealedPodDataSource against CSS', () => {
     await ds.delete(uri);
     expect(await ds.read(uri)).toBeNull();
   });
+
+  it('a pod lists one level: the sub-containers come back only when asked for', async () => {
+    // The history restore walks `log/<lane>/batch-<n>.json`; the lanes are sub-containers, and a listing that dropped
+    // them left the restore with nothing on a real pod.
+    const container = `${CSS_URL}${SCRATCH}lanes-${Date.now()}/`;
+    const uri = `${container}lane-a/batch-1.json`;
+    await ds.write(uri, JSON.stringify({ entries: [] }));
+    created.push(uri, `${container}lane-a/`);
+    expect(await ds.list(container), 'the plain listing holds no sub-container').not.toContain(`${container}lane-a/`);
+    expect(await ds.list(container, { containers: true })).toContain(`${container}lane-a/`);
+    expect(await ds.list(`${container}lane-a/`, { containers: true })).toContain(uri);
+  });
 });

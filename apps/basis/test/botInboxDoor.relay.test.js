@@ -115,4 +115,7 @@ describe('the bot answers its inbox on a function profile', () => {
     expect(landed, `not every turn landed: ${JSON.stringify(log().filter((e) => /contact-turn|stranger/.test(e.kind)).slice(-12))}`).toBe(true);
     expect(log().filter((e) => e.kind === 'stranger-refused' && e.reason !== 'needs-code'), 'an admitted person met a stranger budget').toEqual([]);
   }, 90_000);
+
+  // A threaded answer from the person the door admitted leaves on their address in a circle the box is in: proven in
+  // botJoinsCircle.relay.test.js (it needs a circle with the box in it); the stranger case is in the stranger walk.
 });

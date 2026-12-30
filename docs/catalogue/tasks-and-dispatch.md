@@ -22,6 +22,9 @@ its verbs), over the core's one store per circle and the one `PolicyEngine`.
   auto-revoked on completion.
 - In the household circle, talk to the bot: add / done / list / claim / reassign by chat, nudges and digests.
 - Advertise a skill with a posture (`always` | `negotiable`) and `humanInTheLoop`; be asked for input mid-run.
+- See whether a task they wrote has left this device: written with no connection, it says "Nog niet verzonden: wacht op een
+  verbinding" under it ("bezig met versturen" for the first half minute), and the line goes when the copy goes out.
+  Nothing is said once it left. Web and phone, from one follower of the log (`apps/basis/src/v2/itemDelivery.js`).
 
 ## Where
 

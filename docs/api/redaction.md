@@ -99,6 +99,27 @@ and the typo-tolerant +31 0… form.
 
 **Returns:** `boolean`
 
+### `phoneNumber`
+
+**Kind:** function · **Import:** `phoneNumber` from `'@onderling/redaction'`, `'@onderling/redaction/validators'`
+
+```js
+phoneNumber(s)
+```
+
+A phone number, Dutch or international, by its format after the rule's pattern found a candidate:
+  • international: a `+` or `00` prefix, a country code that does not start with 0, then 9–15 digits in all with
+    `+` (E.164 allows 15), 10–15 with `00` (a zero-padded order number is usually shorter); a written trunk `(0)`
+    does not count; a +31 number has exactly 9 digits after the 31;
+  • Dutch: 10 digits starting with 0 and not 00 (06 mobile, 010 / 020 / 0592 … landline, 085 / 088), unless the
+    candidate starts with a date (`01-02-2026 13 uur` is a date and an hour, not a number).
+
+**Parameters**
+
+- `s` `string` — raw candidate (may contain spaces, dashes, dots, brackets)
+
+**Returns:** `boolean`
+
 ### `luhn`
 
 **Kind:** function · **Import:** `luhn` from `'@onderling/redaction'`, `'@onderling/redaction/validators'`
@@ -138,6 +159,6 @@ converts letters to numbers (A=10 … Z=35) and checks mod 97 === 1.
 
 **Kind:** constant · **Import:** `VALIDATORS` from `'@onderling/redaction'`, `'@onderling/redaction/validators'`
 
-The named-validator registry: maps a rule's `validate` name ('bsn-11proef', 'nl-phone', 'iban',
+The named-validator registry: maps a rule's `validate` name ('bsn-11proef', 'nl-phone', 'phone', 'iban',
 'luhn') to its pure predicate. The redaction engine only redacts a candidate match when the rule's
 named validator returns true.

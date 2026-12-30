@@ -26,9 +26,21 @@ export function proposeEvent({ proposalId, action, subject = null, by, deadline 
 export function voteEvent({ proposalId, voter, choice, at = 0 }) {
   return { kind: GOVERNANCE_KIND, event: GOV_EVENT.VOTE, proposalId, voter, choice, at };
 }
-/** Record a proposal's close (its final status + who enacted it). */
-export function resolveEvent({ proposalId, status, by = null, at = 0 }) {
-  return { kind: GOVERNANCE_KIND, event: GOV_EVENT.RESOLVE, proposalId, status, by, at };
+/**
+ * Record a proposal's close (its final status + who enacted it). `counted`: the members the closer tallied against, each
+ * with the role it had then,
+ * signed in the closing; a receiver tallies a closed decision against it when an admin closed it (governanceReceiverGate).
+ */
+export function resolveEvent({ proposalId, status, by = null, at = 0, counted = null }) {
+  return { kind: GOVERNANCE_KIND, event: GOV_EVENT.RESOLVE, proposalId, status, by, at, ...(Array.isArray(counted) ? { counted: countedMembers(counted) } : {}) };
+}
+
+/** The members a closing counted, each with the role it had then (`{ref, role}`, sorted by ref); anything else dropped. */
+export function countedMembers(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter((m) => typeof m?.ref === 'string' && m.ref && typeof m?.role === 'string' && m.role)
+    .map((m) => ({ ref: m.ref, role: m.role }))
+    .sort((a, b) => (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0));
 }
 
 /**
@@ -40,16 +52,21 @@ export function resolveEvent({ proposalId, status, by = null, at = 0 }) {
  * @param {Array<{ref:string, role?:string}>} deps.members  the FULL roster
  * @param {object} [deps.actor]    the viewer/actor (for any-admin authority in the live status)
  * @param {number} [deps.now]      current time (ms) — for deadline evaluation
+ * @param {{has: Function, note: Function}} [deps.kept]  this device's kept closes (keptCloses.js): a close folded
+ *        once with its author an admin keeps counting; every caller on a device passes it (a fitness test holds that)
  * @returns {{proposals: Array<{proposalId, action, subject, by, deadline, votes, closed,
  *            status, decision}>}}
  */
-export function foldGovernance(events, { policy, members = [], actor = null, now = 0, disputed = null } = {}) {
+export function foldGovernance(events, { policy, members = [], actor = null, now = 0, disputed = null, kept = null } = {}) {
   // L3: a disputed author (caught equivocating) has their votes discounted — an equivocator
   // must not be able to sway a decision. `disputed` is a Set of author refs (foldDisputes).
   const isDisputed = disputed instanceof Set ? (ref) => disputed.has(ref) : () => false;
+  const adminRefs = new Set((Array.isArray(members) ? members : []).filter((m) => m?.role === 'admin').map((m) => m.ref));
+  const isAdminRef = (ref) => typeof ref === 'string' && adminRefs.has(ref);
   const byId = new Map();
+  const resolves = [];
   const get = (id) => {
-    if (!byId.has(id)) byId.set(id, { proposalId: id, action: null, subject: null, by: null, deadline: null, votes: [], closed: false, closedStatus: null, closedBy: null, _proposedAt: 0, _proposeHash: null, _resolveHash: null });
+    if (!byId.has(id)) byId.set(id, { proposalId: id, action: null, subject: null, by: null, deadline: null, votes: [], closed: false, closedStatus: null, closedBy: null, _proposedAt: 0, _proposeHash: null, _resolveHash: null, _resolveRank: 2, counted: null });
     return byId.get(id);
   };
   for (const e of Array.isArray(events) ? events : []) {
@@ -71,10 +88,32 @@ export function foldGovernance(events, { policy, members = [], actor = null, now
         p.votes.push({ voter: e.voter, choice: e.choice, at: e.at ?? 0, hash: e.hash ?? null, parentHash: e.parentHash ?? null });
       }
     } else if (e.event === GOV_EVENT.RESOLVE) {
-      // Competing resolves settle deterministically the same way (smallest hash wins the recorded outcome).
-      const better = !p.closed
-        || (typeof e.hash === 'string' && String(e.hash).localeCompare(String(p._resolveHash ?? '￿')) < 0);
-      if (better) { p.closed = true; p.closedStatus = e.status ?? null; p.closedBy = e.by ?? null; p.closedAt = e.at ?? 0; p._resolveHash = e.hash ?? null; }
+      resolves.push(e);   // judged after every propose is in: who may close depends on who proposed (any arrival order)
+    }
+  }
+  // WHO MAY CLOSE: an admin (it enacts or rejects), or the proposal's own proposer withdrawing it (never an enactment).
+  // Anyone else's close is not folded: it would freeze the proposal on every device (the admin's sweep skips a closed
+  // one, `tally` returns its recorded status without enacting, `override` refuses), a veto any member held, with an
+  // outcome on screen nobody decided. The rail keeps a resolve only when its `by` is its signer.
+  for (const e of resolves) {
+    const p = get(e.proposalId);
+    // an admin now, or when this device first folded this close (kept): a later demotion does not open it again
+    const adminNow = isAdminRef(e.by);
+    if (adminNow && typeof e.hash === 'string') kept?.note?.(e.hash);
+    const keptOnly = !adminNow && typeof e.hash === 'string' && !!kept?.has?.(e.hash);
+    const withdrawal = typeof e.by === 'string' && e.by === p.by && e.status !== DECISION_STATUS.APPROVED;
+    if (!adminNow && !keptOnly && !withdrawal) continue;
+    // Competing closes settle deterministically: an admin's NOW first (only an admin enacts, and an admin's closing is
+    // what a receiver tallies a closed decision by), then a kept one (its author no longer an admin: it keeps the
+    // proposal closed when nothing better exists, never beats a current admin's), then the proposer's withdrawal;
+    // within a rank the smallest hash wins the recorded outcome.
+    const rank = adminNow ? 0 : keptOnly ? 1 : 2;
+    const better = !p.closed || rank < p._resolveRank
+      || (rank === p._resolveRank && typeof e.hash === 'string' && String(e.hash).localeCompare(String(p._resolveHash ?? '\uffff')) < 0);
+    if (better) {
+      p.closed = true; p.closedStatus = e.status ?? null; p.closedBy = e.by ?? null; p.closedAt = e.at ?? 0; p._resolveHash = e.hash ?? null;
+      p._resolveRank = rank;
+      p.counted = Array.isArray(e.counted) ? countedMembers(e.counted) : null;
     }
   }
 
@@ -86,6 +125,9 @@ export function foldGovernance(events, { policy, members = [], actor = null, now
       proposalId: p.proposalId, action: p.action, subject: p.subject, by: p.by, deadline: p.deadline,
       proposedAt: p._proposedAt, votes: p.votes, closed: p.closed,
       closedAt: p.closed ? (p.closedAt ?? 0) : null,   // the resolve's own signed time (a receiver judges an override by it, never its clock)
+      // who closed it (the rail keeps a resolve only when its `by` is its signer) and the members that closing counted
+      closedBy: p.closed ? (p.closedBy ?? null) : null,
+      counted: p.closed ? (p.counted ?? null) : null,
       seed: p._proposeHash ?? p.proposalId,   // what a drawn sample (`random-sample`) is drawn from
       // a closed proposal keeps its recorded outcome; an open one shows the live decision.
       status: p.closed ? (p.closedStatus ?? DECISION_STATUS.REJECTED) : decision.status,

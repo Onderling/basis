@@ -1,5 +1,5 @@
 /**
- * The circles' seen-marks on this device (`cc.circleSeenAt`: circle id → when the person last looked), held for both
+ * The circles' seen-marks on this device (`basis.circleSeenAt`: circle id → when the person last looked), held for both
  * shells (ledger L1085). The rule a shell may not hold itself:
  *
  *   A MARK IS NEVER WRITTEN FROM A MAP THAT WAS NOT LOADED. Before, the phone started from `{}` and an `openCircle`
@@ -15,10 +15,11 @@
  * them once the content key exists (`onShellContentSeal`). The one write a load may make is the one that applies
  * opens made before it; a load with nothing pending writes nothing (beyond the one-time reseal of an old plain value).
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { bumpSeenAt } from './circleTilePreviews.js';
 import { sealedJsonIo } from './localStoreSeal.js';
 
-export const CIRCLE_SEEN_AT_KEY = 'cc.circleSeenAt';
+export const CIRCLE_SEEN_AT_KEY = storageName('circleSeenAt');
 
 /**
  * The marks' sealed io, over localStorage (web) or AsyncStorage (phone). `load` THROWS when the marks could not be read

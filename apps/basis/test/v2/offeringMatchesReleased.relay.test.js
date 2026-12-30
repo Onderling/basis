@@ -11,10 +11,10 @@ import { startJourneyRelay } from '../support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, readRoster, until, teardown } from '../support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { shareDisclosureToCircle, createDisclosureShareMemo } from '../../src/core/handlers/personaPropsUpdate.js';
-import { findOfferingMatches } from '@onderling/kring-host/findOfferingMatches';
+import { findOfferingMatches } from '../../src/v2/offeringFit.js';   // as the shells call it: the one comparison bound
 import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
 
-const G = 'offer-released';
+let G;
 let relay; let A; let B;
 afterAll(async () => { await teardown(A, B); await relay?.stop?.(); });
 
@@ -22,7 +22,7 @@ it("the asker's matcher finds a member for what they released — and never for 
   relay = await startJourneyRelay();
   [A, B] = await Promise.all([bootRealAgentNode('asker', { itemsLane: true }), bootRealAgentNode('offerer', { itemsLane: true })]);
   await connectNodesOverRelay([A, B], { relayUrl: relay.url });
-  await createCircle(A, { groupId: G, name: 'Straat' });
+  await createCircle(A, { setId: (id) => { G = id; }, name: 'Straat' });
   await bindCircleAddresses([A], G); await bindCircleAddressKeysFor({ agent: A.agent, circleId: G });
   expect((await joinExistingCircle(A, B, { groupId: G, handle: 'bram' })).joined.ok).toBe(true);
   await bindCircleAddresses([B], G); await bindCircleAddressKeysFor({ agent: B.agent, circleId: G });

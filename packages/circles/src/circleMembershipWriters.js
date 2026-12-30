@@ -1,6 +1,6 @@
 import { hasHumanRules } from './circleRulesDoc.js';
 import { addressHolderIn } from './circleAddress.js';
-import { personKeyAnnouncement, MEMBER_PROPS_FIELDS } from '@onderling/core';
+import { verifyJoinPair, MEMBER_PROPS_FIELDS, verifyMemberProof } from '@onderling/core';
 import { releaseUnchanged } from '@onderling/agent-registry';
 
 /**
@@ -113,8 +113,9 @@ async function rulesAcceptanceRefusal(store, groupId, rulesAccepted) {
 }
 
 export async function redeemMembershipCode({
-  store, members, metrics, simulateSync, grantKey, emitSpine, currentPersonKey = null,
+  store, members, metrics, simulateSync, grantKey, emitSpine,
   codeRedeemableNow, inviteRedemptionVerdict, INVITE_LIMIT_REACHED, verifyCircleLink, deriveSealingKey = null,
+  onOwnInvite = null,
 }, { a, from } = {}) {
   if (typeof a.groupId !== 'string' || !a.groupId) return { error: 'groupId required' };
   if (typeof a.code    !== 'string' || !a.code)    return { error: 'code required' };
@@ -126,6 +127,9 @@ export async function redeemMembershipCode({
   if (!valid) return { error: 'invalid-or-expired-code' };
   // a code bound to one key: only that key (the authenticated redeemer) — see the peer path below
   if (boundElsewhere(valid, from)) return { error: 'invalid-or-expired-code' };
+  // NOBODY ADMITS THEMSELVES: someone who is out of the circle and opens the invite their own device made would sign their
+  // own join, which carries no join pair and which no other member takes, while their app says they are in.
+  if (typeof onOwnInvite === 'function' && await onOwnInvite(a.groupId, from)) return { error: 'own-invite' };
   // Rules-gated admission (task #80) — refused BEFORE any row, key grant, announce or spine entry exists.
   const rulesRefusal = await rulesAcceptanceRefusal(store, a.groupId, a.rulesAccepted);
   if (rulesRefusal) return rulesRefusal;
@@ -205,6 +209,12 @@ export async function redeemMembershipCode({
       // device later RELAY the fact to a member who was not here — the receiver re-verifies it,
       // so carrying it grants the carrier nothing (`circleAddressAnnouncement.js`).
       ...(verifiedCircleAddress ? { circleAddressProof: a.circleAddressProof } : {}),
+      // …and the member's word for that address (`memberProof`), signed by the first person key their join pair brings,
+      // checked here as every receiver checks it: what lets anyone's re-tell of this address count for a member who
+      // missed the join
+      ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: from, circleAddress: verifiedCircleAddress, memberProof: a.memberProof },
+        verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: from })?.personKey ?? null)
+        ? { memberProof: a.memberProof } : {}),
       // Property layer — the coarse background values the joiner CHOSE to disclose in THIS circle when
       // joining AS a persona (getPersonaRelease). Self-asserted like circleAddress; opt-in (absent = shared
       // nothing). A map {key: coarseValue}.
@@ -239,7 +249,6 @@ export async function redeemMembershipCode({
   // unchanged. Optional — a caller that has not wired the spine simply skips it.
   // The join's authorization rides the SIGNED payload: the redemption row it stands on. The fold admits a
   // self-authored join only when that row exists (deny-favouring: a not-yet-arrived row defers, never forges).
-  const ownKey = personKeyAnnouncement(typeof currentPersonKey === 'function' ? currentPersonKey() : null);
   const ownJoin = await emitSpine?.({ kind: 'join', circleId: a.groupId, subject: from, actor: from, payload: {
     redemptionRef: item.id,
     // WHEN, by this device's clock (self-declared, signed): the Decisions screen counts the joins since a proposal from it,
@@ -252,9 +261,7 @@ export async function redeemMembershipCode({
     // Rules acceptance rides the SIGNED join (task #80): the version the joiner accepted, or absent —
     // and absence is what a rules-gated fold refuses, on every receiving device.
     ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
-    // The FIRST person key rides the join (Frits 2026-09-16): device-in-circle signed, the same trust as the
-    // join; every later version is announced root-revealed (the person-key statement).
-    ...(ownKey ? { personKey: ownKey } : {}),
+    // No join pair (core joinPair.js): a join its own subject signs sets none, on every device that folds it.
   } });
   // MEMBERSHIP FIRST, THE KEY FOLLOWS: the grant comes after the join stands on the lane, and names it as the admission
   // it follows, so a recompute after a lost race can ask whether an exit came AFTER it (memberStatus). A grant that fails
@@ -276,12 +283,12 @@ export async function redeemMembershipCode({
  *   grant sites (the idempotent-repeat branch and the main path). `from` is the admin (substrate runner).
  *
  * @returns {Promise<object>} `{redemptionId, codeId, groupId, validUntil, _sync}` (or `{…,
- *   alreadyRedeemed:true}`), or `{error}` (incl. `handle-taken`).
+ *   alreadyRedeemed:true}`), or `{error}` (incl. `handle-taken`, `join-pair-missing`).
  */
 export async function verifyMembershipCodeForPeer({
   store, members, metrics, simulateSync, grantKey, emitSpine,
   codeRedeemableNow, inviteRedemptionVerdict, INVITE_LIMIT_REACHED, verifyCircleLink,
-  withHandleClaim, deriveSealingKey = null, botNamesIn = null,
+  withHandleClaim, deriveSealingKey = null, botNamesIn = null, admitterMayNot = null, keepsSharedPod = null,
 }, { a, from } = {}) {
   if (typeof a.groupId !== 'string' || !a.groupId)
     return { error: 'groupId required' };
@@ -295,7 +302,9 @@ export async function verifyMembershipCodeForPeer({
   // NOT WHERE THE INVITE LIVES. A person's devices share one address, so a peer redeem reaches all of them, and the
   // joiner takes the first reply. A device holding no code for this circle at all (a sibling that never minted one) says
   // so, and the handler stays silent: its "invalid code" would otherwise overtake the answer of the device that holds it.
-  if (forGroup.length === 0) return { error: 'no-code-here' };
+  // How many codes it holds for OTHER circles goes with it, for the log only (the handler sends nothing): "none at all"
+  // and "none for this circle" are two different faults, and the line that says "no code" has to tell them apart.
+  if (forGroup.length === 0) return { error: 'no-code-here', heldElsewhere: all.filter((i) => i?.source?.groupId).length };
   const now = Date.now();
   const valid = forGroup.find(i => i.source.code === a.code && codeRedeemableNow(i, now));
   if (!valid) return { error: 'invalid-or-expired-code' };
@@ -303,6 +312,19 @@ export async function verifyMembershipCodeForPeer({
   // oracle for "this code exists but is someone else's"). Fail closed: never the shared rule.
   // checked against the redeemer's canonical key, which the admin's handler resolved from the verified sender
   if (boundElsewhere(valid, a.requesterKey || a.requesterWebid)) return { error: 'invalid-or-expired-code' };
+  // ONLY AN ADMIN ADMITS: the invite of someone who left, was removed, or is an admin no more is over, though their device
+  // still holds its code. A join signed by one who is out is taken by no other member, so the joiner would read "joined"
+  // in a circle that never sees them.
+  if (typeof admitterMayNot === 'function' && await admitterMayNot(a.groupId)) return { error: 'invalid-or-expired-code' };
+  // NOBODY JOINS A CIRCLE THAT CANNOT REACH THEM. A joiner who asked over NKN is reached afterwards only through the
+  // circle's shared pod (NKN carries no circle address), so the admin's handler asks for one (`mustKeepSharedPod`).
+  // Here, on the device that holds the code, and before anything is spent; fail closed when nobody can say.
+  if (a.mustKeepSharedPod === true && !(typeof keepsSharedPod === 'function' && await keepsSharedPod(a.groupId))) {
+    return { error: 'circle-cannot-reach-you' };
+  }
+  // A REFUSAL THE ADMIN'S HANDLER DECIDED (a pair circle that holds two people already): said here, where the code lives,
+  // so a device without the code stays silent as above, and before anything is spent or written
+  if (typeof a.refuseWith === 'string' && a.refuseWith) return { error: a.refuseWith };
   // Rules-gated admission (task #80) — refused BEFORE any row, key grant, announce or spine entry exists.
   const rulesRefusal = await rulesAcceptanceRefusal(store, a.groupId, a.rulesAccepted);
   if (rulesRefusal) return rulesRefusal;
@@ -333,12 +355,12 @@ export async function verifyMembershipCodeForPeer({
   // names apart with a small number), so the redeem refuses no name.
   // Signing pubKey for the peer path — the joiner's authenticated identity
   // is `requesterWebid`, which the admin-side basis handler
-  // (`makeHandleGroupRedeemRequest`) sets from the AUTHENTICATED NKN
-  // `fromAddr` of the group-redeem-request envelope, NOT from a
-  // joiner-supplied claim.  A malicious joiner controls the request body
-  // (code/shareCard/…) but not `fromAddr`, so they cannot bind another
-  // member's key.  In this architecture webid == the secure-mesh signing
-  // address, so the joiner's signing pubKey IS `requesterWebid`.
+  // (`makeHandleGroupRedeemRequest`) takes from the request's envelope, NOT
+  // from a joiner-supplied claim: on a relay the sender's address, which is
+  // their key; on NKN the key that signed the envelope (an NKN address is
+  // only where someone is). A malicious joiner controls the request body
+  // (code/shareCard/…) but neither of these, so they cannot bind another
+  // member's key, and the joiner's signing pubKey IS `requesterWebid`.
   // Declared OUTSIDE the handle-claim section below, which it outlives (roster upsert reads it).
   const peerSigningPubKey = a.requesterWebid;
 
@@ -366,6 +388,34 @@ export async function verifyMembershipCodeForPeer({
     };
   }
 
+  // THE JOIN THIS ADMISSION SIGNS, built once: signed below, and kept on the redemption row, so a join the restore's hold
+  // kept back (a restored device whose history has not answered) is signed from the row when it does (`signHeldJoins`)
+  // NOBODY JOINS WITHOUT WHAT THEY BRING (core joinPair.js), signed by themselves: without it no member can ever check
+  // their next person key, so from a later retire on the others keep an address this person left, and a lost device of
+  // theirs is never shut out. Refused before any row, key grant or statement exists; every device that folds the join
+  // checks the pair again.
+  if (verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: a.requesterWebid }) === null) return { error: 'join-pair-missing' };
+  const joinPayload = {
+    // WHEN, by this device's clock (self-declared, signed): the Decisions screen counts the joins since a proposal from it,
+    // as a shown hint only; nothing decides on it
+    at: now,
+    // A FUNCTION PROFILE, stated by THIS admin: only for a code the admin minted for a bot, and only when the
+    // redeemer says it runs one. The fold reads it from this admin-signed join; a claim on an ordinary code says nothing.
+    ...(valid?.source?.forFunction === true && a.profileKind === 'function' ? { kind: 'function' } : {}),
+    // The handle the joiner presented, so every device that folds this join can name them — the redemption
+    // row above carries it too, but only the admitting device ever holds that row. Self-asserted, like the
+    // circle address; uniqueness within the circle is enforced at redemption, before this is emitted.
+    ...(typeof a.peerDisplay === 'string' && a.peerDisplay ? { peerDisplay: a.peerDisplay } : {}),
+    // The remote joiner's acceptance, forwarded from the redeem request (task #80). The admin signs the
+    // join; the acceptance value is the joiner's — recorded verbatim, refused-at-fold when absent on a
+    // rules-gated circle.
+    ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
+    // WHAT THE JOINER BRINGS (core joinPair.js): whose phrase may speak for them, and their first person key
+    joinPair: a.joinPair,
+    // THE ADDRESS THIS ADMISSION ADMITS, as verified above (its proof checked): for a person whose key forked, the fold
+    // hears again what this address signs from here, and only this address (rosterFold.js, the way back after a fork)
+    ...(verifiedCircleAddress ? { circleAddress: verifiedCircleAddress } : {}),
+  };
   // SERIALISED per (circle, name), so the bot-name check below and the write cannot interleave with a second
   // joiner of the same name; unrelated joins still run concurrently.
   const claimed = await withHandleClaim(store, a.groupId, a.peerDisplay, async () => {
@@ -390,6 +440,8 @@ export async function verifyMembershipCodeForPeer({
         codeId:         valid.id,
         redeemedBy:     a.requesterWebid,
         redeemedAt:     now,
+        // the join this admission signs (below), kept so a join the restore's hold kept back is signed later (`signHeldJoins`)
+        joinPayload,
         expiresAt:      valid.source.expiresAt,
         confirmedBy:    from,
         channel:        'peer',
@@ -411,6 +463,12 @@ export async function verifyMembershipCodeForPeer({
         // …and its PROOF (2026-08-02), so the ADMIN can relay this member's address on to the
         // other members — who verify it themselves rather than taking the admin's word.
         ...(verifiedCircleAddress ? { circleAddressProof: a.circleAddressProof } : {}),
+        // …and the joiner's word for that address (`memberProof`), signed by the first person key their join pair brings,
+        // checked here as every receiver checks it: what lets anyone's re-tell of this address count for a member who
+        // missed the join
+        ...(verifiedCircleAddress && verifyMemberProof({ circleId: a.groupId, memberWebid: a.requesterWebid, circleAddress: verifiedCircleAddress, memberProof: a.memberProof },
+          verifyJoinPair(a.joinPair, { circleId: a.groupId, memberWebid: a.requesterWebid })?.personKey ?? null)
+          ? { memberProof: a.memberProof } : {}),
         // Property layer — the joiner's disclosed persona properties (forwarded by the peer bridge).
         ...(a.personaProperties && Object.keys(a.personaProperties).length ? { personaProperties: a.personaProperties } : {}),
       },
@@ -438,25 +496,9 @@ export async function verifyMembershipCodeForPeer({
   // ADMIN's device confirming a REMOTE joiner, who is not here to sign — so the ADMIN signs `join` with their
   // own identity (author = admin, subject = the joiner). Admin authorship is sound: the admin is the authority
   // that validated the code + enforced the ceiling, and a join needs no authority in the fold anyway. Additive.
-  const joinerKey = personKeyAnnouncement(a.personKey);
   const joinStatement = await emitSpine?.({ kind: 'join', circleId: a.groupId, subject: a.requesterWebid, actor: from, payload: {
     redemptionRef: item.id,
-    // WHEN, by this device's clock (self-declared, signed): the Decisions screen counts the joins since a proposal from it,
-    // as a shown hint only; nothing decides on it
-    at: now,
-    // A FUNCTION PROFILE, stated by THIS admin: only for a code the admin minted for a bot, and only when the
-    // redeemer says it runs one. The fold reads it from this admin-signed join; a claim on an ordinary code says nothing.
-    ...(valid?.source?.forFunction === true && a.profileKind === 'function' ? { kind: 'function' } : {}),
-    // The handle the joiner presented, so every device that folds this join can name them — the redemption
-    // row above carries it too, but only the admitting device ever holds that row. Self-asserted, like the
-    // circle address; uniqueness within the circle is enforced at redemption, before this is emitted.
-    ...(typeof a.peerDisplay === 'string' && a.peerDisplay ? { peerDisplay: a.peerDisplay } : {}),
-    // The remote joiner's acceptance, forwarded from the redeem request (task #80). The admin signs the
-    // join; the acceptance value is the joiner's — recorded verbatim, refused-at-fold when absent on a
-    // rules-gated circle.
-    ...(typeof a.rulesAccepted === 'string' && a.rulesAccepted ? { rulesAccepted: a.rulesAccepted } : {}),
-    // The joiner's FIRST person key, forwarded from the redeem request the same way — recorded verbatim.
-    ...(joinerKey ? { personKey: joinerKey } : {}),
+    ...joinPayload,
   } });
   // MEMBERSHIP FIRST, THE KEY FOLLOWS (as in the self redeem): the grant names the join it follows.
   await grantKey({ webId: a.requesterWebid, sealingPublicKey: sealingKeyFor(a, verifiedCircleAddress, deriveSealingKey), groupId: a.groupId, metrics, podAgent: podAgentOf(a), admittedBy: statementHashOf(joinStatement) });
@@ -471,6 +513,42 @@ export async function verifyMembershipCodeForPeer({
     ...(joinStatement && typeof joinStatement === 'object' && joinStatement.body && joinStatement.sig ? { joinStatement } : {}),
     _sync:        simulateSync(),
   };
+}
+
+/**
+ * signHeldJoins(deps, {circleId, selfRef})
+ *   — the joins this device admitted in `circleId` whose signing the restore's hold kept back, signed now. A restored
+ *   device whose history in a circle has not answered signs nothing there (it would fork its address), so a newcomer it
+ *   admitted meanwhile got a redemption row and a key but no `join`, and the roster is the fold over signed statements:
+ *   every device that folds the lane later misses them. When the hold frees the lane, each redemption row this device
+ *   confirmed (`confirmedBy` is its self there) that kept its `joinPayload` and whose redeemer no join, leave or evict on
+ *   the lane names yet is signed with that same payload. Any of the three: a join by anyone (the joiner's own, another
+ *   admin's, this one's on a second try) means it is done; a leave or an evict means the person left or was removed while
+ *   the join was held, and a late join would come after it and admit them again. The rows live in the store, so a
+ *   restart between the hold and the answer keeps them.
+ *
+ * @param {{rows: () => Promise<object[]>, laneBodies: () => object[], emitSpine: Function}} deps
+ *   `rows`: the circle's membership-redemption items; `laneBodies`: the statement bodies on the circle's membership lane now
+ * @returns {Promise<{signed: object[]}>}  the join statements signed (the emitter fans them)
+ */
+const DECIDING_KINDS = new Set(['join', 'leave', 'evict']);
+export async function signHeldJoins({ rows, laneBodies, emitSpine }, { circleId, selfRef } = {}) {
+  const signed = [];
+  if (typeof circleId !== 'string' || !circleId || typeof selfRef !== 'string' || !selfRef || typeof emitSpine !== 'function') return { signed };
+  let items = [];
+  try { items = (await rows()) ?? []; } catch { items = []; }
+  // a join, a leave or an evict naming the person: done, or they left or were removed while the join was held
+  const decided = new Set((laneBodies() ?? []).filter((b) => DECIDING_KINDS.has(b?.kind) && typeof b.subject === 'string').map((b) => b.subject));
+  for (const it of items) {
+    const src = it?.source;
+    if (src?.groupId !== circleId || src.confirmedBy !== selfRef) continue;
+    const who = src.redeemedBy;
+    if (typeof who !== 'string' || !who || decided.has(who)) continue;
+    if (!src.joinPayload || typeof src.joinPayload !== 'object') continue;
+    const st = await emitSpine({ kind: 'join', circleId, subject: who, actor: selfRef, payload: { redemptionRef: it.id, ...src.joinPayload } }).catch(() => null);
+    if (st) { signed.push(st); decided.add(who); }
+  }
+  return { signed };
 }
 
 /**
@@ -542,10 +620,11 @@ export async function leaveGroup({
  *   the admin. The removal itself is the admin-signed `evict` statement on the circle's membership lane (below):
  *   every reader asks the fold.
  *
- * @returns {Promise<{revoked, policy}|{error}>}
+ * @returns {Promise<{revoked, policy, told, keyChange?}|{error}>}  `keyChange`, where the key side knows: 'changed',
+ *   'not-changed' (the removal stands, the key did not move) or 'not-here' (another device's to change, or no key)
  */
 export async function removeMember({
-  store, members, revokeKey, isCircleAdmin, emitSpine, defaultGroupId = null, circleRoleOf = null,
+  store, members, revokeKey, isCircleAdmin, emitSpine, defaultGroupId = null, circleRoleOf = null, addressesOf = null,
 }, { a, from } = {}) {
   const _groupId = a.groupId ?? defaultGroupId;
   if (!_groupId) return { error: 'groupId required' };
@@ -583,7 +662,10 @@ export async function removeMember({
   // order — see why immediately inside.
   let revoked = false;
   let told = false;
+  let keyChange = null;
   if (memberWebid) {
+    // read before the evict: after it the row is gone, and with it what names the keys of her devices
+    const known = typeof addressesOf === 'function' ? await Promise.resolve(addressesOf({ circleId: _groupId, webid: memberWebid })).catch(() => null) : null;
     // TELL THEM FIRST, THEN CLOSE THE DOOR. The EVICT statement is recorded on the circle's membership
     // spine — the admin authored the removal (their admin gate above is the authority) and signs it with
     // their own identity (author = admin, subject = the removed member); every device's roster fold
@@ -602,20 +684,23 @@ export async function removeMember({
     // are not symmetric either — a notice sent whose rotation then fails is recoverable and every
     // device already folds them as out; a rotation with nobody told is the state we were shipping.
     //
-    // Best-effort, and REPORTED: a removal must complete even when the notice cannot be delivered, but
-    // the caller is told which happened rather than being left to assume the good case.
+    // NOTHING SIGNED IS NO REMOVAL. The statement is what every member's roster folds; without one (a restored device
+    // whose history has not answered, no signer) they stay a member on every device, this one too. So the caller hears
+    // `not-signed`, as for a role, and the key is left alone: changed now, it would shut out somebody the circle still
+    // lists. A statement that was signed and did not reach them stands: every member folds it when it comes.
     // the decision rides the statement: the proposal that decided it and the settings version held (the receiver gate)
     const decided = { ...(typeof a.proposalId === 'string' && a.proposalId ? { proposalId: a.proposalId } : {}), ...(Number.isFinite(Number.parseInt(a.policyVersion, 10)) ? { policyVersion: Number.parseInt(a.policyVersion, 10) } : {}) };
     try { told = !!(await emitSpine?.({ kind: 'evict', circleId: _groupId, subject: memberWebid, ...(Object.keys(decided).length ? { payload: decided } : {}), actor: from })); }
     catch { told = false; }
+    if (!told && typeof emitSpine === 'function') return { error: 'not-signed' };
 
     // Now close it: rotate the key + drop them from the MemberMap, so the fan-out stops and what comes
     // next is unreadable to them. `force` — an admin removal overrides the ≥1-admin guard for a
     // non-self target; the op's own admin gate above is the authority.
-    await revokeKey({ webId: memberWebid, force: true, policy, groupId: _groupId });
+    keyChange = (await revokeKey({ webId: memberWebid, force: true, policy, groupId: _groupId, ...(known ?? {}) }))?.keyChange ?? null;
     revoked = true;
   }
-  return { revoked, policy, told };
+  return { revoked, policy, told, ...(keyChange ? { keyChange } : {}) };
 }
 
 /**
@@ -666,6 +751,29 @@ const isPlainMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const sameSaid = (k, laneValue, v) => (k === 'personaProperties'
   ? isPlainMap(laneValue) && releaseUnchanged(laneValue, v)
   : laneValue === v);
+
+/**
+ * WHAT A MEMBER SAYS, PER CIRCLE: one persona name everywhere, another only by choice (decision 2026-11-06, the join
+ * fold's optional mask; Frits 2026-11-30). A circle with a name CHOSEN for it (`chosenHandleOf(circleId)`, off the
+ * circle's registry record) hears that name and nothing else of the persona's names: neither the handle nor the
+ * display name leaves the device for it. Every other circle hears `props` as given. Pure; the caller emits each group.
+ * @param {{ circleIds: string[], props: object, chosenHandleOf: (circleId: string) => (string|null) }} args
+ * @returns {Array<{ circleIds: string[], props: object }>}
+ */
+export function memberPropsPerCircle({ circleIds = [], props = {}, chosenHandleOf = () => null } = {}) {
+  const plain = [];
+  const masked = new Map();   // chosen name → its circles
+  for (const cid of Array.isArray(circleIds) ? circleIds : []) {
+    const chosen = chosenHandleOf(cid);
+    if (typeof chosen === 'string' && chosen) {
+      if (!masked.has(chosen)) masked.set(chosen, []);
+      masked.get(chosen).push(cid);
+    } else plain.push(cid);
+  }
+  const out = plain.length ? [{ circleIds: plain, props }] : [];
+  for (const [handle, ids] of masked) out.push({ circleIds: ids, props: { handle } });
+  return out;
+}
 
 /**
  * `member-props` — what a member says about THEMSELVES, on every roster they are on (2026-09-21; the note

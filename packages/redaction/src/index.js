@@ -6,5 +6,5 @@
 // name list, titles) as data. See ./redact.js for the RedactConfig shape.
 
 export { redact, redactText } from './redact.js';
-export { VALIDATORS, bsn11proef, nlPhone, iban, luhn } from './validators.js';
+export { VALIDATORS, bsn11proef, nlPhone, phoneNumber, iban, luhn } from './validators.js';
 export { redactGazetteer } from './gazetteer.js';

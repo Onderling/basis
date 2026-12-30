@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findUnreached, opsIn, reachedIn } from './journeys-reach-users.mjs';
+import { findUnreached, opsIn, reachedIn, attachedOpsIn } from './journeys-reach-users.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GUARD = path.join(HERE, 'lint-journeys-reach-users.mjs');
@@ -108,3 +108,16 @@ describe('the guard on the current tree', () => {
     expect(run().status).toBe(0);
   });
 });
+
+describe('an op the manifest puts in the "+" menu', () => {
+  it('is reached by declaration (an attach surface), with no literal call anywhere; an op without one is not', () => {
+    const manifest = { operations: [
+      { id: 'addTask', verb: 'create', surfaces: { attach: { label: 'x' } } },
+      { id: 'pauseCircle', verb: 'update', surfaces: { slash: {} } },
+    ] };
+    const reached = new Set(attachedOpsIn(manifest));
+    expect(reached.has('addTask')).toBe(true);
+    expect(findUnreached({ journeyOps: ['tasks:addTask', 'tasks:pauseCircle'], reached, verbs: { addTask: 'create', pauseCircle: 'update' } })).toEqual(['tasks:pauseCircle']);
+  });
+});
+

@@ -15,6 +15,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../../core/localisation.js';
 import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
 import { useTheme } from './themeContext.js';
@@ -22,15 +23,17 @@ import Btn from './Btn.js';
 import { changeSettingsDoor } from '../../../../basis/src/v2/governanceDoors.js';
 import { buildSubjectLabeler, subjectLabelerFor, deadlineLine, joinedSinceLine, voteFailedLine, enactOutcomeLine, reportTargetText } from '../../../../basis/src/v2/governanceView.js';
 import { dateLocaleOf } from '../../../../basis/src/v2/whenWords.js';
+import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';
 import { GOVERNANCE_ACTIONS, OFFERED_GOVERNANCE_CLASSES, GOVERNANCE_CLASS_KEYS as CLASS_KEY, decisionClassFor } from '../../../../basis/src/v2/circlePolicy.js';
 const trOr = (key, fallback, params) => { const v = t(key, params); return v === key ? fallback : v; };
 
 // `governance`: the launcher's ONE binding (governanceOneBindingPerShell) — this screen decides with the same options as
 // every other screen on the phone (its own binding lacked the settings enactor, so approving a settings proposal here
 // closed it rejected).
-export default function CircleGovernanceScreen({ callSkill, governance, circleId, onBack, selfIn = null }) {
+export default function CircleGovernanceScreen({ callSkill, governance, circleId, onBack, backLabel = '', selfIn = null, onCircleChanged = null }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const insets = useSafeAreaInsets();   // clear the status bar: the back link sat under it and could not be tapped
   const [model, setModel] = useState({ view: { open: [], closed: [] }, isAdmin: false, policy: null });
   // the line a failed vote leaves on the screen (voteFailedLine, web twin), until the next vote
   const [errorKey, setErrorKey] = useState(null);
@@ -63,6 +66,15 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
   }, [callSkill, governance, circleId]);
 
   useEffect(() => { load(); }, [load]);
+  // an OPEN screen follows its circle: a proposal or a vote from another device paints without leaving and coming back
+  // (the agent says a governance statement in its log is a change to the circle; the effect's return is the stop)
+  const feedRef = useRef(onCircleChanged);
+  feedRef.current = onCircleChanged;
+  const hasFeed = typeof onCircleChanged === 'function';
+  useEffect(() => {
+    if (!hasFeed) return undefined;
+    return followCircleChanges({ onCircleChanged: (fn) => feedRef.current?.(fn) ?? (() => {}), circleId, onChange: () => { load(); } });
+  }, [hasFeed, circleId, load]);
 
   const onVote = useCallback(async (proposalId, choice) => {
     const { gov, myWebid } = ctxRef.current;
@@ -114,9 +126,9 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
   const statusKey = (row) => (row.approved ? 'approved' : row.rejected ? 'rejected' : 'pending');
 
   return (
-    <ScrollView contentContainerStyle={styles.root} testID="circle-governance">
+    <ScrollView style={styles.wrap} contentContainerStyle={[styles.root, { paddingTop: theme.space.md + insets.top }]} testID="circle-governance">
       <Pressable onPress={onBack} accessibilityRole="button" style={styles.back} testID="circle-governance-back">
-        <Text style={styles.backText}>{t('circle.back')}</Text>
+        <Text style={styles.backText}>{backLabel}</Text>
       </Pressable>
       {errorKey ? <Text style={{ color: theme.color.danger, marginBottom: 8 }} accessibilityRole="alert" testID="circle-governance-error">{t(errorKey)}</Text> : null}
       {noticeKey ? <Text style={{ marginBottom: 8 }} accessibilityRole="text" testID="circle-governance-notice">{t(noticeKey)}</Text> : null}
@@ -157,8 +169,9 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
                 </View>
               ),
               'proposal-status': () => <Text style={[styles.status, styles[`status_${statusKey(row)}`]]}>{t(`circle.governance.status.${statusKey(row)}`)}</Text>,
-              'proposal-tally': () => (row.tally ? (
-                <Text style={styles.tally}>{t('circle.governance.tally', { yes: row.tally.yes, need: row.tally.need, of: row.tally.of })}</Text>
+              // the count's line for this state, decided by the shared view (tallyLineOf)
+              'proposal-tally': () => (row.tallyLine ? (
+                <Text style={styles.tally}>{t(row.tallyLine.key, row.tallyLine.params)}</Text>
               ) : null),
               'proposal-deadline': () => (row.deadline != null ? (
                 <Text style={styles.tally} testID={`governance-deadline-${row.id ?? ''}`}>{deadlineLine(row.deadline, { t, locale: dateLocaleOf(t) })}</Text>
@@ -285,9 +298,11 @@ export default function CircleGovernanceScreen({ callSkill, governance, circleId
 const makeStyles = (theme) => {
   const c = theme.color;
   return StyleSheet.create({
+    // the screen's own ground, in the theme (a dark app showed this screen light, its pale labels on white)
+    wrap: { flex: 1, backgroundColor: c.paper },
     root: { gap: theme.space.md, padding: theme.space.md, paddingBottom: theme.space.xl * 2 },
-    back: { alignSelf: 'flex-start', paddingVertical: 4 },
-    backText: { fontSize: 13, color: c.inkSoft },
+    back: { alignSelf: 'flex-start', paddingVertical: 8 },
+    backText: { fontSize: 14, color: c.ink },
     title: { fontFamily: theme.font.mono, fontSize: 13, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.2, color: c.accentInk, borderTopWidth: 3, borderTopColor: c.ink, paddingTop: 6 },
     empty: { fontSize: 13, color: c.inkSoft, fontStyle: 'italic' },
 

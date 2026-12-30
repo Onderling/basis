@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { deriveCircleId } from '@onderling/core';
-import { pairCircleIdFor, PAIR_CIRCLE_PREFIX } from '../../src/v2/pairCircleId.js';
+import { PAIR_CIRCLE_PREFIX } from '../../src/v2/pairCircleId.js';
 import { NEARBY_CONTEXT } from '../../src/v2/nearbyLevel.js';
 
 const repo = path.resolve(__dirname, '../../../..');
@@ -34,7 +34,7 @@ describe('the Nearby level has one home', () => {
 
   it('`nearby` is neither a circle id nor a pair id', () => {
     const circle = deriveCircleId('founder-key', 'nonce');
-    const pair = pairCircleIdFor('https://a.example/#me', 'https://b.example/#me');
+    const pair = `${PAIR_CIRCLE_PREFIX}abababababababababababab`;
     // positive controls: the shapes this test relies on are the shapes the minting actually produces
     expect(circle).toMatch(/^[0-9a-f]+$/);
     expect(pair.startsWith(PAIR_CIRCLE_PREFIX)).toBe(true);

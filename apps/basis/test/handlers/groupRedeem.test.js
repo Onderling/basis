@@ -6,7 +6,85 @@ import {
   makeHandleGroupRedeemRequest,
   makeHandleGroupRedeemResponse,
   makeSendGroupRedeemRequest,
+  relayMayCome,
+  REDEEM_REPLY_BOUND_MS,
+  REDEEM_WAIT_MS,
 } from '../../src/core/handlers/groupRedeem.js';
+
+describe('makeSendGroupRedeemRequest — a redeem with no route that carries its own address', () => {
+  it('is tried again within the wait, never after it, and the joiner is told no-own-route (not "admin offline")', async () => {
+    const sendPeer = vi.fn(async () => ({ held: false, delivered: false, reason: 'no-eligible-route' }));
+    const send = makeSendGroupRedeemRequest({
+      sendPeer, pendingMap: new Map(), timeoutMs: 60, retryMs: 10,
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    const err = await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC' }).catch((e) => e);
+    expect(err?.reason).toBe('no-own-route');
+    const tries = sendPeer.mock.calls.length;
+    expect(tries, 'tried again within the wait').toBeGreaterThan(1);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sendPeer.mock.calls.length, 'and not once after it').toBe(tries);
+  });
+
+  it('a route that exists but cannot carry this self (the send path\'s scopedOut) ends as no-own-route', async () => {
+    const send = makeSendGroupRedeemRequest({
+      sendPeer: async () => { throw Object.assign(new Error('Peer transport not connected (mode=both).'), { scopedOut: true }); },
+      pendingMap: new Map(), timeoutMs: 30, retryMs: 10,
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    expect((await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC' }).catch((e) => e))?.reason).toBe('no-own-route');
+  });
+
+  // THE JOINER WITH NO CONNECTION POINT is told at once: no relay is up or coming up and the invite names none, so no
+  // route that carries this self's address can appear within the wait (a LAN carries only the device's own key)
+  it('with no connection point and no relay in the invite, it says no-own-route at once and tries no more', async () => {
+    const sendPeer = vi.fn(async () => ({ held: false, delivered: false, reason: 'no-eligible-route' }));
+    const send = makeSendGroupRedeemRequest({
+      sendPeer, pendingMap: new Map(), timeoutMs: 5_000, retryMs: 10, relayPending: () => false,
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    const t0 = Date.now();
+    const err = await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC' }).catch((e) => e);
+    expect(err?.reason).toBe('no-own-route');
+    expect(Date.now() - t0, 'not after the wait').toBeLessThan(1_000);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sendPeer.mock.calls.length, 'one try, none after').toBe(1);
+  });
+
+  it('a relay still coming up, or one the invite names, keeps the wait (a route may come)', async () => {
+    for (const [relayPending, relayUrl] of [[() => true, undefined], [() => false, 'wss://relay.test']]) {
+      const sendPeer = vi.fn(async () => ({ held: false, delivered: false, reason: 'no-eligible-route' }));
+      const send = makeSendGroupRedeemRequest({
+        sendPeer, pendingMap: new Map(), timeoutMs: 60, retryMs: 10, relayPending,
+        logger: { info: () => {}, warn: () => {}, error: () => {} },
+      });
+      const err = await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC', relayUrl }).catch((e) => e);
+      expect(err?.reason).toBe('no-own-route');
+      expect(sendPeer.mock.calls.length, `tried again (${relayUrl ?? 'connecting'})`).toBeGreaterThan(1);
+    }
+  });
+
+  it('relayMayCome: no only with no relay set and no relay-kind route', async () => {
+    const ex = (kinds) => async () => ({ candidates: kinds.map((kind) => ({ kind })) });
+    expect(await relayMayCome({ relay: { status: 'idle' }, peer: { explainRoute: ex(['mdns', 'nkn']) } })('admin')).toBe(false);
+    expect(await relayMayCome({ relay: { status: 'connecting' }, peer: { explainRoute: ex([]) } })('admin')).toBe(true);
+    expect(await relayMayCome({ relay: { status: 'error' }, peer: { explainRoute: ex([]) } })('admin')).toBe(true);
+    expect(await relayMayCome({ relay: { status: 'idle' }, peer: { explainRoute: ex(['relay']) } })('admin'), "a circle's own point").toBe(true);
+    expect(await relayMayCome({ relay: { status: 'idle' } })('admin'), 'cannot tell: waits').toBe(true);
+  });
+
+  it('no route of any kind ("not connected": the admin is not reachable) is tried again, and ends as no admin online', async () => {
+    const sendPeer = vi.fn(async () => { throw new Error('Peer transport not connected (mode=both).'); });
+    const send = makeSendGroupRedeemRequest({
+      sendPeer, pendingMap: new Map(), timeoutMs: 40, retryMs: 10,
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    const err = await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC' }).catch((e) => e);
+    expect(err?.reason).toBeUndefined();
+    expect(String(err?.message)).toMatch(/did not respond/);
+    expect(sendPeer.mock.calls.length).toBeGreaterThan(1);
+  });
+});
 
 function reqDeps(overrides = {}) {
   return {
@@ -24,10 +102,103 @@ const validRequest = (overrides = {}) => ({
   ...overrides,
 });
 
+describe('who a request over NKN is from: the key that signed it, never the address', () => {
+  const REQUEST = { requestId: 'r1', groupId: 'c', code: 'ABC' };
+  const host = () => {
+    const seen = { asked: [], sent: [], named: [] };
+    const handle = makeHandleGroupRedeemRequest({
+      callSkill: async (_app, op, args) => { if (op === 'verifyMembershipCodeForPeer') seen.asked.push(args); return { ok: true, codeId: 'k' }; },
+      sendPeer: async (addr) => { seen.sent.push(addr); return { delivered: true }; },
+      identityOf: (addr) => `linked-${addr}`,
+      onAdmitted: (a) => { seen.named.push(a.newMemberWebid); },
+      propagateCircleAddresses: async (a) => { seen.named.push(a.newMemberWebid); },
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    return { seen, handle };
+  };
+
+  it('the joiner is the signer in every step, and only the answer goes to the address', async () => {
+    const { seen, handle } = host();
+    await handle('nkn-address', REQUEST, { signer: 'member-key', via: 'nkn' });
+    expect(seen.asked[0]).toMatchObject({ requesterWebid: 'member-key', requesterKey: 'member-key' });
+    expect(seen.named).toEqual(['member-key', 'member-key']);
+    expect(seen.sent).toEqual(['nkn-address']);
+  });
+
+  it('without a proven key it is not looked at', async () => {
+    const { seen, handle } = host();
+    await handle('nkn-address', REQUEST, { via: 'nkn' });
+    expect(seen).toEqual({ asked: [], sent: [], named: [] });
+  });
+
+  it('over a relay the address stays the name', async () => {
+    const { seen, handle } = host();
+    await handle('member-key', REQUEST, { signer: 'member-key', via: 'relay' });
+    expect(seen.asked[0]).toMatchObject({ requesterWebid: 'member-key', requesterKey: 'linked-member-key' });
+    expect(seen.named).toEqual(['member-key', 'member-key']);
+  });
+});
+
+describe('a persona asks over NKN only for a circle that can reach it afterwards: one with a pod', () => {
+  it.each([
+    ['a pod', { podBacked: true }, 'nkn-admin'],
+    ['no pod', {}, undefined],
+    ['a pod, with members on a relay too', { podBacked: true, relayUrl: 'wss://relay.test' }, 'nkn-admin'],
+  ])('%s', async (_what, invite, at) => {
+    const pendingMap = new Map(); const opts = [];
+    const send = makeSendGroupRedeemRequest({
+      circleSelfFor: () => ({ sendAs: 'persona-key' }), pendingMap, timeoutMs: 1000,
+      sendPeer: async (_addr, payload, o) => { opts.push(o); queueMicrotask(() => pendingMap.get(payload.requestId)?.resolve({ ok: true })); return { delivered: true }; },
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
+    });
+    await send({ adminPeerAddr: 'admin', groupId: 'c', code: 'ABC', nknAddr: 'nkn-admin', ...invite });
+    expect(opts[0].nknAddr).toBe(at);
+  });
+});
+
 describe('makeHandleGroupRedeemRequest', () => {
   it('throws when deps missing', () => {
     expect(() => makeHandleGroupRedeemRequest({})).toThrow(/callSkill required/);
     expect(() => makeHandleGroupRedeemRequest({ callSkill: vi.fn() })).toThrow(/sendPeer required/);
+  });
+
+  it('an answer that never settles is bounded: the admit still follows, and a line names it', async () => {
+    const warns = [];
+    const onAdmitted = vi.fn(async () => {});
+    const d = reqDeps({
+      sendPeer: vi.fn(() => new Promise(() => {})),   // the joiner's address leads nowhere: the send never settles
+      onAdmitted,
+      replyBoundMs: 20,
+      logger: { info: () => {}, warn: (...a) => warns.push(a.join(' ')), error: () => {} },
+    });
+    const handle = makeHandleGroupRedeemRequest(d);
+    await handle('peer-A', validRequest());
+    expect(onAdmitted).toHaveBeenCalledWith({ circleId: 'g-1', newMemberWebid: 'peer-A' });
+    expect(warns.some((w) => /\[group-redeem\] the answer to peer-A/.test(w)), `a line names the stuck answer — got ${JSON.stringify(warns)}`).toBe(true);
+  });
+
+  it('the answer speaks as the circle\'s self (a persona\'s key, the one its invite names); the default self names none', async () => {
+    const asPersona = reqDeps({ sendAsFor: (gid) => (gid === 'g-1' ? 'persona-chat-key' : null) });
+    await makeHandleGroupRedeemRequest(asPersona)('peer-A', validRequest());
+    const [to, body, opts] = asPersona.sendPeer.mock.calls[0];
+    expect([to, body.subtype, opts]).toEqual(['peer-A', 'group-redeem-response', { sendAs: 'persona-chat-key' }]);
+    const asDefault = reqDeps({ sendAsFor: () => null });
+    await makeHandleGroupRedeemRequest(asDefault)('peer-A', validRequest());
+    expect(asDefault.sendPeer.mock.calls[0]).toHaveLength(2);
+  });
+
+  it('an answer the send reports as not delivered gets a line', async () => {
+    const warns = [];
+    const d = reqDeps({
+      sendPeer: vi.fn(async () => ({ held: true, delivered: false, reason: 'unknown-address' })),
+      logger: { info: () => {}, warn: (...a) => warns.push(a.join(' ')), error: () => {} },
+    });
+    await makeHandleGroupRedeemRequest(d)('peer-A', validRequest());
+    expect(warns.some((w) => /\[group-redeem\] the answer to peer-A.*unknown-address/.test(w)), JSON.stringify(warns)).toBe(true);
+  });
+
+  it('the admin\'s bound on its answer is under the joiner\'s wait (one fact, two layers: pinned together)', () => {
+    expect(REDEEM_REPLY_BOUND_MS).toBeLessThan(REDEEM_WAIT_MS);
   });
 
   it('drops requests missing required fields', async () => {
@@ -170,7 +341,7 @@ describe('makeSendGroupRedeemRequest — Phase 4 (#271)', () => {
       code:       'JOIN-XYZ',
       shareCard:  true,
       peerDisplay: 'Bob',
-    }));
+    }), { guarantee: 'now', scope: { requireAliasCapable: true } });
 
     // Simulate inbound response.
     const [[entry]] = [[...pendingMap.entries()]];
@@ -207,7 +378,7 @@ describe('makeSendGroupRedeemRequest — Phase 4 (#271)', () => {
       pendingMap,
     });
     await expect(send({ adminPeerAddr: 'app.x', groupId: 'g', code: 'C' }))
-      .rejects.toThrow(/Failed to reach admin over NKN/);
+      .rejects.toThrow(/^Failed to reach admin: NKN down$/);
     expect(pendingMap.size).toBe(0);
   });
 });

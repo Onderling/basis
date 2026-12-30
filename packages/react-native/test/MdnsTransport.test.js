@@ -21,7 +21,7 @@ const h = vi.hoisted(() => {
     stop:    vi.fn(async () => {}),
     connect: vi.fn(async () => 'conn-1'),
     send:    vi.fn(async () => {}),
-    close:   vi.fn(async () => {}),
+    disconnect: vi.fn(async () => {}),
   };
   return { listeners, native };
 });
@@ -98,7 +98,7 @@ describe('MdnsTransport', () => {
     h.native.stop.mockClear();
     h.native.connect.mockClear();
     h.native.send.mockClear();
-    h.native.close.mockClear();
+    h.native.disconnect.mockClear();
     h.listeners.clear();
     identity     = await AgentIdentity.generate(new VaultMemory());
     transport    = new MdnsTransport({ identity, lanIdentity: identity });   // LAN key pinned: these exercise the hello
@@ -189,9 +189,9 @@ describe('MdnsTransport', () => {
     const hello = await until(() => sentOn('conn-1').find((f) => f._mdns_hello));
     const sig = b64Encode(loId.sign(helloChallengeMessage(hello.nonce, 'x', remoteHigher, identity.pubKey)));   // the wrong key signs
     fireMdns('MdnsDataReceived', { connectionId: 'conn-1', data: b64json({ _mdns_challenge: true, _from: remoteHigher, nonce: 'x', sig }) });
-    await until(() => h.native.close.mock.calls.length > 0);
+    await until(() => h.native.disconnect.mock.calls.length > 0);
     expect(transport._hasPeer(remoteHigher)).toBe(false);
-    expect(h.native.close).toHaveBeenCalledWith('conn-1');
+    expect(h.native.disconnect).toHaveBeenCalledWith('conn-1');
   });
 
   it('initiator path: the peer we just dialled is REACHABLE — dialling is activity', async () => {
@@ -251,7 +251,7 @@ describe('MdnsTransport', () => {
     const challenge = await until(() => sentOn('in-9').find((f) => f._mdns_challenge));
     const sig = b64Encode(hiId.sign(helloProofMessage('n', challenge.nonce, remoteLower, identity.pubKey, eph.publicKey, challenge.eph)));   // a squatter signs
     fireMdns('MdnsDataReceived', { connectionId: 'in-9', data: b64json({ _mdns_proof: true, sig }) });
-    await until(() => h.native.close.mock.calls.length > 0);
+    await until(() => h.native.disconnect.mock.calls.length > 0);
     expect(transport._hasPeer(remoteLower)).toBe(false);
     expect(transport.canReach(remoteLower)).toBe(false);
     expect(discovered).toEqual([]);

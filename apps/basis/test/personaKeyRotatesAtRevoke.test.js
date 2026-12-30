@@ -61,4 +61,18 @@ describe("a persona's person key rotates when a device that held it is revoked",
     expect(phone.persona(w).personKey.version).toBe(1);
     await phone.shutdown?.();
   }, 150_000);
+
+  it('a rotation that failed is still owed: the same revoke again rotates it, though the device is tombstoned by now', async () => {
+    const { phone, phrase, w, lostWire } = await cast();
+    const vault = phone.persona(w).vault;
+    const set = vault.set.bind(vault);
+    vault.set = async (k, v) => { if (k === 'person-key') throw new Error('disk full'); return set(k, v); };
+    const revoke = () => phone.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: lostWire, circleIds: [] });
+    expect(await revoke()).toMatchObject({ ok: true, outcome: 'partial', undone: [`person-key:${w}`] });
+    vault.set = set;
+    const again = await revoke();
+    expect(again.personaKeyVersions, JSON.stringify(again)).toEqual({ [w]: 2 });
+    expect((await revoke()).personaKeyVersions ?? {}, 'owed no longer').toEqual({});
+    await phone.shutdown?.();
+  }, 150_000);
 });

@@ -2,17 +2,17 @@
  * A CONTACT KNOWS ONE OF YOU: the persona a contact is filed under is WHO they talk to — its own
  * key, its own pair circle — not a lens over the default's address. The phone files Cor under persona B and writes:
  * Cor receives it from B, with no byte of the default anywhere in what arrives, and the pair circle that forms is the
- * one B and Cor derive (`pairCircleIdFor(B, Cor)`), never the default's.
+ * one B founds or joins with Cor (found by `findPairCircle` as B), never the default's.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, until, teardown } from './support/pairRealAgents.js';
-import { pairCircleIdFor } from '../src/v2/pairRoster.js';
+import { bootRealAgentNode, connectNodesOverRelay, until, teardown, pairCircleWith } from './support/pairRealAgents.js';
 import { EventLog } from '../src/eventLog.js';
 import { decodeContactCard } from '../src/v2/contactCardLink.js';
 import { acceptMessageRequest } from '../src/v2/messageRequestAccept.js';
+import { contactIdOf } from '../src/v2/contactId.js';
 
 describe('a contact filed under a persona talks to that persona', () => {
   let relay; let phone; let cor; let B; let personaId;
@@ -53,7 +53,7 @@ describe('a contact filed under a persona talks to that persona', () => {
   it('Cor receives the turn from B — never from the default, and nothing of the default rides along', async () => {
     const A = phone.pubKey;
     const before = cor.received.length;   // (the harness's own connect greets everyone first — not the contact's doing)
-    await phone.contactThreadChannel.sendTurn({ peerAddr: cor.pubKey, threadId: cor.pubKey, text: 'hoi Cor, hier de buurman', messageId: 't-1' }).sent;
+    await phone.contactThreadChannel.sendTurn({ peerAddr: cor.pubKey, threadId: contactIdOf(cor.pubKey, personaId), text: 'hoi Cor, hier de buurman', messageId: 't-1' }).sent;
     // Cor never chose B: the first turn is a REQUEST from B (never from the default), and Cor accepts it
     const req = await until(async () => (((await cor.agent.callSkill('pinboard', 'listMessageRequests', {}))?.requests ?? []).find((q) => q.from === B.chatId.pubKey) ?? null), { timeout: 20_000, step: 200 });
     expect(req, 'Cor has a request from B').toBeTruthy();
@@ -69,17 +69,10 @@ describe('a contact filed under a persona talks to that persona', () => {
   }, 60_000);
 
   it('the pair circle that forms is B\'s with Cor, never the default\'s', async () => {
-    const mine = pairCircleIdFor(B.chatId.pubKey, cor.pubKey);
-    const theDefaults = pairCircleIdFor(phone.pubKey, cor.pubKey);
-    // a reply from Cor drives the roster (whoever founds, the id is the two webids')
+    // a reply from Cor drives the roster; the circle is found as the app finds it, AS each self (its id is the founder's mint)
     await cor.contactThreadChannel.sendTurn({ peerAddr: B.chatId.pubKey, threadId: B.chatId.pubKey, text: 'hoi buurman', messageId: 't-2' }).sent;
-    const formed = await until(async () => {
-      const ids = ((await phone.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId));
-      return ids.includes(mine) ? true : null;
-    }, { timeout: 30_000, step: 300 });
-    expect(formed, 'the pair circle B–Cor exists on the phone').toBe(true);
-    const ids = ((await phone.agent.callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : c?.groupId));
-    expect(ids).not.toContain(theDefaults);
+    const mine = await pairCircleWith(phone, cor.pubKey, { self: B.chatId.pubKey });
+    expect(await pairCircleWith(phone, cor.pubKey, { timeout: 1500 }).catch(() => null), 'the default formed one with Cor too').toBe(null);
     expect(phone.agent.circleSelf(mine).webid, 'and it is B\'s').toBe(B.chatId.pubKey);
   }, 90_000);
 

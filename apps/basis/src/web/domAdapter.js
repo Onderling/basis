@@ -17,6 +17,10 @@
 // Media (2026-07) — the media-card chip opens the manifest line's sealed
 // inline thumbnail client-side (no gate, no fetch — the thumb ships in the line).
 import { openThumbnail } from '@onderling/blob-gateway';
+import { pictureBlobType, imageMime } from '../v2/mediaType.js';
+import { fileKindOf, openableMime } from '../v2/fileKind.js';
+import { paintQr } from './paintQr.js';
+import { fileOpenWords, FILE_NOT_HELD_ERRORS } from '../v2/circleFileView.js';
 
 /**
  * @typedef {object} DomAdapterContext
@@ -578,24 +582,8 @@ function renderQrField(container, doc, text, tt) {
   urlLine.appendChild(copyBtn);
   container.appendChild(urlLine);
 
-  // Lazy-load qrcode; if it fails (e.g. SSR / test env), keep the
-  // text fallback (already rendered above).
-  import('qrcode').then((mod) => {
-    const qrcode = mod.default ?? mod;
-    qrcode.toCanvas(canvas, text, {
-      width: 240,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-    }, (err) => {
-      if (err && typeof console !== 'undefined') {
-        console.warn('[qr] render failed', err);
-      }
-    });
-  }).catch((err) => {
-    if (typeof console !== 'undefined') {
-      console.warn('[qr] qrcode lib failed to load', err);
-    }
-  });
+  // the shared painter: the text fallback above stays whatever happens to the code
+  void paintQr(canvas, text, { width: 240, ecl: 'M', t: (key) => tt(key, key) });
 }
 
 /**
@@ -934,6 +922,26 @@ function renderFileCard(rendered, state, ctx) {
 }
 
 /**
+ * A media card's sealed inline thumbnail as an `<img class="cc-media-thumb">`, opened with the circle's `opener`; null
+ * when there is no line, no opener, or the thumb does not open (a wrong key, a plaintext one refused). The card below
+ * and a chat line's picture (web/v2/circleView.js) both draw it.
+ */
+export function mediaThumbnail(doc, embed, { opener = null, alt = null } = {}) {
+  const snap  = embed?.snapshot ?? {};
+  const line  = (snap.source && typeof snap.source === 'object') ? snap.source : null;
+  if (!line || typeof opener !== 'function') return null;
+  const enc = line.enc ?? {};
+  try {
+    const bytes = openThumbnail({ ref: line, opener });
+    if (!bytes || bytes.length === 0) return null;
+    // the poster's mime clamped here too: a blob URL opened from the image ("open in new tab") runs in Basis's origin
+    return mediaImageFromBytes(doc, bytes, {
+      mime: openableMime(enc.mime ?? snap.mime), width: enc.width ?? snap.width, height: enc.height ?? snap.height, alt: alt ?? snap.caption,
+    });
+  } catch { return null; /* wrong key / plaintext-refused thumb → placeholder */ }
+}
+
+/**
  * Media (2026-07) — media-card embed renderer (the sealed-media chip).
  *
  * The embed's snapshot is a canonical `media` item; `snapshot.source` is
@@ -964,16 +972,7 @@ function renderMediaCard(rendered, state, ctx) {
   const body = doc.createElement('div');
   body.className = 'cc-media-card-body';
 
-  let thumbEl = null;
-  const opener = ctx.media?.opener;
-  if (line && typeof opener === 'function') {
-    try {
-      const bytes = openThumbnail({ ref: line, opener });
-      if (bytes && bytes.length > 0) {
-        thumbEl = mediaImageFromBytes(doc, bytes, { mime, width, height, alt: snap.caption });
-      }
-    } catch { thumbEl = null; /* wrong key / plaintext-refused thumb → placeholder */ }
-  }
+  const thumbEl = mediaThumbnail(doc, embed, { opener: ctx.media?.opener, alt: snap.caption });
 
   if (thumbEl) {
     body.appendChild(thumbEl);
@@ -982,10 +981,13 @@ function renderMediaCard(rendered, state, ctx) {
     ph.className = 'cc-media-placeholder';
     const icon = doc.createElement('span');
     icon.className = 'cc-media-icon';
-    icon.textContent = '🖼';
+    // what the file is (fileKindOf, the phone's card wears the same): a picture keeps its mime and size, the rest a word
+    const file = fileKindOf(mime);
+    icon.textContent = file.kind === 'picture' ? '🖼' : file.icon;
     ph.appendChild(icon);
     const details = [];
-    if (typeof mime === 'string') details.push(mime);
+    if (file.kind !== 'picture') details.push(ctx.t ? ctx.t(file.key) : file.kind);
+    else if (typeof mime === 'string') details.push(mime);
     if (width != null && height != null) details.push(`${width}×${height}`);
     const txt = doc.createElement('span');
     txt.className = 'cc-media-details';
@@ -1046,12 +1048,12 @@ function renderMediaCard(rendered, state, ctx) {
  * @param {object} a
  * @param {(line: object|string) => Promise<{bytes: Uint8Array, media?: object}>} a.openFull
  * @param {object|string} a.line   the blob-gateway manifest line (the chip carries it)
- * @param {string} [a.mime]        writer-asserted mime (layout hint / Blob type)
+ * @param {string} [a.mime]        writer-asserted mime (a layout hint only; the Blob type comes from the bytes)
  * @param {string} [a.alt]         alt text for the full <img>
  * @param {(k: string) => string} [a.t]  translate fn (chrome strings)
  * @returns {{ close: () => void }}
  */
-function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
+export function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
   const tt = (k, fb) => (t ? t(k) : fb);
   const container = doc.createElement('div');
   container.className = 'cc-media-lightbox';
@@ -1105,19 +1107,62 @@ function openMediaLightbox(doc, { openFull, line, mime, alt, t } = {}) {
       if (closed) return;
       const bytes = res?.bytes;
       if (!bytes || bytes.length === 0) throw new Error('empty full-image read');
-      const img = mediaImageFromBytes(doc, bytes, { mime: res?.media?.mime ?? mime, alt });
+      // a picture is known by its bytes, whatever the poster declared (imageMime); anything else is clamped to the one
+      // list first: what is not on it downloads, never renders (openableMime)
+      const fileMime = imageMime(bytes) ?? openableMime(res?.media?.mime ?? mime);
+      // not a picture (fileKindOf): a PDF, a song or a text opens as itself, never as a broken image. A link the person
+      // taps (a gesture, so no popup block) opens it in the browser; a song or voice note also plays here.
+      if (fileKindOf(fileMime).kind !== 'picture') {
+        objectUrl = fileUrlFromBytes(bytes, fileMime);
+        status.remove();
+        if (fileKindOf(fileMime).kind === 'audio') {
+          const audio = doc.createElement('audio');
+          audio.className = 'cc-media-lightbox__audio';
+          audio.setAttribute('controls', '');
+          audio.src = objectUrl;
+          sheet.appendChild(audio);
+        }
+        const link = doc.createElement('a');
+        link.className = 'cc-btn cc-media-lightbox__open';
+        link.href = objectUrl;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = tt('chat.file.open', 'Open');
+        sheet.appendChild(link);
+        if (objectUrl.startsWith('data:')) objectUrl = null;   // nothing to revoke
+        return;
+      }
+      const img = mediaImageFromBytes(doc, bytes, { mime: fileMime, alt });
       img.classList.add('cc-media-lightbox__img');
       objectUrl = img._ccObjectUrl ?? null;   // captured so close() can revoke it
       status.remove();
       sheet.appendChild(img);
     })
-    .catch(() => {
+    .catch((err) => {
       if (closed) return;
       status.className = 'cc-media-lightbox__status cc-media-lightbox__status--error';
-      status.textContent = tt('circle.media.view.error', "Couldn't open this image.");
+      // a file this device does not hold says what happened (asked of its poster, or nobody to ask), in the phone's
+      // words (fileOpenWords); any other failure stays the quiet notice
+      const error = err?.message;
+      status.textContent = FILE_NOT_HELD_ERRORS.includes(error)
+        ? tt(fileOpenWords({ error }).key, error)
+        : tt('circle.media.view.error', "Couldn't open this image.");
     });
 
   return { close };
+}
+
+/** File bytes → a URL a link or player can open: an object-URL where the runtime has one, else a data-URL. The type is
+ *  clamped to the one allowed list HERE (openableMime), whatever the caller passes: outside it the bytes download as
+ *  application/octet-stream, so a poster's text/html or image/svg+xml never opens in Basis's origin. */
+function fileUrlFromBytes(bytes, mime) {
+  const type = openableMime(mime);
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
+    try { return URL.createObjectURL(new Blob([bytes], { type })); } catch { /* data-URL below */ }
+  }
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(bin)}`;
 }
 
 /** Thumbnail bytes → <img>. Object-URL when the runtime provides
@@ -1132,7 +1177,9 @@ function mediaImageFromBytes(doc, bytes, { mime, width, height, alt } = {}) {
   let src = null;
   try {
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
-      src = URL.createObjectURL(new Blob([bytes], mime ? { type: mime } : undefined));
+      // the URL's type comes from the bytes, never the sender's `mime`: a blob URL is this page's origin, and a
+      // sender's text/html or svg would run as a page of the app when the picture is opened in a tab of its own
+      src = URL.createObjectURL(new Blob([bytes], { type: pictureBlobType(bytes) }));
       // Stash the object-URL so a caller that owns the element's lifetime (the
       // full-image lightbox) can revoke it on close; the chip thumbnail lives
       // for the element's life so it never revokes.
@@ -1145,7 +1192,7 @@ function mediaImageFromBytes(doc, bytes, { mime, width, height, alt } = {}) {
     for (let i = 0; i < bytes.length; i += 0x8000) {
       bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     }
-    src = `data:${mime || 'application/octet-stream'};base64,${btoa(bin)}`;
+    src = `data:${pictureBlobType(bytes)};base64,${btoa(bin)}`;
   }
   img.src = src;
   return img;

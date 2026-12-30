@@ -42,6 +42,23 @@ describe('trail emitters at the waist', () => {
     expect(JSON.stringify(rows[0])).not.toContain('123000');   // the value never rides the trail
   });
 
+  it('how the app looks, set through its own op: on the same trail, and the shell that paints is told', async () => {
+    const deviceLog = new EventLog({ initial: [], muted: [] });
+    const a = await boot(deviceLog);
+    const seen = [];
+    const stop = a.onAppearanceChanged(() => seen.push(a.getParamValue('display.look')));
+    const res = await a.callSkill('params', 'setAppearance', { look: 'warm' });
+    expect(res).toMatchObject({ ok: true, was: { look: 'neutral' } });
+    expect(seen).toEqual(['warm']);
+    expect(deviceLog.query().filter((e) => e.type === 'settings-change').map((e) => e.payload.target.ref)).toEqual(['display.look']);
+    // refused before anything is written: no word to the shell, nothing on the trail
+    expect((await a.callSkill('params', 'setAppearance', { look: 'green' })).ok).toBe(false);
+    stop();
+    await a.callSkill('params', 'setAppearance', { look: 'cool' });
+    expect(seen).toEqual(['warm']);
+    expect(a.getParamValue('display.look')).toBe('cool');
+  });
+
   it('a REFUSED set-param (internal param) lands nothing', async () => {
     const deviceLog = new EventLog({ initial: [], muted: [] });
     const a = await boot(deviceLog);

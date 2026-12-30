@@ -1,0 +1,6 @@
+{
+  "passLine": {
+    "what": "Stuur een bericht naar een kring, een persoon of een bot, nadat je op versturen drukt.",
+    "params": {"text": "het bericht", "to": "voor wie het is"}
+  }
+}

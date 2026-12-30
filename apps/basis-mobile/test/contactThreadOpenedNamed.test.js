@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * A thread opened from a notice is the person Contacten shows, and nothing lies over its header.
  *
@@ -17,7 +18,7 @@ const src = readFileSync(fileURLToPath(new URL('../src/screens/v2/CircleLauncher
 
 describe('a thread opened from a notice', () => {
   it('is opened by id through the row Contacten paints, never as a bare id with no name', () => {
-    expect(src).toMatch(/const openContactThreadById = useCallback\(async \(contactId, \{ draft = null, name = null \} = \{\}\) => \{/);
+    expect(src).toMatch(/const openContactThreadById = useCallback\(async \(contactId, \{ draft = null, name = null, handed = null \} = \{\}\) => \{/);
     expect(src).not.toMatch(/openContactThread\(\{ contactId: [^}]*name: null \}\)/);
     expect(src).not.toMatch(/openContactThread\(\{ contactId: a\.row\.open\.id/);
     // the banner, Today's "new for you" row and the feedback door all take the one path

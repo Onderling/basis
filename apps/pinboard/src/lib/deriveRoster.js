@@ -1,4 +1,4 @@
-import { foldRoster, verifyCircleLink, foldPersonKeys, createTimeSlice } from '@onderling/core';
+import { foldRoster, verifyCircleLink, foldPersonKeys, isSelfPersonKeyStatement, createTimeSlice, memberProofVersion, verifyMemberProof } from '@onderling/core';
 
 // A roster is derived again on every read; each member's link signature is checked ONCE per process. The memo keeps only
 // the pure check, keyed by the exact signed bytes — whether the address is still the member's, still proven for THIS
@@ -55,13 +55,52 @@ import { hasHumanRules } from '@onderling/circles';
  *   row also carries `adminVia` — the fold's word for HOW they hold it (`'founder'` · `'role'` ·
  *   `` `caretaker:<hash>` ``) — wherever the fold can say; absent otherwise, never guessed.
  */
+/** The kind of a member's own address statement on the membership lane (`membership.address`, decision 2026-10-25). */
+export const ADDRESS_KIND = 'address';
+
+/**
+ * A member's OWN address statements (`membership.address`): self-subject (the author is the row it speaks for), naming
+ * one address and the link proof for it. Anything else is not one, and is not folded.
+ */
+export function addressStatementsOf(spineStatements = []) {
+  return (Array.isArray(spineStatements) ? spineStatements : []).filter((st) => st?.kind === ADDRESS_KIND
+    && typeof st.author === 'string' && st.author && st.author === st.subject
+    && typeof st.payload?.address === 'string' && st.payload.address && typeof st.payload?.proof === 'string' && st.payload.proof);
+}
+
+/**
+ * EVERY ADDRESS THIS CIRCLE'S FOLD EVER BOUND, read off the fold's own inputs and its rows: a founder's, a joiner's (and
+ * the admin's as the joiner recorded it), a member's own address statement, the address a join names, a retired one,
+ * and every address on a row. A removed member's stays in it (their redemption is still in the trail), and so does an
+ * address retired by a re-key or a revoke. What only an announcement brings is not bound until a join admits it. The
+ * ask-back reads it (restoredCircleAskBack.js): an address in it is known, and a refusal of it is no newcomer's.
+ * @returns {string[]}
+ */
+export function boundAddressesOf({ redemptions = [], founderWebids = [], founderFacts = {}, spineStatements = [], ceremonyRetirements = [], rows = [] } = {}) {
+  const out = new Set();
+  const add = (a) => { if (typeof a === 'string' && a) out.add(a); };
+  for (const w of founderWebids ?? []) add(founderFacts?.[w]?.circleAddress);
+  for (const it of redemptions ?? []) {
+    const src = it?.source ?? {};
+    if (src.redeemedBy && src.channel !== 'announce') { add(src.circleAddress); for (const x of src.circleAddresses ?? []) add(x?.address); }
+    add(src.confirmedByCircleAddress); for (const x of src.confirmedByCircleAddresses ?? []) add(x?.address);
+  }
+  for (const st of addressStatementsOf(spineStatements)) add(st.payload.address);
+  for (const st of [...(spineStatements ?? []), ...(ceremonyRetirements ?? [])]) {
+    if (st?.kind === 'join') add(st.payload?.circleAddress);
+    if (st?.kind === 'address-revoke') add(st.subject);
+  }
+  for (const r of rows ?? []) { add(r?.circleAddress); for (const x of r?.retiredAddresses ?? []) add(x?.address); }
+  return [...out];
+}
+
 /**
  * EVERY link proof `deriveRoster` checks, read off the same inputs in the same way: a joiner's address (and the extra
  * proven ones on its row), the admin's as the joiner recorded it, a founder's from its creation statement. One list,
  * so the ahead pass below and the fold cannot disagree (a test pins it: after the pass the fold checks nothing again).
  * @returns {Array<{groupId: string, address: string, memberRef: string, proof: string}>}
  */
-export function linkProofsOf({ redemptions = [], founderWebids = [], founderFacts = {} } = {}) {
+export function linkProofsOf({ redemptions = [], founderWebids = [], founderFacts = {}, spineStatements = [] } = {}) {
   const out = [];
   // the member each proof names is the row's own subject (link proof v2): the redeemer, the confirming admin, the founder
   const add = (groupId, address, proof, memberRef) => {
@@ -82,6 +121,8 @@ export function linkProofsOf({ redemptions = [], founderWebids = [], founderFact
     const fa = founderFacts?.[w];
     if (fa) add(fa.groupId, fa.circleAddress, fa.circleAddressProof, w);
   }
+  // a member's own address statement on the lane (`membership.address`): the proof names the member who said it
+  for (const st of addressStatementsOf(spineStatements)) add(st.circleId, st.payload.address, st.payload.proof, st.subject);
   return out;
 }
 
@@ -109,6 +150,13 @@ export function deriveRoster({
   founderFacts = {},
   spineStatements = [],
   ceremonyRetirements = [],
+  // `(address, cuts) → hash`: where a retired address stopped when several retirements say it differently, by its own chain
+  // (the host's; the chain is not here). Without it the smallest hash: one answer in any order, not the earliest
+  earliestCut = null,
+  // what each member brought when they joined, for a read that folds no statements (the spineless one); else the fold's own
+  joinPairs: givenPairs = null,
+  // joins left out of `spineStatements` for their author's fork: they admit nobody, what the joiner brought stands
+  unheardJoins = null,
   // After the fold, its full result — the host uses `folded.superseded` to compact the lane (L121). Optional.
   onFolded = null,
   // The membership-rider cutover switch: TRUE when the statements come from the RAIL's verified read
@@ -116,10 +164,7 @@ export function deriveRoster({
   // exit rule retires. FALSE (legacy store path / compositions where author==ref is the global-identity
   // convention) keeps the pre-rider semantics: the strengthen-only spine overlay.
   foldAuthoritative = false,
-  // The circle's `group-rules` blob (latest, or null). Read for `maxDevicesPerMember` — the
-  // per-member device ceiling, a CIRCLE policy ("some circles disallow multiple devices"),
-  // enforced HERE because the fold is where the address set becomes authoritative: an address
-  // beyond the cap simply never projects, on every member's device, whatever software announced it.
+  // The circle's `group-rules` blob (latest, or null). Read for the rules gate on joins (below).
   rules = null,
   // task #80 — the circle's CURRENT rules version (see the caller). Only read to build the fold's
   // rules gate below; `null` (no rules item / legacy caller) leaves joins ungated.
@@ -128,6 +173,22 @@ export function deriveRoster({
   // lane: another person's removal or role change takes effect only where the circle's rule allowed it. Only on the
   // authoritative path; null leaves the fold as it was.
   governedGate = null,
+  // MAY AN ANNOUNCED ADDRESS ADMIT ITS MEMBER? An `announce` row says where somebody can be reached, and any member may
+  // pass one on. The roster (the caller passes false) lets it admit nobody: its facts wait on the trail until a folded
+  // statement makes the person a member.
+  announcedRowsAdmit = true,
+  // THE TRAIL-ONLY READ (a binding verifier's: no statement is folded): webid → `[{address, proof?, memberProof?}]`, what
+  // their landed join admitted, or a founder's landed creation says (with its proof and word: no row may carry it). Given,
+  // an address only an announced row brings is listed when one of these names it or a word checked here stands by it,
+  // so a key somebody made for a person before they joined signs nothing as them.
+  trailAdmitted = null,
+  // …and the person keys said since (root-revealed): with one, only its own word speaks for an address, as in the full read
+  laterPersonKeys = [],
+  circleId = null,   // the circle `trailAdmitted` was read in (its proofs name it)
+  // the person whose device this is: their own announcement here holds their own place, on this device only, until the
+  // circle's record arrives (a device just added has nothing else, and with no roster it would hold back the very
+  // answer that brings it)
+  selfRef = null,
 } = {}) {
   /** webid → derived record, built FROM the trail. */
   const kindProven = new Set();   // the rows the fold proved a function profile: only they carry `provenKind`
@@ -149,16 +210,46 @@ export function deriveRoster({
    * the set beyond itself.
    */
   const provenAddresses = new Map();
+  // webid → Map(address → proof): the proof that verified each proven address. Wherever the fold SETS a row's primary
+  // (a said primary, the takeover after a retirement) the row's proof comes from here, or is left out: a proof on a row
+  // stands for its check, so it is never one nobody checked, nor another address's (circleAddressKeys.js)
+  const provenProofs = new Map();
   // webid → { handle?, displayName?, avatarRef? } — what a member SAID about themselves on the lane (`member-props`)
   let saidByWebid = Object.create(null);
+  // what each member brought when they joined: the fold's answer (core rosterFold.js `joinPairs`)
+  let joinPairs = givenPairs ?? Object.create(null);
+  // webid → Map(address → EVERY word given for it, `memberProof` with the circle it was given in): what the fold reads,
+  // once it knows the member's current person key, to keep an address only a word of that key vouches for (docs/
+  // decisions.md 2026-12-14, a row shows what the current key vouched). All of them, not the highest: a word the fold
+  // cannot verify must neither protect an address nor displace one that verifies.
+  const vouches = new Map();
+  const addVouch = (webid, circleId, address, memberProof) => {
+    if (typeof webid !== 'string' || !webid || typeof address !== 'string' || !address) return;
+    if (memberProofVersion(memberProof) == null) return;
+    let m = vouches.get(webid);
+    if (!m) vouches.set(webid, (m = new Map()));
+    let list = m.get(address);
+    if (!list) m.set(address, (list = []));
+    if (!list.some((w) => w.memberProof === memberProof && w.circleId === circleId)) list.push({ memberProof, circleId });
+  };
+  const vouchesOn = (webid, circleId, primary, primaryProof, byAddress) => {
+    if (typeof primaryProof === 'string') addVouch(webid, circleId, primary, primaryProof);
+    if (byAddress && typeof byAddress === 'object' && !Array.isArray(byAddress)) {
+      for (const [address, memberProof] of Object.entries(byAddress)) addVouch(webid, circleId, address, memberProof);
+    }
+  };
   const addProvenAddress = (webid, groupId, address, proof) => {
-    if (typeof webid !== 'string' || !webid) return;
-    if (typeof address !== 'string' || !address) return;
+    if (typeof webid !== 'string' || !webid) return false;
+    if (typeof address !== 'string' || !address) return false;
     // the proof must name THIS member (link proof v2): a copy of another member's proof is refused here
-    if (!verifyCircleLink({ groupId, address, memberRef: webid, proof })) return;   // unproven ⇒ refused, never stored
+    if (!verifyCircleLink({ groupId, address, memberRef: webid, proof })) return false;   // unproven ⇒ refused, never stored
     let set = provenAddresses.get(webid);
     if (!set) provenAddresses.set(webid, (set = new Set()));
     set.add(address);
+    let proofs = provenProofs.get(webid);
+    if (!proofs) provenProofs.set(webid, (proofs = new Map()));
+    if (!proofs.has(address)) proofs.set(address, proof);
+    return true;
   };
 
   const upsert = (webid, role, trailFields = {}) => {
@@ -196,14 +287,15 @@ export function deriveRoster({
         // MemberMap's display fields still win where present — `upsert` never overwrites a set field.
         handle:            typeof src.peerDisplay === 'string' && src.peerDisplay ? src.peerDisplay : undefined,
         circleAddress,
-        // THE CEREMONY COMMITMENT (core ceremonyCommitment.js): who may retire this member's addresses — their
-        // owner root, at a ceremony. Declared in the member's announcement, circle-key-signed, pinned first-write.
-        ceremonyCommitment: typeof src.ceremonyCommitment === 'string' && src.ceremonyCommitment ? src.ceremonyCommitment : undefined,
         // The proof that came with the address. Carried onto the row so a member can RELAY this
         // member's announcement to someone who was not present when it was proven — the receiver
         // re-verifies it themselves, so relaying grants the relayer no authority
         // (`circleAddressAnnouncement.js`). Absent on a pre-2026-08-02 trail: the row is unchanged.
         circleAddressProof,
+        // …and the member's own key over that address (`memberProof`), kept by the writer when it verified, or as a WAITING
+        // word: the member's own announcement one key version ahead, kept until that key folds (circleAddressAnnounce.js).
+        // Either way the fold checks it at read, against the member's current key (below), and a re-tell carries it
+        memberProof: typeof src.memberProof === 'string' && src.memberProof ? src.memberProof : undefined,
         personaProperties: (personaProperties && typeof personaProperties === 'object'
           && Object.keys(personaProperties).length) ? personaProperties : undefined,
       });
@@ -215,6 +307,7 @@ export function deriveRoster({
       for (const p of Array.isArray(src.circleAddresses) ? src.circleAddresses : []) {
         addProvenAddress(redeemedBy, src.groupId, p?.address, p?.proof);
       }
+      vouchesOn(redeemedBy, src.groupId, circleAddress, src.memberProof, src.memberProofs);
     }
     // The admin's address as recorded on the joiner side (peer-bridge only).
     if (confirmedBy && channel === 'peer') {
@@ -229,7 +322,6 @@ export function deriveRoster({
         // the per-user address fallback is off. Absent on a pre-2026-07-30 trail: the row is unchanged.
         circleAddress:      confirmedByCircleAddress,
         circleAddressProof: confirmedByCircleAddressProof,
-        ceremonyCommitment: typeof src.confirmedByCeremonyCommitment === 'string' && src.confirmedByCeremonyCommitment ? src.confirmedByCeremonyCommitment : undefined,
         // …and the admin's SIGNING key, which is `confirmedBy` itself: a basis circle binds
         // webid === the member's chat signing address (the same identity the redeem response was
         // authenticated under, and the same fact the address ladder's webid rung already relies on).
@@ -242,6 +334,7 @@ export function deriveRoster({
       for (const p of Array.isArray(src.confirmedByCircleAddresses) ? src.confirmedByCircleAddresses : []) {
         addProvenAddress(confirmedBy, src.groupId, p?.address, p?.proof);
       }
+      vouchesOn(confirmedBy, src.groupId, null, null, src.confirmedByMemberProofs);
     }
   }
 
@@ -255,6 +348,43 @@ export function deriveRoster({
       ...(typeof fa?.handle === 'string' && fa.handle ? { handle: fa.handle } : {}),
     });
     if (proven) addProvenAddress(w, fa.groupId, fa.circleAddress, fa.circleAddressProof);
+    if (proven) addVouch(w, fa.groupId, fa.circleAddress, fa.memberProof);
+  }
+  for (const [w, list] of trailAdmitted ?? []) {
+    for (const a of list) if (a.proof && addProvenAddress(w, circleId, a.address, a.proof)) addVouch(w, circleId, a.address, a.memberProof);
+  }
+
+  // who is here on an announced address alone: no admission row, no founding. Dropped from the head the fold starts on
+  const announcedOnly = new Map();
+  // webid → the addresses only an announced row gives them: each has to be shown to be theirs (`unshown`, below), since
+  // whoever announced it may have made the address themselves
+  const announcedAddresses = new Map();
+  // webid → the address their latest join that took effect admitted, checked and signed by the admin who let them in
+  const admittedAddress = new Map();
+  if (!announcedRowsAdmit || trailAdmitted) {
+    const otherwise = new Set([...(founderWebids ?? []), ...(selfRef ? [selfRef] : [])]);
+    const elsewhere = new Set();
+    const note = (webid, address) => { if (typeof address === 'string' && address) elsewhere.add(`${webid}\n${address}`); };
+    for (const w of founderWebids ?? []) note(w, founderFacts?.[w]?.circleAddress);
+    const announced = [];
+    for (const it of redemptions ?? []) {
+      const src = it?.source ?? {};
+      const extra = (xs) => (Array.isArray(xs) ? xs.map((x) => x?.address) : []);
+      if (src.redeemedBy && (src.channel !== 'announce' || src.redeemedBy === selfRef)) {
+        otherwise.add(src.redeemedBy);
+        for (const a of [src.circleAddress, ...extra(src.circleAddresses)]) note(src.redeemedBy, a);
+      } else if (src.redeemedBy) for (const a of [src.circleAddress, ...extra(src.circleAddresses)]) if (a) announced.push([src.redeemedBy, a]);
+      if (src.confirmedBy && src.channel === 'peer') {
+        otherwise.add(src.confirmedBy);
+        for (const a of [src.confirmedByCircleAddress, ...extra(src.confirmedByCircleAddresses)]) note(src.confirmedBy, a);
+      }
+    }
+    for (const [webid, a] of announced) {
+      if (elsewhere.has(`${webid}\n${a}`)) continue;
+      if (!announcedAddresses.has(webid)) announcedAddresses.set(webid, new Set());
+      announcedAddresses.get(webid).add(a);
+    }
+    if (!announcedRowsAdmit) for (const [webid, rec] of [...roster]) if (!otherwise.has(webid)) { announcedOnly.set(webid, rec); roster.delete(webid); }
   }
 
   // With verified spine statements present the causal fold below is AUTHORITATIVE; a leave and a removal are
@@ -298,14 +428,21 @@ export function deriveRoster({
       seed: { members: seedMembers, admins: seedAdmins },
       ...(rulesGate ? { rulesGate } : {}),
       ...(foldAuthoritative && typeof governedGate === 'function' ? { governedGate } : {}),
+      ...(unheardJoins?.length ? { unheardJoins } : {}),
     });
     saidByWebid = folded.props ?? Object.create(null);
+    joinPairs = folded.joinPairs ?? joinPairs;
+    for (const st of spineStatements) {
+      if (st?.kind === 'join' && folded.lastJoinBy?.[st.subject] === st.hash && typeof st.payload?.circleAddress === 'string') admittedAddress.set(st.subject, st.payload.circleAddress);
+    }
     if (typeof onFolded === 'function') { try { onFolded(folded); } catch { /* the host's reaction never breaks a read */ } }
     const inMembers = new Set(folded.members);
     const inAdmins  = new Set(folded.admins);
     if (authoritative) {
       for (const webid of inMembers) {
-        if (!roster.has(webid)) upsert(webid, 'member', {});      // folded in ahead of their trail row
+        // folded in: with the facts an announced address already brought, or ahead of any trail row
+        if (!roster.has(webid) && announcedOnly.has(webid)) roster.set(webid, announcedOnly.get(webid));
+        else if (!roster.has(webid)) upsert(webid, 'member', {});
       }
       for (const webid of [...roster.keys()]) {
         if (!inMembers.has(webid)) roster.delete(webid);          // folded out (deny-wins)
@@ -379,6 +516,28 @@ export function deriveRoster({
     }
   }
 
+  // ── A MEMBER'S OWN ADDRESS, SAID ON THE LANE (`membership.address`, decision 2026-10-25) ──────────────────────────
+  // How an address enters a row through the member's signed statement rather than an announce patching the trail: a
+  // re-key says the address it moves to here before it retires the old one, so a member that missed the live announce
+  // (away, or its door not ready) still learns it from the lane's catch-up. Self-subject, and the address enters only
+  // when its proof verifies (the same gate as every other address); a statement for a row that is not on the roster adds
+  // no row. `primary` moves the primary slot: the last such statement in the fold's order wins. The retirements below
+  // apply after this, deny-wins: a retired address never comes back through it. A primary statement counts only on its
+  // OWN proof verifying (an address already proven another way does not lend it that), and the row's proof is that one.
+  const saidPrimary = new Map();   // webid → { address, proof } its latest primary statement names, its own proof verified
+  // webid → [{ from, to }]: an address (`authorKey`, the key that signed) handed the member's place over to the next. Only
+  // `from` can say it, so whoever holds an old address can never say that a newer one was left (keyAudienceCheck.js)
+  const handedOver = new Map();
+  for (const st of addressStatementsOf(spineStatements)) {
+    if (!roster.has(st.subject)) continue;
+    const ownProofVerifies = addProvenAddress(st.subject, st.circleId, st.payload.address, st.payload.proof);
+    if (ownProofVerifies) announcedAddresses.get(st.subject)?.delete(st.payload.address);   // the member said it themselves
+    if (ownProofVerifies && st.payload.primary === true) {
+      saidPrimary.set(st.subject, { address: st.payload.address, proof: st.payload.proof });
+      if (typeof st.authorKey === 'string' && st.authorKey && st.authorKey !== st.payload.address) handedOver.set(st.subject, [...(handedOver.get(st.subject) ?? []), { from: st.authorKey, to: st.payload.address }]);
+    }
+  }
+
   // ── ADDRESS REVOCATION (device revocation — the eviction machinery pointed inward) ────────────────
   // `address-revoke` statements arrive in the same verified spine feed (author already resolved to
   // the member ref). SELF-SUBJECT BY CONSTRUCTION: a member's revocations are keyed by the AUTHOR
@@ -391,7 +550,7 @@ export function deriveRoster({
   // that position keep binding to the retired address — revocation cuts the future, not the past. A
   // revocation whose position is unknown (the legacy store path) retires everything (deny-favouring).
   const revokedAddresses = new Map();   // webid → Map<address, atSeq|null> (their OWN revoked device addresses)
-  const revokedUpTo = new Map();        // webid → Map<address, hash> (where a retired address stopped, when said)
+  const revokedUpTo = new Map();        // webid → Map<address, Set<hash>> (where a retired address stopped, when said)
   {
     for (const s of [...(Array.isArray(spineStatements) ? spineStatements : []), ...(Array.isArray(ceremonyRetirements) ? ceremonyRetirements : [])]) {
       if (s?.kind !== 'address-revoke') continue;
@@ -408,7 +567,7 @@ export function deriveRoster({
       if (typeof s.payload?.upTo === 'string' && s.payload.upTo) {
         let cuts = revokedUpTo.get(s.author);
         if (!cuts) revokedUpTo.set(s.author, (cuts = new Map()));
-        if (!cuts.has(s.subject)) cuts.set(s.subject, s.payload.upTo);
+        cuts.set(s.subject, (cuts.get(s.subject) ?? new Set()).add(s.payload.upTo));
       }
     }
   }
@@ -418,7 +577,27 @@ export function deriveRoster({
   // what reaches here is the person's own ceremony announcement). The fold is core's — self-subject, the
   // highest version is current, ties resolved identically on every replica — and lands on the row as
   // `personKey: { version, pubKey }`. Absent until the person's first announcement in this circle.
-  const personKeys = foldPersonKeys(spineStatements);
+  const keyStatements = [...(Array.isArray(spineStatements) ? spineStatements : []), ...laterPersonKeys];
+  const personKeys = foldPersonKeys(keyStatements, joinPairs);
+  // …and the word the rotation says for the address its member answers on (`payload.vouches`, signed by the key it
+  // announces), so a member who folds the version holds the word in the same fold: ONLY from the statement that IS the
+  // member's current key (its version, key and hash), never from another one, whatever it claims
+  for (const st of keyStatements) {
+    if (!isSelfPersonKeyStatement(st) || !Array.isArray(st.payload?.vouches)) continue;
+    const cur = personKeys.get(st.subject);
+    if (!cur || st.payload.version !== cur.version || st.payload.pubKey !== cur.pubKey) continue;
+    if (cur.hash != null && st.hash !== cur.hash) continue;
+    for (const v of st.payload.vouches) addVouch(st.subject, st.circleId ?? null, v?.address, v?.memberProof);
+  }
+  // …and the word a member says WITH an address on the lane (a re-key's introduction): the group key may go to that address
+  // before the person's own device rotates. Only a word that verifies under the current key: whoever holds an address that
+  // was left can say the next one again with a bad word, and an address whose every word fails would leave the row.
+  for (const st of addressStatementsOf(spineStatements)) {
+    const pk = personKeys.get(st.subject);
+    const { address, memberProof } = st.payload;
+    if (!pk || typeof memberProof !== 'string' || memberProofVersion(memberProof) !== pk.version) continue;
+    if (verifyMemberProof({ circleId: st.circleId ?? null, memberWebid: st.subject, circleAddress: address, memberProof }, pk)) addVouch(st.subject, st.circleId ?? null, address, memberProof);
+  }
 
   // Every row is what the circle's own record says: the trail, the spine, and what the member SAID about themselves.
   // No display cache is joined in: a name in this device's contact book is a label in the book, never a roster fact.
@@ -430,6 +609,12 @@ export function deriveRoster({
     const said = saidByWebid[rec.webid] ?? {};
     const merged = {
       ...rec,
+      // THE CEREMONY COMMITMENT (core ceremonyCommitment.js): whose phrase may speak for this member, from their join
+      ...(joinPairs[rec.webid] ? { ceremonyCommitment: joinPairs[rec.webid].commitment } : {}),
+      // …made from the creation's nonce when this member FOUNDED the circle (core foundingId.js): a reveal is checked with
+      // it, and with the first person key it says the facts the circle's id is made from (a founder restored alone says
+      // the same creation again from them; the recovery file carries this row)
+      ...(typeof joinPairs[rec.webid]?.nonce === 'string' ? { ceremonyNonce: joinPairs[rec.webid].nonce, foundingPersonKey: joinPairs[rec.webid].personKey } : {}),
       ...(typeof said.handle === 'string' && said.handle ? { handle: said.handle } : {}),
       ...(typeof said.displayName === 'string' && said.displayName ? { displayName: said.displayName } : {}),
       ...(typeof said.avatarRef === 'string' && said.avatarRef ? { avatarRef: said.avatarRef } : {}),
@@ -446,6 +631,10 @@ export function deriveRoster({
     // stays the primary slot (every existing consumer keeps working); the set is what sender
     // authorization accepts and what delivery tries in order. The primary leads even when it has
     // no in-fold-verifiable proof (the legacy row), because its trust was established at write.
+    if (saidPrimary.has(rec.webid)) {
+      merged.circleAddress = saidPrimary.get(rec.webid).address;
+      merged.circleAddressProof = saidPrimary.get(rec.webid).proof;
+    }
     const primary = (typeof merged.circleAddress === 'string' && merged.circleAddress)
       ? merged.circleAddress : null;
     const proven = provenAddresses.get(rec.webid);
@@ -457,30 +646,78 @@ export function deriveRoster({
     const revoked = revokedAddresses.get(rec.webid);
     if (revoked?.size) {
       const cuts = revokedUpTo.get(rec.webid);
-      const retiredOf = (a) => ({ address: a, atSeq: revoked.get(a), ...(cuts?.has(a) ? { upTo: cuts.get(a) } : {}) });
+      // ONE CUT FROM ALL THAT WERE SAID, whatever their order: two members who heard them differently hold one roster
+      const cutOf = (a) => { const said = [...cuts.get(a)].sort(); return said.length > 1 && typeof earliestCut === 'function' ? (earliestCut(a, said) ?? said[0]) : said[0]; };
+      const retiredOf = (a) => ({ address: a, atSeq: revoked.get(a), ...(cuts?.has(a) ? { upTo: cutOf(a) } : {}) });
       const retired = addressSet.filter((a) => revoked.has(a)).map(retiredOf);
       addressSet = addressSet.filter((a) => !revoked.has(a));
       if (primary && revoked.has(primary)) {
         if (!retired.some((r) => r.address === primary)) retired.push(retiredOf(primary));
-        if (addressSet.length) merged.circleAddress = addressSet[0];
-        else delete merged.circleAddress;
+        if (addressSet.length) {
+          merged.circleAddress = addressSet[0];
+          const p = provenProofs.get(rec.webid)?.get(addressSet[0]);
+          if (p) merged.circleAddressProof = p; else delete merged.circleAddressProof;
+        } else { delete merged.circleAddress; delete merged.circleAddressProof; }
       }
       // …and every other address of theirs that a revocation names, though the row no longer lists it (a re-key's trail
       // row moved to the new address): what it signed before it stopped still binds through this entry
       for (const a of revoked.keys()) if (!retired.some((r) => r.address === a)) retired.push(retiredOf(a));
       if (retired.length) merged.retiredAddresses = retired;
     }
-    // maxDevicesPerMember — the circle's per-member device ceiling. Deterministic on every fold:
-    // primary first, then set insertion order (trail order), truncated at the cap — so the
-    // EARLIEST-proven devices keep their place and a device beyond the cap never projects.
-    // No cap declared → unlimited (the default; the knob is the circle's to set).
-    const cap = Number.isInteger(rules?.maxDevicesPerMember) && rules.maxDevicesPerMember > 0
-      ? rules.maxDevicesPerMember : null;
-    if (cap && addressSet.length > cap) addressSet.length = cap;
+    // WHAT THE CURRENT PERSON KEY DID NOT VOUCH FOR IS GONE (part 3 of the authority proposal): every device of the
+    // person held the older keys, a lost one too, so an address that has words stays only when one of them is AT the
+    // member's current version and verifies under that key. A word that does not verify counts for nothing either
+    // way. An address that came by a path carrying no word at all (a creation written without one, the admin's
+    // address on a join reply) is judged by that path, as before. The rotation says the standing address again
+    // (realAgent `rotatePersonKey`).
+    const pk = personKeys.get(rec.webid);
+    const words = vouches.get(rec.webid);
+    // …and an address only an announcement gave them has to be shown to be theirs: by such a word, or, until their
+    // person key changes, by the join that let them in
+    const announcedHere = announcedAddresses.get(rec.webid);
+    const unshown = (a) => announcedHere?.has(a) === true
+      && !(admittedAddress.get(rec.webid) === a && !!pk && pk.hash === joinPairs[rec.webid]?.hash)
+      && !(trailAdmitted && !pk && (words?.get(a)?.length || trailAdmitted.get(rec.webid)?.some((x) => x.address === a)));
+    if ((pk && words?.size) || announcedHere?.size) {
+      const stale = (a) => {
+        const list = words?.get(a);
+        if (!pk || !list?.length) return unshown(a);
+        return !list.some((w) => memberProofVersion(w.memberProof) === pk.version
+          && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk));
+      };
+      const kept = addressSet.filter((a) => !stale(a));
+      if (kept.length !== addressSet.length) {
+        addressSet = kept;
+        if (primary && stale(primary)) {
+          if (addressSet.length) {
+            merged.circleAddress = addressSet[0];
+            const p = provenProofs.get(rec.webid)?.get(addressSet[0]);
+            if (p) merged.circleAddressProof = p; else delete merged.circleAddressProof;
+          } else { delete merged.circleAddress; delete merged.circleAddressProof; delete merged.memberProof; }
+        }
+      }
+    }
     if (addressSet.length) merged.circleAddresses = addressSet;
     else delete merged.circleAddresses;
-    const pk = personKeys.get(rec.webid);
+    // WHAT THE SEALED CIRCLE'S KEY FOLLOWS (keyAudienceCheck.js). `vouchedAddresses`: the current addresses a word of the
+    // current person key stands for (one that came without a word is not among them). `droppedAddresses`: those with
+    // words of which none does. Apart from `retiredAddresses`: no signed cut, so nothing signed by one binds through it.
+    if (pk && words?.size) {
+      const standing = (a, list) => list?.find((w) => memberProofVersion(w.memberProof) === pk.version
+        && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk)) ?? null;
+      const stands = ([a, list]) => !!standing(a, list);
+      // the row shows the word that stands for its primary address, whichever path brought it: whoever hands the address on
+      // (the admin to a newcomer, any member to one who misses it) sends this word, and the receiver takes none without it
+      const shown = standing(merged.circleAddress, words.get(merged.circleAddress));
+      if (shown) merged.memberProof = shown.memberProof;
+      const byWord = new Set([...words].filter(stands).map(([a]) => a));
+      const vouched = addressSet.filter((a) => byWord.has(a));
+      const dropped = [...words.keys()].filter((a) => !byWord.has(a) && !addressSet.includes(a) && !revoked?.has(a));
+      if (vouched.length) merged.vouchedAddresses = vouched;
+      if (dropped.length) merged.droppedAddresses = dropped;
+    }
     if (pk) merged.personKey = { version: pk.version, pubKey: pk.pubKey };
+    if (handedOver.has(rec.webid)) merged.movedAddresses = handedOver.get(rec.webid);
     out.push(merged);
   }
   for (const r of out) {

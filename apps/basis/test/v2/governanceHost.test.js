@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { makeCircleGovernance } from '../../src/v2/governanceHost.js';
 import { normalizeCirclePolicy } from '../../src/v2/circlePolicy.js';
 import { DECISION_STATUS } from '../../src/v2/governanceDecision.js';
-import { voteEvent } from '../../src/v2/governanceLog.js';
+import { voteEvent, proposeEvent } from '../../src/v2/governanceLog.js';
 
 const members = [
   { ref: 'admin0', role: 'admin' },
@@ -17,7 +17,7 @@ const members = [
 ];
 
 /** Build a host over an in-memory log; `localActorRef` decides this device's enact authority. */
-function host({ governance = {}, localActorRef = 'admin0', events = [], setPolicy = null } = {}) {
+function host({ governance = {}, localActorRef = 'admin0', events = [], setPolicy = null, members: roster = members } = {}) {
   const policy = normalizeCirclePolicy({ governance });
   const callSkill = vi.fn(async () => ({ ok: true }));
   let n = 0;
@@ -28,7 +28,7 @@ function host({ governance = {}, localActorRef = 'admin0', events = [], setPolic
     readGovernanceState: async () => ({ events, disputed: new Set() }),
     appendGovernanceEvent: async (_c, e) => { events.push(e); },
     getPolicy: async () => policy,
-    getMembers: async () => members,
+    getMembers: async () => roster,
     localActorRef, setPolicy,
     newProposalId: () => `p${(n += 1)}`,
     now: () => 0,
@@ -73,6 +73,18 @@ describe('the admin enact gate (Decision A)', () => {
     const tip2 = await asAdmin.gov.tally({ circleId: 'c1', proposalId: p2.proposalId });
     expect(tip2).toMatchObject({ status: DECISION_STATUS.APPROVED, enacted: true });
     expect(asAdmin.callSkill).toHaveBeenCalledWith('pinboard', 'removeMember', { groupId: 'c1', memberWebid: 'm2@id', policy: 'graceful', proposalId: expect.any(String) });   // the decision rides the statement
+  });
+
+  it('a second admin\'s sweep does not close another admin\'s act as rejected while its close is still on the way', async () => {
+    // admin0 removed m2 on its own word: a propose and its close, fanned as two statements. admin1's device holds the
+    // propose and not yet the close when its sweep runs (the panel opened). The act is admin0's, already enacted there;
+    // this device has nothing to decide, and a rejected close of its own would compete with admin0's approved one.
+    const twoAdmins = [...members, { ref: 'admin1', role: 'admin' }];
+    const events = [proposeEvent({ proposalId: 'p-a0', action: 'removeMember', subject: 'm2@id', by: 'admin0' })];
+    const { gov, callSkill } = host({ governance: { removeMember: 'any-admin' }, localActorRef: 'admin1', events, members: twoAdmins });
+    await gov.settle('c1');
+    expect(events.filter((e) => e.event === 'resolve')).toEqual([]);
+    expect(callSkill).not.toHaveBeenCalledWith('pinboard', 'removeMember', expect.anything());
   });
 
   it('a device votes only as its own self — a caller-named voter does not decide', async () => {

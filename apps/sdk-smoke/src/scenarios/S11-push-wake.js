@@ -10,7 +10,7 @@
  *        node apps/sdk-smoke/scripts/trigger-s11.mjs <relayUrl> <phone-pubkey>
  *      That trigger sends a `send` envelope addressed to this device.
  *   5. Relay queues the envelope (peer offline) and fires a silent push
- *      (`ExpoPushSender.send(token, {wake:true,hint:'message-pending'})`).
+ *      (`ExpoPushSender.send(token, CONTENTLESS_WAKE)`: the fact of a wake, nothing else).
  *   6. iOS / Android wakes the JS engine.  RelayTransport reconnects,
  *      drains the queued envelope, A2A dispatches `s11-wake`.
  *   7. This run resolves with status='pass' once the skill fires.

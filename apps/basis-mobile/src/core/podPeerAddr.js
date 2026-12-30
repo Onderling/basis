@@ -50,7 +50,7 @@ import {
 export function buildLookupPeerAddrByWebid({ sessionRef }) {
   return async (webid) => {
     const session = sessionRef?.current;
-    if (!session || !session.isAuthenticated() || !session.webid) {
+    if (!session || !session.canAuthenticate() || !session.webid) {
       throw new Error('Sign in first: /signin');
     }
     const authedFetch = session.getAuthenticatedFetch();
@@ -77,7 +77,7 @@ export function buildLookupPeerAddrByWebid({ sessionRef }) {
 export function buildPublishPeerAddrToPod({ sessionRef, agent }) {
   return async () => {
     const session = sessionRef?.current;
-    if (!session || !session.isAuthenticated() || !session.webid) {
+    if (!session || !session.canAuthenticate() || !session.webid) {
       throw new Error('Sign in first: /signin');
     }
     const addr = agent?.peer?.address;

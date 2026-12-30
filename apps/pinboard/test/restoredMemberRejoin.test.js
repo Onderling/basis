@@ -11,15 +11,21 @@
  * These drive the ADMIN's own skill, which is where the refusal would come from (a joiner running any
  * build only gets in by this returning a row), and pin the rule either way.
  */
-import { describe, it, expect } from 'vitest';
-import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { founder } from './support/founding.js';
+import { InternalBus, InternalTransport, DataPart, deriveCircleAddress, signCircleLinkFromSeed, AgentIdentity } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
+import { joiner } from './support/joiner.js';
 
-const ADMIN = 'https://id.example/admin';
-const ANNA  = 'https://id.example/anna';     // her webid — the same on every device she owns
-const OTHER = 'https://id.example/someone-else';
-const G = 'circle-restore-rejoin';
+let ADMIN = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
+const anna = await joiner();
+const ANNA = anna.webid;     // her webid — the same on every device she owns
+const other = await joiner();
+const OTHER = other.webid;
+let G = null;   // minted for the admin's founding
+let F = null;
+beforeAll(async () => { F = await founder(); ADMIN = F.webid; G = await F.mint(); });
 
 async function callSkill(agent, skillId, args, fromWebid = ADMIN) {
   const def = agent.skills.get(skillId);
@@ -28,9 +34,9 @@ async function callSkill(agent, skillId, args, fromWebid = ADMIN) {
 }
 
 async function buildAdmin() {
-  const id = await AgentIdentity.generate(new VaultMemory());
+  const id = F.identity;   // the founder's key signs its creation
   const bundle = await createNeighbourhoodAgent({
-    identity: id, transport: new InternalTransport(new InternalBus(), id.pubKey),
+    identity: id, joinPairFor: F.joinPairFor, transport: new InternalTransport(new InternalBus(), id.pubKey),
     offeringMatch: { group: G, localActor: ADMIN, peers: [] },
     members: [{ webid: ADMIN, role: 'admin' }],
   });
@@ -40,7 +46,7 @@ async function buildAdmin() {
 
 const redeemAs = (bundle, code, who, handle) =>
   callSkill(bundle.agent, 'verifyMembershipCodeForPeer',
-    { rulesAccepted: '1', groupId: G, code, requesterWebid: who, peerDisplay: handle }, ADMIN);
+    { rulesAccepted: '1', groupId: G, code, ...[anna, other].find((p) => p.webid === who).brings(G), peerDisplay: handle }, ADMIN);
 
 describe('a restored member coming back to a circle they are already in', () => {
   it('is NOT refused as a stranger holding their own handle', async () => {
@@ -71,5 +77,30 @@ describe('a restored member coming back to a circle they are already in', () => 
     await redeemAs(admin, code, ANNA, 'anna');
     const other = await redeemAs(admin, code, OTHER, 'anna');
     expect(other.error, 'a shared name is not a refusal; the key tells the two apart').toBeUndefined();
+  });
+});
+
+describe('an admin whose device was just restored lets somebody in on an invite they hold', () => {
+  it('the device knows its own person only from its own announcement: it lets them in, it read no demotion', async () => {
+    const before = await buildAdmin();
+    await callSkill(before.agent, 'createGroupV2', { groupId: G, name: G, rules: {} });
+    const { code } = await callSkill(before.agent, 'getCurrentMembershipCode', { groupId: G });
+    const codes = await before.itemStore.listOpen({ type: 'membership-code' });
+    expect(codes.length).toBeGreaterThan(0);
+
+    const restored = await buildAdmin();   // the same person, none of the circle's record
+    await restored.itemStore.ingestItems(codes, { actor: ADMIN, reason: 'restore' });
+    const seed = new Uint8Array(32).fill(5);
+    const circleAddress = deriveCircleAddress(seed, G);
+    const own = await callSkill(restored.agent, 'recordCircleAddressAnnouncement', {
+      groupId: G, memberWebid: ADMIN, circleAddress, circleAddressProof: signCircleLinkFromSeed(seed, G, G, circleAddress, ADMIN),
+    });
+    expect(own.ok).toBe(true);
+    const me = (await callSkill(restored.agent, 'listGroupMembers', { groupId: G })).members.find((m) => m.webid === ADMIN);
+    expect(me?.role, 'the own row is there, and says no admin: the case proves something').toBe('member');
+
+    const res = await redeemAs(restored, code, ANNA, 'anna');
+    expect(res.error).toBeUndefined();
+    expect(res.redemptionId).toBeTruthy();
   });
 });

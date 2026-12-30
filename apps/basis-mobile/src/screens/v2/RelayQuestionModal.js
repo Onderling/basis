@@ -7,18 +7,20 @@
  * it. One question per app session: "Later" on any screen holds for all of them.
  */
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
+import { Modal, View, Text, Pressable, StyleSheet, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createRelayQuestion, knownRelayUrl, createConnectionPoints, adoptInheritedPoint } from '../../../../basis/src/v2/connectionPoints.js';
+import { createRelayQuestion, knownRelayUrl, createConnectionPoints, adoptInheritedPoint, adoptPointQuestion } from '../../../../basis/src/v2/connectionPoints.js';
 import { phoneConnectionPointsIo } from '../../core/connectionPointsRN.js';   // sealed at rest on the phone
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';
 import { asyncStorageRelayIo, normalizeRelayUrl } from '../../../../basis/src/v2/relayPref.js';
+import { saveRelayWithCode } from '../../../../basis/src/v2/relayCodes.js';   // the tester code typed with the address
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 // What this device knows about relays right now: the saved setting, the build argument, the circles' points.
-const readKnown = async () => ({
+/** What this device knows of a relay right now: the saved setting, the build argument, the points (an invite reads it too). */
+export const readKnownRelay = async () => ({
   saved: await asyncStorageRelayIo(AsyncStorage).load(),
   arg: process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL ?? null,
   list: createConnectionPoints({ initial: await phoneConnectionPointsIo(AsyncStorage).load(), save: () => {} }).list(),
@@ -26,7 +28,7 @@ const readKnown = async () => ({
 
 // One per app session, shared by every screen that asks.
 // exported: Vandaag's reach card asks the same predicate (does this device know a relay at all)
-export const relayQuestion = createRelayQuestion({ read: readKnown });
+export const relayQuestion = createRelayQuestion({ read: readKnownRelay });
 
 /**
  * A device with no relay of its own adopts the point a scanned card brought (the shared `adoptInheritedPoint`), through
@@ -41,30 +43,42 @@ export function contactPointAdopter(agent) {
     return adoptInheritedPoint({
       store, knowsRelay: await relayQuestion.knows(), points: contact?.points ?? [],
       dial: (url) => agent?.addRelay?.(url, { awaitReady: true }), name: nameShown(contact, t), t,
+      // only with her yes to the shared question (web twin: circleApp's adoptContactPoint)
+      accept: (q) => new Promise((resolve) => {
+        const w = adoptPointQuestion(q);
+        Alert.alert('', t(w.ask.key, w.ask.params), [
+          { text: t(w.noKey), style: 'cancel', onPress: () => resolve(false) },
+          { text: t(w.yesKey), onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) });
+      }),
     });
   };
 }
 
 /** The relay this device knows (an add-device offer names it), or null. */
 export async function currentRelayUrl() {
-  try { return knownRelayUrl(await readKnown()); } catch { return null; }
+  try { return knownRelayUrl(await readKnownRelay()); } catch { return null; }
 }
 
 /**
  * @param {(url: string) => Promise<any>} apply  the screen's relay-setting path (saves + reconnects)
+ * @param {Function} [callSkill]  the bundle's call path: a tester code typed with the address is kept for that relay
+ *   (`set-relay-code`) BEFORE the setting dials it
  * @returns {{ askRelayIfNone: () => Promise<void>, relayQuestionModal: React.ReactNode }}
  */
-export function useRelayQuestion(apply) {
+export function useRelayQuestion(apply, callSkill = null) {
   const [open, setOpen] = useState(false);
   const resolveRef = useRef(null);
   const askRelayIfNone = useCallback(async () => {
     if (!(await relayQuestion.check()).ask) return;
-    const url = await new Promise((resolve) => { resolveRef.current = resolve; setOpen(true); });
+    const answer = await new Promise((resolve) => { resolveRef.current = resolve; setOpen(true); });
     setOpen(false);
+    const url = answer?.url ?? null;
     if (!url) { relayQuestion.later(); return; }
-    try { await apply?.(url); } catch { /* the setting path reports its own failure */ }
-  }, [apply]);
-  const onResolve = useCallback((url) => { const r = resolveRef.current; resolveRef.current = null; r?.(url); }, []);
+    // the code typed with it is kept for that address before the setting dials it (the Connection field's same save)
+    try { await saveRelayWithCode({ callSkill, apply: (u) => apply?.(u), url, code: answer.code }); } catch { /* the setting path reports its own failure */ }
+  }, [apply, callSkill]);
+  const onResolve = useCallback((url, code = null) => { const r = resolveRef.current; resolveRef.current = null; r?.(url ? { url, code } : null); }, []);
   const relayQuestionModal = open ? <RelayQuestionModal onResolve={onResolve} /> : null;
   return { askRelayIfNone, relayQuestionModal };
 }
@@ -73,11 +87,12 @@ export default function RelayQuestionModal({ onResolve }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [value, setValue] = useState('');
+  const [code, setCode] = useState('');   // the relay operator's tester code, if they gave one: never shown back
   const [invalid, setInvalid] = useState(false);
   const save = () => {
     const url = normalizeRelayUrl(value);
     if (!url) { setInvalid(true); return; }
-    onResolve?.(url);
+    onResolve?.(url, code.trim() || null);
   };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => onResolve?.(null)}>
@@ -95,6 +110,17 @@ export default function RelayQuestionModal({ onResolve }) {
             keyboardType="url"
             onSubmitEditing={save}
             testID="relay-question-input"
+          />
+          <ThemedTextInput
+            style={styles.input}
+            value={code}
+            onChangeText={setCode}
+            placeholder={t('circle.mydata.relay_code_placeholder')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            onSubmitEditing={save}
+            testID="relay-question-code"
           />
           {invalid ? <Text style={styles.error}>{t('circle.settings.relayAsk_invalid')}</Text> : null}
           <View style={styles.row}>

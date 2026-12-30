@@ -29,13 +29,15 @@
  */
 
 import { NEARBY_LEVELS, nearbyLevelLabelKey } from '../../src/v2/nearbyLevel.js';
+import { nearbyAppearLine } from '../../src/v2/nearbyIdentity.js';
 import {
-  NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, nearbyVisibilityKey,
+  NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, NEARBY_INVITE_NOTES, nearbyStateLine,
 } from '../../src/v2/nearbyScreen.js';
 import { ASK_MAX_TEXT } from '../../src/v2/nearbyAsks.js';
 import { CARD_MAX_LABEL, CARD_MAX_LINE, CHAT_MAX_TEXT } from '../../src/v2/nearbyRoom.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { nearbyTabs } from '../../src/v2/nearbyTabs.js';
+import { nearbyNoticeText } from '../../src/v2/nearbyRoomBinding.js';   // a notice's words, its name filled in
 import { nearbyStream, nearbyTabNews } from '../../src/v2/nearbyStream.js';
 import { nearbyMenu } from '../../src/v2/nearbyMenu.js';
 import { nearbyWizardStep, nearbyCardTags } from '../../src/v2/nearbyWizard.js';
@@ -60,10 +62,13 @@ export function renderCircleNearby(container, {
   onSay = null,
   onInviteAction = null,
   onShareCard = null,     // (answerFrom, event) — 'deel je kaart' on an answer to my ask; the press goes with it
+  onAcceptCard = null,    // (from, event) — Accept on a card the contact door held; the press goes with it
+  onPersonTap = null,     // (tap) — a tap on a person's row: the model's `row.tap` (a contact's thread, or how to reach them)
   onSetQuiet = null,      // (bool) — "even stil" for this once; the controller's setQuiet (a host with a radio control)
   onSetRadio = null,      // ('on'|'off') — the persisted radio switch; the controller's setRadio
-  onHereChoose = null,    // ('visible'|'quiet'|'off') — the gear menu's choice; the host runs `nearbyHereChoose`
-  onIntroAgain = null,    // () — the gear menu's "read the introduction again"
+  onHereChoose = null,    // ('visible'|'quiet'|'off') — the Nearby menu's choice; the host runs `nearbyHereChoose`
+  onIntroAgain = null,    // () — the Nearby menu's "read the introduction again"
+  intro = null,           // { bodyKey } — the introduction's own Nearby words, the first time this device opens Nearby (`nearbyFirstOpenIntro`)
 } = {}) {
   const tr = translatorOr(t, 'circleNearby.js');
   container.innerHTML = '';
@@ -74,26 +79,26 @@ export function renderCircleNearby(container, {
   const head = document.createElement('h2');
   head.className = 'circle-nearby__title';
   head.textContent = tr('circle.nearbyScreen.title');
-  // the title row: the title, and the gear right after it (not at the right edge: the header's help and avatar are there)
+  // the title row: the title alone. Nearby has no gear: the state line below is the door to its menu, and the one gear
+  // on the screen is the global Settings beside the persona button
   const topRow = document.createElement('div');
   topRow.className = 'circle-nearby__top';
   topRow.appendChild(head);
   container.appendChild(topRow);
+  // THE FIRST OPEN on this device: what Nearby is for, in the introduction's own words, under the title (also above the wizard)
+  if (intro?.bodyKey) {
+    const note = document.createElement('p');
+    note.className = 'circle-nearby__intro';
+    note.setAttribute('role', 'note');
+    note.textContent = tr(intro.bodyKey);
+    container.appendChild(note);
+  }
 
-  // THE GEAR: everything about how you are here sits behind it (`nearbyMenu`), not on the page;
-  // its glyph is the stylesheet's (a button with a name, no untranslated text)
-  const gear = document.createElement('button');
-  gear.type = 'button';
-  gear.className = 'circle-nearby__gear';
-  gear.setAttribute('aria-label', tr('circle.nearbyScreen.menu_title'));
-  gear.title = tr('circle.nearbyScreen.menu_title');
-  gear.hidden = !!wizard;   // while the wizard is open it is the page; its last line says where the gear holds it all
-  topRow.appendChild(gear);
 
   const safeModel = model && typeof model === 'object' ? model : { rows: [], counts: { total: 0, sharingAny: 0 }, ownProfile: {}, headerLabel: '' };
   const {
     rows = [], ownProfile = {}, headerLabel = '', visibility = null, asks = [],
-    allows = { card: false, chat: false }, chat = null, invites = [],
+    allows = { card: false, chat: false }, chat = null, invites = [], unnamedLine = null,
   } = safeModel;
 
   // THE FIRST TIME: three steps (`nearbyWizardStep`), before anything else; what a press writes is the host's
@@ -142,6 +147,7 @@ export function renderCircleNearby(container, {
         return el;
       };
       fields.label = input('name', spec.nameKey, CARD_MAX_LABEL, null);
+      if (spec.nameHintKey) text('hint', spec.nameHintKey);
       fields.line = input('line', spec.lineKey, CARD_MAX_LINE, spec.lineExampleKey);
       // pre-filled from what this room may see of the self, as the card editor's "fill in" does; the person still reads it
       Promise.resolve(typeof onPrefillCard === 'function' ? onPrefillCard() : null).then((got) => {
@@ -186,40 +192,36 @@ export function renderCircleNearby(container, {
   // ── Visibility banner ──────────────────────────────────────────────────────
   // Ordered by what a person most needs to know, not by what we asked for:
   // being visible when you asked to be hidden outranks everything else here.
-  if (visibility) {
-    const key = nearbyVisibilityKey(visibility);
+  // THE STATE LINE IS THE DOOR to the Nearby menu (`nearbyStateLine`, shared with the phone): always there, a state not
+  // known yet gets a neutral line, and it ends in a word that reads as a door. It used to be a title above a `<summary>`
+  // holding "…", a control that named nothing (walked 2026-08-31); the phone had it right: the line itself is pressed.
+  {
+    const state = nearbyStateLine(visibility);
     const banner = document.createElement('div');
-    banner.className = `circle-nearby__visibility is-${key.replace(/_/g, '-')}`;
-    banner.dataset.visibility = key;
-    if (visibility.degraded) banner.setAttribute('role', 'alert');
-
-    // The sentence behind the state, one tap away rather than three lines on every open. A degraded
-    // state keeps its sentence in view: that one is a warning, not an explanation.
-    const bBody = document.createElement('div');
-    bBody.className = 'circle-nearby__visibility-body';
-    bBody.textContent = tr(`circle.nearbyScreen.${key}_body`);
-
-    if (visibility.degraded) {
-      const bTitle = document.createElement('div');
-      bTitle.className = 'circle-nearby__visibility-title';
-      bTitle.textContent = tr(`circle.nearbyScreen.${key}_title`);
-      banner.appendChild(bTitle);
+    banner.className = `circle-nearby__visibility is-${state.key.replace(/_/g, '-')}`;
+    banner.dataset.visibility = state.key;
+    if (state.alert) banner.setAttribute('role', 'alert');
+    const line = document.createElement('button');
+    line.type = 'button';
+    line.className = 'circle-nearby__visibility-title';
+    line.setAttribute('aria-label', `${tr(state.titleKey)}: ${tr('circle.nearbyScreen.menu_title')}`);
+    const title = document.createElement('span');
+    title.textContent = tr(state.titleKey);
+    const door = document.createElement('span');
+    door.className = 'circle-nearby__visibility-door';
+    door.textContent = tr(state.doorKey);
+    line.appendChild(title);
+    line.appendChild(document.createTextNode(' '));
+    line.appendChild(door);
+    line.addEventListener('click', () => openMenu(menuEl.hidden ? 'main' : ''));
+    banner.appendChild(line);
+    // A degraded state keeps its sentence in view: that one is a warning, not an explanation
+    if (state.bodyKey) {
+      const bBody = document.createElement('div');
+      bBody.className = 'circle-nearby__visibility-body';
+      bBody.textContent = tr(state.bodyKey);
       banner.appendChild(bBody);
-    } else {
-      // THE STATE LINE IS THE AFFORDANCE. It used to be a title above a `<summary>` holding "…",
-      // which rendered as a bare "▶ …" under the state — a control that named nothing and looked
-      // like a rendering fault (walked 2026-08-31). Mobile had it right: the state line itself is
-      // what you press. Putting the title in the summary says what opening it will explain, and
-      // makes the two shells the same gesture.
-      // …and it opens the gear menu, where the state is changed (one menu, not a second sheet behind the line)
-      const line = document.createElement('button');
-      line.type = 'button';
-      line.className = 'circle-nearby__visibility-title';
-      line.textContent = tr(`circle.nearbyScreen.${key}_title`);
-      line.addEventListener('click', () => openMenu('main'));
-      banner.appendChild(line);
     }
-
     container.appendChild(banner);
   }
 
@@ -228,10 +230,9 @@ export function renderCircleNearby(container, {
   header.textContent = headerLabel;
   container.appendChild(header);
 
-  // ── Behind the gear: how you are here, who you appear as, the card and the offer, the chat switch ────────
+  // ── The Nearby menu, behind the state line: how you are here, who you appear as, the card and the offer, the chat ──
   const menuEl = paintMenu();
   container.appendChild(menuEl);
-  gear.addEventListener('click', () => openMenu(menuEl.hidden ? 'main' : ''));
 
   // ── The two tabs ───────────────────────────────────────────────────────────
   // What each tab holds, in what order, and which one opens first is `nearbyTabs` (shared with the phone); a part
@@ -243,6 +244,7 @@ export function renderCircleNearby(container, {
     'nearby-ask-field': paintAskField,
     'nearby-ask-off': paintAskOff,
     'nearby-my-asks': paintMyAsks,
+    'nearby-cards-at-door': paintCardsAtDoor,
     'nearby-asks': paintAsks,
     'nearby-peers': paintPeers,
     'nearby-invites': paintInvites,
@@ -372,7 +374,7 @@ export function renderCircleNearby(container, {
     el.className = 'circle-nearby__notice';
     el.dataset.notice = notice.key;
     el.setAttribute('role', 'status');
-    el.textContent = tr(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {});
+    el.textContent = nearbyNoticeText(notice, tr);
     return el;
   }
 
@@ -483,19 +485,42 @@ export function renderCircleNearby(container, {
     return block;
   }
 
+  // A card someone here shared, held at the contact door (they were not chosen): the model's line and Accept
+  function paintCardsAtDoor() {
+    const block = document.createElement('div');
+    block.className = 'circle-nearby__cards-at-door';
+    for (const c of Array.isArray(model?.cardsAtDoor) ? model.cardsAtDoor : []) {
+      const row = document.createElement('div');
+      row.className = 'circle-nearby__card-at-door';
+      row.dataset.from = c.from ?? '';
+      const line = document.createElement('div');
+      if (c.line) line.textContent = tr(c.line.key, c.line.vars);
+      row.appendChild(line);
+      if ((c.actions ?? []).includes('held-accept') && typeof onAcceptCard === 'function') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cc-btn cc-btn--primary circle-nearby__accept-card';
+        btn.textContent = tr('circle.nearbyScreen.held_accept');
+        btn.addEventListener('click', (ev) => onAcceptCard(c.from, ev));
+        row.appendChild(btn);
+      }
+      block.appendChild(row);
+    }
+    return block;
+  }
+
   function paintMyAsks() {
     const block = document.createElement('div');
     block.className = 'circle-nearby__my-asks';
     for (const e of Array.isArray(model?.myAsks) ? model.myAsks : []) {
       const mineRow = document.createElement('div');
       mineRow.className = 'circle-nearby__my-ask';
-      mineRow.textContent = tr('circle.nearbyScreen.my_ask_row', {
-        heard: e.heard, min: Math.max(1, Math.ceil(((e.ask?.expiresAt ?? Date.now()) - Date.now()) / 60_000)),
-      });
+      // the model's line (nearbyScreen.js): the question's own words, heard by, the minutes left
+      if (e.line) mineRow.textContent = tr(e.line.key, e.line.vars);
       block.appendChild(mineRow);
       // the answers stay here, under my ask: no thread opens; sharing my card is the way to a contact
       for (const a of Array.isArray(e.answers) ? e.answers : []) {
-        const who = a.label ?? String(a.from ?? '').slice(0, 8);
+        const who = a.who;   // named by the model (nearbyScreen.js), as the room names its sender
         const ans = document.createElement('div');
         ans.className = 'circle-nearby__answer';
         ans.dataset.from = a.from ?? '';
@@ -601,6 +626,21 @@ export function renderCircleNearby(container, {
       el.className = 'circle-nearby__row';
       if (row.sharesAny) el.classList.add('is-sharing');
       el.dataset.peerId = row.id || '';
+      // a tap on the person does something visible at once (the model's `row.tap`): a contact's thread opens, a stranger
+      // is told how to reach them; a button inside the row keeps its own act
+      if (typeof onPersonTap === 'function' && row.tap) {
+        el.classList.add('is-tappable');
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        el.addEventListener('click', (ev) => { if (ev.target?.closest?.('button')) return; onPersonTap(row.tap); });
+        // a button is reached by the keyboard too: Enter and Space, with the same guard for a button inside the row
+        el.addEventListener('keydown', (ev) => {
+          if (ev.key !== 'Enter' && ev.key !== ' ') return;
+          if (ev.target?.closest?.('button')) return;
+          ev.preventDefault();
+          onPersonTap(row.tap);
+        });
+      }
 
       const name = document.createElement('div');
       name.className = 'circle-nearby__name';
@@ -662,6 +702,13 @@ export function renderCircleNearby(container, {
       list.appendChild(el);
     }
     block.appendChild(list);
+    // who shows no name and nothing offered: counted, never listed (`unnamedLine`, the shared model)
+    if (unnamedLine) {
+      const unnamed = document.createElement('div');
+      unnamed.className = 'circle-nearby__note circle-nearby__unnamed';
+      unnamed.textContent = unnamedLine;
+      block.appendChild(unnamed);
+    }
     // Rule (b), said ONCE for the room rather than under every stranger: a person you can see is still a stranger.
     if (rows.some((row) => row?.note === 'nearby-not-member')) {
       const note = document.createElement('div');
@@ -706,10 +753,10 @@ export function renderCircleNearby(container, {
     name.textContent = entry.invite?.circleName || entry.invite?.circleId || '';
     el.appendChild(name);
 
-    // On every invite: the carrier changed, the gate did not.
+    // What the offer says: a real join (the carrier changed, the gate did not), or that this device is in it
     const note = document.createElement('div');
     note.className = 'circle-nearby__invite-note';
-    note.textContent = tr('circle.nearbyScreen.join_is_a_join');
+    note.textContent = tr(NEARBY_INVITE_NOTES[entry.note] ?? NEARBY_INVITE_NOTES['join-is-a-join']);
     el.appendChild(note);
 
     const actionBar = document.createElement('div');
@@ -814,7 +861,8 @@ export function renderCircleNearby(container, {
       row.className = 'circle-nearby__menu-row circle-nearby__menu-row--self';
       const words = document.createElement('span');
       const nameOf = (c) => (c.nameKey ? tr(c.nameKey) : c.name);
-      words.textContent = v.self ? tr(spec.show.appearAsKey, { name: nameOf(v.self) }) : tr('circle.nearbyScreen.as_self_pick');
+      const said = nearbyAppearLine(v, { level, where: 'menu' });   // under Nobody: no name, and it says so
+      words.textContent = tr(said.key, said.name ? { name: nameOf(said.name) } : undefined);
       row.appendChild(words);
       const change = document.createElement('button');
       change.type = 'button';
@@ -864,7 +912,8 @@ export function renderCircleNearby(container, {
       } else if (v.self) {
         const line = document.createElement('div');
         line.className = 'circle-nearby__as-self-line';
-        line.textContent = tr('circle.nearbyScreen.as_self', { name: nameOf(v.self) });
+        const said = nearbyAppearLine(v, { level, where: 'face' });   // under Nobody: no name, and it says so
+        line.textContent = tr(said.key, said.name ? { name: nameOf(said.name) } : undefined);
         rs.appendChild(line);
       }
       const cav = document.createElement('div');

@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * EVERY PEER HANDLER SAYS WHEN IT DID NOT TAKE A FRAME. The secure agent keeps a durable record of the messages this
  * device has taken (per sender and message id) and drops a repeat of one before any handler. It records a message
@@ -21,6 +22,7 @@ import { makeCircleGovernancePeerHandler, makeCircleReportPeerHandler } from '..
 import { makeGrantsPeerHandler, GRANTS_BROADCAST } from '../src/v2/grantsRail.js';
 import { makeContactTurnPeerHandler, CONTACT_TURN_BROADCAST } from '../src/v2/contactTurnFan.js';
 import { REPORT_STATEMENT_KINDS } from '../src/v2/reportLane.js';
+import { makeCircleMediaPeerHandler } from '../src/v2/circleMediaFan.js';
 
 const refused = (v) => v?.refused === true;
 const statement = { body: { kind: 'join', hash: 'h1', subject: 's1', payload: {} }, sig: 'sig' };
@@ -40,7 +42,7 @@ const LANES = {
 };
 
 /** Handlers outside the lane shape, each with its own fold-pending case below. */
-const OTHERS = ['makeContactTurnPeerHandler', 'makeCircleAddressAnnouncePeerHandler'];
+const OTHERS = ['makeContactTurnPeerHandler', 'makeCircleAddressAnnouncePeerHandler', 'makeCircleMediaPeerHandler'];
 
 describe('every peer handler says when it did not take a frame', () => {
   for (const [name, lane] of Object.entries(LANES)) {
@@ -77,12 +79,25 @@ describe('every peer handler says when it did not take a frame', () => {
     expect(refused(ok)).toBe(false);
   });
 
+  it('makeCircleMediaPeerHandler: a sender not on the roster yet, a bad frame and a store that throws are NOT taken; a copy kept or already held IS', async () => {
+    const m = new Map();
+    const blobs = { get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v); } };
+    const sealed = `fp1:${Buffer.from('a file').toString('base64')}`;   // a sealing envelope's shape (isSealed)
+    const frame = { subtype: 'circle-media-bytes', circleId: 'c', key: 'k1abcdefgh', sealed };
+    const door = (o = {}) => makeCircleMediaPeerHandler({ blobs, isMember: () => true, ...o });
+    expect(refused(await makeCircleMediaPeerHandler({ blobs, isMember: () => false })('peer', frame))).toBe(true);
+    expect(refused(await door()('peer', { ...frame, key: 'no' }))).toBe(true);
+    expect(refused(await door({ blobs: { get: async () => null, put: async () => { throw new Error('store locked'); } } })('peer', frame))).toBe(true);
+    expect(refused(await door()('peer', frame))).toBe(false);
+    expect(refused(await door()('peer', frame))).toBe(false);   // already held: the file is here
+  });
+
   it('the router hands the verdict on: a throw, a rejection and an unhandled subtype are NOT taken', async () => {
     const quiet = { info() {}, error() {}, debug() {} };
     const r = makePeerRouter({ logger: quiet, handlers: { boom: () => { throw new Error('x'); }, nope: async () => { throw new Error('y'); }, ok: () => undefined, no: () => ({ refused: true }) } });
     expect(await r({ from: 'p', payload: { subtype: 'boom' } })).toBe(NOT_TAKEN);
     expect(await r({ from: 'p', payload: { subtype: 'nope' } })).toBe(NOT_TAKEN);
-    expect(await r({ from: 'p', payload: { subtype: 'unheard-of' } })).toBe(NOT_TAKEN);
+    expect(await r({ from: 'p', payload: { subtype: 'unheard-of' } })).toEqual({ ...NOT_TAKEN, notUnderstood: 'unheard-of' });   // not taken, and named: answered once (notUnderstood.js)
     expect(refused(await r({ from: 'p', payload: { subtype: 'ok' } }))).toBe(false);
     expect(refused(await r({ from: 'p', payload: { subtype: 'no' } }))).toBe(true);
   });

@@ -28,10 +28,17 @@ async function adminRefs(callSkill, circleId) {
 /**
  * Whether a report statement may land (beside its key↔ref binding, which the rail checks first): a filed report names
  * its own author as `by`; a resolution comes from an admin. Any other kind passes through untouched.
+ *
+ * `adminsOf(circleId)`: the admins from rows the caller already holds. A rail read from INSIDE a roster read (the
+ * membership gate's) gives it: asking the roster there waits on the read that is asking, and never answers.
  */
-export async function reportStatementAdmissible({ kind, ref, circleId, payload }, { callSkill }) {
+export async function reportStatementAdmissible({ kind, ref, circleId, payload }, { callSkill, adminsOf = null }) {
   if (kind === REPORT_FILE_KIND) return typeof ref === 'string' && !!ref && payload?.by === ref;
-  if (kind === REPORT_RESOLVE_KIND) return typeof ref === 'string' && !!ref && (await adminRefs(callSkill, circleId)).includes(ref);
+  if (kind === REPORT_RESOLVE_KIND) {
+    if (typeof ref !== 'string' || !ref) return false;
+    const admins = typeof adminsOf === 'function' ? await adminsOf(circleId) : await adminRefs(callSkill, circleId);
+    return [...(admins ?? [])].includes(ref);
+  }
   return true;
 }
 
@@ -41,6 +48,21 @@ export async function reportStatementAdmissible({ kind, ref, circleId, payload }
  */
 export async function reportReaders({ circleId, reporter }, { callSkill }) {
   return [...new Set([...(await adminRefs(callSkill, circleId)), ...(typeof reporter === 'string' && reporter ? [reporter] : [])])];
+}
+
+/** Who filed the report a statement is about: a filing names them; a resolution is read through the filing it closes, among `statements`. */
+function reporterOfStatement(body, statements) {
+  const filing = body?.kind === REPORT_FILE_KIND ? body : (statements ?? []).find((s) => s?.body?.kind === REPORT_FILE_KIND && s.body.subject === body?.subject)?.body;
+  return filing?.payload?.by ?? null;
+}
+
+/**
+ * Whom a report statement may be TOLD AGAIN to (lateRecipientWaits.js): its readers as they are now, and of those only
+ * `only` when the caller names whom it is for. Nobody: an empty list, and then nothing may go out.
+ */
+export async function reportRetellTo(statement, { circleId, only = null, statements = [] }, { callSkill }) {
+  const readers = await reportReaders({ circleId, reporter: reporterOfStatement(statement?.body, statements) }, { callSkill });
+  return Array.isArray(only) ? readers.filter((w) => only.includes(w)) : readers;
 }
 
 /** A report statement as the report model's event (`reportModel.js`): the rail's verified author is `by`. */
@@ -80,13 +102,11 @@ export async function narrowReportStatements(statements, { fromPeerAddr, circleI
   if (!list.some((s) => isReportStatementKind(s?.body?.kind))) return list;
   const requester = await memberAt(callSkill, circleId, fromPeerAddr);
   const admins = requester ? await adminRefs(callSkill, circleId) : [];
-  const filedBy = new Map(list.filter((s) => s?.body?.kind === REPORT_FILE_KIND).map((s) => [s.body.subject, s.body.payload?.by ?? null]));
   return list.filter((s) => {
     const b = s?.body;
     if (!isReportStatementKind(b?.kind)) return true;
     if (!requester) return false;
     if (admins.includes(requester)) return true;
-    const reporter = b.kind === REPORT_FILE_KIND ? (b.payload?.by ?? null) : (filedBy.get(b.subject) ?? null);
-    return reporter === requester;
+    return reporterOfStatement(b, list) === requester;
   });
 }

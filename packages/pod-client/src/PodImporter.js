@@ -4,7 +4,7 @@
  *
  * Limitations (v1):
  *   - ACL re-establishment is OUT OF SCOPE.  This writes resource bytes
- *     only; Solid ACP/WAC handling is a follow-up.
+ *     only; Solid ACP handling is a follow-up.
  *   - Container creation is implicit — Solid servers create parent
  *     containers on first PUT; if your server doesn't, this will surface
  *     as per-entry errors in the result.

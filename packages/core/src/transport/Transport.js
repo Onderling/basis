@@ -301,6 +301,13 @@ export class Transport extends Emitter {
   async _applyDiscoverability(state) { return state; }
 
   /**
+   * Hide on an open Nearby view, or stop (the discoverability control calls it): a hiding transport opens no link,
+   * answers no one, and closes the links it holds except a sibling's. A transport that cannot hide ignores it.
+   * @param {boolean} _on
+   */
+  setHiding(_on) {}
+
+  /**
    * Re-announce at the CURRENT state (Nearby step C).
    *
    * Discovery announcements are tied to a network interface, so switching Wi-Fi, coming back from
@@ -786,7 +793,7 @@ export class Transport extends Emitter {
   async _send(to, envelope, sendMeta = undefined) {
     this.#noteAppMessageId(to, envelope);   // before encryption — the payload is opaque after it
     const outgoing = this.#securityLayer
-      ? this.#securityLayer.encrypt(envelope)
+      ? this.#securityLayer.encrypt(envelope, { address: this.#address, pubKey: this.identity?.pubKey ?? null })
       : envelope;
     // Refuse before the wire, so the SENDER gets a clear error rather than a mysterious disconnect. The
     // check is after encryption on purpose: what matters is the size of what actually goes out.

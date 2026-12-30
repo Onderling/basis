@@ -75,6 +75,20 @@ import { circleSigningKeyOf, hasProvenCircleAddress } from './circleAddressKeys.
 import { allowSender, refuseSender, staleSender } from '@onderling/core';
 
 /** Verdict reasons. Diagnostics only — nothing branches on these but a human reading a log. */
+/**
+ * The line a refusal says, naming the address it came FROM and the one it was sent TO: a refusal that named only the
+ * key sent a diagnosis the wrong way twice (2026-09-19).
+ */
+export function refusalLine({ circleId, senderKey, from, ownAddress, pattern, answering, reason } = {}) {
+  return (reason === SENDER_REASON.CANONICAL_REFUSED
+    ? `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
+      + `${String(senderKey).slice(0, 12)}… is a MEMBER's canonical identity, and that member has `
+      + 'proved a per-circle address — inside a circle only the per-circle key may speak.'
+    : `[realAgent] refused a validly-signed envelope in ${circleId ?? 'a circle'}: the key `
+      + `${String(senderKey).slice(0, 12)}… is not on its roster.`)
+    + ` (${pattern ?? 'a message'}${answering ? ' answering ours' : ''} from ${String(from ?? '?').slice(0, 12)}… to ${String(ownAddress ?? '?').slice(0, 12)}…)`;
+}
+
 export const SENDER_REASON = Object.freeze({
   NOT_CIRCLE_SCOPED: 'not-circle-scoped',
   ROSTER_UNKNOWN:    'no-roster-recorded-for-this-address',
@@ -82,6 +96,7 @@ export const SENDER_REASON = Object.freeze({
   STRANGER:          'not-on-the-roster-of-this-circle',
   CANONICAL_REFUSED: 'a-members-canonical-key-where-they-sign-per-circle',
   OWN_KEY:           'our-own-current-person-key',
+  ASKED_BACK:        'a-stranger-this-restored-circle-asked-back',
 });
 
 /**
@@ -95,6 +110,8 @@ export const SENDER_REASON = Object.freeze({
  *   called when a validly-signed envelope is refused — as a stranger's, or as a member's canonical
  *   key where that member has proved a per-circle one. `reason` says which.
  * @param {(info: {ownAddress: string, circleId: string|null, count: number, of: number}) => void} [a.onCanonicalOnlyMembers]
+ * @param {(info: {ownAddress: string, circleId: string, senderKey: string}) => void} [a.onAdmitted]  a member's envelope was
+ *   admitted at one of our circle addresses: which of our addresses that member holds (speakAsHeard.js)
  *   called when a recorded roster still contains members with no proven per-circle address — the
  *   transitional set, who are therefore still allowed to speak canonically. Fires once per circle
  *   per SIZE: silence means "unchanged", so a set that shrinks says so and a steady one is quiet.
@@ -111,12 +128,17 @@ export const SENDER_REASON = Object.freeze({
  * }}
  */
 export function createCircleSenderAuthorization({
-  onUnknownRoster = null, onRefused = null, onCanonicalOnlyMembers = null,
+  onUnknownRoster = null, onRefused = null, onCanonicalOnlyMembers = null, onAdmitted = null,
   // The keys that are OURS right now, read live: the person's current (rotating) person key — held by every
   // device of the person that took part in, or was handed the result of, the last ceremony, and by no revoked
   // one. A message signed with it is ours in every circle, before any roster is consulted; the static profile key
   // is NOT on this list any more (2026-09-16, binding-levels §10.5 step 4).
   ownKeysLive = null,
+  // A circle restored from a file asked this stranger's address back for its membership lane (restoredCircleAskBack.js):
+  // their envelope is let in to be judged, and the agent's receive takes from it only that lane's answer to that ask.
+  askedBack = null,
+  // a sender at a circle address of ours with no roster recorded (a restored circle of one): the ask-back's other door
+  onUnrecordedSender = null,
 } = {}) {
   /** our per-circle address → { circleId, keys: Set<string> } */
   const byOwnAddress = new Map();
@@ -128,6 +150,13 @@ export function createCircleSenderAuthorization({
    * of ours that is no circle's (a device address, a person key), which is not circle traffic at all.
    */
   const circleOfAddress = new Map();
+  /**
+   * circleId → our OLDER addresses there that the roster is also recorded under: ones this device moved off by a re-key
+   * and still holds the key of. A member that has not taken the move yet writes to the old one (a catch-up request
+   * after its door refused us); unread there, it was parked as "roster unknown" and dropped, and the member never
+   * learned the newest address. The same members are admitted there as at the current one, nobody else.
+   */
+  const alsoAtOfCircle = new Map();
   const warnedUnknown = new Set();
   /** our per-circle address → the transitional-set size we last warned about, so silence means "same" */
   const warnedCanonicalOnly = new Map();
@@ -148,10 +177,13 @@ export function createCircleSenderAuthorization({
    * Record (or refresh) which keys may speak in one circle.
    *
    * Idempotent and REPLACING: a refreshed roster is the whole truth about that circle, so a removed
-   * member stops being able to speak as soon as the refresh runs. A read that produced no usable
-   * key records nothing at all — an empty roster is far more likely to be a failed skill call than
-   * a circle with no members, and recording it would lock the circle out on the strength of a
-   * failure.
+   * member stops being able to speak as soon as the refresh runs. A failed read records nothing: an
+   * empty roster is far more likely to be a failed skill call than a circle with no members, and
+   * recording it would lock the circle out on the strength of a failure.
+   *
+   * WHAT WAS READ tells a failed read, never how many keys came out: rows that hold OUR OWN row are a
+   * good read, also when nobody else is left (the only other member was removed, and must not keep
+   * speaking). Such a read replaces a record; a circle never recorded stays unread, as before.
    *
    * @param {object} a
    * @param {string} a.circleId
@@ -160,9 +192,11 @@ export function createCircleSenderAuthorization({
    * @param {string[]} [a.selfKeys]        keys of OURS that speak in this circle
    * @param {string|null} [a.selfWebid]     OUR webid on this roster — how our own row is recognised when
    *   its `pubKey` is a display-cache artefact rather than a key of ours (see the branch below).
+   * @param {string|null} [a.selfRef]       the ref of the self we are in THIS circle (another persona's, say), for
+   *   telling that our own row was read.
    * @returns {number} how many distinct keys are now allowed
    */
-  function recordCircleRoster({ circleId, ownAddress, members, selfKeys = [], selfWebid = null } = {}) {
+  function recordCircleRoster({ circleId, ownAddress, members, selfKeys = [], selfWebid = null, selfRef = null, alsoAt = [] } = {}) {
     if (typeof ownAddress !== 'string' || !ownAddress) return 0;
     const mine = new Set((Array.isArray(selfKeys) ? selfKeys : []).filter((k) => typeof k === 'string' && k));
     const myWebid = (typeof selfWebid === 'string' && selfWebid) ? selfWebid : null;
@@ -171,9 +205,12 @@ export function createCircleSenderAuthorization({
     const refusedCanonical = new Set();
     /** …and the other half of the same walk: members still allowed by their canonical key alone. */
     let canonicalOnly = 0;
+    let readOwnRow = false;
 
     for (const m of Array.isArray(members) ? members : []) {
       const signing   = circleSigningKeyOf(m);
+      if ((typeof m?.webid === 'string' && m.webid && (m.webid === myWebid || m.webid === selfRef))
+        || signing === ownAddress || (Array.isArray(m?.circleAddresses) && m.circleAddresses.includes(ownAddress))) readOwnRow = true;
       const canonical = (typeof m?.pubKey === 'string' && m.pubKey) ? m.pubKey : null;
       if (typeof signing === 'string' && signing) keys.add(signing);
       // The member's full PROVEN address SET (`circleAddresses`, primary first — deriveRoster admits
@@ -205,6 +242,7 @@ export function createCircleSenderAuthorization({
       canonicalOnly += 1;
     }
 
+    const readSomebody = readOwnRow || keys.size > 0;
     for (const k of mine) keys.add(k);
     // Our own address is our own signing key under one derivation (L2); adding it costs nothing if
     // that is ever answered otherwise, because then `selfKeys` carries the real one.
@@ -213,11 +251,21 @@ export function createCircleSenderAuthorization({
     // the roster, or (in principle) two members sharing one key — and a snapshot that both allows
     // and refuses the same key is an outage waiting for the order of two `if`s to change.
     for (const k of keys) refusedCanonical.delete(k);
-    // Fewer than two keys means we found nobody but ourselves — the same "the read failed" shape.
-    if (keys.size < 2) return 0;
-    byOwnAddress.set(ownAddress, { circleId: circleId ?? null, keys, refusedCanonical, canonicalOnly });
+    // A record is replaced by any read that found somebody, ourselves included: nobody else left means their keys go.
+    // Recorded under whatever address we had here: after a re-key in a circle of one the old one, which a retired device
+    // of ours holds too, would go on as a member. A circle not recorded yet needs a key besides our own address.
+    const recorded = byOwnAddress.has(ownAddress) || addressOfCircle.has(circleId);
+    if (recorded ? !readSomebody : keys.size < 2) return 0;
+    const entry = { circleId: circleId ?? null, keys, refusedCanonical, canonicalOnly };
+    byOwnAddress.set(ownAddress, entry);
     if (circleId) { addressOfCircle.set(circleId, ownAddress); circleOfAddress.set(ownAddress, circleId); }
     warnedUnknown.delete(ownAddress);
+    if (circleId) {
+      const older = new Set((Array.isArray(alsoAt) ? alsoAt : []).filter((a) => typeof a === 'string' && a && a !== ownAddress));
+      for (const a of alsoAtOfCircle.get(circleId) ?? []) if (!older.has(a)) { byOwnAddress.delete(a); circleOfAddress.delete(a); }
+      for (const a of older) { byOwnAddress.set(a, entry); circleOfAddress.set(a, circleId); warnedUnknown.delete(a); }
+      if (older.size) alsoAtOfCircle.set(circleId, older); else alsoAtOfCircle.delete(circleId);
+    }
 
     // Say how big the transition still is — once per size, so a shrink is audible and a steady state
     // is silent. A count nobody can read is not a transition, it is a permanent state with a nicer name.
@@ -238,6 +286,8 @@ export function createCircleSenderAuthorization({
   function forgetCircleSenders(circleId) {
     // a left circle is no circle of ours any more, whether or not its roster was ever read
     for (const [addr, cid] of circleOfAddress) if (cid === circleId) circleOfAddress.delete(addr);
+    for (const a of alsoAtOfCircle.get(circleId) ?? []) byOwnAddress.delete(a);
+    alsoAtOfCircle.delete(circleId);
     const address = addressOfCircle.get(circleId);
     if (!address) return false;
     addressOfCircle.delete(circleId);
@@ -269,6 +319,17 @@ export function createCircleSenderAuthorization({
       // an address of ours that is no circle's (a device address, a person key, a persona's chat key): not circle
       // traffic; its own rules (the device map, the contact) apply elsewhere
       if (!circleOfAddress.has(ownAddress)) return allowSender(SENDER_REASON.NOT_CIRCLE_SCOPED);
+      // …a circle of one is never recorded (a first record needs a key besides our own address), so a member a restored
+      // circle does not know yet arrives HERE, not as a stranger: asked back, or let in as the awaited answer
+      const unrecorded = circleOfAddress.get(ownAddress);
+      if (unrecorded && typeof from === 'string' && from) {
+        if (typeof askedBack === 'function') {
+          let awaited = false;
+          try { awaited = askedBack(unrecorded, from) === true; } catch { awaited = false; }
+          if (awaited) return allowSender(SENDER_REASON.ASKED_BACK, unrecorded);
+        }
+        try { onUnrecordedSender?.({ ownAddress, circleId: unrecorded, senderKey, from }); } catch { /* diagnostics and the ask-back only */ }
+      }
       // one of our CIRCLE addresses whose roster this device has not read: refused, never let in unchecked
       if (firstTime(id)) unknownRosterRefusals += 1;
       if (!warnedUnknown.has(ownAddress)) {
@@ -281,6 +342,7 @@ export function createCircleSenderAuthorization({
     }
     if (typeof senderKey === 'string' && entry.keys.has(senderKey)) {
       // the circle rides along: a member whose ADDRESS is not bound to this key yet parks under it, never dropped
+      if (entry.circleId) { try { onAdmitted?.({ ownAddress, circleId: entry.circleId, senderKey }); } catch { /* bookkeeping only */ } }
       return allowSender(SENDER_REASON.MEMBER, entry.circleId ?? undefined);
     }
     // A MEMBER, signing as their canonical self in a circle where they have proved a per-circle
@@ -296,6 +358,11 @@ export function createCircleSenderAuthorization({
         });
       } catch { /* diagnostics only */ }
       return refuseSender(SENDER_REASON.CANONICAL_REFUSED);
+    }
+    if (entry.circleId && typeof from === 'string' && typeof askedBack === 'function') {
+      let awaited = false;
+      try { awaited = askedBack(entry.circleId, from) === true; } catch { awaited = false; }
+      if (awaited) return allowSender(SENDER_REASON.ASKED_BACK, entry.circleId);
     }
     if (firstTime(id)) refusedStrangers += 1;
     try { onRefused?.({ ownAddress, circleId: entry.circleId, senderKey, from, pattern, answering, reason: SENDER_REASON.STRANGER }); }
@@ -317,6 +384,19 @@ export function createCircleSenderAuthorization({
     recordCircleRoster,
     noteCircleAddress,
     forgetCircleSenders,
+    /**
+     * May this key speak in the circle, by the same record the door reads: one of our own live keys, or a key on the
+     * circle's recorded roster (a retired address and a removed member are not). A roster not read yet: no.
+     * For what is asked at an address that is no circle's, where the door has no roster to ask (the catch-ups' serve).
+     */
+    maySpeakIn(circleId, key) {
+      if (typeof key !== 'string' || !key) return false;
+      let own = [];
+      try { own = ownKeysLive?.() ?? []; } catch { own = []; }
+      if (own.includes(key)) return true;
+      const entry = byOwnAddress.get(addressOfCircle.get(circleId));
+      return entry?.keys.has(key) === true;
+    },
     get circleAddressCount()      { return byOwnAddress.size; },
     /** envelopes refused because they were sealed to one of our circle addresses whose roster is not read yet. */
     get unknownRosterRefusals()   { return unknownRosterRefusals; },

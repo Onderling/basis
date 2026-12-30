@@ -32,7 +32,6 @@ const WEB = rd('../../web/v2/circleApp.js');
 const BLOCKS = {
   lanes: rd('../../src/v2/circleLanes.js'),
   wiring: rd('../../src/v2/inboundWiring.js'),
-  web: region(WEB, /const peerMessageRouter = makePeerRouter\(\{/, /\n\s*defaultHandler/),
   box: region(rd('../../bin/device-runner.mjs'), /makePeerRouter\(\{/, /\n\s*defaultHandler/),
 };
 
@@ -59,10 +58,17 @@ describe('FITNESS — every direct door asks the block list first; no circle doo
   }
 
   it('the Nearby room\'s spread handlers (direct contact) are wrapped wherever they are spread', () => {
-    for (const [name, src] of [['wiring', BLOCKS.wiring], ['web', BLOCKS.web], ['box', BLOCKS.box]]) {
+    for (const [name, src] of [['wiring', BLOCKS.wiring], ['web', WEB], ['box', BLOCKS.box]]) {
       const bare = [...src.matchAll(/\.\.\.\(?\s*(?:ensureNearbyRoom\([^)]*\)|\w*[nN]earby\w*)\??\.handlers/g)].map((m) => m[0]);
       expect(bare, `${name}: the Nearby room's handlers spread without blockedAll`).toEqual([]);
     }
+  });
+
+  it('web: the shell routes through the shared wiring; a direct subtype its router adds itself must ask too', () => {
+    expect(WEB, 'the web no longer builds through the shared wiring').toMatch(/buildInboundWiring\(/);
+    const own = region(WEB, /const peerMessageRouter = makePeerRouter\(\{/, /\n\s*defaultHandler/);
+    const unasked = entriesOf(own).filter(([k, h]) => DIRECT_SUBTYPES.includes(k) && !/^blockedFirst\(/.test(h)).map(([k]) => k);
+    expect(unasked, 'web: a direct door of its own that does not ask the block list').toEqual([]);
   });
 
   it('mobile: the phone\'s own composition routes through the shared wiring; a direct subtype it adds itself must ask too', () => {

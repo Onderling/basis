@@ -18,7 +18,7 @@
  * the app to the old in-memory behaviour (logged loudly once), it never breaks an append.
  */
 
-import { trackPendingSave } from '@onderling/local-store';
+import { trackPendingSave, trackRunningSave, onePerFile } from '@onderling/local-store';
 
 /** Debounce a snapshot sink: bursts of appends coalesce into one trailing write. */
 function debounced(save, ms) {
@@ -29,12 +29,12 @@ function debounced(save, ms) {
     timer = null;
     const events = last;
     last = null;
-    return Promise.resolve(save(events)).catch((err) => {
+    return trackRunningSave(Promise.resolve(save(events)).catch((err) => {
       if (!warned) {
         warned = true;   // once — a broken medium would otherwise warn on every keystroke
         console.warn('[device-log] persist failed — the log is running in-memory this session:', err?.message ?? err);
       }
-    });
+    }));
   };
   let untrack = null;
   const flushNow = () => { if (timer) { clearTimeout(timer); timer = null; } untrack = null; return flush(); };
@@ -58,9 +58,11 @@ function debounced(save, ms) {
  * @param {{ hydrate: Function, setPersist: Function }} a.eventLog
  * @param {{ load: () => Promise<object[]|null>, save: (events: object[]) => Promise<void> }} a.io
  * @param {number} [a.debounceMs]
- * @returns {Promise<{ hydrated: number }>}
+ * @param {(r: {name: string, kind: string, reason: string}) => void} [a.onNotReadable]  a stored log this build cannot
+ *   read: said here, and no save is attached (nothing is written over it)
+ * @returns {Promise<{ hydrated: number, notReadable?: string }>}
  */
-export async function wireEventLogPersistence({ eventLog, io, debounceMs = 400 } = {}) {
+export async function wireEventLogPersistence({ eventLog, io, debounceMs = 400, onNotReadable = null } = {}) {
   if (!eventLog || typeof eventLog.hydrate !== 'function' || typeof eventLog.setPersist !== 'function') {
     throw new Error('wireEventLogPersistence: an eventLog with hydrate + setPersist is required');
   }
@@ -72,8 +74,15 @@ export async function wireEventLogPersistence({ eventLog, io, debounceMs = 400 }
     const events = await io.load();
     if (Array.isArray(events) && events.length) hydrated = eventLog.hydrate(events);
   } catch (err) {
-    // A corrupt/unreadable snapshot degrades to an empty log — never a broken boot.
-    console.warn('[device-log] snapshot load failed — starting empty:', err?.message ?? err);
+    // A STORED LOG THIS BUILD CANNOT READ IS NEVER SAVED OVER. The boot goes on with an empty log in memory — never a
+    // broken boot — but no save is attached: the first append would otherwise write new segments over the old ones, a
+    // manifest naming only those, and sweep every row it did not name (the whole record). Said once, in the log and
+    // through `onNotReadable` (the device's one notice); a later build that reads it, or the person's start-over,
+    // replaces it.
+    const reason = err?.reason ?? 'read-failed';
+    console.warn(`[device-log] the stored log is not readable by this build (${reason}) — kept as it is, nothing saved over it:`, err?.message ?? err);
+    try { onNotReadable?.({ name: 'device-log', kind: 'messages', reason }); } catch { /* a report never breaks the boot */ }
+    return { hydrated: 0, notReadable: reason };
   }
   eventLog.setPersist(debounced(io.save, debounceMs));
   return { hydrated };
@@ -151,10 +160,31 @@ export function backendSnapshotIo(backend, ref = REF) {
   return {
     async load() {
       const head = await readText(ref);
-      if (head == null) return null;
-      const parsed = JSON.parse(head);
+      if (head == null) {
+        // ABSENT, OR THERE AND NOT OPENED? A sealing backend answers null for a manifest it could not open (another
+        // key, another store's row) just as for none. Taken for "none", the first save wrote segment 0 over the old
+        // log's oldest segment before the manifest write was refused: the record lost from the front. So a manifest
+        // that reads null while its row is listed is a log this build cannot read, and the caller attaches no save.
+        // That includes a sealed manifest read before this device has its content key (the sealing backend answers
+        // null for it too): it reads as not-opened, that run saves nothing over it, and a later start with the key
+        // reads it as before.
+        if (typeof backend.list === 'function') {
+          let listed = [];
+          try { listed = await backend.list(ref); } catch { /* a listing that fails proves nothing either way */ }
+          if (Array.isArray(listed) && listed.includes(ref)) {
+            throw Object.assign(new Error('device-log: the stored manifest is there but could not be opened'), { reason: 'not-opened' });
+          }
+        }
+        return null;
+      }
+      let parsed;
+      try { parsed = JSON.parse(head); }
+      catch (err) { throw Object.assign(new Error(`device-log: manifest does not parse (${err?.message ?? err})`), { reason: 'unparseable' }); }
       if (Array.isArray(parsed)) { known = null; return parsed; }               // the legacy single value
-      if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.segments)) throw new Error('device-log: manifest not understood');
+      if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.segments)) {
+        const reason = parsed && typeof parsed === 'object' && typeof parsed.v === 'number' && parsed.v !== 1 ? 'version' : 'shape';
+        throw Object.assign(new Error('device-log: manifest not understood'), { reason });
+      }
       const out = [];   // oldest first while reading
       for (const seg of parsed.segments) {
         const t = await readText(seg.key);
@@ -197,22 +227,6 @@ export function backendSnapshotIo(backend, ref = REF) {
  *  degrades to an empty log rather than a broken boot. The write goes to a temporary neighbour first and
  *  is renamed over the target, which on every filesystem this runs on is atomic — so a process killed
  *  mid-save leaves the previous snapshot intact instead of a truncated one. */
-/**
- * One file's operations, one at a time. A write is a temp file and a rename, and a key-value change is a read, a
- * change and a write: run two at once and they share the temp name (the second rename finds nothing — ENOENT, which
- * crashed the box when it joined two circles together) and each writes back only its own change. Every operation on
- * one path waits for the one before; a failed one does not stop the next.
- */
-const fileQueues = new Map();
-function onePerFile(filePath, op) {
-  const prev = fileQueues.get(filePath) ?? Promise.resolve();
-  const run = prev.catch(() => {}).then(op);
-  const tail = run.catch(() => {});
-  fileQueues.set(filePath, tail);
-  tail.then(() => { if (fileQueues.get(filePath) === tail) fileQueues.delete(filePath); });
-  return run;
-}
-
 /** A `{getItem, setItem, removeItem}` store over one JSON file — the node shape of the shells' plain
  *  storage (localStorage, AsyncStorage), for what a device on a machine stashes between two starts:
  *  the add-a-device offer that waits out the enrol ceremony. Same write discipline as the snapshot io. */
@@ -243,8 +257,11 @@ export function fileSnapshotIo(filePath) {
   return {
     async load() {
       const { readFile } = await import('node:fs/promises');
-      try { return JSON.parse(await readFile(filePath, 'utf8')); }
+      let text;
+      try { text = await readFile(filePath, 'utf8'); }
       catch (err) { if (err?.code === 'ENOENT') return null; throw err; }
+      try { return JSON.parse(text); }
+      catch (err) { throw Object.assign(new Error(`device-log: file does not parse (${err?.message ?? err})`), { reason: 'unparseable' }); }
     },
     save(events) {
       return onePerFile(filePath, async () => {

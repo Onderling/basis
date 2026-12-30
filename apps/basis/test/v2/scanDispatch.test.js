@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * Me → Scan / `/scan-qr`: the route table names DECLARED targets (`SCAN_TARGETS`); each shell's per-id painter map
  * (`SCAN_PAINTERS`) — the one shell-side piece, composition — must name every one of them, so a new declared target
@@ -28,6 +29,7 @@ describe('every declared scan target has a painter in each shell', () => {
     it(`${shell}: SCAN_PAINTERS names every declared target`, () => {
       expect(map, `${shell} has no SCAN_PAINTERS`).not.toBe('');
       for (const t of Object.values(SCAN_TARGETS)) {
+        if (t.kind === 'not') continue;   // deliberately not routed: its words are said (scanSayKey) before any painter
         const key = /^[A-Za-z_$][\w$]*$/.test(t.id) ? `${t.id}:` : `'${t.id}':`;
         expect(map, `${shell}: no painter entry for ${t.id}`).toContain(key);
       }
@@ -43,7 +45,9 @@ describe('every declared scan target has a painter in each shell', () => {
     expect(SHELLS.mobile).toMatch(/<OpPageModal visible appOrigin=\{scanForm\.target\.app\}[^\n]*spec=\{scanForm\.form\} choices=\{scanForm\.choices\}/);
     const modal = read('../../../basis-mobile/src/screens/v2/OpPageModal.js');
     expect(modal).toMatch(/f\.pickerSource && choices\?\.\[f\.name\]\?\.length/);
-    expect(modal).toMatch(/onPress=\{\(\) => submit\(\{ \[f\.name\]: c\.id \}\)\}/);
+    // a pick sends the form when it is the form's one question (a scan form's lone picker), through the shared rule
+    expect(modal).toMatch(/onPress=\{\(\) => \(pickSends\(f\.name, c\.id\) \? submit\(\{ \[f\.name\]: c\.id \}\) : setValues/);
+    expect(modal).toMatch(/const pickSends = \(name, id\) => pickSubmits\(spec, /);
   });
   it('mobile: ONE scanner mount, in the overlay painted beside every view', () => {
     const m = SHELLS.mobile;
@@ -53,13 +57,14 @@ describe('every declared scan target has a painter in each shell', () => {
   });
   it("the scanner itself speaks the shared words: one 'unknown' key and one paste placeholder on both shells", () => {
     const scanner = read('../../../basis-mobile/src/rn/QrScannerModal.js');
-    expect(scanner).toMatch(/t\('scan_qr\.scan_unknown'\)/);
+    // the words for a code that opens nothing come from the router's one answer (scanSayKey: 'scan_qr.scan_unknown', …)
+    expect(scanner).toMatch(/const say = scanSayKey\(r\);\n\s*if \(say\) \{ setHint\(t\(say\)\); return; \}/);
     expect(scanner).toMatch(/t\('circle\.scan\.paste_placeholder'\)/);
     expect(scanner).not.toMatch(/chat\.scan_unknown/);
     expect(SHELLS.web).toMatch(/t\('scan_qr\.scan_unknown'\)/);
   });
   it("web: scanQr's seam is the paste prompt, through the route table", () => {
     expect(SHELLS.web).toMatch(/openQrScanner: \(\) => \{[^\n]*takeScannedText\(v\)/);
-    expect(SHELLS.web).toMatch(/const r = routeScan\(text\);/);
+    expect(SHELLS.web).toMatch(/const r = routeScan\(text, \{ for: purpose \}\);/);
   });
 });

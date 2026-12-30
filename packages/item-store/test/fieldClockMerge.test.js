@@ -93,7 +93,7 @@ describe('the field-clock declaration', () => {
     expect(r.resolutionOf('contact', 'displayName')).toBe(RESOLUTION.CONTENT);
     expect(r.fieldClocksOf('contact')).toEqual(expect.arrayContaining([
       { clock: 'hiddenAt', fields: ['hidden'] },
-      { clock: 'personaAt', fields: ['persona', 'revealPreset'] },
+      { clock: 'personaAt', fields: ['persona', 'movedFrom', 'revealPreset'] },
       { clock: 'linkedAt', fields: ['linkedRow', 'linkedRoot'] },
       { clock: 'deletedAt', fields: [] },
     ]));

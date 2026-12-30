@@ -109,9 +109,11 @@ they fit together.
   (`MemberMap.offerings`), not a callable. An offering becomes reachable only through the disclosure policy.
 - **The three disclosure axes** — each property carries **disclosed** `{enabled, rung}` (the only value-releasing
   axis; `rung` is the coarsening ladder), **matchable** (may be matched on-device without being disclosed), and
-  **requestable** (another's agent may invoke or ask about it; default off). The three are independent.
-- **Requestable bridge** — the `requestOffering` dispatcher: invoking a *requestable* offering does not execute
-  it, it **mints a `request`-kind task** the owner accepts/adapts/refuses — the offering→task convergence.
+  **requestable** (a member's question about it lands in the owner's list; default off, and in the alpha only for what
+  is disclosed). The three are independent in the data.
+- **Question about an offering** (`offeringAsk`) — a private turn that asks a member about something they show in a
+  circle; kept as one row on the owner's own devices, which they accept, answer or decline. Not a *request*: that word is
+  a held first message, or an ask on the noticeboard.
 
 ## Reachability (transports)
 
@@ -137,5 +139,10 @@ they fit together.
 - **Door** — an input route a person's act comes in through (Basis, Telegram, a screen); it carries a link to a person
   only when the act must be theirs.
 - **Node** — a machine that is on; doors end at a node, and tools are called from a node.
-- **Companion** — the circle's always-on node with its doors and tools: the household bot.
+- **Companion** — your always-on device: the same agent your phone runs, with no screen, joined with add-a-device and
+  speaking as you. It holds YOUR key. Not the household bot.
+- **Household bot** — a circle's own member that is a bot (a function profile), running on an always-on node with its
+  doors and tools. It holds its OWN key, never a person's. The household's agenda links are served today by a
+  separate node the admin hands the bot (its card, with the admin's grant on that node); the decided default to come
+  is that the bot's own node serves them, unless a household chooses another always-on device.
 

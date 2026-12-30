@@ -24,7 +24,8 @@ describe('restore with the picker', () => {
     expect((await phone.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: b })).ok).toBe(true);
     expect((await phone.callSkill('agents', 'setProfileCircleMembership', { id: b, circleId: Y, address: phone.persona(b).circleAddressFor(Y) }))?.ok).toBe(true);
     // ...with a co-member, Cor (his redemption on the circle's trail), so the file carries a roster to bootstrap from
-    const seeded = await phone.callSkill('pinboard', 'recordRosterSeed', { groupId: Y, rows: [{ id: 'redeem-cor', text: 'cor', kind: 'membership-redemption', source: { groupId: Y, redeemedBy: 'cor-webid-0123456789' } }] });
+    const seeded = await phone.callSkill('pinboard', 'recordRosterSeed', { groupId: Y, rows: [{ id: 'redeem-cor', text: 'cor', kind: 'membership-redemption', source: { groupId: Y, redeemedBy: 'cor-webid-0123456789' } },
+      { id: 'redeem-buurt', text: 'buurt', kind: 'membership-redemption', source: { groupId: Y, redeemedBy: phone.persona(b).chatId.pubKey } }] });
     expect(seeded?.error ?? null, JSON.stringify(seeded)).toBe(null);
     // the recovery file the person kept (it carries the registry — every profile)
     const file = (await phone.callSkill('household', 'exportRecoveryFile', {}))?.file;

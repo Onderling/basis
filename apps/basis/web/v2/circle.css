@@ -95,13 +95,14 @@
   font-size: 13.5px;
   font-weight: 700;
   padding: 8px 16px;
-  border-radius: var(--radius-sm);
+  border-radius: 999px; /* one shape for every button: round (src/v2/uiParts.js BUTTON_LOOK) */
   cursor: pointer;
   border: 1.5px solid transparent;
 }
-/* the primary is THE accent (terracotta), the same colour as Vandaag's "+": one strong colour per screen */
+/* the primary is the theme's accent (cream in the dark theme, ink in the light one), as theme.js says; terracotta
+   (--accent-ink) is for text and the "+" only. One per screen or window (src/v2/uiParts.js BUTTON_LOOK). */
 .cc-btn--primary,
-.cc-wizard-btn-primary { background: var(--accent-ink); color: var(--accent-contrast); }
+.cc-wizard-btn-primary { background: var(--accent); color: var(--accent-contrast); }
 .cc-btn--primary:hover,
 .cc-wizard-btn-primary:hover { filter: brightness(1.08); }
 .cc-btn--quiet,
@@ -121,7 +122,7 @@
 .circle-page .circle-rules-consent__agree {
   display: inline-block;
   background: var(--accent); color: var(--accent-contrast); border: 1.5px solid var(--accent);
-  border-radius: var(--radius-sm); padding: 10px 18px;
+  border-radius: 999px; padding: 10px 18px;
   font: inherit; font-weight: 700; font-size: 14px; cursor: pointer;
 }
 .circle-page [class$="__save"]:hover,
@@ -174,12 +175,14 @@
 .circle-page input[type="checkbox"]:checked { background: var(--accent); }
 .circle-page input[type="checkbox"]:checked::after { transform: translateX(16px); }
 
+/* a grey line under a row of the person's own part of a circle's settings (circleOwnSettings.js) */
+.circle-page .circle-settings__hint { margin: 0 0 var(--space-sm); font-size: var(--type-small); color: var(--ink-soft); }
+.circle-page .circle-settings__own-group { margin: var(--space-md) 0 var(--space-xs); font-size: var(--type-small); font-weight: var(--weight-medium); color: var(--ink); }
+
 /* toggle rows (label wrapping a checkbox + text) */
 .circle-page .circle-settings__feature,
 .circle-page .circle-settings__app,
 .circle-page .circle-settings__consensus-toggle,
-.circle-page .circle-override__toggle,
-.circle-page .circle-override__flow-toggle,
 .circle-page .circle-availability__toggle {
   display: flex; align-items: center; gap: 12px;
   padding: 9px 0; cursor: pointer; font-size: 14px;
@@ -245,8 +248,8 @@
 .circle-page .circle-settings__consensus { break-inside: avoid; }
 @media (min-width: 620px) {
   .circle-settings { column-count: 2; column-gap: 16px; }
-  .circle-settings__back,
-  .circle-settings__title,
+  /* the page header (the shared part) holds the back and the title: it spans both columns as one */
+  .circle-settings > .cc-header,
   .circle-settings__save,
   .circle-settings__proposal,
   .circle-settings__note { column-span: all; }
@@ -265,28 +268,60 @@
 .circle-launcher__section { margin-top: 14px; }
 .circle-launcher__section:first-of-type { margin-top: 6px; }
 .circle-launcher__list { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; }
-.circle-tile {
+/* THE ONE LIST ROW (Circles and Contacts): face, name, one quiet line, the unread count. listRow.js draws it. */
+.cc-row {
   display: flex; align-items: center; gap: 12px;
-  width: 100%; text-align: left; cursor: pointer; font: inherit;
+  width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit;
   padding: 12px 14px; background: var(--card);
   border: 1px solid var(--line); border-radius: var(--radius);
   transition: border-color .12s ease;
 }
-.circle-tile:hover { border-color: var(--accent); }
-/* the customise sheet: a block's name, its controls beside it with room between, wrapping as a row */
-.vandaag-customise__block { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
-.vandaag-customise__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.vandaag-customise__control-title { flex-basis: 100%; font-size: 12px; color: var(--ink-soft); }
-.circle-tile__avatar {
+.cc-row:hover, .cc-row:focus-visible { border-color: var(--accent); }
+.cc-row[hidden] { display: none; }
+.cc-row .cc-row__face {
   flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%;
-  display: grid; place-content: center;
-  font-family: var(--font-sans); font-weight: 600; font-size: 17px;
+  display: grid; place-content: center; overflow: hidden;
+  font-family: var(--font-sans); font-weight: 600; font-size: 17px; line-height: 1;
   color: var(--on-tint); background: var(--paper-2);
 }
+.cc-row .cc-row__face.has-face { font-size: 0; display: block; }
+.cc-row__body { min-width: 0; flex: 1 1 auto; }
+.cc-row__name { font-family: var(--font-sans); font-size: 16px; font-weight: 600; color: var(--ink); }
+.cc-row.is-unread .cc-row__name { font-weight: 800; }
+.cc-row__line { font-size: 12px; color: var(--ink-soft); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-row__unread {
+  flex: 0 0 auto; min-width: 22px; height: 22px; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 11px; background: var(--accent); color: var(--accent-contrast);
+  font-family: var(--font-sans); font-size: 12px; font-weight: 600; line-height: 1;
+}
+/* THE ONE LIST HEADER: the title and the one "+ Add" on one line, the name filter under them */
+.cc-list-head { display: flex; flex-direction: column; gap: 10px; margin: 6px 2px 12px; }
+.cc-list-head__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-right: 44px; }   /* clear the fixed persona button (top-right) */
+.cc-list-head__title { font-size: 18px; font-weight: 700; margin: 0; color: var(--ink); }
+.cc-list-head__add { white-space: nowrap; flex: 0 0 auto; }   /* the one "+ Add": a quiet .cc-btn, its words on one line */
+.cc-list-head__filter {
+  font: inherit; font-size: 14px; padding: 8px 12px; width: 100%; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink);
+}
+.cc-list-none { color: var(--ink-soft); font-size: 14px; padding: 4px 4px 12px; margin: 0; }
+[data-row-group][hidden] { display: none; }
+/* the customise sheet: a block's name, its controls beside it with room between, wrapping as a row */
+/* Today's Customise window: the page tabs, then one line per block that opens its choices under it */
+.vandaag-customise__tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.vandaag-customise__line { display: flex; align-items: center; gap: 6px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+.vandaag-customise__line.is-open { border-bottom: 0; padding-bottom: 4px; }
+.vandaag-customise__line > .cc-row__words { flex: 1; min-width: 0; }
+.vandaag-customise__arrow { min-width: 32px; padding: 4px 6px; }
+.vandaag-customise__choices { padding: 0 0 8px 12px; border-bottom: 1px solid var(--line); }
+.vandaag-customise__choices .cc-row { padding: 8px 0; border-bottom: 0; }
+.vandaag-customise__control-title { font-size: 12px; color: var(--ink-soft); margin: 6px 0 2px; }
+.vandaag-customise__name { flex: 1; min-width: 0; }
+.vandaag-customise__tick { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.vandaag-customise__foot-left { margin-right: auto; }
+/* Remove is a shape with its word, never a text button: it starts its own line under the choices */
+.vandaag-customise__choices > .cc-btn--danger { margin-top: 8px; }
 .circle-tile { position: relative; }
-.circle-tile__body { min-width: 0; flex: 1; }
-.circle-tile__name { font-family: var(--font-sans); font-size: 16px; font-weight: 600; color: var(--ink); }
-.circle-tile__meta { font-size: 12px; color: var(--ink-soft); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* P6.3 — unread badge (board 5A): small red circle with the count. */
 /* a circle an admin removed you from: kept, quieter, marked, until you close it */
 .circle-tile.is-removed { opacity: 0.75; }
@@ -296,21 +331,6 @@
   font-family: var(--font-sans); font-size: 12px; line-height: 1.4;
 }
 .circle-view__close-removed { margin-left: 8px; }
-.circle-tile__unread {
-  flex: 0 0 auto; min-width: 22px; height: 22px; padding: 0 6px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 11px; background: var(--accent); color: var(--paper);
-  font-family: var(--font-sans); font-size: 12px; font-weight: 600;
-  line-height: 1;
-}
-.circle-launcher__new,
-.circle-launcher__join {
-  margin-top: 10px; width: 100%; cursor: pointer; font: inherit; font-size: 14px; font-weight: 700;
-  padding: 12px; border: 1.5px dashed var(--ink-soft); border-radius: var(--radius-sm);
-  background: transparent; color: var(--ink);
-}
-.circle-launcher__new:hover,
-.circle-launcher__join:hover { color: var(--accent-ink); border-color: var(--accent-ink); }
 
 /* screens picker — these five were native browser buttons until 2026-07-17 */
 .circle-screens-picker__add-btn {
@@ -339,32 +359,6 @@
 }
 .circle-screens-picker__remove:hover { color: var(--danger); }
 
-/* β.5 — per-tile context menu (right-click on a circle tile).
-   Positioned absolutely by the renderer at the tile's right edge. */
-.circle-launcher__tile-menu {
-  position: absolute; z-index: 100;
-  min-width: 180px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 4px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .10);
-  font: inherit;
-}
-.circle-launcher__tile-menu-item {
-  display: block; width: 100%;
-  padding: 8px 12px;
-  background: none; border: 0;
-  text-align: left; cursor: pointer; font: inherit; font-size: 13px;
-  color: var(--ink);
-  border-radius: 6px;
-}
-.circle-launcher__tile-menu-item:hover,
-.circle-launcher__tile-menu-item:focus-visible {
-  background: var(--paper-2, var(--paper));
-  color: var(--accent-ink);
-  outline: none;
-}
 /* β.5 — pin indicator (📌 glyph in the top-right of pinned tiles). */
 .circle-tile__pin-indicator {
   position: absolute; top: 6px; right: 8px;
@@ -497,6 +491,11 @@
 .cc-noticeboard__matches .circle-offering-matches__title { font-size: 13px; font-weight: 600; margin: 0 0 6px; color: var(--ink-soft); }
 .cc-noticeboard__matches .circle-offering-matches__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; }
 .circle-offering-matches__offering { flex-basis: 100%; color: var(--ink-soft); font-size: 13px; }
+/* the Ask button with its field: under a match and on a member's card */
+.cc-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cc-ask:has(.cc-ask__field), .cc-ask:has(.cc-ask__said) { flex-basis: 100%; }
+.cc-ask__field { flex: 1 1 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
+.cc-ask__said { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--ink-soft); }
 
 /* ───────────────────── folio (board 10) ───────────────────── */
 .circle-folio__filters { display: flex; gap: 8px; margin-bottom: 10px; }
@@ -560,15 +559,13 @@
 
 /* ───────────────────── circle view (SP-13.2 · v2 §1+§5) ───────────────────── */
 .circle-view { display: flex; flex-direction: column; min-height: 100%; padding: 0 14px 12px; }
-.circle-view__header { display: flex; align-items: center; gap: 12px; padding: 10px 44px 4px 0; }   /* the ⋯ menu clear of the fixed persona button (34px + its .75rem inset; same room as .cc-contacts__head) */
-.circle-view__back { background: none; border: none; color: var(--ink-soft); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; }
-.circle-view__title { flex: 1; margin: 0; font-family: var(--font-sans); font-size: 22px; font-weight: 800; color: var(--ink); }
-.circle-view__more { background: none; border: none; color: var(--ink-soft); font-size: 20px; cursor: pointer; padding: 4px 10px; }
+.circle-view__header { padding: 10px 44px 0 0; margin-bottom: 4px; }   /* the head is the header part (.cc-header); the ⋯ beside the title clear of the fixed persona button (34px + its .75rem inset; same room as .cc-contacts__head) */
+.circle-view__more { font-size: 20px; letter-spacing: 2px; }
 .circle-view__meta { font-size: 12px; color: var(--ink-soft); margin: -2px 0 8px; }
-.circle-view__more-menu { display: none; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); margin-bottom: 8px; }
-.circle-view__more-menu.is-open { display: block; }
-.circle-view__more-item { display: block; width: 100%; text-align: left; background: none; border: none; padding: 9px 12px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
-.circle-view__more-item:hover { background: var(--paper); }
+/* "On your list": what the person claimed in this circle, from their own list (the phone's block, alike) */
+.circle-view__on-your-list { margin: var(--space-sm) 0; padding: var(--space-sm) var(--space-xs); }
+.circle-view__on-your-list-title { margin: 0 0 var(--space-xs); font-size: var(--type-meta); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+.circle-view__on-your-list-row { padding: var(--space-xs) 0; border-bottom: 1px solid var(--line); font-size: var(--type-small); color: var(--ink); }
 /* P1.7 — the viewer's conversation filter strip (kinds × people/agents). Sits above the stream, only
    in the conversation view. Quiet by default; the whole strip warms when a filter is active, so a
    narrowed conversation never looks like a missing one. */
@@ -585,9 +582,9 @@
 .cc-mydata__retention-note { font-size: 12px; color: var(--ink-soft); margin: 6px 0 0; }
 
 
-.circle-view__list { flex: 1; overflow-y: auto; padding: 4px 0 8px; display: flex; flex-direction: column; gap: 9px; }
+.circle-view__list { flex: 1; overflow-y: auto; padding: var(--space-xs) 0 var(--space-sm); display: flex; flex-direction: column; gap: var(--chat-list-between); }
 .circle-view__empty { color: var(--ink-soft); font-style: italic; padding: 16px 4px; text-align: center; }
-.circle-view__day { align-self: center; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.8px; padding: 8px 12px; }
+.circle-view__day { align-self: center; font-size: var(--chat-day-size); color: var(--chat-day-fg); padding: var(--chat-day-pad-y) 0; }
 /* The CONVERSATION stream: the message log straight on the page, no frame around it (a frame took room before any
    content); a 1:1 bot chat keeps its header strip on top. */
 .circle-view__chat-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; margin-top: 4px; }
@@ -596,22 +593,47 @@
 .circle-view__bot-head { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 .circle-view__bot-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
 .circle-view__bot-name { font-size: 12.5px; font-weight: 700; color: var(--ink); }
-/* Others'/bot = --bot-bg card left; mine = --me-bg block right (no border). */
-.circle-view__bubble { padding: 8px 12px; border: 1px solid var(--bot-line); border-radius: var(--radius); background: var(--bot-bg); max-width: 78%; align-self: flex-start; }
-.circle-view__bubble--mine { background: var(--me-bg); border: none; align-self: flex-end; max-width: 74%; }
-/* Sender label — others'/bot bubbles only (small mono line at the top). */
-.circle-view__bubble-sender { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-soft); margin-bottom: 3px; }
-/* Bottom meta line (site .msg .src pattern): delivery · scope · timestamp, one small mono line. */
-.circle-view__bubble-meta { display: flex; align-items: center; gap: 8px; margin-top: 5px; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-soft); }
-/* "only you" vs "whole circle" scope (one presentation of the message's scope data) — plain meta text. */
-.circle-view__scope--self  { color: var(--ink-soft); }
-.circle-view__scope--circle { color: var(--ink-soft); }
+/* A line in a circle's chat (the filled chat): every value is a --chat-* property, written from CHAT_LINE_LOOK
+   (src/v2/uiParts.js) by scripts/theme-css.mjs — change the look there, once, for web and phone.
+   The line: the small face beside someone else's, then the frame (body) and the grey line under it (meta).
+   Others'/bot = a card with an edge, on the left; mine = a grey without an edge, on the right. */
+.circle-view__bubble { display: flex; align-items: flex-end; gap: var(--chat-face-gap); max-width: var(--chat-bubble-max-width); align-self: flex-start; }
+.circle-view__bubble--mine { align-self: flex-end; }
+.circle-view__bubble-col { display: flex; flex-direction: column; min-width: 0; }
+.circle-view__bubble--mine .circle-view__bubble-col { align-items: flex-end; }
+.circle-view__bubble-body { padding: var(--chat-bubble-pad-y) var(--chat-bubble-pad-x); border: 1px solid var(--chat-bubble-other-border); border-radius: var(--chat-bubble-radius); background: var(--chat-bubble-other-bg); font-size: var(--chat-bubble-size); line-height: var(--chat-bubble-leading); color: var(--chat-bubble-fg); }
+.circle-view__bubble--mine .circle-view__bubble-body { background: var(--chat-bubble-mine-bg); border-color: transparent; }
+/* the small avatar: an initial on the person's own colour (set by the paint), a hairline ring for a light ground */
+.circle-view__face { flex: none; width: var(--chat-face-box); height: var(--chat-face-box); border-radius: var(--chat-face-radius); border: 1px solid var(--chat-face-ring); background: var(--paper-2); color: var(--chat-face-fg); font-size: var(--chat-face-text-size); font-weight: var(--chat-face-weight); display: flex; align-items: center; justify-content: center; margin-bottom: calc(var(--chat-foot-size) * var(--leading-body) + var(--chat-foot-gap)); }
+/* Sender label — others'/bot bubbles only, at the top of the frame. */
+.circle-view__bubble-sender { font-size: var(--chat-sender-size); font-weight: var(--chat-sender-weight); color: var(--chat-sender-fg); margin-bottom: var(--chat-sender-gap); }
+/* THE ONE GREY LINE under the bubble (chatLineFoot): who can read it · how far it got · when. Never pills. */
+.circle-view__bubble-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--chat-foot-gap); margin-top: var(--chat-foot-gap); font-size: var(--chat-foot-size); color: var(--chat-foot-fg); }
+.circle-view__bubble-meta--end { justify-content: flex-end; }
+.circle-view__foot-part + .circle-view__foot-part::before { content: var(--chat-foot-join); margin-right: var(--chat-foot-gap); color: var(--chat-foot-fg); }
+/* a file in a bubble, said in words: its name, then what it is */
+/* a chat line's "⋯": opens its menu (Report message). Quiet and only on hover or focus where a pointer can hover; always
+   there where none can (a touch screen, iOS Safari has no long-press menu). Tokens only (CHAT_LINE_LOOK.more). */
+.circle-view__bubble > .circle-view__line-more {
+  flex: none; align-self: center; cursor: pointer; padding: 0 var(--chat-more-pad-x); border: none; background: none;
+  font: inherit; font-size: var(--chat-more-size); color: var(--chat-more-fg); line-height: var(--leading-tight); border-radius: var(--chat-more-radius);
+  opacity: 0;
+}
+.circle-view__bubble:hover > .circle-view__line-more, .circle-view__bubble:focus-within > .circle-view__line-more,
+.circle-view__line-more:focus-visible { opacity: 1; }
+@media (hover: none) { .circle-view__bubble > .circle-view__line-more { opacity: 1; } }
+.circle-view__file { display: flex; flex-direction: column; align-items: flex-start; gap: var(--chat-file-gap); }
+.circle-view__file .cc-media-thumb { border-radius: var(--chat-file-radius); }
+.circle-view__file-name { font-weight: var(--chat-file-name-weight); color: var(--chat-bubble-fg); padding: 0; text-align: left; }
+.circle-view__file-kind { font-size: var(--chat-file-kind-size); color: var(--chat-file-kind-fg); }
 .circle-view__bubble-kind { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--paper); color: var(--accent-ink); margin-right: 6px; vertical-align: middle; }
-.circle-view__bubble-text { font-size: 14px; color: var(--ink); display: inline; }
+.circle-view__bubble-text { display: inline; }
 /* Per-answer transparency badge (site .msg .src): how a bot answer came about, one small mono line. */
 .circle-view__bubble-provenance { display: block; margin-top: 5px; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-soft); }
 /* LLM-forward consent/handoff card — a bot bubble variant: dashed rust border + peach fill, full-width. */
-.circle-view__bubble--consent { align-self: stretch; max-width: 100%; background: var(--consent-bg); border: 1.5px dashed var(--accent-ink); }
+.circle-view__bubble--consent { align-self: stretch; max-width: none; }
+.circle-view__bubble--consent .circle-view__bubble-col { flex: 1; }
+.circle-view__bubble--consent .circle-view__bubble-body { background: var(--consent-bg); border: 1.5px dashed var(--accent-ink); }
 .circle-view__consent-btn--primary { background: var(--accent); color: var(--accent-contrast); border: none; border-radius: var(--radius-sm); font-weight: 700; }
 .circle-view__consent-btn--primary:hover { background: var(--accent-ink); }
 .circle-view__consent-btn--secondary { background: var(--card); color: var(--ink); border: 1px solid var(--ink); border-radius: var(--radius-sm); }
@@ -626,15 +648,15 @@
 .circle-view__embeds-label { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.4px; }
 .circle-view__embed { font-size: 12px; color: var(--ink); background: var(--paper-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
 /* S6.B — a screen button (opens a panel) reads as a filled affordance vs the outline op buttons. */
-.circle-view__screen-button { background: var(--accent-ink); color: var(--accent-contrast); border-color: var(--accent-ink); } /* = .cc-btn--primary (colours) */
+.circle-view__screen-button { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); border-radius: 999px; } /* = .cc-btn--primary (colours) */
 .cc-screen-panel { position: fixed; inset: 0; z-index: 65; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.45); }
-.cc-screen-panel__card { width: min(560px, 100%); max-height: 88vh; overflow: auto; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+.cc-screen-panel__card { width: min(var(--width-panel), 100%); max-height: 88vh; overflow: auto; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
 .cc-screen-panel__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .cc-screen-panel__head h3 { margin: 0; font-size: 17px; }
 .cc-screen-panel__close { cursor: pointer; font-size: 14px; line-height: 1; border: 1px solid var(--line); border-radius: 50%; width: 26px; height: 26px; background: var(--paper); color: var(--ink); }
 /* Theme B — settings chatbot (guided setup). */
 /* = .cc-btn--primary (+ layout: align-self/margin) */
-.circle-settings__guided { align-self: flex-start; margin: 6px 0 12px; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 700; padding: 8px 16px; border-radius: var(--radius-sm); border: 1.5px solid transparent; background: var(--accent); color: var(--accent-contrast); }
+.circle-settings__guided { align-self: flex-start; margin: 6px 0 12px; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 700; padding: 8px 16px; border-radius: 999px; border: 1.5px solid transparent; background: var(--accent); color: var(--accent-contrast); }
 .circle-settings__guided:hover { background: var(--accent-ink); }
 .cc-guided__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .cc-guided__title { margin: 0; font-size: 17px; }
@@ -644,36 +666,39 @@
 .cc-guided__opt { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 .cc-guided__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .cc-guided__btn { cursor: pointer; font: inherit; font-size: 14px; padding: 8px 14px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
-.cc-guided__btn--primary { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--accent-contrast); font-weight: 700; } /* = .cc-btn--primary (colours) */
+.cc-guided__btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); font-weight: 700; border-radius: 999px; } /* = .cc-btn--primary (colours) */
 .cc-guided__btn--option:hover { border-color: var(--accent); }
 .cc-guided__done { font-size: 14px; color: var(--ink-soft); }
-/* δ.2 — per-message delivery state (lives in the bubble's meta line).  Pending = clock,
-   Failed = warning (tap-to-retry).  Sent renders nothing (happy-path stays clean). */
-.circle-view__bubble-delivery { display: inline-block; font: inherit; line-height: 1; padding: 0; background: none; border: none; }
+/* δ.2 — per-message delivery state, a part of the grey line under the bubble: its mark and words, a text button when a
+   tap can help (never a pill). Failed = the danger colour; a confirmed one ('stored') the person's own colour. */
+.circle-view__bubble-delivery { display: inline; font: inherit; color: inherit; padding: 0; background: none; border: none; border-radius: 0; }
+button.circle-view__bubble-delivery { cursor: pointer; }
 .circle-view__bubble-delivery--pending { color: var(--ink-soft); }
-.circle-view__bubble-delivery--failed  { color: var(--danger); cursor: pointer; }
+.circle-view__bubble-delivery--failed, .circle-view__bubble-delivery--undeliverable { color: var(--danger); }
 .circle-view__bubble-delivery--failed:hover { text-decoration: underline; }
+/* the line under an item written here that has not left this device (a list row, a task, an entry, a post): quiet while it
+   waits, the danger colour once it stopped, as the bubble's chip */
+.item-delivery-line { flex-basis: 100%; margin: 2px 0 0; font-size: 0.8em; color: var(--ink-soft); }
+.item-delivery-line--failed, .item-delivery-line--undeliverable { color: var(--danger); }
 .circle-view__composer { position: relative; display: flex; gap: 8px; align-items: center; padding: 10px 0 4px; border-top: 1px solid var(--line); margin-top: 4px; }
 /* the composer's "+" opens as a SHEET above the composer — a card of its own that wraps its acts — never inline in the
    row, where it squeezed the input to a sliver (screen walk, 2026-10-22) */
-.circle-view__attach-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0, 0, 0, .18); }
-.circle-view__attach-menu[hidden] { display: none; }   /* flex would override [hidden] */
-.circle-view__attach-pin { margin-left: -6px; padding-left: 4px; padding-right: 4px; }
 /* Bulletin sketch composer: flat paper input + ink send block (mirror of the site's .chatbox form). */
 .circle-view__composer-input { flex: 1; padding: 9px 12px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink); }
 .circle-view__composer-input::placeholder { color: var(--ink-soft); }
 .circle-view__composer-input:focus { outline: none; border-color: var(--accent); }
-/* send and attach are one square family (quiet: line border, paper, ink) — they were two looks side by side */
+/* send and attach are one square family (quiet: line border, paper, ink) — they were two looks side by side. Their size
+   is the theme's `box.control`, the same token as the face beside a chat line (Frits 2026-12-27: equal sizes) */
 .circle-view__composer-send {
-  cursor: pointer; font: inherit; font-size: 16px; font-weight: 700; line-height: 1; width: 36px; height: 36px; padding: 0; flex: 0 0 auto;
+  cursor: pointer; font: inherit; font-size: 16px; font-weight: 700; line-height: 1; width: var(--box-control); height: var(--box-control); padding: 0; flex: 0 0 auto;
   border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink);
 }
 .circle-view__composer-send:hover { border-color: var(--accent); }
 
 /* media P1 — sealed-media attach button (only rendered when the circle has a seal strategy). */
-.circle-view__attach {
-  cursor: pointer; font-size: 16px; line-height: 1; width: 36px; height: 36px; padding: 0; flex: 0 0 auto;
-  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink);
+.circle-view__attach {   /* "Add something": outlined like the send button, the sign heavier so it reads as a button */
+  cursor: pointer; font-size: 20px; font-weight: 600; line-height: 1; width: var(--box-control); height: var(--box-control); padding: 0; flex: 0 0 auto;
+  border: 1.5px solid var(--ink-soft); border-radius: var(--radius-sm); background: var(--paper); color: var(--ink);
 }
 .circle-view__attach:hover { border-color: var(--accent); }
 
@@ -739,9 +764,7 @@
 .circle-view__form-submit:disabled { background: var(--line); color: var(--ink-soft); cursor: not-allowed; }
 
 /* the circle's tab row (web: under its name, sticky; the phone keeps a bottom bar) + tab-coming placeholder. */
-.circle-view__tabs { display: flex; justify-content: space-around; align-items: stretch; border-bottom: 1px solid var(--line); margin: 4px 0 10px; position: sticky; top: 0; z-index: 5; background: var(--paper); }
-.circle-view__tab { flex: 1; padding: 12px 6px; background: none; border: none; font: inherit; font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--ink-soft); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.circle-view__tab.is-active { color: var(--accent-ink); border-bottom-color: var(--accent-ink); }
+.circle-view__tabs { margin: 4px 0 10px; position: sticky; top: 0; z-index: 5; background: var(--paper); }   /* the tabs part (.cc-tabs), kept under the name while the pane scrolls */
 
 /* SP-13.4 — Chat ↔ Screen header pill (v2 §4 "De mode switch"). */
 .circle-view__view-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--paper); }
@@ -814,15 +837,6 @@
 
 /* ── P5 — Contacten roster + 1:1 DM thread ──────────────────────────────── */
 .cc-contacts { padding: 4px 2px 80px; }
-.cc-contacts__head { display: flex; align-items: center; justify-content: space-between; margin: 6px 2px 12px; gap: 12px; padding-right: 44px; }   /* clear the fixed persona button (top-right) */
-.cc-contacts__title { font-size: 18px; font-weight: 700; margin: 0; color: var(--ink); }
-.cc-contacts__add {
-  cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap;
-  padding: 7px 12px; border-radius: var(--radius);
-  background: transparent; border: 1px solid var(--accent); color: var(--accent-ink);
-}
-.cc-contacts__add:hover { background: var(--accent); color: var(--accent-contrast); }
-.cc-contacts__acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .cc-contacts__empty { color: var(--ink-soft); font-size: 14px; padding: 12px 4px; }
 
 /* OBJ-2 — paired devices (no-pod sync) panel inside circle settings. */
@@ -864,15 +878,7 @@
 .cc-share__label { white-space: nowrap; font-size: 13px; color: var(--ink-soft); }
 .cc-share__value { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 12px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
 .cc-contacts__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.cc-contacts__row {
-  display: flex; align-items: center; gap: 12px; cursor: pointer;
-  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius);
-  background: var(--paper);
-}
-.cc-contacts__row:hover { border-color: var(--accent); }
 .cc-contacts__row.is-offline { opacity: 0.6; }
-/* Unread on a row (2026-09-21): the count, and the name in bold. */
-.cc-contacts__row.is-unread .cc-contacts__name { font-weight: 800; }
 .cc-contacts__lookalike {
   /* who this one is, when two rows read the same — quiet, beside the name, never instead of it */
   margin-left: .4em;
@@ -885,11 +891,6 @@
   font-size: .82em;
   opacity: .6;
   font-style: italic;
-}
-.cc-contacts__unread {
-  flex: 0 0 auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 700; background: var(--accent); color: var(--accent-contrast);
 }
 /* Hidden contacts (L106): folded away at the bottom of Contacten, greyed when unfolded. */
 .cc-contacts__row.is-hidden { opacity: 0.5; }
@@ -913,14 +914,6 @@
   display: block;
   background: var(--line);   /* the ground while it decodes, so the row does not flash */
 }
-.cc-contacts__body { flex: 1 1 auto; min-width: 0; }
-.cc-contacts__name { font-weight: 600; color: var(--ink); }
-.cc-contacts__meta { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
-.cc-contacts__open {
-  cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
-  padding: 6px 12px; border-radius: var(--radius);
-  background: var(--accent); border: 1px solid var(--accent); color: var(--accent-contrast);
-}
 
 .cc-cthread { display: flex; flex-direction: column; height: 100%; padding-bottom: 12px; }
 .cc-cthread__header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; padding-right: 44px; }   /* clear the fixed persona button (top-right), so the ⋯ is never under it */
@@ -935,6 +928,10 @@
 /* a long name (or an address nobody named yet) breaks inside the title instead of pushing the sealed mark and Hide
    off the right edge at laptop width (screen walk, 2026-10-22) */
 .cc-cthread__title { min-width: 0; flex: 1 1 12em; overflow-wrap: anywhere; }
+/* the seal: nothing in the normal case; the weaker case one plain line, its words behind a tap (theme tokens only) */
+.cc-cthread__title--tappable { cursor: pointer; }
+.cc-cthread__sealed { font: inherit; font-size: var(--type-meta); border-radius: 0; color: var(--ink-soft); background: none; border: none; padding: 0; cursor: pointer; white-space: nowrap; }
+.cc-cthread__sealed-note { font-size: var(--type-small); color: var(--ink-soft); margin: 0 0 var(--space-sm); padding: 0 var(--space-md); white-space: pre-line; }
 .cc-cthread__log { flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 4px 2px; }
 .cc-cthread__msg { display: flex; flex-direction: column; max-width: 80%; }
 .cc-cthread__msg--user { align-self: flex-end; align-items: flex-end; }
@@ -1076,34 +1073,27 @@
 .cc-noticeboard__chip--muted { border-color: var(--line); color: var(--ink-soft); }
 
 /* ── S2 — profile (Mij) editor ──────────────────────────────────────────── */
-.cc-profile { padding: 4px 2px 80px; display: flex; flex-direction: column; gap: 16px; }
-.cc-profile__title { font-size: 20px; font-weight: 700; color: var(--ink); margin: 6px 2px 0; }
-.cc-profile__section { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--paper); display: flex; flex-direction: column; gap: 10px; }
-.cc-profile__section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); margin: 0; }
-.cc-profile__field { display: flex; flex-direction: column; gap: 4px; }
-.cc-profile__field-label { font-size: 13px; color: var(--ink-soft); }
-.cc-profile__field input, .cc-profile__geo-input, .cc-profile__offering-select {
-  font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid var(--line);
-  border-radius: var(--radius); background: var(--paper); color: var(--ink);
+/* the person's own basics at the top of "Name and personas" (profileBasics.js): the same cards as the rest of it
+   (PERSONA_CARD_LOOK, the --persona-* properties); its buttons are the .cc-btn family (Save and "Use this" primary,
+   Search quiet, Clear a text button), so no button look here */
+.cc-profile { padding: var(--space-xs) 0 var(--space-xl); display: flex; flex-direction: column; gap: var(--persona-list-between); }
+.cc-profile__title { font-size: var(--type-title); font-weight: var(--weight-bold); color: var(--ink); margin: var(--space-xs) 0 0; }
+.cc-profile__section { border: 1px solid var(--persona-card-border); border-radius: var(--persona-card-radius); padding: var(--persona-card-pad-y) var(--persona-card-pad-x); background: var(--persona-card-bg); display: flex; flex-direction: column; gap: var(--persona-card-gap); }
+.cc-profile__section-title { font-size: var(--type-meta); font-weight: var(--weight-bold); text-transform: uppercase; color: var(--ink-soft); margin: 0; }
+.cc-profile__geo-input, .cc-profile__name {
+  font: inherit; font-size: var(--persona-field-size); padding: var(--persona-field-pad-y) var(--persona-field-pad-x); border: 1px solid var(--persona-field-border);
+  border-radius: var(--persona-field-radius); background: var(--persona-field-bg); color: var(--persona-field-fg);
 }
-.cc-profile__save, .cc-profile__offering-add-btn, .cc-profile__geo-search, .cc-profile__geo-use {
-  align-self: flex-start; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600;
-  padding: 9px 16px; border-radius: var(--radius); background: var(--accent); border: 1px solid var(--accent); color: var(--accent-contrast);
-}
-.cc-profile__none { color: var(--ink-soft); font-size: 14px; margin: 0; }
-.cc-profile__offering-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.cc-profile__offering { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border: 1px solid var(--line); border-radius: 14px; font-size: 13px; color: var(--ink); }
-.cc-profile__offering-remove { cursor: pointer; font: inherit; font-size: 14px; line-height: 1; background: transparent; border: none; color: var(--ink-soft); padding: 0 4px; }
-.cc-profile__offering-remove:hover { color: var(--danger); }
-.cc-profile__offering-add { display: flex; gap: 8px; align-items: center; }
-.cc-profile__offering-select { flex: 1 1 auto; }
-.cc-profile__geo { display: flex; gap: 8px; }
+.cc-profile__geo-use, .cc-profile__loc-clear { align-self: flex-start; }
+.cc-profile__line { display: flex; gap: var(--space-sm); align-items: center; }
+.cc-profile__name { flex: 1 1 auto; min-width: 0; }
+.cc-profile__hint { font-size: var(--type-meta); color: var(--ink-soft); margin: 0; }
+.cc-profile__hint--error { color: var(--danger); }
+.cc-profile__geo { display: flex; gap: var(--space-sm); }
 .cc-profile__geo-input { flex: 1 1 auto; }
-.cc-profile__geo-result { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 14px; color: var(--ink); }
-.cc-profile__loc-current { font-size: 14px; color: var(--ink); margin: 0; }
-.cc-profile__loc-clear { align-self: flex-start; cursor: pointer; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: var(--radius); background: transparent; border: 1px solid var(--line); color: var(--ink-soft); }
-.cc-profile__availability { align-self: flex-start; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; padding: 10px 16px; border-radius: var(--radius); background: transparent; border: 1px solid var(--accent); color: var(--accent-ink); }
-.cc-profile__busy { font-size: 12px; color: var(--ink-soft); font-style: italic; }
+.cc-profile__geo-result { display: flex; align-items: center; gap: var(--space-md); padding: var(--space-sm) 0; font-size: var(--type-body); color: var(--ink); }
+.cc-profile__loc-current { font-size: var(--type-body); color: var(--ink); margin: 0; }
+.cc-profile__busy { font-size: var(--type-meta); color: var(--ink-soft); }
 
 /* ── S3 — circle admin panel ────────────────────────────────────────────── */
 .cc-admin { padding: 4px 2px 80px; display: flex; flex-direction: column; gap: 16px; }
@@ -1147,9 +1137,6 @@
 
 /* ── S5 — "My data" screen ──────────────────────────────────────────────── */
 .cc-mydata { padding: 4px 2px 80px; display: flex; flex-direction: column; gap: 16px; }
-.cc-mydata__header { display: flex; align-items: baseline; gap: 12px; }
-.cc-mydata__back { cursor: pointer; font: inherit; font-size: 12px; color: var(--ink-soft); background: transparent; border: none; padding: 4px 0; }
-.cc-mydata__title { font-size: 20px; font-weight: 700; color: var(--ink); margin: 0; }
 /* the relay line and its button: side by side with room between, wrapping on a narrow screen ("Relay: ws://…" sat
    glued against "Relayserver instellen…") */
 .cc-mydata__relay-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -1157,6 +1144,12 @@
 .cc-mydata__relay-hint { font-size: 12px; color: var(--ink-soft); margin: 0; line-height: 1.45; }
 .cc-mydata__section { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--paper); display: flex; flex-direction: column; gap: 8px; }
 .cc-mydata__section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); margin: 0; }
+/* remove everything from this device: the confirm under its button (what goes, what stays), then yes / keep it */
+.cc-mydata__remove-confirm { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--danger); border-radius: var(--radius); background: var(--danger-bg); }
+.cc-mydata__remove-confirm h4 { margin: 0; color: var(--ink); }
+.cc-mydata__remove-confirm .cc-mydata__note { white-space: pre-line; margin: 0; }
+.cc-mydata__remove-said:empty { display: none; }
+.cc-mydata__remove-said { color: var(--danger); }
 .cc-mydata__kv { display: flex; gap: 10px; font-size: 13px; }
 .cc-mydata__k { flex: 0 0 30%; color: var(--ink-soft); }
 .cc-mydata__v { flex: 1 1 auto; color: var(--ink); word-break: break-all; }
@@ -1164,10 +1157,6 @@
 .cc-mydata__privacy-body { font-size: 13px; color: var(--ink-soft); margin: 2px 0 0; line-height: 1.4; }
 /* Bulletin restyle — display-theme pill toggle (mirror of onderling.org's #theme-toggle):
    a mono segmented control, the active option inverts to ink; hover previews the invert. */
-.cc-mydata__theme-toggle { align-self: flex-start; display: inline-flex; gap: 6px; flex-wrap: wrap; }
-.cc-mydata__theme-btn { cursor: pointer; font-family: var(--font-mono); font-size: 11.5px; padding: 4px 12px; border-radius: 999px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); }
-.cc-mydata__theme-btn:hover { background: var(--ink); color: var(--card); }
-.cc-mydata__theme-btn.is-active { background: var(--ink); color: var(--card); font-weight: 700; }
 .cc-mydata__signin, .cc-mydata__action { align-self: flex-start; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: var(--radius); background: transparent; border: 1px solid var(--accent); color: var(--accent-ink); }
 .cc-mydata__action.cc-mydata__restore { border-color: var(--line); color: var(--ink-soft); }
 /* S5 — modal overlay hosting the backup/restore wizards + the recovery-phrase reveal. */
@@ -1273,63 +1262,82 @@
 .cc-page-status { font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
 .cc-page-status-error { color: var(--danger, #c33); }
 
-/* ── Mij → persona's (bulletin design language) ─────────────────────────────
- * Rust eyebrow labels above 3px ink top-rules; 2px ink-bordered white panels;
- * mono micro-labels; dashed = potential-action grammar. Buttons reuse .cc-btn. */
-.cc-mij { padding: 4px 2px 80px; display: flex; flex-direction: column; gap: 26px; }
-.cc-mij__section { display: flex; flex-direction: column; gap: 10px; }
-.cc-mij__head { border-top: 3px solid var(--ink); padding-top: 6px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.cc-mij__eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: var(--accent-ink); }
-.cc-mij__tagline { font-size: 12px; font-style: italic; color: var(--ink-soft); }
-.cc-mij__panel { background: var(--card); border: 2px solid var(--ink); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
-.cc-mij__row { display: grid; grid-template-columns: minmax(90px, 1fr) 1.5fr 1.2fr; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+/* "Name and personas", the person's own editor, as ordinary cards (PERSONA_CARD_LOOK, src/v2/uiParts.js, read here as
+   the --persona-* properties theme.css writes): a section label, then a card of rows. Only hairline borders are
+   numbers of their own. */
+.cc-mij { padding: var(--space-xs) 0 var(--space-xl); display: flex; flex-direction: column; gap: var(--persona-list-between); }
+.cc-mij__section { display: flex; flex-direction: column; gap: var(--persona-list-gap); }
+.cc-mij__panel { background: var(--persona-card-bg); border: 1px solid var(--persona-card-border); border-radius: var(--persona-card-radius); padding: var(--persona-card-pad-y) var(--persona-card-pad-x); display: flex; flex-direction: column; gap: var(--persona-card-gap); }
+.cc-mij__row { display: grid; grid-template-columns: minmax(6em, 1fr) 2fr; gap: var(--persona-row-gap); align-items: baseline; padding: var(--persona-row-pad-y) 0; border-bottom: 1px solid var(--persona-row-border); }
 .cc-mij__row:last-child { border-bottom: none; }
-.cc-mij__key { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink); }
-.cc-mij__value-btn { cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--ink); background: transparent; border: none; padding: 0; text-align: left; }
+.cc-mij__key { font-size: var(--persona-key-size); font-weight: var(--persona-key-weight); color: var(--persona-key-fg); }
+.cc-mij__value-btn { cursor: pointer; font: inherit; font-size: var(--persona-value-size); font-weight: var(--persona-value-weight); color: var(--persona-value-fg); background: transparent; border: none; padding: 0; text-align: left; }
 .cc-mij__value-btn:hover { color: var(--accent-ink); }
-.cc-mij__value-btn--unset { font-weight: 400; font-style: italic; color: var(--ink-soft); }
-.cc-mij__ladder { font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); text-align: right; }
-.cc-mij__editor { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 6px; }
-.cc-mij__input { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); flex: 1 1 160px; min-width: 0; }
-.cc-mij__chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.cc-mij__chip { display: inline-flex; gap: 6px; align-items: baseline; border: 1px solid var(--ink); background: var(--paper); padding: 3px 8px; font-size: 12.5px; }
-.cc-mij__chip-text { font-weight: 700; }
-.cc-mij__chip-tag { font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); }
-.cc-mij__chip-badge { font-family: var(--font-mono); font-size: 10px; color: var(--accent-ink); }
-.cc-mij__add, .cc-mij__add-card, .cc-mij__add-share { cursor: pointer; font: inherit; font-size: 12.5px; color: var(--ink-soft); background: transparent; border: 1.5px dashed var(--ink-soft); border-radius: 0; padding: 8px 12px; text-align: left; align-self: flex-start; }
-.cc-mij__add:hover, .cc-mij__add-card:hover:not(:disabled), .cc-mij__add-share:hover { color: var(--accent-ink); border-color: var(--accent-ink); }
+.cc-mij__value-btn--unset { font-weight: var(--weight-regular); color: var(--persona-value-unset-fg); }
+.cc-mij__editor { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--persona-chip-gap); padding: var(--space-xs) 0 var(--space-sm); }
+.cc-mij__input { font: inherit; font-size: var(--persona-field-size); padding: var(--persona-field-pad-y) var(--persona-field-pad-x); border: 1px solid var(--persona-field-border); border-radius: var(--persona-field-radius); background: var(--persona-field-bg); color: var(--persona-field-fg); flex: 1 1 10em; min-width: 0; }
+.cc-mij__chips { display: flex; flex-wrap: wrap; gap: var(--persona-chip-gap); }
+.cc-mij__chip { display: inline-flex; gap: var(--persona-chip-gap); align-items: baseline; border: 1px solid var(--persona-chip-border); border-radius: var(--persona-chip-radius); background: transparent; padding: var(--persona-chip-pad-y) var(--persona-chip-pad-x); font-size: var(--persona-chip-size); color: var(--persona-chip-fg); }
+.cc-mij__chip-text { font-weight: var(--weight-medium); }
+.cc-mij__chip-tag { font-size: var(--persona-hint-size); color: var(--persona-hint-fg); }
+.cc-mij__chip-badge { font-size: var(--persona-hint-size); color: var(--accent-ink); }
+.cc-noticeboard__labels { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 6px; }
+.cc-noticeboard__labels:empty { display: none; }
+.cc-noticeboard__labels-title, .cc-noticeboard__labels-cost { flex: 1 1 100%; font-size: 11.5px; color: var(--ink-soft); }
+.cc-noticeboard__label { font-size: 11px; padding: 3px 10px; }
+.cc-noticeboard__label--off { color: var(--ink-soft); border-style: dashed; border-color: var(--ink-soft); text-decoration: line-through; }
+.cc-noticeboard__judge-note { font-size: var(--type-meta); color: var(--ink-soft); margin-top: var(--space-xs); }
+.cc-noticeboard__notforme { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+.cc-noticeboard__notforme-open, .cc-noticeboard__notforme-choice { font-size: 12px; padding: 3px 10px; }
+.cc-noticeboard__notforme-choices { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.cc-noticeboard__quiet-offer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; padding: 8px 10px; border: 1px solid var(--ink); margin-bottom: 8px; }
+.cc-mij__matching { margin-top: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-xs); }
+.cc-mij__matching-title { font-weight: var(--weight-bold); font-size: var(--type-small); }
+.cc-mij__matching-note, .cc-mij__matching-usual { font-size: var(--persona-hint-size); color: var(--persona-hint-fg); margin: 0; }
+.cc-mij__matching-row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; padding: var(--space-xs) 0; border-top: 1px solid var(--line); }
+.cc-mij__matching-what { flex: 1 1 10em; font-size: var(--type-small); }
+.cc-mij__matching-modes { display: inline-flex; gap: var(--space-xs); }
+.cc-mij__matching-mode { cursor: pointer; font: inherit; font-size: var(--persona-choice-size); color: var(--persona-choice-fg); background: transparent; border: 1px solid var(--persona-choice-border); border-radius: var(--persona-choice-radius); padding: var(--space-xs) var(--persona-choice-pad-x); }
+.cc-mij__matching-mode.is-active { border-color: var(--persona-choice-on-border); font-weight: var(--weight-medium); }
+.cc-mij__matching-mode:disabled { cursor: default; opacity: .6; }
+.cc-mij__labels { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--persona-chip-gap); align-items: center; }
+.cc-mij__labels:empty { display: none; }
+.cc-mij__labels-title, .cc-mij__labels-cost { flex: 1 1 100%; font-size: var(--persona-hint-size); color: var(--persona-hint-fg); }
+.cc-mij__label { font-size: var(--persona-hint-size); padding: var(--persona-chip-pad-y) var(--persona-chip-pad-x); }
+.cc-mij__label--off { color: var(--ink-soft); border-style: dashed; border-color: var(--ink-soft); text-decoration: line-through; }
+.cc-mij__add, .cc-mij__add-card, .cc-mij__add-share { cursor: pointer; font: inherit; font-size: var(--type-small); color: var(--ink-soft); background: transparent; border: none; border-radius: var(--radius-pill); padding: var(--space-sm) var(--space-md); text-align: left; align-self: flex-start; }
+.cc-mij__add:hover, .cc-mij__add-card:hover:not(:disabled), .cc-mij__add-share:hover { color: var(--accent-ink); }
 .cc-mij__add-card:disabled { opacity: .5; cursor: default; }
-.cc-mij__form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.cc-mij__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; align-items: start; }
-.cc-mij__card { background: var(--card); border: 2px solid var(--ink); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-.cc-mij__card--root { border-color: var(--accent-ink); }
-.cc-mij__card-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
-.cc-mij__card-name { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink); }
-.cc-mij__card-tag { font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--card); background: var(--accent-ink); padding: 2px 6px; }
-.cc-mij__first-contact { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.cc-mij__choice { font: inherit; font-size: 12.5px; text-align: left; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
-.cc-mij__choice--on { border-color: var(--ink); font-weight: 600; cursor: default; }
-.cc-mij__entry { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.cc-mij__form { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+.cc-mij__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14em, 1fr)); gap: var(--space-md); align-items: start; }
+.cc-mij__card { background: var(--persona-card-bg); border: 1px solid var(--persona-card-border); border-radius: var(--persona-card-radius); padding: var(--persona-card-pad-y) var(--persona-card-pad-x); display: flex; flex-direction: column; gap: var(--persona-card-gap); }
+.cc-mij__card-head { display: flex; gap: var(--space-sm); align-items: baseline; justify-content: space-between; }
+.cc-mij__card-name { margin: 0; font-size: var(--persona-name-size); font-weight: var(--persona-name-weight); color: var(--persona-name-fg); }
+.cc-mij__first-contact { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--persona-row-pad-y) 0; border-bottom: 1px solid var(--persona-row-border); }
+.cc-mij__choice { font: inherit; font-size: var(--persona-choice-size); text-align: left; padding: var(--persona-choice-pad-y) var(--persona-choice-pad-x); border: 1px solid var(--persona-choice-border); border-radius: var(--persona-choice-radius); background: transparent; color: var(--persona-choice-fg); cursor: pointer; }
+.cc-mij__choice--on { border-color: var(--persona-choice-on-border); font-weight: var(--weight-medium); cursor: default; }
+.cc-mij__entry { display: flex; gap: var(--space-sm); align-items: baseline; font-size: var(--type-small); padding: var(--space-xs) 0; border-bottom: 1px solid var(--persona-row-border); }
 .cc-mij__entry:last-child { border-bottom: none; }
-.cc-mij__entry-key { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); flex: 0 0 38%; }
+.cc-mij__entry-key { font-size: var(--persona-key-size); color: var(--persona-key-fg); flex: 0 0 38%; }
 .cc-mij__inherit { color: var(--ink-soft); }
-.cc-mij__absent { font-family: var(--font-mono); color: var(--ink-soft); }
-.cc-mij__hint { display: block; flex-basis: 100%; color: var(--ink-soft); font-size: 0.85em; margin-top: 4px; }
-.cc-mij__own-mark { font-family: var(--font-mono); font-size: 9.5px; font-weight: 800; letter-spacing: .08em; color: var(--accent-ink); }
-.cc-mij__own-value { font-weight: 700; }
+.cc-mij__absent { color: var(--ink-soft); }
+.cc-mij__hint { display: block; flex-basis: 100%; color: var(--persona-hint-fg); font-size: var(--persona-hint-size); margin-top: var(--space-xs); }
+.cc-mij__own-mark { font-size: var(--persona-hint-size); font-weight: var(--weight-bold); color: var(--accent-ink); }
+.cc-mij__own-value { font-weight: var(--weight-bold); }
 .cc-mij__table-wrap { overflow-x: auto; }
-.cc-mij__table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
-.cc-mij__table th { font-family: var(--font-mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-soft); text-align: left; border-bottom: 2px solid var(--ink); padding: 4px 8px; }
-.cc-mij__table td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: baseline; }
-.cc-mij__cell-circle { font-weight: 700; }
-.cc-mij__cell-level, .cc-mij__cell-charter { font-family: var(--font-mono); font-size: 11px; }
-.cc-mij__cell-released { font-weight: 700; }
+.cc-mij__table { border-collapse: collapse; width: 100%; font-size: var(--type-small); }
+.cc-mij__table th { font-size: var(--type-meta); font-weight: var(--weight-medium); color: var(--ink-soft); text-align: left; border-bottom: 1px solid var(--line); padding: var(--space-xs) var(--space-sm); }
+.cc-mij__table td { padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.cc-mij__cell-circle { font-weight: var(--weight-bold); }
+.cc-mij__called-here { font-weight: var(--weight-regular); font-size: var(--type-meta); color: var(--ink-soft); margin-top: var(--space-xs); }
+.cc-mij__cell-level, .cc-mij__cell-charter { font-size: var(--type-meta); }
+.cc-mij__cell-released { font-weight: var(--weight-bold); }
 .cc-mij__cell-action { white-space: nowrap; text-align: right; }
-.cc-mij__row-remove { cursor: pointer; font: inherit; font-size: 13px; color: var(--ink-soft); background: transparent; border: none; padding: 0 4px; }
+.cc-mij__row-remove { cursor: pointer; font: inherit; font-size: var(--type-small); color: var(--ink-soft); background: transparent; border: none; padding: 0 var(--space-xs); }
 .cc-mij__row-remove:hover { color: var(--accent-ink); }
-.cc-mij__share-status { font-size: 11px; color: var(--ink-soft); margin-left: 6px; }
-.cc-mij__empty { color: var(--ink-soft); font-style: italic; }
-.cc-mij__empty-note { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.cc-mij__share-status { font-size: var(--type-meta); color: var(--ink-soft); margin-left: var(--space-xs); }
+.cc-mij__empty { color: var(--ink-soft); }
+.cc-mij__empty-note { margin: 0; font-size: var(--type-small); color: var(--ink-soft); }
 
 /* ── Wizards (join · create · settings · backup · restore · post-audience · dispute) ────────────────────
  *
@@ -1567,10 +1575,19 @@
 .circle-screen__list-add button { flex: 0 0 auto; }
 
 /* The shared overlay sheet (the "+" sheet, restore, …): the theme's card, so it follows dark mode. */
+/* THE ASSISTANT PANEL: a floating card above the tab bar (the backdrop ends where the bar starts), tall, inset */
+.cc-assistant-backdrop { bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important; align-items: flex-end !important; }
+.cc-overlay-card.cc-assistant-panel { max-width: 34rem; width: calc(100% - 24px); max-height: calc(100% - 24px); margin: 0 auto 12px; border-radius: 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
+@media (max-width: 640px) { .cc-overlay-card.cc-assistant-panel { height: calc(100% - 24px); } }
+.circle-vandaag-plus__tabs { display: flex; gap: 4px; margin: 2px 0 8px; border-bottom: 1px solid var(--line); }
+.circle-vandaag-plus__tab { border-radius: 0; border-bottom: 2px solid transparent; }
+.circle-vandaag-plus__tab[aria-selected="true"] { border-bottom-color: var(--accent-ink); color: var(--accent-ink); font-weight: 600; }
 .cc-overlay-card { background: var(--card); color: var(--ink); border: 1px solid var(--line); max-width: 26rem; width: 92%; padding: 1.25rem; border-radius: var(--radius); max-height: 80vh; overflow: auto; }
 /* the "+" sheet's fields: the theme's paper and ink, so they follow dark mode (the browser default is a light box) */
 .circle-vandaag-plus input, .circle-vandaag-plus textarea, .circle-vandaag-plus select { font: inherit; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 8px; }
 .circle-vandaag-plus__line { width: 100%; box-sizing: border-box; }
+/* a connected program's held act: its Yes / No under the card (phone twin: VandaagPlusModal vandaag-plus-held) */
+.circle-vandaag-plus__held { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
 /* which route answers the "+" conversation, and whether it is confidential: a quiet line above it */
 .circle-vandaag-plus__route { margin: 0 0 6px; font-size: 0.9em; color: var(--ink-soft, inherit); }
 /* each section is a wrapping row of pills with room between them (they sat flush against each other and against the
@@ -1595,7 +1612,8 @@
 .cc-fab.circle-tabbar__plus { position: relative; z-index: 2; flex: 0 0 auto; width: 56px; height: 56px; margin: -18px 6px 0; border-radius: 50%; border: 0; background: var(--accent-ink); color: var(--accent-contrast); font: inherit; font-size: 28px; line-height: 1; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
 .cc-fab.circle-tabbar__plus:hover { filter: brightness(1.08); }
 /* open, the "+"'s own spot carries the middle button's word (a picture alone is a guess) */
-.cc-fab.circle-tabbar__plus.is-middle { font-size: 13px; font-weight: 700; }
+/* holding a word ("Assistant"), the round "+" widens into a pill so the word stays on one line */
+.cc-fab.circle-tabbar__plus.is-middle { font-size: 13px; font-weight: 700; width: auto; min-width: 56px; padding: 0 14px; border-radius: 28px; white-space: nowrap; }
 /* open: the screen and the tabs dimmed; a touch on either only folds the buttons back */
 .circle-plusdial__backdrop { position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, .35); }
 .circle-tabbar.is-dial-open .circle-tabbar__tab { opacity: .45; }
@@ -1607,7 +1625,7 @@
 
 /* The contact lens (adding a person, and "who are you for this contact"): it had no styles — the title ran out of the
    card on an unnamed address, "Als"/"Hoeveel" sat glued to native selects (screen walk, 2026-10-22). */
-.cc-lens__title, .cc-lens__intro { overflow-wrap: anywhere; }
+.cc-lens__title, .cc-lens__intro, .cc-lens__point { overflow-wrap: anywhere; }
 .cc-lens__field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 0; font-size: 13px; }
 .cc-lens__label { color: var(--ink-soft); }
 .cc-lens__field select { font: inherit; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 8px; }
@@ -1621,9 +1639,18 @@
 .cc-switch:disabled { cursor: default; opacity: .5; }
 .cc-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cc-settings__row { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 14px 0; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; font-size: 15px; color: var(--ink); text-align: left; cursor: pointer; }
-.cc-settings__row::after { content: '→'; color: var(--ink-soft); margin-left: 12px; }
+/* a row painted with the shared part (the settings home, the circle chooser) carries its own "›" */
+.cc-settings__row:not(.cc-row)::after { content: '→'; color: var(--ink-soft); margin-left: 12px; }
 .cc-settings__row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cc-settings__list { display: flex; flex-direction: column; }
+/* "Find a setting" (SETTINGS_SEARCH_LOOK): the field at the top of the settings home and of a circle's settings, the quiet
+   no-match line, and the brief mark on the row a result opens (every value a theme token, set in src/v2/uiParts.js) */
+.cc-settings-search { display: block; width: 100%; box-sizing: border-box; margin-bottom: var(--settings-search-field-gap); padding: var(--settings-search-field-pad-y) var(--settings-search-field-pad-x); font: inherit; font-size: var(--settings-search-field-size); color: var(--settings-search-field-fg); background: var(--settings-search-field-bg); border: 1px solid var(--settings-search-field-border); border-radius: var(--settings-search-field-radius); }
+.cc-settings-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cc-settings-search__results { display: flex; flex-direction: column; }
+.cc-settings-search__results[hidden], .cc-settings__list[hidden] { display: none; }
+.cc-settings-search__none { margin: 0; padding: var(--settings-search-none-pad-y) 0; font-size: var(--settings-search-none-size); color: var(--settings-search-none-fg); }
+.is-settings-found { background: var(--settings-search-found-bg); border-radius: var(--settings-search-found-radius); }
 .cc-settings__fact { color: var(--ink-soft); font-size: 14px; margin: 0; }
 .cc-profile__gear { margin-left: auto; background: none; border: 0; cursor: pointer; font: inherit; font-size: 20px; line-height: 1; padding: 6px; color: var(--ink); }
 .cc-profile__gear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1657,6 +1684,12 @@
 .circle-intro__title { margin: 0; }
 .circle-intro__body { margin: 0; line-height: 1.5; }
 .circle-intro__next, .circle-intro__skip { align-self: flex-start; }
+/* the look card's choice: three looks, the evening switch, light or dark (src/v2/looks.js lookChoiceModel) */
+.circle-intro__choice { display: flex; flex-direction: column; gap: 10px; }
+.circle-intro__group { display: flex; flex-wrap: wrap; gap: 6px; }
+.circle-intro__evening { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.circle-intro__sub, .circle-intro__mode-head { color: var(--ink-soft); font-size: 0.9em; }
+.circle-intro__mode-head { margin: 4px 0 0; }
 
 /* THE FIRST OPEN (firstOpen.js): the welcome's title, one line, three doors stacked */
 .circle-first-open { display: flex; flex-direction: column; gap: 12px; max-width: 28rem; margin: 15vh auto 0; padding: 0 16px; }
@@ -1672,9 +1705,11 @@
 /* Nearby's gear and the menu behind it (one menu: the state line opens it too) */
 .circle-nearby__top { display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
 .circle-nearby__top .circle-nearby__title { margin: 0; }
-.circle-nearby__gear { flex: 0 0 auto; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
-.circle-nearby__gear::before { content: '⚙'; }
-.circle-nearby__visibility-title { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; }
+/* the first open: the introduction's Nearby words under the title, quiet, the room's own width */
+.circle-nearby__intro { margin: 8px 0 12px; color: var(--ink-soft); line-height: 1.45; }
+.circle-nearby__visibility-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.circle-nearby__visibility-door { color: var(--accent, var(--ink)); text-decoration: underline; white-space: nowrap; }
+.circle-nearby__visibility-door::after { content: ' ›'; }
 .circle-nearby__menu { margin: 8px 0 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 .circle-nearby__menu-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .circle-nearby__menu-title { font-weight: 700; }
@@ -1718,9 +1753,76 @@
 /* the availability ring around the persona button: its colour (a theme token) is set from availabilityRing; its label
    names the state */
 .cc-persona-button__button[data-availability] { border-radius: 50%; }
-/* the persona panel's availability row: the state in words, a tap to change it */
-.cc-persona-panel__availability { display: block; width: 100%; margin-bottom: 10px; text-align: left; }
-/* the persona panel behind it: one tab per persona when there are several, then the short view */
-.cc-persona-panel__tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.cc-persona-panel__tab.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
-.cc-persona-panel__foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+/* the Me panel behind it is the shared window (.cc-window) with the shared tabs and rows: no rules of its own */
+
+/* ── the shared parts (src/v2/uiParts.js; painted by web/v2/uiParts.js; the phone's twins in screens/v2) ── */
+/* the header: the way back on its own line above the title, the title on one line, at most one button (PAGE_HEADER_LOOK) */
+.cc-header { display: flex; flex-direction: column; align-items: flex-start; gap: var(--page-header-box-gap); padding-top: var(--page-header-box-pad-y); margin: 0 0 var(--page-header-box-between); }
+/* a fold (FOLD_LOOK, src/v2/uiParts.js): one line that opens a group of rows */
+.cc-fold__head { display: flex; align-items: center; gap: var(--fold-head-gap); padding: var(--fold-head-pad-y) 0; cursor: pointer; list-style: none; font-size: var(--fold-head-size); font-weight: var(--fold-head-weight); color: var(--fold-head-fg); }
+.cc-fold__head::-webkit-details-marker { display: none; }
+.cc-fold__mark { color: var(--fold-mark-fg); }
+.cc-fold__body { display: flex; flex-direction: column; gap: var(--fold-body-gap); padding-left: var(--fold-body-pad-x); }
+.cc-header__back { padding: var(--page-header-back-pad-y) 0; font-size: var(--page-header-back-size); font-weight: var(--page-header-back-weight); color: var(--page-header-back-fg); }
+.cc-header__row { display: flex; align-items: center; gap: var(--page-header-title-gap); width: 100%; }
+.cc-header__title { flex: 1; min-width: 0; margin: 0; font-size: var(--page-header-title-size); font-weight: var(--page-header-title-weight); color: var(--page-header-title-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A circle's tabs under its title (CIRCLE_TABS_LOOK, src/v2/uiParts.js): ordinary letters, one line each, never shrunk;
+   while they fit they share the row, when they do not (five at a large text size) the row scrolls sideways. */
+.cc-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.cc-tabs::-webkit-scrollbar { display: none; }
+.cc-tabs__tab { flex: 1 0 auto; padding: 10px 14px; background: none; border: none; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; color: var(--ink-soft); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.cc-tabs__tab.is-active { color: var(--ink); border-bottom-color: var(--accent); }
+/* the window: title left, ✕ right, the primary button last; closes by ✕, outside, Escape, a swipe down */
+.cc-window { position: fixed; inset: 0; z-index: 210; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
+.cc-window__sheet { width: min(var(--width-window), 100%); max-height: 88vh; overflow: auto; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px 18px; box-shadow: 0 12px 40px var(--shadow); }
+.cc-window__head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.cc-window__title { flex: 1; min-width: 0; margin: 0; font-size: var(--type-lead); }
+.cc-window__close { cursor: pointer; font: inherit; font-size: 16px; line-height: 1; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); }
+.cc-window__close:hover { background: var(--paper-2); color: var(--ink); }
+.cc-window__foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+/* the section label: small grey capitals */
+.cc-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--ink-soft); margin: 16px 0 6px; }
+/* a row a tap opens, ending in › */
+.cc-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 4px; font: inherit; text-align: left; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.cc-row:hover { background: var(--paper-2); }
+.cc-row__words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cc-row__label { font-size: 15px; }
+.cc-row__sub { font-size: 13px; color: var(--ink-soft); }
+.cc-row__mark { font-size: 18px; color: var(--ink-soft); }
+/* a menu: the window with rows in it (web/v2/uiParts.js `menuRow`). A row may carry its own text button ("Pin to +");
+   Leave wears the danger colour; a row that cannot be used yet is grey and says why on its second line */
+.cc-menu__line { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.cc-menu__line > .cc-row { flex: 1 1 auto; border-bottom: 0; }
+.cc-menu__pin { flex: none; }
+.cc-row--danger .cc-row__label { color: var(--danger); }
+.cc-row--off > .cc-row { cursor: default; }
+.cc-row--off > .cc-row:hover { background: none; }
+.cc-row--off .cc-row__label { color: var(--ink-soft); }
+/* the short choice (the fifth part): equal parts in one row inside one outline, the app's letter, the chosen one filled
+   (SHORT_CHOICE_LOOK) */
+.cc-pick { display: flex; flex-wrap: nowrap; width: 100%; border: 1px solid var(--pick-box-border); border-radius: var(--pick-box-radius); overflow: hidden; margin: var(--space-xs) 0 var(--pick-box-gap); }
+.cc-pick__one { flex: 1 1 0; min-width: 0; cursor: pointer; font-family: var(--font-sans); font-size: var(--pick-one-size); font-weight: var(--pick-one-weight); padding: var(--pick-one-pad-y) var(--pick-one-pad-x); border: 0; border-radius: var(--pick-box-radius); background: none; color: var(--pick-off-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-pick__one[aria-checked="true"] { background: var(--pick-on-bg); color: var(--pick-on-fg); }
+/* the lists' "+ Add" window (web/v2/addWindow.js): the sentence above the field, the field, its one primary button
+   wide under it, what was not taken said in the window */
+.cc-add__lead { font-size: 14px; color: var(--ink-soft); margin: 0 0 10px; }
+.cc-add__field { font: inherit; font-size: 14px; padding: 9px 12px; width: 100%; box-sizing: border-box; margin: 0 0 10px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--ink); }
+.cc-add__submit { width: 100%; margin: 0 0 6px; }
+.cc-add__say { font-size: 13px; color: var(--danger); margin: 0 0 8px; }
+.circle-launcher__add-rows { margin: 4px 0 8px; }
+/* an empty place: grey, upright, no dash */
+.cc-empty { font-size: 14px; font-style: normal; color: var(--ink-soft); margin: 8px 0; }
+
+/* ───────────────── the start: the logo, then its line becomes the bar's edge (web/v2/startScreen.js) ─────────────────
+   The sizes are src/v2/startLine.js's startLogo, in CSS so the logo stands before any script runs: the disc 28% of the
+   screen's shorter side between 72 and 120 points, in the middle; the line 90% of its width at 48/72 of its height,
+   6/72 thick. */
+.start-line { position: fixed; inset: 0; z-index: 1000; pointer-events: auto; } /* takes taps while it hides the screen; startScreen.js lets them through as it fades */
+.start-line__paper { position: absolute; inset: 0; background: var(--paper); }
+.start-line__logo {
+  position: absolute; inset: 0; margin: auto;
+  width: clamp(72px, 28vmin, 120px); height: clamp(72px, 28vmin, 120px);
+}
+.start-line__disc { position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--line); box-sizing: border-box; }
+.start-line__line { position: absolute; background: var(--ink); left: 5%; width: 90%; top: calc(100% * 48 / 72); height: max(2px, calc(100% * 6 / 72)); }

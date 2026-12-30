@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * After a join, a device pulls the circle's lanes from the members it now knows — ALL of them. Every shell pulled only
  * membership · governance · keys there, so the circle's CONTENT (lists, chores, appointments on the items lane; the
@@ -16,7 +17,7 @@ describe('the pull after a join', () => {
   it('asks every lane for the one circle — the content lanes too', async () => {
     const asked = [];
     const lane = (k) => ({ requestCircle: async (cid) => { asked.push(`${k}:${cid}`); return { requested: 1 }; } });
-    const catchUps = Object.fromEntries(['membership', 'gov', 'key', 'task', 'chat', 'podChat'].map((k) => [k, lane(k)]));
+    const catchUps = Object.fromEntries(['membership', 'gov', 'key', 'task', 'chat', 'pod'].map((k) => [k, lane(k)]));
     await pullCircleLanes(catchUps, 'c1', { callSkill: async () => null });
     expect(asked.sort()).toEqual(['chat:c1', 'gov:c1', 'key:c1', 'membership:c1', 'task:c1']);
     expect(JOIN_PULL_LANES).toEqual(expect.arrayContaining(['task', 'chat']));

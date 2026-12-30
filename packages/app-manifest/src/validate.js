@@ -225,6 +225,11 @@ export function validateManifest(manifest, opts = {}) {
     manifest.operations.forEach((op, i) => {
       validateOperation(op, `/operations/${i}`, manifest, errors, ids, opts);
       checkPlaces(op, op?.surfaces ?? {}, `/operations/${i}`, errors, `/operations/${i}/surfaces`);
+      // `role`: who may run it, the word the circle menu entries use. A surface that knows the viewer leaves it out for
+      // anyone else; the op's handler stays the gate.
+      if (op && op.role !== undefined && op.role !== 'admin') {
+        errors.push({ path: `/operations/${i}/role`, message: "an op's role, if given, is 'admin'", code: 'bad-op-role' });
+      }
     });
   }
 
@@ -392,6 +397,52 @@ export function validateManifest(manifest, opts = {}) {
     }
   }
 
+  // The lists' "+ Add" windows — `manifest.addWindows`: per list (`id`), the header button's words, the window's title,
+  // an optional field (the text a person pastes: its purpose for the scan router and its words) and rows that open
+  // something (the NavItem shape plus an optional quiet line, `subKey`). Declared once so both shells paint the same
+  // window. Forward-additive: absent → none.
+  if (manifest.addWindows !== undefined) {
+    if (!Array.isArray(manifest.addWindows)) {
+      errors.push({ path: '/addWindows', message: 'addWindows must be an array if present' });
+    } else {
+      const windowIds = new Set();
+      manifest.addWindows.forEach((w, i) => {
+        const at = `/addWindows/${i}`;
+        if (!w || typeof w !== 'object' || Array.isArray(w)) { errors.push({ path: at, message: 'an add window must be an object' }); return; }
+        if (typeof w.id !== 'string' || w.id === '' || windowIds.has(w.id)) {
+          errors.push({ path: `${at}/id`, message: 'an add window needs a unique non-empty id' });
+        } else windowIds.add(w.id);
+        for (const k of ['buttonKey', 'titleKey']) {
+          if (typeof w[k] !== 'string' || w[k] === '') errors.push({ path: `${at}/${k}`, message: `addWindows[].${k} must be a non-empty string` });
+        }
+        if (w.field !== undefined) {
+          const f = w.field;
+          if (!f || typeof f !== 'object' || Array.isArray(f)) {
+            errors.push({ path: `${at}/field`, message: 'addWindows[].field must be an object if present' });
+          } else {
+            for (const k of ['for', 'leadKey', 'hintKey', 'submitKey']) {
+              if (typeof f[k] !== 'string' || f[k] === '') errors.push({ path: `${at}/field/${k}`, message: `addWindows[].field.${k} must be a non-empty string` });
+            }
+            if (f.scanKey !== undefined && (typeof f.scanKey !== 'string' || f.scanKey === '')) {
+              errors.push({ path: `${at}/field/scanKey`, message: 'addWindows[].field.scanKey must be a non-empty string if present' });
+            }
+          }
+        }
+        if (!Array.isArray(w.rows)) {
+          errors.push({ path: `${at}/rows`, message: 'addWindows[].rows must be an array' });
+        } else {
+          const rowIds = new Set();
+          w.rows.forEach((r, j) => {
+            validateNavItem(r, `${at}/rows/${j}`, manifest, errors, rowIds, strict);
+            if (r?.subKey !== undefined && (typeof r.subKey !== 'string' || r.subKey === '')) {
+              errors.push({ path: `${at}/rows/${j}/subKey`, message: 'an add window row subKey must be a non-empty string if present' });
+            }
+          });
+        }
+      });
+    }
+  }
+
   // Nav-chrome (the "+") — `manifest.plus`: where the "+" sits in the tab bar (`place`), the round buttons it opens
   // into (`dial`, NavItems in order), and which of them sits on the "+"'s own spot (`middle`: a dial id, or null for
   // none). Declared once so moving the "+" is a data change both shells follow. Forward-additive: absent → no "+".
@@ -473,6 +524,31 @@ export function validateManifest(manifest, opts = {}) {
             errors.push({ path: `${sp}/custody`, message: `settings section "${sec.id}": custody must be a boolean if present` });
           }
         });
+      });
+    }
+  }
+
+  // The settings home's labelled bands — `manifest.settingsBands`: `{id, labelKey, developerOnly?}` in the order the home
+  // paints them. With bands declared, every row of `settingsGroups` names one (`band`), so no row falls between labels.
+  if (manifest.settingsBands !== undefined) {
+    if (!Array.isArray(manifest.settingsBands)) {
+      errors.push({ path: '/settingsBands', message: 'settingsBands must be an array if present' });
+    } else {
+      const bandIds = new Set();
+      manifest.settingsBands.forEach((b, i) => {
+        const at = `/settingsBands/${i}`;
+        if (!b || typeof b.id !== 'string' || b.id === '') { errors.push({ path: `${at}/id`, message: 'a settings band needs a non-empty id' }); return; }
+        if (bandIds.has(b.id)) errors.push({ path: `${at}/id`, message: `settings band "${b.id}" declared twice` });
+        bandIds.add(b.id);
+        if (typeof b.labelKey !== 'string' || b.labelKey === '') errors.push({ path: `${at}/labelKey`, message: `settings band "${b.id}" needs a labelKey` });
+        if (b.developerOnly !== undefined && typeof b.developerOnly !== 'boolean') {
+          errors.push({ path: `${at}/developerOnly`, message: `settings band "${b.id}": developerOnly must be a boolean if present` });
+        }
+      });
+      (Array.isArray(manifest.settingsGroups) ? manifest.settingsGroups : []).forEach((g, i) => {
+        if (!bandIds.has(g?.band)) {
+          errors.push({ path: `/settingsGroups/${i}/band`, message: `settings row "${g?.id}" must name one of the declared bands (${[...bandIds].join(' · ')})` });
+        }
       });
     }
   }
@@ -1485,6 +1561,16 @@ function checkPlaces(holder, surfaces, path, errors, surfacesPath) {
   for (const [name, surface] of Object.entries(surfaces ?? {})) {
     if (surface && typeof surface === 'object' && !Array.isArray(surface) && surface.scopes !== undefined) {
       errors.push({ path: `${surfacesPath}/${name}/scopes`, message: `a place is declared on the op (scopes), not on the ${name} surface`, code: 'scope-on-surface' });
+    }
+  }
+  // presets (renderAttachments): each its own "+" entry — a label key, and args that fix params the op declares
+  const presets = surfaces?.attach?.presets;
+  if (presets !== undefined) {
+    const declared = new Set((Array.isArray(holder.params) ? holder.params : []).map((p) => p?.name));
+    const ok = (p) => p && typeof p.label === 'string' && p.label && p.args && typeof p.args === 'object' && !Array.isArray(p.args)
+      && Object.keys(p.args).every((k) => declared.has(k));
+    if (!(Array.isArray(presets) && presets.length && presets.every(ok))) {
+      errors.push({ path: `${surfacesPath}/attach/presets`, message: 'attach.presets must be a list of { label, args } whose args name params the op declares', code: 'bad-attach-preset' });
     }
   }
   const b = surfaces?.attach?.buttonIn;

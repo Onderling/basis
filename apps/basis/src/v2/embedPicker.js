@@ -14,6 +14,8 @@
  * but enclave embeddings, or no LLM but semantic search on).
  */
 
+import { routeAsksFirst } from '../assistant/sendCheck.js';
+
 /** The effective tool axis for embeddings: `embedTool`, else `llmTool`, else 'off'. */
 function embedAxis(policy) {
   if (policy && typeof policy.embedTool === 'string') return policy.embedTool;
@@ -50,9 +52,15 @@ export function selectEmbedder(policy, providers) {
  * @param {{embedTool?:string, llmTool?:string}|null|undefined} a.circlePolicy
  * @param {{mode?:'off'|'local'|'cloud'}|null|undefined} [a.userDefault]
  * @param {{local?:object|null, cloud?:object|null}|null|undefined} a.providers
+ * @param {{kind?: string}|null|undefined} a.route  the route the embedder sends to (`circleRoutesOf(...).embed`).
+ *        Search by meaning hands its model every item of the circle, other people's words too, so on a route somebody
+ *        outside can read (`routeAsksFirst`; an unknown or absent route too) there is no embedder and search is by
+ *        words (decision 2026-12-25, "A circle's chat keeps other people's words off a route somebody outside can read").
+ *        Here once, for every door that searches a circle's items or notes by meaning.
  * @returns {object|null}
  */
-export function resolveCircleEmbedder({ circlePolicy, userDefault, providers } = {}) {
+export function resolveCircleEmbedder({ circlePolicy, userDefault, providers, route } = {}) {
+  if (routeAsksFirst(route)) return null;
   const circleMode = embedAxis(circlePolicy);
   const effectiveMode = circleMode === 'user'
     ? (userDefault && typeof userDefault.mode === 'string' ? userDefault.mode : 'off')

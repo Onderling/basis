@@ -20,8 +20,8 @@ import {
 import { buildCircleInviteUri, joinCircleFromInvite } from '../src/v2/circleInvite.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 
-const X = 'circle-x-default';
-const Y = 'circle-y-persona';
+let X;
+let Y;
 
 describe('an answer to a post leaves as the circle\'s self', () => {
   let relay; let anne; let cor; let W;
@@ -57,8 +57,8 @@ describe('an answer to a post leaves as the circle\'s self', () => {
       bootRealAgentNode('cor', { itemsLane: true, contactChannel: true, agentOpts: { allowAddressFallback: false } }),
     ]);
     await connectNodesOverRelay([anne, cor], { relayUrl: relay.url });
-    await createCircle(cor, { groupId: X, name: 'Straat' });
-    await createCircle(cor, { groupId: Y, name: 'Werk' });
+    await createCircle(cor, { setId: (id) => { X = id; }, name: 'Straat' });
+    await createCircle(cor, { setId: (id) => { Y = id; }, name: 'Werk' });
     await joinExistingCircle(cor, anne, { groupId: X, handle: 'anne-x' });
     const personaId = (await anne.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
     W = anne.agent.persona(personaId);

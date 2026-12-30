@@ -1,4 +1,8 @@
 {
+  "circle_required": {
+    "text": "Which circle is this for? Open the circle, or name it.",
+    "doc": "The answer to an act that names no circle while none is open: there is no default place it could go."
+  },
   "title": {
     "text": "Your circles",
     "doc": "Heading of the circle launcher (board 1B)."
@@ -27,8 +31,8 @@
   },
   "plus": {
     "chat": {
-      "text": "Chat",
-      "doc": "The opened '+' (docked in the tab bar): the button to the person's own conversation, on the '+''s own spot by default."
+      "text": "Assistant",
+      "doc": "The opened '+' (docked in the tab bar): the button to the assistant panel, on the '+''s own spot by default."
     },
     "scan": {
       "text": "Scan",
@@ -219,8 +223,8 @@
           "doc": "Join wizard: present the address used in another circle ({{name}} = that circle)."
         },
         "hint": {
-          "text": "The connection point cannot see that your circles belong together. Members who are in both circles can.",
-          "doc": "Join wizard: the honest sentence about a new address. It hides the link from the relay, not from members of both circles."
+          "text": "Other connection points and members of only one circle cannot see that your circles belong together. The connection point you share with both circles can, and so can members who are in both.",
+          "doc": "Join wizard: the honest sentence about a new address. It hides the link from other relays and from members of one circle; a relay both circles share sees it over one socket, as do members of both circles."
         },
         "hint_same": {
           "text": "The connection point and the members of both circles see that this is the same person.",
@@ -277,10 +281,14 @@
           "doc": "Join wizard step 3: the fold holding the optional name, the persona, how much you show and the address."
         }
       },
+      "name_not_kept": {
+        "text": "You are in. The name {{name}} is not saved for this circle yet, so a later change of your name could show there. Press again to save it.",
+        "doc": "Join wizard: the join stands, but the name chosen for this circle only was not written to its record; the button tries the write again ({{name}} = that name)."
+      },
       "new_persona": {
         "hint": {
-          "text": "Fully separate, also for members? Join as a new persona.",
-          "doc": "Join wizard: the real separation. A new persona is a different person to everyone, members included."
+          "text": "Another name holds in this circle only: someone you message directly sees your own name. Fully separate, also there? Join as a new persona.",
+          "doc": "Join wizard: what another name does not hide (a direct message shows the persona's own name), and the real separation: a new persona is a different person to everyone, members included."
         },
         "button": {
           "text": "As a new persona",
@@ -309,6 +317,10 @@
     "making": {
       "text": "Making the invite.",
       "doc": "The invite right after a circle is made, while it is being built (a few seconds): on screen at once, so nothing else is tapped meanwhile."
+    },
+    "nkn_kept_on": {
+      "text": "With no connection point, NKN stays on for this persona until the invite ends. The person you invite can join over it only as one of their personas with NKN on; otherwise they need a connection point.",
+      "doc": "Under the invite when it was made with no connection point: the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so. Who it helps, said exactly: a join leaves over NKN only when the joiner speaks as a persona of theirs with NKN on (nothing speaks over NKN as the main identity, decisions 2026-12-03); a join as their general self needs a connection point."
     },
     "hint": {
       "text": "Scan this on the other device to join this circle.",
@@ -362,6 +374,10 @@
       "text": "Also announce in the Nearby room (15 min)",
       "doc": "The door from the invite QR into the Nearby room broadcast (PLAN-nearby §5). Admin-only by construction: only an admin holds a uri."
     },
+    "announce_nearby_needs_point": {
+      "text": "People nearby see this, but cannot join it yet: joining a circle needs a connection point (the same Wi-Fi is not enough yet). Set one in Settings, Connection.",
+      "doc": "Under Also announce, on an invite that names no relay (this device has no connection point): a join leaves only as the joiner's circle address, which a local network does not carry, so nobody nearby can join it yet."
+    },
     "announce_nearby_done": {
       "text": "Announced to {{reached}} of {{peers}} nearby",
       "doc": "Real reach, like an ask: peers the transport handed it to."
@@ -369,6 +385,10 @@
     "announce_nearby_nobody": {
       "text": "Nobody nearby right now — open Nearby first",
       "doc": "The room is empty or this device is not listening; nothing was sent."
+    },
+    "announce_nearby_not_in_room": {
+      "text": "You are not in the Nearby room yet: open Nearby first, then announce",
+      "doc": "Others are listed nearby, but this device has not entered the Nearby room (no room key: Nearby not opened since the app started); nothing was sent. The room is entered by opening Nearby, where the person chooses who they are there."
     },
     "announce_nearby_failed": {
       "text": "Could not announce it here",
@@ -386,14 +406,34 @@
       "text": "This invite is no longer valid. Ask whoever invited you for a new one.",
       "doc": "The inviter's device refused the join: the code is unknown, expired or rotated away (`invalid-or-expired-code`)."
     },
+    "join_pair_missing": {
+      "text": "Your app did not send everything this circle needs to let you in. Update the app and try this invite again.",
+      "doc": "The inviter's device refused the join: the request did not carry, signed by the joiner, what lets the members recognise their next key (`join-pair-missing`). An older app leaves it out."
+    },
+    "own_invite": {
+      "text": "You are not in this circle now, and this invite was made on your own device, so it cannot let you in. Ask another admin for an invite.",
+      "doc": "The joiner opened an invite their own device made, for a circle they are not in now. Nobody can admit themselves (`own-invite`)."
+    },
+    "pair_full": {
+      "text": "This is a conversation between two people, and it has two already. Nobody else can join it.",
+      "doc": "A join refused: the invite is into a pair circle (a contact conversation) that already holds two people."
+    },
+    "cannot_reach_you": {
+      "text": "This circle cannot reach you this way: it keeps no shared pod, and you asked without a connection point. Ask for an invite with a connection point, or set one, and try again.",
+      "doc": "A join refused by the admin: asked over NKN, into a circle with no shared pod that would reach the joiner afterwards."
+    },
     "join_refused": {
       "text": "The circle did not let you in with this invite. Ask whoever invited you for a new one.",
       "doc": "The inviter's device refused the join for a reason it does not name (`join-refused`, the catch-all of the closed refusal set)."
     }
   },
-  "members": {
+  "members_one": {
+    "text": "{{count}} member",
+    "doc": "Member count on a circle tile and the circle header, for one member; {{count}} interpolated."
+  },
+  "members_other": {
     "text": "{{count}} members",
-    "doc": "Member count on a circle tile; {{count}} interpolated."
+    "doc": "Member count on a circle tile and the circle header, for more than one (or none); {{count}} interpolated."
   },
   "admin_via": {
     "founder": {
@@ -421,6 +461,12 @@
     "acknowledge": {
       "text": "Got it",
       "doc": "The one button on the caretaker notice. Tapping it emits the caretaker’s own signed statement (the acknowledgeCaretaker op), which is what stops the notice repeating. The device must never sign on render: the whole value of the signature is that it means the person SAW it, not that a screen was drawn."
+    }
+  },
+  "sharing": {
+    "can_be_copied": {
+      "text": "What you share in a circle, its members can copy and pass on. Basis cannot take it back.",
+      "doc": "Said once, in the conversation, after the first line this person shared in any circle; to them alone (shareNotice.js). One line on how sharing works, instead of a notice per feature. The limits page says the same. Wording by Frits, 2026-12-25."
     }
   },
   "membership": {
@@ -467,6 +513,14 @@
     "leaving_note_held": {
       "text": "Left — your main device is offline. The circle goes once it is back.",
       "doc": "The same, when the main device is offline: the leave waits for it."
+    },
+    "write_after_leave": {
+      "text": "You left this circle, so nothing is added to it.",
+      "doc": "A write (a list, an entry, a share) into a circle the person has left: refused, nothing is written."
+    },
+    "write_after_removal": {
+      "text": "You are no longer a member of this circle, so nothing is added to it.",
+      "doc": "A write (a list, an entry, a share) into a circle an admin removed the person from: refused, nothing is written."
     },
     "not_reachable": {
       "text": "You cannot reach {{name}} yet. Changes arrive as soon as {{name}} or another member is online again.",
@@ -543,9 +597,71 @@
     "unnamed": {
       "text": "Circle without a name",
       "doc": "A circle's tile, header and Today tag when nobody's name for it reached this device (joined through an invite that carried none): never its key."
+    },
+    "filter_hint": {
+      "text": "Find a circle by name",
+      "doc": "The name filter in the Circles list's header: the field's placeholder and label. It filters by the name shown, nothing inside a circle."
+    },
+    "filter_none": {
+      "text": "No circle is named “{{query}}”.",
+      "doc": "The Circles list when the name filter leaves no circle: said instead of an empty list."
+    },
+    "add_title": {
+      "text": "Add a circle",
+      "doc": "Title of the Circles \"+ Add\" window."
+    },
+    "add_new_sub": {
+      "text": "Start a new one and invite people",
+      "doc": "The quiet line under \"Make a circle\" in the Circles \"+ Add\" window and the empty list."
+    },
+    "add_join_sub": {
+      "text": "Scan its code or paste its link",
+      "doc": "The quiet line under \"I have an invitation\" in the Circles \"+ Add\" window and the empty list."
     }
   },
   "tile": {
+    "you": {
+      "text": "You",
+      "doc": "A circle tile's preview of the person's own last line, in front of it ('You: …'); the circle's own answer has no name in front."
+    },
+    "said": {
+      "chore_claimed": {
+        "text": "{{noun}} '{{title}}' is taken{{when}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task taken by the person; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_theirs": {
+        "text": "{{noun}} '{{title}}' is {{name}}'s{{when}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task now someone's ({{name}}); {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_given": {
+        "text": "{{noun}} '{{title}}' is assigned{{when}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task assigned to someone; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_open": {
+        "text": "{{noun}} '{{title}}' is nobody's now.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given back to nobody; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_due": {
+        "text": "{{noun}} '{{title}}' is on {{when}}.",
+        "doc": "A circle tile's preview of the circle's own answer about a task given a day; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_removed": {
+        "text": "{{noun}} '{{title}}' is removed.",
+        "doc": "A circle tile's preview of the circle's own answer about a task removed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_edited": {
+        "text": "{{noun}} '{{title}}' is changed.",
+        "doc": "A circle tile's preview of the circle's own answer about a task changed; {{noun}} is the declared noun (noun.task), never the household bot's word."
+      },
+      "chore_held": {
+        "text": "{{noun}} '{{title}}' is held by {{who}}{{when}}.",
+        "doc": "A circle's tile: its answer that a task is held, by whom and when, named by the declared noun."
+      },
+      "chore_nobody": {
+        "text": "{{noun}} '{{title}}' has nobody yet{{when}}.",
+        "doc": "A circle's tile: its answer that nobody holds a task yet, named by the declared noun."
+      }
+    },
     "menu": {
       "pin": {
         "text": "Pin to top",
@@ -582,6 +698,10 @@
       "take_out": {
         "text": "Take out",
         "doc": "Tile menu — back into the list (the same act, undone)."
+      },
+      "put_away_sub": {
+        "text": "Out of the list, still a member",
+        "doc": "Tile menu — the grey line under \"Put away\": the circle leaves the list, your place in it stays."
       }
     }
   },
@@ -616,12 +736,8 @@
     "doc": "Shown while circles are being fetched."
   },
   "back_mydata": {
-    "text": "← My data",
+    "text": "‹ My data",
     "doc": "Back link from a screen behind My data (availability, shared with me, blocked) to My data — one key for all of them."
-  },
-  "back": {
-    "text": "← circles",
-    "doc": "Back link from a circle detail view to the launcher."
   },
   "persona_default_name": {
     "text": "Your default persona",
@@ -643,6 +759,14 @@
     "paste_placeholder": {
       "text": "Paste a code, a link or a claim line",
       "doc": "Me → Scan on web (no camera): the paste prompt."
+    },
+    "botlink_for_chat": {
+      "text": "This code is for the chat with your bot: paste it there.",
+      "doc": "A scanned or pasted bot-link offer (onderling-koppel:): the app made it for the chat with the person's bot, so the scanner says where it goes and opens nothing."
+    },
+    "not_for_here": {
+      "text": "This code does not belong here. Scan it from Scan, or open what it is for.",
+      "doc": "A scanner opened for one purpose (connecting a screen) read a code of another kind: it routes only its own kind and says so."
     }
   },
   "membercard_close": {
@@ -683,16 +807,24 @@
       }
     },
     "delivery": {
+      "relay_gave_up_hint": {
+        "text": "The connection point stopped trying · tap to send again",
+        "doc": "Beside a message's own delivery words: the connection point (relay) it waited at gave up on it (its time limit or a cap). That is the connection point's word, not proof it failed, so the message keeps its state; tapping sends it again under the same id, and a confirmation clears this line."
+      },
       "on_its_way": {
         "text": "Sent to {{reached}} of {{of}}; the rest follows",
         "doc": "A circle line went to the members whose address this device knew; the others had none yet. It goes to each of them by itself when their address arrives, and this line then returns to the usual words. {{reached}} counts sends, never confirmations."
+      },
+      "on_its_way_short": {
+        "text": "{{reached}} of {{of}}",
+        "doc": "Beside the one tick under my own line while some recipients wait for an address: how many it went to. The whole sentence (on_its_way) comes back after a tap and is the screen reader's label."
       },
       "waiting_for_connection": {
         "text": "Not sent yet: waiting for a connection",
         "doc": "A message still sending after a while: it waits on this device until there is a connection, and goes by itself."
       },
       "maybe_received": {
-        "text": "Sent · not confirmed yet",
+        "text": "Sent, not confirmed yet",
         "doc": "It left this device. Whether it arrived is unknown unless the other person chose to confirm."
       },
       "stored": {
@@ -719,6 +851,22 @@
         "text": "Not sent: this persona has no connection to the circle (tap to retry)",
         "doc": "The circle belongs to one of your personas and that persona has no connection of its own to the circle's relay right now, so the message did not leave (it is never sent under another identity). Retryable once the connection is back."
       },
+      "history_waiting": {
+        "text": "Waiting for an answer from another member of this circle. It goes by itself after that.",
+        "doc": "A line written in a circle whose history a restored device is still getting back: kept here, signed and sent by itself once a member answered. Not a failure, no retry."
+      },
+      "retire_waiting": {
+        "text": "Waiting until you retire your other devices. It goes by itself after that.",
+        "doc": "A line written on a restored device that still speaks from an address the members have retired: kept here, signed and sent by itself once the person retired their other devices. Not a failure, no retry."
+      },
+      "history_or_retire_waiting": {
+        "text": "Waiting for an answer from another member of this circle, or until you retire your other devices. It goes by itself after that.",
+        "doc": "A line written on a restored device that still has to retire the person's other devices, in a circle where no member answered: they may be away, or may have retired the address this device came back at (nobody tells it). Either one lets the line go: kept here, signed and sent by itself. Not a failure, no retry."
+      },
+      "address_waiting": {
+        "text": "Waiting for your new address in this circle, from your other device. Once it is here, this goes by itself.",
+        "doc": "A line written while another device of the person moved their address in the circle and this one does not have the new one yet: kept here, signed and sent by itself once it has. Not a failure, no retry."
+      },
       "held_waiting": {
         "text": "Waiting for a connection. It goes by itself once there is one.",
         "doc": "A message to a contact is held on this device because it has no connection to send on (no connection point yet). Not a failure: it leaves by itself once there is one, and the bubble moves on. Pairs with the pending state."
@@ -730,6 +878,14 @@
       "peer_unreachable": {
         "text": "Not reached, maybe offline (tap to retry)",
         "doc": "A message to one person did not reach them right now: their device is not on any connection point we share. Retryable."
+      },
+      "wire_older": {
+        "text": "Not sent: this device has an older Basis. Update Basis to talk to each other again",
+        "doc": "A send the send gate refused because the other side refused this device's Basis version; nothing left this device."
+      },
+      "wire_peer_older": {
+        "text": "Not sent: the other side uses an older Basis. Once it is updated you talk again",
+        "doc": "A send the send gate refused because this device refuses the other side's older Basis version; nothing left this device."
       }
     },
     "unknown_sender": {
@@ -752,17 +908,21 @@
     },
     "failed": {
       "text": "That did not work.",
-      "doc": "The shared act strip: the act failed and nothing said why. Stays until the next act or a tap."
+      "doc": "The shared act strip: the act failed and nothing said why. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
+    },
+    "held_history": {
+      "text": "Not sent yet: this device is still getting its history back after the restore. Try again once it has caught up.",
+      "doc": "The shared act strip: a restored device's act in a circle whose history has not answered yet (restoreHold.js `history-loading`); nothing was signed or sent. Stays like a failure."
     },
     "failed_with": {
       "text": "That did not work: {{error}}",
-      "doc": "The shared act strip: the act failed with words from the op or the error. Stays until the next act or a tap."
+      "doc": "The shared act strip: the act failed with words from the op or the error. Stays until the next act, a tap on it, or the next touch once it has shown a moment (actState.js)."
     }
   },
   "tabs": {
     "conversation": {
-      "text": "Conversation",
-      "doc": "SP-13.3 — circle bottom-tab label (board examples 1-3, always first)."
+      "text": "Chat",
+      "doc": "A circle's first tab, under its name (always there, always first): the circle's chat. The same word as its switch in circle settings."
     },
     "noticeboard": {
       "text": "Noticeboard",
@@ -821,12 +981,12 @@
   },
   "scope": {
     "self": {
-      "text": "only you",
-      "doc": "Message scope badge — private to you (not shared with the circle)."
+      "text": "Only you",
+      "doc": "Who can read a chat line, first on the grey line under its bubble (chatLineFoot): kept to you, not shared with the circle."
     },
     "circle": {
-      "text": "whole circle",
-      "doc": "Message scope badge — reaches every member of the circle."
+      "text": "Whole circle",
+      "doc": "Who can read a chat line, first on the grey line under its bubble (chatLineFoot): every member of the circle."
     }
   },
   "calendar": {
@@ -978,7 +1138,7 @@
   "help": {
     "circle_name": {
       "text": "Help",
-      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot) — the tile + circle header title. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
+      "doc": "Display name of the first-run help circle (the standing 1:1 with the Onderling-bot): the circle's own stored name. Opened, it reads as the bot's contact, whose head says the bot's name (circle.onboarding.help_name), not this one. Distinct from the BOT's name (circle.onboarding.help_name = 'Onderling'); named after the circle's purpose so the header never falls back to the raw id 'cc-help'."
     },
     "consent_prompt": {
       "text": "I don't have a set answer for that. Shall I ask the confidential assistant? Your question would then be forwarded.",
@@ -1143,8 +1303,8 @@
       "doc": "SP-13.4 — a11y group label on the Chat | Screen pill."
     },
     "attach": {
-      "text": "Attach a photo",
-      "doc": "media P1 — circle composer attach button (sealed media path); only shown when the circle has a content seal strategy."
+      "text": "Add something",
+      "doc": "The composer \"+\" (aria label and title, both shells): opens the menu of what can be added here."
     },
     "bot_header": {
       "text": "the circle assistant",
@@ -1157,6 +1317,10 @@
     "provenance_llm": {
       "text": "· answered with help from the language model",
       "doc": "Bulletin restyle — transparency badge under a bot answer that used the language model. Only shown when the message carries payload.provenance."
+    },
+    "attach_title": {
+      "text": "Add to {{name}}",
+      "doc": "The title of the composer's \"+\" window: what can be added here, named for the circle (or contact) it adds to."
     }
   },
   "advanced": {
@@ -1522,8 +1686,8 @@
       "doc": "A block's cap. n = how many rows."
     },
     "plus": {
-      "text": "Add",
-      "doc": "Vandaag → the '+' beside 'Pas aan': add an own note or an own appointment (the person's own store; never a circle)."
+      "text": "Assistant",
+      "doc": "The '+' and the panel it opens: the person's own assistant (a conversation with their own model, slash commands and forms) and what they can make. Its title, and the '+''s name when closed."
     },
     "plus_own": {
       "text": "Own {{noun}}",
@@ -1585,9 +1749,105 @@
       "text": "Say what you want — \"note: milk\"",
       "doc": "The free line at the top of the \"+\" sheet: placeholder with two examples of what can be typed."
     },
+    "plus_undo": {
+      "text": "Undo",
+      "doc": "The \"+\" card after an act that was done at once (how the app looks): the button that puts it back."
+    },
+    "plus_keep": {
+      "text": "Keep it",
+      "doc": "The \"+\" card after an act that was done at once: the button that leaves it as it is now."
+    },
     "plus_own_confirm": {
       "text": "“{{line}}”: {{act}}. Shall I do that?",
       "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
+    },
+    "plus_post_ask": {
+      "text": "Ask the circle: “{{text}}”?",
+      "doc": "The \"+\" card for an ask to a circle's board (it reaches every member, so it waits for a yes): the ask itself, the circle on the button."
+    },
+    "plus_message_ask": {
+      "text": "Send “{{text}}” to the circle?",
+      "doc": "The \"+\" card for a message to a circle (\"stuur een bericht naar de kring: ik ben later\"): the message itself, one button per circle; it reaches everyone, so nothing is sent before a button."
+    },
+    "plus_message_remember": {
+      "text": "Next time without asking, when I type it myself",
+      "doc": "The \"+\" card for a message the person typed, to one place: a box; kept on the persona when the message went, taken off in Mij. A line a model worded never has it."
+    },
+    "plus_reply_from": {
+      "text": "From your thread with {{name}}",
+      "doc": "The \"+\" conversation, under a line sent on to a person or a bot: above their first line back, which stands between quotes."
+    },
+    "plus_reply_circle": {
+      "text": "In {{name}}, after your line",
+      "doc": "The same, for a circle: the first line by another member after it, which need not be an answer."
+    },
+    "plus_reply_open": {
+      "text": "Open",
+      "doc": "The same quote: the button to that thread or circle."
+    },
+    "plus_message_ask_to": {
+      "text": "Send “{{text}}”?",
+      "doc": "The \"+\" card for a message to a person or a bot: the message itself; who gets it is on each button. Nothing is sent before a button."
+    },
+    "plus_message_to": {
+      "text": "To {{name}}",
+      "doc": "The \"+\" card's button that sends the message to this person or bot."
+    },
+    "plus_message_waiting": {
+      "text": "This goes to {{name}} as soon as there is a connection.",
+      "doc": "What the \"+\" says when a message from its card is kept on this device until there is a connection."
+    },
+    "plus_message_filtered": {
+      "text": "{{name}} asks to leave out sensitive details; they were taken out.",
+      "doc": "Added after a sent message when the contact asks for a filter and it changed the words that left."
+    },
+    "plus_message_nobody": {
+      "text": "I cannot send that: I see no message, or nobody by that name in your circles and contacts.",
+      "doc": "The \"+\" was asked to send a message, but there are no words to send or no circle or contact has that name."
+    },
+    "plus_message_sent": {
+      "text": "Sent to {{name}}.",
+      "doc": "What the \"+\" says after a message from its card went to a circle: the circle's name."
+    },
+    "plus_circle_confirm": {
+      "text": "Put “{{line}}” in as {{act}}?",
+      "doc": "The \"+\" card for an act that lands on the other members' screens (an appointment, a task), shown first even where one circle reads the line: the line, what it becomes (circle.vandaag.plus_card_act.*), the circle on the button; nothing runs before it."
+    },
+    "plus_setting_ask": {
+      "assistant-memory_off": {
+        "text": "Stop keeping this conversation? Every message then stands on its own.",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-memory_short": {
+        "text": "Keep only the last few messages of this conversation from now on?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-memory_long": {
+        "text": "Keep more of this conversation from now on: the last messages, and later also what I know about the household?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_nl": {
+        "text": "Reply to you in Dutch from now on?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_en": {
+        "text": "Reply to you in English from now on?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      },
+      "assistant-language_auto": {
+        "text": "Reply to you in the language you write in from now on?",
+        "doc": "The \"+\" card when the person's own model proposes to change a setting of this conversation: what would change. Nothing has changed yet."
+      }
+    },
+    "plus_card_act": {
+      "calendar_addEvent": {
+        "text": "an appointment in the circle's calendar",
+        "doc": "What a \"+\" line becomes in a circle's calendar, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      },
+      "tasks_addTask": {
+        "text": "a chore for the circle",
+        "doc": "What a \"+\" line becomes in a circle's chores, in the card that confirms it (circle.vandaag.plus_circle_confirm)."
+      }
     },
     "plus_circle_ask": {
       "text": "“{{line}}”: in which circle?",
@@ -1638,7 +1898,7 @@
       "doc": "The free line could not be read: the person fills the fields."
     },
     "plus_no_model": {
-      "text": "No model of your own is set. Without one, the fixed phrases work (like \"put milk on Groceries\" or \"note: ...\"), the buttons below, and \"help\". To set a model: {{path}}.",
+      "text": "No model of your own is set, and this test version of Onderling offers none. Without one, the fixed phrases work (like \"put milk on Groceries\" or \"note: ...\"), the buttons below, and \"help\". To set a model: {{path}}.",
       "doc": "The \"+\" with NO own model set, for a line the plain reading did not take: no model is set, what works without one, and the way to the setting ({{path}}: the screens' own labels joined by arrows)."
     },
     "plus_act_saved": {
@@ -1654,19 +1914,19 @@
       "doc": "The \"+\": a read it ran (one the model picked) answered no items and carries no name to say it by."
     },
     "plus_model_refused": {
-      "text": "Your own model refuses the question (your key or your credit?). Your setting: {{path}}. The fixed phrases and the buttons still work.",
-      "doc": "The \"+\": the person's OWN model refused the call (their key, their credit, a 4xx); {{path}} is the way to their model setting. Never \"the admin knows\": it is their own route."
+      "text": "Your own model refuses the question: {{reason}}. Your setting: {{path}}. The fixed phrases and the buttons still work.",
+      "doc": "The \"+\": the person's OWN model refused the call (a 4xx); {{reason}} is what the provider answered (its own words, else its status), {{path}} the way to their model setting. Never \"the admin knows\": it is their own route."
     },
     "plus_model_slow": {
       "text": "Your own model is too slow to answer in time right now. Try again in a moment; the fixed phrases and the buttons still work.",
       "doc": "The \"+\": the person's own model did not answer in time (a timeout, after the retries)."
     },
     "plus_model_unreachable": {
-      "text": "Your own model cannot be reached right now. Try again later; the fixed phrases and the buttons still work.",
-      "doc": "The \"+\": the person's own model is set but could not be reached for this line."
+      "text": "Your own model cannot be reached right now: {{reason}}. Your setting: {{path}}. Try again later; the fixed phrases and the buttons still work.",
+      "doc": "The \"+\": the person's own model is set but could not be reached for this line; {{reason}} is the provider's or the connection's own words, {{path}} the way to their model setting."
     },
     "plus_route_none": {
-      "text": "No model of your own is set: the fixed phrases and the buttons work.",
+      "text": "No model of your own is set (this test version offers none): the fixed phrases and the buttons work.",
       "doc": "The line at the top of the \"+\" conversation when no own model is set."
     },
     "plus_route_confidential": {
@@ -1763,11 +2023,19 @@
     },
     "onboarding_handle_failed": {
       "text": "Your name could not be saved. Please try again.",
-      "doc": "The name card could not save (any refusal other than a taken name)."
+      "doc": "A name could not be saved (Today's name card, or \"Your name\" in the person's own editor)."
     },
     "onboarding_handle_unusable": {
       "text": "Use letters or digits in your name.",
-      "doc": "What was typed holds nothing a name can be made of (only symbols)."
+      "doc": "What was typed as a name (Today's name card, or \"Your name\") holds nothing a name can be made of (only symbols)."
+    },
+    "onboarding_handle_bot": {
+      "text": "That name belongs to a bot in one of your circles. Choose another name.",
+      "doc": "A name typed as the person's name (Today's name card, \"Your name\", the settings) is the name a current bot of one of their circles goes by: not saved, since the roster refuses it."
+    },
+    "onboarding_handle_partly": {
+      "text": "Partly saved: your name in circles changed, the name on your card did not. Please try again.",
+      "doc": "The person's name: the name in circles was saved, the name on their card could not be (Today's name card, \"Your name\", the settings)."
     },
     "onboarding_intro_title": {
       "text": "New to Basis?",
@@ -1833,6 +2101,10 @@
       "text": "You have no connection point yet",
       "doc": "Today card when this device knows no relay (there is no baked-in one)."
     },
+    "onboarding_reach_nobody": {
+      "text": "Nobody can reach you now: you have no connection point and NKN is off. Add a connection point, or switch NKN on there for a contact or for yourself.",
+      "doc": "Today card with no connection point AND NKN off for this profile: nobody can reach the person (decision 2026-12-03). Plain words, the button opens the connection points."
+    },
     "onboarding_reach_hint": {
       "text": "Messages wait until there is one. What works already: Nearby, a code you scan together, and the connection point that comes with an invite.",
       "doc": "What waits, and what works already without a relay. Plain sentences, no dash constructions."
@@ -1840,6 +2112,18 @@
     "onboarding_reach_add": {
       "text": "Add a connection point",
       "doc": "Opens the connection points."
+    },
+    "onboarding_retire_title": {
+      "text": "Your old device still counts as you",
+      "doc": "Today's set-up card title after a restore, from its first start until a retire of the other devices goes through (also when none was tried yet)."
+    },
+    "onboarding_retire_hint": {
+      "text": "Your other devices are not retired yet. Until then your old device still counts as you, and sending in your circles can fail.",
+      "doc": "Today's set-up card after a restore: the other devices are not retired yet (none tried, or one stopped part way); until then the old device counts as the person."
+    },
+    "onboarding_retire_finish": {
+      "text": "Retire my other devices",
+      "doc": "The retire card's button, in the Settings item's own words: opens Retire my other devices (the circles, and I was the only one in these)."
     },
     "plus_line_read": {
       "text": "Read",
@@ -1901,6 +2185,58 @@
       "text": "'{{line}}': not done. Nothing was stored.",
       "doc": "The \"+\" conversation: a card (which place, or make a list) was answered with Cancel; the line was not done and nothing was stored."
     },
+    "plus_send_ask": {
+      "text": "Before this goes to {{host}}",
+      "doc": "The \"+\" card before text that looks like a bank account, citizen number, phone number or e-mail address goes to a model a company runs: heading, with the host."
+    },
+    "plus_send_ask_unnamed": {
+      "text": "Before this goes to your model",
+      "doc": "The same card where the route has no host to name."
+    },
+    "plus_send_found": {
+      "text": "“{{value}}” looks like {{kind}}.",
+      "doc": "The same card: one line per value found, with what it looks like (plus_send_kind_*)."
+    },
+    "plus_send_kind_iban": {
+      "text": "a bank account number",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_bsn": {
+      "text": "a citizen service number (BSN)",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_phone": {
+      "text": "a phone number",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_kind_email": {
+      "text": "an e-mail address",
+      "doc": "A kind of value the check knows by its form; in the card and in the list in Mij."
+    },
+    "plus_send_limit": {
+      "text": "This check knows what such a thing looks like, not what your text means.",
+      "doc": "The same card: what the check does not do, so nobody leans on it."
+    },
+    "plus_send_without": {
+      "text": "Send without it",
+      "doc": "The same card, first button: the model sees a placeholder."
+    },
+    "plus_send_written": {
+      "text": "Send as written",
+      "doc": "The same card, second button."
+    },
+    "plus_send_no": {
+      "text": "Not now",
+      "doc": "The same card, third button: nothing is sent."
+    },
+    "plus_send_remember": {
+      "text": "Do not ask again, do the same next time",
+      "doc": "The same card, a box: keeps the answer for the kinds shown, on the persona; taken off in Mij."
+    },
+    "plus_send_not_sent": {
+      "text": "Not sent to your model.",
+      "doc": "The \"+\" conversation, after \"Not now\" on that card."
+    },
     "plus_intro_own": {
       "text": "This is your own assistant. I work with your notes, appointments and lists.",
       "doc": "The \"+\" the first time a self's conversation opens, line 1: what it is (Fable's words, plan step B)."
@@ -1938,8 +2274,8 @@
       "doc": "A later open of the \"+\": the circles ({{circle}}, comma-separated) the person joined since they were last told; said once."
     },
     "plus_help_reads": {
-      "text": "I can show: {{reads}}",
-      "doc": "\"help\" in the \"+\": what it reads here ({{reads}}: its read ops by their \"/\" names), generated."
+      "text": "You can ask me to: {{reads}}",
+      "doc": "\"help\" in the \"+\": what it reads here ({{reads}}: each read op's description, as parts of one line: \"show the lists, show what is planned\"), generated."
     },
     "plus_help_makes": {
       "text": "I can make for you: {{acts}}",
@@ -1968,6 +2304,42 @@
     "plus_not_understood": {
       "text": "I did not understand that. Try for example: {{example}}",
       "doc": "The \"+\" when the model found nothing to do in a line: not understood, with one line it does read here that is close to what was typed ({{example}}). Fable's words."
+    },
+    "page_name": {
+      "text": "Name",
+      "doc": "Customise window: the row with the page's name, before Rename."
+    },
+    "page_circles": {
+      "text": "Circles on this page",
+      "doc": "Customise window: the row that opens which circles a page of one's own shows."
+    },
+    "remove_from_page": {
+      "text": "Remove from this page",
+      "doc": "Customise window: the red text button inside an opened block; takes the block off the page."
+    },
+    "new_page_tab": {
+      "text": "+ New page",
+      "doc": "Customise window: the last of the page tabs; makes a new page."
+    },
+    "block_open": {
+      "text": "Choices for {{name}}",
+      "doc": "Customise window: what a screen reader says for the mark that opens or closes a block's choices."
+    },
+    "pick_back": {
+      "text": "Back",
+      "doc": "Customise window: back from a list of circles to the page."
+    },
+    "page_name_save": {
+      "text": "Save",
+      "doc": "Customise window: saves the page's new name."
+    },
+    "add": {
+      "text": "Add",
+      "doc": "Customise window: adds a block to the page, at the end of its row."
+    },
+    "chosen": {
+      "text": "Chosen",
+      "doc": "Customise window: under the one circle picked in a list."
     }
   },
   "screens": {
@@ -2205,7 +2577,7 @@
         "doc": "α.1d — add-recipe input placeholder."
       },
       "back_to_book": {
-        "text": "← all screens",
+        "text": "‹ all screens",
         "doc": "α.1d — go from recipe edit to book."
       },
       "recipe_missing": {
@@ -2467,6 +2839,14 @@
     }
   },
   "settings": {
+    "own_agents_hint": {
+      "text": "Off: a bot or agent in this circle cannot send you anything.",
+      "doc": "Under the switch Agents may contact me in a circle's settings: what switching it off does."
+    },
+    "own_tasks_hint": {
+      "text": "A task you take in this circle also stands on your own list, My things, while it is yours.",
+      "doc": "Under the \"Tasks → My things\" row of a circle's settings (the person's own part): what the switch does."
+    },
     "decisionDeadline": {
       "text": "Deciding time",
       "doc": "Settings axis label — how long a governed decision stays open before an admin may force it."
@@ -2547,6 +2927,30 @@
       "share": {
         "text": "Share",
         "doc": "The capability-matrix label for the share verb (an appointment shared: calendar shareEvent), beside the other verb labels (L1052)."
+      },
+      "submit": {
+        "text": "Submit",
+        "doc": "The label of the submit verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "approve": {
+        "text": "Approve",
+        "doc": "The label of the approve verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "reject": {
+        "text": "Reject",
+        "doc": "The label of the reject verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "revoke": {
+        "text": "Revoke",
+        "doc": "The label of the revoke verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "archive": {
+        "text": "Archive",
+        "doc": "The label of the archive verb in a capability row (verb and noun), beside the other verb labels."
+      },
+      "unarchive": {
+        "text": "Unarchive",
+        "doc": "The label of the unarchive verb in a capability row (verb and noun), beside the other verb labels."
       }
     },
     "verb_what": {
@@ -2743,15 +3147,19 @@
     },
     "wakeNudges": {
       "text": "Wake this device for new messages",
-      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; off by default)."
+      "doc": "offline delivery M1 — the wake-nudges device toggle (registers the push token on the relay; on by default: decisions 2026-07-31)."
     },
     "wakeNudges_hint": {
-      "text": "Off by default. When on, the connection point sends an empty wake signal through your platform's push service when a message is waiting. That service only learns that something is pending, and when — never from whom or what.",
-      "doc": "offline delivery M1 — states the metadata floor: what the push service learns."
+      "text": "On by default. The connection point sends an empty wake signal through your platform's push service when a message is waiting. That service only learns that something is pending, and when — never from whom or what. The connection point you use can tell that your circles there belong to one device; other connection points cannot.",
+      "doc": "offline delivery M1 — states the metadata floor: what the push service learns, and the push-token concession (decisions 2026-07-31: the relay you use can tell your circles apart)."
     },
     "wakeNudges_disabled": {
       "text": "Not available on this platform — an open tab already receives live.",
       "doc": "offline delivery M1 — shown where the platform has no OS push path (web)."
+    },
+    "wakeNudges_not_built": {
+      "text": "This version cannot wake your phone yet.",
+      "doc": "The phone wake switch, greyed where this build carries no push yet (expo-notifications not in it): on by default, so it says why it is off (Fable 2026-12-22, L767)."
     },
     "relay_applied": {
       "text": "Connection point set: {{url}}",
@@ -2887,6 +3295,14 @@
       "text": "{{what}}: {{to}}",
       "doc": "A proposal sets a setting; {{what}} the setting, {{to}} its new option."
     },
+    "change_who": {
+      "text": "Who decides “{{what}}”: {{to}}",
+      "doc": "A proposal changes who decides an action; {{what}} the action (the governance screen's word), {{to}} the decision class."
+    },
+    "kinds_none": {
+      "text": "nothing",
+      "doc": "A proposal turns every kind of the conversation off: what the conversation contains then."
+    },
     "change_other": {
       "text": "and {{n}} more",
       "doc": "The rest of a proposal's changes, counted."
@@ -2906,6 +3322,10 @@
     "send_proposal": {
       "text": "Send proposal →",
       "doc": "Save-button label when consensus is required."
+    },
+    "proposal_sent": {
+      "text": "Proposal sent: {{what}}. It applies once enough votes are in.",
+      "doc": "After Send proposal: the change waits for the admins' vote; {{what}} lists what it changes."
     },
     "pending": {
       "text": "Changes need co-admin approval before they apply.",
@@ -3173,69 +3593,21 @@
       "text": "My settings for this circle",
       "doc": "Personal override sheet heading (board 6A)."
     },
-    "chatOff": {
-      "text": "Turn chat off",
-      "doc": "Override: silence this circle's chat for me."
-    },
-    "revealOpen": {
-      "text": "Show my name to all members",
-      "doc": "Override: reveal my real name circle-wide."
-    },
     "agentsMayContactMe": {
       "text": "Agents may contact me",
       "doc": "Override: allow LLM agents to address me."
-    },
-    "push": {
-      "text": "Push notifications",
-      "doc": "Override section: split push toggles (P6.M4 · board 6A)."
-    },
-    "pushOnMention": {
-      "text": "Push when @you",
-      "doc": "Push when someone @mentions me — default on."
-    },
-    "pushOnEveryMessage": {
-      "text": "Push on every message",
-      "doc": "Push on every message in this circle — default off."
-    },
-    "flowThrough": {
-      "text": "Flow-through to My things",
-      "doc": "Override section: route circle items into my personal circle."
     },
     "tasksToPersonal": {
       "text": "Tasks → My things",
       "doc": "Override: claimed circle tasks land in my personal list."
     },
-    "calendarToPersonal": {
-      "text": "Calendar → my calendar",
-      "doc": "Override: circle events also show in my calendar."
-    },
     "notices": {
       "text": "Lines I want to see",
       "doc": "Member override: the private per-kind choice over the circle’s notice defaults (decision 4)."
-    }
-  },
-  "member": {
-    "notifications": {
-      "section_title": {
-        "text": "Notifications",
-        "doc": "α.5b · audit #6 — heading of the per-circle push-toggles block on the personal override sheet (board 6A)."
-      },
-      "on_mention": {
-        "text": "On @-mention",
-        "doc": "α.5b — push toggle: notify me when someone @-mentions me in this circle (default on)."
-      },
-      "on_message": {
-        "text": "On every message",
-        "doc": "α.5b — push toggle: notify me for every new chat message in this circle (default off — noisy)."
-      },
-      "on_new_item": {
-        "text": "On new item",
-        "doc": "α.5b — push toggle: notify me when a new noticeboard / agenda / task / announcement item is added in this circle (default on)."
-      },
-      "on_proposal": {
-        "text": "On new proposal",
-        "doc": "α.5b — push toggle: notify me when a multi-admin voorstel (P6.2) is created in this circle (default on)."
-      }
+    },
+    "fold": {
+      "text": "{{app}} · {{on}} of {{total}}",
+      "doc": "A circle's settings, the person's own part: the closed fold of one app's capabilities — the app's name and how many of them the person takes part in."
     }
   },
   "availability": {
@@ -3383,9 +3755,35 @@
       "text": "Who offers this",
       "doc": "Heading over the matches the asker sees under their own ask on the noticeboard (released offerings only)."
     },
+    "ask": {
+      "button_away": {
+        "text": "Ask (away: may take a day)",
+        "doc": "The Ask button when the member says they are away."
+      },
+      "field": {
+        "text": "Your question",
+        "doc": "Label and placeholder of the question field under Ask."
+      },
+      "sent": {
+        "text": "Sent. The answer comes in your messages.",
+        "doc": "After sending a question about an offering."
+      },
+      "not_private": {
+        "text": "Not sent. It cannot go to them privately now. Try again later.",
+        "doc": "The question was not sent: no seal could be made for that member, and a question never goes unsealed."
+      },
+      "failed": {
+        "text": "Not sent. Try again later.",
+        "doc": "The question was not sent, for any other reason."
+      },
+      "open": {
+        "text": "Open the conversation",
+        "doc": "After a question was sent: open the conversation with them."
+      }
+    },
     "match_ask": {
       "text": "Ask",
-      "doc": "Under my ask: open the contact thread with this match."
+      "doc": "Under my ask and on a member card: ask this member about what they offer."
     },
     "match_skip": {
       "text": "Skip",
@@ -3625,6 +4023,10 @@
       "text": "No admin is online right now — try again later. The invitation stays valid.",
       "doc": "The no-admin-online notice at join (J-NP2). Without it this failure is indistinguishable from a broken invite, and nobody retries."
     },
+    "join_no_own_route": {
+      "text": "Your join could not be sent: this device has no connection that carries your own address. Set a connection point in Settings, Connection, and try again. The invitation stays valid.",
+      "doc": "At join, when the redeem found no route that carries the joiner's own per-circle address: no relay, or a relay the admin is not on. A local network (the Nearby room, the same Wi-Fi) does not count: it carries only this device's own key, never a circle address. With no connection point set at all it is said at once; with one coming up, after the wait. Never sent another way. Not the admin's absence; the joiner's fix is a connection point."
+    },
     "delivery_section": {
       "text": "Delivery",
       "doc": "My-data section for the two delivery settings."
@@ -3757,6 +4159,10 @@
       "text": "That is not a connection point address. It starts with ws:// or wss://.",
       "doc": "Shown when the typed address is not a websocket endpoint."
     },
+    "point_add_plain_ws": {
+      "text": "This address is not secured. A connection point outside your own device or home network starts with wss://.",
+      "doc": "Shown when the typed address is a plain ws:// address to a public host; such a point is only used over a secured (wss://) connection."
+    },
     "point_add_failed": {
       "text": "Added to the list, but connecting failed. It will keep trying.",
       "doc": "The point is recorded but the socket did not open — honest about both halves rather than reporting success."
@@ -3782,7 +4188,7 @@
       "doc": "Cancel removal."
     },
     "tab_conversation": {
-      "text": "Conversation",
+      "text": "Chat",
       "doc": "Nearby's first tab: the room chat (or, when not in it, one line and the way to join)."
     },
     "tab_questions": {
@@ -3837,6 +4243,14 @@
       "text": "This is a real join — the circle still checks you in.",
       "doc": "Note on every broadcast invite: nothing about the carrier weakens the gate."
     },
+    "invite_joined": {
+      "text": "You are in this circle.",
+      "doc": "Under a circle offered in the Nearby room when this device is already in it (the join from the offer worked); its one action opens the circle."
+    },
+    "action_open_joined": {
+      "text": "Open the circle",
+      "doc": "The one action on a Nearby room offer for a circle this device is in: opens that circle."
+    },
     "invite_expired": {
       "text": "This invitation has expired.",
       "doc": "A broadcast invite expires in minutes by design."
@@ -3875,15 +4289,23 @@
     },
     "menu_title": {
       "text": "Set up Nearby",
-      "doc": "The gear menu's title on Nearby; also the gear button's accessible name."
+      "doc": "The Nearby menu's title; the state line at the top of Nearby opens it."
+    },
+    "unknown_title": {
+      "text": "Nearby here",
+      "doc": "The state line at the top of Nearby while the app cannot tell yet whether the room sees you; it opens the Nearby menu like any state."
+    },
+    "state_door": {
+      "text": "Change",
+      "doc": "The word that ends the state line at the top of Nearby: the line opens the Nearby menu (how you are here, your card, the room chat)."
     },
     "menu_close": {
       "text": "Close",
-      "doc": "The gear menu's close button (its accessible name)."
+      "doc": "The Nearby menu's close button (its accessible name)."
     },
     "menu_here": {
       "text": "How you are here",
-      "doc": "The gear menu's first group: the three ways to be in the Nearby room."
+      "doc": "The Nearby menu's first group: the three ways to be in the Nearby room."
     },
     "here_visible": {
       "text": "Visible",
@@ -3891,15 +4313,15 @@
     },
     "here_visible_body": {
       "text": "People here see your name and card.",
-      "doc": "Under 'Visible' in the gear menu."
+      "doc": "Under 'Visible' in the Nearby menu."
     },
     "here_quiet": {
       "text": "Quiet for now",
-      "doc": "Gear menu, how you are here: see the room without being seen, for this visit only."
+      "doc": "Gear menu, how you are here: not seen and not seeing (no link is opened or answered), for this visit only."
     },
     "here_quiet_body": {
-      "text": "You see who is here, they do not see you. This once only.",
-      "doc": "Under 'Quiet for now' in the gear menu."
+      "text": "Nobody here sees you, and you see nobody either: names come over a link, and while quiet you open none. Your own devices stay in touch. This once only.",
+      "doc": "Under 'Quiet for now' in the Nearby menu."
     },
     "here_off": {
       "text": "Fully off",
@@ -3907,11 +4329,11 @@
     },
     "here_off_body": {
       "text": "Nothing is searched for and nothing is announced.",
-      "doc": "Under 'Fully off' in the gear menu."
+      "doc": "Under 'Fully off' in the Nearby menu."
     },
     "menu_show": {
       "text": "What you show",
-      "doc": "The gear menu's second group."
+      "doc": "The Nearby menu's second group."
     },
     "menu_appear_as": {
       "text": "You appear as {{name}}",
@@ -3927,11 +4349,11 @@
     },
     "menu_chat_off": {
       "text": "You do not see the conversation and nobody can say anything to you there.",
-      "doc": "Under the chat switch in the gear menu while it is off."
+      "doc": "Under the chat switch in the Nearby menu while it is off."
     },
     "menu_intro_again": {
       "text": "Read the introduction to Nearby again",
-      "doc": "The gear menu's last line."
+      "doc": "The Nearby menu's last line."
     },
     "card_title": {
       "text": "Your card",
@@ -4017,6 +4439,22 @@
       "text": "Asked {{sent}} of {{peers}} nearby",
       "doc": "Broadcast result. Names the real reach rather than claiming everyone heard it."
     },
+    "how_to_reach": {
+      "text": "To talk with {{name}}: ask the room, or share your card when they answer.",
+      "doc": "Nearby, a tap on a person with no card from them this visit: how to reach them (no claim about who they are; the room key is per visit)."
+    },
+    "ask_sent_left": {
+      "text": "Asked {{sent}} of {{peers}} nearby. Not reached: {{who}}.",
+      "doc": "Broadcast result when it missed someone: the real reach, then who was not reached and why ({{who}}: left_failed / left_held, joined)."
+    },
+    "left_failed": {
+      "text": "{{name}} (no connection)",
+      "doc": "One person an ask did not reach: the send could not go out."
+    },
+    "left_held": {
+      "text": "{{name}} (not arrived yet)",
+      "doc": "One person an ask did not reach yet: it waits until their device answers."
+    },
     "ask_heard": {
       "text": "Heard by {{heard}} of {{peers}} nearby",
       "doc": "Receipt count for a room ask: peers whose shell confirmed it landed (the same delivery receipt chat uses)."
@@ -4042,7 +4480,7 @@
       "doc": "Visibility banner heading in ghost mode."
     },
     "hidden_body": {
-      "text": "You can see who is around; they cannot see you.",
+      "text": "Nobody around sees you, and you see nobody either: names come over a link, and while hidden you open none.",
       "doc": "Visibility banner body in ghost mode."
     },
     "not_chosen_title": {
@@ -4109,6 +4547,18 @@
       "text": "This device cannot find people nearby: a browser has no Wi-Fi discovery or Bluetooth. Open Onderling on your phone to meet people here.",
       "doc": "Nearby's top line on a device that cannot discover anyone (a browser has no Wi-Fi discovery or Bluetooth): the room stays empty here; the phone is where people meet nearby."
     },
+    "unnamed_peer": {
+      "text": "Unnamed {{n}}",
+      "doc": "A person here who shows no name, numbered for this visit: never a piece of their key."
+    },
+    "unnamed_count_one": {
+      "text": "1 more here who isn't showing a name",
+      "doc": "Below the list: one person here shows no name and nothing offered; counted, not listed."
+    },
+    "unnamed_count": {
+      "text": "{{count}} more here who aren't showing a name",
+      "doc": "Below the list: how many here show no name and nothing offered; counted, not listed."
+    },
     "anon_peer": {
       "text": "someone",
       "doc": "Fallback row label when a peer has no derivable pseudonym."
@@ -4153,9 +4603,45 @@
       "text": "You shared how to reach you.",
       "doc": "Thread line after sharing."
     },
+    "reach_not_shared_address": {
+      "text": "Your card was not shared: it has no address on it. Your address is set to never be shared; you can change that under Settings → Connection.",
+      "doc": "Nearby, after pressing Share: nothing left, because the card names no address to write to: the person's address is set to never be shared."
+    },
+    "reach_not_shared_self": {
+      "text": "Your card was not shared: choose first who you are in this room, at the top of this screen.",
+      "doc": "Nearby, after pressing Share: nothing left, because no self entered the room (several are switched on and none was chosen for the room yet)."
+    },
+    "reach_not_shared_card": {
+      "text": "Your card was not shared: this device could not make your card. Try again.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device could not make or sign a card for the self in the room."
+    },
+    "reach_not_shared_room": {
+      "text": "Your card was not shared: you are no longer in the Nearby room.",
+      "doc": "Nearby, after pressing Share: nothing left, because this device is no longer in the Nearby room."
+    },
+    "reach_not_shared_failed": {
+      "text": "Your card could not be sent. Try again while you are both nearby.",
+      "doc": "Nearby, after pressing Share: the card could not be sent to the other person."
+    },
     "reach_received": {
       "text": "{{name}} shared how to reach them — you can now reach them from home.",
       "doc": "Thread line when their reach arrived (stored on this device like a business card)."
+    },
+    "reach_shared_with": {
+      "text": "You shared how to reach you with {{name}}.",
+      "doc": "Notice and thread line after sharing: names whom the card went to."
+    },
+    "card_at_door": {
+      "text": "{{name}} shared how to reach them. It waits in your requests until you accept.",
+      "doc": "A card shared in the room by someone you did not share yours with: held as a message request, shown here with Accept."
+    },
+    "held_accept": {
+      "text": "Accept",
+      "doc": "Accept the card waiting at the door: they go into your contacts."
+    },
+    "card_at_door_failed": {
+      "text": "That card could not be added. It is still in your requests.",
+      "doc": "Accept on a held card did not go through."
     },
     "reach_ask_back": {
       "text": "{{name}} shared how to reach them — share back?",
@@ -4175,19 +4661,23 @@
     },
     "share_card_with": {
       "text": "Share your card with {{name}}",
-      "doc": "On an answer to my ask: hand over how to reach me (my own address, the relay) and ask for theirs. The only way from the room to a contact."
+      "doc": "On an answer to my ask: hand over my contact card (the card of the self I am in the room as) and ask for theirs. The only way from the room to a contact."
     },
     "earlier_in_room": {
       "text": "Earlier, in the room",
       "doc": "A contact thread: the header of a kept Nearby visit with this person (shown after a card share; kept on this device only, for the person's chosen number of days)."
     },
     "my_ask_row": {
-      "text": "Your ask · heard by {{heard}} · {{min}} min left",
-      "doc": "The row for an ask I sent: the receipt count (same delivery receipt chat uses) and the clock (L66c)."
+      "text": "Your question: “{{text}}” · heard by {{heard}} · {{min}} min left",
+      "doc": "The row for an ask I sent: its own words, heard by how many (the receipts chat uses, at least everyone who answered), and the minutes it still stands."
     },
     "as_self": {
       "text": "You appear here as {{name}}.",
       "doc": "Nearby → You here: who this device enters the room as (follows the switcher's set; a label until the room has an address per self)."
+    },
+    "as_self_nobody": {
+      "text": "Nobody here sees you, and you see nobody either: names come over a link, and as nobody you open none. Your own devices stay in touch.",
+      "doc": "The own line in the Nearby room (menu row and under the face picker) when the level is Nobody: the device hides as under Quiet, so nobody sees it and it sees nobody."
     },
     "as_self_pick": {
       "text": "Who do you appear as here?",
@@ -4229,6 +4719,18 @@
       "text": "You can now be reached through {{name}}'s connection point.",
       "doc": "Said once after a scan when this device had no relay and now uses the card's; {{name}} is the contact."
     },
+    "point_adopt_ask": {
+      "text": "{{name}}'s card uses the connection point {{point}}. This device has no connection point of its own yet. Use {{point}} as yours too, so people can reach you through it?",
+      "doc": "Asked after adding a contact when this device has no connection point of its own: may it use the card's point as its own? Nothing changes without a yes. {{name}} the contact, {{point}} the host."
+    },
+    "point_adopt_yes": {
+      "text": "Use it",
+      "doc": "The yes to point_adopt_ask."
+    },
+    "point_adopt_no": {
+      "text": "Not now",
+      "doc": "The no to point_adopt_ask: the point still serves that contact."
+    },
     "header_one": {
       "text": "{{name}} shows what they offer",
       "doc": "Nearby's top line when one person here shows what they offer; {{name}} is their label."
@@ -4267,7 +4769,7 @@
     },
     "wizard1_yes": {
       "text": "Yes, as {{name}}",
-      "doc": "First-time wizard, step 1: become visible as the chosen self (the gear menu's Zichtbaar)."
+      "doc": "First-time wizard, step 1: become visible as the chosen self (the Nearby menu's Zichtbaar)."
     },
     "wizard1_yes_plain": {
       "text": "Yes",
@@ -4284,6 +4786,10 @@
     "wizard2_text": {
       "text": "This is what people here see of you. Nothing more.",
       "doc": "First-time wizard, step 2: what the card is."
+    },
+    "wizard2_name_becomes_yours": {
+      "text": "You have no name yet: this becomes your name, in your circles too.",
+      "doc": "First-time wizard, step 2, under the name field: shown only when the general persona has no name yet; the name typed becomes it."
     },
     "wizard2_name": {
       "text": "Name",
@@ -4319,10 +4825,10 @@
     },
     "wizard3_switch": {
       "text": "Take part in the conversation",
-      "doc": "First-time wizard, step 3: the chat switch (the same allow as the gear menu's)."
+      "doc": "First-time wizard, step 3: the chat switch (the same allow as the Nearby menu's)."
     },
     "wizard3_under": {
-      "text": "Everything you chose here is behind the gear in Nearby.",
+      "text": "Everything you chose here opens again from the line at the top of Nearby.",
       "doc": "First-time wizard, step 3: where these choices live afterwards."
     },
     "wizard_back": {
@@ -4391,6 +4897,10 @@
     }
   },
   "memberCard": {
+    "offerings": {
+      "text": "What they offer",
+      "doc": "Member card: heading over what this member offers here, each with an Ask button."
+    },
     "persona_lede": {
       "text": "What this member has revealed to you.",
       "doc": "Member-persona card lede — what a tapped member reveals to me (§2)."
@@ -4693,12 +5203,6 @@
         "doc": "Rules summary label (/group-rules): the circle's tags."
       }
     },
-    "conflict": {
-      "title": {
-        "text": "Two of you edited the rules",
-        "doc": "γ.4 — modal heading when an incoming rules doc diverges from local; every other resolver locale string is reused from circle.recipe.conflict.*."
-      }
-    },
     "none": {
       "text": "No rules have been set for this circle yet.",
       "doc": "/group-rules for a circle without rules."
@@ -4803,6 +5307,10 @@
     }
   },
   "lists": {
+    "personal_list": {
+      "text": "My things",
+      "doc": "The name of the person's own list that what an older version kept in its default household store (shopping, errands, repairs, schedule) moved into."
+    },
     "no_self": {
       "text": "Not saved: this device holds no self in this circle.",
       "doc": "A lists write in a circle this device holds no self for: refused, nothing written (a row names its maker by the circle's self, never the local 'me')."
@@ -4850,10 +5358,6 @@
     "added": {
       "text": "Added to {{name}}: {{text}}.",
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
-    },
-    "no_circle": {
-      "text": "Open a circle first.",
-      "doc": "The composable lists feature, spoken from the waist."
     },
     "need_item": {
       "text": "Say which item.",
@@ -5153,6 +5657,14 @@
       "text": "Un-share failed: {{error}}.",
       "doc": "objective L canonical share — failure note for /unshareitem."
     },
+    "stop_needs_pod": {
+      "text": "Sign in to your pod to stop sharing \"{{item}}\": this circle keeps its content sealed, and the share is taken back on the pod. Until then it stays shared.",
+      "doc": "Stop sharing in a sealed circle with no pod session right now: refused, and the share stays until the pod is signed in."
+    },
+    "taken_out": {
+      "text": "\"{{item}}\" is no longer shared with {{circle}}. Whoever already opened it keeps what they saw.",
+      "doc": "Stop sharing with no share enforcement (no pod, or an unsealed circle): the other circle's pointer is gone, but it is no take-back; says so."
+    },
     "screen_title": {
       "text": "Sharing",
       "doc": "objective L — title/back-label of the mobile cross-circle share screen (CircleShareScreen)."
@@ -5281,6 +5793,18 @@
       "text": "✓ {{label}}",
       "doc": "Generic one-line confirmation for a dispatched circle-bot command (verbs other than add/complete)."
     },
+    "words_stayed": {
+      "text": "What others in this circle wrote stayed on this device: {{host}} could read it.",
+      "doc": "Under the circle assistant's answer when its model is a company's (or a route this app did not check): the circle's items and other people's messages were not sent. Host of the model."
+    },
+    "words_stayed_unnamed": {
+      "text": "What others in this circle wrote stayed on this device: others could read it on the way your model answers by.",
+      "doc": "The same line where the route has no host to name."
+    },
+    "send_once": {
+      "text": "Send it for this one question",
+      "doc": "The button under that line: asks the same question again, now with what the circle holds about it. Only this once."
+    },
     "basic_mode": {
       "text": "💬 I can do buttons and quick commands right now (like “add milk” or /list). Chatting in your own words with the assistant isn’t available at the moment.",
       "doc": "Contextual 'smart chat unavailable' reply (onLlmUnavailable) — shown when the bot is addressed with free text but the LLM is off/unreachable. Deliberately plain-language for non-technical users: never says LLM/endpoint, frames it as 'basic mode'. Covers both reasons (off + unreachable) with no false 'try again'."
@@ -5325,6 +5849,8 @@
     "memory_short": "I keep the last few messages of this conversation.",
     "memory_long": "I keep the last messages of this conversation, and later also what I know about the household.",
     "forget_done": "Forgotten: I no longer have any of our conversation ({{count}} messages gone). What you put on a list or in the agenda stays.",
+    "forget_settings_reset": "Your settings for this conversation are back to the standard.",
+    "forget_settings_reset_memory": "Your settings for this conversation are back to the standard: I keep the last few messages again. With /geheugen off you turn that off again.",
     "forget_not_private": "Say /vergeet in your own chat with me, not here. Nothing was forgotten.",
     "lang_set": "I will reply to you in: {{lang}}.",
     "lang_auto": "I will reply in the language you write in again.",
@@ -5929,6 +6455,8 @@
     "menu_agenda": "Agenda link",
     "household_circle_name": "Household",
     "revoked_circle": "Removed from the household in the app.",
+    "revoked_circle_left": "They are still in the household in the app: I could not take them out just now. Give the same command again in a few minutes.",
+    "revoked_key_kept": "They may still read what comes there until its key changes; that did not work just now.",
     "inapp_invite_link": "Your invite to the household in your own app. Only you can use it, once, within 24 hours. Tap this link on your phone; the app opens with the invite:\n{{link}}\n\nIf it does not open, paste this in the app under Circles → Join:\n{{invite}}",
     "menu_roles": "Roles",
     "value_standard": "standard (the admin decides more)",
@@ -6176,6 +6704,8 @@
     "secret_check_limit": "Note: the language model provider refuses: a limit or credit (status {{status}}). Free-text questions get no answer until that is sorted; commands and buttons still work.",
     "secret_check_refused": "Note: the language model provider refuses (status {{status}}). Free-text questions get no answer until that is sorted; commands and buttons still work.",
     "stepup_export_key_replaces": "A key is set already: files sealed with it open only with the old passphrase.",
+    "stepup_export_key_replaces_unreadable": "The key on the box cannot be read (made by a newer version, or damaged): a new key replaces it. Files sealed with the old key still open with their own passphrase.",
+    "export_key_unreadable": "The key on the box cannot be read (made by a newer version, or damaged). Nothing changed: set a new key, or open the key a file carries.",
     "export_key_too_short": "The passphrase needs at least {{n}} characters. Nothing asked, nothing changed.",
     "export_key_none": "No export key is set on the box yet.",
     "export_key_set": "The export key is set: each night the export is sealed with it. Keep the passphrase off the box.",
@@ -6373,6 +6903,14 @@
       "text": "I already use the word '{{word}}' of {{title}} for something else. Choose another word in the file on the box.",
       "doc": "The household bot's /toolbox door and a toolbox's tools (L1035)."
     },
+    "toolbox_switches_unreadable": {
+      "text": "I cannot read which toolboxes are on, so I change nothing about them now. Nothing is gone. If this stays, use Report a problem.",
+      "doc": "The household bot's /toolbox door: the stored toolbox switches could not be read (a vault entry that will not decrypt, or a value that does not parse), so a switch on or off is refused and nothing is written over them."
+    },
+    "toolbox_name_reserved": {
+      "text": "The name '{{name}}' belongs to Basis itself. Give this toolbox another name in the file on the box.",
+      "doc": "The household bot's /toolbox door: a placed toolbox whose name is one Basis stores under (basis, circle, cc, onderling) is refused before it is switched on. name = the toolbox's name."
+    },
     "toolbox_more_gone": {
       "text": "That list is gone; search again.",
       "doc": "A \"meer\" tapped after its list of things was replaced or went old: nothing to page; search again (ledger L1035)."
@@ -6515,21 +7053,9 @@
       "text": "No contacts yet. Add a bot, or a peer you meet over the mesh appears here.",
       "doc": "P5 — empty state of the contacts roster."
     },
-    "add": {
-      "text": "+ Add a bot",
-      "doc": "P5 — button on the contacts roster to add a bot by URL/address."
-    },
-    "add_prompt": {
-      "text": "Bot address: a web address (its agent card), a peer address or a contact card",
-      "doc": "P5 — prompt when adding a bot or a contact card (C13 fast rung)."
-    },
     "add_failed": {
       "text": "Couldn’t add that bot — check the URL/address.",
       "doc": "P5 — shown when discoverA2A / add fails."
-    },
-    "invite_not_contact": {
-      "text": "That is a circle invite, not a contact card — use “Join a circle” for it.",
-      "doc": "C13 — a onderling-invite:// pasted in the contact-add box: the VERIFIED rung belongs to the join flow."
     },
     "added": {
       "text": "Added {{name}}.",
@@ -6613,10 +7139,6 @@
       "text": "offline",
       "doc": "P5 — roster row badge when the contact is unreachable."
     },
-    "open": {
-      "text": "Open chat",
-      "doc": "P5 — open a contact's 1:1 DM thread."
-    },
     "thread_title": {
       "text": "Chat with {{name}}",
       "doc": "P5 — header of a contact DM thread."
@@ -6634,7 +7156,7 @@
       "doc": "P5 — send button in the DM-thread composer."
     },
     "back": {
-      "text": "← Contacts",
+      "text": "‹ Contacts",
       "doc": "P5 — back link from a DM thread to the roster."
     },
     "sending": {
@@ -6654,15 +7176,27 @@
       "doc": "Contact DM thread header note when the contact declared a pre-send redaction floor: the participant sees that structured personal data (id numbers, IBAN, phone, e-mail) is redacted locally before sending."
     },
     "sealed_person": {
-      "text": "Sealed to the person",
-      "doc": "Thread header of a direct message. This device holds the contact's current person key (from their card, or a shared circle), so each message is sealed to the person and a device they revoke cannot read it."
+      "text": "Messages are sealed to the person",
+      "doc": "The contact's own words (a tap on their name in the thread): a direct message here is sealed to the PERSON (this device holds their current person key), so a device they retire cannot read it. The thread header says nothing in this case."
     },
     "sealed_device": {
-      "text": "Sealed to the device only",
-      "doc": "Thread header of a direct message. No person key on record for this contact yet: messages are sealed to the device that holds their address, as before. Their next card, or a circle you share, brings the key."
+      "text": "Locked to one of their devices",
+      "doc": "Thread header of a direct message, the weaker case: no person key on record for this contact yet, so messages are sealed to the device that holds their address. Also shown when the app could not read which case it is: silence means the strong case. A tap opens sealed_device_explain."
+    },
+    "sealed_checking": {
+      "text": "Checking how this is locked…",
+      "doc": "Thread header of a direct message while the app is still reading what messages here are locked to (it may read shared circles' rosters). Neutral on purpose: an empty header means the strong case, so the header is never empty before the read lands."
+    },
+    "sealed_checking_explain": {
+      "text": "This app is still checking whether what you write here is locked to {{name}} or to one of their devices.",
+      "doc": "Behind a tap on sealed_checking in a direct-message thread. {{name}} is the contact's name."
+    },
+    "sealed_device_explain": {
+      "text": "Only that device can open what you write here. It is not yet locked to {{name}} on all their devices.\n\nTheir next card, or a circle you are both in, lets this app lock your messages to {{name}} on all their devices. From then on a device they retire cannot read them.",
+      "doc": "Behind a tap on sealed_device in a direct-message thread: what the weaker case means and what makes it the strong one. {{name}} is the contact's name."
     },
     "lookalike_hint": {
-      "text": "Two contacts use this name — this is the handle (or key) of this one.",
+      "text": "Two contacts look alike here. This tells which one it is: their handle, their key, or which persona of yours they know.",
       "doc": "contacten — tooltip on the handle/key painted beside a display name two or more contacts share."
     },
     "was_named": {
@@ -6676,6 +7210,14 @@
     "unread_tab": {
       "text": "Contacts: {{count}} new",
       "doc": "Accessible label of the count on the Contacten tab: every contact's unread, summed."
+    },
+    "filter_hint": {
+      "text": "Find a contact by name",
+      "doc": "The name filter in the Contacts list's header: the field's placeholder and label. It filters by the name shown, not by what was said."
+    },
+    "filter_none": {
+      "text": "No contact is named “{{query}}”.",
+      "doc": "The Contacts list when the name filter leaves no contact: said instead of an empty list."
     },
     "lens": {
       "title": {
@@ -6727,6 +7269,30 @@
       "add": {
         "text": "Add",
         "doc": "Add sheet — confirm the add."
+      },
+      "point_known": {
+        "text": "Reachable through {{point}}, a connection point you already use.",
+        "doc": "Add sheet — the card's connection point is one this device already rides; only named. {{point}} is the host."
+      },
+      "point_new": {
+        "text": "Reachable through {{point}}. That connection point is new to you: right after you add {{name}}, this device connects to it once to check that it answers, and from then on it sees your chat address and your IP address. Adding {{name}} approves that.",
+        "doc": "Add sheet — the card's connection point is new to this device; says when it is dialled (right after the add, the check that the card works) and what it then sees; adding the contact is the approval."
+      },
+      "point_local": {
+        "text": "{{name}}'s card names {{point}}, an address on your own device or network. A card from someone else cannot make your device connect there, so it is not used unless you choose it yourself.",
+        "doc": "Add sheet — the card names only an address on the own machine or network; left out, and why."
+      },
+      "point_take_up": {
+        "text": "Use this connection point for this contact only",
+        "doc": "Add sheet — button under the left-out local point: the person chooses it for this contact only; nothing else of hers uses it."
+      },
+      "point_chosen": {
+        "text": "{{name}}'s card names {{point}}, an address on your own device or network. You chose to use it for {{name}} only: nothing else of yours goes there.",
+        "doc": "Add sheet — the left-out local point after the person chose it for this contact only. {{point}} is the host, {{name}} the contact."
+      },
+      "point_silent": {
+        "text": "{{point}} did not answer just now. A message to {{name}} waits until it does.",
+        "doc": "After the add — the card's connection point was tried and did not answer. {{point}} is the host."
       }
     },
     "added_named": {
@@ -6749,15 +7315,35 @@
       "text": "Copy the payload above and paste it into any QR generator. The receiver scans it and uses /add-contact to add you with the proposed trust level.",
       "doc": "Hint in the /share-my-contact record."
     },
-    "add_person": {
-      "text": "+ Add a person",
-      "doc": "Contacts: add a person — opens the scanner (web: paste their link or card), the same door as Me's Scan."
-    },
     "blocked": {
       "text": "Blocked on this device",
       "doc": "A door at the foot of Contacten: the people this device blocks, and the one place a block is undone."
     },
     "held": {
+      "ask_off": {
+        "text": "This was a question about something you offer, but you do not take questions about it in that circle.",
+        "doc": "Remark on a message that was a question about something the person offers, while questions about it are off (or it is not shown in that circle). Only the person sees it."
+      },
+      "ask_unknown": {
+        "text": "This was a question about something you do not offer.",
+        "doc": "Remark on a message that was a question about something the person does not offer (any more). Only the person sees it."
+      },
+      "ask_elsewhere": {
+        "text": "This was a question about something you offer, but not from a circle you share.",
+        "doc": "Remark on a message that was a question naming a circle the sender and the person do not share, or not sent through it."
+      },
+      "ask_unsealed": {
+        "text": "This was a question about something you offer. It did not come sealed, so it is not in your list.",
+        "doc": "Remark on a message that was a question about an offering which did not come sealed to the person."
+      },
+      "ask_not_kept": {
+        "text": "This was a question about something you offer. It could not be added to your list.",
+        "doc": "Remark on a message that was a question the list could not take (it is full, or keeping it failed)."
+      },
+      "dismiss": {
+        "text": "Dismiss",
+        "doc": "Button beside such a remark on a question: takes the remark away. The message stays."
+      },
       "cut": {
         "text": "This message was too long and was cut short.",
         "doc": "One plain line on a message held after its text was cut to the request's size bound: the person must not take it for the whole message."
@@ -6800,6 +7386,164 @@
         "text": "Ignored ({{n}})",
         "doc": "The fold holding ignored requests. {{n}} is how many."
       }
+    },
+    "questions": {
+      "turn": {
+        "asks": {
+          "text": "Question about: {{offering}}",
+          "doc": "Line above the words of a question that arrived. {{offering}} is what it is about."
+        },
+        "asked": {
+          "text": "Your question about: {{offering}}",
+          "doc": "Line above the words of a question the person sent."
+        },
+        "accepted": {
+          "text": "Accepted: {{offering}}",
+          "doc": "Line above the words of the message that accepts a question."
+        },
+        "declined": {
+          "text": "Declined: {{offering}}",
+          "doc": "Line above the words of the message that declines a question."
+        },
+        "answered": {
+          "text": "Answer about: {{offering}}",
+          "doc": "Line above the words of the message that answers a question."
+        },
+        "undelivered": {
+          "text": "Not delivered: {{offering}}",
+          "doc": "The line above the turn that tells the asker their question about an offering never got through the other side's door."
+        }
+      },
+      "decline_words": {
+        "text": "No, sorry: {{offering}}.",
+        "doc": "The message the asker gets when the person declines and chooses to say so. {{offering}} is what it was about."
+      },
+      "undelivered_words": {
+        "text": "Your question could not be delivered: {{offering}}. Nothing about it was kept.",
+        "doc": "The words a device sends back, in its owner's language, when its door could not let a member's question in (too large, too busy, nowhere to hold it); says nothing about the offering."
+      },
+      "accept_words": {
+        "text": "Yes, that is fine: {{offering}}.",
+        "doc": "The message the asker gets when the person accepts their question. {{offering}} is what it was about."
+      },
+      "not_told": {
+        "text": "Your answer could not be sent. They do not have it.",
+        "doc": "Under a question whose answer could not be sent: the answer is kept here, the asker does not have it."
+      },
+      "title": {
+        "text": "Questions about what you offer",
+        "doc": "Heading of the questions section in Contacten, under the requests: questions circle members put to the person about something they offer."
+      },
+      "from": {
+        "text": "{{name}}, in {{circle}}",
+        "doc": "A question row: who asked and in which circle. {{name}} is the name they chose in that circle, {{circle}} the circle's name."
+      },
+      "from_name": {
+        "text": "{{name}}",
+        "doc": "A question row when this device has no name for the circle: who asked only."
+      },
+      "from_unnamed": {
+        "text": "Someone in {{circle}}",
+        "doc": "A question row when this device has no name for who asked: the circle only. Never their key."
+      },
+      "from_unknown": {
+        "text": "Someone in one of your circles",
+        "doc": "A question row when this device has a name for neither the asker nor the circle."
+      },
+      "about": {
+        "text": "About: {{offering}}",
+        "doc": "A question row: which offering the question is about. {{offering}} is the start of the offering's own text."
+      },
+      "accept": {
+        "text": "Accept",
+        "doc": "Button on an open question: the person takes it on."
+      },
+      "answer": {
+        "text": "Answer",
+        "doc": "Button on an open or accepted question: opens a field for the person's answer."
+      },
+      "decline-told": {
+        "text": "Decline and say so",
+        "doc": "Button on an open question: the person turns it down, and who asked gets a message saying so."
+      },
+      "decline": {
+        "text": "Decline quietly",
+        "doc": "Button on an open question: the person turns it down and nothing is sent."
+      },
+      "answer_hint": {
+        "text": "Your answer",
+        "doc": "Placeholder of the answer field under a question."
+      },
+      "answer_done": {
+        "text": "Send",
+        "doc": "Button beside the answer field: keeps the answer with the question and sends it to who asked."
+      },
+      "your_answer": {
+        "text": "Your answer: {{answer}}",
+        "doc": "Under an answered question: what the person answered."
+      },
+      "state": {
+        "accepted": {
+          "text": "Accepted",
+          "doc": "State line of a question the person accepted."
+        },
+        "answered": {
+          "text": "Answered",
+          "doc": "State line of a question the person answered."
+        },
+        "declined": {
+          "text": "Declined",
+          "doc": "State line of a question the person declined."
+        }
+      }
+    },
+    "wire_older": {
+      "text": "This device is older than {{name}}'s: update Basis to talk to each other again",
+      "doc": "On a contact's row while their device refuses this device's Basis version (the wire refusal): this device is the older one."
+    },
+    "wire_peer_older": {
+      "text": "{{name}} uses an older Basis. Once it is updated you talk again",
+      "doc": "On a contact's row while this device refuses their Basis version (the wire refusal): they are on the older one."
+    },
+    "not_understood": {
+      "text": "{{name}} cannot receive everything you send yet (an older Basis)",
+      "doc": "On a contact's row when their device answered that it could not receive a kind of message this device sent (an older build: the not-understood answer)."
+    },
+    "add_bot_confirm_host": {
+      "text": "Add the bot at {{host}}?",
+      "doc": "Before a bot is added from an address (nothing is fetched before the yes): the host named."
+    },
+    "add_bot_confirm_addr": {
+      "text": "Add the bot {{addr}}?",
+      "doc": "Before a bot is added from a peer address: its name, or the start of the address."
+    },
+    "add_title": {
+      "text": "Add a contact",
+      "doc": "Title of the Contacts \"+ Add\" window."
+    },
+    "add_lead": {
+      "text": "A contact card, an invitation or a bot's address.",
+      "doc": "The sentence above the paste field in the Contacts \"+ Add\" window: what the field takes."
+    },
+    "add_scan": {
+      "text": "Scan a code",
+      "doc": "The quiet button in the Contacts \"+ Add\" window that opens the scanner (phone only: web has no camera)."
+    },
+    "add_hint": {
+      "text": "Or paste it here",
+      "doc": "Placeholder of the paste field in the Contacts \"+ Add\" window."
+    },
+    "add_submit": {
+      "text": "Add",
+      "doc": "The one primary button of the Contacts \"+ Add\" window, grey until something is pasted."
+    },
+    "show_my_card": {
+      "text": "Show my own card",
+      "doc": "Row in the Contacts \"+ Add\" window: opens the own card (the share-my-card view)."
+    },
+    "show_my_card_sub": {
+      "text": "For the other person to scan",
+      "doc": "The quiet line under \"Show my own card\"."
     }
   },
   "pairedDevices": {
@@ -6979,6 +7723,10 @@
       "text": "Couldn’t attach that image.",
       "doc": "S5 — image encode failed."
     },
+    "attach_type_refused": {
+      "text": "That kind of file cannot be added. You can add: {{types}}.",
+      "doc": "Shown when a picked file is of a type that cannot be attached; names the types that can (the one allowed list)."
+    },
     "attach_fetching": {
       "text": "Fetching the full image…",
       "doc": "S5 — recipient is fetching full bytes."
@@ -7013,17 +7761,13 @@
       "text": "Me",
       "doc": "S2 — heading of the profile (Mij) screen."
     },
-    "identity": {
-      "text": "Identity",
-      "doc": "S2 — profile identity section."
+    "your_name": {
+      "text": "Your name",
+      "doc": "The person's own editor: the one name field. What is typed is what members see, as typed (the card's name and the name in circles); no uniqueness question."
     },
-    "handle": {
-      "text": "Handle",
-      "doc": "S2 — handle field label."
-    },
-    "displayName": {
-      "text": "Display name",
-      "doc": "S2 — display-name field label."
+    "your_name_hint": {
+      "text": "Members see this name as you type it.",
+      "doc": "The person's own editor: the line under the one name field."
     },
     "save": {
       "text": "Save",
@@ -7058,8 +7802,8 @@
       "doc": "S2 — a11y label for the per-offering remove button."
     },
     "location": {
-      "text": "Location",
-      "doc": "S2 — location section."
+      "text": "Your place",
+      "doc": "The person's own editor: the label over the place (search a place, use it, clear it)."
     },
     "loc_current": {
       "text": "Current: {{label}}",
@@ -7206,8 +7950,8 @@
       "doc": "Mij → the door beside the name that opens the person's own editor (name, handle, location, picture, what each circle sees)."
     },
     "logReport": {
-      "text": "Copy log / report a problem →",
-      "doc": "The door on My data that shows this device's log (event codes and numbers only) and lets the person copy it."
+      "text": "Report a problem",
+      "doc": "The settings home's door (Help band) to this device's log (event codes and numbers only), which the person may copy. No arrow in the text: the row draws its own mark."
     },
     "no_name_yet": {
       "text": "No name yet",
@@ -7246,7 +7990,7 @@
       "doc": "S5 — heading of the my-data screen."
     },
     "back": {
-      "text": "← Me",
+      "text": "‹ Me",
       "doc": "S5 — back to the profile."
     },
     "storage": {
@@ -7264,6 +8008,14 @@
     "pod_local": {
       "text": "Local only (no pod)",
       "doc": "S5 — no pod attached."
+    },
+    "pod_expired": {
+      "text": "Your pod sign-in has expired. Sign in again to keep your copy up to date.",
+      "doc": "My data's pod line (and the history mirror's line) when a webid is held but the session can no longer reach the pod (no valid access token, no refresh token that can renew it)."
+    },
+    "pod_sign_in_again": {
+      "text": "Sign in again",
+      "doc": "My data: the button beside an expired pod sign-in."
     },
     "pod_sign_in": {
       "text": "Sign in to a pod",
@@ -7317,9 +8069,37 @@
       "text": "Connected via {{url}}",
       "doc": "Relay saved + reconnected."
     },
-    "relay_off": {
-      "text": "no connection point",
-      "doc": "Shown as {{url}} when the setting is cleared and there's no env fallback."
+    "relay_refused_NEEDS_CODE": {
+      "text": "This connection point asks for a tester code. Ask whoever runs it for one, and enter it with the address.",
+      "doc": "The Connection field after a save whose relay refused this device for want of its operator's tester code (relaySavedLine: refused)."
+    },
+    "relay_refused_BAD_CODE": {
+      "text": "That tester code is not right for this connection point ({{url}}).",
+      "doc": "The Connection field after a save whose relay refused the tester code this device sent (relaySavedLine: refused)."
+    },
+    "relay_refused_CODE_FULL": {
+      "text": "All tester places at this connection point are taken ({{url}}).",
+      "doc": "The Connection field after a save whose relay's tester code admits no more devices (relaySavedLine: refused)."
+    },
+    "relay_code_kept": {
+      "text": "A tester code is kept for this connection point. Type a new one to replace it.",
+      "doc": "The Connection field, under the tester code box: this device keeps a code for the address shown (never the code itself)."
+    },
+    "relay_code_not_kept": {
+      "text": "Saved {{url}}, but the tester code was not kept: this screen cannot keep it. Enter it in the question when no connection point is known, or use the invite link.",
+      "doc": "The Connection field after a save on a host that cannot keep the tester code typed beside it (relaySavedLine: codeNotKept)."
+    },
+    "relay_code_placeholder": {
+      "text": "Tester code (only if you were given one)",
+      "doc": "The relay question and the Connection field: the optional tester code a relay's operator handed out, kept for that relay, never shown again."
+    },
+    "relay_not_reached": {
+      "text": "Saved, but nothing answered at {{url}}. The app keeps trying.",
+      "doc": "The Connection field after a save whose relay did not answer within the wait (relaySavedLine: reached false)."
+    },
+    "relay_cleared": {
+      "text": "No connection point: only direct connections.",
+      "doc": "The Connection field after it was emptied and saved, with no address left to connect to (relaySavedLine)."
     },
     "relay_error": {
       "text": "Couldn’t connect: {{msg}}",
@@ -7374,12 +8154,76 @@
       "doc": "S5 — heading of the reveal-mnemonic dialog."
     },
     "mnemonic_warn": {
-      "text": "Write these words down and keep them somewhere safe. Anyone with this phrase can restore your identity. It is shown only once.",
+      "text": "Write these words down and keep them somewhere safe. Anyone with this phrase can restore your identity. Open it only where nobody can look along.",
       "doc": "S5 — reveal-mnemonic warning."
     },
     "mnemonic_none": {
-      "text": "No recovery phrase is available on this device.",
-      "doc": "S5 — reveal-mnemonic empty state."
+      "text": "This device does not keep your recovery phrase: it was restored from your words, added from another device, or your words were typed back here, so a phone that is taken cannot give them away. The words you wrote down still work; keep them safe, this device cannot show them again.",
+      "doc": "My data, the recovery phrase dialog: what a device without the phrase says (restored, added, or its words typed back; it keeps no seed, by design)."
+    },
+    "mnemonic_lock_ask": {
+      "text": "Type this browser's lock code to see your words.",
+      "doc": "The recovery phrase dialog, before the words: the browser has a lock code, and the reveal asks it (checked in the op)."
+    },
+    "mnemonic_no_lock": {
+      "text": "This browser has no lock code, so anyone at it can open these words. You can set one in Settings → Recovery.",
+      "doc": "Under the shown words when the browser has no lock code: said, with where to set one."
+    },
+    "mnemonic_lock_prompt": {
+      "text": "Unlock your phone to see your words.",
+      "doc": "The phone's own lock prompt (the OS asks the PIN, pattern, password or fingerprint) before the recovery phrase is shown."
+    },
+    "mnemonic_lock_not_passed": {
+      "text": "Your words stay hidden: the phone was not unlocked.",
+      "doc": "After the phone's lock prompt was cancelled or failed: the recovery phrase is not shown."
+    },
+    "mnemonic_no_screen_lock": {
+      "text": "This phone has no screen lock, so anyone holding it can open these words. You can set one in the phone's settings.",
+      "doc": "Under the shown words when the phone has no screen lock: said, with where to set one."
+    },
+    "mnemonic_typeback": {
+      "text": "I wrote them down: type them back",
+      "doc": "The recovery phrase dialog, under the words: go on to typing every word back."
+    },
+    "typeback_body": {
+      "text": "Type all the words, in order, as you wrote them down. When they are right, this device stops keeping them: it cannot show them again, and your paper is the way back.",
+      "doc": "Typing the words back: what happens when they are right (the device stops keeping the root)."
+    },
+    "typeback_confirm": {
+      "text": "Confirm",
+      "doc": "Typing the words back: the button that checks them and moves the device off the root."
+    },
+    "typeback_wrong": {
+      "text": "Those are not quite your words. Check your paper and try again.",
+      "doc": "Typing the words back: one or more words are wrong, or the phrase is another person's. Nothing changed."
+    },
+    "typeback_failed": {
+      "text": "That did not work. Your words are still on this device; try again later.",
+      "doc": "Typing the words back: the words were right but the move did not happen. Nothing changed."
+    },
+    "typeback_done": {
+      "text": "Done. This device no longer keeps your words: your paper is the way back.",
+      "doc": "Typing the words back: right, and the device no longer keeps the root."
+    },
+    "check_mnemonic": {
+      "text": "Check my words",
+      "doc": "My data, recovery: type your words and the device says whether they are right."
+    },
+    "check_body": {
+      "text": "Type your words to check them. They are checked on this device only, and not kept.",
+      "doc": "Check my words: what the check does (on the device, nothing sent, nothing kept)."
+    },
+    "check_submit": {
+      "text": "Check",
+      "doc": "Check my words: the button."
+    },
+    "check_right": {
+      "text": "These are your words.",
+      "doc": "Check my words: the words are this person's."
+    },
+    "check_wrong": {
+      "text": "These are not your words, or one of them is off.",
+      "doc": "Check my words: the words are not this person's, or a word is wrong."
     },
     "notifications": {
       "text": "Notifications",
@@ -7394,8 +8238,8 @@
       "doc": "history mirror state line when the switch is off."
     },
     "history_on": {
-      "text": "On — {{count}} entries mirrored, sealed, to your own storage.",
-      "doc": "history mirror state line when running."
+      "text": "On. Your pod holds your history, sealed: your messages and your circles with their members ({{count}} entries). A restore brings them back.",
+      "doc": "history mirror state line when running: what the pod holds, in one plain line (on by default once a pod is attached)."
     },
     "start_title": {
       "text": "Open on",
@@ -7414,16 +8258,20 @@
       "doc": "Start-screen choice: the tab used last on this device."
     },
     "devices_needs_phrase": {
-      "text": "This device does not share your own data with your other devices yet: type your recovery phrase once on this device (My data → Personas on this device, tick nothing).",
+      "text": "This device does not share your own data with your other devices yet: type your recovery phrase once on this device (Settings → Recovery → Personas on this device, tick nothing).",
       "doc": "My data, devices section, on a device without the recovery seal: its own lanes carry nothing until the phrase is typed once."
     },
     "history_needs_phrase": {
-      "text": "Not yet: type your recovery phrase once on this device (My data → Personas on this device, tick nothing).",
+      "text": "Not yet: type your recovery phrase once on this device (Settings → Recovery → Personas on this device, tick nothing).",
       "doc": "history mirror state line on a device that has no recovery seal yet."
     },
     "history_waiting": {
       "text": "Turning on…",
       "doc": "history mirror state line between the flip and the first status."
+    },
+    "history_other_version": {
+      "text": "Your history on your pod was written by a version of the app before a data change, so none of it is read back. What you do from now on is kept.",
+      "doc": "history mirror state line when the pod's history is of another data version (a release that declared a data break): nothing of it was read."
     },
     "history_error": {
       "text": "Trouble reaching your storage: {{error}}. Retrying on the next change.",
@@ -7444,6 +8292,14 @@
     "history_export": {
       "text": "Download sealed archive",
       "doc": "history mirror export button — one-shot sealed archive of the whole device log."
+    },
+    "history_export_note": {
+      "text": "You cannot restore this file in the app yet.",
+      "doc": "My data, history section: the plain line under the archive download button. Nothing in the app reads the file back yet, so it must not pass for a backup."
+    },
+    "pod_member_lists": {
+      "text": "Keep my circles' member lists on my pod, so a restore brings them back",
+      "doc": "My data, pod section: the switch for whether the registry's pod copy also carries each circle's member list (param pod.carriesMemberLists)."
     },
     "notif_on": {
       "text": "Push notifications are on for this device.",
@@ -7476,6 +8332,14 @@
     "theme": {
       "text": "Display",
       "doc": "Mij — display theme (system/light/dark) section heading."
+    },
+    "language_name_nl": {
+      "text": "Nederlands",
+      "doc": "The Dutch choice of the app's language, named in Dutch in every language so a person finds theirs."
+    },
+    "language_name_en": {
+      "text": "English",
+      "doc": "The English choice of the app's language, named in English in every language so a person finds theirs."
     },
     "theme_system": {
       "text": "System",
@@ -7578,7 +8442,7 @@
       "doc": "J-CS10 — name the escape rather than leaving a dead end (the companion node; relay diversity)."
     },
     "pod_local_consequence": {
-      "text": "Everything here lives on this device only. If you lose it or reinstall, your recovery phrase brings back who you are — not your circles or your conversations. Connect a pod, or export a recovery file, to be able to pick this up somewhere else.",
+      "text": "Everything here lives on this device only. If you lose it or reinstall, your recovery phrase brings back who you are, not the list of your circles. That list comes back from a pod or from a recovery file you saved; without either, someone in each circle invites you again.",
       "doc": "Said where the state is shown, not only when someone tries to leave with it (2026-08-02). A wipe-and-restore walk proved the phrase brings back the identity and no circles; someone who learns that at the moment they switch devices learns it too late to act on."
     },
     "receive_personas": "Personas on this device",
@@ -7658,6 +8522,102 @@
     "connection_unpair": {
       "text": "Disconnect",
       "doc": "Revokes the pairing: new messages stop going to it, and its actions are refused."
+    },
+    "connection_all_circles": {
+      "text": "every circle",
+      "doc": "The section that holds a connection to no circle in particular: its acts work in all your circles, and it sees all of them. Ticked on purpose."
+    },
+    "connection_circles_hold": {
+      "text": "The acts work only in the circles you tick below. With no circle ticked they work in none: only your own things and this device.",
+      "doc": "Above the acts on the pairing form: the circles ticked bind the acts too, checked on your device at every call."
+    },
+    "connection_op_across_circles": {
+      "text": "works across circles: only with every circle ticked",
+      "doc": "Beside a greyed act that reads several circles at once."
+    },
+    "connection_op_needs_circle": {
+      "text": "needs a circle: tick one below",
+      "doc": "Beside a greyed act that works in one circle, while no circle is ticked."
+    },
+    "connection_ceiling": {
+      "text": "Runs without asking you",
+      "doc": "Above the ceiling choice on the pairing form: up to which weight the program's acts run without asking the person first."
+    },
+    "connection_ceiling_1": {
+      "text": "only reading",
+      "doc": "Ceiling 1: only acts that read run without asking."
+    },
+    "connection_ceiling_2": {
+      "text": "reading, and changes to your own things",
+      "doc": "Ceiling 2: reading and the person's own content run without asking."
+    },
+    "connection_ceiling_3": {
+      "text": "also changes in the circles you tick",
+      "doc": "Ceiling 3: circle content too runs without asking."
+    },
+    "connection_op_asks_first": {
+      "text": "asks you first",
+      "doc": "Beside an act ticked above the ceiling: the program must ask the person before it runs."
+    },
+    "connection_yes_card": {
+      "text": "'{{program}}' wants to: {{what}}{{where}}{{details}}. Go ahead? (request {{id}})",
+      "doc": "A card in the person's own '+': a connected program asks to do an act above the ceiling they gave it; Yes/No below it."
+    },
+    "connection_yes_card_where": {
+      "text": ", in {{circle}}",
+      "doc": "On the card, after the act: the circle it lands in."
+    },
+    "connection_yes_card_details": {
+      "text": " ({{details}})",
+      "doc": "On the card, after the act: what the program filled in (name: value, short)."
+    },
+    "connection_yes_circle_unnamed": {
+      "text": "a circle of yours",
+      "doc": "The circle on the card when its name is not known here."
+    },
+    "connection_yes_program_unnamed": {
+      "text": "A connected program",
+      "doc": "The program's name on the card when the connection has no label."
+    },
+    "connection_yes_yes": {
+      "text": "Yes",
+      "doc": "The card's yes button."
+    },
+    "connection_yes_no": {
+      "text": "No",
+      "doc": "The card's no button."
+    },
+    "connection_yes_done": {
+      "text": "Done: {{what}}.",
+      "doc": "The card closed: the act ran after the yes."
+    },
+    "connection_yes_declined": {
+      "text": "Not done: you said no.",
+      "doc": "The card closed: the person said no."
+    },
+    "connection_yes_expired": {
+      "text": "Not done: the request waited too long.",
+      "doc": "The card closed: no answer in time, or the app restarted."
+    },
+    "connection_yes_replaced": {
+      "text": "Not done: the program asked something newer.",
+      "doc": "The card closed: the same program asked again."
+    },
+    "connection_yes_failed": {
+      "text": "Not done: it did not work, or the connection is no longer allowed.",
+      "doc": "The card closed: the act failed, or the connection was ended while it waited."
+    },
+    "connection_yes_nothing": {
+      "text": "That request is no longer waiting.",
+      "doc": "A tap on a card that no longer waits."
+    },
+    "connection_yes_not_here": {
+      "text": "A connection's request is answered only in your own app.",
+      "doc": "The answer came from somewhere other than the person's own app."
+    },
+    "connection_yes_usage": {
+      "text": "Answer with yes or no and the request's code.",
+      "doc": "The answer could not be read."
     },
     "connection_device_section": {
       "text": "device settings",
@@ -7763,10 +8723,6 @@
       "text": "Connecting did not work. Try again.",
       "doc": "Refusal: the grant op failed."
     },
-    "mnemonic_written": {
-      "text": "Written down",
-      "doc": "The recovery-phrase dialog opened from Vandaag's key card: the words are saved; the card goes."
-    },
     "mnemonic_later": {
       "text": "Later",
       "doc": "The recovery-phrase dialog opened from Vandaag's key card: put the card away for a few days."
@@ -7814,7 +8770,7 @@
       "doc": "S3 — group admin panel title + ⋯ menu entry."
     },
     "back": {
-      "text": "← Back",
+      "text": "‹ Back",
       "doc": "S3 — back from the admin panel."
     },
     "members": {
@@ -7978,6 +8934,10 @@
       "text": "{{name}} is no longer in this circle. They keep any other circle you share.",
       "doc": "B4 — confirmation after removing a member; states the per-circle scope, which is the thing that used to be untrue."
     },
+    "removed_key_kept": {
+      "text": "{{name}} is no longer in this circle, but may still read what comes until the circle's key changes. That did not work just now.",
+      "doc": "After removing a member: the removal stands, but the circle's key could not be changed (the pod away, or this device does not hold the key). Takes the place of `removed`."
+    },
     "remove_proposed": {
       "text": "A proposal to remove {{name}} is open: this circle decides that together. You will see when it is decided.",
       "doc": "After an admin taps Remove in a circle that decides removals together: nothing happened yet, a proposal is open."
@@ -8044,7 +9004,7 @@
   },
   "media": {
     "outgoing": {
-      "text": "📷 {{name}}",
+      "text": "{{icon}} {{name}}",
       "doc": "media P1 — the text line of an outgoing media message (the fan-out envelope carries text only for now; the local bubble also renders the sealed chip)."
     },
     "view": {
@@ -8064,7 +9024,7 @@
   },
   "aboutme": {
     "back": {
-      "text": "← Profiles",
+      "text": "‹ Profiles",
       "doc": "personas#1 — back to the profiles/agents list."
     },
     "title": {
@@ -8217,6 +9177,60 @@
     }
   },
   "governance": {
+    "act": {
+      "propose_pending": {
+        "text": "Proposal sent. It applies once enough votes are in.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): still open."
+      },
+      "propose_approved": {
+        "text": "Decided, and done.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): accepted at once or now."
+      },
+      "propose_rejected": {
+        "text": "Proposal sent, and turned down.",
+        "doc": "The act strip after a governance proposal (a removal, a role, the rules): turned down."
+      },
+      "vote_pending": {
+        "text": "Your vote counts. The decision waits for more votes.",
+        "doc": "The act strip after a vote on a proposal: still open."
+      },
+      "vote_approved": {
+        "text": "Your vote counts: the proposal is accepted.",
+        "doc": "The act strip after a vote on a proposal: accepted at once or now."
+      },
+      "vote_rejected": {
+        "text": "Your vote counts: the proposal is turned down.",
+        "doc": "The act strip after a vote on a proposal: turned down."
+      },
+      "tally_pending": {
+        "text": "Counted: not decided yet.",
+        "doc": "The act strip after the votes are counted (Decide): still open."
+      },
+      "tally_approved": {
+        "text": "Counted: accepted.",
+        "doc": "The act strip after the votes are counted (Decide): accepted at once or now."
+      },
+      "tally_rejected": {
+        "text": "Counted: turned down.",
+        "doc": "The act strip after the votes are counted (Decide): turned down."
+      },
+      "override": {
+        "text": "You decided it as admin.",
+        "doc": "The act strip after an admin decided a proposal over the vote."
+      },
+      "report_file": {
+        "text": "Report sent to the admins.",
+        "doc": "The act strip after a member reported something."
+      },
+      "report_dismiss": {
+        "text": "Report set aside.",
+        "doc": "The act strip after an admin set a report aside."
+      },
+      "report_act": {
+        "text": "Report handled.",
+        "doc": "The act strip after an admin acted on a report."
+      }
+    },
     "title": {
       "text": "Decisions",
       "doc": "Governance panel heading — the circle's open + settled governed decisions (Phase 4 §5 L4)."
@@ -8296,8 +9310,24 @@
       "doc": "Governance — an admin forces a stuck member-vote once past its deadline (escape-hatch b)."
     },
     "tally": {
-      "text": "{{yes}} of {{need}} needed · {{of}} members",
+      "text": "{{yes}} of the {{need}} votes needed · {{of}} members",
       "doc": "Governance — the running vote tally."
+    },
+    "tally_enough": {
+      "text": "Enough votes: {{yes}} of {{need}}",
+      "doc": "Governance: the count once a proposal has enough votes."
+    },
+    "tally_final": {
+      "text": "{{yes}} for, {{no}} against",
+      "doc": "Governance: the count of a proposal decided against, closed, or no longer able to pass."
+    },
+    "other_settings": {
+      "text": "{{n}} other settings",
+      "doc": "Governance: a settings change whose settings cannot be named, counted."
+    },
+    "other_settings_one": {
+      "text": "1 other setting",
+      "doc": "Governance: a settings change with one setting it cannot name."
     },
     "deadline": {
       "text": "closes {{when}}",
@@ -8333,7 +9363,7 @@
     },
     "report_message": {
       "text": "Report message",
-      "doc": "Governance §8 — the per-bubble button to report a chat message to the admins."
+      "doc": "Governance §8 — the row in a chat line's menu (long press, right-click, ⋯ or the keyboard) that reports the message to the admins."
     },
     "report_member": {
       "text": "Report member",
@@ -8355,6 +9385,10 @@
       "text": "Done: the decision is carried out.",
       "doc": "Shown after an admin enacted an approved decision."
     },
+    "enacted_key_kept": {
+      "text": "Done: they are out of the circle, but may still read what comes until the circle's key changes. That did not work just now.",
+      "doc": "After an admin enacted a decided removal whose key could not be changed. Takes the place of `enacted`."
+    },
     "enact_failed": {
       "text": "This could not be carried out. Try again.",
       "doc": "Shown when an admin’s Carry out did not go through: it must not look done."
@@ -8370,6 +9404,10 @@
     "notify_vote_opened": {
       "text": "A decision opened: {{action}} — your vote may be needed",
       "doc": "Governance — in-app nudge when a decision opens on another device (governanceWakeHint gates to propose)."
+    },
+    "notify_about_you": {
+      "text": "A decision opened about you: {{action}}",
+      "doc": "The same line, to the person the opened decision would remove: it asks them for no vote."
     },
     "reports_title": {
       "text": "Reports",
@@ -8402,10 +9440,162 @@
       "doc": "Governance settings — heading over the per-action decision-class controls (admin-only)."
     }
   },
-  "mij": {
+  "labels": {
     "title": {
-      "text": "Me — personas",
-      "doc": "mij#personas — heading of the Me→personas overview (replaces the About-me overlay)."
+      "text": "Labels other people's phones can find this by. None is used until you tap it.",
+      "doc": "the label chips under an offering, a goal or an ask being written: what they are for, and that each starts off until tapped."
+    },
+    "none_cost": {
+      "text": "Without a label, a phone can only find this with a model on its owner's own machine.",
+      "doc": "the label chips: shown when no label is left, so skipping says what it costs."
+    },
+    "chip_on": {
+      "text": "Label {{label}}, used. Tap to leave it out.",
+      "doc": "the label chips: a screen reader's words for a chip that is on."
+    },
+    "chip_off": {
+      "text": "Label {{label}}, left out. Tap to use it.",
+      "doc": "the label chips: a screen reader's words for a chip that is off."
+    }
+  },
+  "match": {
+    "not_for_me": {
+      "text": "not for me",
+      "doc": "noticeboard — small button under a post matched with my own offerings or interests; opens the two answers."
+    },
+    "not_this_post": {
+      "text": "this post only",
+      "doc": "noticeboard — answer to 'not for me': this post is not shown as a match again; nothing else changes."
+    },
+    "stop_label": {
+      "text": "no more matches on “{{label}}”",
+      "doc": "noticeboard — answer to 'not for me': stop matching on this label, in every circle, until taken back in the profile."
+    },
+    "quiet_offer": {
+      "text": "You said “not for me” a few times to posts on “{{label}}”. Show such matches quietly from now on, without a notification?",
+      "doc": "noticeboard — the offer after a few 'not for me' on one label: set that offering to quiet in this circle."
+    },
+    "quiet_offer_yes": {
+      "text": "Show quietly",
+      "doc": "noticeboard — accept the quiet offer."
+    },
+    "quiet_offer_no": {
+      "text": "Leave it",
+      "doc": "noticeboard — decline the quiet offer."
+    },
+    "stopped_title": {
+      "text": "No matches on these labels",
+      "doc": "mij#circles — heading of the list of labels the person stopped matching on (this device)."
+    },
+    "stopped_resume": {
+      "text": "match on “{{label}}” again",
+      "doc": "mij#circles — button that takes a stopped label back."
+    },
+    "reason_labels": {
+      "text": "you both name: {{labels}}",
+      "doc": "why this phone thinks a post or a nearby ask fits what its owner offers or cares about: the labels both carry. Shown under the post, on the ask and in the notification."
+    },
+    "reason_category": {
+      "text": "the same kind of help",
+      "doc": "a match's reason when only the category is shared: weaker than a label, never notified."
+    },
+    "reason_model": {
+      "text": "a model says: {{text}}",
+      "doc": "a match's reason when a model the person set judged it: the model's own sentence."
+    },
+    "notify": {
+      "text": "Something that may fit you: “{{title}}” ({{reason}})",
+      "doc": "the notification when a post fits what the person offers or cares about; title = the start of the post, reason = one of the reason_* lines."
+    },
+    "notify_untitled": {
+      "text": "Something that may fit you ({{reason}})",
+      "doc": "the same notification for a post with no text (a picture only)."
+    },
+    "judge_unusable": {
+      "text": "A model answered about this post, but without a reason this phone can use; that answer was left out.",
+      "doc": "under a board post: the model the person set said 'match' without a reason, or gave no usable answer; the match is dropped. The person can turn this note off in Settings."
+    },
+    "judge_unusable_notify": {
+      "text": "A model answered about “{{title}}”, but without a reason this phone can use; that answer was left out.",
+      "doc": "the notification for the same, for an arriving post; title = the start of the post."
+    },
+    "judge_unusable_notify_untitled": {
+      "text": "A model answered about a new post, but without a reason this phone can use; that answer was left out.",
+      "doc": "the same notification for a post with no text."
+    }
+  },
+  "mij": {
+    "asking_title": {
+      "text": "People may ask me in {{circle}}",
+      "doc": "mij#circles: heading of the per-circle list of shown offerings with the on/off choice whether questions about them come into the list."
+    },
+    "asking_note": {
+      "text": "On: a question about it from someone in this circle comes into your list, with accept, answer and decline. Off: it comes among your messages. This does not change who can write to you.",
+      "doc": "mij#circles: under the heading, what the switch does and does not do."
+    },
+    "asking_for": {
+      "text": "People may ask me about: {{what}}",
+      "doc": "mij#circles: a screen reader's name for the on/off control of one row."
+    },
+    "may_ask": {
+      "no": {
+        "text": "off",
+        "doc": "mij#circles: questions about this offering come among the messages."
+      },
+      "yes": {
+        "text": "on",
+        "doc": "mij#circles: questions about this offering come into the list."
+      }
+    },
+    "matching_title": {
+      "text": "Use for matching in {{circle}}",
+      "doc": "mij#circles — heading of the per-circle list of the person's offerings, interests and goals with the off/quiet/notify choice."
+    },
+    "matching_note": {
+      "text": "Your phone compares these with what is posted in this circle. Nothing is sent for it, and the circle only sees what you show.",
+      "doc": "mij#circles — one line under the heading: what matching is and is not."
+    },
+    "matching_for": {
+      "text": "Use for matching: {{what}}",
+      "doc": "mij#circles — a screen reader's name for the three-way control of one row."
+    },
+    "matching_usual": {
+      "text": "not chosen: this is the usual for it",
+      "doc": "mij#circles — small note on a row whose value the person never chose (the kind's default)."
+    },
+    "add_matching_title": {
+      "text": "Use for matching",
+      "doc": "mij#drivers — the add form of an offering, interest or goal: heading of the three-way matching choice, the kind's usual value pre-selected."
+    },
+    "add_matching_note": {
+      "text": "Pre-selected: the usual for it. What you pick holds in the circles you are in now; a circle you join later starts with the usual one. You can change it per circle under the circles.",
+      "doc": "mij#drivers — the add form: under the three-way matching choice, what a pick does now and what a circle joined later gets."
+    },
+    "add_matching_unwritten": {
+      "text": "Not saved for matching in: {{circles}}. Set it there under the circles.",
+      "doc": "mij#drivers — after an add: the circles where the matching choice picked in the add form could not be written ({{circles}} = their names)."
+    },
+    "match_mode": {
+      "off": {
+        "text": "off",
+        "doc": "mij#circles — the three-way matching choice: this phone does not compare it."
+      },
+      "quiet": {
+        "text": "quietly",
+        "doc": "mij#circles — the three-way matching choice: a match shows as a line under the post, no notification."
+      },
+      "notify": {
+        "text": "notify me",
+        "doc": "mij#circles — the three-way matching choice: a match also notifies."
+      }
+    },
+    "called_here": {
+      "text": "Here you are called {{name}}",
+      "doc": "Me, per circle: the name chosen for this circle only at the join (a mask), under the circle's name; absent where the circle hears the persona's name."
+    },
+    "title": {
+      "text": "Name and personas",
+      "doc": "The title of the person's own editor: the words of the Me panel's row that opens it."
     },
     "profilePicture": {
       "text": "Profile picture",
@@ -8420,16 +9610,8 @@
       "doc": "mij#personas — the profiles couldn't be loaded (registry unreachable)."
     },
     "general_eyebrow": {
-      "text": "My general persona",
-      "doc": "mij#personas — section 1 eyebrow label (bulletin style, rust, mono)."
-    },
-    "general_tagline": {
-      "text": "the truth layer",
-      "doc": "mij#personas — section 1 tagline: the default profile is the truth layer."
-    },
-    "ladder_hint": {
-      "text": "ladder: {{ladder}}",
-      "doc": "mij#personas — mono hint with a property's coarseness ladder (finest → ∅)."
+      "text": "About you, in general",
+      "doc": "The person's own editor: the label over the general persona's facts (place, age, role, household) and what they offer."
     },
     "rung": {
       "district": {
@@ -8477,8 +9659,8 @@
         "doc": "mij#personas — ladder rung: the whole item (a driver/skill shares whole or not at all)."
       },
       "none": {
-        "text": "∅",
-        "doc": "mij#personas — ladder rung: share nothing (the empty rung)."
+        "text": "not shared",
+        "doc": "How coarsely a circle may see a fact: not at all (the fact is not shared with it). Not 'hidden': that is the word for a person hidden from a room."
       }
     },
     "availability": {
@@ -8531,13 +9713,13 @@
       "text": "≈ {{category}}",
       "doc": "mij#personas — subtle badge: the coarse category this item coarsens to when shared."
     },
-    "personas_eyebrow": {
-      "text": "Personas",
-      "doc": "mij#personas — section 2 eyebrow label."
+    "offers_eyebrow": {
+      "text": "What you offer and look for",
+      "doc": "The person's own editor: the label over the card of what they offer and the goals they look for."
     },
-    "personas_tagline": {
-      "text": "filters + exceptions on the general one",
-      "doc": "mij#personas — section 2 tagline: personas are filters/exceptions on the truth layer."
+    "personas_eyebrow": {
+      "text": "Your personas",
+      "doc": "The person's own editor: the label over the personas, one card each."
     },
     "plus_ceiling": {
       "text": "What the + may do for me",
@@ -8563,6 +9745,26 @@
       "text": "Who may join a circle and how a circle is set up, you arrange yourself. That never goes through the +.",
       "doc": "under the row: what the + never does, whatever the ceiling (a circle's members and settings)."
     },
+    "sent_unasked": {
+      "text": "Goes out without asking",
+      "doc": "mij#personas: a persona card: heading of what the person ticked \"do not ask again\" for: kinds of value, and places a typed line goes to."
+    },
+    "sent_unasked_written": {
+      "text": "to a company's model, as written",
+      "doc": "the same list: this kind is sent as it stands."
+    },
+    "sent_unasked_without": {
+      "text": "to a company's model, but left out",
+      "doc": "the same list: the model sees a placeholder for this kind."
+    },
+    "sent_unasked_to": {
+      "text": "{{name}}: what you type for them goes at once",
+      "doc": "the same list: a circle, a person or a bot a line the person types in the \"+\" goes to at once."
+    },
+    "sent_unasked_remove": {
+      "text": "Ask me again",
+      "doc": "the same list: a button per line that takes it off."
+    },
     "first_messages": {
       "text": "Who may write to this persona first",
       "doc": "mij#personas — a persona card: heading of the choice who may send it a first private message (the firstMessages property)."
@@ -8587,10 +9789,6 @@
       "text": "Ask first, like anyone else: their message waits as a request",
       "doc": "mij#personas — off: a co-member's first private message is a request like a stranger's."
     },
-    "truth_tag": {
-      "text": "truth layer",
-      "doc": "mij#personas — tag on the root persona card (rust border)."
-    },
     "follows_general": {
       "text": "↑ follows general",
       "doc": "mij#personas — card line: this property inherits from the general persona."
@@ -8600,8 +9798,8 @@
       "doc": "mij#personas — rust mark: an own (overriding) value on this persona."
     },
     "absent": {
-      "text": "∅",
-      "doc": "mij#personas — card line: property absent (no value anywhere)."
+      "text": "not shared",
+      "doc": "A persona's card: this fact is not shared by this persona."
     },
     "new_persona": {
       "text": "+ new persona",
@@ -8624,12 +9822,8 @@
       "doc": "mij#personas — title text on the disabled add card (no createProfile op)."
     },
     "circles_eyebrow": {
-      "text": "Per circle",
-      "doc": "mij#personas — section 3 eyebrow label."
-    },
-    "circles_tagline": {
-      "text": "who sees what",
-      "doc": "mij#personas — section 3 tagline."
+      "text": "What each circle sees",
+      "doc": "The person's own editor: the label over what each circle sees of the person."
     },
     "col_circle": {
       "text": "circle",
@@ -8772,9 +9966,61 @@
     "awaiting_title_last": {
       "text": "{{list}} and {{last}}",
       "doc": "The \"Wacht op jou\" block title: the kinds before the last ({{list}}) and the last one ({{last}})."
+    },
+    "coarseness": {
+      "text": "A circle can see this as: {{choices}}",
+      "doc": "The person's own editor, on a fact's own page (opened from its row): how coarsely a circle may see it, in words ({{choices}}: the choices, finest first)."
+    },
+    "coarseness_or": {
+      "text": "{{rest}} or {{last}}",
+      "doc": "Joins the last choice of the coarseness line to the others ('district, municipality, region or not shared')."
     }
   },
   "attach": {
+    "appt_title": {
+      "text": "What is it?",
+      "doc": "The appointment form (+ → Appointment in a circle): what the appointment is."
+    },
+    "appt_when": {
+      "text": "When?",
+      "doc": "The appointment form (+ → Appointment in a circle): the moment."
+    },
+    "appt_duration": {
+      "text": "How long (optional)",
+      "doc": "The appointment form (+ → Appointment in a circle): how long it lasts, in a person's words (\"1 hour\")."
+    },
+    "appt_location": {
+      "text": "Where (optional)",
+      "doc": "The appointment form (+ → Appointment in a circle): the place."
+    },
+    "appt_share": {
+      "text": "Also send it to (a name, optional)",
+      "doc": "The appointment form (+ → Appointment in a circle): a contact it is sent to as well."
+    },
+    "list_name": {
+      "text": "Name of the list",
+      "doc": "The new-list form (+ → New list): the list's name."
+    },
+    "list_which": {
+      "text": "Which list?",
+      "doc": "The list-item form (+ → List item): the list it goes on."
+    },
+    "list_item_text": {
+      "text": "What goes on it?",
+      "doc": "The list-item form (+ → List item): the entry's words."
+    },
+    "list_quantity": {
+      "text": "How many (optional)",
+      "doc": "The list-item form (+ → List item): how many, a whole number; empty means one."
+    },
+    "list_assignee": {
+      "text": "For whom (optional)",
+      "doc": "The list-item form (+ → List item): on a chores list, the person it is for."
+    },
+    "list_due": {
+      "text": "By when (optional)",
+      "doc": "The list-item form (+ → List item): on a chores list, the day it is due."
+    },
     "card": {
       "text": "Card",
       "doc": "P2/J4 — attach-menu label for the /embed op (attach an existing item card)."
@@ -8795,6 +10041,14 @@
       "text": "Task",
       "doc": "The + menu entry that creates a task in this conversation."
     },
+    "task_text": {
+      "text": "What needs doing?",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): the task's words."
+    },
+    "task_notes": {
+      "text": "Notes (optional)",
+      "doc": "The task form (+ → Task, or Add task on the Tasks tab): extra notes on the task."
+    },
     "new_list": {
       "text": "New list",
       "doc": "A \"+\" menu entry for the composable lists."
@@ -8802,6 +10056,22 @@
     "list_item": {
       "text": "List item",
       "doc": "A \"+\" menu entry for the composable lists."
+    },
+    "ask": {
+      "text": "Ask for something",
+      "doc": "The + menu entry that posts an ask on the noticeboard (an intent of the board's post)."
+    },
+    "offer": {
+      "text": "Offer something",
+      "doc": "The + menu entry that posts an offer on the noticeboard."
+    },
+    "lend": {
+      "text": "Lend something out",
+      "doc": "The + menu entry that posts something to lend on the noticeboard."
+    },
+    "post_text": {
+      "text": "What is it about?",
+      "doc": "The noticeboard form from the + menu (ask, offer, lend): the post's words."
     },
     "file_held": {
       "text": "{{name}} waits for them. It goes as soon as they are online.",
@@ -8882,6 +10152,12 @@
       "doc": "Fallback notice body."
     }
   },
+  "restart_required": {
+    "title": "Basis has to start again",
+    "body": "Basis has to start again to finish this. Close Basis completely and open it again. Until then nothing is saved here.",
+    "how": "How: open the list of recent apps, swipe Basis away, then open Basis again.",
+    "reload": "Start again"
+  },
   "receive_personas": {
     "close": "Close",
     "remove_rekey_failed": "That did not fully work: the persona was taken off this device, but the device's key could not move over. The next start asks for your recovery phrase.",
@@ -8919,7 +10195,7 @@
     "title": "Add this device",
     "ceremony": "Enrolling this device",
     "body": {
-      "text": "Type this account's recovery phrase to add this device. Have a recovery file? Load it afterwards (My data → Load a recovery file) and your circles are there at once. The phrase itself is never stored.",
+      "text": "Type this account's recovery phrase to add this device. Have a recovery file? Load it afterwards (Settings → Recovery → Load a recovery file) and your circles are there at once. The phrase itself is never stored.",
       "doc": "The add-a-device ceremony: the phrase is what adds the device; the recovery file (sealed to the phrase) comes after and brings the circles' member lists."
     },
     "mnemonic_placeholder": "Recovery phrase (24 words)",
@@ -8955,11 +10231,12 @@
     "status_ready": "You are you again, and your circles are here.",
     "status_pod": "They came from your pod.",
     "status_local": "They came from this device.",
+    "status_file": "They came from your recovery file.",
     "empty_title": "You are you again. Your circles are not here.",
-    "empty_body": "The phrase brings back who you are, not the list of circles you were in. That list lives on your pod, or in a recovery file you saved. If you have neither, someone in each circle can invite you again; you come back as the same member.",
+    "circles_come_back": "Your recovery phrase brings back who you are. Your circles come back from your pod or from a recovery file you saved; without either, someone in each circle invites you again.",
     "source_file": "Load a recovery file",
+    "source_pod": "Sign in to my pod",
     "source_later": "Not now",
-    "later_title": "Fine. You can load a file later under My data.",
     "intent_question": "Could anyone else still use your old phone?",
     "intent_broken": "No, it broke or I wiped it",
     "intent_lost": "Maybe, it is lost or stolen",
@@ -8970,9 +10247,18 @@
     "done_loud": "Done. Your old phone can no longer act as you in any circle. Whatever it already read stays read; nothing new reaches it.",
     "done_adding": "Done. Both devices keep working.",
     "done_devices": "Devices retired:",
+    "retire_working": "Retiring your other devices. A device you just restored asks the other members first: with nobody online that can take a few minutes. If not every circle answers, your own devices do refuse the others from now on, but your circles still see those as you. Then try again later.",
+    "held_silent_line": "In {{circle}} no answer came from {{names}}.",
+    "silent_line": "Not reached: {{names}}. Your old device may still count as you with them. If so, do this once more when they are back.",
     "err_not_yours": "That file was not made with your recovery phrase.",
     "err_unreadable": "That is not a recovery file.",
-    "err_failed": "That did not work. You can try again under My data."
+    "err_pod_empty": "Your pod holds no circles for you yet. Load a recovery file, or ask someone in each circle to invite you again.",
+    "err_pod_failed": "The sign-in to your pod did not finish. Nothing changed; you can try again under Settings → My data.",
+    "err_failed": "That did not work.",
+    "err_history_loading": "Your old device is not retired yet. This device could not check your history yet in: {{circles}}. Until it can, the retire does not go through, and your old device still counts as you in all your circles.",
+    "alone_line": "Your recovery file says you were the only one in: {{circles}}. Nobody else can check your history there. If nobody joined since, say so: the retire then goes on once your other circles have answered too.",
+    "alone_button": "I was the only one in these",
+    "no_point_line": "This device has no connection point, and that is how the others in those circles reach it. Set one in Settings, Connection, then try again."
   },
   "replace": {
     "title": "This is my phone now",
@@ -8980,16 +10266,21 @@
     "body": "Type the recovery phrase. Every other device of yours is retired in all your circles, and what they could read comes along to this one. Use this after a phone broke or went missing.",
     "submit": "Retire my other devices",
     "done": "Done. Your other devices are retired everywhere; this one carries on.",
-    "failed": "That did not work."
+    "failed": "That did not work.",
+    "outcome_history_loading": "Your own devices and helpers refuse your other devices from now on.\nAll your circles still see those devices as you until this has gone through. Your history is not back on this device yet in: {{circles}}. Sign in to your pod, or come back online so that the other members' devices can answer, then try again.",
+    "outcome_partial_key": "Your other devices are retired, but your own key could not be renewed everywhere. Until it is, the lost device can still pass for you in some places. Do this once more; if that does not help, do it on another device of yours."
   },
   "revoke": {
     "title": "Remove a device",
     "ceremony": "Revoking the device",
-    "body": "Type the recovery phrase to remove this device everywhere. Its keys stop being accepted in all your circles; the device itself becomes an island.",
+    "body": "Type the recovery phrase to remove this device everywhere. Its keys stop being accepted in all your circles; the device itself becomes an island. What it already opened stays on it: no app can take that back. If it was signed in to your pod, change your pod password with your pod provider.",
     "submit": "Remove this device",
     "done": "Device removed. Every circle now refuses its keys.",
+    "not_finished": "The removal is not finished yet. This device still has to hear what the removed device last changed in your circles. Until then, some circles still take the removed device for you. It finishes by itself once that has come in; keep the app open and online.",
     "failed": "Removing failed.",
-    "outcome_partial": "Revoked in the circles of the personas on this device. Repeat this on a device with your general persona — there the device is also taken out of your general circles."
+    "outcome_history_loading": "Your history is not back on this device yet. Until it is, this device signs nothing in your circles, so that nothing it signs clashes with what your earlier device signed. Sign in to your pod or come back online, then try again. Nothing has been removed yet.",
+    "outcome_partial": "Revoked in the circles of the personas on this device. Repeat this on a device with your general persona — there the device is also taken out of your general circles.",
+    "outcome_partial_key": "Device removed, but your own key could not be renewed everywhere. Until it is, the lost device can still pass for you in some places. Do this once more; if that does not help, do it on another device of yours."
   },
   "companionClaim": {
     "title": "Claim a companion",
@@ -9062,16 +10353,12 @@
       }
     },
     "recovery": {
-      "after_restore_hint": {
-        "text": "Your circles are not in the phrase. After the reload, sign in to your pod or load your recovery file under My data to get them back.",
-        "doc": "Recovery file (plan A2) — said on the phrase wizard's success step, where the person is looking."
-      },
       "export_title": {
         "text": "Your recovery file",
         "doc": "Recovery file (plan A2, 2026-09-04) — the pod-less carrier of the circle list, sealed to the phrase."
       },
       "export_intro": {
-        "text": "This file holds the list of your circles and devices, sealed with your recovery phrase. Without the phrase it is useless to anyone. Keep it next to your phrase, not instead of it.",
+        "text": "This file holds the list of your circles, with each circle's name and rules, and your devices, sealed with your recovery phrase. Without the phrase it is useless to anyone. Keep it next to your phrase, not instead of it.",
         "doc": "Recovery file (plan A2, 2026-09-04) — the pod-less carrier of the circle list, sealed to the phrase."
       },
       "export_ready": {
@@ -9142,8 +10429,12 @@
         "text": "Loading the file did not work. Try again.",
         "doc": "Recovery file (plan A2, 2026-09-04) — the pod-less carrier of the circle list, sealed to the phrase."
       },
+      "file_name": {
+        "text": "recovery",
+        "doc": "the word in a recovery file's name (onderling-<word>-<local time>.json); letters, digits and dashes only."
+      },
       "err_needs_phrase": {
-        "text": "Type your recovery phrase once on this device (My data → Personas on this device, tick nothing); after that it makes backups again.",
+        "text": "Type your recovery phrase once on this device (Settings → Recovery → Personas on this device, tick nothing); after that it makes backups again.",
         "doc": "export refused on a device that has no recovery seal yet (enrolled before it existed): how to get it."
       }
     },
@@ -9295,8 +10586,8 @@
         }
       },
       "your_name": {
-        "text": "Your name in this circle",
-        "doc": "The founder's handle field in the create wizard, asked when their profile has none — directly under the circle's own name field, so it names whose name it is."
+        "text": "Your name",
+        "doc": "The founder's handle field in the create wizard, asked when their profile has none — directly under the circle's own name field, so it names whose name it is. It saves the person's own name, seen in every circle, so it does not say 'in this circle'."
       },
       "review_persona": {
         "text": "Started as",
@@ -9410,6 +10701,10 @@
         "text": "How long the invite code stays usable. Short is safer for a quick share (1 hour by default); long suits slower joining (168 = a week). An admin can mint a fresh code later.",
         "doc": "Create wizard (web): a field hint."
       },
+      "pod_uri_refused": {
+        "text": "This is not a pod address the app can use. It starts with https:// and has no ? or # in it.",
+        "doc": "Create wizard, both shells: under the pod address while it is no usable address, and on the review when the create was stopped for it."
+      },
       "pod_uri_hint": {
         "text": "Needed for central and mixed storage.",
         "doc": "Create wizard (web): a field hint."
@@ -9504,53 +10799,29 @@
         "text": "Connection",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
-      "handle": {
-        "text": "Handle",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "handle_hint": {
-        "text": "lowercase letters, digits, hyphens",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
       "save": {
         "text": "Save",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_name": {
-        "text": "Display name",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
-      },
-      "display_hint": {
-        "text": "How others see you",
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "holiday": {
         "text": "Holiday mode",
         "doc": "Mobile settings wizard: the holiday toggle."
       },
-      "save_handle": {
-        "text": "Save handle",
-        "doc": "Mobile settings wizard: save the handle."
-      },
-      "save_display": {
-        "text": "Save display name",
-        "doc": "Mobile settings wizard: save the display name."
-      },
-      "display_placeholder": {
-        "text": "What others see",
-        "doc": "Mobile settings wizard: display-name field placeholder."
-      },
       "other_url": {
         "text": "Other (enter URL)",
         "doc": "Mobile settings wizard: the custom-relay option."
       },
-      "provider_inrupt": {
-        "text": "Inrupt Pod Spaces",
-        "doc": "Settings wizard (phone): a pod provider (a product name)."
+      "pod_hint": {
+        "text": "Sign in to your own Solid pod to keep a copy of your data there. Signing in opens your browser.",
+        "doc": "Mobile settings wizard, pod part: what signing in to a pod does here."
       },
-      "handle_placeholder": {
-        "text": "e.g. alice",
-        "doc": "Settings wizard (phone): the handle placeholder."
+      "pod_no_issuer": {
+        "text": "Choose a pod provider, or enter its address.",
+        "doc": "Mobile settings wizard: Sign in pressed with no provider chosen and no address entered."
+      },
+      "pod_disconnecting": {
+        "text": "Disconnecting…",
+        "doc": "Mobile settings wizard: the pod is being disconnected (the button while busy)."
       },
       "title": {
         "text": "Settings",
@@ -9567,7 +10838,7 @@
         "doc": "Phone wizard (src/rn) — keyed 2026-10-22 when the hard-coded-strings guard was widened to src/rn."
       },
       "ack_lost": {
-        "text": "I understand my current identity and local data will be LOST.",
+        "text": "I understand that this device stops being who it is now, and that what that person has here is out of reach afterwards.",
         "doc": "Phone wizard (src/rn) — keyed 2026-10-22 when the hard-coded-strings guard was widened to src/rn."
       },
       "ack_undone": {
@@ -9579,7 +10850,7 @@
         "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
       },
       "title": {
-        "text": "Restore from mnemonic",
+        "text": "Restore from recovery phrase",
         "doc": "Mobile restore wizard heading."
       },
       "confirm_title": {
@@ -9629,6 +10900,30 @@
       "phrase_hint": {
         "text": "Words separated by single spaces.",
         "doc": "Restore wizard (web): under the phrase field."
+      },
+      "already_you": {
+        "text": "This is already you on this device. Nothing needs restoring, and nothing was changed.",
+        "doc": "Restore wizard, step 1: the phrase typed is the one this device already is (checkPhrase); a restore would only forget the running self, so it stops here, before the confirm step."
+      },
+      "file_label": {
+        "text": "Recovery file (optional)",
+        "doc": "Restore wizard, both shells, step 1: the optional recovery file beside the phrase. With it the restore comes back on the circle addresses the person's members hold now."
+      },
+      "file_hint": {
+        "text": "If you made a recovery file, add it here: then you come back on the address your circles know now. Without it you load the file afterwards, and your circles take you back at your first retire.",
+        "doc": "Restore wizard, both shells, step 1: under the optional file."
+      },
+      "file_pick": {
+        "text": "Choose a file",
+        "doc": "Restore wizard (phone), step 1: the button that opens the file picker."
+      },
+      "file_chosen": {
+        "text": "File: {{name}}",
+        "doc": "Restore wizard, both shells, step 1: the chosen recovery file's name."
+      },
+      "err_file_epoch": {
+        "text": "This file's circle addresses do not come from this phrase. Restore without the file, then load it under Recovery file.",
+        "doc": "Restore wizard, both shells: the file opened with this phrase, but no address it names derives from it (a file from a device made before circle roots, or a damaged one). Never a silent restore at the first address."
       },
       "button": {
         "text": "Restore now",
@@ -9753,8 +11048,12 @@
     }
   },
   "boot_content_unreadable": {
-    "text": "Your data on this device could not be opened. Nothing was changed: it is all still here. Try again; if this keeps happening, restore from your recovery phrase (that starts this device over and brings your circles back).",
+    "text": "Your data on this device could not be opened. Nothing was changed: it is all still here. Try again; if this keeps happening, restore from your recovery phrase (that starts this device over; your circles come back from a pod, a recovery file or a new invitation).",
     "doc": "Launcher (ledger L1115): the content key is stored but could not be read at the start; nothing was minted or written. Try again first, the phrase second."
+  },
+  "boot_key_missing": {
+    "text": "This phone holds your data but not your key. Restore with your recovery phrase to open it.",
+    "doc": "Launcher: the device holds the app's data but not the key that opens it (a reinstall that brought Android's copy of the data back without the KeyStore keys). The one door offered is starting over from the recovery phrase."
   },
   "boot_retry": {
     "text": "Try again",
@@ -9767,6 +11066,88 @@
   "stored_value_unreadable_ok": {
     "text": "OK",
     "doc": "Launcher (ledger L1115): dismisses the refused-save notice; it is said once a session."
+  },
+  "lock": {
+    "title": {
+      "text": "Basis is locked",
+      "doc": "Web: the lock screen at an open, when the person locked their Basis in this browser (the browser lock)."
+    },
+    "field": {
+      "text": "Your code or passphrase",
+      "doc": "Web: the lock screen's one field."
+    },
+    "open": {
+      "text": "Open",
+      "doc": "Web: the lock screen's button."
+    },
+    "opening": {
+      "text": "Opening",
+      "doc": "Web: painted before the slow opening of the lock starts (about a second)."
+    },
+    "wrong": {
+      "text": "That is not the code. Try again.",
+      "doc": "Web: the lock screen after a wrong code or passphrase."
+    },
+    "forgot": {
+      "text": "Forgot it? Start this device over with your recovery phrase.",
+      "doc": "Web: the lock screen's way out of a forgotten code: the existing start-over page."
+    },
+    "section_title": {
+      "text": "Lock",
+      "doc": "Settings, the recovery group: the lock section's title (web: the switch; phone: the fact line)."
+    },
+    "state_on": {
+      "text": "On. Basis asks for your code every time it opens in this browser.",
+      "doc": "Web settings: the lock is on."
+    },
+    "state_off": {
+      "text": "Off. Whoever opens this browser opens Basis.",
+      "doc": "Web settings: the lock is off."
+    },
+    "switch_label": {
+      "text": "Lock Basis with a code",
+      "doc": "Web settings: the lock switch."
+    },
+    "field_again": {
+      "text": "The same code again",
+      "doc": "Web settings: the second field when the lock is switched on."
+    },
+    "plain_line": {
+      "text": "A code stops someone at this computer. It does not stop someone who copies this browser's files. If you forget it, you start over with your recovery phrase. Do not let the browser save this code.",
+      "doc": "Web settings: what the lock does and does not stop, shown before it is switched on."
+    },
+    "empty": {
+      "text": "Type a code or a passphrase.",
+      "doc": "Web settings: the lock form with an empty field."
+    },
+    "mismatch": {
+      "text": "The two codes are not the same.",
+      "doc": "Web settings: the lock form when the second code differs."
+    },
+    "confirm_on": {
+      "text": "Switch the lock on",
+      "doc": "Web settings: confirms switching the lock on."
+    },
+    "confirm_off": {
+      "text": "Switch the lock off",
+      "doc": "Web settings: confirms switching the lock off (asks the code once)."
+    },
+    "working": {
+      "text": "One moment",
+      "doc": "Web settings: painted before the slow derivation of the code starts."
+    },
+    "failed": {
+      "text": "That did not work. Nothing was changed.",
+      "doc": "Web settings: the lock could not be switched; the key door is unchanged."
+    },
+    "lock_now": {
+      "text": "Lock now",
+      "doc": "Web settings: locks Basis at once (the lock is on); the page opens on the lock screen."
+    },
+    "phone_fact": {
+      "text": "On this phone your key is protected by the phone's own screen lock. Set one in the phone's settings if you have none.",
+      "doc": "Phone settings: the lock section's fact line (the phone has no code of its own; its screen lock does this job)."
+    }
   },
   "start_over": {
     "lede": {
@@ -9898,7 +11279,7 @@
       "doc": "Caption on a message carrying a file card."
     },
     "photo": {
-      "text": "📷 {{title}}",
+      "text": "{{icon}} {{title}}",
       "doc": "Caption on a message carrying a photo card."
     }
   },
@@ -10198,7 +11579,7 @@
   },
   "hostFrame": {
     "back": {
-      "text": "← back to {{site}}",
+      "text": "‹ back to {{site}}",
       "doc": "The one line at the top of a HOSTED web build, linking back to the site that hosts it (a build value; a self-built shell has no line). site = the site's name from the build, or its host."
     }
   },
@@ -10210,6 +11591,120 @@
     "reload": {
       "text": "Reload",
       "doc": "The bar's one action: reload the page to get the newer build."
+    }
+  },
+  "storeNotice": {
+    "newer": {
+      "text": "Part of what this device keeps was made by a newer version of Basis and cannot be read here. Nothing was changed. Update the app.",
+      "doc": "The notice at the top when a store on this device holds data a NEWER build wrote (its format is unknown here). Nothing was changed or saved over."
+    },
+    "unreadable": {
+      "text": "Part of what this device keeps cannot be read. Nothing was changed. If this stays, use Report a problem.",
+      "doc": "The notice at the top when a store on this device holds data that does not parse or could not be read (not a newer version). Nothing was changed or saved over."
+    },
+    "costAfterUpdate": {
+      "text": "What you change here now in {{what}} is only saved after the update.",
+      "doc": "Second line under the newer-version notice. what = the kinds of stores affected as plain words (circle.storeNotice.kind.*), joined."
+    },
+    "costNotSaved": {
+      "text": "What you change here now in {{what}} is not saved.",
+      "doc": "Second line under the not-readable notice (no update fixes it). what = the kinds of stores affected as plain words, joined."
+    },
+    "reportHint": {
+      "text": "If this stays, use Report a problem.",
+      "doc": "Third line of the notice when BOTH a newer build's data and damaged data are on this device: the headline says 'update the app', so the damaged part keeps its own way out."
+    },
+    "and": {
+      "text": " and ",
+      "doc": "Joins the last two kind words in the cost line ('berichten en lijsten')."
+    },
+    "kind": {
+      "messages": {
+        "text": "messages",
+        "doc": "A store kind as a person names it: messages (chats, the outbox)."
+      },
+      "lists": {
+        "text": "lists",
+        "doc": "A store kind: lists (a circle's lists, the household)."
+      },
+      "tasks": {
+        "text": "tasks",
+        "doc": "A store kind: tasks."
+      },
+      "posts": {
+        "text": "the pinboard",
+        "doc": "A store kind: the pinboard's posts."
+      },
+      "settings": {
+        "text": "settings",
+        "doc": "A store kind: settings."
+      },
+      "data": {
+        "text": "other data",
+        "doc": "A store kind nobody classed: other data on this device."
+      }
+    }
+  },
+  "nkn": {
+    "settings_title": {
+      "text": "NKN: reach each other without a connection point",
+      "doc": "Connection points screen: the NKN section's heading (decision 2026-12-03)."
+    },
+    "settings_persona": {
+      "text": "Always on for this profile",
+      "doc": "Connection points: NKN always on for this profile (every contact and device can reach it)."
+    },
+    "settings_own_devices": {
+      "text": "My own devices",
+      "doc": "Connection points: NKN between this profile's own devices, for a period or always."
+    },
+    "settings_own_ended": {
+      "text": "NKN between your own devices has ended.",
+      "doc": "Connection points: the own-devices period ran out."
+    },
+    "contact_label": {
+      "text": "NKN for this person",
+      "doc": "Thread menu: the NKN switch for this contact (decision 2026-12-03). NKN reaches them with no connection point."
+    },
+    "choice_off": {
+      "text": "Off",
+      "doc": "An NKN period: off."
+    },
+    "choice_hour": {
+      "text": "For an hour",
+      "doc": "An NKN period."
+    },
+    "choice_day": {
+      "text": "For a day",
+      "doc": "An NKN period."
+    },
+    "choice_week": {
+      "text": "For a week",
+      "doc": "An NKN period."
+    },
+    "choice_always": {
+      "text": "Always",
+      "doc": "An NKN period."
+    },
+    "contact_ended": {
+      "text": "NKN for this person has ended. Switch it on again to reach each other without a connection point.",
+      "doc": "Thread: the period the person picked ran out (said, not a switch silently gone dark)."
+    },
+    "ask": {
+      "text": "This person can only be reached over NKN. Turn on NKN for this person?",
+      "doc": "Asked on opening a contact whose card names NKN only while NKN is off for them."
+    },
+    "ask_always": {
+      "text": "Always on: under Connection points",
+      "doc": "Under the question: always is set with the connection points, not in a thread."
+    },
+    "ask_not_now": {
+      "text": "Not now",
+      "doc": "Closes the question; it comes back the next time the thread opens."
+    },
+    "runs_none": {
+      "text": "This device runs no NKN: it is reached through its connection point only.",
+      "doc": "The box (a device with no screen) runs no NKN client: what /nkn and /set-nkn answer there (decision 2026-12-03)."
     }
   },
   "shareContact": {
@@ -10252,6 +11747,22 @@
     "link_withdraw": {
       "text": "Withdraw this link",
       "doc": "Button on the share panel: the link stops letting its opener write directly; a new link is shown (Frits 2026-11-12)."
+    },
+    "routes_label": {
+      "text": "Ways to reach you on this card",
+      "doc": "Share panel: above the route ticks, shown when the card can name more than one route (decision 2026-12-03)."
+    },
+    "route_relay": {
+      "text": "Connection point",
+      "doc": "Share panel tick: the card names the connection point (relay) you are on."
+    },
+    "route_nkn": {
+      "text": "NKN, direct without a connection point",
+      "doc": "Share panel tick: the card names your profile's own NKN address."
+    },
+    "routes_hint": {
+      "text": "At least one stays on.",
+      "doc": "Share panel, under the route ticks: the last one cannot be switched off."
     }
   },
   "tasks": {
@@ -10613,6 +12124,18 @@
     }
   },
   "refusal": {
+    "admin-only": {
+      "text": "Only a circle admin can do that.",
+      "doc": "A door's words for a refusal, by its code: an act only a circle admin may do (posting an announcement, the circle's code), asked by a member."
+    },
+    "attachments-need-cache": {
+      "text": "Pictures cannot be added to a post here yet. Post it without them.",
+      "doc": "A door's words for a refusal, by its code: a noticeboard post with pictures on a device that has no place to keep them."
+    },
+    "attachments-too-many": {
+      "text": "That is too many pictures for one post.",
+      "doc": "A door's words for a refusal, by its code: a noticeboard post with more pictures than one post carries."
+    },
     "role": {
       "text": "Your role here cannot do that: you can only look.",
       "doc": "A door's words for a refusal, by its code (the one refusal shape: {layer, code})."
@@ -10970,8 +12493,8 @@
   },
   "switcher": {
     "title": {
-      "text": "Show as",
-      "doc": "The header switcher: which of this device's selves (personas) the app shows now."
+      "text": "Which personas the app shows",
+      "doc": "Which of this device's selves (personas) the app shows now: the Me panel's row and the title of the window it opens."
     },
     "all": {
       "text": "All",
@@ -11017,6 +12540,10 @@
       "history_mirror": {
         "text": "Keep your history in your own storage",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "pod_carriesMemberLists": {
+        "text": "Your pod also keeps your circles' member lists",
+        "doc": "A setting's label (projected from the parameter register): whether the registry's pod copy also carries each circle's member list (on by default)."
       },
       "history_restore_recencyDays": {
         "text": "When restoring, first the last … days",
@@ -11066,6 +12593,22 @@
         "text": "Appearance",
         "doc": "A setting's label (projected from the parameter register)."
       },
+      "display_look": {
+        "text": "Look",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_lookEvening": {
+        "text": "Warmer in the evening",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningFrom": {
+        "text": "Evening starts at (hour)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "display_eveningUntil": {
+        "text": "Evening ends at (hour)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
       "app_lang": {
         "text": "Language",
         "doc": "A setting's label (projected from the parameter register)."
@@ -11073,6 +12616,10 @@
       "relay_url": {
         "text": "Connection point",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_dropUnusableSilently": {
+        "text": "Leave out a model's unusable match answers without telling me",
+        "doc": "A setting's label (projected from the parameter register), shown in Advanced settings: off = the person is told when a model's match answer had no usable reason."
       },
       "app_developer": {
         "text": "Developer view",
@@ -11234,6 +12781,18 @@
       },
       "dark": {
         "text": "Dark",
+        "doc": "A choice on the settings screen."
+      },
+      "cool": {
+        "text": "Cool",
+        "doc": "A choice on the settings screen."
+      },
+      "neutral": {
+        "text": "Neutral",
+        "doc": "A choice on the settings screen."
+      },
+      "warm": {
+        "text": "Warm",
         "doc": "A choice on the settings screen."
       },
       "lang_device": {
@@ -11404,12 +12963,64 @@
     "assistant": "Assistant",
     "devices": "Devices",
     "recovery": "Recovery",
-    "back": {
-      "text": "← Settings",
-      "doc": "Back link from a settings group (and the Advanced screen) to the settings home."
+    "band_app": {
+      "text": "This app",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
+    "band_device": {
+      "text": "This device and your account",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
+    "band_help": {
+      "text": "Help and feedback",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    },
+    "band_developer": {
+      "text": "Developer",
+      "doc": "A label over a band of rows on the settings home (Frits 2026-12-26: three bands, and the developer one only with its switch on)."
+    }
+  },
+  "settings_search": {
+    "field": {
+      "text": "Find a setting",
+      "doc": "The search field at the top of the settings home and of a circle's settings (Frits 2026-12-24): searches what the manifest declares as settings."
+    },
+    "none": {
+      "text": "No setting found",
+      "doc": "Said under the settings search field when nothing declared matches."
+    },
+    "kw": {
+      "theme": {
+        "text": "dark, light, colours, look",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "language": {
+        "text": "English, Dutch, Nederlands",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "relay": {
+        "text": "server, address, connection point",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "recovery_phrase": {
+        "text": "words, mnemonic, backup, key",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "storage": {
+        "text": "pod, storage, data",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      },
+      "remove_everything": {
+        "text": "delete, remove, erase, reset, account, uninstall",
+        "doc": "Other words a person may search this setting by (Find a setting); not shown, only searched. Comma-separated."
+      }
     }
   },
   "feedback": {
+    "contact_name": {
+      "text": "Feedback",
+      "doc": "The name every shell gives the build's feedback contact, whatever its card says: the card names the maker's device, like the help bot and the app's own sender (Frits 2026-12-22)."
+    },
     "plus": {
       "text": "Give feedback",
       "doc": "The \"+\" sheet act and the Instellingen door that open the feedback contact's thread."
@@ -11499,6 +13110,68 @@
       "doc": "'Nieuw voor jou' on Today: the notification projection's rows (what came in for the person, from others, not yet read on any of their devices)."
     }
   },
+  "looks": {
+    "group": {
+      "text": "Look",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "cool": {
+      "text": "Cool",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "neutral": {
+      "text": "Neutral",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "warm": {
+      "text": "Warm",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening": {
+      "text": "Warmer in the evening",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "evening_sub": {
+      "text": "One step warmer from the evening on",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode": {
+      "text": "Light or dark",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_system": {
+      "text": "As the phone is set",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_light": {
+      "text": "Light",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "mode_dark": {
+      "text": "Dark",
+      "doc": "The look choice (src/v2/looks.js lookChoiceModel): three looks on one scale, the evening switch, light or dark; shown on the introduction's look card."
+    },
+    "said_changed": {
+      "text": "The app now looks like this: {{look}}, {{mode}}. {{evening}}",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_now": {
+      "text": "The app is set to: {{look}}, {{mode}}. {{evening}}",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_evening_on": {
+      "text": "One step warmer in the evening.",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_evening_off": {
+      "text": "It stays like this in the evening.",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    },
+    "said_unknown": {
+      "text": "I cannot choose “{{value}}”. There are three looks: {{looks}}. And for light or dark: {{modes}}.",
+      "doc": "What the person reads after changing how the app looks by a line or a command (src/v2/appearance.js)."
+    }
+  },
   "introDeck": {
     "welcome_title": {
       "text": "Welcome",
@@ -11507,6 +13180,14 @@
     "welcome_body": {
       "text": "Basis is an app by Onderling for arranging things with the people around you: your household, your street, your club. Your data is on your own device, not with us.",
       "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+    },
+    "look_title": {
+      "text": "How should it look",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
+    },
+    "look_body": {
+      "text": "Pick what is easy on your eyes. You can change it any time in Settings.",
+      "doc": "The introduction's look card: how the app should look (src/v2/introDeck.js, src/v2/looks.js)."
     },
     "circles_title": {
       "text": "Circles",
@@ -11546,7 +13227,7 @@
     },
     "nearby_body": {
       "text": "Under Nearby you see who close by is open too, only if you and they switch it on. You can ask a question (\"who has a drill?\"). It goes to whoever is open; their device checks for itself whether it fits what they offer, and you only hear of it if they answer.",
-      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js)."
+      "doc": "The introduction: seven short cards, one per screen, opened from Today's 'New to Basis?' card (src/v2/introDeck.js). Also shown once under the Nearby title, the first time this device opens Nearby (nearbyFirstOpenIntro)."
     },
     "keys_title": {
       "text": "Your keys",
@@ -11595,6 +13276,10 @@
       "doc": "The first open: three doors the first time the app opens on a device (src/v2/firstOpen.js)."
     }
   },
+  "framed_refused": {
+    "text": "Basis opens only in a window of its own, not inside another page. Open it directly at its own address.",
+    "doc": "Shown instead of the app when another page has put it in a frame: the app refuses to run there (a framing page could drive it or steer clicks). Ledger L1041."
+  },
   "persona_button": {
     "settings": {
       "text": "Settings",
@@ -11606,17 +13291,141 @@
     }
   },
   "persona_panel": {
-    "close": {
-      "text": "Close",
-      "doc": "The persona panel (behind the persona button): its close button."
+    "availability_sub": {
+      "text": "Whether others can reach you now",
+      "doc": "The Me panel (behind the persona button): the grey line under the availability row, which says the presence now and has a Change button."
     },
-    "availability_row": {
-      "text": "{{state}} · tap to change",
-      "doc": "The persona panel: the one availability row, the state now ({{state}}, the shared reading words) and that a tap changes it; a tap opens the availability screen."
+    "change": {
+      "text": "Change",
+      "doc": "The Me panel: the availability row's own text button; it opens the availability screen."
+    },
+    "name_row": {
+      "text": "Name and personas",
+      "doc": "The Me panel: the row that opens the person's own editor (the name, the place, the personas and what each circle sees). Also the title of that window."
+    },
+    "name_row_sub": {
+      "text": "Who you are, per circle",
+      "doc": "The Me panel: the grey line under 'Name and personas'."
+    },
+    "devices_row": {
+      "text": "Your devices",
+      "doc": "The Me panel: one row that opens Devices under the gear (the list lives there only; devices are the person's, not one persona's)."
+    },
+    "devices_count_one": {
+      "text": "{{count}} device",
+      "doc": "The Me panel: the grey line under 'Your devices', the number of devices (singular)."
+    },
+    "devices_count_other": {
+      "text": "{{count}} devices",
+      "doc": "The Me panel: the grey line under 'Your devices', the number of devices (plural)."
+    },
+    "helpers_count_one": {
+      "text": "{{count}} helper",
+      "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), singular."
+    },
+    "helpers_count_other": {
+      "text": "{{count}} helpers",
+      "doc": "The Me panel: after the device count, the number of helpers (a helper service or a linked bot), plural."
+    }
+  },
+  "message_menu": {
+    "open": {
+      "text": "More for this message",
+      "doc": "The ⋯ button on a chat line (its words for a screen reader): opens the line's menu, e.g. Report message. Also opened by a right-click, a long press, the ContextMenu key or Shift+F10."
     }
   },
   "back_to": {
-    "text": "← {{place}}",
-    "doc": "Back link to the tab the person came from, named by that tab (the settings home, share my card, shared with me)."
+    "text": "‹ {{place}}",
+    "doc": "Back link to the tab or settings group the person came from, named by it (the settings home, share my card, shared with me; the connection points screen names its settings group, Connection)."
+  },
+  "assistant": {
+    "tab_conversation": {
+      "text": "Chat",
+      "doc": "The assistant panel's first tab: the conversation with the person's own assistant (its thread and its line)."
+    },
+    "tab_make": {
+      "text": "Make",
+      "doc": "The assistant panel's second tab: what the person pinned and their own acts (a note, an appointment, feedback), each opening its form."
+    }
+  },
+  "qrCode": {
+    "dense": {
+      "text": "This code is dense: a camera may miss it. Send the link instead, show the code larger, or turn the screen brighter.",
+      "doc": "Under any QR code whose version is above 15 (both shells, qrFit.js): the person showing it is told a camera may miss it, with the ways out."
+    },
+    "too_big": {
+      "text": "This code holds too much to draw. Send the link instead.",
+      "doc": "Instead of a QR code that cannot be drawn at all (both shells, qrFit.js), e.g. add a device with many circles."
+    }
+  },
+  "window": {
+    "close": {
+      "text": "Close",
+      "doc": "The close mark of every window (its spoken label): the window's ✕, the only way to close it besides a touch outside it, the back key and a swipe down."
+    }
+  },
+  "add_window": {
+    "button": {
+      "text": "+ Add",
+      "doc": "The one button in the Circles and Contacts headers: opens the list's \"+ Add\" window (manifest addWindows)."
+    }
+  },
+  "remove_everything": {
+    "title": {
+      "text": "Remove everything from this device",
+      "doc": "Settings section and button: take Basis off this device (there is no server account; everything is on the device)."
+    },
+    "lede": {
+      "text": "Removes what Basis keeps on this device: your key, your circles, messages and files here, and this device's settings. It does not take you out of your circles or off your other devices; the confirm says what stays. With your recovery phrase you can come back, on this device or another.",
+      "doc": "Under the section title: what the act removes, that it does not take the person out of circles or off their other devices, and that the phrase brings them back."
+    },
+    "confirm_title": {
+      "text": "Remove everything from this device?",
+      "doc": "The confirm before the removal."
+    },
+    "confirm_body": {
+      "text": "Basis starts again and removes everything it keeps on this device before it opens anything.\n\nWhat stays:\n• you stay a member of your circles, and they are not told\n• this device stays in the list of your devices on your other devices, until you remove it there\n• what you put on a pod stays there\n• a connection point may still hold messages for you for a while\n• files you saved outside Basis, such as a recovery file\n• what the other members have\n\nWithout your recovery phrase you cannot come back as yourself.",
+      "doc": "The confirm's body: when it happens, everything that stays (circles, the device list on other devices, the pod, a connection point's queue, saved files, the other members), and that only the phrase brings the person back."
+    },
+    "confirm_yes": {
+      "text": "Remove everything",
+      "doc": "Confirm button: the removal goes ahead."
+    },
+    "confirm_no": {
+      "text": "Keep it",
+      "doc": "Cancel button: nothing is removed."
+    },
+    "not_here": {
+      "text": "This device has no settings screen to remove it from. A box is removed by deleting its data folder.",
+      "doc": "Said where the op runs on a box: it has no screen, and whoever runs it removes its folder."
+    },
+    "failed": {
+      "text": "Basis could not prepare the removal on this device; nothing was removed. Try again.",
+      "doc": "The mark could not be written: nothing happened."
+    },
+    "blocked": {
+      "text": "Not everything could be removed yet: Basis is open in another tab. Close the other tabs and open Basis again; it goes on by itself.",
+      "doc": "At the start after a removal: a database another tab holds. The next start tries again."
+    },
+    "retry": {
+      "text": "Not everything could be removed yet. Open Basis again; it goes on by itself.",
+      "doc": "At the start after a removal: the clear did not finish. The next start tries again."
+    },
+    "answered_elsewhere": {
+      "text": "Another Basis tab on this device answered first. This tab goes on with that answer.",
+      "doc": "At the start after a removal was asked, in a browser tab whose answer another tab of the same browser decided first (it kept everything, or removed it and was done): said once, then the start goes on."
+    },
+    "removing_elsewhere": {
+      "text": "Another Basis tab on this device is already removing everything. This tab starts again and finishes it.",
+      "doc": "At the start after a removal was asked, in a browser tab that said keep it after another tab of the same browser had begun the removal: said once, then the start goes on and the removal finishes."
+    },
+    "go_on": {
+      "text": "Continue",
+      "doc": "The one button under the removal's words about another tab: the start goes on."
+    },
+    "at_start": {
+      "text": "You asked to remove everything Basis keeps on this device. Remove it now, or keep it all?",
+      "doc": "At the start after the removal was asked: one tap before anything is cleared; keep it removes the request."
+    }
   }
 }

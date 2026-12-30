@@ -1107,6 +1107,12 @@ header .lang-toggle { margin: 0.4rem 0 0; font-size: 0.8rem; color: var(--fg-mut
   color:      var(--accent-fg);
   border-color: var(--accent);
 }
+/* the chosen row, on a form where a pick selects and the person sends the form (domForm: pickSubmits) */
+.cc-picker-row[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
 .cc-picker-loading,
 .cc-picker-empty,
 .cc-picker-error {

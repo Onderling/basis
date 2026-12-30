@@ -26,7 +26,7 @@
  */
 
 import { assertDevServerIsFresh } from './devServerFreshness.js';
-import { createCircleViaWizard } from './helpers.js';
+import { createCircleViaWizard, openCircleAdd } from './helpers.js';
 
 import { test } from '@playwright/test';
 
@@ -45,21 +45,21 @@ const INTERESTING = /redeem|group-member|pair|joinedGroup|relay connected|peer t
 // ── per-peer mode seeding ──────────────────────────────────────────────────────
 // The localStorage keys the harness seeds (via addInitScript, BEFORE the app boots)
 // to put each client in a configured mode. Discovered from product code, not guessed:
-//   - LANG      'circle.app.lang'          — web boots en-US headless otherwise.
-//   - RELAY_URL 'cc.relayUrl'              — relayPref STORAGE_KEY, read at boot in
+//   - LANG      'basis.app.lang'          — web boots en-US headless otherwise.
+//   - RELAY_URL 'basis.relayUrl'              — relayPref STORAGE_KEY, read at boot in
 //                                            web/v2/circleApp.js (localStorageRelayIo().load()).
-//   - TRANSPORT 'cc-chat-id:cc-transport-mode' — the /transport-mode vault key
+//   - TRANSPORT 'basis.chat-id:cc-transport-mode' — the /transport-mode vault key
 //                                            ('cc-transport-mode') under the chat-identity
-//                                            VaultLocalStorage prefix ('cc-chat-id:').
+//                                            VaultLocalStorage prefix ('basis.chat-id:').
 // NOTE on transport mode: the app also DERIVES the effective mode from which transports
 // actually connect (connectPeerTransport: relay present → 'relay'/'both', else 'nkn').
 // So the real per-client knob is whether a relayUrl is seeded + whether NKN's CDN lib
-// loads. Seeding 'cc-chat-id:cc-transport-mode' is a best-effort hint; the load-bearing
+// loads. Seeding 'basis.chat-id:cc-transport-mode' is a best-effort hint; the load-bearing
 // lever is `relayUrl`. A relayUrl is ALSO passed as the `?relay=` boot param (belt & braces).
 export const LS_KEYS = Object.freeze({
-  lang:      'circle.app.lang',
-  relayUrl:  'cc.relayUrl',
-  transport: 'cc-chat-id:cc-transport-mode',
+  lang:      'basis.app.lang',
+  relayUrl:  'basis.relayUrl',
+  transport: 'basis.chat-id:cc-transport-mode',
 });
 
 /** The relay URL a relay/both peer defaults to when a spec doesn't pass one — set by the relay fixture. */
@@ -210,7 +210,7 @@ export function log(step, verdict, note) {
 
 /**
  * Navigate to the launcher ("Jouw circles"). In a circle view the bottom nav is
- * hidden, so leave via the "← circles" back button first (harness gotcha from the
+ * hidden, so leave via the "‹ Circles" back button first (harness gotcha from the
  * drive — the in-circle nav is NOT `[data-tab="circles"]`).
  */
 export async function gotoCircles(page) {
@@ -224,6 +224,9 @@ export async function gotoCircles(page) {
   // The Mij sub-screens (share my contact) hide the bar too, with a back of their own (2026-09-19).
   const shareBack = page.locator('.cc-share__back');
   if (await shareBack.count()) { await shareBack.first().click(); await page.waitForTimeout(1000); }
+  // The admin screen (Beheer) hides the bar as well, with its own back (2026-12-29).
+  const adminBack = page.locator('.cc-admin__back');
+  if (await adminBack.count()) { await adminBack.first().click(); await page.waitForTimeout(1000); }
   const back = page.locator('.circle-view__back');
   if (await back.count()) { await back.first().click(); await page.waitForTimeout(1500); }
   const tab = page.locator('[data-tab="circles"]');
@@ -346,7 +349,7 @@ export async function openMore(page, action) {
   await page.locator('.circle-view__more').click();
   await page.waitForTimeout(500);
   const item = page.locator(`.circle-view__more-item[data-action="${action}"]`);
-  if (!(await item.count())) return false;
+  if (!(await item.count())) { await page.keyboard.press('Escape'); return false; }   // the ⋯ window closes again
   await item.first().click();
   await page.waitForTimeout(1800);
   return true;
@@ -452,11 +455,10 @@ export async function getInvite(page, tag = 'invite') {
  */
 export async function joinFromInvite(page, inviteUri, { handle = 'joiner', tag = 'join' } = {}) {
   // The join button lives on the circles launcher; the app opens on Vandaag since 2026-10-15 — go there first
-  let joinBtn = page.locator('.circle-launcher__join');
-  if (!(await joinBtn.count())) { await gotoCircles(page); joinBtn = page.locator('.circle-launcher__join'); }
-  if (!(await joinBtn.count())) return { joined: false, outcome: 'no join button' };
+  if (await page.locator('.circle-launcher__title').count() === 0) await gotoCircles(page);
   page.once('dialog', (d) => d.accept(inviteUri));   // paste-prompt
-  await joinBtn.first().click();
+  // "I have an invitation": in the empty list itself, else in the "+ Add" window
+  if (!(await openCircleAdd(page, 'join'))) return { joined: false, outcome: 'no join button' };
   await page.waitForTimeout(2500);
 
   const card = page.locator('.cc-mydata-modal__card');
@@ -688,9 +690,10 @@ export async function sendDirectMessage(page, text, { to: wanted = null } = {}) 
     } catch { /* fall through to the rendered log */ }
     return (document.querySelector('.cc-cthread__log')?.innerText ?? '').includes(t);
   }, text);
-  // The header's seal mark (person / device), decided async after the first paint — hence the wait.
+  // What the thread is sealed to (person / device), decided async after the first paint — hence the wait. The header
+  // carries it as a fact in both cases; it paints a line only in the weaker one (decisions.md, the contact header).
   let sealedTo = null;
-  try { sealedTo = await page.locator('.cc-cthread__sealed').first().getAttribute('data-level', { timeout: 8000 }); } catch { sealedTo = null; }
+  try { sealedTo = await page.locator('.cc-cthread__header[data-seal-level]').first().getAttribute('data-seal-level', { timeout: 8000 }); } catch { sealedTo = null; }
   return { sent: kept, to, sealedTo, why: kept ? '' : 'the sender did not keep the turn — it never left this device' };
 }
 

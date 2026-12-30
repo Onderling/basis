@@ -28,6 +28,10 @@ import { pinboardManifest } from '@onderling-app/pinboard/manifest';
 import { PINBOARD_OP_ALIAS } from './pinboardOpAliases.js';
 import { memberLabelFor } from './circleStream.js';
 import { SOMEONE_LABEL_KEY } from './personLabel.js';
+import { isSealed } from '@onderling/pod-client/sealing';
+import { SEALED_KEY_NOT_READY, sealWithNewest, settleKeyRefresh, KEY_REFRESH_TIMED_OUT } from './keyEventStore.js';
+import { gateRefusalKey } from './circleActGate.js';
+import { RESTART_REQUIRED_CODE } from './restartRequired.js';
 
 /**
  * Which pinboard ops act on the ACTIVE circle's items — DERIVED from the manifest's `circleScoped`
@@ -82,11 +86,35 @@ export function keepForCircle(item, circleId) {
   return hint === circleId;
 }
 
-/** Open a list item's sealed `text`/`label` for a current recipient. A non-sealed body
+const strings = (v) => (Array.isArray(v) ? v : [v]).filter((x) => typeof x === 'string' && x);
+
+/** The write's word-made fields as one sealed string, taken off the args; args with none are returned as they are. */
+async function sealLabels(args, seal) {
+  const made = Object.fromEntries(SEALED_WITH_THE_WORDS.filter((k) => (Array.isArray(args[k]) ? args[k].length : args[k])).map((k) => [k, args[k]]));
+  if (!Object.keys(made).length) return args;
+  const rest = Object.fromEntries(Object.entries(args).filter(([k]) => !SEALED_WITH_THE_WORDS.includes(k)));
+  return { ...rest, requiredSkills: [await seal(JSON.stringify(made))] };
+}
+
+/** An item's sealed labels put back where the matcher and the board read them; none when this device cannot open them. */
+function openLabels(it, strategy) {
+  if (!Array.isArray(it?.requiredSkills) || !it.requiredSkills.some(isSealed)) return it;
+  try {
+    const { requiredSkills = [], skillTags, tags, skill, categoryId, driverSignature } = JSON.parse(strategy.open(it.requiredSkills[0]));
+    const all = [...strings(skillTags), ...strings(tags), ...strings(skill)];
+    return {
+      ...it, requiredSkills: strings(requiredSkills),
+      source: { ...it.source, ...(all.length ? { skillTags: all } : {}), ...(categoryId ? { categoryId } : {}), ...(driverSignature ? { driverSignature } : {}) },
+    };
+  } catch { return { ...it, requiredSkills: [] }; }
+}
+
+/** Open a list item's sealed `text`/`label` and its labels for a current recipient. A non-sealed body
  *  passes straight through (envelope.open is a no-op on plaintext); a body we can't open
  *  (not a recipient / stale key) is left as-is rather than dropped. */
-function openItemText(it, strategy) {
+export function openItemText(it, strategy) {
   if (!it || typeof it.text !== 'string' || !it.text) return it;
+  it = openLabels(it, strategy);
   try {
     const opened = strategy.open(it.text);
     return opened === it.text ? it : { ...it, text: opened, label: opened };
@@ -177,8 +205,9 @@ function openItemAttachmentThumbs(it, opener) {
  * with an opaque `{type:'media', source:<blob line>}` pointer BEFORE it reaches the pod; on
  * read, each sealed inline thumbnail is opened for render via the circle opener. Because
  * this wrapper holds exactly ONE circle's gateway, the seal is per-circle by construction —
- * a wrong-circle opener can't open it (no cross-circle leak). A circle with no media gateway
- * (p0/p1 / unresolved) REFUSES attachments — sealed-only, never a plaintext fallback.
+ * a wrong-circle opener can't open it (no cross-circle leak). A circle with no media gateway (its seal unresolved)
+ * REFUSES attachments — sealed-only, never a plaintext fallback. A circle with no key of its own has a gateway: each
+ * file sealed with its own key, carried in the post's line.
  *
  * @param {(appOrigin:string, opId:string, args?:object)=>Promise<any>} callSkill
  * @param {string|null} circleId
@@ -193,10 +222,47 @@ function openItemAttachmentThumbs(it, opener) {
  */
 export function scopedWriteFailureKey(err) {
   const code = err && typeof err === 'object' ? err.message : null;
-  if (code === 'sealed-circle-key-not-ready') return 'circle.noticeboard.key_not_ready';
+  if (code === SEALED_KEY_NOT_READY) return 'circle.noticeboard.key_not_ready';
   if (code === 'media-gateway-unavailable') return 'circle.noticeboard.media_unavailable';
   return 'circle.noticeboard.post_failed';
 }
+
+/**
+ * The one rule both shells follow when a person posts: the words stay theirs until the post lands. The shell keeps
+ * what was typed in the field while `send` runs; a landed post clears it, a refused one leaves it there with the
+ * sentence that says why (the circle's key not on this device yet, most often right after a join).
+ * A refusal comes two ways: thrown, or RETURNED by the waist (`{ok: false, code, error}`: a circle's switches, a
+ * restart the app needs). Both keep the words; a result without `ok: false` and without `error` landed.
+ * @param {() => Promise<unknown>} send  the scoped write
+ * @returns {Promise<{landed: boolean, failureKey: string|null}>}
+ */
+export async function sendKeepingWords(send) {
+  let result;
+  try { result = await send(); }
+  catch (err) { return { landed: false, failureKey: scopedWriteFailureKey(err) }; }
+  if (result && typeof result === 'object' && (result.ok === false || result.error != null)) {
+    return { landed: false, failureKey: returnedRefusalKey(result) };
+  }
+  return { landed: true, failureKey: null };
+}
+
+/** The sentence for a refusal the waist returned: its gate's own reason when it names one, else the write's. */
+function returnedRefusalKey(result) {
+  const code = result.refusal?.code ?? result.code ?? null;
+  if (code === RESTART_REQUIRED_CODE) return 'circle.restart_required.body';
+  if (result.refusal?.code) return gateRefusalKey(result.refusal.code);
+  return scopedWriteFailureKey({ message: typeof result.error === 'string' ? result.error : code });
+}
+
+/** What a board write carries that is made from its words: labels, category, match signature. Readable beside a sealed text
+ *  they give the text away, so they are sealed with it: ONE sealed string, carried as the post's only required skill
+ *  (`sealLabels`), opened again by `openItemText`. An argument on no list fails sealedBoardCall.test.js. */
+export const SEALED_WITH_THE_WORDS = Object.freeze(['requiredSkills', 'skillTags', 'tags', 'skill', 'categoryId', 'driverSignature']);
+
+/** The mark a write carries once its words and pictures are sealed, so the shell's own call does not seal them again. A
+ *  symbol: it travels with a copy of the args and never onto the wire. */
+const SEALED_WRITE = Symbol('sealed board write');
+export const isSealedBoardWrite = (args) => args?.[SEALED_WRITE] === true;
 
 export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, getMedia, { sealed = null, policyNow = null } = {}) {
   if (typeof callSkill !== 'function' || !circleId) return callSkill;
@@ -213,7 +279,7 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
       && (SCOPED_WRITE_OPS.has(opId) || SCOPED_LIST_OPS.has(opId)))
       ? await Promise.resolve().then(() => getSealStrategy(live)).catch(() => null) : null;
     if (SCOPED_WRITE_OPS.has(opId)) {
-      const scoped = { ...args };
+      let scoped = { ...args };
       if (scoped.groupId == null) scoped.groupId = circleId;   // don't clobber an explicit scope
       // Any scoped write's body is sealed at rest for a sealed circle — a post, an announcement, the next
       // kind — keyed on the ARG, not on the op's name (an announcement used to slip through unsealed).
@@ -221,9 +287,17 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
       // whose posture is NOT KNOWN yet (`sealed()` is null: its policy is not read), is REFUSED, never written in the
       // clear: "no strategy" is the plaintext answer only for a circle known not to seal. Every scoped write, not only a
       // post with text: a member whose key does not open can do nothing in a sealed circle, which is right.
-      if (!strategy && typeof sealed === 'function' && sealed(live) !== false) throw new Error('sealed-circle-key-not-ready');
+      if (!strategy && typeof sealed === 'function' && sealed(live) !== false) throw new Error(SEALED_KEY_NOT_READY);
+      // A KEY REFRESH THAT RUNS IS WAITED FOR before anything is sealed, the words and the pictures alike: a rotation in the
+      // lane that the store does not show yet would otherwise be sealed past (the media composition is built again after it)
+      if (strategy && await settleKeyRefresh(strategy) === KEY_REFRESH_TIMED_OUT) throw new Error(SEALED_KEY_NOT_READY);
       if (strategy && typeof scoped.text === 'string' && scoped.text) {
-        scoped.text = strategy.seal(scoped.text);
+        // a strategy kept from before a rotation refuses; the getter is asked once more and the text is sealed under
+        // the newest version (sealWithNewest)
+        const seal = (words) => sealWithNewest(strategy, words, () => getSealStrategy(live));
+        scoped = await sealLabels(scoped, seal);
+        scoped.text = await seal(scoped.text);
+        scoped[SEALED_WRITE] = true;
       }
       if (Array.isArray(scoped.attachments) && scoped.attachments.length) {
         // Sealed-only: an image attachment must ride the sealed circle-media pointer.
@@ -234,6 +308,7 @@ export function scopePinboardCallSkill(callSkill, circleId, getSealStrategy, get
           if (att && typeof att === 'object') sealed.push(await sealPostAttachment(att, media));
         }
         scoped.attachments = sealed;
+        scoped[SEALED_WRITE] = true;
       }
       return pass(appOrigin, opId, scoped, ctx);
     }

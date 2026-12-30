@@ -37,5 +37,12 @@ export function wizardPalette(theme) {
     infoInk:  c.ink      ?? LIGHT.infoInk,
     rail:     c.line     ?? c.card ?? LIGHT.rail,
     hair:     c.line     ?? LIGHT.hair,
+    // The accent is the app's (theme.js: the fill of a primary button, ink in the plain looks; `accentContrast` the text
+    // on it; `accentInk` accent-coloured text, the person's own colour): the kit's blue stood beside a theme that no
+    // longer has one. The fill and the text on it come as a PAIR, so a theme with an accent and no contrast keeps both
+    // of the kit's own.
+    ...(c.accent && c.accentContrast ? { accent: c.accent, onAccent: c.accentContrast } : {}),
+    accentStrong: c.accentInk ?? c.accent ?? LIGHT.accentStrong,
+    accentSoft:   c.paper2   ?? LIGHT.accentSoft,
   });
 }

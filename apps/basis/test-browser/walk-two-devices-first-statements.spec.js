@@ -19,6 +19,7 @@
  *   PEER_TEST_PORT=5273 PEER_TEST_RELAY=ws://127.0.0.1:8797 npx playwright test --project=relay test-browser/walk-two-devices-first-statements.spec.js
  */
 import { test, expect } from '@playwright/test';
+import { fillProfileNameAfterLoad } from './helpers.js';
 import { bootPeer, teardown, gotoCircles, pair, log } from './peerHarness.js';
 
 const R1 = process.env.PEER_TEST_RELAY || '';
@@ -36,7 +37,7 @@ const aRowOn = async (page, circleId, aId) => {
 };
 
 async function closePanel(page) {
-  const x = page.locator('.cc-screen-panel__close');
+  const x = page.locator('.cc-screen-panel__close, .cc-window__close');
   while (await x.count()) { await x.first().click(); await page.waitForTimeout(800); }
   await gotoCircles(page);
 }
@@ -62,7 +63,7 @@ test('a rename on one device and a disclosure on the other, each its first state
     expect(offer?.ok, JSON.stringify(offer)).toBe(true);
     const phrase = (await call(A1.page, 'household', 'revealOwnerPhrase', {}))?.mnemonic;
     const enrolled = await A2.page.evaluate(async ([uri, words]) => {
-      localStorage.setItem('onderling.enrollOffer', uri);
+      localStorage.setItem('basis.enrollOffer', uri);
       return window.onderlingCall('household', 'enrollDevice', { mnemonic: words, label: 'walk-two-devices' });
     }, [offer.uri, phrase]);
     expect(enrolled?.ok, JSON.stringify(enrolled)).toBe(true);
@@ -76,14 +77,14 @@ test('a rename on one device and a disclosure on the other, each its first state
     const newName = `Anna ${Date.now().toString(36).slice(-4)}`;
     await gotoCircles(A1.page);
     await A1.page.locator('.cc-persona-button__button').click(); await A1.page.waitForTimeout(1200);
-    await A1.page.locator('.circle-screen__identity-edit').click(); await A1.page.locator('.cc-profile__display').fill(newName);
+    await A1.page.locator('.cc-persona-panel__name').click(); await fillProfileNameAfterLoad(A1.page, newName);
     const renamed = A1.page.locator('.cc-profile__save').click();
     const disclosed = (async () => {
       await call(A2.page, 'agents', 'setProfileProperty', { id: 'default', key: 'place', value: 'Groningen' });
       await call(A2.page, 'agents', 'setProfileDisclosure', { id: 'default', contextId: circle, key: 'place', enabled: true });
       await gotoCircles(A2.page);
       await A2.page.locator('.cc-persona-button__button').click(); await A2.page.waitForTimeout(1500);
-      await A2.page.locator('.circle-screen__identity-edit').first().click(); await A2.page.waitForTimeout(2000);
+      await A2.page.locator('.cc-persona-panel__name').first().click(); await A2.page.waitForTimeout(2000);
       const row = A2.page.locator(`.cc-mij__table tr[data-circle-id="${circle}"]`);
       const btn = row.locator('.cc-mij__cell-action button').first();
       if (!(await btn.count())) return { pressed: false, why: 'no share button on the circle row' };

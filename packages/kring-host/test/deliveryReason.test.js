@@ -18,11 +18,24 @@ describe('the reason beside a failed state', () => {
     const held = { errors: [], outcomes: [{ webid: 'a', outcome: 'held:persona-no-connection' }, { webid: 'b', outcome: 'held:persona-no-connection' }] };
     expect(classifyFanOut(held)).toBe('pending');
     expect(fanOutReason(held)).toBe('persona-waiting');
-    // one recipient went out, or held for another reason: the ordinary answer
+    // one recipient went out: it left this device, the ordinary answer
     const mixed = { errors: [], outcomes: [{ webid: 'a', outcome: 'held:persona-no-connection' }, { webid: 'b', outcome: 'written' }] };
     expect(classifyFanOut(mixed)).toBe('maybe-received');
     expect(fanOutReason(mixed)).toBe(null);
-    expect(classifyFanOut({ errors: [], outcomes: [{ webid: 'a', outcome: 'held' }] })).toBe('maybe-received');
+  });
+  // A COPY HELD HERE DID NOT LEAVE (2026-12-22): with no connection the fan answers `held:unreachable` for every member,
+  // and `maybe-received` ("it left this device") said sent of a message still on the device. Every copy held, for any
+  // reason: waiting. The persona's own words stay its own; any other hold says nothing yet (the app's map words it).
+  it('a fan whose every copy was HELD here, for any reason, is waiting: it did not leave this device', () => {
+    const offline = { sent: 2, attempted: 2, errors: [], outcomes: [{ webid: 'a', outcome: 'held:unreachable' }, { webid: 'b', outcome: 'held' }] };
+    expect(classifyFanOut(offline)).toBe('pending');
+    expect(fanOutReason(offline)).toBe(null);
+    // a member without an address beside the held ones: still nothing left this device
+    expect(classifyFanOut({ errors: [], outcomes: [{ webid: 'a', outcome: 'held:unreachable' }, { webid: 'c', outcome: 'no-address' }] })).toBe('pending');
+    // one copy written: it left
+    expect(classifyFanOut({ errors: [], outcomes: [{ webid: 'a', outcome: 'held:unreachable' }, { webid: 'b', outcome: 'written' }] })).toBe('maybe-received');
+    // nobody held and nobody written (every member without an address): the side fact speaks, not this
+    expect(classifyFanOut({ errors: [], outcomes: [{ webid: 'c', outcome: 'no-address' }] })).toBe('maybe-received');
   });
   it('the map keeps a reason only beside failed/undeliverable/pending, and drops it when the state moves on', () => {
     const m = createDeliveryStateMap();

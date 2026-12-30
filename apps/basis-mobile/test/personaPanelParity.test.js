@@ -23,8 +23,13 @@ describe('the persona panel and the settings button — parity', () => {
     for (const src of [webHost, launcher]) {
       expect(src).toMatch(/personaPanelModel\(\{ held:[\s\S]{0,120}selected: [^,]*writeAs\(/);
     }
-    expect(sheet).toMatch(/model\.tabs\.map/);
-    expect(sheet).toMatch(/model\.showAs/);
+    // both paint the ONE projection of what the Me panel lists (rows, order, words), in the shared window
+    expect(webHost).toMatch(/mePanelView\(\{ model, blocks,/);
+    expect(launcher).toMatch(/mePanelView\(\{ model: panelModel, blocks: panelBlocks,/);
+    expect(sheet).toMatch(/<PartWindow\b/);
+    expect(sheet).toMatch(/view\.rows\.map/);
+    expect(sheet).toMatch(/<CircleTabs tabs=\{view\.tabs\}/);
+    expect(sheet).not.toMatch(/<Modal\b|StyleSheet/);
   });
 
   it('both hosts read Vandaag\'s top from the manifest and hand its sources', () => {
@@ -40,12 +45,12 @@ describe('the persona panel and the settings button — parity', () => {
     expect(personaButtonRN).toMatch(/availabilityRing\(availability, \{ connected \}\)/);
     // connection is the relay fact, from the one shared helper on both shells (no second source)
     expect(webHost).toMatch(/connectedAtRelay\(_peerAgent\?\.relays\?\.list\?\.\(\) \?\? \[\]\)/);
-    expect(launcher).toMatch(/connectedAtRelay\(bundle\?\.agent\?\.relays\?\.list\?\.\(\) \?\? \[\]\)/);
-    expect(sheet).toMatch(/availabilityRow\(availability, \{ connected, t \}\)/);
+    // the phone keeps it current through the shared watcher (it reads the same helper), not a read per view change
+    expect(launcher).toMatch(/watchRelayConnected\(watchedAgent, setConnectedNow\)/);
     expect(personaButtonRN).toMatch(/personaButtonLabel\(/);
-    expect(sheet).toMatch(/availabilityRow\(/);
-    expect(launcher).toMatch(/onAvailability=\{\(\) => \{ setPanelOpen\(false\); setView\('availability'\); \}\}/);
-    expect(webHost).toMatch(/onAvailability: \(\) => \{ shut\(\); showAvailability\(/);
+    // the panel's availability row (its words and "Change") is the projection's; its tap opens the availability screen
+    expect(launcher).toMatch(/if \(id === 'availability'\) setView\('availability'\);/);
+    expect(webHost).toMatch(/if \(id === 'availability'\) \{ shut\(\); showAvailability\(/);
   });
 
   it('the "Wacht op jou" block is titled by the kinds in it, from the shared helper on both shells', () => {

@@ -16,7 +16,7 @@ import { bootRealAgentNode, connectNodesOverRelay, bindCircleAddresses, until, t
 import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const Y = 'werk-circle';
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const short = (a) => (a ? `${String(a).slice(0, 12)}…` : null);
 
@@ -36,8 +36,9 @@ describe('my own devices reach each other at their device address', () => {
     nodes.push(phone);
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
     const st = createInitial();
-    st.groupId = Y; st.name = 'Thuis'; st.purpose = 't';
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+    st.name = 'Thuis'; st.purpose = 't';
+    Y = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;   // minted by the create
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], Y);
 
     const offer = await phone.agent.callSkill('household', 'buildEnrollOffer', {});

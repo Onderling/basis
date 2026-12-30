@@ -22,7 +22,7 @@ import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js
 import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../../src/v2/membershipRail.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const GROUP = 'anna-rotates';
+let GROUP;
 // The enrolling device's first words to its sibling speak as the PERSON (its per-circle address is on nobody's roster
 // yet) — exactly what the production enrol consume does (`asPerson`, 2026-09-16).
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [], asPerson: true };
@@ -49,7 +49,7 @@ describe('the person key rotates in the revoke ceremony', () => {
     ({ node: A2 } = await enrol('A2'));
     ({ node: A3, deviceId: deviceA3 } = await enrol('A3'));
     await connectNodesOverBus([A, B, A2, A3]);
-    await pairCircle(A, B, { groupId: GROUP, name: 'Rotatie', handle: 'bea' });
+    await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Rotatie', handle: 'bea' });
     await bindCircleAddresses([A, B, A2, A3], GROUP);
 
     // The production receive handlers the harness router lacks: membership on B, A2, A3; the person-key lane on all of Anna's.

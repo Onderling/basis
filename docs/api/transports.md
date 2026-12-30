@@ -117,7 +117,7 @@ exercise:
   native.stop()                       -> Promise
   native.connect(host, port)          -> Promise<connectionId>
   native.send(connectionId, base64)   -> Promise
-  native.close?.(connectionId)        -> Promise                     // optional
+  native.disconnect?.(connectionId)   -> Promise                     // the phone module's name (mdnsNativeContract.test.js)
 
   emitter.addListener(name, fn) -> { remove() }
     'MdnsServiceDiscovered'  { host, port, pubKey }
@@ -129,7 +129,7 @@ exercise:
 A backend with `start` but no `startAdvertising`/`startDiscovery` is honoured as far as it goes and says
 so — see `_applyDiscoverability`.
 
-**Methods:** `useLanIdentity()` · `connect()` · `supportsSplit()` · `_applyDiscoverability()` · `_reannounce()` · `disconnect()` · `connectedPeers()` · `_hasPeer()` · `lastActivityAt()` · `canReach()` · `isStale()` · `forgetPeer()` · `addAddress()` · `useWhisper()` · `_defaultSenderFor()` · `_mayCarry()` · `_put()`
+**Methods:** `useLanIdentity()` · `connect()` · `supportsSplit()` · `_applyDiscoverability()` · `_reannounce()` · `disconnect()` · `connectedPeers()` · `announcedPeers()` · `setHiding()` · `_hasPeer()` · `lastActivityAt()` · `canReach()` · `isStale()` · `forgetPeer()` · `addAddress()` · `useWhisper()` · `_defaultSenderFor()` · `_mayCarry()` · `_put()`
 
 ## `src/MqttTransport.js`
 
@@ -263,9 +263,17 @@ identity's Ed25519 seed, so it is deterministic per keypair. Pass the library as
 (browser/CDN) or let `connect()` dynamic-import it (Node). Includes robustness handling for
 slow connects: transient send retries, a soft warning, and a hard timeout with seedless retry.
 
-**Methods:** `connect()` · `disconnect()` · `_put()` · `_deriveSeed()`
+**Methods:** `connect()` · `disconnect()` · `_put()`
 
 ## `src/RelayTransport.js`
+
+### `ADMISSION_REFUSALS`
+
+**Kind:** constant · **Import:** `ADMISSION_REFUSALS` from `'@onderling/transports'`
+
+A relay whose operator hands out a tester code refuses a `register` without it (`NEEDS_CODE`), with a wrong one
+(`BAD_CODE`), or when the code's places are taken (`CODE_FULL`) — `@onderling/relay` testerAdmission.js. Each settles
+that address's bind and is told once per socket as `admission-refused`, for the app to say.
 
 ### `RELAY_SEND_RATE`
 
@@ -288,7 +296,7 @@ backoff (capped at 30s) until `disconnect()`. Also supports the relay's opt-in p
 protocol (`registerPushToken`/`unregisterPushToken`). Uses `ws` in Node.js and falls back to
 `globalThis.WebSocket` in browsers.
 
-**Methods:** `addAddress()` · `_bindAddress()` · `setPrimaryDevice()` · `_unbindAddress()` · `canReach()` · `connect()` · `disconnect()` · `_put()` · `registerPushToken()` · `unregisterPushToken()` · `forgetPeer()`
+**Methods:** `addAddress()` · `_bindAddress()` · `setPrimaryDevice()` · `_unbindAddress()` · `askAgain()` · `canReach()` · `connect()` · `renewSocket()` · `disconnect()` · `_put()` · `registerPushToken()` · `unregisterPushToken()` · `forgetPeer()`
 
 ## `src/RendezvousTransport.js`
 
@@ -437,6 +445,30 @@ Build the Node backend.
 - `[deps.maxInbound]` `number` — how many inbound sockets it holds at once (default 8): a device on the LAN that opens sockets and never says hello cannot exhaust it.
 
 **Returns:** `{native: object, emitter: object}` — pass straight into `new MdnsTransport({...})`
+
+## `src/nknSeed.js`
+
+### `nknClientSeed`
+
+**Kind:** function · **Import:** `nknClientSeed` from `'@onderling/transports'`
+
+```js
+nknClientSeed({ seed = null } = {})
+```
+
+WHICH SEED AN NKN CLIENT OPENS WITH, for both adapters (this package's and @onderling/react-native's).
+
+An NKN client IS an address: the address follows from the seed. A seed handed in (`opts.seed`: 32 bytes, or 64 hex)
+is the address someone else was given (a persona's NKN address on its card), so it is FIXED: a connect that times out
+with it is not retried without it, because a seedless client answers at an address nobody was given. Without one,
+the client opens with nkn-sdk's own random seed: never one made from a public key, which would let anyone holding
+that key open a client at the same address (@onderling/core personaNkn.js derives a persona's from its secret).
+
+**Parameters**
+
+- `a` `{ seed?: string|Uint8Array|null }`
+
+**Returns:** `{ seed: string|null, fixed: boolean }` — 64 lowercase hex, and whether it may not be dropped on a retry
 
 ## `src/nknSenderBinding.js`
 

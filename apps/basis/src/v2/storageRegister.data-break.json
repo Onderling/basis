@@ -1,0 +1,6 @@
+{
+  "what": "Every storage name moved under the one prefix basis. with no migration: web and the phone open empty stores and a new identity, and the box's device log, sealed under its old name cc-device-log, is not read (the box drops it once at its first start, said in its log).",
+  "since": "2026-11-26",
+  "wayBack": "Nothing reads the old device log; a household bot's lists, people and claims come back by the pre-update export and /import. Rolling back does not bring the old stores back.",
+  "formerNames": { "deviceLog": "cc-device-log" }
+}

@@ -26,6 +26,21 @@ describe('sealedMessageLog — key convention', () => {
   });
 });
 
+describe('sealedMessageLog — a lane keeps its rows beside chat\'s', () => {
+  it('an items row and a chat line in one circle: each walk reads only its own lane', async () => {
+    const backend = new MemoryStorageBackend();
+    await writeSealedMessage(backend, null, envOf({ msgId: 'chat-1', ts: 1000, text: 'hoi' }));
+    const itemRef = await writeSealedMessage(backend, null, { subtype: 'circle-items-broadcast', circleId: CIRCLE, msgId: 'task:h1', ts: 1001, event: { body: { hash: 'h1' }, sig: 's' } }, { lane: 'items' });
+    expect(itemRef.startsWith(`${CIRCLE}~items/`)).toBe(true);
+    expect(tsFromRef(itemRef)).toBe(1001);
+    const chat = await readSealedMessagesSince(backend, null, { circleId: CIRCLE });
+    expect(chat.items.map((m) => m.msgId)).toEqual(['chat-1']);
+    const items = await readSealedMessagesSince(backend, null, { circleId: CIRCLE, lane: 'items' });
+    expect(items.items.map((m) => m.msgId)).toEqual(['task:h1']);
+    expect(items.items[0].event).toEqual({ body: { hash: 'h1' }, sig: 's' });
+  });
+});
+
 describe('sealedMessageLog — sealed round-trip (p2 group-key via resolveCircleStorage)', () => {
   it('writes ciphertext the store can never read, then range-reads it back merged+sorted', async () => {
     const groupKey = generateGroupKey();

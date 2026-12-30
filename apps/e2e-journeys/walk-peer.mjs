@@ -16,6 +16,7 @@
  *   node apps/e2e-journeys/walk-peer.mjs ws://… --handle=bram    # a SECOND peer in the same circle
  *   node apps/e2e-journeys/walk-peer.mjs ws://… --address-fallback=off   # refuse the global-key fallback
  *   node apps/e2e-journeys/walk-peer.mjs ws://… --machine        # one JSON result line per command
+ *   node apps/e2e-journeys/walk-peer.mjs ws://… --members=20     # a circle of 20 live members, and its invite for a phone
  *
  * The handle is a parameter because handles are unique per circle: two copies with the same one cannot
  * both join, so anything with THREE participants was impossible while it was a literal (found B3,
@@ -37,6 +38,8 @@
  *   members <circleId>        the roster as I see it — with each member's per-circle address
  *   offline / online          drop and restore my transport (for hold-forward journeys)
  *   log                       what I have received since the last `log`
+ *   everyone <text>           (with --members) a line from every member at once
+ *   who-has <text>            (with --members) how many members hold that line: did the phone's line reach them all
  *
  * Why a prompt rather than a script: the journeys are about what a HUMAN observes, and the interesting
  * failures show up in the timing between two participants ("post, then watch the phone for 30s"). A
@@ -48,6 +51,7 @@ import { bootRealAgentNode, sendCircleChat } from '../basis/test/support/pairRea
 import { makeCircleReachable } from '../basis/src/v2/householdRosterPairing.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../basis/src/v2/circleInvite.js';
 import { wireLanes } from './journeys/_app.mjs';
+import { gatherCrowd, personOpts } from './crowd.mjs';
 import { quickCreateCircle } from '../basis/src/v2/circleCreate.js';
 // The two halves of what a shell does on connect and after every join (`registerCirclePresence` in
 // web/v2/circleApp.js): prime each circle's security state, then register its address on the relay.
@@ -72,6 +76,17 @@ const ADDRESS_FALLBACK = (flags.get('address-fallback') ?? process.env.WALK_PEER
 /** One `##RESULT {json}` line per command, so a scenario script can read what happened. */
 const MACHINE = flags.has('machine') || process.env.WALK_PEER_MACHINE === '1';
 
+/** A circle of this many live members, made at the start (crowd.mjs); 0 = none. */
+const MEMBERS = Number.parseInt(flags.get('members') ?? '', 10) || 0;
+
+// With a crowd in one process the agents' own log lines run to thousands and bury the invite: left out unless `--verbose`.
+if (MEMBERS > 1 && !flags.has('verbose')) {
+  for (const level of ['log', 'info', 'debug']) {
+    const real = console[level].bind(console);
+    console[level] = (...a) => { if (!/^\[(secure-agent|membership-fan|circle-sync)\]/.test(String(a[0]))) real(...a); };
+  }
+}
+
 const emit = (obj) => { if (MACHINE) console.log(`##RESULT ${JSON.stringify(obj)}`); };
 
 async function main() {
@@ -93,7 +108,7 @@ async function main() {
     // The per-user address-fallback setting, threaded into the production factory. With it ON every
     // send also works when per-circle addressing is broken — so a run that means to prove addressing
     // must be able to turn it off.
-    agentOpts: { allowAddressFallback: ADDRESS_FALLBACK },
+    agentOpts: { allowAddressFallback: ADDRESS_FALLBACK, ...(MEMBERS > 1 ? personOpts() : {}) },
   });
   await me.agent.connectPeerTransport({
     relayUrl,
@@ -113,6 +128,7 @@ async function main() {
   emit({ event: 'ready', pubKey: me.pubKey, relayUrl, handle: HANDLE, addressFallback: ADDRESS_FALLBACK });
 
   const call = (app, op, args) => me.agent.callSkill(app, op, args);
+  let crowd = null;   // --members: the circle of many
 
   const commands = {
     async help() {
@@ -128,6 +144,8 @@ async function main() {
   auth                    what my membership check actually enforces
   offline | online        drop / restore my transport
   log                     messages received since the last log
+  everyone <text>         (--members) a line from every member at once
+  who-has <text>          (--members) how many members hold that line
   role <circleId> <webid> <admin|member>   promote someone, or step yourself back
   ack <circleId>          sign for a caretaker appointment that landed on me
   call <app> <op> [json]  any declared op, for a walk the harness has no verb for yet
@@ -173,6 +191,10 @@ async function main() {
       if (!uri) { console.log('usage: join <invite-uri>'); return { error: 'usage' }; }
       const r = await joinCircleFromInvite({
         inviteUri: uri, callSkill: call, sendPeerRedeem: me.sendPeerRedeem, handle: HANDLE,
+        rulesAccepted: true,   // typing `join` IS the tick under the circle's rules
+        // as both shells pass them: the membership record and the link proof
+        circleAddressFor: (cid) => me.agent.circleAddressFor?.(cid) ?? null,
+        signCircleLink: (src, dst, addr) => me.agent.signCircleLink?.(src, dst, addr) ?? null,
       });
       console.log(r?.ok ? `joined ${r.circleId}` : `join failed: ${JSON.stringify(r)}`);
       if (r?.ok) {
@@ -258,6 +280,22 @@ async function main() {
           circleAddress: m.circleAddress ?? null, hasProof: typeof m.circleAddressProof === 'string',
         })),
       };
+    },
+
+    async everyone(...rest) {
+      const text = rest.join(' ');
+      if (!crowd || !text) { console.log('usage: everyone <text>   (start with --members=<n>)'); return { error: 'usage' }; }
+      const r = await crowd.everyone(text);
+      console.log(`sent ${r.lines} lines, ${r.errors} errors`);
+      return r;
+    },
+
+    async 'who-has'(...rest) {
+      const text = rest.join(' ');
+      if (!crowd || !text) { console.log('usage: who-has <text>   (start with --members=<n>)'); return { error: 'usage' }; }
+      const r = await crowd.whoHas(text);
+      console.log(`${r.have} of ${r.of} hold it${r.missing.length ? `; not: ${r.missing.join(' ')}` : ''}. Member lists: ${r.shortestList} to ${r.longestList} people.`);
+      return r;
     },
 
     async offline() {
@@ -401,6 +439,13 @@ async function main() {
     } catch { return { circles: [] }; }
   }
 
+  if (MEMBERS > 1) {
+    console.log(`[walk-peer] making a circle of ${MEMBERS} members…`);
+    crowd = await gatherCrowd({ founder: me, relayUrl, members: MEMBERS, name: `Crowd of ${MEMBERS}`, say: (l) => console.log(`[walk-peer] ${l}`) });
+    const inv = await commands.invite(crowd.circleId);
+    emit({ event: 'crowd', circleId: crowd.circleId, members: MEMBERS, uri: inv.uri ?? null });
+  }
+
   // No prompt when nobody is watching: a scenario script drives this over a pipe and every 'walk> '
   // would land in the middle of the output it has to read.
   const interactive = Boolean(process.stdin.isTTY);
@@ -439,6 +484,7 @@ async function main() {
     if (interactive) rl.prompt();
   }));
   rl.on('close', () => enqueue(async () => {
+    await crowd?.close();
     try { await me.agent.stop?.(); } catch { /* best-effort */ }
     try { await relay?.close?.(); } catch { /* best-effort */ }
     process.exit(0);

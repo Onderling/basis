@@ -16,8 +16,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser  from 'expo-web-browser';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 import { loadOrRegisterClient, clearStoredClient } from './src/dcr.js';
+import { authBrowserPackage } from './src/authBrowser.js';
+import { authRequestConfig } from './src/authRequest.js';
 import {
   completeSignIn as pureCompleteSignIn,
   DEFAULT_INRUPT_ISSUER,
@@ -25,6 +28,7 @@ import {
   _resolveDiscoveryFn,
   _resolveExchangeFn,
 } from './src/completeSignIn.js';
+import { forIssuer, issuerReady } from './src/issuerState.js';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -106,9 +110,19 @@ export function useOidcSignIn({
   }
   const effectiveClientName = clientName ?? `${scheme} (mobile)`;
 
-  const [discovery, setDiscovery]   = useState(null);
-  const [resolvedClientId, setResolvedClientId] = useState(clientId);
+  // PER ISSUER (src/issuerState.js): each is `{ issuer, value }` and counts only while `issuer` is still the one handed
+  // in. A provider picked later gets its own discovery and its own client, never the previous provider's.
+  const [discovered, setDiscovered] = useState(null);
+  const [client, setClient] = useState(null);
+  const discovery = forIssuer(discovered, issuer);
+  const resolvedClientId = clientId || forIssuer(client, issuer);
+  const setResolvedClientId = (id) => setClient(id ? { issuer, value: id } : null);
   const [lastError, setLastError]   = useState(null);
+  // ASK AGAIN: a discovery or a client registration that FAILED is not re-run while the issuer stays the same (the
+  // effects below run on a changed issuer), so after one "Network request failed" every later sign-in in that app run
+  // waited for an answer nobody asked for and showed the old error (the phone walks, 2026-11-30). `askAgain` clears the
+  // error and bumps this attempt, which both effects depend on.
+  const [attempt, setAttempt] = useState(0);
 
   // Whether the active client_id came from the write-once SecureStore
   // cache (vs. a fresh DCR registration this session).  A cached
@@ -129,7 +143,7 @@ export function useOidcSignIn({
   useEffect(() => {
     let cancelled = false;
     discoverIssuer(issuer)
-      .then((d) => { if (!cancelled) setDiscovery(d); })
+      .then((d) => { if (!cancelled) setDiscovered({ issuer, value: d }); })
       .catch((err) => {
         if (!cancelled) {
           setLastError(err);
@@ -137,7 +151,7 @@ export function useOidcSignIn({
         }
       });
     return () => { cancelled = true; };
-  }, [issuer, onWarning]);
+  }, [issuer, onWarning, attempt]);
 
   useEffect(() => {
     if (clientId) return;
@@ -156,7 +170,7 @@ export function useOidcSignIn({
       onResolve: ({ fromCache }) => { clientFromCacheRef.current = !!fromCache; },
     })
       .then((id) => {
-        if (!cancelled) setResolvedClientId(id);
+        if (!cancelled) setClient({ issuer, value: id });
       })
       .catch((err) => {
         if (!cancelled) {
@@ -165,17 +179,15 @@ export function useOidcSignIn({
         }
       });
     return () => { cancelled = true; };
-  }, [clientId, discovery, issuer, redirectUri, resolvedClientId, scopes, scheme, effectiveClientName, onWarning]);
+  }, [clientId, discovery, issuer, redirectUri, resolvedClientId, scopes, scheme, effectiveClientName, onWarning, attempt]);
 
   const [request, , promptAsync] = AuthSession.useAuthRequest(
-    {
-      clientId:           resolvedClientId ?? redirectUri,
+    authRequestConfig({
+      clientId:     resolvedClientId ?? redirectUri,
       scopes,
       redirectUri,
-      responseType:       AuthSession.ResponseType.Code,
-      usePKCE:            true,
-      codeChallengeMethod: AuthSession.CodeChallengeMethod.S256,
-    },
+      responseType: AuthSession.ResponseType.Code,
+    }),
     discovery,
   );
 
@@ -213,7 +225,13 @@ export function useOidcSignIn({
       });
     };
 
-    const result = await promptAsync({ showInRecents: false });
+    // ANDROID: the sign-in opens in a custom tab that hands the redirect back to the app (Chrome when installed): a
+    // default browser that loads the custom-scheme redirect as a page left the sign-in stranded (src/authBrowser.js)
+    let browserPackage;
+    if (Platform.OS === 'android' && typeof WebBrowser.getCustomTabsSupportingBrowsersAsync === 'function') {
+      try { browserPackage = authBrowserPackage(await WebBrowser.getCustomTabsSupportingBrowsersAsync()); } catch { browserPackage = undefined; }
+    }
+    const result = await promptAsync({ showInRecents: false, ...(browserPackage ? { browserPackage } : {}) });
 
     // Stale client_id rejected at the /authorize step — explicit
     // OAuth-error form (some IdPs DO redirect back with
@@ -253,6 +271,12 @@ export function useOidcSignIn({
     }
   }, [discovery, request, promptAsync, redirectUri, resolvedClientId, issuer, scheme]);
 
+  /** Ask the provider again after a failed discovery or registration: the next answer (or error) is this try's own. */
+  const askAgain = useCallback(() => {
+    setLastError(null);
+    setAttempt((n) => n + 1);
+  }, []);
+
   const resetClient = useCallback(async () => {
     setLastError(null);
     try {
@@ -264,13 +288,16 @@ export function useOidcSignIn({
   }, [issuer, onWarning, scheme]);
 
   return {
-    ready: !!(discovery && request && resolvedClientId),
+    ready: issuerReady({ issuer, discovered, client, request, fixedClientId: clientId }),
+    // the issuer this state is for: a caller that changed the prop waits until this is the new one AND `ready`
+    issuer,
     discovery,
     clientId: resolvedClientId,
     request,
     redirectUri,
     signIn,
     resetClient,
+    askAgain,
     lastError,
   };
 }

@@ -1,6 +1,7 @@
 /**
  * THE HELP BOT IS A CONTACT: on a fresh device Contacten shows one row for Onderling, the help bot, and its tap opens
- * the help conversation; the circles launcher paints no help tile ("Uitleg" / "Help") any more (the door moved, the data stayed).
+ * the help conversation, which reads as that contact (its name, back to Contacten, no circle tabs or "⋯"); the circles
+ * launcher paints no help tile ("Uitleg" / "Help") any more (the door moved, the data stayed).
  *
  *   PEER_TEST_PORT=5273 npx playwright test --project=no-relay test-browser/help-as-contact.spec.js
  */
@@ -26,6 +27,13 @@ test('Contacten holds the help bot; the launcher has no help tile', async ({ pag
   await expect(row, 'one help-bot row in Contacten').toHaveCount(1, { timeout: 20_000 });
   await expect(row.locator('.cc-contacts__name')).toHaveText('Onderling');
   await row.click();
-  await expect(page.locator('.circle-view__title'), 'its tap opens the help conversation').toContainText(/Uitleg|Help/, { timeout: 20_000 });
+  await expect(page.locator('.circle-view__composer-input'), 'its tap opens the help conversation').toBeVisible({ timeout: 20_000 });
+  // and from the inside it is that contact, not a circle page: its name, back to Contacten, no circle tabs or "⋯"
+  await expect(page.locator('.circle-view__title')).toHaveText('Onderling');
+  await expect(page.locator('.circle-view__back')).toHaveText(/Contact/);
+  await expect(page.locator('.circle-view__tabs')).toHaveCount(0);
+  await expect(page.locator('.circle-view__more')).toHaveCount(0);
+  await page.locator('.circle-view__back').click();
+  await expect(page.locator('.cc-contacts__row[data-synthetic="true"]'), 'its back returns to Contacten').toHaveCount(1, { timeout: 20_000 });
   expect(errs).toEqual([]);
 });

@@ -18,6 +18,11 @@ export function initialState() {
     submitting:       false,
     submitError:      null,
     successResult:    null,
+    alreadyYou:       false,        // the phrase is the one this device already is (checkPhrase): nothing to restore
+    // the recovery file, OPTIONAL: with it the phrase step finds the circle-root epoch the person's circles hold now
+    // (`restoreOwnerPhrase` with `file`); the shell's picker fills both
+    fileText:         null,
+    filename:         null,
   };
 }
 
@@ -59,7 +64,8 @@ export async function submitRestore({ state, callSkill }) {
     // take effect on the caller's reload. Nothing else: the in-process agents' keys are device-local and are never in
     // the phrase. (Until 2026-10-23 a second step wrote the phrase's bytes — the root secret — as the pinboard agent's
     // seed, and the contact card then named the root's public key.)
-    const owner = await callSkill('household', 'restoreOwnerPhrase', { mnemonic });
+    const file = typeof state.fileText === 'string' && state.fileText.trim() ? state.fileText : null;
+    const owner = await callSkill('household', 'restoreOwnerPhrase', { mnemonic, ...(file ? { file } : {}) });
     if (owner?.error) throw new Error(owner.error);
     if (owner?.ok !== true) throw new Error('restore-failed');
     state.successResult = owner;
@@ -67,5 +73,36 @@ export async function submitRestore({ state, callSkill }) {
     state.submitError = err?.message ?? String(err);
     state.submitting  = false;
   }
+  return state;
+}
+
+/**
+ * The words for a restore's refusal code, or null for a code that has none (shown as it came). The file's two
+ * refusals are the import's own words; a file whose addresses this phrase does not derive has its own.
+ * @param {string|null} code
+ * @returns {string|null} a translation key
+ */
+export function restoreErrorKey(code) {
+  if (code === 'not-your-file') return 'circle.wizard.recovery.err_not_yours';
+  if (code === 'unreadable-file') return 'circle.wizard.recovery.err_unreadable';
+  if (code === 'file-epoch-unproven') return 'circle.wizard.restore.err_file_epoch';
+  return null;
+}
+
+/**
+ * Step 1's "Next": ask whether this phrase is the one this device already is, BEFORE the confirm step (a check that
+ * restores nothing: `restoreOwnerPhrase` with `checkOnly`). The device's own phrase stops here with `alreadyYou`, and
+ * the person never reaches "will be lost" for a restore that would only forget the running self; another phrase goes
+ * on to step 2. A check that fails is not a stop: the confirm step and the restore itself still decide.
+ * @param {{state: object, callSkill: function}} args
+ * @returns {Promise<object>} the mutated state
+ */
+export async function checkPhrase({ state, callSkill }) {
+  state.alreadyYou = false;
+  try {
+    const r = await callSkill('household', 'restoreOwnerPhrase', { mnemonic: state.mnemonic.trim(), checkOnly: true });
+    state.alreadyYou = r?.ok === true && r.alreadyYou === true;
+  } catch { state.alreadyYou = false; }
+  if (!state.alreadyYou) state.step = 2;
   return state;
 }

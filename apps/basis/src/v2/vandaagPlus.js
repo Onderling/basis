@@ -3,6 +3,7 @@
  * scope: carried to their other devices, never to a circle's members). One model both shells paint: the acts, their
  * fields, and the op each compiles to through the waist. Moving one into a circle later is the existing share act.
  */
+import { appearanceWords } from './appearance.js';
 import { OWN_DEVICES_SCOPE } from './grantsManifest.js';
 import { getActiveScreen } from './userScreens.js';
 import { readDayAndTime } from '../forms/parseDate.js';
@@ -10,8 +11,9 @@ import { nounWord } from './nounNames.js';
 import { attachEntriesFor } from './attachEntries.js';
 import { catalogueManifests } from './manifestSources.js';
 import { renderGate } from '@onderling/app-manifest';
-import { listsGateRules, circleListsFor } from './circleGate.js';
-import { GATE_WORDS, helpWords, helpQuestionOpeners, referringWords, referringAround, leadWords } from './gateWords.js';
+import { listsGateRules, circleListsFor, mayAddToSomeList, ADD_TO_NAMED_LIST } from './circleGate.js';
+import { PASS_LINE_OP, passCard, passPlaces, passedWords } from './passLine.js';
+import { GATE_WORDS, helpWords, helpQuestionOpeners, askOpeners, referringWords, referringAround, leadWords, inCircleWords, circleMessageText } from './gateWords.js';
 import { answerHelp } from './help/helpAnswer.js';
 import { HELP_CIRCLE_ID } from './helpCircle.js';
 import { replyLine } from './replyLine.js';
@@ -243,13 +245,24 @@ export function reminderThing(text) {
   return null;
 }
 
+// each manifest's gate rule, built once per manifest (its phrasing is compiled when built): the "+" reads every line,
+// and the suggestion pool every gate example, against the same few manifests
+const gateRules = new WeakMap();
+function gateOf(manifests) {
+  return manifests.filter(Boolean).map((m) => {
+    let rule = gateRules.get(m);
+    if (!rule) { rule = renderGate([m])[0]; gateRules.set(m, rule); }
+    return rule;
+  });
+}
+
 export function plusRead(line, { acts = PLUS_ACTS, manifestsByOrigin, now } = {}) {
   const text = word(line);
   if (!text) return null;
   const byOrigin = manifestsByOrigin ?? catalogueByOrigin();
   // 1. the gate: an app's declared phrasing, accepted only when it names one of the sheet's acts
   const origins = new Set(acts.map((a) => a.appOrigin));
-  for (const rule of renderGate(Object.values(byOrigin).filter((m) => origins.has(m?.app)))) {
+  for (const rule of gateOf(Object.values(byOrigin).filter((m) => origins.has(m?.app)))) {
     let cmd = null;
     try { cmd = rule.command(text); } catch { cmd = null; }
     const act = cmd && acts.find((a) => a.opId === cmd.opId && (!cmd.appOrigin || cmd.appOrigin === a.appOrigin));
@@ -275,8 +288,11 @@ export function plusRead(line, { acts = PLUS_ACTS, manifestsByOrigin, now } = {}
   const timed = (a) => a.fields.some((f) => f.kind === 'datetime');
   const moment = readDayAndTime(rest, now ? { now: () => new Date(now) } : {});
   // a day alone makes a line an appointment, unless the line ASKS something ("wat is het weer morgen", "…?"): a question
-  // is not an act. The question openers are the gate's own (`_help.questions`); an act word above still names its act.
-  const asks = /\?\s*$/u.test(text) || helpQuestionOpeners().some((o) => lower.startsWith(o));
+  // is not an act, nor is a line that asks without one or tells someone to ask ("wie komt morgen", "vraag aan de kring").
+  // The openers are the gate's own (`_help.questions`, `_help.asks`); an act word above still names its act.
+  // a line that names its place first ("Straat: vraag of …") asks the same: the opener is read after that name
+  const opens = lower.replace(/^[^:]{1,60}:\s*/u, '');
+  const asks = /\?\s*$/u.test(text) || [...helpQuestionOpeners(), ...askOpeners()].some((o) => lower.startsWith(o) || opens.startsWith(o));
   // …and unless what is left only POINTS back ("zet dat morgen om 10 in mijn agenda"): the fixed phrases cannot know
   // what "dat" is; the person's own model, which has the previous turns, reads it (none set: the "+" says so)
   // (a pointing word, and nothing else but the words around one: "onthoud dat de vuilnis dinsdag buiten gaat" says what)
@@ -331,6 +347,14 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
   // "help", "?": what the "+" can do (read first: the help cards' matcher alone answers "help" with the wrong card)
   const asked = word(line).toLowerCase();
   if (helpWords().has(asked.replace(/[!.?]+$/u, '') || asked)) return { kind: 'help', acts: acts.map((a) => a.id) };
+  // a message to the circle ("stuur een bericht naar de kring: ik ben later"): always a card, every circle a place to send
+  // it (it reaches everyone); its yes runs `passLine`, as every line the "+" passes on (./passLine.js).
+  const message = circleMessageText(line);
+  if (message) {
+    const places = (Array.isArray(circles) ? circles : []).filter((c) => c?.id && c.id !== HELP_CIRCLE_ID);
+    const card = passCard(line, { text: message }, passPlaces({ circles: places }));
+    if (card) return { kind: 'circle', atOnce: false, circleId: null, to: card.to, command: card.command, message: card.message };
+  }
   const ownAct = plusRead(line, { acts, manifestsByOrigin, now });
   if (ownAct) return { kind: 'own', ...ownAct };
   const text = word(line);
@@ -339,8 +363,13 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
   const all = (Array.isArray(circles) ? circles : []).filter((c) => c?.id !== HELP_CIRCLE_ID);
   // "<circle>: …" names the circle: the rest is read there only
   const m = /^([^:]{1,60}):\s*(.+)$/u.exec(text);
-  const named = m ? all.filter((c) => c?.name && String(c.name).trim().toLowerCase() === m[1].trim().toLowerCase()) : [];
-  const [scope, rest] = named.length === 1 ? [named, m[2]] : [all, text];
+  const before = m ? all.filter((c) => c?.name && String(c.name).trim().toLowerCase() === m[1].trim().toLowerCase()) : [];
+  // … and so does "… in de kring <circle>" at its end
+  const after = before.length ? null : namedAtTheEnd(text, all);
+  // … when that circle reads the rest; else those words are the line's own
+  const reads = after && (circleReading(after.rest, after.circle, { named: true }).command || unknownListReading(after.rest));
+  const named = reads ? [after.circle] : before;
+  const [scope, rest] = named.length === 1 ? [named, reads ? after.rest : m[2]] : [all, text];
   const mine = own && named.length !== 1 ? ownListsReading(text, own) : null;
   const ownTo = { circleId: OWN_DEVICES_SCOPE, name: own?.name ?? '', own: true };
   const atOwn = (command) => ({ kind: 'circle', atOnce: true, circleId: OWN_DEVICES_SCOPE, to: [ownTo], command: { ...command, args: { ...command.args, circleId: OWN_DEVICES_SCOPE } } });
@@ -351,14 +380,16 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
   const byList = read.filter((x) => x.fromLists);
   // a list line naming a list that is nowhere (not own, no circle's): ask to make it as an OWN list, never a chore by
   // the tasks phrasing (the card's yes makes the list; nothing runs before it)
-  if (!mine && !byList.length && named.length !== 1) {
-    const asks = unknownListReading(text);
-    if (asks) {
+  if (!mine && !byList.length) {
+    const asks = unknownListReading(rest);
+    // the circle the line names, when it has lists: it is asked to be made there
+    const at = named.length === 1 ? (offersLists(named[0]) ? { circleId: named[0].id, name: named[0].name ?? '' } : null) : ownTo;
+    if (asks && at) {
       return {
-        kind: 'circle', atOnce: false, circleId: null, to: [ownTo], makeList: asks.list,
-        command: { appOrigin: 'lists', opId: 'createList', args: { text: asks.list, circleId: OWN_DEVICES_SCOPE } },
+        kind: 'circle', atOnce: false, circleId: null, to: [at], makeList: asks.list,
+        command: { appOrigin: 'lists', opId: 'createList', args: { text: asks.list, circleId: at.circleId } },
         // the yes also puts the item on it: a person who said "zet melk op boodschappen" expects melk there (Fable)
-        followUp: { appOrigin: 'lists', opId: 'addToList', args: { list: asks.list, text: asks.item, circleId: OWN_DEVICES_SCOPE } },
+        followUp: { appOrigin: 'lists', opId: 'addToList', args: { list: asks.list, text: asks.item, circleId: at.circleId } },
       };
     }
   }
@@ -381,13 +412,24 @@ export function plusLineOutcome(line, { circles = [], own = null, acts = PLUS_AC
     return card ? { kind: 'help', card: { cardId: card.source?.cardId ?? null, text: card.text } } : null;
   }
   const to = readers.map(({ circle: c }) => ({ circleId: c.id, name: c.name ?? '' }));
-  const pick = readers.length === 1 ? readers[0] : null;
+  // what lands on the others' screens is a card first, even in the one circle that reads it (Frits 2026-12-23)
+  const pick = readers.length === 1 && !plusCardFirst(readers[0].command) ? readers[0] : null;
   const command = (pick ?? readers[0]).command;
   return {
     kind: 'circle', atOnce: !!pick, circleId: pick ? pick.circle.id : null, to,
     command: pick ? { ...command, args: { ...command.args, circleId: pick.circle.id } } : command,
   };
 }
+
+/**
+ * The circle acts the "+" shows as a card first, even where exactly one circle reads the line: what lands on the
+ * other members' screens (a post on the board, an appointment in the circle's calendar, a task), so a line read wrong
+ * (a question taken for an appointment, a date misread) is caught before anyone else sees it. An item on a list stays
+ * at once: fast, and a mistake costs little (Frits 2026-12-23).
+ */
+const PLUS_CARD_FIRST = new Set(['pinboard.postRequest', 'calendar.addEvent', 'tasks.addTask']);
+const isBoardPost = (cmd) => cmd?.appOrigin === 'pinboard' && cmd?.opId === 'postRequest';
+export const plusCardFirst = (cmd) => PLUS_CARD_FIRST.has(`${cmd?.appOrigin}.${cmd?.opId}`);
 
 /** The list ops a person's own lists answer in the "+" (what the phrase table reads to; a chore or a person is a circle's). */
 /** Stands in for the list words while a person has no own list (a control character: never typed). */
@@ -419,10 +461,13 @@ export function plusCardCommands(card) {
 }
 
 export function unknownListReading(text) {
+  // a line no list's words could make an add is none (the rule with an open list slot, compiled once)
+  if (!mayAddToSomeList(text)) return null;
   const words = String(text ?? '').trim().replace(/[.!?]+$/u, '').split(/\s+/u).filter(Boolean);
   for (let n = 1; n <= Math.min(3, words.length - 1); n += 1) {
     const name = words.slice(-n).join(' ');
-    for (const rule of listsGateRules(null, [{ name }], { greeting: false })) {
+    // only the add-to-a-named-list rule can put it on THIS name (the others name the shopping or the chores list)
+    for (const rule of listsGateRules(null, [{ name }], { greeting: false, only: [ADD_TO_NAMED_LIST] })) {
       let cmd = null;
       try { cmd = rule.test(text) ? rule.command(text) : null; } catch { cmd = null; }
       if (cmd?.opId === 'addToList' && cmd.args?.list === name && cmd.args?.text) return { list: name, item: String(cmd.args.text) };
@@ -459,6 +504,7 @@ export function plusOwnLists(call) {
 
 /** The "+" card's button for one place the line may run: a circle by its name, the person's own lists as theirs. */
 export function plusCardLabel(t, to) {
+  if (to?.contactId) return t('circle.vandaag.plus_message_to', { name: to.name });
   return to?.own ? t('circle.vandaag.plus_card_mine') : t('circle.vandaag.plus_circle_in', { name: to?.name || t('circle.screens.untitled') });
 }
 
@@ -471,14 +517,29 @@ export function plusCardLabel(t, to) {
  * @returns {{question: string, labelFor: (to: object) => string}}
  */
 export function plusCardWords(card, { t } = {}) {
+  // an act that was done already: what it did, and the button that puts it back
+  if (card?.undo) return { question: card.said, labelFor: () => t('circle.vandaag.plus_undo') };
+  // a setting of this conversation the model picked: what would change, never only that something would
+  if (card?.setting) return { question: t(`circle.vandaag.plus_setting_ask.${card.setting}_${card.value}`), labelFor: () => t('circle.confirm.accept') };
   const to = Array.isArray(card?.to) ? card.to : [];
   // a list nobody holds: ask to make it (the yes runs the card's createList on the own lists)
-  if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: () => t('circle.confirm.accept') };
+  if (card?.makeList) return { question: t('circle.vandaag.plus_make_list_ask', { list: card.makeList }), labelFor: (to) => (to && !to.own ? plusCardLabel(t, to) : t('circle.confirm.accept')) };
+  // a message: the message itself, who gets it on each button
+  if (card?.message?.text) return { question: t(to.some((r) => r?.contactId) ? 'circle.vandaag.plus_message_ask_to' : 'circle.vandaag.plus_message_ask', { text: card.message.text }), labelFor: (r) => plusCardLabel(t, r), ...(card.mayRemember ? { remember: t('circle.vandaag.plus_message_remember') } : {}) };
+  // an appointment or a task for a circle: the line as that act, the circle (or the circles) on the buttons
+  if (plusCardFirst(card?.command) && !isBoardPost(card?.command)) {
+    const act = t(`circle.vandaag.plus_card_act.${card.command.appOrigin}_${card.command.opId}`);
+    return { question: t('circle.vandaag.plus_circle_confirm', { line: card?.line ?? '', act }), labelFor: (r) => plusCardLabel(t, r) };
+  }
   if (to.length === 1 && to[0]?.own) {
     const key = `circle.bot.help.ops.${card?.command?.appOrigin ?? ''}.${card?.command?.opId ?? ''}`;
     const named = t(key);
     const act = named && named !== key ? named : (card?.command?.opId ?? '');
     return { question: t('circle.vandaag.plus_own_confirm', { line: card?.line ?? '', act }), labelFor: () => t('circle.confirm.accept') };
+  }
+  // an ask to the circle's board says the ask itself (the words that led it are gone), the circle on its button
+  if (isBoardPost(card?.command)) {
+    return { question: t('circle.vandaag.plus_post_ask', { text: card.command.args?.text ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
   }
   return { question: t('circle.vandaag.plus_circle_ask', { line: card?.line ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
 }
@@ -502,7 +563,14 @@ export function plusAnswerLineShown(said, turns = []) {
   return !(last && String(last.text ?? '').trim() === String(said).trim());
 }
 
+/** The card's other button: leave things as they are. After an act that was done already that means keeping it. */
+export function plusCardNoLabel(card, { t }) {
+  return t(card?.undo ? 'circle.vandaag.plus_keep' : 'circle.confirm.cancel');
+}
+
 export function plusDoneLine(result, { opId, args = {}, t } = {}) {
+  const own = appearanceWords(result, { t }) ?? passedWords(result, { t });
+  if (own) return own;
   const said = replyLine(result, { opId, args, t });
   // ANY read that answers items (a list's entries, the own agenda's appointments, …) is said by its name and its lines,
   // empty as "nothing on it": a read the "+" ran never ends in "could not read that"
@@ -553,7 +621,29 @@ function circleReading(text, c, { named = false } = {}) {
     ? tryRules(listsGateRules(null, lists, { greeting: false }), false)
     : !named ? null : (() => { const cmd = tryRules(listsGateRules(null, [{ name: NO_OWN_LIST }], { greeting: false }), false); return cmd?.opId === 'createList' ? cmd : null; })();
   if (fromLists) return { command: fromLists, fromLists: true };
-  return { command: tryRules(renderGate(ms), true), fromLists: false };
+  return { command: tryRules(gateOf(ms), true), fromLists: false };
+}
+
+/** Whether a list can be made in a circle. */
+function offersLists(c) {
+  const ms = Object.values(c?.manifestsByOrigin ?? {}).filter(Boolean);
+  const av = c?.availability ?? null;
+  return (!av || av.of('createList').state !== 'hidden') && offered(c, 'lists', 'createList', ms, av);
+}
+
+/**
+ * The one circle a line names at its END ("zet chips op Feest in de kring Thuis", "… in Thuis"), and the line without
+ * that; null when none is named or two circles carry the name.
+ */
+function namedAtTheEnd(text, circles) {
+  const line = text.replace(/[.!?]+$/u, '').trim();
+  const low = line.toLowerCase();
+  for (const word of inCircleWords()) {
+    const hits = circles.filter((c) => c?.unnamed !== true && typeof c?.name === 'string' && c.name.trim() && low.endsWith(` ${word} ${c.name.trim().toLowerCase()}`));
+    if (hits.length > 1) return null;
+    if (hits.length === 1) return { circle: hits[0], rest: line.slice(0, line.length - hits[0].name.trim().length - word.length - 2).trim() };
+  }
+  return null;
 }
 
 /** Whether a circle offers an op (the + menu's entries, or an op its manifests declare). */
@@ -590,6 +680,8 @@ export function plusFollowUp(book, actId) {
  */
 export function plusCircleOp(command, circleId) {
   if (!command?.appOrigin || !command?.opId || typeof circleId !== 'string' || !circleId) return null;
+  // a line passed on names its place itself (a circle, a person or a bot), and runs as the person
+  if (command.opId === PASS_LINE_OP) return { app: command.appOrigin, opId: command.opId, args: { ...(command.args ?? {}), to: circleId } };
   // the person's own lists run AS the self ticked in the "+" (`own`: the shell's call with that self); a circle's as the person
   return { app: command.appOrigin, opId: command.opId, args: { ...(command.args ?? {}), circleId }, ...(circleId === OWN_DEVICES_SCOPE ? { own: true } : {}) };
 }
@@ -606,24 +698,70 @@ export const PLUS_SUGGESTIONS_SHOWN = param({ key: 'assistant.plusSuggestionsSho
  * @returns {string[]}
  */
 export function plusSuggestionPool({ circles = [], acts = PLUS_ACTS, manifestsByOrigin, words = GATE_WORDS, lang = null } = {}) {
+  return poolExamples(words, lang).filter((ex) => poolKeeps(ex, { circles, acts, manifestsByOrigin }));
+}
+
+// every gate example once, the person's own language first (the others after it, since the "+" reads every language)
+function poolExamples(words, lang) {
   const seen = new Set();
-  const out = [];
-  // the person's own language first; the others after it, since the "+" reads every language's lines
   const langs = Object.keys(words ?? {}).sort((a, b) => (b === lang) - (a === lang));
   for (const entries of langs.map((l) => words[l])) {
     for (const [id, entry] of Object.entries(entries ?? {})) {
       if (id.startsWith('_')) continue;   // a word list, not a rule
-      for (const ex of entry?.examples ?? []) {
-        if (typeof ex !== 'string' || seen.has(ex)) continue;
-        seen.add(ex);
-        let read = null;
-        try { read = plusLineOutcome(ex, { circles, acts, manifestsByOrigin }); } catch { read = null; }
-        // an example that would only ask to make a list nobody holds is no example of what the "+" does here
-        if (read && !read.makeList) out.push(ex);
-      }
+      for (const ex of entry?.examples ?? []) if (typeof ex === 'string') seen.add(ex);
     }
   }
-  return out;
+  return [...seen];
+}
+
+// an example stays when the "+" reads it here; one that would only ask to make a list nobody holds is no example
+function poolKeeps(ex, { circles, acts, manifestsByOrigin }) {
+  let read = null;
+  try { read = plusLineOutcome(ex, { circles, acts, manifestsByOrigin }); } catch { read = null; }
+  return Boolean(read && !read.makeList);
+}
+
+/** How long one slice of the pool's reading may hold the screen's thread before it hands it back, in ms. */
+export const PLUS_POOL_SLICE_MS = param({ key: 'assistant.plusPoolSliceMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 12 });
+
+// The pools already read, by what they were read against (the circles as the "+" reads them, the language): opening
+// the "+" again with the same circles reads nothing. A few kept (another language, a circle added and removed).
+export const PLUS_POOLS_KEPT = param({ key: 'assistant.plusPoolsKept', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 4 });
+const keptPools = new Map();
+const poolKey = ({ circles, manifestsByOrigin, lang }) => JSON.stringify([lang ?? null, Object.keys(manifestsByOrigin ?? {}).sort(),
+  (circles ?? []).map((c) => [c?.id ?? null, c?.name ?? null, c?.unnamed === true, Object.keys(c?.manifestsByOrigin ?? {}).sort(), c?.availability ?? null, c?.lists ?? null])]);
+const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/**
+ * `plusSuggestionPool`, read in slices so the screen keeps drawing while it reads (each example goes through the
+ * whole "+" read; on a phone the full pool took 4.5 s in one go when the "+" opened), and kept while what it was read
+ * against is unchanged. Both shells and the "+" door take the pool from here.
+ * @param {{circles?: object[], acts?: object[], manifestsByOrigin?: object, words?: object, lang?: string|null}} [o]
+ * @param {{sliceMs?: number, yieldTurn?: () => Promise<void>, now?: () => number}} [opts]  yieldTurn: how a slice hands the thread back
+ * @returns {Promise<string[]>}
+ */
+export async function plusSuggestionPoolInSlices(o = {}, { sliceMs = PLUS_POOL_SLICE_MS, yieldTurn = nextTurn, now = () => Date.now() } = {}) {
+  const { circles = [], acts = PLUS_ACTS, manifestsByOrigin, words = GATE_WORDS, lang = null } = o;
+  const keepable = acts === PLUS_ACTS && words === GATE_WORDS;
+  const key = keepable ? poolKey({ circles, manifestsByOrigin, lang }) : null;
+  // kept as soon as it starts: a second ask while it reads (a line typed before the pool is there) shares this read
+  if (key !== null && keptPools.has(key)) return keptPools.get(key);
+  const reading = (async () => {
+    const out = [];
+    let sliceStart = now();
+    for (const ex of poolExamples(words, lang)) {
+      if (now() - sliceStart >= sliceMs) { await yieldTurn(); sliceStart = now(); }
+      if (poolKeeps(ex, { circles, acts, manifestsByOrigin })) out.push(ex);
+    }
+    return out;
+  })();
+  if (key !== null) {
+    keptPools.set(key, reading);
+    if (keptPools.size > PLUS_POOLS_KEPT) keptPools.delete(keptPools.keys().next().value);
+    // a read that failed is not kept: the next ask reads again
+    reading.catch(() => { if (keptPools.get(key) === reading) keptPools.delete(key); });
+  }
+  return reading;
 }
 
 const suggestWords = (v) => String(v ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);

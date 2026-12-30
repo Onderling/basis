@@ -32,7 +32,7 @@ import {
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { announceOwnCircleAddress } from '../../src/v2/circleAddressAnnounce.js';
 
-const GROUP = 'circle-joiner-addressing';
+let GROUP;
 const rnd = () => Math.random().toString(36).slice(2, 8);
 
 /** The two steps every shell performs after a join (`makeCircleReachable` + the harness half). */
@@ -53,13 +53,13 @@ describe('joiner ↔ joiner addressing in a three-member circle (real relay, fal
 
     // The setting this test exists to honour. `false` = "rather undeliverable than routed over my
     // one global key" — the product's private default.
-    const opts = { agentOpts: { allowAddressFallback: false } };
+    const opts = { itemsLane: true, agentOpts: { allowAddressFallback: false } };
     [admin, bram, cato] = await Promise.all([
       bootRealAgentNode('admin', opts), bootRealAgentNode('bram', opts), bootRealAgentNode('cato', opts),
     ]);
     await connectNodesOverRelay([admin, bram, cato], { relayUrl });
 
-    await createCircle(admin, { groupId: GROUP, name: 'Circle (addressing)' });
+    await createCircle(admin, { setId: (id) => { GROUP = id; }, name: 'Circle (addressing)' });
     await settleMember(admin, GROUP);
 
     const joinedB = await joinExistingCircle(admin, bram, { groupId: GROUP, handle: 'bram' });

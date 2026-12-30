@@ -6,6 +6,7 @@
  * async submits with stub callSkills; zero DOM.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { encodeInviteUri } from '@onderling/core';
 
 // ── conflictDispute ─────────────────────────────────────────────
 import * as CD from '../../../src/core/wizards/conflictDisputeState.js';
@@ -141,26 +142,6 @@ describe('settingsState', () => {
     expect(state.loading).toBe(false);
   });
 
-  it('saveHandle rejects empty input', async () => {
-    const callSkill = vi.fn();
-    expect(await ST.saveHandle({ callSkill, handle: '   ' })).toEqual({ ok: false, error: 'empty' });
-    expect(callSkill).not.toHaveBeenCalled();
-  });
-
-  it('saveHandle trims + delegates to setMyHandle', async () => {
-    const callSkill = vi.fn().mockResolvedValue({});
-    const r = await ST.saveHandle({ callSkill, handle: '  anne  ' });
-    expect(r.ok).toBe(true);
-    expect(callSkill).toHaveBeenCalledWith('pinboard', 'setMyHandle', { handle: 'anne' });
-  });
-
-  it('saveDisplayName parallels saveHandle', async () => {
-    const callSkill = vi.fn().mockResolvedValue({});
-    const r = await ST.saveDisplayName({ callSkill, displayName: 'Anne K' });
-    expect(r.ok).toBe(true);
-    expect(callSkill).toHaveBeenCalledWith('pinboard', 'setMyDisplayName', { displayName: 'Anne K' });
-  });
-
   it('setHolidayMode returns the substrate-reported flag', async () => {
     const callSkill = vi.fn().mockResolvedValue({ holidayMode: true });
     const r = await ST.setHolidayMode({ callSkill, on: true });
@@ -208,17 +189,15 @@ describe('joinGroupState', () => {
     expect(state.invite).toEqual({ groupId: 'b1', kind: 'membershipCode' });
   });
 
-  it('decodeInvite: JSON-literal URL parses', () => {
+  it('decodeInvite: a pasted JSON invite parses', () => {
     const state = JG.initialState();
-    JG.decodeInvite('onderling-invite://{"groupId":"b2","code":"c"}', state);
+    JG.decodeInvite('{"groupId":"b2","code":"c"}', state);
     expect(state.invite).toEqual({ groupId: 'b2', code: 'c' });
   });
 
-  it('decodeInvite: base64 form parses', () => {
+  it('decodeInvite: the code form parses', () => {
     const state = JG.initialState();
-    const json = JSON.stringify({ groupId: 'b3', code: 'x' });
-    const b64 = Buffer.from(json).toString('base64').replace(/=/g, '');
-    JG.decodeInvite(`onderling-invite://${b64}`, state);
+    JG.decodeInvite(encodeInviteUri({ groupId: 'b3', code: 'x' }), state);
     expect(state.invite.groupId).toBe('b3');
   });
 

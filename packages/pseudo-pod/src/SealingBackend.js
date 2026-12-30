@@ -68,9 +68,13 @@ const UNOPENED_BY_NAME = new Map();
  * @param {(msg: string, err?: unknown) => void} [a.onWarn]  where an unopenable value is reported.
  * @param {string} [a.markScope]  the storage's own name, so the refusal outlives a new wrapper over the same storage
  * @param {string} [a.bindName]  the name sealed into each row (default `markScope`): stable across a moved folder
+ * @param {string[]} [a.formerNames]  names this same store's rows were sealed under before a DECLARED rename (a
+ *   `.data-break.json` names them): a row of this ref bound to one of them, opened with this device's own key, is the
+ *   old build's and is dropped (deleted, said), not kept as unopened. The drop happens on whichever read reaches that
+ *   row, at any time, not only on a start's first read. Any other row that will not open is kept.
  * @returns {object} the same port, sealed
  */
-export function createSealingBackend({ backend, getStrategy, onWarn = null, markScope = null, bindName = null } = {}) {
+export function createSealingBackend({ backend, getStrategy, onWarn = null, markScope = null, bindName = null, formerNames = [] } = {}) {
   if (!backend || typeof backend.put !== 'function' || typeof backend.get !== 'function') {
     throw new Error('createSealingBackend: a StorageBackend (put/get/list) is required');
   }
@@ -134,6 +138,7 @@ export function createSealingBackend({ backend, getStrategy, onWarn = null, mark
   // the store's name sealed into each row: `bindName` when the mark's scope is not a stable name (a folder path that a
   // restore may move), else the mark's scope
   const scopeName = typeof bindName === 'string' ? bindName : (typeof markScope === 'string' ? markScope : '');
+  const former = new Set((Array.isArray(formerNames) ? formerNames : []).filter((n) => typeof n === 'string' && n && n !== scopeName));
   const bindRow = (ref, text) => `${BOUND}${scopeName.length}:${scopeName}${String(ref).length}:${ref}\n${text}`;
   /** The tagged text of a row opened for `ref`, or `{ refused }` when it was sealed for another row or store. */
   function unbindRow(ref, opened) {
@@ -150,7 +155,7 @@ export function createSealingBackend({ backend, getStrategy, onWarn = null, mark
     const scope = take();
     const at = take();
     if (scope === null || at === null || !rest.startsWith('\n')) return { refused: true };
-    if (scope !== scopeName || at !== String(ref)) return { refused: true };
+    if (scope !== scopeName || at !== String(ref)) return { refused: true, scope, at };
     return { text: rest.slice(1) };
   }
 
@@ -253,6 +258,14 @@ export function createSealingBackend({ backend, getStrategy, onWarn = null, mark
         const plain = openedText === carried;
         const row = plain ? { unbound: true, text: carried } : unbindRow(ref, openedText);
         // another row's or another store's body, or (on a key minted since) a plain or unbound one: not this row's
+        // THIS ref, sealed with this device's key under a name the store had before a declared rename: the old build's
+        // row, which nothing reads any more. Dropped (not kept as unopened), so the store is written again.
+        if (row.refused && row.at === String(ref) && former.has(row.scope)) {
+          warn(`[at-rest] ${ref}: sealed under this store's former name "${row.scope}" (a declared data break) — dropped`, null);
+          await backend.delete?.(ref);
+          unopened.delete(ref);
+          return null;
+        }
         if (row.refused || (row.unbound && s.plainRefused === true)) {
           warn(`[at-rest] ${ref}: a stored record that is not this row's (another id or store, or plain on a new key); kept, not written over`, null);
           unopened.add(ref);

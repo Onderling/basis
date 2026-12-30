@@ -40,6 +40,9 @@ import { whereTag } from '../../../../basis/src/v2/rowWhere.js';
 import { typedRowOp } from '../../../../basis/src/v2/rowPrimary.js';
 import { nounHeading } from '../../../../basis/src/v2/nounNames.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';
+import { agendaRowItem } from '../../../../basis/src/v2/itemDelivery.js';
 
 // An embed `ref` may be a full URN (urn:dec:item:T2) while a rendered row
 // carries only the local id (T2).  Match the raw ref OR its local-id tail so a
@@ -49,7 +52,7 @@ function matchesHighlight(rowId, highlightRef) {
   return rowId === highlightRef || String(highlightRef).endsWith(String(rowId));
 }
 
-export default function CircleScreenView({ blocks = null, refreshing = false, onAction, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, onMore = null }) {
+export default function CircleScreenView({ blocks = null, refreshing = false, onAction, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, onMore = null, circleId = null }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   // null = still materializing (host hasn't resolved yet).  Distinguish
@@ -85,7 +88,7 @@ export default function CircleScreenView({ blocks = null, refreshing = false, on
         </Text>
       ) : null}
       {blocks.map((block) => (
-        <BlockSection key={block.blockId} block={block} onAction={onAction} onEmbedOpen={onEmbedOpen} onMore={onMore}
+        <BlockSection key={block.blockId} block={block} onAction={onAction} onEmbedOpen={onEmbedOpen} onMore={onMore} circleId={circleId}
           highlightRef={highlightRef} highlightRowRef={highlightRowRef} onHighlightLayout={onHighlightLayout} />
       ))}
     </View>
@@ -98,8 +101,10 @@ function blockName(block) {
   return block.titleKey ? t(block.titleKey) : block.type;
 }
 
-function BlockSection({ block, onAction, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, onMore = null }) {
+function BlockSection({ block, onAction, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, onMore = null, circleId = null }) {
   const theme = useTheme();
+  // a row written here that has not left this device says so (shared: followItemDelivery; web: itemDeliveryLine.js)
+  const deliveryOf = useItemDeliveryOf(circleId);
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const baseStyle = [styles.block, styles[`block_${block.type}`] ?? null];
 
@@ -129,15 +134,15 @@ function BlockSection({ block, onAction, onEmbedOpen, highlightRef, highlightRow
     case 'announcement': body = renderAnnouncement(block, styles); break;
     case 'text':         body = renderText(block, styles); break;
     case 'photo':        body = renderPhoto(block, styles); break;
-    case 'noticeboard':  body = renderNoticeboard(block, styles); break;
-    case 'calendar':       body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction); break;
-    case 'tasks':        body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction); break;
-    case 'lists':        body = renderLists(block, styles, onAction); break;
+    case 'noticeboard':  body = renderNoticeboard(block, styles, deliveryOf); break;
+    case 'calendar':       body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf); break;
+    case 'tasks':        body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf); break;
+    case 'lists':        body = renderLists(block, styles, onAction, deliveryOf); break;
     // ONE block for any item type across circles: chores and appointments in their own painters, any other type a list
     case 'items':
-      if (block.content?.noun === 'task') body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction);
-      else if (block.content?.noun === 'calendar-event') body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction);
-      else body = renderItems(block, styles, onAction);
+      if (block.content?.noun === 'task') body = renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf);
+      else if (block.content?.noun === 'calendar-event') body = renderAgenda(block, highlightRef, highlightRowRef, onHighlightLayout, styles, onAction, deliveryOf);
+      else body = renderItems(block, styles, onAction, deliveryOf);
       break;
     case 'rules':        body = renderRules(block, styles); break;
     case 'forYou':       body = renderForYou(block, onAction, styles); break;
@@ -321,7 +326,7 @@ function renderAgents(block, onAction, styles) {
   );
 }
 
-function renderNoticeboard(block, styles) {
+function renderNoticeboard(block, styles, deliveryOf = null) {
   const items = block.content?.items ?? [];
   const isCompact = block.config?.compact === true;
   const rowStyle    = isCompact ? styles.noticeRowCompact    : styles.noticeRow;
@@ -340,6 +345,7 @@ function renderNoticeboard(block, styles) {
           <View key={row.id ?? Math.random().toString(36)} style={rowStyle}>
             {sender ? <Text style={senderStyle}>{sender}</Text> : null}
             <Text style={textStyle}>{text}</Text>
+            <ItemDeliveryLine presentation={deliveryOf?.(row) ?? null} itemId={row.id ?? ''} />
           </View>
         );
       })}
@@ -403,6 +409,7 @@ const OwnRow = React.forwardRef(function OwnRow({ item, noun, onAction, style, c
 // Web twin: circleScreen.js `renderOnboarding`.
 function OnboardingCards({ block, onAction, styles }) {
   const cards = block.content?.cards ?? [];
+  const standing = block.content?.standing ?? [];   // outside the fold: visible at once, not counted
   const [open, setOpen] = useState(false);   // paint state: the strip starts closed
   // starts with the name already on the profile (the one the avatar's letters come from), as web's field does
   const [handle, setHandle] = useState(() => cards.find((c) => c.id === 'handle')?.name ?? '');
@@ -411,8 +418,52 @@ function OnboardingCards({ block, onAction, styles }) {
   const OnbBtn = ({ labelKey, a, quiet = false, variant = null, testID }) => (
     <Btn variant={variant ?? (quiet ? 'quiet' : 'primary')} label={t(labelKey)} onPress={() => act(a)} testID={testID} style={{ alignSelf: 'flex-start' }} />
   );
+  const onbCard = (c) => (
+    <View key={c.id} style={styles.onbCard} testID={`onb-card-${c.id}`}>
+      <Text style={styles.onbTitle}>{t(`circle.vandaag.onboarding_${c.id}_title`)}</Text>
+      {c.id === 'handle' ? (
+        <View>
+          <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_handle_hint')}</Text>
+          <ThemedTextInput style={styles.onbInput} value={handle} onChangeText={setHandle} placeholder={t('circle.vandaag.onboarding_handle_ph')}
+            accessibilityLabel={t('circle.vandaag.onboarding_handle_title')} testID="onb-handle" />
+          <OnbBtn labelKey="circle.vandaag.onboarding_handle_save" a={{ kind: 'set-handle', value: handle }} testID="onb-handle-save" />
+        </View>
+      ) : c.id === 'key' ? (
+        // never the words themselves: the card says the key is not saved, and its "Toon" opens them
+        <View>
+          <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_key_hint')}</Text>
+          <View style={styles.onbRow}>
+            <OnbBtn labelKey="circle.vandaag.onboarding_key_show" a={{ kind: 'key-show' }} testID="onb-key-show" />
+            <OnbBtn labelKey="circle.vandaag.onboarding_key_later" a={{ kind: 'key-later' }} quiet testID="onb-key-later" />
+          </View>
+        </View>
+      ) : c.id === 'retire' ? (
+        // a retire the restore's hold stopped: the old device still counts in some circles (web parity)
+        <View>
+          <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_retire_hint')}</Text>
+          <OnbBtn labelKey="circle.vandaag.onboarding_retire_finish" a={{ kind: 'open-retire' }} testID="onb-retire-finish" />
+        </View>
+      ) : c.id === 'reach' ? (
+        // no connection point: what waits, what works already, and the way to add one (web parity)
+        <View>
+          <Text style={styles.onbLine}>{t(c.nobody ? 'circle.vandaag.onboarding_reach_nobody' : 'circle.vandaag.onboarding_reach_hint')}</Text>
+          <OnbBtn labelKey="circle.vandaag.onboarding_reach_add" a={{ kind: 'open-points' }} testID="onb-reach-add" />
+        </View>
+      ) : (
+        <View>
+          {['onboarding_intro_1', 'onboarding_intro_2', 'onboarding_intro_3'].map((k) => <Text key={k} style={styles.onbLine}>{t(`circle.vandaag.${k}`)}</Text>)}
+          <View style={styles.onbRow}>
+            <OnbBtn labelKey="circle.vandaag.onboarding_intro_more" a={{ kind: 'intro-more' }} testID="onb-intro-more" />
+            {/* "Lees meer" is the card's one button; "Begrepen" a text link beside it */}
+            <OnbBtn labelKey="circle.vandaag.onboarding_intro_dismiss" a={{ kind: 'intro-seen' }} variant="ghost" testID="onb-intro-seen" />
+          </View>
+        </View>
+      )}
+    </View>
+  );
   return (
     <View>
+      {standing.map(onbCard)}
       {cards.length ? (
         <Pressable style={styles.onbCard} accessibilityRole="button" accessibilityState={{ expanded: open }}
           onPress={() => setOpen((o) => !o)} testID="onb-strip">
@@ -420,43 +471,7 @@ function OnboardingCards({ block, onAction, styles }) {
         </Pressable>
       ) : null}
       {block.content?.noCircle ? <Text style={styles.onbLine} testID="onb-no-circle">{t('circle.vandaag.onboarding_no_circle')}</Text> : null}
-      {(open ? cards : []).map((c) => (
-        <View key={c.id} style={styles.onbCard} testID={`onb-card-${c.id}`}>
-          <Text style={styles.onbTitle}>{t(`circle.vandaag.onboarding_${c.id}_title`)}</Text>
-          {c.id === 'handle' ? (
-            <View>
-              <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_handle_hint')}</Text>
-              <ThemedTextInput style={styles.onbInput} value={handle} onChangeText={setHandle} placeholder={t('circle.vandaag.onboarding_handle_ph')}
-                accessibilityLabel={t('circle.vandaag.onboarding_handle_title')} testID="onb-handle" />
-              <OnbBtn labelKey="circle.vandaag.onboarding_handle_save" a={{ kind: 'set-handle', value: handle }} testID="onb-handle-save" />
-            </View>
-          ) : c.id === 'key' ? (
-            // never the words themselves: the card says the key is not saved, and its "Toon" opens them
-            <View>
-              <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_key_hint')}</Text>
-              <View style={styles.onbRow}>
-                <OnbBtn labelKey="circle.vandaag.onboarding_key_show" a={{ kind: 'key-show' }} testID="onb-key-show" />
-                <OnbBtn labelKey="circle.vandaag.onboarding_key_later" a={{ kind: 'key-later' }} quiet testID="onb-key-later" />
-              </View>
-            </View>
-          ) : c.id === 'reach' ? (
-            // no connection point: what waits, what works already, and the way to add one (web parity)
-            <View>
-              <Text style={styles.onbLine}>{t('circle.vandaag.onboarding_reach_hint')}</Text>
-              <OnbBtn labelKey="circle.vandaag.onboarding_reach_add" a={{ kind: 'open-points' }} testID="onb-reach-add" />
-            </View>
-          ) : (
-            <View>
-              {['onboarding_intro_1', 'onboarding_intro_2', 'onboarding_intro_3'].map((k) => <Text key={k} style={styles.onbLine}>{t(`circle.vandaag.${k}`)}</Text>)}
-              <View style={styles.onbRow}>
-                <OnbBtn labelKey="circle.vandaag.onboarding_intro_more" a={{ kind: 'intro-more' }} testID="onb-intro-more" />
-                {/* "Lees meer" is the card's one button; "Begrepen" a text link beside it */}
-                <OnbBtn labelKey="circle.vandaag.onboarding_intro_dismiss" a={{ kind: 'intro-seen' }} variant="ghost" testID="onb-intro-seen" />
-              </View>
-            </View>
-          )}
-        </View>
-      ))}
+      {(open ? cards : []).map(onbCard)}
     </View>
   );
 }
@@ -474,7 +489,7 @@ function Group({ label, open: openAtFirst, styles, testID, children }) {
   );
 }
 
-function renderAgenda(block, highlightRef, highlightRowRef = null, onHighlightLayout = null, styles, onAction = null) {
+function renderAgenda(block, highlightRef, highlightRowRef = null, onHighlightLayout = null, styles, onAction = null, deliveryOf = null) {
   const isCompact = block.config?.compact === true;
   const rowStyle   = isCompact ? styles.agendaRowCompact   : styles.agendaRow;
   const labelStyle = isCompact ? styles.agendaLabelCompact : styles.agendaLabel;
@@ -493,6 +508,8 @@ function renderAgenda(block, highlightRef, highlightRowRef = null, onHighlightLa
       >
         {ev.moment ? <Text style={styles.agendaMoment}>{ev.moment}</Text> : null}
         <Text style={labelStyle}>{whereTag(ev, t) ? `${whereTag(ev, t)} · ` : ''}{(ev.moment ? ev.title : null) || ev.label || ''}</Text>
+        {/* an appointment added here that has not left this device says so, asked by its own id and circle */}
+        <ItemDeliveryLine presentation={deliveryOf?.(agendaRowItem(ev)) ?? null} itemId={ev.id ?? ''} />
         <PrimaryButton item={ev} noun="calendar-event" onAction={onAction} styles={styles} />
       </OwnRow>
     );
@@ -514,7 +531,7 @@ function renderAgenda(block, highlightRef, highlightRowRef = null, onHighlightLa
 /** Rows of any item type across circles: the presenter's label, and which circle it is in. */
 // The circle's lists: each list's name, then its open entries, each a card with its one act (tick it off). Web twin:
 // circleScreen.js `renderLists`.
-function renderLists(block, styles, onAction = null) {
+function renderLists(block, styles, onAction = null, deliveryOf = null) {
   return (
     <View>
       <Text style={styles.blockTitle}>{t(block.titleKey ?? 'circle.recipe.block.lists')}</Text>
@@ -525,6 +542,7 @@ function renderLists(block, styles, onAction = null) {
           {(l.entries ?? []).map((e) => (
             <View key={e.id} style={styles.agendaRow} testID={`list-entry-${e.id}`}>
               <Text style={styles.agendaLabel}>{e.label ?? ''}</Text>
+              <ItemDeliveryLine presentation={deliveryOf?.(e) ?? null} itemId={e.id ?? ''} />
               <PrimaryButton item={e} noun="list-item" onAction={onAction} styles={styles} />
             </View>
           ))}
@@ -535,7 +553,7 @@ function renderLists(block, styles, onAction = null) {
   );
 }
 
-function renderItems(block, styles, onAction = null) {
+function renderItems(block, styles, onAction = null, deliveryOf = null) {
   const items = block.content?.items ?? [];
   return (
     <View>
@@ -543,6 +561,7 @@ function renderItems(block, styles, onAction = null) {
       {items.map((it) => (
         <OwnRow key={it.id ?? Math.random().toString(36)} item={it} noun={block.content?.noun ?? null} onAction={onAction} style={styles.agendaRow}>
           <Text style={styles.agendaLabel}>{whereTag(it, t) ? `${whereTag(it, t)} · ` : ''}{it.label ?? ''}</Text>
+          <ItemDeliveryLine presentation={deliveryOf?.(it) ?? null} itemId={it.id ?? ''} />
           <PrimaryButton item={it} noun={block.content?.noun ?? null} onAction={onAction} styles={styles} />
         </OwnRow>
       ))}
@@ -550,7 +569,7 @@ function renderItems(block, styles, onAction = null) {
   );
 }
 
-function renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, styles, onAction = null) {
+function renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef = null, onHighlightLayout = null, styles, onAction = null, deliveryOf = null) {
   const items = block.content?.items ?? [];
   const isCompact = block.config?.compact === true;
   const rowStyle    = isCompact ? styles.taskRowCompact    : styles.taskRow;
@@ -574,6 +593,7 @@ function renderTasks(block, onEmbedOpen, highlightRef, highlightRowRef = null, o
           >
             {whereTag(task, t) ? <Text style={circleStyle}>{whereTag(task, t)}</Text> : null}
             <Text style={textStyle}>{task.text ?? ''}</Text>
+            <ItemDeliveryLine presentation={deliveryOf?.(task) ?? null} itemId={task.id ?? ''} />
             {embeds.length > 0 && (
               <View style={styles.embeds}>
                 {embeds.map((e) => {

@@ -6,6 +6,7 @@
  * key — the phrase is the only secret). Import: `household.importRecoveryFile({file})` → the circles
  * that came back. Saving and picking the file is the platform layer's job.
  */
+import { localFileStamp } from '../../v2/localFileStamp.js';
 
 export function initialExportState() {
   return {
@@ -47,10 +48,17 @@ export function initialImportState() {
   return { fileText: '', filename: null, submitting: false, submitError: null, result: null };
 }
 
-/** `onderling-herstel-2026-09-04T16-30-00.json` — a name a person recognises in a folder. */
-export function recoveryFilename(now = new Date()) {
-  const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  return `onderling-herstel-${stamp}.json`;
+/**
+ * `basis-recovery-2026-09-04T16-30-00.json` — the app's name (Basis), then a word a person recognises in a folder, by their own clock and in
+ * their own language (`circle.wizard.recovery.file_name`: "recovery" in English, "herstel" in Dutch). The translated
+ * word is kept to letters, digits and dashes, so it is a file name on every phone.
+ */
+export function recoveryFilename(now = new Date(), { t = null } = {}) {
+  let word = null;
+  try { word = typeof t === 'function' ? t('circle.wizard.recovery.file_name') : null; } catch { word = null; }
+  const safe = typeof word === 'string' && word !== 'circle.wizard.recovery.file_name'
+    ? word.toLowerCase().normalize('NFKD').replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') : '';
+  return `basis-${safe || 'recovery'}-${localFileStamp(now)}.json`;
 }
 
 export const canImport = (state) => typeof state?.fileText === 'string' && state.fileText.trim().length > 0 && !state.submitting;
@@ -69,13 +77,13 @@ export function exportErrorKey(code) {
   return 'circle.wizard.recovery.err_failed';
 }
 
-export async function submitExport({ state, callSkill }) {
+export async function submitExport({ state, callSkill, t = null }) {
   state.submitting = true; state.submitError = null;
   try {
     const rosters = tickedRosterCircles(state);
     const r = await callSkill('household', 'exportRecoveryFile', rosters ? { rosters } : {});
     if (!r?.ok || typeof r.file !== 'string') throw new Error(r?.error ?? 'export-failed');
-    state.file = r.file; state.circles = r.circles ?? 0; state.filename = recoveryFilename();
+    state.file = r.file; state.circles = r.circles ?? 0; state.filename = recoveryFilename(new Date(), { t });
     state.rosters = r.rosters ?? null;
   } catch (err) { state.submitError = err?.message ?? String(err); }
   state.submitting = false;

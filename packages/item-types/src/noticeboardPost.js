@@ -49,7 +49,9 @@ export const NOTICEBOARD_INTENTS = Object.freeze(['ask', 'offer', 'lend']);
 export function noticeboardIntentOf(item) {
   const declared = item?.intent;
   if (NOTICEBOARD_INTENTS.includes(declared)) return declared;
-  const type = item?.type;
+  // the agent's reply writes the chat shell's `type: 'post'` on every board row and keeps the stored type as
+  // `postType`: read that first, or every offer reads as an ask
+  const type = item?.postType ?? item?.type;
   // A lend is an OFFER with a return attached — the only intent the type alone cannot name.
   if (type === 'offer')   return item?.kind === 'lend' ? 'lend' : 'offer';
   if (type === 'request') return 'ask';

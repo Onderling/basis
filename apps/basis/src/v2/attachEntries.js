@@ -49,7 +49,12 @@ export function attachEntriesFor({ manifestsByOrigin = {}, availability = null, 
   return out
     .filter((e) => (Array.isArray(e.scopes) ? e.scopes : ['circle']).includes(scope))
     .filter((e) => (e.via === 'media' ? mediaWired : true))
-    .filter((e) => !availability || availability.of(e.opId).state !== 'hidden');
+    // an admin act waits until the roster says this viewer is one: greyed here would still tap, into a refusal
+    .filter((e) => {
+      if (!availability) return true;
+      const st = availability.of(e.opId);
+      return st.state !== 'hidden' && !(st.state === 'greyed' && st.reason === 'role');
+    });
 }
 
 export default attachEntriesFor;
@@ -66,4 +71,68 @@ export default attachEntriesFor;
  */
 export function attachEntryForType(entries, itemType) {
   return (Array.isArray(entries) ? entries : []).find((e) => e?.itemType === itemType) ?? null;
+}
+
+/**
+ * The op a "+" entry's FORM paints: the entry's form, not the op's raw params. A walk on the phone found "＋ Add task"
+ * opening a form titled "tasks:addTask" that listed every param by its programme name, with the model's hint as its
+ * intro. Where the entry declares `fields` (`surfaces.attach.fields`), the form asks exactly those, each with its
+ * `labelKey`; its title is the entry's own label; the chat hint (written for the model) is left out. An entry that
+ * declares no fields keeps the op's params, so nothing is silently dropped.
+ *
+ * @param {{opId: string, label?: string, fields?: Array<{name: string, labelKey?: string}>, params?: Array}} entry
+ * @param {{id: string, params?: Array, surfaces?: object}|null} declared  the op as its manifest declares it
+ * @param {(key: string) => string} t
+ * @returns {object} an op for the shells' form (web `openPagePanel`, mobile `OpPageModal`)
+ */
+export function attachFormOp(entry, declared, t) {
+  const base = declared ?? { id: entry.opId, params: entry.params ?? [] };
+  const all = Array.isArray(base.params) ? base.params : [];
+  const fields = Array.isArray(entry.fields) && entry.fields.length ? entry.fields : null;
+  const params = fields
+    ? fields.map((f) => {
+      const p = all.find((x) => x?.name === f.name);
+      return p ? { ...p, ...(f.labelKey ? { labelKey: f.labelKey } : {}) } : null;
+    }).filter(Boolean)
+    : all;
+  const { chat: _modelHint, ...surfaces } = base.surfaces ?? {};
+  return {
+    ...base,
+    params,
+    surfaces: { ...surfaces, page: { kind: 'side-panel', title: entry.label ? t(entry.label) : entry.opId } },
+  };
+}
+
+/**
+ * The args a "+" entry dispatches with: what its form asked, and the args its preset fixes (`surfaces.attach.presets`:
+ * the noticeboard's ask · offer · lend are one op with the intent fixed). The fixed args win: the entry IS that act.
+ * Both shells' form submit and no-input tap go through this, so no door drops the intent.
+ *
+ * @param {{args?: object}} entry  an `attachEntriesFor` entry
+ * @param {object} [asked]          what the form (or nothing) gave
+ * @returns {object}
+ */
+export function attachEntryArgs(entry, asked = {}) {
+  const fixed = entry?.args && typeof entry.args === 'object' ? entry.args : {};
+  return { ...(asked ?? {}), ...fixed };
+}
+
+/** True when an entry fixes args of its own (a preset: the board's ask · offer · lend). */
+const fixesArgs = (entry) => !!(entry?.args && typeof entry.args === 'object' && Object.keys(entry.args).length);
+
+/**
+ * The one key a "+" entry has. The op alone is not one: a preset makes several entries of one op ("Ask for something",
+ * "Offer something" and "Lend something out" are all postRequest). Both shells key and name their menu items by it.
+ */
+export function attachEntryKey(entry) {
+  const base = `${entry?.appOrigin ?? ''}:${entry?.opId ?? ''}`;
+  return fixesArgs(entry) ? `${base}:${entry.label ?? JSON.stringify(entry.args)}` : base;
+}
+
+/**
+ * May this entry be pinned to the person's "+" sheet? A bookmark is an address and never an op's args (plusPins.js),
+ * so an entry that fixes args is not offered: bookmarked, it would open as its op's plain form, not as what was pinned.
+ */
+export function attachEntryPinnable(entry) {
+  return !!entry?.opId && !fixesArgs(entry);
 }

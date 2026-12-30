@@ -40,8 +40,10 @@ import { makeCircleRetriever } from './circleRetriever.js';
 import { DEFAULT_INTERPRET_SYSTEM } from './interpretCommand.js';
 import { detectLang } from './assistantLanguage.js';
 import { chatHintFor } from './chatHints.js';
+import { OWN_DEVICES_SCOPE } from './grantsManifest.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { encodeGenericOpId } from '@onderling/app-manifest';
+import { routeAsksFirst } from '../assistant/sendCheck.js';
 
 export const ASSISTANT_MEMORY_TURNS = 6;
 /** How much the model may vary: low and fixed, so the same line picks the same tool. No `tool_choice`. */
@@ -63,7 +65,7 @@ const DEFAULT_THREAD = '__default__';
  * @param {object|Function} [a.embedder]   optional (an embedder or a per-turn resolver); without it retrieval is lexical
  * @param {Function} [a.embed]             the older bare `embed(texts)` form
  * @param {object} [a.vectorStore] @param {number} [a.minScore] @param {string} [a.retrieverScope]
- * @param {() => string[]} [a.recentTurns] the door's own memory getter (rows on screen); absent → `remember()` memory
+ * @param {(o?: {ownOnly?: boolean}) => string[]} [a.recentTurns] the door's own memory getter (rows on screen); absent → `remember()` memory
  * @param {{remember:(threadId:string, who:string, text:string) => void, recent:(threadId:string) => string[]}} [a.memory]
  *        where `remember()` keeps turns and what a thread reads back (a door's durable threads); absent → this process
  * @param {(threadId:string) => object} [a.catalogueFor]  a door that offers each person their own tools (a household
@@ -90,6 +92,11 @@ const DEFAULT_THREAD = '__default__';
  *        absent: a circle's, lists always kept)
  * @param {(cmd:{opId:string,args:object}, ctx:object) => Promise<any>} [a.peek]  run an op without showing it (a read the
  *        model picks is handed back to it once, so the turn acts — see `createCircleDispatch`)
+ * @param {() => ({kind?: string}|null)} [a.route]  a door where other people's words are looked up (a circle's chat): the
+ *        route its model answers by. Where somebody outside can read it, those words stay here (`routeAsksFirst`), unless
+ *        the person sends one question with them (`sendOnce`). Absent: the door carries no other person's words
+ * @param {() => ({kind?: string}|null)} [a.embedRoute]  the same for the model that search by meaning uses: it would get
+ *        every item, so on such a route search is by words, always
  * @param {(turn:{threadId:string, lines:string[], ctx:object, own:boolean}, run:() => Promise<any>) => Promise<any>} [a.around]
  *        the door's bookkeeping around every turn (its record of the turn, what it remembers afterwards)
  */
@@ -99,6 +106,7 @@ export function createAssistantEngine({
   recentTurns: recentTurnsIn = null, memory: memoryIn = null, threadLang = null, promptLines = null, catalogueFor = null, gateRules = null, botName = 'assistant', memoryTurns = ASSISTANT_MEMORY_TURNS,
   postToCircle, onUnhandled, onLlmUnavailable, onNoMatch, dispatchSlash, gate: gateIn = null,
   collectMs = COLLECT_MS, claim = null, around = null, peek = null, narrowing = null, threadHints = null, expand = null, onSlow = null,
+  route = null, embedRoute = null,
 } = {}) {
   if (!catalogue) throw new TypeError('createAssistantEngine: catalogue required');
   if (typeof dispatch !== 'function') throw new TypeError('createAssistantEngine: dispatch required');
@@ -134,10 +142,15 @@ export function createAssistantEngine({
       ...(threadId ? { cacheKey: o.cacheKey ?? threadId } : {}),
     });
   };
+  const embedStays = () => typeof embedRoute === 'function' && routeAsksFirst(embedRoute());
+  const embedderHere = embedder && ((ctx) => (embedStays() ? null : typeof embedder === 'function' ? embedder(ctx) : embedder));
+  const embedHere = typeof embed === 'function'
+    ? (texts, o) => { if (embedStays()) throw new Error('search by meaning is off on this route'); return embed(texts, o); }
+    : null;
   const retrieve = typeof loadItems === 'function'
     ? makeCircleRetriever({
       loadItems,
-      ...(embedder ? { embedder } : {}), ...(typeof embed === 'function' ? { embed } : {}),
+      ...(embedderHere ? { embedder: embedderHere } : {}), ...(embedHere ? { embed: embedHere } : {}),
       ...(vectorStore ? { vectorStore } : {}), ...(minScore !== undefined ? { minScore } : {}),
       ...(retrieverScope ? { scope: retrieverScope } : {}),
     })
@@ -174,6 +187,7 @@ export function createAssistantEngine({
       ...(typeof peek === 'function' ? { peek } : {}),
       ...(typeof expand === 'function' ? { expand } : {}),
       ...(typeof onSlow === 'function' ? { onSlow } : {}),
+      ...(typeof route === 'function' ? { wordsStay: () => routeAsksFirst(route()) } : {}),
     });
     engines.set(key, e);
     return e;
@@ -207,10 +221,12 @@ export function createAssistantEngine({
       : {}),
   });
 
-  return {
+  const door = {
     smart,
     remember,
     recentTurns: linesFor,
+    /** The person's yes on "send this once": the same question again, now with the circle's words that stayed here. */
+    sendOnce: (line, ctx = {}) => door.handle(`@${botName} ${line}`, { ...ctx, sendOnce: true }),
     /** A circle door: the raw line; the engine decides whether the bot was addressed (`ctx.id` = the thread). */
     handle: (text, ctx = {}) => {
       const raw = String(text ?? '').trim();
@@ -231,6 +247,7 @@ export function createAssistantEngine({
     /** Retrieval on its own (tests, diagnostics). */
     retrieve: retrieve ? (text, ctx = {}) => retrieve(text, ctx) : null,
   };
+  return door;
 }
 
 /**
@@ -295,19 +312,47 @@ export function interpretHintsFor(text) {
 }
 
 /**
- * The items a headless node's assistant may draw on: every open household list item. Shaped for the
- * retriever (`{id, type, text}`); a shell with a circle uses `loadCircleItems` instead.
- * @param {{ callSkill: Function }} a
+ * The items a headless node's assistant may draw on: every open household list item and note. Shaped for the
+ * retriever (`{id, type, text}`); a shell with a circle uses `loadCircleItems` instead. A person's node has no default
+ * circle: given `circles` (the circles it holds, `heldCircleStores`, each with the self it is `self`'s), it reads ONE
+ * self — the one its door is bound to (`self`, the general self by default): that self's own notes and own lists' open
+ * entries (the own scope, read as that self) and the circles named as that self's (a circle of no known self: not read),
+ * through the same ops, by name. A persona's notes and circles
+ * are never read (the persona wall); nothing is copied.
+ * @param {{ callSkill: Function, circles?: () => Promise<Array<{scope: string, self?: string}>>, self?: string }} a
  */
-export function loadAssistantItems({ callSkill }) {
-  const read = async (op, type) => {
+export function loadAssistantItems({ callSkill, circles = null, self = 'default' }) {
+  const read = async (op, type, args = {}) => {
     try {
-      const r = await callSkill('household', op, {});
+      const r = await callSkill('household', op, args);
       const items = Array.isArray(r?.items) ? r.items : [];
-      return items.map((it) => ({ id: String(it.id ?? ''), type: it.type ?? type, text: String(it.text ?? it.label ?? '') })).filter((it) => it.text);
+      return items.map((it) => ({ id: String(it.id ?? ''), type: it.type ?? type, text: String(it.text ?? it.label ?? it.body ?? '') })).filter((it) => it.text);
+    } catch { return []; }
+  };
+  const notes = (args = {}) => read(encodeGenericOpId('household', 'list', 'note'), 'note', args);
+  // the own lists (read through the lists ops, as the general self): each list's open entries, a done one left out
+  const ownLists = async () => {
+    try {
+      const lists = (await callSkill('lists', 'listLists', { circleId: OWN_DEVICES_SCOPE }))?.items ?? [];
+      const out = [];
+      for (const l of Array.isArray(lists) ? lists : []) {
+        if (typeof l?.label !== 'string' || !l.label) continue;
+        const entries = (await callSkill('lists', 'listEntries', { circleId: OWN_DEVICES_SCOPE, list: l.label }))?.items ?? [];
+        for (const it of Array.isArray(entries) ? entries : []) if (!it?.done && it?.label) out.push({ id: String(it.id ?? ''), type: it.type ?? 'list-item', text: String(it.label) });
+      }
+      return out;
     } catch { return []; }
   };
   // the open list items, and the household's notes (weetjes: what its people wrote down for everyone to know) — the
   // model reads a note it is given here; it has no tool to write or change one
-  return async () => [...await read('listOpenItems', 'item'), ...await read(encodeGenericOpId('household', 'list', 'note'), 'note')];
+  if (typeof circles !== 'function') return async () => [...await read('listOpenItems', 'item'), ...await notes()];
+  return async () => {
+    let held = [];
+    try { held = (await circles()) ?? []; } catch { held = []; }
+    // a circle is read only when it is named as this self's: one whose self is not known is not read (fails closed)
+    const scopes = [...new Set(held.filter((c) => typeof c?.self === 'string' && c.self === self).map((c) => c?.scope).filter((id) => typeof id === 'string' && id))];
+    // no circle named: the own scope, read as the general self (only its own rows): its notes and its own lists' open entries
+    const own = self === 'default' ? [...await notes(), ...await ownLists()] : [];
+    return [...own, ...(await Promise.all(scopes.map(async (circleId) => [...await read('listOpenItems', 'item', { circleId }), ...await notes({ circleId })]))).flat()];
+  };
 }

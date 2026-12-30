@@ -1,8 +1,8 @@
 # Tools
 
 A circle uses an outside TOOLBOX: a program that offers TOOLS (one callable function each), answers when asked, keeps
-nothing of the circle and acts for nobody. The household bot is the circle's companion: the always-on node a toolbox is
-called from, with doors (Telegram, the bot's thread in Basis, a screen) that a person's act comes in through. This page
+nothing of the circle and acts for nobody. The household bot's node is the always-on node a toolbox is called from
+(the bot's own, not a person's companion), with doors (Telegram, the bot's thread in Basis, a screen) that a person's act comes in through. This page
 was started 2026-11-18 with the first toolbox, a grocery search.
 
 ## What a person can do
@@ -40,7 +40,10 @@ was started 2026-11-18 with the first toolbox, a grocery search.
   **How the page is reached and what it may do (L1113).** The housemate types `/scherm <toolbox>`; the bot sends, in
   their own private chat only, a link to the page where the operator placed it (an https address, or a loopback
   address `http://localhost:<port>/…` or `http://127.0.0.1:<port>/…`, which works on the same device only; plain
-  http on any other host is not kept), carrying a one-use ticket (short-lived,
+  http on another host only as the operator's explicit choice, `"pageOverHttp": "home-network"` in the placed file, on a
+  host of the home network: core's one rule `homeNetworkKind`, the same the relay uses for a plain `ws:` address, minus
+  the shared range 100.64/10 (carrier NAT, Tailscale), loopback and a single-label name, declared in `toolboxes.js` with the reason; the card
+  says the risk before the yes; any other http address is not kept), carrying a one-use ticket (short-lived,
   bound to that housemate and that toolbox). The page hands the ticket back in its offer; the bot reads the toolbox from
   the ticket, never from the page's own words, and then asks the housemate for the code as for any screen. A toolbox
   offer without a ticket, with a used, expired or someone else's ticket, or naming another toolbox, is refused in words
@@ -55,6 +58,10 @@ was started 2026-11-18 with the first toolbox, a grocery search.
   device) and serves the page's files; without a live entry or cookie it answers a refusal page in words that says to
   ask the bot for a link. A housemate who is revoked, or a toolbox switched off, ends the cookies at once. The entry
   and the cookie only open the files; what the page may DO is still its paired grant.
+  **This cookie is Basis's only one, on purpose.** Basis keeps no state in cookies (Frits 2026-11-26): a device's state
+  lives in the storage register, sealed where it is content. The toolbox page's cookie holds no data: it is a server
+  deciding who may load a page's files. `lint-no-cookies` (in `npm run guards`) is red on any other cookie use in
+  shipped code, naming the line and what to use instead, and it is red when this exception stops using a cookie.
 - **The household's admin** types `/toolbox`: the toolboxes the box's operator placed, each with its words and whether
   it is on. `/toolbox <naam> aan` shows the toolbox's card (its name, address, words and what it receives) and switches
   it on after their yes, in their own private chat only. `/toolbox <naam> uit` switches it off.

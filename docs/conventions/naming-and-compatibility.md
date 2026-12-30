@@ -12,6 +12,13 @@ The earlier split (onderling = product, canopy = platform/SDK) is dropped — se
 2026-07-28. Two places legitimately still say canopy: the local checkout folder `canopy-mono` (the
 feedback repo's `file:` deps cross to it) and `apps/tasks-mobile` (a deferred delete candidate).
 
+## Code names are English
+
+A file name and an exported name are English (Frits, 2026-11-18, on `vandaag`: "why is it called 'vandaag' in the code
+instead of 'today'?"). The word a person sees is in the locale files and reaches the screen through `t()`. Held by
+`lint-code-names-english`: a new name with a Dutch product word fails. The names that were there are its baseline; one is
+renamed when its file is touched anyway.
+
 ## Compatibility: not required (a standing rule)
 
 > **Backwards compatibility is NOT required — standing rule (Frits, 2026-08-08).**

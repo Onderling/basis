@@ -56,7 +56,7 @@ describe('the set-param op — the kind gate (decision D)', () => {
     // `assistant.assignPolicy`: whether a household bot's roles decide who may give a chore to someone else.
     // `app.developer`: the developer switch — the Advanced screen (raw param keys) is shown only when it is on.
     expect(params.map((p) => p.key).sort()).toEqual([
-      'app.developer', 'app.lang', 'assistant.apps', 'assistant.assignPolicy', 'assistant.calendarFeed', 'assistant.cancelPolicy', 'assistant.householdInApp', 'assistant.memoryDefault', 'assistant.monthlyTokenLimit', 'assistant.names', 'assistant.passedItems', 'assistant.passedKeepDays', 'assistant.quietHours', 'assistant.reminderRules', 'assistant.reminders', 'assistant.roles', 'assistant.usageVisible', 'calendarEmission.defaultDurationMin', 'display.theme', 'history.mirror', 'history.restore.maxPerCircle', 'history.restore.recencyDays', 'home.startScreen', 'nearby.ask.defaultTtlMs', 'nearby.keepDays', 'notify.policy.ask', 'notify.policy.assigned', 'notify.policy.dm', 'notify.policy.item', 'notify.policy.joined', 'notify.policy.line', 'notify.policy.removed', 'notify.policy.role', 'notify.policy.setting', 'notify.windowDays', 'onlineCadence.pollIntervalMs', 'ownActions.keepWeeks', 'ownActions.record', 'plus.middle', 'privacy.shareNknAddress', 'relay.url', 'surface.pref', 'sync.files.bytes', 'sync.kringenOff', 'sync.silo.chat', 'sync.silo.contacts', 'sync.silo.tasks', 'transport.mode', 'wake.nudges',
+      'app.developer', 'app.lang', 'assistant.apps', 'assistant.assignPolicy', 'assistant.calendarFeed', 'assistant.cancelPolicy', 'assistant.householdInApp', 'assistant.memoryDefault', 'assistant.monthlyTokenLimit', 'assistant.names', 'assistant.passedItems', 'assistant.passedKeepDays', 'assistant.quietHours', 'assistant.reminderRules', 'assistant.reminders', 'assistant.roles', 'assistant.usageVisible', 'calendarEmission.defaultDurationMin', 'display.eveningFrom', 'display.eveningUntil', 'display.look', 'display.lookEvening', 'display.theme', 'history.mirror', 'history.restore.maxPerCircle', 'history.restore.recencyDays', 'home.startScreen', 'match.judge.dropUnusableSilently', 'nearby.ask.defaultTtlMs', 'nearby.keepDays', 'notify.policy.ask', 'notify.policy.assigned', 'notify.policy.dm', 'notify.policy.item', 'notify.policy.joined', 'notify.policy.line', 'notify.policy.removed', 'notify.policy.role', 'notify.policy.setting', 'notify.windowDays', 'onlineCadence.pollIntervalMs', 'ownActions.keepWeeks', 'ownActions.record', 'plus.middle', 'pod.carriesMemberLists', 'privacy.shareNknAddress', 'relay.url', 'surface.pref', 'sync.files.bytes', 'sync.kringenOff', 'sync.silo.chat', 'sync.silo.contacts', 'sync.silo.tasks', 'transport.mode', 'wake.nudges',
     ]);
     // Both are kind:user; internal caps are never here.
     expect(params.every((p) => ['agent', 'device'].includes(p.scope))).toBe(true);
@@ -167,5 +167,16 @@ describe('hydrate round-trips the params user stories', () => {
     const b = createParamsService({ register: regAllScopes(), circlePolicy });
     await b.hydrate({ circleId: 'c1' });
     expect((await b.callSkill('get-param', { key: 'nearby.match.minShared' })).value).toBe(2);
+  });
+});
+
+// Two layers hold the wake switch's default: the register (what Settings shows) and the push package (what an empty
+// store means at boot). Pinned as one fact, on by default per docs/decisions.md 2026-07-31 (the push-token concession).
+describe('the wake switch: one default in both layers', () => {
+  it('the register and the push package agree: on', async () => {
+    const { readWakeNudgesPref } = await import('@onderling/react-native/push');
+    const declared = basisParamRegistry().specOf('wake.nudges');
+    expect(declared?.default).toBe(true);
+    expect(await readWakeNudgesPref({ getItem: async () => null })).toBe(declared.default);
   });
 });

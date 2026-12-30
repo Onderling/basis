@@ -92,7 +92,7 @@ describe('routing/hop-sealed', () => {
     // to Carol (she has no decryption capability without Bob's key).
     const bridgeEnvelope = {
       _p:           'fwd',                  // protocol marker (out-of-band)
-      _from:        alice.address,
+      _from:        carol.address,          // the bridge speaks as itself; whose message it is stands in senderPubKey
       _to:          bob.address,
       _id:          'hop-sealed-1',
       kind:         'sealed-forward',

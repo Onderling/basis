@@ -13,7 +13,7 @@ import { bootRealAgentNode, connectNodesOverBus, pairCircle, readRoster, until, 
 import { EventLog } from '../../src/eventLog.js';
 import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../../src/v2/membershipRail.js';
 
-const GROUP = 'person-key-join';
+let GROUP;
 const rowOf = (roster, webid) => roster.find((m) => m.webid === webid) ?? null;
 
 describe('the first person key rides the join', () => {
@@ -34,7 +34,7 @@ describe('the first person key rides the join', () => {
     expect(keyA.pubKey).not.toBe(A.pubKey);   // the person key is NOT the static profile key
     expect(keyA.pubKey).not.toBe(keyB.pubKey);
 
-    const { joined } = await pairCircle(A, B, { groupId: GROUP, name: 'Sleutel', handle: 'bea' });
+    const { joined } = await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Sleutel', handle: 'bea' });
     expect(joined.ok).toBe(true);
     // The admin fans the join before the joiner has bound the admin's address keys (the redeem response binds
     // them), so the fan is refused or held — and the circle's `create` predates the join and is never fanned

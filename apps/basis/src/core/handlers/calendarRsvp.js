@@ -10,11 +10,12 @@
  * @param {object} args
  * @param {(appOrigin: string, opId: string, args: object) => Promise<*>} args.callSkill
  * @param {(event: object) => void}                                        [args.publishEvent]
+ * @param {(code: string) => void}                                         [args.onRefused]  the refusal log
  * @param {{info?, warn?, error?}}                                         [args.logger]
  * @returns {(fromAddr: string, payload: object) => Promise<void>}
  */
 export function makeHandleCalendarRsvp({
-  callSkill, publishEvent, logger = console,
+  callSkill, publishEvent, onRefused = null, logger = console,
 } = {}) {
   if (typeof callSkill !== 'function') throw new Error('makeHandleCalendarRsvp: callSkill required');
 
@@ -28,11 +29,14 @@ export function makeHandleCalendarRsvp({
     const { eventId, response } = payload ?? {};
     const skillName = SKILL_BY_RESPONSE[response];
     if (!eventId || !skillName) {
-      logger.warn?.('[peer] calendar-rsvp invalid', payload);
+      logger.warn?.('[peer] calendar-rsvp invalid', { eventId: !!eventId, response: !!skillName });
       return;
     }
     try {
-      await callSkill('calendar', skillName, { id: eventId, actor: fromAddr });
+      const r = await callSkill('calendar', skillName, { id: eventId, actor: fromAddr, from: fromAddr });
+      // the store checks who asks (the wire's sender): refused = nothing changed, and nothing is announced
+      const refused = [r, r?.[0]?.data, r?.data].find((x) => x && x.ok === false);
+      if (refused) { try { onRefused?.(String(refused.error ?? 'refused')); } catch { /* */ } return; }
     } catch (err) {
       logger.error?.('[peer] failed to apply RSVP locally', err);
       return;

@@ -15,7 +15,8 @@
  * phone needs no relay typed in. `--offering` sets one offering on the peer's persona and RELEASES it to the circle
  * (the per-circle disclosure, said on the circle's lane) — what a person does in Me → personas.
  *
- * `--features lists` switches circle features on (the admin's policy update, signed, on the governance lane).
+ * `--features lists` switches circle features on (the admin's policy update, signed, on the governance lane);
+ * `--features lists,-tasks` also switches tasks off.
  * In `--talk` mode the peer also keeps the circle's LISTS on stdin commands: `list-create`, `list-add` and `lists-dump`
  * (every list and its open entries), through the same `lists` ops the shells call.
  *
@@ -85,19 +86,30 @@ await connectNodesOverRelay([peer], { relayUrl });
 
 const call = (app, op, args) => peer.agent.callSkill(app, op, args);
 // the circle this peer is in: its own (founded here), or, in `--join` mode, the phone's once the invite arrives
-let groupId = (joinMode || makerMode) ? null : `walk-${Date.now().toString(36)}`;
+let groupId = null;
 // the circle's settings as this peer (its admin) last stated them: what an accepted proposal is applied over
 let settings = { policy: DEFAULT_CIRCLE_POLICY, version: 1 };
 if (!joinMode && !makerMode) {
-await createCircle(peer, { groupId, name: circleName, handle });   // named, as a founder in a shell is
+// the create makes the circle's id (a caller's own id is not taken): the peer invites to the one it founded
+groupId = (await createCircle(peer, { name: circleName, handle })).groupId;   // named, as a founder in a shell is
 await bindCircleAddresses([peer], groupId);
 await bindCircleAddressKeysFor({ agent: peer.agent, circleId: groupId });
+
+// The founder's first policy goes on the governance lane at creation, as both shells' create step does
+// (circlePolicyLane.state after the create): a joiner holds a joined circle's policy as NOT KNOWN until it arrived, and
+// refuses every write there meanwhile ("this circle's key is not on this device yet"). Without it the phone joined, and
+// could post nothing.
+{
+  const st = await peer.agent.emitPolicyUpdate?.({ groupId, policy: DEFAULT_CIRCLE_POLICY, version: 1 }).catch((e) => ({ error: String(e?.message ?? e) }));
+  say({ step: 'policy', ok: !!st && !st?.error });
+}
 
 // `--features lists,calendar`: the admin switches circle features ON, as the settings screen's save does: a signed
 // policy update on the governance lane, which every member (the phone too) folds into its copy of the policy
 const features = (arg('features', '') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 if (features.length) {
-  const policy = { ...DEFAULT_CIRCLE_POLICY, features: { ...DEFAULT_CIRCLE_POLICY.features, ...Object.fromEntries(features.map((f) => [f, true])) } };
+  // `-name` switches that feature off, as the settings screen's toggle does
+  const policy = { ...DEFAULT_CIRCLE_POLICY, features: { ...DEFAULT_CIRCLE_POLICY.features, ...Object.fromEntries(features.map((f) => (f.startsWith('-') ? [f.slice(1), false] : [f, true]))) } };
   const st = await peer.agent.emitPolicyUpdate?.({ groupId, policy, version: 2 }).catch((e) => ({ error: String(e?.message ?? e) }));
   if (st && !st.error) settings = { policy, version: 2 };
   say({ step: 'features', on: features, ok: !!st && !st?.error });

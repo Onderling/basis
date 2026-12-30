@@ -372,6 +372,12 @@ export const KNOWN_HOLES = Object.freeze([
  */
 export const DERIVABLE_FACTS = Object.freeze([
   {
+    id: 'tester-code',
+    fact: 'Whether an address came with the operator\'s tester code, when the operator set one (one bit per address). '
+        + 'The code is the SAME for every tester, so it links no address to another and names no circle or person; '
+        + 'the relay compares it in constant time and keeps only the bit, never the code.',
+  },
+  {
     id: 'socket-exists',
     fact: 'A connection opened at time T and closed at time T′. The relay is the endpoint; it cannot '
         + 'not know this.',
@@ -408,6 +414,15 @@ export const DERIVABLE_FACTS = Object.freeze([
         + 'member per circle that a relay can count and correlate over time within one circle. That '
         + 'is the price of the answer, and it belongs on this list the day it is paid rather than in '
         + 'the argument that pays it.',
+  },
+  {
+    id: 'wire-version',
+    fact: 'Which WIRE each device speaks: the one integer `_w` every signed envelope carries in its header '
+        + '(2026-11-25), inside the signature so nobody on the path can lower it, read by the receiver BEFORE '
+        + 'it opens anything so an older device is refused in words instead of in silence. The relay learns '
+        + 'a build generation per address, not a person or a circle: at a given time every current build '
+        + 'speaks the same wire, so it singles out only a device that has not updated. Distinct from `_v`, '
+        + 'the envelope skeleton\'s own version, which a parser checks for exactly one value.',
   },
   {
     id: 'push-token',
@@ -477,7 +492,7 @@ export const FORBIDDEN_KNOWLEDGE = Object.freeze([
  */
 export const WIRE_FRAMES = Object.freeze({
   // client → relay
-  'register':                   { fact: 'addresses-on-a-socket', allowedKeys: ['type', 'address', 'groupProof'] },
+  'register':                   { fact: 'addresses-on-a-socket', allowedKeys: ['type', 'address', 'groupProof', 'code'] },
   // Registration became two frames on 2026-07-31 (Decision 3). `register` now only ASKS; the relay
   // answers with a nonce and registers nothing until the answer verifies against the address. Both
   // new frames carry an address the relay was going to be told anyway plus opaque random bytes, so
@@ -532,6 +547,9 @@ export const ENVELOPE_HEADER_FIELDS = Object.freeze([
   // verifies against it instead of against whatever key the claimed `_from` maps to. See the
   // `signing-key` derivable fact — it is listed as something the relay reads, not argued away.
   '_signedBy',
+  // Added 2026-11-25: the wire this build speaks, inside the signature (core protocol/wire.js). See the `wire-version`
+  // derivable fact.
+  '_w',
 ]);
 
 /** The only key a sealed payload may carry. Anything else is content the relay can read. */

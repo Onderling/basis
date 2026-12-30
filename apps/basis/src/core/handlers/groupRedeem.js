@@ -32,7 +32,23 @@
  * @returns {(fromAddr: string, payload: object) => Promise<void>}
  */
 
+import { isPairCircleId, pairOthersCount } from '../../v2/pairCircleId.js';
 import { inviteRefusalOf } from '../../v2/inviteRefusals.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+
+/** How long a joiner waits for the admin's answer to its redeem; no try of it is made after the wait. */
+export const REDEEM_WAIT_MS = param({ key: 'groupRedeem.waitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });
+/** How often, within the wait, a redeem that found no route carrying the joiner's own address is tried again. */
+export const REDEEM_RETRY_MS = param({ key: 'groupRedeem.retryMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2_000 });
+
+/** The send path's answer when no transport may carry the send (the secure agent's "not connected"): no route, not a refusal. */
+const isNoRouteError = (err) => /Peer transport not connected/i.test(String(err?.message ?? ''));
+
+/**
+ * How long the admin waits on its answer to a redeem before it goes on with the admit (the address propagation, the
+ * roster step): under the joiner's 30 s wait, so an answer that is stuck is named while the joiner still waits.
+ */
+export const REDEEM_REPLY_BOUND_MS = param({ key: 'groupRedeem.replyBoundMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 20_000 });
 /**
  * The admin's own display name IN THIS CIRCLE, read the way every screen reads it: their row on the
  * roster, found by the per-circle address they answer on. No profile store is consulted directly, so this
@@ -58,28 +74,56 @@ export function makeHandleGroupRedeemRequest({
   circleAddressFor, signCircleAddress, logger = console,
   // After a member is ADMITTED: the pair roster promotes its co-member to admin (`pairRoster.js`); best-effort.
   onAdmitted = null,
+  // The key the circle's self speaks as on this device (a persona's chat key; null for the default self): the invite
+  // names that key as its admin, and the joiner takes the admin's address only from a reply that key sent.
+  sendAsFor = null,
   // The sender's CANONICAL key (the device-local identity link: a per-circle address → the person's chat key). A code
   // bound to one person is checked against this, resolved here from the verified sender — never read from the body.
   identityOf = null,
   // The agent's invite-exchange registrations (`agent.inviteExchange`): the one reply to a well-formed request (its answer
   // when it proved its code, else its refusal) may go back on the person key (the send gate's person-key allowlist).
   inviteExchange = null,
+  replyBoundMs = REDEEM_REPLY_BOUND_MS,
 } = {}) {
   if (typeof callSkill !== 'function') throw new Error('makeHandleGroupRedeemRequest: callSkill required');
   if (typeof sendPeer  !== 'function') throw new Error('makeHandleGroupRedeemRequest: sendPeer required');
 
-  return async function handleGroupRedeemRequest(fromAddr, payload) {
-    const { requestId, groupId, code, shareCard, peerDisplay, circleAddress, circleAddressProof, personaProperties, rulesAccepted, personKey, profileKind, podWebId } = payload ?? {};
+  return async function handleGroupRedeemRequest(fromAddr, payload, { signer = null, via = null } = {}) {
+    const { requestId, groupId, code, shareCard, peerDisplay, circleAddress, circleAddressProof, memberProof, personaProperties, rulesAccepted, joinPair, profileKind, podWebId } = payload ?? {};
     if (!requestId || !groupId || !code) {
-      logger.warn?.('[peer] group-redeem-request missing fields', payload);
+      logger.warn?.('[peer] group-redeem-request missing fields', { requestId: !!requestId, groupId: !!groupId, code: !!code });
       return;
     }
+    // WHO JOINS. On a relay the address is the joiner's member key. On NKN it is only where they are: the joiner is the key
+    // that signed this envelope, never a lookup by address, and the join pair must be signed by that same key (the writer
+    // checks it). Everything below names the joiner; only the answer goes to the address.
+    const overNkn = via === 'nkn';
+    if (overNkn && !signer) {
+      logger.warn?.('[group-redeem] a request over NKN without a proven key: refused');
+      return;
+    }
+    const joiner = overNkn ? signer : fromAddr;
     let reply;
     try {
+      // A PAIR STAYS A PAIR (Frits 2026-12-27): a pair circle that holds two people already admits no third; one of the
+      // two asking again goes on as before. The code check says the refusal (`refuseWith`), after its "no code here" (a
+      // sibling with a lagging roster and no code stays silent) and before any redemption is written. Who asks is the joiner
+      // as proven (the signing key over NKN, else the sending address) and its canonical key; never an address the
+      // request's body names, which anyone can write
+      const full = isPairCircleId(groupId) && pairOthersCount(
+        (await callSkill('pinboard', 'listGroupMembers', { groupId }))?.members,
+        [joiner, typeof identityOf === 'function' ? identityOf(joiner) : null, typeof identityOf === 'function' ? identityOf(fromAddr) : null],
+      ) >= 2;
       const result = await callSkill('pinboard', 'verifyMembershipCodeForPeer', {
         groupId, code,
-        requesterWebid: fromAddr,
-        requesterKey: (typeof identityOf === 'function' ? identityOf(fromAddr) : null) || fromAddr,
+        ...(full ? { refuseWith: 'pair-full' } : {}),
+        requesterWebid: joiner,
+        requesterKey: (!overNkn && typeof identityOf === 'function' ? identityOf(fromAddr) : null) || joiner,
+        // Nobody is admitted into a circle that cannot reach them. Asked over NKN, the joiner is reached afterwards only
+        // through the circle's shared pod (NKN carries no circle address): the code check refuses `circle-cannot-reach-you`
+        // without one, after its "no code here" (a sibling that does not hold the circle stays silent) and before it
+        // spends the code. The same condition the joiner's own redeem applies (`redeemMayAskOverNkn`).
+        ...(overNkn ? { mustKeepSharedPod: true } : {}),
         ...(shareCard   ? { shareCard: true } : {}),
         ...(peerDisplay ? { peerDisplay }     : {}),
         // Identity 5B/C — the JOINER's per-circle address + its cross-circle link PROOF,
@@ -88,10 +132,12 @@ export function makeHandleGroupRedeemRequest({
         // linkage must be provable, never a bare claim a co-member could forge).
         ...(circleAddress ? { circleAddress } : {}),
         ...(circleAddressProof ? { circleAddressProof } : {}),
+        // …and the joiner's own key over that address, kept on the row for the re-tell (checked by the writer)
+        ...(typeof memberProof === 'string' && memberProof ? { memberProof } : {}),
         // task #80 — the joiner's acceptance, recorded verbatim onto the admin-signed join statement.
         ...(typeof rulesAccepted === 'string' && rulesAccepted ? { rulesAccepted } : {}),
-        // The joiner's FIRST person key (2026-09-16), forwarded verbatim onto the admin-signed join like the acceptance.
-        ...(personKey && typeof personKey === 'object' ? { personKey } : {}),
+        // What the joiner brings (core joinPair.js), forwarded onto the admin-signed join; the writer checks they signed it.
+        ...(joinPair && typeof joinPair === 'object' ? { joinPair } : {}),
         // The joiner's own profile kind: it counts only on a code the admin minted for a bot — the admin decides.
         ...(profileKind === 'function' ? { profileKind: 'function' } : {}),
         // Property layer — the joiner's disclosed persona properties, forwarded to the admin's roster.
@@ -102,7 +148,11 @@ export function makeHandleGroupRedeemRequest({
       });
       // a device holding no code for this circle is not where the invite lives: silence, so the sibling that holds the
       // code answers (the joiner takes the first reply; this one would have overtaken it)
-      if (result?.error === 'no-code-here') { logger.info?.(`[group-redeem] no code for ${String(groupId).slice(0, 12)}… on this device: left to the device that holds it`); return; }
+      if (result?.error === 'no-code-here') {
+        const held = Number(result.heldElsewhere) || 0;
+        logger.info?.(`[group-redeem] no code for ${String(groupId).slice(0, 12)}… on this device (${held ? `it holds ${held} code(s), for other circles only` : 'it holds no invite code at all'}): left to the device that holds it`);
+        return;
+      }
       if (result?.error) {
         // a CODE from the closed set crosses the wire, never the substrate's own text (inviteRefusals.js)
         reply = { error: inviteRefusalOf(result.error) };
@@ -141,23 +191,40 @@ export function makeHandleGroupRedeemRequest({
     }
     try {
       // the one reply on the person key: the answer when the request proved its code, else the refusal (the request was
-      // well-formed: garbage is turned away above and earns nothing)
+      // well-formed: garbage is turned away above and earns nothing). By the ADDRESS: it is what the send gate is asked about
       try {
         if (reply.ok) inviteExchange?.answerProvenRequest?.(fromAddr);
         else inviteExchange?.refuseParsedRequest?.(fromAddr);
       } catch { /* the gate then records 'none' */ }
-      await sendPeer(fromAddr, {
+      // The answer is bounded and never silent: a send that does not settle, or settles undelivered, is named, and the
+      // admit's own steps below go on either way (the membership is already real).
+      const who = String(fromAddr).slice(0, 16);
+      let bound = null;
+      // the send's own failure is caught on the send itself: when the bound wins, a later rejection is still a line,
+      // never an unhandled rejection (on the box that is node's unhandledRejection)
+      let sendAs = null;
+      try { sendAs = typeof sendAsFor === 'function' ? (sendAsFor(groupId) ?? null) : null; } catch { sendAs = null; }
+      const answer = Promise.resolve(sendPeer(fromAddr, {
         type:    'p2p-chat',
         subtype: 'group-redeem-response',
         requestId,
         ...reply,
         sentAt:  Date.now(),
+      }, ...(sendAs ? [{ sendAs }] : []))).catch((err) => {
+        logger.warn?.(`[group-redeem] the answer to ${who}… failed: ${err?.message ?? err}`);
+        return { failed: true };
       });
+      const sent = await Promise.race([
+        answer,
+        new Promise((resolve) => { bound = setTimeout(() => resolve({ stuck: true }), replyBoundMs); }),
+      ]).finally(() => clearTimeout(bound));
+      if (sent?.stuck) logger.warn?.(`[group-redeem] the answer to ${who}… did not settle within ${Math.round(replyBoundMs / 1000)} s`);
+      else if (sent && typeof sent === 'object' && sent.delivered === false) logger.warn?.(`[group-redeem] the answer to ${who}… was not delivered: ${sent.reason ?? (sent.held ? 'held' : 'unknown')}`);
       publishEvent?.({
         app: 'pinboard', type: 'notification',
         payload: {
           message: reply.ok
-            ? `📥 ${String(fromAddr).slice(0, 16)}… joined ${groupId} (peer-confirmed)`
+            ? `📥 ${String(joiner).slice(0, 16)}… joined ${groupId} (peer-confirmed)`
             : `⚠ rejected join attempt for ${groupId}: ${reply.error}`,
         },
       });
@@ -166,11 +233,11 @@ export function makeHandleGroupRedeemRequest({
         // else can address yet. Fire-and-forget for the same reason the intros are: the joiner's
         // membership is already real, and a failed propagation must not turn into a failed join.
         // It only means someone keeps being reached the old way until the next announce.
-        propagateCircleAddresses({ circleId: groupId, newMemberWebid: fromAddr })
+        propagateCircleAddresses({ circleId: groupId, newMemberWebid: joiner })
           .catch((err) => logger.warn?.('[circle-address] post-join propagation failed', err));
       }
       if (reply.ok && typeof onAdmitted === 'function') {
-        Promise.resolve(onAdmitted({ circleId: groupId, newMemberWebid: fromAddr }))
+        Promise.resolve(onAdmitted({ circleId: groupId, newMemberWebid: joiner }))
           .catch((err) => logger.warn?.('[pair-roster] post-admit step failed', err?.message ?? err));
       }
     } catch (err) {
@@ -194,6 +261,18 @@ export function makeHandleGroupRedeemRequest({
  * @param {{circleAddressFor?: Function, signCircleAddress?: Function}} seams
  * @returns {{circleAddress: string, circleAddressProof: string}|null}
  */
+/**
+ * Whether a redeem may be asked over NKN: only when the circle keeps a shared pod, because after the join the pod is
+ * what reaches a member NKN brought in (NKN carries no circle address). One condition for every persona; the admin's
+ * code check applies it again on the way in (`mustKeepSharedPod`, read from pod-routing's `postureHasSharedPod`, the
+ * same answer the invite's `podBacked` comes from). A circle may mix members on a connection point and members on NKN.
+ * @param {{podBacked?: boolean}} a
+ * @returns {boolean}
+ */
+export function redeemMayAskOverNkn({ podBacked } = {}) {
+  return podBacked === true;
+}
+
 export function ownProvenCircleAddress(groupId, { circleAddressFor, signCircleAddress } = {}) {
   if (typeof circleAddressFor !== 'function' || typeof signCircleAddress !== 'function') return null;
   try {
@@ -226,8 +305,23 @@ export function ownProvenCircleAddress(groupId, { circleAddressFor, signCircleAd
  * @param {{info?, warn?, error?}}                         [args.logger]
  * @returns {(args: {adminPeerAddr: string, groupId: string, code: string, shareCard?: boolean, peerDisplay?: string}) => Promise<{ok?: boolean, codeId?: string, validUntil?: number, error?: string}>}
  */
+/**
+ * Can a relay route still come on this device, for a redeem to `adminAddr`? True while the device's own relay is set
+ * (connected, connecting or reconnecting after an error) or any relay-kind route exists (a circle's own point); false
+ * only with no connection point at all. The shells hand it to `makeSendGroupRedeemRequest` as `relayPending`.
+ */
+export function relayMayCome(agent) {
+  return async (adminAddr) => {
+    if (agent?.relay?.status && agent.relay.status !== 'idle') return true;
+    const explain = agent?.peer?.explainRoute;
+    if (typeof explain !== 'function') return true;
+    const seen = await Promise.resolve().then(() => explain(adminAddr)).catch(() => null);
+    return !seen || (seen.candidates ?? []).some((c) => c?.kind === 'relay');
+  };
+}
+
 export function makeSendGroupRedeemRequest({
-  currentPersonKey = null,   // () => { version, pubKey } | null — this device's person key, announced on the join
+  joinPairFor = null,   // (groupId) => joinPair | null — what the joining self brings, signed by it (core joinPair.js)
   // (groupId) => { webid, sendAs, personKey } | null — WHO joins this circle: the persona it is being joined as. A
   // persona's redeem leaves AS that persona (its own socket) and announces ITS person key; the default's is unchanged.
   circleSelfFor = null,
@@ -237,10 +331,18 @@ export function makeSendGroupRedeemRequest({
   // () => string|null — the WebID this device's pod session signs in as. Sent only on a redeem for a pod-backed
   // circle, and only to the admin the request goes to: their pod's read grant has to name it.
   podWebId = null,
-  sendPeer, isPeerConnected, pendingMap, circleAddressFor, signCircleAddress, timeoutMs = 30_000, logger = console,
+  sendPeer, isPeerConnected, pendingMap, circleAddressFor, signCircleAddress, timeoutMs = REDEEM_WAIT_MS, logger = console,
+  retryMs = REDEEM_RETRY_MS,
+  // (groupId, address) => string|null — the joining self's own key over that address (`memberProof`): the admin keeps
+  // it on the row, so a member who missed the join can take the address from anyone's re-tell
+  memberProofFor = null,
   // The agent's invite-exchange registrations (`agent.inviteExchange`): the request to the invite's address may leave on
   // the person key for this redeem's lifetime (the send gate's person-key allowlist), released on answer/timeout/error.
   inviteExchange = null,
+  // (adminAddr) => boolean | Promise<boolean> — can a relay route still come on this device (`relayMayCome`)? With
+  // none, and no relay named by the invite, no route that carries this self's address can appear within the wait (a
+  // local network carries only the device's own key), so the joiner is told at once. Absent: the redeem waits.
+  relayPending = null,
 } = {}) {
   if (typeof sendPeer !== 'function') {
     throw new Error('makeSendGroupRedeemRequest: sendPeer required');
@@ -261,6 +363,7 @@ export function makeSendGroupRedeemRequest({
     // relay is what the join dial (which now comes BESIDE the primary, not instead of it) was for.
     relayUrl,
     podBacked = false,   // the invite says the circle keeps its data in a pod
+    nknAddr = null,      // where the invite says the admin is on NKN
   }) {
     if (!peerUp()) {
       throw new Error('Peer transport not connected. Try /peer-connect first.');
@@ -289,15 +392,17 @@ export function makeSendGroupRedeemRequest({
       const own = ownProvenCircleAddress(groupId, { circleAddressFor, signCircleAddress });
       if (own) { circleAddress = own.circleAddress; proof = own.circleAddressProof; }
     }
-    const linkArg = (circleAddress && proof) ? { circleAddress, circleAddressProof: proof } : {};
+    let memberProof = null;
+    if (circleAddress && proof && typeof memberProofFor === 'function') {
+      try { memberProof = memberProofFor(groupId, circleAddress) ?? null; } catch { memberProof = null; }
+    }
+    const linkArg = (circleAddress && proof)
+      ? { circleAddress, circleAddressProof: proof, ...(typeof memberProof === 'string' && memberProof ? { memberProof } : {}) } : {};
     let self = null;
     try { self = typeof circleSelfFor === 'function' ? (circleSelfFor(groupId) ?? null) : null; } catch { self = null; }
     const asPersona = typeof self?.sendAs === 'string' && self.sendAs ? self.sendAs : null;
-    let ownKey = null;
-    if (asPersona) ownKey = self.personKey ?? null;
-    else {
-      try { ownKey = typeof currentPersonKey === 'function' ? (currentPersonKey() ?? null) : null; } catch { ownKey = null; }
-    }
+    let joinPair = null;
+    try { joinPair = typeof joinPairFor === 'function' ? (joinPairFor(groupId) ?? null) : null; } catch { joinPair = null; }
     let kind = null;
     try { kind = typeof profileKind === 'function' ? await profileKind() : null; } catch { kind = null; }
     let ownPodWebId = null;
@@ -307,15 +412,28 @@ export function makeSendGroupRedeemRequest({
     const requestId = `gr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     let release = () => {};
     try { release = inviteExchange?.expectFromInviter?.(adminPeerAddr) ?? release; } catch { /* the gate then records 'none' */ }
+    // THE REDEEM NEVER OUTLIVES THE JOINER'S WAIT. It is sent `now`, never held by the agent (a held redeem flushed a
+    // minute later would admit a joiner whose screen already said it failed); with no route that carries this self's
+    // address yet, the joiner tries again itself, within the wait, and stops when the wait does.
+    let noOwnRoute = false;   // the last try found no route that carries this self's address
+    let over = false;         // answered, refused or timed out: no further try
+    const who = String(adminPeerAddr).slice(0, 16);
     const promise = new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
+        over = true;
         pendingMap.delete(requestId);
-        reject(new Error('Admin did not respond within 30 s. They may be offline — try again later.'));
+        if (noOwnRoute) {
+          logger.warn?.(`[group-redeem] no route that carries this self's address to ${who}… within the wait: the redeem never left`);
+          reject(Object.assign(new Error('no-own-route'), { reason: 'no-own-route' }));
+          return;
+        }
+        reject(new Error(`Admin did not respond within ${Math.round(timeoutMs / 1000)} s. They may be offline — try again later.`));
       }, timeoutMs);
       pendingMap.set(requestId, { resolve, reject, timer });
     });
     // the exchange is open while the redeem is: its answer, its timeout and its error all close it
     promise.then(release, release);
+    promise.then(() => { over = true; }, () => { over = true; });
     try {
       const request = {
         type:    'p2p-chat',
@@ -327,8 +445,8 @@ export function makeSendGroupRedeemRequest({
         ...(peerDisplay ? { peerDisplay }     : {}),
         ...linkArg,
         ...(typeof rulesAccepted === 'string' && rulesAccepted ? { rulesAccepted } : {}),
-        // This device's FIRST person key, for the admin-signed join (the self-join path announces it itself).
-        ...(ownKey ? { personKey: ownKey } : {}),
+        // What this self brings, for the admin-signed join.
+        ...(joinPair ? { joinPair } : {}),
         ...(kind === 'function' ? { profileKind: 'function' } : {}),
         // Property layer — the joiner's disclosed persona properties (from finalSubmit), forwarded to the admin.
         ...(personaProperties && Object.keys(personaProperties).length ? { personaProperties } : {}),
@@ -336,9 +454,56 @@ export function makeSendGroupRedeemRequest({
         sentAt: Date.now(),
       };
       const as = asPersona ? { sendAs: asPersona } : {};
-      if (typeof relayUrl === 'string' && relayUrl) await sendPeer(adminPeerAddr, request, { scope: { points: [relayUrl] }, ...as });
-      else if (asPersona) await sendPeer(adminPeerAddr, request, as);
-      else await sendPeer(adminPeerAddr, request);
+      // A redeem leaves AS the self that joins, or not at all: only over a route that carries that address. A route
+      // that cannot (NKN: its sender is its own native address) would make the admin admit an address of this device
+      // that nobody can reach, and its answer would go nowhere. No such route now → not sent, tried again below.
+      // Nobody joins a circle that cannot reach them. For a joiner who asks over NKN the pod is what reaches them
+      // afterwards, so the invite's NKN address is used when the circle has one; members on a relay may be in it too.
+      // An invite that names a relay is still asked over that relay (`points` below), so there the address does nothing yet.
+      const overNkn = typeof nknAddr === 'string' && !!nknAddr && redeemMayAskOverNkn({ podBacked });
+      const points = typeof relayUrl === 'string' && relayUrl ? { points: [relayUrl] } : {};
+      // Only a persona asks over NKN so far (it holds its own NKN client); the general self waits for a walk through a pod.
+      // Everywhere else the route must carry the circle address: no NKN, for a persona too.
+      const nknAsked = !!asPersona && overNkn;
+      const sendOpts = { guarantee: 'now', scope: { ...points, requireAliasCapable: !nknAsked }, ...as, ...(nknAsked ? { nknAddr } : {}) };
+      // one try: true when the request left; false when it did not leave (tried again within the wait), and
+      // `noOwnRoute` says whether that was for want of a route carrying this self's address; a thrown failure other
+      // than "no route" throws, as a send failure always did
+      const attempt = async () => {
+        try {
+          const sent = await sendPeer(adminPeerAddr, request, sendOpts);
+          const notSent = !!sent && typeof sent === 'object' && (sent.held === true || sent.delivered === false);
+          noOwnRoute = notSent && sent.reason === 'no-eligible-route';
+          return !notSent;
+        } catch (err) {
+          // no route now: tried again within the wait. The send path says WHICH (`scopedOut`): the admin is reachable,
+          // but only over a route that cannot carry this self's address (no-own-route), or not reachable at all (it
+          // ends as "no admin online")
+          if (isNoRouteError(err)) { noOwnRoute = err?.scopedOut === true; return false; }
+          throw err;
+        }
+      };
+      if (!(await attempt())) {
+        // nothing can bring a route that carries this self: say so now, not after the wait
+        let mayCome = true;
+        try { mayCome = typeof relayPending !== 'function' || !!points.points || !!(await relayPending(adminPeerAddr)); } catch { mayCome = true; }
+        if (noOwnRoute && !mayCome) {
+          const entry = pendingMap.get(requestId);
+          over = true;
+          if (entry) { clearTimeout(entry.timer); pendingMap.delete(requestId); }
+          logger.warn?.(`[group-redeem] no route that carries this self's address to ${who}…, and no connection point: not sent`);
+          entry?.reject(Object.assign(new Error('no-own-route'), { reason: 'no-own-route' }));
+          return promise;
+        }
+        logger.warn?.(`[group-redeem] no route that carries this self's address to ${who}… yet: trying again within the wait`);
+        (async () => {
+          while (!over) {
+            await new Promise((r) => setTimeout(r, retryMs));
+            if (over) return;
+            try { if (await attempt()) return; } catch (err) { logger.warn?.(`[group-redeem] a later try to ${who}… failed: ${err?.message ?? err}`); }
+          }
+        })();
+      }
     } catch (err) {
       const entry = pendingMap.get(requestId);
       if (entry) {
@@ -347,7 +512,7 @@ export function makeSendGroupRedeemRequest({
       }
       release();
       logger.warn?.('[group-redeem] send failed', adminPeerAddr, err);
-      throw new Error(`Failed to reach admin over NKN: ${err?.message ?? err}`);
+      throw new Error(`Failed to reach admin: ${err?.message ?? err}`);
     }
     return promise;
   };

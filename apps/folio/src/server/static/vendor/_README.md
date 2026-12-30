@@ -14,20 +14,7 @@ cp package/<dist-file> <vendor-path>
 sha256sum <vendor-path>           # confirm the digest matches below
 ```
 
-## marked.min.js — markdown renderer
-
-- **Package:** [`marked`](https://www.npmjs.com/package/marked) on npm.
-- **Version:** `15.0.12`
-- **Source-of-truth:** `npm pack marked@15.0.12` → `package/marked.min.js`
-  (the upstream pre-built UMD bundle that exposes `window.marked`).
-- **Size:** 39 903 bytes.
-- **sha256:** `3e7e7d7feb3e5d58cb6c804f68ab5c24cc7e5eb6270fd6e5cbb9124739217d0c`
-- **Used by:** `markdownView.js`, included from `index.html` as a classic
-  `<script>` so that `window.marked` is available before the ES-module
-  app code runs.
-
 ## codemirror.min.js + codemirror.min.css — code editor
 
 - **Package:** legacy CodeMirror 5 single-file build.
-- See `app.js` / `conflicts.js` for usage.  Pre-existing; not changed by
-  Folio v2.4.
+- See `app.js` / `conflicts.js` for usage.

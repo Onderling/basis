@@ -39,6 +39,7 @@
  * caller holds the memory of what it has already said. Same shape as the address-fallback offer next
  * door, and for the same reason: the decision is the part worth testing.
  */
+import { memberRefOf as refOf } from './memberRef.js';
 
 /** The locale keys this module can ask for. Exported so a locale-coverage check can find them. */
 export const CARETAKER_NOTICE_KEYS = Object.freeze({
@@ -46,7 +47,6 @@ export const CARETAKER_NOTICE_KEYS = Object.freeze({
 });
 
 const CARETAKER = 'caretaker:';
-const refOf = (row) => (typeof row === 'string' ? row : (row?.webid ?? row?.addr ?? row?.ref ?? ''));
 
 /**
  * The caretaker appointment a roster is carrying, if any.

@@ -62,7 +62,7 @@ export function makeHandleFileShare({
       sealedTo = { to: payload.sealed.to ?? null, from: payload.sealed.from ?? null };
     }
     if (!f?.id || !f?.name || !f?.dataB64) {
-      logger.warn?.('[peer] file-share missing fields', payload);
+      logger.warn?.('[peer] file-share missing fields', { id: !!f?.id, name: !!f?.name, data: !!f?.dataB64 });
       return;
     }
     // Receiving a direct file makes the sender a KNOWN PEER (the classic first-DM rule): without this
@@ -81,6 +81,7 @@ export function makeHandleFileShare({
       deliverToThread({
         contactId,
         fromAddr,
+        to: ctx?.to ?? null,   // the address of mine it came to: whose thread it is
         file: {
           id:      f.id,
           name:    f.name,

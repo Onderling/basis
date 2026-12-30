@@ -119,3 +119,14 @@ export async function registerAndWait(ws, address, timeoutMs = 2_000) {
     await new Promise((r) => setTimeout(r, 10));
   }
 }
+
+/**
+ * `address` registers on the relay once and leaves: the relay now knows it, so a message for it while it is away is
+ * held (the relay holds only for addresses that have registered on it). Resolves once the socket has closed.
+ */
+export async function seenBefore(url, address) {
+  const ws = await openClient(url);
+  await registerAndWait(ws, address);
+  await new Promise((r) => { ws.once('close', r); ws.close(); });
+  await new Promise((r) => setTimeout(r, 20));   // the relay's close handler has run
+}

@@ -51,6 +51,17 @@ export function claimSupersedes(next, cur) {
 }
 
 /**
+ * Does a device told to be the main contact address (a box's ONDERLING_PRIMARY_DEVICE, set at install) claim it at
+ * start? Only when nobody holds it yet, or this device already does: a person who moved it to another device in the
+ * app keeps that choice across the box's restarts (ledger L773).
+ * @param {{wanted: boolean, held: {deviceId: string}|null, myDeviceId: string|null}} a
+ */
+export function claimAtStart({ wanted, held, myDeviceId }) {
+  if (!wanted) return false;
+  return !held?.deviceId || held.deviceId === myDeviceId;
+}
+
+/**
  * @param {object} a
  * @param {object} a.vault             the sealed chat vault (`get`/`set`)
  * @param {string|null} a.myDeviceId   this device's id (the delegation record's); null on a device from before ids
@@ -104,6 +115,8 @@ export function createPrimaryDeviceChoice({ vault, myDeviceId = null, siblings, 
     load,
     /** The current claim, or null. */
     current: () => claim,
+    /** The kept claim, read from the vault first (at start nothing may have loaded it yet), or null. */
+    held: () => load(),
     /** Is THIS device the primary? (null claim → false: plain registration, as before) */
     isMine,
     /** "Make this device my primary": claim it, carry it to every sibling, and re-register on the relays. */

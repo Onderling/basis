@@ -371,3 +371,55 @@ describe('media-card chip — enc hints beat top-level hints', () => {
     expect(el.querySelector('.cc-media-caption').textContent).toBe('zonsondergang');
   });
 });
+
+// The circle composer's "+ → File": the one step both shells run for the `via: 'media'` entry.
+import { circleFileMessage } from '../../src/core/handlers/mediaEmbed.js';
+import { fileKindOf } from '../../src/v2/fileKind.js';
+describe('circleFileMessage — the circle composer\'s "+ → File"', () => {
+  it('a picked picture comes back sealed, with the line that says it', async () => {
+    const gw = makeGateway();
+    const r = await circleFileMessage({
+      openFilePicker: async () => stubFile(), mediaGateway: gw, encodeImage: stubEncodeImage(), localActor: WEBID, t,
+    });
+    expect(r.ok).toBe(true);
+    expect(r.embed.kind).toBe('media-card');
+    expect(r.embed.pointer.type).toBe('media');
+    expect(gw.bucket.store.size).toBeGreaterThan(0);
+    for (const stored of gw.bucket.store.values()) expect(isSealed(stored)).toBe(true);
+    expect(r.text).toBe(t('circle.media.outgoing', { name: 'photo.jpg', icon: '📷' }));
+  });
+  it('a cancel says nothing; no picker or no gateway says why', async () => {
+    expect(await circleFileMessage({ openFilePicker: async () => null, mediaGateway: makeGateway(), t })).toEqual({ ok: false, cancelled: true });
+    expect((await circleFileMessage({ mediaGateway: makeGateway(), t })).error).toBe(t('media.no_picker'));
+    expect((await circleFileMessage({ file: stubFile(), mediaGateway: null, t })).error).toBe(t('media.no_gateway'));
+  });
+});
+
+import { ALLOWED_MIMES, PICKABLE_MIMES, ATTACH_TYPE_NAMES } from '@onderling-app/pinboard/lib/attachments';
+describe('a circle file of another type (the alpha types: PDF, songs and voice notes, plain text)', () => {
+  const bytes = () => new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55, 10, 1, 2, 3]);
+  it.each([
+    ['notes.pdf', 'application/pdf'], ['song.mp3', 'audio/mpeg'], ['voice.m4a', 'audio/mp4'],
+    ['voice.m4a', 'audio/x-m4a'], ['voice.ogg', 'audio/ogg'], ['voice.opus', 'audio/opus'], ['list.txt', 'text/plain'],
+  ])('%s (%s) goes sealed, as it is, with the line that says it', async (name, type) => {
+    const gw = makeGateway();
+    const r = await circleFileMessage({ openFilePicker: async () => stubFile(bytes(), { name, type }), mediaGateway: gw, encodeImage: stubEncodeImage(), localActor: WEBID, t });
+    expect(r.ok, r.error).toBe(true);
+    expect(gw.bucket.store.size).toBeGreaterThan(0);
+    for (const stored of gw.bucket.store.values()) expect(isSealed(stored)).toBe(true);
+    expect(r.text).toBe(t('circle.media.outgoing', { name, icon: fileKindOf(type).icon }));
+  });
+  it('a type outside the one list is refused, naming what may be added, and nothing is stored', async () => {
+    const gw = makeGateway();
+    const r = await circleFileMessage({ openFilePicker: async () => stubFile(bytes(), { name: 'photos.zip', type: 'application/zip' }), mediaGateway: gw, localActor: WEBID, t });
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe(t('circle.noticeboard.attach_type_refused', { types: ATTACH_TYPE_NAMES.join(', ') }));
+    for (const name of ['PDF', 'MP3', 'M4A', 'OGG', 'TXT']) expect(r.error).toContain(name);
+    expect(gw.bucket.store.size).toBe(0);
+  });
+  it('what the pickers offer is the stored list plus the pictures converted at the sender', () => {
+    for (const m of ALLOWED_MIMES) expect(PICKABLE_MIMES.has(m)).toBe(true);
+    for (const m of ['image/gif', 'image/heic', 'application/pdf', 'text/plain']) expect(PICKABLE_MIMES.has(m)).toBe(true);
+    expect(PICKABLE_MIMES.has('application/zip')).toBe(false);
+  });
+});

@@ -29,7 +29,7 @@ import { bootRealAgentNode, connectNodesOverRelay, createCircle, bindCircleAddre
 import { decodeContactCard as decodeCardBody } from '@onderling-app/pinboard/lib/contactCard';
 
 const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url));
-const CIRCLE = 'thuis-box-used-dir';
+let CIRCLE;
 
 const walkLog = (dir) => readdirSync(dir).filter((f) => f.startsWith('walk-log-')).flatMap((f) =>
   readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean));
@@ -67,7 +67,7 @@ describe('the box that booted unenrolled first enrols into the same data dir, cl
     env = { PATH: process.env.PATH, HOME: dataDir, ONDERLING_RELAY_URL: relay.url, BASIS_VAULT_PASSPHRASE: 'test-only-passphrase' };
     phone = await bootRealAgentNode('phone', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory() } });
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: CIRCLE, name: 'Thuis' });
+    await createCircle(phone, { setId: (id) => { CIRCLE = id; }, name: 'Thuis' });
     await bindCircleAddresses([phone], CIRCLE);
     await sendCircleChat(phone, { groupId: CIRCLE, msgId: 'before-the-box-1', text: 'de doos komt eraan' });
   }, 120_000);

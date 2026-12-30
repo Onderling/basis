@@ -28,6 +28,8 @@ import assistantEn from './assistantManifest.descriptions.en.json' with { type: 
 import assistantNl from './assistantManifest.descriptions.nl.json' with { type: 'json' };
 import paramsEn from './paramsManifest.descriptions.en.json' with { type: 'json' };
 import paramsNl from './paramsManifest.descriptions.nl.json' with { type: 'json' };
+import messagesEn from './messagesManifest.descriptions.en.json' with { type: 'json' };
+import messagesNl from './messagesManifest.descriptions.nl.json' with { type: 'json' };
 import governanceEn from './governanceManifest.descriptions.en.json' with { type: 'json' };
 import governanceNl from './governanceManifest.descriptions.nl.json' with { type: 'json' };
 import membershipEn from './membershipManifest.descriptions.en.json' with { type: 'json' };
@@ -57,6 +59,7 @@ export const OP_DESCRIPTIONS = Object.freeze({
   basis: { en: basisEn, nl: basisNl },
   assistant: { en: assistantEn, nl: assistantNl },
   params: { en: paramsEn, nl: paramsNl },
+  messages: { en: messagesEn, nl: messagesNl },
   governance: { en: governanceEn, nl: governanceNl },
   membership: { en: membershipEn, nl: membershipNl },
   keys: { en: keysEn, nl: keysNl },

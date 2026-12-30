@@ -1,12 +1,13 @@
 /**
  * The person's availability, off Vandaag (Frits 2026-11-20, his written answer to point 4): a coloured RING around the
  * persona button, from one shared helper (`availabilityRing`: the state to an existing colour token), and the words
- * with the control in the persona panel (one row: the state, tap to change). Colour is never the only signal: the
+ * with the control in the Me panel (one row: the state, with "Change"). Colour is never the only signal: the
  * button's accessible label names the state too.
  * @vitest-environment happy-dom
  */
 import { describe, it, expect, vi } from 'vitest';
-import { availabilityRing, availabilityRow, personaButtonLabel, connectedAtRelay } from '../../src/v2/mijWords.js';
+import { availabilityRing, personaButtonLabel, connectedAtRelay } from '../../src/v2/mijWords.js';
+import { mePanelView, personaPanelModel } from '../../src/v2/personaPanel.js';
 import { renderPersonaButton } from '../../web/v2/personaButton.js';
 import { renderPersonaPanel } from '../../web/v2/personaPanel.js';
 import { THEME } from '../../src/v2/theme.js';
@@ -34,8 +35,10 @@ describe('the shared helper: availability and connection, four states (Frits 202
   });
 
   it('the panel row and the button label say the state in words, connection included', () => {
-    expect(availabilityRow(null, { now: NOW, connected: false, t })).toBe('circle.persona_panel.availability_row:{"state":"circle.profile.reading_available_offline"}');
-    expect(availabilityRow(null, { now: NOW, connected: true, t })).toBe('circle.persona_panel.availability_row:{"state":"circle.profile.reading_available_connected"}');
+    const row = (connected) => mePanelView({ model: personaPanelModel(), availability: null, now: NOW, connected, t }).rows[0];
+    expect(row(false).label).toBe('Circle.profile.reading_available_offline');
+    expect(row(true).label).toBe('Circle.profile.reading_available_connected');
+    expect(row(true).change).toBe('circle.persona_panel.change');
     expect(personaButtonLabel(AWAY, { now: NOW, t })).toContain('circle.persona_button.label_with_state');
     expect(personaButtonLabel(AWAY, { now: NOW, t })).toContain('reading_away');
     expect(personaButtonLabel(null, { now: NOW, connected: false, t })).toContain('reading_available_offline');
@@ -51,14 +54,15 @@ describe('web: the ring on the persona button, the row in the panel', () => {
     expect(b.getAttribute('aria-label')).toContain('reading_away');
   });
 
-  it('the panel holds one availability row; a tap opens the availability screen', () => {
-    const onAvailability = vi.fn();
+  it('the panel holds one availability row, with "Change"; a tap on either opens the availability screen', () => {
+    const onRow = vi.fn();
     const card = document.createElement('div');
-    renderPersonaPanel(card, { model: { tabs: [], showAs: false }, t, availability: null, connected: true, now: NOW, onAvailability });
+    renderPersonaPanel(card, { view: mePanelView({ model: personaPanelModel(), availability: null, connected: true, now: NOW, t }), t, onRow });
     const rows = card.querySelectorAll('.cc-persona-panel__availability');
     expect(rows).toHaveLength(1);
-    expect(rows[0].textContent).toBe('circle.persona_panel.availability_row:{"state":"circle.profile.reading_available_connected"}');
+    expect(rows[0].querySelector('.cc-row__label').textContent).toBe('Circle.profile.reading_available_connected');
     rows[0].click();
-    expect(onAvailability).toHaveBeenCalled();
+    card.querySelector('[data-row="availability"] .cc-menu__pin').click();
+    expect(onRow.mock.calls).toEqual([['availability'], ['availability']]);
   });
 });

@@ -18,8 +18,8 @@ describe('circle chat send over the unified secure-agent reliable path', () => {
     [A, B] = await Promise.all([bootRealAgentNode('A'), bootRealAgentNode('B')]);
     await connectAgentsOverBus(A, B);
 
-    const groupId = 'peer-circle';
-    const { joined } = await pairCircle(A, B, { groupId, name: 'Peer Circle', handle: 'peerbee' });
+    let groupId;
+    const { joined } = await pairCircle(A, B, { setId: (id) => { groupId = id; }, name: 'Peer Circle', handle: 'peerbee' });
     expect(joined.ok).toBe(true);
 
     // ── 1. Online delivery + record (via the REAL receiver) ──────────────────

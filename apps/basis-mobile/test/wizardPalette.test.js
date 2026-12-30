@@ -36,7 +36,17 @@ describe('wizardPalette', () => {
     }
   });
 
-  it('text that sits on the accent fill stays light whatever the theme', () => {
+  it('the accent follows the app\'s theme, with its own text colour on it (the cursor and the primary fill were always blue)', () => {
+    const themed = { color: { ...DARK.color, accent: '#eceade', accentContrast: '#1e1f1a', accentInk: '#d0805a', paper2: '#2a2b25' } };
+    const p = wizardPalette(themed);
+    expect(p.accent, 'the fill: the theme\'s accent').toBe('#eceade');
+    expect(p.onAccent, 'text on that fill: the theme\'s own contrast').toBe('#1e1f1a');
+    expect(p.accentStrong, 'accent-coloured text: the person\'s colour').toBe('#d0805a');
+    expect(p.accentSoft, 'a soft chip fill: the inset').toBe('#2a2b25');
+    expect(p.onAccent).not.toBe(p.accent);
+  });
+
+  it('a theme without an accent keeps the kit\'s own, and light text on it', () => {
     // `stepBubbleTextActive` is on a blue circle in both themes; following `card` would have made it
     // invisible in light mode.
     expect(wizardPalette(DARK).onAccent).toBe('#fff');

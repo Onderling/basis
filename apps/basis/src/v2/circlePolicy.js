@@ -350,7 +350,7 @@ export function enabledFeatures(policy) {
 // value to 'chat', the mode this table always mapped it to. The mapping row is kept so an
 // un-normalized read of an old policy blob still lands on chat, not undefined.)
 //
-// The per-user pill (cc.circleViewMode) overrides this once the member has
+// The per-user pill (basis.circleViewMode) overrides this once the member has
 // flipped it — see readViewMode() (web) / the viewMode useEffect (mobile).
 const VIEW_AXIS_TO_MODE = { screen: 'screen', chat: 'chat', 'cross-stream': 'chat' };
 
@@ -559,23 +559,9 @@ export function policyPatch(before, after) {
 
 export const DEFAULT_MEMBER_OVERRIDE = {
   chatOff:            false,
-  revealOpen:         false,
   notices:            {},   // decision 4 — my private per-kind notice choices (partial)
   agentsMayContactMe: true,
-  // per-circle push toggles. α.5b extends the v0
-  // mention/message pair with two more types: noticeboard/agenda/task
-  // items (`onNewItem`) and multi-admin voorstellen (`onProposal`).
-  // Mentions, new items, and proposals are on by default so an actor
-  // mentioning you / proposing something / posting a new item doesn't
-  // fall silent; the "every message" toggle stays off by default so a
-  // busy circle doesn't spam the notification tray.
-  push: {
-    onMention:      true,
-    onEveryMessage: false,
-    onNewItem:      true,
-    onProposal:     true,
-  },
-  flowThrough:        { tasksToPersonal: false, calendarToPersonal: false },
+  flowThrough:        { tasksToPersonal: false },
   // B · (ruling) — the member's capability OPT-OUTS: an array of "<app> <atom> <noun>"
   // keys the member has declined. Only OPT-OUTABLE caps (admin freedom 'optional' OR a privacy floor)
   // can be opted out; the effective set is admin-template ∩ (not these). Enforced at the same gate.
@@ -585,22 +571,13 @@ export const DEFAULT_MEMBER_OVERRIDE = {
 export function normalizeMemberOverride(stored = {}) {
   const o = stored && typeof stored === 'object' ? stored : {};
   const ft = o.flowThrough && typeof o.flowThrough === 'object' ? o.flowThrough : {};
-  const ps = o.push && typeof o.push === 'object' ? o.push : {};
   return {
     chatOff:            !!o.chatOff,
-    revealOpen:         !!o.revealOpen,
     // Decision 4 — my private per-kind choice over the circle's notice defaults (partial: only what I set).
     notices:            normalizeNoticeOverride(o.notices),
     agentsMayContactMe: typeof o.agentsMayContactMe === 'boolean' ? o.agentsMayContactMe : true,
-    push: {
-      onMention:      typeof ps.onMention      === 'boolean' ? ps.onMention      : true,
-      onEveryMessage: typeof ps.onEveryMessage === 'boolean' ? ps.onEveryMessage : false,
-      onNewItem:      typeof ps.onNewItem      === 'boolean' ? ps.onNewItem      : true,
-      onProposal:     typeof ps.onProposal     === 'boolean' ? ps.onProposal     : true,
-    },
     flowThrough: {
       tasksToPersonal:    !!ft.tasksToPersonal,
-      calendarToPersonal: !!ft.calendarToPersonal,
     },
     capabilityOptOuts:  Array.isArray(o.capabilityOptOuts)
       ? [...new Set(o.capabilityOptOuts.filter((x) => typeof x === 'string'))]
@@ -613,33 +590,9 @@ export function mergeMemberOverride(base, patch = {}) {
   return normalizeMemberOverride({
     ...b,
     ...patch,
-    push:        { ...b.push,        ...(patch.push        || {}) },
     notices:     { ...b.notices,     ...(patch.notices     || {}) },
     flowThrough: { ...b.flowThrough, ...(patch.flowThrough || {}) },
   });
-}
-
-/**
- * decide whether to push a notification given the override + the
- * notification kind.  Pure; consumers wire this into the existing
- * notifier flow ([[5.7b]] isSuppressed hook).
- *
- * Kinds (α.5b):
- *   'mention'  — someone @-mentioned me
- *   'message'  — any new message in the circle
- *   'newItem'  — a new noticeboard / agenda / task / announcement item
- *   'proposal' — a new multi-admin voorstel
- *
- * Unknown kinds return `false` conservatively — a new notification
- * type stays silent until an override field is added for it here.
- */
-export function shouldPushNotify(override, kind) {
-  const o = normalizeMemberOverride(override);
-  if (kind === 'mention')  return o.push.onMention;
-  if (kind === 'message')  return o.push.onEveryMessage;
-  if (kind === 'newItem')  return o.push.onNewItem;
-  if (kind === 'proposal') return o.push.onProposal;
-  return false;
 }
 
 /**

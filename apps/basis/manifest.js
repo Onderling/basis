@@ -19,7 +19,7 @@ export const basisManifest = {
 
   // B · Layer 1 — domain (non-atom) verb: `help` (meta / shell command).
   // Every other op maps to an SDK atom.
-  domainVerbs: { help: 'read', undo: 'write' },
+  domainVerbs: { help: 'read', undo: 'write', 'remove-everything-here': 'write' },
 
   // §1a (declared-authoritative capability surface): INTENTIONALLY no `nouns` block.
   // This is the shell/unifier manifest — every op is an app-level command (help/settings/
@@ -230,7 +230,15 @@ export const basisManifest = {
         // (J4) — attach-menu entry "Afspraak". Its required params (title
         // when) trip the composer's form machinery (buildFormSpec) on tap, then
         // dispatch — exactly like `/embed-time` with no flags does today.
-        attach: { label: 'circle.attach.appointment', itemType: 'event', group: 'media' },
+        attach: { label: 'circle.attach.appointment', itemType: 'event', group: 'media',
+          // the form it opens, in a person's words (not the op's param names)
+          fields: [
+            { name: 'title', kind: 'text', labelKey: 'circle.attach.appt_title' },
+            { name: 'when', kind: 'date', labelKey: 'circle.attach.appt_when' },
+            { name: 'duration', kind: 'text', labelKey: 'circle.attach.appt_duration' },
+            { name: 'location', kind: 'text', labelKey: 'circle.attach.appt_location' },
+            { name: 'share', kind: 'text', labelKey: 'circle.attach.appt_share' },
+          ] },
       },
     },
 
@@ -412,7 +420,7 @@ export const basisManifest = {
      * surfaces as the "Mij" (Me) profile screen, the top-level self
      * surface (handle · skills · location).  Declaring `surfaces.page`
      * makes the manifest the source of truth for that screen's header:
-     * the running profile renderer (renderCircleProfile) derives its
+     * the Me panel (the persona button's window) derives its
      * label from renderWeb(manifest).pages[].labelKey via t(), instead
      * of a hardcoded tr('circle.profile.title').  `kind: 'screen'` (a
      * full nav destination, not a side-panel/modal); `route` is the
@@ -450,6 +458,7 @@ export const basisManifest = {
       writes: { scope: 'circle', what: 'content' },   // delivered to another person: it leaves this person, the widest reach of the three
       params: [
         { name: 'peer', kind: 'string', required: true },
+        { name: 'contactId', kind: 'string', required: false },   // from a contact's thread: whose contact they are
       ],
       surfaces: {
         slash: { command: '/send-file', body: 'flags' },
@@ -526,6 +535,28 @@ export const basisManifest = {
      *   /connection-point <ws://ip:port>   persist + connect to a relay
      *   /connection-point --clear          disconnect + clear persisted URL
      */
+    /**
+     * A relay operator's tester code, kept with that relay's address (`src/v2/relayCodes.js`, the device vault):
+     * sent on every register to that relay and to no other. Never shown after entry, never in a log or an error.
+     * NO surface at all: a typed slash line is written to the thread, the screen and the history before it runs (and a
+     * contact thread sends it on), and a chat surface would hand it to a model. Only the shells' own field, the invite
+     * link and the box's ONDERLING_RELAY_CODE call it; a door is refused (not on any door's map). Blank or `clear`
+     * removes it.
+     */
+    {
+      id:    'set-relay-code', visibility: 'private',
+      group: 'device',
+      verb:  'submit',
+      writes: { scope: 'device', what: 'control' },
+      params: [
+        { name: 'code',  kind: 'string',  required: false },
+        { name: 'url',   kind: 'string',  required: false },
+        { name: 'clear', kind: 'boolean', required: false },
+      ],
+      // one device's own value, not a synced item: the last write on this device is the code
+      resolves: [{ field: 'code', policy: 'content' }],
+      surfaces: {},
+    },
     {
       id:    'set-relay', visibility: 'private',
       group: 'device',
@@ -554,6 +585,8 @@ export const basisManifest = {
      */
     {
       id:    'transport-mode', visibility: 'private',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'settings: the choice of how this device connects (web and phone)' },
       group: 'device',
       verb:  'submit',
       writes: { scope: 'device', what: 'control' },
@@ -580,6 +613,24 @@ export const basisManifest = {
         slash: { command: '/transports' },
         chat:  { reply: 'record', hint: 'show NKN + relay transport status' },
       },
+    },
+
+    /**
+     * REMOVE EVERYTHING FROM THIS DEVICE: the person's own way to take Basis off a device (no server account exists to
+     * delete). Asked twice in the shell (the button, then the confirm that says what goes and what stays), and refused
+     * here without `confirmed`. It marks and restarts; the next start clears before any store opens
+     * (`src/v2/removeEverythingHere.js`). No chat or slash surface: a clear of everything is a tap, never a typed or
+     * suggested line. The box hands in no device and says so.
+     */
+    {
+      id:    'remove-everything-here', visibility: 'private',
+      group: 'device',
+      verb:  'remove-everything-here',
+      writes: { scope: 'device', what: 'keys' },   // the widest of what goes: this device's keys, stores and files
+      params: [
+        { name: 'confirmed', kind: 'boolean', required: true },
+      ],
+      surfaces: {},
     },
 
     /**
@@ -631,11 +682,12 @@ export const basisManifest = {
           labelKey: 'circle.settings.relayEndpoint', hintKey: 'circle.mydata.relay_hint',
           enabledWhen: 'always',
         },
-        // Wake nudges — device-scoped, OFF by default (silence-by-default). Enabling registers this
-        // device's push token on the relay so a pending message can send a CONTENTLESS wake through
-        // the platform's push service; the hint says exactly what that service learns (that something
-        // is pending, and when — never from whom or what). Greys out where the platform has no OS
-        // push path (web: an open tab already receives live).
+        // Wake nudges — device-scoped, ON by default (docs/decisions.md 2026-07-31: off by default would
+        // leave most people silently without notifications). On registers this device's push token on
+        // the relay so a pending message can send a CONTENTLESS wake through the platform's push
+        // service; the hint says what that service learns (that something is pending, and when — never
+        // from whom or what) and what the relay you use learns (that your circles there are one
+        // device). Greys out where the platform has no OS push path (web: an open tab receives live).
         {
           id: 'wake-nudges', kind: 'toggle', scope: 'device',
           opId: 'wake-nudges', arg: 'enabled', stateKey: 'wakeNudges',
@@ -831,6 +883,8 @@ export const basisManifest = {
      */
     {
       id:    'signout', visibility: 'private',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'My data: sign out of the pod (web and phone)' },
       group: 'identity',
       verb:  'remove',
       writes: { scope: 'device', what: 'control' },
@@ -906,6 +960,8 @@ export const basisManifest = {
      */
     {
       id:    'screen-set-active', visibility: 'private',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'the home screen: tapping a page of your own (web and phone)' },
       group: 'device',
       // one book per device, one writer: the latest edit stands
       resolves: [{ field: 'book', policy: 'content' }],
@@ -990,6 +1046,8 @@ export const basisManifest = {
      */
     {
       id:    'screen-unpin', visibility: 'private',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: "the home screen: an act's pin, tapped off (web and phone)" },
       group: 'device',
       resolves: [{ field: 'book', policy: 'content' }],
       verb:  'remove',
@@ -1155,6 +1213,34 @@ export const basisManifest = {
   ],
 
   /**
+   * THE "+ ADD" WINDOWS of the two lists (Circles and Contacts are one kind of list, Frits 2026-11-20): one "+ Add"
+   * button in each list's header opens its window; the window is the shared window part (src/v2/uiParts.js), painted by
+   * both shells from this declaration through `addWindowFor` (src/v2/addWindows.js), never from a list in a screen.
+   *   rows  — what the window opens, each with a quiet line saying what it does. With no circle yet, the Circles rows
+   *           stand in the empty list itself.
+   *   field — Contacts only: a person's card, an invitation or a bot's address, pasted (or scanned, on the phone: web
+   *           has no camera, a listed exception) and routed by the one scan router for `for`.
+   */
+  addWindows: [
+    {
+      id: 'circles', buttonKey: 'circle.add_window.button', titleKey: 'circle.launcher.add_title',
+      rows: [
+        // the create wizard and the join (scan or paste an invite): views no op backs, as the Today card's doors
+        { id: 'new',  labelKey: 'circle.vandaag.onboarding_begin_create', subKey: 'circle.launcher.add_new_sub',  target: { kind: 'nav', to: 'createCircle' } },
+        { id: 'join', labelKey: 'circle.vandaag.onboarding_begin_join',   subKey: 'circle.launcher.add_join_sub', target: { kind: 'nav', to: 'joinCircle' } },
+      ],
+    },
+    {
+      id: 'contacts', buttonKey: 'circle.add_window.button', titleKey: 'circle.contacts.add_title',
+      field: { for: 'contacts-add', leadKey: 'circle.contacts.add_lead', scanKey: 'circle.contacts.add_scan', hintKey: 'circle.contacts.add_hint', submitKey: 'circle.contacts.add_submit' },
+      rows: [
+        // adding a contact takes two people: the own card is in the same window (the same view as Me's "Share my card")
+        { id: 'share-contact', labelKey: 'circle.contacts.show_my_card', subKey: 'circle.contacts.show_my_card_sub', target: { kind: 'nav', to: 'shareContact' } },
+      ],
+    },
+  ],
+
+  /**
    * THE "+" — docked IN the tab bar (Frits 2026-11-19), so it never floats over a Save button or a composer. One tap
    * opens it into round buttons; the button on the "+"'s own spot (`middle`) is what a second tap runs, so a double
    * tap lands in the person's own conversation. Declared here, once, so moving the "+" or changing its buttons is a
@@ -1175,8 +1261,21 @@ export const basisManifest = {
   },
 
   /**
+   * The settings home's labelled bands (Frits 2026-12-26: the drawing's three groups, and a developer one): each row of
+   * `settingsGroups` below names its band, and the home paints the bands in this order, each under its label. A band
+   * marked `developerOnly` shows only with the developer switch on (`app.developer`).
+   */
+  settingsBands: [
+    { id: 'app',       labelKey: 'circle.settings_home.band_app' },
+    { id: 'device',    labelKey: 'circle.settings_home.band_device' },
+    { id: 'help',      labelKey: 'circle.settings_home.band_help' },
+    { id: 'developer', labelKey: 'circle.settings_home.band_developer', developerOnly: true },
+  ],
+
+  /**
    * The person's settings, behind the settings button beside the persona button ("Instellingen"): groups of sections,
-   * then the doors at the foot (the circles' own settings, help, the introduction, feedback, the copy-log report).
+   * and doors (the circles' own settings, help, the introduction, feedback, the copy-log report, Advanced), each in a
+   * band of `settingsBands` above, in the order they stand here.
    * Both shells paint the home and each group from this declaration (`settingsHomeFor`), one painter per section id;
    * no shell lists a section by hand. A section lives in exactly one place: once declared here it is gone from the old
    * My data page. Kinds say how a row behaves, so it looks like what it is:
@@ -1184,107 +1283,117 @@ export const basisManifest = {
    *   control — a picker or a small form (theme, language)  fact    — plain text, nothing to do
    * `custody: true` marks a section of the owner's keys, devices or sign-in: its painter reaches only `private` ops, and
    * only through the waist (the fitness test reads both shells). A step-up before it paints is a later design.
+   * Each section's `labelKey` is the name its painters show (`settingsSectionNames` fitness pins it) and what "Find a
+   * setting" searches (`src/v2/settingsSearch.js`), with its `keywordsKey` (other words a person may look for it by).
    */
   settingsGroups: [
     // how the app looks and where it opens
     {
-      id: 'appearance', labelKey: 'circle.settings_home.appearance',
+      id: 'appearance', band: 'app', labelKey: 'circle.settings_home.appearance',
       sections: [
-        { id: 'theme',         kind: 'control' },
-        { id: 'language',      kind: 'control' },
-        { id: 'start-screen',  kind: 'control' },
+        { id: 'theme',         kind: 'control', labelKey: 'circle.mydata.theme', keywordsKey: 'circle.settings_search.kw.theme' },
+        { id: 'language',      kind: 'control', labelKey: 'circle.mydata.language', keywordsKey: 'circle.settings_search.kw.language' },
+        { id: 'start-screen',  kind: 'control', labelKey: 'circle.mydata.start_title' },
         // which round button sits on the "+"'s own spot (or none: a second tap closes it) — the `plus.middle` setting
-        { id: 'plus-middle',   kind: 'control' },
+        { id: 'plus-middle',   kind: 'control', labelKey: 'circle.params.key.plus_middle' },
       ],
     },
     // what the app tells me, and when
     {
-      id: 'notifications', labelKey: 'circle.settings_home.notifications',
+      id: 'notifications', band: 'app', labelKey: 'circle.settings_home.notifications',
       sections: [
-        { id: 'notifications', kind: 'switch'  },
-        { id: 'week-overview', kind: 'switch'  },
+        { id: 'notifications', kind: 'switch', labelKey: 'circle.mydata.notifications' },
+        { id: 'week-overview', kind: 'switch', labelKey: 'circle.profile.week_switch' },
       ],
     },
     // the assistant: my own model endpoint, and how the bot shows actions
     {
-      id: 'assistant', labelKey: 'circle.settings_home.assistant',
+      id: 'assistant', band: 'app', labelKey: 'circle.settings_home.assistant',
       sections: [
-        { id: 'assistant',     kind: 'control' },
-        { id: 'bot-actions',   kind: 'control' },
+        { id: 'assistant',     kind: 'control', labelKey: 'circle.userLlm.title' },
+        { id: 'bot-actions',   kind: 'control', labelKey: 'circle.mydata.surface_pref' },
       ],
     },
+    // the circles' own settings: a door to the chooser, never a copy (it ends the app's band, as drawn)
+    { id: 'per-circle', band: 'app', kind: 'door', labelKey: 'circle.settings_home.per_circle', target: { kind: 'nav', to: 'circleSettingsChooser' } },
     // how this device reaches the others (availability is on Vandaag: its screen opens from that block)
     {
-      id: 'connection', labelKey: 'circle.settings_home.connection',
+      id: 'connection', band: 'device', labelKey: 'circle.settings_home.connection',
       sections: [
-        { id: 'connection-points', kind: 'door', target: { kind: 'nav', to: 'points' } },
-        { id: 'relay',             kind: 'control' },
-        { id: 'address-sharing',   kind: 'switch'  },
-        { id: 'delivery',          kind: 'control' },
+        { id: 'connection-points', kind: 'door', target: { kind: 'nav', to: 'points' }, labelKey: 'circle.nearbyScreen.points_open' },
+        { id: 'relay',             kind: 'control', labelKey: 'circle.mydata.relay', keywordsKey: 'circle.settings_search.kw.relay' },
+        { id: 'address-sharing',   kind: 'switch', labelKey: 'circle.mydata.address_sharing' },
+        { id: 'delivery',          kind: 'control', labelKey: 'circle.nearbyScreen.delivery_section' },
       ],
     },
     // my devices, screens, agents and bots
     {
-      id: 'devices', labelKey: 'circle.settings_home.devices',
+      id: 'devices', band: 'device', labelKey: 'circle.settings_home.devices',
       sections: [
-        { id: 'devices',         kind: 'control', custody: true },
-        { id: 'device-add',      kind: 'control', custody: true },
-        { id: 'device-replace',  kind: 'control', custody: true },
-        { id: 'device-primary',  kind: 'control', custody: true },
-        { id: 'connections',     kind: 'control' },
-        { id: 'connection-add',  kind: 'control' },
-        { id: 'agents',          kind: 'control' },
-        { id: 'companion-claim', kind: 'control', custody: true },
-        { id: 'bot-link',        kind: 'control', custody: true },
+        { id: 'devices',         kind: 'control', custody: true, labelKey: 'circle.mydata.devices' },
+        { id: 'device-add',      kind: 'control', custody: true, labelKey: 'circle.mydata.enroll_device' },
+        { id: 'device-replace',  kind: 'control', custody: true, labelKey: 'circle.mydata.replace_device' },
+        { id: 'device-primary',  kind: 'control', custody: true, labelKey: 'circle.mydata.make_primary' },
+        { id: 'connections',     kind: 'control', labelKey: 'circle.mydata.connections' },
+        { id: 'connection-add',  kind: 'control', labelKey: 'circle.mydata.connection_add' },
+        { id: 'agents',          kind: 'control', labelKey: 'circle.companionGrant.nodes' },
+        { id: 'companion-claim', kind: 'control', custody: true, labelKey: 'circle.companionClaim.button' },
+        { id: 'bot-link',        kind: 'control', custody: true, labelKey: 'circle.identityLink.open' },
       ],
     },
     // the way back: what a person looks for in a panic, in a group of its own
     {
-      id: 'recovery', labelKey: 'circle.settings_home.recovery',
+      id: 'recovery', band: 'device', labelKey: 'circle.settings_home.recovery',
       sections: [
-        { id: 'recovery-phrase',  kind: 'control', custody: true },
-        { id: 'restore',          kind: 'control', custody: true },
-        { id: 'recovery-file',    kind: 'control', custody: true },
-        { id: 'personas-receive', kind: 'control', custody: true },
+        { id: 'recovery-phrase',  kind: 'control', custody: true, labelKey: 'circle.mydata.view_mnemonic', keywordsKey: 'circle.settings_search.kw.recovery_phrase' },
+        { id: 'restore',          kind: 'control', custody: true, labelKey: 'circle.mydata.restore' },
+        { id: 'recovery-file',    kind: 'control', custody: true, labelKey: 'circle.mydata.recovery_export' },
+        { id: 'personas-receive', kind: 'control', custody: true, labelKey: 'circle.mydata.receive_personas' },
+        // the person's own lock on this browser (a code or passphrase wraps the key door; the web paints the switch and
+        // "lock now", the phone says its own screen lock does this job, the box has no settings page)
+        { id: 'app-lock',         kind: 'control', custody: true, labelKey: 'circle.lock.section_title' },
       ],
     },
     {
-      id: 'my-data', labelKey: 'circle.settings_home.my_data',
+      id: 'my-data', band: 'device', labelKey: 'circle.settings_home.my_data',
       sections: [
-        { id: 'history-mirror',  kind: 'control' },
-        { id: 'message-cleanup', kind: 'control' },
-        { id: 'privacy',         kind: 'fact'    },
-        { id: 'usage',           kind: 'fact'    },
-        { id: 'frequent',        kind: 'control' },
+        { id: 'history-mirror',  kind: 'control', labelKey: 'circle.mydata.history' },
+        { id: 'message-cleanup', kind: 'control', labelKey: 'circle.mydata.cleanup' },
+        { id: 'privacy',         kind: 'fact', labelKey: 'circle.mydata.privacy' },
+        { id: 'usage',           kind: 'fact', labelKey: 'circle.mydata.usage' },
+        { id: 'frequent',        kind: 'control', labelKey: 'circle.mydata.frequent' },
         // the person's own record of what they do in the app (ownActions.js): its switch, how much is kept, export, wipe
-        { id: 'own-actions',     kind: 'control' },
+        { id: 'own-actions',     kind: 'control', labelKey: 'circle.params.key.ownActions_record' },
         // what this device keeps of what the person's devices sync
-        { id: 'device-keeps',    kind: 'control' },
+        { id: 'device-keeps',    kind: 'control', labelKey: 'circle.mydata.sync' },
         // where the data lives: the pod (status, sign in, disconnect)
-        { id: 'storage',         kind: 'control', custody: true },
+        { id: 'storage',         kind: 'control', custody: true, labelKey: 'circle.mydata.storage', keywordsKey: 'circle.settings_search.kw.storage' },
+        // take everything off this device (`remove-everything-here`, after a confirm): any device, not only the keeper
+        { id: 'remove-everything', kind: 'control', labelKey: 'circle.remove_everything.title', keywordsKey: 'circle.settings_search.kw.remove_everything' },
       ],
     },
-    { id: 'per-circle', kind: 'door', labelKey: 'circle.settings_home.per_circle', target: { kind: 'nav', to: 'circleSettingsChooser' } },
     // help: the Help circle, where the Onderling bot answers questions about the app (walk row 78: findable from Settings)
-    { id: 'help', kind: 'door', labelKey: 'circle.settings_home.help', target: { kind: 'nav', to: 'help' } },
+    { id: 'help', band: 'help', kind: 'door', labelKey: 'circle.settings_home.help', target: { kind: 'nav', to: 'help' } },
     // the introduction's seven cards again (src/v2/introDeck.js): once seen, Today's card is gone, so this is the way back
-    { id: 'intro', kind: 'door', labelKey: 'circle.introDeck.reopen', target: { kind: 'nav', to: 'intro' } },
+    { id: 'intro', band: 'help', kind: 'door', labelKey: 'circle.introDeck.reopen', target: { kind: 'nav', to: 'intro' } },
     // feedback about the app: the feedback op (its thread to Onderling, prefilled), the same act /feedback and the "+" run
-    { id: 'feedback', kind: 'door', labelKey: 'circle.feedback.plus', target: { kind: 'op', opId: 'feedback' } },
-    // …and beside it "Meld een probleem": this device's log to copy (codes and numbers only; nothing is sent from it)
-    { id: 'log-report', kind: 'door', labelKey: 'circle.profile.logReport', target: { kind: 'nav', to: 'logReport' } },
+    { id: 'feedback', band: 'help', kind: 'door', labelKey: 'circle.feedback.plus', target: { kind: 'op', opId: 'feedback' } },
+    // …and beside it "Report a problem": this device's log to copy (codes and numbers only; nothing is sent from it)
+    { id: 'log-report', band: 'help', kind: 'door', labelKey: 'circle.profile.logReport', target: { kind: 'nav', to: 'logReport' } },
+    // Advanced: raw parameter keys and values, a developer tool — in a band of its own, shown only with the switch on
+    { id: 'advanced', band: 'developer', kind: 'door', labelKey: 'circle.advanced.title', target: { kind: 'nav', to: 'advanced' } },
   ],
 
   /**
-   * Me — the PERSONA PANEL behind the persona button (top right on every tab): ONE declared short view. Below the
-   * actions above, these blocks, in order — filled by the one screen materializer (`mijScreenBlocks`) and painted by
-   * each shell's block painter. No shell lists a section of the panel by hand.
-   *   identityLine — the person's (or the persona's) name with "Aanpassen" (the editor)
-   *   agents       — this person's devices, companions and linked bots, one row each (read-only; a tap opens the
-   *                  devices settings group)
+   * Me — the PERSONA PANEL behind the persona button (top right on every tab): ONE declared short view. These blocks
+   * are filled by the one screen materializer (`mijScreenBlocks`); what the panel lists from them is the shared
+   * `mePanelView` (src/v2/personaPanel.js), painted by both shells in the shared window. No shell lists a row by hand.
+   *   identityLine — the person's (or the persona's) name: the window's title
+   *   agents       — this person's devices, companions and linked bots: counted on the one "Your devices" row, which
+   *                  opens the devices settings group (the list itself lives there only)
    */
   meBlocks: [
-    // the name and "Aanpassen" only: the readings went (the availability to Vandaag; the counts were dropped)
+    // the name only: the readings went (the availability to the panel's own row; the counts were dropped)
     { type: 'identityLine', config: {} },
     { type: 'agents',       config: {} },
   ],
@@ -1344,14 +1453,13 @@ export const basisManifest = {
    * Ids + locale keys preserved EXACTLY (the ones the hand-written rosters used).
    */
   actions: [
-    { id: 'back',     labelKey: 'circle.back',                 target: { kind: 'nav', to: 'back' } },
+    { id: 'back',     labelKey: 'circle.tab.circles',          target: { kind: 'nav', to: 'back' } },
     { id: 'invite',   labelKey: 'circle.invite.menu',          target: { kind: 'nav', to: 'invite' },     role: 'admin' },
     // settings + admin carry NO role: a member opens settings to adopt a pending policy, and the admin panel is the roster every
     // member reads (its controls are decided per viewer). Only invite is reserved — it refuses a member when opened.
     { id: 'settings', labelKey: 'circle.settings.title',       target: { kind: 'op',  opId: 'settings' } },
     { id: 'lists',    labelKey: 'circle.lists.title',          target: { kind: 'nav', to: 'lists' } },
     { id: 'contacts', labelKey: 'circle.screen.open.contacts', target: { kind: 'nav', to: 'contacts' } },
-    { id: 'override', labelKey: 'circle.override.title',       target: { kind: 'nav', to: 'override' } },
     { id: 'viewAs',   labelKey: 'circle.viewAs.title',         target: { kind: 'nav', to: 'viewAs' },   requires: ['memberDirectory'] },
     { id: 'advisor',  labelKey: 'circle.advisor.title',        target: { kind: 'nav', to: 'advisor' } },
     { id: 'skills',   labelKey: 'circle.offerings.editor_title',  target: { kind: 'nav', to: 'skills' } },

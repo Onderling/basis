@@ -26,8 +26,12 @@ describe('the Nearby room reaches both shells', () => {
   it('web: the screen gets screenDeps() and the peer router spreads handlers', () => {
     const src = read('../../web/v2/circleApp.js');
     expect(src).toMatch(/createNearbyScreen\(\{\s*\.\.\.\(ensureNearbyRoom\(\)\?\.screenDeps\(\)/);
-    // spread through the block check (the room is direct contact: a block refuses them)
-    expect(src).toMatch(/\.\.\.blockedAll\([^\n]*ensureNearbyRoom\(agent\)\?\.handlers \?\? \{\}\)/);
+    // spread through the block check (the room is direct contact: a block refuses them): by the shared inbound wiring,
+    // which the web hands the room
+    if (/buildInboundWiring\(/.test(src)) {
+      expect(src).toMatch(/nearbyRoom: ensureNearbyRoom\(agent\)/);
+      expect(read('../../src/v2/inboundWiring.js')).toMatch(/\.\.\.blockedAll\([^\n]*nearbyRoom\?\.handlers \?\? \{\}\)/);
+    } else expect(src).toMatch(/\.\.\.blockedAll\([^\n]*ensureNearbyRoom\(agent\)\?\.handlers \?\? \{\}\)/);
     // an answer reaches the screen through screenDeps (the shared controller re-reads), and opens no thread
     expect(src).not.toMatch(/openNearbyThread\(/);
   });
@@ -35,6 +39,16 @@ describe('the Nearby room reaches both shells', () => {
   it('both shells offer the invite-into-the-room door next to the QR (PLAN-nearby §5)', () => {
     expect(read('../../web/v2/circleApp.js')).toMatch(/announceInvite\(\{ uri: r\.uri, circleId/);
     expect(read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js')).toMatch(/nearbyRoom\?\.announceInvite\?\.\(\{/);
+  });
+
+  it('both shells say the announce\'s answer through announceInviteText, and neither picks its words itself', () => {
+    // a shell that chose the words had two refusals for three causes: a device outside the room read "0 of 2" (2026-12-07)
+    for (const src of [read('../../web/v2/circleApp.js'), read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js')]) {
+      expect(src).toMatch(/announceInviteText\(/);
+      expect(src, 'the invite with no relay says so, in the shared words').toMatch(/announceReachNote\(/);
+      expect(src).not.toMatch(/circle\.invite\.announce_nearby_needs_point/);
+      expect(src).not.toMatch(/circle\.invite\.announce_nearby_(done|nobody|failed|not_in_room)/);
+    }
   });
 
   it('mobile: the bundle builds the binding, the host spreads screenDeps(), the router spreads handlers', () => {

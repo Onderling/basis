@@ -37,6 +37,7 @@ import { MemberMapCache }    from './lib/MemberMapCache.js';
 import { PushRegistryCache } from './lib/PushRegistryCache.js';
 import { createContactBook, moveContactsFromMemberMap } from './lib/ContactBook.js';
 import { createMessageRequests } from './lib/MessageRequests.js';
+import { createOfferingAsks } from './lib/OfferingAsks.js';
 import { createSharedCards } from './lib/SharedCards.js';
 import { createMemorySelfProfile } from './lib/selfProfile.js';
 import { wireChat }          from './chat/wireChat.js';
@@ -225,7 +226,7 @@ export async function createNeighbourhoodAgent({
   // The membership rider (host-injected): the device-log emitter + verified reader — see skills/index.js.
   membershipEmit,
   membershipRead,
-  currentPersonKey,
+  joinPairFor,
   // The person's own profile (host-injected over the persona record, see lib/selfProfile.js); absent → in memory.
   selfProfile = null,
   // The contact book's home (host-injected): the own-devices store + which self a row is written as (lib/ContactBook.js).
@@ -471,6 +472,8 @@ export async function createNeighbourhoodAgent({
   // first messages from people the person did not choose, and the people they blocked: beside the book, on the same
   // store, written as the same selves (lib/MessageRequests.js)
   const messageRequests = createMessageRequests({ store: contacts.ownStore, selfFor: selfOfPersona });
+  // questions circle members put to the person about what they offer: same store, same selves (lib/OfferingAsks.js)
+  const offeringAsks = createOfferingAsks({ store: contacts.ownStore, selfFor: selfOfPersona });
   // the contact links the person handed out, each let on for its first opener only: same store, same selves (lib/SharedCards.js)
   const sharedCards = createSharedCards({ store: contacts.ownStore, selfFor: selfOfPersona });
   // …and what the old book held (MemberMap contact entries) moves into it once, before anything reads it
@@ -531,6 +534,7 @@ export async function createNeighbourhoodAgent({
     contacts,   // the person's contacts (above)
     messageRequests,   // requests from people not chosen, and the block list (above)
     sharedCards,       // the contact links handed out (above)
+    offeringAsks,      // questions about what the person offers (above)
   };
 
   // track bulk-sync state on the bundle so the UI
@@ -594,7 +598,7 @@ export async function createNeighbourhoodAgent({
       circleSignerFor, // circle-scoped spine signing (principle 5) — absent → legacy global-identity signer
       membershipEmit,  // the membership rider's device-log emitter (absent → the store-based spine path)
       membershipRead,  // the rider's verified statement reader for the roster fold
-      currentPersonKey,
+      joinPairFor,
       selfProfile: selfProfile ?? createMemorySelfProfile(),   // the person's own profile (handle, name, away, place)
       rulesUpdateEmit, // the rules-update rider's governance-lane emitter (absent → store-local only)
       // The per-user address-fallback setting, when the host supplies one (absent → the skills'

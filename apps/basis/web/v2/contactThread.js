@@ -15,8 +15,10 @@ import { sectionsOf } from '../../src/v2/screenSections.js';
 import { buildDeliveryChip } from './circleView.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { returnedMarkerKey } from '../../src/v2/contactDelete.js';
-import { heldNoteKey } from '../../src/v2/heldNote.js';
+import { heldNoteKey, heldNoteDismissable } from '../../src/v2/heldNote.js';
+import { offeringTurnLine } from '../../src/v2/offeringAskTurn.js';
 import { paintFace } from './faceView.js';
+import { CONTACT_NKN_CHOICES, CONTACT_NKN_ASK } from '../../src/v2/contactNkn.js';
 import { buildAttachControl } from './attachControl.js';
 
 // Privacy-badge palette (§10c) — the discrete states map to Onderling status tokens (mirrors
@@ -44,8 +46,9 @@ export function renderContactThread(container, {
   // retryable chip calls `onRetryDelivery(messageId)`. All optional: absent, the bubble says nothing, as before.
   deliveryStateFor = null,
   deliveryReasonFor = null,
+  deliveryRelayGaveUpFor = null,   // the relay's give-up (the map's `relayGaveUpOf`): a retry hint beside the rung
   onRetryDelivery = null,
-  attachMenu = [],          // the contact-scoped "+" entries (attachEntriesFor({scope: 'contact'}))
+  attachMenu = [],         // the contact-scoped "+" entries (attachEntriesFor({scope: 'contact'}))
   onAttachCommand = null,   // (entry) => dispatch it to this contact; absent → no "+"
   face = null,       // the contact's picture as the pair circle carries it (a sealed media ref) — null = the initial
   resolvePicture = null,   // opens it with the pair circle's media opener; absent → the initial
@@ -58,6 +61,7 @@ export function renderContactThread(container, {
   onSend,
   onBack,
   onButtonTap,
+  onDismissNote = null,   // (turn) => put away the remark on a question that could not go to the list
   onSkillTap,
   inputValue = '',   // pre-fill the composer (inline edit: ✏ a point → its text appears, editable)
   inputHint = '',    // optional placeholder override (e.g. "Editing point N")
@@ -66,7 +70,7 @@ export function renderContactThread(container, {
   floor = null,            // the contact's pre-send floor, when declared: { label } — said once under the header
   privacy = null,          // per-circle privacy indicator (§10c): { level:'quiet'|'sharing'|'risk', icon, label, pulse? }
   onPrivacyTap = null,     // tap the badge → the surface's why/change affordance (surface.showPrivacy)
-  sealed = null,           // what a direct message here is sealed to: { level:'person'|'device', label } (the shared contact seal mark); null = not decided yet
+  sealed = null,           // what a direct message here is sealed to: { level, nameLabel, header: { label, explain } | null } (the shared contact seal mark); null = not read yet
   hidden = null,           // L106: is this contact hidden from Contacten? true/false paints Verbergen/Tonen; null = not a person (a bot) → no control
   onToggleHidden = null,   // (hidden: boolean) => void — the person's own act; a message from the contact does the same as `false`
   contactId = null,        // the thread's key, on the root as data-contact-id — what a probe reads to name the open thread
@@ -74,6 +78,11 @@ export function renderContactThread(container, {
   onDelete = null,         // L114: () => void — delete this contact (the shell confirms first); a person's thread only
   self = null,             // who you are in this thread (`contactThreadSelf`: `{id, name}`); its avatar, top right, opens the lens
   deletedAt = null,        // L114: when this contact was deleted — a return after it says "verwijderd", not "verborgen"
+  nkn = null,              // NKN for this person (`contactNknState`): the period, ended, and whether to ask; null = nothing to switch
+  onSetNkn = null,         // (choice) => void — a period or 'off', through household.setNknChoice
+  nknAskClosed = false,    // the person closed the question for this open ("Not now")
+  onCloseNknAsk = null,
+  onOpenPoints = null,     // "always" is set under the connection points
 } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'contactThread.js');
@@ -123,20 +132,37 @@ export function renderContactThread(container, {
     header.appendChild(badge);
     if (privacy.pulse) _ensurePrivacyPulseKeyframes();
   }
-  // What a direct message here is sealed to. Sealed to the PERSON: this device holds their current person key,
-  // so a device they revoke cannot read it. Sealed to the DEVICE only: no key on record yet — as before; their
-  // next card or a shared circle brings it. The host decides (the agent's own seal resolution); this paints.
-  if (sealed && (sealed.level === 'person' || sealed.level === 'device') && sealed.label) {
-    const mark = document.createElement('span');
-    mark.className = `cc-cthread__sealed cc-cthread__sealed--${sealed.level}`;
-    mark.dataset.level = sealed.level;
-    Object.assign(mark.style, {
-      marginLeft: '8px', fontSize: '12px', lineHeight: '1.4', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '4px',
-      color: sealed.level === 'person' ? 'var(--green)' : 'var(--ink-soft)',   // the theme's status green / ink-soft (both schemes)
-    });
-    mark.textContent = `${sealed.level === 'person' ? '🔐' : '🔒'} ${sealed.label}`;
-    mark.title = sealed.label;
-    header.appendChild(mark);
+  // What a direct message here is sealed to (the shared `contactSealMark`; the host decides, this paints). Sealed to the
+  // PERSON is the normal case and the header says nothing; a tap on the name gives it in words. Sealed to a DEVICE
+  // only (or not read: the weaker case, so silence is never a guess), one plain line, its explanation behind a tap.
+  // the level as a fact on the header in both cases (what a reader or a walk asks), painted or not
+  if (sealed?.level) header.dataset.sealLevel = sealed.level;
+  const sealNote = document.createElement('p');
+  sealNote.className = 'cc-cthread__sealed-note';
+  sealNote.hidden = true;
+  const toggleNote = (text) => {
+    const open = !sealNote.hidden && sealNote.dataset.text === text;
+    sealNote.hidden = open;
+    sealNote.dataset.text = text;
+    sealNote.textContent = text;
+  };
+  if (sealed?.nameLabel) {
+    title.classList.add('cc-cthread__title--tappable');
+    title.tabIndex = 0;
+    title.setAttribute('role', 'button');
+    title.title = sealed.nameLabel;
+    title.addEventListener('click', () => toggleNote(sealed.nameLabel));
+    title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleNote(sealed.nameLabel); } });
+  }
+  if (sealed?.header?.label) {
+    const line = document.createElement('button');
+    line.type = 'button';
+    line.className = `cc-btn cc-btn--ghost cc-cthread__sealed cc-cthread__sealed--${sealed.level}`;   // a text button of the family
+    line.dataset.level = sealed.level;
+    line.textContent = `${sealed.header.label} \u203A`;
+    line.setAttribute('aria-label', sealed.header.label);
+    line.addEventListener('click', () => toggleNote(sealed.header.explain ?? sealed.header.label));
+    header.appendChild(line);
   }
   // language picker (feedback thread): the participant chooses the BOT's language; the whole thread re-renders.
   if ((langValue === 'nl' || langValue === 'en') && typeof onLangChange === 'function') {
@@ -187,6 +213,24 @@ export function renderContactThread(container, {
     });
     menuItems.push(hide);
   }
+  // NKN FOR THIS PERSON (contactNkn.js): a period, off, or always; only when their card names an NKN address
+  if (nkn && typeof onSetNkn === 'function') {
+    const wrap = document.createElement('label');
+    wrap.className = 'cc-cthread__nkn';
+    wrap.append(document.createTextNode(`${tr('circle.nkn.contact_label')} `));
+    const pick = document.createElement('select');
+    pick.className = 'cc-cthread__nkn-pick';
+    for (const choice of CONTACT_NKN_CHOICES) {
+      const o = document.createElement('option');
+      o.value = choice;
+      o.textContent = tr(`circle.nkn.choice_${choice}`);
+      pick.appendChild(o);
+    }
+    pick.value = nkn.choice;
+    pick.addEventListener('change', () => onSetNkn(pick.value));
+    wrap.appendChild(pick);
+    menuItems.push(wrap);
+  }
   // DELETE (L114): hide + leave the pair circle, a relationship act. The shell asks first (the confirm is the undo).
   if (typeof hidden === 'boolean' && typeof onDelete === 'function') {
     const del = document.createElement('button');
@@ -213,12 +257,53 @@ export function renderContactThread(container, {
   }
   if (acts.childElementCount) header.appendChild(acts);
   container.appendChild(header);
+  container.appendChild(sealNote);
   // The pre-send floor, said where the participant reads before typing: personal details are removed on
   // this device before a message leaves it. Only for a contact that declared it.
   if (floor && floor.label) {
     const note = document.createElement('div');
     note.className = 'cc-cthread__floor';
     note.textContent = `🛡 ${floor.label}`;
+    container.appendChild(note);
+  }
+  // NKN FOR THIS PERSON, said under the header: the question when their card names NKN only and it is off for them (an
+  // hour, a day, a week; always lives under the connection points), else a period that ran out, said as ended
+  if (nkn && typeof onSetNkn === 'function' && nkn.ask && !nknAskClosed) {
+    const box = document.createElement('div');
+    box.className = 'cc-cthread__nkn-ask';
+    const q = document.createElement('p');
+    q.textContent = tr('circle.nkn.ask');
+    box.appendChild(q);
+    for (const choice of CONTACT_NKN_ASK) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cc-btn';
+      b.dataset.nkn = choice;
+      b.textContent = tr(`circle.nkn.choice_${choice}`);
+      b.addEventListener('click', () => onSetNkn(choice));
+      box.appendChild(b);
+    }
+    if (typeof onOpenPoints === 'function') {
+      const always = document.createElement('button');
+      always.type = 'button';
+      always.className = 'cc-btn cc-btn--quiet';
+      always.textContent = tr('circle.nkn.ask_always');
+      always.addEventListener('click', () => onOpenPoints());
+      box.appendChild(always);
+    }
+    if (typeof onCloseNknAsk === 'function') {
+      const later = document.createElement('button');
+      later.type = 'button';
+      later.className = 'cc-btn cc-btn--quiet';
+      later.textContent = tr('circle.nkn.ask_not_now');
+      later.addEventListener('click', () => onCloseNknAsk());
+      box.appendChild(later);
+    }
+    container.appendChild(box);
+  } else if (nkn?.ended) {
+    const note = document.createElement('div');
+    note.className = 'cc-cthread__floor';
+    note.textContent = tr('circle.nkn.contact_ended');
     container.appendChild(note);
   }
 
@@ -243,6 +328,14 @@ export function renderContactThread(container, {
       const note = document.createElement('div');
       note.className = 'cc-cthread__system cc-cthread__held';
       note.textContent = tr(heldKey);
+      if (typeof onDismissNote === 'function' && m.messageId && heldNoteDismissable(m.held)) {
+        const away = document.createElement('button');
+        away.type = 'button';
+        away.className = 'cc-btn cc-btn--quiet cc-cthread__held-dismiss';
+        away.textContent = tr('circle.contacts.held.dismiss');
+        away.addEventListener('click', () => onDismissNote(m));
+        note.append(' ', away);
+      }
       log.appendChild(note);
     }
     const row = document.createElement('div');
@@ -258,6 +351,14 @@ export function renderContactThread(container, {
       const ref = document.createElement('div');
       ref.className = 'cc-cthread__reply-ref';
       ref.textContent = tr('circle.contacts.reply_to_post');
+      bubble.prepend(ref);
+    }
+    // a question about something offered, or the answer to one, says so above its words (shared `offeringTurnLine`)
+    const about = offeringTurnLine(m);
+    if (about) {
+      const ref = document.createElement('div');
+      ref.className = 'cc-cthread__reply-ref cc-cthread__offering-ref';
+      ref.textContent = tr(about.key, about.params);
       bubble.prepend(ref);
     }
     // A received peer-wire FILE rides the turn ({id, name, mime, size, dataB64} — the thread is its
@@ -308,6 +409,7 @@ export function renderContactThread(container, {
       const chip = buildDeliveryChip(deliveryStateFor(m.messageId), {
         tr, rowId: m.messageId, onRetryDelivery,
         reason: typeof deliveryReasonFor === 'function' ? deliveryReasonFor(m.messageId) : null,
+        relayGaveUp: typeof deliveryRelayGaveUpFor === 'function' ? deliveryRelayGaveUpFor(m.messageId) : null,
       });
       if (chip) meta.appendChild(chip);
       bubble.appendChild(meta);
@@ -380,7 +482,7 @@ export function renderContactThread(container, {
   // contact thread (`attachEntriesFor({scope: 'contact'})`); the host dispatches the picked one to THIS contact. A walk
   // found no way to send a file to a contact here but the `/send-file` slash.
   const attach = buildAttachControl({
-    attachMenu, onAttachCommand, cls: (s) => `cc-cthread__${s}`, tr, menuLabelKey: 'circle.view.attach',
+    attachMenu, onAttachCommand, cls: (s) => `cc-cthread__${s}`, tr, menuLabelKey: 'circle.view.attach', title: tr('circle.view.attach_title', { name }),
   });
   if (attach) composer.appendChild(attach);
   const suggestEl = document.createElement('ul');

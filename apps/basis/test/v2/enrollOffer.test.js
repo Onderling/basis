@@ -13,8 +13,9 @@
  * device's projection derives a real roster, and fanned membership statements — refused before
  * for want of binding rows — land and fold on top.
  */
+import { serveMembersOnly } from '../../src/v2/circleLanes.js';
 import { describe, it, expect, afterAll } from 'vitest';
-import { InternalTransport, AgentIdentity } from '@onderling/core';
+import { InternalTransport, AgentIdentity, packValue, checksum, base32FromBytes } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import {
   bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, bindCircleAddresses,
@@ -33,7 +34,7 @@ import {
 } from '../../src/v2/enrollOffer.js';
 import { EventLog } from '../../src/eventLog.js';
 
-const CIRCLE = 'enroll-offer-circle';
+let CIRCLE;
 
 const memStorage = () => {
   const m = new Map();
@@ -56,7 +57,7 @@ function wireMembershipReceiver(node) {
 /** The membership catch-up pair (serve + receive), wired per-test exactly as the shells wire it —
  *  the consume's membership pull is answered through this. */
 function wireMembershipCatchUp(node) {
-  const cu = makeGovernanceCatchUp({
+  const cu = makeGovernanceCatchUp({ ...serveMembersOnly(node.agent),
     rail: node.agent.membershipRail,
     sendToPeer: (addr, payload) => node.agent.sendPeerMessage(addr, payload),
     subtypes: MEMBERSHIP_CATCHUP_SUBTYPES,
@@ -97,8 +98,10 @@ describe('the enroll offer — encode/parse', () => {
 
     expect(parseEnrollOffer('onderling-connect://abc').reason).toBe('not-an-enroll-uri');
     expect(parseEnrollOffer(ENROLL_SCHEME + '!!!').reason).toBe('unreadable');
-    expect(parseEnrollOffer(ENROLL_SCHEME + btoa(JSON.stringify({ v: 9 })).replace(/=+$/, '')).reason).toBe('wrong-version');
-    expect(parseEnrollOffer(ENROLL_SCHEME + btoa(JSON.stringify({ v: 1, c: [] })).replace(/=+$/, '')).reason).toBe('incomplete');
+    // a well-formed code (the pack, its checksum, base32) that says the wrong thing
+    const packed = (obj) => { const body = packValue(obj); return ENROLL_SCHEME + base32FromBytes([...body, ...checksum(body)]); };
+    expect(parseEnrollOffer(packed({ v: 9 })).reason).toBe('wrong-version');
+    expect(parseEnrollOffer(packed({ v: 1, c: [] })).reason).toBe('incomplete');
     expect(() => encodeEnrollOffer({ circles: [] })).toThrow();
   });
 
@@ -157,7 +160,7 @@ describe('the enroll offer — the transport-bootstrap corridor over the real ha
     ]);
     bus = await connectNodesOverBus([B, A]);
     for (const n of [B, A]) { wireMembershipReceiver(n); wireMembershipCatchUp(n); }
-    await createCircle(B, { groupId: CIRCLE, name: 'Enroll offer' });
+    await createCircle(B, { setId: (id) => { CIRCLE = id; }, name: 'Enroll offer' });
     const okJoin = await joinExistingCircle(B, A, { groupId: CIRCLE, handle: 'anna' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([B, A], CIRCLE);
@@ -282,7 +285,7 @@ describe('the enroll offer — the sibling is not there when the new device firs
     ]);
     bus = await connectNodesOverBus([B, A]);
     for (const n of [B, A]) { wireMembershipReceiver(n); wireMembershipCatchUp(n); }
-    await createCircle(B, { groupId: CIRCLE, name: 'Enroll offer' });
+    await createCircle(B, { setId: (id) => { CIRCLE = id; }, name: 'Enroll offer' });
     const okJoin = await joinExistingCircle(B, A, { groupId: CIRCLE, handle: 'anna' });
     expect(okJoin.joined?.ok, JSON.stringify(okJoin.joined)).toBe(true);
     await bindCircleAddresses([B, A], CIRCLE);

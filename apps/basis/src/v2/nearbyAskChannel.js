@@ -21,6 +21,7 @@
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { ASK_MAX_TEXT, ASK_MAX_TTL_MS, isAskLive } from './nearbyAsks.js';
+import { sendWentOut } from './deliveryState.js';
 
 /** Message kind on the wire. Namespaced so a room message cannot be confused with app traffic. */
 export const ASK_MESSAGE = 'nearby-ask';
@@ -30,6 +31,13 @@ export const ANSWER_MESSAGE = 'nearby-answer';
 // Parameter register (#36) — a wire cap on tags per ask (scope:device, kind:internal — a safety bound, not a
 // user preference). `param()` returns 8 unchanged.
 export const ASK_MAX_TAGS = param({ key: 'nearby.ask.maxTags', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 8 });
+
+/**
+ * How long a fan waits before it answers (ms). A send to a peer that never answers waits out its own transport timeouts
+ * (30 s and 76 s on two phones, 2026-12-08), and the line the person reads waited for the slowest. Past this window a
+ * send still going is said as waiting (`held`); it carries on, and its own outcome stays with the transport.
+ */
+export const NEARBY_FAN_ANSWER_MS = param({ key: 'nearby.fan.answerWithinMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5000 });
 
 /**
  * @param {object} deps
@@ -69,18 +77,34 @@ export function createAskChannel({ listPeers = () => [], sendTo, now = () => Dat
     async broadcastKind(subtype, body) {
       const peers = listPeers() ?? [];
       let sent = 0; let failed = 0; let reached = 0;
-      for (const peer of peers) {
+      // who it did NOT reach, and why: `failed` (no connection, the send threw or had no address) or `held` (sent, and
+      // waiting until they answer). The asker reads it ("Asked 1 of 2: not reached Kees, no connection"), in peer order.
+      const outcome = new Map();
+      // ALL AT ONCE: each send waits out its own handshake, so a peer that never answers (a device on another version,
+      // one gone from the wifi) costs its own timeout and nobody else's. One after another, a silent peer early in the
+      // fan held a line to the rest of the room for about 38 s (two phones, 2026-11-27).
+      // …and the ANSWER does not wait for the slowest either: within the window, a send still going reads as waiting
+      const settled = new Set();
+      const fan = Promise.all(peers.map(async (peer) => {
         const address = peer?.pubKey ?? peer?.id ?? null;
-        if (!address || typeof sendTo !== 'function') { failed += 1; continue; }
+        if (!address || typeof sendTo !== 'function') { failed += 1; if (address) outcome.set(address, 'failed'); return; }
         try {
           const r = await sendTo(address, { subtype, ...body });
           sent += 1;
           // `reached` is what the transport confirms it handed over (`delivered`), not what we attempted:
           // a send that is HELD for an unreachable peer is a send, not a room that heard.
-          if (r?.delivered === true) reached += 1;
-        } catch (err) { failed += 1; report(err, `broadcast:${subtype}`); }
-      }
-      return { sent, failed, reached, peers: peers.length };
+          if (sendWentOut(r)) reached += 1; else outcome.set(address, 'held');
+        } catch (err) { failed += 1; outcome.set(address, 'failed'); report(err, `broadcast:${subtype}`); }
+        finally { settled.add(address); }
+      }));
+      let timer = null;
+      await Promise.race([fan, new Promise((resolve) => { timer = setTimeout(resolve, NEARBY_FAN_ANSWER_MS); })]);
+      clearTimeout(timer);
+      const addressOf = (p) => p?.pubKey ?? p?.id ?? null;
+      const going = peers.map(addressOf).filter((a) => a && !settled.has(a));
+      const left = peers.map(addressOf).filter((a) => a && (outcome.has(a) || going.includes(a)))
+        .map((address) => ({ address, why: outcome.get(address) ?? 'held' }));
+      return { sent, failed, reached, peers: peers.length, left };
     },
 
     /**

@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * The kinds table declares what a receiver ACCEPTS a kind with; the rails choose their verifier at wiring time.
  * Two layers holding one fact — this pins the agreement, so a rail that changes its default verifier, or a kind
@@ -52,10 +53,14 @@ describe('the rails DEFAULT to the verifier the table names (the runtime side of
   // Each rail exposes no getter for its verifier, so the pin reads the module import each rail defaults to.
   // Source-level: the default expression in each factory names one of the four verifier functions.
   const railSource = async (path) => (await import('node:fs')).readFileSync(new URL(path, import.meta.url), 'utf8');
+  // …and a content lane hands it the log and its kept lines: without them a line a person said before a re-key is lost
+  // for whoever was away (retiredContentCut.js).
+  const CONTENT = 'rosterBindingVerifier(callSkill, { eventLog, onAwaitingCut: left.awaiting })';
   const cases = [
-    ['items', '../../src/v2/itemsRail.js', 'rosterBindingVerifier(callSkill)'],
-    ['chat-message', '../../src/v2/chatRail.js', 'rosterBindingVerifier(callSkill)'],
-    ['governance', '../../src/v2/governanceAppWiring.js', 'rosterBindingVerifier(callSkill)'],
+    ['items', '../../src/v2/itemsRail.js', CONTENT],
+    ['chat-message', '../../src/v2/chatRail.js', CONTENT],
+    // …and names which of its kinds decide for others: those need the proof (membershipRail.js)
+    ['governance', '../../src/v2/governanceAppWiring.js', CONTENT.replace(' })', ', needsProof: decidesForOthers })')],
     ['membership', '../../src/v2/membershipRail.js', 'membershipBindingVerifier(callSkill'],
     ['key-event', '../../src/v2/keyRail.js', 'keyBindingVerifier(callSkill'],
   ];

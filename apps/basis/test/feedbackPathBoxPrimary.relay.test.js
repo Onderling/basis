@@ -28,13 +28,12 @@ import { fileURLToPath } from 'node:url';
 import { VaultMemory } from '@onderling/vault';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, createCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, createCircle, bindCircleAddresses, until, teardown, pairCircleWith } from './support/pairRealAgents.js';
 import { seedContactCard } from '../src/v2/seededContact.js';
 import { pinboardContactToRow } from '../src/v2/contactsSource.js';
-import { pairCircleIdFor } from '../src/v2/pairRoster.js';
 
 const RUNNER = fileURLToPath(new URL('../bin/device-runner.mjs', import.meta.url));
-const CIRCLE = 'thuis-primary-box';
+let CIRCLE;
 
 const cardFrom = (out) => /onderling-contact:\/\/([A-Za-z0-9_-]+)/.exec(out)?.[0] ?? null;
 const walkLog = (dir) => readdirSync(dir).filter((f) => f.startsWith('walk-log-')).flatMap((f) =>
@@ -60,7 +59,7 @@ describe('the feedback path with the box as PRIMARY device and the web app besid
     const vaults = { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), pinboardPersistDb: { path: path.join(dataDir, 'web-pinboard-state.json') } };
     web = await bootRealAgentNode('maker-web', { contactChannel: true, pairRoster: true, agentOpts: { ...vaults, deviceLog: new EventLog({ initial: [], muted: [] }) } });
     await web.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => web._routerRef.fn?.(env), awaitRelayReady: true });
-    await createCircle(web, { groupId: CIRCLE, name: 'Thuis' });
+    await createCircle(web, { setId: (id) => { CIRCLE = id; }, name: 'Thuis' });
     await bindCircleAddresses([web], CIRCLE);
     // The box: enrolled from the web device's offer, then started AS THE PRIMARY DEVICE (the deploy default).
     const env = { PATH: process.env.PATH, HOME: dataDir, ONDERLING_RELAY_URL: relay.url, BASIS_VAULT_PASSPHRASE: 'test-only-passphrase', ONDERLING_PRIMARY_DEVICE: '1' };
@@ -128,14 +127,16 @@ describe('the feedback path with the box as PRIMARY device and the web app besid
     // The pair roster (L105) forms on the first exchange: the box — the maker's device that took the first
     // message — founds it or joins it, as both shells do. Since 2026-09-19 the box speaks it; before, the second
     // message rode a route to a per-circle address the box had never registered, and the fallback carried it.
-    const pairId = pairCircleIdFor(visitor.pubKey, web.pubKey);
-    const formed = await until(async () => {
+    // the pair circle as the visitor's app finds it (its id is the founder's mint), and the book row naming it
+    const pairId = await pairCircleWith(visitor, web.pubKey, { timeout: 25_000 }).catch(() => null);
+    const formed = pairId && await until(async () => {
       const res = await visitor.agent.callSkill('pinboard', 'listContacts', {});
       const row = (res?.contacts ?? []).find((c) => c.webid === web.pubKey);
       return row?.pairCircleId === pairId ? row : null;
     }, { timeout: 25_000, step: 500 });
     expect(formed, `the pair roster never formed on the visitor's side — the box did not answer the request or join:\n${box.out.slice(-1500)}`).toBeTruthy();
-    const route = await visitor.pairRoster.routeFor(web.pubKey);
+    // the row names the circle first; the box's own address in it comes with its announcement, a message later
+    const route = await until(async () => { const r = await visitor.pairRoster.routeFor(web.pubKey); return r?.circleId === pairId ? r : null; }, { timeout: 25_000, step: 250 }).catch(() => null);
     expect(route?.circleId, 'the visitor\'s next message has a route over the pair roster').toBe(pairId);
     expect(route?.to, 'the route names the maker\'s per-circle address there — a real address, not the profile').toBeTruthy();
     expect(route.to).not.toBe(web.pubKey);

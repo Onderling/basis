@@ -65,7 +65,7 @@ export async function createDriver({ iconsDir, exec: execImpl } = {}) {
         run(cmd, (err) => {
           if (err) {
             // eslint-disable-next-line no-console
-            console.log(`folio tray [linux]: ${stateName} (${text})`);
+            console.log(`folio tray [linux]: ${stateName} (${text})`);   // log-content-ok: the tray's own state
           }
           res();
         });

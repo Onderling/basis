@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { startRelay } from '../src/server.js';
-import { openClient, send, addr } from './helpers/provenClient.js';
+import { openClient, send, addr, seenBefore } from './helpers/provenClient.js';
 
 const settle = () => new Promise((r) => setTimeout(r, 80));
 async function waitFor(pred, ms = 1_500) {
@@ -106,6 +106,7 @@ describe('the primary registration', () => {
   });
 
   it('with nobody connected the message is HELD and drains to whoever registers — primary or not', async () => {
+    await seenBefore(url, ANNA);   // Anna's devices registered here before: the relay holds only for addresses it knows
     await dm(1);
     const box = await openClient(url); send(box, { type: 'register', address: ANNA });
     await waitFor(() => received(box).length === 1);

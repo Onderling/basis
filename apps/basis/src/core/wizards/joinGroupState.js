@@ -11,7 +11,7 @@
  * without an explicit polyfill check.
  */
 
-import { inviteRefusalOf, inviteRefusalKey } from '../../v2/inviteRefusals.js';
+import { INVITE_REFUSALS, inviteRefusalOf, inviteRefusalKey } from '../../v2/inviteRefusals.js';
 import { normalizeDriverKind, REVEAL_PRESETS, isRevealPreset } from '@onderling/agent-registry';
 
 // Re-export so the wizards render the reveal-level picker off ONE import (they already
@@ -24,7 +24,7 @@ import { endpointToDialForInvite } from '../../v2/connectionPoints.js';
 import { personaPresetKeys } from '../../v2/memberCards.js';
 import { newPersonaArgs } from '../../v2/newPersona.js';
 import { isKeyLike } from '../../v2/personLabel.js';
-import { parseUntrustedJson } from '@onderling/core';
+import { parseUntrustedJson, decodeInviteUri } from '@onderling/core';
 import { validateHandle } from '@onderling-app/pinboard/lib/handle';
 
 
@@ -84,10 +84,8 @@ export async function loadPriorHandles({ callSkill } = {}) {
  * Decode an invite arg (URL form OR pre-decoded object) and write
  * the result into `state.invite` / `state.inviteParseError`.
  *
- * Supports three URL forms (slash-arg parsers sometimes mangle "://"):
- *   - `onderling-invite://<base64url>`  (canonical)
- *   - `onderling-invite:<base64url>`
- *   - `onderling-invite/<base64url>`
+ * The code is read by `decodeInviteUri` (`../inviteWire.js`): `onderling-invite://<base32>`, also with `:` or `/` after
+ * the scheme (slash-arg parsers sometimes mangle "://"). A cut or altered code is refused whole.
  *
  * And accepts a JSON-encoded invite directly (starts with `{`).
  *
@@ -102,35 +100,14 @@ export function decodeInvite(invite, state) {
     state.invite = invite;
     return;
   }
-  const PREFIX = 'onderling-invite://';
-  let str = String(invite).trim();
-  if (str.startsWith(PREFIX)) {
-    str = str.slice(PREFIX.length);
-  } else if (str.startsWith('onderling-invite:')) {
-    str = str.replace(/^onderling-invite:[/]*/i, '');
-  } else if (str.startsWith('onderling-invite/')) {
-    str = str.replace(/^onderling-invite[/]+/i, '');
+  const str = String(invite).trim();
+  if (str.startsWith('{')) {
+    try { state.invite = parseUntrustedJson(str); } catch (err) { state.inviteParseError = `Bad invite: ${err.message ?? err}`; }
+    return;
   }
-  try {
-    if (str.startsWith('{')) {
-      state.invite = parseUntrustedJson(str);
-      return;
-    }
-    const padded = str.replace(/-/g, '+').replace(/_/g, '/')
-                       + '=='.slice(0, (4 - str.length % 4) % 4);
-    if (typeof globalThis.atob !== 'function') {
-      throw new Error('no base64 decoder available (browser/RN only)');
-    }
-    const bin = globalThis.atob(padded);
-    try {
-      state.invite = parseUntrustedJson(bin);
-    } catch {
-      const snippet = bin.slice(0, 50).replace(/[^\x20-\x7e]/g, '·');
-      throw new Error(`base64 decoded to non-JSON: "${snippet}…" — likely the URL was corrupted in transit (paste mangled?).  Try copy-pasting the full URL again.`);
-    }
-  } catch (err) {
-    state.inviteParseError = `Bad invite: ${err.message ?? err}`;
-  }
+  const decoded = decodeInviteUri(str);
+  if (decoded) { state.invite = decoded; return; }
+  state.inviteParseError = 'Bad invite: the code is cut, altered or not an invite. Try copying the whole link again.';
 }
 
 /* ─── Peer-address population from an invite ─────────────────── */
@@ -324,7 +301,7 @@ export async function loadPersonas({ callSkill } = {}) {
 export function submitErrorText(state, t) {
   if (!state?.submitErrorKey) return state?.submitError ?? null;
   const pid = state.submitErrorParams?.personaId;
-  if (!pid) return t(state.submitErrorKey);
+  if (!pid) return state.submitErrorParams ? t(state.submitErrorKey, state.submitErrorParams) : t(state.submitErrorKey);
   const held = (state.personas ?? []).find((p) => p?.id === pid) ?? { id: pid };
   return t(state.submitErrorKey, { persona: personaLabel(held, t) });
 }
@@ -386,9 +363,25 @@ export function joinNeedsName(state) {
   return !isValidName(joinName(state));
 }
 
-/** The fold starts open when it holds the one thing left to do: a name to give, or a name the circle refused. */
+/**
+ * The fold starts open when it holds the one thing left to do: a name to give, or a name the circle refused. "A name
+ * to give" is read from the PERSONA, not from the field: the first typed letter is already a valid name, and a fold
+ * that shut on it took the field away mid-word (the phone joined as "S" when "Sam" was being typed).
+ */
 export function joinFoldStartsOpen(state) {
-  return joinNeedsName(state) || state?.handleRejected === true;
+  return !isValidName(personaNameOf(state)) || state?.handleRejected === true;
+}
+
+/**
+ * A name typed (or picked) in the fold's name field. The fold that holds the field stays open from then on: a field
+ * must not vanish while someone is typing in it. Both shells call this for every keystroke and every chip.
+ * @returns {object} the same state, changed
+ */
+export function typeJoinName(state, value) {
+  state.handle = typeof value === 'string' ? value : '';
+  state.foldOpen = true;
+  state.handleTyped = true;   // a name the PERSON typed in the fold: the only one that can be another name for this circle
+  return state;
 }
 
 /** The one line naming who joins, or the request for a name when there is none. */
@@ -401,7 +394,7 @@ export function joinAsLine(state, t) {
 
 /**
  * Join as a NEW persona: the real separation (a new persona is a different person to everyone, members included,
- * where a new address only hides the link from the relay). Makes the persona (`agents.createProfile`, the same op
+ * where a new address only hides the link from other relays and members of one circle). Makes the persona (`agents.createProfile`, the same op
  * Mij uses), adds it to the picker and chooses it.
  *
  * The persona is made when this is pressed, before the join is sent. A wizard cancelled afterwards leaves it in Mij,
@@ -470,7 +463,10 @@ export async function loadPersonalRevealDefault({ callSkill } = {}) {
 
 /** Record the joiner's per-circle reveal-preset choice (adjustable, floors at `handle`). */
 export function setJoinReveal(state, preset) {
-  if (isRevealPreset(preset)) state.revealPreset = preset;
+  if (isRevealPreset(preset)) {
+    state.revealPreset = preset;
+    state.revealPicked = true;   // the PERSON's choice: a background read that lands later never replaces it
+  }
   return state;
 }
 
@@ -550,9 +546,10 @@ export function setLinkChoice(state, choice) {
 }
 
 /**
- * The sentence under the address choice, true for what is chosen: a new address hides the link from the relay (not
- * from members of both circles); the same address as in another circle shows the relay and those members that this is
- * one person.
+ * The sentence under the address choice, true for what is chosen: a new address hides the link from other relays and
+ * from members of one circle, not from a relay both circles share (it sees one socket, the per-relay concession) nor
+ * from members of both; the same address as in another circle shows every relay and those members that this is one
+ * person.
  */
 export function addressHintKey(state) {
   return isLinkableChoice(state) ? 'circle.join.wizard.link.hint_same' : 'circle.join.wizard.link.hint';
@@ -629,13 +626,39 @@ export async function prepareJoinIdentity({ state, callSkill, circles, profileId
   // Circle-suggested level rides the invite; shown, NEVER forced.
   const suggested = state.invite?.suggestedReveal;
   state.circleSuggestedReveal = isRevealPreset(suggested) ? suggested : null;
-  // Starting preset = personal default (override is null on first resolve).
-  state.revealPreset = resolveJoinRevealPreset({ personalDefault });
+  // Starting preset = personal default (override is null on first resolve) — a level the person already picked stands.
+  if (!state.revealPicked) state.revealPreset = resolveJoinRevealPreset({ personalDefault });
   // Existing selves = the circles you're already in (each a presentable key).
   state.existingSelves = existingSelvesFrom(Array.isArray(circles) ? circles : [], state.invite?.groupId ?? null);
   // The persona this device is ALREADY in the invited circle as, if it is in it (`secondPersonaRefusal`).
   state.heldAs = heldPersonaIn(circles, state.invite?.groupId ?? null, profileIdOf);
   return state;
+}
+
+/** The persona list as read, plus a persona made in the wizard while the read ran (`joinAsNewPersona`). */
+export function landedPersonas(state, read) {
+  const ids = new Set(read.map((p) => p.id));
+  return [...read, ...(state.personas ?? []).filter((p) => p && !ids.has(p.id))];
+}
+
+/**
+ * The wizard's background reads (the rules, the personas, your names and circles) into an object of their own, for a
+ * shell that renders state snapshots. It holds only what was read; `withJoinLate` lays it over the state of the moment.
+ */
+export async function loadJoinLate({ invite, callSkill, circles, profileIdOf = null } = {}) {
+  const read = { invite };
+  await fetchGroupRules({ state: read, callSkill });
+  read.personas = await loadPersonas({ callSkill });
+  try { await prepareJoinIdentity({ state: read, callSkill, circles, profileIdOf }); } catch { /* safe defaults */ }
+  delete read.invite;
+  return read;
+}
+
+/** The state as it is NOW with the background reads in it: the step, the typed name and every choice made stand. */
+export function withJoinLate(state, read) {
+  const next = { ...state, ...read, personas: landedPersonas(state, read.personas ?? []) };
+  if (state.revealPicked) next.revealPreset = state.revealPreset;
+  return next;
 }
 
 /**
@@ -865,6 +888,8 @@ export async function finalSubmit({
   // repaint mid-submit. Cosmetic by contract: the stage is on `state` either way.
   onStage = null,
 }) {
+  // A join that stands but whose chosen name was not kept: the button writes the record again, never the redeem.
+  if (state?.nameNotKept === true && state.joined) return retryKeepName({ state, callSkill, circleAddressFor });
   let asPersona = null;   // the persona this circle is being joined AS (bound before the redeem), if any
   state.submitting    = true;
   state.submitStage   = 'redeeming';
@@ -877,7 +902,22 @@ export async function finalSubmit({
   // (below), except when the circle refused that name: then the name it refused is in the field, to change.
   const ownField = state.handle;
   state.handle = joinName(state);
+  // ANOTHER NAME IN THIS CIRCLE ONLY (decision 2026-11-06, the fold's optional mask; Frits 2026-11-30: one persona name
+  // everywhere, another only by choice): a name typed in the fold that differs from the persona's own name is this
+  // circle's alone. It rides the redeem and the circle's record, and the persona is not renamed by it. A persona with
+  // no name takes the typed name as its name (below, `setMyHandle`).
+  const personaName = personaNameOf(state);
+  // Only a name the person TYPED in the fold (`typeJoinName`), on a join that may name the persona at all: a pair
+  // roster's join (profileHandle false, its own handle) and a programmatic join with a given handle are not a name
+  // chosen for this circle, and must never wait on (or fail by) the chosen name's record (development, 2026-11-30).
+  state.chosenHandle = (state.handleTyped === true && state.profileHandle !== false
+    && isValidName(personaName) && state.handle !== personaName) ? state.handle : null;
   try {
+    // THE PERSON'S ONE ACT (actState.js `asOneAct`): from here to the redeem's answer is one tap, so the act strip paints
+    // its real end. Step by step it painted the local redeem's invalid-or-expired-code, which is how a join from another
+    // device is MEANT to begin (it sends the wizard to the admin over the peer path), on a join that then worked. The
+    // steps make their calls through the waist the act hands them (`cs`), so only THESE calls are inside the act.
+    const joinSteps = async (cs = callSkill) => {
     // J-CP1 (S4, 2026-07-29) — be ON the circle's endpoint before asking its admin for anything.
     // Best-effort: a join that would have worked over a shared transport must not start failing
     // because a relay was unreachable, so a dial failure is logged and the chain continues.
@@ -891,14 +931,19 @@ export async function finalSubmit({
     const refused = secondPersonaRefusal(state);
     if (refused) throw alreadyInAsError(refused.personaId);
     if (asPersona && state.invite?.groupId) {
-      const bound = await callSkill('household', 'bindCirclePersona', {
+      const bound = await cs('household', 'bindCirclePersona', {
         circleId: state.invite.groupId, personaId: asPersona,
         ...(typeof state.invite.relayUrl === 'string' && state.invite.relayUrl ? { relayUrl: state.invite.relayUrl } : {}),
       }).catch((err) => ({ ok: false, reason: err?.message ?? 'bind-failed' }));
       if (bound?.reason === 'already-in-as') throw alreadyInAsError(bound.personaId);
       if (!bound?.ok) throw Object.assign(new Error(`persona-not-bound: ${bound?.reason ?? 'unknown'}`), { reason: 'persona-not-bound' });
     }
-    const result = await runFinalSubmitChain(state, callSkill, sendPeerRedeem, circleAddressFor, signCircleLink);
+    return runFinalSubmitChain(state, cs, sendPeerRedeem, circleAddressFor, signCircleLink);
+    };
+    const result = typeof callSkill?.asOneAct === 'function'
+      // `failureSaid`: the wizard tells a failed join itself, in words beside its button (submitErrorText)
+      ? await callSkill.asOneAct({ appOrigin: 'pinboard', opId: 'redeemMembershipCode', args: { groupId: state.invite?.groupId ?? null }, failureSaid: true }, joinSteps)
+      : await joinSteps();
     // carry the joiner's declined caps out with the success envelope so the host records
     // them into the member's prefs (`override.capabilityOptOuts`), feeding the gate's admin ∩ user set.
     if (result && Array.isArray(state.capabilityOptOuts) && state.capabilityOptOuts.length) {
@@ -928,35 +973,40 @@ export async function finalSubmit({
     // device's address across every circle it is in and re-read the roster — work that grows with how
     // many circles you have and says nothing about whether the join worked. The stage lives here, where
     // the chain is; both wizards render it (`joinSubmitLabelKey`), neither decides it.
+    // "Connecting" waits for this device's address on the relay and the members' addresses bound, NOT for the
+    // circle's lanes: `makeCircleReachable` starts that pull and settles without it (an open circle repaints when
+    // the answer lands, however late the other members answer).
     state.submitStage = 'connecting';
     if (typeof onStage === 'function') { try { onStage(state.submitStage); } catch { /* cosmetic */ } }
+    // Record this circle membership into the profile registry (restore-data) so a restored device knows its circles + the
+    // handle it used there: the one choke point both the UI and the programmatic path share. Only when handle + a resolved
+    // address are present (the registry setter requires both). The wrapped-key ref is written later (group-key event).
+    // STARTED here, beside the reachability work: after it, the sheet stood on "connecting" for about 7 s more on a phone.
+    let nameKept = null;
+    if (result && result.groupId && state.handle && typeof circleAddressFor === 'function') {
+      // Under the persona it was joined AS: the circle was bound to it before the redeem, so the address computed here IS
+      // that persona's (a join without a persona is the default's, as before).
+      state.joined = { result, asPersona };
+      if (state.chosenHandle) {
+        // A NAME CHOSEN FOR THIS CIRCLE is no longer restore data only: without it on the record the next rename says the
+        // persona's names here. So the join never ends without it: tried again, and a write that still fails is said
+        // (`name_not_kept`); the wizard's button then tries the write again, never the redeem (`retryKeepName`).
+        state.chosenNameAt = Date.now();
+        nameKept = keepChosenName(state, callSkill, circleAddressFor);
+      } else {
+        recordJoinedCircle(state, callSkill, circleAddressFor);
+      }
+    }
     if (result && result.groupId && typeof onJoined === 'function') {
       // …with the invite it redeemed: the circle's connection point is recorded there, before presence and the pull.
       try { await onJoined({ circleId: result.groupId, invite: state.invite ?? null }); }
       catch { /* reachability is repaired on the next circles load either way */ }
     }
-    // Record this circle membership into the profile registry (restore-data) so a restored device knows its
-    // circles + the handle it used there. The one choke point both the UI and programmatic paths share, and
-    // where `state.handle` + `result.groupId` + `circleAddressFor` are all in scope (the `onJoined` seam
-    // carries neither the handle nor, on the web render wizard, itself). Only when handle + a resolved address
-    // are present — an address-less record is invalid (the registry setter requires both). Best-effort AFTER
-    // success: a failure just means the restored-device circle list won't include this one; the join already
-    // succeeded. The wrapped-key ref is written later (group-key event) and is optional in the record.
+    if (nameKept) await nameKept;
     state.submitting = false;
     state.submitStage = null;
-    if (result && result.groupId && state.handle && typeof circleAddressFor === 'function') {
-      try {
-        const address = circleAddressFor(result.groupId);
-        if (address) {
-          // Under the persona it was joined AS: the circle was bound to it before the redeem, so the address just
-          // computed IS that persona's (a join without a persona is the default's, as before).
-          await callSkill('agents', 'setProfileCircleMembership', {
-            id: asPersona ?? 'default', circleId: result.groupId, handle: state.handle, address,
-          });
-        }
-      } catch { /* best-effort restore-data — never fails a completed join */ }
-    }
-    return { result, state };
+    // the chosen name not kept: no result yet, so both wizards stay open and say it (their failure path paints the key)
+    return { result: state.nameNotKept === true ? null : result, state };
   } catch (err) {
     // The join did not happen: a circle bound to a persona for it goes back to the default.
     if (asPersona && state.invite?.groupId && err?.reason !== 'already-in-as-another-persona') {
@@ -1004,6 +1054,11 @@ export async function finalSubmit({
       // again later. The state keeps the decoded invite, so retrying is the same wizard, same step.
       state.submitErrorKey = 'circle.nearbyScreen.join_no_admin';
       state.submitErrorReason = 'admin-unreachable';
+    } else if (err?.reason === 'no-own-route') {
+      // the redeem found no route that carries this self's own address (no relay, no local network up): it was held
+      // and withdrawn, never sent another way. Said as it is, with the fix the joiner has: a connection point.
+      state.submitErrorKey = 'circle.nearbyScreen.join_no_own_route';
+      state.submitErrorReason = 'no-own-route';
     } else if (/rules-acceptance-required/.test(String(err?.message ?? ''))) {
       // The admitting device's rules gate: this circle's agreements must be accepted before joining.
       // The wizard's consent step normally guarantees the acceptance rides the redeem, so this reaches
@@ -1012,11 +1067,11 @@ export async function finalSubmit({
       state.submitError = err?.message ?? String(err);
       state.submitErrorKey = 'circle.errors.rules_acceptance_required';
       state.submitErrorReason = 'rules-acceptance-required';
-    } else if (err?.reason === 'invalid-or-expired-code' || err?.reason === 'join-refused'
-      || /invalid-or-expired-code/.test(String(err?.message ?? ''))) {
-      // The inviter refused: an expired or rotated-away code ("ask for a fresh invite", not "try again later"), or a
-      // refusal it did not name. Both are said in words (inviteRefusals.js), never as the wire's code.
-      const code = err?.reason === 'join-refused' ? 'join-refused' : 'invalid-or-expired-code';
+    } else if (INVITE_REFUSALS.includes(err?.reason) || /invalid-or-expired-code/.test(String(err?.message ?? ''))) {
+      // The inviter refused, with any other code of the closed set: an expired or rotated-away code ("ask for a fresh
+      // invite", not "try again later"), a request without what the joiner brings, or a refusal it did not name. Every
+      // one is said in words (inviteRefusals.js), never as the wire's code.
+      const code = INVITE_REFUSALS.includes(err?.reason) ? err.reason : 'invalid-or-expired-code';
       state.submitError = err?.message ?? String(err);
       state.submitErrorKey = inviteRefusalKey(code);
       state.submitErrorReason = code;
@@ -1072,6 +1127,61 @@ function adminUnreachableError() {
   return e;
 }
 
+/**
+ * The joined circle on the restore list. NOT waited for, as a circle just made is not: the membership stands without it,
+ * and a circle missing from the list is put there at the next boot (restoreListHeal.js), then without the name used there.
+ */
+function recordJoinedCircle({ joined: { result, asPersona }, handle }, callSkill, circleAddressFor) {
+  Promise.resolve().then(() => {
+    const address = circleAddressFor(result.groupId);
+    return address ? callSkill('agents', 'setProfileCircleMembership', { id: asPersona ?? 'default', circleId: result.groupId, handle, address }) : null;
+  }).catch((err) => {
+    if (typeof console !== 'undefined') console.warn(`[restore-data] the joined circle ${String(result.groupId).slice(0, 12)}… is not in the restore list yet (the next boot retries): ${err?.message ?? err}`);
+  });
+}
+
+/** How often the record of a name chosen for one circle is tried before the person is told (and the pause before each). */
+const KEEP_NAME_PAUSES_MS = Object.freeze([0, 400, 1500]);
+
+/**
+ * Write the circle's record WITH the name chosen for it (a dated mark), tried up to three times. Sets
+ * `state.nameNotKept` and the notice key when every try failed; clears both when one succeeded.
+ * @returns {Promise<boolean>} whether the record now holds the mask
+ */
+async function keepChosenName(state, callSkill, circleAddressFor, { pauses = KEEP_NAME_PAUSES_MS } = {}) {
+  const { result, asPersona } = state.joined ?? {};
+  let kept = false;
+  for (const ms of pauses) {
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+    try {
+      const address = circleAddressFor?.(result?.groupId) ?? null;
+      if (!address) continue;
+      const r = await callSkill('agents', 'setProfileCircleMembership', {
+        id: asPersona ?? 'default', circleId: result.groupId, handle: state.handle, address,
+        // the name chosen for this circle only: the roster writer says it here and the persona's names nowhere here
+        chosenName: { handle: state.chosenHandle, at: state.chosenNameAt },
+      });
+      if (r?.ok === true) { kept = true; break; }   // only a write that says so: an answer without `ok` (a refusal, an error) is not kept
+    } catch { /* tried again */ }
+  }
+  state.nameNotKept = !kept;
+  state.submitErrorKey = kept ? null : 'circle.join.wizard.name_not_kept';
+  state.submitErrorParams = kept ? null : { name: state.chosenHandle };
+  return kept;
+}
+
+/**
+ * The wizard's button after a join that stands but whose chosen name was not kept: the record's write again, never the
+ * redeem. Both shells call this in place of `finalSubmit` while `state.nameNotKept` is set.
+ * @returns {Promise<{result: object|null, state: object}>}
+ */
+export async function retryKeepName({ state, callSkill, circleAddressFor, pauses = KEEP_NAME_PAUSES_MS }) {
+  state.submitting = true;
+  const kept = await keepChosenName(state, callSkill, circleAddressFor, { pauses });
+  state.submitting = false;
+  return { result: kept ? state.joined?.result ?? null : null, state };
+}
+
 /** Throw a typed handle-taken error the finalSubmit catch maps to the localised prompt. */
 /** The refusal of a second persona's join of a circle this device is already in (`personaId` = the one it is in as). */
 function alreadyInAsError(personaId) {
@@ -1114,7 +1224,8 @@ async function runFinalSubmitChain(state, callSkill, sendPeerRedeem, circleAddre
     }
     // Path A — membershipCode. The join handle becomes the person's handle — unless the caller said it is for this
     // circle's row only (`profileHandle: false`: the pair roster's derived placeholder for a person without one).
-    if (state.profileHandle !== false) {
+    // A name chosen for this circle only never touches the persona (`state.chosenHandle`, set in finalSubmit).
+    if (state.profileHandle !== false && !state.chosenHandle) {
       // Named by its circle, so the handle lands on the self this circle is bound to. A join AS a persona must never
       // touch the default self: without the circle the call acts as the general self, renaming it — and the default's
       // name then reaches every circle the default is in, tying the persona to it there. (No circle = the Mij path,
@@ -1176,13 +1287,17 @@ async function runFinalSubmitChain(state, callSkill, sendPeerRedeem, circleAddre
           ...(typeof inv.relayUrl === 'string' && inv.relayUrl ? { relayUrl: inv.relayUrl } : {}),
           // a pod-backed circle: the sender adds this device's pod WebID for the admin's read grant
           ...(inv.podBacked === true ? { podBacked: true } : {}),
+          // where the admin is on NKN: a persona may ask there to join a circle its pod will reach it through
+          ...(typeof inv.adminNknAddr === 'string' && inv.adminNknAddr ? { nknAddr: inv.adminNknAddr } : {}),
           shareCard:   !!state.shareAddress,
           peerDisplay: state.handle,
           ...personaArg,
           ...circleAddressArg,
           ...rulesArg,   // the remote path carries the SAME acceptance (task #80) — the admin forwards it onto the join it signs
         });
-      } catch {
+      } catch (err) {
+        // no route that carries this self's own address: not the admin's absence, and the joiner can fix it
+        if (err?.reason === 'no-own-route') throw err;
         throw adminUnreachableError();     // could not even reach them — the clearest offline signal
       }
       if (peerReply?.error === 'handle-taken') throw handleTakenError();
@@ -1230,7 +1345,10 @@ async function runFinalSubmitChain(state, callSkill, sendPeerRedeem, circleAddre
       };
     }
     if (redeem?.ok === false || redeem?.error) {
-      throw new Error(redeem.error ?? "Couldn't redeem code.");
+      // a refusal of the closed set keeps its code, so it is said in words like the inviter's own
+      const err = new Error(redeem.error ?? "Couldn't redeem code.");
+      if (INVITE_REFUSALS.includes(redeem.error)) err.reason = redeem.error;
+      throw err;
     }
     return {
       ok:      true,

@@ -14,7 +14,7 @@ import { CachingDataSource } from '@onderling/local-store';
 import { bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, bindCircleAddresses, teardown } from '../support/pairRealAgents.js';
 
 
-const GID = 'pile-tenants';
+let GID;
 // What pinboard's own medium holds right now, path → row type (written in the clear here, sealed below this layer).
 const held = new Map();   // `${medium}|${path}` → row type (one medium per agent)
 const mediumIds = new WeakMap();
@@ -54,7 +54,7 @@ describe('pinboard\'s pile and member cache after the usual acts', () => {
     const seen = {};
     const take = async (act) => { await new Promise((r) => { setTimeout(r, 400); }); seen[act] = census(); };
     await take('boot');
-    await createCircle(A, { groupId: GID, name: 'Pile' }); await bindCircleAddresses([A], GID); await take('found');
+    await createCircle(A, { setId: (id) => { GID = id; }, name: 'Pile' }); await bindCircleAddresses([A], GID); await take('found');
     await joinExistingCircle(A, B, { groupId: GID, handle: 'bee' }); await joinExistingCircle(A, C, { groupId: GID, handle: 'cee' });
     // the joiners' circle addresses bound, as a shell's presence step binds them after a join (until they are, a send as
     // that address waits — it is never sent as the device's main address instead)

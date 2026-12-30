@@ -37,7 +37,13 @@ lower ceremony, and the whole history reads top-to-bottom.)
 **Alternatives / why:** what else was considered and why the chosen option won.
 
 **Consequences:** *(optional)* what this commits us to, or follow-on work it implies.
+
+**Limits for a person:** unchanged | changed, <the heading on docs/limits-for-a-person.md that now says it>
 ```
+
+The last line is required on every entry dated after the start date the limits page names, once that page exists: the
+page tells a person what a found paper, a lost paper or a removed device means for their account, and it stays true
+only if every decision says whether it changes that (`lint-decisions`).
 
 ## Lifecycle
 

@@ -12,9 +12,14 @@
  *   `url` (the A2A base URL) → the HTTP A2A path (skill dispatch) for a
  *     URL-only agent with no peer address.
  */
+import { contactIdOf, contactParts } from './contactId.js';
+import { loadPersonas } from '../core/wizards/joinGroupState.js';
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { isPairCircleId } from './pairCircleId.js';
-import { personLabel, isKeyLike } from './personLabel.js';
-import { sealedKeyValue } from './localStoreSeal.js';
+import { personLabel, isKeyLike, loadOwnName } from './personLabel.js';
+import { sealedKeyValue, jsonKv } from './localStoreSeal.js';
+import { isCircleAddressRecord } from './circleAddressPeers.js';
+import { feedbackTarget } from './feedbackContact.js';
 
 /** A peer is a bot/agent when it's an A2A/hybrid agent or exposes skills. */
 function isBot(peer) {
@@ -64,11 +69,13 @@ export function bookRowsOf(reply) {
  */
 export function pinboardContactToRow(c) {
   if (!c) return null;
-  const contactId = c.webid ?? c.pubKey;
-  if (!contactId) return null;
+  const person = c.webid ?? c.pubKey;
+  if (!person) return null;
+  const contactId = contactIdOf(person, c.persona);   // whose contact, and who: a person two personas know is two rows
   return {
     contactId,
-    name:       c.displayName ?? c.handle ?? c.webid ?? contactId,
+    webid:      person,
+    name:       c.displayName ?? c.handle ?? person,
     isBot:      false,
     skillCount: 0,
     reachable:  c.reachable !== false,
@@ -87,6 +94,12 @@ export function pinboardContactToRow(c) {
     // Hidden (L106): the person took this contact out of their sight. The row stays — their circles, the thread and
     // the pair roster untouched — Contacten folds it away, and their next message brings them back.
     hidden:     c.hidden === true,
+    // HOW THEY CAN BE REACHED, as their card said: the connection points, and the NKN address it proved. The thread asks
+    // to switch NKN on for a contact whose card names NKN only (`contactNkn.js`).
+    points:     Array.isArray(c.points) ? c.points.filter((p) => typeof p === 'string' && p) : [],
+    // which of you this contact knows (`contactPersona.js`): NKN for them is that persona's switch
+    ...(typeof c.persona === 'string' && c.persona ? { persona: c.persona } : {}),
+    ...(typeof c.nknAddr === 'string' && c.nknAddr ? { nknAddr: c.nknAddr } : {}),
     // …and when the person DELETED them (L114: hidden + the pair circle left) — the return marker reads it
     ...(Number.isFinite(c.deletedAt) ? { deletedAt: c.deletedAt } : {}),
   };
@@ -118,7 +131,42 @@ export function contactRowMeta(c, t) {
   if (c?.pairCircleId) bits.push(t('circle.contacts.connected'));   // the pair roster exists
   if (!c?.isBot && Array.isArray(c?.tags) && c.tags.length) bits.push(c.tags.join(', '));
   if (c && !c.reachable) bits.push(t('circle.contacts.offline'));
+  // one side refuses the other's Basis version (the wire refusal): said on the row, in words, while it stands
+  const wireKey = WIRE_ROW_WORDS[c?.wireRefusal?.side];
+  if (wireKey) bits.push(t(wireKey, { name: c?.name ?? '' }));
+  // …or their Basis answered it could not receive something this device sent (an older build: notUnderstood.js)
+  else if (Array.isArray(c?.notUnderstood) && c.notUnderstood.length) bits.push(t('circle.contacts.not_understood', { name: c?.name ?? '' }));
   return bits.join(' · ');
+}
+
+/** The wire refusal's side → the words on that contact's row: this device older, or theirs. */
+export const WIRE_ROW_WORDS = Object.freeze({
+  'they-refused': 'circle.contacts.wire_older',
+  'we-refused': 'circle.contacts.wire_peer_older',
+});
+
+/**
+ * Stamp each row with what this start knows about its peer's Basis version, at the address a send would go to (`writeTo`)
+ * or its own: the wire refusal that stands (`agent.wireRefusal`), and the subtypes it answered it could not receive
+ * (`agent.notUnderstoodBy`). A row with neither is returned unchanged.
+ * @param {Array<object>} rows
+ * @param {{wireRefusal?: Function, notUnderstoodBy?: Function}|null} agent
+ */
+export function withPeerNotices(rows = [], agent = null) {
+  const wireOf = typeof agent?.wireRefusal === 'function' ? (a) => agent.wireRefusal(a) : null;
+  const nuOf = typeof agent?.notUnderstoodBy === 'function' ? (a) => agent.notUnderstoodBy(a) : null;
+  if (!wireOf && !nuOf) return rows;
+  return rows.map((r) => {
+    let wire = null;
+    let nu = [];
+    for (const a of [r?.writeTo?.peerAddr, r?.peerAddr]) {
+      if (typeof a !== 'string' || !a) continue;
+      if (!wire && wireOf) { try { wire = wireOf(a) ?? null; } catch { wire = null; } }
+      if (!nu.length && nuOf) { try { const got = nuOf(a); nu = Array.isArray(got) ? got : []; } catch { nu = []; } }
+    }
+    if (!wire && !nu.length) return r;
+    return { ...r, ...(wire ? { wireRefusal: wire } : {}), ...(nu.length ? { notUnderstood: nu } : {}) };
+  });
 }
 
 /**
@@ -149,24 +197,39 @@ function sortContactRows(rows) {
  *
  * @param {Array<object>} peerRows   from `listContacts(peerGraph)`
  * @param {Array<object>} pinboardRows  from pinboard `listContacts` → `pinboardContactToRow`
+ * @param {string[]} [threadIds]  the contact ids this device has a thread under: the graph knows a person, not whose
+ *   contact they are, so someone who wrote to a persona and is in no book has the row of that thread
  * @returns {Array<object>}
  */
-export function mergeContacts(peerRows = [], pinboardRows = []) {
+export function mergeContacts(peerRows = [], pinboardRows = [], threadIds = []) {
   const byId = new Map();
-  for (const r of pinboardRows) if (r?.contactId) byId.set(r.contactId, r);
-  for (const r of peerRows) {
-    if (!r?.contactId) continue;
+  const ofPerson = new Map();   // the person → the ids of their rows
+  const add = (id) => { const { webid } = contactParts(id); ofPerson.set(webid, (ofPerson.get(webid) ?? new Set()).add(id)); };
+  for (const r of pinboardRows) if (r?.contactId) { byId.set(r.contactId, r); add(r.contactId); }
+  for (const id of threadIds) if (id) add(id);
+  const rows = peerRows.filter((r) => r?.contactId).flatMap((r) => [...(ofPerson.get(r.contactId) ?? [r.contactId])].map((id) => {
+    const { webid, persona } = contactParts(id);
+    return { ...r, contactId: id, ...(persona ? { webid, persona, ...(r.name === webid ? { name: webid } : {}) } : {}) };
+  }));
+  for (const r of rows) {
     // peer wins — but what only the contact book knows (the trust level, the pair roster) rides along, and so
     // does the NAME when the graph has none: a peer row that only knows the address names itself by it, and
     // letting that win renamed the seeded contact to a key the moment a first message put them in the graph
     // (2026-09-19: "Wilfred is gone, a random-string contact instead").
     const book = byId.get(r.contactId);
-    const nameless = !r.name || r.name === r.contactId || r.name === r.peerAddr;
+    const nameless = !r.name || r.name === personOf(r) || r.name === r.peerAddr;
     byId.set(r.contactId, book ? {
       ...r,
-      ...(nameless && book.name && book.name !== book.contactId ? { name: book.name } : {}),
+      ...(nameless && book.name && book.name !== personOf(book) ? { name: book.name } : {}),
       ...(book.trustLevel && !r.trustLevel ? { trustLevel: book.trustLevel } : {}),
       ...(book.pairCircleId ? { pairCircleId: book.pairCircleId } : {}),
+      // WHAT THE CARD SAID: how they are reached (its points, the NKN address it proved), which of you they know, and the
+      // person's own tags. The graph never knows these; a co-member in the graph lost them and with them the thread's
+      // "NKN for this person" (phone walk 2026-12-06).
+      ...(Array.isArray(book.points) && book.points.length ? { points: book.points } : {}),
+      ...(typeof book.nknAddr === 'string' && book.nknAddr ? { nknAddr: book.nknAddr } : {}),
+      ...(typeof book.persona === 'string' && book.persona ? { persona: book.persona } : {}),
+      ...(Array.isArray(book.tags) && book.tags.length ? { tags: book.tags } : {}),
       // the hidden mark is the book's alone — a graph row (a greeting, a first message) never un-hides what the person
       // hid — and a row the book knows says so (`source`), which is what makes it hideable at all
       source: 'contact',
@@ -191,7 +254,8 @@ export function mergeContacts(peerRows = [], pinboardRows = []) {
  * seen in the trace as `refused a validly-signed envelope … canonical identity`. The shell hands in
  * the device's own address→person read (`agent.identityOfAddress`, the one place that links a
  * person's per-circle addresses back to one person — Frits, 2026-09-03: a surface that names a person
- * keys on it); an address that resolves to someone else is skipped.
+ * keys on it); an address that resolves to someone else is skipped. That answer goes when the circle is left or the
+ * member moves to another address, so the record says it too (`circleAddressPeers.js`) and is skipped for good.
  *
  * I AM NOT MY OWN CONTACT (2026-09-19). The graph also collects the addresses MY OWN DEVICES speak as: the person-key
  * address every device of mine shares (the box greets the phone with it on enrol; the carried turns ride it), the
@@ -219,7 +283,7 @@ export async function listContacts(peerGraph, { identityOf = null, ownAddresses 
   let mine = new Set();
   if (typeof ownAddresses === 'function') { try { mine = new Set(((await ownAddresses()) ?? []).filter((a) => typeof a === 'string' && a)); } catch { mine = new Set(); } }
   const isMe = (peer) => mine.has(peer?.pubKey) || mine.has(peer?.url);
-  const rows = peers.filter((p) => !isMe(p) && !isAlias(p)).map(peerToContactRow).filter(Boolean);
+  const rows = peers.filter((p) => !isMe(p) && !isCircleAddressRecord(p) && !isAlias(p)).map(peerToContactRow).filter(Boolean);
   return sortContactRows(rows);
 }
 
@@ -243,7 +307,7 @@ export async function nameContactsFromRosters(rows = [], { rosterRow = null } = 
   const named = await Promise.all(rows.map(async (r) => {
     if (!r || r.isBot || typeof r.pairCircleId !== 'string' || !r.pairCircleId) return r;
     let m = null;
-    try { m = await rosterRow(r.pairCircleId, r.contactId); } catch { m = null; }
+    try { m = await rosterRow(r.pairCircleId, personOf(r)); } catch { m = null; }
     const said = m?.said && typeof m.said === 'object' ? m.said : null;
     const name = (typeof said?.displayName === 'string' && said.displayName) ? said.displayName
       : (typeof said?.handle === 'string' && said.handle) ? said.handle : null;
@@ -268,7 +332,7 @@ export async function nameContactsFromRosters(rows = [], { rosterRow = null } = 
  * @param {{ circleIds?: () => Promise<string[]>, membersOf?: (circleId: string) => Promise<object[]> }} [o]
  */
 export async function nameCoMembersFromCircles(rows = [], { circleIds = null, membersOf = null } = {}) {
-  const unnamed = (r) => r && !r.isBot && !r.pairCircleId && r.contactId && (!r.name || r.name === r.contactId);
+  const unnamed = (r) => r && !r.isBot && !r.pairCircleId && r.contactId && (!r.name || r.name === personOf(r));
   if (!rows.some(unnamed) || typeof circleIds !== 'function' || typeof membersOf !== 'function') return rows;
   let ids = [];
   try { ids = (await circleIds()).filter((c) => typeof c === 'string' && c && !isPairCircleId(c)); } catch { ids = []; }
@@ -282,8 +346,8 @@ export async function nameCoMembersFromCircles(rows = [], { circleIds = null, me
     }
   }
   if (!handleOf.size) return rows;
-  return sortContactRows(rows.map((r) => (unnamed(r) && handleOf.has(r.contactId)
-    ? { ...r, name: handleOf.get(r.contactId), namedBy: 'circle' } : r)));
+  return sortContactRows(rows.map((r) => (unnamed(r) && handleOf.has(personOf(r))
+    ? { ...r, name: handleOf.get(personOf(r)), namedBy: 'circle' } : r)));
 }
 
 /**
@@ -318,8 +382,8 @@ export async function withCoMemberRoutes(rows = [], { circleIds = null, membersO
   // someone who is NOT a co-member (they wrote first: a shared link, a scanned card) keeps the row's own road: the send
   // gate decides there (an answer keeps their card first); only a co-member is routed, or told why not
   return rows.map((r) => {
-    if (!needs(r) || !seenIn.has(r.contactId)) return r;
-    return { ...r, writeTo: routeOf.get(r.contactId) ?? { blocked: 'no-circle-address' } };
+    if (!needs(r) || !seenIn.has(personOf(r))) return r;
+    return { ...r, writeTo: routeOf.get(personOf(r)) ?? { blocked: 'no-circle-address' } };
   });
 }
 
@@ -333,6 +397,22 @@ export async function withCoMemberRoutes(rows = [], { circleIds = null, membersO
 export function contactSendRoute(row, fallback = null) {
   if (row?.writeTo?.blocked) return { to: null, blocked: row.writeTo.blocked };
   return { to: row?.writeTo?.peerAddr ?? fallback ?? null, blocked: null };
+}
+
+/**
+ * THE ROW A CONTACT THREAD OPENS WITH, whatever way it is opened (a list tap, a reply, a person tap, Today): the
+ * contacts list's row wins, since it carries what the person's card said (NKN address, points, persona); what the opener
+ * handed fills in under it, and is the whole row for someone not in the list (a reply from a non-contact keeps its
+ * key and address).
+ *
+ * @param {object[]|null} rows       the contacts list (loadContactRoster)
+ * @param {string} contactId
+ * @param {object|null} [handed]     the row the opener had
+ * @returns {object}
+ */
+export function threadRowFor(rows, contactId, handed = null) {
+  const row = Array.isArray(rows) ? rows.find((c) => c?.contactId === contactId) ?? null : null;
+  return { ...(handed ?? {}), ...(row ?? {}), contactId };
 }
 
 /** The book's rows, through the one row mapper. */
@@ -354,16 +434,48 @@ export async function loadBookRows(callSkill) {
  * @param {{ all: () => Promise<object[]> } | null} a.peerGraph
  * @param {object|null} a.agent  `identityOfAddress(addr)` and `ownAddresses()` are read off it when present
  * @param {(app: string, op: string, args?: object) => Promise<any>} a.callSkill
+ * @param {string|null} [a.feedbackCard]  the build's feedback contact card: its row is marked `feedback` (named from
+ *   the locale by `nameShown`, never by its card)
  */
-export async function loadContactRoster({ peerGraph = null, agent = null, callSkill = null, names = null } = {}) {
-  const [peerRows, bookRows] = await Promise.all([
+export async function loadContactRoster({ peerGraph = null, agent = null, callSkill = null, names = null, feedbackCard = null } = {}) {
+  return markFeedbackContact(await readContactRoster({ peerGraph, agent, callSkill, names }), feedbackCard);
+}
+
+/**
+ * THE FEEDBACK CONTACT is the one the build's card names: marked, so every shell calls it by the locale's word
+ * ("Feedback") and not by its card, which names the maker's device like the help bot and the app's own sender
+ * (Frits 2026-12-22).
+ */
+function markFeedbackContact(rows, feedbackCard) {
+  const webid = feedbackTarget(feedbackCard);
+  if (!webid) return rows;
+  return rows.map((r) => (r && personOf(r) === webid ? { ...r, feedback: true } : r));
+}
+
+/** The person a row is about, whoever of mine they are a contact of. */
+const personOf = (r) => contactParts(r?.contactId).webid;
+
+/** ONE PERSON, SEVERAL ROWS (two personas know them): each says which of mine it is (`knownAs`), since name and handle
+ *  are the same on all of them. */
+async function tellSamePersonApart(rows, callSkill) {
+  const n = new Map();
+  for (const r of rows) n.set(personOf(r), (n.get(personOf(r)) ?? 0) + 1);
+  if (typeof callSkill !== 'function' || ![...n.values()].some((c) => c > 1)) return rows;
+  const [personas, own] = await Promise.all([loadPersonas({ callSkill }).catch(() => []), loadOwnName({ callSkill })]);
+  const nameOf = (id) => (contactIdOf('x', id) === 'x' ? own : null) ?? personas.find((p) => p.id === (id ?? 'default'))?.name ?? null;
+  return rows.map((r) => { const as = n.get(personOf(r)) > 1 ? nameOf(r.persona) : null; return as ? { ...r, knownAs: as } : r; });
+}
+
+async function readContactRoster({ peerGraph, agent, callSkill, names }) {
+  const [peerRows, bookRows, turns] = await Promise.all([
     listContacts(peerGraph, {
       identityOf: (a) => agent?.identityOfAddress?.(a) ?? null,
       ownAddresses: () => agent?.ownAddresses?.() ?? [],
     }).catch(() => []),
     loadBookRows(callSkill),
+    Promise.resolve(agent?.messageRequests?.threads?.read?.()).catch(() => []),
   ]);
-  const merged = mergeContacts(peerRows, bookRows);
+  const merged = await tellSamePersonApart(mergeContacts(peerRows, bookRows, [...new Set((turns ?? []).map((x) => x?.contactId))]), callSkill);
   if (typeof callSkill !== 'function') return withNameMarkers(merged, names);
   const rosters = new Map();   // circleId → the members read (one read per roster per call)
   const membersOf = (circleId) => {
@@ -383,7 +495,7 @@ export async function loadContactRoster({ peerGraph = null, agent = null, callSk
     circleIds: async () => (await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? [],
     membersOf,
   });
-  return withNameMarkers(routed, names);
+  return withNameMarkers(withPeerNotices(routed, agent), names);
 }
 
 /**
@@ -395,14 +507,14 @@ export async function loadContactRoster({ peerGraph = null, agent = null, callSk
 export async function nameLinkOpeners(rows = [], { links = null } = {}) {
   if (typeof links !== 'function') return rows;
   // the links are read only when a row has no name of its own: a book read where every row is named costs nothing more
-  const unnamedRow = (r) => r && (!r.name || r.name === r.contactId || r.name === r.peerAddr);
+  const unnamedRow = (r) => r && (!r.name || r.name === personOf(r) || r.name === r.peerAddr);
   if (!rows.some(unnamedRow)) return rows;
   let used = [];
   try { used = ((await links()) ?? []).filter((l) => l?.state === 'used' && typeof l.usedBy === 'string' && typeof l.usedByName === 'string' && l.usedByName); } catch { used = []; }
   if (!used.length) return rows;
   const nameOf = new Map(used.map((l) => [l.usedBy, l.usedByName]));
   return rows.map((r) => {
-    const n = r ? (nameOf.get(r.contactId) ?? nameOf.get(r.peerAddr) ?? null) : null;
+    const n = r ? (nameOf.get(personOf(r)) ?? nameOf.get(r.peerAddr) ?? null) : null;
     if (!n) return r;
     return unnamedRow(r) ? { ...r, name: n } : r;
   });
@@ -424,7 +536,7 @@ async function withNameMarkers(rows, names) {
 
 /** Every id a contact row knows its person under — refused as a label, never shown. */
 function idsOf(r) {
-  return [r?.contactId, r?.peerAddr, r?.webid, r?.personKey, r?.pubKey, r?.id];
+  return [r?.contactId, r ? personOf(r) : null, r?.peerAddr, r?.webid, r?.personKey, r?.pubKey, r?.id];
 }
 
 /**
@@ -464,6 +576,7 @@ export function markLookalikes(rows = []) {
   }
   return rows.map((r) => {
     if (!r || r.isBot || r.hidden === true) return r;
+    if (r.knownAs) return { ...r, lookalike: r.knownAs };      // the same person twice, whatever each row is called
     const k = nameKey(r.name);
     if (!k || (counts.get(k) ?? 0) < 2) return r;
     const tell = (typeof r.handle === 'string' && r.handle) ? r.handle : String(r.contactId ?? '').slice(-4);
@@ -491,23 +604,24 @@ export function markRenames(rows = [], { lastSeenNames = {} } = {}) {
   });
 }
 
-/** Where the last-painted names live (device-local, like the seen-marks: `cc.contactNames`). */
-export const CONTACT_NAMES_KEY = 'cc.contactNames';
+/** Where the last-painted names live (device-local, like the seen-marks: `basis.contactNames`). */
+export const CONTACT_NAMES_KEY = storageName('contactNames');
 
 /**
  * The per-device memory of what each contact's row LAST READ — the left-hand side of `markRenames`. Duck-typed
  * io (`localStorage` on web, AsyncStorage on mobile), exactly like `makeContactSeenStore`.
  */
 export function makeContactNameStore(io) {
+  // one store for reads and writes: a value that does not parse is kept, and the write after it refused
+  const kv = jsonKv(io, { name: 'the contact names', kind: 'messages' });
   async function read() {
     try {
-      const raw = await io.getItem(CONTACT_NAMES_KEY);
-      const v = raw ? JSON.parse(raw) : {};
+      const v = (await kv.getJson(CONTACT_NAMES_KEY)) ?? {};   // not JSON = kept + refused + said
       return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
     } catch { return {}; }
   }
   async function write(map) {
-    try { await io.setItem(CONTACT_NAMES_KEY, JSON.stringify(map)); } catch { /* quota / disabled: the marker simply does not show */ }
+    try { await kv.setItem(CONTACT_NAMES_KEY, JSON.stringify(map)); } catch { /* quota / disabled / kept: the marker simply does not show */ }
   }
   return {
     read,

@@ -32,7 +32,7 @@ import { CONNECTION_MANIFESTS } from '../src/v2/connectionManifests.js';
 import { GRANTS_BROADCAST, GRANTS_CATCHUP_SUBTYPES, OWN_DEVICES_SCOPE } from '../src/v2/grantsRail.js';
 import { EventLog } from '../src/eventLog.js';
 
-const GROUP = 'grants-lane-circle';
+let GROUP;
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
 
 describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)', () => {
@@ -75,7 +75,7 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
   }
 
   /** V presents a token at a device's door — the REAL A2A gate. */
-  async function act(node, token, opId = 'params.set-param', args = { key: 'display.theme', value: 'dark' }) {
+  async function act(node, token, opId = 'params.setAppearance', args = { mode: 'dark' }) {
     await trustForGrant(node.agent, V.pubKey);
     return actAsConnection(node.agent, { callerPubKey: V.pubKey, opId, args, token: token?.toJSON?.() ?? token });
   }
@@ -100,7 +100,7 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
     });
     B = await bootRealAgentNode('B');
     bus = await connectNodesOverBus([P, B]);
-    await pairCircle(P, B, { groupId: GROUP, name: 'Grants walk', handle: 'bea' });
+    await pairCircle(P, B, { setId: (id) => { GROUP = id; }, name: 'Grants walk', handle: 'bea' });
 
     // The ceremony: L enrolls with Anna's phrase and boots as her second device.
     logL = new EventLog({ initial: [], muted: [] });
@@ -153,7 +153,7 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
 
   it('J-GL1 — a grant is Anna\'s, not her phone\'s: paired on P, V acts through L\'s door', async () => {
     const grant = await P.agent.callSkill('household', 'grantSurface', {
-      viewPubKey: V.pubKey, ops: ['params.set-param'], label: 'hallway screen',
+      viewPubKey: V.pubKey, ops: ['params.setAppearance'], label: 'hallway screen',
     });
     expect(grant.ok).toBe(true);
     firstTokens = grant.tokens;
@@ -175,7 +175,7 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
     const strangerView = await AgentIdentity.generate(new VaultMemory());
     const forgedGrant = signSpine(stranger, {
       kind: 'grant', circleId: OWN_DEVICES_SCOPE, subject: strangerView.pubKey,
-      payload: { authorRef: P.pubKey, viewPubKey: strangerView.pubKey, ops: ['params.set-param'], tokens: [] },
+      payload: { authorRef: P.pubKey, viewPubKey: strangerView.pubKey, ops: ['params.setAppearance'], tokens: [] },
     });
     await L.agent.grantsPeerHandler('stranger', { subtype: GRANTS_BROADCAST, event: forgedRevoke });
     await L.agent.grantsPeerHandler('stranger', { subtype: GRANTS_BROADCAST, event: forgedGrant });
@@ -222,11 +222,11 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
     // The deliberate re-pair after a revoke (the concurrent-fork story's coda shape): a NEW grant made after the
     // revoke stands — revoke-wins is causal, not terminal.
     const broad = await P.agent.callSkill('household', 'grantSurface', {
-      viewPubKey: V.pubKey, ops: ['params.set-param', 'params.get-param'], label: 'hallway screen',
+      viewPubKey: V.pubKey, ops: ['params.setAppearance', 'params.get-param'], label: 'hallway screen',
     });
     expect(broad.ok).toBe(true);
     await until(async () => {
-      const r = await act(L, broad.tokens.find((t) => t.skill === 'params.set-param'));
+      const r = await act(L, broad.tokens.find((t) => t.skill === 'params.setAppearance'));
       return r.ok === true ? r : null;
     }, { timeout: 10000, step: 50 });
 
@@ -238,7 +238,7 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
     narrowTokens = narrow.tokens;
 
     const rotated = await until(async () => {
-      const old = await act(L, broad.tokens.find((t) => t.skill === 'params.set-param'));
+      const old = await act(L, broad.tokens.find((t) => t.skill === 'params.setAppearance'));
       return old.ok === false && old.code === 'INVALID_TOKEN' ? old : null;
     }, { timeout: 10000, step: 50 });
     expect(rotated, 'the superseded grant\'s token kept acting at L').toBeTruthy();
@@ -265,7 +265,7 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
   it('J-GL9 — concurrent grant vs revoke → revoke wins on every device; the re-grant is a deliberate new act', async () => {
     // Establish a standing grant both devices hold.
     const standing = await P.agent.callSkill('household', 'grantSurface', {
-      viewPubKey: V.pubKey, ops: ['params.set-param'], label: 'hallway screen',
+      viewPubKey: V.pubKey, ops: ['params.setAppearance'], label: 'hallway screen',
     });
     await until(async () => ((await act(L, standing.tokens[0])).ok ? true : null), { timeout: 10000, step: 50 });
 
@@ -274,7 +274,7 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
     expect(await P.agent.callSkill('household', 'revokeSurface', { viewPubKey: V.pubKey }))
       .toMatchObject({ ok: true, revoked: true });
     const offlineGrant = await L.agent.callSkill('household', 'grantSurface', {
-      viewPubKey: V.pubKey, ops: ['params.set-param'], label: 'hallway screen',
+      viewPubKey: V.pubKey, ops: ['params.setAppearance'], label: 'hallway screen',
     });
     expect(offlineGrant.ok).toBe(true);
 
@@ -296,7 +296,7 @@ describe('the grants lane — a connection belongs to the person (J-GL1…J-GL9)
 
     // The coda: re-admitting V is a deliberate NEW act made after the merge — and it stands.
     const anew = await P.agent.callSkill('household', 'grantSurface', {
-      viewPubKey: V.pubKey, ops: ['params.set-param'], label: 'hallway screen',
+      viewPubKey: V.pubKey, ops: ['params.setAppearance'], label: 'hallway screen',
     });
     expect(anew.ok).toBe(true);
     firstTokens = anew.tokens;

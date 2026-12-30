@@ -1,3 +1,4 @@
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 /**
  * basis v2 — connection points (Nearby step I, §7).
  *
@@ -31,6 +32,9 @@
  * This is why `impactOfRemoving` still counts a standby point as "still reachable": switching to it is a
  * reconnect, not a re-join. But removing the ACTIVE one is a different event, and the report says that too.
  */
+import { reportNotReadable } from '@onderling/local-store';
+import { relayAddressRefusal, isHomeNetworkHost } from '@onderling/core';
+import { jsonKv } from './localStoreSeal.js';
 
 /** How a point came to be here. Kept because "I added this" and "a circle brought this" read differently. */
 export const POINT_SOURCE = Object.freeze({ JOIN: 'join', MANUAL: 'manual', SUGGESTED: 'suggested', CONTACT: 'contact' });
@@ -65,6 +69,32 @@ export const POINT_STATUS_LABELS = Object.freeze({
   connected: 'circle.nearbyScreen.point_connected',
   offline:   'circle.nearbyScreen.point_offline',
 });
+
+/**
+ * THE POINTS A CIRCLE RIDES NOW: its self's relay sockets (`relaysOf(circleId)`, a persona's own), else the device's
+ * live list (`relays`, the default self's). The one answer the recovery file, the pod's registry copy and the points
+ * screen read, so a point added by hand after a circle was made counts the same everywhere.
+ * @returns {string[]} urls
+ */
+export function riddenRelayUrls(circleId, { relays = [], relaysOf = null } = {}) {
+  let list = null;
+  try { list = typeof relaysOf === 'function' ? relaysOf(circleId) : null; } catch { list = null; }
+  // a relay held only for a contact whose card named it (the live list's `contactOnly`) carries no circle: left out
+  return (list ?? relays ?? []).filter((r) => r?.contactOnly !== true).map((r) => (typeof r === 'string' ? r : r?.url)).filter((u) => typeof u === 'string' && u);
+}
+
+/**
+ * The points as the screen shows them: each point's circles are the ones recorded on it (a join) AND every circle that
+ * rides it now (`riddenRelayUrls`). Without the second half a circle made on a point added by hand read "No circle uses
+ * this yet". Pure; `points` as `list()` gives them.
+ */
+export function withRiddenCircles(points, { circleIds = [], relays = [], relaysOf = null } = {}) {
+  const riding = new Map(circleIds.map((c) => [c, new Set(riddenRelayUrls(c, { relays, relaysOf }))]));
+  return (points ?? []).map((p) => ({
+    ...p,
+    circles: [...new Set([...(p.circles ?? []), ...circleIds.filter((c) => riding.get(c)?.has(p.url))])],
+  }));
+}
 
 /**
  * Build the connection-point store.
@@ -189,7 +219,7 @@ export function createConnectionPoints({ initial = {}, save = null, now = () => 
      * (`adoptInheritedPoint`): scanning the card is the consent, as joining is for an invite's point.
      */
     addFromContact(url) {
-      if (!isUrl(url)) return { ok: false, reason: 'invalid-url' };
+      if (!isUrl(url)) return { ok: false, reason: relayRefusalReason(url) };
       upsert(url, { source: POINT_SOURCE.CONTACT, adopted: true });
       commit();
       return { ok: true };
@@ -197,7 +227,7 @@ export function createConnectionPoints({ initial = {}, save = null, now = () => 
 
     /** A point the user typed in themselves. */
     addManually(url) {
-      if (!isUrl(url)) return { ok: false, reason: 'invalid-url' };
+      if (!isUrl(url)) return { ok: false, reason: relayRefusalReason(url) };
       upsert(url, { source: POINT_SOURCE.MANUAL, adopted: true });
       commit();
       return { ok: true };
@@ -235,19 +265,23 @@ export function createConnectionPoints({ initial = {}, save = null, now = () => 
      * circle left with none is cut off. Presenting those as one list of "affected circles" is how a user
      * clicks through a warning that mattered.
      *
+     * ONE SOURCE WITH THE "CARRIES:" LINE (L1405): a screen passes the points AS IT SHOWS THEM (`withRiddenCircles`), so
+     * the warning counts the circles riding a point now and not only those recorded at a join. A point added by hand
+     * records none: read from the records alone, the warning was silent under a line naming four circles. Without
+     * `shown` (the `remove` report, a test of the records) the store's own list answers.
+     *
+     * @param {string} url
+     * @param {Array<{url: string, circles?: string[], adopted?: boolean}>} [shown]  the points as the screen shows them
      * @returns {{known: boolean, circles: string[], losesReachability: string[], stillReachable: string[]}}
      */
-    impactOfRemoving(url) {
-      const rec = points.get(url);
-      if (!rec) return { known: false, circles: [], losesReachability: [], stillReachable: [] };
-
-      const circles = [...rec.circles];
+    impactOfRemoving(url, shown = null) {
+      if (!points.has(url)) return { known: false, circles: [], losesReachability: [], stillReachable: [] };
+      const rows = Array.isArray(shown) ? shown : list();
+      const circles = [...(rows.find((p) => p?.url === url)?.circles ?? [])];
       const losesReachability = [];
       const stillReachable = [];
       for (const circleId of circles) {
-        const others = [...points.values()].filter(
-          (p) => p.url !== url && p.adopted && p.circles.has(circleId),
-        );
+        const others = rows.filter((p) => p?.url !== url && p?.adopted !== false && (p?.circles ?? []).includes(circleId));
         (others.length ? stillReachable : losesReachability).push(circleId);
       }
       return {
@@ -312,7 +346,83 @@ function isUrl(url, kind = POINT_KIND.RELAY) {
   if (typeof url !== 'string') return false;
   return kind === POINT_KIND.POD
     ? isPodUrl(url)
-    : /^wss?:\/\/\S+$/.test(url.trim());
+    : isRelayUrl(url);
+}
+
+/**
+ * A relay address the app may use: wss anywhere, plain ws only to the own machine or network (`relayAddressRefusal`,
+ * the rule the relay transport itself holds). The one test every place that takes a relay address uses.
+ * @param {unknown} url
+ */
+export function isRelayUrl(url) {
+  return relayAddressRefusal(url) === null;
+}
+
+/**
+ * A POINT THAT ARRIVED BY SOMEONE ELSE'S HAND (a contact card) AND NAMES THE OWN MACHINE OR NETWORK IS LEFT OUT, unless
+ * this device already rides that point as its own. A card is written by its sender: without this a stranger's card made
+ * the device open a socket to its own machine, its router or a neighbour's box at the first message. A point the person
+ * set herself, or took up, is ridden and so stays hers to use, whoever names it. Any scheme: `wss` to a home address is
+ * a home address.
+ *
+ * `mayBeLocal` is the boot option of a test host, whose every relay is on this machine (`cardPointsMayBeLocal`: the test
+ * harness and the journey server; never a shell build).
+ *
+ * @param {unknown} url
+ * @param {object} [a]
+ * @param {string[]} [a.ridden]      the relays this device rides as its own (never one held for a contact only)
+ * @param {boolean} [a.mayBeLocal]
+ * @param {(x: string, y: string) => boolean} [a.same]   how two spellings of one point compare (the agent's `samePoint`)
+ * @returns {boolean}
+ */
+export function cardPointLeftOut(url, { ridden = [], mayBeLocal = false, same = (x, y) => x === y } = {}) {
+  if (mayBeLocal === true || typeof url !== 'string') return false;
+  let host = null;
+  try { host = new URL(url.trim()).host; } catch { return false; }   // not an address at all: the caller's own test says so
+  if (!isHomeNetworkHost(host)) return false;
+  return !(Array.isArray(ridden) ? ridden : []).some((r) => typeof r === 'string' && same(r, url));
+}
+
+/**
+ * THE CARD'S POINT AS THE ADD-CONTACT SCREEN NAMES IT, before the contact is added: the point the first message will
+ * take (the first of the card's points the send's scope keeps, `contactRelayScope`), and what it is to this device:
+ *   - `known`:  this device rides it already; it is only named;
+ *   - `new`:    it is dialled right after the add (the check that the card works) and then sees this device's chat
+ *               address and IP address; adding the contact is the approval;
+ *   - `local`:  the card names only an address on the own machine or network: left out (`cardPointLeftOut`) unless the
+ *               person chooses it for this contact;
+ *   - `chosen`: such a point, chosen by the person for THIS contact only (`chosen`): it serves that contact and nothing
+ *               else of hers (Frits 2026-12-27: a stranger's point serves that one contact only).
+ * `null`: the card names no relay at all. `host` is what a screen shows (never the whole url).
+ *
+ * @param {object} a
+ * @param {string[]} [a.points]   the card's relays
+ * @param {string[]} [a.ridden]   the relays this device rides as its own
+ * @param {string[]} [a.chosen]   the card's local points the person chose for this contact
+ * @param {boolean} [a.cardPointsMayBeLocal]
+ * @param {(x: string, y: string) => boolean} [a.same]
+ * @returns {null | {url: string, host: string, state: 'known'|'new'|'local'|'chosen'}}
+ */
+export function cardPointOnAddSheet({ points = [], ridden = [], chosen = [], cardPointsMayBeLocal = false, same = (x, y) => x === y } = {}) {
+  const relays = (Array.isArray(points) ? points : []).filter((u) => isRelayUrl(u));
+  if (!relays.length) return null;
+  const hostOf = (u) => { try { return new URL(u.trim()).host; } catch { return u; } };
+  const rides = (u) => (Array.isArray(ridden) ? ridden : []).some((r) => typeof r === 'string' && same(r, u));
+  const leftOut = (u) => cardPointLeftOut(u, { ridden, mayBeLocal: cardPointsMayBeLocal, same });
+  const isChosen = (u) => (Array.isArray(chosen) ? chosen : []).some((c) => typeof c === 'string' && same(c, u));
+  const usable = relays.find((u) => !leftOut(u) || isChosen(u));
+  if (!usable) return { url: relays[0], host: hostOf(relays[0]), state: 'local' };
+  return { url: usable, host: hostOf(usable), state: leftOut(usable) ? 'chosen' : (rides(usable) ? 'known' : 'new') };
+}
+
+/** Why a relay address was not taken, as `addManually` / `addFromContact` report it. */
+function relayRefusalReason(url) {
+  return relayAddressRefusal(url) === 'plain-on-public-host' ? 'plain-ws-public' : 'invalid-url';
+}
+
+/** The words for a point the person typed that was not taken (both shells show this key). */
+export function pointAddErrorKey(reason) {
+  return reason === 'plain-ws-public' ? 'circle.nearbyScreen.point_add_plain_ws' : 'circle.nearbyScreen.point_add_invalid';
 }
 
 /**
@@ -337,6 +447,43 @@ export function recordJoinedCirclePoints({ store, invite, circleId } = {}) {
     try { if (store.addFromJoin(invite.relayUrl, circleId)?.ok) recorded.push('relay'); } catch { /* best-effort */ }
   }
   return { recorded };
+}
+
+/**
+ * A CIRCLE MADE ON THIS DEVICE IS RECORDED ON THE RELAY IT RIDES, the way a joined one is (`addFromJoin`): the relay
+ * its invites will name (`inviteRelayUrl`: the relay this device knows), so the founder holds the circle on the same
+ * point as everyone who joins it. Without the record the founder's sends to the circle and to its members named no
+ * route. A device that knows no relay records nothing (the circle rides NKN until it has one).
+ *
+ * @param {object} a
+ * @param {object} a.store     a `createConnectionPoints` store
+ * @param {string} a.circleId  the circle just made
+ * @param {string|null} [a.saved]  the relay setting, as `knownRelayUrl` reads it
+ * @param {string|null} [a.arg]    the build or boot argument
+ * @returns {{recorded: Array<'relay'>}}
+ */
+export function recordMadeCirclePoints({ store, circleId, saved = null, arg = null } = {}) {
+  const recorded = [];
+  if (!store || !circleId) return { recorded };
+  let url = null;
+  try { url = inviteRelayUrl({ circleId, pointsFor: (id) => store.pointsFor(id), saved, arg, list: store.list() }); } catch { url = null; }
+  if (url) { try { if (store.addFromJoin(url, circleId)?.ok) recorded.push('relay'); } catch { /* best-effort */ } }
+  return { recorded };
+}
+
+/**
+ * THE RELAYS A CIRCLE IS RECORDED ON, from the points list (`store.list()`): what a send to the circle, or to a person
+ * known from it, is scoped to (the agent's `circlePointsFor`). Pods are not relays; a point the person did not adopt
+ * carries nothing. The one filter web, the phone and the test harness read.
+ *
+ * @param {Array<object>} list
+ * @param {string} circleId
+ * @returns {string[]}
+ */
+export function circleRelayUrls(list, circleId) {
+  return (Array.isArray(list) ? list : [])
+    .filter((p) => p?.kind !== POINT_KIND.POD && p?.adopted !== false && Array.isArray(p?.circles) && p.circles.includes(circleId))
+    .map((p) => p.url);
 }
 
 /**
@@ -448,11 +595,21 @@ export function relayUrlsForCircles(circleIds, pointsFor) {
  * @param {(addr: string) => string[]} a.circlesForPeer       the kringen I share with them
  * @param {(circleId: string) => Array<object>} a.circlePointsFor   that kring's points
  * @param {string[]} [a.contactPoints]                        the points the person's own card named
+ * @param {string[]} [a.ridden]                               the relays this device rides as its own
+ * @param {string[]} [a.chosen]                               the card's local points the person chose for THIS contact
+ * @param {boolean} [a.cardPointsMayBeLocal]                  a test host's boot option (`cardPointLeftOut`)
+ * @param {(x: string, y: string) => boolean} [a.same]        how two spellings of one point compare
  * @returns {{points: string[]}|null}
  */
-export function contactRelayScope({ to, circlesForPeer, circlePointsFor, contactPoints = [] } = {}) {
+export function contactRelayScope({ to, circlesForPeer, circlePointsFor, contactPoints = [], ridden = [], chosen = [], cardPointsMayBeLocal = false, same } = {}) {
   if (typeof to !== 'string' || !to || typeof circlesForPeer !== 'function') return null;
-  const points = (Array.isArray(contactPoints) ? contactPoints : []).filter((u) => isUrl(u, POINT_KIND.RELAY));
+  // the card's points are its sender's word: one naming the own machine or network is left out unless ridden already
+  // (`cardPointLeftOut`) or chosen by the person for this contact on the add sheet (their row's `pointsChosen`); a
+  // circle's points below are the person's own, she joined or made that circle
+  const eq = same ?? ((x, y) => x === y);
+  const isChosen = (u) => (Array.isArray(chosen) ? chosen : []).some((c) => typeof c === 'string' && eq(c, u));
+  const points = (Array.isArray(contactPoints) ? contactPoints : [])
+    .filter((u) => isUrl(u, POINT_KIND.RELAY) && (isChosen(u) || !cardPointLeftOut(u, { ridden, mayBeLocal: cardPointsMayBeLocal, ...(same ? { same } : {}) })));
   let circleIds = [];
   try { circleIds = circlesForPeer(to) ?? []; } catch { circleIds = []; }
   for (const url of relayUrlsForCircles(circleIds, (cid) => {
@@ -494,6 +651,107 @@ export function bootRelayUrls({ stored = null, list = [] } = {}) {
 export function knownRelayUrl({ saved = null, arg = null, list = [] } = {}) {
   const given = [saved, arg].find((v) => typeof v === 'string' && v.trim()) ?? null;
   return bootRelayUrl({ stored: given, list });
+}
+
+/**
+ * The relay an invite for this circle names: the relay the circle rides (its recorded point), else the relay this
+ * device knows (`knownRelayUrl`: the saved setting, the build argument, else an adopted point, one added by hand too).
+ * Null only when the device knows no relay at all: the invite then keeps NKN on (`circleInvite.js`).
+ *
+ * @param {{ circleId: string, pointsFor?: (id: string) => Array<object>, saved?: string|null, arg?: string|null, list?: Array<object> }} a
+ * @returns {string|null}
+ */
+export function inviteRelayUrl({ circleId, pointsFor = null, saved = null, arg = null, list = [] } = {}) {
+  let mapped = null;
+  try {
+    mapped = (typeof pointsFor === 'function' ? pointsFor(circleId) ?? [] : [])
+      .find((p) => (p?.kind ?? POINT_KIND.RELAY) === POINT_KIND.RELAY && p?.adopted !== false && isUrl(p?.url, POINT_KIND.RELAY))?.url ?? null;
+  } catch { mapped = null; }
+  return mapped ?? knownRelayUrl({ saved, arg, list });
+}
+
+/**
+ * HOW A POINT ADDED BY HAND IS TAKEN UP by the running device. With no relay yet (no saved setting, no primary socket)
+ * it BECOMES the relay: through the shell's one set-relay path, which saves it, dials it as the primary and registers the
+ * circle addresses on it. Added beside a primary only (`agent.addRelay`), a device that started without a relay keeps no
+ * primary, so its circle addresses are never registered and a circle made or joined stays mute until a restart (phone
+ * walk 2026-12-05). With a relay already, it is added beside it, and the shell registers the circle addresses again.
+ *
+ * @param {{ saved?: string|null, primaryUrl?: string|null }} a
+ * @returns {'set-relay'|'add'}
+ */
+export function handAddedPointRoute({ saved = null, primaryUrl = null } = {}) {
+  const has = (v) => typeof v === 'string' && !!v.trim();
+  return has(saved) || has(primaryUrl) ? 'add' : 'set-relay';
+}
+
+/**
+ * TAKE A POINT UP on the running device, the one way for every door that brings one: a point added by hand, and the
+ * point a restore's file (or an enrol offer) names for a circle. With no relay yet it BECOMES the relay (the shell's
+ * set-relay: saved, dialled as the primary, the circle addresses registered on it); beside a relay it is added and the
+ * circle addresses are registered again (`handAddedPointRoute`). A door that brings it for a circle records it on the
+ * points list as that circle's (`points.addFromJoin`), so the points screen names it. Before this, a restore added the
+ * file's point beside nothing: no primary, the circle addresses never registered ("address-not-held"), the points
+ * screen empty, while the socket counted as a connection point (phone walk 2026-12-05).
+ *
+ * @param {string} url
+ * @param {object} a
+ * @param {string|null} [a.circleId]   the circle the door brings it for; none = added by hand (the caller listed it)
+ * @param {{addFromJoin?: Function}|null} [a.points]  the shell's points list
+ * @param {string|null} [a.saved]      the saved relay setting
+ * @param {string|null} [a.primaryUrl] the primary socket's url
+ * @param {(url: string) => Promise<any>} [a.setRelay]  the shell's set-relay path
+ * @param {(url: string) => Promise<any>} a.addRelay    the agent's `addRelay` (awaiting the socket)
+ * @param {() => any} [a.registerPresence]  registers the circle addresses on every relay again
+ * @returns {Promise<{route: 'set-relay'|'add', ok: boolean, error?: string}>}
+ */
+export async function takeUpPoint(url, { circleId = null, points = null, saved = null, primaryUrl = null, setRelay = null, addRelay, registerPresence = null } = {}) {
+  if (circleId) { try { points?.addFromJoin?.(url, circleId); } catch { /* the list is the screen's; the socket below is what reaches */ } }
+  const route = handAddedPointRoute({ saved, primaryUrl });
+  if (route === 'set-relay' && typeof setRelay === 'function') {
+    const r = await setRelay(url);
+    return { route, ok: !(r && r.ok === false), ...(r?.error ? { error: r.error } : {}) };
+  }
+  const r = await addRelay(url);
+  try { registerPresence?.(); } catch { /* registered again at the next connect */ }
+  return { route: 'add', ok: !(r && r.ok === false), ...(r?.error ? { error: r.error } : {}) };
+}
+
+/**
+ * A POINT THE PERSON TAKES UP BY HER OWN HAND, both halves: recorded as hers (`addManually`), then taken up
+ * (`takeUpPoint`). The points screen's add box and the add-contact sheet's "use this connection point" are the same act,
+ * so they say the same thing when it does not work. A point that is listed but not connected is a different (and
+ * recoverable) state from one that was never accepted: `listed` says which.
+ *
+ * @param {string} url
+ * @param {object} bag   what `takeUpPoint` takes; `bag.points` is the saving points store
+ * @param {object} [o]
+ * @param {() => void} [o.onListed]   the point is on the list now, the dial follows (a screen repaints here)
+ * @returns {Promise<{ok: boolean, listed: boolean, errorKey: string|null}>}
+ */
+export async function takeUpPointByHand(url, bag = {}, { onListed = null } = {}) {
+  let added = null;
+  try { added = bag?.points?.addManually?.(url) ?? null; } catch { added = null; }
+  if (!added?.ok) return { ok: false, listed: false, errorKey: pointAddErrorKey(added?.reason) };
+  try { onListed?.(); } catch { /* the screen's own repaint */ }
+  try {
+    const r = await takeUpPoint(url, bag);
+    return r.ok ? { ok: true, listed: true, errorKey: null } : { ok: false, listed: true, errorKey: 'circle.nearbyScreen.point_add_failed' };
+  } catch { return { ok: false, listed: true, errorKey: 'circle.nearbyScreen.point_add_failed' }; }
+}
+
+/**
+ * Removing a point that IS the saved relay setting empties that setting too. Otherwise the device still "knows" the
+ * relay it was just told to forget: no "nobody can reach you", and the next start dials the removed point again. The
+ * shell empties it through its one set-relay path (an empty value = no connection point).
+ *
+ * @param {{ url: string, saved?: string|null }} a
+ * @returns {boolean}
+ */
+export function removingForgetsRelaySetting({ url, saved = null } = {}) {
+  const a = typeof url === 'string' ? url.trim().replace(/\/+$/, '') : '';
+  const b = typeof saved === 'string' ? saved.trim().replace(/\/+$/, '') : '';
+  return !!a && a === b;
 }
 
 /**
@@ -565,25 +823,39 @@ export function endpointToDialForInvite({ invite, activeUrl = null } = {}) {
 
 // ── Persistence + migration ─────────────────────────────────────────────────
 
-const POINTS_STORAGE_KEY = 'cc.connectionPoints';
+const POINTS_STORAGE_KEY = storageName('connectionPoints');
 
 /** localStorage-backed IO (web). Mirrors `relayPref.js` so both settings persist the same way. */
 export function localStorageConnectionPointsIo(storage = globalThis.localStorage) {
+  // SYNC on the web (read at boot, before any key): the same rule as `getJson`, inline — a value that does not parse
+  // is kept (every save refused) and said into the device's one notice; the defaults hold meanwhile
+  let kept = false;
   return {
-    load: () => { try { return JSON.parse(storage?.getItem(POINTS_STORAGE_KEY) ?? '{}'); } catch { return {}; } },
-    save: (v) => { try { storage?.setItem(POINTS_STORAGE_KEY, JSON.stringify(v ?? {})); } catch { /* ignore */ } },
+    load: () => {
+      let raw;
+      try { raw = storage?.getItem(POINTS_STORAGE_KEY); } catch { return {}; }
+      if (raw == null || raw === '') { kept = false; return {}; }
+      try { const v = JSON.parse(raw); kept = false; return v; }
+      catch {
+        kept = true;
+        try { reportNotReadable({ name: `the connection points: ${POINTS_STORAGE_KEY}`, kind: 'settings', reason: 'unparseable' }); } catch { /* never breaks a read */ }
+        return {};
+      }
+    },
+    save: (v) => { if (kept) return; try { storage?.setItem(POINTS_STORAGE_KEY, JSON.stringify(v ?? {})); } catch { /* ignore */ } },
   };
 }
 
 /** AsyncStorage-backed IO (mobile). */
 export function asyncStorageConnectionPointsIo(AsyncStorage) {
+  const kv = AsyncStorage ? jsonKv(AsyncStorage, { name: 'the connection points', kind: 'settings' }) : null;
   return {
     load: async () => {
-      try { return JSON.parse((await AsyncStorage?.getItem(POINTS_STORAGE_KEY)) ?? '{}'); }
+      try { return (kv ? await kv.getJson(POINTS_STORAGE_KEY) : null) ?? {}; }   // not JSON = kept + refused + said
       catch { return {}; }
     },
     save: async (v) => {
-      try { await AsyncStorage?.setItem(POINTS_STORAGE_KEY, JSON.stringify(v ?? {})); }
+      try { await kv?.setItem(POINTS_STORAGE_KEY, JSON.stringify(v ?? {})); }
       catch { /* ignore */ }
     },
   };
@@ -624,6 +896,10 @@ export function adoptExistingRelay({ relayUrl, points } = {}) {
  * when the dial did not fail marks it active and says once whose point it now uses. A device with a relay keeps its own: a
  * card never reconfigures a device that already chose.
  *
+ * AND ONLY WITH HER YES (Frits 2026-12-27: "it's all about choice, so changing settings should always ask the user to
+ * accept"): before anything is saved or dialled, `accept({url, host, name})` asks her; no `accept`, a no, or a question
+ * that throws adopts nothing (the contact is added either way, and the point still serves that contact).
+ *
  * @param {object} a
  * @param {object} a.store          a `createConnectionPoints` store that saves
  * @param {boolean} a.knowsRelay    whether this device knows a relay already (the relay question's `knows()`)
@@ -631,12 +907,18 @@ export function adoptExistingRelay({ relayUrl, points } = {}) {
  * @param {(url: string) => Promise<any>} a.dial   the host's dial (the agent's `addRelay(url, {awaitReady})`)
  * @param {string} [a.name]         who the card is, for the line
  * @param {(key: string, params?: object) => string} a.t
+ * @param {boolean} [a.cardPointsMayBeLocal]   a test host's boot option (`cardPointLeftOut`)
+ * @param {(q: {url: string, host: string, name: string}) => Promise<boolean>} [a.accept]   the shell's question to her
  * @returns {Promise<{adopted: string|null, say: string|null}>}
  */
-export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial, name = '', t } = {}) {
+export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial, name = '', t, cardPointsMayBeLocal = false, accept = null } = {}) {
   if (knowsRelay !== false || !store) return { adopted: null, say: null };
-  const url = (Array.isArray(points) ? points : []).find((u) => typeof u === 'string' && /^wss?:\/\/\S+$/.test(u.trim())) ?? null;
-  if (!url || !store.addFromContact(url)?.ok) return { adopted: null, say: null };
+  // a device that knows no relay rides none: a card's point on the own machine or network is never adopted by the scan
+  const url = (Array.isArray(points) ? points : []).find((u) => isRelayUrl(u) && !cardPointLeftOut(u, { mayBeLocal: cardPointsMayBeLocal })) ?? null;
+  if (!url) return { adopted: null, say: null };
+  let yes = false;
+  try { yes = typeof accept === 'function' && (await accept({ url, host: (() => { try { return new URL(url).host; } catch { return url; } })(), name })) === true; } catch { yes = false; }
+  if (!yes || !store.addFromContact(url)?.ok) return { adopted: null, say: null };
   let dialled = null;
   try { dialled = await dial?.(url); } catch { dialled = { ok: false }; }
   const reached = !(dialled && dialled.ok === false);
@@ -644,4 +926,63 @@ export async function adoptInheritedPoint({ store, knowsRelay, points = [], dial
   if (!reached) return { adopted: url, say: null };
   store.setActive?.(url);
   return { adopted: url, say: typeof t === 'function' ? t('circle.nearbyScreen.point_adopted_from', { name }) : null };
+}
+
+/**
+ * THE QUESTION BEFORE A CARD'S POINT BECOMES THE DEVICE'S OWN (`adoptInheritedPoint`'s `accept`): the words both shells
+ * paint, a question with a yes and a no. A shell asks it and answers true only for the yes.
+ * @param {{host: string, name: string}} q
+ * @returns {{ask: {key: string, params: object}, yesKey: string, noKey: string}}
+ */
+export function adoptPointQuestion({ host = '', name = '' } = {}) {
+  return {
+    ask: { key: 'circle.nearbyScreen.point_adopt_ask', params: { point: host, name } },
+    yesKey: 'circle.nearbyScreen.point_adopt_yes',
+    noKey: 'circle.nearbyScreen.point_adopt_no',
+  };
+}
+
+/**
+ * THE "CARRIES:" LINE of a point on the points screen: which circles ride it, each by its NAME (the name this device
+ * holds for it), one without a name, or not known here, as the shared "Circle without a name" — never its id, a key a
+ * person cannot read. Both shells paint this string and decide nothing about it.
+ *
+ * @param {{circles?: string[]}} point                 a point as `withRiddenCircles` returns it
+ * @param {object} a
+ * @param {(circleId: string) => (string|null)} a.nameOf  this device's name for a circle
+ * @param {(key: string, params?: object) => string} a.t
+ * @returns {string}
+ */
+export function pointCarriesLine(point, { nameOf, t }) {
+  const ids = Array.isArray(point?.circles) ? point.circles : [];
+  if (!ids.length) return t('circle.nearbyScreen.point_carries_none');
+  return t('circle.nearbyScreen.point_carries', { circles: circleNamesList(ids, { nameOf, t }) });
+}
+
+/** Circles by the name this device holds for each, one without a name (or not known here) as the shared no-name label. */
+function circleNamesList(ids, { nameOf, t }) {
+  const unnamed = t('circle.launcher.unnamed');
+  return ids.map((id) => {
+    let n = null;
+    try { n = typeof nameOf === 'function' ? nameOf(id) : null; } catch { n = null; }
+    return typeof n === 'string' && n.trim() && n.trim() !== id ? n.trim() : unnamed;
+  }).join(', ');
+}
+
+/**
+ * THE REMOVE WARNING of a point, in place: the circles it CUTS OFF (no other point) and those still reachable another
+ * way, each by its name as the "Carries:" line gives it, never its id. Two statements, so the severe case never hides
+ * in the mild one; a side with no circles has no line (null). Both shells paint these strings and decide nothing.
+ *
+ * @param {{losesReachability?: string[], stillReachable?: string[]}|null} removing  the impact preview of the removal
+ * @param {{nameOf: (circleId: string) => (string|null), t: (key: string, params?: object) => string}} a
+ * @returns {{cutOff: string|null, stillOk: string|null}}
+ */
+export function pointRemoveImpactLines(removing, { nameOf, t }) {
+  const cut = Array.isArray(removing?.losesReachability) ? removing.losesReachability : [];
+  const ok = Array.isArray(removing?.stillReachable) ? removing.stillReachable : [];
+  return {
+    cutOff: cut.length ? t('circle.nearbyScreen.remove_cuts_off', { circles: circleNamesList(cut, { nameOf, t }) }) : null,
+    stillOk: ok.length ? t('circle.nearbyScreen.remove_still_ok', { circles: circleNamesList(ok, { nameOf, t }) }) : null,
+  };
 }

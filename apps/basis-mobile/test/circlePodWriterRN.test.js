@@ -17,6 +17,7 @@ import { groupKeyStrategy } from '@onderling/pod-client';
 import { setShellContentSeal, openStoredValue } from '../../basis/src/v2/localStoreSeal.js';
 const SEAL = groupKeyStrategy({ groupKey: 'A'.repeat(43) });
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { OidcSessionRN } from '@onderling/oidc-session-rn';
 import {
   buildCirclePodWriter, makeCirclePolicyStoreRN,
 } from '../src/core/circleStoresRN.js';
@@ -34,7 +35,7 @@ function mockAsyncStorage() {
 /** Fake OidcSessionRN with the minimal surface buildCirclePodWriter touches. */
 function fakeSession({ webid = 'https://alice.example/profile/card#me', authed = true } = {}) {
   return {
-    isAuthenticated: () => authed,
+    canAuthenticate: () => authed,
     get webid() { return webid; },
     getAuthenticatedFetch() {
       // Never actually called in these tests (the writer is a fake),
@@ -73,6 +74,35 @@ describe('5.4c buildCirclePodWriter', () => {
   it('returns null when session is not authenticated', async () => {
     const s = fakeSession({ authed: false });
     expect(await buildCirclePodWriter(s)).toBeNull();
+  });
+
+  it('a REAL session restored offline with an expired access token and a refresh token still gets a writer', async () => {
+    // The phone after a cold start a day later: the access token has run out, the refresh token can renew it (the
+    // authenticated fetch refreshes before it sends). The gate asks the session's one answer, canAuthenticate().
+    const m = new Map(Object.entries({
+      'basis-oidc-access-token': 'OLD', 'basis-oidc-expires-at': String(Date.now() - 24 * 3600_000),
+      'basis-oidc-refresh-token': 'R1', 'basis-oidc-issuer': 'https://idp.test', 'basis-oidc-client-id': 'c1',
+      'basis-oidc-webid': 'https://alice.example/profile/card#me',
+    }));
+    const store = {
+      getItemAsync: async (k) => (m.has(k) ? m.get(k) : null),
+      setItemAsync: async (k, v) => { m.set(k, String(v)); },
+      deleteItemAsync: async (k) => { m.delete(k); },
+    };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new TypeError('Network request failed'); };
+    try {
+      const session = new OidcSessionRN({ store, appId: 'basis' });
+      expect(await session.restoreFromVault()).toBe(true);
+      const fakeWriter = fakePodWriter();
+      const writer = await buildCirclePodWriter(session, {
+        discoverPodRoot: async () => null,
+        createPodWriter: () => fakeWriter,
+      });
+      expect(writer).toBe(fakeWriter);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   it('returns null when session has no webid', async () => {
@@ -131,10 +161,10 @@ describe('5.4c makeCirclePolicyStoreRN with getPodWriter thunk', () => {
 
     await store.update('circle-1', { pod: 'shared', llmTool: 'local' });
 
-    // Local (canonical) write landed under the cc.circlePolicy.<id> key.
-    expect([...storage.map.keys()]).toContain('cc.circlePolicy.circle-1');
+    // Local (canonical) write landed under the basis.circlePolicy.<id> key.
+    expect([...storage.map.keys()]).toContain('basis.circlePolicy.circle-1');
     // sealed at rest: opened with the device's content key
-    const localValue = JSON.parse(openStoredValue(SEAL, 'cc.circlePolicy.circle-1', storage.map.get('cc.circlePolicy.circle-1')));
+    const localValue = JSON.parse(openStoredValue(SEAL, 'basis.circlePolicy.circle-1', storage.map.get('basis.circlePolicy.circle-1')));
     expect(localValue.pod).toBe('shared');
     expect(localValue.llmTool).toBe('local');
 
@@ -158,7 +188,7 @@ describe('5.4c makeCirclePolicyStoreRN with getPodWriter thunk', () => {
     // Pre-restore save: pod axis says 'shared' but no writer → local-only.
     await store.update('circle-2', { pod: 'shared' });
     expect(writer.writes).toHaveLength(0);
-    expect([...storage.map.keys()]).toContain('cc.circlePolicy.circle-2');
+    expect([...storage.map.keys()]).toContain('basis.circlePolicy.circle-2');
 
     // Session restores → next save picks the writer up via the SAME store
     // (no re-render, no rebuild).
@@ -178,7 +208,7 @@ describe('5.4c makeCirclePolicyStoreRN with getPodWriter thunk', () => {
     // Default policy has pod:'none' — tieredPolicyIo intentionally
     // refuses to publish (a private circle stays local).
     await store.update('circle-3', { llmTool: 'local' });
-    expect([...storage.map.keys()]).toContain('cc.circlePolicy.circle-3');
+    expect([...storage.map.keys()]).toContain('basis.circlePolicy.circle-3');
     expect(writer.writes).toHaveLength(0);
   });
 });

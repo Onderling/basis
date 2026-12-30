@@ -53,7 +53,7 @@ export default function CircleBlockedScreen({ callSkill, circles = [], onBack })
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={[styles.content, { paddingBottom: FAB_CLEARANCE }]} testID="circle-blocked-screen">
-      <Pressable onPress={onBack} testID="blocked-back"><Text style={styles.back}>{t('circle.back_mydata')}</Text></Pressable>
+      <Pressable onPress={onBack} testID="blocked-back"><Text style={styles.back}>{t('circle.back_to', { place: t('circle.tab.contacten') })}</Text></Pressable>
       <Text style={styles.title}>{t('circle.blocked.title')}</Text>
       <Text style={styles.note}>{t('circle.blocked.note')}</Text>
       {rows === null ? (

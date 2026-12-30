@@ -41,13 +41,19 @@
  * Uses `ws` in Node.js; falls back to globalThis.WebSocket in browsers.
  */
 import {
-  Transport, addressPossessionMessage, signAddressPossession, b64encode, relayNameOf,
+  Transport, addressPossessionMessage, signAddressPossession, b64encode, relayNameOf, relayAddressRefusal,
 } from '@onderling/core';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/core';
 import { parseUntrustedJson } from '@onderling/core';
 
 /** Error frames that refuse ONE frame (a send) rather than a registration — never a reason to fail a pending bind. */
 const PER_FRAME_REFUSALS = new Set(['SENDER_NOT_REGISTERED', 'OVER_RATE', 'OVER_QUOTA_MSGS_PER_DAY']);
+/**
+ * A relay whose operator hands out a tester code refuses a `register` without it (`NEEDS_CODE`), with a wrong one
+ * (`BAD_CODE`), or when the code's places are taken (`CODE_FULL`) — `@onderling/relay` testerAdmission.js. Each settles
+ * that address's bind and is told once per socket as `admission-refused`, for the app to say.
+ */
+export const ADMISSION_REFUSALS = Object.freeze(['NEEDS_CODE', 'BAD_CODE', 'CODE_FULL']);
 
 // Parameter register (#36) — reconnect backoff ceiling + push-ack timeout (scope:device, kind:internal).
 const MAX_BACKOFF_MS = param({ key: 'transports.maxBackoffMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });
@@ -56,6 +62,8 @@ const PUSH_ACK_TIMEOUT_MS = param({ key: 'transports.pushAckTimeoutMs', scope: P
 const BIND_WAIT_WARN_MS = param({ key: 'transports.bindWaitWarnMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2_000 });
 // How long `disconnect()` waits for the socket's own close before it gives up waiting (the close still proceeds).
 const CLOSE_WAIT_MS = param({ key: 'transports.closeWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2_000 });
+// How long `renewSocket()` waits for the new socket before it answers (the socket goes on trying).
+const RENEW_WAIT_MS = param({ key: 'transports.renewWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 5_000 });
 // A FRAME THE RELAY REFUSED AS OVER-RATE IS SENT AGAIN (ledger L1061). The relay's per-connection token bucket drops an
 // over-rate `send` and answers `OVER_RATE` naming the envelope's id; this transport keeps what it sent for a while, so
 // it can send exactly that frame again, paced, a capped number of times — after which the give-up path is told.
@@ -99,6 +107,9 @@ export const RELAY_SEND_RATE = Object.freeze({ perSec: RELAY_SEND_PER_SEC, burst
 export class RelayTransport extends Transport {
   #ws        = null;
   #relayUrl;
+  /** Did THIS client turn the relay's peer discovery on? Off (the default, as on the relay) = a peer list is not asked
+   *  for, and one that arrives anyway is the relay's word only: dropped, never turned into found peers. */
+  #peerDiscovery = false;
   #backoffMs = 1_000;
   #stopped   = false;
   #connectPromise = Promise.resolve();  // starts resolved; reset on close
@@ -128,6 +139,12 @@ export class RelayTransport extends Transport {
   #primaryAcked = false;
   /** What this node serves the relay's seat (its own address only), sent on its own register frame. */
   #serves = [];
+  #admissionCode = () => null;   // the relay operator's tester code, read at each register (never logged)
+  #admissionSaid = false;
+  /** Every address the relay acked on THIS socket, removed since or not: each holds its place there until it closes. */
+  #taken             = new Set();
+  /** The push token the relay took, `{token, platform}`. */
+  #pushToken         = null;
   /** alias address → `primary: true` when it registers as the primary (from `addAddress`). */
   #primaryFlags = new Map();
   /** address → true once this device stepped DOWN from primary for it: it then registers as a standby (never takes a held address). */
@@ -137,7 +154,8 @@ export class RelayTransport extends Transport {
   /** Set once this relay has failed the audit — we do not reconnect to it, and say why. */
   #unprovenRelay     = false;
   /**
-   * alias address → the `_bindAddress` call still waiting for that address's `registered` ack.
+   * address → its register frames still waiting for the relay's answer, oldest first, each with the calls
+   * waiting on it (`#openRegister`, `#awaitBound`, `#settleBind`).
    *
    * `addAddress()` used to resolve as soon as the `register` frame was WRITTEN, which read as
    * success while the relay had not yet challenged us, let alone accepted. Harmless while a device
@@ -145,7 +163,7 @@ export class RelayTransport extends Transport {
    * relay refuses a frame whose `_from` it has not registered — so an awaited `addAddress` followed
    * immediately by a send silently lost the first messages of every circle. Awaiting the ack makes
    * `addAddress` mean what its callers already assumed: the relay agrees this address is ours.
-   * @type {Map<string, {resolve: Function, reject: Function, timer: any}>}
+   * @type {Map<string, Array<{waiters: Array<{resolve: Function, reject: Function}>, timer: any}>>}
    */
   #pendingBinds      = new Map();
   /** envelope id → `{to, envelope, at, attempts}`: frames sent lately, kept in case the relay refuses one as over-rate. */
@@ -172,8 +190,17 @@ export class RelayTransport extends Transport {
   constructor(opts) {
     if (!opts?.relayUrl)  throw new Error('RelayTransport requires relayUrl');
     if (!opts?.identity)  throw new Error('RelayTransport requires identity');
+    // TLS outside local development: plain ws only to the own machine or network (`relayAddressRefusal`). Here, where
+    // the socket is made, so every client is held by it, whichever screen, setting or invite handed over the address.
+    if (relayAddressRefusal(opts.relayUrl) === 'plain-on-public-host') {
+      const err = new Error(`RelayTransport: ${opts.relayUrl} is a plain ws address to a public host; a relay outside the `
+        + 'own machine or network is dialled over TLS: use wss:// instead.');
+      err.code = 'RELAY_PLAIN_WS';
+      throw err;
+    }
     super({ address: opts.identity.pubKey, identity: opts.identity });
     this.#relayUrl = opts.relayUrl;
+    this.#peerDiscovery = opts.peerDiscovery === true;
     // THE PRIMARY REGISTRATION (sync-policy §12): is THIS device the one the person chose for direct messages? Read
     // at every socket open (a function, so the choice can move without a new transport) and sent on the socket's
     // own `register` as `primary: true`; the relay then delivers to this socket while it lives, and a plain
@@ -182,6 +209,9 @@ export class RelayTransport extends Transport {
     // What this node serves the relay's own seat, said by the node ITSELF on its own register frame (`['feed']`: the
     // relay may forward a person's agenda link here). The relay asks no node that did not say so. Absent → nothing.
     this.#serves = Array.isArray(opts.serves) ? opts.serves.filter((x) => typeof x === 'string') : [];
+    // The tester code this relay's operator handed out, when it asks for one: sent on every `register`, read each time
+    // (a function, so a code entered later is used at the next one). Absent → none sent, as before.
+    this.#admissionCode = typeof opts.admissionCode === 'function' ? opts.admissionCode : () => (typeof opts.admissionCode === 'string' ? opts.admissionCode : null);
     // Called when the relay reports it gave up on a message we sent (see the 'undelivered' frame below).
     // A plain assignable property rather than an event emitter — this class has no emitter, and one
     // consumer is all this has ever needed.
@@ -213,7 +243,7 @@ export class RelayTransport extends Transport {
   get url() { return this.#relayUrl; }
   /** What this socket holds, for a diagnosis line: the addresses it asked the relay for, and which of them the relay acked. */
   get registrations() {
-    return { asked: [this.address, ...this.#signers.keys()].filter(Boolean), acked: [...this.#bound] };
+    return { asked: [this.address, ...this.#signers.keys()].filter(Boolean), acked: [...this.#bound], taken: [...this.#taken] };
   }
 
   /**
@@ -233,14 +263,7 @@ export class RelayTransport extends Transport {
   /** Resolve once the relay has acked `address` on this socket: join the bind in flight, or start one. */
   #ensureBound(address) {
     if (this.#bound.has(address)) return Promise.resolve();
-    const pending = this.#pendingBinds.get(address);
-    if (pending) {
-      return new Promise((resolve, reject) => {
-        const { resolve: res0, reject: rej0 } = pending;
-        pending.resolve = () => { res0(); resolve(); };
-        pending.reject = (err) => { rej0(err); reject(err); };
-      });
-    }
+    if (this.#pendingBinds.has(address)) return this.#awaitBound(address, { any: true });
     this.#sendRegister(address, this.#primaryFlags.get(address) === true);
     return this.#awaitBound(address);
   }
@@ -290,33 +313,58 @@ export class RelayTransport extends Transport {
    *
    * A rejection leaves the alias in the base class's replay set on purpose: the address is still
    * ours and the next reconnect re-proves it. What it must not do is report success.
+   *
+   * Every register frame opens its OWN entry with its own timer (`#sendRegister`), in the order sent; the relay
+   * answers one socket's frames in order and synchronously (its register-proof branch awaits nothing), so the next
+   * ack or refusal for an address answers that address's OLDEST open register. A wait that sent a register waits
+   * for THAT register's answer, so a moved flag is never settled by the ack of the frame that carried the old flag.
+   * One entry per address used to be replaced by a second register in flight (a reconnect's replay and a caller's
+   * own bind), leaving the first wait's timer to report a missing acknowledgement for an address the relay acked.
+   *
+   * `{ any: true }` (a caller that sent nothing and only needs the address bound) joins the oldest open register.
    */
-  #awaitBound(address) {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.#pendingBinds.delete(address);
-        reject(new Error(`Relay: no acknowledgement for ${String(address).slice(0, 12)}… within 5s`));
-      }, 5_000);
-      this.#pendingBinds.set(address, { resolve, reject, timer });
-    });
+  #awaitBound(address, { any = false } = {}) {
+    const open = this.#pendingBinds.get(address);
+    const entry = open?.length ? (any ? open[0] : open[open.length - 1]) : null;
+    if (!entry) return Promise.reject(new Error(`Relay: no register in flight for ${String(address).slice(0, 12)}…`));
+    return new Promise((resolve, reject) => { entry.waiters.push({ resolve, reject }); });
   }
 
-  /** Settle a pending `_bindAddress` (ack, or a socket that died under it). */
+  /** Open the entry a register frame is answered on: its waiters, and its own 5 s timer. */
+  #openRegister(address) {
+    const entry = { waiters: [], timer: null };
+    entry.timer = setTimeout(() => {
+      const open = this.#pendingBinds.get(address);
+      const at = open ? open.indexOf(entry) : -1;
+      if (at >= 0) open.splice(at, 1);
+      if (open && open.length === 0) this.#pendingBinds.delete(address);
+      const err = new Error(`Relay: no acknowledgement for ${String(address).slice(0, 12)}… within 5s`);
+      for (const w of entry.waiters) w.reject(err);
+    }, 5_000);
+    const open = this.#pendingBinds.get(address);
+    if (open) open.push(entry); else this.#pendingBinds.set(address, [entry]);
+  }
+
+  /** Settle the OLDEST open register for `address` (its ack, its refusal, or a socket that died under it). */
   #settleBind(address, err = null) {
-    const pending = this.#pendingBinds.get(address);
-    if (!pending) return;
-    clearTimeout(pending.timer);
-    this.#pendingBinds.delete(address);
-    if (err) pending.reject(err); else pending.resolve();
+    const open = this.#pendingBinds.get(address);
+    if (!open?.length) return;
+    const entry = open.shift();
+    if (open.length === 0) this.#pendingBinds.delete(address);
+    clearTimeout(entry.timer);
+    for (const w of entry.waiters) { if (err) w.reject(err); else w.resolve(); }
   }
 
   /** Fail every outstanding bind — the socket went away before the relay answered. */
   #settleAllBinds(err) {
-    for (const address of [...this.#pendingBinds.keys()]) this.#settleBind(address, err);
+    for (const address of [...this.#pendingBinds.keys()]) {
+      while (this.#pendingBinds.has(address)) this.#settleBind(address, err);
+    }
   }
 
   // A socket cannot un-register a single address today, so removal takes effect on the next reconnect —
-  // the base class has already dropped it from the replay set, which is what makes that true.
+  // the base class has already dropped it from the replay set, which is what makes that true. Until then the
+  // address keeps its place among those the relay lets one connection hold: `renewSocket` gives it back now.
   _unbindAddress(address) {
     this.#signers.delete(address);
     this.#proved.delete(address);
@@ -327,6 +375,18 @@ export class RelayTransport extends Transport {
 
   /** True when the WebSocket is open and registered with the relay. */
   get connected() { return this.#ws?.readyState === 1; }
+
+  /**
+   * Ask the relay again, on the open socket, for this socket's own address when it is not registered yet: after a
+   * tester code was entered for a relay that refused for want of it. The code is read afresh (`admissionCode`).
+   * @returns whether a register was sent
+   */
+  askAgain() {
+    if (!this.connected || this.#primaryAcked) return false;
+    this.#admissionSaid = false;
+    this.#sendRegister(this.address, this.#primaryDevice() === true);
+    return true;
+  }
 
   /**
    * Routing hint (Group EE): a relay can reach any peer *only if* its own
@@ -352,6 +412,26 @@ export class RelayTransport extends Transport {
     // 'registered', which never happens when the relay is unreachable.
     // _put() already awaits #connectPromise internally, so sends queue safely.
     this.#openSocket().catch(() => {});
+  }
+
+  /**
+   * Go over to a new socket, which registers only the addresses still ours. For a caller that took many off and needs
+   * their places at the relay again. The new one is up and holds every address before the old one is closed, so nothing
+   * sent to us falls between them: the relay hands each address to the socket that proved it last. A new socket that
+   * does not come up in time goes on trying, as after any drop, and the old one is closed all the same.
+   * @returns {Promise<boolean>} the new socket is up with every address
+   */
+  async renewSocket() {
+    const old = this.#ws;
+    // closed on purpose, or gone already: the next socket starts with only what is ours
+    if (this.#stopped || this.#unprovenRelay || old?.readyState !== 1) return false;
+    this.#resetConnectPromise();
+    this.#openSocket().catch(() => { /* its own close asks for the next */ });
+    const up = () => this.#ws !== old && this.connected && this.#primaryAcked && [...this.#signers.keys()].every((a) => this.#bound.has(a));
+    const deadline = Date.now() + RENEW_WAIT_MS;
+    while (!up() && !this.#stopped && Date.now() < deadline) await new Promise((r) => { setTimeout(r, 25); });
+    try { old.close(); } catch { /* it is gone */ }
+    return up();
   }
 
   async disconnect() {
@@ -405,6 +485,10 @@ export class RelayTransport extends Transport {
     // a message held while the socket was closed flushed at open ahead of the alias's replayed bind, and the
     // relay refused it as an unregistered sender — silently for the sender (the enrol walk, 2026-09-16).
     await this.#awaitSenderBound(envelope);
+    // Only on an OPEN socket: one that is closing before its close event came still has a resolved connect promise, and
+    // `ws.send` on it drops the frame without a word, so the send resolved and its caller counted it as gone (an item
+    // added offline on a phone showed no line). Refused with the offline words instead, the caller holds it.
+    if (this.#ws?.readyState !== 1) throw new Error('Relay: not connected');
     await this.#paced(to, envelope, sendMeta?.background === true);
   }
 
@@ -595,10 +679,11 @@ export class RelayTransport extends Transport {
       throw new TypeError('RelayTransport.registerPushToken: token required');
     }
     await this.#awaitConnected();
-    return this.#sendAndAwaitAck(
+    await this.#sendAndAwaitAck(
       { type: 'register-push-token', token, platform },
       'push-token-registered',
     );
+    this.#pushToken = { token, platform };   // the relay keeps it per socket: said again on each new one
   }
 
   /**
@@ -607,6 +692,7 @@ export class RelayTransport extends Transport {
    * @returns {Promise<void>}
    */
   async unregisterPushToken() {
+    this.#pushToken = null;
     await this.#awaitConnected();
     return this.#sendAndAwaitAck(
       { type: 'unregister-push-token' },
@@ -622,7 +708,11 @@ export class RelayTransport extends Transport {
     // `serves` rides only the socket's OWN address — an alias never opts the node into anything
     const serves = address === this.address && this.#serves.length ? { serves: this.#serves } : {};
     const standby = !primary && this.#standbyFlags.get(address) === true ? { standby: true } : {};
-    this.#ws.send(JSON.stringify({ type: 'register', address, ...(primary ? { primary: true } : {}), ...standby, ...serves }));
+    let code = null;
+    try { code = this.#admissionCode(); } catch { code = null; }
+    const admission = typeof code === 'string' && code ? { code } : {};
+    this.#ws.send(JSON.stringify({ type: 'register', address, ...(primary ? { primary: true } : {}), ...standby, ...serves, ...admission }));
+    this.#openRegister(address);   // every frame is answered once, in order: its entry keeps the count true
   }
 
   /** Sign the relay's nonce for `address` and send the proof. Silent about addresses we never asked for. */
@@ -734,7 +824,7 @@ export class RelayTransport extends Transport {
    */
   forgetPeer(address) {
     this.#knownPeers.delete(address);
-    if (this.#ws?.readyState === 1) {
+    if (this.#peerDiscovery && this.#ws?.readyState === 1) {
       try { this.#ws.send(JSON.stringify({ type: 'peer-list' })); } catch {}
     }
   }
@@ -764,6 +854,7 @@ export class RelayTransport extends Transport {
     this.#ws = ws;
 
     ws.onopen = () => {
+      this.#admissionSaid = false;   // a new socket may be told again
       this.#backoffMs = 1_000;
       // A new socket has proved nothing, and the relay behind it has demanded nothing — the audit
       // starts again from zero on every connect, or a proof from the last socket would excuse this
@@ -773,6 +864,7 @@ export class RelayTransport extends Transport {
       this.#proofsInFlight.clear();
       for (const a of this.#bound) this.#unboundWhy.set(a, { why: 'reconnect', at: Date.now() });
       this.#bound.clear();
+      this.#taken.clear();
       this.#primaryAcked = false;
       this.#sendRegister(this.address, this.#primaryDevice() === true);
       // Replay every alias — a new socket knows nothing about the last one.
@@ -782,6 +874,9 @@ export class RelayTransport extends Transport {
     ws.onmessage = (event) => {
       let msg;
       try { msg = parseUntrustedJson(event.data); } catch (err) { this._frameRefused(err); return; }
+
+      // A socket a newer one took over still hands us what the relay sent on it; about registrations it has no say left.
+      if (this.#ws && this.#ws !== ws && (msg.type === 'challenge' || msg.type === 'registered' || (msg.type === 'error' && !PER_FRAME_REFUSALS.has(String(msg.message ?? ''))))) return;
 
       // The relay demands proof: sign ITS nonce with the key behind the address we are claiming.
       // Note what the relay supplies and what it does not — it hands us a nonce, and we build the
@@ -808,11 +903,13 @@ export class RelayTransport extends Transport {
         // An alias landed: release whoever is awaiting `addAddress` for it. The connect promise
         // belongs to the primary, so an alias never resolves that one.
         this.#bound.add(address);
+        this.#taken.add(address);
         this.#settleBind(address);
         if (address !== this.address) return;
         // the socket's own address, acked: 'connect' once per socket (a re-register with a moved primary flag acks again)
         if (this.#primaryAcked) return;
         this.#primaryAcked = true;
+        if (this.#pushToken) this.#sendAndAwaitAck({ type: 'register-push-token', ...this.#pushToken }, 'push-token-registered').catch(() => { /* said again on the next socket */ });
         this.emit('connect', { address: this.address });
         const res = this.#connectResolve;
         this.#connectResolve = null;
@@ -820,13 +917,14 @@ export class RelayTransport extends Transport {
         return;
       }
       // peer-joined: individual join event (forward-compat, not sent by current relay)
+      // Both peer frames are taken only when this client turned discovery on (`peerDiscovery`); otherwise dropped.
       if (msg.type === 'peer-joined' && msg.address) {
-        this.#discoverPeer(msg.address);
+        if (this.#peerDiscovery) this.#discoverPeer(msg.address);
         return;
       }
       // peer-list: full broadcast sent by relay on every connect/disconnect
       if (msg.type === 'peer-list' && Array.isArray(msg.peers)) {
-        for (const addr of msg.peers) this.#discoverPeer(addr);
+        if (this.#peerDiscovery) for (const addr of msg.peers) this.#discoverPeer(addr);
         return;
       }
       if (msg.type === 'message' && msg.envelope) {
@@ -865,6 +963,11 @@ export class RelayTransport extends Transport {
         // does not is taken to have refused whatever we last asked for, which is the safe reading
         // (it can only ever report a bind as failed that might later succeed, never the reverse).
         const refusal = new Error(`Relay: ${msg.message}`);
+        // the relay asks for its operator's tester code: told once per socket, for the app to say (never the code)
+        if (ADMISSION_REFUSALS.includes(String(msg.message ?? '')) && !this.#admissionSaid) {
+          this.#admissionSaid = true;
+          this.emit('admission-refused', { reason: msg.message, relayUrl: this.#relayUrl });
+        }
         // A refusal of ONE FRAME (an unregistered sender, a rate or quota cap) says nothing about a registration in
         // flight — settling the pending binds on it made a bind fail because a send was refused (2026-09-16).
         const perFrame = PER_FRAME_REFUSALS.has(String(msg.message ?? ''));
@@ -891,6 +994,7 @@ export class RelayTransport extends Transport {
     };
 
     ws.onclose = () => {
+      if (this.#ws && this.#ws !== ws) return;   // a newer socket took over (`renewSocket`): nothing of that one is touched
       // Anything waiting on an ack from THIS socket will never get one; the alias stays in the
       // replay set and is re-proved on the next connect, but the caller is told now.
       this.#settleAllBinds(new Error('Relay: socket closed before the address was acknowledged'));
@@ -898,6 +1002,8 @@ export class RelayTransport extends Transport {
       // hold or retry decides — never written later on another socket behind the caller's back
       this.#refusePaced();
       if (this.#stopped) return;
+      // a dropped socket is said, as a local transport says one: whoever shows "connected" reads `connected` again
+      this.emit('disconnect');
       this.#holdUnansweredAtClose();
       // Immediately reset the connect promise so any concurrent _put calls will
       // wait for the new connection rather than using the stale resolved promise.

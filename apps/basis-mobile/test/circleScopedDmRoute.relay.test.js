@@ -15,7 +15,7 @@ import { startJourneyRelay } from '../../basis/test/support/testRelay.js';
 import { createCircle, joinExistingCircle } from '../../basis/test/support/pairRealAgents.js';
 import { bootMobileNode, liveNknStub } from './support/mobileNode.js';
 
-const G = 'ask-circle';
+let G;
 const until = async (pred, ms = 20_000) => {
   const t0 = Date.now();
   while (!(await pred())) { if (Date.now() - t0 > ms) return false; await new Promise((r) => { setTimeout(r, 100); }); }
@@ -30,7 +30,7 @@ describe('a thread opened at a member\'s circle address stays on the circle\'s r
     anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url, nknLib: nknA });
     bob = await bootMobileNode({ name: 'bob', relayUrl: relay.url, nknLib: nknB });
     bob.sendPeerRedeem = bob.bundle.sendPeerRedeem;
-    await createCircle(anna, { groupId: G, name: 'Straat' });
+    await createCircle(anna, { setId: (id) => { G = id; }, name: 'Straat' });
     const j = await joinExistingCircle(anna, bob, { groupId: G, handle: 'bob' });
     if (!j.joined?.ok) throw new Error(`join failed: ${JSON.stringify(j.joined)}`);
     await anna.bundle.registerCirclePresence?.([G]);

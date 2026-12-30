@@ -23,6 +23,8 @@
  */
 import { CONTACT_CARD_PREFIX } from './addBot.js';
 import { decodeContactCard } from './contactCardLink.js';
+import { contactRowNamed } from './contactId.js';
+import { bookRowsOf } from './contactsSource.js';
 
 /** The card's webid, or null when the payload is not a readable contact card. */
 export function seededContactWebid(payload) {
@@ -47,8 +49,7 @@ export async function seedContactCard({ payload, callSkill } = {}) {
   let present = false;
   try {
     const r = await callSkill('pinboard', 'listContacts', {});
-    const rows = Array.isArray(r?.items) ? r.items : (Array.isArray(r?.contacts) ? r.contacts : []);
-    present = rows.some((c) => c?.webid === webid);
+    present = !!contactRowNamed(bookRowsOf(r), webid);   // the general persona's: the card is added as its contact
   } catch { present = false; }
   if (present) return { seeded: false, reason: 'already-known', webid };
   try {

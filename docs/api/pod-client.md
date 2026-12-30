@@ -701,7 +701,7 @@ The roster could not say whether the member is still a member: the join's key ch
 **Kind:** function · **Import:** `createControlAgent` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true })
+createControlAgent({ sharing, containerUri, keyStore, controllerKey, modes = ['read', 'write'], keyContainerUri = null, roster = [], revokeMeshProof = null, keyEventLog = null, groupId = null, podAgents = {}, mayEstablish = true, highestSeen = null, mayRotate = null, formerKeys = null, onListed = null })
 ```
 
 Create the household control-agent: applies pod ACL grant/revoke AND group-key rotation together
@@ -711,15 +711,20 @@ remains (`force` bypasses); pure orchestration — pod I/O is injected via `shar
 **Parameters**
 
 - `a` `object`
-- `a.sharing` `{ grant: Function, revoke: Function }` — ACL grant/revoke (createClientSharing)
+- `a.sharing` `{ grant: Function, revoke: Function, ownerOnly?: Function }` — ACL grant/revoke (createClientSharing); `ownerOnly({ containerUri })`, when the sharing has it, makes a container writable by the pod's owner alone
 - `a.containerUri` `string` — the circle's shared container
 - `a.keyStore` `{ read: () => any, write: (res:any) => any }` — reads/writes the key resource on the pod
-- `a.controllerKey` `{ publicKey: string, privateKey: string }` — the agent's own keypair (always a recipient)
+- `a.controllerKey` `{ publicKey: string, privateKey: string }` — the agent's own keypair, always a recipient: the one of this device's address in the circle. Read at every use, so a host may hand in one that follows a re-key.
+- `[a.formerKeys]` `(key: object|null) => Array<{publicKey, privateKey}>` — pairs of this device that may open that stored key beside `controllerKey`: the one it was listed under before a re-key. A key that lists one of them and not `controllerKey` gets `controllerKey` sealed in at the next write: a re-key moves the address first.
+- `[a.onListed]` `(pair: {publicKey, privateKey}) => any` — told after each write or read here that the key lists this pair: from then on the host may let the former ones go.
 - `[a.modes]` `string[]` — ACL modes granted to members (default read+write)
+- `[a.keyContainerUri]` `string` — the container holding the key resource. When given, it is made writable by the pod's owner alone (`sharing.ownerOnly`, once, before the first grant): a member reads the key through the container's grant but cannot write it, so another app version on a member's device cannot wrap the key to a key of its choosing or rotate a holder out. The pod refuses the write; nothing here has to.
 - `[a.roster]` `Array<{webId,publicKey,role}>` — initial member roster
 - `[a.keyEventLog]` `{ append: (event:object) => any }` — optional log sink — when present, every key establishment/grant/rotation ALSO emits the versioned key AS a log key-event (self-distributing, no-pod). The pod key resource is still written (defence-in-depth); the LOG is the source. Absent → pod-only, unchanged.
 - `[a.groupId]` `string` — circle id stamped onto emitted key-events.
 - `[a.podAgents]` `Record<string,string>` — roster ref → pod WebID, as the host saved it (local to this device, never on the roster). A member re-added without one (a reload's roster seed) gets the saved one back, so a later removal revokes the identity the grant actually named.
+- `[a.highestSeen]` `() => (number|Promise<number>)` — the highest version this device's key lane holds: a new version is above it, as it is above the stored one.
+- `[a.mayRotate]` `() => (boolean|Promise<boolean>)` — asked before a key is taken away from anyone; anything but true → KeyHistoryPendingError, nothing changed. Absent: always.
 
 ## `src/sealing/envelope.js`
 
@@ -962,14 +967,15 @@ grant — add a member to the CURRENT version: a current holder unwraps the grou
 **Kind:** function · **Import:** `rotateGroupKeyResource` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-rotateGroupKeyResource({ previous = null, recipients, groupKey } = {})
+rotateGroupKeyResource({ previous = null, recipients, groupKey, above = 0 } = {})
 ```
 
 revoke / rotate — a NEW group key + version, sealed to the given roster (omit the departed member to
  revoke). The OUTGOING version is APPENDED to `history` (retained, still wrapped to its own recipients) so
  remaining recipients can still open pre-rotation content; the revoked recipient — absent from the new
  version — cannot open content sealed under it (forward secrecy). `previous` supplies the version to
- increment AND the history to extend; pass `null` for a fresh v1 (no history).
+ increment AND the history to extend; pass `null` for a fresh v1 (no history). `above`: the highest version the circle
+ is known to have had elsewhere (the key lane); the new version is above that too, never a number already used.
 
 ### `banFromHistory`
 
@@ -1033,12 +1039,52 @@ TWO rules, not one, because "same version" covers two different situations:
   · **the same key, wrapped again** — a v1 re-sealed to one more recipient as the roster grows. One must
     win, and it must be the wrap that reaches MORE people: a superset always serves everyone the subset
     served, while "last read" can drop the wrap that added the newcomer on a device that read the two in the
-    other order. Ties break on the lower `sealed`, so every device picks the same one.
+    other order. Equal audiences break on the lower `sealed`, so every device picks the same one. When NEITHER
+    reaches everyone the other does (one still names a banned device, the later one a device that came back),
+    both are kept, up to `MAX_WRAPS_PER_KEY`: the reader trials them, and dropping one would cut somebody off.
   · **two different keys** — two admins rotating at once. Both are kept. The reader trials the whole chain
     (`openAcrossKeyChain`), so content sealed under either opens; discarding one would lose it silently.
 
 Beyond `MAX_KEYS_PER_VERSION` distinct keys at one version, the extra ones are dropped in a stable order so
 every device drops the same ones.
+
+### `keysNotIn`
+
+**Kind:** function · **Import:** `keysNotIn` from `'@onderling/pod-client/sealing'`
+
+```js
+keysNotIn(resource, events, privateKeys)
+```
+
+The keys the log holds that a key resource does not: at the resource's version or above, and opened by one of
+`privateKeys`. Told apart by the KEY itself, never by the name an event claims. A row nobody here opens is left out (it
+cannot be taken over); so is one at the resource's own version when the resource itself does not open (nothing to
+compare it with).
+
+**Parameters**
+
+- `resource` `object`
+- `events` `Array<object>`
+- `privateKeys` `string[]`
+
+**Returns:** `Array<{version: number, keyId: string, members: number, recipients: string[], sealed: string}>`
+
+### `withKeys`
+
+**Kind:** function · **Import:** `withKeys` from `'@onderling/pod-client/sealing'`
+
+```js
+withKeys(resource, rows, privateKeys)
+```
+
+The resource with those keys in it: the highest version is the current one, the lowest named of several there (the
+fold's rule, so every holder rests on the same key), everything else is history.
+
+**Parameters**
+
+- `resource` `object`
+- `rows` `ReturnType<typeof keysNotIn>`
+- `privateKeys` `string[]`
 
 ### `buildKeyEvent`
 
@@ -1639,7 +1685,7 @@ Stable shard bucket for an id (FNV-1a, portable). Same id → same shard, so you
 **Kind:** function · **Import:** `messageRef` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-messageRef(circleId, ts, msgId)
+messageRef(circleId, ts, msgId, { lane = null } = {})
 ```
 
 The range-queryable row key for one message. Pure — the ONE definition of the layout both sides read.
@@ -1651,6 +1697,16 @@ The range-queryable row key for one message. Pure — the ONE definition of the 
 - `msgId` `string`
 
 **Returns:** `string` — `<circleId>/<paddedTs>-<msgId>`
+
+### `rowsPrefix`
+
+**Kind:** function · **Import:** `rowsPrefix` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
+
+```js
+rowsPrefix(circleId, lane = null)
+```
+
+The container prefix of one circle's rows on one lane (chat: no lane).
 
 ### `tsFromRef`
 
@@ -1667,7 +1723,7 @@ Recover the ts a `messageRef` encodes (for the range filter on `list`). NaN when
 **Kind:** function · **Import:** `writeSealedMessage` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-async writeSealedMessage(backend, seal, envelope)
+async writeSealedMessage(backend, seal, envelope, { lane = null } = {})
 ```
 
 SEAL + PUT one message row. `seal` is a `(plaintext:string)=>ciphertext:string` closure (the
@@ -1708,7 +1764,7 @@ corrupt/unopenable body (a caller in a receive loop should catch + skip).
 **Kind:** function · **Import:** `readSealedMessagesSince` from `'@onderling/pod-client'`, `'@onderling/pod-client/sealing'`
 
 ```js
-async readSealedMessagesSince(backend, open, { circleId, sinceTs = 0, max = 200 } = {})
+async readSealedMessagesSince(backend, open, { circleId, sinceTs = 0, max = 200, lane = null } = {})
 ```
 
 Range-query a circle's rows for every message with `ts >= sinceTs`, opened + returned oldest→newest and
@@ -1721,7 +1777,7 @@ not thrown — one bad row must not sink a whole catch-up batch.
 
 - `backend` `import('@onderling/core').StorageBackend`
 - `open` `((text:string)=>string)|null`
-- `q` `{circleId:string, sinceTs?:number, max?:number}`
+- `q` `{circleId:string, sinceTs?:number, max?:number, lane?:string}` — `lane`: another lane's rows (chat: none)
 
 **Returns:** `Promise<{items:object[], truncated:boolean}>`
 
@@ -1903,23 +1959,6 @@ React Native `TombstoneStore` backed by `@react-native-async-storage/async-stora
 Each tombstone is stored as its own key — `<prefix><uri>` → JSON `{ at }` — so `add`/`has`/`remove`
 never read a whole index. The AsyncStorage module can be passed in via `{ asyncStorage }` or is
 dynamic-imported from the host app's `node_modules` on first use.
-
-**Methods:** `add()` · `has()` · `remove()` · `list()` · `close()`
-
-## `src/tombstones/FileTombstones.js`
-
-### `FileTombstones`
-
-**Kind:** class · **Import:** `FileTombstones` from `'@onderling/pod-client'`
-
-```js
-class FileTombstones extends TombstoneStore
-new FileTombstones({ path: filePath } = {})
-```
-
-Node-side `TombstoneStore` backed by a single JSON file, persistent across `PodClient` restarts.
-Writes are atomic (written to `<path>.tmp`, then renamed onto `<path>`). Defaults to
-`os.tmpdir() + '/onderling-tombstones.json'`; pass an explicit `{ path }` for production use.
 
 **Methods:** `add()` · `has()` · `remove()` · `list()` · `close()`
 

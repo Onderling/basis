@@ -21,7 +21,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { startRelay } from '../src/server.js';
 // Addresses are PUBLIC KEYS and registration is challenge-first since 2026-07-31 (Decision 3), so
 // the per-circle addresses below are real keys the shared client can prove.
-import { openClient, send, addr } from './helpers/provenClient.js';
+import { openClient, send, addr, seenBefore } from './helpers/provenClient.js';
 import { PushSender } from '../src/push/PushSender.js';
 import { PushTokenRegistry } from '../src/push/PushTokenRegistry.js';
 
@@ -97,6 +97,8 @@ describe('one socket, several addresses', () => {
 
   it('each registration drains its OWN queue, whatever order they arrive in', async () => {
     // Decision 3: per-registration draining, so nothing depends on which address registers first.
+    await seenBefore(url, ANNA_X);   // both of Anna's addresses registered here before (the relay holds only for those)
+    await seenBefore(url, ANNA_Y);
     const bram = await openClient(url);
     send(bram, { type: 'register', address: BRAM });
     await waitFor(() => bram.messages.some((m) => m.type === 'registered'));

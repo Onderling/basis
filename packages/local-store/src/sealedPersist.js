@@ -37,9 +37,11 @@
  *   this device's content-seal strategy. `null` returns the adapter UNCHANGED — a host with no key
  *   behaves as it did rather than half-sealing.
  * @param {(msg:string, err?:unknown)=>void} [onWarn]  where an unopenable value is reported.
+ * @param {(key:string)=>void} [onSetAside]  told the KEY of each value set aside at a load (never its content), for a
+ *   caller that must treat that row as unknown rather than absent (fail closed for it)
  * @returns the same adapter surface, sealing on the way out to storage.
  */
-export function sealedPersist(persist, strategy, onWarn = null) {
+export function sealedPersist(persist, strategy, onWarn = null, onSetAside = null) {
   if (!persist || typeof persist.load !== 'function') {
     throw new Error('sealedPersist: a persist adapter with load() is required');
   }
@@ -105,11 +107,18 @@ export function sealedPersist(persist, strategy, onWarn = null) {
       const stored = typeof v === 'string' ? v : JSON.stringify(v);
       try {
         const plain = strategy.open(stored);
+        // A PLAIN ROW ON A KEY NEWER THAN THE RULE is not content: it opened "as itself", so it was never sealed here,
+        // and anyone who can write the storage could otherwise put words in a person's lists that read as their own.
+        // Kept aside like a row that will not open (written back unchanged, said once). On an older key a plain row is
+        // what was stored before sealing, and reads as before (sealed at the next save). The same rule as the sealed
+        // key-value stores and the sealing backend (`plainRefused` on the strategy).
+        if (strategy.plainRefused === true && plain === stored) throw new Error('a plain value where only sealed ones are taken');
         out.set(k, plain);
         if (typeof plain === 'string' && plain !== stored) sealedOf.set(k, { plain, sealed: stored });
       }
       catch (err) {
         unopened.set(k, stored);
+        try { onSetAside?.(k); } catch { /* a listener never breaks a load */ }
         if (!warned.has(k)) { warned.add(k); warn(`[at-rest] ${k}: stored here but not openable with this device's content key — kept as it is, not read`, err?.message ?? 'not openable'); }
       }
     }

@@ -7,6 +7,7 @@
  * Production here: the real factory, the real relay, the enrol with personas and the offer's consume, the create
  * wizard founding Y as W, the real own-devices lane per self (live carry and catch-up).
  */
+import { contactIdOf } from '../src/v2/contactId.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
@@ -17,8 +18,8 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const X = 'thuis-circle';
-const Y = 'werk-circle';
+let X;
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const log = () => new EventLog({ initial: [], muted: [] });
 const contactsOf = async (node) => (await node.agent.callSkill('pinboard', 'listContacts', {}))?.contacts ?? [];
@@ -50,13 +51,13 @@ describe("a persona's contact book, per self", () => {
     phone = await bootRealAgentNode('phone', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log() } });
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
     phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
-    await createCircle(phone, { groupId: X, name: 'Thuis' });
+    await createCircle(phone, { setId: (id) => { X = id; }, name: 'Thuis' });
     await bindCircleAddresses([phone], X);
     w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId: w, relayUrl: relay.url })).ok).toBe(true);
-    const st = createInitial();
-    st.groupId = Y; st.name = 'Werk'; st.purpose = 't'; st.persona = w;
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+    const st = createInitial();   // the create mints the id, for the persona, bound first (the agent's seam)
+    st.name = 'Werk'; st.purpose = 't'; st.persona = w; st.relayUrl = relay.url;
+    Y = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], X, Y);
     box = await enrol('box', (await phone.agent.callSkill('household', 'buildEnrollOffer', {})).uri, ['default']);
     laptop = await enrol('laptop', (await phone.agent.callSkill('household', 'buildEnrollOffer', {})).uri, ['default', w]);
@@ -121,7 +122,7 @@ describe("a persona's contact book, per self", () => {
     const boxRows = ((await (await box.agent.ownStore()).list?.()) ?? []).filter((r) => r?.webid === friend);
     expect(boxRows, 'the box holds no row of the friend at all').toEqual([]);
     // …filed BACK under the general self on the phone: a new general row, which reaches the box once more
-    expect((await phone.agent.callSkill('pinboard', 'setContactPersona', { webid: friend, persona: 'default' }))?.contact?.persona).toBe('default');
+    expect((await phone.agent.callSkill('pinboard', 'setContactPersona', { webid: friend, from: w, persona: 'default' }))?.contact?.persona).toBe('default');
     await box.agent.ownStoreSync?.requestFromSiblings?.();
     const back = await until(async () => ((await contactsOf(box)).some((c) => c.webid === friend) ? true : null), { timeout: 30_000, step: 300 });
     expect(back, 'filed back under the general self, the friend is on the box again').toBe(true);
@@ -131,7 +132,7 @@ describe("a persona's contact book, per self", () => {
     const webid = 'w:colleague-of-werk';
     const friend = 'w:friend-of-anna';
     // both contacts are on the laptop already (the test above), the general one on the box
-    await phone.agent.contactTurnFan({ direction: 'in', contactId: webid, fromAddr: webid, text: 'werk bericht', messageId: 'm-w', ts: Date.now() });
+    await phone.agent.contactTurnFan({ direction: 'in', contactId: contactIdOf(webid, w), fromAddr: webid, text: 'werk bericht', messageId: 'm-w', ts: Date.now() });
     await phone.agent.contactTurnFan({ direction: 'in', contactId: friend, fromAddr: friend, text: 'vriendin bericht', messageId: 'm-f', ts: Date.now() });
     expect(await until(async () => (laptop.landed.some((t) => t.messageId === 'm-w') ? true : null), { timeout: 20_000, step: 200 }), "the laptop landed W's contact's turn").toBe(true);
     expect(await until(async () => (box.landed.some((t) => t.messageId === 'm-f') ? true : null), { timeout: 20_000, step: 200 }), "the box landed the general contact's turn").toBe(true);
@@ -145,10 +146,10 @@ describe("a persona's contact book, per self", () => {
     // a sibling speaks at its DEVICE address (its delegation key under the self): the box's under the general persona
     const boxAddr = box.agent.persona('default').enrolledDevice?.record?.pubKey;
     const before = laptop.landed.length;
-    await h(boxAddr, { subtype: laptop.agent.contactTurnBroadcast, turn: { direction: 'in', contactId: 'w:colleague-of-werk', text: 'vals', messageId: 'm-x', ts: Date.now() } });
+    await h(boxAddr, { subtype: laptop.agent.contactTurnBroadcast, turn: { direction: 'in', contactId: contactIdOf('w:colleague-of-werk', w), text: 'vals', messageId: 'm-x', ts: Date.now() } });
     // …and a turn for a W contact this device does not have, from W's own sibling (the phone): refused, never conjured
     const phoneW = phone.agent.persona(w).enrolledDevice?.record?.pubKey;
-    await h(phoneW, { subtype: laptop.agent.contactTurnBroadcast, turn: { direction: 'in', contactId: 'w:nobody-here', text: 'niemand', messageId: 'm-y', ts: Date.now() } });
+    await h(phoneW, { subtype: laptop.agent.contactTurnBroadcast, turn: { direction: 'in', contactId: contactIdOf('w:nobody-here', w), text: 'niemand', messageId: 'm-y', ts: Date.now() } });
     expect(laptop.landed.length, 'nothing landed').toBe(before);
     expect(laptop.refusedTurns.slice(-2)).toEqual(['another-self', 'no-such-contact']);
     expect((await contactsOf(laptop)).some((c) => c.webid === 'w:nobody-here'), 'no contact conjured').toBe(false);

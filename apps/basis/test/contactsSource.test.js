@@ -6,8 +6,9 @@
 import { describe, it, expect } from 'vitest';
 
 import { PeerGraph } from '@onderling/core';
+import { contactNknState } from '../src/v2/contactNkn.js';
 import {
-  listContacts, peerToContactRow, pinboardContactToRow, mergeContacts, splitShownHidden, nameContactsFromRosters, loadContactRoster, markLookalikes, markRenames, makeContactNameStore,
+  listContacts, peerToContactRow, pinboardContactToRow, mergeContacts, splitShownHidden, nameContactsFromRosters, loadContactRoster, markLookalikes, markRenames, makeContactNameStore, threadRowFor,
 } from '../src/v2/contactsSource.js';
 
 describe('peerToContactRow', () => {
@@ -140,6 +141,30 @@ describe('mergeContacts — the peer graph wins the row, the book keeps the NAME
     // A peer row that HAS a name (a bot, a peer that introduced itself) keeps it.
     const [named] = mergeContacts([{ contactId: 'LE1n', name: 'Wil the bot', isBot: true }], pinboardRows);
     expect(named.name).toBe('Wil the bot');
+  });
+});
+
+describe('mergeContacts — what the card said rides the merged row (the thread\'s NKN switch reads it)', () => {
+  it('a contact who is also in the peer graph keeps the card\'s NKN address, points, persona and tags', () => {
+    // Phone walk 2026-12-06: Noor, a co-member in two circles (so in the peer graph), added from her card with NKN
+    // ticked. The peer row won the merge whole, the card's NKN address was lost, and the thread offered no
+    // "NKN for this person" (contactNknState answers null for a row without nknAddr).
+    const peerRows = [{ contactId: 'h-qJ', name: 'Noor', isBot: false, peerAddr: 'h-qJ', reachable: true }];
+    const pinboardRows = [{
+      contactId: 'h-qJ', name: 'Noor', isBot: false, source: 'contact', peerAddr: 'h-qJ',
+      nknAddr: 'nkn-noor', points: ['wss://relay.test'], persona: 'werk', tags: ['buren'],
+    }];
+    const [row] = mergeContacts(peerRows, pinboardRows);
+    expect(row.nknAddr, 'the card\'s NKN address was lost in the merge').toBe('nkn-noor');
+    expect(row.points).toEqual(['wss://relay.test']);
+    expect(row.persona).toBe('werk');
+    expect(row.tags).toEqual(['buren']);
+    expect(contactNknState({ row, contactId: 'h-qJ', view: { known: true, runsNkn: true, contacts: {} } }), 'the thread offers no NKN switch').not.toBe(null);
+  });
+  it('a card without them adds nothing to the peer row', () => {
+    const [row] = mergeContacts([{ contactId: 'x', name: 'X', peerAddr: 'x' }], [{ contactId: 'x', name: 'X', source: 'contact', points: [], tags: [] }]);
+    expect('nknAddr' in row).toBe(false);
+    expect('persona' in row).toBe(false);
   });
 });
 
@@ -338,5 +363,24 @@ describe('loadContactRoster — the name markers ride the one read', () => {
     expect(by.bb22.lookalike && by.cc33.lookalike, 'both Beas are told apart').toBeTruthy();
     expect((await names.read()).bb22.name, 'a row with no marker is remembered as painted').toBe('Bea');
     expect((await names.read()).aa11.name, 'a row still to be acknowledged keeps the OLD name').toBe('Frits');
+  });
+});
+
+describe('the row a contact thread opens with: the contacts list wins, the row the opener handed is the fallback', () => {
+  const listRow = { contactId: 'pk-noor', name: 'Noor', nknAddr: 'nkn-noor', points: ['wss://relay.test'], persona: 'p1' };
+
+  it('a person in the list opens with the list row, over what the opener handed', () => {
+    const row = threadRowFor([listRow], 'pk-noor', { contactId: 'pk-noor', name: 'pk-noor', peerAddr: 'addr-noor' });
+    expect(row).toMatchObject({ contactId: 'pk-noor', name: 'Noor', nknAddr: 'nkn-noor', peerAddr: 'addr-noor' });
+  });
+
+  it('a reply from a non-contact keeps all the opener handed (its key and address), not only id and name', () => {
+    const handed = { contactId: 'pk-cas', peerAddr: 'addr-cas', name: 'Cas', seed: [] };
+    expect(threadRowFor([listRow], 'pk-cas', handed)).toEqual(handed);
+  });
+
+  it('nothing handed and not in the list: the id alone', () => {
+    expect(threadRowFor([], 'pk-x')).toEqual({ contactId: 'pk-x' });
+    expect(threadRowFor(null, 'pk-x', { name: 'X' })).toEqual({ contactId: 'pk-x', name: 'X' });
   });
 });

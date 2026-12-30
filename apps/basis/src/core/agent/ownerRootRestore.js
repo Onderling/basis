@@ -30,10 +30,10 @@
  */
 
 import { AgentIdentity, Bootstrap, deriveCircleRoot, deriveDeviceSeed, wireDeviceId, deriveVaultAtRestKeyFrom, signDeviceDelegation, deviceDelegationPubKey, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, storePersonKey } from '@onderling/core';
-import { VaultEncrypted, migrateVaultToEncrypted, seedToString } from '@onderling/vault';
+import { VaultEncrypted, migrateVaultToEncrypted, dropUnopenable, seedToString } from '@onderling/vault';
 import { loadProfile } from '@onderling/agent-registry';
-import { cutoverToDelegation } from './ownerRootCustody.js';
-import { markForgetPending } from '../../v2/enrolForgets.js';
+import { cutoverToDelegation, CUSTODY_MODE_KEY } from './ownerRootCustody.js';
+import { markForgetPending, FORGET_PENDING_KEY } from '../../v2/enrolForgets.js';
 
 /** The profile the chat identity is derived from. */
 export const DEFAULT_PROFILE = 'default';
@@ -46,6 +46,13 @@ export const DEFAULT_PROFILE = 'default';
  */
 /** The unsealed-vault note a phrase ceremony leaves for the next boot (see the restore-finish flow). */
 export const RESTORE_PENDING_KEY = 'restore-pending';
+/**
+ * The restore's KEY CHECK: one small entry sealed into the chat vault under the restore's at-rest key, by name. The first
+ * start after a restore opens it before any vault drops what no longer opens (realAgent): it opens only under the key
+ * this restore sealed with, and it is there whichever selves the device runs (a device without the general persona
+ * has none of its slots to prove the key on).
+ */
+export const RESTORE_KEY_CHECK = 'restore-key-check';
 // The delegation blob's slot is one of a persona's vault slots (personaVault.js); re-exported for the callers that
 // import it from here.
 export { DEVICE_DELEGATION_VAULT_KEY } from './personaVault.js';
@@ -87,7 +94,7 @@ export function newDeviceId({ crypto: c = globalThis.crypto } = {}) {
  * @param {object} a.rootKeyStore     the platform key door the root SEED lives behind (the phrase
  *                                    itself is never persisted — it stays in the user's hands)
  * @param {object} a.chatVault        the BACKING vault for the default profile's chat identity
- *                                    (`cc-chat-id:`, unsealed) — this function seals it to the
+ *                                    (`basis.chat-id:`, unsealed) — this function seals it to the
  *                                    restored root and writes through the sealed layer, so the
  *                                    seed never sits in it as plaintext
  * @param {{label?: string}} [a.enrollDevice]
@@ -99,6 +106,8 @@ export function newDeviceId({ crypto: c = globalThis.crypto } = {}) {
  *                                    device presents its own address in every circle. The blob must
  *                                    be written here, not by the caller: at ceremony time the
  *                                    caller's live vault wrapper is still sealed to the OLD root.
+ * @param {boolean} [a.addedBeside]   the person ADDS this device beside one they hold (that one showed the offer): the note
+ *                                    for the next boot says so, and nobody is asked to retire the other devices
  * @param {import('@onderling/vault').Vault} [a.markerVault]
  *                                    the UNSEALED owner-root vault. Supplying it makes the ceremony
  *                                    END IN DELEGATION CUSTODY (the cutover): the key door holds
@@ -106,9 +115,9 @@ export function newDeviceId({ crypto: c = globalThis.crypto } = {}) {
  *                                    and the ROOT IS NEVER PERSISTED — the phrase stays the only
  *                                    way to reconstruct it. Absent → the pre-cutover behaviour
  *                                    (root in the key door) so legacy callers keep working.
- * @returns {Promise<{ok: true, pubKey: string, deviceId?: string, custody?: string} | {ok: false, code: string, detail?: string}>}
+ * @returns {Promise<{ok: true, pubKey: string, deviceId?: string, custody?: string} | {ok: false, code: string, detail?: string}>}  `cutover`: the last step failed and the device is as it was before (no root kept)
  */
-export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enrollDevice, markerVault, throwawayCircleIds = [], personas = [], withDefault = true, epochs = {} } = {}) {
+export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enrollDevice, markerVault, throwawayCircleIds = [], personas = [], withDefault = true, epochs = {}, addedBeside = false } = {}) {
   if (typeof mnemonic !== 'string' || !mnemonic.trim()) return { ok: false, code: 'empty' };
   if (!rootKeyStore || !chatVault) return { ok: false, code: 'no-vault' };
 
@@ -122,6 +131,8 @@ export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enro
   const picked = (Array.isArray(personas) ? personas : []).filter((pid, i, all) => typeof pid === 'string' && /^p-[0-9a-f]{12}$/.test(pid) && all.indexOf(pid) === i);
   if (!withDefault && (!picked.length || !markerVault)) return { ok: false, code: 'no-persona' };
   const primaryId = withDefault ? DEFAULT_PROFILE : picked[0];
+  // what a failed cutover puts back: the key door and the notes the next start reads, as they are before the ceremony
+  const before = markerVault ? await snapshotBefore({ rootKeyStore, markerVault }) : null;
 
   try {
     // Every phrase ceremony ENROLLS (a restore is enrollment as this profile's next device); the
@@ -145,6 +156,13 @@ export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enro
     //    chat key is a CHILD of the root (`deriveAgentSeed`), never the mnemonic's raw entropy.
     const atRestKey = delegationCustody ? deriveVaultAtRestKeyFrom(delegationSeed) : root.deriveVaultAtRestKey();
     await migrateVaultToEncrypted({ backing: chatVault, key: atRestKey, fingerprint: root.fingerprint() });
+    //    The SAME phrase on a device that already is this person keeps the sentinel (same root), but this restore enrols a
+    //    new device id, so a new at-rest key: what the previous one sealed opens no more. It goes here, before anything
+    //    reads a slot (`VaultEncrypted: decryption failed for agent-stable-id` on a phone, 2026-11-27); the other sealed
+    //    vaults drop theirs at the next boot, which finds this restore pending and first proves its key (realAgent). No
+    //    proof is needed here: `atRestKey` was derived just above from the phrase in hand, so it is the restore's key.
+    await dropUnopenable({ backing: chatVault, key: atRestKey });
+    await new VaultEncrypted({ backing: chatVault, key: atRestKey }).set(RESTORE_KEY_CHECK, JSON.stringify({ at: new Date().toISOString() }));
     // 2–3. THE GENERAL PERSONA'S SLOTS (its chat seed, person key and delegation blob — the bare names, as personaVault
     //      names them), only when this device holds it: a device without it has nothing of it, not even an empty slot.
     let identity = null;
@@ -160,7 +178,7 @@ export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enro
     if (!withDefault && !held.includes(primaryId)) return { ok: false, code: 'storage', detail: 'the primary persona was not handed' };
     // The note the NEXT boot reads: a restore happened here, finish it (the restore-finish flow asks what
     // came back and what the person wants). Plain, device-local, cleared by that flow's first step.
-    if (markerVault) { try { await markerVault.set(RESTORE_PENDING_KEY, JSON.stringify({ at: new Date().toISOString() })); } catch { /* the flow can be started by hand */ } }
+    if (markerVault) { try { await markerVault.set(RESTORE_PENDING_KEY, JSON.stringify({ at: new Date().toISOString(), ...(addedBeside ? { added: true } : {}) })); } catch { /* the flow can be started by hand */ } }
     // …and the other note the next boot reads: forget what the THROWAWAY self wrote here. Every device boots
     // unenrolled first — a wiped one restoring from its phrase just as much as a second device being enrolled —
     // and the content key those bytes were sealed under has just been replaced. Same vault, same lifecycle as
@@ -169,20 +187,48 @@ export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enro
 
     // 4. THE CUTOVER (delegation custody only): the door's seed becomes the delegation; the
     //    marker names it + carries the root fingerprint the sealed vaults' sentinel was bound to.
-    //    A failed cutover falls back to root custody so the ceremony never strands the device.
+    //    A FAILED CUTOVER KEEPS NO ROOT (2026-12-05: a restored device does not keep the seed behind the words): the
+    //    ceremony says it did not finish and the device is put back as it was before it, so the person tries again
+    //    with the words they hold. It used to write the root here and answer ok, and nobody was told.
     if (delegationCustody) {
       const ok = await cutoverToDelegation({
         rootKeyStore, markerVault, delegationSeed, deviceId, profileId: primaryId, fingerprint: root.fingerprint(),
       });
       if (!ok) {
-        await rootKeyStore.setSeed(root.secret);
-        return { ok: true, pubKey: identity?.pubKey ?? null, deviceId, custody: 'root' };
+        await putBack(before, { rootKeyStore, markerVault });
+        return { ok: false, code: 'cutover', detail: 'this device could not take its own key; nothing of the phrase was kept, and the written-down words still work' };
       }
       return { ok: true, pubKey: identity?.pubKey ?? null, deviceId, custody: 'delegation' };
     }
     return { ok: true, pubKey: identity?.pubKey ?? null, deviceId, custody: 'root' };
   } catch (err) {
     return { ok: false, code: 'storage', detail: err?.message ?? String(err) };
+  }
+}
+
+/** The notes in the owner-root vault the next start reads, which a ceremony writes and a failed cutover puts back. */
+const NOTES_PUT_BACK = [CUSTODY_MODE_KEY, RESTORE_PENDING_KEY, FORGET_PENDING_KEY];
+
+/**
+ * The key door's seed and the next start's notes before a ceremony. A seed that cannot be read is put back as none: a
+ * door left with a seed nothing names would boot as somebody nobody knows.
+ */
+async function snapshotBefore({ rootKeyStore, markerVault }) {
+  let seed = null;
+  try { seed = await rootKeyStore.getSeed(); } catch { seed = null; }
+  const notes = {};
+  for (const k of NOTES_PUT_BACK) { try { notes[k] = (await markerVault.get(k)) ?? null; } catch { notes[k] = null; } }
+  return { seed: seed instanceof Uint8Array ? new Uint8Array(seed) : null, notes };
+}
+
+/** Put the key door and the notes back as `snapshotBefore` read them; best effort, each on its own. */
+async function putBack(before, { rootKeyStore, markerVault }) {
+  try { if (before?.seed) await rootKeyStore.setSeed(before.seed); else await rootKeyStore.deleteSeed?.(); }
+  catch (err) { console.warn(`[ceremony] the key door could not be put back: ${err?.message ?? err}`); }
+  for (const k of NOTES_PUT_BACK) {
+    const was = before?.notes?.[k] ?? null;
+    try { if (was == null) await markerVault.delete?.(k); else await markerVault.set(k, was); }
+    catch { /* a note the vault will not take back: the next start reads what is there */ }
   }
 }
 
@@ -197,6 +243,8 @@ export async function restoreOwnerRoot({ mnemonic, rootKeyStore, chatVault, enro
  * each circle. Epoch 0 until a re-key exists to move it.
  */
 async function handCircleRoot(slots, profileSeed, epoch = 0) {
+  // a slot already at this epoch is kept as it is (a root-custody device at its cutover: it also holds the previous root)
+  try { const had = JSON.parse((await slots.get(CIRCLE_ROOT_VAULT_KEY)) ?? 'null'); if (had?.epoch === epoch) return; } catch { /* written below */ }
   await slots.set(CIRCLE_ROOT_VAULT_KEY, JSON.stringify({ epoch, seed: seedToString(deriveCircleRoot(profileSeed, epoch)) }));
 }
 
@@ -251,7 +299,7 @@ async function handGeneralPersona({ root, chatVault, atRestKey, deviceId, delega
  */
 export function personaWireAt(profileSeed, internalId, gen = 0) { return wireDeviceId(profileSeed, gen ? `${internalId}/${gen}` : internalId); }
 
-export async function handPersonasInto({ root, chatVault, atRestKey, internalId, label = null, personas = [], isTombstoned = async () => false, epochs = {} } = {}) {
+export async function handPersonasInto({ root, chatVault, atRestKey, internalId, label = null, personas = [], isTombstoned = async () => false, epochs = {}, personKeys = {} } = {}) {
   const sealed = new VaultEncrypted({ backing: chatVault, key: atRestKey });
   const defaultSlots = personaVault(sealed, DEFAULT_PROFILE);
   let held = [];
@@ -261,7 +309,11 @@ export async function handPersonasInto({ root, chatVault, atRestKey, internalId,
     const pSeed = root.deriveAgentSeed(pid);
     const pVault = personaVault(sealed, pid);
     await loadProfile({ ownerRoot: root, profileId: pid, vault: pVault });
-    await storePersonKey(pVault, { version: 1, seed: derivePersonKeySeed(pSeed, 1), linkKeyPub: personKeyPubKeyB64(derivePersonLinkKeySeed(pSeed)) });
+    // the key the persona speaks with where the caller has it (a root-custody device at its cutover: possibly rotated),
+    // else version 1; never lower than the slot's (`storePersonKey`)
+    const live = personKeys?.[pid];
+    await storePersonKey(pVault, live?.seed instanceof Uint8Array ? live
+      : { version: 1, seed: derivePersonKeySeed(pSeed, 1), linkKeyPub: personKeyPubKeyB64(derivePersonLinkKeySeed(pSeed)) });
     // the first generation whose record on the persona's row is not tombstoned (generation 0 unless it was removed here)
     let gen = 0;
     while (gen < 64 && await isTombstoned(pid, personaWireAt(pSeed, internalId, gen))) gen += 1;

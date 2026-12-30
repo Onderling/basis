@@ -135,7 +135,7 @@ describe('the controller gives each kind its arrival time and who', () => {
       subscribeToInvites: (fn) => { pushInvite = fn; return () => {}; },
       subscribeToChat: (fn) => { pushChat = fn; return () => {}; },
       allows: { chat: true },
-      myRoomAddress: () => 'me', now: () => clock, t: (k) => k,
+      myRoomAddress: () => 'me', now: () => clock, t: (k, p) => (p?.n ? `${k} ${p.n}` : k),
     });
     screen.open();
     clock = T0 + 1000;
@@ -149,8 +149,9 @@ describe('the controller gives each kind its arrival time and who', () => {
 
     const m = screen.model();
     expect(m.chat[0].at).toBe(T0 + 3000);
-    expect(m.asks[0]).toMatchObject({ receivedAt: T0 + 1000, who: 'peer-abcdef' });
-    expect(m.invites[0]).toMatchObject({ who: 'peer-abcdef' });
+    // a sender the room lists no row for: "Unnamed N", numbered at first sight this visit, never a piece of the key
+    expect(m.asks[0]).toMatchObject({ receivedAt: T0 + 1000, who: 'circle.nearbyScreen.unnamed_peer 1' });
+    expect(m.invites[0]).toMatchObject({ who: 'circle.nearbyScreen.unnamed_peer 1' });
     // (no discovering control here, so the room does not see this device; ordered as it would be once visible)
     expect(nearbyStream(Object.assign({}, m, { visibility: { publishing: true } })).map((i) => i.kind)).toEqual(['ask', 'invite', 'line']);
   });

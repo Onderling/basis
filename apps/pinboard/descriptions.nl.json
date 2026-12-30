@@ -95,6 +95,14 @@
     "what": "Negeer een verzoek; je kunt het later nog aannemen.",
     "params": {"from": "van wie", "persona": "als welke persona"}
   },
+  "listOfferingAsks": {
+    "what": "Toon de vragen die mensen stelden over wat je aanbiedt.",
+    "params": {"persona": "als welke persona", "state": "open, aangenomen, beantwoord of afgewezen"}
+  },
+  "decideOfferingAsk": {
+    "what": "Een vraag over wat je aanbiedt aannemen, beantwoorden of afwijzen.",
+    "params": {"id": "welke vraag", "verdict": "aannemen, beantwoorden, afwijzen met bericht of stil", "text": "je antwoord", "persona": "als welke persona"}
+  },
   "mintSharedCard": {
     "what": "Maak een link waarmee iemand je als contact toevoegt.",
     "params": {"persona": "als welke persona"}
@@ -125,7 +133,7 @@
   },
   "getContactShareQr": {
     "what": "Laat de code zien waarmee iemand je als contact toevoegt.",
-    "params": {"trust": "hoeveel vertrouwen", "extra-relays": "extra verbindingspunten", "persona": "als welke persona"}
+    "params": {"trust": "hoeveel vertrouwen", "extra-relays": "extra verbindingspunten", "persona": "als welke persona", "routes": "langs welke wegen je bereikbaar bent"}
   },
   "conflictDisputeWizard": {
     "what": "Maak bezwaar in je kring.",
@@ -154,6 +162,10 @@
   "memberStatus": {
     "what": "Laat zien hoe het staat met een lid van de kring.",
     "params": {"webid": "wie", "after": "sinds wanneer"}
+  },
+  "myCircleExit": {
+    "what": "Zeg of je deze kring hebt verlaten, of eruit bent gezet.",
+    "params": {"selves": "als wie"}
   },
   "getGroupRules": {
     "what": "Laat de regels van je kring zien.",
@@ -269,7 +281,7 @@
   },
   "createGroupV2": {
     "what": "Maak een kring die jij beheert, met regels en uitnodigingen.",
-    "params": {"groupId": "een vast kenmerk", "name": "de naam", "rules": "de regels", "storagePolicy": "waar de gegevens staan", "groupPodUri": "de pod van de kring", "inviteExpiresInHours": "hoeveel uur een uitnodiging geldt", "inviteMaxRedemptions": "hoe vaak een uitnodiging werkt", "keyRotationMode": "wanneer de sleutel wisselt", "rotationDays": "na hoeveel dagen"}
+    "params": {"groupId": "een vast kenmerk", "personaId": "de persona die de kring opricht", "name": "de naam", "rules": "de regels", "storagePolicy": "waar de gegevens staan", "groupPodUri": "de pod van de kring", "inviteExpiresInHours": "hoeveel uur een uitnodiging geldt", "inviteMaxRedemptions": "hoe vaak een uitnodiging werkt", "keyRotationMode": "wanneer de sleutel wisselt", "rotationDays": "na hoeveel dagen"}
   },
   "redeemMembershipCode": {
     "what": "Doe mee met een kring met een code.",
@@ -277,7 +289,7 @@
   },
   "verifyMembershipCodeForPeer": {
     "what": "Controleer als beheerder de code van wie wil meedoen.",
-    "params": {"groupId": "welke kring", "code": "de code", "requesterWebid": "wie wil meedoen", "circleAddress": "het adres in de kring", "circleAddressProof": "het bewijs bij dat adres"}
+    "params": {"groupId": "welke kring", "code": "de code", "requesterWebid": "wie wil meedoen", "circleAddress": "het adres in de kring", "circleAddressProof": "het bewijs bij dat adres", "mustKeepSharedPod": "alleen als de pod hen bereikt", "refuseWith": "de weigering om te geven"}
   },
   "recordRemoteRedemption": {
     "what": "Leg vast dat een beheerder je toetreden bevestigde.",
@@ -301,7 +313,7 @@
   },
   "getCurrentMembershipCode": {
     "what": "Laat de code zien om iemand uit te nodigen.",
-    "params": {"groupId": "welke kring"}
+    "params": {"groupId": "welke kring", "code": "welke uitnodiging: hoe het ermee staat"}
   },
   "rotateMyGroupCode": {
     "what": "Maak een nieuwe uitnodigingscode; de oude werkt niet meer.",
@@ -317,7 +329,7 @@
   },
   "recordRosterSeed": {
     "what": "Neem de ledenlijst over van je andere apparaat.",
-    "params": {"groupId": "welke kring", "rows": "de leden", "members": "wie erin staan"}
+    "params": {"groupId": "welke kring", "rows": "de leden", "members": "wie erin staan", "rules": "naam en regels van de kring, je eigen"}
   },
   "getGroupRulesUpdateStatement": {
     "what": "Laat de ondertekende wijziging van de regels zien.",
@@ -333,7 +345,7 @@
   },
   "addContactFromQr": {
     "what": "Voeg een contact toe met een gescande code.",
-    "params": {"linkToken": "via welke link", "payload": "wat de code bevat", "persona": "via welke persona", "revealPreset": "hoeveel ze van je zien"}
+    "params": {"linkToken": "via welke link", "payload": "wat de code bevat", "persona": "via welke persona", "revealPreset": "hoeveel ze van je zien", "pointsChosen": "hun lokale punten die je voor hen koos"}
   },
   "acceptResponder": {
     "what": "Kies iemand die op je bericht reageerde.",
@@ -359,9 +371,13 @@
     "what": "Stuur een wijziging van een item naar de kring.",
     "params": {"groupId": "welke kring", "event": "wat er gebeurde", "msgId": "het kenmerk van het bericht", "ts": "wanneer"}
   },
-  "broadcastCircleRules": {
-    "what": "Stuur de regels naar de kring.",
-    "params": {"groupId": "welke kring", "rulesDoc": "de regels", "fromActor": "van wie", "msgId": "het kenmerk van het bericht", "ts": "wanneer"}
+  "broadcastCircleMedia": {
+    "what": "Stuur een bestand dat in de kring geplaatst is één keer naar de leden.",
+    "params": {"groupId": "welke kring", "key": "het kenmerk van het bestand", "sealed": "het verzegelde bestand", "fromActor": "van wie", "msgId": "het kenmerk van het bericht", "to": "naar wie", "ts": "wanneer"}
+  },
+  "askCircleMedia": {
+    "what": "Vraag het lid dat een bestand in de kring zette erom, als dit apparaat het mist.",
+    "params": {"groupId": "welke kring", "key": "het kenmerk van het bestand", "digest": "de vingerafdruk die het bericht noemt", "to": "naar wie"}
   },
   "broadcastCircleRecipe": {
     "what": "Stuur een gedeeld sjabloon naar de leden.",

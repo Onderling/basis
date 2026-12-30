@@ -15,7 +15,7 @@
  *
  * Layout under `prefix` (default `basis/history/`) — one LANE per enrolled device:
  *   log/<laneId>/batch-<n>.json  {n, firstSeq, lastSeq, entries:[…]} — append-only, never rewritten
- *   log/<laneId>/cursor.json     {batch, lastSeq}                     — replace-on-write, the resume point
+ *   log/<laneId>/cursor.json     {batch, lastSeq, mark}               — replace-on-write, the resume point
  *   head.json                    {v, writtenAt, …snapshot()}          — replace-on-write, the non-log state
  *
  * Resumable: `start()` reads the lane's cursor and backfills every LIVE log entry with seq >
@@ -34,8 +34,11 @@
 
 import { isMirroredKind } from '@onderling/item-store';
 import { createSealedPodDataSource } from '@onderling/pod-client';
+import { isHeldLine } from './deliveryState.js';
+import { statementSupersedes } from './statementSupersedes.js';
+import { DATA_MARK } from './dataMark.generated.js';
 
-/** Mirror switch — OFF by default (the mirror writes only after the person turns it on). */
+/** Mirror switch — ON by default; it runs only with a pod session, and a person can turn it off. */
 export const HISTORY_MIRROR_PARAM_KEY = 'history.mirror';
 
 /**
@@ -61,6 +64,10 @@ export function createHistoryMirror({
   // what the person's own record keeps: each kind declares it (`mirrored`, entryKinds; docs/decisions.md 2026-11-13).
   // The conversation with the assistant and what was heard nearby stay out; a test may stand in for an older mirror.
   keeps = (e) => isMirroredKind(e?.type),
+  // the data version this mirror is written under (`DATA_MARK`: the declared data breaks, on every host); written into
+  // the head AND every batch, so a restore on another data version refuses the mirror whole and, once a newer release
+  // writes on into the same place, still skips the older batches (`hydrateHistory`'s `mark`). null: no mark (a test)
+  mark = null,
   onFlush = null,
   batchMax = 50,
   flushMs = 2000,
@@ -96,7 +103,9 @@ export function createHistoryMirror({
     try {
       const raw = await source.read(cursorUri);
       const c = raw ? JSON.parse(raw) : null;
-      if (c && Number.isFinite(c.batch) && Number.isFinite(c.lastSeq)) cursor = { batch: c.batch, lastSeq: c.lastSeq };
+      // a cursor of another data version (or none named) keeps its batch number, never its seq: the log it counted is
+      // of the older release, so everything this one's log holds is written again, under this mark
+      if (c && Number.isFinite(c.batch) && Number.isFinite(c.lastSeq)) cursor = { batch: c.batch, lastSeq: (mark == null || c.mark === mark) ? c.lastSeq : 0 };
     } catch (err) {
       // An unreadable cursor is treated as absent — batches dedupe by seq on restore, so the worst
       // case is a re-mirrored overlap, never a gap.
@@ -109,11 +118,11 @@ export function createHistoryMirror({
     const entries = buffer;
     buffer = [];
     const n = cursor.batch + 1;
-    const batch = { n, firstSeq: entries[0].seq, lastSeq: entries[entries.length - 1].seq, entries };
+    const batch = { n, firstSeq: entries[0].seq, lastSeq: entries[entries.length - 1].seq, ...(mark != null ? { mark } : {}), entries };
     try {
       await source.write(batchUri(n), JSON.stringify(batch));
       cursor = { batch: n, lastSeq: batch.lastSeq };
-      await source.write(cursorUri, JSON.stringify(cursor));
+      await source.write(cursorUri, JSON.stringify({ ...cursor, ...(mark != null ? { mark } : {}) }));
       mirrored += entries.length;
       lastFlushAt = now();
       lastError = null;
@@ -139,7 +148,7 @@ export function createHistoryMirror({
 
   function onAppend(entry) {
     if (!entry || !Number.isFinite(entry.seq) || entry.seq <= cursor.lastSeq) return;
-    if (!keeps(entry)) return;
+    if (!keeps(entry) || isHeldLine(entry)) return;   // a line kept back goes once it is signed (a new seq)
     if (filter && !filter(entry)) return;
     buffer.push(entry);
     if (buffer.length >= batchMax) flush();
@@ -149,7 +158,7 @@ export function createHistoryMirror({
   async function writeHead() {
     if (typeof snapshot !== 'function') return;
     try {
-      const head = { v: 1, writtenAt: now(), ...(await snapshot()) };
+      const head = { v: 1, writtenAt: now(), ...(await snapshot()), ...(mark != null ? { mark } : {}) };
       await source.write(headUri, JSON.stringify(head));
     } catch (err) {
       lastError = err?.message ?? String(err);
@@ -164,7 +173,7 @@ export function createHistoryMirror({
       // The log's read surface is query() (most-recent-first); mirror ascending.
       const backlog = (typeof eventLog.query === 'function' ? eventLog.query() : [])
         .filter((e) => Number.isFinite(e?.seq) && e.seq > cursor.lastSeq && !(skip?.has?.(e.id))
-          && keeps(e) && (!filter || filter(e)))
+          && keeps(e) && !isHeldLine(e) && (!filter || filter(e)))
         .sort((a, b) => a.seq - b.seq);
       buffer = backlog.concat(buffer);
       unsubscribe = eventLog.subscribe(onAppend);
@@ -195,14 +204,17 @@ export const HISTORY_RECENCY_MAX_KEY  = 'history.restore.maxPerCircle';
 /** Parse `log/<lane>/batch-<n>.json` keys out of a backend listing (any nesting the backend reports). */
 const BATCH_KEY_RE = /log\/([^/]+)\/batch-(\d+)\.json$/;
 
-async function listBatchKeys(source, prefix, lanes = null) {
+async function listBatchKeys(source, prefix, lanes = null, logger = console) {
   const keys = new Set();
   const seen = new Set();
+  let failed = false;
   async function walk(p) {
     if (seen.has(p)) return;
     seen.add(p);
     let listed = [];
-    try { listed = (await source.list(p)) ?? []; } catch { return; }
+    // `containers: true`: a pod lists one level, and the lanes are sub-containers of `log/`.
+    try { listed = (await source.list(p, { containers: true })) ?? []; }
+    catch (err) { failed = true; logger.warn?.(`[history-restore] could not list ${p}`, err?.message ?? err); return; }
     for (const k of listed) {
       if (typeof k !== 'string') continue;
       const m = BATCH_KEY_RE.exec(k);
@@ -212,7 +224,48 @@ async function listBatchKeys(source, prefix, lanes = null) {
     }
   }
   await walk(`${prefix}log/`);
-  return [...keys];
+  return { keys: [...keys], failed };
+}
+
+/**
+ * What a HOST adds to its history mirror, from its options (the agent's `opts`): `historyMark`, the data version it
+ * writes and reads under (`DATA_MARK`, the same on every host unless a test names another), and `historyHead` ({snapshot, restore}), what it keeps
+ * beside the log in the mirror's head (a box: its thread rows' settings). `hydrateOpts` go to `hydrateHistory`,
+ * `sinkOpts(base)` to `createHistoryMirror` with the agent's own head (`base`: the registry rows).
+ * @param {{ historyMark?: string|null, historyHead?: { snapshot?: Function, restore?: Function }|null }} [opts]
+ */
+export function hostHistory(opts = {}) {
+  const mark = opts?.historyMark ?? DATA_MARK;
+  const head = opts?.historyHead ?? null;
+  return {
+    hydrateOpts: { mark, ...(typeof head?.restore === 'function' ? { restoreHead: head.restore } : {}) },
+    sinkOpts: (base) => ({ mark, snapshot: async () => ({ ...((await head?.snapshot?.()) ?? {}), ...(await base()) }) }),
+  };
+}
+
+/** The data version this code writes and reads its history under (one reading of the declared data breaks). */
+export { DATA_MARK };
+
+/** The restore hold's reading of an answer: a history of another data version gave nothing to read, as an empty pod. */
+export const holdAnswerOf = (answer) => (answer === 'other-version' ? 'empty' : answer);
+
+/**
+ * The mirror's head as it reads back (`{v, writtenAt, …snapshot()}`), or null when there is none or it does not open.
+ * @param {{read: Function}} source
+ * @param {string} [prefix]
+ */
+export async function readHistoryHead(source, prefix = 'basis/history/') {
+  try { const raw = await source.read(`${prefix}head.json`); return raw ? JSON.parse(raw) : null; }
+  catch { return null; }
+}
+
+/**
+ * Whether the pod holds a mirror at all: its head is written at every flush, so a head that reads back means a log
+ * was written. A read that throws for any reason but "not there" is not an answer either way: null.
+ */
+async function headIsThere(source, prefix) {
+  try { return (await source.read(`${prefix}head.json`)) != null; }
+  catch (err) { return (err?.status === 404 || /not ?found|404/i.test(String(err?.message ?? ''))) ? false : null; }
 }
 
 /**
@@ -229,7 +282,15 @@ async function listBatchKeys(source, prefix, lanes = null) {
  *
  * `admit` (from `restoreCheckFor`) is the arrival check: an entry it refuses never lands, and `refused` counts them.
  *
- * @returns {Promise<{recent:number, hydratedIds:Set<string>, tailDone:Promise<number>, refused:number}>}
+ * `answer` says what the pod answered: `read` (history came back), `empty` (no mirror on this pod), `failed` (the list
+ * threw, or the head is there and the log listed nothing): a restored device signs as an address with history only
+ * after `read` (tail landed) or `empty`.
+ *
+ * `other-version`: the mirror is of another data version than `mark`: its head names another mark, or none, or there is
+ * no readable head beside its batches; or every batch carries another mark. Nothing of another mark lands; a batch of
+ * another mark beside a head of this one (a newer release wrote on into the same place) is skipped, `otherBatches`.
+ *
+ * @returns {Promise<{answer:'read'|'empty'|'failed'|'other-version', recent:number, hydratedIds:Set<string>, tailDone:Promise<number>, refused:number}>}
  */
 export async function hydrateHistory({
   source,
@@ -243,27 +304,58 @@ export async function hydrateHistory({
   admit = null,
   // a mirror written before kinds declared it may hold what the record no longer keeps: never brought back
   keeps = (e) => isMirroredKind(e?.type),
+  // the data version the reader runs (`createHistoryMirror`'s `mark`): a mirror whose head names another is refused
+  // WHOLE, answer 'other-version', before anything lands (a half-hydrate across a data break is worse than none)
+  mark = null,
+  // what the host keeps beside the log, from the mirror's head (a box's thread rows): handed the head once the tail landed
+  restoreHead = null,
 } = {}) {
   if (!source || typeof source.list !== 'function') throw new Error('hydrateHistory: a DataSource-shaped source is required');
+  const otherVersion = (otherMark) => {
+    logger.warn?.(`[history-restore] this history was written under another data version (${otherMark ?? 'none'}, this one: ${mark}): nothing of it is read`);
+    return { answer: 'other-version', recent: 0, hydratedIds: new Set(), tailDone: Promise.resolve(0), refused: 0, otherMark: otherMark ?? null };
+  };
+  // a head without a mark is another version too (a release before marks); a missing head is decided once the log is listed
+  const markedHead = mark != null ? await readHistoryHead(source, prefix) : null;
+  if (mark != null && markedHead && markedHead.mark !== mark) return otherVersion(markedHead.mark);
   if (!eventLog || typeof eventLog.hydrate !== 'function') throw new Error('hydrateHistory: an event log with hydrate() is required');
 
   // `lanes` (a predicate over lane ids) narrows which lanes hydrate: a paired view reads ONLY
   // its own lane (the others are sealed past it anyway — this just skips the noisy failed
   // opens); a restoring device may exclude view lanes (their entries are subsets, deduped by id
   // regardless, so this is efficiency, not a gate — the SEAL is the gate).
-  const keys = await listBatchKeys(source, prefix, lanes);
+  const listing = await listBatchKeys(source, prefix, lanes, logger);
+  const keys = listing.keys;
+  // WHAT THE POD ANSWERED, before anything lands: a listing that failed, or one that shows no batch while the
+  // mirror's head is there (a pod client that listed nothing without a throw), is no answer: nothing is hydrated,
+  // and the caller holds what may not be signed without the history. No head and no batch is an empty pod.
+  if (listing.failed || (keys.length === 0 && (await headIsThere(source, prefix)) !== false)) {
+    if (!listing.failed) logger.warn?.('[history-restore] the mirror\'s head is there but its log listed nothing: not an answer');
+    return { answer: 'failed', recent: 0, hydratedIds: new Set(), tailDone: Promise.resolve(0), refused: 0 };
+  }
+  // a log with no head that reads back cannot say its data version: not this one's
+  if (mark != null && keys.length && !markedHead) return otherVersion(null);
   const byId = new Map();
+  const otherCopies = [];   // an id the mirror holds more than once: which copy stands is decided once every batch is read
   const refusedIds = new Set();
+  let otherBatches = 0;
+  let firstOtherMark = null;
+  let thisVersion = 0;
   for (const key of keys) {
     try {
       const batch = JSON.parse(await source.read(key));
+      // a batch of another data version (an older release's, beside a head a newer one wrote) never lands
+      if (mark != null && batch?.mark !== mark) { if (!otherBatches) firstOtherMark = batch?.mark ?? null; otherBatches += 1; continue; }
+      thisVersion += 1;
       for (const e of (batch?.entries ?? []).filter((x) => keeps(x))) {
-        if (!e || typeof e.id !== 'string' || !e.id || byId.has(e.id)) continue;
+        if (!e || typeof e.id !== 'string' || !e.id) continue;
         // THE RESTORE IS AN ARRIVAL: a statement lands only if it verifies here, the check a peer's statement passes.
         // The seal proves the batch is the owner's; it does not prove each statement in it is what its author signed.
         let ok = true;
         if (typeof admit === 'function') { try { ok = admit(e) === true; } catch { ok = false; } }
-        if (ok) byId.set(e.id, e); else refusedIds.add(e.id);
+        if (!ok) refusedIds.add(e.id);
+        else if (byId.has(e.id)) otherCopies.push(e);
+        else byId.set(e.id, e);
       }
     } catch (err) {
       // An unopenable batch is a FAILED gate (tampered, or sealed under a foreign key) — skip it
@@ -272,6 +364,22 @@ export async function hydrateHistory({
     }
   }
 
+  // A line is written into the log first and signed right after, so the mirror holds it twice. THE SIGNED COPY STANDS,
+  // wherever it is: without it a restored device does not know its own last statement, and the next one forks the chain.
+  const bodyOf = (e) => (e?.payload?.statement?.sig ? e.payload.statement.body ?? null : null);
+  let bodies = null;
+  const allBodies = () => (bodies ??= [...byId.values(), ...otherCopies].map(bodyOf).filter((b) => b?.hash));
+  for (const e of otherCopies) {
+    const other = bodyOf(e); const kept = bodyOf(byId.get(e.id));
+    if (!other) continue;
+    // two signed by different authors: the id is the first one's, as at an arrival
+    if (!kept || (other.author === kept.author && statementSupersedes(other, kept, allBodies))) byId.set(e.id, e);
+  }
+
+  if (otherBatches) {
+    logger.warn?.(`[history-restore] ${otherBatches} batch${otherBatches === 1 ? '' : 'es'} of another data version not read (this one: ${mark})`);
+    if (!thisVersion) return otherVersion(firstOtherMark);
+  }
   if (refusedIds.size) logger.warn?.(`[history-restore] refused ${refusedIds.size} entr${refusedIds.size === 1 ? 'y' : 'ies'} that did not verify`);
 
   // Newest first, per the hydrate contract (it walks oldest→newest itself).
@@ -301,7 +409,14 @@ export async function hydrateHistory({
     }, 0);
   });
 
-  return { recent, hydratedIds, tailDone, refused: refusedIds.size };
+  const tailThenHead = (keys.length && typeof restoreHead === 'function')
+    ? tailDone.then(async (n) => {
+      try { await restoreHead(await readHistoryHead(source, prefix)); }
+      catch (err) { logger.warn?.('[history-restore] head not put back:', err?.message ?? err); }
+      return n;
+    })
+    : tailDone;
+  return { answer: keys.length ? 'read' : 'empty', recent, hydratedIds, tailDone: tailThenHead, refused: refusedIds.size, otherBatches };
 }
 
 /**
@@ -379,12 +494,17 @@ export function archiveSource(json, strategy) {
 
 /**
  * The my-data state line for the history mirror, as a translation key and its values — one choice both shells paint.
- * @param {{ enabled: boolean, status: object|null }} a  the switch, and the agent's `historyMirrorStatus()`
+ * `needsSignIn`: the pod sign-in has expired (`podStatusLine`'s 'expired'): the mirror cannot run, and the line says
+ * the same sentence as the pod line rather than "Turning on…" for ever.
+ * @param {{ enabled: boolean, status: object|null, needsSignIn?: boolean }} a  the switch, the agent's
+ *   `historyMirrorStatus()`, and whether the pod sign-in has expired
  * @returns {{ key: string, vars?: object }}
  */
-export function historyStatusLine({ enabled, status } = {}) {
+export function historyStatusLine({ enabled, status, needsSignIn } = {}) {
   if (!enabled) return { key: 'circle.mydata.history_off' };
+  if (needsSignIn) return { key: 'circle.mydata.pod_expired' };
   if (status?.needsPhrase) return { key: 'circle.mydata.history_needs_phrase' };
+  if (status?.otherVersion) return { key: 'circle.mydata.history_other_version' };
   if (status?.lastError) return { key: 'circle.mydata.history_error', vars: { error: status.lastError } };
   if (status) return { key: 'circle.mydata.history_on', vars: { count: (status.mirrored ?? 0) + (status.pending ?? 0) } };
   return { key: 'circle.mydata.history_waiting' };

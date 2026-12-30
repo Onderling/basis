@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * Vandaag's "+" sheet makes things: a button beside the free line reads it (Enter does too), each own act carries its
  * ☆ inside its own row, "Klaar" is the way out (not one of the acts), and Share my card / Scan are not here — they live
@@ -103,5 +104,21 @@ describe('the free line while a form is open', () => {
     const src = fs.readFileSync(path.join(process.cwd(), '../basis-mobile/src/screens/v2/VandaagPlusModal.js'), 'utf8');
     const line = src.slice(src.indexOf('testID="vandaag-plus-line"') - 400, src.indexOf('testID="vandaag-plus-line"'));
     expect(line).toMatch(/editable=\{!act\}/);
+  });
+});
+
+describe('a connected program\'s card in the "+"', () => {
+  it('a waiting card has Yes and No that answer it; a closed card has none', () => {
+    const answered = [];
+    const ask = { who: 'assistant', text: "'app' wil: iets toevoegen. Doen? (verzoek AB12)", held: { id: 'AB12', asker: 'PROG', person: 'default' } };
+    const el = renderVandaagPlus(document.createElement('div'), { t, onRead: () => {}, turns: [ask], onHeldAnswer: (held, yes) => answered.push([held.id, yes]) });
+    const yes = el.querySelector('.circle-vandaag-plus__held-yes');
+    expect(yes?.textContent).toBe('circle.mydata.connection_yes_yes');
+    expect(el.querySelector('.circle-vandaag-plus__held-no')?.textContent).toBe('circle.mydata.connection_yes_no');
+    yes.click();
+    expect(answered).toEqual([['AB12', true]]);
+    const shut = { who: 'assistant', text: 'Gedaan', held: { id: 'AB12', asker: 'PROG', outcome: 'done' } };
+    const after = renderVandaagPlus(document.createElement('div'), { t, onRead: () => {}, turns: [ask, shut], onHeldAnswer: () => {} });
+    expect(after.querySelector('.circle-vandaag-plus__held-yes')).toBeNull();
   });
 });

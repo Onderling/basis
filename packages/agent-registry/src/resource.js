@@ -27,6 +27,7 @@
 
 import { normaliseProperties } from './profileProperties.js';
 import { normalizeExposure } from './skillExposure.js';
+import { MATCH_MODES } from './disclosure.js';
 
 // v3 (identity step 2) — added per-profile `properties` (own/inherit graph) + `ownerFingerprint`
 // (the owner-root binding). Additive + forward-compatible: v2 entries simply lack them (→ {} / null).
@@ -90,9 +91,25 @@ export function normaliseResource(raw) {
   });
 }
 
+/** The agent fields this build reads; anything else on a stored agent is a newer build's, carried as found. */
+const KNOWN_AGENT_FIELDS = new Set(['agentId', 'pubKey', 'webid', 'agentUri', 'role', 'name', 'deviceId', 'capabilities',
+  'grants', 'signedAt', 'revokedAt', 'properties', 'ownerFingerprint', 'disclosure', 'exposure', 'kind']);
+
+/**
+ * A WRITE NEVER NARROWS A NEWER BUILD'S AGENT. The fields this build knows are checked (the allowlist below); the
+ * ones it does not know are carried along exactly as they were, under them, so the next write keeps them. A known
+ * field is never taken from the carried part (a stray `kind` stays out).
+ */
+function _carried(a) {
+  const out = {};
+  for (const [k, v] of Object.entries(a)) if (!KNOWN_AGENT_FIELDS.has(k)) out[k] = v;
+  return out;
+}
+
 function _normaliseAgent(a) {
   if (!a || typeof a !== 'object') return Object.freeze({ ...emptyAgent() });
   return Object.freeze({
+    ..._carried(a),
     agentId:      typeof a.agentId === 'string' ? a.agentId : '',
     pubKey:       typeof a.pubKey  === 'string' ? a.pubKey  : '',
     webid:        typeof a.webid   === 'string' ? a.webid   : null,
@@ -133,13 +150,16 @@ function _normaliseDisclosure(d) {
       // (enabled+rung) · matchable · requestable. Previously this allowlist kept only
       // {enabled,rung}, silently dropping matchable/requestable on persistence — so a
       // persona's `requestable` offering never survived the registry round-trip and the
-      // requestable-bridge guard (`isRequestable`) always read false. Additive +
+      // reader of `isRequestable` always read false. Additive +
       // backward-compatible: an old entry lacking the axes reads them as false.
       c[key] = Object.freeze({
         enabled:     choice.enabled === true,
         rung:        typeof choice.rung === 'string' ? choice.rung : null,
         matchable:   choice.matchable === true,
         requestable: choice.requestable === true,
+        // the three-way "use for matching" choice, kept only when it is one of the three; absent = never chosen
+        // (the on-device reader then takes the kind's default), so it is not written as a value
+        ...(MATCH_MODES.includes(choice.matchMode) ? { matchMode: choice.matchMode } : {}),
       });
     }
     out[ctx] = Object.freeze(c);

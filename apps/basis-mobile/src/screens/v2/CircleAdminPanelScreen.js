@@ -15,8 +15,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t, lang } from '../../core/localisation.js';
-import { removeMemberDoor, changeRoleDoor } from '../../../../basis/src/v2/governanceDoors.js';
-import { stopShareWords, memberRevokeWords } from '../../../../basis/src/v2/circleShare.js';
+import { removeMemberDoor, doorNoticeKey, afterRemovalNotice, changeRoleDoor } from '../../../../basis/src/v2/governanceDoors.js';
+import { stopShareWords, memberRevokeWords, outboundRowWords } from '../../../../basis/src/v2/circleShare.js';
 // The rows here are RAW `listGroupMembers` rows, so the admin provenance is read off the row
 // through the SAME shared compute web's panel and both members tabs paint — one answer to "how is
 // this person an admin", never a second one per surface.
@@ -26,7 +26,7 @@ import { memberAdminStatus } from '@onderling/kring-host/circleMembers';
 import { roleControlFor, roleChangeConfirm, removeMemberConfirm, roleChangeNoticeWords, ownSpineOutboxLine, removeControlFor, announceControlFor } from '../../../../basis/src/v2/circleRoleControl.js';
 // The confirm the op declares, run through the SAME gate the chat path uses — Alert.alert is only
 // this platform's presenter.
-import { runConfirmGate, alertConfirmPresenter } from '../../core/confirmDispatch.js';
+import { runConfirmGate, windowConfirmPresenter } from '../../core/confirmDispatch.js';
 import { useTheme } from './themeContext.js';
 import { buildBlockedList } from '../../../../basis/src/v2/blockedList.js';
 import { blockedRowWords } from '../../../../basis/src/v2/blockedWords.js';
@@ -90,13 +90,12 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
       // a proposal opens and nobody is removed yet.
       const name = rosterRowShown(m, { viewerId: myWebid, policy: revealPolicy, t });
       const r = await removeMemberDoor({ governance, circleId: groupId, memberWebid: m.webid, actorRef: myWebid || null });
-      setNotice(r.outcome === 'done' ? t('circle.admin.removed', { name })
-        : r.outcome === 'proposed' ? t('circle.admin.remove_proposed', { name })
-          : t('circle.admin.refused'));
+      const said = t(doorNoticeKey(r, { done: 'circle.admin.removed', proposed: 'circle.admin.remove_proposed' }), { name });
+      setNotice(said);
       // a removed member loses what this circle shared out (best-effort: the removal already stands)
       if (r.outcome === 'done' && m.webid && typeof revokeForRemoved === 'function') {
         const w = memberRevokeWords(await Promise.resolve(revokeForRemoved(m.webid)).catch(() => null));
-        if (w) setNotice(t(w.key, w.params));
+        setNotice(afterRemovalNotice(r, said, w ? t(w.key, w.params) : null));
       }
     } catch { setNotice(t('circle.admin.refused')); }
     load();
@@ -104,7 +103,7 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
   // a confirm first, as making someone an admin has (the op's own `ui.confirm`): a removal is one tap from a list
   const remove = useCallback((m) => runConfirmGate({
     request: removeMemberConfirm({ name: rosterRowShown(m, { viewerId: myWebid, policy: revealPolicy, t }), t }),
-    present: alertConfirmPresenter(Alert.alert),
+    present: windowConfirmPresenter,
     execute: () => removeConfirmed(m),
   }), [removeConfirmed]);
   // "Stop sharing": take ONE share back in place (a canonical circle only — the shared decision says which)
@@ -123,14 +122,14 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
     const name = rosterRowShown(m, { viewerId: myWebid, policy: revealPolicy, t });
     await runConfirmGate({
       request: roleChangeConfirm({ control, name, t }),
-      present: alertConfirmPresenter(Alert.alert),
+      present: windowConfirmPresenter,
       execute: async () => {
         setNotice(null);
         try {
           // THE DOOR (governanceDoors.js): a role change follows this circle's settings rule; an admin stepping down
           // from their own role goes at once
           const r = await changeRoleDoor({ governance, callSkill, circleId: groupId, memberWebid: m.webid, role: control.role, actorRef: myWebid || null });
-          setNotice(r.outcome === 'proposed' ? t('circle.admin.role_proposed', { name }) : t(roleChangeNoticeWords(r.outcome === 'done' ? r.result : null, control).key, { name }));
+          setNotice(r.outcome === 'done' ? t(roleChangeNoticeWords(r.result, control).key, { name }) : t(doorNoticeKey(r, { proposed: 'circle.admin.role_proposed' }), { name }));
         } catch { setNotice(t('circle.admin.refused')); }
         load();
       },
@@ -238,7 +237,7 @@ export default function CircleAdminPanelScreen({ callSkill, agent = null, govern
         <Section key={d.id} id={d.id} title={t(d.titleKey)}>
           {outbound.shares.length === 0 ? <Text style={styles.muted}>{t('circle.share.outbound_empty')}</Text> : outbound.shares.map((s) => (
             <View key={`${s.toCircleId}:${s.itemId}`} style={styles.row} testID={`admin-share-${s.itemId}`}>
-              <Text style={styles.name}>{t('circle.share.outbound_row', { item: s.itemId, circle: s.toCircleId })}</Text>
+              <Text style={styles.name}>{t(outboundRowWords(s).key, outboundRowWords(s).params)}</Text>
               {outbound.revocable ? (
                 <Pressable style={styles.secondary} onPress={() => stop(s)} testID={`admin-share-stop-${s.itemId}`}><Text style={styles.secondaryText}>{t('circle.share.stop')}</Text></Pressable>
               ) : <Text style={styles.muted}>{t('circle.share.not_revocable')}</Text>}

@@ -2,68 +2,47 @@ import { describe, it, expect, vi } from 'vitest';
 import { quickCreateCircle } from '../../src/v2/circleCreate.js';
 
 /**
- * A circle's id comes from its FOUNDER, not from what they typed.
+ * A circle's id is made by the CREATE, not by the quick create and never from what someone typed.
  *
- * It used to be `slugify(name)`, and the cost showed up twenty minutes into the first session with a
- * person on the real UI: two peers each made a circle called "Proeftuin", both devices called it
- * `proeftuin`, and the one that learned of both MERGED them — one roster, two unrelated groups.
- * Membership is meant to have exactly one door; a name-derived id adds a second, and names are public.
+ * It used to be `slugify(name)`, and the cost showed up twenty minutes into the first session with a person on the real
+ * UI: two peers each made a circle called "Proeftuin", both devices called it `proeftuin`, and the one that learned of
+ * both MERGED them. Then it came from the founder's key before the create. Now the agent's createGroupV2 seam mints it
+ * from the facts of the creation (foundingFacts.js `mintAtCreate`; core `foundingId.js` proves two creations never share
+ * one), and the quick create sends none: it reads the id from the create's answer.
  */
-const okCall = (extra = {}) => vi.fn(async (app, op, args) => {
-  if (op === 'whoAmI') return { webid: 'webid:founder' };
-  return { groupId: args.groupId, code: 'X', ...extra };
-});
+const okCall = (extra = {}) => {
+  let n = 0;
+  return vi.fn(async (app, op, args) => ({ groupId: args.groupId ?? `${args.idPrefix ?? ''}minted-${++n}`, code: 'X', ...extra }));
+};
 
 describe('quickCreateCircle', () => {
   it('names its kind (the wizard no longer assumes one): a household by default, as before; the caller may name another', async () => {
     const { TEMPLATE_INVITE_MAX_REDEMPTIONS } = await import('../../src/v2/circleTemplates.js');
     const home = okCall();
-    await quickCreateCircle({ callSkill: home, name: 'Thuis', founderPubKey: 'webid:founder' });
+    await quickCreateCircle({ callSkill: home, name: 'Thuis' });
     expect(home.mock.calls.at(-1)[2].inviteMaxRedemptions, 'a quick create keeps the household ceiling it always had')
       .toBe(TEMPLATE_INVITE_MAX_REDEMPTIONS.household);
     const street = okCall();
-    await quickCreateCircle({ callSkill: street, name: 'Straat', founderPubKey: 'webid:founder', kind: 'neighbourhood' });
+    await quickCreateCircle({ callSkill: street, name: 'Straat', kind: 'neighbourhood' });
     expect(street.mock.calls.at(-1)[2].inviteMaxRedemptions).toBe(TEMPLATE_INVITE_MAX_REDEMPTIONS.neighbourhood);
   });
 
-  it('dispatches createGroupV2 with the typed name and a derived id', async () => {
+  it('dispatches createGroupV2 with the typed name and NO id: the create mints it and answers it', async () => {
     const callSkill = okCall();
-    const res = await quickCreateCircle({ callSkill, name: 'Selwerd Circle!', founderPubKey: 'webid:founder' });
+    const res = await quickCreateCircle({ callSkill, name: 'Selwerd Circle!' });
     const args = callSkill.mock.calls.at(-1)[2];
+    expect(callSkill.mock.calls.map((c) => c[1]), 'one call: the create').toEqual(['createGroupV2']);
     expect(args.name, 'the name is what people read and is kept verbatim').toBe('Selwerd Circle!');
-    expect(args.groupId).not.toBe('selwerd-circle');
-    expect(args.groupId, 'the id must not be derivable from the name').not.toMatch(/selwerd/i);
-    expect(res.groupId).toBe(args.groupId);
+    expect(args.groupId, 'no id leaves the quick create').toBeUndefined();
+    expect(res.groupId).toBe('minted-1');
   });
 
-  it('THE FINDING: two people naming a circle the same thing get different circles', async () => {
-    const a = okCall(); const b = okCall();
-    await quickCreateCircle({ callSkill: a, name: 'Proeftuin', founderPubKey: 'webid:anna' });
-    await quickCreateCircle({ callSkill: b, name: 'Proeftuin', founderPubKey: 'webid:bram' });
-    expect(a.mock.calls.at(-1)[2].groupId).not.toBe(b.mock.calls.at(-1)[2].groupId);
-  });
-
-  it('…and so do one person\'s two circles of the same name', async () => {
-    // The nonce carries this: without it a founder would collide with themselves, which is the same
-    // failure one layer in.
-    const c = okCall();
-    await quickCreateCircle({ callSkill: c, name: 'Thuis', founderPubKey: 'webid:anna' });
-    const first = c.mock.calls.at(-1)[2].groupId;
-    await quickCreateCircle({ callSkill: c, name: 'Thuis', founderPubKey: 'webid:anna' });
-    expect(c.mock.calls.at(-1)[2].groupId).not.toBe(first);
-  });
-
-  it('asks the app who it is when the caller does not say', async () => {
+  it('hands the create the persona that founds it, and a pair circle\'s prefix', async () => {
     const callSkill = okCall();
-    await quickCreateCircle({ callSkill, name: 'Buurt' });
-    expect(callSkill.mock.calls[0][1]).toBe('whoAmI');
-    expect(callSkill.mock.calls.at(-1)[2].groupId).toBeTruthy();
-  });
-
-  it('REFUSES rather than falling back to the name when it cannot learn the founder', async () => {
-    // The quiet fallback is the whole bug: an id a stranger can also produce.
-    const callSkill = vi.fn(async () => ({}));
-    await expect(quickCreateCircle({ callSkill, name: 'Buurt' })).rejects.toThrow(/founder/);
+    const res = await quickCreateCircle({ callSkill, name: 'bea', personaId: 'p-1', idPrefix: 'pair-', relayUrl: 'ws://relay.test' });
+    const args = callSkill.mock.calls.at(-1)[2];
+    expect(args).toMatchObject({ personaId: 'p-1', idPrefix: 'pair-', relayUrl: 'ws://relay.test' });
+    expect(res.groupId).toBe('pair-minted-1');
   });
 
   it('still pins a SYSTEM circle, where every device must reach the same id', async () => {
@@ -77,7 +56,7 @@ describe('quickCreateCircle', () => {
   });
 
   it('throws when the substrate returns an error', async () => {
-    const callSkill = vi.fn(async (app, op) => (op === 'whoAmI' ? { webid: 'w' } : { error: 'nope' }));
+    const callSkill = vi.fn(async () => ({ error: 'nope' }));
     await expect(quickCreateCircle({ callSkill, name: 'X' })).rejects.toThrow('nope');
   });
 });

@@ -18,21 +18,31 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel) => readFileSync(path.join(HERE, rel), 'utf8');
 const WEB    = read('../../web/v2/circleApp.js');
 const MOBILE = read('../../../basis-mobile/src/screens/v2/CircleListsScreen.js');
+const OPS    = read('../../src/v2/listsOps.js');
 
 /** The write verbs of the lists service — the ones that must go through an op. */
 const WRITES = ['addItem', 'markDone', 'createList'];
 
 describe('the lists feature has one write path, whichever door you came through', () => {
   it('the web panel dispatches its writes as ops', () => {
-    expect(WEB).toMatch(/rawCallSkill\('lists', 'addToList'/);
+    // the add goes through the shared submitListAdd, which dispatches the op (and keeps the text on a refusal)
+    expect(WEB).toMatch(/submitListAdd\(\{ callSkill: rawCallSkill/);
     expect(WEB).toMatch(/rawCallSkill\('lists', 'markListItemDone'/);
     expect(WEB).toMatch(/rawCallSkill\('lists', 'createList'/);
   });
 
   it('the mobile screen dispatches its writes as ops', () => {
-    expect(MOBILE).toMatch(/callSkill\?\.\('lists', 'addToList'/);
+    expect(MOBILE).toMatch(/submitListAdd\(\{ callSkill,/);
     expect(MOBILE).toMatch(/callSkill\?\.\('lists', 'markListItemDone'/);
     expect(MOBILE).toMatch(/callSkill\?\.\('lists', 'createList'/);
+  });
+
+  it('the shared add both shells call dispatches the op, never the service', () => {
+    const at = OPS.indexOf('export async function submitListAdd(');
+    expect(at).toBeGreaterThan(-1);
+    const body = OPS.slice(at, OPS.indexOf('\n}\n', at));
+    expect(body).toMatch(/callSkill\('lists', 'addToList'/);
+    expect(body).not.toMatch(/svc\.|addItem\(/);
   });
 
   it('and neither shell writes straight to the service any more', () => {

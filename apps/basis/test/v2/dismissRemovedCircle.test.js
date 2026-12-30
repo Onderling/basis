@@ -8,8 +8,8 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { bootRealAgentNode, connectNodesOverBus, createCircle, joinExistingCircle, bindCircleAddresses, until, teardown } from '../support/pairRealAgents.js';
 import { makeMembershipPeerHandler, MEMBERSHIP_BROADCAST } from '../../src/v2/membershipRail.js';
 
-const GONE = 'dismiss-removed';
-const KEPT = 'dismiss-kept';
+let GONE;
+let KEPT;
 function wireMembershipReceiver(node) {
   const handler = makeMembershipPeerHandler({ rail: node.agent.membershipRail });
   const inner = node._routerRef.fn;
@@ -27,8 +27,9 @@ describe('closing a circle you were removed from', () => {
     [A, C] = await Promise.all(['A', 'C'].map((l) => bootRealAgentNode(l, { itemsLane: true })));
     await connectNodesOverBus([A, C]);
     for (const n of [A, C]) wireMembershipReceiver(n);
-    for (const [g, name] of [[GONE, 'Weg'], [KEPT, 'Blijft']]) {
-      await createCircle(A, { groupId: g, name });
+    for (const name of ['Weg', 'Blijft']) {
+      const { groupId: g } = await createCircle(A, { name });
+      if (name === 'Weg') GONE = g; else KEPT = g;
       const j = await joinExistingCircle(A, C, { groupId: g, handle: 'cas' });
       expect(j.joined?.ok, JSON.stringify(j.joined)).toBe(true);
       await bindCircleAddresses([A, C], g);

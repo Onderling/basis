@@ -145,7 +145,7 @@ describe('the catch-up hands the rail {asked: true} only for a batch it asked fo
       ingest: async (circleId, s, ctx) => { calls.push({ id: s.id, asked: ctx?.asked === true }); return { ok: true }; },
     };
     let clock = 1000;
-    const cu = makeFrontierReplay({
+    const cu = makeFrontierReplay({ mayServe: () => true,
       rail, sendToPeer: async () => {}, subtypes: ITEMS_CATCHUP_SUBTYPES,
       ...(askedWindowMs ? { askedWindowMs } : {}), now: () => clock,
     });

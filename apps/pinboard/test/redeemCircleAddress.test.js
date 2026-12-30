@@ -15,15 +15,18 @@
  * path still records the creator's own address without a proof — they're establishing the
  * circle, not claiming an existing self.)
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { founder } from './support/founding.js';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { Bootstrap, deriveCircleAddress, signCircleLinkFromSeed } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
 
-const ADMIN = 'https://id.example/admin';
+let ADMIN = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
 const BOB   = 'https://id.example/bob';
-const GROUP = 'oosterpoort';
+let GROUP = null;   // minted for the admin's founding
+// at load: the addresses and proofs below are made from the minted id
+const F = await founder(); ADMIN = F.webid; GROUP = await F.mint();
 const RULES = { purpose: 'circle', admins: [ADMIN], houseRules: ['wees aardig'] };
 
 // Real per-circle addresses + the join-link proof for BOB (the key behind BOB_ADDR signs the
@@ -43,10 +46,10 @@ async function callSkill(agent, skillId, args, from = ADMIN) {
 }
 
 async function buildBundle() {
-  const id = await AgentIdentity.generate(new VaultMemory());
+  const id = F.identity;   // the founder's key signs its creation
   const tx = new InternalTransport(new InternalBus(), id.pubKey);
   const bundle = await createNeighbourhoodAgent({
-    identity: id, transport: tx,
+    identity: id, joinPairFor: F.joinPairFor, transport: tx,
     offeringMatch: { group: GROUP, localActor: ADMIN, peers: [] },
     members: [{ webid: ADMIN, role: 'admin' }],
   });

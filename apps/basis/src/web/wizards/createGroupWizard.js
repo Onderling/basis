@@ -27,17 +27,15 @@ import {
   REVIEW_STEP, nextCreateStep, prevCreateStep, createStepDots, setAdvanced, withCreateDefaults, purposeOrDefault,
   REVEAL_POLICIES, setRevealPolicy, revealPolicyLabelKey,
   initialState, slugify, isValidSlug, labelOf,
-  buildRulesObjectFromState, finalSubmit,
+  buildRulesObjectFromState, finalSubmit, encodeMembershipCodeUrl,
   newOfferingRow, OFFERING_AXES,
   // N1+E8 — kind picker + neighbourhood size/chat advice + policy patch.
   CREATE_KIND_CHOICES, chooseKind, setSize, setChatEnabled, chatAdvice, policyPatchFromState,
   // N3 — extra role templates (admin opt-in).
   ROLE_TEMPLATE_IDS, toggleRole,
-  setStoragePolicy,
+  setStoragePolicy, needsPodAddress, podAddressOk, podAddressOf, podAddressProblem, submitErrorText,
   // The persona the circle is founded as — the list, and the choice kept honest against it.
   loadPersonas, withPersonas, founderPersonaName, personaLabel, loadFounderHandle, founderHandleSuggestionsFor, identityComplete,
-  // The circle's id comes from its founder — one helper, both wizards and the quick create.
-  resolveFounderKey, newFounderCircleId,
 } from '../../core/wizards/createGroupState.js';
 import { ROLE_TEMPLATES } from '../../v2/roleTemplates.js';
 // B5 — the ceiling field. `markAxisTouched` so an explicit choice survives a kind switch (the same
@@ -49,13 +47,14 @@ import { RULES_QUESTIONS } from '../../v2/circleRules.js';
 import { localCirclePolicyStore } from '../../v2/circlePolicyStore.js';
 import { consequenceKeyFor } from '../../v2/optionConsequences.js';
 import { t } from '../../localisation.js';
+import { paintQr } from '../paintQr.js';
 import { mkHandleField } from './_wizardKit.js';   // the one handle field the join and create wizards share
 
 /**
  * N1+E8 — persist the wizard's chosen policy axes (features incl. the
  * neighbourhood chat-off default, reveal/pod/llm/agents/consensus) onto the new
  * circle's policy, so the launcher's CONVERSATION gating honours
- * them.  Shares the launcher's localStorage key (`cc.circlePolicy.<id>`).
+ * them.  Shares the launcher's localStorage key (`basis.circlePolicy.<id>`).
  * Only writes axes a template actually filled.  Best-effort.
  */
 async function persistCreatedCirclePolicy(groupId, state) {
@@ -87,43 +86,35 @@ export function renderCreateGroupWizard(opts) {
   // what the host knows: no connected pod → the radio offers only a normal circle, and the create makes one
   if (typeof podConnected === 'boolean') state.podConnected = podConnected;
 
-  // The circle's identity, derived ONCE at mount from the founder — never from the name, and never
-  // from what a person types. See the note where the id field used to be. Derived here rather than in
-  // the name field because it must not change with every keystroke, and because this is the one scope
-  // that holds the founder's identity.
-  //
-  // The "Next" button is gated on a valid id, so the wizard simply waits if the identity is a moment
-  // late — which is honest: a circle with no derivable founder should not be created at all.
-  (async () => {
-    if (state.groupId) return;
-    const key = await resolveFounderKey({ getMyPeerAddr, callSkill });
-    if (!key || state.groupId) return;      // no founder → no id → the wizard cannot advance
-    state.groupId = newFounderCircleId(key);
-    rerender();
-  })();
+  // The circle's id is not made here: the create mints it from the facts of its creation, for the persona picked, and
+  // answers it (the agent's createGroupV2 seam, foundingFacts.js `mintAtCreate`). Only a circle that exists has an id.
 
   // Which persona founds the circle: the join wizard's list, read once at mount. Until it lands the picker is
   // not painted and the default stays chosen — the same value the picker would show preselected.
   // Does the founder need a handle? Read once at mount, like the personas.
+  // Both land while a person may be typing the circle's name, so neither redraws the step: each adds its own piece to
+  // the step on screen. A redraw replaces the field in use; the caret goes and the next keys land nowhere.
+  let identityStep = null;   // the painted identity step, null on every other screen
   loadFounderHandle({ callSkill }).then((r) => {
     Object.assign(state, r);
-    if (r.needsHandle && state.step === 1 && !state.successResult) rerender();
+    if (r.needsHandle) identityStep?.addHandle();
   }).catch(() => {});
   loadPersonas({ callSkill }).then((personas) => {
     Object.assign(state, withPersonas(state, personas));
-    if (state.step === 1 && !state.successResult) rerender();
+    identityStep?.addPersona();
   }).catch(() => {});
 
   rerender();
 
   function rerender() {
     container.innerHTML = '';
+    identityStep = null;
     if (state.successResult) {
       renderSuccessStep(container, doc, state, onClose);
       return;
     }
     renderStepHeader(container, doc, state);
-    if (state.step === 1) renderIdentityStep(container, doc, state, advance, onClose, rerender);
+    if (state.step === 1) identityStep = renderIdentityStep(container, doc, state, advance, onClose, rerender);
     if (state.step === 2) renderGovernanceStep(container, doc, state, advance, back, onClose, rerender);
     if (state.step === 3) renderRulesStep(container, doc, state, advance, back, onClose, rerender);
     if (state.step === 4) renderOfferingsStep(container, doc, state, advance, back, onClose, rerender);
@@ -174,13 +165,10 @@ function renderStepHeader(container, doc, state) {
   container.appendChild(header);
 }
 
+/** Paints the identity step; answers how to add what loads after the paint, without touching the fields already there. */
 function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
   const wrap = makeBody(doc, t('circle.wizard.create.step_identity'), t('circle.wizard.create.step_identity_intro'));
 
-  // The name input updates the auto-derived groupId field WITHOUT
-  // rerendering the panel (which would lose focus).  We grab a
-  // direct reference to the groupId input after it's appended +
-  // mutate its .value on each keystroke.
   const refreshNextBtn = () => refreshActionsLocal(container, () => identityComplete(state));
 
   // THE ID IS NOT A FIELD ANY MORE — and it is not derived from the name.
@@ -196,28 +184,32 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
   // FOUNDER makes the collision unrepresentable rather than detectable, and asking a person to choose an
   // identifier was always the wrong question: they are naming a circle, not addressing one.
   //
-  // Derived once, on first sight of a name, and kept: re-deriving per keystroke would hand the same
-  // circle a new identity with every letter typed.
-  appendField(wrap, doc, t('circle.wizard.create.name'), 'name',
+  // Not derived from anything typed here at all now: the create mints it (above).
+  const nameEl = appendField(wrap, doc, t('circle.wizard.create.name'), 'name',
     state.name, (v) => {
       state.name = v;
-      // The id is derived once, at mount, from the founder (above); typing never makes one. Until the founder
-      // is known the Next button stays off — this used to call a `founderKey()` that was never defined.
+      // typing never makes an id: the create mints it
       refreshNextBtn();
     },
     { placeholder: t('circle.wizard.create.name_placeholder') });
 
   // The founder's handle, asked only when their profile has none — the join wizard's field (a founder without one
   // reached every member as `peer-xxxxxx`).
-  if (state.needsHandle) {
-    mkHandleField(wrap, doc, {
+  const addHandle = () => {
+    if (!state.needsHandle) return;
+    const piece = doc.createDocumentFragment();
+    mkHandleField(piece, doc, {
       t, value: state.handle, suggestions: founderHandleSuggestionsFor(state),
-      // Under the circle's own name, "Name" read twice: here it is the person's name IN the circle.
-      label: t('circle.wizard.create.your_name'), hint: t('circle.join.wizard.handle.intro'),
+      // Under the circle's own name, "Name" read twice: here it is the person's own name, which every circle sees
+      // (setMyHandle sets the profile), so the hint is the Today name card's sentence.
+      label: t('circle.wizard.create.your_name'), hint: t('circle.vandaag.onboarding_handle_hint'),
       onInput: (v) => { state.handle = v; refreshNextBtn(); },
       onPick: (v) => { state.handle = v; rerender(); },
     });
-  }
+    nameEl.after(piece);
+    refreshNextBtn();
+  };
+  addHandle();
 
   // THE KIND AND THE PURPOSE, asked here and never assumed: the kind's template fills what the circle can do; its
   // sentence goes into the purpose field as a suggestion the person sees and can change ("other": none). A
@@ -263,11 +255,15 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
     (v) => { Object.assign(state, setRevealPolicy(state, v)); rerender(); },
     { consequenceGroup: 'revealPolicy' });
 
-  appendFounderPersona(fold, doc, state);
-
-  appendField(fold, doc, t('circle.wizard.create.tags'), 'tags',
+  const tagsEl = appendField(fold, doc, t('circle.wizard.create.tags'), 'tags',
     state.tags, (v) => { state.tags = v; },
     { placeholder: t('circle.wizard.create.tags_placeholder') });
+  const addPersona = () => {
+    const piece = doc.createDocumentFragment();
+    appendFounderPersona(piece, doc, state);
+    tagsEl.before(piece);
+  };
+  addPersona();
   wrap.appendChild(fold);
 
   container.appendChild(wrap);
@@ -277,6 +273,7 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
       disabled: !identityComplete(state),
       validate: 'identityOk' },
   ]);
+  return { addHandle, addPersona };
 }
 
 // Which persona founds the circle (Frits 2026-09-24). Painted only once the list has loaded, so a person never
@@ -450,18 +447,24 @@ function renderTechStep(container, doc, state, onNext, onBack, onCancel, rerende
   // A pod storage choice needs the pod's address before the review. The field writes state without a re-render (a
   // re-render would take the cursor out of it), so the review button is refreshed from the field instead — drawn once,
   // it stayed disabled after an address was typed.
-  const needsUri = () => state.storagePolicy === 'shared' || state.storagePolicy === 'hybrid';
-  const uriOk    = () => !needsUri() || /^https?:\/\//.test(String(state.groupPodUri ?? '').trim());
+  const uriOk = () => podAddressOk(state);
 
   appendRadioField(wrap, doc, t('circle.wizard.create.storage'), state.storagePolicy, storageChoices(state),
     (v) => { Object.assign(state, setStoragePolicy(state, v)); rerender(); }, { consequenceGroup: 'storagePolicy' });
 
   // Conditional pod URI field for centralised/hybrid.
-  if (state.storagePolicy === 'shared' || state.storagePolicy === 'hybrid') {
+  if (needsPodAddress(state)) {
+    const refused = doc.createElement('p');
+    refused.className = 'cc-wizard-error';
+    refused.dataset.role = 'pod-address-refused';
+    refused.setAttribute('role', 'alert');
+    const sayRefused = () => { refused.textContent = podAddressProblem(state, t) ?? ''; refused.hidden = !refused.textContent; };
     appendField(wrap, doc, t('circle.wizard.create.pod_uri'), 'groupPodUri',
-      state.groupPodUri, (v) => { state.groupPodUri = v; refreshActionsLocal(container, uriOk); },
+      state.groupPodUri, (v) => { state.groupPodUri = v; sayRefused(); refreshActionsLocal(container, uriOk); },
       { placeholder: 'https://group-pod.example/onderling/circle/',
         hint: t('circle.wizard.create.pod_uri_hint'), monospace: true });
+    sayRefused();
+    wrap.appendChild(refused);
     // NKN+pod circle (J-NP3) — the CREATE half of the disclosure shown at both ends: choosing a shared
     // pod means its host can see the membership. Said here, next to the choice that causes it, so the
     // creator decides with the fact in view rather than discovering it in a settings screen later.
@@ -565,7 +568,7 @@ function renderReviewStep(container, doc, state, onBack, onCancel, rerender, onS
     appendReview(dl, doc, t('circle.settings.agents'),         choice(AGENTS_CHOICES, state.agents));
     appendReview(dl, doc, t('circle.settings.whoDecides'),     t(`circle.settings.whoDecides_opt.${state.consensusRequired === true ? 'admin-quorum' : 'any-admin'}`));
     appendReview(dl, doc, t('circle.settings.features'),       FEATURE_CHOICES.filter((f) => state.features?.[f.id] === true).map((f) => t(f.labelKey)).join(', ') || '—');
-    if (state.groupPodUri) appendReview(dl, doc, t('circle.wizard.create.review_pod'), state.groupPodUri);
+    if (state.groupPodUri) appendReview(dl, doc, t('circle.wizard.create.review_pod'), podAddressOf(state.groupPodUri) ?? state.groupPodUri);
     appendReview(dl, doc, t('circle.wizard.create.review_rotation'),   labelOf(KEY_ROTATION_MODES, state.keyRotationMode));
     appendReview(dl, doc, t('circle.wizard.create.review_rotation_days'),  String(state.rotationDays));
   }
@@ -574,7 +577,7 @@ function renderReviewStep(container, doc, state, onBack, onCancel, rerender, onS
   if (state.submitError) {
     const err = doc.createElement('div');
     err.className = 'cc-wizard-error';
-    err.textContent = state.submitError;
+    err.textContent = submitErrorText(state, t);
     wrap.appendChild(err);
   }
   if (state.submitting) {
@@ -595,11 +598,8 @@ function renderReviewStep(container, doc, state, onBack, onCancel, rerender, onS
 function renderSuccessStep(container, doc, state, onClose) {
   const wrap = makeBody(doc, t('circle.wizard.create.created_title'), t('circle.wizard.create.created_intro', { circleId: state.successResult.groupId }));
 
-  // Encode {kind, groupId, code, expiresAt, adminPeerAddr?} as a onderling-invite://
-  // URL so the invitee can paste a single string into /join-group.  The
-  // wizard's decoder reads `kind` to pick the right substrate path; if
-  // `adminPeerAddr` is set, the joiner falls back to a peer-redeem when its
-  // local substrate has no copy of the code (cross-browser/-device).
+  // The invite as one string (the shared encoder, the one the phone uses): the invitee scans or pastes it. If
+  // `adminPeerAddr` is set, the joiner falls back to a peer-redeem when its local substrate has no copy of the code.
   const inviteUrl = encodeMembershipCodeUrl(state.successResult);
 
   // ── QR block (primary on mobile — scan + done) ──
@@ -617,21 +617,7 @@ function renderSuccessStep(container, doc, state, onClose) {
   canvas.style.margin = '0.4rem auto';
   wrap.appendChild(canvas);
 
-  // Lazy-load qrcode; renders into the canvas.
-  import('qrcode').then((mod) => {
-    const qrcode = mod.default ?? mod;
-    qrcode.toCanvas(canvas, inviteUrl, {
-      width: 240, margin: 1, errorCorrectionLevel: 'M',
-    }, (err) => {
-      if (err && typeof console !== 'undefined') {
-        console.warn('[createGroupWizard] QR render failed', err);
-      }
-    });
-  }).catch((err) => {
-    if (typeof console !== 'undefined') {
-      console.warn('[createGroupWizard] qrcode lib failed to load', err);
-    }
-  });
+  void paintQr(canvas, inviteUrl, { width: 240, ecl: 'M', t });
 
   // ── URL block (fallback / desktop copy-paste) ──
   const urlRow = doc.createElement('div');
@@ -707,28 +693,6 @@ function renderSuccessStep(container, doc, state, onClose) {
   ]);
 }
 
-function encodeMembershipCodeUrl(result) {
-  const payload = {
-    kind:      'membershipCode',
-    groupId:   result.groupId,
-    code:      result.code,
-    expiresAt: result.expiresAt,
-    // Optional: admin's peer address for peer-redeem fallback when the
-    // joiner has no local copy of the code (cross-browser/-device).
-    ...(result.adminPeerAddr ? { adminPeerAddr: result.adminPeerAddr } : {}),
-    // 2026-05-24 — embed the rules object so the joiner's wizard can
-    // show them without needing to fetch from the admin's substrate
-    // (joiner has no local group-rules item for groups they haven't
-    // joined yet).  Compact: only the fields with values.
-    ...(result.rules ? { rules: result.rules } : {}),
-  };
-  const json = JSON.stringify(payload);
-  if (typeof globalThis.btoa !== 'function') return `onderling-invite://${json}`;
-  const b64 = globalThis.btoa(json)
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `onderling-invite://${b64}`;
-}
-
 /* ─── helpers ──────────────────────────────────────────────── */
 
 function makeBody(doc, heading, blurb) {
@@ -767,6 +731,7 @@ function appendField(wrap, doc, label, name, value, onInput, extra = {}) {
     labelEl.appendChild(hint);
   }
   wrap.appendChild(labelEl);
+  return labelEl;
 }
 
 function appendRadioField(wrap, doc, label, value, options, onPick, opts = {}) {

@@ -7,7 +7,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 import { bootRealAgentNode, connectAgentsOverBus, pairCircle, until, teardown } from './support/pairRealAgents.js';
 
-const CIRCLE = 'notes-circle';
+let CIRCLE;
 describe('a generic circle note', () => {
   let A; let B;
   afterAll(async () => { await teardown(A, B); });
@@ -16,7 +16,7 @@ describe('a generic circle note', () => {
     await connectAgentsOverBus(A, B);
     const shell = B._routerRef.fn;
     B._routerRef.fn = (env) => { try { if (B.agent.householdSync.handleInbound(env?.from, env?.payload)) return; } catch { /* */ } return shell?.(env); };
-    await pairCircle(A, B, { groupId: CIRCLE, name: 'Briefjes', handle: 'bee' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE = id; }, name: 'Briefjes', handle: 'bee' });
     const made = await A.agent.callSkill('household', encodeGenericOpId('household', 'add', 'note'), { circleId: CIRCLE, body: 'Briefje' });
     expect(made?.ok).not.toBe(false);
     const seen = async () => {

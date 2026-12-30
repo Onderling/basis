@@ -17,8 +17,8 @@ import { stashEnrollOffer, consumeEnrollOffer } from '../src/v2/enrollOffer.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const X = 'thuis-circle';
-const Y = 'buurt-circle';
+let X;
+let Y;
 const memStorage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } }; };
 const textsIn = (node, cid) => node.chatRail.storedStatements(cid).map((s) => s?.body?.payload?.text).filter(Boolean);
 
@@ -29,7 +29,7 @@ describe('the sibling carry is per self', () => {
     relay = await startJourneyRelay();
     phone = await bootRealAgentNode('phone', { agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: new EventLog({ initial: [], muted: [] }) } });
     await connectNodesOverRelay([phone], { relayUrl: relay.url });
-    await createCircle(phone, { groupId: X, name: 'Thuis' });
+    await createCircle(phone, { setId: (id) => { X = id; }, name: 'Thuis' });
     await bindCircleAddresses([phone], X);
     // the box enrols as the phone's sibling (a device of the DEFAULT)
     const offer = await phone.agent.callSkill('household', 'buildEnrollOffer', {});
@@ -57,10 +57,10 @@ describe('the sibling carry is per self', () => {
 
     // the phone founds Y AS persona B (on B's own socket)
     personaId = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Buurt' })).id;
-    expect((await phone.agent.callSkill('household', 'bindCirclePersona', { circleId: Y, personaId, relayUrl: relay.url })).ok).toBe(true);
-    const st = createInitial();
-    st.groupId = Y; st.name = 'Buurt'; st.purpose = 't'; st.persona = personaId;
-    expect((await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result).toBeTruthy();
+    const st = createInitial();   // the create mints the id, for the persona, bound first (the agent's seam)
+    st.name = 'Buurt'; st.purpose = 't'; st.persona = personaId; st.relayUrl = relay.url;
+    Y = (await createSubmit({ state: st, callSkill: (a, o, x) => phone.agent.callSkill(a, o, x) })).result?.groupId;
+    expect(Y).toBeTruthy();
     await bindCircleAddresses([phone], X, Y);
   }, 240_000);
 

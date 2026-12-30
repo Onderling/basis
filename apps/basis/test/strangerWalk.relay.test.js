@@ -150,4 +150,18 @@ describe('a stranger on the wire', () => {
     expect(counted.map((e) => e.reason)).toContain('needs-code');
     for (const e of counted) expect(Object.keys(e).sort().filter((k) => !['kind', 'reason', 'ts', 'at'].includes(k)), JSON.stringify(e)).toEqual([]);
   }, 120_000);
+
+  it('a threaded answer (chat-message) from a stranger meets the same inbox door: nothing of it is kept on the box', async () => {
+    // the other door into a contact thread: an answer to a post. It used to land straight in the thread, past the door.
+    const card = cardFrom(out);
+    await addBoxCard(stranger, out);   // the stranger's own send gate lets a send go only to a card it holds
+    const TEXT = 'GEHEIM-ANTWOORD-ZIN-91c2';
+    const before = walkLog(dataDir).filter((e) => e.kind === 'stranger-refused').length;
+    const sent = await stranger.agent.sendPeerMessage(card.peerAddr, { type: 'chat-message', subtype: 'chat-message', body: TEXT, threadId: 'some-post', nonce: 'ans-1', sentAt: Date.now() });
+    expect(sent?.delivered, `the answer did not leave the stranger: ${JSON.stringify(sent)}`).toBe(true);
+    const decided = await until(async () => (walkLog(dataDir).filter((e) => e.kind === 'stranger-refused').length > before ? true : null), { timeout: 30_000, step: 500 });
+    await new Promise((r) => { setTimeout(r, 1500); });   // let whatever the box writes reach the disk
+    expect(everythingUnder(dataDir).includes(TEXT), 'a stranger\'s threaded answer is on the box').toBe(false);
+    expect(decided, `the box never decided the stranger's answer at its door:\n${out.slice(-1500)}`).toBe(true);
+  }, 120_000);
 });

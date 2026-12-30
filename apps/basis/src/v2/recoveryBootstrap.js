@@ -36,7 +36,10 @@ export function projectMemberRow(m) {
     ...(typeof m.pubKey === 'string' && m.pubKey ? { pubKey: m.pubKey } : {}),
     ...(typeof m.circleAddress === 'string' && m.circleAddress ? { circleAddress: m.circleAddress } : {}),
     ...(Array.isArray(m.circleAddresses) && m.circleAddresses.length ? { circleAddresses: m.circleAddresses } : {}),
-    ...(typeof m.ceremonyCommitment === 'string' && m.ceremonyCommitment ? { ceremonyCommitment: m.ceremonyCommitment } : {}),
+    // the founder's FOUNDING FACTS (core foundingId.js): the nonce their commitment is made from and their first person
+    // key. A founder restored alone says the creation again from them, so it still gives the circle's id.
+    ...(typeof m.ceremonyNonce === 'string' && m.ceremonyNonce && m.foundingPersonKey && typeof m.foundingPersonKey === 'object'
+      ? { founding: { nonce: m.ceremonyNonce, personKey: { version: m.foundingPersonKey.version, pubKey: m.foundingPersonKey.pubKey } } } : {}),
   };
 }
 
@@ -54,15 +57,21 @@ export function projectMemberRow(m) {
  * @param {Array<object>} a.rows          the circle's membership-redemption trail rows (`listOpen`)
  * @param {Array<object>} a.members       roster rows (`listGroupMembers`)
  * @param {object|null} [a.ownAnnouncement]   `ownAnnouncementFor(...)` — this device's proven address
- * @returns {{rows: object[], members: object[], own?: object}|null}  null when there is nothing to carry
+ * @param {Array<object>} [a.rules]       the circle's `group-rules` rows as this device holds them (its name)
+ * @returns {{rows: object[], members: object[], rules?: object[], own?: object}|null}  null when there is nothing to carry
  */
-export function rosterSnapshot({ rows, members, ownAnnouncement = null } = {}) {
+export function rosterSnapshot({ rows, members, ownAnnouncement = null, rules = [] } = {}) {
   const r = (Array.isArray(rows) ? rows : []).filter((it) => it && typeof it === 'object');
   const m = (Array.isArray(members) ? members : []).map(projectMemberRow).filter(Boolean);
-  if (r.length === 0 && m.length === 0) return null;
+  // THE CIRCLE'S RULES ROWS as this device holds them (its name is their text): carried as stored, author and
+  // statement untouched, so a circle whose only member is its maker comes back with its name (nobody else holds them)
+  const ru = (Array.isArray(rules) ? rules : []).filter((it) => it && typeof it === 'object' && typeof it.id === 'string' && it.id
+    // the read adapter renders a rules row as `type: 'post'` (as it does the redemption rows): known by its rules doc
+    && (it.type === 'group-rules' || it.kind === 'group-rules' || (it.source?.rules && typeof it.source.rules === 'object')));
+  if (r.length === 0 && m.length === 0 && ru.length === 0) return null;
   const own = (ownAnnouncement && typeof ownAnnouncement === 'object' && typeof ownAnnouncement.circleAddress === 'string')
     ? ownAnnouncement : null;
-  return { rows: r, members: m, ...(own ? { own } : {}) };
+  return { rows: r, members: m, ...(ru.length ? { rules: ru } : {}), ...(own ? { own } : {}) };
 }
 
 /**
@@ -84,6 +93,31 @@ export function bodyWithRosters({ body, rosters } = {}) {
   return out;
 }
 
+/**
+ * EACH CIRCLE'S RECORD NAMES THE POINT IT RIDES, in the file being written. A membership is recorded with the relays
+ * known at the join; a point added later (by hand, on a device that joined with none) is what the circle rides now,
+ * and without it a restored device has nobody to reach. Only the selves (the default, each persona); a record that
+ * names its relays keeps them. The device's own registry is not changed: the copy is the file's.
+ * @param {object} a
+ * @param {object} a.body                       the registry body
+ * @param {(circleId: string) => string[]} a.riddenFor  the points the circle rides on this device now
+ */
+export function bodyWithRiddenRelays({ body, riddenFor } = {}) {
+  const isSelf = (id) => id === 'default' || /^p-[0-9a-f]{12}$/.test(String(id ?? ''));
+  const agents = (body?.agents ?? []).map((a) => {
+    const cur = a?.properties?.circleMemberships;
+    if (!isSelf(a?.agentId) || cur?.mode !== 'own' || !cur.value || typeof cur.value !== 'object') return a;
+    const value = {};
+    for (const [circleId, rec] of Object.entries(cur.value)) {
+      const has = Array.isArray(rec?.relays) && rec.relays.length > 0;
+      const ridden = has ? null : (riddenFor?.(circleId) ?? []).filter((u) => typeof u === 'string' && u);
+      value[circleId] = ridden?.length ? { ...rec, relays: ridden } : rec;
+    }
+    return { ...a, properties: { ...a.properties, circleMemberships: { ...cur, value } } };
+  });
+  return body?.agents ? { ...body, agents } : body;
+}
+
 /** The roster section of an opened file, or `{}`. */
 export function rostersOf(body) {
   const r = body?.[ROSTERS_KEY];
@@ -91,9 +125,86 @@ export function rostersOf(body) {
 }
 
 /**
+ * The circles a recovery file lists with ONLY this person in them: a snapshot whose members are all one of the person's
+ * own refs (`selfRefs`, every self this device runs). A restored device can never have such a circle's hold answered by
+ * anyone (restoreHold.js); the finish screen proposes exactly these, and the person's own tap lifts the hold there. A
+ * circle the file does not carry, or carries without a member list, is not on it: the device cannot say it was alone.
+ * @param {object} body  the opened file
+ * @param {Iterable<string>} selfRefs
+ * @returns {string[]}
+ */
+export function aloneCirclesOf(body, selfRefs) {
+  const mine = new Set([...(selfRefs ?? [])].filter((r) => typeof r === 'string' && r));
+  const out = [];
+  for (const [id, snap] of Object.entries(rostersOf(body))) {
+    const members = Array.isArray(snap?.members) ? snap.members.filter((m) => typeof m?.webid === 'string' && m.webid) : [];
+    if (members.length && members.every((m) => mine.has(m.webid))) out.push(id);
+  }
+  return out;
+}
+
+/**
+ * Of those circles, the ones where the file names this person ADMIN: a founder alone in their circle with no pod gets
+ * its lane back from nobody, so on the person's alone answer the creation is said again (realAgent
+ * `confirmAloneInCircles`); without it they came back a plain member of their own circle (the Samsung, 2026-12-08).
+ * @param {object} body  the recovery file's body
+ * @param {Iterable<string>} selfRefs  every ref this person goes by
+ * @returns {string[]} circle ids
+ */
+/**
+ * The circles this person FOUNDED, with the facts of each creation (`projectMemberRow`'s `founding`), from the file's
+ * snapshots: `{ [circleId]: { founder, nonce, personKey } }` for a row of one of the person's own refs that carries them.
+ * @param {object} body  the opened file
+ * @param {Iterable<string>} selfRefs
+ */
+export function foundingsOf(body, selfRefs) {
+  const mine = new Set([...(selfRefs ?? [])].filter((r) => typeof r === 'string' && r));
+  const out = {};
+  for (const [circleId, snap] of Object.entries(rostersOf(body))) {
+    const row = (Array.isArray(snap?.members) ? snap.members : []).find((m) => mine.has(m?.webid) && m?.founding);
+    const f = row?.founding;
+    if (typeof f?.nonce === 'string' && f.nonce && Number.isInteger(f.personKey?.version) && typeof f.personKey?.pubKey === 'string') {
+      out[circleId] = { founder: row.webid, nonce: f.nonce, personKey: { version: f.personKey.version, pubKey: f.personKey.pubKey } };
+    }
+  }
+  return out;
+}
+
+export function aloneAsAdminOf(body, selfRefs) {
+  const mine = new Set([...(selfRefs ?? [])].filter((r) => typeof r === 'string' && r));
+  const rosters = rostersOf(body);
+  return aloneCirclesOf(body, selfRefs).filter((id) => (rosters[id]?.members ?? []).some((m) => mine.has(m?.webid) && m?.role === 'admin'));
+}
+
+/**
+ * THE POINTS A RESTORE TAKES UP: every connection point the person's own membership records name, each as its circle's.
+ * A circle record names the point it rides (`bodyWithRiddenRelays` writes it into the file and the pod's copy alike); a
+ * restore that only took up the points of circles with other members left a circle the person is alone in, and the
+ * pod's restore every circle, on no point at all ("No connection point: this message waits", emulator walk 2026-12-25).
+ * @param {object} [memberships]  `{ [circleId]: record }` — the self's records, each `relays` the points it rides
+ * @param {object} [o]
+ * @param {string[]} [o.skip]     circles taken care of otherwise (an offer's circle entry takes its relays up itself)
+ * @returns {Array<{url: string, circleId: string}>}
+ */
+export function restorePointsOf(memberships = {}, { skip = [] } = {}) {
+  const out = [];
+  const seen = new Set();
+  for (const [circleId, rec] of Object.entries(memberships ?? {})) {
+    if (!circleId || skip.includes(circleId)) continue;
+    for (const url of (Array.isArray(rec?.relays) ? rec.relays : [])) {
+      if (typeof url !== 'string' || !url || seen.has(`${circleId}\n${url}`)) continue;
+      seen.add(`${circleId}\n${url}`);
+      out.push({ url, circleId });
+    }
+  }
+  return out;
+}
+
+/**
  * The enrol offer a restored device consumes: one circle per snapshot, naming EVERY other member —
  * an admin first — by their own address (the address a person is greeted at; a restored device speaks
- * to members as the person, out of circle scope). Null when no snapshot names anyone but the owner.
+ * to members as the person, out of circle scope). Null when no snapshot names anyone but the owner
+ * and no own record names a point (`points`: those, taken up at the consume).
  *
  * @param {object} a
  * @param {object} a.body            the opened file
@@ -118,6 +229,9 @@ export function bootstrapOfferFromRosters({ body, selfPubKey, memberships = {}, 
     circles.push({ id, handle: rec?.handle ?? null, address: addresses[0], others: addresses.slice(1), member: true, ...(persona ? { persona } : {}) });
     for (const url of (Array.isArray(rec?.relays) ? rec.relays : [])) if (url && !relays.includes(url)) relays.push(url);
   }
-  if (circles.length === 0) return null;
-  return { offer: encodeEnrollOffer({ relays, circles }), circles: circles.length, entries: circles, relays };
+  // the circles no member entry takes care of (the person alone in it, or no roster carried): their points, taken up all
+  // the same. The general self's only: a persona's circles ride the persona's own sockets, never the shell's relay.
+  const points = persona ? [] : restorePointsOf(memberships, { skip: circles.map((c) => c.id) });
+  if (circles.length === 0 && points.length === 0) return null;
+  return { offer: encodeEnrollOffer({ relays, circles, points }), circles: circles.length, entries: circles, relays, points };
 }

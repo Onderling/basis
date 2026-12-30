@@ -11,7 +11,7 @@ import {
   bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCircle, bindCircleAddresses, sendCircleChat, teardown,
 } from './support/pairRealAgents.js';
 
-const CIRCLE = 'key-off-wire';
+let CIRCLE;
 
 /** A pass-through in front of the relay that keeps a copy of every frame, both ways. */
 async function startCapturingProxy(relayUrl) {
@@ -37,8 +37,8 @@ describe('the pinboard key stays in the process', () => {
   beforeAll(async () => {
     relay = await startJourneyRelay();
     proxy = await startCapturingProxy(relay.url);
-    ann = await bootRealAgentNode('ann', { itemsLane: true, contactChannel: true, redeemTimeoutMs: 30_000 });
-    bob = await bootRealAgentNode('bob', { itemsLane: true, redeemTimeoutMs: 30_000 });
+    ann = await bootRealAgentNode('ann', { itemsLane: true, contactChannel: true });
+    bob = await bootRealAgentNode('bob', { itemsLane: true });
     await connectNodesOverRelay([ann, bob], { relayUrl: proxy.url });
   }, 120_000);
   afterAll(async () => { await teardown(ann, bob); await proxy?.close?.(); await relay?.close?.(); });
@@ -47,7 +47,7 @@ describe('the pinboard key stays in the process', () => {
     const keys = [ann, bob].map((n) => n.agent.inProcessAddresses().pinboard);
     expect(keys.every((k) => typeof k === 'string' && k.length > 20), JSON.stringify(keys)).toBe(true);
 
-    await createCircle(ann, { groupId: CIRCLE, name: 'Sleutel Kring', purpose: 'de sleutel blijft binnen' });
+    await createCircle(ann, { setId: (id) => { CIRCLE = id; }, name: 'Sleutel Kring', purpose: 'de sleutel blijft binnen' });
     const joined = await joinExistingCircle(ann, bob, { groupId: CIRCLE, handle: 'bob' });
     expect(joined.joined?.ok, JSON.stringify(joined.joined)).toBe(true);
     await bindCircleAddresses([ann, bob], CIRCLE);

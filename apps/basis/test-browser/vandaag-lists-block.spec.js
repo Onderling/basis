@@ -52,11 +52,14 @@ test('a lists block for one circle on Vandaag shows its lists; an entry ticks of
   await page.locator('[data-tab="screens"]').first().click();
   await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
   await page.locator('.circle-vandaag__customise').click();
-  await page.locator('.vandaag-customise [data-act="add"]', { hasText: /^(Lijsten|Lists)$/ }).click();
-  const pick = page.locator('.vandaag-customise select[data-control="circleId"]').last();
+  await page.locator('.vandaag-customise__line[data-type="lists"] [data-act="add"]').click();
+  // the block just added opens: its "Circle" row opens the list, a tap on the circle picks it and comes back
+  const pick = page.locator('.vandaag-customise .cc-row[data-control="circleId"]').last();
   await expect(pick, 'the lists block asks which circle').toBeVisible({ timeout: 10_000 });
-  await pick.selectOption(circleId);
-  await page.locator('.vandaag-customise [data-act="done"]').click();
+  await pick.click();
+  await page.locator(`.vandaag-customise .cc-row[data-value="${circleId}"]`).click();
+  await expect(page.locator('.vandaag-customise .cc-row[data-control="circleId"]').last()).toBeVisible({ timeout: 10_000 });
+  await page.locator('.cc-window__close').click();
 
   const title = page.locator('.circle-screen__block[data-block-type="lists"] .circle-screen__list-title', { hasText: 'Boodschappen' });
   await expect(title, "the circle's list on Vandaag").toBeVisible({ timeout: 20_000 });
@@ -71,7 +74,7 @@ test('a lists block for one circle on Vandaag shows its lists; an entry ticks of
   const plus = page.locator('.circle-view__attach').first();
   await expect(plus).toBeVisible({ timeout: 20_000 });
   const newList = page.locator('.circle-view__attach-item[data-op-id="createList"]');
-  await expect.poll(async () => { if (!(await newList.count())) { await plus.click(); await page.waitForTimeout(300); } return newList.count(); },
+  await expect.poll(async () => { if (!(await newList.count())) { await page.keyboard.press('Escape'); await plus.click(); await page.waitForTimeout(300); } return newList.count(); },
     { timeout: 20_000, message: 'the "+" offers a new list' }).toBeGreaterThan(0);
   expect(errs).toEqual([]);
 });

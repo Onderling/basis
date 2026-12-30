@@ -15,7 +15,7 @@ describe('renderCircleDetail', () => {
   it('renders back + circle name + member meta', () => {
     const el = mount();
     renderCircleDetail(el, { circle: { id: 'g1', name: 'Selwerd', memberCount: 87 }, items: [], t });
-    expect(el.querySelector('.circle-detail__back').textContent).toBe('circle.back');
+    expect(el.querySelector('.circle-detail__back').textContent).toBe('circle.tab.circles');
     expect(el.querySelector('.circle-detail__title').textContent).toBe('Selwerd');
     expect(el.querySelector('.circle-detail__meta').textContent).toBe('circle.members:87');
   });

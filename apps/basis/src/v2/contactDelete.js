@@ -1,8 +1,8 @@
 /**
  * DELETING A CONTACT (L114, Frits 2026-09-24: Fable's option (i)) — a relationship act, not a row drop.
  *
- * The pair circle's id is derived from the two webids (`pairCircleIdFor`), so there is no "second relationship"
- * to start later: whatever the two of you have is that circle. Deleting therefore PAUSES the relationship on this
+ * A side that holds a pair circle with a contact joins no second one with them (`pairRoster.js`), so there is no
+ * "second relationship" to start later: whatever the two of you have is that circle. Deleting therefore PAUSES the relationship on this
  * side, visibly and honestly:
  *
  *   1. the row is hidden and marked deleted (`deletedAt`) — out of Contacten on every device of the person (the
@@ -19,6 +19,7 @@
  * like a hidden contact does, with "je had dit contact verwijderd" above the turn, because `deletedAt` is on record.
  * The confirm sheet before step 1 is the undo; there is no silent path back.
  */
+import { contactParts, contactRowNamed } from './contactId.js';
 import { leaveCircleLocally } from './circleMembershipHygiene.js';
 
 /**
@@ -67,8 +68,8 @@ async function revokeGrantsOf(call, contactWebid) {
   try {
     const r = await call('pinboard', 'listContacts', {});
     const rows = Array.isArray(r?.contacts) ? r.contacts : (Array.isArray(r?.items) ? r.items : []);
-    row = rows.find((c) => c?.webid === contactWebid) ?? null;
+    row = contactRowNamed(rows, contactWebid);
   } catch { row = null; }
-  const keys = [...new Set([row?.peerAddr, row?.pubKey, contactWebid].filter((k) => typeof k === 'string' && AGENT_KEY.test(k)))];
+  const keys = [...new Set([row?.peerAddr, row?.pubKey, contactParts(contactWebid).webid].filter((k) => typeof k === 'string' && AGENT_KEY.test(k)))];
   await Promise.all(keys.map((to) => Promise.resolve(call('household', 'revokeCompanionGrant', { to })).catch(() => null)));
 }

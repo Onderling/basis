@@ -327,6 +327,23 @@ run the install and check the totals of the neighbouring suites immediately. And
 `file:` workspace deps as **symlinks** — verify with `ls -la apps/<app>/node_modules/@onderling/core`; a real
 directory there means the tree is broken.
 
+## A new native module for the phone: the lockfile by pnpm, the module by hand (2026-12-13, expo-local-authentication)
+
+The safe route above, end to end, as it was done for `expo-local-authentication ~15.0.2`:
+
+1. **`package.json` by hand**, at the version Expo 52 names (`apps/basis-mobile/node_modules/expo/bundledNativeModules.json`),
+   and a row in `packages/react-native/docs/VERSION-MATRIX.md`.
+2. **`pnpm install --lockfile-only`** in `apps/basis-mobile`: it writes no `node_modules`. It also touched two unrelated
+   lockfiles (a deprecation note only); restore those. CI's "Lockfiles match" step checks `pnpm-lock.yaml`.
+3. **`package-lock.json` is not kept**: `npm` cannot read the `workspace:` deps (`EUNSUPPORTEDPROTOCOL`), and the file
+   has not followed `package.json` since 2026-10 (it lacks `@react-native-community/netinfo` too). Leave it.
+4. **The module itself, into the worktree that BUILDS the phone**, without an install: `npm pack
+   expo-local-authentication@15.0.2` in a scratch folder, then `tar -xzf <tgz> -C apps/basis-mobile/node_modules/expo-local-authentication
+   --strip-components=1`. Its one dependency (`invariant`) was already there; check `dependencies` in its `package.json`
+   before assuming so. Expo autolinking finds it at the next gradle build; its own Android manifest is merged.
+5. **Tests never need it**: the shell passes the module in (`App.js` → the bundle's `localAuth`, like `secureStore`),
+   and the tests hand a fake of its API.
+
 ## Mobile screens have NO test coverage — `vitest` excludes `src/screens/**`
 
 `apps/basis-mobile` (and the other RN shells) exclude `src/screens/**` from vitest: there is no JSX loader
@@ -779,6 +796,15 @@ Found writing `apps/basis-mobile/e2e/walkFixes20261008.test.js`; each cost a run
 - **Verify by logcat, not by guessing**: `adb logcat -d -s ReactNativeJS | grep -E "\[link\]|addContactFromQr"` shows
   whether the link drained and whether the add ran.
 
+## Every Detox walk fails at once: watchman is poisoned (2026-12-22)
+
+Every walk ended in about a second with `Watchman error: A non-recoverable condition has triggered` and an `opendir(...)`
+in some OTHER worktree's `node_modules` (a worktree made or removed while watchman watched it). The state is
+machine-wide and stays until the watchman server restarts, and Jest's haste map asks watchman before any test runs.
+Pass `--no-watchman` to `npx detox test` (it reaches Jest); restarting the watchman server also clears it, but other
+sessions may be using it. A walk run from a worktree that never built the app also fails at once ("Failed to find the
+app binary"): copy `android/app/build/outputs/apk/{release,androidTest/release}/*.apk` from the worktree that built it.
+
 ## An accessibility role Android does not know closes the app (2026-11-11)
 
 React Native on Android maps `accessibilityRole` onto a native enum and throws `IllegalArgumentException: Invalid
@@ -829,6 +855,10 @@ Each one produced an APK that did not carry the code it was built to test.
   fresh and is fine. Fix for a local build: hardlink the installed package (with its postinstall's prebuilt
   `libsodium/`) from a worktree that has it, `cp -al <that>/apps/basis-mobile/node_modules/react-native-libsodium
   apps/basis-mobile/node_modules/`; its `libsodium-wrappers` dependency is already in the tree.
+  The same holds for **`expo-local-authentication`** (2026-12-21: "Unable to resolve module expo-local-authentication
+  from App.js" at the same task). Compare the app's `node_modules` with a worktree that built
+  (`comm -23 <(ls <that>/apps/basis-mobile/node_modules | sort) <(ls apps/basis-mobile/node_modules | sort)`) and
+  hardlink each package that is missing.
 - **Build only the app's test APK**: `./gradlew :app:assembleRelease :app:assembleAndroidTest -DtestBuildType=release`
   (what `.detoxrc.js` runs). A bare `assembleAndroidTest` also builds every library module's tests and dies on
   `:expo-dev-client:mergeDebugAndroidTestJavaResource` (6 × `META-INF/LICENSE.md`). The app already picks one; the
@@ -840,6 +870,13 @@ Each one produced an APK that did not carry the code it was built to test.
   (`app/build/generated/assets/createBundleReleaseJsAndAssets/index.android.bundle`) with the previous build's. Identical
   bundles from two different commits mean the build did not see the change. The release bundle is Hermes bytecode:
   search it with `LC_ALL=C grep -a`.
+- **`npm run detox:build:e2e` after a plain release build ships the OLD bundle**: its difference is only environment
+  (`ONDERLING_E2E_BUILD`, `EXPO_PUBLIC_SEEDED_CONTACT_CARD`), which Gradle does not track, so
+  `createBundleReleaseJsAndAssets` is "up-to-date" and the APK carries a bundle without the maker's card (the feedback
+  door then says "This version of the app has no feedback contact"). The script now deletes
+  `app/build/generated/assets/createBundleReleaseJsAndAssets/index.android.bundle` and
+  `app/build/intermediates/assets/release/mergeReleaseAssets/index.android.bundle` before it builds; a build run any
+  other way must do the same. Check the card is in: `LC_ALL=C grep -a -c <a piece of the card> <bundle>`. (2026-12-25)
 - **The release build hangs on "Waiting for Watchman `watch-project`"** when the shell runs niced (an agent's shell here
   runs at nice 5): watchman refuses to start below nice 0 ("running at a lower than normal priority … refusing to
   start") and Metro waits forever. Build with watchman off `PATH` (it lives in `/home/linuxbrew/.linuxbrew/bin`):
@@ -898,7 +935,9 @@ moved here so every agent reads them in one place.
   `joinFromInvite`, …) and run those specs; grep it for the old labels after a merge-resolve too.
 - **`gh pr merge --auto` merges at once on this repo** when no check is required, so "merge on green" must read
   `gh pr checks <n>` first, every check including the e2e job. PR CI says nothing about the browser shards, which run
-  only after the merge: read the development run of each merge before the next one.
+  only after the merge: read the development run of each merge before the next one. Since 2026-12-24 a PR's own run
+  also runs only the suites its change reaches (`scripts/ci-affected.mjs`): a green PR run is an early signal, and the
+  merge queue's run is the one that ran everything.
 - **A bare `git push` from a worktree made without upstream pushes nothing**, and `-q | tail` hides it; the PR then
   shows checks for its old head. Push with `git push origin HEAD:<branch>`, and before merging compare
   `gh pr view <n> --json headRefOid` with the local HEAD.
@@ -950,3 +989,52 @@ first build of a checkout takes ~75 s (four ABIs); later builds see the pinned s
 is cached in `~/.cache/onderling-libsodium/<sha256>`. A failure says which ABI and where its log is. A library whose
 SHA-256 differs from the pin fails the build: a different NDK or source is a change to pin on purpose (`--print`),
 never a fallback to the prebuilt. Two builds at once each use their own work folder.
+
+## Android brings an app's data back without its keys (2026-11-29)
+
+With `android:allowBackup="true"` (the Expo default) Android's backup and device-to-device transfer restore the app's
+files and shared preferences on a fresh install (a reinstall, a new phone), but never its KeyStore keys. The app then
+holds sealed data and no key to open it, and starts into "the key door holds no seed". Seen on the Samsung test phone
+after an `adb install -r` that became a fresh install. The phone app now takes no part in either:
+`allowBackup="false"`, `fullBackupContent="false"` and `res/xml/data_extraction_rules.xml` excluding every domain
+from both `<cloud-backup>` and `<device-transfer>` (Android 12+ still transfers device-to-device when only
+`allowBackup` is off); `app.json` says `allowBackup: false` for a prebuild. Guarded by
+`apps/basis-mobile/test/noAndroidBackup.test.js`. A person's way back is the recovery phrase; the launcher says so
+(`KeyMissing`, `circle.boot_key_missing`).
+
+How the fresh install happened that day: `adb install -r` streams the APK incrementally (IncrementalService) on a
+recent phone. The USB link dropped mid-stream, that session failed with `INSTALL_FAILED_INVALID_APK` ("Failed to
+extract native libraries") and Android REMOVED the installed package with it (`ACTION_PACKAGE_REMOVED`); the next
+`install -r` was then a fresh install. Over a USB link that may drop, install with `adb install --no-incremental -r`,
+and read `firstInstallTime` before and after (`dumpsys package <id>`): a changed value means the app was removed.
+
+## Metro resolves a workspace subpath by its spelling, node by the exports map (2026-12-23)
+The phone's Metro runs with package exports off, so `apps/basis-mobile/metro.config.js` resolves `@onderling-app/*`
+subpaths itself. Its pinboard `/lib/*` resolver once built the path from the subpath (`lib/attachments` →
+`src/lib/attachments.js`), while pinboard's `exports` maps it to `src/lib/Attachments.js`. Node and every vitest suite read
+the map and passed; the phone bundle failed with `Failed to get the SHA-1 for: …/attachments.js` (a file that does not
+exist on a case-sensitive disk). No CI job bundles with Metro, so CI stayed green. The resolver now reads the exports map,
+pinned by `apps/basis-mobile/test/metroResolvesPinboardLib.test.js`. A new subpath import from a workspace app: check
+that the phone's resolver reaches the file the exports map names.
+
+## NKN does not connect with `tls: true`; that is why every phone build allows plain text (2026-12-28)
+
+nkn-sdk picks `ws://` or `wss://` by its `tls` option, and without it by `window.location.protocol`, which a phone and
+Node have none of: so the client dials its nodes at `ws://<node ip>:30002` and their `http://` RPC. With `tls: true`
+it asks for a node's wss address, and on the main network most nodes have none: "predecessor node doesn't support WSS
+protocol", and the client did not connect in 3 of 3 tries (Node, nkn-sdk 1.3.6). A client is served by its address's
+node, so a person's fixed NKN address could stay unreachable for good.
+
+- The adapter the phone runs is `packages/transports/src/NknTransport.js`, reached through `@onderling/secure-agent`,
+  not `packages/react-native/src/transport/NknTransport.js`. Logcat says `[NknTransport] connecting via
+  MultiClient(4) (seeded)`, a line only the transports adapter prints.
+- So `res/xml/network_security_config.xml` allows plain text for every host, in every build, also a release-key one;
+  the node IPs change, so no domain list can name them. NKN's tls is set in one place, `NKN_DIALS_TLS` in the
+  transports adapter, and `scripts/lint-android-release-surface.mjs` reads it: red the day it is true while plain text
+  is still allowed, and red on a `tls` set any other way in that file.
+- What a build a person installs keeps encrypted off the person's own network: the relay it is made with is `wss://`
+  (`app.config.js` refuses another, `releaseRelayGuard.cjs`); the place search, a pod and a model service are
+  `https://` addresses. A connection point added in the Connection setting may be `ws://` to a home-network host
+  (`isHomeNetworkHost`), so "always TLS" would overstate it.
+- To see what the app dials on an emulator: `adb shell cat /proc/net/tcp6`, the rows with the app's uid
+  (`dumpsys package org.onderling.basis | grep uid`); remote port 30002 (`7532`) is NKN over ws, 30004 wss.

@@ -43,14 +43,17 @@ describe('the customise sheet', () => {
       expect(nl.vandaag[leaf]?.text, key).toBeTruthy();
     }
   });
-  it('Done sits in the head, before the blocks; headings are painted; Remove is not danger', () => {
-    const el = renderVandaagCustomise(document.createElement('div'), { model: customiseModel(book), t, onAct: () => {}, onClose: () => {} });
-    const head = el.querySelector('.vandaag-customise__head');
-    expect(head?.querySelector('[data-act="done"]')).toBeTruthy();
-    expect(el.querySelectorAll('[data-act="done"]').length).toBe(1);
-    expect([...el.querySelectorAll('.vandaag-customise__control-title')].map((h) => h.textContent))
-      .toEqual(expect.arrayContaining(['circle.vandaag.control_horizon', 'circle.vandaag.control_scope', 'circle.vandaag.control_within']));
-    for (const b of el.querySelectorAll('[data-act="remove"]')) expect(b.className).not.toMatch(/danger/);
+  it('an open block names each choice; its Remove is the danger shape, never a text button', () => {
+    const m = customiseModel(book);
+    const tasks = m.blocks.find((b) => b.type === 'tasks');
+    const el = renderVandaagCustomise(document.createElement('div'), { model: m, t, onAct: () => {}, ui: { open: tasks.blockId, list: null, renaming: false } });
+    // a short choice (two to four) has a heading over it; the five "within" presets are a row that opens their list
+    expect([...el.querySelectorAll('.vandaag-customise__control-title')].map((h) => h.textContent)).toContain('circle.vandaag.control_scope');
+    expect(el.querySelector('[data-control="withinDays"]').textContent).toContain('circle.vandaag.control_within');
+    const removes = [...el.querySelectorAll('[data-act="remove"]')];
+    expect(removes).toHaveLength(1);
+    expect(removes[0].className).toMatch(/\bcc-btn--danger\b/);
+    expect(removes[0].className).not.toMatch(/cc-btn--ghost/);
   });
   it('the Vandaag trigger is called "Aanpassen"', () => {
     expect(nl.vandaag.customise.text).toBe('Aanpassen');
@@ -59,6 +62,23 @@ describe('the customise sheet', () => {
 
 describe('Vandaag', () => {
   const onboarding = { blockId: 'o', type: 'onboarding', status: 'ok', content: { cards: [{ id: 'intro' }] } };
+  it('the retire card is visible at once, above the closed line, which does not count it; its button opens the retire', () => {
+    const block = { ...onboarding, content: { standing: [{ id: 'retire' }], cards: [{ id: 'key' }, { id: 'intro' }] } };
+    const acts = [];
+    const tr = (k, o) => (o?.count ? `${k}:${o.count}` : k);
+    const el = renderCircleScreen(document.createElement('div'), { blocks: [block], t: tr, onAction: (a) => acts.push(a.kind) });
+    const strip = el.querySelector('.circle-screen__onb-strip');
+    const retire = el.querySelector('[data-card="retire"]');
+    expect(retire.closest('[hidden]'), 'the retire card is folded away').toBeNull();
+    expect(retire.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING, 'the retire card is not above the line').toBeTruthy();
+    expect(el.querySelector('[data-card="key"]').closest('[hidden]'), 'the key card left the fold').not.toBeNull();
+    expect(strip.textContent).toBe('circle.vandaag.onboarding_strip_many:2');
+    retire.querySelector('button').click();
+    expect(acts).toEqual(['open-retire']);
+    // alone: no line that counts nothing
+    const only = renderCircleScreen(document.createElement('div'), { blocks: [{ ...onboarding, content: { standing: [{ id: 'retire' }], cards: [] } }], t: tr, onAction: () => {} });
+    expect([!!only.querySelector('[data-card="retire"]'), only.querySelector('.circle-screen__onb-strip')]).toEqual([true, null]);
+  });
   it('the onboarding card: "Lees meer" the one button, "Begrepen" a text link, no "meer" under the strip', () => {
     const el = renderCircleScreen(document.createElement('div'), { blocks: [onboarding], t, onAction: () => {}, onMore: () => {} });
     const btns = [...el.querySelectorAll('.circle-screen__onb-card button')];

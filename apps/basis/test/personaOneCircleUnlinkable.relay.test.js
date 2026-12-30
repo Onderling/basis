@@ -19,7 +19,7 @@ import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 import { buildCircleInviteUri, joinCircleFromInvite } from '../src/v2/circleInvite.js';
 import { EventLog } from '../src/eventLog.js';
 
-const C = 'one-circle-two-personas';
+let C;
 const log = () => new EventLog({ initial: [], muted: [] });
 const rowOf = (roster, webid) => roster.find((m) => (m?.webid ?? m?.id) === webid) ?? null;
 
@@ -34,7 +34,7 @@ describe('two personas of one person in one circle, seen by the co-member', () =
     ]);
     await connectNodesOverRelay([phone, cor], { relayUrl: relay.url });
     // Cor's circle; the phone joins as the default
-    await createCircle(cor, { groupId: C, name: 'Een kring' });
+    await createCircle(cor, { setId: (id) => { C = id; }, name: 'Een kring' });
     expect((await joinExistingCircle(cor, phone, { groupId: C, handle: 'anna' })).joined?.ok).toBe(true);
     const phrase = (await phone.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
     w = (await phone.agent.callSkill('agents', 'createProfile', { name: 'Werk' })).id;

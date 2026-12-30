@@ -12,8 +12,8 @@ describe('screenSections', () => {
     expect(sectionsOf('adminPanel').map((s) => s.id)).toEqual(['admin-members', 'admin-announce', 'admin-outbound-shares', 'admin-muted']);
     for (const s of sectionsOf('adminPanel')) expect(has(circleNl, s.titleKey), s.titleKey).toBe(true);
   });
-  it('the member card: how much it reveals · what this viewer sees · what stays hidden, titled by keys that exist', () => {
-    expect(sectionsOf('memberCard').map((s) => s.id)).toEqual(['membercard-preset', 'membercard-sees', 'membercard-hides']);
+  it('the member card: how much it reveals · what this viewer sees · what they offer · what stays hidden, titled by keys that exist', () => {
+    expect(sectionsOf('memberCard').map((s) => s.id)).toEqual(['membercard-preset', 'membercard-sees', 'membercard-offerings', 'membercard-hides']);
     for (const s of sectionsOf('memberCard')) expect(has(circleNl, s.titleKey), s.titleKey).toBe(true);
   });
   it('the file bubble: preview · name and size · keep it', () => {
@@ -24,9 +24,9 @@ describe('screenSections', () => {
     expect(sectionsOf('governanceProposal').map((s) => s.id)).toEqual(['proposal-head', 'proposal-status', 'proposal-tally', 'proposal-deadline', 'proposal-joined-since', 'proposal-awaiting', 'proposal-vote', 'proposal-override']);
     for (const s of sectionsOf('governanceProposal')) if (s.titleKey) expect(has(circleNl, s.titleKey), s.titleKey).toBe(true);
   });
-  it('Vandaag customise: blocks · add a block · the page · undo', () => {
-    expect(sectionsOf('vandaagCustomise').map((s) => s.id)).toEqual(['customise-blocks', 'customise-add', 'customise-page', 'customise-undo']);
-    for (const s of sectionsOf('vandaagCustomise')) expect(has(circleNl, s.titleKey), s.titleKey).toBe(true);
+  it('Vandaag customise: the pages first, then the blocks, then what may be added (Undo and Remove page in the foot)', () => {
+    expect(sectionsOf('vandaagCustomise').map((s) => s.id)).toEqual(['customise-page', 'customise-blocks', 'customise-add']);
+    for (const s of sectionsOf('vandaagCustomise')) if (s.titleKey) expect(has(circleNl, s.titleKey), s.titleKey).toBe(true);
   });
   it('a screen not declared has no sections; the declaration is frozen', () => {
     expect(sectionsOf('nope')).toEqual([]);

@@ -176,6 +176,20 @@ describe('walkAndTranslate', () => {
     expect(child.textContent).toBe('Hello');
   });
 
+  it('a param in [data-i18n-html] lands as text, never as markup (the locale value is ours, the param may not be)', async () => {
+    const fetch = vi.fn(async () => ({
+      json: async () => ({ hi: { text: 'Hi <b>{{name}}</b>' } }),
+    }));
+    await bootI18n({ _inject: { fetch } });
+    const hostile = '<img src=x onerror=alert(1)>';
+    const child = makeStubEl('div', { attrs: { 'data-i18n-html': 'hi', 'data-i18n-params': JSON.stringify({ name: hostile }) } });
+    const root = makeStubEl('div');
+    root.appendChild(child);
+    walkAndTranslate(root);
+    expect(child.innerHTML).not.toContain('<img');
+    expect(child.innerHTML).toContain('<b>');
+  });
+
   it('swaps innerHTML for [data-i18n-html]', async () => {
     const fetch = vi.fn(async () => ({
       json: async () => ({ rich: { text: '<b>Hi</b>' } }),

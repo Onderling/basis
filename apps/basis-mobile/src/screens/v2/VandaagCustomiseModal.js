@@ -1,134 +1,204 @@
 /**
- * "Pas aan" — the customise sheet for the active Vandaag page, painted from the shared model (`customiseModel` in
- * basis/src/v2/vandaag.js). Every control reports an act (`onAct(act, args)`); the host turns it into the screen op it
- * is (`customiseOp`) and repaints. Nothing here changes the book itself. Web twin: web/v2/vandaagCustomise.js.
+ * Today's "Customise this page" window on the phone, painted from the shared model (`customiseModel` in
+ * basis/src/v2/vandaag.js) in the kit's window (PartWindow: title left, ✕ right, closes by ✕, a touch outside, back and
+ * a swipe down). Every control reports an act (`onAct(act, args)`); the host turns it into the screen op it is
+ * (`customiseOp`) and repaints. Nothing here changes the book itself. Web twin: web/v2/vandaagCustomise.js.
+ *
+ * As drawn: the pages first, as tabs, "+ New page" last; the page's name with Rename, and on a page of one's own its
+ * circles; then one line per block (its name, two small arrows, a mark that opens its choices under it, one block open
+ * at a time); then what may be added. The foot holds Undo and Remove page. A list of circles opens in the window's
+ * place, with a way back. What is open is this window's own paint state.
  */
 import React, { useMemo, useState, useEffect } from 'react';
-import { Modal, View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useTheme } from './themeContext.js';
 import Btn from './Btn.js';
+import PartWindow from './PartWindow.js';
+import { SectionLabel, OpenRow, ShortChoice } from './Parts.js';
 import { t } from '../../core/localisation.js';
 import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
+import { circlesWords } from '../../../../basis/src/v2/vandaag.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 export default function VandaagCustomiseModal({ visible, model, onAct, onClose }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const sheetCap = useSheetCap(0.85);   // the card's cap in window pixels (sheetCap.js)
+  const [open, setOpen] = useState(null);          // the block whose choices show
+  const [list, setList] = useState(null);          // null | { kind: 'page' } | { kind: 'block', blockId, control }
+  const [renaming, setRenaming] = useState(false);
+  // the page's block count when Add was pressed: the block after it is the one just added, and it opens
+  const [openAfter, setOpenAfter] = useState(null);
   const [name, setName] = useState(model?.pageName ?? '');
   useEffect(() => { setName(model?.pageName ?? ''); }, [model?.pageId, model?.pageName]);
+  // another page: nothing of the last one stays open
+  useEffect(() => { setOpen(null); setList(null); setRenaming(false); setOpenAfter(null); }, [model?.pageId]);
+  // a closed window opens fresh
+  useEffect(() => { if (!visible) { setOpen(null); setList(null); setRenaming(false); setOpenAfter(null); } }, [visible]);
   if (!visible || !model) return null;
-  // the page's acts wear the shared button family (Btn), quiet by default
-  const ActBtn = ({ label, act, args, disabled = false, testID, variant = 'quiet' }) => (
-    <Btn variant={variant} label={label} disabled={disabled} onPress={() => onAct?.(act, args)} testID={testID} />
-  );
-  return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop} testID="customise-backdrop">
-        <View style={[styles.card, sheetCap]} testID="customise-card">
-          {/* the title and Done on one line, above the scroll: the way out is always in view */}
-          <View style={styles.head}>
-            <Text style={styles.title}>{t('circle.vandaag.customise_title')}</Text>
-            <Btn variant="primary" label={t('circle.vandaag.done')} onPress={onClose} testID="customise-done" />
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled" style={SHEET_SCROLL} testID="customise-scroll">
-            {/* the sheet's DECLARED sections (`screenSections.js`), in order, each by its id (= testID) */}
-            {sectionsOf('vandaagCustomise').map((d) => {
-              const PAINT = {
-                'customise-blocks': () => (<>
-            <Text style={styles.heading}>{t('circle.vandaag.blocks_title')}</Text>
-            {model.blocks.map((b) => {
-              const base = { pageId: model.pageId, blockId: b.blockId, index: b.index };
-              return (
-                <View key={b.blockId} style={styles.block} testID={`customise-block-${b.blockId}`}>
-                  {/* the block's TYPE, findable by a walk (block ids are random): wraps the block's own content */}
-                  <View testID={`customise-type-${b.type}`}>
-                  <Text style={styles.blockName}>{t(b.labelKey)}</Text>
-                  <View style={styles.row}>
-                    <ActBtn label={t('circle.vandaag.up')} act="up" args={base} disabled={!b.canUp} testID={`customise-up-${b.blockId}`} />
-                    <ActBtn label={t('circle.vandaag.down')} act="down" args={base} disabled={!b.canDown} testID={`customise-down-${b.blockId}`} />
-                    {/* neutral, not alarm-red: removing a block is undone by Undo */}
-                    <ActBtn label={t('circle.vandaag.remove')} act="remove" args={base} testID={`customise-remove-${b.blockId}`} />
-                  </View>
-                  {/* every control under its heading (the model's), so a row of chips says what it sets */}
-                  {b.controls.map((c) => (c.text ? (
-                    // labels, typed: "werk, thuis" — applied when the field is left
-                    <View key={c.kind}>
-                    <Text style={styles.controlTitle}>{t(c.titleKey)}</Text>
-                    <LabelsField control={c} styles={styles}
-                      onApply={(value) => onAct?.('config', { ...base, kind: c.kind, value })} testID={`customise-labels-${b.blockId}`} />
-                    </View>
-                  ) : c.multi ? (
-                    // the block's own circles: none ticked = all the page's
-                    <View key={c.kind}>
-                    <Text style={styles.controlTitle}>{t(c.titleKey)}</Text>
-                    <View style={styles.row}>
-                      {c.options.map((o) => {
-                        const on = c.value.includes(o.value);
-                        return (
-                          <Pressable key={o.value} style={[styles.chip, on && styles.chipOn]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
-                            onPress={() => onAct?.('config', { ...base, kind: c.kind, value: on ? c.value.filter((v) => v !== o.value) : [...c.value, o.value] })}
-                            testID={`customise-circle-${b.blockId}-${o.value}`}>
-                            <Text style={[styles.chipText, on && styles.chipTextOn]}>{o.label}</Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                    </View>
-                  ) : (
-                    <View key={c.kind}>
-                    <Text style={styles.controlTitle}>{t(c.titleKey)}</Text>
-                    <View style={styles.row}>
-                      {c.options.map((o) => {
-                        const on = o.value === c.value;
-                        return (
-                          <Pressable key={String(o.value)} style={[styles.chip, on && styles.chipOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}
-                            onPress={() => onAct?.('config', { ...base, kind: c.kind, value: o.value })}
-                            testID={`customise-${c.kind}-${b.blockId}-${o.value}`}>
-                            <Text style={[styles.chipText, on && styles.chipTextOn]}>{o.label ?? t(o.labelKey, o.params)}</Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                    </View>
-                  )))}
-                  </View>
-                </View>
-              );
-            })}
-              </>),
-                'customise-add': () => (<>
-            <Text style={styles.heading}>{t('circle.vandaag.add_block_title')}</Text>
-            {model.addable.map((a) => (
-              <Pressable key={a.type} style={styles.addable} onPress={() => onAct?.('add', { pageId: model.pageId, type: a.type })} testID={`customise-add-${a.type}`}>
-                <Text style={styles.blockName}>{t(a.labelKey)}</Text>
-                <Text style={styles.why}>{t(a.descriptionKey)}</Text>
-              </Pressable>
-            ))}
-              </>),
-                'customise-page': () => (<>
-            <Text style={styles.heading}>{t('circle.vandaag.page_title')}</Text>
-            <ThemedTextInput style={styles.input} value={name} onChangeText={setName} testID="customise-page-name" />
-            <View style={styles.row}>
-              <ActBtn label={t('circle.vandaag.rename_page')} act="rename-page" args={{ pageId: model.pageId, name }} />
-              <ActBtn label={t('circle.vandaag.add_page')} act="add-page" args={{ name: t('circle.vandaag.new_page_name') }} />
-              <ActBtn variant="danger" label={t('circle.vandaag.remove_page')} act="remove-page" args={{ pageId: model.pageId }} disabled={!model.canRemovePage} />
-            </View>
-              </>),
-                'customise-undo': () => (
-                  <View style={styles.row}>
-                    <ActBtn label={t('circle.vandaag.undo')} act="undo" args={{}} testID="customise-undo" />
-                  </View>
-                ),
-              };
-              const el = PAINT[d.id]?.();
-              return el ? <View key={d.id} testID={d.id}>{el}</View> : null;
-            })}
-          </ScrollView>
-        </View>
+  const pageName = (p) => p.name || t('circle.screens.untitled');
+  const optionLabel = (o) => o.label ?? t(o.labelKey, o.params);
+  const openId = openAfter != null && model.blocks.length > openAfter ? model.blocks[model.blocks.length - 1].blockId : open;
+
+  // a list of circles in the window's place; a list whose block or page has gone is not shown
+  const block = list?.kind === 'block' ? model.blocks.find((b) => b.blockId === list.blockId) : null;
+  const control = block?.controls.find((c) => c.kind === list.control) ?? null;
+  const src = list?.kind === 'page' ? model.pageCircles : control;
+  const report = (value) => (list?.kind === 'page'
+    ? onAct?.('page-circles', { pageId: model.pageId, value })
+    : onAct?.('config', { pageId: model.pageId, blockId: block.blockId, index: block.index, kind: control.kind, value }));
+
+  const listBody = () => {
+    const ticks = list.kind === 'page' || control.form === 'circles';
+    const picked = src.value ?? [];
+    return (
+      <View testID="customise-list">
+        <Btn variant="ghost" label={`‹ ${t('circle.vandaag.pick_back')}`} onPress={() => setList(null)} testID="customise-list-back" />
+        <SectionLabel>{t(list.kind === 'page' ? 'circle.vandaag.page_circles' : control.titleKey)}</SectionLabel>
+        {ticks ? (<>
+          {/* ticks: none ticked = all; "All circles" clears them (sets: op:screen-set-block-config or op:screen-set-circles) */}
+          <TickRow styles={styles} label={t('circle.vandaag.circles_all')} on={picked.length === 0} role="checkbox"
+            onPress={() => report([])} testID="customise-list-all" />
+          {src.options.map((o) => {
+            const on = picked.includes(o.value);
+            return (
+              <TickRow key={o.value} styles={styles} label={o.label} on={on} role="checkbox"
+                onPress={() => report(on ? picked.filter((v) => v !== o.value) : [...picked, o.value])} testID={`customise-list-${o.value}`} />
+            );
+          })}
+        </>) : src.options.map((o) => (
+          // one circle: a tap picks it and goes back
+          <TickRow key={String(o.value)} styles={styles} label={optionLabel(o)} on={o.value === src.value} role="radio"
+            onPress={() => { report(o.value); setList(null); }} testID={`customise-list-${o.value}`} />
+        ))}
       </View>
-    </Modal>
+    );
+  };
+
+  const PAINT = {
+    'customise-page': () => (<>
+      {/* the pages as tabs, the same as on Today; "+ New page" last */}
+      <View style={styles.tabs} accessibilityRole="tablist">
+        {model.pages.map((p) => (
+          <Btn key={p.id} variant={p.active ? 'primary' : 'quiet'} label={pageName(p)} testID={`customise-tab-${p.id}`}
+            onPress={() => { if (!p.active) onAct?.('switch-page', { pageId: p.id }); }} />
+        ))}
+        <Btn variant="ghost" label={t('circle.vandaag.new_page_tab')} testID="customise-new-page"
+          onPress={() => onAct?.('add-page', { name: t('circle.vandaag.new_page_name') })} />
+      </View>
+      {/* the page's name, with Rename: the line becomes a field and Save */}
+      <View style={styles.line}>
+        {renaming ? (<>
+          <ThemedTextInput style={[styles.input, styles.grow]} value={name} onChangeText={setName} accessibilityLabel={t('circle.vandaag.page_name')}
+            onSubmitEditing={() => { setRenaming(false); onAct?.('rename-page', { pageId: model.pageId, name }); }} testID="customise-page-name" />
+          <Btn variant="quiet" label={t('circle.vandaag.page_name_save')} testID="customise-rename-save"
+            onPress={() => { setRenaming(false); onAct?.('rename-page', { pageId: model.pageId, name }); }} />
+        </>) : (<>
+          <View style={styles.grow}>
+            <Text style={styles.label}>{t('circle.vandaag.page_name')}</Text>
+            <Text style={styles.sub}>{pageName({ name: model.pageName })}</Text>
+          </View>
+          <Btn variant="ghost" label={t('circle.vandaag.rename_page')} onPress={() => setRenaming(true)} testID="customise-rename" />
+        </>)}
+      </View>
+      {model.pageCircles ? (
+        <OpenRow label={t('circle.vandaag.page_circles')} sub={circlesWords(model.pageCircles.value, model.pageCircles.options, t)}
+          onOpen={() => setList({ kind: 'page' })} testID="customise-page-circles" />
+      ) : null}
+    </>),
+    'customise-blocks': () => (<>
+      <SectionLabel>{t('circle.vandaag.blocks_title')}</SectionLabel>
+      {model.blocks.map((b) => {
+        const isOpen = openId === b.blockId;
+        const base = { pageId: model.pageId, blockId: b.blockId, index: b.index };
+        const label = t(b.labelKey);
+        return (
+          <View key={b.blockId} testID={`customise-block-${b.blockId}`}>
+            {/* the block's TYPE, findable by a walk (block ids are random) */}
+            <View style={[styles.line, isOpen && styles.lineOpen]} testID={`customise-type-${b.type}`}>
+              <Text style={[styles.label, styles.grow]}>{label}</Text>
+              <Btn variant="ghost" label="↑" accessibilityLabel={t('circle.vandaag.up')} disabled={!b.canUp} onPress={() => onAct?.('up', base)} testID={`customise-up-${b.blockId}`} />
+              <Btn variant="ghost" label="↓" accessibilityLabel={t('circle.vandaag.down')} disabled={!b.canDown} onPress={() => onAct?.('down', base)} testID={`customise-down-${b.blockId}`} />
+              <Btn variant="ghost" label={isOpen ? '⌃' : '⌄'} accessibilityLabel={t('circle.vandaag.block_open', { name: label })}
+                onPress={() => { setOpenAfter(null); setOpen(isOpen ? null : b.blockId); }} testID={`customise-open-${b.blockId}`} />
+            </View>
+            {isOpen ? (
+              <View style={styles.choices} testID={`customise-choices-${b.blockId}`}>
+                {b.controls.map((c) => {
+                  const title = t(c.titleKey);
+                  if (c.form === 'pick') {
+                    return (
+                      <View key={c.kind}>
+                        <Text style={styles.controlTitle}>{title}</Text>
+                        <ShortChoice options={c.options.map((o) => ({ value: o.value, label: optionLabel(o) }))} value={c.value} label={title}
+                          onPick={(value) => onAct?.('config', { ...base, kind: c.kind, value })} testID={`customise-${c.kind}-${b.blockId}`} />
+                      </View>
+                    );
+                  }
+                  if (c.form === 'text') {
+                    return (
+                      <View key={c.kind}>
+                        <Text style={styles.controlTitle}>{title}</Text>
+                        <LabelsField control={c} styles={styles} onApply={(value) => onAct?.('config', { ...base, kind: c.kind, value })} testID={`customise-labels-${b.blockId}`} />
+                      </View>
+                    );
+                  }
+                  // 'circles' (ticks) or 'list' (one): a row that opens the list in the window's place
+                  const chosen = c.options.find((o) => o.value === c.value);
+                  const sub = c.form === 'circles' ? circlesWords(c.value, c.options, t)
+                    : (chosen ? optionLabel(chosen) : t(c.pickKey ?? 'circle.vandaag.circle_pick'));
+                  return <OpenRow key={c.kind} label={title} sub={sub} onOpen={() => setList({ kind: 'block', blockId: b.blockId, control: c.kind })} testID={`customise-${b.type}-${c.kind}`} />;
+                })}
+                <View style={styles.start}>
+                  <Btn variant="danger" label={t('circle.vandaag.remove_from_page')} testID={`customise-remove-${b.blockId}`}
+                    onPress={() => { setOpenAfter(null); setOpen(null); onAct?.('remove', base); }} />
+                </View>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </>),
+    'customise-add': () => (<>
+      <SectionLabel>{t('circle.vandaag.add_block_title')}</SectionLabel>
+      {model.addable.map((a) => (
+        <View key={a.type} style={styles.line}>
+          <View style={styles.grow}>
+            <Text style={styles.label}>{t(a.labelKey)}</Text>
+            <Text style={styles.sub}>{t(a.descriptionKey)}</Text>
+          </View>
+          <Btn variant="ghost" label={t('circle.vandaag.add')} onPress={() => { setOpenAfter(model.blocks.length); onAct?.('add', { pageId: model.pageId, type: a.type }); }} testID={`customise-add-${a.type}`} />
+        </View>
+      ))}
+    </>),
+  };
+
+  // the foot: Undo (every change counts at once, so no Save), and Remove page, off while it is the only page
+  const actions = (<>
+    <View style={styles.grow}>
+      <View style={styles.start}><Btn variant="ghost" label={t('circle.vandaag.undo')} onPress={() => onAct?.('undo', {})} testID="customise-undo" /></View>
+    </View>
+    <Btn variant="danger" label={t('circle.vandaag.remove_page')} disabled={!model.canRemovePage} testID="customise-remove-page"
+      onPress={() => { setOpen(null); setRenaming(false); onAct?.('remove-page', { pageId: model.pageId }); }} />
+  </>);
+
+  return (
+    <PartWindow visible title={t('circle.vandaag.customise_title')} onClose={onClose} actions={actions} testID="customise-card">
+      {list && src ? listBody() : sectionsOf('vandaagCustomise').map((d) => {
+        // the window's DECLARED sections (`screenSections.js`), in order, each by its id (= testID)
+        const el = PAINT[d.id]?.();
+        return el ? <View key={d.id} testID={d.id}>{el}</View> : null;
+      })}
+    </PartWindow>
+  );
+}
+
+/** A line in a list of circles: its name, and ✓ when it is ticked (web: a checkbox). */
+function TickRow({ styles, label, on, role, onPress, testID }) {
+  return (
+    <Pressable style={styles.line} onPress={onPress} accessibilityRole={role} accessibilityState={{ checked: on }} testID={testID}>
+      <Text style={[styles.label, styles.grow]}>{label}</Text>
+      <Text style={styles.tick} importantForAccessibility="no" accessibilityElementsHidden>{on ? '✓' : ''}</Text>
+    </Pressable>
   );
 }
 
@@ -143,24 +213,15 @@ function LabelsField({ control, styles, onApply, testID }) {
 }
 
 const makeStyles = (theme) => StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  card: { backgroundColor: theme.color.card, borderTopLeftRadius: 12, borderTopRightRadius: 12, padding: 16 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
-  // the scroll may SHRINK inside the card's 85% cap (React Native's flexShrink is 0 by default): without it the list
-  // grew to its full height (3,900 px on a 2,400 px screen, measured), never scrolled, and 'Add a block' was off-screen
-  scroll: { flexShrink: 1 },
-  title: { flex: 1, fontSize: 17, fontWeight: '700', color: theme.color.ink },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: theme.color.line },
+  lineOpen: { borderBottomWidth: 0, paddingBottom: 4 },
+  grow: { flex: 1, minWidth: 0 },
+  start: { alignSelf: 'flex-start' },
+  label: { fontSize: 15, color: theme.color.ink },
+  sub: { fontSize: 13, color: theme.color.inkSoft, marginTop: 2 },
+  choices: { paddingLeft: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: theme.color.line },
   controlTitle: { fontSize: 12, color: theme.color.inkSoft, marginTop: 8 },
-  heading: { fontSize: 14, fontWeight: '600', color: theme.color.inkSoft, marginTop: 12, marginBottom: 6 },
-  block: { borderWidth: 1, borderColor: theme.color.line, borderRadius: 8, padding: 8, marginBottom: 8 },
-  blockName: { fontSize: 14, color: theme.color.ink, fontWeight: '600' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  chip: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, borderColor: theme.color.line },
-  // the chosen chip filled, not just a darker outline: visibly the one that is on
-  chipOn: { borderColor: theme.color.ink, backgroundColor: theme.color.ink },
-  chipText: { color: theme.color.ink, fontSize: 12 },
-  chipTextOn: { color: theme.color.card },
-  addable: { paddingVertical: 6 },
-  why: { fontSize: 12, color: theme.color.inkSoft },
+  tick: { fontSize: 16, color: theme.color.ink, minWidth: 20, textAlign: 'right' },
   input: { borderWidth: 1, borderColor: theme.color.line, borderRadius: 8, padding: 8, color: theme.color.ink },
 });

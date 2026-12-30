@@ -7,6 +7,22 @@
 import { BASE_PROPERTIES, BASE_REQUIRED, NAMESPACE } from '../baseSchema.js';
 import { ITEM_REMINDERS_SCHEMA } from '../reminderRules.js';
 
+/**
+ * The task's FIELD-SETS that merge by their own clock (the `field-clock` resolution policy, read by the item store's
+ * resolution registry). Two people change different parts of one task at the same moment: a new title on one device, a
+ * new due date on another, a completion and an earlier reassignment. Merged as a whole row, the newer row carries the
+ * other part's old value; merged per set, each part keeps its own newest change. STAMPED: the clock is the store's own
+ * counter, stamped by the store when a local write changes the set, never by a verb (safe in a circle: a set never
+ * counts as newer than its row). Who holds the task merges by the claim rule, not here. A change to the SAME set by two
+ * people still has one winner.
+ */
+export const TASK_FIELD_CLOCKS = Object.freeze([
+  Object.freeze({ clock: 'textAt',  fields: Object.freeze(['text']), stamped: true }),
+  Object.freeze({ clock: 'dueSetAt', fields: Object.freeze(['dueAt']), stamped: true }),
+  Object.freeze({ clock: 'notesAt', fields: Object.freeze(['notes']), stamped: true }),
+  Object.freeze({ clock: 'doneAt',  fields: Object.freeze(['completedAt', 'completedBy', 'completedByDisplayName']), stamped: true }),
+]);
+
 export const TASK_SCHEMA = {
   iri:         `${NAMESPACE}Task`,
   description: 'A shared circle task. May reference other items via embeds + dependencies.',
@@ -45,6 +61,8 @@ export const TASK_SCHEMA = {
     // field to a single canonical type once the runtime normalises to one (a separate normalisation debt).
     requiredSkills: {}, deliverable: {},
     claimedAt: {}, completedAt: {}, submittedAt: {}, dueAt: {}, addedAt: {},
+    // the field-sets' own clocks (TASK_FIELD_CLOCKS), stamped by the store
+    textAt: {}, dueSetAt: {}, notesAt: {}, doneAt: {}, completedBy: {}, completedByDisplayName: {},
     addedBy: {}, addedByDisplayName: {}, parentTaskId: {}, note: {}, notes: {}, reviewLog: {},
     // The claim-confirmation lifecycle fields (the decentralized-subtree fix): a claim's confirmation
     // state + lease/expiry, its monotonic per-author sequence, the CONFIRMED assignee + time, and the

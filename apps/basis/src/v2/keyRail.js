@@ -24,7 +24,9 @@
  */
 import { selfRefIn } from './selfRef.js';
 import { makeCircleEntryRail } from './circleEntryRail.js';
-import { addressBindsOnRow } from './membershipRail.js';
+import { addressBindsOnRow, addressRetiredOnRow } from './membershipRail.js';
+import { keepToJudgeAgain } from './keptToJudgeAgain.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { KEY_LANE } from './keyManifest.js';
 import { NOT_TAKEN } from '../core/handlers/peerRouter.js';   // a verdict the receive record reads: not taken, so a repeat is handed on again
 
@@ -67,6 +69,46 @@ export async function selfMayEstablishKey({ callSkill, circleId, selfRef }) {
 }
 
 /**
+ * This device's key lane for a circle, as a producer asks it: the key events it holds, and whether that history is here.
+ * The restore's hold says the second (restoreHold.js): true on a device that was not restored, in a circle founded here,
+ * where the lane's catch-up answered, and where the person said they were alone.
+ *
+ * THE EVENTS ARE READ FROM THE LANE ITSELF, through the store's one refresh. A catch-up says "answered" while the refresh
+ * it started still runs: a producer that looked in the store at that moment found nothing, and made a first key beside
+ * the circle's own.
+ * @param {{ circleId: string, store: object, rail: object|null, mayChain: ((circleId: string, lane: string) => Promise<boolean>)|null }} a
+ *   `store` is the shell's key event store, `rail` the agent's key rail, `mayChain` its `restoreMayChain`; without the
+ *   last (an agent without the hold): answered.
+ */
+export function keyLaneOf({ circleId, store, rail = null, mayChain = null, askFirst = null }) {
+  return {
+    /** Before this device rotates by itself: the lane asked for a version it missed; true → judge again (keyLaneAsk.js). */
+    askFirst: async () => (typeof askFirst === 'function' ? (await askFirst(circleId)) === true : false),
+    events: async () => { if (rail) await projectKeyEventsIntoStore({ rail, store, circleId }); return store.list(circleId) ?? []; },
+    answered: async () => (typeof mayChain === 'function' ? (await mayChain(circleId, KEY_LANE)) === true : true),
+    /** Every rotation on the lane: the ADDRESS that signed it, its version, and whom it went to. */
+    rotations: async () => (rail ? (await rail.readVerifiedBodies(circleId)).bodies : [])
+      .filter((b) => b.kind === 'key-rotate' && Array.isArray(b.payload?.event?.recipients))
+      .map((b) => ({ by: b.authorKey ?? null, version: b.payload.event.version ?? null, recipients: b.payload.event.recipients })),
+  };
+}
+
+/**
+ * What a key statement that landed does, on every shell: the store is refreshed from the lane, and the device that owns
+ * the circle's key runs its round, so a key that came late is taken over or rotated past at once, not at the next start.
+ * @param {{ rail: object|null, store: object, router: { audienceRound: Function } }} a
+ * @returns {(circleId: string) => Promise<number>}
+ */
+export function keyLaneLanded({ rail, store, router }) {
+  return async (circleId) => {
+    const n = await projectKeyEventsIntoStore({ rail, store, circleId });
+    // started, never waited for: the round's own rotation lands here too, and would wait for itself
+    Promise.resolve(router?.audienceRound?.(circleId)).catch(() => {});
+    return n;
+  };
+}
+
+/**
  * The key lane's binding — the base roster rule (author key ∈ the ref's proven address set) PLUS
  * the authority rule above. Spineless roster reads, like every binding verifier (no recursion).
  *
@@ -74,8 +116,49 @@ export async function selfMayEstablishKey({ callSkill, circleId, selfRef }) {
  * @param {{rotateClassFor?: (circleId:string)=>Promise<string>|string}} [opts]
  *   the circle's `rotateKey` decision-class; absent → the ratified default `any-admin`.
  */
-export function keyBindingVerifier(callSkill, { rotateClassFor = null } = {}) {
-  return async ({ author, ref, circleId, kind, payload, atSeq = null }) => {
+const isLiveOn = (row, address) => !!row && (row.circleAddress === address || (Array.isArray(row.circleAddresses) && row.circleAddresses.includes(address)));
+const laneOf = (laneStatements, circleId) => {
+  try { return typeof laneStatements === 'function' ? (laneStatements(circleId) ?? []) : []; } catch { return []; }
+};
+
+/**
+ * Does a key version BOUND BY AN ADDRESS NOT RETIRED descend from the statement `hash`, through parents (its author's
+ * own `parentHash` and the `deps` it had seen)? Only statements this lane holds count, and each held one passed this
+ * lane's binding when it landed. The walk goes through a retired address's statements too (an old chain of several),
+ * and succeeds at the first one whose signing address is live on its author's row. A statement the old address signs
+ * after its retirement has no such descendant (nothing live builds on a forgery), so it never binds this way.
+ * @param {string|null} hash  the statement asked about
+ * @param {Array<{body:object}>} statements  the lane's stored statements for the circle
+ * @param {Array<object>} members  the folded roster's rows
+ */
+export function liveVersionDescends(hash, statements, members) {
+  if (typeof hash !== 'string' || !hash) return false;
+  const children = new Map();   // parent hash → the bodies that name it
+  for (const st of statements) {
+    const b = st?.body;
+    if (!b || typeof b.hash !== 'string') continue;
+    for (const p of [b.parentHash, ...(Array.isArray(b.deps) ? b.deps : [])]) {
+      if (typeof p !== 'string' || !p) continue;
+      if (!children.has(p)) children.set(p, []);
+      children.get(p).push(b);
+    }
+  }
+  const rowOfRef = (ref) => members.find((m) => m && (m.webid ?? m.addr ?? m.ref) === ref) ?? null;
+  const seen = new Set([hash]);
+  const todo = [hash];
+  while (todo.length) {
+    for (const child of children.get(todo.pop()) ?? []) {
+      if (seen.has(child.hash)) continue;
+      seen.add(child.hash);
+      if (isLiveOn(rowOfRef(child.payload?.authorRef), child.author)) return true;
+      todo.push(child.hash);
+    }
+  }
+  return false;
+}
+
+export function keyBindingVerifier(callSkill, { rotateClassFor = null, laneStatements = null, onAwaitingDescendant = null, onUnknownAddress = null } = {}) {
+  return async ({ author, ref, circleId, kind, payload, atSeq = null, hash = null }) => {
     try {
       // THE FULL READ — spine folded. This asked for the roster `spineless: true` (trail + display
       // only), and that is the right rule for exactly one verifier: the MEMBERSHIP lane's own, where
@@ -90,43 +173,87 @@ export function keyBindingVerifier(callSkill, { rotateClassFor = null } = {}) {
       // could remove someone but not rotate the key, which is the half that stops the departed
       // opening new content. Backward secrecy silently broken, on a circle that looked administered.
       const r = await callSkill('pinboard', 'listGroupMembers', { groupId: circleId });
-      const row = (Array.isArray(r?.members) ? r.members : [])
-        .find((m) => m && (m.webid ?? m.addr ?? m.ref) === ref);
+      const members = Array.isArray(r?.members) ? r.members : [];
+      const row = members.find((m) => m && (m.webid ?? m.addr ?? m.ref) === ref);
       if (!row) return false;
       // A retired admin device's earlier key events stay verifiable (the chain the circle was sealed with
-      // must not vanish when the device that established it is revoked) — `addressBindsOnRow`.
-      if (!addressBindsOnRow(row, author, atSeq)) return false;
-      // The authority rule — receiver-enforced, so a sender cannot pick a weaker one.
-      if (kind === 'key-establish') {
-        if (payload?.event?.version !== 1) return false;   // an establish IS version 1, by definition
-        return rowMayEstablishKey(row);   // the same rule a device asks before it mints a first key
+      // must not vanish when the device that established it is revoked): by position (`addressBindsOnRow`), and on this
+      // lane also when the live chain builds on them (below): the retirement can reach a device before those versions.
+      const byPosition = addressBindsOnRow(row, author, atSeq);
+      if (!byPosition && !addressRetiredOnRow(row, author)) {
+        // a member of this circle, signed by an address this device does not hold for them: not known YET, perhaps
+        if (!isLiveOn(row, author)) { try { onUnknownAddress?.(circleId, hash); } catch { /* the refusal stands */ } }
+        return false;
       }
-      if (kind === 'key-rotate') {
+      // The authority rule — receiver-enforced, so a sender cannot pick a weaker one.
+      let authorised = false;
+      if (kind === 'key-establish') {
+        authorised = payload?.event?.version === 1   // an establish IS version 1, by definition
+          && rowMayEstablishKey(row);                 // the same rule a device asks before it mints a first key
+      } else if (kind === 'key-rotate') {
         let cls = 'any-admin';
         if (typeof rotateClassFor === 'function') {
           try { cls = (await rotateClassFor(circleId)) ?? 'any-admin'; } catch { cls = 'any-admin'; }
         }
         // Stricter classes fail CLOSED until rotations carry their resolving decision.
-        if (cls !== 'any-admin') return false;
-        return row.role === 'admin';
+        authorised = cls === 'any-admin' && row.role === 'admin';
       }
-      return false;   // an undeclared kind never binds (the rail refuses it earlier anyway)
+      if (!authorised) return false;   // an undeclared kind never binds (the rail refuses it earlier anyway)
+      if (byPosition) return true;
+      // A RETIRED ADDRESS'S version, on this lane: it binds when a version bound by a live address descends from it.
+      // Not yet: refused for that reason alone, so the rail keeps it and judges it again when a statement lands.
+      if (liveVersionDescends(hash, laneOf(laneStatements, circleId), members)) return true;
+      try { onAwaitingDescendant?.(circleId, hash); } catch { /* the rail's keeping is its own */ }
+      return false;
     } catch { return false; }
   };
 }
 
-/** Build the key rail over the device log. Mirrors `makeMembershipRail`. */
-export function makeKeyRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, rotateClassFor = null } = {}) {
+/**
+ * Build the key rail over the device log. Mirrors `makeMembershipRail`. `onUnknownSigner(circleId)` hears that a statement
+ * arrived from a member at an address not on their row here, and was refused: a re-keyed member's rotation can arrive
+ * before the announcement of the address that signed it. Nothing of the statement is kept; the agent asks the circle
+ * again when its roster gains a key (catchUpAfterRefusal.js), or this device would read nothing sealed under it.
+ */
+export function makeKeyRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, rotateClassFor = null, mayChain = null, onUnknownSigner = null } = {}) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (typeof circleIdentityFor !== 'function') return null;
-  return makeCircleEntryRail({
+  let keeper = null;
+  const unknownNow = new Set();   // `${circleId}|${hash}` from an address not on the member's row; only an ARRIVAL is told on
+  const rail = makeCircleEntryRail({
+    mayChain,
     eventLog,
     signerFor: async (circleId) => ({ identity: await circleIdentityFor(circleId), ref: refIn(circleId) }),
     entryKind: KEY_LANE,
     declaredKinds: KEY_RAIL_KINDS,
-    verifyBinding: verifyBinding ?? keyBindingVerifier(callSkill, { rotateClassFor }),
+    // the lane's own statements, for the descent rule: this rail's, read when a statement is verified
+    verifyBinding: verifyBinding ?? keyBindingVerifier(callSkill, {
+      rotateClassFor,
+      laneStatements: (circleId) => rail?.storedStatements(circleId) ?? [],
+      onAwaitingDescendant: (circleId, hash) => { keeper?.awaiting(circleId, hash); },
+      onUnknownAddress: (circleId, hash) => { unknownNow.add(`${circleId}|${hash}`); },
+    }),
   });
+  if (!rail) return rail;
+  // A RETIRED ADDRESS'S VERSION REFUSED ONLY FOR WANT OF A LIVE DESCENDANT HERE is kept and judged again each time a
+  // statement lands: its descendant can arrive after it (a chain of several old versions binds from its newest back).
+  keeper = keepToJudgeAgain({ rail, max: KEY_KEPT_PER_CIRCLE });
+  const ingest = rail.ingest;
+  rail.ingest = async (circleId, statement) => {
+    const key = `${circleId}|${statement?.body?.hash}`;
+    unknownNow.delete(key);
+    const r = await ingest(circleId, statement);
+    if (unknownNow.delete(key) && !r?.ok) { try { onUnknownSigner?.(circleId); } catch { /* the next catch-up remains */ } }
+    return r;
+  };
+  rail.keptAwaitingDescendant = keeper.kept;
+  return rail;
 }
+
+/** How many refused retired-address versions the key rail keeps per circle while their live descendant has not landed.
+ *  A circle holds a few versions per re-key. The bound is also the COST per landing: each landing judges every kept
+ *  statement again, each with a full roster read, and a holder of a retired key can keep the set full. */
+export const KEY_KEPT_PER_CIRCLE = param({ key: 'keys.keptAwaitingDescendantPerCircle', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 16 });
 
 /**
  * The emit half the key-event SINK calls: wrap a raw key-event as a signed lane statement and
@@ -254,7 +381,39 @@ export async function keyEventsFromRail(rail, circleId) {
  */
 export async function projectKeyEventsIntoStore({ rail, store, circleId }) {
   if (!rail || !store || typeof store.replaceCircle !== 'function') return 0;
-  return store.replaceCircle(circleId, await keyEventsFromRail(rail, circleId));
+  // ONE REFRESH AT A TIME PER STORE AND CIRCLE, AND THE LAST READ IS THE NEWEST. The store is replaced with what a
+  // refresh READ, and the read is slow (every statement is verified): a refresh asked by a catch-up batch could read
+  // the lane, a rotation be written and refreshed, and the first one then land and put the older list back, with
+  // nothing to refresh again; the device then held no key for what was sealed next. So a refresh asked while one
+  // runs does not read beside it: the running one reads once more when it is done, after everything asked so far.
+  // A version the lane no longer shows (a discounted fork) still leaves the store: it is still replaced, not merged.
+  let byCircle = refreshes.get(store);
+  if (!byCircle) { byCircle = new Map(); refreshes.set(store, byCircle); }
+  const running = byCircle.get(circleId);
+  if (running) { running.again = true; return running.done; }
+  const flight = { again: false, done: null };
+  flight.done = (async () => {
+    try {
+      let n = 0;
+      do { flight.again = false; n = store.replaceCircle(circleId, await keyEventsFromRail(rail, circleId)); } while (flight.again);
+      return n;
+    } finally { byCircle.delete(circleId); }
+  })();
+  byCircle.set(circleId, flight);
+  return flight.done;
+}
+const refreshes = new WeakMap();   // store → Map(circleId → the refresh in flight)
+
+/**
+ * The refresh of a circle's key store that is running now, or null when none is. A seal asks this before it picks the
+ * key version: a rotation's statement can be in the lane while the store still shows the version before it (the refresh
+ * verifies every statement), and a seal in that moment would use the version the removed member holds.
+ * @param {{ store: object, circleId: string }} a
+ * @returns {Promise<number>|null}
+ */
+export function keyRefreshInFlight({ store, circleId } = {}) {
+  if (!store || typeof store !== 'object') return null;
+  return refreshes.get(store)?.get(circleId)?.done ?? null;
 }
 
 export default makeKeyRail;

@@ -8,15 +8,23 @@
  * The restore flow reuses the existing RN wizard modal — no reimpl.
  */
 import Btn from './Btn.js';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, Modal, Alert, Share, Switch } from 'react-native';
 import { t, lang, setLang } from '../../core/localisation.js';
+import { saveFileToChosenPlace, fileSaveWords } from '../../core/fileSave.js';   // the recovery file, kept where the person chooses
 import { useTheme, useThemePref } from './themeContext.js';
 import { FAB_CLEARANCE } from './fab.js';
+import { useSettingsFoundStyle, ScreenHeader, ShortChoice } from './Parts.js';
+import { THEME_CHOICES, APP_LANGUAGE_CHOICES, choiceOptions } from '../../../../basis/src/v2/appearanceChoices.js';
+import { SETTINGS_FOUND_MARK_MS } from '../../../../basis/src/v2/settingsSearch.js';
+
+// the section "Find a setting" opened this screen at: its Section wears the brief mark (web: .is-settings-found)
+const FoundSection = createContext(false);
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { surfacePrefStore } from '../../core/surfacePrefStore.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createRelayPrefStore, asyncStorageRelayIo } from '../../../../basis/src/v2/relayPref.js';
+import { createRelayPrefStore, asyncStorageRelayIo, relaySavedLine, RELAY_URL_PLACEHOLDER } from '../../../../basis/src/v2/relayPref.js';
+import { saveRelayWithCode } from '../../../../basis/src/v2/relayCodes.js';   // the tester code typed beside the address
 // The two delivery settings — one store, because they are two knobs on the same question (how much does
 // the network learn in exchange for the message arriving). web≡mobile via deliverySettings.js.
 import {
@@ -34,25 +42,27 @@ import { ownActionsLines, OWN_RECORD_KEY } from '../../../../basis/src/ownAction
 // CONNECTIONS — the same shared projections the web shell paints from, so the two shells cannot
 // drift on what a connection may see or do (invariant 2: web ≡ mobile by construction).
 import {
-  connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice,
+  connectionRows, connectionOpChoices, connectionSectionChoices, connectionSelfChoice, connectionCircles,
+  connectionOpOff, connectionGrantableOps, connectionAsksFirst,
 } from '../../../../basis/src/v2/connections.js';
-import { createAppScreenPairing, SCREEN_OFFER_CLASSIFIERS } from '../../../../basis/src/v2/appScreenPairing.js';
+import { connectionCeilingChoices, ceilingOf } from '../../../../basis/src/v2/connectionCeiling.js';   // the form's ceiling (web twin)
+import { createAppScreenPairing } from '../../../../basis/src/v2/appScreenPairing.js';
 import QrScannerModal from '../../rn/QrScannerModal.js';
 import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_PARAM_KEY, SYNC_FILE_BYTES_PARAM_KEY, parseKringenOff, serializeKringenOff } from '../../../../basis/src/v2/syncSelection.js';
 import { makeThisDevicePrimary, makePrimaryResultWords } from '../../../../basis/src/v2/circleAddressAnnounce.js';
 import { CONNECTION_MANIFESTS } from '../../../../basis/src/v2/connectionManifests.js';
-import { loadCircles } from '../../../../basis/src/v2/circleModel.js';
-import { circleSourcesFromAgent } from '../../../../basis/src/v2/circleSources.js';
 import UserLlmSettings from './UserLlmSettings.js';
 import RestoreFromMnemonicWizardModal from '../../../../basis/src/rn/wizards/restoreFromMnemonicWizardModal.js';
+import { DEFAULT_ISSUER } from '@onderling/oidc-session-rn';   // the one provider list (the settings wizard reads it too)
 import RecoveryFileWizardModal from '../../../../basis/src/rn/wizards/recoveryFileWizardModal.js';
 import { historyStatusLine } from '../../../../basis/src/v2/historyMirror.js';
+import { POD_MEMBER_LISTS_PARAM_KEY } from '../../../../basis/src/v2/paramsService.js';
+import { podStatusLine } from '../../../../basis/src/v2/podStatusLine.js';
 import { START_SCREEN_CHOICES } from '../../../../basis/src/v2/startScreen.js';
 import { plusDialFor, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES, PLUS_MIDDLE_NONE } from '../../../../basis/src/v2/plusDial.js';
 import { renderMobile } from '@onderling/app-manifest';
 import { forgetCircleSealStrategies } from '../../core/circlePods.js';
-import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import { pickRecoveryFile } from '../../core/pickRecoveryFile.js';
 import EnrollDeviceModal from './EnrollDeviceModal.js';
 import ReceivePersonasModal from './ReceivePersonasModal.js';
 import { useRelayQuestion } from './RelayQuestionModal.js';
@@ -65,11 +75,15 @@ import { basisManifest } from '../../../../basis/src/index.js';
 import { personWeekOn, switchPersonWeek } from '../../../../basis/src/v2/personWeekOverview.js';
 import Constants from 'expo-constants';
 import { deviceListWords } from '../../../../basis/src/v2/mijWords.js';   // never the d-… id on screen
+import PodProviderPicker from './PodProviderPicker.js';   // the one provider list + the free address (the restore screen shares it)
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
+import OwnerPhraseTypeBack from './OwnerPhraseTypeBack.js';
+import { createOnboardingFlags, asyncStorageOnboardingIo } from '../../../../basis/src/v2/onboardingFlags.js';
+import { revealSaid } from '../../../../basis/src/v2/ownerPhraseWords.js';
 
 const CHAT_AI_KEY = { on: 'chat_ai_on', 'circle-off': 'chat_ai_circle_off', 'no-llm': 'chat_ai_no_llm', 'no-provider': 'chat_ai_no_provider' };
 
-export default function CircleMyDataScreen({ selvesOn = null, showBotActions = false, callSkill, onBack, chatAi, userLlm, onSaveUserLlm, validateUserLlm, onSetRelay, onReconnectPeer, agent = null,
+export default function CircleMyDataScreen({ circles = [], screenOffer = null, onScreenOfferTaken = null, selvesOn = null, showBotActions = false, callSkill, onBack, chatAi, userLlm, onSaveUserLlm, validateUserLlm, onSetRelay, onReconnectPeer, agent = null,
   eventLog = null,
   // what this person used most, per circle, ON THIS DEVICE (`usageRows`) — never synced; `onClearFrequent` forgets it
   frequent = [], onClearFrequent = null,
@@ -80,6 +94,8 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   // a settings group's screen: the section ids to paint, in order (`settingsGroupFor`), and its title; absent ⇒ the
   // old My data page, which paints every section NOT declared under the gear
   only = null, groupTitle = null,
+  // the section "Find a setting" opened this screen at: scrolled into view and marked briefly; `onFocusShown` once done
+  focus = null, onFocusShown = null,
   // the switcher's set — this device's selves and the ones ticked — so the pairing form asks which self a screen is for
   selfSet = null }) {
   // Reactive theme — reading it at render time is what lets the display-theme
@@ -89,14 +105,36 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [themePref, setThemePref] = useThemePref();
   // Section / KV close over the render-time `styles` so they recolour with the theme.
-  const Section = useCallback(({ title, children }) => (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {children}
-    </View>
-  ), [styles]);
+  const foundStyle = useSettingsFoundStyle();
+  const Section = useCallback(function Section({ title, children }) {
+    const marked = useContext(FoundSection);
+    return (
+      <View style={[styles.section, marked && foundStyle]}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        {children}
+      </View>
+    );
+  }, [styles, foundStyle]);
   // a section of one act or two: the button says what it does, so no heading
-  const ActSection = useCallback(({ children }) => <View style={styles.section}>{children}</View>, [styles]);
+  const ActSection = useCallback(function ActSection({ children }) {
+    const marked = useContext(FoundSection);
+    return <View style={[styles.section, marked && foundStyle]}>{children}</View>;
+  }, [styles, foundStyle]);
+  // "Find a setting": the found section is marked for a moment, and the page scrolls to it once it is laid out
+  const scrollRef = useRef(null);
+  const [found, setFound] = useState(null);
+  const scrolledRef = useRef(false);
+  useEffect(() => {
+    if (typeof focus !== 'string') return undefined;
+    setFound(focus); scrolledRef.current = false;
+    const h = setTimeout(() => { setFound(null); onFocusShown?.(); }, SETTINGS_FOUND_MARK_MS);
+    return () => clearTimeout(h);
+  }, [focus]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const onSlotLayout = (id) => (id === focus ? (e) => {
+    if (scrolledRef.current) return;
+    scrolledRef.current = true;
+    scrollRef.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - theme.space.lg), animated: true });
+  } : undefined);
   const KV = useCallback(({ k, v }) => (
     <View style={styles.kv}>
       <Text style={styles.k}>{k}</Text>
@@ -115,7 +153,7 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   // capability at all, which is what used to be read off the presence of a `podAuth` prop.
   const [session, setSession] = useState(null);
   // cluster J — pod sign-in entry (the v2 UI had none; sign-in was stranded in the hidden ChatScreen).
-  const [issuer, setIssuer] = useState('https://login.inrupt.com');
+  const [issuer, setIssuer] = useState(DEFAULT_ISSUER.url);
   const [signingIn, setSigningIn] = useState(false);
   const [signInErr, setSignInErr] = useState('');
   const [privacy, setPrivacy] = useState([]);
@@ -161,6 +199,12 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
     setPairNote(t('circle.mydata.connection_pick_code'));
     setPairCodes(r.codes);
   }, [screenPairing]);
+  // a connect code scanned on Me: into the field once, read as if typed (the person still picks the screen's code)
+  useEffect(() => {
+    if (typeof screenOffer !== 'string' || !screenOffer) return;
+    onScreenOfferTaken?.();
+    onOfferText(screenOffer);
+  }, [screenOffer, onOfferText, onScreenOfferTaken]);
   const onPickCode = useCallback(async (code) => {
     setPairCodes(null);
     const r = await screenPairing.pick(code);
@@ -174,7 +218,11 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   const [pickedSelf, setPickedSelf] = useState(null);
   const [selfMissing, setSelfMissing] = useState(false);
   const [pickedSections, setPickedSections] = useState([]); // what it may SEE
-  const [circlesForConnections, setCirclesForConnections] = useState([]);
+  const [pickedCeiling, setPickedCeiling] = useState(() => ceilingOf(null)); // up to which weight it runs without asking
+  // The circles a connection can be granted sight of, and the sync choice per circle: the LAUNCHER's own list, handed
+  // down, so this screen shows what the launcher shows and follows it when the circles change (web parity: the web
+  // reads the launcher's `circlesCache` the same way). It used to load its own list once, at open and after a sign-in.
+  const circlesForConnections = useMemo(() => connectionCircles(circles), [circles]);
   // The SHARED list, not this shell's dispatch catalogue. Reusing the catalogue here made the mobile menu a
   // different set from web's — including pinboard, whose manifest declares 92 ops — so the same person
   // pairing the same screen was offered materially different authority depending on which shell they
@@ -182,6 +230,9 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   const manifestsForConnections = CONNECTION_MANIFESTS;
   const [revokeTarget, setRevokeTarget] = useState(null);   // deviceId under the revoke ceremony
   const [mnemonic, setMnemonic] = useState(null);      // { words } | null when closed
+  const [phraseStep, setPhraseStep] = useState(null);   // 'confirm' (type the words back) | 'check' | null
+  // the same mark Vandaag's key card reads: words typed back here end that card too
+  const onboardingFlags = React.useMemo(() => createOnboardingFlags(asyncStorageOnboardingIo(AsyncStorage)), []);
   const [push, setPush] = useState({ supported: false, granted: false });   // S6.6 native push
   const [surfacePref, setSurfacePref] = useState(surfacePrefStore.get());    // S6.C surface preference
   const setPref = useCallback((v) => { surfacePrefStore.set(v).then(() => setSurfacePref(v)).catch(() => {}); }, []);
@@ -190,6 +241,7 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   // (web≡mobile via relayPref.js). agentBundle/hostOps read this at connect; applies on the next app open.
   const relayStore = React.useMemo(() => createRelayPrefStore(asyncStorageRelayIo(AsyncStorage)), []);
   const [relayInput, setRelayInput] = useState('');
+  const [relayCode, setRelayCode] = useState('');   // the relay operator's tester code, typed hidden; cleared once kept
   const [relayNote, setRelayNote] = useState('');
   useEffect(() => { relayStore.get().then(setRelayInput).catch(() => {}); }, [relayStore]);
   const saveRelay = useCallback(async () => {
@@ -202,11 +254,12 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
       // implementation did, or it reports fiction.
       if (typeof onSetRelay === 'function') {
         setRelayNote(t('circle.mydata.relay_saving'));
-        const r = await onSetRelay(relayInput.trim() ? { url: relayInput.trim() } : { clear: true });
+        // a tester code typed beside the address is kept for it first (`saveRelayWithCode`, web parity)
+        const r = await saveRelayWithCode({ callSkill, url: relayInput, code: relayCode,
+          apply: (url) => onSetRelay(url ? { url } : { clear: true }) });
         if (typeof r?.effective === 'string') setRelayInput(r.effective);
-        setRelayNote(r && r.ok !== false && !r.error
-          ? t('circle.mydata.relay_saved', { url: r.effective || t('circle.mydata.relay_off') })
-          : t('circle.mydata.relay_error', { msg: r?.error || '' }));
+        const line = relaySavedLine(r);
+        setRelayNote(t(line.key, line.vars));
         return;
       }
       // Older hosts without the op seam: the legacy write path (cache + register echo), reload applies.
@@ -214,15 +267,18 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
       callSkill?.('params', 'set-param', { key: 'relay.url', value: saved ?? '' })
         ?.catch?.(() => { /* the cache stands */ });
       setRelayInput(saved);
-      setRelayNote(t('circle.mydata.relay_saved_reload', { url: saved || t('circle.mydata.relay_off') }));
+      // this host keeps no tester code: a typed one is said to be refused, never dropped in silence
+      const line = relaySavedLine({ ok: true, effective: saved, reload: true, ...(relayCode.trim() ? { codeNotKept: true } : {}) });
+      setRelayNote(t(line.key, line.vars));
     } catch (e) { setRelayNote(t('circle.mydata.relay_error', { msg: e?.message ?? '' })); }
-  }, [callSkill, relayStore, relayInput, onSetRelay]);
+    finally { setRelayCode(''); }   // the hidden box is emptied after every save, a failed one too
+  }, [callSkill, relayStore, relayInput, relayCode, onSetRelay]);
   // The relay question (there is no default relay): an add-device offer asks when this device knows none, and the
   // answer goes through the same one set-relay implementation as the field above.
   const { askRelayIfNone, relayQuestionModal } = useRelayQuestion(useCallback(
     (url) => (typeof onSetRelay === 'function' ? onSetRelay({ url }) : relayStore.set(url)),
     [onSetRelay, relayStore],
-  ));
+  ), callSkill ?? null);
 
   // The connection-point LIST (Nearby step I) — the relay field above sets one url; this shows every point
   // the device knows, which circles ride each, and what removing one would cost.
@@ -326,12 +382,12 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   const revealMnemonic = useCallback(async () => {
     // The OWNER-ROOT phrase (host `revealOwnerPhrase`, step 1b) — re-derives every
     // profile incl. the feedback pseudonym. Was pinboard `getMnemonicOnce` (wrong seed).
-    let words = '';
-    try {
-      const res = await callSkill('household', 'revealOwnerPhrase', {});
-      if (res && !res.error) words = res.mnemonic ?? res.phrase ?? res.words ?? '';
-    } catch { words = ''; }
-    setMnemonic({ words: Array.isArray(words) ? words.join(' ') : String(words || '') });
+    // The op asks the phone's own lock first (the OS prompt); a refusal is said and the words stay hidden.
+    let res = null;
+    try { res = await callSkill('household', 'revealOwnerPhrase', {}); } catch { res = null; }
+    const said = revealSaid(res);
+    if (said.refusedKey) { Alert.alert(t(said.refusedKey)); return; }
+    setMnemonic({ words: said.words, noLockKey: said.noLockKey });
   }, [callSkill]);
 
   const load = useCallback(async () => {
@@ -364,15 +420,6 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
     // registry and the acting door reads THAT, so a stale list can only look stale.
     const conns = await callSkill('household', 'listSurfaceGrants', {}).catch(() => null);
     setConnections(Array.isArray(conns?.surfaces) ? conns.surfaces : []);
-    // The circles a connection can be granted sight of — through the SAME loader the launcher
-    // uses, not a hand-rolled skill call. (`pinboard.listGroups` looks like the op for this and is
-    // not one: the only listGroups is a core GroupManager method, so calling it would have left
-    // this list silently empty forever — the exact `screens/**` trap the gotchas file names.)
-    try {
-      const cs = await loadCircles(circleSourcesFromAgent({ callSkill, unnamedCircleName: () => t('circle.launcher.unnamed') }));
-      setCirclesForConnections((Array.isArray(cs) ? cs : [])
-        .map((c) => ({ id: c.id, name: c.name ?? c.label ?? c.id })).filter((c) => c.id));
-    } catch { /* leave the previous list rather than blanking it on a transient */ }
   }, [callSkill]);
 
   useEffect(() => { load(); }, [load]);
@@ -382,7 +429,8 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   // keeps working on the message the way it always did.
   const runSignIn = useCallback(async () => {
     const r = await callSkill('basis', 'signin', issuer.trim() ? { issuer: issuer.trim() } : {});
-    if (r && r.ok === false) throw new Error(r.error ?? 'sign-in failed');
+    // the op's own refusal is painted by the shared act strip (actState.js); the screen does not say it a second time
+    if (r && r.ok === false) throw Object.assign(new Error(r.error ?? 'sign-in failed'), { code: r.code, saidByStrip: true });
     return r;
   }, [callSkill, issuer]);
 
@@ -398,8 +446,8 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
       if (['CLIENT_ID_PENDING', 'DISCOVERY_PENDING', 'REQUEST_PENDING'].includes(e?.code) || /not yet complete/i.test(msg)) {
         await new Promise((r) => setTimeout(r, 1500));
         try { await runSignIn(); }
-        catch (e2) { setSignInErr(e2?.message ?? String(e2)); }
-      } else { setSignInErr(msg); }
+        catch (e2) { if (!e2?.saidByStrip) setSignInErr(e2?.message ?? String(e2)); }
+      } else if (!e?.saidByStrip) { setSignInErr(msg); }
     }
     finally { setSigningIn(false); }
     load().catch(() => {});   // refresh pod status separately — its failure must not look like a sign-in error
@@ -409,12 +457,14 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
     try { await callSkill('basis', 'signout', {}); await load(); } catch { /* best-effort */ }
   }, [callSkill, load]);
 
-  // Status from the actual session, not just the pinboard skill: `whoami` reports a webid whenever a session
-  // whenever a session exists — including after the short access token expires (still refreshable) — so the
-  // "Me" screen doesn't lag back to "Local only" the way isAuthenticated()-based podSignInStatus does.
+  // Signed in · the sign-in has expired · signed out, from the session's own answer through the waist (`whoami`, which on
+  // the phone reads canAuthenticate(): a valid access token or a refresh token that can renew it), never from a stored
+  // webid alone. One choice both shells paint: src/v2/podStatusLine.js.
   const podCapable = session?.ok !== false;
-  const podSignedIn = podStatus.signedIn || !!session?.webid;
-  const podWebid = podStatus.webid || session?.webid || '';
+  const podLine = podCapable && session
+    ? podStatusLine({ signedIn: session.signedIn, webid: session.webid })
+    : podStatusLine({ signedIn: podStatus.signedIn, webid: podStatus.webid });
+  const podSignedIn = podLine.state === 'signed-in';
   const relay = [dataLocation.relayOperator, dataLocation.relayUrl].filter(Boolean).join(' · ');
   const usage = Object.entries(metrics || {});
 
@@ -423,26 +473,11 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   const painters = {
     'theme': () => (
       <>
-        {/* Display theme (systeem / licht / donker) — a mono pill segmented control,
-            mirror of web's Mij toggle + onderling.org's header toggle. Reuses the
-            shared circle.mydata.theme(_system/_light/_dark) keys; switches live. */}
+        {/* Display theme (system / light / dark): the shared short choice over the shared choices; switches live.
+            Web: themeToggle.js. */}
         <Section title={t('circle.mydata.theme')}>
-          <View style={styles.themeToggle} accessibilityLabel={t('circle.mydata.theme')} testID="mydata-theme-toggle">
-            {['system', 'light', 'dark'].map((opt) => (
-              <Pressable
-                key={opt}
-                accessibilityRole="button"
-                accessibilityState={{ selected: opt === themePref }}
-                style={[styles.themeBtn, opt === themePref && styles.themeBtnActive]}
-                onPress={() => setThemePref(opt)}
-                testID={`mydata-theme-${opt}`}
-              >
-                <Text style={[styles.themeBtnText, opt === themePref && styles.themeBtnTextActive]}>
-                  {t(`circle.mydata.theme_${opt}`)}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <ShortChoice options={choiceOptions(THEME_CHOICES, t)} value={themePref} label={t('circle.mydata.theme')}
+            onPick={(opt) => setThemePref(opt)} testID="mydata-theme" />
         </Section>
       </>
     ),
@@ -450,21 +485,13 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
       <>
         {/* global app language (NL/EN) — a user preference, applies app-wide (web≡mobile). */}
         <Section title={t('circle.mydata.language')}>
-          {['nl', 'en'].map((lg) => (
-            <Pressable
-              key={lg}
-              style={[styles.action, lg === lang() && styles.actionActive]}
-              onPress={() => {
-                setLang(lg);   // the pre-boot cache — i18n initialises before the agent exists
-                // …and the register, which is the authority. Without this the choice reverts the moment
-                // something reconciles from the register, the same way the relay setting did.
-                callSkill?.('params', 'set-param', { key: 'app.lang', value: lg })?.catch?.(() => {});
-              }}
-              testID={`mydata-lang-${lg}`}
-            >
-              <Text style={[styles.actionLabel, lg === lang() && styles.actionActiveLabel]}>{lg.toUpperCase()}</Text>
-            </Pressable>
-          ))}
+          <ShortChoice options={choiceOptions(APP_LANGUAGE_CHOICES, t)} value={lang()} label={t('circle.mydata.language')}
+            onPick={(lg) => {
+              setLang(lg);   // the pre-boot cache — i18n initialises before the agent exists
+              // …and the register, which is the authority. Without this the choice reverts the moment
+              // something reconciles from the register, the same way the relay setting did.
+              callSkill?.('params', 'set-param', { key: 'app.lang', value: lg })?.catch?.(() => {});
+            }} testID="mydata-lang" />
         </Section>
       </>
     ),
@@ -474,21 +501,12 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
             every setting. Web parity: circleMyData.js. Omitted without an agent. */}
         {agent && typeof agent.getParamValue === 'function' ? (
           <Section title={t('circle.mydata.start_title')}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {START_SCREEN_CHOICES.map((c) => {
-                const on = (agent.getParamValue('home.startScreen') ?? 'vandaag') === c.value;
-                return (
-                  <Pressable key={c.value} style={[styles.action, on && { borderColor: theme.color.ink }]} testID={`mydata-start-${c.value}`}
-                    accessibilityState={{ selected: on }}
-                    onPress={async () => {
-                      try { await callSkill('params', 'set-param', { key: 'home.startScreen', value: c.value }); } catch { /* the row re-reads the truth */ }
-                      setHistoryTick((n) => n + 1);
-                    }}>
-                    <Text style={styles.actionLabel}>{t(c.labelKey)}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ShortChoice options={choiceOptions(START_SCREEN_CHOICES, t)} value={agent.getParamValue('home.startScreen') ?? 'vandaag'}
+              label={t('circle.mydata.start_title')} testID="mydata-start"
+              onPick={async (value) => {
+                try { await callSkill('params', 'set-param', { key: 'home.startScreen', value }); } catch { /* the row re-reads the truth */ }
+                setHistoryTick((n) => n + 1);
+              }} />
           </Section>
         ) : null}
       </>
@@ -675,7 +693,7 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
               style={styles.relayInput}
               value={relayInput}
               onChangeText={setRelayInput}
-              placeholder={process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL || 'ws://…:8787'}
+              placeholder={process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL || RELAY_URL_PLACEHOLDER}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -685,6 +703,17 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
               <Text style={styles.relaySaveText}>{t('circle.mydata.relay_save')}</Text>
             </Pressable>
           </View>
+          <ThemedTextInput
+            style={[styles.relayInput, styles.relayCode]}
+            value={relayCode}
+            onChangeText={setRelayCode}
+            placeholder={t('circle.mydata.relay_code_placeholder')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            testID="relay-code"
+          />
+          {agent?.relayCodes?.has?.(relayInput.trim()) ? <Text style={styles.relayHint}>{t('circle.mydata.relay_code_kept')}</Text> : null}
           {relayNote ? <Text style={styles.relayNote}>{relayNote}</Text> : null}
           <Text style={styles.relayHint}>{t('circle.mydata.relay_hint')}</Text>
         </Section>
@@ -729,7 +758,7 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
         {agent && typeof agent.historyMirrorStatus === 'function' ? (() => {
           const on = agent.getParamValue?.('history.mirror') === true;
           const hs = agent.historyMirrorStatus();
-          const line = historyStatusLine({ enabled: on, status: hs });
+          const line = historyStatusLine({ enabled: on, status: hs, needsSignIn: podLine.state === 'expired' });
           const stateLine = t(line.key, line.vars);
           return (
             <Section title={t('circle.mydata.history')}>
@@ -743,6 +772,19 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
                 }}>
                 <Text style={styles.actionLabel}>{on ? t('circle.mydata.history_disable') : t('circle.mydata.history_enable')}</Text>
               </Pressable>
+              {/* the member lists on the pod too, so a restore brings them back (web twin: circleMyData.js podMemberLists) */}
+              {(() => {
+                const lists = agent.getParamValue?.(POD_MEMBER_LISTS_PARAM_KEY) === true;
+                return (
+                  <Pressable style={styles.action} testID="mydata-pod-member-lists" accessibilityRole="checkbox" accessibilityState={{ checked: lists }}
+                    onPress={async () => {
+                      try { await callSkill('params', 'set-param', { key: POD_MEMBER_LISTS_PARAM_KEY, value: !lists }); } catch { /* the row re-reads the truth */ }
+                      setHistoryTick((n) => n + 1);
+                    }}>
+                    <Text style={styles.actionLabel}>{`${lists ? '☑' : '☐'} ${t('circle.mydata.pod_member_lists')}`}</Text>
+                  </Pressable>
+                );
+              })()}
               {typeof agent.exportHistoryArchive === 'function' ? (
                 <Pressable style={styles.action} testID="mydata-history-export"
                   onPress={async () => {
@@ -753,6 +795,10 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
                   }}>
                   <Text style={styles.actionLabel}>{t('circle.mydata.history_export')}</Text>
                 </Pressable>
+              ) : null}
+              {typeof agent.exportHistoryArchive === 'function' ? (
+                // nothing in the app reads this file back yet, so the button must not pass for a backup
+                <Text style={styles.privacyBody} testID="mydata-history-export-note">{t('circle.mydata.history_export_note')}</Text>
               ) : null}
             </Section>
           );
@@ -1037,8 +1083,8 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
           <QrScannerModal
             visible={scanOpen}
             onClose={() => setScanOpen(false)}
-            classifiers={SCREEN_OFFER_CLASSIFIERS}
-            onResult={(res) => { if (res?.kind === 'connect' && typeof res.payload === 'string') onOfferText(res.payload); }}
+            forKind="screen"
+            onResult={(res) => { if (res?.kind === 'screen' && typeof res.payload === 'string') onOfferText(res.payload); }}
             t={t}
           />
           {pairNote ? <Text style={styles.privacyBody} testID="mydata-connection-note">{pairNote}</Text> : null}
@@ -1075,16 +1121,29 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
                   </>
                 ) : null}
                 <Text style={[styles.privacyBody, { fontWeight: '600', marginTop: 6 }]}>{t('circle.mydata.connection_may_do')}</Text>
-                {opChoices.map((o) => (
-                  <Pressable key={o.id} testID={`mydata-op-${o.id}`} onPress={() => toggle(pickedOps, setPickedOps, o.id)}>
-                    <Text style={styles.privacyBody}>{(pickedOps.includes(o.id) ? '☑ ' : '☐ ') + (o.label || o.id)}</Text>
+                <Text style={styles.privacyBody}>{t('circle.mydata.connection_circles_hold')}</Text>
+                <Text style={styles.privacyBody}>{t('circle.mydata.connection_ceiling')}</Text>
+                {connectionCeilingChoices().map((c) => (
+                  <Pressable key={`ceiling-${c}`} testID={`mydata-ceiling-${c}`} onPress={() => setPickedCeiling(c)}>
+                    <Text style={styles.privacyBody}>{(pickedCeiling === c ? '◉ ' : '○ ') + t(`circle.mydata.connection_ceiling_${c}`)}</Text>
                   </Pressable>
                 ))}
+                {opChoices.map((o) => {
+                  // greyed with its one reason when the circles ticked leave it off (the door would refuse it)
+                  const off = connectionOpOff(o, pickedSections);
+                  return (
+                    <Pressable key={o.id} testID={`mydata-op-${o.id}`} disabled={!!off} onPress={() => toggle(pickedOps, setPickedOps, o.id)}>
+                      <Text style={[styles.privacyBody, off ? { opacity: 0.5 } : null]}>{(pickedOps.includes(o.id) && !off ? '☑ ' : '☐ ') + (o.label || o.id)}</Text>
+                      {off ? <Text style={[styles.privacyBody, { opacity: 0.7 }]}>{t(off)}</Text> : null}
+                      {!off && connectionAsksFirst(o, pickedCeiling) ? <Text style={[styles.privacyBody, { opacity: 0.7 }]}>{t('circle.mydata.connection_op_asks_first')}</Text> : null}
+                    </Pressable>
+                  );
+                })}
                 <Text style={[styles.privacyBody, { fontWeight: '600', marginTop: 6 }]}>{t('circle.mydata.connection_may_see')}</Text>
                 {sectionChoices.map((sc) => (
                   <Pressable key={sc.id} testID={`mydata-section-${sc.id}`} onPress={() => toggle(pickedSections, setPickedSections, sc.id)}>
                     <Text style={styles.privacyBody}>
-                      {(pickedSections.includes(sc.id) ? '☑ ' : '☐ ') + (sc.label || t('circle.mydata.connection_device_section'))}
+                      {(pickedSections.includes(sc.id) ? '☑ ' : '☐ ') + (sc.label || t(sc.kind === 'all-circles' ? 'circle.mydata.connection_all_circles' : 'circle.mydata.connection_device_section'))}
                     </Text>
                   </Pressable>
                 ))}
@@ -1094,11 +1153,11 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
                     const persona = selfChoice.required ? (pickedSelf ?? selfChoice.preset) : null;
                     // no self chosen where one must be: say so, grant nothing
                     if (selfChoice.required && !persona) { setSelfMissing(true); return; }
-                    const r = await screenPairing.grant({ ops: pickedOps, sections: pickedSections, persona });
+                    const r = await screenPairing.grant({ ops: connectionGrantableOps(opChoices, pickedOps, pickedSections), sections: pickedSections, ceiling: pickedCeiling, persona });
                     if (!r.ok) { setPairNote(t(`circle.mydata.connection_offer_${r.reason}`)); if (r.reason === 'nothing-picked') return; }
                     else setPairNote(null);
                     setOfferText(''); setPairCodes(null); setPairPicked(false);
-                    setPickedOps([]); setPickedSections([]); setPickedSelf(null);
+                    setPickedOps([]); setPickedSections([]); setPickedSelf(null); setPickedCeiling(ceilingOf(null));
                     load();
                   }}
                 >
@@ -1200,10 +1259,21 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
       </ActSection>
     ) : null),
     // ── Herstel: the way back, in a group of its own ──
+    // The person's lock: on the web a code wraps the key; on the phone the key sits in the OS keystore behind the
+    // phone's own screen lock, so the phone says that, true as written (only when a screen lock is set), and offers no
+    // switch (a declared difference, docs/conventions/web-mobile-exceptions.md).
+    'app-lock': () => (
+      <Section title={t('circle.lock.section_title')}>
+        <Text style={styles.privacyBody} testID="mydata-app-lock-fact">{t('circle.lock.phone_fact')}</Text>
+      </Section>
+    ),
     'recovery-phrase': () => (
       <ActSection>
         <Pressable style={styles.action} onPress={revealMnemonic} testID="mydata-mnemonic">
           <Text style={styles.actionLabel}>{t('circle.mydata.view_mnemonic')}</Text>
+        </Pressable>
+        <Pressable style={styles.action} onPress={() => setPhraseStep('check')} testID="mydata-mnemonic-check">
+          <Text style={styles.actionLabel}>{t('circle.mydata.check_mnemonic')}</Text>
         </Pressable>
       </ActSection>
     ),
@@ -1233,12 +1303,32 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
         </Pressable>
       </ActSection>
     ),
+    // take everything off this device: the `remove-everything-here` op after the confirm (what goes, what stays). It
+    // marks and asks the restart; the next start clears before it opens anything (App.js). Web: circleMyData.js.
+    'remove-everything': () => (
+      <Section title={t('circle.remove_everything.title')}>
+        <Text style={styles.privacyBody}>{t('circle.remove_everything.lede')}</Text>
+        <Pressable style={[styles.action, styles.actionDanger]} testID="mydata-remove-everything"
+          onPress={() => {
+            Alert.alert(t('circle.remove_everything.confirm_title'), t('circle.remove_everything.confirm_body'), [
+              { text: t('circle.remove_everything.confirm_no'), style: 'cancel' },
+              { text: t('circle.remove_everything.confirm_yes'), style: 'destructive', onPress: async () => {
+                let r = null;
+                try { r = await callSkill('basis', 'remove-everything-here', { confirmed: true }); } catch { r = null; }
+                if (!r?.ok) Alert.alert(t('circle.remove_everything.title'), r?.error ?? t('circle.remove_everything.failed'));
+              } },
+            ], { cancelable: true });
+          }}>
+          <Text style={[styles.actionLabel, styles.actionDangerLabel]}>{t('circle.remove_everything.title')}</Text>
+        </Pressable>
+      </Section>
+    ),
     'storage': () => (
       <>
         <Section title={t('circle.mydata.storage')}>
-          <KV k={t('circle.mydata.pod')} v={podSignedIn ? t('circle.mydata.pod_signed_in', { webid: podWebid }) : t('circle.mydata.pod_local')} />
+          <KV k={t('circle.mydata.pod')} v={t(podLine.key, podLine.vars)} />
           {/* What "local only" costs, said where the state is shown — web ≡ mobile (circleMyData.js). */}
-          {!podSignedIn && (
+          {podLine.state === 'signed-out' && (
             <Text style={styles.relayHint} testID="pod-local-consequence">
               {t('circle.mydata.pod_local_consequence')}
             </Text>
@@ -1247,23 +1337,15 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
           {/* cluster J — pod sign-in entry (the v2 UI had none). When signed out: pod provider + Connect. */}
           {podCapable && !podSignedIn && (
             <View style={styles.signin}>
-              <ThemedTextInput
-                style={styles.signinInput}
-                value={issuer}
-                onChangeText={setIssuer}
-                placeholder={t('circle.mydata.pod_issuer')}
-                placeholderTextColor={theme.color.inkSoft}
-                autoCapitalize="none"
-                autoCorrect={false}
-                testID="mydata-pod-issuer"
-              />
+              {/* the one provider list + the free address (PodProviderPicker: My data and the restore screen share it) */}
+              <PodProviderPicker value={issuer} onChange={setIssuer} testIDPrefix="mydata-pod" />
               <Pressable style={[styles.action, signingIn && styles.actionMuted]} onPress={doSignIn} disabled={signingIn} testID="mydata-pod-signin">
-                <Text style={styles.actionLabel}>{signingIn ? t('circle.mydata.pod_connecting') : t('circle.mydata.pod_sign_in')}</Text>
+                <Text style={styles.actionLabel}>{signingIn ? t('circle.mydata.pod_connecting') : t(podLine.action)}</Text>
               </Pressable>
               {signInErr ? <Text style={styles.signinErr}>{signInErr}</Text> : null}
             </View>
           )}
-          {podCapable && podSignedIn && (
+          {podCapable && podLine.state !== 'signed-out' && (
             <Pressable style={[styles.action, styles.actionMuted]} onPress={doSignOut} testID="mydata-pod-signout">
               <Text style={styles.actionMutedLabel}>{t('circle.mydata.pod_signout')}</Text>
             </Pressable>
@@ -1277,24 +1359,25 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
   // mounted on whichever screen paints that section
   const overlays = (
     <>
-        <RestoreFromMnemonicWizardModal visible={wizard === 'restore'} callSkill={callSkill} t={t} theme={theme} onClose={() => setWizard(null)} onDispatched={() => {}} />
+        <RestoreFromMnemonicWizardModal visible={wizard === 'restore'} callSkill={callSkill} t={t} theme={theme} onClose={() => setWizard(null)} onDispatched={() => {}} onPickFile={pickRecoveryFile} />
         {(wizard === 'recovery-export' || wizard === 'recovery-import') && (
           <RecoveryFileWizardModal
             visible mode={wizard === 'recovery-export' ? 'export' : 'import'} callSkill={callSkill} t={t} theme={theme}
             onClose={() => setWizard(null)} onDispatched={() => {}}
-            onSaveFile={async (text, name) => { await Share.share({ message: text, title: name }); }}
-            onPickFile={async () => {
-              const r = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true });
-              const asset = r?.assets?.[0];
-              if (r?.canceled || !asset?.uri) return null;
-              return { text: await FileSystem.readAsStringAsync(asset.uri), name: asset.name ?? null };
+            // kept WHERE THE PERSON CHOOSES (Android's folder picker), never the share sheet: the share sheet offered chat
+            // apps and "Copy text", and nothing stayed on the phone to load after a wipe (a walk, 2026-11-27)
+            onSaveFile={async (text, name) => {
+              const w = fileSaveWords(await saveFileToChosenPlace({ text, name, mime: 'application/json' }));
+              return w ? t(w.key, w.params) : null;
             }}
+            onPickFile={pickRecoveryFile}
           />
         )}
         <EnrollDeviceModal visible={wizard === 'enroll'} callSkill={callSkill} onClose={() => setWizard(null)} beforeOffer={askRelayIfNone} />
         <ReceivePersonasModal visible={wizard === 'receive-personas'} callSkill={callSkill} onClose={() => setWizard(null)} />
         {relayQuestionModal}
-        <CeremonyFlowModal visible={wizard === 'replace'} flowId="replace-device" keyPrefix="replace" callSkill={callSkill} onClose={() => { forgetCircleSealStrategies(); setWizard(null); }} />
+        <CeremonyFlowModal visible={wizard === 'replace'} flowId="replace-device" keyPrefix="replace" callSkill={callSkill} onClose={() => { forgetCircleSealStrategies(); setWizard(null); }}
+          onOpenPoints={typeof doors.points === 'function' ? doors.points : null} />
         <CeremonyFlowModal visible={wizard === 'claim-companion'} flowId="claim-companion" keyPrefix="companionClaim" inputName="claim"
           placeholderKey="circle.companionClaim.placeholder" callSkill={callSkill} onClose={() => setWizard(null)} />
         <CeremonyFlowModal
@@ -1313,25 +1396,41 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
                 ? (<>
                     <Text style={styles.mWarn}>{t('circle.mydata.mnemonic_warn')}</Text>
                     <Text style={styles.mWords} selectable>{mnemonic.words}</Text>
+                    {mnemonic.noLockKey ? <Text style={styles.mWarn} testID="mydata-mnemonic-nolock">{t(mnemonic.noLockKey)}</Text> : null}
                   </>)
                 : (<Text style={styles.mWarn}>{t('circle.mydata.mnemonic_none')}</Text>)}
+              {mnemonic?.words ? (
+                <Pressable style={styles.action} onPress={() => { setMnemonic(null); setPhraseStep('confirm'); }} testID="mydata-mnemonic-typeback">
+                  <Text style={styles.actionLabel}>{t('circle.mydata.mnemonic_typeback')}</Text>
+                </Pressable>
+              ) : null}
               <Pressable style={styles.action} onPress={() => setMnemonic(null)}>
                 <Text style={styles.actionLabel}>{t('common.close')}</Text>
               </Pressable>
             </Pressable>
           </Pressable>
         </Modal>
+        <OwnerPhraseTypeBack visible={phraseStep !== null} mode={phraseStep ?? 'check'} callSkill={callSkill}
+          onConfirmed={() => { onboardingFlags.markKeySaved().catch(() => {}); }}
+          onClose={() => setPhraseStep(null)} />
     </>
   );
 
   // every section lives in a settings group: this screen paints the group's declared sections, nothing else
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" style={styles.wrap} contentContainerStyle={[styles.content, { paddingTop: 16 + insets.top }, { paddingBottom: FAB_CLEARANCE }]} testID="circle-settings-group">
-      <View style={styles.header}>
-        {typeof onBack === 'function' && <Pressable onPress={onBack} testID="mydata-back"><Text style={styles.back}>{t('circle.settings_home.back')}</Text></Pressable>}
-        <Text style={styles.title}>{groupTitle ?? t('circle.settings_home.title')}</Text>
-      </View>
-      {(Array.isArray(only) ? only : []).map((id) => <React.Fragment key={id}>{painters[id]?.() ?? null}</React.Fragment>)}
+    <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" style={styles.wrap} contentContainerStyle={[styles.content, { paddingTop: 16 + insets.top }, { paddingBottom: FAB_CLEARANCE }]} testID="circle-settings-group">
+      {/* the page header (the shared part): back to the settings home on its own line, above the group's title */}
+      <ScreenHeader back={typeof onBack === 'function' ? { label: t('circle.settings_home.title'), onBack } : null}
+        title={groupTitle ?? t('circle.settings_home.title')} testID="mydata-header" backTestID="mydata-back" />
+      {(Array.isArray(only) ? only : []).map((id) => {
+        // each section in a slot of its own, so "Find a setting" can scroll to it and mark it (web: data-section)
+        const painted = painters[id]?.() ?? null;
+        return painted ? (
+          <View key={id} onLayout={onSlotLayout(id)} testID={`settings-section-${id}`}>
+            <FoundSection.Provider value={found === id}>{painted}</FoundSection.Provider>
+          </View>
+        ) : null;
+      })}
       {overlays}
     </ScrollView>
   );
@@ -1340,9 +1439,6 @@ export default function CircleMyDataScreen({ selvesOn = null, showBotActions = f
 const makeStyles = (theme) => StyleSheet.create({
   wrap: { flex: 1, backgroundColor: theme.color.paper },
   content: { padding: 16, gap: 16, paddingBottom: 80 },
-  header: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
-  back: { fontSize: 13, color: theme.color.inkSoft },
-  title: { fontFamily: theme.font.serif, fontSize: 22, fontWeight: '600', color: theme.color.ink },
   section: { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 12, gap: 8, backgroundColor: theme.color.paper },
   sectionTitle: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1, color: theme.color.inkSoft },
   kv: { flexDirection: 'row', gap: 10 },
@@ -1363,6 +1459,7 @@ const makeStyles = (theme) => StyleSheet.create({
   retentionChoiceText:  { fontSize: 12.5, color: theme.color.inkSoft },
   retentionChoiceTextOn:{ color: theme.color.ink, fontWeight: '600' },
   relayEdit: { marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  relayCode: { flex: 0, marginTop: 8 },
   relayInput: { flex: 1, fontSize: 14, paddingVertical: 9, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
   // the theme's primary button (ink on light, light on dark): `terracotta` was the retired linen theme's and has no value now
   relaySave: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: theme.radius.md, backgroundColor: theme.color.accent },
@@ -1370,17 +1467,11 @@ const makeStyles = (theme) => StyleSheet.create({
   relayNote: { marginTop: 6, fontSize: 12, color: theme.color.ink },
   relayHint: { marginTop: 4, fontSize: 12, color: theme.color.inkSoft },
   signin: { marginTop: 10, gap: 8 },
-  signinInput: { fontSize: 14, paddingVertical: 9, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
   signinErr: { fontSize: 12, color: '#b3261e' },
-  // Display-theme pill toggle (mono, ink-outlined; active inverts to ink) —
-  // mirror of web's .cc-mydata__theme-toggle / onderling.org's #theme-toggle.
-  themeToggle:       { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignSelf: 'flex-start' },
-  themeBtn:          { borderWidth: 1.5, borderColor: theme.color.ink, borderRadius: 999, paddingVertical: 4, paddingHorizontal: 12, backgroundColor: 'transparent' },
-  themeBtnActive:    { backgroundColor: theme.color.ink },
-  themeBtnText:      { fontFamily: theme.font.mono, fontSize: 11.5, color: theme.color.ink },
-  themeBtnTextActive:{ color: theme.color.card, fontWeight: '700' },
   action: { alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.color.accent, borderRadius: theme.radius.md, paddingVertical: 8, paddingHorizontal: 14 },
   actionLabel: { fontSize: 13, fontWeight: '600', color: theme.color.accent },
+  actionDanger: { borderColor: theme.color.danger },
+  actionDangerLabel: { color: theme.color.danger },
   actionActive: { backgroundColor: theme.color.accent, borderColor: theme.color.accent },
   actionActiveLabel: { color: theme.color.white },
   actionMuted: { borderColor: theme.color.line },

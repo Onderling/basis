@@ -7,6 +7,7 @@
  * the actual push-suppression into the notifier. Extends the existing
  * holiday-mode skill conceptually; here it's the v2 settings record.
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { sealedKeyValue } from './localStoreSeal.js';
 
 export const DEFAULT_AVAILABILITY = {
@@ -103,16 +104,16 @@ export function createAvailabilityStore({ load, save } = {}) {
 }
 
 /**
- * load/save for availability, SEALED at rest (ledger L1083: the person's away windows), key `cc.availability`, over
+ * load/save for availability, SEALED at rest (ledger L1083: the person's away windows), key `basis.availability`, over
  * localStorage (web) or AsyncStorage (phone). A read before the content key WAITS for it: "no availability" read too
  * early would let a match go to someone who is away.
  */
 export function localStorageAvailabilityIo(storage = globalThis.localStorage) {
-  const KEY = 'cc.availability';
-  const kv = sealedKeyValue(storage, { name: 'the availability', strict: true, waitForKey: true, said: true, resealAtStart: [KEY] });
+  const KEY = storageName('availability');
+  const kv = sealedKeyValue(storage, { name: 'the availability', kind: 'settings', strict: true, waitForKey: true, said: true, resealAtStart: [KEY] });
   return {
     load: async () => {
-      try { const s = await kv.getItem(KEY); return s ? JSON.parse(s) : null; } catch { return null; }
+      try { return await kv.getJson(KEY); } catch { return null; }   // not JSON = kept + refused + said
     },
     save: async (a) => {
       try { await kv.setItem(KEY, JSON.stringify(a)); } catch { /* ignore: quota, or no content key yet */ }

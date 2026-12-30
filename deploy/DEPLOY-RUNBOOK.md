@@ -33,7 +33,7 @@ code changes. Env var names below are quoted verbatim from the per-service
 |---|---|---|
 | **Path C** | nothing — `cloudflared`/`ngrok` installed + your machine up; (optional) free CF account for a stable pod URL | local `up -d`, the tunnel command, client wiring |
 | **Path A** | Koyeb account (asks for payment info); (optional) R2 creds, Expo token | repo/image deploy, env, TLS, the `wss://` URL |
-| **Path B** | Oracle account + CC; a domain + DNS A-records; (optional) R2 creds, Expo token; the WAC-vs-ACP pod choice | Docker + compose install, `up -d`, Caddy TLS, service wiring |
+| **Path B** | Oracle account + CC; a domain + DNS A-records; (optional) R2 creds, Expo token; the pod set to ACP before first boot | Docker + compose install, `up -d`, Caddy TLS, service wiring |
 
 Everything after the account/provisioning/domain/secrets is the copy-paste
 commands here.
@@ -216,22 +216,24 @@ nano .env
 `deploy/` and injects the values into Caddy (`RELAY_DOMAIN`, `POD_DOMAIN`,
 `ACME_EMAIL`) and the relay (the optional `R2_*` / push keys).
 
-### B6. Pod choice — WAC vs ACP (decide before first boot)
+### B6. Pod access control — ACP only (set before first boot)
 
-`deploy/css-pod/.env.example` / the compose file default to **WAC**:
+Pod access control is **ACP and only ACP** (`docs/decisions.md`, 2026-08-27): a circle grants
+its members by writing Access Control Resources (`.acr`), and the circle's key folder is
+closed to everyone but its owner by an ACP deny. On a WAC-served pod those writes are stored
+as plain files and grant nothing, so members cannot read their own circle. Every deploy file
+defaults to `CSS_CONFIG=@css:config/file-acp.json` (`lint-pod-acp-default` fails on any other
+default); leave it that way.
 
-- **WAC** (`CSS_CONFIG=@css:config/file.json`) — the repo's proven-green path,
-  `universalAccess` works. Simplest; use this unless you specifically need ACP.
-- **ACP** (`CSS_CONFIG=@css:config/file-acp.json`) — the Inrupt/ACP posture; the
-  repo ships a proven direct `.acr` writer for it.
-
-To switch to ACP, override `CSS_CONFIG` on the `pod` service (add it to the
-`pod.environment` block in `docker-compose.tls.yml`, or export it before `up`).
+**Set it before first boot and never switch a running pod.** A pod whose data was made under
+WAC holds `.acl` files and no `.acr` ones: restarted as ACP it no longer grants what it did.
+On an existing box, check what it runs (`docker compose config | grep CSS_CONFIG`) before an
+update that could change the value: an empty `CSS_CONFIG=` in `.env` now falls through to ACP.
 
 > **Inrupt pods are HOSTED, not self-hosted.** If you want an Inrupt-ecosystem
 > pod you **sign up at Inrupt PodSpaces** (start.inrupt.com) — there is no Inrupt
 > pod server to run here. The "CSS + Inrupt" mix means: self-host the CSS pod with
-> this compose (WAC or ACP), and separately register an Inrupt-hosted pod. This
+> this compose (ACP), and separately register an Inrupt-hosted pod. This
 > runbook self-hosts CSS.
 
 ### B7. Bring the stack up with TLS
@@ -395,6 +397,27 @@ machine + the tunnels stay up for the test run.
 
 ---
 
+## The web app is served from its own origin, never the site's
+
+**Why.** A browser keeps a page's storage per origin (scheme, host and port), not per path. The web app keeps a
+person's sealed account and the door to their key in that storage. A page at `https://example.org/` and the app at
+`https://example.org/basis/` share one origin, so any script on any page of the site (a plug-in, an analytics tag, a
+page someone else edits) can read and change what the app keeps, and the app's script policy cannot stop it: that
+policy holds only for the app's own pages. On its own origin (`https://basis.example.org/`, or another domain) a site
+script reaches nothing of the app.
+
+**How.** Give the app a host name of its own and publish to it: the target's `WEB_URL` names that host and `WEB_BASE`
+stays `/` (`deploy/web/README.md`). Nothing else on that host: no site pages, no other app.
+
+**How to check, at every release.**
+- The origin of `WEB_URL` (scheme, host, port) is not the origin of any page of the site.
+- `curl -sI <WEB_URL>` answers from the app's host, and the site's root on that host is the app itself.
+- In the browser, the app's storage (developer tools → Application → Storage) lists only the app's host.
+
+Until the app has its own host name, the release says so: it ships on a shared origin, with that risk named.
+
+---
+
 ## The confidential LLM proxy — not deployable here
 
 There is no server to host for the confidential LLM path: `deploy/llm-proxy/` is
@@ -411,8 +434,8 @@ endpoint (e.g. Privatemode). Full detail: `deploy/llm-proxy/README.md`.
 - **Path A (Koyeb):** a Koyeb account. Optional: R2 creds (media), Expo token
   (push). Everything else — build, env, TLS, the `wss://` URL — is above.
 - **Path B (Oracle VM):** an Oracle account + credit card (verification only), a
-  **domain** with A-records for `RELAY_DOMAIN`/`POD_DOMAIN`, and the WAC-vs-ACP
-  pod decision. Optional: R2 creds, Expo token. The provision→deploy→TLS→wiring
+  **domain** with A-records for `RELAY_DOMAIN`/`POD_DOMAIN`, and the pod set to
+  ACP before first boot (B6). Optional: R2 creds, Expo token. The provision→deploy→TLS→wiring
   commands are all above.
 - **Path C (local + tunnel):** *nothing* — no account, no card. Just `cloudflared`
   (or `ngrok`) installed and your machine up for the test run. Optional free

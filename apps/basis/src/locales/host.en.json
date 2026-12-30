@@ -236,6 +236,54 @@
       "text": "Sealed upload failed: {{error}}",
       "doc": "uploadBlob refused (plaintext sealer, oversized thumbnail) or the bucket errored."
     },
+    "open": {
+      "asked": {
+        "text": "Asked the person who shared it for this file. Tap it again in a moment.",
+        "doc": "A circle file this device does not hold was asked of the member who posted it, and did not arrive within the wait; said when the card is tapped to open it."
+      },
+      "not_here": {
+        "text": "This file is not on this phone yet. Ask the person who shared it to open the circle.",
+        "doc": "A circle file's bytes are not held on this device (the member who posted it has not been reached), said when the card is tapped to open it."
+      },
+      "no_viewer": {
+        "text": "This phone has no app to open this file with.",
+        "doc": "No app on this phone opens a circle file of this type (Android found nothing for its VIEW intent)."
+      },
+      "failed": {
+        "text": "The file could not be opened ({{error}}).",
+        "doc": "Opening a circle file failed for another reason; the reason follows in brackets."
+      },
+      "old_line": {
+        "text": "This file was shared before this version of Basis and cannot be opened here. Ask the person who shared it to share it again.",
+        "doc": "A circle file whose post names no digest of it (shared before the version that checks a copy against the post): it cannot be asked for or opened; said under its thumbnail and when its card is tapped."
+      }
+    },
+    "too_big": {
+      "text": "This file is too big to share in the circle. Pick a smaller one.",
+      "doc": "A sealed upload the circle refused: the file is over the circle's file cap (the fan bucket's FILE_OVER_CAP), said so the person can act on it."
+    },
+    "kind": {
+      "picture": {
+        "text": "Picture",
+        "doc": "What a circle file is, on its card (fileKindOf): picture."
+      },
+      "pdf": {
+        "text": "PDF document",
+        "doc": "What a circle file is, on its card (fileKindOf): pdf."
+      },
+      "audio": {
+        "text": "Song or voice note",
+        "doc": "What a circle file is, on its card (fileKindOf): audio."
+      },
+      "text": {
+        "text": "Text file",
+        "doc": "What a circle file is, on its card (fileKindOf): text."
+      },
+      "file": {
+        "text": "File",
+        "doc": "What a circle file is, on its card (fileKindOf): file."
+      }
+    },
     "invalid_item": {
       "text": "Built an invalid media item: {{error}}",
       "doc": "Drift guard — the media item failed @onderling/item-types validation. A bug, not a user error."
@@ -320,6 +368,18 @@
     }
   },
   "relay": {
+    "code_kept": {
+      "text": "✓ Tester code kept for {{url}}. It is sent only there.",
+      "doc": "set-relay-code succeeded: the code is kept for that relay (never shown again)."
+    },
+    "code_cleared": {
+      "text": "✓ Tester code removed for {{url}}.",
+      "doc": "set-relay-code with clear (or a blank code) succeeded."
+    },
+    "code_no_relay": {
+      "text": "Which connection point is this code for? Give its address, or connect to it first.",
+      "doc": "set-relay-code without a url while no relay is in use."
+    },
     "no_substrate": {
       "text": "Connection points are not supported in this build.",
       "doc": "/set-relay called but agent.relay isn't exposed (test workspace or old build)."
@@ -331,6 +391,10 @@
     "bad_url": {
       "text": "Bad connection point address. Must start with ws:// or wss://",
       "doc": "/set-relay called with a URL that doesn't have a websocket scheme."
+    },
+    "plain_ws_public": {
+      "text": "This address is not secured. A connection point outside your own device or home network starts with wss://",
+      "doc": "/set-relay called with a plain ws:// address to a public host; such a point is only used over wss://."
     },
     "cleared": {
       "text": "✓ Connection point cleared. NKN remains active.",
@@ -485,6 +549,18 @@
     "opening": {
       "text": "Opening sign-in (issuer: {{issuer}}) … come back when the redirect lands.",
       "doc": "v0.7.P1."
+    },
+    "issuer_not_ready": {
+      "text": "The pod provider at {{issuer}} did not answer. Check the address and try again.",
+      "doc": "Phone sign-in: the chosen provider could not be reached or set up in time (a mistyped address, or it is offline)."
+    },
+    "issuer_refused": {
+      "text": "The pod provider at {{issuer}} refused the sign-in from this app.",
+      "doc": "Phone sign-in: the provider answered, but refused to register the app (its registration said no). Not: did not answer."
+    },
+    "dismissed": {
+      "text": "The sign-in at {{issuer}} was closed before it finished. Nothing changed; you can try again.",
+      "doc": "Phone sign-in: the provider's page was closed (or did not hand back to the app) before the sign-in finished. Not an error of the provider."
     },
     "unknown_issuer": {
       "text": "Unknown issuer \"{{issuer}}\". Try 'inrupt', 'solidcommunity', 'solidweb' or a full URL.",
@@ -657,7 +733,7 @@
       "doc": "Advance-step button in wizards"
     },
     "back": {
-      "text": "← Back",
+      "text": "‹ Back",
       "doc": "Previous-step button in wizards"
     }
   },

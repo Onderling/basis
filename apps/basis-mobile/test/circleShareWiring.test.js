@@ -9,7 +9,7 @@
  *   • A canonical share built via the SHARED enforcement assembly (`buildCircleShareEnforcement` — exactly
  *     what the mobile root calls) round-trips: grant → recipient resolves IN PLACE (no copy); revoke → key
  *     rotates away + ACP revoked → denied.
- *   • The additive fallback: with NO pod session the pod path declines (null enforcement + null pod-lists) and
+ *   • The additive fallback: with NO pod session the pod path declines (null enforcement) and
  *     the default in-memory lists still work — parity with web.
  *
  * Hermetic like packages/pod-client/test/canonicalShare.test.js / apps/basis/test/v2/
@@ -23,8 +23,8 @@ import { makeCircleLists } from '@onderling/kring-host/circleLists';
 import { buildCircleShareEnforcement } from '../../basis/src/v2/circleShareEnforcement.js';
 import {
   shareItemIntoCircle, listSharedItems, unshareItemFromCircle,
-  getPodCircleLists, getCircleShareEnforcement, getCircleLists,
-  setCirclePodSession,
+  getCircleShareEnforcement, getCircleLists,
+  setCirclePodSession, setCircleKeyEventWiring,
 } from '../src/core/circlePods.js';
 
 const POD_ROOT = 'https://pod.example/';
@@ -152,13 +152,14 @@ describe('mobile cross-circle share wiring (objective L)', () => {
     expect(await listSharedItems('B', { resolveService, enforcementFor, recipient: 'did:bob' })).toHaveLength(0);
   });
 
-  it('additive fallback: no pod session → null enforcement + null pod-lists, default lists still work', async () => {
+  it('additive fallback: no pod session → null enforcement, the default lists work', async () => {
     setCirclePodSession(null);
+    const circleStores = makeCircleLists().stores;   // the agent's circle stores, as a booted phone hands them over
+    setCircleKeyEventWiring({ circleStoreFor: (id) => circleStores.getStore(id) });
     expect(await getCircleShareEnforcement('np', { storagePosture: 'p2' })).toBeNull();
-    expect(await getPodCircleLists('np', { storagePosture: 'p2' })).toBeNull();
     const svc = await getCircleLists('np', {});
     expect(svc).toBeTruthy();
     const item = await svc.createList('np', 'local only', 'me');
-    expect((await svc.stores.getStore('np').list()).some((it) => it.id === item.id)).toBe(true);
+    expect((await circleStores.getStore('np').list()).some((it) => it.id === item.id), 'the list is in the circle\'s own store').toBe(true);
   });
 });

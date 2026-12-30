@@ -1,28 +1,36 @@
 /**
- * basis v2 — "Mij → persona's" (web DOM renderer, bulletin design language).
+ * basis v2 — "Name and personas", the person's own editor (web DOM renderer), as ordinary cards: each part under a
+ * section label (the shared part), in a card of rows (PERSONA_CARD_LOOK, src/v2/uiParts.js, read as `--persona-*`).
  *
- * Three stacked sections over the shared read-model (`src/v2/personaView.js`
- * → buildMijViewModel; web ≡ mobile by construction):
- *   1. MIJN ALGEMENE PERSONA — the default profile's properties as rows
- *      (mono key · value · ladder hint) + offerings/drivers as chips with a
- *      dashed "+ vaardigheid of drijfveer" inline form,
- *   2. PERSONA'S — one card per profile; the root card is the truth layer
- *      (rust border); other cards show per key: volgt-algemeen / EIGEN / ∅,
- *   3. PER CIRCLE — the who-sees-what table (persona × key × rung × released
- *      value + a charter column), with dashed share-affordances.
+ * Five cards over the shared read-model (`src/v2/personaView.js` → buildMijViewModel; web ≡ mobile by construction), in
+ * the order the shared declaration gives (`PERSONA_EDITOR_CARDS`, src/v2/personaEditorCards.js):
+ *   1. About you, in general — the default profile's facts as rows (what it is · its value); a row opens its own
+ *      editor, which says in words how coarsely a circle may see it,
+ *   2. Interests — the interest tags as chips, 3. What you offer and look for — the offerings and goals as chips,
+ *   4. Your personas — one card per profile; per fact: follows the general one / its own value / not shared,
+ *   5. What each circle sees — per circle: persona × fact × how coarse × what it shows, with the share acts.
  *
  * Pure render — the host (`circleApp.js`) owns the op calls:
  *   onSetProperty(key, value)                        → setProfileProperty (default profile)
- *   onSaveDriver(section, {text, tags})                 → the shared saveDriver (setProfileDriver / removeProfileDriver)
+ *   onSaveDriver(section, {text, tags, labels, categoryId, matchMode?})     → the shared saveDriver (setProfileDriver / removeProfileDriver);
+ *                                                    matchMode only when the person tapped one in the form
  *   onRemoveDriver(key)                                 → the shared removeDriver (removeProfileDriver)
  *   onCreatePersona(name, { takeOfferings })         → createProfile (newPersonaArgs)
  *   onToggleDisclosure(circleId, key, on, personaId) → setProfileDisclosure
+ *   onSetMatchMode(circleId, key, mode, personaId)     → the shared setMatchMode ("use for matching": off · quiet · notify)
+ *   onSetMayAsk(circleId, key, on, personaId)         → the shared setMayAsk ("people may ask me" about a shown offering)
  *   onShareToCircle(circleId, personaId)             → push the release to the roster
  */
 
-import { driverSections, interestTagsAfter } from '../../src/v2/driversSection.js';
+import { interestTagsAfter, addFormMatchChoice } from '../../src/v2/driversSection.js';
+import { MATCH_MODES } from '@onderling/agent-registry';   // off · quiet · notify, in the order the control shows them
+import { labelChips, toggleLabel } from '../../src/v2/labelProposal.js';   // the chips under the text: proposed labels, off until tapped
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { sentUnaskedLine } from '../../src/v2/sentUnaskedRow.js';
 import { shareOutcome, mediaRefusedHere } from '../../src/v2/shareOutcome.js';
+import { personaPanelState, coarsenessLine } from '../../src/v2/personaView.js';
+import { sectionLabel } from './uiParts.js';
+import { PERSONA_EDITOR_CARDS, driverSectionsOfCard } from '../../src/v2/personaEditorCards.js';   // the five cards, in order
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -31,21 +39,42 @@ function el(tag, className, text) {
   return node;
 }
 
-/** Bulletin section chrome: rust eyebrow + tagline above a 3px ink top-rule. */
-function section(tr, eyebrowKey, taglineKey) {
+/** A card of the editor (PERSONA_EDITOR_CARDS): its section label (small grey capitals, the shared part), then its card. */
+function section(tr, cardId) {
+  const card = PERSONA_EDITOR_CARDS.find((c) => c.id === cardId);
   const sec = el('section', 'cc-mij__section');
-  const head = el('div', 'cc-mij__head');
-  head.appendChild(el('span', 'cc-mij__eyebrow', tr(eyebrowKey)));
-  head.appendChild(el('span', 'cc-mij__tagline', tr(taglineKey)));
-  sec.appendChild(head);
+  sec.dataset.card = cardId;
+  sec.appendChild(sectionLabel(tr(card.labelKey)));
   return sec;
 }
 
-/** Localised finest→coarsest ladder hint, e.g. "ladder: wijk → gemeente → regio → ∅". */
-function ladderHint(tr, ladder) {
-  if (!Array.isArray(ladder) || !ladder.length) return '';
-  const rungs = ladder.map((r) => tr(`circle.mij.rung.${r}`, { defaultValue: r }));
-  return tr('circle.mij.ladder_hint', { ladder: rungs.join(' → ') });
+/**
+ * The add form's "use for matching" (the shared `addFormMatchChoice`): three buttons, the usual one pre-pressed, a tap
+ * kept in the form. Returns null when the form does not ask; else the node and `picked()` (null until tapped).
+ */
+function addFormMatching(tr, ds) {
+  let picked = null;
+  if (!addFormMatchChoice(ds)) return null;
+  const box = el('div', 'cc-mij__matching cc-mij__add-matching');
+  box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.mij.add_matching_title')));
+  const modes = el('span', 'cc-mij__matching-modes');
+  modes.setAttribute('role', 'group');
+  modes.setAttribute('aria-label', tr('circle.mij.add_matching_title'));
+  const paint = () => {
+    const choice = addFormMatchChoice(ds, picked);
+    modes.replaceChildren();
+    for (const mode of choice.modes) {
+      const btn = el('button', `cc-mij__matching-mode${mode === choice.mode ? ' is-active' : ''}`, tr(`circle.mij.match_mode.${mode}`));
+      btn.type = 'button';
+      btn.dataset.mode = mode;
+      btn.setAttribute('aria-pressed', String(mode === choice.mode));
+      btn.addEventListener('click', () => { picked = mode; paint(); });
+      modes.appendChild(btn);
+    }
+  };
+  paint();
+  box.append(modes, el('p', 'cc-mij__matching-note', tr('circle.mij.add_matching_note')));
+  return { node: box, picked: () => (addFormMatchChoice(ds, picked).chosen ? picked : null) };
 }
 
 export function renderMij(container, {
@@ -59,6 +88,11 @@ export function renderMij(container, {
   onSetPersonaProperty,
   onPersonaWrite,
   onToggleDisclosure,
+  onSetMatchMode,
+  onSetMayAsk,
+  matchUnwritten = null,   // {section, text} | null — the add form's matching choice some circle refused (matchUnwrittenNote)
+  stoppedLabels = [],      // the labels the person stopped matching on, on this device (matchDeclines)
+  onResumeLabel,           // (label) → match on it again
   onShareToCircle,
   onSetPicture,
   resolvePicture,
@@ -73,23 +107,28 @@ export function renderMij(container, {
   container.innerHTML = '';
   container.className = 'cc-mij';
 
-  if (!model || model.ok !== true) {
-    container.appendChild(el('p', 'cc-mij__empty-note', tr('circle.mij.unavailable')));
+  // no model yet = the first load still runs; a model that is not ok = the load failed (the shared decision)
+  const state = personaPanelState(model);
+  if (state.show !== 'panel') {
+    container.appendChild(el('p', 'cc-mij__empty-note', tr(state.key)));
     return container;
   }
 
-  container.appendChild(renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver, onSetPicture, resolvePicture, currentPicture, lang }));
-  container.appendChild(renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }));
-  container.appendChild(renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarryMedia }));
+  // the five cards, in the order the shared declaration gives (PERSONA_EDITOR_CARDS)
+  const paint = {
+    general: () => renderGeneral(tr, model, { onSetProperty, onSetPicture, resolvePicture, currentPicture }),
+    interests: () => renderDriverCard(tr, model, 'interests', { onSaveDriver, onRemoveDriver, lang, matchUnwritten }),
+    offers: () => renderDriverCard(tr, model, 'offers', { onSaveDriver, onRemoveDriver, lang, matchUnwritten }),
+    personas: () => renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }),
+    circles: () => renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode, onSetMayAsk, stoppedLabels, onResumeLabel, onShareToCircle, canCarryMedia }),
+  };
+  for (const card of PERSONA_EDITOR_CARDS) container.appendChild(paint[card.id]());
   return container;
 }
 
-// ── 1 · MIJN ALGEMENE PERSONA — de waarheidslaag ────────────────────────────
-// `lang` is threaded in rather than closed over: this is a module-level function, not nested inside
-// `renderMij`, so the `lang` it used to read resolved to NOTHING and the coarse-category chip threw a
-// ReferenceError — taking the persona screen down for anyone whose offering carries a category.
-function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver, onSetPicture, resolvePicture, currentPicture, lang = 'nl' }) {
-  const sec = section(tr, 'circle.mij.general_eyebrow', 'circle.mij.general_tagline');
+// ── 1 · About you, in general ───────────────────────────────────────────────
+function renderGeneral(tr, model, { onSetProperty, onSetPicture, resolvePicture, currentPicture }) {
+  const sec = section(tr, 'general');
   const panel = el('div', 'cc-mij__panel');
 
   // Profile picture — a media-typed persona attribute. Pick an image → the host
@@ -134,13 +173,14 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
     if (p.value == null) valueBtn.classList.add('cc-mij__value-btn--unset');
     row.appendChild(valueBtn);
 
-    row.appendChild(el('span', 'cc-mij__ladder', ladderHint(tr, p.ladder)));
-
     if (typeof onSetProperty === 'function') {
       valueBtn.addEventListener('click', () => {
         const open = row.querySelector('.cc-mij__editor');
         if (open) { open.remove(); return; }
         const editor = el('div', 'cc-mij__editor');
+        // the row's own page says how coarsely a circle may see this fact, in words (no ladder, no ∅)
+        const coarse = coarsenessLine(p.ladder, tr);
+        if (coarse) editor.appendChild(el('span', 'cc-mij__hint cc-mij__coarseness', coarse));
         if (p.free) {
           const input = el('input', 'cc-mij__input');
           input.type = 'text';
@@ -181,12 +221,25 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
     panel.appendChild(row);
   }
 
-  // The drivers, in three sections (shared `driverSections`): Offerings · Interests · Goals. Each chip can be taken off
-  // again; release per circle is the Circles section below, by key, like every property.
-  for (const ds of driverSections(model.general?.drivers || [])) {
+  sec.appendChild(panel);
+  return sec;
+}
+
+// ── 2 · Interests, 3 · What you offer and look for ──────────────────────────
+// The drivers' sections a card holds (shared `driverSectionsOfCard`): Interests on their own; Offerings and Goals
+// together. Each chip can be taken off again; release per circle is the last card, by key, like every property.
+// `lang` is threaded in rather than closed over: this is a module-level function, not nested inside
+// `renderMij`, so the `lang` it used to read resolved to NOTHING and the coarse-category chip threw a
+// ReferenceError — taking the persona screen down for anyone whose offering carries a category.
+function renderDriverCard(tr, model, cardId, { onSaveDriver, onRemoveDriver, lang = 'nl', matchUnwritten = null }) {
+  const sec = section(tr, cardId);
+  const panel = el('div', 'cc-mij__panel');
+  const sections = driverSectionsOfCard(cardId, model.general?.drivers || []);
+  for (const ds of sections) {
     const row = el('div', `cc-mij__row cc-mij__row--drivers cc-mij__row--${ds.id}`);
     row.dataset.section = ds.id;
-    row.appendChild(el('span', 'cc-mij__key', tr(ds.labelKey)));
+    // a card of one section is named by its label already; a card of two names each
+    if (sections.length > 1) row.appendChild(el('span', 'cc-mij__key', tr(ds.labelKey)));
     const chips = el('div', 'cc-mij__chips');
     const removeButton = (what, onClick) => {
       const x = el('button', 'cc-mij__chip-remove', '×');
@@ -219,7 +272,8 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
       }
     }
     row.appendChild(chips);
-    row.appendChild(el('span', 'cc-mij__ladder', ladderHint(tr, ['all', 'none'])));
+    // the add form's matching choice that some circle refused (the shared `matchUnwrittenNote`)
+    if (matchUnwritten?.section === ds.id && matchUnwritten.text) row.appendChild(el('p', 'cc-mij__matching-note cc-mij__add-matching-unwritten', matchUnwritten.text));
     panel.appendChild(row);
     if (typeof onSaveDriver !== 'function') continue;
 
@@ -231,11 +285,13 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
       tag.placeholder = tr('circle.mij.interest_add_ph');
       const save = el('button', 'cc-btn cc-btn--primary', tr('circle.mij.offering_save'));
       save.type = 'button';
+      const matching = addFormMatching(tr, ds);   // asked while the interests driver is new
       save.addEventListener('click', () => {
         const v = tag.value.trim();
-        if (v) onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { add: v }) });
+        const matchMode = matching?.picked() ?? null;
+        if (v) onSaveDriver('interests', { tags: interestTagsAfter(ds.tags, { add: v }), ...(matchMode ? { matchMode } : {}) });
       });
-      form.append(tag, save);
+      form.append(tag, ...(matching ? [matching.node] : []), save);
       panel.appendChild(form);
       continue;
     }
@@ -251,16 +307,38 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
       const tags = el('input', 'cc-mij__input');
       tags.type = 'text';
       tags.placeholder = tr('circle.mij.offering_tags_ph');
+      // the proposed labels as chips (the shared `labelChips`): off until tapped; what is switched on is saved
+      let on = [];
+      const proposed = () => labelChips({ text: text.value, kind: ds.kind, on });
+      const labels = el('div', 'cc-mij__labels');
+      const paintLabels = () => {
+        const { chips, costKey } = proposed();
+        labels.replaceChildren();
+        if (chips.length) labels.appendChild(el('span', 'cc-mij__labels-title', tr('circle.labels.title')));
+        for (const c of chips) {
+          const chip = el('button', `cc-btn cc-btn--quiet cc-mij__label${c.on ? '' : ' cc-mij__label--off'}`, c.label);
+          chip.type = 'button';
+          chip.setAttribute('aria-pressed', String(c.on));
+          chip.setAttribute('aria-label', tr(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label }));
+          chip.addEventListener('click', () => { on = toggleLabel(on, c.label); paintLabels(); });
+          labels.appendChild(chip);
+        }
+        if (costKey) labels.appendChild(el('span', 'cc-mij__labels-cost', tr(costKey)));
+      };
+      text.addEventListener('input', paintLabels);
+      const matching = addFormMatching(tr, ds);
       const save = el('button', 'cc-btn cc-btn--primary', tr('circle.mij.offering_save'));
       save.type = 'button';
       save.addEventListener('click', () => {
         if (!text.value.trim() && !tags.value.trim()) return;   // nothing to match on
-        onSaveDriver(ds.id, { text: text.value.trim(), tags: tags.value.trim() });
+        const { labels: accepted, categoryId } = proposed();
+        const matchMode = matching?.picked() ?? null;
+        onSaveDriver(ds.id, { text: text.value.trim(), tags: tags.value.trim(), labels: accepted, categoryId, ...(matchMode ? { matchMode } : {}) });
       });
       const cancel = el('button', 'cc-btn cc-btn--ghost', tr('circle.mij.offering_cancel'));
       cancel.type = 'button';
       cancel.addEventListener('click', () => form.remove());
-      form.append(text, tags, save, cancel);
+      form.append(text, tags, labels, ...(matching ? [matching.node] : []), save, cancel);
       add.after(form);
       text.focus();
     });
@@ -271,17 +349,16 @@ function renderGeneral(tr, model, { onSetProperty, onSaveDriver, onRemoveDriver,
   return sec;
 }
 
-// ── 2 · PERSONA'S — filters + uitzonderingen op de algemene ────────────────
+// ── 4 · Your personas ───────────────────────────────────────────────────────
 function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPersonaWrite }) {
-  const sec = section(tr, 'circle.mij.personas_eyebrow', 'circle.mij.personas_tagline');
+  const sec = section(tr, 'personas');
   const grid = el('div', 'cc-mij__grid');
 
   for (const p of (model.personas || [])) {
     const card = el('article', p.isDefault ? 'cc-mij__card cc-mij__card--root' : 'cc-mij__card');
     card.dataset.personaId = p.id;
     const head = el('div', 'cc-mij__card-head');
-    head.appendChild(el('h4', 'cc-mij__card-name', p.name));
-    if (p.isDefault) head.appendChild(el('span', 'cc-mij__card-tag', tr('circle.mij.truth_tag')));
+    head.appendChild(el('h4', 'cc-mij__card-name', p.name ?? tr(p.nameKey)));
     card.appendChild(head);
 
     for (const entry of (p.entries || [])) {
@@ -289,7 +366,7 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
       line.dataset.key = entry.key;
       line.appendChild(el('span', 'cc-mij__entry-key', tr(`circle.aboutme.key.${entry.key}`, { defaultValue: entry.key })));
       if (entry.state === 'own') {
-        // The root card's own values ARE the general truth — no EIGEN mark there.
+        // The general persona's own values are the general ones: no "own" mark there.
         if (!p.isDefault) line.appendChild(el('span', 'cc-mij__own-mark', tr('circle.mij.own_mark')));
         // Value-localised keys (availability) show their localised token, not a raw one.
         const ownDisp = (entry.l10n && entry.value != null)
@@ -341,6 +418,22 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
       box.appendChild(el('span', 'cc-mij__hint', tr(row.hintKey)));
       card.appendChild(box);
     }
+    // what goes out without asking (sentUnaskedRow.js): one line per kind of value and per place, each taken off by a tap
+    if (p.sentUnasked) {
+      const row = p.sentUnasked;
+      const box = el('div', 'cc-mij__first-contact cc-mij__sent-unasked');
+      box.appendChild(el('span', 'cc-mij__entry-key', tr(row.labelKey)));
+      for (const e of row.entries) {
+        box.appendChild(el('span', 'cc-mij__hint', sentUnaskedLine(e, { t: tr })));
+        const b = el('button', 'cc-mij__choice', tr(row.removeKey));
+        b.type = 'button';
+        b.dataset.testid = `mij-sent-unasked-${p.id}-${e.kind}`;
+        if (typeof onPersonaWrite === 'function') b.addEventListener('click', () => onPersonaWrite(e.remove));
+        else b.disabled = true;
+        box.appendChild(b);
+      }
+      card.appendChild(box);
+    }
     grid.appendChild(card);
   }
 
@@ -385,9 +478,9 @@ function renderPersonas(tr, model, { onCreatePersona, onSetPersonaProperty, onPe
   return sec;
 }
 
-// ── 3 · PER CIRCLE — wie ziet wat ────────────────────────────────────────────
-function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarryMedia = null }) {
-  const sec = section(tr, 'circle.mij.circles_eyebrow', 'circle.mij.circles_tagline');
+// ── 5 · What each circle sees ───────────────────────────────────────────────
+function renderCircles(tr, model, { onToggleDisclosure, onSetMatchMode = null, onSetMayAsk = null, stoppedLabels = [], onResumeLabel = null, onShareToCircle, canCarryMedia = null }) {
+  const sec = section(tr, 'circles');
   const circles = model.circles || [];
   if (!circles.length) {
     sec.appendChild(el('p', 'cc-mij__empty-note', tr('circle.mij.no_circles')));
@@ -415,11 +508,17 @@ function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarr
       : '');
   };
 
+  // the circle's name, with what it calls the person when that is a name chosen for it (the join's mask)
+  const circleCell = (c) => {
+    const td = el('td', 'cc-mij__cell-circle', c.name);
+    if (c.chosenName) td.appendChild(el('div', 'cc-mij__called-here', tr('circle.mij.called_here', { name: c.chosenName })));
+    return td;
+  };
   for (const c of circles) {
     if (!c.rows.length) {
       const trEl = document.createElement('tr');
       trEl.dataset.circleId = c.circleId;
-      trEl.appendChild(el('td', 'cc-mij__cell-circle', c.name));
+      trEl.appendChild(circleCell(c));
       const empty = el('td', 'cc-mij__empty', tr('circle.mij.nothing_shared'));
       empty.colSpan = 6;
       trEl.appendChild(empty);
@@ -451,9 +550,9 @@ function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarr
       const trEl = document.createElement('tr');
       trEl.dataset.circleId = c.circleId;
       trEl.dataset.key = r.key;
-      trEl.appendChild(el('td', 'cc-mij__cell-circle', i === 0 ? c.name : ''));
+      trEl.appendChild(i === 0 ? circleCell(c) : el('td', 'cc-mij__cell-circle', ''));
       const firstOfGroup = r.personaId !== prevPersona;
-      trEl.appendChild(el('td', null, firstOfGroup ? r.personaName : ''));
+      trEl.appendChild(el('td', null, firstOfGroup ? (r.personaName ?? tr(r.personaNameKey)) : ''));
       prevPersona = r.personaId;
       const keyCell = el('td', 'cc-mij__key', tr(`circle.aboutme.key.${r.key}`, { defaultValue: r.key }));
       // a picture disclosed to a circle that cannot carry it: the row stays (it is the person's intent), and says so
@@ -530,5 +629,82 @@ function renderCircles(tr, model, { onToggleDisclosure, onShareToCircle, canCarr
   wrap.appendChild(table);
   panel.appendChild(wrap);
   sec.appendChild(panel);
+
+  // "USE FOR MATCHING", a line per driver per circle (the model's `matching` rows): off · quiet · notify. It is about
+  // what THIS phone compares with what is posted there, whether or not the circle sees the driver.
+  for (const c of circles) {
+    if (!c.matching?.length) continue;
+    const box = el('div', 'cc-mij__panel cc-mij__matching');
+    box.dataset.circleId = c.circleId;
+    box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.mij.matching_title', { circle: c.name })));
+    box.appendChild(el('p', 'cc-mij__matching-note', tr('circle.mij.matching_note')));
+    for (const m of c.matching) {
+      const row = el('div', 'cc-mij__matching-row');
+      row.dataset.key = m.key;
+      row.appendChild(el('span', 'cc-mij__matching-what', m.text));
+      const modes = el('span', 'cc-mij__matching-modes');
+      modes.setAttribute('role', 'group');
+      modes.setAttribute('aria-label', tr('circle.mij.matching_for', { what: m.text }));
+      for (const mode of MATCH_MODES) {
+        const btn = el('button', `cc-mij__matching-mode${mode === m.mode ? ' is-active' : ''}`, tr(`circle.mij.match_mode.${mode}`));
+        btn.type = 'button';
+        btn.dataset.mode = mode;
+        btn.setAttribute('aria-pressed', String(mode === m.mode));
+        if (typeof onSetMatchMode === 'function') btn.addEventListener('click', () => onSetMatchMode(c.circleId, m.key, mode, m.personaId));
+        else btn.disabled = true;
+        modes.appendChild(btn);
+      }
+      row.appendChild(modes);
+      // nobody chose: the value shown is the usual one for this kind of driver, and it says so
+      if (!m.chosen) row.appendChild(el('span', 'cc-mij__matching-usual', tr('circle.mij.matching_usual')));
+      box.appendChild(row);
+    }
+    sec.appendChild(box);
+  }
+
+  // "PEOPLE MAY ASK ME", a line per offering this circle sees (the model's `asking` rows): on or off. It decides where a
+  // question about it lands, not who may write.
+  for (const c of circles) {
+    if (!c.asking?.length) continue;
+    const box = el('div', 'cc-mij__panel cc-mij__matching cc-mij__asking');
+    box.dataset.circleId = c.circleId;
+    box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.mij.asking_title', { circle: c.name })));
+    box.appendChild(el('p', 'cc-mij__matching-note', tr('circle.mij.asking_note')));
+    for (const a of c.asking) {
+      const row = el('div', 'cc-mij__matching-row');
+      row.dataset.key = a.key;
+      row.appendChild(el('span', 'cc-mij__matching-what', a.text));
+      const group = el('span', 'cc-mij__matching-modes');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', tr('circle.mij.asking_for', { what: a.text }));
+      for (const on of [false, true]) {
+        const btn = el('button', `cc-mij__matching-mode${on === a.on ? ' is-active' : ''}`, tr(`circle.mij.may_ask.${on ? 'yes' : 'no'}`));
+        btn.type = 'button';
+        btn.dataset.on = String(on);
+        btn.setAttribute('aria-pressed', String(on === a.on));
+        if (typeof onSetMayAsk === 'function') btn.addEventListener('click', () => onSetMayAsk(c.circleId, a.key, on, a.personaId));
+        else btn.disabled = true;
+        group.appendChild(btn);
+      }
+      row.appendChild(group);
+      box.appendChild(row);
+    }
+    sec.appendChild(box);
+  }
+
+  // the labels the person stopped matching on ("not for me" under a match), with the way back; this device only
+  if (stoppedLabels.length) {
+    const box = el('div', 'cc-mij__panel cc-mij__matching cc-mij__stopped');
+    box.appendChild(el('div', 'cc-mij__matching-title', tr('circle.match.stopped_title')));
+    for (const label of stoppedLabels) {
+      const btn = el('button', 'cc-mij__matching-mode', tr('circle.match.stopped_resume', { label }));
+      btn.type = 'button';
+      btn.dataset.label = label;
+      if (typeof onResumeLabel === 'function') btn.addEventListener('click', () => onResumeLabel(label));
+      else btn.disabled = true;
+      box.appendChild(btn);
+    }
+    sec.appendChild(box);
+  }
   return sec;
 }

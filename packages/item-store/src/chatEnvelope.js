@@ -73,10 +73,13 @@ export const CIRCLE_CHAT_KIND = 'circle-chat-message';
  * @param {object} [a.review]
  * @param {(string|object)} [a.provenance]
  * @param {*}      [a.consent]
+ * @param {{key: string, vars?: object}} [a.said]  what the line says, before its words (a reply line's key and values):
+ *   a place that words it otherwise (a circle's tile) reads it; never fanned to the circle's members (it rides only
+ *   the person's own sealed history mirror, with the rest of their log)
  */
 export function toEventLogItem({
   msgId, ts, circleId, actor, text,
-  senderDisplay, buttons, scope, embeds, card, review, provenance, consent,
+  senderDisplay, buttons, scope, embeds, card, review, provenance, consent, said,
 }) {
   return {
     id: msgId, ts, app: 'circle', type: 'chat-message', actor,
@@ -94,6 +97,7 @@ export function toEventLogItem({
       ...(review ? { review } : {}),
       ...(provenance != null ? { provenance } : {}),
       ...(consent != null ? { consent } : {}),
+      ...(said && typeof said.key === 'string' ? { said } : {}),
     },
   };
 }
@@ -121,6 +125,7 @@ export function fromEventLogItem(evt) {
   if (p.review) out.review = p.review;
   if (p.provenance != null) out.provenance = p.provenance;
   if (p.consent != null) out.consent = p.consent;
+  if (p.said) out.said = p.said;
   return out;
 }
 

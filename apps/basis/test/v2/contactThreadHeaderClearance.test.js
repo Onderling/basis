@@ -12,7 +12,8 @@ const rule = (sel) => (css.match(new RegExp(`\\${sel} \\{([^}]*)\\}`)) ?? [])[1]
 
 describe('the thread header beside the persona button', () => {
   it('clears it as the Contacten head does', () => {
-    const room = (rule('.cc-contacts__head').match(/padding-right: (\d+px)/) ?? [])[1];
+    // the Contacten head is the shared list header now (Circles has the same): its top row clears the avatar
+    const room = (rule('.cc-list-head__top').match(/padding-right: (\d+px)/) ?? [])[1];
     expect(room, 'the Contacten head clears the avatar').toBeTruthy();
     expect(rule('.cc-cthread__header')).toMatch(new RegExp(`padding-right: ${room}`));
   });

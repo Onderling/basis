@@ -15,6 +15,7 @@ import React, { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { barSlots } from '../../../../basis/src/v2/plusDial.js';
+import { TAB_LABEL_LOOK } from '../../../../basis/src/v2/uiParts.js';
 import { renderMobile } from '@onderling/app-manifest';
 import { FAB } from './fab.js';
 import { basisManifest } from '../../../../basis/src/index.js';
@@ -39,8 +40,9 @@ export default function CircleTabBar({ active, onSelect, badges = {}, hasMesh = 
           return (
             <Pressable key="plus" onPress={() => press('plus')} accessibilityRole="button" accessibilityLabel={name}
               accessibilityState={{ expanded: open }} testID={middle ? `plus-dial-${middle.id}` : 'vandaag-plus-open'}
-              style={styles.plus}>
-              <Text style={middle ? styles.plusWord : styles.plusSign}>{middle ? name : (open ? '×' : '+')}</Text>
+              style={middle ? [styles.plus, styles.plusWide] : styles.plus}>
+              {/* holding a word ("Assistant") the round "+" widens into a pill: the word stays on one line (web twin: .is-middle) */}
+              <Text style={middle ? styles.plusWord : styles.plusSign} numberOfLines={1} maxFontSizeMultiplier={TAB_LABEL_LOOK.maxScale}>{middle ? name : (open ? '×' : '+')}</Text>
             </Pressable>
           );
         }
@@ -59,7 +61,9 @@ export default function CircleTabBar({ active, onSelect, badges = {}, hasMesh = 
             testID={`circle-tab-${tab.id}`}
           >
             <View style={styles.labelRow}>
-              <Text style={[styles.label, on && styles.labelActive]}>{t(tab.labelKey)}</Text>
+              {/* at the largest OS text the words grow only so far, on one line, never broken mid-word (TAB_LABEL_LOOK) */}
+              <Text style={[styles.label, on && styles.labelActive]} numberOfLines={TAB_LABEL_LOOK.lines} adjustsFontSizeToFit
+                minimumFontScale={TAB_LABEL_LOOK.minScale} maxFontSizeMultiplier={TAB_LABEL_LOOK.maxScale}>{t(tab.labelKey)}</Text>
               {n > 0 ? <Text style={styles.badge} testID={`circle-tab-${tab.id}-badge`}>{String(n)}</Text> : null}
             </View>
           </Pressable>
@@ -109,6 +113,7 @@ const makeStyles = (theme) => StyleSheet.create({
   // THE "+" in the bar: the one accent (web twin: .cc-fab.circle-tabbar__plus); not raised above the bar, since a part
   // outside the bar's bounds would not take a touch on Android
   plus: { width: 48, height: 48, borderRadius: 24, marginHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.color.accentInk, elevation: 4 },
+  plusWide: { width: 'auto', minWidth: 48, paddingHorizontal: 12 },
   plusSign: { color: theme.color.accentContrast, fontSize: 26, lineHeight: 28 },
   plusWord: { color: theme.color.accentContrast, fontSize: 12, fontWeight: '700' },
   dialRow: { position: 'absolute', left: 0, right: 0, bottom: FAB.bottom, flexDirection: 'row', justifyContent: 'center', gap: 28 },

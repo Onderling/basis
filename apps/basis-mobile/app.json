@@ -7,12 +7,14 @@
     "userInterfaceStyle": "automatic",
     "scheme": [
       "basis",
+      "org.onderling.basis",
       "onderling-invite",
       "onderling-contact",
       "onderling-pair",
       "onderling-enroll"
     ],
     "android": {
+      "allowBackup": false,
       "package": "org.onderling.basis",
       "permissions": [
         "android.permission.INTERNET",
@@ -34,7 +36,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "basis wants to use the camera to scan QR codes (contact cards, group invites)."
+          "cameraPermission": "basis wants to use the camera to scan QR codes (contact cards, group invites).",
+          "recordAudioAndroid": false
         }
       ],
       "expo-font"

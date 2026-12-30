@@ -99,8 +99,8 @@ describe('4.3 — a decision wakes; the votes that follow do not', () => {
 
     expect(pushSender.calls).toHaveLength(1);                       // exactly one, not four
     expect(pushSender.calls[0].token).toBe('ExponentPushToken[cato]');
-    // …and the wake carries NO content — it says "something is pending", never what.
-    expect(pushSender.calls[0].payload).toEqual({ wake: true, hint: 'message-pending' });
+    // …and the wake carries nothing but the fact of a wake — not even a hint that a message waits.
+    expect(pushSender.calls[0].payload).toEqual({ wake: true });
 
     anna.close(); bram.close();
   });

@@ -80,7 +80,26 @@ is that it exists only on paper/in memory; the seed is the machine artifact and 
 the machine's key place. `Bootstrap.toMnemonic()` re-renders the phrase from the seed
 when the user asks to see it — one secret, two encodings, each kept where it belongs.
 
-**Methods:** `getSeed()` · `setSeed()` · `deleteSeed()`
+**Methods:** `getSeed()` · `setSeed()` · `deleteSeed()` · `status()`
+
+### `KEY_LOCKED`
+
+**Kind:** constant · **Import:** `KEY_LOCKED` from `'@onderling/vault'`
+
+The code a `KeyLocked` carries, for a caller that tells it apart by code (also through a wrapping error's `cause`).
+
+### `KeyLocked`
+
+**Kind:** class · **Import:** `KeyLocked` from `'@onderling/vault'`
+
+```js
+class KeyLocked extends Error
+new KeyLocked()
+```
+
+The door holds a seed, but it is locked: the person's secret has not opened it in this page. Never answered as
+null, which means "no identity here" and would let a start make a new person over the locked one. `code` is what a
+caller reads (`KEY_LOCKED`), as for a key that could not be read.
 
 ### `assertSeed`
 
@@ -150,18 +169,44 @@ artifact the product promises exists only in their hands.
 
 ## `src/RootKeyStoreWebCrypto.js`
 
+### `PASSPHRASE_SLOT_PARAMS`
+
+**Kind:** constant · **Import:** `PASSPHRASE_SLOT_PARAMS` from `'@onderling/vault'`
+
+The passphrase slot's Argon2id cost (m in KiB), written INTO each slot so it can be raised later. It runs at every
+open of the app, so it is lower than the backup's 64 MiB / t 3. Measured 2026-11-26 in headless Chromium on the
+builder's laptop, one derivation: 64 MiB t 3 = 2.08 s, 64 MiB t 2 = 1.39 s, 46 MiB t 2 = 0.99 s, 32 MiB t 3 = 1.02 s.
+Chosen: 46 MiB, t 2 (about a second, with room for a slower laptop). Never the vault's PBKDF2.
+
+### `SECRET_EMPTY`
+
+**Kind:** constant · **Import:** `SECRET_EMPTY` from `'@onderling/vault'`
+
+The code a `SecretEmpty` carries.
+
+### `SecretEmpty`
+
+**Kind:** class · **Import:** `SecretEmpty` from `'@onderling/vault'`
+
+```js
+class SecretEmpty extends Error
+new SecretEmpty()
+```
+
+A lock was asked for with no secret at all: a short code is allowed, nothing is not a code.
+
 ### `RootKeyStoreWebCrypto`
 
 **Kind:** class · **Import:** `RootKeyStoreWebCrypto` from `'@onderling/vault'`
 
 ```js
 class RootKeyStoreWebCrypto extends RootKeyStore
-new RootKeyStoreWebCrypto()
+new RootKeyStoreWebCrypto({ dbName = DEFAULT_ROOT_KEY_DB, kdf = null } = {})
 ```
 
-The browser's root-key store: the seed in IndexedDB, AES-GCM-sealed under a non-extractable WebCrypto key (see the file header).
+The browser's root-key store (see the file header).
 
-**Methods:** `getSeed()` · `setSeed()` · `deleteSeed()`
+**Methods:** `status()` · `getSeed()` · `setSeed()` · `deleteSeed()` · `unlock()` · `lock()` · `setLock()` · `clearLock()`
 
 ## `src/Vault.js`
 
@@ -257,6 +302,29 @@ over to the restored person. Without a fingerprint the sentinel is bare `v1` (no
 - `[o.fingerprint]` `string` — root identifier to bind the sentinel to (see above).
 
 **Returns:** `Promise<{migrated: boolean, sealed: number, dropped: number, reset?: true}>` — `migrated: false` when the sentinel already matched (nothing touched); `reset: true` when a root switch wiped the vault.
+
+### `dropUnopenable`
+
+**Kind:** function · **Import:** `dropUnopenable` from `'@onderling/vault'`
+
+```js
+async dropUnopenable({ backing, key } = {})
+```
+
+DROP what no longer opens: every sealed entry that does not open under `key` is deleted; what opens stays.
+
+For a phrase restore on a device that already is this person: the sentinel is bound to the ROOT's fingerprint, so
+the same phrase keeps it, but the restore enrols a new device id and seals under a new at-rest key. Entries sealed
+under the previous key are unreadable to every later read (another person's phrase resets the whole vault for the
+same reason, `migrateVaultToEncrypted`); here only those go.
+
+**Parameters**
+
+- `o` `object`
+- `o.backing` `Vault` — the encrypted vault (sentinel present).
+- `o.key` `Uint8Array|{current: () => Uint8Array}` — the key every later read uses.
+
+**Returns:** `Promise<{dropped: number, kept: number}>`
 
 ### `resealVault`
 
@@ -357,3 +425,31 @@ AES-256-GCM under a scrypt-derived key; without one the file is plaintext (dev/C
 built-ins load lazily on first use, so the module itself is safe to load in a browser.
 
 **Methods:** `get()` · `set()` · `delete()` · `has()` · `list()`
+
+## `src/keyHolder.js`
+
+### `createKeyHolder`
+
+**Kind:** function · **Import:** `createKeyHolder` from `'@onderling/vault'`
+
+```js
+createKeyHolder(initialKey)
+```
+
+A holder for the at-rest key every sealed vault reads at each call; `rotate` switches it in one window.
+
+**Parameters**
+
+- `initialKey` `Uint8Array` — the 32-byte key in force now
+
+**Returns:** `{ current(): Uint8Array, use<T>(fn: (key: Uint8Array) => Promise<T>|T): Promise<T>, rotate(fn: (oldKey: Uint8Array) => Promise<Uint8Array>|Uint8Array): Promise<Uint8Array> }`
+
+### `isKeyHolder`
+
+**Kind:** function · **Import:** `isKeyHolder` from `'@onderling/vault'`
+
+```js
+isKeyHolder(k)
+```
+
+Whether a value is a key holder (it reads the key at each call) rather than a key's bytes.

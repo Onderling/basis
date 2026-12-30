@@ -28,7 +28,7 @@ describe('the household circle and the bound invite', () => {
     nodes.push(bot, bob, eve);
     await connectNodesOverBus([bot, bob, eve]);
     const circleId = bot.agent.householdCircleId;
-    expect(circleId).toMatch(/^household:[0-9a-f]{16}$/);
+    expect(circleId).toMatch(/^house-[0-9a-f]+$/);   // minted at the bot's first boot
     const inApp = createHouseholdInApp({ callSkill: (a, o, x) => bot.agent.callSkill(a, o, x), circleId, selfWebid: bot.pubKey, name: () => 'Thuis', identityOf: (a) => bot.agent.identityOfAddress?.(a) ?? a,
       // as the box does after founding: the bot present at its address in the new circle
       onCreated: ({ circleId: cid }) => bindCircleAddresses([bot], cid) });
@@ -56,6 +56,19 @@ describe('the household circle and the bound invite', () => {
     expect((after?.members ?? []).map((m) => m.webid)).not.toContain(bob.pubKey);
     expect((await inApp.evict(bob.pubKey)).removed).toBe(0);   // nobody left to remove
   }, 120_000);
+});
+
+describe('a removal the bot could not sign', () => {
+  const evictWith = (answers) => createHouseholdInApp({ circleId: 'household:00', selfWebid: 'BOT', name: () => 'Thuis',
+    callSkill: async (app, op) => { const a = answers[op]; if (a instanceof Error) throw a; return a; } }).evict('BOB');
+  const members = { members: [{ webid: 'BOT' }, { webid: 'BOB' }] };
+  it('is counted as still in, also when the op threw or the roster could not be read', async () => {
+    expect(await evictWith({ listGroupMembers: members, removeMember: { error: 'not-signed' } })).toEqual({ removed: 0, left: 1 });
+    expect(await evictWith({ listGroupMembers: members, removeMember: new Error('x') })).toEqual({ removed: 0, left: 1 });
+    expect(await evictWith({ listGroupMembers: new Error('x') })).toEqual({ removed: 0, left: 1 });
+    expect(await evictWith({ listGroupMembers: members, removeMember: { revoked: true } })).toEqual({ removed: 1 });
+    expect(await evictWith({ listGroupMembers: { members: [{ webid: 'BOT' }] } }), 'not in it: nothing left').toEqual({ removed: 0 });
+  });
 });
 
 describe('the invite as a link that opens the app', () => {

@@ -21,9 +21,8 @@ RUN npm install -g @solid/community-server@7.2.0
 ENV CSS_ROOT_FILE_PATH=/data/pod
 RUN mkdir -p /data/pod
 
-# WAC (@css:config/file.json) vs ACP (@css:config/file-acp.json) — Frits's
-# pod-target decision. Default WAC (the repo's green path); override CSS_CONFIG.
-ENV CSS_CONFIG=@css:config/file.json
+# Pod access control is ACP only (docs/decisions.md, 2026-08-27): a WAC pod grants a circle nothing.
+ENV CSS_CONFIG=@css:config/file-acp.json
 ENV CSS_PORT=3000
 # CSS bakes WebIDs with the base URL → it MUST match the public domain.
 ENV CSS_BASE_URL=http://localhost:3000/

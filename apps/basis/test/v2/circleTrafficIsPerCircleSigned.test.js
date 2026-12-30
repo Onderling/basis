@@ -20,8 +20,8 @@ describe('circle traffic is signed by the circle identity, end to end', () => {
   it('the chat A sends into a circle names neither person on the wire', async () => {
     [A, B] = await Promise.all([bootRealAgentNode('A'), bootRealAgentNode('B')]);
     await connectAgentsOverBus(A, B);
-    const groupId = 'circle-oosterpoort';
-    const { joined } = await pairCircle(A, B, { groupId, name: 'Oosterpoort', handle: 'bram' });
+    let groupId;
+    const { joined } = await pairCircle(A, B, { setId: (id) => { groupId = id; }, name: 'Oosterpoort', handle: 'bram' });
     expect(joined.ok).toBe(true);
 
     // Record only what the CHAT puts on the wire — the join handshake is contact traffic and is

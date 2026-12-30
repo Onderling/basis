@@ -22,6 +22,27 @@ const base = (over = {}) => {
 };
 const turn = { contactId: 'cas', fromAddr: 'cas-addr', text: 'tweede', messageId: 'cas-2', ts: 900 };
 
+describe('no member\'s question counts as a stranger\'s turn', () => {
+  it('a member\'s questions pass beyond the daily number and leave it for messages; the number holds for messages', async () => {
+    const { door } = base(() => ({ isMember: () => true }));
+    let n = 0; const send = (more = {}) => door({ ...turn, messageId: `m${n += 1}`, ...more });
+    for (let i = 0; i < 6; i += 1) expect(await send({ question: true })).toBe('member');
+    for (let i = 0; i < 3; i += 1) expect(await send()).toBe('member');
+    expect(await send()).toBe('dropped');
+    expect(await send({ question: true })).toBe('member');
+  });
+  it('also from a member the person does not let write first: held as requests, never counted; the size holds for everyone', async () => {
+    const { door, holds } = base(() => ({}));
+    let n = 0; const send = (more = {}) => door({ ...turn, messageId: `h${n += 1}`, ...more });
+    for (let i = 0; i < 5; i += 1) expect(await send({ question: true })).toBe('held');
+    expect(holds).toHaveLength(5);
+    for (let i = 0; i < 3; i += 1) expect(await send()).toBe('held');
+    expect(await send(), 'a plain message still counts').toBe('dropped');
+    const big = base(() => ({ isMember: () => true }));
+    expect(await big.door({ ...turn, messageId: 'b', question: true, text: 'x'.repeat(17 * 1024) })).toBe('dropped');
+  });
+});
+
 describe('the contact door never drops a turn silently', () => {
   it('a co-member who may not write first (the switch went off) is held without a card, named as in the circle', async () => {
     const { door, holds } = base(() => ({ coMember: async () => ({ name: 'Cas' }) }));

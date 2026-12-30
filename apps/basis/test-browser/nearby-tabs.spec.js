@@ -1,5 +1,5 @@
 /**
- * NEARBY'S TWO TABS IN A REAL BROWSER: Gesprek (one stream by arrival: chat lines, and a card for each question asked
+ * NEARBY'S TWO TABS IN A REAL BROWSER: Chat (one stream by arrival: chat lines, and a card for each question asked
  * here and each circle offered here) and Vragen, each tab with a count of what is new; and the empty room, where no
  * part says it is empty and the tabs are still there.
  *
@@ -109,13 +109,13 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/'); await ready(page);
 });
 
-test('Gesprek: one stream by arrival, cards for a question and a circle; Vragen counts what is new', async ({ page }, testInfo) => {
+test('Chat: one stream by arrival, cards for a question and a circle; Vragen counts what is new', async ({ page }, testInfo) => {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
   const { webShowsNearbyTab } = await openNearby(page, { fill: true });
   expect(webShowsNearbyTab, 'the web paints no Nearby tab in the alpha — composed here as showNearby does').toBe(false);
 
-  // in the chat: opens on Gesprek
+  // in the chat: opens on Chat
   await expect(page.locator('.circle-nearby__panel--conversation')).toBeVisible();
   const kinds = await page.locator('[data-section="nearby-chat"] > .circle-nearby__chat-line, [data-section="nearby-chat"] > .circle-nearby__stream-card')
     .evaluateAll((els) => els.map((e) => e.dataset.streamKind ?? 'line'));
@@ -127,8 +127,8 @@ test('Gesprek: one stream by arrival, cards for a question and a circle; Vragen 
   await expect(page.locator('.circle-nearby__chat-line[data-message-id="m1"] .circle-nearby__chat-meta')).toContainText('Ans');
   // my own line says "you"; others' lines say who
   await expect(page.locator('.circle-nearby__chat-line[data-mine="true"] .circle-nearby__chat-meta')).toContainText('Jij');
-  // Gesprek is open, so seen; Vragen holds the new question and the new circle
-  expect(await tabLabel(page, 'conversation')).toBe('Gesprek');
+  // Chat is open, so seen; Vragen holds the new question and the new circle
+  expect(await tabLabel(page, 'conversation')).toBe('Chat');
   expect(await tabLabel(page, 'questions')).toBe('Vragen · 2');
   await page.screenshot({ path: testInfo.outputPath('gesprek.png'), fullPage: true });
 
@@ -160,7 +160,7 @@ test('hidden from the room ("even stil"): no stream and no field to talk in; one
   await expect(page.locator('[data-section="nearby-chat"]')).toHaveCount(0);
   await expect(page.locator('.circle-nearby__chat-input')).toHaveCount(0);
   await expect(page.locator('.circle-nearby__chat-off-line')).toHaveText('Je bent verborgen. Word zichtbaar om mee te praten.');
-  expect(await tabLabel(page, 'conversation'), 'nothing in a stream you cannot see counts as new').toBe('Gesprek');
+  expect(await tabLabel(page, 'conversation'), 'nothing in a stream you cannot see counts as new').toBe('Chat');
   // the controller itself refuses: a line said while hidden goes to no one, and says why
   expect(await page.evaluate(() => window.__nearbyTest.screen.say('hoi').then((r) => ({ ok: r.ok, reason: r.reason, notice: r.notice }))))
     .toEqual({ ok: false, reason: 'hidden', notice: 'chat_hidden_line' });
@@ -185,7 +185,7 @@ test('the empty room: no part says it is empty, the two tabs are still there', a
   page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
   await openNearby(page, { fill: false });
   await expect(page.locator('.circle-nearby__tab')).toHaveCount(2);
-  expect(await tabLabel(page, 'conversation')).toBe('Gesprek');
+  expect(await tabLabel(page, 'conversation')).toBe('Chat');
   expect(await tabLabel(page, 'questions')).toBe('Vragen');
   // not in the chat: opens on Vragen, which holds only the ask field
   await expect(page.locator('.circle-nearby__panel--questions')).toBeVisible();
@@ -206,7 +206,8 @@ test('the gear menu: the state line and the gear open it; Even stil hides you, Z
   const menu = page.locator('.circle-nearby__menu');
   await expect(menu).toBeHidden();
   await expect(page.locator('.circle-nearby__mine'), 'nothing about you stands on the page').toHaveCount(0);
-  await page.locator('.circle-nearby__gear').click();
+  await expect(page.locator('.circle-nearby__gear'), 'one gear: the global Settings').toHaveCount(0);
+  await page.locator('.circle-nearby__visibility-title').click();   // the state line is the door
   await expect(menu).toBeVisible();
   await expect(menu.locator('.circle-nearby__menu-title')).toHaveText('In de buurt instellen');
   await expect(menu.locator('.circle-nearby__here-label')).toHaveText(['Zichtbaar', 'Even stil', 'Helemaal uit']);

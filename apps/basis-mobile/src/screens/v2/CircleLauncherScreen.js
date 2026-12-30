@@ -12,8 +12,13 @@
  * the shared helpers; otherwise the empty states show + create is a no-op.
  * Flagged for device verification.
  */
+import { storageName } from '../../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
+import { markerVaultOver } from '../../../../basis/src/v2/enrolForgets.js';   // the device's plain marker vault (a removal's mark)
 import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
+import PartWindow from './PartWindow.js';
+import { MenuRow, ScreenHeader, CircleTabs } from './Parts.js';
+import { moreMenuRows, tileMenuRows, attachMenuRows, messageMenuRows } from '../../../../basis/src/v2/menuWindows.js';
 import { GOVERNANCE_OPEN_ACTION } from '../../../../basis/src/v2/governanceNotices.js';
 import { pendingEnrollOffer } from '../../../../basis/src/v2/enrollOffer.js';
 import { pinsOf, pinKey, paintablePins, openPin } from '../../../../basis/src/v2/plusPins.js';
@@ -21,7 +26,7 @@ import { dayHeader, dateLocaleOf } from '../../../../basis/src/v2/whenWords.js';
 import { ensureVandaagBook, expandedPage, customiseModel, customiseOp, vandaagLandingKey } from '../../../../basis/src/v2/vandaag.js';
 import { createScreenHead } from '../../../../basis/src/v2/screenHead.js';
 import { createReadMarks } from '../../../../basis/src/v2/readMarks.js';
-import { watchCircleChanges } from '../../../../basis/src/v2/headCircleWatch.js';
+import { watchCircleChanges, knowsNamedCircle } from '../../../../basis/src/v2/headCircleWatch.js';
 import { startTabFor, startScreenStillApplies, firstFrameTab, LAST_TAB_STORAGE_KEY } from '../../../../basis/src/v2/startScreen.js';
 import { meshCapable } from '@onderling/react-native/meshCapable';
 
@@ -31,31 +36,36 @@ const HAS_MESH = meshCapable();
 // The view the first frame paints, before the agent is there: the default start (Vandaag). A person's other start
 // moves it once, only while this view stands (startScreenStillApplies' `first`).
 const FIRST_VIEW = firstFrameTab() === 'screens' ? 'screens' : 'list';
-import { TRANSPORT_MODES } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
+import { TRANSPORT_MODES, wakeSwitchShown } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
+import { pushInThisBuild } from '../../v2/nativePush.js';
 import { noticeWants } from '../../../../basis/src/v2/noticeSettings.js';
+import { readCircleCardFile } from '../../../../basis/src/v2/circleFileView.js';   // a card's file: the receiver's type and name
+import { openFileWithPhone, fileOpenWords } from '../../core/fileSave.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
-import { faceNoticeFor } from '../../../../basis/src/v2/nearbyRoomBinding.js';
+import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../../../basis/src/v2/nearbyRoomBinding.js';
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
-import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../../../basis/src/v2/nearbyIdentity.js';
+import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor, nearbyAppearLine } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
+import { nearbyFirstOpenIntro } from '../../../../basis/src/v2/introDeck.js';   // the introduction's Nearby words, the first open
 import { nearbyWizardStep, nearbyWizardPress, nearbyCardTags } from '../../../../basis/src/v2/nearbyWizard.js';
-import { nearbyTabs } from '../../../../basis/src/v2/nearbyTabs.js';
+import { nearbyTabs, nearbyTabHolding } from '../../../../basis/src/v2/nearbyTabs.js';
 import { nearbyStream, nearbyTabNews } from '../../../../basis/src/v2/nearbyStream.js';
 import { nearbyMenu, nearbyHereChoose } from '../../../../basis/src/v2/nearbyMenu.js';
-import { pushContactReply, subscribeContactReplies } from '../../core/contactReplyInbox.js';
+import { subscribeContactReplies } from '../../core/contactReplyInbox.js';
 import { buildContactUnread, totalUnread, sealedContactSeenStore } from '../../../../basis/src/v2/contactUnread.js';
 import { createCircleSeenMarks, circleSeenMarksIo } from '../../../../basis/src/v2/circleSeenMarks.js';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import Constants from 'expo-constants';
 import { View, Text, Pressable, ScrollView, StyleSheet, BackHandler, Modal, Alert, findNodeHandle, NativeModules, AppState, Image, Share } from 'react-native';
-import { useTheme } from './themeContext.js';
+import { CONTACT_NKN_CHOICES, nknSettingsState, nknSettingsArgs } from '../../../../basis/src/v2/contactNkn.js';
+import { useTheme, useSetLookSeed } from './themeContext.js';
 import DeliveryChip from '../../rn/DeliveryChip.js';
 import { FAB_CLEARANCE, PERSONA_BUTTON, SETTINGS_BUTTON_GAP } from './fab.js';
 // The status bar overlaps a full-screen View on Android/iOS. Every screen in this file draws its own
 // header bar at the very top of `styles.page`, so the inset belongs to that style — see `makeStyles`.
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createKeptCircles, keptCircleRow, keptPictureView, mayKeepPicture } from '../../../../basis/src/v2/keptPicture.js';   // the kept picture: shown until the live state is caught up
+import { createKeptCircles, keptCirclesStorage, keptCircleRow, keptPictureView, mayKeepPicture } from '../../../../basis/src/v2/keptPicture.js';   // the kept picture: shown until the live state is caught up
 // Network-change sources for the Nearby re-announce. AppState is always available; netinfo is an OPTIONAL
 // peer, so it is loaded defensively — a shell without it keeps foreground-return detection and simply loses
 // the in-foreground Wi-Fi-switch case.
@@ -73,12 +83,10 @@ import {
   defaultViewModeFromPolicy,
   // per-circle activity preview + unread badge.
   buildTilePreviews, seenOnLeave, subscribeActiveCircle, subscribeTileChanges,
-  // claim-router hook (mirror claimed tasks to my own circle).
-  makeAfterClaimHook,
   // Nearby model + label helpers (the action map + banner rule are SHARED with web — invariant 3).
-  buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS,
-  nearbyVisibilityKey, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
-  createConnectionPoints, adoptExistingRelay,
+  buildNearbyModel, NEARBY_ACTION_LABELS, NEARBY_ASK_LABELS, NEARBY_INVITE_LABELS, NEARBY_INVITE_NOTES,
+  nearbyStateLine, createNearbyScreen, POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus,
+  createConnectionPoints, adoptExistingRelay, inviteRelayUrl, removingForgetsRelaySetting, takeUpPointByHand, withRiddenCircles, pointCarriesLine, pointRemoveImpactLines,
   // "My things" private notes-list.
   myThingsFromListFiles,
   // circle-scoped event stream + per-row action chips.
@@ -91,10 +99,8 @@ import {
   MEMBERSHIP_LANE,
   // the small kind chip on a conversation item (the shared item-kind vocabulary)
   itemKindChip,
-  // "Never share my global address" — the publication lock (web parity).
-  shareableAddress,
   // Taken (tasks) tab — task-store item → stream-row projection (shared web≡mobile).
-  buildTaskRows, taskStatusShown,
+  buildTaskRows, taskStatusShown, taskRowItem,
   // the /transports line (the mode by its label; shared with web)
   transportsStatusLine,
   // per-circle bottom tabs from policy.features (v2 §1).
@@ -113,7 +119,7 @@ import {
   // δ.2 — per-message delivery state for optimistic circle chat sends.
   createAppDeliveryMap,
   // Phase 2 — shared circle chat send primitives (optimistic event + best-effort fan-out).
-  circleChatMessageEvent, broadcastCircleFanOut,
+  circleChatMessageEvent,
   // Phase 3 — the shared circle label→candidate lookup (base items + app-qualified live fetch).
   makeCircleLookup,
   // Composer parity — the classic shell's slash-command suggest, shared so mobile renders the same set.
@@ -121,12 +127,13 @@ import {
   // beginFormFollowUp/completeMultiFieldFollowUp drive the 2+-field inline form (parity with web).
   beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp,
   // Shared one-line bot reply (verb-aware Added:/Completed:) + Part D catalogue scoping (drops /me etc.).
-  circleReplyText, scopeCatalogueToApps,
+  circleReplyText, circleReplySaid, scopeCatalogueToApps,
   // B (circle bot) — dispatch primitives to run an interpreted command in the circle.
   parseInput, resolveDispatch, runDispatch, scopeReadyDispatch, executeBulkDispatch,
   statingPolicyStore, saveCircleSettings,
   // profile-update propagation — the silent "pull-me" entry kind (the roster PULL trigger).
 } from '@onderling-app/basis';
+import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';   // the open Tasks tab follows its circle (the Lists tab's way)
 // B (circle bot) — v2 free-text→LLM→command surface (shared with web). Deep-imported like the other
 // v2 modules (circleChatReceiver etc.) since they're not on the basis barrel.
 // S6.A — manifest-driven inline buttons on bot replies (the resurrected inline menu), shared with web.
@@ -154,10 +161,9 @@ import { gateRefusalKey } from '../../../../basis/src/v2/circleActGate.js';   //
 import { buildCapabilityMatrix, renderMobile } from '@onderling/app-manifest';
 // S6.C — per-user surface preference (inline / screen / minimal), shared selector + the mobile store.
 import { selectSurfaceButtons } from '../../../../basis/src/v2/surfacePref.js';
-import { SHARE_NKN_ADDRESS_PARAM_KEY } from '../../../../basis/src/v2/addressSharing.js';
 // "only you" vs "whole circle" — message scope (data property; the badge renders it).
 import { scopeForReply } from '../../../../basis/src/v2/messageScope.js';
-import { buildFindExtras } from '@onderling/kring-host/findExtras';
+import { buildFindExtras } from '../../../../basis/src/v2/offeringFit.js';
 // S6.D — is the conversational "chat" projection LLM-enriched here? (user LLM + circle permits)
 import { resolveChatAi } from '../../../../basis/src/v2/chatAi.js';
 import { surfacePrefStore } from '../../core/surfacePrefStore.js';
@@ -165,10 +171,10 @@ import MultiFieldFormBubble from '../../rn/MultiFieldFormBubble.js';   // 2+-fie
 import { addressesBot, stripBotTag } from '../../../../basis/src/v2/circleDispatch.js';
 import { createPeek } from '../../../../basis/src/v2/circlePeek.js';
 import { doorOnly } from '../../../../basis/src/ownActions.js';   // the door a turn came through, and only that, down to the waist
-import { createAssistantEngine, assistantReplyText } from '../../../../basis/src/v2/assistantEngine.js';
+import { createAssistantEngine } from '../../../../basis/src/v2/assistantEngine.js';
 import { followUpClaim } from '../../../../basis/src/v2/assistantFollowUp.js';
 import { revealedMemberLabel } from '../../../../basis/src/v2/circleViewAs.js';
-import { labelShown } from '../../../../basis/src/v2/personLabel.js';
+import { labelShown, nameShown } from '../../../../basis/src/v2/personLabel.js';
 import { resolveCircleLlm } from '../../../../basis/src/v2/llmPicker.js';
 // Phase 4 §9/§10 — the settings-surface transport state (relayPref) + the shared composer built-in classifier (G17).
 import { resolveRelayUrl, asyncStorageRelayIo } from '../../../../basis/src/v2/relayPref.js';
@@ -187,6 +193,10 @@ import {
 import { createOnboardingFlags, asyncStorageOnboardingIo, keyCardPending } from '../../../../basis/src/v2/onboardingFlags.js';
 import { alphaViewModes, alphaViewMode, isAlphaTab } from '../../../../basis/src/v2/alphaSurface.js';
 import { chatComposerVisible } from '../../../../basis/src/v2/circleTabs.js';
+import { circleHeadBack, backToCircle, circleViewHead } from '../../../../basis/src/v2/circleHead.js';
+import { backText, CHAT_LINE_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { chatLineFoot, chatLineFace, chatLineFile } from '../../../../basis/src/v2/chatLine.js';
+import { chatLineStyles } from './partStyles.js';
 import { buildOnboardingTemplate } from '../../../../basis/src/v2/onboardingTemplate.js';
 import { startGuidedSetup } from '../../../../basis/src/v2/guidedSetup.js';
 import { onboardingTurn, answerOnboarding, parseOnboardingAction } from '../../../../basis/src/v2/onboardingChat.js';
@@ -198,6 +208,8 @@ import {
 // in the kaartjes, instead of routed through the tool-selection prompt (→ null → fallback).
 import { answerHelpViaLlm } from '../../../../basis/src/v2/help/helpLlm.js';
 import { helpCardsDeck as helpDeck } from '../../../../basis/src/v2/help/helpCards.js';   // the site's cards + the app's how-to cards
+// the admin's addresses from the invite go into the peer graph before the redeem (web twin: circleApp's join)
+import { decodeInvite as decodeInviteForPopulate, populateAdminAddressesFromInvite } from '../../../../basis/src/core/wizards/joinGroupState.js';
 // OBJ-2 membership — reuse the classic RN join wizard + the camera scanner + the shared invite glue.
 import JoinGroupWizardModal from '../../../../basis/src/rn/wizards/joinGroupWizardModal.js';
 import CreateGroupWizardModal from '../../../../basis/src/rn/wizards/createGroupWizardModal.js';
@@ -205,26 +217,30 @@ import QrScannerModal from '../../rn/QrScannerModal.js';
 import EnrollDeviceModal from './EnrollDeviceModal.js';
 import CeremonyFlowModal from './CeremonyFlowModal.js';
 import { useContactLensSheet } from '../../../../basis/src/rn/ContactLensSheet.js';
-import { SCAN_TARGETS, scanOpResultWords } from '../../../../basis/src/v2/scanRoute.js';
+import { SCAN_TARGETS, scanOpResultWords, botAddConfirm } from '../../../../basis/src/v2/scanRoute.js';
+import { keepRelayCode } from '../../../../basis/src/v2/inviteDeepLink.js';   // a scanned invite's relay tester code
+import { addBotToGraph } from '../../../../basis/src/v2/addBot.js';
 import { opFormOrRun } from '../../../../basis/src/forms/opFormOrRun.js';
 import { makePickerFetcher } from '../../../../basis/src/forms/pickerChoices.js';
-import { contactPointAdopter, useRelayQuestion, relayQuestion } from './RelayQuestionModal.js';
+import { contactPointAdopter, useRelayQuestion, relayQuestion, readKnownRelay } from './RelayQuestionModal.js';
 // basis's own ops on the agent's waist. Mobile has ASSEMBLED this table since the chat era
 // (`hostOps.js`) but only ChatScreen ever held one, so the v2 drawer's rows dispatched
 // `callSkill('basis', …)` into an agent that had never heard of the app. Same table, mounted where the
 // shell we ship can reach it.
 import OpPageModal from './OpPageModal.js';
-import { attachEntriesFor, attachEntryForType } from '../../../../basis/src/v2/attachEntries.js';
+import { attachEntriesFor, attachEntryForType, attachFormOp, attachEntryArgs, attachEntryPinnable } from '../../../../basis/src/v2/attachEntries.js';
 import { readInviteUsage, joinedSince, memberIdsOf } from '../../../../basis/src/v2/inviteUsage.js';
 import { cardForCreatedItem, composerArgs } from '../../../../basis/src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../../../basis/src/core/embedButtons.js';
 import { pickRowText } from '../../../../basis/src/v2/rowText.js';
-import { makeOpAvailability } from '../../../../basis/src/v2/opAvailability.js';
+import { makeOpAvailability, adminStateOf } from '../../../../basis/src/v2/opAvailability.js';
 import { composerReplyToStream } from '../../../../basis/src/v2/composerReply.js';
 import { cardSummary } from '../../../../basis/src/v2/cardSummary.js';
-import { mountPhoneAppOps } from '../../core/phoneAppOps.js';   // the lists + basis's ops on the waist, composed once
+import { mountPhoneAppOps } from '../../core/phoneAppOps.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';   // the lists + basis's ops on the waist, composed once
 import { openFilePicker as openMobileFilePicker } from '../../core/filePicker.js';
-import { QrCodeView } from '@onderling/react-native/qr/view';
+import QrWithNote from './QrWithNote.js';
 import { buildCircleInviteUri } from '../../../../basis/src/v2/circleInvite.js';
 import { feedHouseholdRoster } from '../../../../basis/src/v2/householdRosterPairing.js';
 // Conversation memory — recent circle turns woven into the bot's interpret context.
@@ -245,9 +261,12 @@ import { sealedAnswer } from '../../../../basis/src/v2/circlePodProducer.js';
 // image seals per-circle instead of being refused. Do NOT reimplement sealing in the shell.
 import { circleMediaBucket, getCircleMediaComposition, circlePictureResolver } from '../../core/circleMedia.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../../../basis/src/v2/profileMediaReseal.js';
-import { openMediaFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { openMediaFilePicker, openCircleFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
+import { buildMediaCardModel } from '../../core/mediaCardModel.js';
+import { circleFileMessage } from '../../../../basis/src/core/handlers/mediaEmbed.js';
 import { resolveSealedThumbUri } from '../../core/mijHost.js';
 import { loadPersonaAvatar } from '../../../../basis/src/v2/personaAvatar.js';
+import { headerColourSeed } from '../../../../basis/src/v2/looks.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../../../basis/src/v2/personaSet.js';
 import PersonaSwitcherModal from './PersonaSwitcherModal.js';
 import FaceView from './FaceView.js';
@@ -256,9 +275,10 @@ import CircleMandatePicker from './CircleMandatePicker.js';
 import { buildCircleLlmProviders } from '../../../../basis/src/v2/circleLlmProviders.js';
 import { createClarifyingDispatch } from '../../../../basis/src/v2/clarifyingDispatch.js';
 // the shared confirm gate at the dispatch waist (mobile presenter: Alert.alert, destructive style).
-import { runConfirmGate, alertConfirmPresenter } from '../../core/confirmDispatch.js';
+import { runConfirmGate, windowConfirmPresenter } from '../../core/confirmDispatch.js';
 import { createUserLlmDefaultStore, asyncStorageUserLlmIo } from '../../../../basis/src/v2/userLlmDefault.js';
-import { buildUserLlmRuntime, validateUserLlmConfig, ownModelOf, ownRouteOf } from '../../../../basis/src/v2/userLlmRuntime.js';
+import { buildUserLlmRuntime, validateUserLlmConfig, ownModelOf, ownRouteOf, circleRoutesOf } from '../../../../basis/src/v2/userLlmRuntime.js';
+import { circleAssistantReply, sendOnceLine } from '../../../../basis/src/assistant/circleWords.js';
 import { t, lang } from '../../core/localisation.js';
 import {
   makeCirclePolicyStoreRN, makeMemberOverrideStoreRN, makeAvailabilityStoreRN,
@@ -275,7 +295,6 @@ import {
 // δ.1 — per-screen materialized-blocks cache (cache-first render).
 import { makeScreenBlocksCacheRN } from '../../core/screenBlocksCacheStorageRN.js';
 import CircleSettingsScreen from './CircleSettingsScreen.js';
-import CircleOverrideScreen from './CircleOverrideScreen.js';
 // the mobile list-screen surface (web≡mobile).
 import CircleListScreen from './CircleListScreen.js';
 // D-mig-mobile-1b — list-screen config is now SOURCED from the projected manifest
@@ -295,6 +314,8 @@ import {
 import CircleRecordScreen from './CircleRecordScreen.js';
 import CircleAvailabilityScreen from './CircleAvailabilityScreen.js';
 import CircleViewAsScreen from './CircleViewAsScreen.js';
+import { sendOfferingAsk } from '../../../../basis/src/v2/offeringAskForm.js';   // Ask on a member's card
+import { askMatchThreadId } from '../../../../basis/src/v2/askMatches.js';
 import CircleMemberCardScreen from './CircleMemberCardScreen.js';   // §2 — member-persona card + self-view
 import CircleAdvisorScreen from './CircleAdvisorScreen.js';
 import CircleOfferingEditorScreen from './CircleOfferingEditorScreen.js';
@@ -303,35 +324,46 @@ import CircleRulesScreen from './CircleRulesScreen.js';
 import { changeRulesDoor, readCircleRules, rulesForSave } from '../../../../basis/src/v2/governanceDoors.js';
 import CircleRulesConsentScreen from './CircleRulesConsentScreen.js';
 import CircleTabBar, { PlusDialButtons } from './CircleTabBar.js';
+import { landStartLine } from '../../rn/StartLineCover.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY } from '../../../../basis/src/v2/plusDial.js';
 import CircleScreenView from './CircleScreenView.js';
 import PersonaButton from './PersonaButton.js';
-import { connectedAtRelay } from '../../../../basis/src/v2/mijWords.js';
+import { watchRelayConnected } from '../../../../basis/src/v2/connectionWatch.js';
 import CircleRecipeEditorScreen from './CircleRecipeEditorScreen.js';
 import VandaagCustomiseModal from './VandaagCustomiseModal.js';
 import VandaagPlusModal from './VandaagPlusModal.js';
 import { createPlusThread, plusThreadId } from '../../../../basis/src/v2/plusThread.js';
+import { heldCardAnswer } from '../../../../basis/src/v2/connectionYes.js';   // a connected program's card (web twin)
 import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
-import { plusSuggestionPool, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
+import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
+import { sendCircleLine, appendCircleLine, fanCircleLine } from '../../../../basis/src/v2/circleLine.js';
+import { sendContactLine } from '../../../../basis/src/v2/passLine.js';
+import { circleReplyRows, contactReplyRows } from '../../../../basis/src/v2/passedReply.js';
 import { circleListsFor } from '../../../../basis/src/v2/circleGate.js';
-import { circleAvailabilityFor } from '../../../../basis/src/v2/opAvailability.js';
+import { circleAvailabilityFor, viewerAdminState } from '../../../../basis/src/v2/opAvailability.js';
 import { usageRows } from '../../../../basis/src/v2/actionFrequency.js';
 import { isPairCircleId } from '../../../../basis/src/v2/pairCircleId.js';
 import { saveNameCard, nameCardWords, keySnoozeUntil } from '../../../../basis/src/v2/onboardingStrip.js';
 import MnemonicCreateScreen from '../MnemonicCreateScreen.js';
+import OwnerPhraseTypeBack from './OwnerPhraseTypeBack.js';
+import { revealSaid } from '../../../../basis/src/v2/ownerPhraseWords.js';
 import ContactsScreen from './ContactsScreen.js';
 import { contactOpenTarget, tileCircles, helpDoorTarget } from '../../../../basis/src/v2/helpContact.js';
 import ContactThreadScreen from './ContactThreadScreen.js';
 // objective L · Phase 2 — the Contacten roster feeds CircleShareScreen's out-of-circle recipient picker.
-import { loadContactRoster, sealedContactNameStore } from '../../../../basis/src/v2/contactsSource.js';
+import { loadContactRoster, sealedContactNameStore, threadRowFor } from '../../../../basis/src/v2/contactsSource.js';
+import { FEEDBACK_CARD } from '../../core/feedbackCard.js';
 import { circleOfferingDraftIo } from '../../../../basis/src/v2/circleOfferingDraft.js';
 import { phoneConnectionPointsIo } from '../../core/connectionPointsRN.js';   // sealed at rest on the phone
+import { saveRelaySetting, applyRelaySetting, phonePointTakeUp } from '../../core/relaySettingRN.js';
+import { forgetCircleSealStrategies } from '../../core/circlePods.js';   // a retire re-keys: the seal strategies are read again
 import { showsBotActionsSetting } from '../../../../basis/src/v2/surfacePref.js';
 import CircleNoticeboard from './CircleNoticeboard.js';
 import CircleListsScreen from './CircleListsScreen.js';   // composable lists (web≡mobile)
 import CircleShareScreen from './CircleShareScreen.js';   // objective L — cross-circle share UI (web≡mobile)
-import CircleProfileScreen from './CircleProfileScreen.js';
+import { useMeBlocks } from './useMeBlocks.js';
+import { meActionsMobile } from '../../../../basis/src/v2/meActionProjection.js';
 import ShareMyContactScreen from './ShareMyContactScreen.js';
 import { bootMark } from '../../../../basis/src/log/bootTimeline.js';
 import CircleBlockedScreen from './CircleBlockedScreen.js';
@@ -340,25 +372,36 @@ import CircleAdvancedScreen from './CircleAdvancedScreen.js';
 import CircleAdminPanelScreen from './CircleAdminPanelScreen.js';
 import CircleMyDataScreen from './CircleMyDataScreen.js';
 import SettingsHomeScreen, { CircleSettingsChooserScreen } from './SettingsHomeScreen.js';
-import { settingsGroupFor, settingsGroupForAction, settingsBackFor } from '../../../../basis/src/v2/settingsHome.js';
-import { personaPanelModel } from '../../../../basis/src/v2/personaPanel.js';
+import { settingsGroupFor, settingsGroupForAction, settingsBackFor, SETTINGS_PAGE_CHROME } from '../../../../basis/src/v2/settingsHome.js';
+import { personaPanelModel, mePanelView } from '../../../../basis/src/v2/personaPanel.js';
 import PersonaPanelSheet from './PersonaPanelSheet.js';
 import { todayTopBlocks } from '../../../../basis/src/v2/mijScreen.js';
 import { resolveMobileRelayUrl } from '../../core/agentBundle.js';
 // invite parity (J-NP3 + the invite-carries-endpoint decision) — the same policy/storage reads web's
 // showCircleInvite does, so a mobile-built invite carries the SAME disclosure + endpoint fields.
-import { loadCircleStoragePod } from '../../../../basis/src/v2/circleStoragePolicy.js';
+import { loadCircleStoragePod, circleKeepsSharedPod } from '../../../../basis/src/v2/circleStoragePolicy.js';
 // OPBERGEN (Frits 2026-09-24): out of sight — put away by the person, or not held on this device — one fact (web parity)
 import { splitBySight, SIGHT } from '../../../../basis/src/v2/circleSight.js';
+// Circles and Contacts are one kind of list: one row, one header, one name filter (web parity: web/v2/listRow.js)
+import { circleRowView, filterByName } from '../../../../basis/src/v2/listRows.js';
+import { circleTint } from '../../../../basis/src/v2/theme.js';
+import { ListRow, ListHeader } from './ListRow.js';
+import AddWindow, { AddRows } from './AddWindow.js';
+import { addWindowFor } from '../../../../basis/src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
 import { makeSyncSelection } from '../../../../basis/src/v2/syncSelection.js';
 import CircleMijScreen from './CircleMijScreen.js';   // mij#personas — the "Mij → persona's" surface (replaces the single-persona About-me content, web parity with openAboutMePanel)
 import IntroDeckModal from './IntroDeckModal.js';   // the introduction's seven cards (web twin: web/v2/introDeck.js)
 import { firstOpenThen } from '../../../../basis/src/v2/firstOpen.js';   // the first open's doors (web twin: showFirstOpen)
 import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §5 — governance surface (web≡mobile)
-import { bindCircleGovernance, openPolicyProposals, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
+import { createOpenDecisions } from '../../../../basis/src/v2/openDecisions.js';
+import { FALLBACK_OFFER_ACTION } from '../../../../basis/src/v2/addressFallback.js';
+import { createProposalCounts } from '../../../../basis/src/v2/proposalCounts.js';
+import { bindCircleGovernance, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
+import { onCirclePolicyChange } from '../../../../basis/src/v2/circlePolicyStore.js';   // the open circle follows its policy
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
 import { launcherListPaint } from './launcherListPaint.js';
 import { bootFailureNotice, storedValueRefusedNotice } from '../../../../basis/src/v2/bootFailure.js';
+import { storeNoticeView } from '../../../../basis/src/v2/storeNotice.js';
 import { DEVELOPER_PARAM_KEY } from '../../../../basis/src/v2/paramsService.js';
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
@@ -396,7 +439,7 @@ const CIRCLE_LLM_APPS = (process.env.EXPO_PUBLIC_CIRCLE_LLM_APPS || '').split(',
 // path is exercised there). The remaining path — a real signed-in Solid pod —
 // stays the live-pod tail.
 const circleSearchVectorStore = (AsyncStorage && typeof AsyncStorage.getItem === 'function')
-  ? sealedLocalBackend(createAsBackend({ AsyncStorage, scope: 'cc-circle-rag' }), { scope: 'cc-circle-rag' })
+  ? sealedLocalBackend(createAsBackend({ AsyncStorage, scope: storageName('circleRag') }), { scope: storageName('circleRag') })
   : createMemoryBackend();
 
 // Sealed media: the per-circle composition (ONE dev bucket per app session, the compositions cached per circle) lives
@@ -437,10 +480,9 @@ const DEFAULT_SCREEN_RECIPE = Object.freeze({
  * too, where it has always been a global overlay.
  */
 function PersonaEditor({
-  personaId, onClose, styles, callSkill, circles = [],
+  personaId, onClose, callSkill, circles = [],
   emitMemberProps = null, lastShared = null, resealMediaForCircle = null, profilePicture = null,
 }) {
-  const sheetCap = useSheetCap(0.85);   // the card's cap in window pixels (sheetCap.js)
   // Which circles can carry a picture right now (a seal strategy for their media) — Mij does not offer the picture
   // where a share would have to drop it, and says why (web parity: circleApp's `carriesMedia`).
   const [carriesMedia, setCarriesMedia] = useState(() => new Map());
@@ -462,27 +504,23 @@ function PersonaEditor({
   }, [personaId, circles]);
   const canCarryMedia = useCallback((cid) => (carriesMedia.has(cid) ? carriesMedia.get(cid) : null), [carriesMedia]);
   return (
-    <Modal visible={!!personaId} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.panelBackdrop}>
-        <View style={[styles.panelCard, sheetCap]} testID="circle-aboutme-panel">
-          <View style={styles.panelHead}>
-            <Text style={styles.panelTitle}>{t('circle.mij.title')}</Text>
-            <Pressable onPress={onClose} testID="circle-aboutme-panel-close">
-              <Text style={styles.panelClose}>✕</Text>
-            </Pressable>
-          </View>
-          {personaId ? (
-            <CircleMijScreen
-              callSkill={callSkill} emitMemberProps={emitMemberProps} lastShared={lastShared}
-              resealMediaForCircle={resealMediaForCircle} profilePicture={profilePicture}
-              personaId={personaId} circles={circles} canCarryMedia={canCarryMedia}
-            />
-          ) : null}
-        </View>
-      </View>
-    </Modal>
+    // the shared window (PartWindow): title, ✕, a touch outside, the back key and a swipe down close it; it scrolls,
+    // and has no Save at its foot (only the name has its own Save beside it)
+    <PartWindow visible={!!personaId} title={t('circle.mij.title')} onClose={onClose} testID="circle-aboutme-panel">
+      {personaId ? (
+        <CircleMijScreen
+          callSkill={callSkill} emitMemberProps={emitMemberProps} lastShared={lastShared}
+          resealMediaForCircle={resealMediaForCircle} profilePicture={profilePicture}
+          personaId={personaId} circles={circles} canCarryMedia={canCarryMedia}
+        />
+      ) : null}
+    </PartWindow>
   );
 }
+
+// A page under the settings button (its home, a group, the circle chooser, the log report, Advanced) stands in the frame
+// by the shared rule (web's too): the bar shows, no tab is lit (Settings is on none), and no gear
+const settingsPageBar = (openSettings) => ({ active: SETTINGS_PAGE_CHROME.activeTab, onSettings: SETTINGS_PAGE_CHROME.gear ? openSettings : null });
 
 function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, onSettings = null, overlay = null, hasMesh = false, plus = null, plusSheet = null, children }) {
   // The tab frame paints the app's GROUND. It used to be a bare `flex: 1` View, which is transparent,
@@ -491,6 +529,7 @@ function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, 
   // Advanced tab was where that showed; the frame is where it belongs, because a screen should not have
   // to remember to paint the ground it did not choose to stand on.
   const theme = useTheme();
+  const barRef = useRef(null);
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.paper }}>
       <View style={{ flex: 1 }}>{children}</View>
@@ -507,7 +546,10 @@ function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, 
       ) : null}
       <PlusDialButtons plus={plus} />
       {plusSheet}
-      <CircleTabBar active={active} onSelect={onSelect} badges={badges} hasMesh={hasMesh} plus={plus} />
+      {/* the bar laid out: the start's line lands on its top edge (once per start, StartLineCover.js) */}
+      <View ref={barRef} onLayout={() => barRef.current?.measureInWindow?.((x, y) => landStartLine(y))} collapsable={false}>
+        <CircleTabBar active={active} onSelect={onSelect} badges={badges} hasMesh={hasMesh} plus={plus} />
+      </View>
     </View>
   );
 }
@@ -549,6 +591,7 @@ export default function CircleLauncherScreen({
   onContactLinkDone = null,
   // THE FIRST OPEN's door the welcome chose (basis/src/v2/firstOpen.js), run once the launcher is up, then cleared
   firstOpenDoor = null,
+  openPointsRequest = 0,
   onFirstOpenDoorDone = null,
   // cluster J — the OidcSessionRN ref (App.js:187), the Solid session the pod writer authenticates with.
   sessionRef = null,
@@ -566,6 +609,9 @@ export default function CircleLauncherScreen({
   onStartOver = null,
   storedRefusal = false,
   onDismissStoredRefusal = null,
+  // The stores holding data this phone could not read (`notReadableStores()`, App.js follows the register): said
+  // through the one shared notice, never dismissed while it stands.
+  unreadableStores = [],
   // The circle's policy on the governance lane (App.js builds it): stated here when an admin saves and when the
   // create wizard writes a new circle's first policy.
   circlePolicyLane = null,
@@ -574,6 +620,8 @@ export default function CircleLauncherScreen({
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   const [circles, setCircles] = useState([]);
+  // a circle's name as the launcher shows it (Contacten's questions section names the circle a question was asked in)
+  const circleNameOf = useCallback((id) => circles.find((c) => c?.id === id)?.name ?? null, [circles]);
   // the circles an admin removed this person from: marked, read-only tiles until closed — never in `circles`, which
   // sharing, invites and presence read
   const [removedCircles, setRemovedCircles] = useState([]);
@@ -594,7 +642,7 @@ export default function CircleLauncherScreen({
   // THE KEPT CIRCLES LIST (`keptPicture.js`): the last caught-up list, sealed, read once the content key is there, painted
   // instead of the loading line until the list is read. A tap on a kept tile is remembered and opens the circle once
   // the live list holds it.
-  const keptCirclesStore = useMemo(() => createKeptCircles(sealedKeyValue(AsyncStorage, { name: 'the kept circles list', strict: true, waitForKey: true })), []);
+  const keptCirclesStore = useMemo(() => createKeptCircles(keptCirclesStorage(AsyncStorage)), []);
   const [keptCircles, setKeptCircles] = useState(null);
   const keptOpenRef = useRef(null);
   useEffect(() => {
@@ -614,7 +662,7 @@ export default function CircleLauncherScreen({
   const personClockRef = useRef(null);
   useEffect(() => { selectedIdRef.current = selected?.id ?? null; }, [selected]);
   // M3 — sub-view within the launcher: 'list' | 'availability' | 'detail'
-  // | 'settings' | 'override'.  `selected` carries the active circle for
+  // | 'settings'.  `selected` carries the active circle for
   // detail/settings/override.
   // Boot lands on CIRCLES ('list') for now (Frits, 2026-08-31) — the social front door, not the
   // screen manager. The landing choice is to become a SETTING later, "last used" among its options.
@@ -624,6 +672,7 @@ export default function CircleLauncherScreen({
   const [relayKnown, setRelayKnown] = useState(true);
   useEffect(() => { relayQuestion.knows().then(setRelayKnown).catch(() => {}); }, [view]);
   const [settingsGroupId, setSettingsGroupId] = useState(null);   // which settings group's screen is open (the gear on Mij)
+  const [settingsFocus, setSettingsFocus] = useState(null);   // the section "Find a setting" opened that screen at (marked briefly)
   // the screen state for the feedback prefill; the builtin names its kind (feedbackScreenId), never a circle's name
   const feedbackScreenRef = useRef(null);
   feedbackScreenRef.current = () => ({ inCircle: view === 'detail', screen: view, settingsGroup: settingsGroupId });
@@ -660,7 +709,9 @@ export default function CircleLauncherScreen({
       // switch (OFF by default) the Settings toggle reads back — consolidated from the bare
       // AsyncStorage key into the parameter register (device scope).
       const wakeNudges = bundle?.agent?.getParamValue?.('wake.nudges') === true;
-      setCircleTransport({ mode, relayUrl, relayConnected: !!relayUrl, canWakePush: true, wakeNudges });
+      // pushBuilt: this build carries push (a build without it greys the switch and shows it off: wakeSwitchShown)
+      const pushBuilt = pushInThisBuild();
+      setCircleTransport({ mode, relayUrl, relayConnected: !!relayUrl, canWakePush: true, pushBuilt, wakeNudges: wakeSwitchShown({ on: wakeNudges, pushBuilt }) });
     } catch { setCircleTransport(null); }
   }, []);
   useEffect(() => { loadCircleTransport(); }, [loadCircleTransport]);
@@ -668,29 +719,11 @@ export default function CircleLauncherScreen({
   // the SAME handlers the /set-relay + /transport-mode composer built-ins use (invariants #1/#2).
   const onCircleControl = useCallback(async (opId, args) => {
     if (opId === 'set-relay') {
-      // Mirror web's applyRelayUrl (circleApp.js): persist → read the STORED value BACK (so the
-      // confirmation reflects what was saved, never the raw input) → live-reconnect → return
-      // {ok, effective, error} so the caller reports the truth. Failures are SURFACED, not
-      // swallowed — a swallowed `.set` TypeError is exactly what hid the never-persisted bug
-      // (commit 7de8b661). asyncStorageRelayIo is the raw IO { load, save } (NOT { get, set }).
-      const io = asyncStorageRelayIo(AsyncStorage);
-      let saveError = null;
-      try { await io.save(args?.clear ? '' : String(args?.url ?? '')); }
-      catch (err) { saveError = err?.message ?? String(err); }
-      // The register is the authority (device-params consolidation); the bare key stays the
-      // pre-boot connect cache. Fire-and-forget — the read-back below reports the cache truth.
-      bundle?.callSkill?.('params', 'set-param', { key: 'relay.url', value: args?.clear ? '' : String(args?.url ?? '') })
-        .catch(() => { /* the cache stands */ });
-      let effective = '';
-      try { effective = resolveRelayUrl(await io.load(), process.env.EXPO_PUBLIC_CIRCLE_RELAY_URL) || ''; }
-      catch { /* read-back best-effort */ }
-      let reconnect = { ok: true };
-      if (!saveError) {
-        try { reconnect = (await bundle?.reconnectPeer?.()) ?? { ok: true }; }
-        catch (err) { reconnect = { ok: false, error: err?.message ?? String(err) }; }
-      }
+      // the phone's one set-relay (relaySettingRN.js, web twin applyRelayUrl): saved, read back, dialled live; then the
+      // launcher's transport line follows
+      const r = await applyRelaySetting(bundle, args?.clear ? '' : String(args?.url ?? ''), AsyncStorage);
       loadCircleTransport();
-      return { ok: !saveError && reconnect?.ok !== false, effective, error: saveError ?? reconnect?.error ?? null };
+      return r;
     }
     if (opId === 'transport-mode' && TRANSPORT_MODES.includes(String(args?.mode))) {
       // One home, one application point (web parity): the kind-gated write; realAgent's set-param
@@ -735,6 +768,7 @@ export default function CircleLauncherScreen({
   // the same set-relay path the settings use.
   const { askRelayIfNone, relayQuestionModal } = useRelayQuestion(
     useCallback((url) => onCircleControl('set-relay', { url }), [onCircleControl]),
+    bundle?.callSkill ?? null,
   );
   // the contact (bot/peer) whose DM thread is open under the Contacten tab.
   const [contactThread, setContactThread] = useState(null);
@@ -763,8 +797,8 @@ export default function CircleLauncherScreen({
     try {
       const turns = (await bundle?.contactChannel?.rehydrateAll?.()) ?? [];
       setContactTurns(turns);
-      loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames })
-        .then((rows) => setContactBook(Object.fromEntries((rows ?? []).filter((r) => r?.contactId).map((r) => [r.contactId, { name: r.name ?? null, pairCircleId: r.pairCircleId ?? null }]))))
+      loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD })
+        .then((rows) => setContactBook(Object.fromEntries((rows ?? []).filter((r) => r?.contactId).map((r) => [r.contactId, { name: nameShown(r, t), pairCircleId: r.pairCircleId ?? null }]))))
         .catch(() => {});
       setContactUnread(buildContactUnread({ turns, seenAt: await contactSeen.read(), readIds: readMarks.ids() }));
     } catch { setContactUnread({}); }
@@ -777,7 +811,7 @@ export default function CircleLauncherScreen({
   useEffect(() => {
     if (view !== 'settingsGroup') return undefined;
     let live = true;
-    loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames })
+    loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD })
       .then((rows) => { if (live) setBotActionsShown(showsBotActionsSetting(rows)); })
       .catch(() => {});
     return () => { live = false; };
@@ -793,13 +827,16 @@ export default function CircleLauncherScreen({
   // A THREAD OPENED BY ID (a notice, Today's "new for you" row, the feedback door): through the row Contacten paints, so
   // it is titled and faced as the person tapped it there (web parity: showContactThread). `name` is the caller's own
   // words for when no row names them; `draft` goes into the composer.
-  const openContactThreadById = useCallback(async (contactId, { draft = null, name = null } = {}) => {
-    let row = null;
+  // `handed`: the row the opener had (a reply's key and address); the contacts list's row wins over it (threadRowFor).
+  const openContactThreadById = useCallback(async (contactId, { draft = null, name = null, handed = null } = {}) => {
+    // whose contact, when the opener named only the person (web parity)
+    contactId = (await bundle?.contactChannel?.contactFor?.(contactId)) ?? contactId;
+    let rows = null;
     try {
-      const rows = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames });
-      row = rows.find((c) => c.contactId === contactId) ?? null;
-    } catch { row = null; }
-    openContactThread({ ...(row ?? { contactId, name }), ...(draft != null ? { draft } : {}) });
+      rows = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD });
+    } catch { rows = null; }
+    const row = threadRowFor(rows, contactId, handed ?? { contactId, name });
+    openContactThread({ ...row, ...(draft != null ? { draft } : {}) });
     setView('contacten');
   }, [bundle, contactNames, openContactThread]);
   // the feedback door: the contact's thread, opened with the draft in the composer
@@ -838,6 +875,11 @@ export default function CircleLauncherScreen({
   const [expandedBlockId, setExpandedBlockId] = useState(null);
   const [customiseOpen, setCustomiseOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);   // Vandaag's "+": the person's own acts
+  // the assistant panel's tab last chosen (Gesprek / Maken), remembered on this device (web twin: showVandaagPlus)
+  const [assistantTab, setAssistantTab] = useState(null);
+  useEffect(() => { AsyncStorage.getItem(storageName('assistantTab')).then((v) => { if (v) setAssistantTab(v); }).catch(() => {}); }, []);
+  // a screen's connect code scanned on Me: handed to 'connect a screen' on Apparaten once (web twin: showMyData screenOffer)
+  const [scannedScreenOffer, setScannedScreenOffer] = useState(null);
   const [plusDialOpen, setPlusDialOpen] = useState(false);   // THE "+" in the bar, opened into its round buttons
   const [plusEdit, setPlusEdit] = useState(null);     // …opened on an own row: `{ act, id, values, asSelf }` (shared `plusEditFor`)
   // …and, when its act shares, the contacts it can go to (the shared `plusShareTargets`; read when the sheet opens on it)
@@ -859,11 +901,16 @@ export default function CircleLauncherScreen({
   const [screenViewRefreshing, setScreenViewRefreshing] = useState(false);
   const [items, setItems] = useState([]);
   const [creating, setCreating] = useState(false);
+  // the Circles "+ Add" window (manifest `addWindows`): "Make a circle", "I have an invitation"
+  const [circlesAddOpen, setCirclesAddOpen] = useState(false);
   // OBJ-2 — join a circle: scan an invite QR → run the shared join wizard. Invite modal: show this
   // circle's membership QR. Both reuse the classic membership core; nothing new below the surface.
   const [joinScanOpen, setJoinScanOpen] = useState(false);
   // the recovery words, opened ONLY by the key card's explicit "Toon" (null = closed; the phrase is read on that tap)
   const [keyPhrase, setKeyPhrase] = useState(null);
+  // the words are on paper: typing every one back ends the key card, and the phone stops keeping them
+  const [keyTypeBack, setKeyTypeBack] = useState(false);
+  const [keyNoLock, setKeyNoLock] = useState(null);   // the line for a phone without a screen lock, beside the words
   // What a scan opened that is a FLOW with its own painter here (enrol · claim): its declared id + the needs it starts with.
   const [scanTask, setScanTask] = useState(null);
   const [scanForm, setScanForm] = useState(null);   // a scanned code's op, asking what the code did not say (`opFormOrRun`)
@@ -871,7 +918,7 @@ export default function CircleLauncherScreen({
   // a device with no relay of its own adopts the point a scanned card brings (said once)
   const contactAdopter = useMemo(() => contactPointAdopter(bundle?.agent ?? null), [bundle]);
   const contactLens = useContactLensSheet({
-    callSkill: bundle?.callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, t, theme,
+    callSkill: bundle?.callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, checkPoint: bundle?.agent?.cardPointAnswers, t, theme,
   });
   // a card opened as a link: the same add sheet the scanner's path opens, once per handed link
   useEffect(() => {
@@ -881,6 +928,16 @@ export default function CircleLauncherScreen({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contactLink, bundle]);
   const [joinArgs, setJoinArgs] = useState(null);     // {invite} → JoinGroupWizardModal runs
+  // A join about to run: the admin's relay key and NKN address go into the peer graph first, so the redeem send routes
+  // to the NKN address a relay-less admin's invite carries instead of the bare key NKN cannot route (web: circleApp).
+  useEffect(() => {
+    if (!joinArgs?.invite || !bundle?.peerGraph) return;
+    try {
+      const decoded = {};
+      decodeInviteForPopulate(joinArgs.invite, decoded);
+      if (decoded.invite) populateAdminAddressesFromInvite({ peerGraph: bundle.peerGraph, invite: decoded.invite }).catch(() => {});
+    } catch { /* population must never block the join */ }
+  }, [joinArgs, bundle]);
   const [inviteFor, setInviteFor] = useState(null);   // {circleId, uri, error} → invite-QR modal
   // selected circle's policy (loaded when `selected` changes); used
   // to gate detail action buttons on the Functies axis.
@@ -946,12 +1003,23 @@ export default function CircleLauncherScreen({
   // gate + tabs + catalogue react to). Extracted so an in-place settings save can re-run it — otherwise
   // CircleDetail keeps the policy it loaded on open and a newly-(dis)abled app stays (un)gated until
   // the circle is fully re-opened (device-verify #80, 2026-07-02).
+  // The person's own switches (the member override) are read again with it: the settings page writes them, and the
+  // conversation's notices read the copy held here.
   const reloadSelectedPolicy = useCallback(async () => {
     if (!selected?.id) { setSelectedPolicy(null); return; }
-    let p = null;
+    let p = null; let o = null;
     try { p = await policyStore.get(selected.id); } catch { /* defaults */ }
+    try { o = await overrideStore.get(selected.id); } catch { /* defaults */ }
     setSelectedPolicy(p ?? {});   // read: {} when the circle has no record (web parity) — null means not read yet
-  }, [selected, policyStore]);
+    setSelectedOverride(o);
+  }, [selected, policyStore, overrideStore]);
+  // …and again when this circle's policy changes while it is open (an admin's save on another device, a vote decided):
+  // the policy store announces every write that moved it (web alike), so the tabs, gates and "+" follow without the
+  // circle being left and opened again. The circle's change feed fires earlier, when the statement lands.
+  useEffect(() => {
+    if (!selected?.id) return undefined;
+    return onCirclePolicyChange((cid) => { if (cid === selected.id) reloadSelectedPolicy().catch(() => {}); });
+  }, [selected?.id, reloadSelectedPolicy]);
   useEffect(() => {
     if (!selected?.id) { setSelectedPolicy(null); return; }
     let alive = true;
@@ -1022,6 +1090,7 @@ export default function CircleLauncherScreen({
   // THE PERSONA BUTTON — loaded from the shared loader, the picture opened with this device's self-opener; reloaded when
   // the person's editor closes (a new picture or name shows at once). A tap goes to Mij and opens the editor there.
   const [personaButton, setPersonaButton] = useState(null);
+  const setLookSeed = useSetLookSeed();
   // THE SWITCHER'S SET: this device's selves and which of them the app shows (the screens book's `personaSet`, changed
   // only through `screen-set-personas`). With one self there is nothing to switch.
   const [heldSelves, setHeldSelves] = useState([]);
@@ -1032,10 +1101,11 @@ export default function CircleLauncherScreen({
     try { held = (await bundle?.agent?.personasHere?.()) ?? []; } catch { held = []; }
     setHeldSelves(held);
     const selfId = writeAs(held.length ? activeSelves(screensBook ?? {}, held) : ['default']) ?? 'default';
+    setLookSeed(headerColourSeed(held, selfId));   // the accent is the colour of the self the header shows
     const a = await loadPersonaAvatar({ callSkill: bundle.callSkill, profileId: selfId, name: held.find((p) => p.id === selfId)?.name ?? null });
     const opener = a.picture ? await profilePicture.getOpener().catch(() => null) : null;
     setPersonaButton({ ...a, uri: a.picture && opener ? resolveSealedThumbUri(a.picture, opener) : null });
-  }, [bundle, profilePicture, screensBook]);
+  }, [bundle, profilePicture, screensBook, setLookSeed]);
   useEffect(() => { refreshPersonaButton(); }, [refreshPersonaButton]);
   const selvesOn = useMemo(() => (heldSelves.length ? activeSelves(screensBook ?? {}, heldSelves) : ['default']), [screensBook, heldSelves]);
   const profileIdOfCircle = useCallback((cid) => { try { return bundle?.agent?.profileIdOf?.(cid) ?? 'default'; } catch { return 'default'; } }, [bundle]);
@@ -1092,10 +1162,12 @@ export default function CircleLauncherScreen({
             { text: t('circle.confirm.accept'), onPress: () => resolve(true) },
           ], { cancelable: true, onDismiss: () => resolve(false) });
         }),
-        feedbackCard: process.env.EXPO_PUBLIC_SEEDED_CONTACT_CARD ?? null,
+        feedbackCard: FEEDBACK_CARD,
         appVersion: Constants.expoConfig?.extra?.appVersion ?? '',
         currentScreen: () => feedbackScreenRef.current?.() ?? null,
         // the person's clock shows them a card (their week): this platform's alert, until they close it
+        // remove everything from this device: the op's mark, on the vault the next start reads first (App.js)
+        removeEverythingDevice: { markerVault: markerVaultOver(AsyncStorage) },
         showPersonCard: (card) => Alert.alert(card.title, [...(card.lines?.length ? card.lines : [t('circle.profile.planned_none')]), '', card.note].join('\n'), [{ text: t('circle.profile.week_card_close') }]),
       },
     });
@@ -1121,8 +1193,11 @@ export default function CircleLauncherScreen({
   const [availabilityNow, setAvailabilityNow] = useState(null);
   // …with the connection: the relay fact the connection points list shows (connected at one of this device's relays)
   const [connectedNow, setConnectedNow] = useState(false);
+  // …kept current by the shared watcher, not read once per view change: after a cold start the first read comes before
+  // the relay socket opens, and the button said "not connected" until the next tab change
+  const watchedAgent = bundle?.agent ?? null;
+  useEffect(() => watchRelayConnected(watchedAgent, setConnectedNow), [watchedAgent]);
   useEffect(() => {
-    try { setConnectedNow(connectedAtRelay(bundle?.agent?.relays?.list?.() ?? [])); } catch { setConnectedNow(false); }
     let alive = true;
     Promise.resolve().then(() => availabilityStore.get()).then((r) => { if (alive) setAvailabilityNow(r ?? null); }).catch(() => {});
     return () => { alive = false; };
@@ -1195,6 +1270,7 @@ export default function CircleLauncherScreen({
     const broadcast = makeGovernanceBroadcast((...a) => bundle.callSkill(...a));   // the one shared fan
     return bindCircleGovernance({
       eventLog, callSkill: bundle.callSkill, getPolicy: (cid) => policyStore.get(cid),
+      actState: bundle?.actState ?? null,   // a person's acts on it said on the act strip, in their own words (web parity)
       agent: bundle?.agent ?? null,   // an enacted removal is the whole removal (unbind + the authorize snapshot)
       myRef: (cid) => { try { return bundle?.agent?.circleSelf?.(cid)?.webid ?? (getCircleActorWebId() || ''); } catch { return getCircleActorWebId() || ''; } }, genId: () => `gov-${Math.random().toString(36).slice(2, 10)}`, broadcast,
       circleIdentityFor: bundle?.agent?.circleIdentityFor ?? null,
@@ -1227,6 +1303,8 @@ export default function CircleLauncherScreen({
   // OPBERGEN — the person's put-away marks (registry records, carried between devices) and the fold's open state
   const [sights, setSights] = useState({});
   const [sightFoldOpen, setSightFoldOpen] = useState(false);
+  // the name typed in the Circles header's filter: part of a name, case and accents ignored (shared `filterByName`)
+  const [nameQuery, setNameQuery] = useState('');
   const refreshSights = useCallback(async () => {
     try { setSights((await bundle?.agent?.circleSights?.()) ?? {}); } catch { /* keep what we had */ }
   }, [bundle]);
@@ -1446,13 +1524,17 @@ export default function CircleLauncherScreen({
         todayTop: todayTopBlocks(),
         openProposals: mijSources.openProposals, pendingDeviceOffer: mijSources.pendingDeviceOffer, sharedWithMeCount: mijSources.sharedWithMeCount,
         // the onboarding strip: every circle (not only the shown ones), and this device's mark for the intro card
-        introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags),
+        introSeen: () => onboardingFlags.isIntroSeen(), keyPending: () => keyCardPending(onboardingFlags, { wordsHere: () => bundle?.agent?.recoveryWordsHere?.() }),
         // the reach card: does this device know any relay (the relay question's own predicate, web parity)
         relayKnown: () => relayQuestion.knows(),
+        // the retire card: a restored device whose other devices are not retired yet (the agent's own mark, web parity)
+        retirePending: () => bundle?.agent?.restoreHoldStatus?.()?.retirePending === true,
         // the circles are known once the list was read: before, the strip says nothing (not "in no circle")
         circlesKnown: () => launcherSettledRef.current },
     });
   }, [bundle, eventLog, forYouHostOpsNow, mijSources, availabilityStore]);   // eslint-disable-line react-hooks/exhaustive-deps -- onboardingFlags is a stable memo declared further down (read at call time, never during render)
+  const materializeVandaagNowRef = useRef(materializeVandaagNow);
+  materializeVandaagNowRef.current = materializeVandaagNow;
   // VANDAAG'S HEAD (`screenHead.js`, web parity): the blocks as last read for the landing's key, kept current by the
   // circles' item changes and the event log — a tab landing on a fresh head reads nothing
   const vandaagHead = useRef(null);
@@ -1463,13 +1545,15 @@ export default function CircleLauncherScreen({
     const agent = bundle?.agent;
     if (typeof agent?.onCircleChanged !== 'function') return undefined;
     const head = createScreenHead({
-      materialize: () => materializeVandaagNow(),
+      materialize: () => materializeVandaagNowRef.current(),   // the reader as it is now: a new one never rebuilds the head
       // a change in a circle the list does not hold yet (joined elsewhere, through an offer, by an op) re-reads the list first
       subscribe: [watchCircleChanges({
         onCircleChanged: (fn) => agent.onCircleChanged(fn),
-        knows: (cid) => (circlesRef.current || []).some((c) => c?.id === cid),
+        knows: (cid) => knowsNamedCircle(circlesRef.current, cid),   // held AND named: a name that lands re-reads the list
         refresh: () => loadRef.current?.(),
-      }), ...(typeof eventLog?.subscribe === 'function' ? [(fn) => eventLog.subscribe(fn)] : [])],
+      }), ...(typeof eventLog?.subscribe === 'function' ? [(fn) => eventLog.subscribe(fn)] : []),
+      // the restore's hold: the retire card comes and goes with the retire, whichever door ran it (web parity)
+      (fn) => agent.onRestoreHoldChanged?.(fn)],
     });
     const off = head.onUpdate((blocks) => {
       if (viewNow.current !== 'screens') return;
@@ -1480,11 +1564,15 @@ export default function CircleLauncherScreen({
     });
     vandaagHead.current = head;
     return () => { off(); head.dispose(); if (vandaagHead.current === head) vandaagHead.current = null; };
-  }, [bundle, eventLog, materializeVandaagNow]);
+  }, [bundle, eventLog]);
+  // A new reader (its inputs moved) makes the head stale, never a new head: a rebuilt head is not shown until Today lands
+  // again, so while Today stood on screen every change went unread (the retire card after a refused retire, phone walk
+  // 2026-12-06: eight rebuilds in 48 s). Stale, a shown head refolds; a hidden one reads at the next landing.
+  useEffect(() => { vandaagHead.current?.invalidate(); }, [materializeVandaagNow]);
   // the circles-with-news block counts what is not yet seen, and the marks live in AsyncStorage, not in a store
   useEffect(() => { vandaagHead.current?.invalidate(); mijHead?.invalidate(); }, [seenAt, readTick, contactTurns]);   // eslint-disable-line react-hooks/exhaustive-deps
   // MIJ'S HEAD (web parity): Me's blocks kept current by the circles' items, the event log and the agent registry (a
-  // profile's facts are the registry's); CircleProfileScreen lands on it with its own reader. Only a TAB landing reads
+  // profile's facts are the registry's); the Me panel's reader (useMeBlocks) lands on it. Only a TAB landing reads
   // the head as it is (`mijByTab`): every other way into Mij follows an act and reads again.
   const [mijHead, setMijHead] = useState(null);
   const mijByTab = useRef(false);
@@ -1505,23 +1593,26 @@ export default function CircleLauncherScreen({
   const panelSources = useMemo(() => ({ ...mijSources, ...(panelModel.mijSelf
     ? { mijSelf: { ...panelModel.mijSelf, deviceId: bundle?.agent?.persona?.(panelModel.mijSelf.id)?.enrolledDevice?.deviceId ?? null } }
     : { mijSelf: undefined }) }), [mijSources, panelModel.mijSelf?.id, bundle]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // the Me panel's rows: the shared projection over the declared Me blocks (web twin: circleApp showPersonaPanel)
+  const panelBlocks = useMeBlocks({ open: panelOpen, callSkill: bundle?.callSkill, sources: panelSources, head: mijHead, landedByTab: mijByTab });
+  const panelView = mePanelView({ model: panelModel, blocks: panelBlocks, availability: availabilityNow, connected: connectedNow,
+    shown: selvesOn, actions: meActionsMobile(basisManifest), t });
   const personaPanelSheet = (
-    <PersonaPanelSheet visible={panelOpen} model={panelModel} availability={availabilityNow} connected={connectedNow}
-      onAvailability={() => { setPanelOpen(false); setView('availability'); }}
+    <PersonaPanelSheet visible={panelOpen} view={panelView}
+      onRow={(id) => {
+        setPanelOpen(false);
+        if (id === 'availability') setView('availability');
+        else if (id === 'name') setMyPersona(panelModel.selected);
+        else if (id === 'show-as') setSwitcherOpen(true);
+        else if (id === 'devices') { setSettingsGroupId(settingsGroupForAction({ kind: 'open-my-data' })); setView('settingsGroup'); }
+      }}
       onTab={(id) => setPanelSelf(id)}
-      onShowAs={() => { setPanelOpen(false); setSwitcherOpen(true); }}
-      onClose={() => setPanelOpen(false)}>
-      {panelOpen ? (
-        <CircleProfileScreen callSkill={bundle?.callSkill} sources={panelSources} head={mijHead} landedByTab={mijByTab}
-          onSettingsGroup={(id) => { setPanelOpen(false); setSettingsGroupId(id); setView('settingsGroup'); }}
-          onEditMe={() => { setPanelOpen(false); setMyPersona(panelModel.selected); }}
-          onMeAction={(id) => { setPanelOpen(false); onMeAction(id); }} />
-      ) : null}
-    </PersonaPanelSheet>
+      onAction={(id) => { setPanelOpen(false); onMeAction(id); }}
+      onClose={() => setPanelOpen(false)} />
   );
   const personaEditor = (
     <PersonaEditor
-      personaId={myPersona} onClose={() => { setMyPersona(null); refreshPersonaButton(); }} styles={styles}
+      personaId={myPersona} onClose={() => { setMyPersona(null); refreshPersonaButton(); }}
       callSkill={bundle?.callSkill} circles={circles}
     />
   );
@@ -1675,7 +1766,7 @@ export default function CircleLauncherScreen({
   const [shareContacts, setShareContacts] = useState([]);
   const loadShareContacts = useCallback(async () => {
     try {
-      const merged = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames });
+      const merged = await loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD });
       setShareContacts(merged);
       // Story 1.2 — hand the roster to the pod layer so a canonical REVOKE can re-derive an out-of-circle
       // grantee's sealing key and evict exactly that grantee (instead of rotating away from all of them).
@@ -1715,76 +1806,38 @@ export default function CircleLauncherScreen({
     return () => { cancelled = true; };
   }, [load, resolveSkill, circlesRevision]);
 
-  // refresh per-circle pending proposal counts whenever the
-  // circle list changes.  countPending is async per circle; we tolerate
-  // partial failures (a single bad circle just shows no badge).
-  const refreshProposals = useCallback(async () => {
-    const next = {};
-    for (const c of circles) {
-      try {
-        const n = govPolicy ? (await openPolicyProposals(govPolicy, c.id)).proposals.length : 0;
-        if (n > 0) next[c.id] = n;
-      } catch { /* skip this circle */ }
-    }
-    setProposalCounts(next);
-  }, [circles, govPolicy]);
-  useEffect(() => { refreshProposals(); }, [refreshProposals]);
+  // the tiles' badge: how many decisions wait per circle, counted again when the circle list changes, one round at a time
+  // (proposalCounts.js, web alike). It reads the list and the binding through refs: they are newer when the round starts.
+  const refreshProposals = useMemo(() => createProposalCounts({
+    circleIds: () => circlesRef.current.map((c) => c.id),
+    countFor: async (cid) => (govPolicyRef.current ? (await openPolicyProposals(govPolicyRef.current, cid)).proposals.length : 0),
+    onCounts: setProposalCounts,
+  }), []);
+  useEffect(() => { refreshProposals(); }, [refreshProposals, circles, govPolicy]);
+  useEffect(() => refreshProposals.follow(eventLog), [refreshProposals, eventLog]);   // a proposal or vote that lands
 
-  // wire the claim-router hook once the bundle is ready.
-  // On claimTask, the host hook reads the per-circle override; when
-  // `flowThrough.tasksToPersonal` is true the claimed task is mirrored
-  // into the user's primary circle ('cc-default') tagged `via:<circleId>`
-  // so the "ON YOUR LIST" section below can surface it.  Web wires the
-  // same hook from circleApp.js — keep this parallel.
+  // the claim mirror ("Tasks → My things"): the agent writes a claimed task's copy into the person's own personal list
+  // (claimMirror.js, shared, web alike); this screen hands only the circle's switch and its name
+  const [onYourListRev, setOnYourListRev] = useState(0);   // a landed copy: "On your list" reads again
   useEffect(() => {
-    if (typeof bundle?.agent?.setAfterClaimHook !== 'function') return;
-    bundle.agent.setAfterClaimHook(makeAfterClaimHook({
+    if (typeof bundle?.agent?.useClaimMirror !== 'function') return;
+    bundle.agent.useClaimMirror({
       getOverride:       (id) => overrideStore.get(id),
       resolveCircleName: async (id) => circles.find((c) => c.id === id)?.name ?? null,
-      addToPersonalCircle: async ({ text, originCircleId, originCircleName, originTaskId, tag }) => {
-        if (typeof bundle.callSkill !== 'function') return null;
-        try {
-          return await bundle.callSkill('tasks', 'addTask', {
-            text,
-            circleId:           'cc-default',
-            originCircleId,
-            originCircleName,
-            originTaskId,
-            tags:             [tag],
-          });
-        } catch { return null; }
-      },
-    }));
-    // Cleanup: clear the hook on unmount so a hot-reload doesn't
-    // leave a stale closure pointing at the previous circles array.
-    return () => {
-      try { bundle.agent.setAfterClaimHook(null); } catch { /* tolerate */ }
-    };
+      onChanged: () => setOnYourListRev((n) => n + 1),   // the copy landed: "On your list" reads again
+    });
   }, [bundle, overrideStore, circles]);
 
-  // "ON YOUR LIST" tasks scoped to the selected circle.
-  // Read from tasks-v0 `getMyTasks` and filter to the rows tagged with
-  // `via:<circleId>` (set by the claim-router); falls back to empty on
-  // any read failure.  Refreshed when `selected` changes.
+  // "ON YOUR LIST": what the person claimed in the selected circle, read back from their own personal list
+  // (`agent.onYourList`, shared, web alike). Read again when the circle, its items (a claim given back, done or removed)
+  // or a landed copy change.
   const [myListTasks, setMyListTasks] = useState([]);
   useEffect(() => {
-    if (!selected?.id || !resolveSkill) { setMyListTasks([]); return; }
+    if (!selected?.id || typeof bundle?.agent?.onYourList !== 'function') { setMyListTasks([]); return; }
     let alive = true;
-    (async () => {
-      try {
-        const res = await resolveSkill('getMyTasks', {});
-        const items = Array.isArray(res?.items) ? res.items
-          : Array.isArray(res?.tasks) ? res.tasks
-          : Array.isArray(res) ? res : [];
-        const wanted = `via:${selected.id}`;
-        const filtered = items.filter((t) => Array.isArray(t?.tags) && t.tags.includes(wanted));
-        if (alive) setMyListTasks(filtered);
-      } catch {
-        if (alive) setMyListTasks([]);
-      }
-    })();
+    bundle.agent.onYourList(selected.id).then((items) => { if (alive) setMyListTasks(items); }, () => { if (alive) setMyListTasks([]); });
     return () => { alive = false; };
-  }, [selected, resolveSkill]);
+  }, [selected, bundle, items, onYourListRev]);
 
   // a tile's proposals badge leads to where a proposal is answered: the circle's settings
   const openProposals = useCallback((c) => { setSelected(c); setView('settings'); }, []);
@@ -1828,28 +1881,31 @@ export default function CircleLauncherScreen({
     Alert.alert('', t(r.key));
   };
   const closeCircle = () => { setActiveCircle(null); setSelected(null); setItems([]); setView('list'); };
+  // back from a circle goes where its head says (circleHead.js): the circle list, or Contacten for a contact's
+  // conversation (the help bot's), web parity
+  const leaveCircle = () => {
+    if (circleViewHead(selected, t).back.to !== 'contacten') { closeCircle(); return; }
+    setActiveCircle(null); setSelected(null); setItems([]); setContactThread(null); setView('contacten');
+  };
 
   /**
    * A card shared in the room made a CONTACT: rung 4, the deliberate exchange (an answer opens no thread). The card
-   * names the person's own address, never the room key it came from, and that is who the contact is: kept in the
-   * peer graph with how to reach them, marked `nearby` so the list can say where you met, and the thread opens and
-   * says so. The ask-back bar lives in the thread screen (ContactThreadScreen), which reads pendingReachFrom.
+   * is in the book by now (the room binding took it through the one add): the contact is that book row, never the
+   * room key the card came from, and the thread with it opens and says so. The ask-back bar lives in the thread screen
+   * (ContactThreadScreen), which reads pendingReachFrom.
    */
   useEffect(() => {
     const sub = bundle?.nearbyRoom?.subscribeToReach;
     if (typeof sub !== 'function') return undefined;
     return sub((r) => {
-      if (!r?.address) return;
-      const face = bundle?.nearbyRoom?.presenceOf?.(r.from)?.label ?? r.address.slice(0, 8);
-      try {
-        bundle?.peerGraph?.upsert?.({ type: 'native', pubKey: r.address, name: face, transports: r.transports, reachable: true, nearby: true })
-          ?.catch?.(() => {});
-      } catch { /* the thread opens regardless */ }
-      setContactThread({ contactId: r.address, name: face, peerAddr: r.address, seed: [] });
-      setView('contacten');
-      pushContactReply({ fromAddr: r.address, text: t('circle.nearbyScreen.reach_received', { name: face }) });
+      if (!r?.contactId) return;
+      const face = r.name ?? bundle?.nearbyRoom?.presenceOf?.(r.from)?.label ?? r.contactId.slice(0, 8);
+      // the contacts list's row (what the card said), and the thread opens WITH the line: a line pushed to the reply
+      // inbox before the thread is mounted reaches nobody (web parity: showContactThread puts it into the thread)
+      openContactThreadById(r.contactId, { name: face, handed: { contactId: r.contactId, name: face, peerAddr: r.address,
+        seed: [{ id: `reach-${r.contactId}-${Date.now()}`, origin: 'bot', text: t('circle.nearbyScreen.reach_received', { name: face }) }] } }).catch(() => {});
     });
-  }, [bundle]);
+  }, [bundle, openContactThreadById]);
 
   // Nearby row actions (Nearby step E, host wiring).
   //
@@ -1968,7 +2024,7 @@ export default function CircleLauncherScreen({
       if (view === 'screens' && expandedBlockId) { setExpandedBlockId(null); return true; }
       // Sub-views under a selected circle → back to detail.
       if (selected && (
-        view === 'settings' || view === 'override' || view === 'viewas'
+        view === 'settings' || view === 'viewas'
         || view === 'advisor' || view === 'skills' || view === 'folio'
         || view === 'rules' || view === 'lists'
       )) { setView('detail'); return true; }
@@ -1992,8 +2048,8 @@ export default function CircleLauncherScreen({
       if (view === 'nearby' || view === 'mythings') {
         setView('list'); return true;
       }
-      // Circle detail → close the circle (back to launcher list).
-      if (selected) { closeCircle(); return true; }
+      // Circle detail → back where its head says (the launcher list, or Contacten for a contact's conversation).
+      if (selected) { leaveCircle(); return true; }
       // no onBack fallback (no chat shell to fall back to);
       // at the launcher root, let the system handle (exit).
       return false;
@@ -2009,6 +2065,9 @@ export default function CircleLauncherScreen({
   const lastTabRef = useRef('screens');
   const onTab = (id) => {
     if (!isAlphaTab(id, { hasMesh: HAS_MESH })) id = 'circles';   // a hidden surface lands on the circles list (alphaSurface.js)
+    // a filter is a moment's tool, not a setting: a tab tap clears the Circles one (web parity: carryFilter keeps it only
+    // while the same list repaints). Contacts' own filter goes with its screen, which unmounts when its tab is left.
+    setNameQuery('');
     if (id === 'screens') setView('screens');
     else if (id === 'circles') { setActiveCircle(null); setSelected(null); setView('list'); }
     else if (id === 'nearby') { setActiveCircle(null); setSelected(null); setView('nearby'); }
@@ -2044,7 +2103,7 @@ export default function CircleLauncherScreen({
     if (!(res && res.kind === 'invite' && res.payload)) return;
     // A scanned code is either a bare invite URI (payload is the string) or the app's own deep link,
     // which the classifier has already read into `{inviteUri, relayUrl}` (2026-09-08).
-    const parsed = typeof res.payload === 'string' ? { inviteUri: res.payload, relayUrl: null } : res.payload;
+    const parsed = typeof res.payload === 'string' ? { inviteUri: res.payload, relayUrl: null, relayCode: null } : res.payload;
     if (parsed.relayUrl) {
       // BESIDE, not INSTEAD: scanning someone's invite must not move this device off its own relay.
       // Recorded first so it survives a restart even if the socket does not open now.
@@ -2053,6 +2112,8 @@ export default function CircleLauncherScreen({
           const io = phoneConnectionPointsIo(AsyncStorage);
           createConnectionPoints({ initial: await io.load(), save: (v) => { io.save(v); } }).addManually(parsed.relayUrl);
         } catch { /* the list is a convenience; never block a join on it */ }
+        // the relay's tester code, when the link brought one: kept for that relay before it is dialled
+        await keepRelayCode(bundle?.callSkill, parsed);
         try { await bundle?.agent?.addRelay?.(parsed.relayUrl, { awaitReady: true }); } catch { /* best-effort */ }
       })();
     }
@@ -2076,6 +2137,19 @@ export default function CircleLauncherScreen({
     'claim-companion': (needs) => setScanTask({ id: 'claim-companion', needs }),
     // the code names the address; the circle is the person's pick (none asked with one circle)
     pairCirclePeer:    (needs) => runOpFromScan({ app: 'household', id: 'pairCirclePeer' }, needs),
+    // a screen's connect code: Apparaten opens with the offer in 'connect a screen' (the code pick follows there)
+    screenPairing:     (needs) => { setScannedScreenOffer(needs.offer); setSettingsGroupId(settingsGroupForAction({ kind: 'connect-screen' })); setView('settingsGroup'); },
+    // a bot: asked first (its host or address named), nothing fetched before the yes; then the shared add (web twin)
+    addBot:            (needs) => {
+      const q = botAddConfirm(needs.input);
+      Alert.alert('', t(q.key, q.params), [
+        { text: t('circle.confirm.cancel'), style: 'cancel' },
+        { text: t('circle.contacts.add_sheet.add'), onPress: () => {
+          addBotToGraph({ input: needs.input, peerGraph: bundle?.peerGraph, coreAgent: bundle?.coreAgent, discover: bundle?.discoverA2A })
+            .catch(() => Alert.alert('', t('circle.contacts.add_failed')));
+        } },
+      ]);
+    },
   };
   const onScan = (res) => {
     setJoinScanOpen(false);
@@ -2118,6 +2192,15 @@ export default function CircleLauncherScreen({
     if (r.run) runPlusTarget(r.run);
   };
   const plusBar = { dial: plusDial, open: plusDialOpen, onPress: onPlusPress };
+  // A "+ Add" window row's declared target (manifest `addWindows`): an op through the waist, or the view this shell
+  // paints for its nav name — the same views the Today card's doors and the "+" open (web twin: circleApp runAddRow).
+  const runAddRow = (row) => {
+    const target = row?.target;
+    if (target?.kind === 'op') { Promise.resolve(bundle?.callSkill?.('basis', target.opId, {})).catch(() => null); return; }
+    const views = { createCircle: () => setCreating(true), joinCircle: () => setJoinScanOpen(true), shareContact: () => setView('shareContact') };
+    views[target?.to]?.();
+  };
+  const circlesAdd = addWindowFor(basisManifest, 'circles');
 
   // THE FIRST OPEN's door, once the app is up: the one scanner (the scanQr op, as Me's Scan) or the introduction's cards
   // over Today (marked seen as "Lees meer" does); "just continue" asks for nothing (web twin: showFirstOpen)
@@ -2129,6 +2212,8 @@ export default function CircleLauncherScreen({
     else if (then === 'intro') { setView('screens'); onboardingFlags.markIntroSeen().then(() => setIntroOpen(true)); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstOpenDoor, bundle]);
+  // a screen outside the launcher sent the person to the connection points (the restore finish, no point on this device)
+  useEffect(() => { if (openPointsRequest > 0) setView('points'); }, [openPointsRequest]);
 
   // OBJ-2 — show THIS circle's membership QR (admin-gated by the substrate). Carries the same fields a
   // web-built invite does (invariant 2): the freedom template (join-time consent), the pod disclosure +
@@ -2136,9 +2221,6 @@ export default function CircleLauncherScreen({
   // endpoint decision — a pasted invite has no deep-link context to learn the relay from). Every read is
   // best-effort: a failure omits the field, never blocks the invite. (`offeringsMatching` stays a listed
   // web-only exception — the board-8 admin draft lives in web localStorage.)
-  // The publication lock, read at invite-build time so a flip takes effect without a remount.
-  // The LIVE register value (device scope, the device-params consolidation) — no bare-key load.
-  const shareNknAddress = bundle?.agent?.getParamValue?.(SHARE_NKN_ADDRESS_PARAM_KEY) !== false;
 
   const openCircleInvite = useCallback(async (circleId, { forFunction = false } = {}) => {
     await askRelayIfNone();   // an invite without a relay gives the person joining none either
@@ -2148,22 +2230,21 @@ export default function CircleLauncherScreen({
       try { pol = (await policyStore.get(circleId)) ?? {}; } catch { pol = {}; }
       let storage = null;
       try { storage = await loadCircleStoragePod({ callSkill: bundle?.callSkill, circleId }); } catch { storage = null; }
-      const podBacked = storage?.pod === 'shared' || storage?.pod === 'hybrid';
+      const podBacked = circleKeepsSharedPod(storage);
       // The relay THIS circle rides per the points mapping, else the device's live relay (web parity).
+      // A point added by hand counts (shared `inviteRelayUrl`): the stored setting alone said "no connection point".
       let relayUrl = null;
       try {
-        const io = phoneConnectionPointsIo(AsyncStorage);
-        const store = createConnectionPoints({ initial: await io.load(), save: () => {} });
-        relayUrl = store.pointsFor(circleId).find((p) => (p?.kind ?? 'relay') === 'relay')?.url ?? null;
+        const known = await readKnownRelay();
+        const store = createConnectionPoints({ initial: await phoneConnectionPointsIo(AsyncStorage).load(), save: () => {} });
+        relayUrl = inviteRelayUrl({ circleId, pointsFor: (id) => store.pointsFor(id), ...known });
       } catch { relayUrl = null; }
-      if (!relayUrl) { try { relayUrl = await resolveMobileRelayUrl(); } catch { relayUrl = null; } }
       r = await buildCircleInviteUri({
         callSkill: bundle?.callSkill, circleId,
         // the circle's OWN self as the admin to redeem with (a persona's circle: the persona) — never the default there
         adminPeerAddr: bundle?.agent?.circleSelf?.(circleId)?.webid ?? bundle?.agent?.householdSelfAddr ?? null,
-        // Gated by the publication lock (J-CS8): with sharing off the invite carries no NKN address.
-        // A lock that held only on web would invite trust on the wrong device.
-        adminNknAddr:  shareableAddress(bundle?.agent?.peer?.address ?? null, shareNknAddress),
+        // the admin persona's NKN address is the agent's answer, under the publication lock; no shell computes it
+        inviteNkn: bundle?.agent?.inviteNkn,
         capabilities: pol.capabilities, apps: pol.apps,
         podBacked, podUrl: podBacked ? (storage?.groupPodUri ?? null) : null,
         relayUrl,
@@ -2175,7 +2256,7 @@ export default function CircleLauncherScreen({
     readInviteUsage({ callSkill: bundle?.callSkill, circleId }).then(({ members }) => {
       setInviteFor((cur) => (cur && cur.circleId === circleId ? { ...cur, before: memberIdsOf(members) } : cur));
     }).catch(() => {});
-  }, [bundle, policyStore, shareNknAddress, askRelayIfNone]);
+  }, [bundle, policyStore, askRelayIfNone]);
   // THE OPEN INVITE KEEPS UP: the membership lane's signal reloads `circles` (onCirclesChanged); an open invite then
   // re-reads its count and names each newcomer — the walk's invite said "0 of 6" while someone joined (web ≡ mobile)
   useEffect(() => {
@@ -2201,11 +2282,14 @@ export default function CircleLauncherScreen({
       <Modal visible={keyPhrase !== null} animationType="slide" onRequestClose={() => setKeyPhrase(null)}>
         <MnemonicCreateScreen
           mnemonic={keyPhrase ?? ''}
-          onWritten={() => { onboardingFlags.markKeySaved().then(() => { setKeyPhrase(null); refreshScreensBook(); }); }}
-          onPhoto={() => { onboardingFlags.markKeySaved().then(() => { setKeyPhrase(null); refreshScreensBook(); }); }}
+          noLockLine={keyNoLock ? t(keyNoLock) : null}
+          onTypeBack={() => { setKeyPhrase(null); setKeyTypeBack(true); }}
           onLater={() => { onboardingFlags.snoozeKey(keySnoozeUntil()).then(() => { setKeyPhrase(null); refreshScreensBook(); }); }}
         />
       </Modal>
+      <OwnerPhraseTypeBack visible={keyTypeBack} mode="confirm" callSkill={bundle?.callSkill}
+        onConfirmed={() => { onboardingFlags.markKeySaved().then(() => refreshScreensBook()); }}
+        onClose={() => setKeyTypeBack(false)} />
       {scanForm ? (
         <OpPageModal visible appOrigin={scanForm.target.app} op={{ id: scanForm.form.opId }} spec={scanForm.form} choices={scanForm.choices}
           // a refusal stays in the form, in the shared words; done closes it and says so
@@ -2215,6 +2299,8 @@ export default function CircleLauncherScreen({
       {contactLens.sheet}
       <EnrollDeviceModal visible={scanTask?.id === 'enroll-device'} callSkill={bundle?.callSkill} needs={scanTask?.needs ?? null}
         onClose={() => setScanTask(null)} />
+      <CeremonyFlowModal visible={scanTask?.id === 'replace-device'} flowId="replace-device" keyPrefix="replace" callSkill={bundle?.callSkill}
+        onClose={() => { forgetCircleSealStrategies(); setScanTask(null); repaintAfterOwnAct(); }} onOpenPoints={() => setView('points')} />
       <CeremonyFlowModal visible={scanTask?.id === 'claim-companion'} flowId="claim-companion" keyPrefix="companionClaim" inputName="claim"
         placeholderKey="circle.companionClaim.placeholder" callSkill={bundle?.callSkill} needs={scanTask?.needs ?? null}
         onClose={() => setScanTask(null)} />
@@ -2261,10 +2347,14 @@ export default function CircleLauncherScreen({
               <Text style={styles.inviteTitle}>{t('circle.invite.title')}</Text>
               {inviteFor?.uri ? (
                 <>
-                  <QrCodeView value={inviteFor.uri} size={200} />
+                  <QrWithNote value={inviteFor.uri} size={200} />
                   {/* the link itself under the code, selectable, as web shows it: for someone who cannot scan */}
                   <Text style={styles.inviteLink} selectable numberOfLines={3} testID="invite-link">{inviteFor.uri}</Text>
                   <Text style={styles.inviteHint} testID={inviteFor.forFunction ? 'invite-bot-hint' : 'invite-hint'}>{t(inviteFor.forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint')}</Text>
+                  {/* made with no connection point: this persona's NKN stays on until the invite ends (web twin: invite-nkn-kept-on) */}
+                  {inviteFor.nknKeptOn ? (
+                    <Text style={styles.inviteHint} testID="invite-nkn-kept-on">{t('circle.invite.nkn_kept_on')}</Text>
+                  ) : null}
                   {/* B5 — web ≡ mobile: the same "n of m places used" line, from the same key. */}
                   {typeof inviteFor.maxRedemptions === 'number' && typeof inviteFor.redemptionsUsed === 'number' ? (
                     <Text style={styles.inviteHint}>
@@ -2291,10 +2381,11 @@ export default function CircleLauncherScreen({
                   </Pressable>
                   {inviteFor.announced ? (
                     <Text style={styles.inviteHint} testID="invite-announce-result">
-                      {inviteFor.announced.ok
-                        ? t('circle.invite.announce_nearby_done', { reached: inviteFor.announced.reached ?? 0, peers: inviteFor.announced.peers ?? 0 })
-                        : t(inviteFor.announced.reason === 'nobody-nearby' ? 'circle.invite.announce_nearby_nobody' : 'circle.invite.announce_nearby_failed')}
+                      {announceInviteText(inviteFor.announced, t)}
                     </Text>
+                  ) : null}
+                  {announceReachNote(inviteFor, t) ? (
+                    <Text style={styles.inviteHint} testID="invite-announce-needs-point">{announceReachNote(inviteFor, t)}</Text>
                   ) : null}
                   {/* for someone who is not in the room: the invite through the phone's share sheet (web: share sheet or copy) */}
                   <Btn variant="primary" testID="invite-send-link" label={t('circle.invite.send_link')}
@@ -2317,6 +2408,8 @@ export default function CircleLauncherScreen({
         </Modal>
   );
   const page = (() => {
+  // who this device is in a circle the "+" reads (a persona's circle: the persona), for the role the roster gives it there
+  const plusSelfIn = (cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } };
   // the pins as they can be painted now (a bookmark only while its circle is the person's and shows the op there)
   useEffect(() => {
     if (!plusOpen) return;
@@ -2326,7 +2419,7 @@ export default function CircleLauncherScreen({
       const manifests = buildManifestsByOrigin();
       const sources = [...new Set(Object.values(manifests))].map((manifest) => ({ manifest }));
       const ids = [...new Set(pins.filter((p) => p.kind === 'bookmark').map((p) => p.circleId))];
-      const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleAvailabilityFor(cid, { policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null)])));
+      const avs = Object.fromEntries(await Promise.all(ids.map(async (cid) => [cid, await circleAvailabilityFor(cid, { isAdmin: await viewerAdminState(cid, { callSkill: bundle?.callSkill, self: plusSelfIn(cid) }), policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null)])));
       const entries = attachEntriesFor({ manifestsByOrigin: manifests });
       const mine = (circles ?? []).filter((c) => c?.id && !isPairCircleId(c.id));
       const view = paintablePins(pins, { circles: mine, availabilityOf: (cid) => avs[cid] ?? null, ownActIds: PLUS_ACTS.map((x) => x.id) }).map((p) => {
@@ -2342,6 +2435,18 @@ export default function CircleLauncherScreen({
   // a circle's act the "+" line read: as the person, through the waist with the circle named, so the circle's own doors
   // and governance decide (the "+" has no authority the circle's composer lacks); answers what it did, or why not
   // `door`: the door the line came through when the "+" ran it at once (`phrase`); none for a pick on the card (a tap)
+  // a line passed on from the "+" goes out by the sends the two composers use (web twin: circleApp `passLineBy`)
+  const plusContacts = useCallback(() => loadContactRoster({ peerGraph: bundle?.peerGraph ?? null, agent: bundle?.agent ?? null, callSkill: bundle?.callSkill ?? null, names: contactNames, feedbackCard: FEEDBACK_CARD }), [bundle, contactNames]);
+  useEffect(() => {
+    bundle?.agent?.passLineBy?.({
+      circle: async (circleId, text) => {
+        sendCircleLine({ eventLog, rawCallSkill: bundle?.callSkill, deliveryStateMap: deliveryStateMap ?? createAppDeliveryMap(), circleId, text,
+          signStatement: (cid, mid) => bundle?.agent?.chatRail?.signEntry?.(cid, mid) ?? null });
+        return { ok: true, name: (circles ?? []).find((c) => c?.id === circleId)?.name ?? '' };
+      },
+      contact: async (contactId, text) => sendContactLine({ channel: bundle?.contactChannel, rows: await plusContacts(), contactId, text, deliveryMap: deliveryStateMap }),
+    });
+  }, [bundle, eventLog, deliveryStateMap, circles, plusContacts]);
   const plusRunInCircle = async (command, circleId, asSelf = null, door = undefined) => {
     const op = plusCircleOp(command, circleId);
     if (!op) return { error: t('circle.vandaag.plus_line_unread') };
@@ -2365,9 +2470,9 @@ export default function CircleLauncherScreen({
   // the "+" is the person's KEPT assistant thread: its turns are the bot's own turn entries on this device's log (the
   // chat retention class, never carried), one thread per person — web twin: circleApp.js `plusThreadNow`
   const plusSelf = bundle?.agent?.identity?.chat?.pubKey ?? null;
-  const plusThread = useMemo(() => (eventLog?.append ? createPlusThread({ threads: createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: plusThreadId(plusSelf) }) : null), [eventLog, plusSelf]);
+  const plusThread = useMemo(() => (eventLog?.append ? createPlusThread({ threads: bundle?.agent?.plusThreads?.() ?? createBotThreads({ eventLog, store: memoryThreadStore() }), threadId: plusThreadId(plusSelf) }) : null), [eventLog, plusSelf, bundle?.agent]);   // the agent's threads: a held card obeys their memory (web twin)
   // a turn kept or forgotten paints the sheet again (it asks the door for the conversation on render)
-  const [, setPlusTurnsTick] = useState(0);
+  const [plusTurnsTick, setPlusTurnsTick] = useState(0);
   // the conversation the sheet shows is the self's it is written as: asked of the door by the sheet (`turns(asSelf)`)
   // the circles the "+" line is read against (what each offers, its lists): the read uses them, and so does the pool of
   // suggestions, read when the sheet opens — a suggestion is a line the "+" reads here (web twin: circleApp.js plusCircles)
@@ -2377,7 +2482,8 @@ export default function CircleLauncherScreen({
     return Promise.all((circles ?? []).filter((c) => c?.id && !isPairCircleId(c.id)).map(async (c) => ({
       // `unnamed`: no name reached this circle yet (its name is the placeholder): the "+" waits for the real one (web twin)
       id: c.id, name: c.name ?? '', ...(c.unnamed ? { unnamed: true } : {}), manifestsByOrigin: manifests,
-      availability: await circleAvailabilityFor(c.id, { policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null),
+      // the viewer named (an admin-only act only for an admin; unknown keeps it out): web twin `plusCircles`
+      availability: await circleAvailabilityFor(c.id, { isAdmin: await viewerAdminState(c.id, { callSkill: bundle?.callSkill, self: plusSelfIn(c.id) }), policyStore, overrideStore, sources, catalogue: bundle?.catalogue ?? null, manifestsByOrigin: manifests }).catch(() => null),
       lists: await circleListsFor((app, op, args = {}) => bundle?.callSkill?.(app, op, { ...args, circleId: c.id })).catch(() => []),
     })));
   };
@@ -2385,7 +2491,7 @@ export default function CircleLauncherScreen({
   useEffect(() => {
     if (!plusOpen) return undefined;
     let alive = true;
-    plusCircles().then((list) => { if (alive) setPlusPool(plusSuggestionPool({ circles: list, lang: lang() })); }).catch(() => {});
+    plusCircles().then((list) => plusSuggestionPoolInSlices({ circles: list, lang: lang() })).then((pool) => { if (alive) setPlusPool(pool); }).catch(() => {});
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plusOpen]);
@@ -2397,17 +2503,26 @@ export default function CircleLauncherScreen({
     llm: plusSelf ? ownModelOf(userLlmCfg) : null, threads: plusThread?.threads ?? null, selfKeyOf: plusSelfKeyOf, readAs: plusAsSelf,
     // what no op shows (a proposal declined, a line placed nowhere) in the person's own record — web twin: circleApp
     noteOwn: (e) => bundle?.agent?.noteOwnAct?.(e),
-    householdManifest: bundle?.agent?.manifest, t, lang: lang(), circles: plusCircles, ownListsOf: plusOwnListsOf, runInCircle: plusRunInCircle,
+    householdManifest: bundle?.agent?.manifest, t, lang: lang(), circles: plusCircles, contacts: plusContacts, ownListsOf: plusOwnListsOf, runInCircle: plusRunInCircle,
     // what the "+" told this person it can reach, kept on this device's log (`plus-told`) — web twin: circleApp toldLog
     toldLog: eventLog,
+    // who can read the route: on a company's, sensitive text is asked about first (`askSend`) — web twin: circleApp ownRoute
+    ownRoute: () => ownRouteOf(userLlmCfg),
     // help's last line: the route that answers (the header's own line) — web twin: circleApp routeLine
     routeLine: () => plusRouteLine(ownRouteOf(userLlmCfg), { t }),
+    // where the reply to a line passed on is read (a quote in the sheet, never kept in the conversation) — web twin: circleApp
+    replyRows: { circle: (id) => circleReplyRows(eventLog, id), contact: async (id) => contactReplyRows(await bundle?.contactChannel?.rehydrate?.(id)) },
   });
+  // what the sheet READS while it paints (its turns, its suggestions): one door per render, made only when read; an act
+  // (a read, a send, a card) keeps a door of its own, since a door holds the line it is reading
+  let plusPaintDoor = null;
+  const plusDoorToPaint = () => (plusPaintDoor ??= plusDoorNow());
 
   // THE "+" SHEET, on every tab (the person's own entry): its line, their own acts, their Me actions — one element the tab
   // frame paints wherever it is (`WithTabBar` plusSheet), opened by the floating "+" there or by an own row on Vandaag
   const plusSheet = (
       <VandaagPlusModal acts={orderedPlusActs(PLUS_ACTS, actionFrequency)}
+        tab={assistantTab} onTab={(id) => { setAssistantTab(id); AsyncStorage.setItem(storageName('assistantTab'), id).catch(() => {}); }}
         // an act that makes nothing and asks nothing (feedback) runs at once — the sheet closes, the op opens its thread
         onRunAct={(a) => {
           setPlusOpen(false);
@@ -2436,14 +2551,26 @@ export default function CircleLauncherScreen({
         // the free line: an own act; or, for something that lives in a circle, that circle's act: run at once where the
         // circle is clear, else the card asks which (plusLineOutcome); the own model reads only what the plain reading
         // missed (their settings' route only; none set = no model). Web twin: circleApp.js
-        turns={(asSelf) => plusDoorNow().turns({ asSelf })}
+        turns={(asSelf) => plusDoorToPaint().turns({ asSelf })}
+        repliesFor={(asSelf) => plusDoorNow().replies({ asSelf })} turnsTick={plusTurnsTick}
+        // a connected program's card: Yes / No answer it on this device (the one op), then the thread shows how it ended (web twin)
+        onHeldAnswer={async (held, yes) => {
+          const c = heldCardAnswer(held, yes);
+          const r = await Promise.resolve(bundle?.callSkill?.(c.app, c.op, c.args)).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
+          if (r?.ok === false) Alert.alert('', typeof r.error === 'string' ? r.error : String(r.error?.message ?? ''));
+          setPlusTurnsTick((n) => n + 1);
+        }}
+        onOpenReply={(q) => {
+          setPlusOpen(false); setPlusEdit(null);
+          if (q.kind === 'circle') { const c = circles.find((x) => x.id === q.id); if (c) openCircle(c); } else openContactThreadById(q.id, { name: q.name }).catch(() => {});
+        }}
         // what the "+" says as it opens: the intro the first time, the circles joined since once (web twin: opening)
         openingFor={(asSelf) => plusDoorNow().opening({ asSelf })}
         routeLine={plusRouteLine(ownRouteOf(userLlmCfg), { t })}
         // forgetting the conversation is the door's own op (`assistant-forget`), as in a private Telegram chat (web twin)
         onForget={plusThread ? async (asSelf) => { await plusDoorNow().forget({ asSelf }); setPlusTurnsTick((n) => n + 1); } : null}
         // under the line: on "/" the door's commands (the "/" list), else the lines it reads here (web twin: circleApp.js)
-        suggestFor={(typed) => plusDoorNow().suggest(typed, { pool: plusPool })}
+        suggestFor={(typed) => plusDoorToPaint().suggest(typed, { pool: plusPool })}
         onRead={async (line, asSelf, o) => {
           // the ONE "+" door (shared with web): help, then the plain reading, then the person's own model through the
           // assistant engine; it keeps the line and what it answered in the thread
@@ -2451,13 +2578,19 @@ export default function CircleLauncherScreen({
           setPlusTurnsTick((n) => n + 1);
           return r;
         }}
+        // the answer on the question before sending: the same turn goes on, or nothing is sent (web twin: onSendAnswer)
+        onSendAnswer={async (asked, answer, asSelf, o) => {
+          const r = await plusDoorNow().answerSend(asked, answer, { asSelf, onSlow: o?.onSlow });
+          setPlusTurnsTick((n) => n + 1);
+          return r;
+        }}
         // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
-        onCircleRun={async (card, circleId, asSelf) => {
+        onCircleRun={async (card, circleId, asSelf, how) => {
           const r = await plusDoorNow().exchange({ asSelf }, async () => {
             let last = null;
             for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, card?.door); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)
             return last;
-          });
+          }, card, { ...how, to: circleId });
           setPlusTurnsTick((n) => n + 1);
           return r;
         }}
@@ -2535,12 +2668,12 @@ export default function CircleLauncherScreen({
               accessibilityLabel={expandedBlockId ? t('circle.screen.more_back') : t('circle.vandaag.customise')}
               testID={expandedBlockId ? 'vandaag-more-back' : 'vandaag-customise'}>
               <Text style={{ color: theme.color.inkSoft, fontSize: 13, marginBottom: 8 }}>
-                {expandedBlockId ? `← ${t('circle.screen.more_back')}` : t('circle.vandaag.customise')}
+                {expandedBlockId ? backText(t('circle.screen.more_back')) : t('circle.vandaag.customise')}
               </Text>
             </Pressable>
             {/* the "+" is the floating button on every tab now (WithTabBar) */}
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} testID="vandaag-scroll">
             <CircleScreenView blocks={screenViewBlocks} refreshing={screenViewRefreshing}
               onMore={expandedBlockId ? null : setExpandedBlockId}
               onAction={(a) => {
@@ -2571,14 +2704,19 @@ export default function CircleLauncherScreen({
                 else if (a?.kind === 'intro-more') onboardingFlags.markIntroSeen().then(() => setIntroOpen(true));
                 // the key card: its explicit "Toon" reads the owner phrase and opens it; "Later" puts the card away
                 else if (a?.kind === 'key-show') {
+                  // the op asks the phone's own lock first (the OS prompt); a refusal is said, the words stay hidden
                   Promise.resolve(bundle?.callSkill?.('household', 'revealOwnerPhrase', {})).catch(() => null).then((res) => {
-                    const w = res && !res.error ? (res.mnemonic ?? res.phrase ?? res.words ?? '') : '';
-                    setKeyPhrase(Array.isArray(w) ? w.join(' ') : String(w || ''));
+                    const said = revealSaid(res);
+                    if (said.refusedKey) { Alert.alert(t(said.refusedKey)); return; }
+                    setKeyNoLock(said.noLockKey);
+                    setKeyPhrase(said.words);
                   });
                 }
                 else if (a?.kind === 'key-later') onboardingFlags.snoozeKey(keySnoozeUntil()).then(() => repaintAfterOwnAct());
                 // the reach card: the connection points, where a relay is added (the relay question stays quiet after 'Later')
                 else if (a?.kind === 'open-points') setView('points');
+                // the retire card: Retire my other devices again (the one retire screen, web parity)
+                else if (a?.kind === 'open-retire') setScanTask({ id: 'replace-device' });
                 else if (a?.kind === 'create-circle') setCreating(true);
                 else if (a?.kind === 'join-circle') setJoinScanOpen(true);
                 // a card's one action that IS an op (a chore done): through the waist, then the page repaints
@@ -2607,7 +2745,7 @@ export default function CircleLauncherScreen({
   // This device's log, to copy — a My data sub-view (web parity: showLogReport); nothing is sent from it.
   if (view === 'logReport') {
     return (
-      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active={lastTabRef.current} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
+      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} {...settingsPageBar(openSettings)} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
         <LogReportScreen onBack={() => setView('settingsHome')} />
       </WithTabBar>
     );
@@ -2625,7 +2763,7 @@ export default function CircleLauncherScreen({
   // op + the settable params, from the shared projections; back returns to profile.
   if (view === 'advanced') {
     return (
-      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active={lastTabRef.current} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
+      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} {...settingsPageBar(openSettings)} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
         <CircleAdvancedScreen manifestsByOrigin={buildManifestsByOrigin()} callSkill={bundle?.callSkill} onBack={() => setView('settingsHome')} />
       </WithTabBar>
     );
@@ -2651,18 +2789,18 @@ export default function CircleLauncherScreen({
   // My data, and a settings group's screen: ONE element with every section's handlers — a group passes `only`,
   // `groupTitle` and its own back (the gear's home), and paints just its declared sections.
   const myDataScreen = (extra = {}) => (
-    <CircleMyDataScreen selvesOn={selvesOn} showBotActions={botActionsShown} frequent={usageRows(actionFrequency.snapshot(), { names: { ...Object.fromEntries((circles ?? []).map((c) => [c.id, c.name ?? ''])), [OWN_USAGE_SCOPE]: t('circle.mydata.frequent_own') }, t, labelOf: (scope, key) => { if (scope !== OWN_USAGE_SCOPE) return null; const a = PLUS_ACTS.find((x) => x.id === key); return a ? plusLabel(t, a) : key; } })} onClearFrequent={() => { actionFrequency.clear(); setFrequencyTick((n) => n + 1); }} callSkill={bundle?.callSkill} agent={bundle?.agent} eventLog={eventLog} onBack={() => setView('settingsHome')} onSetRelay={(args) => onCircleControl('set-relay', args)} chatAi={chatAi} userLlm={userLlmCfg} onSaveUserLlm={onSaveUserLlm} validateUserLlm={validateUserLlmConfig} onReconnectPeer={bundle?.reconnectPeer}
+    <CircleMyDataScreen screenOffer={scannedScreenOffer} onScreenOfferTaken={() => setScannedScreenOffer(null)} selvesOn={selvesOn} showBotActions={botActionsShown} frequent={usageRows(actionFrequency.snapshot(), { names: { ...Object.fromEntries((circles ?? []).map((c) => [c.id, c.name ?? ''])), [OWN_USAGE_SCOPE]: t('circle.mydata.frequent_own') }, t, labelOf: (scope, key) => { if (scope !== OWN_USAGE_SCOPE) return null; const a = PLUS_ACTS.find((x) => x.id === key); return a ? plusLabel(t, a) : key; } })} onClearFrequent={() => { actionFrequency.clear(); setFrequencyTick((n) => n + 1); }} callSkill={bundle?.callSkill} circles={circles} agent={bundle?.agent} eventLog={eventLog} onBack={() => setView('settingsHome')} onSetRelay={(args) => onCircleControl('set-relay', args)} chatAi={chatAi} userLlm={userLlmCfg} onSaveUserLlm={onSaveUserLlm} validateUserLlm={validateUserLlmConfig} onReconnectPeer={bundle?.reconnectPeer}
           doors={{ points: () => setView('points') }}
           personClock={personClockRef.current} selfSet={{ held: heldSelves, on: selvesOn }} {...extra} />
   );
   // The person's settings behind the settings button (web parity: showSettingsHome / showSettingsCircleChooser).
   if (view === 'settingsHome') {
     return (
-      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active={lastTabRef.current} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
+      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} {...settingsPageBar(openSettings)} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
         <SettingsHomeScreen onBack={() => onTab(settingsBackFor(settingsFromRef.current, basisManifest).tab)}
-          backLabel={t('circle.back_to', { place: t(settingsBackFor(settingsFromRef.current, basisManifest).labelKey) })}
+          backPlace={t(settingsBackFor(settingsFromRef.current, basisManifest).labelKey)}
           onAdvanced={developerOn ? () => setView('advanced') : undefined}
-          onOpenGroup={(id) => { setSettingsGroupId(id); setView('settingsGroup'); }}
+          onOpenGroup={(id, { focus } = {}) => { setSettingsGroupId(id); setSettingsFocus(focus ?? null); setView('settingsGroup'); }}
           onOpenPerCircle={() => setView('settingsCircles')}
           onOpenDoor={(d) => {
             // help: the Help circle, where the Onderling bot answers (the intro's "more" opens the same; web parity)
@@ -2682,14 +2820,15 @@ export default function CircleLauncherScreen({
   if (view === 'settingsGroup') {
     const group = settingsGroupFor(basisManifest, settingsGroupId);
     return (
-      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active={lastTabRef.current} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
-        {myDataScreen({ only: group ? group.sections.map((sec) => sec.id) : [], groupTitle: group ? t(group.labelKey) : null, onBack: () => setView('settingsHome') })}
+      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} {...settingsPageBar(openSettings)} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
+        {myDataScreen({ only: group ? group.sections.map((sec) => sec.id) : [], groupTitle: group ? t(group.labelKey) : null, onBack: () => { setSettingsFocus(null); setView('settingsHome'); },
+          focus: settingsFocus, onFocusShown: () => setSettingsFocus(null) })}
       </WithTabBar>
     );
   }
   if (view === 'settingsCircles') {
     return (
-      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active={lastTabRef.current} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
+      <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} {...settingsPageBar(openSettings)} onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
         <CircleSettingsChooserScreen circles={circles ?? []} onBack={() => setView('settingsHome')}
           onOpenCircle={(c) => { setSelected(c); setView('settings'); }} />
       </WithTabBar>
@@ -2713,12 +2852,15 @@ export default function CircleLauncherScreen({
       return (
         <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plusSheet={plusSheet} overlay={screenOverlay} active="contacten" onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
           <ContactThreadScreen
+            key={contactThread?.contactId}
+            onMoved={(id) => openContactThreadById(id)}
             deliveryStateMap={deliveryStateMap}
             bundle={bundle}
             contact={contactThread}
             draft={contactThread?.draft ?? ''}
             resolvePicture={circlePictureResolver(contactThread?.pairCircleId)}
             onBack={() => setContactThread(null)}
+            onOpenPoints={() => { setContactThread(null); setView('points'); }}
             onRead={() => {
               // a turn read as it arrives: on every device too (read marks, web parity)
               readMarks.markContact(contactThread?.contactId, contactUnread[contactThread?.contactId]?.unreadIds ?? []).catch(() => {});
@@ -2734,7 +2876,9 @@ export default function CircleLauncherScreen({
           helpAvailable={circles.some((c) => c.id === HELP_CIRCLE_ID)}
           onOpen={(c) => { const target = contactOpenTarget(c); if (target.kind === 'circle') { const hc = circles.find((x) => x.id === target.circleId); if (hc) openCircle(hc); } else openContactThread(c); }}
           resolvePictureFor={(c) => circlePictureResolver(c?.pairCircleId)}
-          onAddPerson={() => onMeAction('scan')} onBlocked={() => setView('blocked')}
+          onRouted={onScan} onBlocked={() => setView('blocked')}
+          onAddRow={runAddRow}
+          circleNameOf={circleNameOf}
           keep={heldSelves.length > 1 ? (list) => contactsInSet(list, selvesOn, profileIdOfCircle) : null} />
       </WithTabBar>
     );
@@ -2743,6 +2887,8 @@ export default function CircleLauncherScreen({
   // long ago; nothing could `setView('stream')` since). The LOG is untouched; every remaining surface
   // projects it via `circleRows`/`chatRows`. Web's `showStream` retired in the same batch (web≡mobile).
   // S3 — group admin panel (member roster + remove + announcements + moderation).
+  // a screen inside the circle goes back to it, and its back link names it (circleHead.js)
+  const toCircle = selected ? backToCircle(selected).text : '';
   if (selected && view === 'admin') {
     return (
       <CircleAdminPanelScreen
@@ -2757,8 +2903,8 @@ export default function CircleLauncherScreen({
         // a member's own row offers LEAVING (the shared decision): the same leave the tile menu runs, with its confirm
         onLeave={() => onLeaveCircle(selected.id, selected, () => setView('list'))}
         // what this circle shared out, and taking it back — the shared decision over this device's resolvers
-        outboundFor={() => outboundSharesForAdmin({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id) })}
-        stopShare={(s) => unshareItemFromCircle({ itemId: s.itemId, fromCircleId: selected.id, toCircleId: s.toCircleId })}
+        outboundFor={() => outboundSharesForAdmin({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id), circleNames: Object.fromEntries(circles.filter((c) => c?.name).map((c) => [c.id, c.name])) })}
+        stopShare={(s) => unshareItemFromCircle({ itemId: s.itemId, fromCircleId: selected.id, toCircleId: s.toCircleId, wholeShare: true })}
         revokeForRemoved={(webid) => revokeOutboundForMember({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id), recipient: webid })}
       />
     );
@@ -2770,7 +2916,8 @@ export default function CircleLauncherScreen({
         governance={govPolicy}   // the phone's one governance binding
         selfIn={(cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } }}
         circleId={selected.id}
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
+        onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
       />
     );
   }
@@ -2778,7 +2925,8 @@ export default function CircleLauncherScreen({
     return (
       <CircleListsScreen
         circleId={selected.id}
-        storeFor={(cid) => bundle?.agent?.circleStoreFor?.(cid)}
+        storeFor={(cid) => bundle?.agent?.circleStorePeek?.(cid)}
+        onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
         callSkill={bundle?.callSkill}
         onBack={() => setView('detail')}
       />
@@ -2816,11 +2964,8 @@ export default function CircleLauncherScreen({
         selfIn={(cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } }}
         // a member's proposal, or an admin's under consensus — signed as this device's self in the circle (the host decides the ref)
         onProposePolicy={async (cid, patch, { asMember = false } = {}) => {
-          if (!govPolicy) return;
-          await govPolicy.propose({
-            circleId: cid, action: 'changePolicy', subject: patch,
-            actor: { role: asMember ? 'member' : 'admin' },
-          });
+          // the governance handle tells the act strip (governanceActs.js): the proposal was sent, what it changes (web parity)
+          return proposePolicyChange(govPolicy, { circleId: cid, patch, asMember });
         }}
         loadPolicyProposals={govPolicy ? (cid) => openPolicyProposals(govPolicy, cid) : null}
         onAnswerPolicyProposal={govPolicy ? (cid, proposalId, choice) => govPolicy.vote({ circleId: cid, proposalId, choice }) : null}
@@ -2841,20 +2986,17 @@ export default function CircleLauncherScreen({
         onControl={onCircleControl}
         // #80 — re-read the just-saved policy so CircleDetail's gate/tabs/catalogue update live
         // (the settings onSave awaits store.update before calling onBack, so this sees the new value).
-        onBack={() => { refreshProposals(); reloadSelectedPolicy(); setView('detail'); }}
+        onBack={() => { refreshProposals.now(); reloadSelectedPolicy(); setView('detail'); }} backPlace={selected ? backToCircle(selected).place : ''}
       />
     );
   }
-  if (selected && view === 'override') {
-    return <CircleOverrideScreen store={overrideStore} policyStore={policyStore} circleId={selected.id} onBack={() => setView('detail')} />;
-  }
   if (selected && view === 'viewas') {
     // F-5.1 — real member directory loaded in onViewAs via listGroupMembers.
-    return <CircleViewAsScreen members={viewAsMembers} policy={viewAsPolicy} onBack={() => setView('detail')} />;
+    return <CircleViewAsScreen members={viewAsMembers} policy={viewAsPolicy} onBack={() => setView('detail')} backLabel={toCircle} />;
   }
   if (view === 'points') {
     // Connection points (Nearby step I). The store is hydrated + migrated by the host component below.
-    return <ConnectionPointsHost bundle={bundle} onBack={() => { setSettingsGroupId('connection'); setView('settingsGroup'); }} />;
+    return <ConnectionPointsHost bundle={bundle} setRelay={(url) => onCircleControl('set-relay', { url })} onBack={() => { setSettingsGroupId('connection'); setView('settingsGroup'); }} />;
   }
   if (view === 'nearby') {
     // Nearby screen. Driven by `createNearbyScreen` (shared with web), fed from the SURFACE — the
@@ -2869,8 +3011,12 @@ export default function CircleLauncherScreen({
           selvesOn={selvesOn}
           onBack={() => setView('list')}
           onAction={handleNearbyAction}
-
+          // a tap on a contact in the room: their thread, through the Contacts list's own door (web parity)
+          onOpenContact={(tap) => openContactThreadById(tap.contactId, { name: tap.name })}
           onJoinInvite={(uri) => setJoinArgs({ invite: uri })}
+          // an offer for a circle this phone is in says so and opens it; the list changing (a join landing) re-reads it
+          circles={circles}
+          onOpenCircle={(circleId) => { const c = circlesRef.current.find((x) => x?.id === circleId); if (c) openCircle(c); }}
         />
       </WithTabBar>
     );
@@ -2882,7 +3028,7 @@ export default function CircleLauncherScreen({
     );
   }
   if (selected && view === 'advisor') {
-    return <CircleAdvisorScreen eventLog={eventLog} circleId={selected.id} onBack={() => setView('detail')} />;
+    return <CircleAdvisorScreen eventLog={eventLog} circleId={selected.id} onBack={() => setView('detail')} backLabel={toCircle} />;
   }
   if (selected && view === 'skills') {
     return (
@@ -2893,7 +3039,7 @@ export default function CircleLauncherScreen({
           setSkillDraft(s);
           setView('detail');
         }}
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
       />
     );
   }
@@ -2907,7 +3053,7 @@ export default function CircleLauncherScreen({
         myCircles={circles}
         capabilityMatrix={folioCapMatrix}
         appOrigin="folio"
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
       />
     );
   }
@@ -2918,7 +3064,7 @@ export default function CircleLauncherScreen({
       <CircleRulesScreen
         doc={rulesDoc}
         notice={rulesNotice}
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
         onPreview={(working) => { setRulesPreview(working); setView('rulesconsent'); }}
         onSave={async (doc) => {
           let r;
@@ -2940,7 +3086,7 @@ export default function CircleLauncherScreen({
     return (
       <CircleRulesConsentScreen
         doc={rulesPreview}
-        onBack={() => setView('rules')}
+        onBack={() => setView('rules')} backLabel={backText(t('circle.rules.title'))}
         onAgree={() => setView('rules')}
         onDecline={() => setView('rules')}
       />
@@ -2961,7 +3107,7 @@ export default function CircleLauncherScreen({
         circleId={selected.id}
         onIncomingApplied={clearIncomingRecipe}
         onIncomingDiscarded={clearIncomingRecipe}
-        onBack={() => setView('detail')}
+        onBack={() => setView('detail')} backLabel={toCircle}
         onOpenRecipe={(rid) => { setRecipeEditingId(rid); setRecipeEditorMode('recipe'); }}
         onBackToBook={() => { setRecipeEditorMode('book'); setRecipeEditingId(null); }}
         onAddRecipe={(name) => applyRecipeMutation(selected.id, (cur) => addRecipe(cur, name))}
@@ -2981,7 +3127,9 @@ export default function CircleLauncherScreen({
       <>
       <CircleDetail
         noRelay={!relayKnown}
-        circleStoreFor={(cid) => bundle?.agent?.circleStoreFor?.(cid)}
+        governance={govPolicy}
+        circleStoreFor={(cid) => bundle?.agent?.circleStorePeek?.(cid)}
+        onCircleChanged={(fn) => bundle?.agent?.onCircleChanged?.(fn) ?? (() => {})}
         onCloseRemoved={async () => {
           const id = selected?.id;
           if (!id) return;
@@ -3030,7 +3178,7 @@ export default function CircleLauncherScreen({
            "Ja, help me" handoff → the mobile create flow (close the help circle, open "+ new circle"). */
         onboardingFlags={onboardingFlags}
         onCreateCircle={() => { closeCircle(); setCreating(true); }}
-        onBack={closeCircle}
+        onBack={leaveCircle}
         onInvite={() => openCircleInvite(selected.id)}
         onSettings={() => setView('settings')}
         onAdmin={() => setView('admin')}
@@ -3038,14 +3186,16 @@ export default function CircleLauncherScreen({
         onReportMember={(m) => { const ref = m?.webid || m?.id; if (ref) fileCircleReportMobile('member', ref, m?.handle || m?.realName || ref); }}
         onReportPost={(post) => { if (post?.id) fileCircleReportMobile('post', post.id, (post.text || '').slice(0, 48)); }}
         contactChannel={bundle?.contactChannel ?? null}
+        askOffering={bundle?.agent?.offeringAsks?.ask ?? null}
         notePeer={(addr) => bundle?.peerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })}
         identityOf={(addr) => bundle?.agent?.identityOfAddress?.(addr) ?? addr}
         // …and GO there. A contact thread only paints under the contacts view (the circle-detail
         // branch renders instead while one is open), so setting the thread alone left the replier
         // looking at the noticeboard with nothing to show for their reply (walked on a phone).
-        onOpenContact={(c) => { setContactThread(c); setView('contacten'); }}
+        // The row comes from the contacts list (the card's NKN address, points, persona), the same row a tap in the
+        // list opens; the reply or the person tap only names who.
+        onOpenContact={(c) => openContactThreadById(c?.contactId, { handed: c })}
         onReportMessage={(row) => { if (row?.id) fileCircleReportMobile('message', row.id, (row?.event?.payload?.text || '').slice(0, 48)); }}
-        onMine={() => setView('override')}
         onViewAs={async () => {
           const p = await policyStore.get(selected.id);
           setViewAsPolicy(p?.revealPolicy ?? 'pairwise');
@@ -3106,11 +3256,31 @@ export default function CircleLauncherScreen({
 
   const listPaint = launcherListPaint({ loading, settled: launcherSettled, count: circles.length, bootError, keptCount: keptCircles?.length ?? 0 });
   const bootNotice = bootFailureNotice(bootFailure ?? bootError);
+  // THE NAME FILTER over every part of the list (in sight, removed, folded away, the kept paint): one rule, shared
+  const byName = (list) => filterByName(list ?? [], nameQuery, (c) => c.name);
+  const shownNamed = byName(bySight.shown);
+  const removedNamed = byName(removedCircles);
+  const foldedNamed = byName(bySight.folded);
+  const anyCircle = bySight.shown.length + bySight.folded.length + removedCircles.length + (keptCircles?.length ?? 0) > 0;
+  const noneNamed = Boolean(nameQuery.trim()) && anyCircle && listPaint !== 'kept'
+    && shownNamed.length + removedNamed.length + foldedNamed.length === 0;
   return (
     <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active="circles" onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
       <View style={styles.page} testID="circle-launcher">
-        {/* no "← chat" button (no chat shell to navigate to). */}
-        <Text style={styles.title}>{t('circle.title')}</Text>
+        {/* THE HEADER, the same as Contacts' (one row, one header, web parity): the title, ONE "+ Add" that opens the
+            window with "Make a circle" and "I have an invitation" (Frits 2026-12-23: the two stacked buttons sat
+            awkwardly and took a quarter of the screen at the largest text size), the name filter. Not while loading,
+            nor while the create wizard is up (it opens over this view). */}
+        <ListHeader
+          title={t('circle.title')}
+          button={listPaint === 'loading' || creating || !circlesAdd ? null : { label: t(circlesAdd.buttonKey), testID: 'launcher-add', onPress: () => setCirclesAddOpen(true) }}
+          filterHint={listPaint !== 'loading' && anyCircle ? t('circle.launcher.filter_hint') : null}
+          query={nameQuery}
+          onQuery={setNameQuery}
+          filterTestID="launcher-filter"
+        />
+        <AddWindow decl={circlesAdd} visible={circlesAddOpen} onClose={() => setCirclesAddOpen(false)} onRow={runAddRow} />
+        {noneNamed ? <Text style={styles.muted} testID="launcher-filter-none">{t('circle.launcher.filter_none', { query: nameQuery.trim() })}</Text> : null}
 
         {/* A RELOAD MUST NOT REMOVE WHAT IS ALREADY ON SCREEN — this is the two-taps-to-open bug.
             `load()` sets `loading` for the whole round-trip, and this branch used to swap the entire list
@@ -3124,7 +3294,7 @@ export default function CircleLauncherScreen({
         ) : listPaint === 'kept' ? (
           <ScrollView contentContainerStyle={[styles.list, { paddingBottom: FAB_CLEARANCE }]} keyboardShouldPersistTaps="handled" testID="circle-launcher-kept">
             <Text style={styles.muted} accessibilityLabel={t('circle.screen.refreshing')}>{`⟳ ${t('circle.screen.refreshing')}`}</Text>
-            {renderLauncherGroups(keptCircles.map((r) => ({ id: r.id, name: r.name, kind: r.kind, memberCount: r.memberCount })), {
+            {renderLauncherGroups(byName(keptCircles).map((r) => ({ id: r.id, name: r.name, kind: r.kind, memberCount: r.memberCount })), {
               previews: Object.fromEntries(keptCircles.map((r) => [r.id, { subtitle: r.subtitle, unread: r.unread ?? 0, ts: r.ts ?? 0 }])),
               proposalCounts: {}, pinnedMap: Object.fromEntries(keptCircles.filter((r) => r.pinned).map((r) => [r.id, true])), mutedMap: {},
               openCircle: (c) => { keptOpenRef.current = c.id; },
@@ -3164,33 +3334,45 @@ export default function CircleLauncherScreen({
                 {t(storedValueRefusedNotice().key)}
               </Text>
             ) : null}
+            {(() => {
+              const notice = storeNoticeView(unreadableStores, t);
+              return notice ? (
+                <Text style={styles.bootFailed} accessibilityRole="alert" testID="launcher-store-notice">
+                  {`${notice.text} ${notice.cost}`}
+                </Text>
+              ) : null;
+            })()}
             {storedRefusal && typeof onDismissStoredRefusal === 'function' ? (
               <Pressable onPress={onDismissStoredRefusal} accessibilityRole="button" testID="launcher-stored-refused-ok">
                 <Text style={styles.bootRetry}>{t('circle.stored_value_unreadable_ok')}</Text>
               </Pressable>
             ) : null}
             {listPaint === 'empty' ? (
-              <Text style={styles.muted}>{t('circle.empty')}</Text>
+              <>
+                <Text style={styles.muted}>{t('circle.empty')}</Text>
+                {/* with no circle yet, the window's two choices stand in the empty list itself (web parity) */}
+                {circlesAdd && !creating ? <AddRows decl={circlesAdd} onRow={runAddRow} /> : null}
+              </>
             ) : (
-              renderLauncherGroups(bySight.shown, {
+              renderLauncherGroups(shownNamed, {
                 previews, proposalCounts, openCircle, openProposals,
                 // β.5 — pin partition + long-press menu wiring.
                 pinnedMap, mutedMap, onOpenMenu: openTileMenu,
               }, styles)
             )}
             {/* a circle an admin removed this person from: kept, marked, read-only, until they close it from inside */}
-            {removedCircles.map((c) => (
+            {removedNamed.map((c) => (
               <View key={`removed-${c.id}`} testID={`circle-launcher-removed-${c.id}`}>
                 <LauncherTile circle={c} onOpen={openCircle} />
               </View>
             ))}
             {/* OPBERGEN — the fold: put away (every device) and not on this device (the kring opt-out), each saying which */}
-            {bySight.folded.length > 0 ? (
+            {foldedNamed.length > 0 ? (
               <View testID="circle-launcher-sight-fold">
                 <Pressable onPress={() => setSightFoldOpen((o) => !o)} accessibilityRole="button" testID="circle-launcher-sight-fold-toggle">
-                  <Text style={styles.sectionTitle}>{t('circle.launcher.fold', { count: bySight.folded.length })}</Text>
+                  <Text style={styles.sectionTitle}>{t('circle.launcher.fold', { count: foldedNamed.length })}</Text>
                 </Pressable>
-                {sightFoldOpen ? bySight.folded.map((c) => (
+                {sightFoldOpen ? foldedNamed.map((c) => (
                   <View key={`sight-${c.id}`} testID={`circle-launcher-folded-${c.id}`}>
                     <LauncherTile circle={c} preview={previews?.[c.id]} pending={Number(proposalCounts?.[c.id]) || 0}
                       isPinned={!!pinnedMap[c.id]} isMuted={!!mutedMap[c.id]} onOpen={openCircle} onProposals={openProposals} onLongPress={openTileMenu} />
@@ -3200,94 +3382,34 @@ export default function CircleLauncherScreen({
               </View>
             ) : null}
 
-            {/* The inline name row is gone — "+ new circle" now opens the 5-step wizard (mounted below),
-                so the button stays visible while the wizard is up. */}
-            {/* one wording pair, one style, everywhere (Vandaag's Begin card says the same) */}
-            <Btn variant="primary" testID="launcher-new" label={t('circle.vandaag.onboarding_begin_create')} onPress={() => setCreating(true)} style={{ marginTop: 12 }} />
-            {!creating ? (
-              <Btn variant="primary" testID="launcher-join" label={t('circle.vandaag.onboarding_begin_join')} onPress={() => setJoinScanOpen(true)} style={{ marginTop: 8 }} />
-            ) : null}
           </ScrollView>
         )}
         {/* Starting a circle opens the RICH 5-step wizard (identity · governance · rules · offerings · tech
             → review) — web parity (2026-07-26). It used to render a bare inline name row, so the wizard we
             built was reachable only through the onboarding handoff and every governance/rules/offerings
             choice silently defaulted. `quickCreateCircle` stays the PROGRAMMATIC create (help circle). */}
-        {/* β.5 — per-tile context menu, rendered as a transparent modal
-            so a tap outside the sheet dismisses it.  The four actions
-            mirror web: pin (toggle), mute (toggle), settings, leave. */}
-        <Modal
-          transparent
-          visible={!!menuCircle}
-          animationType="fade"
-          onRequestClose={closeTileMenu}
-        >
-          <Pressable
-            style={styles.tileMenuBackdrop}
-            onPress={closeTileMenu}
-            testID="circle-launcher-tile-menu-backdrop"
-          >
-            <View style={styles.tileMenuSheet} testID="circle-launcher-tile-menu">
-              {(() => {
-                if (!menuCircle) return null;
-                const cid = menuCircle.id;
-                const isPinned = !!pinnedMap[cid];
-                const isMuted  = !!mutedMap[cid];
-                const items = [
-                  {
-                    key: 'invite',
-                    label: t('circle.invite.menu'),
-                    onPress: () => { closeTileMenu(); openCircleInvite(cid); },
-                  },
-                  {
-                    key: 'pin',
-                    label: t(isPinned ? 'circle.tile.menu.unpin' : 'circle.tile.menu.pin'),
-                    onPress: () => { closeTileMenu(); onPinCircle(cid); },
-                  },
-                  {
-                    key: 'mute',
-                    label: t(isMuted ? 'circle.tile.menu.unmute' : 'circle.tile.menu.mute'),
-                    onPress: () => { closeTileMenu(); onMuteCircle(cid); },
-                  },
-                  {
-                    key: 'settings',
-                    label: t('circle.tile.menu.settings'),
-                    onPress: () => {
-                      closeTileMenu();
-                      setSelected(menuCircle);
-                      setView('settings');
-                    },
-                  },
-                  // OPBERGEN — out of sight on every device, or back; not for a circle this device does not hold
-                  ...(menuCircle.sight === SIGHT.notHere ? [] : [{
-                    key: 'put-away',
-                    label: t(sights?.[cid]?.putAway === true ? 'circle.tile.menu.take_out' : 'circle.tile.menu.put_away'),
-                    onPress: () => { closeTileMenu(); onPutAwayCircle(cid, sights?.[cid]?.putAway !== true); },
-                  }]),
-                  {
-                    key: 'leave',
-                    label: t('circle.tile.menu.leave'),
-                    onPress: () => {
-                      closeTileMenu();
-                      onLeaveCircle(cid, menuCircle);
-                    },
-                  },
-                ];
-                return items.map((it) => (
-                  <Pressable
-                    key={it.key}
-                    style={styles.tileMenuItem}
-                    onPress={it.onPress}
-                    accessibilityRole="button"
-                    testID={`circle-launcher-tile-menu-${it.key}`}
-                  >
-                    <Text style={styles.tileMenuItemText}>{it.label}</Text>
-                  </Pressable>
-                ));
-              })()}
-            </View>
-          </Pressable>
-        </Modal>
+        {/* The circle's long-press menu: the shared window, titled with the circle's name, with the rows
+            `tileMenuRows` says (Invite, Pin to top, Mute, Put away, Settings, Leave), the same rows as web's. */}
+        <PartWindow visible={!!menuCircle} title={menuCircle ? (menuCircle.name || menuCircle.id) : ''}
+          onClose={closeTileMenu} testID="circle-launcher-tile-menu">
+          {menuCircle ? (() => {
+            const cid = menuCircle.id;
+            const putAway = sights?.[cid]?.putAway === true;
+            const acts = {
+              invite: () => openCircleInvite(cid),
+              pin: () => onPinCircle(cid),
+              mute: () => onMuteCircle(cid),
+              'put-away': () => onPutAwayCircle(cid, !putAway),
+              settings: () => { setSelected(menuCircle); setView('settings'); },
+              leave: () => onLeaveCircle(cid, menuCircle),
+            };
+            return tileMenuRows(menuCircle, { pinned: !!pinnedMap[cid], muted: !!mutedMap[cid], putAway, notHere: menuCircle.sight === SIGHT.notHere })
+              .map((r) => (
+                <MenuRow key={r.id} label={t(r.labelKey)} sub={r.subKey ? t(r.subKey) : null} opens={r.opens} danger={r.danger}
+                  onPress={() => { closeTileMenu(); acts[r.id](); }} testID={`circle-launcher-tile-menu-${r.id}`} />
+              ));
+          })() : null}
+        </PartWindow>
       </View>
     </WithTabBar>
   );
@@ -3411,37 +3533,22 @@ function renderLauncherGroups(circles, {
 function LauncherTile({ circle: c, preview, pending, isPinned = false, isMuted = false, onOpen, onLongPress, onProposals = null }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const subtitle = c.removed
-    ? t('circle.membership.removed_note')
-    : c.leaving
-      ? t(c.leaving.held ? 'circle.membership.leaving_note_held' : 'circle.membership.leaving_note')
-    : (preview && preview.subtitle)
-      ? preview.subtitle
-      : (c.memberCount != null ? t('circle.members', { count: c.memberCount }) : null);
-  const unread = preview?.unread ?? 0;
+  // THE SHARED ROW (Circles and Contacts are one kind of list, web parity): the initial on the circle's tint, the
+  // name, one line (the removal, the leave on its way, what was said last, the member count: `circleRowView`), the
+  // unread count. What only a circle has (removed mark, proposals, pin) follows.
+  const row = circleRowView(c, { preview }, t);
   return (
-    <Pressable
-      style={[styles.tile, isPinned && styles.tilePinned, c.removed && styles.tileRemoved]}
-      accessibilityRole="button"
+    <ListRow
+      row={row}
+      tint={circleTint(c.id)}
+      unreadLabel={t('circle.tile_unread', { count: row.unread })}
+      lineLines={c.removed ? 3 : 1}
+      style={[isPinned && styles.tilePinned, c.removed && styles.tileRemoved]}
       onPress={() => onOpen(c)}
       onLongPress={typeof onLongPress === 'function' ? () => onLongPress(c) : undefined}
       testID={`circle-tile-${c.id}`}
     >
-      <View style={styles.tileBody}>
-        <Text style={styles.tileName}>{c.name}</Text>
-        {subtitle ? (
-          <Text style={styles.tileMeta} numberOfLines={c.removed ? 3 : 1}>{subtitle}</Text>
-        ) : null}
-      </View>
       {c.removed ? <Text style={styles.tileRemovedMark} testID={`circle-tile-removed-${c.id}`}>{t('circle.membership.removed_mark')}</Text> : null}
-      {unread > 0 ? (
-        <View
-          style={styles.tileUnread}
-          accessibilityLabel={t('circle.tile_unread', { count: unread })}
-        >
-          <Text style={styles.tileUnreadText}>{unread}</Text>
-        </View>
-      ) : null}
       {pending > 0 ? (
         <Pressable
           style={styles.tileProposals}
@@ -3467,7 +3574,7 @@ function LauncherTile({ circle: c, preview, pending, isPinned = false, isMuted =
           prop (consumers visualize muted state via the menu's Unmute
           label; a tile-level dim is a follow-up polish). */}
       {isMuted ? null : null}
-    </Pressable>
+    </ListRow>
   );
 }
 
@@ -3481,6 +3588,8 @@ function LauncherTile({ circle: c, preview, pending, isPinned = false, isMuted =
 function CircleDetail({
   // this device knows no relay: the composer says the message waits (the relay question's predicate, web parity)
   noRelay = false,
+  // the phone's ONE governance binding: which decisions are still open here (openDecisions.js)
+  governance = null,
   // "Pin to +" on an attach entry (`onPinEntry(entry)`), and a bookmark opened from the "+" sheet (`openOp`: that op's
   // form, run once the circle's menu has resolved, then `onOpenOpDone()`)
   onPinEntry = null, openOp = null, onOpenOpDone = null,
@@ -3504,13 +3613,13 @@ function CircleDetail({
   unreachableMembersOf = null,
   eventLog,
   circles = [],
-  recipeStore = null, circleStoreFor = null, onPinboardEvent, emitMemberProps, disclosureShareMemo = null, resealMediaForCircle = null, profilePicture = null, coreIdentity = null,
+  recipeStore = null, circleStoreFor = null, onCircleChanged = null, onPinboardEvent, emitMemberProps, disclosureShareMemo = null, resealMediaForCircle = null, profilePicture = null, coreIdentity = null,
   onCircleControl = null, circleTransport = null,
   // Task #13 — onboarding first-run flags (shared store) + the create-flow handoff.
   onboardingFlags = null, onCreateCircle = null,
-  onBack, onSettings, onMine, onViewAs, onAdvisor, onSkills, onFiles, onRules, onRecipes, onAdmin, onLists, onShare, onInvite, onGovernance, onReportMember, onReportPost, onReportMessage,
+  onBack, onSettings, onViewAs, onAdvisor, onSkills, onFiles, onRules, onRecipes, onAdmin, onLists, onShare, onInvite, onGovernance, onReportMember, onReportPost, onReportMessage,
   // A reply to a post persists into (and opens) the poster's contact thread — the launcher owns both.
-  contactChannel = null, notePeer = null, identityOf = null, onOpenContact = null,
+  contactChannel = null, askOffering = null, notePeer = null, identityOf = null, onOpenContact = null,
   // a circle an admin removed this person from: the close (`dismissRemovedCircle`), offered where the composers were
   onCloseRemoved = null,
 }) {
@@ -3617,6 +3726,17 @@ function CircleDetail({
   // drops the acknowledgement flag; the caretaker notice is the one reader that needs it.
   const [rosterRows, setRosterRows] = useState(null);
   const [mutedActors, setMutedActors] = useState(new Set());   // the person-mute hide set (web parity)
+  // "A decision opened" only while it is open: read at open, and again when a decision or the membership moves (web parity)
+  const [openDecisions, setOpenDecisions] = useState(null);
+  useEffect(() => {
+    setOpenDecisions(null);
+    if (!circle?.id || !governance) return undefined;
+    let alive = true;
+    const reader = createOpenDecisions({ governance: () => governance, circleId: circle.id, onChange: (ids) => { if (alive) setOpenDecisions(ids); } });
+    const stop = reader.follow(eventLog);
+    reader.refresh();
+    return () => { alive = false; stop(); };
+  }, [circle?.id, governance, eventLog]);
   const rows = useMemo(() => chatRows({
     events:    eventLog?.query ? eventLog.query({ excludeMuted: true }) : [],
     circles,
@@ -3632,10 +3752,11 @@ function CircleDetail({
     members:   tabMembers,
     // The person-mute HIDE filter (mute lands + hides; unmute restores — the sitting's rule).
     excludeActors: mutedActors,
+    openDecisions,
     viewerId:  mandateViewer.viewerWebid ?? null,
     policy:    policy?.revealPolicy ?? 'pairwise',
   }), [eventLog, circles, circle?.id, allowedKinds, streamTick,
-    tabMembers, mutedActors, mandateViewer, policy]);
+    tabMembers, mutedActors, mandateViewer, openDecisions, policy]);
   // Conversation memory — a ref so the bot reads the LATEST rows without re-creating.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -3681,6 +3802,12 @@ function CircleDetail({
     deliveryTick;
     return deliveryStateMapRef.current.waitingOf?.(msgId) ?? null;
   }, [deliveryTick]);
+  // the relay gave up on it (the map's `relayGaveUpOf`): a retry hint beside the rung, never a rung of its own
+  const deliveryRelayGaveUpFor = useCallback((msgId) => {
+    // eslint-disable-next-line no-unused-expressions
+    deliveryTick;
+    return deliveryStateMapRef.current.relayGaveUpOf?.(msgId) ?? null;
+  }, [deliveryTick]);
   const [composerText, setComposerText] = useState('');
   // The "+" — mobile had no attach affordance at all, so a phone could not put a photo or an
   // appointment in a conversation by any route. Same projected entries as web, narrowed the same way.
@@ -3704,9 +3831,11 @@ function CircleDetail({
     })();
     return () => { alive = false; };
   }, [circle?.id, policy]);
+  // `isAdmin`: null until the roster answers, so an admin-only act waits out of the "+" (web: circleApp's "+" builder)
   const circleAvailability = useMemo(() => makeOpAvailability({
     catalogue: catalogue ?? null, manifestsByOrigin, policy: policy ?? null, capabilityMatrix: circleCapMatrix,
-  }), [catalogue, manifestsByOrigin, policy, circleCapMatrix]);
+    isAdmin: mandateViewer.isAdmin,
+  }), [catalogue, manifestsByOrigin, policy, circleCapMatrix, mandateViewer.isAdmin]);
   // the open circle's screen blocks (materialized below); the "+" reads their types
   const [screenBlocks, setScreenBlocks] = useState(null);
   const attachEntries = useMemo(() => attachEntriesFor({
@@ -3743,8 +3872,10 @@ function CircleDetail({
   // the shared gate: chat off, or a circle an admin removed me from (read-only, with the close)
   const gate = composerGate(policy, circle);
   const canPost = gate.canPost;
-  // per-circle bottom tabs derived from policy.features.
-  const tabs = useMemo(() => buildCircleTabs(policy, t), [policy]);
+  // the circle's tabs, derived from policy.features, and its head (circleHead.js): a contact's conversation (the help
+  // bot's) keeps only the conversation and wears the contact's head, not a circle's
+  const head = useMemo(() => circleViewHead(circle, t, buildCircleTabs(policy, t)), [policy, circle?.id]);
+  const tabs = head.tabs;
   const [activeTab, setActiveTab] = useState(DEFAULT_CIRCLE_TAB);
   // Reset to CONVERSATION whenever we switch circles so a non-default tab
   // doesn't persist across opens.
@@ -3818,6 +3949,9 @@ function CircleDetail({
   // uses. Loads lazily when the tab opens; `tasksReloadTick` forces a refresh after a task
   // op or an /addtask turn. The explicit circleId scopes the read (basis is multi-pod).
   const [circleTasks, setCircleTasks] = useState([]);
+  // a task added here that has not left this device says so on the tasks tab (shared: followItemDelivery), asked by the
+  // task's own id (`taskRowItem`: the row's id is not the item's); a new function when a line moves, so the tab repaints
+  const taskDeliveryOf = useItemDeliveryOf(circle?.id ?? null);
   const [tasksReloadTick, setTasksReloadTick] = useState(0);
   useEffect(() => {
     if (activeTab !== 'tasks' || !circle?.id || typeof rawCallSkill !== 'function') return undefined;
@@ -3832,6 +3966,12 @@ function CircleDetail({
     })();
     return () => { alive = false; };
   }, [activeTab, circle?.id, rawCallSkill, tasksReloadTick]);
+  // …and the OPEN Tasks tab follows the circle's change feed (the Lists tab's way, web alike): a task made by the tab's
+  // own form, the "+", the bot or a member paints without the tab being left and the circle opened again
+  useEffect(() => {
+    if (activeTab !== 'tasks' || !circle?.id) return undefined;
+    return followCircleChanges({ onCircleChanged, circleId: circle.id, onChange: () => setTasksReloadTick((n) => n + 1) });
+  }, [activeTab, circle?.id, onCircleChanged]);
 
   // α.1e — materialized screen blocks for the active recipe.  null
   // until the load below resolves; [] when the book is empty.
@@ -3876,7 +4016,7 @@ function CircleDetail({
     tabMembers, mandateViewer]);
 
   // Chat ↔ Screen pill state (v2 §4 "De mode switch").
-  // Per-circle preference persists in AsyncStorage at cc.circleViewMode.
+  // Per-circle preference persists in AsyncStorage at basis.circleViewMode.
   // §4 — until the member has flipped the pill for this circle, the
   // landing surface is the admin's policy.view front door
   // (defaultViewModeFromPolicy): 'screen' → screen, else → chat.
@@ -3887,7 +4027,7 @@ function CircleDetail({
       if (!circle?.id) return;
       const fallback = alphaViewMode(defaultViewModeFromPolicy(policy));
       try {
-        const raw = await AsyncStorage.getItem('cc.circleViewMode');
+        const raw = await AsyncStorage.getItem(storageName('circleViewMode'));
         const map = raw ? JSON.parse(raw) : {};
         const saved = map?.[circle.id];
         // clamped to what the alpha paints: a mode saved before the cut opens as chat (alphaSurface.js)
@@ -3901,10 +4041,10 @@ function CircleDetail({
     setViewModeState(mode);
     if (!circle?.id) return;
     try {
-      const raw = await AsyncStorage.getItem('cc.circleViewMode');
+      const raw = await AsyncStorage.getItem(storageName('circleViewMode'));
       const map = raw ? JSON.parse(raw) : {};
       map[circle.id] = mode;
-      await AsyncStorage.setItem('cc.circleViewMode', JSON.stringify(map));
+      await AsyncStorage.setItem(storageName('circleViewMode'), JSON.stringify(map));
     } catch { /* quota / disabled */ }
   }, [circle?.id]);
 
@@ -3932,7 +4072,7 @@ function CircleDetail({
     // so a media-carrying message fans with its embed instead of arriving as bare text. `signStatement`
     // is the chat lane's cutover hook (web parity): the appended entry is signed in place and the
     // SIGNED statement fans; no rail/circle key yet → the legacy plain envelope, honestly.
-    broadcastCircleFanOut({
+    fanCircleLine({
       rawCallSkill, circleId: circle?.id, msgId, text, ts, card,
       deliveryStateMap: deliveryStateMapRef.current,
       onChange: () => setDeliveryTick((n) => n + 1),
@@ -3942,7 +4082,7 @@ function CircleDetail({
 
   // append a circle chat bubble to the local eventLog (optimistic). Returns {msgId, ts}
   // so the caller can fan out the same id (receiver-side dedup suppresses any mirrored echo).
-  const appendCircleMessage = useCallback(({ actor, text, buttons, scope, embeds, card, review, provenance, consent }) => {
+  const appendCircleMessage = useCallback(({ actor, text, buttons, scope, embeds, card, review, provenance, consent, said }) => {
     if (!eventLog?.append || !circle?.id) return null;
     // A bubble's text is a STRING. Anything else reaches React as a child and takes the whole screen
     // down with "Objects are not valid as a React child" — a render error, several frames from whoever
@@ -3957,9 +4097,17 @@ function CircleDetail({
     const ts    = Date.now();
     // `provenance`/`consent` (Task #13 help Q&A) light the transparency badge + the dashed-rust consent card.
     // `card` — one embed card riding the message (a photo, an appointment, an item, a file).
-    eventLog.append(circleChatMessageEvent({ msgId, ts, circleId: circle.id, actor, text, buttons, scope: review ? 'self' : scope, embeds, card, review, provenance, consent }));
+    eventLog.append(circleChatMessageEvent({ msgId, ts, circleId: circle.id, actor, text, buttons, scope: review ? 'self' : scope, embeds, card, review, provenance, consent, said }));
     setStreamTick((n) => n + 1);
     return { msgId, ts };
+  }, [eventLog, circle?.id]);
+  // the person's own line, shared with the circle: step one of the one send of a circle line (`circleLine.js`, web and
+  // the "+" message take the same); the bot, or the card's own send, fans it with `broadcastFanOut`
+  const appendOwnLine = useCallback(({ text, card, buttons }) => {
+    if (!eventLog?.append || !circle?.id) return null;
+    const sent = appendCircleLine({ eventLog, circleId: circle.id, text, card, buttons });
+    setStreamTick((n) => n + 1);
+    return sent;
   }, [eventLog, circle?.id]);
   // a tap the circle refused (its capability set, asked at the waist: L1042) is told in the circle's thread, in the typed
   // line's words (web parity: circleApp's toldTap)
@@ -3992,25 +4140,58 @@ function CircleDetail({
     // The card's own row actions — web parity: a card without them is a picture of a thing.
     let buttons;
     try { buttons = computeEmbedButtons({ manifestsByOrigin, embed: out.card }); } catch { buttons = undefined; }
-    const sent = appendCircleMessage({
-      actor: 'me', text: out.text, scope: 'circle', card: out.card,
+    const sent = appendOwnLine({
+      text: out.text, card: out.card,
       buttons: buttons?.length ? buttons.map((b) => ({ ...b, id: b.callbackData ?? b.opId })) : undefined,
     });
     if (sent) broadcastFanOut({ msgId: sent.msgId, text: out.text, ts: sent.ts, card: out.card });
     return reply;
-  }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, broadcastFanOut, t, circle?.id]);
+  }, [onCircleControl, rawCallSkill, manifestsByOrigin, appendCircleMessage, appendOwnLine, broadcastFanOut, t, circle?.id]);
+  // the "+" form's choosers: a field that names a thing already here (the list an entry goes on) offers THIS circle's,
+  // through the shared fetcher, never a typed name (web twin: openAttachEntryForm's pickerFetcher)
+  const [attachChoices, setAttachChoices] = useState(null);
+  useEffect(() => {
+    setAttachChoices(null);
+    if (!attachForm || typeof rawCallSkill !== 'function') return undefined;
+    let alive = true;
+    const origin = attachForm.appOrigin ?? 'basis';
+    const declared = (manifestsByOrigin?.[origin]?.operations ?? basisManifest.operations).find((o) => o.id === attachForm.opId) ?? null;
+    const pickFrom = makePickerFetcher((app, op, a = {}) => rawCallSkill(app, op, { ...a, circleId: circle?.id ?? null }), origin, t);
+    const picked = (attachFormOp(attachForm, declared, t).params ?? []).filter((p) => p?.pickerSource);
+    Promise.all(picked.map(async (p) => [p.name, await pickFrom(p.pickerSource).catch(() => [])]))
+      .then((pairs) => { if (alive) setAttachChoices(Object.fromEntries(pairs)); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [attachForm, rawCallSkill, manifestsByOrigin, circle?.id, t]);
+  // "+ → File" (the entry declaring `via: 'media'`): sealed into THIS circle's media by the shared step web runs too,
+  // then said in the conversation and fanned; never through the waist, which would make an unsealed folio card
+  const circleAttachMedia = useCallback(async () => {
+    // the tap never does nothing: a circle with no sealed media yet says so, before any picker opens
+    if (!circleMedia?.mediaGateway) { appendCircleMessage({ actor: 'bot', text: t('media.no_gateway') }); return; }
+    const r = await circleFileMessage({
+      openFilePicker: openCircleFilePicker, mediaGateway: circleMedia.mediaGateway, encodeImage: encodePickedImage,
+      localActor: 'me', t,
+    });
+    if (!r.ok) {
+      if (!r.cancelled) appendCircleMessage({ actor: 'bot', text: r.error });
+      return;
+    }
+    const sent = appendOwnLine({ text: r.text, card: r.embed });
+    if (sent) broadcastFanOut({ msgId: sent.msgId, text: r.text, ts: sent.ts, card: r.embed });
+  }, [circleMedia, appendCircleMessage, appendOwnLine, broadcastFanOut, t]);
   // one entry run, from the attach menu and from a bookmark the "+" sheet opened alike: an entry that needs input opens the
   // op's OWN form (the shared page sheet the Advanced drawer uses); one that needs none dispatches straight away
   const runAttachEntry = useCallback((e) => {
+    if (e.via === 'media') { circleAttachMedia(); return; }
     const required = (Array.isArray(e.params) ? e.params : []).filter((p) => p?.required);
     if (required.length > 0) setAttachForm(e);
-    else runComposerOp(e.opId, {}, e.appOrigin);
-  }, [runComposerOp]);
+    else runComposerOp(e.opId, attachEntryArgs(e), e.appOrigin);
+  }, [runComposerOp, circleAttachMedia]);
   // a BOOKMARK from the "+" sheet: this circle, that op's form — once the circle's menu has resolved (web twin:
   // `_pendingPinOpen`); an op the menu does not offer here opens nothing
   useEffect(() => {
     if (!openOp || openOp.circleId !== circle?.id || !attachEntries.length) return;
-    const e = attachEntries.find((x) => x.appOrigin === openOp.appOrigin && x.opId === openOp.opId);
+    const e = attachEntries.find((x) => attachEntryPinnable(x) && x.appOrigin === openOp.appOrigin && x.opId === openOp.opId);
     onOpenOpDone?.();
     if (e) runAttachEntry(e);
   }, [openOp, circle?.id, attachEntries, runAttachEntry, onOpenOpDone]);
@@ -4020,11 +4201,12 @@ function CircleDetail({
   // fanned: the offer is about MY setting, and broadcasting it would tell the circle I have it off.
   useEffect(() => {
     if (typeof registerCircleBotSink !== 'function') return undefined;
-    registerCircleBotSink(({ messageKey, costKey, actionKey } = {}) => {
+    registerCircleBotSink(({ messageKey, costKey, actionKey, takenBack } = {}) => {
+      if (takenBack) { setStreamTick((n) => n + 1); return; }   // a line left the log: paint without it
       const text = [messageKey && t(messageKey), costKey && t(costKey)].filter(Boolean).join(' ');
       if (!text) return;
       // The one-tap accept rides the EXISTING bubble-button pipeline (`onBubbleButton` routes by id).
-      const buttons = actionKey ? [{ id: 'delivery:allow-fallback', label: t(actionKey) }] : undefined;
+      const buttons = actionKey ? [{ id: FALLBACK_OFFER_ACTION, label: t(actionKey) }] : undefined;
       appendCircleMessage({ actor: 'bot', text, buttons, scope: 'self' });
     });
     return () => registerCircleBotSink(null);
@@ -4087,6 +4269,7 @@ function CircleDetail({
   // Task #13 — set below to the latest onboarding/help button router (so onBubbleButton, a memoised
   // callback defined earlier, always reaches the current handlers without a stale closure).
   const task13ButtonRef = useRef(null);
+  const circleBotRef = useRef(null);   // the circle's assistant, for a button defined above it
   useEffect(() => {
     let cancelled = false;
     circleMembersRef.current = null; myWebidRef.current = null;
@@ -4114,7 +4297,7 @@ function CircleDetail({
         const mem = Array.isArray(res?.members) ? res.members : [];
         if (!cancelled) circleMembersRef.current = mem;
         const me = mem.find((m) => (m?.webid ?? m?.id) === webid);
-        isAdmin = me?.role === 'admin';
+        isAdmin = adminStateOf(me?.role ?? '');
         // Shared gate — decides the assistant-header strip from the raw roster (carries `relation`).
         if (!cancelled) setBotLabel(oneToOneBotLabel({ members: mem, selfWebid: webid, fallbackLabel: t('circle.view.bot_header') }));
       } catch { /* creator/own-row path still works; the handler gate is the real boundary */ }
@@ -4164,7 +4347,7 @@ function CircleDetail({
     if (dispatch.kind === 'needsConfirm') {
       await runConfirmGate({
         route: dispatch, catalogue, t,
-        present: alertConfirmPresenter(Alert.alert),
+        present: windowConfirmPresenter,
         onCancelNotice: () => appendCircleMessage({ actor: 'bot', text: t('circle.confirm.cancelled') }),
         execute: executeResolved,
       });
@@ -4222,7 +4405,7 @@ function CircleDetail({
       const scope = scopeForReply({ verb, error: !!reply?.error });
       // embeds[] — the bot reply references the item it acted on (web parity); title pre-filled.
       const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
-      appendCircleMessage({ actor: 'bot', text: circleReplyText(reply, { verb, t }), buttons, scope, embeds });
+      appendCircleMessage({ actor: 'bot', text: circleReplyText(reply, { verb, t }), buttons, scope, embeds, said: circleReplySaid(reply) });
       // Remember the most-recent listing so a bulk "/done all" can fan out over it (web≡mobile).
       if (Array.isArray(reply?.payload?.items)) lastCircleListingRef.current = { appOrigin: entry?.appOrigin, items: reply.payload.items };
       // Shared find-result enrichment (skill matches), web≡mobile via buildFindExtras. Best-effort.
@@ -4472,7 +4655,7 @@ function CircleDetail({
   // otherwise (B clarification candidate) → bind the id + re-run.
   const onBubbleButton = useCallback((button) => {
     // One-tap fallback accept (the offer bubble's button) — App owns the store + offer.
-    if (button?.id === 'delivery:allow-fallback') { onAcceptFallback?.(); return; }
+    if (button?.id === FALLBACK_OFFER_ACTION) { onAcceptFallback?.(); return; }
     // The caretaker signing for the appointment nobody made (the notice bubble's button).
     if (button?.id === 'caretaker:acknowledge') { acknowledgeCaretakerNotice(); return; }
     // "A decision opened" leads in: the Decisions screen, the same target as the circle menu's entry (web parity)
@@ -4480,6 +4663,12 @@ function CircleDetail({
     // Task #13 — an onboarding option (onboarding:*) or help affordance (help:topic:* / help:consent:*)
     // routes to the shared onboarding/help handlers before anything else.
     if (typeof button?.id === 'string' && task13ButtonRef.current?.(button.id)) return;
+    // "send once" under an answer that lacked the circle's words → the same question again, with them (web parity).
+    const once = sendOnceLine(button?.id);
+    if (once != null) {
+      Promise.resolve(circleBotRef.current?.sendOnce?.(once, { id: circle?.id })).then((r) => { if (r) noteBotTurn(r, once); }).catch(() => {});
+      return;
+    }
     if (button?.screen) { setScreenPanel({ screen: button.screen }); return; }
     if (button?.opId) {
       // A DEVICE op (an item's "share here") goes through the composer runner — web parity. The circle
@@ -4502,7 +4691,7 @@ function CircleDetail({
       return;
     }
     if (button?.id) clarify.pick(button.id, { id: circle?.id });
-  }, [clarify, circle?.id, catalogue, runCircleCommandResolved, runComposerOp, onAcceptFallback, acknowledgeCaretakerNotice]);
+  }, [clarify, circle?.id, catalogue, runCircleCommandResolved, runComposerOp, onAcceptFallback, acknowledgeCaretakerNotice, noteBotTurn]);
 
   // B (two-level LLM policy) — the member's PERSONAL default, consulted when the circle policy is
   // 'user'. Persisted via AsyncStorage; seeded from the configured route until a settings UI lands
@@ -4519,7 +4708,7 @@ function CircleDetail({
     return () => { alive = false; off(); };
   }, []);
 
-  // B (per-circle policy) — THIS circle's llmTool is authoritative (same cc.circlePolicy.<id> store the
+  // B (per-circle policy) — THIS circle's llmTool is authoritative (same basis.circlePolicy.<id> store the
   // settings screen writes). Unset → the deployment default CIRCLE_LLM_POLICY. Reloads per circle.
   const [circleLlmPolicy, setCircleLlmPolicy] = useState(CIRCLE_LLM_POLICY);
   // This circle's app scope for the LLM tool list (the S6.C per-circle apps). Empty → fall back to the
@@ -4529,7 +4718,7 @@ function CircleDetail({
   useEffect(() => {
     let alive = true;
     if (!circle?.id) { setCircleLlmPolicy(CIRCLE_LLM_POLICY); setCircleApps([]); return undefined; }
-    AsyncStorage.getItem(`cc.circlePolicy.${circle.id}`)
+    AsyncStorage.getItem(`${storageName('circlePolicy')}${circle.id}`)
       .then((s) => {
         if (!alive) return;
         let raw = null;
@@ -4550,14 +4739,15 @@ function CircleDetail({
   // EXPO_PUBLIC_* env. Shared with web via buildUserLlmRuntime (the confidential-route guard runs inside).
   // Rebuilds when userLlmDefault changes → a settings save live-applies (the bot useMemo depends on it).
   const llmRuntime = useMemo(() => {
-    try {
-      return buildUserLlmRuntime(userLlmDefault, { env: {
-        mode: CIRCLE_LLM_BASEURL ? 'local' : 'off',
-        llmBaseUrl: CIRCLE_LLM_BASEURL, llmModel: CIRCLE_LLM_MODEL,
-        embedBaseUrl: CIRCLE_EMBED_BASEURL, embedModel: CIRCLE_EMBED_MODEL,
-        timeoutMs: CIRCLE_LLM_TIMEOUT_MS,
-      } });
-    } catch { return { llmProviders: {}, embedProviders: {}, mode: 'off' }; }
+    const env = {
+      mode: CIRCLE_LLM_BASEURL ? 'local' : 'off',
+      llmBaseUrl: CIRCLE_LLM_BASEURL, llmModel: CIRCLE_LLM_MODEL,
+      embedBaseUrl: CIRCLE_EMBED_BASEURL, embedModel: CIRCLE_EMBED_MODEL,
+      timeoutMs: CIRCLE_LLM_TIMEOUT_MS,
+    };
+    const routes = circleRoutesOf(userLlmDefault, { env });
+    try { return { ...buildUserLlmRuntime(userLlmDefault, { env }), routes }; }
+    catch { return { llmProviders: {}, embedProviders: {}, mode: 'off', routes }; }
   }, [userLlmDefault]);
   const hasEmbedProvider = !!(llmRuntime.embedProviders.local || llmRuntime.embedProviders.cloud);
 
@@ -4575,8 +4765,11 @@ function CircleDetail({
     userDefault: { mode: llmRuntime.mode },
     llmProviders: llmRuntime.llmProviders,
     interpret: interpretToCommand,
+    // On a route somebody outside can read, the circle's words stay here (the engine's rule), web parity.
+    route: () => llmRuntime.routes.llm,
+    embedRoute: () => llmRuntime.routes.embed,
     // Conversation memory — the recent circle turns (latest via rowsRef), web parity.
-    recentTurns: () => recentCircleTurns({ rows: rowsRef.current, limit: 6 }),
+    recentTurns: (o) => recentCircleTurns({ ...o, rows: rowsRef.current, limit: 6 }),
     botName: CIRCLE_BOT_NAME,
     embed: hasEmbedProvider
       ? async (texts) => {
@@ -4584,6 +4777,7 @@ function CircleDetail({
             circlePolicy: { llmTool: circleLlmPolicy },
             userDefault:  { mode: llmRuntime.mode },
             providers:    llmRuntime.embedProviders,
+            route:        llmRuntime.routes.embed,   // on a route somebody outside can read: by words (the shared rule)
           });
           if (!embedder) throw new Error('no-embedder');   // → graceful tier-1 lexical fallback
           return embedder.embed(texts);
@@ -4610,7 +4804,8 @@ function CircleDetail({
     },
     postToCircle: (text, ctx) => { if (ctx?.msgId) broadcastFanOut({ msgId: ctx.msgId, text, ts: ctx.ts ?? Date.now() }); },
     // Addressed the bot, but the LLM mapped it to no tool → reply instead of going silent.
-    onNoMatch: (_text, _ctx, opts) => { appendCircleMessage({ actor: 'bot', text: assistantReplyText(opts, t, 'circle.bot.unknown') }); },
+    // When circle words stayed here, the bubble says so and offers to send them for this one question (web parity).
+    onNoMatch: (line, _ctx, opts) => { appendCircleMessage({ actor: 'bot', ...circleAssistantReply(opts, { line, route: llmRuntime.routes.llm, t, fallbackKey: 'circle.bot.unknown' }) }); },
     // Smart chat off / unreachable → plain-language "basic mode" reply (contextual indicator, no badge).
     onLlmUnavailable: () => { appendCircleMessage({ actor: 'bot', text: t('circle.bot.basic_mode') }); },
     // Read-then-act (web parity): a read the model picks is looked at — the same gate as every dispatch here, painted
@@ -4632,6 +4827,7 @@ function CircleDetail({
       catalogue,
     }),
   }), [catalogue, clarify, circle?.id, resolveSkill, appendCircleMessage, broadcastFanOut, llmRuntime, hasEmbedProvider, circleLlmPolicy, llmApps, handleCircleBulk, runCircleCommandResolved, rawCallSkill, capabilityDenyFor]);
+  circleBotRef.current = circleBot;
 
   // ── Task #13 — onboarding-as-bot-chat + standing help Q&A (thin twin of web circleApp.js) ──────────
   // The confidential-route-aware help LLM binding (parity with web's circleHelpLlm): ready() reflects
@@ -4888,12 +5084,12 @@ function CircleDetail({
       // Strip the @-tag from a GROUP mention before matching; a 1:1 line (no tag) is passed verbatim.
       const solo = oneToOneBotLabel({ members, selfWebid: myWebidRef.current || null, fallbackLabel: 'bot' }) != null;
       const q = solo ? text : stripBotTag(text, helpBot.name ?? helpBot.displayName ?? helpBot.label ?? '');
-      appendCircleMessage({ actor: 'me', text, scope: 'circle' });
+      appendOwnLine({ text });
       await answerHelpMessage(q);
       return;
     }
     // A plain typed line fans out to the whole circle → scope 'circle' (web parity).
-    const appended = appendCircleMessage({ actor: 'me', text, scope: 'circle' });
+    const appended = appendOwnLine({ text });
     // Fire-and-forget: the bot posts its own reply bubble; swallow rejections so a failed turn can't
     // surface as an unhandled promise rejection. noteBotTurn arms the conversational follow-up if the
     // bot replied with a question.
@@ -4903,7 +5099,7 @@ function CircleDetail({
       // so a newly-created task appears there without a manual reload.
       if (activeTab === 'tasks') setTasksReloadTick((n) => n + 1);
     }).catch(() => {});
-  }, [composerText, eventLog, circle?.id, appendCircleMessage, circleBot, awaitingBotReply, noteBotTurn, manifestsByOrigin, postHelpTopicChips, answerHelpMessage, activeTab, onCircleControl, circleTransport, onSettings, composerCommands, t]);
+  }, [composerText, eventLog, circle?.id, appendCircleMessage, appendOwnLine, circleBot, awaitingBotReply, noteBotTurn, manifestsByOrigin, postHelpTopicChips, answerHelpMessage, activeTab, onCircleControl, circleTransport, onSettings, composerCommands, t]);
 
   // δ.2 — tap-to-retry on the failed icon.  Looks up the original
   // text from the eventLog so we don't have to remember it elsewhere.
@@ -4922,92 +5118,101 @@ function CircleDetail({
   // re-surfacing it later is just re-adding the row. See REMAINING-WORK.md "Proof-of-Location (parked)".
 
   const [menuOpen, setMenuOpen] = useState(false);
+  // a chat line's long-press menu: { row, title, rows } (`messageMenuRows`), null while shut
+  const [lineMenu, setLineMenu] = useState(null);
 
   return (
     <View style={styles.page} testID="circle-detail">
-      <View style={styles.bar}>
-        <Pressable onPress={onBack} accessibilityRole="button">
-          <Text style={styles.back}>{t('circle.back')}</Text>
-        </Pressable>
-        {/* Chat ↔ Screen pill (v2 §4).
-            React Native's accessibilityRole vocabulary doesn't include
-            'group' (that's a web-only ARIA role).  The buttons inside
-            carry their own role + accessibilityState; the wrapper just
-            needs a label for screen-reader context. */}
-        {alphaViewModes().length > 1 ? (
-        <View
-          style={styles.viewToggle}
-          accessibilityLabel={t('circle.view.view_toggle_label')}
-          testID="circle-detail-view-toggle"
-        >
-          {alphaViewModes().map((mode) => (
-            <Pressable
-              key={mode}
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === viewMode }}
-              testID={`circle-detail-view-${mode}`}
-              onPress={() => { if (mode !== viewMode) setViewMode(mode); }}
-              style={[styles.viewToggleBtn, mode === viewMode && styles.viewToggleBtnActive]}
-            >
-              <Text style={[styles.viewToggleText, mode === viewMode && styles.viewToggleTextActive]}>
-                {t(`circle.view.view_${mode}`)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('circle.view.more')}
-          testID="circle-detail-more"
-          onPress={() => setMenuOpen((v) => !v)}
-          style={styles.moreBtn}
-        >
-          <Text style={styles.moreBtnText}>⋯</Text>
-        </Pressable>
+      {/* The head: the shared header part — the back link above ("‹ Circles": circleHead.js says where it goes and what it
+          says), the circle's name with the "⋯" beside it; the tabs follow right under it. */}
+      <ScreenHeader
+        back={{ label: head.back.place, onBack }}
+        title={head.title}
+        button={head.menu ? { label: '⋯', variant: 'ghost', a11yLabel: t('circle.view.more'), onPress: () => setMenuOpen(true) } : null}
+        testID="circle-detail-head" backTestID="circle-detail-back" buttonTestID="circle-detail-more" />
+      {/* Chat ↔ Screen pill (v2 §4).
+          React Native's accessibilityRole vocabulary doesn't include
+          'group' (that's a web-only ARIA role).  The buttons inside
+          carry their own role + accessibilityState; the wrapper just
+          needs a label for screen-reader context. */}
+      {alphaViewModes().length > 1 ? (
+      <View
+        style={styles.viewToggle}
+        accessibilityLabel={t('circle.view.view_toggle_label')}
+        testID="circle-detail-view-toggle"
+      >
+        {alphaViewModes().map((mode) => (
+          <Pressable
+            key={mode}
+            accessibilityRole="button"
+            accessibilityState={{ selected: mode === viewMode }}
+            testID={`circle-detail-view-${mode}`}
+            onPress={() => { if (mode !== viewMode) setViewMode(mode); }}
+            style={[styles.viewToggleBtn, mode === viewMode && styles.viewToggleBtnActive]}
+          >
+            <Text style={[styles.viewToggleText, mode === viewMode && styles.viewToggleTextActive]}>
+              {t(`circle.view.view_${mode}`)}
+            </Text>
+          </Pressable>
+        ))}
       </View>
-      <Text style={styles.title}>{circle.name || circle.id}</Text>
-      {circle.memberCount != null ? (
+      ) : null}
+      {head.memberLine && circle.memberCount != null ? (
         <Text style={styles.tileMeta}>{t('circle.members', { count: circle.memberCount })}</Text>
       ) : null}
-
-      {menuOpen ? (
-        <View style={styles.moreMenu} testID="circle-detail-more-menu">
-          {/* D / Surface 2 — the ⋯ menu items are PROJECTED from manifest.actions
-              via the shared `circleActionsMobile` selector (platform + feature
-              gated), NOT a hand-written list.  `back` is rendered in the header
-              bar above (a nav affordance), so it's excluded here.  id → the
-              host-wired handler; each shell wires its own mechanism for a
-              destination (e.g. `contacts` → setScreenPanel here, openCircleScreenPanel
-              on web — the doorgeefluik model).  web ≡ mobile by construction. */}
-          {circleActionsMobile(basisManifest, { policy, availability: circleAvailability, isAdmin: mandateViewer.isAdmin })
-            .filter((action) => action.id !== 'back')
-            .map((action) => {
-              const handlers = {
-                invite: onInvite, settings: onSettings, lists: onLists,
-                contacts: () => setScreenPanel({ screen: 'contacts' }),   // filterable list-screen
-                override: onMine, viewAs: onViewAs, advisor: onAdvisor, skills: onSkills,
-                files: onFiles, rules: onRules, recipes: onRecipes, admin: onAdmin, share: onShare,
-                governance: onGovernance,
-              };
-              const on = handlers[action.id];
-              const token = { override: 'mine', viewAs: 'viewas' }[action.id] ?? action.id;
-              return (
-                <Pressable
-                  key={action.id}
-                  onPress={() => { setMenuOpen(false); if (!action.disabled) on?.(); }}
-                  disabled={action.disabled === true}   // greyed by the one fold: there, and not this member's to run
-                  style={[styles.moreItem, action.disabled ? { opacity: 0.45 } : null]}
-                  testID={`circle-detail-${token}`}
-                >
-                  <Text style={styles.moreItemText}>{t(action.labelKey)}</Text>
-                  {/* why it is greyed (an admin-only entry for a member) — said beside it, not left to a dead tap */}
-                  {action.reasonKey ? <Text style={styles.moreItemReason}>{t(action.reasonKey)}</Text> : null}
-                </Pressable>
-              );
-            })}
-        </View>
+      {/* the circle's tabs, under its name (derived from policy.features by the shared buildCircleTabs). Only with ≥ 2
+          tabs (a single-tab circle has nothing to switch between), never in screen mode. */}
+      {tabs.length >= 2 && viewMode !== 'screen' ? (
+        <CircleTabs
+          tabs={tabs}
+          active={activeTab}
+          testID="circle-detail-tabs"
+          tabTestID={(id) => `circle-detail-tab-${id}`}
+          onTab={(id) => {
+            if (id === activeTab) { setTabRetap((n) => n + 1); return; }
+            setActiveTab(id);
+            // count tab use so the often-used row reflects reality
+            const f = featureForTabId(id);
+            if (f && circle?.id) actionFrequency.bump(circle.id, f);
+          }} />
       ) : null}
+
+      {/* The "⋯" menu: the shared window, titled with the circle's name, a row per projected action (`moreMenuRows`
+          over the shared `circleActionsMobile` selector, web ≡ mobile by construction), each opening its place; an
+          admin-only row waits grey with the sentence that says why while the roster is unknown. id → the host-wired
+          handler; each shell wires its own mechanism for a destination (e.g. `contacts` → setScreenPanel here). */}
+      <PartWindow visible={menuOpen} title={circle.name || circle.id} onClose={() => setMenuOpen(false)} testID="circle-detail-more-menu">
+        {menuOpen ? moreMenuRows(circleActionsMobile(basisManifest, { policy, availability: circleAvailability, isAdmin: mandateViewer.isAdmin }))
+          .map((row) => {
+            const handlers = {
+              invite: onInvite, settings: onSettings, lists: onLists,
+              contacts: () => setScreenPanel({ screen: 'contacts' }),   // filterable list-screen
+              viewAs: onViewAs, advisor: onAdvisor, skills: onSkills,
+              files: onFiles, rules: onRules, recipes: onRecipes, admin: onAdmin, share: onShare,
+              governance: onGovernance,
+            };
+            const on = handlers[row.id];
+            const token = { override: 'mine', viewAs: 'viewas' }[row.id] ?? row.id;
+            return (
+              <MenuRow key={row.id} label={t(row.labelKey)} opens={row.opens} disabled={row.disabled}
+                reason={row.reasonKey ? t(row.reasonKey) : null}
+                onPress={() => { setMenuOpen(false); on?.(); }} testID={`circle-detail-${token}`} />
+            );
+          }) : null}
+      </PartWindow>
+
+      {/* A chat line's long-press menu: the shared window, a row per `messageMenuRows` row (web: a right-click on the
+          line opens the same rows). */}
+      <PartWindow visible={!!lineMenu} title={lineMenu?.title ?? ''} onClose={() => setLineMenu(null)} testID="circle-line-menu">
+        {lineMenu ? lineMenu.rows.map((r) => {
+          const acts = { report: typeof onReportMessage === 'function' ? () => onReportMessage(lineMenu.row) : null };
+          if (typeof acts[r.id] !== 'function') return null;
+          return (
+            <MenuRow key={r.id} label={t(r.labelKey)} sub={r.subKey ? t(r.subKey) : null} opens={r.opens} danger={r.danger}
+              onPress={() => { setLineMenu(null); acts[r.id](); }} testID={`circle-line-menu-${r.id}`} />
+          );
+        }) : null}
+      </PartWindow>
 
       {/* Proof-of-Location row removed 2026-06-25 (parked — see REMAINING-WORK.md). */}
       {myListTasks.length > 0 ? (
@@ -5063,20 +5268,21 @@ function CircleDetail({
           // α.1e — render the materialized recipe blocks.  CircleScreenView
           // handles per-block status (ok / empty / error) + top-level
           // empty-state when no recipe is set up yet.
-          <CircleScreenView blocks={screenBlocks} onAction={onScreenAction}
+          <CircleScreenView circleId={circle?.id ?? null} blocks={screenBlocks} onAction={onScreenAction}
             onEmbedOpen={({ screen, ref }) => { if (screen) setScreenPanel({ screen, highlightRef: ref }); }} />
         ) : activeTab === 'noticeboard' ? (
           // S1 #1 — the circle noticeboard (its own composer + post list), scoped to
           // the open circle (S4 per-circle restructure — see pinboardCall above).
-          <CircleNoticeboard callSkill={pinboardCall} onRefusal={tellRefusal} onPinboardEvent={onPinboardEvent} refreshKey={tabRetap} media={circleMedia} selfProfileId={selfProfileId}
+          <CircleNoticeboard circleId={circle?.id ?? null} callSkill={pinboardCall} onRefusal={tellRefusal} onPinboardEvent={onPinboardEvent} refreshKey={tabRetap} media={circleMedia} selfProfileId={selfProfileId}
             readOnlyNote={gate.canClose ? t(gate.noteKey) : null} onCloseRemoved={gate.canClose ? onCloseRemoved : null}
             contactChannel={contactChannel}
+            askOffering={askOffering}
             notePeer={notePeer}
             identityOf={identityOf}
             members={tabMembers}
             viewerId={mandateViewer?.viewerWebid ?? null}
             revealPolicy={policy?.revealPolicy ?? 'pairwise'}
-            onReplied={({ toPubKey }) => onOpenContact?.({ contactId: toPubKey, peerAddr: toPubKey, name: toPubKey })}
+            onReplied={({ toPubKey, contactId }) => onOpenContact?.({ contactId: contactId ?? toPubKey, peerAddr: toPubKey, name: toPubKey })}
             onOpenContact={onOpenContact}
             onPeerMuted={() => setMembersReloadTick((n) => n + 1)}
             onReportPost={onReportPost}
@@ -5189,7 +5395,7 @@ function CircleDetail({
         ) : activeTab === 'lists' ? (
           // Lists tab: the circle's lists screen itself (make a list, add an entry, tick one off), the one its menu opened
           <View testID="circle-detail-lists" style={{ flex: 1 }}>
-            <CircleListsScreen embedded circleId={circle?.id} storeFor={circleStoreFor} callSkill={rawCallSkill} onRefusal={tellRefusal} />
+            <CircleListsScreen embedded circleId={circle?.id} storeFor={circleStoreFor} onCircleChanged={onCircleChanged} callSkill={rawCallSkill} onRefusal={tellRefusal} />
           </View>
         ) : activeTab === 'tasks' ? (
           // Taken (tasks) tab — list the circle's tasks with their lifecycle chips + the
@@ -5238,6 +5444,7 @@ function CircleDetail({
                       </Pressable>
                     ))}
                   </View>
+                  <ItemDeliveryLine presentation={taskDeliveryOf(taskRowItem(row))} itemId={row.taskId ?? ''} />
                 </View>
               ))
             )}
@@ -5247,9 +5454,19 @@ function CircleDetail({
           <Text style={styles.muted}>{t('circle.view.empty')}</Text>
         ) : (
           renderBubblesWithDayDividers(rows, t, {
+            // a picture in the conversation opens with THIS circle's key
+            mediaOpener: circleMedia?.mediaGateway?.opener ?? null,
+            // a tap on a file card opens it in the phone's own viewer (a PDF reader, a player); a file this phone does not
+            // hold is asked of the member who posted it (the message's author); one that cannot open says why
+            onOpenCardFile: async (card, text, posterRef) => {
+              const read = await readCircleCardFile({ card, media: circleMedia, text, circleId: circle?.id ?? null, posterRef, callSkill: pinboardCall });
+              const words = fileOpenWords(read.ok ? await openFileWithPhone(read) : read);
+              if (words) appendCircleMessage({ actor: 'bot', text: t(words.key, words.params) });
+            },
             deliveryStateFor,
             deliveryReasonFor,
             deliveryWaitingFor,
+            deliveryRelayGaveUpFor,
             localActor: 'me',
             onRetryDelivery,
             onBubbleButton,
@@ -5263,8 +5480,10 @@ function CircleDetail({
             onRowAction,
             // The circle's one fold — a chip or button whose op the circle withholds is left out or greyed.
             availability: circleAvailability,
-            // §8 — report another member's message (a governance `message` report).
-            onReportMessage,
+            // a line's long-press menu (`messageMenuRows`: "Report message" on someone else's line, a governance
+            // `message` report to the circle's admins); the bubble itself holds no button for it
+            canReport: typeof onReportMessage === 'function',
+            onLineMenu: (row, rows, title) => setLineMenu({ row, rows, title }),
           }, styles)
         )}
       </ScrollView>
@@ -5289,6 +5508,7 @@ function CircleDetail({
             ) : listScreenData ? (
               /* the interactive list-screen (owns its own scroll + search). */
               <CircleListScreen
+                circleId={circle?.id ?? null}
                 items={listScreenData.items}
                 categoryField={listScreenData.categoryField}
                 searchFields={listScreenData.searchFields}
@@ -5319,7 +5539,7 @@ function CircleDetail({
             ) : (
               <ScrollView keyboardShouldPersistTaps="handled" ref={panelScrollRef}>
                 <View ref={panelContentRef} collapsable={false}>
-                  <CircleScreenView blocks={panelBlocks} highlightRef={screenPanel?.highlightRef}
+                  <CircleScreenView circleId={circle?.id ?? null} blocks={panelBlocks} highlightRef={screenPanel?.highlightRef}
                     highlightRowRef={highlightRowRef} onHighlightLayout={scrollPanelToHighlight}
                     onEmbedOpen={({ screen, ref }) => { if (screen) setScreenPanel({ screen, highlightRef: ref }); }} />
                 </View>
@@ -5343,6 +5563,14 @@ function CircleDetail({
                 onBack={() => setMemberCard(null)}
                 onReport={onReportMember ? (m) => { onReportMember(m); setMemberCard(null); } : undefined}
                 resolvePicture={(ref) => resolveSealedThumbUri(ref, circleMedia?.mediaGateway?.opener)}
+                onSendAsk={typeof askOffering === 'function' && memberCard.member?.circleAddress
+                  ? (o, text) => sendOfferingAsk({ ask: askOffering, circleId: circle?.id, who: memberCard.member.id, offering: o.text, text }) : null}
+                onOpenThread={() => {
+                  const m = memberCard.member;
+                  const contactId = askMatchThreadId({ address: m.circleAddress }, { identityOf, persona: selfProfileId });
+                  setMemberCard(null);
+                  if (contactId) onOpenContact?.({ contactId, peerAddr: m.circleAddress, name: m.handle ?? null });
+                }}
               />
             ) : null}
           </View>
@@ -5351,7 +5579,7 @@ function CircleDetail({
 
       {/* The "Mij → persona's" surface, opened from a profile row on the agents surface. */}
       <PersonaEditor
-        personaId={aboutMePersona} onClose={() => setAboutMePersona(null)} styles={styles}
+        personaId={aboutMePersona} onClose={() => setAboutMePersona(null)}
         callSkill={rawCallSkill} circles={circles} emitMemberProps={emitMemberProps}
         lastShared={disclosureShareMemo} resealMediaForCircle={resealMediaForCircle}
         profilePicture={profilePicture}
@@ -5421,9 +5649,11 @@ function CircleDetail({
           <OpPageModal
             visible
             appOrigin={attachForm.appOrigin ?? 'basis'}
-            op={(manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
-              .find((o) => o.id === attachForm.opId) ?? { id: attachForm.opId, params: attachForm.params }}
-            callSkill={async (app, opId, args) => runComposerOp(opId, args, app)}
+            // the entry's form (its declared fields, its label as title), not the op's raw params: shared with web
+            op={attachFormOp(attachForm, (manifestsByOrigin?.[attachForm.appOrigin ?? 'basis']?.operations ?? basisManifest.operations)
+              .find((o) => o.id === attachForm.opId) ?? null, t)}
+            callSkill={async (app, opId, args) => runComposerOp(opId, attachEntryArgs(attachForm, args), app)}   // a preset's fixed args ride along
+            choices={attachChoices}
             onClose={() => setAttachForm(null)}
             onDispatched={() => setAttachForm(null)}
           />
@@ -5433,29 +5663,19 @@ function CircleDetail({
             offers nothing that works. */}
         {chatComposerVisible(activeTab) ? (<>
         {/* the composer is the conversation's — hidden under Leden and the other tabs */}
-        {attachOpen && attachEntries.length > 0 ? (
-          <View style={styles.attachMenu} testID="circle-attach-menu">
-            {attachEntries.map((e) => (
-              <View key={e.opId} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Pressable
-                  style={styles.attachItem}
-                  testID={`circle-attach-${e.opId}`}
-                  accessibilityRole="button"
-                  onPress={() => { setAttachOpen(false); runAttachEntry(e); }}
-                >
-                  <Text style={styles.attachItemText}>{t(e.label) === e.label ? e.label : t(e.label)}</Text>
-                </Pressable>
-                {/* "Pin to +": a bookmark in the person's "+" sheet — an address only, it never runs the op from there */}
-                {typeof onPinEntry === 'function' ? (
-                  <Pressable onPress={() => { setAttachOpen(false); onPinEntry(e); }} accessibilityRole="button"
-                    accessibilityLabel={t('circle.vandaag.pin_to_plus')} testID={`circle-attach-pin-${e.opId}`} style={{ paddingHorizontal: 8 }}>
-                    <Text>📌</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ))}
-          </View>
-        ) : null}
+        {/* The composer's "+": the shared window "Add to <circle>", a row per entry (`attachMenuRows`), and behind
+            what can be kept in the person's own "+" the text button "Pin to +" (a bookmark: an address only, it never
+            runs the op from there). */}
+        <PartWindow visible={attachOpen && attachEntries.length > 0} title={t('circle.view.attach_title', { name: circle.name || circle.id })}
+          onClose={() => setAttachOpen(false)} testID="circle-attach-menu">
+          {attachOpen ? attachMenuRows(attachEntries, { canPin: typeof onPinEntry === 'function' }).map((r) => (
+            <MenuRow key={r.id} label={t(r.labelKey) === r.labelKey ? r.labelKey : t(r.labelKey)}
+              onPress={() => { setAttachOpen(false); runAttachEntry(r.entry); }}
+              testID={`circle-attach-${r.entry.opId}${r.entry.args ? `-${Object.values(r.entry.args).join('-')}` : ''}`}
+              pin={r.pin ? { label: t('circle.vandaag.pin_to_plus'), onPin: () => { setAttachOpen(false); onPinEntry(r.entry); } } : null}
+              pinTestID={`circle-attach-pin-${r.entry.opId}`} />
+          )) : null}
+        </PartWindow>
         {noRelay ? <Text style={styles.placeholder} testID="composer-no-point">{t('circle.composer.no_point')}</Text> : null}
         <View style={styles.composer} testID="circle-detail-composer">
           {attachEntries.length > 0 ? (
@@ -5495,34 +5715,6 @@ function CircleDetail({
       </>
       ) : null}
 
-      {/* per-circle bottom tab bar (derived from policy.features).
-          Only renders when there are ≥ 2 tabs (a single-tab circle has
-          nothing to switch between).
-          also suppress in screen-mode. */}
-      {tabs.length >= 2 && viewMode !== 'screen' ? (
-        <View style={styles.circleTabs} testID="circle-detail-tabs">
-          {tabs.map((tab) => (
-            <Pressable
-              key={tab.id}
-              accessibilityRole="button"
-              testID={`circle-detail-tab-${tab.id}`}
-              onPress={() => {
-                if (tab.id === activeTab) { setTabRetap((n) => n + 1); return; }
-                setActiveTab(tab.id);
-                // D1 — count tab use so the Veel-gebruikt row reflects reality.
-                const f = featureForTabId(tab.id);
-                if (f && circle?.id) actionFrequency.bump(circle.id, f);
-              }}
-              style={[styles.circleTab, tab.id === activeTab && styles.circleTabActive]}
-            >
-              {/* one line, shrunk to fit: "CONVERSATION" letter-spaced broke onto two lines at phone width */}
-              <Text style={[styles.circleTabText, tab.id === activeTab && styles.circleTabTextActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                {tab.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -5594,6 +5786,7 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
   const deliveryState = isLocalChat ? deliveryStateFor(row.id) : null;
   const deliveryReason = isLocalChat && typeof deliveryOpts?.deliveryReasonFor === 'function' ? deliveryOpts.deliveryReasonFor(row.id) : null;
   const deliveryWaiting = isLocalChat && typeof deliveryOpts?.deliveryWaitingFor === 'function' ? deliveryOpts.deliveryWaitingFor(row.id) : null;
+  const deliveryRelayGaveUp = isLocalChat && typeof deliveryOpts?.deliveryRelayGaveUpFor === 'function' ? deliveryOpts.deliveryRelayGaveUpFor(row.id) : null;
   // Bulletin restyle (web parity) — my own chat messages align right on --me-bg
   // (no border); everyone else's + the bot's stay left on --bot-bg + --bot-line.
   // Same gate the delivery icon uses: a locally-authored chat-message.
@@ -5605,146 +5798,189 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
   // lights up when payload.consent is stamped. No backend consent logic is invented.
   const isConsent = !!payload.consent;
   const isBotRow = row.event?.actor === 'bot' || row.actor === 'bot';
+  // THE LINE (the filled chat, shared projection src/v2/chatLine.js): the small face beside someone else's line, the
+  // frame holding only what was said, and the one grey line under it (who can read it · how far it got · when)
+  const face = chatLineFace(row, { mine: isMine, label: sender });
+  const foot = chatLineFoot(row, { mine: isMine, delivery: isLocalChat ? { state: deliveryState, reason: deliveryReason, waiting: deliveryWaiting, relayGaveUp: deliveryRelayGaveUp } : null });
+  // a file said in words (its name once, then what it is), in place of the line's text and a box; a picture with its
+  // thumbnail above those words; never its mime, its pixel size or a kind icon (Frits 2026-12-27)
+  const file = chatLineFile(payload.card, text);
+  const fileInWords = !!file;
+  const canOpenFile = fileInWords && typeof deliveryOpts?.onOpenCardFile === 'function';
+  const picture = file?.picture && typeof deliveryOpts?.mediaOpener === 'function'
+    ? buildMediaCardModel(payload.card, { opener: deliveryOpts.mediaOpener }) : null;
+  // the line's long-press menu: the rows the shared menu module says (none on my own line or the app's)
+  const menuRows = messageMenuRows(row, { mine: isMine, canReport: deliveryOpts?.canReport === true });
+  const onLongPress = menuRows.length && typeof deliveryOpts?.onLineMenu === 'function'
+    ? () => deliveryOpts.onLineMenu(row, menuRows, sender && !isMine ? sender : '') : undefined;
   return (
     <View
       key={row.id}
-      style={[styles.bubble, isMine && styles.bubbleMine, isConsent && styles.bubbleConsent]}
+      style={[styles.chatLine, isMine && styles.chatLineMine, isConsent && styles.chatLineConsent]}
       testID={`circle-bubble-${row.id}`}
     >
-      {sender && !isMine ? <Text style={styles.bubbleSender}>{sender}</Text> : null}
-      {/* "only you" vs "whole circle" scope badge — one presentation of payload.scope. */}
-      {payload.kind === 'chat-message' ? (
-        <Text
-          style={[styles.bubbleScope, payload.scope === 'circle' ? styles.bubbleScopeCircle : styles.bubbleScopeSelf]}
-          testID={`circle-scope-${payload.scope === 'circle' ? 'circle' : 'self'}-${row.id}`}
-        >
-          {payload.scope === 'circle' ? `👥 ${t('circle.scope.circle')}` : `👤 ${t('circle.scope.self')}`}
-        </Text>
+      {face ? (
+        <View style={[styles.chatFace, face.colour ? { backgroundColor: face.colour.avatar } : null]} testID={`circle-face-${row.id}`}
+          accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={styles.chatFaceText}>{face.initial}</Text>
+        </View>
       ) : null}
-      {(() => {
-        // Long BOT bubbles (verify-summary et al.) chunk to a preview + a Show more/less toggle so a long
-        // summary isn't hard-truncated at 4 lines; short bot bubbles + non-bot bubbles keep the 4-line cap.
-        const isBot = row.event?.actor === 'bot' || row.actor === 'bot';
-        const { head, rest } = isBot ? chunkBubble(text) : { head: text, rest: '' };
-        const chunked = rest !== '';
-        const shown = !chunked || deliveryOpts?.isBubbleExpanded?.(row.id) ? text : `${head}…`;
-        const expanded = chunked && deliveryOpts?.isBubbleExpanded?.(row.id);
-        return (
-          <>
-            <Text style={styles.bubbleText} numberOfLines={chunked ? undefined : 4}>
-              {kind ? (<Text style={styles.bubbleKind}>{kind}  </Text>) : null}
-              {shown}
-            </Text>
-            {chunked ? (
-              <Pressable onPress={() => deliveryOpts?.onToggleBubble?.(row.id)} hitSlop={6} testID={`circle-more-${row.id}`}>
-                <Text style={styles.bubbleMore}>{expanded ? t('circle.bubble.show_less') : t('circle.bubble.show_more')}</Text>
-              </Pressable>
-            ) : null}
-          </>
-        );
-      })()}
-      {/* A card riding this message — an appointment, a shared item, a file, a photo. Web paints this
-          through the shared dom adapter, which RN cannot use; both shells read the SAME `cardSummary`
-          so a card cannot say different things on the two platforms. The message's own text is the
-          caption, so a card that fails to summarise still leaves a readable line. */}
-      {(() => {
-        const summary = cardSummary(payload.card);
-        if (!summary) return null;
-        return (
-          <View style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`}>
-            <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title}</Text>
-            {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
-          </View>
-        );
-      })()}
-      {/* Per-answer transparency badge (web parity, site .msg .src) — how a BOT
-          answer came about. Only when a bot row carries payload.provenance: a string
-          renders verbatim (pipeline-stamped, already localized), an object {llmUsed}
-          localizes here. SEAM: nothing stamps provenance onto circle replies yet, so
-          it stays dormant until the answer pipeline carries it. Never fabricated. */}
-      {payload.provenance != null && isBotRow ? (
-        <Text style={styles.bubbleProvenance} testID={`circle-provenance-${row.id}`}>
-          {typeof payload.provenance === 'string'
-            ? payload.provenance
-            : t(payload.provenance.llmUsed ? 'circle.view.provenance_llm' : 'circle.view.provenance_direct')}
-        </Text>
-      ) : null}
-      {embedChipsOf(payload).length > 0 ? (
-        <View style={styles.bubbleEmbeds}>
-          {embedChipsOf(payload).map((e) => {
-            const typeKey = embedTypeLabelKey(e.type);
-            const typeLabel = t(typeKey);
-            const typeText = (typeLabel && typeLabel !== typeKey) ? typeLabel : e.type;
-            const screen = screenForEmbedType(e.type);
-            const onEmbedOpen = deliveryOpts?.onEmbedOpen;
-            const tappable = !!(screen && !e.locked && typeof onEmbedOpen === 'function');
-            const label = `${e.icon} ${typeText}: ${e.label ?? shortRef(e.ref)}`;
-            return tappable ? (
-              <Pressable key={e.ref} style={styles.bubbleEmbed} testID={`circle-embed-${e.ref}`}
-                onPress={() => onEmbedOpen({ type: e.type, ref: e.ref, screen })}>
-                <Text style={styles.bubbleEmbedText}>{label}</Text>
-              </Pressable>
-            ) : (
-              <View key={e.ref} style={styles.bubbleEmbed} testID={`circle-embed-${e.ref}`}>
-                <Text style={styles.bubbleEmbedText}>{label}</Text>
+      <View style={[styles.chatLineCol, isMine && styles.chatLineColMine]}>
+        <Pressable style={[styles.bubble, isMine && styles.bubbleMine, isConsent && styles.bubbleConsent]}
+          onLongPress={onLongPress} disabled={!onLongPress} testID={`circle-bubble-body-${row.id}`}
+          // reporting is a safety path: reachable without a long press too (a screen reader, a switch), same menu
+          accessibilityActions={onLongPress ? [{ name: 'report', label: t('circle.governance.report_message') }] : undefined}
+          onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}
+          accessibilityHint={onLongPress ? t('circle.message_menu.open') : undefined}>
+          {sender && !isMine ? <Text style={styles.bubbleSender}>{sender}</Text> : null}
+          {fileInWords ? (
+            <Pressable disabled={!canOpenFile} accessibilityRole={canOpenFile ? 'button' : 'text'} testID={`circle-file-${row.id}`}
+              onPress={() => deliveryOpts.onOpenCardFile(payload.card, text, row.event?.actor ?? null)} onLongPress={onLongPress}>
+              {picture?.thumbUri ? (
+                <Image source={{ uri: picture.thumbUri }} style={[styles.chatFileThumb, picture.thumbBox]} resizeMode="cover"
+                  accessibilityLabel={file.name || t(file.kindKey)} testID={`circle-card-thumb-${row.id}`} />
+              ) : null}
+              <Text style={styles.chatFileName}>{file.name || t(file.kindKey)}</Text>
+              {file.name ? <Text style={styles.chatFileKind}>{t(file.kindKey)}</Text> : null}
+            </Pressable>
+          ) : null}
+          {fileInWords && file.text ? <Text style={styles.bubbleText}>{file.text}</Text> : null}
+          {fileInWords ? null : (() => {
+            // Long BOT bubbles (verify-summary et al.) chunk to a preview + a Show more/less toggle so a long
+            // summary isn't hard-truncated at 4 lines; short bot bubbles + non-bot bubbles keep the 4-line cap.
+            const isBot = row.event?.actor === 'bot' || row.actor === 'bot';
+            const { head, rest } = isBot ? chunkBubble(text) : { head: text, rest: '' };
+            const chunked = rest !== '';
+            const shown = !chunked || deliveryOpts?.isBubbleExpanded?.(row.id) ? text : `${head}…`;
+            const expanded = chunked && deliveryOpts?.isBubbleExpanded?.(row.id);
+            return (
+              <>
+                <Text style={styles.bubbleText} numberOfLines={chunked ? undefined : 4}>
+                  {kind ? (<Text style={styles.bubbleKind}>{kind}  </Text>) : null}
+                  {shown}
+                </Text>
+                {chunked ? (
+                  <Pressable onPress={() => deliveryOpts?.onToggleBubble?.(row.id)} hitSlop={6} testID={`circle-more-${row.id}`}>
+                    <Text style={styles.bubbleMore}>{expanded ? t('circle.bubble.show_less') : t('circle.bubble.show_more')}</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            );
+          })()}
+          {/* A card riding this message — an appointment, a shared item, a file, a photo. Web paints this
+              through the shared dom adapter, which RN cannot use; both shells read the SAME `cardSummary`
+              so a card cannot say different things on the two platforms. The message's own text is the
+              caption, so a card that fails to summarise still leaves a readable line. */}
+          {(() => {
+            // a card that is no file (an appointment, a shared item): the shared `cardSummary`, as web's card renderer
+            const summary = fileInWords ? null : cardSummary(payload.card);
+            if (!summary) return null;
+            return (
+              <View style={styles.bubbleCard} testID={`circle-card-${summary.kind}-${row.id}`}>
+                <Text style={styles.bubbleCardTitle}>{summary.icon} {summary.title || (summary.kindKey ? t(summary.kindKey) : '')}</Text>
+                {summary.detail ? <Text style={styles.bubbleCardDetail}>{summary.detail}</Text> : null}
               </View>
             );
-          })}
-        </View>
-      ) : null}
-      {actions.length > 0 ? (
-        <View style={styles.rowActions}>
-          {actions.map((a) => (
-            <Pressable
-              key={a.id}
-              style={[styles.rowActionBtn, a.disabled ? { opacity: 0.45 } : null]}
-              disabled={a.disabled === true}   // greyed by the one fold
-              testID={`circle-rowaction-${a.action}`}
-              onPress={() => { if (onRowAction) onRowAction(a, row); else console.info('[circle] action', a.action, row.id); }}
-            >
-              <Text style={styles.rowActionText}>{t(a.label)}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-      {/* §8 — report another member's human message (a governance `message` report). */}
-      {typeof deliveryOpts?.onReportMessage === 'function' && !isMine && !isBotRow && payload.kind === 'chat-message' ? (
-        <Pressable onPress={() => deliveryOpts.onReportMessage(row)} hitSlop={6} testID={`circle-report-${row.id}`}>
-          <Text style={styles.bubbleReport}>{t('circle.governance.report_message')}</Text>
+          })()}
+          {/* Per-answer transparency badge (web parity, site .msg .src) — how a BOT
+              answer came about. Only when a bot row carries payload.provenance: a string
+              renders verbatim (pipeline-stamped, already localized), an object {llmUsed}
+              localizes here. SEAM: nothing stamps provenance onto circle replies yet, so
+              it stays dormant until the answer pipeline carries it. Never fabricated. */}
+          {payload.provenance != null && isBotRow ? (
+            <Text style={styles.bubbleProvenance} testID={`circle-provenance-${row.id}`}>
+              {typeof payload.provenance === 'string'
+                ? payload.provenance
+                : t(payload.provenance.llmUsed ? 'circle.view.provenance_llm' : 'circle.view.provenance_direct')}
+            </Text>
+          ) : null}
+          {embedChipsOf(payload).length > 0 ? (
+            <View style={styles.bubbleEmbeds}>
+              {embedChipsOf(payload).map((e) => {
+                const typeKey = embedTypeLabelKey(e.type);
+                const typeLabel = t(typeKey);
+                const typeText = (typeLabel && typeLabel !== typeKey) ? typeLabel : e.type;
+                const screen = screenForEmbedType(e.type);
+                const onEmbedOpen = deliveryOpts?.onEmbedOpen;
+                const tappable = !!(screen && !e.locked && typeof onEmbedOpen === 'function');
+                const label = `${e.icon} ${typeText}: ${e.label ?? shortRef(e.ref)}`;
+                return tappable ? (
+                  <Pressable key={e.ref} style={styles.bubbleEmbed} testID={`circle-embed-${e.ref}`}
+                    onPress={() => onEmbedOpen({ type: e.type, ref: e.ref, screen })}>
+                    <Text style={styles.bubbleEmbedText}>{label}</Text>
+                  </Pressable>
+                ) : (
+                  <View key={e.ref} style={styles.bubbleEmbed} testID={`circle-embed-${e.ref}`}>
+                    <Text style={styles.bubbleEmbedText}>{label}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+          {actions.length > 0 ? (
+            <View style={styles.rowActions}>
+              {actions.map((a) => (
+                <Pressable
+                  key={a.id}
+                  style={[styles.rowActionBtn, a.disabled ? { opacity: 0.45 } : null]}
+                  disabled={a.disabled === true}   // greyed by the one fold
+                  testID={`circle-rowaction-${a.action}`}
+                  onPress={() => { if (onRowAction) onRowAction(a, row); else console.info('[circle] action', a.action, row.id); }}
+                >
+                  <Text style={styles.rowActionText}>{t(a.label)}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {msgButtons.length > 0 ? (
+            <View style={styles.rowActions}>
+              {msgButtons.map((b) => {
+                // Bulletin restyle — a consent-card button carries `variant` so the
+                // "ja, doorsturen" (primary, filled ink) / "nee, ik kies zelf"
+                // (secondary, ink-outline) pair reads right (web parity).
+                const primary = b.variant === 'primary';
+                const secondary = b.variant === 'secondary';
+                return (
+                  <Pressable
+                    key={b.id}
+                    style={[styles.rowActionBtn, primary && styles.consentBtnPrimary, secondary && styles.consentBtnSecondary, b.disabled ? { opacity: 0.45 } : null]}
+                    accessibilityRole="button"
+                    disabled={b.disabled === true}   // an inline button whose op the circle greys
+                    testID={`circle-msgbtn-${b.id}`}
+                    onPress={() => { if (onBubbleButton) onBubbleButton(b); }}
+                  >
+                    <Text style={[styles.rowActionText, primary && styles.consentBtnPrimaryText]}>
+                      {/* web parity: a declared `labelKey` is resolved, a literal `label` printed as given. */}
+                      {b.labelKey ? t(b.labelKey) : b.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
         </Pressable>
-      ) : null}
-      {msgButtons.length > 0 ? (
-        <View style={styles.rowActions}>
-          {msgButtons.map((b) => {
-            // Bulletin restyle — a consent-card button carries `variant` so the
-            // "ja, doorsturen" (primary, filled ink) / "nee, ik kies zelf"
-            // (secondary, ink-outline) pair reads right (web parity).
-            const primary = b.variant === 'primary';
-            const secondary = b.variant === 'secondary';
-            return (
-              <Pressable
-                key={b.id}
-                style={[styles.rowActionBtn, primary && styles.consentBtnPrimary, secondary && styles.consentBtnSecondary, b.disabled ? { opacity: 0.45 } : null]}
-                accessibilityRole="button"
-                disabled={b.disabled === true}   // an inline button whose op the circle greys
-                testID={`circle-msgbtn-${b.id}`}
-                onPress={() => { if (onBubbleButton) onBubbleButton(b); }}
-              >
-                <Text style={[styles.rowActionText, primary && styles.consentBtnPrimaryText]}>
-                  {/* web parity: a declared `labelKey` is resolved, a literal `label` printed as given. */}
-                  {b.labelKey ? t(b.labelKey) : b.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-      {/* Delivery state: the ONE chip (rn/DeliveryChip.js) that the contact thread's own bubbles paint too, over the
-          SHARED presentation table (deliverySettings.js) the web bubble reads. */}
-      <DeliveryChip state={deliveryState} reason={deliveryReason} waiting={deliveryWaiting} rowId={row.id} onRetry={onRetryDelivery} />
+        {foot.parts.length ? (
+          <View style={[styles.chatFoot, foot.align === 'end' && styles.chatFootEnd]} testID={`circle-foot-${row.id}`}>
+            {foot.parts.flatMap((part, i) => {
+              // the parts joined by the look's mark (CHAT_LINE_LOOK.foot.join), as web's ::before
+              const sep = i > 0 ? [<Text key={`j${i}`} style={styles.chatFootText}>{CHAT_LINE_JOIN}</Text>] : [];
+              if (part.part === 'audience') {
+                return [...sep, <Text key="a" style={styles.chatFootText} testID={`circle-scope-${part.scope}-${row.id}`}>{t(part.key)}</Text>];
+              }
+              if (part.part === 'delivery') {
+                // the ONE chip (rn/DeliveryChip.js) the contact thread paints too, over the SHARED presentation table
+                return [...sep, <DeliveryChip key="d" inline state={deliveryState} reason={deliveryReason} waiting={deliveryWaiting} relayGaveUp={deliveryRelayGaveUp} rowId={row.id} onRetry={onRetryDelivery} />];
+              }
+              return [...sep, <Text key="t" style={styles.chatFootText}>{part.text}</Text>];
+            })}
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
+
+const CHAT_LINE_JOIN = CHAT_LINE_LOOK.foot.join;
 
 function dayKeyOf(ts) {
   if (typeof ts !== 'number' || !Number.isFinite(ts)) return 'unknown';
@@ -5785,19 +6021,41 @@ function subscribeToNetworkChange(fn) {
   return _netSource(fn);
 }
 
+
 // Owns the connection-point store: hydrate from storage, fold in the OLD single-relay setting, and hold
 // the remove-confirmation state. The store itself decides everything; this is lifecycle only.
-function ConnectionPointsHost({ bundle, onBack }) {
+function ConnectionPointsHost({ bundle, setRelay, onBack }) {
   const [points, setPoints] = useState([]);
+  // NKN on this screen (contactNkn.js `nknSettingsState`, web parity): from the agent's one view
+  const [nkn, setNknState] = useState(null);
+  const loadNkn = useCallback(async () => {
+    let view = null;
+    try { view = await bundle?.callSkill?.('household', 'getNknChoices', {}); } catch { view = null; }
+    setNknState(nknSettingsState(view));
+  }, [bundle]);
+  useEffect(() => { loadNkn(); }, [loadNkn]);
+  const setNkn = useCallback(async (scope, choice) => {
+    const args = nknSettingsArgs({ scope, choice });
+    if (!args) return;
+    try { await bundle?.callSkill?.('household', 'setNknChoice', args); } catch { /* the view below says what holds */ }
+    await loadNkn();
+  }, [bundle, loadNkn]);
   const [removing, setRemoving] = useState(null);
   const [addError, setAddError] = useState(null);
   // Which points have a socket RIGHT NOW. The store remembers; only the agent knows, and since
   // 2026-09-08 it knows about several at once. Re-read whenever the list changes or an add lands.
   const [relays, setRelays] = useState([]);
+  const [circleIds, setCircleIds] = useState([]);
+  const [circleNames, setCircleNames] = useState({});   // this device's names, so the "Carries:" line names circles
   const storeRef = useRef(null);
   const readRelays = useCallback(() => {
     try { setRelays(bundle?.agent?.relays?.list?.() ?? []); } catch { setRelays([]); }
-  }, [bundle]);
+    // the circles, so each point names the ones riding it now (withRiddenCircles), not only those recorded at a join
+    Promise.resolve(bundle?.callSkill?.('pinboard', 'listMyCircles', {}))
+      .then((r) => { setCircleIds(Array.isArray(r?.circles) ? r.circles : []); setCircleNames(r?.names && typeof r.names === 'object' ? r.names : {}); })
+      .catch(() => {});
+    loadNkn();   // "nobody can reach you" follows an added or removed point: the agent's one view is read again
+  }, [bundle, loadNkn]);
 
   useEffect(() => {
     let alive = true;
@@ -5820,35 +6078,45 @@ function ConnectionPointsHost({ bundle, onBack }) {
   // Record it, then dial it. Both halves are reported: a point that is listed but not connected is a
   // different (and recoverable) state from one that was never accepted at all.
   const addByHand = useCallback(async (url) => {
-    if (!storeRef.current?.addManually(url)?.ok) { setAddError('circle.nearbyScreen.point_add_invalid'); return; }
-    setAddError(null);
-    try {
-      const r = await bundle?.agent?.addRelay?.(url, { awaitReady: true });
-      setAddError(r && r.ok === false ? 'circle.nearbyScreen.point_add_failed' : null);
-    } catch { setAddError('circle.nearbyScreen.point_add_failed'); }
+    // the one way a point is taken up by hand (shared: connectionPoints.js `takeUpPointByHand`, web twin
+    // addRelayByHand): listed in this screen's store, then with no relay yet it becomes the relay through the
+    // launcher's set-relay, else it is added beside it and the circle addresses are registered again
+    const bag = await phonePointTakeUp(bundle, AsyncStorage, { setRelay });
+    const r = await takeUpPointByHand(url, { ...bag, points: storeRef.current }, { onListed: () => setAddError(null) });
+    setAddError(r.errorKey);
     readRelays();
-  }, [bundle, readRelays]);
+  }, [bundle, setRelay, readRelays]);
 
+  // the points as shown: the "Carries:" line and the remove warning both read this one list (L1405)
+  const shown = withRiddenCircles(points, { circleIds, relays, relaysOf: (cid) => bundle?.agent?.relaysFor?.(cid) ?? null });
   return (
     <ConnectionPointsScreen
-      points={points}
+      points={shown}
       relays={relays}
+      nameOf={(cid) => circleNames?.[cid] ?? null}
       agentUp={!!bundle?.agent}
       onBack={onBack}
       onAdopt={(url) => storeRef.current?.adopt(url)}
-      onRemove={(url) => setRemoving({ url, ...storeRef.current?.impactOfRemoving(url) })}
+      onRemove={(url) => setRemoving({ url, ...storeRef.current?.impactOfRemoving(url, shown) })}
       onCancelRemove={() => setRemoving(null)}
       // Removing DISCONNECTS. Leaving the socket open on a point the person just deleted is the list
       // claiming one thing while the transport does another — the disagreement this screen exists to end.
       onConfirmRemove={(url) => {
         storeRef.current?.remove(url); setRemoving(null);
-        Promise.resolve(bundle?.agent?.relays?.remove?.(url))
+        // the removed point was the saved relay setting: empty it, or the device still "knows" a relay it was told to forget
+        const forget = (async () => {
+          const saved = await asyncStorageRelayIo(AsyncStorage).load();
+          if (removingForgetsRelaySetting({ url, saved })) await saveRelaySetting(bundle, '', AsyncStorage);
+        })();
+        Promise.all([forget, Promise.resolve(bundle?.agent?.relays?.remove?.(url))])
           .catch(() => { /* the point is gone either way */ })
           .then(readRelays);
       }}
       onAdd={bundle?.agent?.addRelay ? addByHand : null}
       addError={addError}
       removing={removing}
+      nkn={nkn}
+      onSetNkn={setNkn}
     />
   );
 }
@@ -5861,19 +6129,16 @@ function ConnectionPointsHost({ bundle, onBack }) {
 // through the warning that mattered.
 function ConnectionPointsScreen({
   points = [], relays = [], agentUp = false, onBack, onAdopt, onRemove, onConfirmRemove, onCancelRemove, removing,
-  onAdd = null, addError = null,
+  onAdd = null, addError = null, nkn = null, onSetNkn = null, nameOf = null,
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   return (
     <View style={styles.page} testID="circle-points">
-      <View style={styles.bar}>
-        <Pressable onPress={onBack} accessibilityRole="button" testID="circle-points-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
-        </Pressable>
-      </View>
-      <Text style={styles.title}>{t('circle.nearbyScreen.points_title')}</Text>
+      {/* the page header (the shared part): back to Settings › Connection, where its door is */}
+      <ScreenHeader back={typeof onBack === 'function' ? { label: t('circle.settings_home.connection'), onBack } : null}
+        title={t('circle.nearbyScreen.points_title')} testID="circle-points-header" backTestID="circle-points-back" />
       <Text style={styles.muted}>{t('circle.nearbyScreen.points_intro')}</Text>
       {points.length === 0 ? (
         <Text style={styles.muted}>{t('circle.nearbyScreen.points_empty')}</Text>
@@ -5901,9 +6166,7 @@ function ConnectionPointsScreen({
                 {t(POINT_SOURCE_LABELS[point.source] ?? POINT_SOURCE_LABELS.manual)}
               </Text>
               <Text style={styles.rowMeta}>
-                {point.circles.length
-                  ? t('circle.nearbyScreen.point_carries', { circles: point.circles.join(', ') })
-                  : t('circle.nearbyScreen.point_carries_none')}
+                {pointCarriesLine(point, { nameOf, t })}
               </Text>
               <View style={styles.nearbyActions}>
                 {!point.adopted ? (
@@ -5917,14 +6180,15 @@ function ConnectionPointsScreen({
               </View>
               {removing?.url === point.url ? (
                 <View style={styles.nearbyBannerAlert} accessibilityRole="alert" testID={`point-impact-${point.url}`}>
-                  {removing.losesReachability?.length ? (
+                  {/* each circle by its name, as the "Carries:" line gives it (connectionPoints.js), never its id */}
+                  {pointRemoveImpactLines(removing, { nameOf, t }).cutOff ? (
                     <Text style={styles.rowName} testID="point-impact-cutoff">
-                      {t('circle.nearbyScreen.remove_cuts_off', { circles: removing.losesReachability.join(', ') })}
+                      {pointRemoveImpactLines(removing, { nameOf, t }).cutOff}
                     </Text>
                   ) : null}
-                  {removing.stillReachable?.length ? (
+                  {pointRemoveImpactLines(removing, { nameOf, t }).stillOk ? (
                     <Text style={styles.rowMeta}>
-                      {t('circle.nearbyScreen.remove_still_ok', { circles: removing.stillReachable.join(', ') })}
+                      {pointRemoveImpactLines(removing, { nameOf, t }).stillOk}
                     </Text>
                   ) : null}
                   {removing.wasActive ? (
@@ -5948,6 +6212,25 @@ function ConnectionPointsScreen({
         </ScrollView>
       )}
       <AddRelayForm styles={styles} onAdd={onAdd} addError={addError} />
+      {/* NKN on this screen (web parity: circleConnectionPoints' NKN section): this profile always, my own devices */}
+      {nkn && typeof onSetNkn === 'function' ? (
+        <View style={styles.nearbyBanner} testID="points-nkn">
+          <Text style={styles.rowName}>{t('circle.nkn.settings_title')}</Text>
+          {nkn.nobodyCanReach ? <Text style={styles.rowMeta} testID="points-nkn-nobody">{t('circle.vandaag.onboarding_reach_nobody')}</Text> : null}
+          <Pressable onPress={() => onSetNkn('persona', nkn.personaAlways ? 'off' : 'always')} accessibilityRole="switch" accessibilityState={{ checked: nkn.personaAlways === true }} testID="points-nkn-always" style={styles.nearbyAction}>
+            <Text style={styles.nearbyActionText}>{`${nkn.personaAlways ? '☑' : '☐'} ${t('circle.nkn.settings_persona')}`}</Text>
+          </Pressable>
+          <Text style={styles.rowMeta}>{t('circle.nkn.settings_own_devices')}</Text>
+          <View style={styles.nearbyActions}>
+            {CONTACT_NKN_CHOICES.map((c) => (
+              <Pressable key={c} onPress={() => onSetNkn('ownDevices', c)} accessibilityRole="radio" accessibilityState={{ checked: nkn.ownDevices === c }} testID={`points-nkn-own-${c}`} style={styles.nearbyAction}>
+                <Text style={styles.nearbyActionText}>{`${nkn.ownDevices === c ? '● ' : ''}${t(`circle.nkn.choice_${c}`)}`}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {nkn.ownDevicesEnded ? <Text style={styles.rowMeta}>{t('circle.nkn.settings_own_ended')}</Text> : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -5997,7 +6280,10 @@ function AddRelayForm({ styles, onAdd, addError }) {
 // it is deliberately tied to the React lifecycle rather than to a button, because the failure mode is a
 // user who *thinks* they left. Navigating away, backgrounding, or a crash mid-render all unmount, and all
 // must stop the announcement.
-function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite }) {
+function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onBack, onAction, onJoinInvite, onOpenContact = null, circles = [], onOpenCircle = null }) {
+  // the circles this phone is in, read by the screen at each model (the screen itself is made once per bundle)
+  const inCirclesRef = useRef(circles);
+  inCirclesRef.current = circles;
   const [model, setModel] = useState(null);
   // WHO THIS DEVICE ENTERS THE ROOM AS — the switcher's set decides (nearbyIdentity.js); several ticked: the last answer
   // here, else the one question. The bundle's face reads it through the getter handed in here.
@@ -6024,6 +6310,20 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
   // the once-per-self-per-device question ("what may this room see of you?"), while it is open
   // the first-time wizard while it is open: `{step, notice}` (`nearbyWizardPress` moves it), or null
   const [wizard, setWizard] = useState(null);
+  // THE FIRST OPEN on this device: the introduction's Nearby words under the title, for this open (marked seen at once;
+  // shared decision `nearbyFirstOpenIntro`, the mark one of the first-run flags, web parity)
+  const [intro, setIntro] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const flags = createOnboardingFlags(asyncStorageOnboardingIo(AsyncStorage));
+    flags.isNearbyIntroSeen().then((seen) => {
+      const shown = nearbyFirstOpenIntro({ seen });
+      if (!live || !shown) return;
+      setIntro(shown);
+      flags.markNearbyIntroSeen();
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   // whether the room self chose a level — read by the screen's `levelChosen` port (sync), so kept in a ref;
   // until it is true the device is never announced
   const roomLevelSetRef = useRef(false);
@@ -6088,6 +6388,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
     // Only what this host can actually carry out today. `request-join` needs the ask/invite exchange
     // (Nearby steps F + H) and is deliberately NOT offered until it works.
     supportedActions:   ['invite-to-circle', 'open-shared-circle'],
+    isInCircle:         (id) => (inCirclesRef.current ?? []).some((c) => c?.id === id),
     onError: (err, phase) => console.warn(`[nearby] ${phase}:`, err?.message ?? err),
   }), [bundle]);
 
@@ -6113,7 +6414,12 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
   // 'deel je kaart' on an answer: the one way from the room to a contact (the press goes down with it)
   const shareCard = useCallback(async (from, event) => {
     const r = await bundle?.nearbyRoom?.shareReach?.(from, { wantBack: true, press: { trigger: 'chip', event: event ?? null } });
-    setNotice(r?.ok ? { key: 'reach_shared_you' } : null);
+    setNotice(reachShareNotice(r));   // shared, or why not (a refused share is said, never silent)
+  }, [bundle]);
+  // Accept on a card the contact door held: the request's own accept; the thread then opens as for any card taken
+  const acceptCard = useCallback(async (from, event) => {
+    const r = await bundle?.nearbyRoom?.acceptCardAtDoor?.(from, { press: { trigger: 'held-accept', event: event ?? null } });
+    setNotice(r?.ok || r?.gone ? null : { key: 'card_at_door_failed' });   // a request already gone just leaves
   }, [bundle]);
 
   const lastAsk = useRef(null);
@@ -6124,7 +6430,8 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
     // line then follows the receipts ("heard by 2 of 5") as they come in.
     lastAsk.current = r.ok ? { id: r.ask?.id ?? null, peers: r.peers } : null;
     // a refusal the controller can name (hidden from the room) says so; any other says the ask lapsed
-    setNotice(r.ok ? { key: 'ask_sent', vars: { sent: r.sent, peers: r.peers } } : { key: r.notice ?? 'ask_expired' });
+    // sent: the screen's own words for the reach, and who it missed and why (`askReachNotice`, web parity)
+    setNotice(r.ok ? r.notice : { key: r.notice ?? 'ask_expired' });
   }, [screen]);
   useEffect(() => {
     const sub = bundle?.nearbyRoom?.subscribeToHeard;
@@ -6158,11 +6465,18 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       markAsked: () => { if (roomSelfId) markNearbyAsked(roomSelfId); },
       setAllow: (key, value) => { screen.setAllow(key, value); writeNearbyAllows(screen.model().allows); },
       showCard: (fields) => screen.showCard(fields),
+      // the card's name names a persona that has none; the room is told the new face (the decision: nearbyIdentity.js)
+      nameSelf: async (label) => {
+        const r = await bundle?.nearbyIdentity?.nameRoomSelf?.(label);
+        if (r?.ok) setRoomHandle(r.name);   // the room's "you appear as" says it now
+        return r;
+      },
+      announceFace: () => bundle?.nearbyRoom?.announceFace?.(),
       // the card reaches the room in its own time; its outcome is the card editor's notice, as on web
       cardShown: (r) => setNotice(r.ok ? { key: 'card_shown', vars: { sent: r.sent, peers: r.peers } } : { key: r.notice ?? 'ask_expired' }),
     });
     setWizard(r.done ? null : { step: r.step, notice: r.notice ?? null });
-  }, [wizard, screen, roomLevel, changeLevel, roomSelfId]);
+  }, [wizard, screen, roomLevel, changeLevel, roomSelfId, bundle]);
 
   // the gear menu's "how you are here": one shared rule for what each choice writes (`nearbyHereChoose`, as on web)
   const hereChoose = useCallback(async (choice) => {
@@ -6189,10 +6503,13 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
 
   // Joining a broadcast invite runs the SAME join as a scanned QR — the host hands the uri to the existing
   // wizard rather than to anything new, which is the point of step H.
+  // a join landing (the circle list changed under the open room): the offer re-reads whether this phone is in it
+  useEffect(() => { screenRef.current?.refresh?.(); }, [circles]);
   const inviteAction = useCallback((action, invite) => {
+    if (action === 'open-joined-circle') { if (invite?.circleId) onOpenCircle?.(invite.circleId); return; }
     if (action !== 'join-published-circle' || !invite?.uri) return;
     onJoinInvite?.(invite.uri);
-  }, [onJoinInvite]);
+  }, [onJoinInvite, onOpenCircle]);
 
   return (
     <NearbyScreen
@@ -6203,6 +6520,9 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       onAction={onAction}
       onAskAction={askAction}
       onShareCard={shareCard}
+      onAcceptCard={acceptCard}
+      // a tap on a person (the model's `row.tap`): a contact's thread; else how to reach them
+      onPersonTap={(tap) => { if (tap?.kind === 'contact') onOpenContact?.(tap); else setNotice(tap?.notice ?? null); }}
       onToggleAllow={toggleAllow}
       onSubmitCard={submitCard}
       onPrefillCard={() => bundle?.nearbyIdentity?.cardPrefill?.() ?? Promise.resolve({})}
@@ -6211,6 +6531,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       level={roomLevel}
       onLevelChange={changeLevel}
       wizard={wizard ? { ...wizard, onPress: wizardPress } : null}
+      intro={intro}
       onSetQuiet={(v) => screen?.setQuiet?.(v)}
       onSetRadio={(v) => screen?.setRadio?.(v)}
       onHereChoose={hereChoose}
@@ -6236,7 +6557,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
 //     the screen asked for. The disagreement case ("hidden" but still announcing) outranks the rest.
 //   • per-row ACTIONS, already decided on the row by `nearbyActions`. This renderer only labels them.
 
-// `NEARBY_ACTION_LABELS` + `nearbyVisibilityKey` are imported from the basis app above — one definition,
+// `NEARBY_ACTION_LABELS` + `nearbyStateLine` are imported from the basis app above — one definition,
 // so web and mobile cannot drift on what a row offers or on when the "still visible" warning fires.
 /**
  * What the room self offers, as a switch that copies it into the card as chips the person can remove (a prefill they
@@ -6306,6 +6627,7 @@ function NearbyWizard({ wizard, roomView = null, offers = [], chat = false, onPi
       {spec.step === 2 ? (<>
         <Text style={[styles.ownProfileTitle, { marginTop: 10 }]}>{t(spec.nameKey)}</Text>
         <ThemedTextInput style={styles.nearbyInput} value={label} onChangeText={setLabel} maxLength={40} testID="nearby-wizard-name" />
+        {spec.nameHintKey ? <Text style={[styles.muted, { marginTop: 4 }]}>{t(spec.nameHintKey)}</Text> : null}
         <Text style={[styles.ownProfileTitle, { marginTop: 8 }]}>{t(spec.lineKey)}</Text>
         <ThemedTextInput style={styles.nearbyInput} value={line} onChangeText={setLine} maxLength={140} placeholder={t(spec.lineExampleKey)} testID="nearby-wizard-line" />
         <NearbyOffersPicker spec={spec.offers} value={offerPick} onChange={setOfferPick} styles={styles} />
@@ -6337,15 +6659,17 @@ function NearbyWizard({ wizard, roomView = null, offers = [], chat = false, onPi
 function NearbyScreen({
   model, roomView = null, onPickRoomSelf = null, onBack, onAction, onAskAction, onCompose, composing, notice, onSubmitAsk,
   answering, answeringAsk = null, onSubmitAnswer, onCancel, onToggleAllow, onPrefillCard, level = null, wizard = null, onLevelChange, onSetQuiet, onSetRadio, onSubmitCard, onSay, onInviteAction,
-  onShareCard = null, onHereChoose = null, onIntroAgain = null,
+  onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null, intro = null,
 }) {
   const theme = useTheme();
+  // the own line in the room (shared nearbyAppearLine): the name, the one question, or under Nobody that none is shown
+  const appearText = (said) => (said ? t(said.key, said.name ? { name: said.name.nameKey ? t(said.name.nameKey) : said.name.name } : undefined) : null);
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
   const rows       = Array.isArray(model?.rows) ? model.rows : [];
   const own        = model?.ownProfile ?? {};
   const headerText = model?.headerLabel ?? '';
-  const visKey     = nearbyVisibilityKey(model?.visibility);
+  const stateLine  = nearbyStateLine(model?.visibility);   // the one door to the Nearby menu, shared with web
   const asks       = Array.isArray(model?.asks) ? model.asks : [];
   const [draft, setDraft] = useState('');
   const allows     = model?.allows ?? { card: false, chat: false };
@@ -6373,6 +6697,13 @@ function NearbyScreen({
   const { tabs, defaultTab, chatOff, askOff } = nearbyTabs(model);
   const [pickedTab, setPickedTab] = useState(null);
   const selectedTab = tabs.some((x) => x.id === pickedTab) ? pickedTab : defaultTab;
+  // an answer starts in the composer: move to the tab that holds it (`nearbyTabHolding`, shared), so "Answer" on a
+  // question in the Conversation stream does not open its form out of sight. The web answers in a prompt: no tab.
+  useEffect(() => {
+    if (!answering) return;
+    const holding = nearbyTabHolding(model, 'nearby-ask-field');
+    if (holding) setPickedTab(holding);
+  }, [answering]);   // eslint-disable-line react-hooks/exhaustive-deps
   // What is new on each tab (`nearbyTabNews`, shared with web). The seen-marks are this screen's own state: the open
   // tab is seen up to its latest arrival, so only the other tab counts up.
   const [seenTabs, setSeenTabs] = useState({});
@@ -6425,8 +6756,8 @@ function NearbyScreen({
     <View key={`invite-${entry.invite?.circleId}`} style={inStream ? styles.nearbyStreamCard : styles.nearbyAsk} testID={inStream ? `nearby-stream-invite-${entry.invite?.circleId}` : `nearby-invite-${entry.invite?.circleId}`}>
       {inStream ? <Text style={styles.muted}>{t('circle.nearbyScreen.stream_invite_from', { name: entry.who ?? '' })}</Text> : null}
       <Text style={styles.rowName}>{entry.invite?.circleName || entry.invite?.circleId}</Text>
-      {/* On every invite: the carrier changed, the gate did not. */}
-      <Text style={styles.rowMeta}>{t('circle.nearbyScreen.join_is_a_join')}</Text>
+      {/* What the offer says: a real join (the carrier changed, the gate did not), or that this phone is in it */}
+      <Text style={styles.rowMeta}>{t(NEARBY_INVITE_NOTES[entry.note] ?? NEARBY_INVITE_NOTES['join-is-a-join'])}</Text>
       <View style={styles.nearbyActions}>
         {(entry.actions ?? []).filter((a) => NEARBY_INVITE_LABELS[a]).map((action) => (
           <Pressable
@@ -6448,10 +6779,13 @@ function NearbyScreen({
       <View testID="nearby-peers">
         <View style={styles.list}>
           {rows.map((row) => (
-            <View
+            <Pressable
               key={row.id || row.pseudonym}
               style={styles.row}
               testID={`nearby-row-${row.id || row.pseudonym}`}
+              accessibilityRole="button"
+              // a tap on the person does something visible at once (the model's `row.tap`); its buttons keep their own act
+              onPress={() => { if (row.tap && typeof onPersonTap === 'function') onPersonTap(row.tap); }}
             >
               <Text style={styles.rowName}>{row.pseudonym}</Text>
               {row.sharedSkills.length ? (
@@ -6478,9 +6812,11 @@ function NearbyScreen({
                   ))}
                 </View>
               ) : null}
-            </View>
+            </Pressable>
           ))}
         </View>
+        {/* who shows no name and nothing offered: counted, never listed (`unnamedLine`, the shared model) */}
+        {model?.unnamedLine ? <Text style={styles.muted} testID="nearby-unnamed">{model.unnamedLine}</Text> : null}
         {rows.some((row) => row.note === 'nearby-not-member') ? (
           // Rule (b), said ONCE for the room rather than under every stranger: a person you can see is
           // still a stranger.
@@ -6502,7 +6838,7 @@ function NearbyScreen({
           ) : null}
           {notice ? (
             <Text style={styles.muted} accessibilityRole="text" testID={`nearby-notice-${notice.key}`}>
-              {t(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {})}
+              {nearbyNoticeText(notice, t)}
             </Text>
           ) : null}
         </View>
@@ -6547,9 +6883,22 @@ function NearbyScreen({
         )}
         {notice ? (
           <Text style={styles.muted} accessibilityRole="text" testID={`nearby-notice-${notice.key}`}>
-            {t(`circle.nearbyScreen.${notice.key}`, notice.vars ?? {})}
+            {nearbyNoticeText(notice, t)}
           </Text>
         ) : null}
+      </View>
+    ),
+    // a card someone here shared, held at the contact door (they were not chosen): the model's line and Accept (web parity)
+    'nearby-cards-at-door': () => (
+      <View style={styles.nearbyAsks} testID="nearby-cards-at-door">
+        {(model?.cardsAtDoor ?? []).map((c) => (
+          <View key={`door-${c.from}`} style={styles.nearbyAsk} testID={`nearby-card-at-door-${c.from}`}>
+            <Text style={styles.rowName}>{c.line ? t(c.line.key, c.line.vars) : null}</Text>
+            {(c.actions ?? []).includes('held-accept') ? (
+              <Btn variant="primary" onPress={(ev) => onAcceptCard?.(c.from, ev?.nativeEvent ?? null)} testID={`nearby-accept-card-${c.from}`} label={t('circle.nearbyScreen.held_accept')} />
+            ) : null}
+          </View>
+        ))}
       </View>
     ),
     'nearby-my-asks': () => (
@@ -6557,10 +6906,11 @@ function NearbyScreen({
         {(model?.myAsks ?? []).map((e) => (
           <View key={`mine-${e.ask?.id}`}>
             <Text style={styles.rowMeta} testID={`nearby-my-ask-${e.ask?.id}`}>
-              {t('circle.nearbyScreen.my_ask_row', { heard: e.heard, min: Math.max(1, Math.ceil(((e.ask?.expiresAt ?? Date.now()) - Date.now()) / 60_000)) })}
+              {/* the model's line (nearbyScreen.js): the question's own words, heard by, the minutes left (web parity) */}
+              {e.line ? t(e.line.key, e.line.vars) : null}
             </Text>
             {(e.answers ?? []).map((a) => {
-              const who = a.label ?? String(a.from ?? '').slice(0, 8);
+              const who = a.who;   // named by the model (nearbyScreen.js), as the room names its sender (web parity)
               return (
                 <View key={`ans-${a.from}`} style={styles.nearbyAsk} testID={`nearby-answer-${e.ask?.id}-${a.from}`}>
                   <Text style={styles.rowName}>{t('circle.nearbyScreen.answer_row', { name: who, text: a.text ?? '' })}</Text>
@@ -6646,11 +6996,16 @@ function NearbyScreen({
       );
     },
   };
+  // the first open on this device: the introduction's Nearby words under the title (web: `.circle-nearby__intro`)
+  const introNote = intro?.bodyKey
+    ? <Text style={[styles.muted, { marginBottom: 10 }]} accessibilityRole="text" testID="nearby-intro">{t(intro.bodyKey)}</Text>
+    : null;
   if (wizard) {
-    // THE FIRST TIME: while the wizard is open it is the page (no gear, no tabs); its last line says where the gear holds it all
+    // THE FIRST TIME: while the wizard is open it is the page (no state line, no tabs); its last line says where it all opens again
     return (
       <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} keyboardShouldPersistTaps="handled" testID="circle-nearby-screen">
         <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
+        {introNote}
         <NearbyWizard wizard={wizard} roomView={roomView} offers={own.publishedSkills ?? []} chat={!!allows.chat} onPickRoomSelf={onPickRoomSelf} onPrefillCard={onPrefillCard} styles={styles} />
       </ScrollView>
     );
@@ -6660,32 +7015,28 @@ function NearbyScreen({
     // below it sat at the bottom edge, unreachable): the peers are sized to their content and everything scrolls together.
     <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} keyboardShouldPersistTaps="handled" testID="circle-nearby-screen">
       {/* no "← circles": Nearby is a tab of its own, not a page under Circles */}
-      {/* the title, and the gear right after it (not at the right edge: the header's controls are there) */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('circle.nearbyScreen.menu_title')} testID="nearby-gear" style={styles.nearbyAction} onPress={() => setMenuView((v) => (v ? null : 'main'))}>
-          <Text style={styles.nearbyActionText}>⚙</Text>
-        </Pressable>
-      </View>
-      {visKey ? (
-        // One line for the state, and it opens the gear menu (one menu, no second sheet). A degraded state keeps its
-        // sentence in view: that one is a warning, not an explanation.
-        <Pressable
-          style={[styles.nearbyBanner, visKey === 'still_visible' ? styles.nearbyBannerAlert : null]}
-          testID={`nearby-visibility-${visKey}`}
-          accessibilityRole={visKey === 'still_visible' ? 'alert' : 'button'}
-          onPress={() => setMenuView('main')}
-        >
-          <Text style={styles.nearbyBannerTitle}>{t(`circle.nearbyScreen.${visKey}_title`)}</Text>
-          {visKey === 'still_visible' ? (
-            <Text style={styles.muted}>{t(`circle.nearbyScreen.${visKey}_body`)}</Text>
-          ) : null}
-        </Pressable>
-      ) : null}
+      {/* the title alone: Nearby has no gear, the state line below is the door to its menu (`nearbyStateLine`) */}
+      <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
+      {introNote}
+      {/* Always there, and it ends in a word that reads as a door. A degraded state keeps its sentence in view: that one is
+          a warning, not an explanation. */}
+      <Pressable
+        style={[styles.nearbyBanner, stateLine.alert ? styles.nearbyBannerAlert : null]}
+        testID={`nearby-visibility-${stateLine.key}`}
+        accessibilityRole={stateLine.alert ? 'alert' : 'button'}
+        accessibilityLabel={`${t(stateLine.titleKey)}: ${t('circle.nearbyScreen.menu_title')}`}
+        onPress={() => setMenuView((v) => (v ? null : 'main'))}
+      >
+        <View style={styles.nearbyBannerRow}>
+          <Text style={[styles.nearbyBannerTitle, { flexShrink: 1 }]}>{t(stateLine.titleKey)}</Text>
+          <Text style={styles.nearbyBannerDoor}>{t(stateLine.doorKey)} ›</Text>
+        </View>
+        {stateLine.bodyKey ? <Text style={styles.muted}>{t(stateLine.bodyKey)}</Text> : null}
+      </Pressable>
       {/* The header line already says "nobody nearby" when the room is empty — the model swaps it
           in at zero peers — so there is no second empty-state line under it. */}
       <Text style={styles.muted}>{headerText}</Text>
-      {/* BEHIND THE GEAR (`nearbyMenu`, shared with web): how you are here, what you show, the chat, the introduction. */}
+      {/* THE NEARBY MENU, behind the state line (`nearbyMenu`, shared with web): how you are here, what you show, the chat, the introduction. */}
       {menuView ? (
         <View style={styles.nearbyAsks} testID="nearby-menu" accessibilityLabel={t(menu.titleKey)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -6710,7 +7061,7 @@ function NearbyScreen({
             <Text style={styles.muted}>{t(menu.show.titleKey)}</Text>
             {roomView && (roomView.self || roomView.ask) ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }} testID="nearby-menu-self">
-                <Text style={styles.ownProfileTitle}>{roomView.self ? t(menu.show.appearAsKey, { name: roomView.self.nameKey ? t(roomView.self.nameKey) : roomView.self.name }) : t('circle.nearbyScreen.as_self_pick')}</Text>
+                <Text style={styles.ownProfileTitle}>{appearText(nearbyAppearLine(roomView, { level, where: 'menu' }))}</Text>
                 <Pressable accessibilityRole="button" testID="nearby-menu-change" style={styles.nearbyAction} onPress={() => setMenuView('self')}>
                   <Text style={styles.nearbyActionText}>{t(menu.show.changeKey)}</Text>
                 </Pressable>
@@ -6743,7 +7094,7 @@ function NearbyScreen({
                       </View>
                     </View>
                   ) : roomView.self ? (
-                    <Text style={styles.ownProfileTitle}>{t('circle.nearbyScreen.as_self', { name: roomView.self.nameKey ? t(roomView.self.nameKey) : roomView.self.name })}</Text>
+                    <Text style={styles.ownProfileTitle}>{appearText(nearbyAppearLine(roomView, { level, where: 'face' }))}</Text>
                   ) : null}
                   <Text style={styles.muted}>{t('circle.nearbyScreen.as_self_caveat')}</Text>
                 </View>
@@ -6866,7 +7217,7 @@ function MyThingsScreen({ files = [], onBack }) {
     <View style={styles.page} testID="circle-mythings">
       <View style={styles.bar}>
         <Pressable onPress={onBack} accessibilityRole="button" testID="circle-mythings-back">
-          <Text style={styles.back}>{t('circle.back')}</Text>
+          <Text style={styles.back}>{circleHeadBack(t).text}</Text>
         </Pressable>
       </View>
       <Text style={styles.title}>{t('circle.folio.my_things_title')}</Text>
@@ -6922,23 +7273,13 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   // matches the web `.circle-launcher__section-title` look).
   section:        { marginTop: 10, gap: 6 },
   sectionTitle:   { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1.2, color: theme.color.inkSoft, marginBottom: 4, paddingHorizontal: 2 },
-  tile:       { padding: 13, borderWidth: 1, borderColor: theme.color.line, borderRadius: 8, backgroundColor: theme.color.card, flexDirection: 'row', alignItems: 'center', gap: 10, position: 'relative' },
   // β.5 — pinned tile gets the accent border + the 📌 indicator in the
   // top-right corner so users see "this floated to the top on purpose".
   tilePinned:        { borderColor: theme.color.accent },
   tilePinIndicator:  { position: 'absolute', top: 4, right: 8, fontSize: 11, opacity: 0.7 },
-  tileBody:   { flex: 1, minWidth: 0 },
-  tileName:   { fontSize: 14, fontWeight: '600', color: theme.color.ink },
   tileMeta:   { fontSize: 11, color: theme.color.inkSoft, marginTop: 2 },
   tileRemoved: { opacity: 0.75 },
   tileRemovedMark: { fontSize: 12, color: theme.color.inkSoft, borderWidth: 1, borderColor: theme.color.inkSoft, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  // unread badge on the tile.
-  tileUnread: {
-    minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11,
-    backgroundColor: theme.color.accent,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  tileUnreadText: { color: theme.color.white, fontSize: 12, fontWeight: '700' },
   // pending voorstellen badge (uses a yellow-ish hint to
   // separate it visually from the unread-red).
   tileProposals: {
@@ -6969,10 +7310,6 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   // header overflow `⋯` trigger + collapsible menu.
   moreBtn:        { paddingHorizontal: 10, paddingVertical: 4 },
   moreBtnText:    { fontSize: 22, color: theme.color.inkSoft, lineHeight: 24 },
-  moreMenu:       { borderWidth: 1, borderColor: theme.color.line, borderRadius: 8, backgroundColor: theme.color.card, padding: 4, marginTop: 4, marginBottom: 4 },
-  moreItem:       { paddingVertical: 9, paddingHorizontal: 12 },
-  moreItemText:   { fontSize: 13, color: theme.color.ink },
-  moreItemReason: { fontSize: 11, color: theme.color.inkSoft, marginTop: 2 },
   // The CONVERSATION stream: the message log straight on the screen, no frame around it (a frame took room before
   // any content; web parity with circle-view__chat-card). A 1:1 bot chat keeps its header strip on top.
   chatHead:  { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.color.line },
@@ -6980,42 +7317,29 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   chatName:  { fontSize: 12.5, fontWeight: '700', color: theme.color.ink },
   chatScroll:{ flex: 1 },
   chatListPad:{ paddingHorizontal: 2, paddingVertical: 8 },
-  // chat bubbles + composer (v2 §1+§5). Others'/bot = --bot-bg + --bot-line (left);
-  // mine = --me-bg block (right, no border) — web parity.
-  bubble:           { padding: 10, borderWidth: 1, borderColor: theme.color.botLine, borderRadius: theme.radius.md, backgroundColor: theme.color.botBg, marginBottom: 6, maxWidth: '78%', alignSelf: 'flex-start' },
-  bubbleMine:       { backgroundColor: theme.color.meBg, borderWidth: 0, alignSelf: 'flex-end', maxWidth: '74%' },
-  // LLM-forward consent/handoff card — a bot bubble variant: dashed rust border, peach fill, full width.
-  bubbleConsent:    { alignSelf: 'stretch', maxWidth: '100%', backgroundColor: theme.color.consentBg, borderWidth: 1.5, borderColor: theme.color.accentInk, borderStyle: 'dashed' },
-  // No uppercase on a sender: a handle is a name, not a heading — and it made a raw key SHOUT (W10).
-  bubbleSender:     { fontSize: 11, color: theme.color.inkSoft, letterSpacing: 0.3, marginBottom: 2 },
+  // a line in the chat: the bubble, the small face, the one grey line under it, a file in words, the day — all from the
+  // shared look (CHAT_LINE_LOOK through partStyles.js, theme tokens only), the one web's --chat-* properties come from
+  ...chatLineStyles(theme),
   // Per-answer transparency badge (web parity, site .msg .src) — one small mono line.
   bubbleProvenance: { marginTop: 5, fontFamily: theme.font.mono, fontSize: 10.5, color: theme.color.inkSoft },
-  bubbleScope:      { alignSelf: 'flex-start', fontSize: 10, fontWeight: '600', paddingHorizontal: 7, paddingVertical: 1, borderRadius: 9, marginBottom: 3, overflow: 'hidden' },
-  bubbleScopeSelf:  { backgroundColor: theme.color.paper, color: theme.color.inkSoft },
-  bubbleScopeCircle: { backgroundColor: theme.color.blueBg, color: theme.color.blue },
-  bubbleText:       { fontSize: 14, color: theme.color.ink },
   bubbleKind:       { fontSize: 11, fontWeight: '700', color: theme.color.accent },
   bubbleMore:       { marginTop: 4, fontSize: 12, fontWeight: '700', color: theme.color.accent },
-  bubbleReport:     { marginTop: 4, fontSize: 11, color: theme.color.inkSoft },
   // embeds[] — cross-object "See also" chips on a circle message.
   bubbleEmbeds:     { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   bubbleEmbed:      { borderWidth: 1, borderColor: theme.color.line, backgroundColor: theme.color.card, borderRadius: 999, paddingVertical: 2, paddingHorizontal: 9 },
   bubbleEmbedText:  { fontSize: 12, color: theme.color.ink },
-  dayDivider:       { alignSelf: 'center', fontSize: 11, color: theme.color.inkSoft, fontStyle: 'italic', paddingVertical: 8 },
   composer:         { flexDirection: 'row', gap: 8, alignItems: 'center', paddingTop: 8, paddingBottom: 4, borderTopWidth: 1, borderTopColor: theme.color.line, marginTop: 4 },
   // The "+" affordance and its menu — the composer's attach control (web parity: `circle-view__attach`).
-  composerAttach:     { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: theme.color.line, alignItems: 'center', justifyContent: 'center' },
-  composerAttachText: { fontSize: 20, lineHeight: 22, color: theme.color.ink },
-  attachMenu:         { borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, backgroundColor: theme.color.paper, paddingVertical: 4, marginBottom: 4 },
-  attachItem:         { paddingVertical: 10, paddingHorizontal: 14 },
-  attachItemText:     { fontSize: 14, color: theme.color.ink },
+  // send and attach: the theme's `box.control`, the same token as the face beside a chat line (Frits 2026-12-27)
+  composerAttach:     { width: theme.box.control, height: theme.box.control, borderRadius: theme.radius.pill, borderWidth: 1.5, borderColor: theme.color.inkSoft, alignItems: 'center', justifyContent: 'center' },
+  composerAttachText: { fontSize: 22, lineHeight: 24, fontWeight: '600', color: theme.color.ink },
   // A card riding a message — the shared `cardSummary` reading, painted.
   bubbleCard:         { marginTop: 6, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, padding: 8, backgroundColor: theme.color.card },
   bubbleCardTitle:    { fontSize: 14, fontWeight: '600', color: theme.color.ink },
   bubbleCardDetail:   { fontSize: 12, color: theme.color.inkSoft, marginTop: 2 },
   // Bulletin restyle — composer input on the card fill with a soft placeholder (web parity).
   composerInput:    { flex: 1, paddingHorizontal: 14, paddingVertical: 9, borderWidth: 1, borderColor: theme.color.line, borderRadius: 22, backgroundColor: theme.color.card, fontSize: 14, color: theme.color.ink },
-  composerSend:     { width: 36, height: 36, borderRadius: 18, backgroundColor: theme.color.accent, alignItems: 'center', justifyContent: 'center' },
+  composerSend:     { width: theme.box.control, height: theme.box.control, borderRadius: theme.radius.pill, backgroundColor: theme.color.accent, alignItems: 'center', justifyContent: 'center' },
   composerSendText: { color: theme.color.white, fontSize: 18, fontWeight: '700' },
   // Slash-command auto-suggest list above the composer (web↔mobile parity with the classic dropdown).
   suggest:          { borderWidth: 1, borderColor: theme.color.line, borderRadius: 12, backgroundColor: theme.color.card, paddingVertical: 4, marginBottom: 6 },
@@ -7078,6 +7402,8 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   nearbyBanner:      { marginTop: 8, marginBottom: 4, padding: 10, borderRadius: 8, backgroundColor: theme.color.paper2, borderWidth: 1, borderColor: theme.color.line },
   nearbyBannerAlert: { borderColor: theme.color.danger, borderWidth: 2 },
   nearbyBannerTitle: { fontSize: 13, fontWeight: '600', color: theme.color.ink, marginBottom: 2 },
+  nearbyBannerRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  nearbyBannerDoor:  { fontSize: 13, fontWeight: '600', color: theme.color.accentInk, textDecorationLine: 'underline' },
   nearbyActions:     { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 },
   nearbyAsks:        { marginTop: 12, paddingHorizontal: 2 },
   nearbyAsk:         { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.color.line },
@@ -7088,14 +7414,10 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   nearbyAction:      { paddingVertical: 6, paddingHorizontal: 10, marginRight: 6, marginTop: 4, borderRadius: 6, borderWidth: 1, borderColor: theme.color.line },
   nearbyActionText:  { fontSize: 13, color: theme.color.ink },
   // "ON YOUR LIST" section on CircleDetail.
-  onYourList:       { marginTop: 8, paddingHorizontal: 2, paddingVertical: 8 },
-  onYourListTitle:  { fontSize: 11, letterSpacing: 1.0, color: theme.color.inkSoft, textTransform: 'uppercase', marginBottom: 6 },
-  onYourListRow:    { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.color.line },
-  onYourListText:   { fontSize: 13, color: theme.color.ink },
+  onYourList:       { marginTop: theme.space.sm, paddingHorizontal: theme.space.xs, paddingVertical: theme.space.sm },
+  onYourListTitle:  { fontSize: theme.type.meta, fontWeight: '600', letterSpacing: 1.0, color: theme.color.inkSoft, textTransform: 'uppercase', marginBottom: theme.space.xs },
+  onYourListRow:    { paddingVertical: theme.space.xs, borderBottomWidth: 1, borderBottomColor: theme.color.line },
+  onYourListText:   { fontSize: theme.type.small, color: theme.color.ink },
   // β.5 — per-tile context menu (Modal-backed sheet).  Backdrop catches
   // outside-tap to dismiss; sheet hugs the bottom for thumb reach.
-  tileMenuBackdrop:  { flex: 1, backgroundColor: 'rgba(0,0,0,0.32)', justifyContent: 'flex-end' },
-  tileMenuSheet:     { backgroundColor: theme.color.card, borderTopLeftRadius: 14, borderTopRightRadius: 14, padding: 8, paddingBottom: 20 },
-  tileMenuItem:      { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 8 },
-  tileMenuItemText:  { fontSize: 15, color: theme.color.ink },
 });

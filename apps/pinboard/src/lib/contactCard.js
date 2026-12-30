@@ -20,7 +20,10 @@
  * One codec for the writer (pinboard's `getContactShareQr`) and every reader (pinboard's `addContactFromQr`, basis's
  * card checks). Pure, and free of platform APIs, so a browser, Node and the phone's JS engine agree.
  */
-import { parseUntrustedJson } from '@onderling/core';
+import {
+  parseUntrustedJson, cardNknAddressHolds, b64urlFromBytes as b64urlEncode, bytesFromB64url as b64urlDecode, rawOfB64url as rawOf,
+  leb, unleb, utf8Bytes as utf8Encode, utf8String as utf8Decode,
+} from '@onderling/core';
 
 const VERSION = 1;
 const RAW = 0x80;
@@ -33,6 +36,9 @@ const F = Object.freeze({
   personKeyLinks: 14, rest: 15,
   // a card may say it is a BOT (a household bot's inbox) — for display and the add-flow's words only, never for trust
   bot: 16,
+  // the persona's own NKN address, the card key's proof of it and the NKN key's proof of the card key (@onderling/core
+  // personaNkn.js)
+  nknAddr: 17, nknProof: 18, nknKeyProof: 19,
 });
 const PLAIN = ['webid', 'pubKey', 'stableId', 'handle', 'displayName', 'avatarUrl'];
 const PK_KEYS = ['version', 'pubKey', 'linkKeyPub'];
@@ -59,6 +65,9 @@ export function encodeContactCard(card) {
   }
   const relays = Array.isArray(c.relays) ? c.relays : null;
   if (relays) for (const r of relays) field(F.relay, String(r));
+  if (typeof c.nknAddr === 'string') field(F.nknAddr, c.nknAddr);
+  if (typeof c.nknProof === 'string') field(F.nknProof, c.nknProof);
+  if (typeof c.nknKeyProof === 'string') field(F.nknKeyProof, c.nknKeyProof);
 
   const rest = {};
   const pk = c.personKey;
@@ -72,7 +81,7 @@ export function encodeContactCard(card) {
   } else if (pk != null) rest.personKey = pk;
   if (c.personKeyLinks != null) field(F.personKeyLinks, JSON.stringify(c.personKeyLinks));
   if (relays === null && c.relays != null) rest.relays = c.relays;
-  const known = new Set([...PLAIN, 'trustOffer', 'peerAddr', 'relays', 'personKey', 'personKeyLinks', 'bot']);
+  const known = new Set([...PLAIN, 'trustOffer', 'peerAddr', 'relays', 'personKey', 'personKeyLinks', 'bot', 'nknAddr', 'nknProof', 'nknKeyProof']);
   for (const [k, v] of Object.entries(c)) if (!known.has(k) && v != null) rest[k] = v;
   if (Object.keys(rest).length) field(F.rest, JSON.stringify(rest));
   return b64urlEncode(out);
@@ -106,6 +115,9 @@ export function decodeContactCard(body) {
       else if (id === F.peerAddrIsWebid) card.peerAddr = true;   // resolved once the webid is known
       else if (id === F.bot) card.bot = true;
       else if (id === F.relay) (card.relays ??= []).push(str);
+      else if (id === F.nknAddr) card.nknAddr = str;
+      else if (id === F.nknProof) card.nknProof = str;
+      else if (id === F.nknKeyProof) card.nknKeyProof = str;
       else if (id === F.pkVersion) pk.version = Number(str);
       else if (id === F.pkPubKey) pk.pubKey = str;
       else if (id === F.pkLinkKeyPub) pk.linkKeyPub = str;
@@ -119,86 +131,11 @@ export function decodeContactCard(body) {
   if (typeof card.webid !== 'string' || !card.webid) return null;
   if (card.peerAddr === true) card.peerAddr = card.webid;
   if (Object.keys(pk).length) card.personKey = pk;
+  // an NKN address is read only with both proofs (the card key's of the address, the address key's of the card key):
+  // anyone can write an address on a card, and a card key can sign any address
+  if ((card.nknAddr != null || card.nknProof != null || card.nknKeyProof != null) && !cardNknAddressHolds(card)) {
+    delete card.nknAddr; delete card.nknProof; delete card.nknKeyProof;
+  }
   card.trustOffer ??= DEFAULT_TRUST;
   return card;
-}
-
-// ── bytes ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const INDEX = Object.fromEntries([...ALPHA].map((ch, n) => [ch, n]));
-
-function b64urlEncode(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
-    s += ALPHA[(n >> 18) & 63] + ALPHA[(n >> 12) & 63];
-    if (i + 1 < bytes.length) s += ALPHA[(n >> 6) & 63];
-    if (i + 2 < bytes.length) s += ALPHA[n & 63];
-  }
-  return s;
-}
-
-function b64urlDecode(s) {
-  if (s.length % 4 === 1) return null;
-  const out = [];
-  for (let i = 0; i < s.length; i += 4) {
-    const c = [0, 1, 2, 3].map((k) => (i + k < s.length ? INDEX[s[i + k]] : undefined));
-    if (c[0] === undefined || c[1] === undefined) return null;
-    const n = (c[0] << 18) | (c[1] << 12) | ((c[2] ?? 0) << 6) | (c[3] ?? 0);
-    out.push((n >> 16) & 255);
-    if (c[2] !== undefined) out.push((n >> 8) & 255);
-    if (c[3] !== undefined) out.push(n & 255);
-  }
-  return out;
-}
-
-/** The raw bytes of a base64url string, when the string is exactly their encoding; else null. */
-function rawOf(str) {
-  if (str.length < 8 || !/^[A-Za-z0-9_-]+$/.test(str)) return null;
-  const bytes = b64urlDecode(str);
-  return bytes && b64urlEncode(bytes) === str ? bytes : null;
-}
-
-function leb(n) {
-  const out = [];
-  do { let b = n & 127; n >>>= 7; if (n) b |= 128; out.push(b); } while (n);
-  return out;
-}
-
-function unleb(bytes, i) {
-  let n = 0; let shift = 0;
-  for (;;) {
-    if (i >= bytes.length || shift > 28) throw new Error('bad length');
-    const b = bytes[i++];
-    n |= (b & 127) << shift;
-    if (!(b & 128)) return [n, i];
-    shift += 7;
-  }
-}
-
-function utf8Encode(str) {
-  const out = [];
-  for (const ch of str) {
-    const cp = ch.codePointAt(0);
-    if (cp < 0x80) out.push(cp);
-    else if (cp < 0x800) out.push(0xc0 | (cp >> 6), 0x80 | (cp & 63));
-    else if (cp < 0x10000) out.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
-    else out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
-  }
-  return out;
-}
-
-function utf8Decode(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length;) {
-    const b = bytes[i++];
-    let cp;
-    if (b < 0x80) cp = b;
-    else if (b >= 0xf0) cp = ((b & 7) << 18) | ((bytes[i++] & 63) << 12) | ((bytes[i++] & 63) << 6) | (bytes[i++] & 63);
-    else if (b >= 0xe0) cp = ((b & 15) << 12) | ((bytes[i++] & 63) << 6) | (bytes[i++] & 63);
-    else cp = ((b & 31) << 6) | (bytes[i++] & 63);
-    s += String.fromCodePoint(cp);
-  }
-  return s;
 }

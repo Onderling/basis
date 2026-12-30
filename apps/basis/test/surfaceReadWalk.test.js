@@ -136,21 +136,29 @@ describe('the agent wires it end to end — grant makes the lane, the switch gov
     const log = new EventLog({ initial: [], muted: [] });
     const view = await AgentIdentity.generate(new VaultMemory());
     const nudges = [];
+    // the mirror is ON by default once a pod is attached (2026-11-30): this person turned it OFF earlier, on this device,
+    // so the grant waits and the switch starts the lane, as before
+    const settings = memoryDataSource();
+    const earlier = await createRealHouseholdAgent({ seedHousehold: false, settingsDataSource: settings, deviceLog: new EventLog({ initial: [], muted: [] }) });
+    await earlier.callSkill('params', 'set-param', { key: 'history.mirror', value: false });
+    await earlier.shutdown?.();
     const A = await createRealHouseholdAgent({
       seedHousehold: false,
-      settingsDataSource: memoryDataSource(),
+      settingsDataSource: settings,
       deviceLog: log,
       provisionHistoryMirror: async (strategy) => createHistoryPodMedium({ podSource: memoryPodSource(podMap), strategy }),
       surfaceNudge: (viewPubKey, laneId) => { nudges.push({ viewPubKey, laneId }); },
     });
 
+    // 'fam' is the general self's circle, recorded as every circle it creates or joins is (a lane holds only those)
+    expect((await A.callSkill('agents', 'setProfileCircleMembership', { id: 'default', circleId: 'fam', handle: 'f', address: 'fam-address' }))?.ok).toBe(true);
     // Content exists BEFORE the grant and the switch — the lane must backfill it later.
     log.append(famEntry('pre-fam', 'geheim vooraf'));
     log.append(werkEntry('pre-werk', 'ander geheim'));
 
     // Grant with sections while the mirror is OFF: recorded, honest laneActive:false, no lane yet.
     const grant = await A.callSkill('household', 'grantSurface', {
-      viewPubKey: view.pubKey, ops: ['params.set-param'], reads: { circles: ['fam'] }, label: 'tablet',
+      viewPubKey: view.pubKey, ops: ['params.setAppearance'], reads: { circles: ['fam'] }, label: 'tablet',
     });
     expect(grant.ok).toBe(true);
     expect(grant.laneActive).toBe(false);

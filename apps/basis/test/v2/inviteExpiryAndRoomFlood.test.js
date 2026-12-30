@@ -20,8 +20,10 @@ import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
 import { createAskChannel, ASK_MESSAGE } from '../../src/v2/nearbyAskChannel.js';
 import { receiveCard, CARD_MESSAGE, CARD_MAX_LINE } from '../../src/v2/nearbyRoom.js';
 import { receiveInvite, prepareBroadcastInvite, INVITE_MESSAGE, INVITE_MAX_NAME, BROADCAST_INVITE_MAX_TTL_MS } from '../../src/v2/nearbyInvites.js';
+import { joiner } from '../support/joiner.js';
 
 const MIN = 60_000;
+const knocks = await joiner();
 const codeOf = (uri) => { const st = {}; decodeInvite(uri, st); return st.invite.code; };
 
 /** Move the clock by a constant offset for one call. Real timers are untouched (only the reading moves). */
@@ -35,8 +37,8 @@ describe('J-A6 — an invite stops working when it says it will (FIXED 2026-07-3
   it('refuses a code once its own expiry has passed', async () => {
     const admin = await bootRealAgentNode('inviteExpiryAdmin');
     try {
-      const groupId = 'ceiling-walk';
-      await createCircle(admin, { groupId, name: 'Ceiling walk' });
+      let groupId;
+      await createCircle(admin, { setId: (id) => { groupId = id; }, name: 'Ceiling walk' });
       const call = (app, op, args) => admin.agent.callSkill(app, op, args);
       const built = await buildCircleInviteUri({ callSkill: call, circleId: groupId, adminPeerAddr: admin.pubKey });
       const code = codeOf(built.uri);
@@ -48,7 +50,7 @@ describe('J-A6 — an invite stops working when it says it will (FIXED 2026-07-3
       expect(published.invite.expiresAt - Date.now()).toBeLessThanOrEqual(BROADCAST_INVITE_MAX_TTL_MS);
 
       const redeem = (label, offset) => atClockOffset(offset, () => call('pinboard', 'verifyMembershipCodeForPeer', {
-        groupId, code, requesterWebid: `walker-${label}`, peerDisplay: `walker${label}`,
+        groupId, code, ...knocks.brings(groupId), peerDisplay: `walker${label}`,
         rulesAccepted: '1',   // task #80 — these walkers simulate joiners who ticked the rules
       }));
 
@@ -70,13 +72,13 @@ describe('J-A6 — an invite stops working when it says it will (FIXED 2026-07-3
     // phone is a minute fast is not turned away at the door.
     const admin = await bootRealAgentNode('inviteSkewAdmin');
     try {
-      const groupId = 'skew-walk';
-      await createCircle(admin, { groupId, name: 'Skew walk' });
+      let groupId;
+      await createCircle(admin, { setId: (id) => { groupId = id; }, name: 'Skew walk' });
       const call = (app, op, args) => admin.agent.callSkill(app, op, args);
       const built = await buildCircleInviteUri({ callSkill: call, circleId: groupId, adminPeerAddr: admin.pubKey });
       const code = codeOf(built.uri);
       const r = await call('pinboard', 'verifyMembershipCodeForPeer', {
-        groupId, code, requesterWebid: 'skew-walker', peerDisplay: 'skewwalker', rulesAccepted: '1',
+        groupId, code, ...knocks.brings(groupId), peerDisplay: 'skewwalker', rulesAccepted: '1',
       });
       expect(r.redemptionId).toBeTruthy();
     } finally {
@@ -97,8 +99,8 @@ describe('J-A8 — rotating the membership code kills the old one (FIXED 2026-07
   it('a holder of the rotated-away code is refused immediately', async () => {
     const admin = await bootRealAgentNode('rotationWalkAdmin');
     try {
-      const groupId = 'rotation-walk';
-      await createCircle(admin, { groupId, name: 'Rotation walk' });
+      let groupId;
+      await createCircle(admin, { setId: (id) => { groupId = id; }, name: 'Rotation walk' });
       const call = (app, op, args) => admin.agent.callSkill(app, op, args);
       const built = await buildCircleInviteUri({ callSkill: call, circleId: groupId, adminPeerAddr: admin.pubKey });
       const oldCode = codeOf(built.uri);
@@ -110,13 +112,13 @@ describe('J-A8 — rotating the membership code kills the old one (FIXED 2026-07
       // only add a newer row while the gate accepted any row inside `expiresAt + 24h` — so for a day after
       // rotating, the leaked code still admitted strangers.
       const withOld = await call('pinboard', 'verifyMembershipCodeForPeer', {
-        groupId, code: oldCode, requesterWebid: 'holder-of-old-code', peerDisplay: 'oldholder', rulesAccepted: '1',
+        groupId, code: oldCode, ...knocks.brings(groupId), peerDisplay: 'oldholder', rulesAccepted: '1',
       });
       expect(withOld.error).toBe('invalid-or-expired-code');
 
       // …and the fresh code works, so "rotation removes" is not satisfied by breaking rotation.
       const withNew = await call('pinboard', 'verifyMembershipCodeForPeer', {
-        groupId, code: rotated.code, requesterWebid: 'holder-of-new-code', peerDisplay: 'newholder', rulesAccepted: '1',
+        groupId, code: rotated.code, ...knocks.brings(groupId), peerDisplay: 'newholder', rulesAccepted: '1',
       });
       expect(withNew.redemptionId).toBeTruthy();
     } finally {

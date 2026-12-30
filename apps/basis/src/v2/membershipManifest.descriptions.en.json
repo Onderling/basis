@@ -19,6 +19,10 @@
     "what": "Record that someone's role changes.",
     "params": {}
   },
+  "membership.address": {
+    "what": "State a new address of your own in the circle, so members who missed it still find you.",
+    "params": {}
+  },
   "membership.addressRevoke": {
     "what": "Withdraw one of your devices' addresses.",
     "params": {}

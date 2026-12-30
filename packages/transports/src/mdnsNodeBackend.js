@@ -188,9 +188,9 @@ export function createMdnsNodeBackend({ discovery, host = undefined, port = 0, m
       serviceType,
       onFound: ({ host: h, port: p, pubKey }) =>
         emitter.emit('MdnsServiceDiscovered', { host: h, port: p, pubKey }),
-      // The router drops a peer when its SOCKET closes, so a lost service record needs no event of its
-      // own; browsers that report one are simply ignored rather than second-guessing the socket.
-      onLost: () => {},
+      // A lost record is not a closed socket: the connection stays, but the peer no longer announces, so it
+      // leaves the room (MdnsTransport's `announcedPeers`). The socket's own close still drops the connection.
+      onLost: ({ pubKey } = {}) => emitter.emit('MdnsServiceLost', { pubKey }),
     });
   }
 
@@ -251,7 +251,8 @@ export function createMdnsNodeBackend({ discovery, host = undefined, port = 0, m
       });
     },
 
-    async close(connectionId) {
+    // the same name as the phone's MdnsModule (@ReactMethod disconnect): one contract, guarded by mdnsNativeContract.test.js
+    async disconnect(connectionId) {
       conns.get(connectionId)?.destroy();
     },
   };

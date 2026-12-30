@@ -29,9 +29,10 @@ describe('the start screen', () => {
     const el = renderCircleMyData(document.createElement('div'), {
       t, only: WEERGAVE, podStatus: { signedIn: true }, startScreen: { value: 'circles', choices: START_SCREEN_CHOICES }, onSetStartScreen,
     });
-    const sel = el.querySelector('[data-role="start-screen"]');
-    expect(sel.value).toBe('circles');
-    sel.value = 'last'; sel.dispatchEvent(new Event('change'));
+    // the shared short choice: the three side by side, the held one chosen
+    const pick = el.querySelector('.cc-pick[data-role="start-screen"]');
+    expect(pick.querySelector('[aria-checked="true"]').dataset.value).toBe('circles');
+    pick.querySelector('[data-value="last"]').click();
     expect(onSetStartScreen).toHaveBeenCalledWith('last');
   });
 });

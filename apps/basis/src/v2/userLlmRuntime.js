@@ -157,6 +157,28 @@ export function ownRouteOf(userCfg) {
   let host = null;
   try { host = userCfg?.llmBaseUrl ? new URL(userCfg.llmBaseUrl).host : null; } catch { host = null; }
   const confidential = runtime.confidential === true;
-  const kind = confidential ? (isLoopbackBase(userCfg?.llmBaseUrl) ? 'confidential' : 'confidential-asserted') : runtime.mode === 'local' ? 'local' : 'cloud';
-  return { set: true, kind, confidential, host };
+  return { set: true, kind: routeKind({ confidential, url: userCfg?.llmBaseUrl, local: runtime.mode === 'local' }), confidential, host };
+}
+
+const routeKind = ({ confidential, url, local }) => (confidential ? (isLoopbackBase(url) ? 'confidential' : 'confidential-asserted') : local ? 'local' : 'cloud');
+
+/**
+ * The routes a circle's own chat takes on this device, as `buildUserLlmRuntime` picks them: the person's setting where it
+ * has an address, else the build's. The build's address was typed by nobody here, so it is local only on this machine.
+ * @param {object|null} userCfg  the saved setting
+ * @param {{env?: {llmBaseUrl?: string, embedBaseUrl?: string, confidential?: boolean}}} [opts]
+ * @returns {{llm: ReturnType<typeof ownRouteOf>, embed: ReturnType<typeof ownRouteOf>}}  the model · the one search by meaning uses
+ */
+export function circleRoutesOf(userCfg, { env = {} } = {}) {
+  const mode = modeForUserCfg(userCfg);
+  const mine = mode !== 'off';
+  const of = (own, build) => {
+    const url = (mine && own) || build;
+    let host = null;
+    try { host = new URL(url).host; } catch { return { set: false, kind: 'none', confidential: false, host: null }; }
+    const isOwn = mine && !!own;
+    const confidential = isOwn ? userCfg.preset === 'confidential-proxy' : env.confidential === true;
+    return { set: true, kind: routeKind({ confidential, url, local: isOwn ? mode === 'local' : isLoopbackBase(url) }), confidential, host };
+  };
+  return { llm: of(userCfg?.llmBaseUrl, env.llmBaseUrl), embed: of(userCfg?.embedBaseUrl, env.embedBaseUrl) };
 }

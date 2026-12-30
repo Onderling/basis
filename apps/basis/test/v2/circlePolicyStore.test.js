@@ -41,7 +41,7 @@ describe('localStoragePolicyIo', () => {
     const io = localStoragePolicyIo(storage);
     await io.save('c1', { pod: 'shared' });
     expect(await io.load('c1')).toEqual({ pod: 'shared' });
-    expect(map.has('cc.circlePolicy.c1')).toBe(true);
+    expect(map.has('basis.circlePolicy.c1')).toBe(true);
   });
 
   it('load returns null for missing / corrupt entries', async () => {
@@ -63,9 +63,10 @@ describe('createMemberOverrideStore', () => {
       save: async (id, o) => { mem[id] = o; },
     });
     await store.update('c1', { chatOff: true, flowThrough: { tasksToPersonal: true } });
-    const after = await store.update('c1', { flowThrough: { calendarToPersonal: true } });
+    const after = await store.update('c1', { agentsMayContactMe: false });
     expect(after.chatOff).toBe(true);
-    expect(after.flowThrough).toEqual({ tasksToPersonal: true, calendarToPersonal: true });
+    expect(after.agentsMayContactMe).toBe(false);
+    expect(after.flowThrough).toEqual({ tasksToPersonal: true });
     expect(mem.c1).toEqual(after);
   });
 
@@ -76,7 +77,7 @@ describe('createMemberOverrideStore', () => {
     const io = localStorageOverrideIo(storage);
     await io.save('c1', { chatOff: true });
     expect(await io.load('c1')).toEqual({ chatOff: true });
-    expect(map.has('cc.circleOverride.c1')).toBe(true);
+    expect(map.has('basis.circleOverride.c1')).toBe(true);
   });
 });
 

@@ -83,6 +83,10 @@
     "what": "Laat de persona's op dit apparaat zien.",
     "params": {}
   },
+  "confirmAloneInCircles": {
+    "what": "Zeg dat je na een herstel alleen was in een kring: die houdt het buiten gebruik zetten niet meer tegen.",
+    "params": {"circleId": "welke kring"}
+  },
   "pausePersona": {
     "what": "Zet een persona op dit apparaat even stil.",
     "params": {"personaId": "welke persona"}
@@ -113,7 +117,15 @@
   },
   "restoreSource": {
     "what": "Kies waar je kringen vandaan komen als er niets terugkwam.",
-    "params": {"source": "een bestand, of later", "file": "het herstelbestand"}
+    "params": {"source": "een bestand, de pod, of later", "file": "het herstelbestand", "issuer": "de podaanbieder"}
+  },
+  "podSessionReady": {
+    "what": "Haal je kringenlijst nu van je pod.",
+    "params": {}
+  },
+  "flushHistoryMirror": {
+    "what": "Schrijf nu weg wat de kopie van je geschiedenis op je pod nog moet schrijven.",
+    "params": {}
   },
   "restoreIntent": {
     "what": "Zeg wat er met je oude apparaat is: kapot, kwijt, of je voegt er een toe.",
@@ -131,13 +143,25 @@
     "what": "Maak een aanbod om een nieuw apparaat toe te voegen.",
     "params": {"relayUrl": "via welk verbindingspunt"}
   },
+  "getNknChoices": {
+    "what": "Zie welke wegen om je te bereiken aan staan.",
+    "params": {"persona": "als welk profiel"}
+  },
+  "setNknChoice": {
+    "what": "Zet NKN aan of uit, voor een contact, je eigen apparaten of dit profiel.",
+    "params": {"scope": "waarvoor", "contactId": "welk contact", "period": "hoe lang", "persona": "als welk profiel"}
+  },
   "revealOwnerPhrase": {
     "what": "Laat je herstelzin zien.",
-    "params": {}
+    "params": {"lockCode": "de vergrendelcode van dit apparaat, indien ingesteld"}
+  },
+  "confirmOwnerPhrase": {
+    "what": "Typ je herstelzin terug, zodat dit apparaat hem niet meer bewaart.",
+    "params": {"mnemonic": "alle woorden van je herstelzin"}
   },
   "restoreOwnerPhrase": {
     "what": "Herstel wie je bent met je herstelzin.",
-    "params": {"mnemonic": "je herstelzin"}
+    "params": {"mnemonic": "je herstelzin", "checkOnly": "alleen nagaan of dit al jij bent"}
   },
   "restoreFromMnemonicWizard": {
     "what": "Herstel alles met je herstelzin; wat hier staat wordt vervangen.",

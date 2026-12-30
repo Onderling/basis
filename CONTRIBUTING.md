@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for your interest in the Onderling platform. This repo (`basis`) is a pnpm monorepo:
-the published `@onderling/*` packages live under `packages/`, the applications under `apps/`.
+the `@onderling/*` packages live under `packages/`, the applications under `apps/`.
 This page covers the practical workflow; the deeper conventions live in
 [`docs/conventions/`](docs/conventions/).
 
@@ -10,7 +10,8 @@ This page covers the practical workflow; the deeper conventions live in
 ```sh
 git clone https://github.com/Onderling/basis.git
 cd basis
-npm install
+pnpm install --frozen-lockfile
+node scripts/relink-workspace.mjs
 ```
 
 Layout: `apps/*` (thin app shells) and `packages/*` (the platform). Workspace resolution is
@@ -71,7 +72,7 @@ check**. When you fix drift, add the test or lint that makes the same drift fail
 
 ## Making changes
 
-- Branch from `master`, open a PR. Keep commits scoped — one concern per commit.
+- Branch from `development` and open a PR into it. Keep commits scoped — one concern per commit.
 - Run the test suites for the packages and apps you touched, plus the doc checks above if you
   touched documentation.
 - **Published packages** (the `@onderling/*` set in [`docs/packages.md`](docs/packages.md)) are
@@ -85,6 +86,22 @@ check**. When you fix drift, add the test or lint that makes the same drift fail
   (accurate API surface, runnable examples, honest limits) and pass `npm run readme-fitness`.
 - App READMEs follow [`docs/conventions/app-readme-scheme.md`](docs/conventions/app-readme-scheme.md).
 - New dependencies at the top level need an explicit conversation first.
+
+## Licence and sign-off
+
+The code in this repo is under the [Mozilla Public License 2.0](LICENSE). By contributing, you agree that your
+contribution is under MPL-2.0 too. Third-party and vendored code keeps its own licence.
+
+We use the [Developer Certificate of Origin](https://developercertificate.org) (DCO) instead of a contributor licence
+agreement. Sign off each commit to say you have the right to submit it under the project's licence:
+
+```sh
+git commit -s
+```
+
+This adds a `Signed-off-by: Your Name <you@example.com>` line to the commit message. The name and address must match
+the commit's author. To sign off commits already on your branch, run `git rebase --signoff development` and push
+again.
 
 ## Where to start
 

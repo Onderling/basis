@@ -35,13 +35,27 @@ describe('foldRoster — the deterministic membership head', () => {
 
   it('an admin evicts a member; a re-join after re-admits (removal is not permanent)', async () => {
     const { founder, mallory } = await ids();
-    const join1 = body(mallory, 'join', mallory);
+    const join1 = body(mallory, 'join', mallory, { payload: { redemptionRef: 'r1' } });
     const evict = body(founder, 'evict', mallory);
-    const rejoin = body(mallory, 'join', mallory, { parent: join1.hash });   // deeper → folded after the evict
+    // a NEW invite redeemed: a new redemption row, named by the re-join
+    const rejoin = body(mallory, 'join', mallory, { parent: join1.hash, payload: { redemptionRef: 'r2' } });   // deeper → folded after the evict
     const afterEvict = foldRoster([join1, evict], { founders: [founder.pubKey] });
     expect(afterEvict.members).toEqual([founder.pubKey]);                    // mallory out
     const afterRejoin = foldRoster([join1, evict, rejoin], { founders: [founder.pubKey] });
     expect(afterRejoin.members).toEqual([founder.pubKey, mallory.pubKey].sort());   // re-admitted
+  });
+
+  it('a removed member\'s own join on the OLD redemption (or on none) does not bring them back: a redemption admits once', async () => {
+    const { founder, mallory } = await ids();
+    const join1 = body(mallory, 'join', mallory, { payload: { redemptionRef: 'r1' } });
+    const evict = body(founder, 'evict', mallory);
+    for (const payload of [{ redemptionRef: 'r1' }, {}]) {
+      const again = body(mallory, 'join', mallory, { parent: join1.hash, deps: [evict.hash], payload });   // on her own chain, having seen the evict
+      expect(foldRoster([join1, evict, again], { founders: [founder.pubKey] }).members, JSON.stringify(payload)).toEqual([founder.pubKey]);
+    }
+    // …while the admin's own join for them (a remote redeem) still readmits
+    const byAdmin = body(founder, 'join', mallory, { parent: evict.hash });
+    expect(foldRoster([join1, evict, byAdmin], { founders: [founder.pubKey] }).members).toEqual([founder.pubKey, mallory.pubKey].sort());
   });
 
   // ── WHO MAY ADMIT SOMEONE ELSE (Frits 2026-09-24, ledger L127: "any admin should be able to readmit someone who
@@ -245,6 +259,15 @@ describe('foldRoster — the deterministic membership head', () => {
     expect(r.members).toContain(bob.pubKey);
     expect(r.props[bob.pubKey]?.displayName, 'the earlier name stands; nothing is cleared').toBe('Bob');
     expect(r.props[bob.pubKey]?.handle).toBe('bob');
+  });
+
+  it('a member-props that also names its author\'s heads on the linked lanes (the rail\'s `laneHeads`) still lands: the rail\'s own fields are not said', async () => {
+    const { founder, bob } = await ids();
+    const join = body(bob, 'join', bob, { payload: { peerDisplay: 'bob' } });
+    const props = body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, laneHeads: ['h-rules'], displayName: 'Robert' }, parent: join.hash });
+    const r = foldRoster([join, props], { founders: [founder.pubKey] });
+    expect(r.props[bob.pubKey]?.displayName, 'the rename was refused whole for the rail\'s field').toBe('Robert');
+    expect(r.props[bob.pubKey]?.laneHeads, 'a rail field is never one of the row\'s properties').toBeUndefined();
   });
 
   it('a fork is not a fork until there are two: a clean chain keeps everything (unchanged)', async () => {
@@ -575,10 +598,10 @@ describe('foldRoster — the handle a member chose rides the join', () => {
 
   it('a join without one yields no handle; a later re-join with one wins; an evicted member leaves none', async () => {
     const { founder, bob } = await ids();
-    const plain = body(bob, 'join', bob);
+    const plain = body(bob, 'join', bob, { payload: { redemptionRef: 'r1' } });
     expect(foldRoster([plain], { founders: [founder.pubKey] }).handles?.[bob.pubKey]).toBeUndefined();
     const evict  = body(founder, 'evict', bob);
-    const rejoin = body(bob, 'join', bob, { payload: { peerDisplay: 'bee2' }, parent: plain.hash, deps: [evict.hash] });
+    const rejoin = body(bob, 'join', bob, { payload: { peerDisplay: 'bee2', redemptionRef: 'r2' }, parent: plain.hash, deps: [evict.hash] });   // a new invite
     const r = foldRoster([plain, evict, rejoin], { founders: [founder.pubKey] });
     expect(r.members).toContain(bob.pubKey);
     expect(r.handles?.[bob.pubKey]).toBe('bee2');
@@ -749,6 +772,21 @@ describe('member-props supersession — the fold computes the dead set, and drop
     // p3 sets a handle → never dead; p4 is the newest setter of both its fields → alive
     expect(r.superseded).not.toContain(p3.hash);
     expect(r.superseded).not.toContain(p4.hash);
+  });
+
+  it('A GAP IN THE AUTHOR\'S CHAIN: a statement whose own parent is missing here is never named dead (L1299)', async () => {
+    const { founder, bob } = await ids();
+    const join = body(bob, 'join', bob, { payload: { peerDisplay: 'bob' } });
+    const p1 = body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, displayName: 'Vier' }, parent: join.hash });
+    const lost = body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, displayName: 'Vijf' }, parent: p1.hash });
+    const p3 = body(bob, 'member-props', bob, { payload: { authorRef: bob.pubKey, displayName: 'Zes' }, parent: lost.hash });
+    // the gap open: the order over PRESENT parents stands (whatever it shows), and Zes is not dead
+    const during = foldRoster([join, p1, p3], { founders: [founder.pubKey] });
+    expect(during.superseded, 'Zes is kept while its parent is missing').not.toContain(p3.hash);
+    // the gap filled: Zes is the newest setter, the two before it are dead
+    const after = foldRoster([join, p1, lost, p3], { founders: [founder.pubKey] });
+    expect(after.props[bob.pubKey]?.displayName).toBe('Zes');
+    expect(after.superseded).toEqual([p1.hash, lost.hash].sort());
   });
 
   it('a partially overwritten statement is NOT dead (one of its fields still stands)', async () => {

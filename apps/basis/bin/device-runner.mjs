@@ -19,6 +19,8 @@
  *
  * Env:
  *   ONDERLING_RELAY_URL      the relay to dial. Absent → local-only (no wire; useful for a first boot)
+ *   ONDERLING_RELAY_CODE     that relay's tester code, when its operator set one: kept in the vault for that relay
+ *                            (`set-relay-code`), never logged. Absent → the code kept earlier, if any
  *   BASIS_VAULT_PASSPHRASE   the vault key, REQUIRED (on a box: BOX_VAULT_PASSPHRASE in its .env); never a file in the data dir
  *   TG_BOT_TOKEN             optional — also answer on Telegram (from the environment only; empty = no Telegram)
  *   TG_ALLOWED_CHAT_IDS      Telegram ids let in without a code (a bootstrap); everyone else needs an admin's code
@@ -35,7 +37,9 @@
  *                            §12): it registers the profile and person addresses as primary on every relay, and
  *                            its per-circle addresses take the primary slot on the roster, so a direct message
  *                            lands HERE and not on the phone. The headless form of the tap on Mij / My data;
- *                            enrolling alone never makes a box primary. Claimed once per start, carried to the siblings.
+ *                            enrolling alone never makes a box primary. Asked at install (deploy/box/install.sh);
+ *                            claimed at start only while no other device holds it (claimAtStart), so a person who
+ *                            moved it to another device in the app keeps that choice; carried to the siblings.
  *
  * Flags: --data-dir · --lang · --walk-log · --walk-log-turns off|redacted|full (default off) · --show-offer (print an add-a-device offer and exit) ·
  *        --enrol (phone-first: paste the phone's offer, type the phrase, exit; then start as usual) ·
@@ -47,6 +51,8 @@
  * ceremony that asks for it, once (`--enrol`, on stdin, echo off on a terminal); storing it beside the
  * machine that runs unattended would hand the whole account to anyone who reads that machine's disk.
  */
+import { contactParts, contactRowNamed } from '../src/v2/contactId.js';
+import { storageName } from '../src/v2/storageRegister.js';   // every storage name from the one register
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, rmSync, statSync, readdirSync, renameSync } from 'node:fs';
 import nodeCrypto, { randomBytes } from 'node:crypto';
@@ -55,7 +61,8 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { VaultNodeFs } from '@onderling/vault';
-import { flushPendingSaves } from '@onderling/local-store';
+import { flushPendingSaves, onNotReadableChange } from '@onderling/local-store';
+import { storeNoticeView } from '../src/v2/storeNotice.js';
 
 import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 import { bootFailureNotice } from '../src/v2/bootFailure.js';
@@ -65,10 +72,12 @@ import { loadAssistantItems } from '../src/v2/assistantEngine.js';
 import { interpretToCommand } from '../src/v2/interpretCommand.js';
 import { createBotUsers, contactBookStore, createDoorAdmit } from '../src/v2/botUsers.js';
 import { createBotThreads, dataSourceRowStore, ASSISTANT_MEMORY_DEFAULT_KEY } from '../src/v2/botThreads.js';
+import { boxHistoryComposition } from '../src/v2/boxHistory.js';
 import { withAssistantOps } from '../src/v2/assistantOps.js';
 import { createBotAdmission } from '../src/v2/botAdmission.js';
 import { createInboxDoor } from '../src/v2/inboxDoor.js';
 import { createInboundAdmission } from '../src/v2/inboundAdmission.js';
+import { makeAdmittedCoMember } from '../src/v2/admittedCoMember.js';
 import { makeCarriedTurnLanding } from '../src/v2/contactTurnFan.js';
 import { createPersonReach } from '../src/v2/doorReach.js';
 import { createBotScreens, encodeScreenLaunchLink, SCREEN_CALL_BUDGET, endPreTicketToolboxGrants } from '../src/v2/botScreens.js';
@@ -85,7 +94,7 @@ import { createExportKeyFile } from '../src/v2/exportKeyFile.js';
 import { createScreenNudge } from '../src/v2/screenNudge.js';
 import { HOUSEHOLD_BOT_STORE_OPTS } from '../src/v2/householdBotStore.js';
 import { createHouseholdInApp } from '../src/v2/householdInApp.js';
-import { createScreenStepUp, SCREEN_STEP_UP_SUBTYPE } from '../src/v2/screenStepUp.js';
+import { createStepUp, STEP_UP_SUBTYPE } from '../src/v2/stepUp.js';
 import { SCREEN_OFFER_SUBTYPE, SCREEN_REFUSED_SUBTYPE, SCREEN_WAITING_SUBTYPE } from '../src/v2/screenView.js';
 import { SURFACE_GRANT_TTL_MS } from '../src/v2/surfaceGrants.js';
 import { screenColumnFor, exposeDoorToScreens, screenToolboxRefusal } from '../src/v2/screenActing.js';
@@ -112,7 +121,7 @@ import { exportFromHost, importHousehold } from '../src/v2/householdExport.js';
 import { createBotFeeds } from '../src/v2/botFeeds.js';
 import { loadFeedCompanion } from '../src/v2/feedCompanion.js';
 import { createCompanionGrants, COMPANION_GRANT_SUBTYPE } from '../src/v2/companionGrant.js';
-import { DataPart, Parts } from '@onderling/core';
+import { DataPart, Parts, PeerGraph } from '@onderling/core';
 import { createExportShelf, EXPORT_KEY_FILE, UNLOCKED_KEY_FILE, unlockedSecret } from '../src/v2/householdExportShelf.js';
 import { REMINDERS_KEY, QUIET_KEY, remindersModeFrom, quietHoursFrom, ROLES_KEY, rolesPresetFrom, HOUSEHOLD_IN_APP_KEY, inAppModeFrom, CALENDAR_FEED_KEY, calendarFeedFrom } from '../src/v2/botSettings.js';
 import { REMINDER_RULES_KEY, reminderRulesFrom, leadOf } from '../src/v2/reminderWords.js';
@@ -122,7 +131,7 @@ import { botOpLevel, botRoleAllows, scopeCatalogueToRole, roleHintsFor } from '.
 import { listsGateRules } from '../src/v2/circleGate.js';
 import { opDescription } from '../src/v2/opDescriptions.js';
 import { createPageEntries, createToolboxPages, TOOLBOX_PAGE_PORT } from '../src/v2/toolboxPages.js';
-import { makeToolboxOps, toolboxListLine, toolboxGateRule, toolboxHelpLines, toolboxWelcomeLine, toolboxRefusalText, makeToolCallEntry, doorTakenWords, makeChoiceKeeper, toolChoicesReply, makePickThing, makeMoreThings, toolChoiceGateRule, choiceThreadOf } from '../src/v2/toolboxes.js';
+import { makeToolboxOps, toolPicturesFor, toolboxListLine,toolboxGateRule, toolboxHelpLines, toolboxWelcomeLine, toolboxRefusalText, makeToolCallEntry, doorTakenWords, makeChoiceKeeper, toolChoicesReply, makePickThing, makeMoreThings, toolChoiceGateRule, choiceThreadOf } from '../src/v2/toolboxes.js';
 import { wrapCallSkillWithEgressGate, isExternalEgressOp } from '../src/core/agent/egressGate.js';   // what leaves for a toolbox, and its record   // a circle's toolboxes (L1035): the key from the operator's config
 import { toolsManifest } from '../src/v2/toolsManifest.js';
 import { multiplexBridges } from '../src/v2/doorBridges.js';
@@ -134,32 +143,38 @@ import { ASSISTANT_APPS_PARAM_KEY } from '../src/v2/assistantApps.js';
 import { EventLog } from '../src/eventLog.js';
 import { fileKeyValueStorage } from '../src/v2/eventLogPersistence.js';
 import { besidePersistDb } from '../src/household/persist.js';
-import { boxStores, vaultFilesMissing, BOX_REGISTRY_DIR, startFailures, markBoxStarted, startBackoffMs, failureIsPermanent, BOX_START_FAILURES_BEFORE_HOLD } from '../src/v2/boxStorage.js';
+import { boxStores, boxAgentVaultFile, vaultFilesMissing, BOX_REGISTRY_DIR, startFailures, markBoxStarted, startBackoffMs, failureIsPermanent, BOX_START_FAILURES_BEFORE_HOLD } from '../src/v2/boxStorage.js';
 import { resolveVaultPassphrase } from '../src/v2/boxVaultPassphrase.js';
 import { retentionFromDays } from '../src/v2/retentionPref.js';
 import { stashEnrollOffer, consumeEnrollOffer, consumeCircleEntry, openOfferPersonas, pickByNames, enrolPickArgs, pickPrimary } from '../src/v2/enrollOffer.js';
+import { takeUpPoint } from '../src/v2/connectionPoints.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../src/v2/circleSecurityPriming.js';
+import { createPresenceRounds } from '../src/v2/presenceRounds.js';
 import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } from '../src/v2/circleAddressRegistration.js';
 import { makePeerRouter } from '../src/core/handlers/peerRouter.js';
+import { createFileBlobStore, sealedBlobStore } from '../src/v2/attachmentBlobStore.js';
+import { BOX_CIRCLE_FILES_MAX_BYTES } from '../src/v2/circleMediaFan.js';
 import { installBoxSignatureEquation, installBoxSigning } from '../src/v2/signatureEquations.js';
-import { buildCircleLanes, pullCircleLanes } from '../src/v2/circleLanes.js';
+import { pullCircleLanes } from '../src/v2/circleLanes.js';
 import { runStartQueue, startQueueSiblings } from '../src/v2/startQueue.js';
 import { createNodeFsBackend } from '@onderling/pseudo-pod/node';
 import { createContactThreadChannel } from '../src/v2/contactThreadChannel.js';
 import { blockedFirst } from '../src/v2/directDoors.js';
 import { createContactDmStore } from '../src/v2/contactDmStore.js';
-import { makeHandleThreadedChat } from '../src/core/handlers/threadedChat.js';
-import { makeCircleGovernancePeerHandler } from '../src/v2/circleLogReceiver.js';
+import { buildInboundWiring, inboundRefusal } from '../src/v2/inboundWiring.js';
 import { shareDisclosureToCircle } from '../src/core/handlers/personaPropsUpdate.js';
-import { makeCircleAddressAnnouncePeerHandler, announceOwnCircleAddress, propagateCircleAddressesAfterJoin } from '../src/v2/circleAddressAnnounce.js';
-import { makeHandleGroupRedeemRequest, makeHandleGroupRedeemResponse, makeSendGroupRedeemRequest } from '../src/core/handlers/groupRedeem.js';
+import { announceOwnCircleAddress } from '../src/v2/circleAddressAnnounce.js';
+import { makeSendGroupRedeemRequest, relayMayCome } from '../src/core/handlers/groupRedeem.js';
 import { createPairRoster } from '../src/v2/pairRoster.js';
 import { makeCircleReachable } from '../src/v2/householdRosterPairing.js';
+import { makeCircleGroupsIndex, makeCircleMembraneOpts } from '../src/v2/circleMembrane.js';
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../src/v2/rulesUpdateLane.js';
 import { makeCirclePolicyLane, membersOfViaSkill } from '../src/v2/policyUpdateLane.js';
 import { createCirclePolicyStore, localStoragePolicyIo } from '../src/v2/circlePolicyStore.js';
+import { sealBoardWrites } from '../src/v2/sealedBoardCall.js';
 import { makeGovernanceRail } from '../src/v2/governanceAppWiring.js';
 import { runPendingForget } from '../src/v2/enrolForgets.js';
+import { claimAtStart } from '../src/v2/primaryDevice.js';
 import { renamedFrom } from '@onderling-app/pinboard/lib/moveRenamedStore';
 import { scrubSecrets } from '@onderling/logger';
 
@@ -298,7 +313,7 @@ contentPaths.contactDm = stores.paths.contactDm;
 contentPaths.agentVaults = path.join(dataDir, 'agent-vaults');
 const agentVaultFor = (prefix) => {
   mkdirSync(contentPaths.agentVaults, { recursive: true });
-  return new VaultNodeFs(path.join(contentPaths.agentVaults, `${prefix.replace(/[^a-z0-9-]/gi, '')}.json`), vaultPassphrase());
+  return new VaultNodeFs(path.join(contentPaths.agentVaults, boxAgentVaultFile(prefix)), vaultPassphrase());
 };
 // The device log is the record every lane rides: a device that forgets it on restart would re-admit a connection
 // its owner revoked, and would come back to its circles as if it had never been in them. It is SEALED, so the agent
@@ -317,25 +332,19 @@ const offerStash = fileKeyValueStorage(path.join(dataDir, 'enroll-offer.json'));
 // are not in that object and cannot be reached from here even by mistake.
 {
   const boxPathFor = {
-    'cc-agent-registry': contentPaths.registry,
-    'cc-device-log': [contentPaths.deviceLog, path.join(dataDir, 'device-log.json')],   // + the plain file a box kept before
-    'cc-contact-dm-state': contentPaths.contactDm,
-    'cc-own-devices': stores.paths.ownDevices,
-    'cc-outbox-state': contentPaths.outbox,
-    'cc-outbox-cache': contentPaths.outbox,
-    'cc-outbox-state-seen-inbound': besidePersistDb({ path: contentPaths.outbox }, 'seen-inbound').path,
-    'cc-outbox-cache-seen-inbound': besidePersistDb({ path: contentPaths.outbox }, 'seen-inbound').path,
-    'cc-push-device': contentPaths.push,
-    'cc-settings-state': contentPaths.settings,
-    'cc-settings-cache': contentPaths.settings,
-    'cc-pinboard-state': contentPaths.pinboard,
-    'cc-pinboard-cache': contentPaths.pinboard,
+    [storageName('agentRegistry')]: contentPaths.registry,
+    [storageName('deviceLog')]: [contentPaths.deviceLog, path.join(dataDir, 'device-log.json')],   // + the plain file a box kept before
+    [storageName('contactDms')]: contentPaths.contactDm,
+    [storageName('ownDevices')]: stores.paths.ownDevices,
+    [storageName('outbox')]: contentPaths.outbox,
+    [storageName('outboxSeen')]: besidePersistDb({ path: contentPaths.outbox }, 'seen-inbound').path,
+    [storageName('pushDevice')]: contentPaths.push,
+    [storageName('settings')]: contentPaths.settings,
+    [storageName('pinboard')]: contentPaths.pinboard,
     // the pinboard store under its name before the rename (the forget names that twin too)
-    [renamedFrom({ dbName: 'cc-pinboard-state' }).dbName]: renamedFrom({ path: contentPaths.pinboard }).path,
-    [renamedFrom({ dbName: 'cc-pinboard-cache' }).dbName]: renamedFrom({ path: contentPaths.pinboard }).path,
-    'cc-household-state': contentPaths.household,
-    'cc-household-cache': contentPaths.household,
-    'cc-tasks-cache': contentPaths.tasks,
+    [renamedFrom({ dbName: storageName('pinboard') }).dbName]: renamedFrom({ path: contentPaths.pinboard }).path,
+    [storageName('household')]: contentPaths.household,
+    [storageName('tasks')]: contentPaths.tasks,
   };
   // THE SIGNATURE CHECK: node:crypto behind the one strict rule (taken only if it agrees on the edge-case vectors and on an
   // honest and a tampered signature; else tweetnacl stays). Before any store is read, so every check of this run is the fast one.
@@ -384,7 +393,42 @@ const hiddenLanded = (item) => {
 // stores stamp it on what the row writes, and no host's change feed hands such a write on.
 const writeOrigin = new AsyncLocalStorage();
 const modelWatch = { ref: null };   // the model route's watch, made once the admin can be reached
+// DATA THIS BOX KEEPS BUT CANNOT READ: a store that could not read what it holds keeps it and refuses every save over
+// it. The box has no screen: the one shared notice goes to its log, in words, each time the list changes (an operator
+// page will show it later). Listening before the agent builds its stores, which is when they read.
+onNotReadableChange((list) => {
+  const notice = storeNoticeView(list, t);
+  if (notice) console.warn(`device-runner: ${notice.text} ${notice.cost} (${list.length} store(s))`);   // log-content-ok: the box's own notice
+});
+// the router's per-transport addresses of the peers this box reaches: in memory (the send path fills it as it reaches
+// them; the box keeps no contacts roster to seal), handed to the agent, which attaches it
+const boxPeerGraph = new PeerGraph();
+// a circle's files on disk (one file per key under the data dir), sealed at rest with the device's content key, within
+// a total on the disk: over it the oldest kept file goes first
+const boxCircleFiles = sealedBlobStore(createFileBlobStore({ dir: path.join(dataDir, 'circle-files'), maxTotalBytes: BOX_CIRCLE_FILES_MAX_BYTES }));
+// WHO SHARES A CIRCLE WITH WHOM, as web and mobile keep it: filled by the members read at boot and at a join
+// (`bindCircleAddressKeysFor`) and when a membership lands (`reindexCircle`). Without it a co-member who is not a contact
+// is a stranger to the box: refused its person-key chain, and a direct message to them rides only this box's relay.
+const circleGroupsIndex = makeCircleGroupsIndex();
+// THE BOX'S HISTORY MIRROR (backing up a box is backing up an agent): the device log's record and the thread rows'
+// settings into a sealed folder on the shelf, hydrated back by a box enrolled again from the phrase (`boxHistory.js`;
+// deploy/box/README.md says how the folder is put back). The thread rows' store is built once the content key exists
+// (after the boot) and shared with the door's threads; a restore that put rows back has the door read them again. A
+// box without a door holds no rows in memory: `reload` is then never set, and nothing needs to read them again.
+const threadRows = (() => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve, reload: null }; })();
+const boxHistory = boxHistoryComposition({
+  dataDir,
+  threads: () => threadRows.promise,
+  onRestored: () => threadRows.reload?.(),
+});
 const agent = await createRealHouseholdAgent({
+  ...boxHistory.agentOpts,
+  // THE INBOUND MEMBRANE, composed as web and mobile compose it (one fragment). The box holds no person's choices (no
+  // override store: no chat-off, no "agents may contact me") and no circle policy store, so it blocks nothing today;
+  // composed all the same, so the day it holds either, the gate reads it with no new wiring.
+  secureAgentOpts: makeCircleMembraneOpts({ overrideStore: { get: async () => null }, groupsIndex: circleGroupsIndex }),
+  circlesForPeer: (addr) => circleGroupsIndex.groupsFor(addr),
+  peerGraph: () => boxPeerGraph,
   // WHICH RELAY EACH CIRCLE RIDES: on a box, the one it is on (every circle it holds is reached there, as its
   // registration below says). The agent reopens a persona's own socket at that point after a restart: a box holding a
   // persona's circle (every device of the person is in every circle of the person) is otherwise silent there.
@@ -397,6 +441,8 @@ const agent = await createRealHouseholdAgent({
   // "Token has been revoked" names itself here the next time it happens (the log is defined below; called after boot)
   onTokenDenied: (e) => walkLog({ kind: 'token-refused', ...e }),
   writeOrigin: () => writeOrigin.getStore() ?? null,
+  // which roster read a call is inside, so a read asked from inside its own run is refused rather than awaited forever
+  rosterReadContext: new AsyncLocalStorage(),
   ...(botInstall ? { ...HOUSEHOLD_BOT_STORE_OPTS, doorOpLevel: botOpLevel, doorRoleAllows: botRoleAllows, trustOwnGrants: true,
     // other agents' calls: a screen's (each demands a token), and the one call a linked person's app makes without a
     // token — its device statement is the authority, checked by the identity link before anything (`identity-link.companion`)
@@ -431,6 +477,8 @@ const agent = await createRealHouseholdAgent({
   }
   throw err;
 });
+agent._circleGroupsIndex = circleGroupsIndex;   // the roster reads fill it (householdRosterPairing)
+threadRows.resolve(dataSourceRowStore(await stores.botThreadsSource()));
 // The device log's windows from the register (the agent hydrated it at boot), as web and mobile apply them: the
 // windowed classes — the bot's turns with each person among them (chat class) — age out on this device's chat window.
 try { deviceLog.setRetention(retentionFromDays(agent.getParamValue?.('retention.chatDays'))); } catch { /* the defaults stand */ }
@@ -439,7 +487,12 @@ try { deviceLog.setRetention(retentionFromDays(agent.getParamValue?.('retention.
 // exactly a toolbox's tool and its input leave, a toolbox that is not on is refused before the call, and every call is
 // recorded on this box (who, which toolbox, which tool, how it ended; never the words). `ctx` travels on.
 let toolboxesRef = null;
-const callSkill = wrapCallSkillWithEgressGate((app, op, args, ctx) => agent.callSkill(app, op, args, ctx), {
+// A BOARD WRITE INTO A SEALED CIRCLE IS REFUSED HERE: the box builds no circle key producer, so it cannot seal one, and
+// it is never stored in plain text (web and phone seal at this same place).
+const boardCall = sealBoardWrites((app, op, args, ctx) => agent.callSkill(app, op, args, ctx), {
+  policyOf: (cid) => createCirclePolicyStore(localStoragePolicyIo(stores.circlePolicyKv)).get(cid), t: (key) => t(key),
+});
+const callSkill = wrapCallSkillWithEgressGate(boardCall, {
   isExternalEgress: (app, op) => isExternalEgressOp(app, op),
   toolCall: {
     isOn: async (name) => Boolean(await toolboxesRef?.isOn?.(name)),
@@ -555,7 +608,7 @@ async function enrolOnce() {
     const r = await callSkill('household', 'enrollDevice', { mnemonic, label: 'box', ...enrolPickArgs(pick.state) });
     if (r?.ok) console.log(`device-runner: this box holds ${pick.state.withDefault ? 'you' : ''}${pick.state.withDefault && pick.state.personas.length ? ' and ' : ''}${pick.state.personas.map((id) => listed.find((p) => p.id === id)?.name ?? id).join(', ')} (it speaks as ${pickPrimary(pick.state) === 'default' ? 'you' : listed.find((p) => p.id === pickPrimary(pick.state))?.name ?? pickPrimary(pick.state)}).`);
     if (!r?.ok) {
-      await offerStash.removeItem('onderling.enrollOffer').catch(() => {});
+      await offerStash.removeItem(storageName('enrollOffer')).catch(() => {});
       console.error(`device-runner: not enrolled — ${r?.outcome === 'invalid-phrase' ? 'that is not a valid recovery phrase' : (r?.error ?? 'the ceremony failed')}.`);
       return 2;
     }
@@ -585,7 +638,10 @@ let inboxDoor = { bridge: null, feed: () => false };
 // A function profile's inbox decides who gets in BEFORE it keeps a turn (createInboundAdmission): set once the door's
 // admission exists; until then (and on a person's node) turns land as before.
 let inboundAdmit = null;
-let pairRoster = null;         // the pair roster for contacts (L105) — composed with the contact channel
+// The person the inbox admitted behind a per-circle address (a threaded answer to the box's circle post leaves on it):
+// set with the admission, on a function profile only. The door's membership question and the answer's landing ask it.
+let admittedCoMemberOf = null;
+let pairRoster = null;        // the pair roster for contacts (L105) — composed with the contact channel
 // A household bot's circles (`/kring`): the join, the leave and "am I still in it" need the wire, composed below; the
 // door that answers `/kring` comes after. A removal the membership lane folds reaches the bot's record through `removed`.
 const circleSeams = { join: null, leave: null, stillIn: null, removed: null, landed: null, rosterChanged: null, reachable: null };
@@ -603,6 +659,10 @@ if (relayUrl) {
   pairRoster = createPairRoster({
     // who I am to a contact: its persona's webid when it is filed under one
     selfWebidOf: (personaId) => agent.personaWebid?.(personaId) ?? null,
+    // a pair circle founded through the point: its invite waits for the creation to land here (as every shell composes it)
+    createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
+    // every self of this person (each persona's key): another of my selves on a pair roster is me, not a third
+    ownAddresses: () => agent.ownAddresses?.() ?? [],
     selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? agent.identity?.pubKey,
     callSkill,
     sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
@@ -620,14 +680,20 @@ if (relayUrl) {
   });
   contactChannel = createContactThreadChannel({
     // a receipt only to someone the person kept (a non-hidden contact, or a contact's other device)
-    isKept: (id) => agent.isKeptContact?.(id) ?? false,
+    isKept: (id, to) => agent.isKeptContact?.(id, to) ?? false,
     // a contact filed under a persona talks to THAT persona — sent as it, nothing of the default along
     selfFor: (peerAddr) => agent.contactSelf?.(peerAddr) ?? null,
     pair: pairRoster,
     // a turn to a bot this person's identity is linked to (`/koppel`) carries this device's statement over it
     authFor: agent.linkedTurnAuth ?? null,
     // a first message from someone the person did not choose is a request, decided before anything is kept
-    messageRequests: agent.messageRequests ?? null,
+    // On a function profile the membership question is the inbox's: a co-member counts only as the person it admitted.
+    messageRequests: agent.messageRequests ? Object.freeze({ ...agent.messageRequests,
+      isMember: (m) => (admittedCoMemberOf ? admittedCoMemberOf(m?.fromAddr).then((row) => row !== null) : agent.messageRequests.isMember?.(m) ?? false) }) : null,
+    // A question about what the person offers, or an answer to one they asked: judged behind that door, and the way out.
+    // Not on a function profile: its inbox decides who gets in after the channel, so a question would be on its list
+    // before the sender was let in; its words go to the assistant as any message's.
+    offeringAsks: (await agent.profileKind?.()) === 'function' ? null : (agent.offeringAsks ?? null),
     // what the door kept from the thread, counted in the walk log (the verdict only, never who)
     onDoor: ({ verdict }) => walkLog({ kind: 'message-request', verdict }),
     sendToPeer: (addr, payload, opts) => (opts ? agent.sendPeerMessage(addr, payload, opts) : agent.sendPeerMessage(addr, payload)),
@@ -638,8 +704,7 @@ if (relayUrl) {
     // marker themselves when the turn reaches them. Hiding is Contacten only — the thread, the pair roster
     // and their circles never change, so this device stores the turn exactly as it would any other.
     isHidden: async (contactId) => {
-      const rows = (await callSkill('pinboard', 'listContacts', {}))?.contacts ?? [];
-      return rows.some((c) => (c.webid ?? c.pubKey) === contactId && c.hidden === true);
+      return contactRowNamed((await callSkill('pinboard', 'listContacts', {}))?.contacts, contactId)?.hidden === true;
     },
     onReturned: async (contactId) => {
       await callSkill('pinboard', 'setContactHidden', { webid: contactId, hidden: false });
@@ -648,8 +713,8 @@ if (relayUrl) {
     // The first message to a contact carries the person's card; one that arrives (naming its sender) goes into the
     // book here — and the book carry names that person on the phone and the laptop (2026-09-21).
     myCard: async (personaId = null) => { try { return (await callSkill('pinboard', 'getContactShareQr', personaId ? { persona: personaId } : {}))?.payload ?? null; } catch { return null; } },
-    onCard: async ({ contactId, card }) => {
-      const r = await callSkill('pinboard', 'addContactFromQr', { payload: card });
+    onCard: async ({ contactId, card, persona = null }) => {
+      const r = await callSkill('pinboard', 'addContactFromQr', { payload: card, ...(persona ? { persona } : {}) });
       walkLog({ kind: 'contact-card', contactId: String(contactId).slice(0, 12), name: r?.contact?.displayName ?? r?.contact?.handle ?? null });
     },
     localActor: 'me',
@@ -669,7 +734,7 @@ if (relayUrl) {
   // What a shell would repaint, this device only stores. Every reaction below is that substitution and
   // nothing more — if one of them starts making a decision, it belongs in the shared table instead.
   const govRail = agent.circleIdentityFor
-    ? makeGovernanceRail({ eventLog: deviceLog, circleIdentityFor: agent.circleIdentityFor, myRef: '', callSkill })
+    ? makeGovernanceRail({ eventLog: deviceLog, circleIdentityFor: agent.circleIdentityFor, myRef: '', callSkill, mayChain: agent.restoreMayChain ?? null })
     : null;
   // THE CIRCLE'S POLICY, folded here like on every shell (web ≡ mobile ≡ box). Nothing on this device reads the
   // posture today — but this is the always-on member a joiner catches up from, and after the governance lane's audit
@@ -695,8 +760,8 @@ if (relayUrl) {
       .then((r) => { if (r?.applied) walkLog({ kind: 'policy-applied', circleId: cid, version: r.version }); })
       .catch(() => {});
   };
-  const lanes = buildCircleLanes({
-    agent,
+  // the lane table's options; the table itself is built with the rest of the inbound table (`buildInboundWiring`, below)
+  const laneOptions = {
     govRail,
     eventLog: deviceLog,
     // The durable heads a member offline past the audit window still needs: the rules and the policy.
@@ -753,15 +818,15 @@ if (relayUrl) {
         walkLog({ kind: 'chat-refused', circleId, from: String(fromPeerAddr).slice(0, 12), reason, author: String(statement?.body?.author ?? statement?.author ?? '').slice(0, 8), roster, trail });
       },
     },
-  });
+  };
 
   // The thread is keyed by IDENTITY, as on both shells: a turn from a contact's person-key address or their
   // per-circle address lands in the same thread as one from their profile address — and the key this device
   // carries to its siblings is one they open too (2026-09-19: keyed by the wire address, the carried turn sat
   // on the maker's web app under a key its Contacten row never opened).
-  const landTurn = ({ fromAddr, text, buttons, messageId, replyTo, ts }) => {
-    const contactId = agent.identityOfAddress?.(fromAddr) ?? fromAddr;
-    return contactChannel.persistInbound({ contactId, fromAddr, text, buttons, messageId, replyTo, ts })
+  const landTurn = ({ contactId: named, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer }) => {
+    const contactId = named ?? agent.identityOfAddress?.(fromAddr) ?? fromAddr;   // (the channel names whose contact)
+    return contactChannel.persistInbound({ contactId, fromAddr, text, buttons, messageId, replyTo, ts, held, offeringAsk, offeringAnswer })
       ?.then((r) => { if (!r?.deduped) walkLog({ kind: 'contact-turn', from: String(fromAddr).slice(0, 12), text }); return r; })
       ?.catch(() => { /* durability is best-effort, as in the shells */ });
   };
@@ -786,12 +851,21 @@ if (relayUrl) {
     })().catch(() => {});
   };
 
+  // Any other turn into a contact thread (a threaded answer to a post) meets the same admission a message meets, on a
+  // function profile: decided first, kept only when admitted; a refusal is counted by the admission (never who).
+  const admitThenLand = ({ contactId, fromAddr, text, messageId }, land) => {
+    if (!inboundAdmit) return land();
+    return inboundAdmit({ contactId: contactParts(contactId).webid, fromAddr, text, messageId })
+      .then((d) => (d?.admitted ? land() : null))
+      .catch(() => null);
+  };
+
   // The redeem pair (the join's wire), as both shells wire it — here for the pair roster: the box founds or joins
   // the hidden two-member circle with a contact, and admits the contact into one it founded.
   const sendPeer = (addr, payload, opts) => (opts ? agent.sendPeerMessage(addr, payload, opts) : agent.sendPeerMessage(addr, payload));
   pairSeams.sendPeerRedeem = makeSendGroupRedeemRequest({
     sendPeer,
-    currentPersonKey: () => agent.personKey?.() ?? null,   // the first person key rides the join
+    joinPairFor: (gid) => agent.joinPairFor?.(gid) ?? null,   // what this self brings, signed by it, on the join
     circleSelfFor:   (gid) => agent.circleSelf?.(gid) ?? null,   // WHO joins: the circle's persona (its redeem leaves as it)
     profileKind:     () => agent.profileKind?.() ?? 'person',   // a bot's node says so; the admin decides what it means
     isPeerConnected: () => agent.isPeerReachable?.() ?? (agent.peer?.status === 'connected'),
@@ -799,16 +873,18 @@ if (relayUrl) {
     // this device's per-circle address on the redeem path, proven with its own key (source circle == the circle joined)
     circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
     signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
+    memberProofFor: (gid, addr) => agent.memberProofFor?.(gid, addr) ?? null,
     // the box holds no pod session, so a pod-backed circle's redeem names no pod WebID: it joins without a pod grant
     podWebId: () => null,
     // the request to the invite's address may leave on the person key for this redeem (the send gate's invite exchange)
     inviteExchange: agent.inviteExchange ?? null,
+    relayPending: relayMayCome(agent),   // no connection point at all: a join without a route is told at once
   });
   // After a join: presence in the new circle (the per-circle address on the relay, the announce) and the lanes'
   // catch-up — `registerCirclePresence` is defined below and runs at connect; a join later re-runs it for the one circle.
   pairSeams.onJoined = ({ circleId } = {}) => makeCircleReachable({
     agent, circleId,
-    registerCirclePresence: () => registerCirclePresence([circleId]),
+    registerCirclePresence: (ids, o) => registerCirclePresence(ids, o),   // the shared step hands the joined circle over
     pullLanes: (cid) => pullCircleLanes(lanes.catchUps, cid, { callSkill }),
   });
 
@@ -852,38 +928,42 @@ if (relayUrl) {
     return say(v.reason, v.in);
   };
 
+  // A CIRCLE'S FILES, kept as the shells keep them (Frits 2026-12-23: before the alpha): what a member fans lands in this
+  // box's store under the data dir, sealed at rest like the shells' copies, and a member who missed a file asks; the box
+  // answers for the files it holds, member-only, one asker once per key per few minutes. It is the device that is on
+  // while the poster is away.
+  //
+  // THE INBOUND TABLE is the one web and mobile compose (src/v2/inboundWiring.js), so a check added there (the block
+  // list, who may write, the refusal log) holds here too. Beside it stand only this box's own doors, below.
+  const quiet = { info: () => {}, warn: console.warn, error: console.error, debug: () => {} };
+  const { handlers: inbound, lanes } = buildInboundWiring({
+    agent, callSkill, eventLog: deviceLog, logger: quiet,
+    lanes: laneOptions,
+    // a live governance statement — a vote, a proposal, a rules or policy update — verified at this device's rail
+    govRail, onGovChange: govChanged,
+    contactChannel, onContactReply: landTurn, onContactMessage: landMessage,
+    // a join request — for the box, a contact joining the pair circle it founded: admit, promote to co-admin (the pair
+    // roster's rule), return the box's proven per-circle address, hand the circle the newcomer's
+    pendingRedeems: pendingPeerRedeems,
+    onAdmitted: (a) => pairRoster?.onAdmitted?.(a),
+    publishEvent: (e) => walkLog({ kind: 'redeem', ...(e?.type ? { type: e.type } : {}), circleId: e?.circleId ?? e?.groupId ?? null }),
+    // the box keeps a circle's files over the fan's cap too (a poster's bucket sends those to the box alone), up to the
+    // asked limit: it is the device that is on all along, so it gives them while the poster is away
+    circleMedia: { blobs: boxCircleFiles, keepsOverCap: true },
+    refusedAt: (subtype) => (why) => { inboundRefusal(subtype)(why); walkLog({ kind: 'inbound-refused', subtype, why }); },
+    // a threaded answer to a post lands in that person's thread; on a function profile, whose door is open, the inbox's
+    // own admission decides first, as for a message (the stranger budgets). Nothing of a refused answer is kept.
+    deliverToContactThread: async ({ contactId, fromAddr, text, messageId, ts, replyTo }) => {
+      // an answer from a per-circle address the box can tie to a person its inbox admitted lands in THAT person's thread
+      const person = admittedCoMemberOf ? await admittedCoMemberOf(fromAddr) : null;
+      if (person) return landTurn({ fromAddr: person.id, text, messageId, ts, replyTo });
+      return admitThenLand({ contactId, fromAddr, text, messageId }, () => landTurn({ contactId, fromAddr: contactParts(contactId ?? fromAddr).webid, text, messageId, ts, replyTo }));
+    },
+    peerFiles: false,
+  });
   const router = makePeerRouter({
     handlers: {
-      ...lanes.handlers,
-      // A live governance statement — a vote, a proposal, a rules or policy update — verified at this device's rail, as
-      // web and mobile register theirs (the catch-up alone would leave an online box behind until its next reconnect)
-      ...(govRail ? { 'circle-governance-broadcast': makeCircleGovernancePeerHandler({
-        eventLog: deviceLog, rail: govRail, onLanded: lanes.landedCarrier?.governance, onChange: govChanged,
-      }) } : {}),
-      [contactChannel.subtypes.in]:  blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), contactChannel.replyHandler(landTurn)),
-      [contactChannel.subtypes.out]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), contactChannel.messageHandler(landMessage)),
-      // A join request — for the box, a contact joining the pair circle it founded: admit, promote to co-admin
-      // (the pair roster's rule), return the box's proven per-circle address, hand the circle the newcomer's.
-      'group-redeem-request': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemRequest({
-        callSkill, sendPeer,
-        publishEvent: (e) => walkLog({ kind: 'redeem', ...(e?.type ? { type: e.type } : {}), circleId: e?.circleId ?? e?.groupId ?? null }),
-        onAdmitted: (a) => pairRoster?.onAdmitted?.(a),
-        // a code bound to one person is theirs from any of their addresses (the canonical chat key)
-        identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-        circleAddressFor: (gid) => agent.circleAddressFor?.(gid) ?? null,
-        signCircleAddress: (gid, addr) => agent.signCircleLink?.(gid, gid, addr) ?? null,
-        propagateCircleAddresses: ({ circleId, newMemberWebid }) => propagateCircleAddressesAfterJoin({ agent, circleId, newMemberWebid }),
-        // the one answer to a proven request may leave on the person key (the send gate's invite exchange)
-        inviteExchange: agent.inviteExchange ?? null,
-        logger: { info: () => {}, warn: console.warn, error: console.error, debug: () => {} },
-      })),
-      'group-redeem-response': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemResponse({ pendingMap: pendingPeerRedeems })),
-      // A member — above all this owner's OTHER device — says where it answers in a circle. Without
-      // this the box never learns a sibling's address, its sibling set stays empty, and the fan above
-      // has nowhere to go: the one message this device exists to pass on would stop here.
-      'circle-address-announce': makeCircleAddressAnnouncePeerHandler({ agent, logger: { info: () => {}, warn: console.warn, error: console.error, debug: () => {} } }),
-      // A roster owner says a row changed; the values are re-read, never carried on this wire.
-      // A reply to one of this device's noticeboard posts lands in that replier's thread, as on both shells.
+      ...inbound,
       // A screen a person asked to connect (`/scherm`) sends its offer; the door, once up, grants it.
       [SCREEN_OFFER_SUBTYPE]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => screenOffer.handle?.(from, payload)),
       // a screen waiting for its grant says it is there: nothing to do — its message alone releases what was held for it
@@ -892,20 +972,17 @@ if (relayUrl) {
       [COMPANION_GRANT_SUBTYPE]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => companionGrantDoor.accept?.(from, payload)),
       // a linked person revoked one of their devices: the root's tombstone, which any party may deliver
       [IDENTITY_LINK_REVOKE_SUBTYPE]: blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), (from, payload) => linkRevokeDoor.handle?.(payload)),
-      'chat-message': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleThreadedChat({
-        deliverToThread: ({ contactId, fromAddr, text, messageId, ts, replyTo }) =>
-          landTurn({ fromAddr: contactId ?? fromAddr, text, messageId, ts, replyTo }),
-        identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
-        noteAnswer: (addr, requestId) => agent.noteAnswer?.(addr, requestId),
-      })),
     },
     // TESTING ONLY (`ONDERLING_WALK_SHAPES=1`, an environment variable, off in every release config): the frame's key
     // NAMES, so an unrouted frame can be identified — never a value, an address, a key or a length
     defaultHandler: (from, payload) => walkLog({ kind: 'unrouted', from: String(from).slice(0, 12), subtype: payload?.subtype ?? null, type: payload?.type ?? null,
       ...(process.env.ONDERLING_WALK_SHAPES === '1' ? { keys: frameKeyNames(payload) } : {}) }),
-    logger: { info: () => {}, warn: console.warn, error: console.error, debug: () => {} },
+    logger: quiet,
   });
 
+  // the relay operator's tester code, through the same op a person's shell uses; the vault keeps it for the next boot
+  const relayCode = (process.env.ONDERLING_RELAY_CODE ?? '').trim();
+  if (relayCode) await callSkill('basis', 'set-relay-code', { url: relayUrl, code: relayCode }).catch(() => null);
   await agent.connectPeerTransport({ relayUrl, onPeerMessage: (env) => router(env) });
 
   // ── Presence in every circle: the per-circle addresses on the relay, then the announce ─────────
@@ -914,17 +991,17 @@ if (relayUrl) {
   // an address IS a key), and only then announce. Without this the box was reachable at its profile
   // address alone: a circle's fan to its per-circle address went to a relay that had never heard of
   // it, and "a full member of your circles" was true of the lanes and false of the wire.
-  const registerCirclePresence = async (extraCircleIds = []) => {
+  const registerPresenceRound = async (extraCircleIds) => {
     let mine = null;
     try { mine = await callSkill('pinboard', 'listMyCircles', {}); } catch { mine = null; }
     // …minus a circle the fold says was left or removed (the one shared filter every shell asks)
     const circleIds = presenceCircleIds(mine, mine?.circles, extraCircleIds);
-    if (circleIds.length === 0) return;
+    if (circleIds.length === 0) return null;
     await primeCircleSecurity({ agent, circleIds }).catch((err) => console.warn('device-runner: circle security priming failed:', err?.message ?? err));
-    if (!agent.relay?.supportsAliases) return;
+    if (!agent.relay?.supportsAliases) return null;
     const circlesForPoint = () => circleIds;   // one relay here: every circle rides it
     circlesForPoint.pointsFor = () => [relayUrl];
-    await registerCircleAddressesOnRelays({
+    const stands = await registerCircleAddressesOnRelays({
       relays: agent.relays?.list?.() ?? [],
       circleIds,
       circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,
@@ -933,11 +1010,17 @@ if (relayUrl) {
       // each self on its own sockets: a persona's circle registers on the persona's, beside its own person address
       relaysOf: (cid) => agent.relaysFor?.(cid) ?? null,
       alsoAddressesOf: (cid) => agent.ownAddressBindingsFor?.(cid) ?? [],
+      // …and where each circle moved from at the last re-key, on the same relays (a member away through it writes there)
+      formerAddressesFor: (cid) => agent.formerCircleAddressesFor?.(cid) ?? [],
       circlesForPoint,
       defaultRelayUrl: relayUrl,
       onError: (err, cid) => console.warn(`device-runner: circle-address register failed (${String(cid).slice(0, 12)}…):`, err?.message ?? err),
-    }).then(() => announceCircleAddresses({ agent, circleIds }))
-      .catch((err) => console.warn('device-runner: circle-address registration failed:', err?.message ?? err));
+    }).then(() => true, (err) => { console.warn('device-runner: circle-address registration failed:', err?.message ?? err); return false; });
+    return stands ? circleIds : null;
+  };
+  const announcePresence = async (circleIds) => {
+    try { await announceCircleAddresses({ agent, circleIds }); }
+    catch (err) { console.warn('device-runner: circle-address announce failed:', err?.message ?? err); }
     // …and the rosters as this device holds them now — who is in each circle and at which addresses.
     // A box that fans to nobody, or to an address nobody holds, is read from this line.
     const rosters = {};
@@ -949,6 +1032,7 @@ if (relayUrl) {
     }
     walkLog({ kind: 'presence', circles: circleIds.length, rosters });
   };
+  const registerCirclePresence = createPresenceRounds({ register: registerPresenceRound, announce: announcePresence });
   await registerCirclePresence();
   // a re-key moved this person's circle addresses: register the new ones (the ceremony waits for it)
   agent.onCircleRootMoved?.(({ circleIds }) => registerCirclePresence(circleIds));
@@ -961,6 +1045,14 @@ if (relayUrl) {
     sendPeerMessage: (to, payload, o) => agent.sendPeerMessage(to, payload, o),
     storage: offerStash,
     registerCirclePresence: (ids) => registerCirclePresence(ids),
+    // the point an offer names for a circle, taken up the one way (connectionPoints.js). The box keeps no points list and
+    // has no set-relay of its own (its relay is its start argument), so a point is added beside its relay and the circle
+    // addresses are registered on it again
+    takeUpPoint: (url) => takeUpPoint(url, {
+      primaryUrl: agent.relay?.url ?? null,
+      addRelay: (u) => agent.addRelay(u, { awaitReady: true }),
+      registerPresence: () => registerCirclePresence(),
+    }),
     contentPulls: (circleId, siblingAddress) => Promise.allSettled([
       lanes.catchUps.task?.requestFrom(siblingAddress, circleId),
       lanes.catchUps.chat?.requestFrom(siblingAddress, circleId),
@@ -980,8 +1072,13 @@ if (relayUrl) {
     return r;
   }).catch((err) => { console.warn('device-runner: the offer could not be consumed now — retried on the next start:', err?.message ?? err); });
   agent.bootstrapFromStashedOffer().then(async () => {
-    // The operator's word that THIS box is the person's primary contact address — the tap, headless.
-    if (/^(1|true|yes)$/i.test(String(process.env.ONDERLING_PRIMARY_DEVICE ?? '').trim())) {
+    // The operator's word at install that THIS box is the person's primary contact address — the tap, headless. Only
+    // while nobody else holds it (claimAtStart): a person who moved it to another device in the app keeps that choice.
+    const primaryWanted = /^(1|true|yes)$/i.test(String(process.env.ONDERLING_PRIMARY_DEVICE ?? '').trim());
+    const primaryHeld = primaryWanted ? await agent.primaryDevice?.held?.().catch(() => null) : null;
+    if (primaryWanted && !claimAtStart({ wanted: true, held: primaryHeld, myDeviceId: agent.myDeviceId?.() ?? null })) {
+      console.log('device-runner: another of your devices is the primary contact address now; this box leaves it there.');
+    } else if (primaryWanted) {
       try {
         const { makeThisDevicePrimary } = await import('../src/v2/circleAddressAnnounce.js');
         const r = await makeThisDevicePrimary({ agent, logger: console });
@@ -1096,7 +1193,7 @@ if (tgToken || inboxDoor.bridge) {
       usageCounts.add?.(u.subject ?? null, u);
     },
   });
-  const llm = built?.llm ?? null; const llmModel = built?.model ?? null;
+  const llm = built?.llm ?? null; const llmModel = built?.model ?? null; const llmRoute = built?.route ?? null;
   // The flag wins; the box's .env can set it without touching the container's command (a fixture-collecting week).
   // A long-poll that stopped or stalled (a sleep, a network change, an error Telegraf does not retry) leaves the bot
   // running and deaf: the box says so and exits, and the container's restart policy starts it fresh.
@@ -1147,6 +1244,12 @@ if (tgToken || inboxDoor.bridge) {
         || Boolean(await botUsers.find?.('web', contactId, linkedRoot ? { linkedRoot } : {})),
       count: (e) => walkLog(e),   // kind + reason, never who
     });
+    admittedCoMemberOf = makeAdmittedCoMember({
+      myCircleIds: async () => ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id))),
+      rosterOf: async (circleId) => (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [],
+      // the inbox door's people (a Telegram person has no contact thread here to land in)
+      admittedRows: async () => (await botUsers.list()).filter((u) => u.channel === 'web'),
+    });
   }
   const inGate = await doorAdmit.atStart().catch((e) => { console.warn(`device-runner: could not put the bot's people in the gate at start: ${e?.message ?? e}`); return null; });
   walkLog({ kind: 'gate-at-start', people: inGate });
@@ -1170,9 +1273,10 @@ if (tgToken || inboxDoor.bridge) {
   // Each person's thread: its turns on the (sealed) device log, its settings in a sealed store — kept across restarts.
   const threads = createBotThreads({
     eventLog: deviceLog,
-    store: dataSourceRowStore(await stores.botThreadsSource()),
+    store: await threadRows.promise,
     memoryDefault: () => agent.getParamValue?.(ASSISTANT_MEMORY_DEFAULT_KEY),
   });
+  threadRows.reload = () => threads.load();
   usageCounts.add = (subject, u) => threads.addUsage(subject, u);
   await threads.load();
   // The door's call: the assistant's own ops answered here (each after the host gate), the rest on to the agent — the
@@ -1349,9 +1453,9 @@ if (tgToken || inboxDoor.bridge) {
   }) : null;
   // What admits, removes or re-roles people runs from a screen only after a yes in the person's private chat; the
   // screen hears the outcome (the answer itself — an invite link — is said in that chat).
-  const stepUp = screens ? createScreenStepUp({
+  const stepUp = screens ? createStepUp({
     ask: (person, { text, buttons }) => reach.sendToPerson(person, { text, buttons, rememberAs: text }),
-    tell: (viewPubKey, o) => agent.sendPeerMessage(viewPubKey, { subtype: SCREEN_STEP_UP_SUBTYPE, ...o }),
+    tell: (viewPubKey, o) => agent.sendPeerMessage(viewPubKey, { subtype: STEP_UP_SUBTYPE, ...o }),
   }) : null;
   // A Telegram person links their Basis identity (`/koppel`): their app offers, their private chat confirms by the code.
   // Identity only: the row records their ROOT, and a turn from their app is theirs when a device statement chains to
@@ -1378,7 +1482,7 @@ if (tgToken || inboxDoor.bridge) {
   // invited, and is then present in it as a function (its kind on its own row), as after a join.
   const householdInApp = isFunctionProfile && agent.householdCircleId ? createHouseholdInApp({
     callSkill, circleId: agent.householdCircleId, selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey,
-    name: () => t('circle.bot.household_circle_name'), relayUrl: () => relayUrl || null,
+    name: () => t('circle.bot.household_circle_name'), relayUrl: () => relayUrl || null, relayCodeFor: (url) => agent.relayCodes?.codeFor(url) ?? null,
     identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
     // the invite as a link that opens the app (where it is served) with it
     appUrl: () => appUrl || null,
@@ -1406,7 +1510,7 @@ if (tgToken || inboxDoor.bridge) {
       // through the door's call (composed below; a runner is built on a circle's first line): it refuses the assistant's
       // own ops for a circle's call, and hands the rest to the agent's door gate
       circleId, bridge, roleOf, agentCall: (a, o, x, ctx) => doorCallRef.fn(a, o, x, ctx), catalogue: circleCatalogue,
-      t, lang: values.lang, ...(llm ? { llm, interpret: interpretToCommand } : {}), expand: expandAdds({ t }),
+      t, lang: values.lang, ...(llm ? { llm, llmRoute, interpret: interpretToCommand } : {}), expand: expandAdds({ t }),
     }),
     // what happened, never what was said
     log: walkLog,
@@ -1518,12 +1622,13 @@ if (tgToken || inboxDoor.bridge) {
   agent.mountAppOps('tools', {
     // a refusal or an empty answer told in the person's own language (`ctx.lang`): the sentence, never the key or an address
     useTool: async (args, ctx) => {
-      // pictures only for a door that shows them (Telegram); the in-app thread paints words, so nothing is fetched for it
-      // a screen (a toolbox's own page) calls only ITS toolbox, the one its grant names (L1049)
+      // pictures only for a door that shows them (Telegram) or a screen that asks; the in-app thread paints words, so
+      // nothing is fetched for it. A screen (a toolbox's own page) calls only ITS toolbox, the one its grant names (L1049)
       const notYours = screenToolboxRefusal(ctx, args);
       if (notYours) return { ...notYours, error: { code: notYours.code, message: t('circle.bot.toolbox_not_yours', { toolbox: String(args?.toolbox ?? '') }, ctx?.lang ?? undefined) } };
-      // a screen (a toolbox's own page) gets the toolbox's raw output too; a chat door only the rows
-      const r = await toolboxes.useTool(args, { pictures: doorBridge?.canSendPhoto?.(ctx?.chatId) === true, forScreen: ctx?.via === 'screen' });
+      // a screen (a toolbox's own page) gets the toolbox's raw output too, and its pictures when it asks; a chat door only
+      // the rows, with pictures when it shows photos
+      const r = await toolboxes.useTool(args, { pictures: toolPicturesFor(args, ctx, (id) => doorBridge?.canSendPhoto?.(id)), forScreen: ctx?.via === 'screen' });
       const tp = (k, p) => t(k, p, ctx?.lang ?? undefined);
       if (!r.ok) return { ...r, error: { code: r.code, message: toolboxRefusalText(r, tp) } };
       if (Array.isArray(r.items) && !r.items.length) return { ...r, message: tp('circle.bot.toolbox_none_found', { title: r.title ?? r.name }) };
@@ -1702,9 +1807,10 @@ if (tgToken || inboxDoor.bridge) {
     callSkill: doorCall,
     admit: doorAdmit,
     threads,
-    // What the model may draw on: a household bot's list entries, a person's household items.
-    loadItems: isFunctionProfile ? loadListItems({ callSkill }) : loadAssistantItems({ callSkill }),
-    ...(llm ? { llm, interpret: interpretToCommand } : {}),
+    // What the model may draw on: a household bot's list entries; on a person's box, the door's self (the general one):
+    // its own notes and the circles it is a member of, never a persona's.
+    loadItems: isFunctionProfile ? loadListItems({ callSkill }) : loadAssistantItems({ callSkill, circles: () => agent.heldCircleStores(), self: 'default' }),
+    ...(llm ? { llm, llmRoute, interpret: interpretToCommand } : {}),
     // Turns go into the walk log only when the operator asks, and then the people in the house are told.
     walkLog: turnLogFor(turnLogMode, walkLog),
     turnLogMode,
@@ -1835,11 +1941,11 @@ console.log(`  telegram  ${tgToken ? 'on' : 'off (no token)'}`);
 console.log(`  address   ${agent.identity?.chat?.pubKey ?? '—'}`);
 if (card?.payload) {
   console.log('\n  This device as a contact — hand this to whoever should be able to write to you:\n');
-  console.log(`    ${card.payload}\n`);
+  console.log(`    ${card.payload}\n`);   // log-content-ok: this box's contact card, for whoever runs it
 }
 console.log(`  walk log  ${walkLogFile}\n`);
 
-const stop = async () => {
+const stop = async (code = 0) => {
   hostTick.stop();
   try { await tgRunner?.stop?.(); } catch { /* stopping is best-effort */ }
   // The stores write behind a short debounce (200 ms in the file adapters, 400 ms for the device log,
@@ -1851,10 +1957,18 @@ const stop = async () => {
   // counting this box as a holder of its addresses BEFORE the process is gone — never a window in which a frame for
   // them is handed to a box that has stopped reading. Bounded per socket inside the transport.
   try { await agent.sa?.shutdown?.(); } catch { /* stopping is best-effort */ }
-  process.exit(0);
+  process.exit(code);
 };
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
+process.on('SIGINT', () => stop(0));
+process.on('SIGTERM', () => stop(0));
+// An op's result asked for a restart (restartRequired.js): this process is the box's former self, and the waist already
+// refuses its writes. The box stops cleanly (saves flushed, sockets closed) and exits non-zero, as the Telegram watchdog
+// does, so the container's restart policy starts it fresh. Phone twin: RestartRequiredScreen.js; the web reloads.
+agent.onRestartRequired?.(({ cause }) => {
+  console.error(`device-runner: ${cause ?? 'an op'} asked for a restart — stopping so the box starts again`);
+  try { walkLog({ kind: 'restart-required', cause: cause ?? null }); } catch { /* the stop below is what matters */ }
+  stop(1).catch(() => process.exit(1));
+});
 
 /** A frame's key names, two levels deep (`a`, `b.c`) — names only, for the testing-only shape log. */
 function frameKeyNames(payload) {

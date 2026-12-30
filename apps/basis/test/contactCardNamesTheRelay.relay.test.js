@@ -17,6 +17,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, until, teardown } from './support/pairRealAgents.js';
+import { nknAlwaysOn } from './support/nknChoices.js';
 import { decodeContactCard as decodeCardBody } from '@onderling-app/pinboard/lib/contactCard';
 
 const SEND = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
@@ -79,7 +80,7 @@ describe('with NKN up beside the relay, the card still names the RELAY address',
   let relay; let carl; let dana;
   beforeAll(async () => {
     relay = await startJourneyRelay();
-    [carl, dana] = await Promise.all([bootRealAgentNode('carl'), bootRealAgentNode('dana')]);
+    [carl, dana] = await Promise.all([bootRealAgentNode('carl', { agentOpts: { nknChoices: nknAlwaysOn() } }), bootRealAgentNode('dana')]);
     await carl.agent.connectPeerTransport({ nknLib: nknThatConnects('d9b44accfd2e0a52deadbeef00000000000000000000000000000000000000'), relayUrl: relay.url, onPeerMessage: (env) => carl._routerRef.fn?.(env), awaitRelayReady: true });
     await dana.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => dana._routerRef.fn?.(env), awaitRelayReady: true });
     await until(async () => (carl.agent.peer?.address ? true : null), { timeout: 10_000, step: 50 });

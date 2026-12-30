@@ -18,14 +18,14 @@ import { bootAppCircle, rosterOf, hasMember, untilTrue } from './_app.mjs';
 
 export const name = 'J-app (the runner boots the APP composition: lanes, not just the mirror)';
 
-const CIRCLE = 'e2e-app-composition';
+let CIRCLE;
 
 export async function run({ relayUrl }) {
   const { results, check } = checker();
   let circle = null;
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
 
     // The composition itself is the first claim: the rails only exist when a device log does.

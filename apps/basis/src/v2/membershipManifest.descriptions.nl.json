@@ -19,6 +19,10 @@
     "what": "Leg vast dat iemands rol verandert.",
     "params": {}
   },
+  "membership.address": {
+    "what": "Geef een nieuw eigen adres in de kring door, zodat leden die het misten je nog vinden.",
+    "params": {}
+  },
   "membership.addressRevoke": {
     "what": "Trek een adres van een van je apparaten in.",
     "params": {}

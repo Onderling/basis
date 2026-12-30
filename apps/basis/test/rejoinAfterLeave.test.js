@@ -12,7 +12,7 @@ import { bindCircleAddressKeysFor, makeCircleReachable } from '../src/v2/househo
 import { primeCircleSecurity } from '../src/v2/circleSecurityPriming.js';
 import { leaveCircleLocally, removeCircleMember } from '../src/v2/circleMembershipHygiene.js';
 
-const CIRCLE = 'rejoin-circle';
+let CIRCLE;
 
 describe('a member who left joins again', () => {
   let ann; let bob; let cas;
@@ -22,7 +22,7 @@ describe('a member who left joins again', () => {
     ann = await bootRealAgentNode('ann', { itemsLane: true });
     bob = await bootRealAgentNode('bob', { itemsLane: true });
     await connectNodesOverBus([ann, bob]);
-    await createCircle(ann, { groupId: CIRCLE, name: 'Rejoin', purpose: 'test' });
+    await createCircle(ann, { setId: (id) => { CIRCLE = id; }, name: 'Rejoin', purpose: 'test' });
     const first = await joinExistingCircle(ann, bob, { groupId: CIRCLE, handle: 'bob' });
     expect(first.joined?.ok).toBe(true);
     await bindCircleAddresses([ann, bob], CIRCLE);

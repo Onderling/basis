@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createActState, wrapCallSkillWithActState, isActOp, actStateLine, actFailed,
-  ACT_PENDING_DELAY_MS, ACT_DONE_SHOWN_MS, ACT_INTERACTION_WINDOW_MS, ACT_STATE_NONE,
+  ACT_PENDING_DELAY_MS, ACT_DONE_SHOWN_MS, ACT_INTERACTION_WINDOW_MS, ACT_STATE_NONE, ACT_FAILED_HELD_MS,
 } from '../../src/v2/actState.js';
 import { allManifests } from '../../src/v2/manifestSources.js';
 import { basisManifest } from '../../src/index.js';
@@ -94,6 +94,27 @@ describe('one act on the store', () => {
     store.end(b, { result: {} });
     expect(store.current?.state).toBe('done');
   });
+  it('a failed line gives way at the person\'s next touch once it has been readable; a touch right after keeps it', () => {
+    // the phone walk: a failed note's line stayed on screen over Settings and Recovery, two taps later
+    const tm = fakeTimers();
+    const store = createActState(tm);
+    const a = store.begin({ appOrigin: 'lists', opId: 'addToList' });
+    store.end(a, { result: { ok: false, error: 'kapot' } });
+    tm.advance(ACT_FAILED_HELD_MS - 1);
+    store.noteInteraction();
+    expect(store.current?.state, 'a touch while it is still being read keeps it').toBe('failed');
+    tm.advance(1);
+    store.noteInteraction();
+    expect(store.current, 'the next touch after that (a tap on Settings) clears it').toBeNull();
+  });
+  it('a touch never clears a pending line', () => {
+    const tm = fakeTimers();
+    const store = createActState(tm);
+    store.begin({ appOrigin: 'lists', opId: 'addToList' });
+    tm.advance(ACT_PENDING_DELAY_MS + ACT_FAILED_HELD_MS);
+    store.noteInteraction();
+    expect(store.current?.state).toBe('pending');
+  });
   it('only the newest act paints its end', () => {
     const tm = fakeTimers();
     const store = createActState(tm);
@@ -174,10 +195,44 @@ describe('the words', () => {
     expect(done.state).toBe('done');
     expect(done.text, 'the family line, not the generic word').not.toBe('circle.act.done');
   });
+  it('a failure that carries its own words (errorKey) is said in them, never its code (a walk: "That did not work: admin-unreachable")', () => {
+    const line = actStateLine({ state: 'failed', result: { ok: false, error: 'admin-unreachable', errorKey: 'circle.nearbyScreen.join_no_admin' } }, { t });
+    expect(line.text).toBe('circle.nearbyScreen.join_no_admin');
+    expect(line.text).not.toMatch(/admin-unreachable/);
+  });
   it('failed names the error when there is one', () => {
     expect(actStateLine({ state: 'failed', error: 'kapot' }, { t }).text).toBe('circle.act.failed_with(error=kapot)');
     expect(actStateLine({ state: 'failed', result: { ok: false, error: 'nee' } }, { t }).text).toBe('circle.act.failed_with(error=nee)');
     expect(actStateLine({ state: 'failed' }, { t }).text).toBe('circle.act.failed');
     expect(actStateLine(null, { t })).toBeNull();
+  });
+});
+
+describe('an act whose own surface says its failure', () => {
+  // A walk (2026-12-21): a join that got no answer said so in the wizard, beside its Join button, and the act line above
+  // it said "That did not work: admin-unreachable" (the code a join throws). The wizard is where that failure is told,
+  // in words; the act line stays quiet for it rather than say it a second time, as a code.
+  it('the join over the act-wrapped waist: the act line says nothing of the failure', async () => {
+    const { finalSubmit } = await import('../../src/core/wizards/joinGroupState.js');
+    const tm = fakeTimers();
+    const store = createActState(tm);
+    store.noteInteraction();
+    const raw = async (_app, op) => (op === 'redeemMembershipCode' ? { error: 'invalid-or-expired-code' } : { ok: true });
+    const callSkill = wrapCallSkillWithActState(raw, { store, manifestsByOrigin: MANIFESTS });
+    const state = {
+      invite: { kind: 'membershipCode', code: 'CODE123', groupId: 'g1', adminPeerAddr: 'admin-addr' },
+      handle: 'bea', existingSelves: [], linkChoice: 'fresh',
+    };
+    await finalSubmit({ state, callSkill, sendPeerRedeem: async () => null });
+    expect(state.submitErrorKey, 'the wizard says it').toBe('circle.nearbyScreen.join_no_admin');
+    expect(store.current?.state, 'the act did end as failed').toBe('failed');
+    expect(actStateLine(store.current, { t }), 'and the act line does not repeat it').toBeNull();
+  });
+  it('an act with no surface of its own still says its failure', () => {
+    const tm = fakeTimers();
+    const store = createActState(tm);
+    const token = store.begin({ appOrigin: 'lists', opId: 'addToList', args: {} });
+    store.end(token, { error: new Error('kapot') });
+    expect(actStateLine(store.current, { t })?.text).toBe('circle.act.failed_with(error=kapot)');
   });
 });

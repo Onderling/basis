@@ -3,7 +3,7 @@
  * a joiner and a following device included — catches it up like the roster.
  *
  * The policy (storage posture, pod, features, sharing, the LLM posture, governance classes…) is CIRCLE state, but it
- * lived per device (`cc.circlePolicy.<id>`) and reached other members only through `broadcastCirclePolicy`: fired
+ * lived per device (`basis.circlePolicy.<id>`) and reached other members only through `broadcastCirclePolicy`: fired
  * when an admin SAVED settings, fire-and-forget, never caught up. So a member who joined after the founder created
  * the circle held no policy at all and read every axis at its default — a circle created sealed (p2) was sealed on
  * the founder's device and p0 on everyone else's (found 2026-09-25; Fable's ruling 2026-09-26: a lane, not a
@@ -25,11 +25,13 @@
  *
  * The governance fold ignores this kind (it branches on propose/vote/resolve): a policy-update is a carried fact.
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { judgePolicyChain, judgeWithProposals, proposalsOn } from './governanceReceiverGate.js';
 import { GOVERNANCE_ACTIONS, GOVERNANCE_CLASSES, mergeCirclePolicy } from './circlePolicy.js';
 import { processRefusalLog } from './refusalLog.js';
-import { sealedKeyValue } from './localStoreSeal.js';
+import { sealedKeyValue, jsonKv } from './localStoreSeal.js';
 import { noteKeptPolicyChanges, provideKeptPolicyChanges } from './keptPolicyChanges.js';
+import { forkedActJudge } from './forkedKeyActs.js';
 
 export const POLICY_UPDATE_KIND = 'policy-update';
 
@@ -160,18 +162,19 @@ export function makePolicyUpdateEmitter({ rail, fan = null, membershipUpToFor = 
  * Where a device keeps the head of each circle's policy lane: the version it applied and the ORIGINAL statement.
  * Duck-typed io (`localStorage` on web, AsyncStorage on mobile), like the contact seen-marks.
  */
-export const POLICY_HEAD_KEY = (circleId) => `cc.circlePolicyHead.${circleId}`;
+export const POLICY_HEAD_KEY = (circleId) => `${storageName('circlePolicyHead')}${circleId}`;
 export function makePolicyHeadStore(io) {
+  // one store for reads and writes: a head that does not parse is kept, the write after it refused, and said
+  const kv = jsonKv(io, { name: 'the policy head', kind: 'settings' });
   return {
     async read(circleId) {
       try {
-        const raw = await io.getItem(POLICY_HEAD_KEY(circleId));
-        const v = raw ? JSON.parse(raw) : null;
+        const v = await kv.getJson(POLICY_HEAD_KEY(circleId));
         return v && typeof v === 'object' && Number.isFinite(v.version) ? v : null;
       } catch { return null; }
     },
     async write(circleId, head) {
-      try { await io.setItem(POLICY_HEAD_KEY(circleId), JSON.stringify(head)); } catch { /* the next apply retries */ }
+      try { await kv.setItem(POLICY_HEAD_KEY(circleId), JSON.stringify(head)); } catch { /* the next apply retries; a kept head is not written over */ }
     },
   };
 }
@@ -210,7 +213,12 @@ export async function applyPolicyUpdates({ rail, circleId, membersOf = null, adm
   // no settings change held for the circle: known, and empty (the content judge has nothing to judge by)
   if (!present) { noteKeptPolicyChanges(rail.deviceLog, circleId, []); return { applied: false }; }
   let bodies = [];
-  try { bodies = (await rail.readVerifiedBodies(circleId))?.bodies ?? []; } catch { return { applied: false }; }
+  let forkedKeys = null;
+  try { ({ bodies = [], forkedKeys = null } = (await rail.readVerifiedBodies(circleId)) ?? {}); } catch { return { applied: false }; }
+  // a settings change signed by a forked key at or after its fork does not count (forkedKeyActs.js)
+  let view = null;
+  try { view = typeof rail.forkView === 'function' ? await rail.forkView(circleId) : null; } catch { view = null; }
+  const stands = forkedActJudge(view ?? { forkedKeys, statements: bodies });
   let members = [];
   try {
     members = typeof membersOf === 'function'
@@ -223,7 +231,7 @@ export async function applyPolicyUpdates({ rail, circleId, membersOf = null, adm
   // change counts only with the proposal that decided it, and one that skipped it stays on the lane, never applied.
   let policy = {};
   try { policy = (typeof readPolicy === 'function' ? await readPolicy(circleId) : null) ?? {}; } catch { policy = {}; }
-  const changes = bodies.filter((b) => b?.kind === POLICY_UPDATE_KIND && admins.has(b.author));
+  const changes = bodies.filter((b) => b?.kind === POLICY_UPDATE_KIND && admins.has(b.author) && stands(b));
   const { kept, skipped } = await judgeWithProposals(
     (proposals, need) => judgePolicyChain({ bodies: changes, members, proposals, merge: denyWinsMerge, need }),
     () => proposalsOn({ rail, circleId, policy, members }),
@@ -235,7 +243,9 @@ export async function applyPolicyUpdates({ rail, circleId, membersOf = null, adm
   for (let i = 0; i < skipped.length; i += 1) processRefusalLog().note({ tag: 'gate', lane: 'governance', check: 'settings', reason: 'not allowed by the circle rule' });
   if (!won) return { applied: false, ...(skipped.length ? { skipped: skipped.length } : {}) };
   const head = await headStore.read(circleId);
-  if (head && (won.version < head.version || (won.version === head.version && won.key === head.key))) return { applied: false };
+  if (head && won.version === head.version && won.key === head.key) return { applied: false };
+  // never below what it holds, unless what it holds does not count after all (`actWithdrawn`, governanceAppWiring.js)
+  if (head && won.version < head.version && (await rail.actWithdrawn?.(circleId, head.key)) !== true) return { applied: false };
   let statement = null;
   try { statement = rail.storedStatements(circleId).find((s) => s?.body?.hash === won.hash) ?? null; } catch { statement = null; }
   try { await writePolicy(circleId, won.policy); } catch { return { applied: false }; }
@@ -274,9 +284,16 @@ export function makeCirclePolicyLane({ emitter, headStore, readPolicy, writePoli
     knownRail = rail;
     provideKeptPolicyChanges(rail.deviceLog, (circleId) => apply(circleId));
   };
+  // ONE APPLY AT A TIME PER CIRCLE: every landed statement asks for one and nobody waits, so two could overlap and the
+  // one that read the lane first (before the switch-off landed) could note its older kept changes last, for good
+  const applying = new Map();   // circleId → the last apply asked for
   const apply = (circleId, rail) => {
     know(rail);
-    return applyPolicyUpdates({ rail: rail ?? knownRail, circleId, membersOf, adminsOf, readPolicy, headStore, writePolicy });
+    const run = (applying.get(circleId) ?? Promise.resolve()).catch(() => {})
+      .then(() => applyPolicyUpdates({ rail: rail ?? knownRail, circleId, membersOf, adminsOf, readPolicy, headStore, writePolicy }));
+    applying.set(circleId, run);
+    run.catch(() => {}).finally(() => { if (applying.get(circleId) === run) applying.delete(circleId); });
+    return run;
   };
   return {
     /**

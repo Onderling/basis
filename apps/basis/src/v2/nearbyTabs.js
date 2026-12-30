@@ -23,6 +23,7 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const SHOWS = Object.freeze({
   // the stream only while the person is in the chat AND seen by the room (`nearbyChatOff`); `chat === null` means "not
   // in the chat" — distinct from a joined chat where nobody has said anything yet
+  'nearby-cards-at-door': (m) => list(m.cardsAtDoor).length > 0,
   'nearby-chat':      (m) => nearbyChatOff(m) === null,
   'nearby-chat-off':  (m) => nearbyChatOff(m) !== null,
   // the composer only while the room sees the person; hidden, one line and the way to become visible (`nearbyAskOff`)
@@ -30,7 +31,7 @@ const SHOWS = Object.freeze({
   'nearby-ask-off':   (m) => nearbyAskOff(m) !== null,
   'nearby-my-asks':   (m) => list(m.myAsks).length > 0,
   'nearby-asks':      (m) => list(m.asks).length > 0,
-  'nearby-peers':     (m) => list(m.rows).length > 0,
+  'nearby-peers':     (m) => list(m.rows).length > 0 || Boolean(m.unnamedLine),   // the count of who shows no name, too
   'nearby-invites':   (m) => list(m.invites).length > 0,
 });
 
@@ -48,4 +49,16 @@ export function nearbyTabs(model) {
   }));
   const chatOff = nearbyChatOff(m);
   return { tabs, defaultTab: chatOff ? 'questions' : 'conversation', chatOff, askOff: nearbyAskOff(m) };
+}
+
+/**
+ * The tab that holds a part in this room, or null when no tab shows it: where a shell moves when a press opens that
+ * part (the answer form opens in the composer, `nearby-ask-field`, which the Questions tab holds; "Answer" on a question
+ * in the Conversation stream opened it out of sight). Null keeps the screen where it is.
+ * @param {object|null} model  the Nearby model
+ * @param {string} sectionId   a declared part's id
+ * @returns {string|null}      a tab id
+ */
+export function nearbyTabHolding(model, sectionId) {
+  return nearbyTabs(model).tabs.find((tab) => tab.sections.includes(sectionId))?.id ?? null;
 }

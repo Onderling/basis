@@ -12,31 +12,21 @@
  *   - Soft warn at 20 s if still connecting
  *   - Hard timeout at 90 s → seedless retry (different node pool)
  */
-import { Transport, b64encode, b64decode, createSenderBinding } from '@onderling/core';
+import { Transport, createSenderBinding } from '@onderling/core';
 import { log } from '@onderling/logger';
-import nacl from 'tweetnacl';
 
 import { nknAuthenticatedSender } from './nknSenderBinding.js';
+import { nknClientSeed } from './nknSeed.js';
 import { parseUntrustedJson } from '@onderling/core';
 
 /**
- * Derive a peer's NKN address from its base64url chat pubKey. NKN uses the agent's
- * ed25519 pubKey BYTES as the client seed, so a peer's NKN address is
- * `hex( fromSeed(pubKeyBytes).publicKey )` (=== nkn-sdk's own MultiClient(seed).addr).
- * A peer MUST be addressed by that derived form; NKN rejects the raw base64url pubKey
- * ("neither a valid public key nor a registered name"). Idempotent: an address that is
- * already NKN-native (64-hex, optionally `identifier.`-prefixed) passes through unchanged.
+ * Whether the NKN client is opened with TLS (wss:// nodes, no http:// node RPC). Off: on the main network most nodes take
+ * no wss ("predecessor node doesn't support WSS protocol"; the client did not connect, 2026-12-28), so the client is
+ * opened without `tls` and nkn-sdk decides by the page (an https page: wss; a phone, Node, an http page: ws://<ip>).
+ * This is the ONE place NKN's tls is set: the phone's network security config allows plain text only while this is
+ * false (scripts/lint-android-release-surface.mjs reads it, and is red on any other `tls` in this file).
  */
-export function nknAddressFromChatPubKey(to) {
-  if (typeof to !== 'string' || !to) return to;
-  const bare = to.includes('.') ? to.slice(to.lastIndexOf('.') + 1) : to;
-  if (/^[0-9a-f]{64}$/i.test(bare)) return to;   // already an NKN address
-  let bytes;
-  try { bytes = b64decode(to); } catch { return to; }
-  if (!bytes || bytes.length !== 32) return to;
-  const pub = nacl.sign.keyPair.fromSeed(bytes).publicKey;
-  return Array.from(pub).map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+export const NKN_DIALS_TLS = false;
 
 /**
  * NKN network `Transport` wrapping `nkn-sdk`'s Client. The NKN address is derived from the
@@ -56,6 +46,8 @@ export class NknTransport extends Transport {
 
   #client    = null;
   #nknLib    = null;
+  /** The seed was handed in (`opts.seed`): a slow connect is not retried without it (nknSeed.js). */
+  #seedFixed = false;
   #opts;
   /** The shared sender-binding rule, asked with nkn's `authenticatedSender` port. */
   #checkSender;
@@ -63,6 +55,7 @@ export class NknTransport extends Transport {
   /**
    * @param {object} opts
    * @param {import('../identity/AgentIdentity.js').AgentIdentity} opts.identity
+   * @param {string|Uint8Array} [opts.seed] — the client's seed (the address someone was given); fixed: never dropped on a retry
    * @param {string}  [opts.identifier]   — NKN address identifier prefix
    * @param {object}  [opts.nknLib]       — inject nkn-sdk (auto-loaded if omitted)
    * @param {number}  [opts.warnAfter=20000]
@@ -120,7 +113,8 @@ export class NknTransport extends Transport {
       }
     }
 
-    const seed = this._deriveSeed();
+    const { seed, fixed } = nknClientSeed({ seed: this.#opts.seed ?? null });
+    this.#seedFixed = fixed;
     // 2026-05-28 — start with MultiClient when the lib exposes it
     // (better inbound delivery — multiple sub-client routes to our
     // address), but fall back to single Client on timeout so the
@@ -152,7 +146,8 @@ export class NknTransport extends Transport {
 
     while (true) {
       try {
-        await this.#client.send(nknAddressFromChatPubKey(to), payload, { noReply: true });
+        // `to` is an NKN address (a persona's, from its card): nothing turns a chat key into one
+        await this.#client.send(to, payload, { noReply: true });
         // PII-SAFE: byte COUNT of the wire payload only — never `to` (the peer
         // address) nor the payload/envelope contents.
         log.info('transport', 'transport.send', { bytes: payload.length });
@@ -181,20 +176,11 @@ export class NknTransport extends Transport {
 
   // ── Private ───────────────────────────────────────────────────────────────
 
-  /**
-   * Derive a 64-hex-char NKN seed from the agent's Ed25519 pubKey bytes.
-   * Using the pubKey (not the private key) as the NKN seed is intentional —
-   * the NKN seed is only for address derivation, not for the agent's identity.
-   */
-  _deriveSeed() {
-    if (!this.identity) return null;
-    const bytes = this.identity.pubKeyBytes;
-    return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-
   async #tryConnect(seed, { multi, seedRetried }) {
     return new Promise((resolve, reject) => {
-      const clientOpts = seed ? { seed } : {};
+      // NKN_DIALS_TLS false leaves the choice to nkn-sdk (by the page's scheme); false outright would turn an https page's
+      // wss and WebRTC off
+      const clientOpts = { ...(seed ? { seed } : {}), ...(NKN_DIALS_TLS ? { tls: true } : {}) };
       if (this.#opts.identifier) {
         clientOpts.identifier = this.#opts.identifier;
       }
@@ -236,7 +222,7 @@ export class NknTransport extends Transport {
         if (multi) {
           this.emit('warn', 'NKN MultiClient timed out — falling back to single Client…');
           this.#tryConnect(seed, { multi: false, seedRetried }).then(resolve, reject);
-        } else if (seed && !seedRetried) {
+        } else if (seed && !seedRetried && !this.#seedFixed) {
           this.emit('warn', 'NKN timed out with seed — retrying without seed…');
           this.#tryConnect(null, { multi: false, seedRetried: true }).then(resolve, reject);
         } else {

@@ -166,7 +166,7 @@ describe('Pinboard γ-next.recipe — cross-agent: Anne → Bob.pendingStore', (
       save:   async (id, v) => { mem.set(id, v); },
       remove: async (id) => { mem.delete(id); },
     });
-    const handler = makeCircleRecipePeerHandler({ pendingStore: pending });
+    const handler = makeCircleRecipePeerHandler({ pendingStore: pending, isMember: () => true });   // a member of that circle
 
     const sent = captured[0];
     const wirePayload = {
@@ -189,7 +189,7 @@ describe('Pinboard γ-next.recipe — cross-agent: Anne → Bob.pendingStore', (
       save:   async (id, v) => { mem.set(id, v); },
       remove: async (id) => { mem.delete(id); },
     });
-    const handler = makeCircleRecipePeerHandler({ pendingStore: pending });
+    const handler = makeCircleRecipePeerHandler({ pendingStore: pending, isMember: () => true });   // a member of that circle
     const env = {
       subtype: 'circle-recipe-broadcast',
       circleId: 'oosterpoort', msgId: 'replay-1',
@@ -199,5 +199,19 @@ describe('Pinboard γ-next.recipe — cross-agent: Anne → Bob.pendingStore', (
     await handler('a', { ...env, recipe: { ...SAMPLE_RECIPE, name: 'attempted overwrite' } });
     // dedup on msgId kept the first recipe.
     expect((await pending.get('oosterpoort')).name).toBe('Circle screen');
+  });
+
+  it('a recipe from someone not on that circle\'s roster here is not kept', async () => {
+    const mem = new Map();
+    const pending = createCircleRecipePendingStore({
+      load:   async (id) => mem.get(id) ?? null,
+      save:   async (id, v) => { mem.set(id, v); },
+      remove: async (id) => { mem.delete(id); },
+    });
+    const refused = [];
+    const handler = makeCircleRecipePeerHandler({ pendingStore: pending, isMember: () => false, onRefused: (c) => refused.push(c) });
+    await handler('stranger', { subtype: 'circle-recipe-broadcast', circleId: 'oosterpoort', msgId: 'x-1', ts: 1, recipe: SAMPLE_RECIPE });
+    expect(await pending.get('oosterpoort')).toBeNull();
+    expect(refused).toEqual(['not-a-member']);
   });
 });

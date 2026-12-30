@@ -21,6 +21,8 @@ import {
   canAdvanceFromConfirm,
   mnemonicWordCount,
   submitRestore,
+  checkPhrase,
+  restoreErrorKey,
 } from '../../core/wizards/restoreFromMnemonicState.js';
 import { t } from '../../localisation.js';
 
@@ -48,10 +50,42 @@ export function renderRestoreFromMnemonicWizard(opts) {
       // [Next] button's disabled state.
       refreshActions(container, { mnemonicOk: () => isMnemonicValid(state.mnemonic) });
     }, { placeholder: t('circle.wizard.restore.phrase_placeholder'), monospace: true, hint: t('circle.wizard.restore.phrase_hint') });
+    // THE RECOVERY FILE, optional: with it the restore comes back on the circle addresses the members hold now
+    const fileWrap = doc.createElement('label');
+    fileWrap.className = 'cc-wizard-field';
+    const fileLabel = doc.createElement('span');
+    fileLabel.className = 'cc-wizard-field-label';
+    fileLabel.textContent = t('circle.wizard.restore.file_label');
+    fileWrap.appendChild(fileLabel);
+    const fileInput = doc.createElement('input');
+    fileInput.type = 'file'; fileInput.accept = '.json,application/json';
+    fileInput.className = 'cc-wizard-input';
+    fileInput.dataset.restore = 'file';
+    const chosen = doc.createElement('span');
+    chosen.className = 'cc-wizard-field-hint';
+    chosen.textContent = state.filename ? t('circle.wizard.restore.file_chosen', { name: state.filename }) : t('circle.wizard.restore.file_hint');
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files?.[0];
+      if (!f) { state.fileText = null; state.filename = null; chosen.textContent = t('circle.wizard.restore.file_hint'); return; }
+      const reader = new FileReader();
+      reader.onload = () => { state.fileText = String(reader.result ?? ''); state.filename = f.name; chosen.textContent = t('circle.wizard.restore.file_chosen', { name: f.name }); };
+      reader.readAsText(f);
+    });
+    fileWrap.appendChild(fileInput);
+    fileWrap.appendChild(chosen);
+    body.appendChild(fileWrap);
+    // the phrase this device already is: nothing to restore, said here, before the confirm step (checkPhrase)
+    if (state.alreadyYou) {
+      const same = doc.createElement('p');
+      same.className = 'cc-wizard-advice';
+      same.dataset.restore = 'already-you';
+      same.textContent = t('circle.wizard.restore.already_you');
+      body.appendChild(same);
+    }
     container.appendChild(body);
     mkActions(container, doc, [
       { label: t('common.cancel'), onClick: onClose, kind: 'secondary' },
-      { label: t('common.next'), onClick: () => { state.step = 2; rerender(); }, kind: 'primary',
+      { label: t('common.next'), onClick: async () => { await checkPhrase({ state, callSkill }); rerender(); }, kind: 'primary',
         disabled: !isMnemonicValid(state.mnemonic), validate: 'mnemonicOk' },
     ]);
   }
@@ -84,7 +118,7 @@ export function renderRestoreFromMnemonicWizard(opts) {
     summary.className = 'cc-wizard-blurb';
     summary.textContent = `Mnemonic: ${mnemonicWordCount(state.mnemonic)} words.  After restore you'll be using the new identity immediately.`;
     body.appendChild(summary);
-    mkError(body, doc, state.submitError);
+    mkError(body, doc, state.submitError ? (restoreErrorKey(state.submitError) ? t(restoreErrorKey(state.submitError)) : state.submitError) : null);
     mkSubmitting(body, doc, state.submitting, t('circle.wizard.restore.restoring'));
     container.appendChild(body);
     mkActions(container, doc, [
@@ -107,7 +141,7 @@ function renderSuccessStep(container, doc, state, onClose) {
   // The circle list does not ride the phrase: after the reload, My data → "Load a recovery file" (or the pod
   // sign-in) brings it back. Said here, where the person is looking.
   const hint = doc.createElement('p'); hint.className = 'cc-wizard-blurb';
-  hint.textContent = t('circle.wizard.recovery.after_restore_hint');
+  hint.textContent = t('circle.restore_finish.circles_come_back');
   body.appendChild(hint);
   container.appendChild(body);
   mkActions(container, doc, [

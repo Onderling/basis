@@ -35,6 +35,7 @@
  * @returns {(fromAddr: string, payload: object) => void}
  */
 import { renderReply } from '../../renderer.js';
+import { NOT_TAKEN } from './peerRouter.js';
 
 export function makeHandleChatMessage({
   ensureDmThread,
@@ -53,15 +54,15 @@ export function makeHandleChatMessage({
     if (!hasBody) {
       // Diagnostic only.  Infrastructure envelopes (HI/claims/handshake)
       // routinely arrive without a body — they're handled inside sa.peer.
-      logger.debug?.('[peer] non-chat envelope from', String(fromAddr).slice(0, 16) + '…', payload);
-      return;
+      logger.debug?.('[peer] non-chat envelope from', String(fromAddr).slice(0, 16) + '…');
+      return NOT_TAKEN;   // not a chat turn: not taken, so a named subtype nobody handles is answered (not dropped)
     }
     if (payload.senderDisplay && typeof updatePeerDisplay === 'function') {
       updatePeerDisplay(fromAddr, payload.senderDisplay);
     }
     const thread = ensureDmThread(fromAddr);
     if (!thread) {
-      logger.warn?.('[peer] no thread to deliver to — dropped:', payload.body);
+      logger.warn?.('[peer] no thread to deliver to — dropped');
       return;
     }
     const rendered = renderReply({

@@ -1,47 +1,57 @@
 /**
  * The pair roster (L105): the roster a contact lacks, made automatically from the circle mechanics on the first
- * exchange after the Hi. Deterministic id, deterministic founder, invite on the turn, join by the shared path, the
+ * exchange after the Hi. An id minted by the founder's create, a deterministic founder, invite on the turn, join by the shared path, the
  * joiner promoted to admin, idempotent, a stranger's invite refused; the launcher never shows it.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { pairCircleIdFor, isPairCircleId, pairFounderOf, createPairRoster, withoutPairCircles, pairRouteFor } from '../../src/v2/pairRoster.js';
+import { isPairCircleId, pairFounderOf, createPairRoster, withoutPairCircles, pairRouteFor, pairRosterAddressesFor, findPairCircle } from '../../src/v2/pairRoster.js';
 import { loadCircles } from '../../src/v2/circleModel.js';
 import { createContactThreadChannel } from '../../src/v2/contactThreadChannel.js';
 import { encodeMembershipCodeUrl } from '../../src/core/wizards/createGroupState.js';
+import { contactIdOf } from '../../src/v2/contactId.js';
 
 const ANNA = 'anna-webid-aaaa', BEA = 'bea-webid-bbbb', CATO = 'cato-webid-cccc';
+// the id the fake create mints for Anna's first pair circle (`pair-<self>-<n>`): the real one is minted from the facts of
+// the creation (the agent's createGroupV2 seam), so no one sums it beforehand
+const PAIR_AB = `pair-${ANNA}-1`;
 
 describe('the id and the founder', () => {
-  it('both sides derive the same id whichever asks; the founder is the webid that sorts first; a pair needs two persons', () => {
-    const id = pairCircleIdFor(ANNA, BEA);
-    expect(id).toBe(pairCircleIdFor(BEA, ANNA));
-    expect(id).toMatch(/^pair-[0-9a-f]{24}$/);
-    expect(isPairCircleId(id)).toBe(true);
+  it('a pair circle is known by its prefix; the founder is the webid that sorts first', () => {
+    expect(isPairCircleId(PAIR_AB)).toBe(true);
     expect(isPairCircleId('circle-42')).toBe(false);
-    expect(pairCircleIdFor(ANNA, CATO)).not.toBe(id);
     expect(pairFounderOf(BEA, ANNA)).toBe(ANNA);
-    expect(() => pairCircleIdFor(ANNA, ANNA)).toThrow();
   });
   it('the launcher never shows a pair roster', async () => {
-    const circles = await loadCircles({ fetchGroups: async () => [{ id: 'k1', name: 'Huis' }, { id: pairCircleIdFor(ANNA, BEA), name: 'bea' }] });
+    const circles = await loadCircles({ fetchGroups: async () => [{ id: 'k1', name: 'Huis' }, { id: PAIR_AB, name: 'bea' }] });
     expect(circles.map((c) => c.id)).toEqual(['k1']);
-    expect(withoutPairCircles(['k1', pairCircleIdFor(ANNA, BEA)])).toEqual(['k1']);
+    expect(withoutPairCircles(['k1', PAIR_AB])).toEqual(['k1']);
   });
 });
 
 /** A pinboard stand-in: circles I am in, their members, the invite code, the calls made. */
-function fakeSkills({ self, circles = {}, code = 'CODE1' } = {}) {
+function fakeSkills({ self, circles = {}, code = 'CODE1', contacts = [ANNA, BEA].filter((w) => w !== self).map((webid) => ({ webid })) } = {}) {
   const calls = [];
+  let minted = 0;
   const callSkill = vi.fn(async (app, op, args = {}) => {
     calls.push({ op, args });
     if (op === 'listMyCircles') return { circles: Object.keys(circles), names: Object.fromEntries(Object.keys(circles).map((c) => [c, circles[c].name ?? c])) };
-    if (op === 'listGroupMembers') return { members: (circles[args.groupId]?.members ?? []).map((w) => ({ webid: w })) };
-    if (op === 'createGroupV2') { circles[args.groupId] = { name: args.name, members: [self], rules: args.rules, inviteMaxRedemptions: args.inviteMaxRedemptions }; return { ok: true, groupId: args.groupId }; }
+    // the founder's own row says it founded the circle (as the real roster does: by foundership, with the creation's nonce)
+    if (op === 'listGroupMembers') return { members: (circles[args.groupId]?.members ?? []).map((w) => (w === circles[args.groupId]?.founder ? { webid: w, adminVia: 'founder', ceremonyNonce: 'nonce' } : { webid: w })) };
+    if (op === 'createGroupV2') {
+      const groupId = args.groupId ?? `${args.idPrefix ?? ''}${self}-${++minted}`;   // the create mints (the agent's seam)
+      circles[groupId] = { name: args.name, members: [self], founder: self, rules: args.rules, inviteMaxRedemptions: args.inviteMaxRedemptions };
+      return { ok: true, groupId };
+    }
     if (op === 'getCurrentMembershipCode') return { code, expiresAt: 9e12, maxRedemptions: 1, redemptionsUsed: 0 };
     if (op === 'getGroupRules') return { doc: circles[args.groupId]?.rules ?? null };
     if (op === 'setMemberRole') return { ok: true };
-    if (op === 'addContact') return { contact: { webid: args.webid } };
+    if (op === 'addContact') {   // the book keeps what it is told (the roster records its circle on the row)
+      const row = contacts.find((c) => c.webid === args.webid);
+      if (row) Object.assign(row, args); else contacts.push({ ...args });
+      return { contact: { webid: args.webid } };
+    }
     if (op === 'whoAmI') return { webid: self };
+    if (op === 'listContacts') return { contacts };
     if (op === 'redeemMembershipCode') return { error: 'invalid-or-expired-code' };   // the code lives on the founder: the redeem is a round-trip
     if (op === 'setMyHandle') return { ok: true, handle: args.handle };
     return { ok: true };
@@ -53,7 +63,7 @@ describe('prepare — what the next turn carries', () => {
   it('the FOUNDER side (webid sorts first) creates the hidden circle once and puts the invite on the turn; a second turn while the contact is not in re-sends it; once the contact is in, nothing', async () => {
     const { callSkill, calls, circles } = fakeSkills({ self: ANNA });
     const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
-    const id = pairCircleIdFor(ANNA, BEA);
+    const id = PAIR_AB;
     const first = await pr.prepare(BEA, { name: 'bea' });
     expect(first?.pairInvite, 'no invite on the first turn').toMatch(/^onderling-invite:/);
     expect(circles[id]).toMatchObject({ name: 'bea', rules: { pair: true, apps: [] }, inviteMaxRedemptions: 1 });
@@ -64,12 +74,49 @@ describe('prepare — what the next turn carries', () => {
     circles[id].members.push(BEA);
     expect(await pr.prepare(BEA), 'the roster has both: nothing to carry').toBe(null);
   });
+  it('two turns at once found ONE circle: the second waits for the first create (its id is minted, so two creates would be two circles)', async () => {
+    const { callSkill, calls } = fakeSkills({ self: ANNA });
+    const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    const [a, b] = await Promise.all([pr.prepare(BEA), pr.prepare(BEA)]);
+    expect(a?.pairInvite).toMatch(/^onderling-invite:/);
+    expect(b?.pairInvite).toMatch(/^onderling-invite:/);
+    expect(calls.filter((c) => c.op === 'createGroupV2'), 'founded twice').toHaveLength(1);
+  });
+  it('founding for someone NOT in my book adds nobody to it (a kept contact opens the send gate), and the next turn still finds the circle', async () => {
+    const { callSkill, calls } = fakeSkills({ self: ANNA, contacts: [] });
+    const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    expect((await pr.prepare(BEA))?.pairInvite).toMatch(/^onderling-invite:/);
+    expect((await pr.prepare(BEA))?.pairInvite).toMatch(/^onderling-invite:/);
+    expect(calls.filter((c) => c.op === 'addContact'), 'a stranger put in my book').toEqual([]);
+    expect(calls.filter((c) => c.op === 'createGroupV2'), 'founded twice').toHaveLength(1);
+  });
+  it('after a restart, before a stranger joins, the next turn finds the circle by its rules (whom it was founded for), and founds no second one', async () => {
+    const { callSkill, calls } = fakeSkills({ self: ANNA, contacts: [] });
+    const before = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    expect((await before.prepare(BEA))?.pairInvite).toMatch(/^onderling-invite:/);
+    const created = calls.find((c) => c.op === 'createGroupV2');
+    expect(created?.args?.rules?.pairFor, 'the rules say whom it was founded for').toBe(BEA);
+    const after = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });   // the restart: nothing in memory
+    expect((await after.prepare(BEA))?.pairInvite).toMatch(/^onderling-invite:/);
+    expect(calls.filter((c) => c.op === 'createGroupV2'), 'founded twice').toHaveLength(1);
+    // …and a circle founded for someone else is never hers
+    expect(await findPairCircle({ callSkill, contactWebid: 'webid:cleo', self: ANNA })).toBeNull();
+  });
+  it('a pair circle someone ELSE founded for her, which I was let into and they left, is never taken for ours', async () => {
+    // mallory founds a pair- circle whose rules say it is for Bea, invites Anna, and leaves: Anna alone holds it
+    const circles = { 'pair-mallory-1': { name: 'x', members: [ANNA], founder: 'webid:mallory', rules: { pair: true, pairFor: BEA, apps: [] } } };
+    const { callSkill, calls } = fakeSkills({ self: ANNA, circles, contacts: [] });
+    expect(await findPairCircle({ callSkill, contactWebid: BEA, self: ANNA }), 'shared with Bea in a circle someone else made').toBeNull();
+    const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    await pr.prepare(BEA);
+    expect(calls.filter((c) => c.op === 'createGroupV2'), 'Anna founds her own').toHaveLength(1);
+  });
   it('the OTHER side never creates: its turn carries a request until the roster exists here', async () => {
     const { callSkill, calls, circles } = fakeSkills({ self: BEA });
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem: vi.fn() });
     expect(await pr.prepare(ANNA)).toEqual({ pairRequest: true });
     expect(calls.some((c) => c.op === 'createGroupV2')).toBe(false);
-    circles[pairCircleIdFor(ANNA, BEA)] = { members: [ANNA, BEA] };
+    circles[PAIR_AB] = { members: [ANNA, BEA] };
     expect(await pr.prepare(ANNA)).toBe(null);
   });
   it('a request is answered by the founder with the invite, and ignored by the side that does not found', async () => {
@@ -82,7 +129,7 @@ describe('prepare — what the next turn carries', () => {
 });
 
 describe('the invite lands — the join', () => {
-  const inviteFor = (groupId, code = 'CODE1') => encodeMembershipCodeUrl({ groupId, code, expiresAt: 9e12, name: 'anna', adminPeerAddr: ANNA });
+  const inviteFor = (groupId, code = 'CODE1', admin = ANNA) => encodeMembershipCodeUrl({ groupId, code, expiresAt: 9e12, name: 'anna', adminPeerAddr: admin });
   it('THE pair invite from the founder joins through the shared path, promotes nobody here, records the roster on the contact; a second one while joining joins once', async () => {
     const { callSkill, calls } = fakeSkills({ self: BEA });
     const joined = [];
@@ -90,7 +137,7 @@ describe('the invite lands — the join', () => {
     // stand in for joinCircleFromInvite's redeem: the shell's sendPeerRedeem answers the admin's confirmation
     const sendPeerRedeem = vi.fn(() => new Promise((r) => { resolveJoin = r; }));
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, onJoined: (a) => joined.push(a) });
-    const id = pairCircleIdFor(ANNA, BEA);
+    const id = PAIR_AB;
     const p1 = pr.onInvite(ANNA, inviteFor(id));
     const p2 = pr.onInvite(ANNA, inviteFor(id));
     await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));   // the chain reaches the redeem round-trip
@@ -108,29 +155,88 @@ describe('the invite lands — the join', () => {
     expect(calls.filter((c) => c.op === 'setMyHandle'), 'the placeholder is not the person\'s handle').toEqual([]);
     expect(calls.find((c) => c.op === 'recordRemoteRedemption')?.args?.peerDisplay).toMatch(/^p[a-z0-9]{4,7}$/);
   });
+  it('the founder an invite names counts only as a contact of the persona written to', async () => {
+    const recordedOn = async (contacts) => {
+      const { callSkill, calls } = fakeSkills({ self: BEA, contacts });
+      const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem: vi.fn(async () => ({ ok: true, groupId: PAIR_AB })) });
+      await pr.onInvite('an-address-not-placed-yet', inviteFor(PAIR_AB));
+      return calls.filter((c) => c.op === 'addContact').map((c) => c.args.webid);
+    };
+    expect(await recordedOn([{ webid: ANNA }])).toEqual([ANNA]);
+    expect(await recordedOn([{ webid: ANNA, persona: 'club' }]), 'Club\'s Anna is not the general persona\'s').not.toContain(ANNA);
+  });
   it('a person WITH a handle joins the pair roster under it, and the profile keeps it (the ordinary join path)', async () => {
     const { callSkill, calls } = fakeSkills({ self: BEA });
     let resolveJoin;
     const sendPeerRedeem = vi.fn(() => new Promise((r) => { resolveJoin = r; }));
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, myHandle: async () => 'beatrix' });
-    const id = pairCircleIdFor(ANNA, BEA);
+    const id = PAIR_AB;
     const p = pr.onInvite(ANNA, inviteFor(id));
     await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));
     resolveJoin({ ok: true, groupId: id });
     expect(await p).toEqual({ joined: true, circleId: id });
     expect(calls.filter((c) => c.op === 'setMyHandle').map((c) => c.args.handle)).toEqual(['beatrix']);
   });
-  it('an invite whose id is not THE pair id for these two is refused — a stranger cannot put you in a roster of theirs', async () => {
-    const { callSkill } = fakeSkills({ self: BEA });
+  it('an invite into a circle that is not a pair circle is refused — nobody puts you in a circle of theirs by the pair seam', async () => {
+    // WHO may hand an invite is the channel's door (it drops a refused sender's invite), not the book: a first turn
+    // carries the card and the invite together, and the card is not in the book yet when the invite is read
+    const { callSkill } = fakeSkills({ self: BEA, contacts: [] });
     const sendPeerRedeem = vi.fn();
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, logger: { warn() {} } });
-    expect(await pr.onInvite(CATO, inviteFor(pairCircleIdFor(ANNA, BEA)))).toEqual({ joined: false, reason: 'not-our-pair' });
     expect(await pr.onInvite(ANNA, inviteFor('some-other-circle'))).toEqual({ joined: false, reason: 'not-our-pair' });
     expect(await pr.onInvite(ANNA, 'garbage')).toEqual({ joined: false, reason: 'not-our-pair' });
     expect(sendPeerRedeem).not.toHaveBeenCalled();
   });
+  it('A PAIR STAYS A PAIR: a pair circle that holds anyone besides the two of us is left at the join, and never recorded as ours', async () => {
+    const id = PAIR_AB;
+    // the circle Anna invites into already holds Cato: the join lands, the roster shows three
+    const { callSkill, calls, circles } = fakeSkills({ self: BEA, contacts: [] });
+    let resolveJoin;
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn(() => new Promise((r) => { resolveJoin = r; })) });
+    const p = pr.onInvite(ANNA, inviteFor(id));
+    await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));
+    circles[id] = { members: [ANNA, CATO, BEA] };
+    resolveJoin({ ok: true, groupId: id });
+    expect(await p).toEqual({ joined: false, reason: 'pair-not-two', circleId: id });
+    expect(calls.find((c) => c.op === 'leaveGroup')?.args).toEqual({ groupId: id, confirm: true });
+    expect(calls.filter((c) => c.op === 'addContact'), 'never recorded as our pair').toEqual([]);
+    // an invite into one already held that holds a third: left too
+    const held = fakeSkills({ self: BEA, circles: { [id]: { members: [ANNA, CATO, BEA] } } });
+    const pr2 = createPairRoster({ selfWebid: BEA, callSkill: held.callSkill, logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn() });
+    expect(await pr2.onInvite(ANNA, inviteFor(id))).toEqual({ joined: false, reason: 'pair-not-two', circleId: id });
+    expect(held.calls.find((c) => c.op === 'leaveGroup')?.args).toEqual({ groupId: id, confirm: true });
+  });
+  it('a pair circle held by ANOTHER of my selves (a persona) is not taken for a third person: nothing is left', async () => {
+    // Bea holds a pair with Anna as her persona 'work'; an invite naming it arrives for her default self
+    const id = PAIR_AB, BEA_WORK = 'bea-work-webid-wwww';
+    const { callSkill, calls } = fakeSkills({ self: BEA, circles: { [id]: { members: [ANNA, BEA_WORK] } }, contacts: [{ webid: ANNA }] });
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, ownAddresses: async () => [BEA, BEA_WORK], logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn() });
+    expect((await pr.onInvite(ANNA, inviteFor(id, 'CODE1'))).reason).not.toBe('pair-not-two');
+    expect(calls.filter((c) => c.op === 'leaveGroup')).toEqual([]);
+  });
+  it('a FORGED invite naming my real pair (sent by someone not on it) leaves nothing and records nothing', async () => {
+    // Cato, a contact of Bea, sends an invite naming Bea's pair circle with Anna
+    const id = PAIR_AB;
+    const { callSkill, calls } = fakeSkills({ self: BEA, circles: { [id]: { members: [ANNA, BEA] } }, contacts: [{ webid: ANNA }, { webid: CATO }] });
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn() });
+    expect(await pr.onInvite(CATO, inviteFor(id, 'CODE1', CATO))).toEqual({ joined: false, reason: 'not-our-pair' });
+    expect(calls.filter((c) => c.op === 'leaveGroup'), 'the real pair is not left').toEqual([]);
+    expect(calls.filter((c) => c.op === 'addContact'), 'nor recorded on the forger').toEqual([]);
+  });
+  it('a sender this side cannot place: no leave right after the join, even though the roster names someone besides me', async () => {
+    const id = PAIR_AB;
+    const { callSkill, calls, circles } = fakeSkills({ self: BEA, contacts: [] });
+    let resolveJoin;
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, logger: { warn() {}, info() {} }, sendPeerRedeem: vi.fn(() => new Promise((r) => { resolveJoin = r; })) });
+    const p = pr.onInvite('addr-nobody-knows', inviteFor(id, 'CODE1', 'addr-nobody-knows'));
+    await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));
+    circles[id] = { members: [ANNA, BEA] };
+    resolveJoin({ ok: true, groupId: id });
+    await p;
+    expect(calls.filter((c) => c.op === 'leaveGroup')).toEqual([]);
+  });
   it('an invite for a roster this side is already in joins nothing (and still records the row)', async () => {
-    const id = pairCircleIdFor(ANNA, BEA);
+    const id = PAIR_AB;
     const { callSkill, calls } = fakeSkills({ self: BEA, circles: { [id]: { members: [ANNA, BEA] } } });
     const sendPeerRedeem = vi.fn();
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem });
@@ -139,13 +245,114 @@ describe('the invite lands — the join', () => {
     expect(calls.find((c) => c.op === 'addContact')?.args).toEqual({ webid: ANNA, pairCircleId: id });
   });
   it('the ADMITTING side promotes the joiner to admin of the pair circle and records the row; another circle is not its business', async () => {
-    const id = pairCircleIdFor(ANNA, BEA);
+    const id = PAIR_AB;
     const { callSkill, calls } = fakeSkills({ self: ANNA, circles: { [id]: { members: [ANNA, BEA] } } });
     const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
     expect(await pr.onAdmitted({ circleId: id, newMemberWebid: BEA })).toEqual({ promoted: true });
     expect(calls.find((c) => c.op === 'setMemberRole')?.args).toEqual({ groupId: id, memberWebid: BEA, role: 'admin' });
     expect(await pr.onAdmitted({ circleId: 'k1', newMemberWebid: BEA })).toBe(null);
     expect(await pr.onAdmitted({ circleId: id, newMemberWebid: CATO }), 'a pair id that is not for these two').toBe(null);
+  });
+});
+
+describe('our pair circle is a LOOKUP, not an id summed from the two of us', () => {
+  // an id the founder MINTED: not the sum of the two webids. Every reader must find it by what this device holds.
+  const MINTED = 'pair-0123456789abcdef01234567', SECOND = 'pair-fedcba9876543210fedcba98';
+  const inviteFor = (groupId, code = 'CODE1') => encodeMembershipCodeUrl({ groupId, code, expiresAt: 9e12, name: 'anna', adminPeerAddr: ANNA });
+  const rowsOf = (circles, contacts = []) => async (_a, op, args) => (op === 'listMyCircles' ? { circles: Object.keys(circles) }
+    : op === 'listGroupMembers' ? { members: circles[args.groupId] ?? [] }
+    : op === 'listContacts' ? { contacts } : {});
+
+  it('the route, the roster\'s addresses and the shells\' `pairCircleIdFor` all find a minted pair circle with the contact on it', async () => {
+    const callSkill = rowsOf({ k1: [{ webid: BEA, circleAddress: 'bea@k1' }], [MINTED]: [{ webid: ANNA, circleAddress: 'anna@p' }, { webid: BEA, circleAddress: 'bea@p', personKey: { version: 1, pubKey: 'K1' } }] });
+    expect(await findPairCircle({ callSkill, contactWebid: BEA, self: ANNA })).toBe(MINTED);
+    expect(await pairRouteFor({ callSkill, selfWebid: ANNA, contactWebid: BEA })).toEqual({ to: 'bea@p', circleId: MINTED, personKey: { version: 1, pubKey: 'K1' } });
+    expect((await pairRosterAddressesFor({ callSkill, selfWebid: ANNA, contactWebid: BEA }))?.circleId).toBe(MINTED);
+    const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    expect(await pr.pairCircleIdFor(BEA)).toBe(MINTED);
+    expect(await pr.pairCircleIdFor(CATO), 'no pair circle with Cato').toBe(null);
+  });
+
+  it('after the contact LEFT, their book row still names the circle (so it is still ours, and whoever holds it invites)', async () => {
+    const callSkill = rowsOf({ [MINTED]: [{ webid: ANNA }], [SECOND]: [{ webid: ANNA }] }, [{ webid: BEA, pairCircleId: MINTED }]);
+    expect(await findPairCircle({ callSkill, contactWebid: BEA, self: ANNA })).toBe(MINTED);
+    expect(await findPairCircle({ callSkill: rowsOf({}, [{ webid: BEA, pairCircleId: MINTED }]), contactWebid: BEA, self: ANNA }), 'a row naming a circle not held here').toBe(null);
+  });
+
+  it('ONLY THE TWO OF US: a pair- circle a third contact made with us both is nobody\'s pair — not by the roster, not by a row; my side founds ours', async () => {
+    // Cato (a contact of Anna and of Bea) founds a `pair-` circle and invites both: Anna and Bea each hold it
+    const Z = 'pair-777777777777777777777777';
+    const withThree = { [Z]: [{ webid: CATO }, { webid: ANNA }, { webid: BEA }] };
+    const lookup = rowsOf(withThree, [{ webid: BEA, pairCircleId: Z }]);
+    expect(await findPairCircle({ callSkill: lookup, contactWebid: BEA, self: ANNA }), 'Anna\'s pair with Bea').toBe(null);
+    expect(await findPairCircle({ callSkill: lookup, contactWebid: CATO, self: ANNA }), 'Anna\'s pair with Cato').toBe(null);
+    expect(await pairRouteFor({ callSkill: lookup, selfWebid: ANNA, contactWebid: BEA }), 'what Anna sends Bea goes where Cato reads').toBe(null);
+    expect(await pairRosterAddressesFor({ callSkill: lookup, selfWebid: ANNA, contactWebid: BEA })).toBe(null);
+    // …and Anna (who founds with Bea) founds their own pair circle on her next turn to Bea
+    const { callSkill, calls, circles } = fakeSkills({ self: ANNA, circles: { [Z]: { members: [CATO, ANNA, BEA] } }, contacts: [{ webid: BEA, pairCircleId: Z }] });
+    const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    expect((await pr.prepare(BEA))?.pairInvite).toMatch(/^onderling-invite:/);
+    expect(calls.filter((c) => c.op === 'createGroupV2').map((c) => c.args.idPrefix)).toEqual(['pair-']);   // a new one minted
+    expect(Object.keys(circles)).toContain(PAIR_AB);
+  });
+
+  it('an invite into a pair circle the founder minted is joined, also before its card reached the book (one turn carries both); the row records it', async () => {
+    const { callSkill, calls } = fakeSkills({ self: BEA, contacts: [] });
+    let resolveJoin;
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem: vi.fn(() => new Promise((r) => { resolveJoin = r; })) });
+    const p = pr.onInvite(ANNA, inviteFor(MINTED));
+    await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));
+    resolveJoin({ ok: true, groupId: MINTED });
+    expect(await p).toEqual({ joined: true, circleId: MINTED });
+    expect(calls.find((c) => c.op === 'addContact')?.args).toEqual({ webid: ANNA, pairCircleId: MINTED });
+  });
+
+  it('WHO HOLDS ONE JOINS NO OTHER: an invite into a second pair circle with the same contact joins nothing, and my next turn invites them into the one I hold', async () => {
+    const { callSkill } = fakeSkills({ self: BEA, circles: { [MINTED]: { members: [BEA] } }, contacts: [{ webid: ANNA, pairCircleId: MINTED }] });
+    const sendPeerRedeem = vi.fn();
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, logger: { info() {}, warn() {} } });
+    expect(await pr.onInvite(ANNA, inviteFor(SECOND))).toEqual({ joined: false, reason: 'already-paired', circleId: MINTED });
+    expect(sendPeerRedeem).not.toHaveBeenCalled();
+    const next = await pr.prepare(ANNA);
+    expect(next?.pairInvite, 'the holder invites, even though it did not found').toMatch(/^onderling-invite:/);
+  });
+
+  it('two invites at once into two circles: ONE join per contact, the first wins, the second joins nothing', async () => {
+    const { callSkill } = fakeSkills({ self: BEA });
+    let resolveJoin;
+    const sendPeerRedeem = vi.fn(() => new Promise((r) => { resolveJoin = r; }));
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, logger: { info() {}, warn() {} } });
+    const p1 = pr.onInvite(ANNA, inviteFor(MINTED));
+    const p2 = pr.onInvite(ANNA, inviteFor(SECOND, 'CODE2'));
+    await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));
+    resolveJoin({ ok: true, groupId: MINTED });
+    expect(await p1).toEqual({ joined: true, circleId: MINTED });
+    expect(await p2).toEqual({ joined: false, reason: 'already-paired', circleId: MINTED });
+    expect(sendPeerRedeem).toHaveBeenCalledTimes(1);
+  });
+
+  it('the admitting side promotes in a minted pair circle; not in a second one beside the circle the row names', async () => {
+    const { callSkill, calls } = fakeSkills({ self: ANNA, circles: { [MINTED]: { members: [ANNA, BEA] }, [SECOND]: { members: [ANNA, BEA] } }, contacts: [{ webid: BEA, pairCircleId: MINTED }] });
+    const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });
+    expect(await pr.onAdmitted({ circleId: MINTED, newMemberWebid: BEA })).toEqual({ promoted: true });
+    expect(await pr.onAdmitted({ circleId: SECOND, newMemberWebid: BEA })).toBe(null);
+    expect(calls.filter((c) => c.op === 'setMemberRole').map((c) => c.args.groupId)).toEqual([MINTED]);
+  });
+
+  it('THE LEVEL waits on the contact row until the circle exists: the founding and the join set it for that circle', async () => {
+    const level = (calls) => calls.filter((c) => c.op === 'setProfileDisclosure').map((c) => c.args.contextId ?? c.args.circleId);
+    const founder = fakeSkills({ self: ANNA, contacts: [{ webid: BEA, persona: 'werk', revealPreset: 'profile' }] });
+    const pa = createPairRoster({ selfWebid: ANNA, callSkill: founder.callSkill, sendPeerRedeem: vi.fn() });
+    await pa.prepare(contactIdOf(BEA, 'werk'));
+    expect(new Set(level(founder.calls))).toEqual(new Set([PAIR_AB]));
+    const joiner = fakeSkills({ self: BEA, contacts: [{ webid: ANNA, revealPreset: 'profile' }] });
+    let resolveJoin;
+    const pb = createPairRoster({ selfWebid: BEA, callSkill: joiner.callSkill, sendPeerRedeem: vi.fn(() => new Promise((r) => { resolveJoin = r; })) });
+    const p = pb.onInvite(ANNA, inviteFor(MINTED));
+    await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));
+    expect(new Set(level(joiner.calls)), 'set before the join computes the release').toEqual(new Set([MINTED]));
+    resolveJoin({ ok: true, groupId: MINTED });
+    await p;
   });
 });
 
@@ -167,7 +374,7 @@ describe('the channel carries it', () => {
     const got = [];
     const handler = ch.messageHandler((m) => got.push(m));
     await handler('anna', { subtype: sent[0].subtype, threadId: 'x', text: 'dag', messageId: 'm3', pairInvite: 'onderling-invite://Y' });
-    expect(pair.onInvite).toHaveBeenCalledWith('anna', 'onderling-invite://Y');
+    expect(pair.onInvite).toHaveBeenCalledWith('anna', 'onderling-invite://Y', { persona: null });
     expect(got.map((m) => m.text)).toEqual(['dag']);
     await handler('anna', { subtype: sent[0].subtype, threadId: 'x', text: 'dag2', messageId: 'm4', pairRequest: true });
     expect(pair.onRequest).toHaveBeenCalledWith('anna', expect.anything());
@@ -176,14 +383,14 @@ describe('the channel carries it', () => {
     const chO = createContactThreadChannel({ sendToPeer: async () => {}, pair, openFor, now: () => 1 });
     const got2 = [];
     await chO.messageHandler((m) => got2.push(m))('anna', { subtype: sent[0].subtype, threadId: 'x', text: '', messageId: 'm5', sealed: { to: { version: 1 }, sealed: JSON.stringify({ text: 'psst', pairInvite: 'onderling-invite://Z' }), nonce: 'n' } });
-    expect(pair.onInvite).toHaveBeenLastCalledWith('anna', 'onderling-invite://Z');
+    expect(pair.onInvite).toHaveBeenLastCalledWith('anna', 'onderling-invite://Z', { persona: null });
     expect(got2.map((m) => m.text)).toEqual(['psst']);
   });
 });
 
 describe('the route (8b) — a message to a contact with a pair roster goes over it', () => {
   it('resolves to the contact\'s PRIMARY per-circle address on the pair roster with the roster\'s person key; null without a roster, or without them on it', async () => {
-    const id = pairCircleIdFor(ANNA, BEA);
+    const id = PAIR_AB;
     const rowsOf = (circles) => async (_a, op, args) => (op === 'listMyCircles' ? { circles: Object.keys(circles) }
       : op === 'listGroupMembers' ? { members: circles[args.groupId] ?? [] } : {});
     const withBea = rowsOf({ [id]: [{ webid: ANNA, circleAddress: 'anna@pair' }, { webid: BEA, circleAddress: 'bea@pair', circleAddresses: ['bea@pair', 'bea-box@pair'], personKey: { version: 2, pubKey: 'K2' } }] });
@@ -223,7 +430,7 @@ describe('the lens — the pair circle carries the persona the contact row names
     });
     const first = await pr.prepare(BEA, { name: 'bea' });
     expect(first?.pairInvite).toBeTruthy();
-    expect(shared).toEqual([[pairCircleIdFor(ANNA, BEA), 'werk']]);
+    expect(shared).toEqual([[PAIR_AB, 'werk']]);
   });
 
   it('a contact row with NO persona (predates the field) pushes nothing — never a silent default', async () => {
@@ -239,7 +446,7 @@ describe('the lens — the pair circle carries the persona the contact row names
     let resolveJoin;
     const sendPeerRedeem = vi.fn(() => new Promise((r) => { resolveJoin = r; }));
     const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, personaFor: async (webid) => (webid === ANNA ? 'buurt' : null) });
-    const id = pairCircleIdFor(ANNA, BEA);
+    const id = PAIR_AB;
     const p = pr.onInvite(ANNA, inviteFor(id));
     await vi.waitFor(() => expect(typeof resolveJoin).toBe('function'));
     resolveJoin({ ok: true, groupId: id });
@@ -254,8 +461,8 @@ describe('the lens — the pair circle carries the persona the contact row names
     callSkill.mockImplementation(async (app, op, args) => (op === 'listContacts' ? { items: [{ webid: BEA, persona: 'club' }] } : base(app, op, args)));
     const shared = [];
     const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn(), shareRelease: async (c, pid) => { shared.push([c, pid]); } });
-    await pr.prepare(BEA);
-    expect(shared).toEqual([[pairCircleIdFor(ANNA, BEA), 'club']]);
+    await pr.prepare(contactIdOf(BEA, 'club'));
+    expect(shared).toEqual([[PAIR_AB, 'club']]);
   });
 
   it('…read from the reply the WAIST really gives: full `contacts` beside the trimmed chat `items` (2026-09-24)', async () => {
@@ -270,7 +477,7 @@ describe('the lens — the pair circle carries the persona the contact row names
       : base(app, op, args)));
     const shared = [];
     const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn(), shareRelease: async (c, pid) => { shared.push([c, pid]); } });
-    await pr.prepare(BEA);
-    expect(shared).toEqual([[pairCircleIdFor(ANNA, BEA), 'club']]);
+    await pr.prepare(contactIdOf(BEA, 'club'));
+    expect(shared).toEqual([[PAIR_AB, 'club']]);
   });
 });

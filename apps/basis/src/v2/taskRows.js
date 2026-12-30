@@ -74,6 +74,18 @@ export function taskItemToStreamRow(item, { circleId = null } = {}) {
 }
 
 /**
+ * The item a tasks tab row stands for, as the line under an item is asked (`followItemDelivery(...).presentationOf`, or
+ * a shell's `itemDeliveryOf(item)`): the task's STORE id and its circle. The row's own id is `task-<id>`, which the
+ * follower never keeps, so a tab that asked by the row said nothing under a task added offline. Both tasks tabs ask by
+ * this.
+ * @param {object} row  a row from `buildTaskRows` / `taskItemToStreamRow`
+ * @returns {{id: string|null, circleId: string|null}}
+ */
+export function taskRowItem(row) {
+  return { id: row?.taskId ?? null, circleId: row?.circleId ?? null };
+}
+
+/**
  * The status a tasks tab row shows. A claimed task says who holds it ("claimed by Bram"; the viewer's own claim is
  * "you"), each holder named from the circle's roster through the reveal ladder (`memberLabelFor`), and one the roster
  * cannot place is "someone", never a key. Any other state, or a claim without a holder, is the plain status word.

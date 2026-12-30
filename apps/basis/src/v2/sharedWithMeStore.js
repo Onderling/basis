@@ -21,6 +21,7 @@
  * (unchanged). Dedupe is by copy id so a redelivered envelope — or the same copy seen on two devices — never
  * doubles a row.
  */
+import { storageName } from './storageRegister.js';   // every storage name from the one register
 import { sealedKeyValue } from './localStoreSeal.js';
 
 export function createSharedWithMeStore({ load, save } = {}) {
@@ -57,16 +58,15 @@ export function createSharedWithMeStore({ load, save } = {}) {
   };
 }
 
-/** localStorage-backed IO (web). Single key: `cc.sharedWithMe`. */
+/** localStorage-backed IO (web). Single key: `basis.sharedWithMe`. */
 export function localStorageSharedWithMeIo(storage = globalThis.localStorage) {
-  const KEY = 'cc.sharedWithMe';
+  const KEY = storageName('sharedWithMe');
   // SEALED at rest (ledger L1083: what others shared with the person), on web and phone alike
-  const kv = sealedKeyValue(storage, { name: 'shared with me', strict: true, resealAtStart: [KEY] });
+  const kv = sealedKeyValue(storage, { name: 'shared with me', kind: 'data', strict: true, resealAtStart: [KEY] });
   return {
     load: async () => {
       try {
-        const s = await kv.getItem(KEY);
-        return s ? JSON.parse(s) : null;
+        return await kv.getJson(KEY);   // not JSON = kept + refused + said
       } catch {
         return null;
       }

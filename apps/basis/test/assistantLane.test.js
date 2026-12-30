@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * The assistant's per-thread lane and its collect window.
  *
@@ -82,6 +83,8 @@ async function box({ interpret, collectMs = 20, llm = { invoke: async () => null
     manifestsByOrigin: { household: mockHouseholdManifest },
     allowedChatIds: '*', t: (k, p) => (p ? `${k}:${JSON.stringify(p)}` : k),
     gate: { evaluate: async () => ({ via: 'llm' }) }, interpret, llm, collectMs,
+    // the box's model is the confidential route it checked (`buildAssistantLlm`), so what was read goes to it
+    llmRoute: { kind: 'confidential', confidential: true, host: 'enclave.test' },
     walkLog: (e) => log.push(e),
   });
   await runner.start();

@@ -116,7 +116,7 @@ option for the chosen mode is missing or invalid. Per-option detail: the `@param
 **Kind:** function · **Import:** `createSealingBackend` from `'@onderling/pseudo-pod'`
 
 ```js
-createSealingBackend({ backend, getStrategy, onWarn = null, markScope = null, bindName = null } = {})
+createSealingBackend({ backend, getStrategy, onWarn = null, markScope = null, bindName = null, formerNames = [] } = {})
 ```
 
 Wrap a StorageBackend so everything written through it is sealed.
@@ -139,6 +139,7 @@ phrase. put/get are already async, so the first call is the natural moment to as
 - `[a.onWarn]` `(msg: string, err?: unknown) => void` — where an unopenable value is reported.
 - `[a.markScope]` `string` — the storage's own name, so the refusal outlives a new wrapper over the same storage
 - `[a.bindName]` `string` — the name sealed into each row (default `markScope`): stable across a moved folder
+- `[a.formerNames]` `string[]` — names this same store's rows were sealed under before a DECLARED rename (a `.data-break.json` names them): a row of this ref bound to one of them, opened with this device's own key, is the old build's and is dropped (deleted, said), not kept as unopened. The drop happens on whichever read reaches that row, at any time, not only on a start's first read. Any other row that will not open is kept.
 
 **Returns:** `object` — the same port, sealed
 

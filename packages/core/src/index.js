@@ -38,6 +38,7 @@ export { Bootstrap, deriveVaultAtRestKeyFrom } from './identity/Bootstrap.js';
 // identity step 3 — per-circle addresses (unlinkability layer)
 export { deriveCircleSeed, deriveCircleAddress, circleIdentity, deriveCircleId, deriveCircleRoot } from './identity/circleAddress.js';
 export { circleLinkMessage, signCircleLink, signCircleLinkFromSeed, verifyCircleLink, onEarlierCircleLink } from './identity/circleLink.js';
+export { derivePersonaNknSeed, nknAddressOfSeed, nknCardMessage, signNknCardProof, nknKeyMessage, signNknKeyProof, cardNknAddressHolds } from './identity/personaNkn.js';
 // The per-device derivation root + the root-signed delegation record (add-a-device):
 // owner root → profile seed → DEVICE seed → per-circle seed; each device presents distinct addresses.
 export {
@@ -54,13 +55,13 @@ export {
 export {
   CIRCLE_ADDRESS_ANNOUNCE_KIND, circleAddressAnnouncement, ownCircleAddressAnnouncement,
   ownCircleAddressAnnouncementFromSeed, verifyCircleAddressAnnouncement,
-  verifyCircleAddressAnnouncements,
+  verifyCircleAddressAnnouncements, verifyMemberProof, signMemberProof, memberProofVersion, memberProofMessage,
 } from './identity/circleAddressAnnouncement.js';
 // Proof of possession of an address, for whatever routes to it (DESIGN-boundary-authentication §7).
 // NOT circleLink: the verifier supplies a fresh nonce — see the header of addressPossession.js.
 export {
   ADDRESS_NONCE_BYTES, ADDRESS_CHALLENGE_TTL_MS, newAddressChallenge,
-  addressPossessionMessage, relayNameOf, relayOwnNames, isPrivateRelayName, signAddressPossession, signAddressPossessionFromSeed,
+  addressPossessionMessage, relayNameOf, relayOwnNames, isHomeNetworkHost, homeNetworkKind, relayAddressRefusal, signAddressPossession, signAddressPossessionFromSeed,
   circleAddressSigner, verifyAddressPossession,
 } from './identity/addressPossession.js';
 export { hashHex, hmacBase64Url } from './hashHex.js';
@@ -75,7 +76,7 @@ export {
 // (SDK pod layer), not kernel identity. Import them from '@onderling/pod-client'.
 // `core` no longer re-exports them (guarded by test/layering.enforcement.test.js).
 // AgentIdentity / Bootstrap (kernel identity) stay here.
-export { CloudBackup }                 from './identity/CloudBackup.js';
+export { CloudBackup, derivePassphraseKey, PROD_ARGON_OPTS } from './identity/CloudBackup.js';
 export { CloudAdapter, MemoryAdapter } from './identity/CloudAdapter.js';
 export {
   generateMnemonic,
@@ -118,11 +119,12 @@ export {
   SPINE_STMT_VERSION,
   spineSignedMessage,
   canonicalDeep,
+  RAIL_PAYLOAD_FIELDS,
 }                                            from './security/spineStatement.js';
 // The WRITE side: append a signed spine statement to a circle's store, chained to its author's own frontier.
 export { createSpineAppender, SPINE_STATEMENT_ITEM } from './security/spineAppender.js';
 // The membership HEAD folded from the spine chain (deny-wins, deterministic; who is member / who is admin).
-export { foldRoster, caretakerOrder, causalPlace, memberStatusFrom, MEMBER_PROPS_FIELDS, MEMBER_KINDS } from './security/rosterFold.js';
+export { foldRoster, membershipGrounds, caretakerOrder, causalPlace, memberStatusFrom, MEMBER_PROPS_FIELDS, MEMBER_KINDS } from './security/rosterFold.js';
 export {
   signEviction,
   verifyEviction,
@@ -196,7 +198,6 @@ export { generateTunnelKey,
          openTunnelOW }                from './security/tunnelSeal.js';
 export {
   ceremonyCommitment, authorityPubKeyB64Of, signCeremonyReveal, verifyCeremonyReveal, ceremonyRevealMessage,
-  signCeremonyCommitmentFromSeed, verifyCeremonyCommitmentDeclaration,
 } from './identity/ceremonyCommitment.js';
 export { createSignatureMemo, processSignatureMemo, createVerdictMemo, processVerdictMemo, exactVerdictKey } from './security/signatureMemo.js';   // verify-on-read checks each distinct signature once   // who may retire a device address: the owner root, at a ceremony
 export { ED25519_EDGE_VECTORS, ED25519_ACCEPTED, ed25519Disagreements } from './conformance/ed25519Conformance.js';   // the edge-case vectors a fast equation must agree on (shipped: the box and the web self-test with them)
@@ -205,8 +206,14 @@ export { secretboxSeal, secretboxOpen, useSecretbox, secretboxName, SECRETBOX_VE
 export { useSignatureEquation, signatureEquationName, verifyEd25519StrictBatch, strictSignatureShapeOk, signatureEquationBatches } from './crypto/ed25519Strict.js';   // a faster equation behind the one strict rule (the box: node:crypto; the web: WebCrypto's batch)
 export { createTimeSlice, TIME_SLICE_MS } from './timeSlice.js';   // long work gives the thread back   // verify-on-read checks each distinct signature once   // who may retire a device address: the owner root, at a ceremony
 export { CEREMONY_KINDS, ADDRESS_REVOKE_KIND, isCeremonyKind, ceremonyRevealFacts } from './security/ceremonyKinds.js';   // the kinds only the root may make, and what each reveal covers
+export { newFoundingNonce, circleIdOfFounding, foundingGivesId } from './identity/foundingId.js';   // a circle's id, made from the facts of its creation
+export { signJoinPair, verifyJoinPair } from './identity/joinPair.js';   // what a person brings when they join, signed by their member key
 export { PERSON_KEY_KIND, personKeyFacts, isSelfPersonKeyStatement, foldPersonKeys } from './security/personKeyFold.js';
 export { PERSON_KEY_VAULT_KEY, derivePersonKeySeed, derivePersonLinkKeySeed, personKeyPubKeyB64, signWithPersonKey, personKeyAnnouncement, loadPersonKey, storePersonKey, signPersonKeyLink, verifyPersonKeyChain, personKeyLinkMessage, sealToPersonKey, openFromPersonKey } from './identity/personKey.js';   // the rotating person key: derivation, the sealed-vault entry, the announcement shape   // the person's current (rotating) key per circle — the person-key head
+// the byte helpers for payloads that travel in a QR code (the contact card, the circle invite): one packing for both
+export { b64urlFromBytes, bytesFromB64url, rawOfB64url, rawOfHex, hexFromBytes, leb, unleb, utf8Bytes, utf8String,
+         writeField, readFields, base32FromBytes, bytesFromBase32, checksum, checkedBody, packValue, unpackValue } from './wire/fieldCodec.js';
+export { INVITE_SCHEME, encodeInviteUri, decodeInviteUri } from './wire/inviteWire.js';   // the circle invite a QR carries
 export { encode as b64encode,
          decode as b64decode }         from './crypto/b64.js';
 
@@ -215,6 +222,7 @@ export { Task }                                           from './protocol/Task.
 export { ping }                                           from './protocol/ping.js';
 export { sendMessage, handleMessage }                     from './protocol/messaging.js';
 export { sendHello, handleHello, forgetHello }            from './protocol/hello.js';
+export { WIRE_VERSION, MIN_WIRE, WIRE_FIELD, WIRE_REFUSAL, wireAccepted, isWireRefusal } from './protocol/wire.js';
 export { requestSkills, handleSkillDiscovery }            from './protocol/skillDiscovery.js';
 export { invokeAgentSkill, handleTaskRequest, handleTaskOneWay, tokenAgentKeyFor } from './protocol/taskExchange.js';
 export { subscribe, unsubscribe, publish, handlePubSub, setSubscribeAuthorizer, dropSubscriber }
@@ -250,6 +258,7 @@ export {
   isStandardRole,
   roleRank,
   isKnownRole,
+  isCircleAdminRole,
   registerCustomRole,
   unregisterCustomRole,
   canPromote,

@@ -8,12 +8,16 @@
  * Pure render — the host wires the store, `t`, and the back handler.
  */
 
-import { POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus } from '../../src/v2/connectionPoints.js';
+import { POINT_SOURCE_LABELS, POINT_STATUS_LABELS, pointStatus, pointCarriesLine, pointRemoveImpactLines } from '../../src/v2/connectionPoints.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { paintHeader } from './uiParts.js';
+import { CONTACT_NKN_CHOICES } from '../../src/v2/contactNkn.js';
 
 export function renderConnectionPoints(container, {
   points = [],
   t,
+  /** `(circleId) => name|null`: this device's name for a circle, so the "Carries:" line names circles, never ids. */
+  nameOf = null,
   onBack = null,
   onAdopt = null,
   onRemove = null,
@@ -29,24 +33,20 @@ export function renderConnectionPoints(container, {
   onAdd = null,
   /** A locale key for what went wrong with the last add, or null. */
   addError = null,
+  /** The NKN section (`nknSettingsState`), or null when NKN cannot be switched here. */
+  nkn = null,
+  /** `(scope, choice) => void`: this profile's always (always · off), or my own devices (off · a period · always). */
+  onSetNkn = null,
 } = {}) {
   const tr = translatorOr(t, 'circleConnectionPoints.js');
   container.innerHTML = '';
   container.classList.add('circle-points');
 
-  if (onBack) {
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'cc-btn cc-btn--quiet circle-points__back';
-    back.textContent = tr('circle.back');
-    back.addEventListener('click', onBack);
-    container.appendChild(back);
-  }
-
-  const title = document.createElement('h2');
-  title.className = 'circle-points__title';
-  title.textContent = tr('circle.nearbyScreen.points_title');
-  container.appendChild(title);
+  // the page header (the shared part): back to Settings › Connection, where its door is
+  container.appendChild(paintHeader({
+    back: onBack ? { label: tr('circle.settings_home.connection'), onBack } : null,
+    title: tr('circle.nearbyScreen.points_title'),
+  }, { hooks: { back: 'circle-points__back', title: 'circle-points__title' } }));
 
   const intro = document.createElement('div');
   intro.className = 'circle-points__intro';
@@ -60,6 +60,7 @@ export function renderConnectionPoints(container, {
     empty.textContent = tr('circle.nearbyScreen.points_empty');
     container.appendChild(empty);
     appendAddForm(container, { tr, onAdd, addError });   // …but someone running their own relay may want to.
+    appendNknSection(container, { tr, nkn, onSetNkn });
     return container;
   }
 
@@ -102,9 +103,7 @@ export function renderConnectionPoints(container, {
     // The both-ways mapping, from this side: what rides this point.
     const carries = document.createElement('div');
     carries.className = 'circle-points__carries';
-    carries.textContent = point.circles.length
-      ? tr('circle.nearbyScreen.point_carries', { circles: point.circles.join(', ') })
-      : tr('circle.nearbyScreen.point_carries_none');
+    carries.textContent = pointCarriesLine(point, { nameOf, t: tr });
     el.appendChild(carries);
 
     const bar = document.createElement('div');
@@ -133,21 +132,21 @@ export function renderConnectionPoints(container, {
       warn.className = 'circle-points__impact';
       warn.setAttribute('role', 'alert');
 
-      const cutOff = removing.losesReachability ?? [];
-      const stillOk = removing.stillReachable ?? [];
+      // each circle by its name, as the "Carries:" line gives it (connectionPoints.js), never its id
+      const lines = pointRemoveImpactLines(removing, { nameOf, t: tr });
 
       // Rendered as two statements. A circle left with no other point is CUT OFF; one with an alternative
       // is merely inconvenienced, and collapsing them would let the severe case hide inside the mild one.
-      if (cutOff.length) {
+      if (lines.cutOff) {
         const bad = document.createElement('div');
         bad.className = 'circle-points__impact-cutoff';
-        bad.textContent = tr('circle.nearbyScreen.remove_cuts_off', { circles: cutOff.join(', ') });
+        bad.textContent = lines.cutOff;
         warn.appendChild(bad);
       }
-      if (stillOk.length) {
+      if (lines.stillOk) {
         const ok = document.createElement('div');
         ok.className = 'circle-points__impact-ok';
-        ok.textContent = tr('circle.nearbyScreen.remove_still_ok', { circles: stillOk.join(', ') });
+        ok.textContent = lines.stillOk;
         warn.appendChild(ok);
       }
       // Removing the live point drops the connection until another is chosen — its own event, even when
@@ -158,7 +157,7 @@ export function renderConnectionPoints(container, {
         wasActive.textContent = tr('circle.nearbyScreen.remove_was_active');
         warn.appendChild(wasActive);
       }
-      if (!cutOff.length && !stillOk.length && !removing.wasActive) {
+      if (!lines.cutOff && !lines.stillOk && !removing.wasActive) {
         const none = document.createElement('div');
         none.className = 'circle-points__impact-none';
         none.textContent = tr('circle.nearbyScreen.remove_nothing');
@@ -186,7 +185,52 @@ export function renderConnectionPoints(container, {
   }
 
   appendAddForm(container, { tr, onAdd, addError });
+  appendNknSection(container, { tr, nkn, onSetNkn });
   return container;
+}
+
+/** NKN on this screen (decision 2026-12-03): this profile always, my own devices, and nobody-can-reach in plain words. */
+function appendNknSection(container, { tr, nkn, onSetNkn }) {
+  if (!nkn || typeof onSetNkn !== 'function') return;
+  const box = document.createElement('section');
+  box.className = 'circle-points__nkn';
+  const h = document.createElement('h3');
+  h.textContent = tr('circle.nkn.settings_title');
+  box.appendChild(h);
+  if (nkn.nobodyCanReach) {
+    const p = document.createElement('p');
+    p.className = 'circle-points__nkn-nobody';
+    p.textContent = tr('circle.vandaag.onboarding_reach_nobody');
+    box.appendChild(p);
+  }
+  const always = document.createElement('label');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';   // sets: op:setNknChoice — this profile's NKN, always or off
+  cb.className = 'circle-points__nkn-always';
+  cb.checked = nkn.personaAlways === true;
+  cb.addEventListener('change', () => onSetNkn('persona', cb.checked ? 'always' : 'off'));
+  always.append(cb, document.createTextNode(` ${tr('circle.nkn.settings_persona')}`));
+  box.appendChild(always);
+  const own = document.createElement('label');
+  own.append(document.createTextNode(`${tr('circle.nkn.settings_own_devices')} `));
+  const pick = document.createElement('select');
+  pick.className = 'circle-points__nkn-own';
+  for (const choice of CONTACT_NKN_CHOICES) {
+    const o = document.createElement('option');
+    o.value = choice;
+    o.textContent = tr(`circle.nkn.choice_${choice}`);
+    pick.appendChild(o);
+  }
+  pick.value = nkn.ownDevices ?? 'off';
+  pick.addEventListener('change', () => onSetNkn('ownDevices', pick.value));
+  own.appendChild(pick);
+  box.appendChild(own);
+  if (nkn.ownDevicesEnded) {
+    const p = document.createElement('p');
+    p.textContent = tr('circle.nkn.settings_own_ended');
+    box.appendChild(p);
+  }
+  container.appendChild(box);
 }
 
 /**

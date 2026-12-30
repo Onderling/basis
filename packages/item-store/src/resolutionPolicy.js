@@ -135,10 +135,14 @@ export function createResolutionRegistry() {
      * Declare a FIELD-SET of `itemType` that merges by its own clock field `clock` (a number: the time the set last
      * changed). The clock and every field of the set resolve `field-clock`. A field belongs to one set at most.
      */
-    declareFieldClock(itemType, clock, fields = []) {
+    declareFieldClock(itemType, clock, fields = [], { stamped = false } = {}) {
       if (typeof itemType !== 'string' || !itemType) throw new Error('resolutionRegistry.declareFieldClock: itemType (string) required');
       if (typeof clock !== 'string' || !clock) throw new Error('resolutionRegistry.declareFieldClock: clock (string) required');
-      if (!OWN_SCOPE_TYPES.includes(itemType)) {
+      // A STAMPED set's clock is the store's own counter, stamped by the store on a local write that changes the set, and
+      // on merge never counts as newer than its row's own clock (`mergeFieldClocks`): a writer can make one set win only
+      // as far as they can already make the whole row win. That is what makes it safe in a circle, where a writer-stamped
+      // time is not (a member could stamp a far future and win that set for good).
+      if (!stamped && !OWN_SCOPE_TYPES.includes(itemType)) {
         throw new Error(`resolutionRegistry.declareFieldClock: "${itemType}" is not an own-devices type — a writer-stamped clock is safe only among one person's own devices (OWN_SCOPE_TYPES)`);
       }
       const list = Array.isArray(fields) ? fields.filter((f) => typeof f === 'string' && f) : [];
@@ -147,7 +151,7 @@ export function createResolutionRegistry() {
       for (const f of [clock, ...list]) {
         if (taken.has(f)) throw new Error(`resolutionRegistry.declareFieldClock: (${itemType}, ${f}) is already in a field-clock set`);
       }
-      sets.push(Object.freeze({ clock, fields: Object.freeze([...list]) }));
+      sets.push(Object.freeze({ clock, fields: Object.freeze([...list]), ...(stamped ? { stamped: true } : {}) }));
       clockSets.set(itemType, sets);
       for (const f of [clock, ...list]) put(itemType, f, RESOLUTION.FIELD_CLOCK);
       return api;
@@ -184,7 +188,7 @@ export function createResolutionRegistry() {
 
     /** The field-clock sets declared for `itemType` (`[{ clock, fields }]`, a copy; empty when none). */
     fieldClocksOf(itemType) {
-      return (clockSets.get(itemType) ?? []).map((s) => ({ clock: s.clock, fields: [...s.fields] }));
+      return (clockSets.get(itemType) ?? []).map((s) => ({ clock: s.clock, fields: [...s.fields], ...(s.stamped ? { stamped: true } : {}) }));
     },
 
     /** The declared resolution for `(itemType, field)`, or the conservative content default. */
@@ -230,7 +234,7 @@ export function defaultResolutionRegistry() {
   for (const type of CANONICAL_CLAIMS) for (const f of CLAIM_FIELDS) r.declare(type, f, RESOLUTION.CLAIM);
   // the field-clock sets the canonical types declare (the type is where a per-field rule is stated)
   for (const [type, sets] of Object.entries(CANONICAL_FIELD_CLOCKS)) {
-    for (const s of sets) r.declareFieldClock(type, s.clock, s.fields);
+    for (const s of sets) r.declareFieldClock(type, s.clock, s.fields, { stamped: s.stamped === true });
   }
   // …and the grow-only sets they declare (a union, pruned by a shared floor)
   for (const [type, sets] of Object.entries(CANONICAL_SET_UNIONS)) {

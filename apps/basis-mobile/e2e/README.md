@@ -29,12 +29,13 @@ Target an attached phone instead, named by its adb serial:
 DETOX_ADB_NAME=<serial> npm run detox:test:attached
 ```
 
-Walks that TYPE through adb (`input text`, e.g. the "+" walks) find the phone by `ANDROID_SERIAL`, not by Detox's device
-name; set it to the same serial, or they look for an emulator and every typed step fails with `device not found`.
+Walks that call adb themselves (`input text`, `reverse`: the "+" walks) name the phone by `ANDROID_SERIAL`, else by
+Detox's `DETOX_ADB_NAME` (`adbSerial` in support/ui.js): with two devices attached an adb call without a serial is
+refused.
 
 Walks that delete the app (`emulatorOnly` in `support/ui.js`) run on an emulator, or on an agreed TEST phone the run
 names: `E2E_WIPE_OK=<serial> npx detox test -c android.attached.release --device-name <serial> …`. Two locks
-(`support/wipeOk.js`): the serial must be on its agreed list (today only the test Samsung) AND be named; a personal
+(`support/wipeOk.js`): the serial must be on its agreed list (today the test Samsung and the Fairphone's test install) AND be named; a personal
 phone is refused whatever a run says.
 
 ## What's covered
@@ -44,6 +45,8 @@ phone is refused whatever a run says.
 | `launcherBoot.test.js` | a fresh install boots to the help circle · a restart lands on the launcher (no welcome, no recovery words) · `/contacts` in a circle's composer opens the contacts panel |
 | `walkFixes20261008.test.js` | the phone walk of 2026-10-08 (circle opens, no empty flash, a person's thread actions on screen) |
 | `circleDefault.test.js` · `_hello.test.js` | the launcher is the default screen |
+| `firstMemberJoins.test.js` | after a restart, a new circle's first member joins from the invite opened again from the circle's menu (Bram: a relay peer) |
+| `joinNoAnswer.test.js` | a join whose redeem gets no answer says "No admin is online right now" beside the Join button, and never as a code |
 | `circleScreens.test.js` | Availability under Me, its Save returns to Me |
 
 ## State of the suite (Detox survey 2026-10-09; L251 2026-10-20 — release APK, headless emulator)
@@ -58,6 +61,7 @@ Retired with L251 (they drove the classic chat shell, which a person can no long
 | `circleDefault` | ✅ 1 | the launcher is the default (the "← chat" test retired with the affordance) |
 | `circleScreens` | ✅ 2/2 | rewritten: Availability lives under Me, its Save returns to Me |
 | `launcherBoot` | ✅ 3/3 (L251, 2026-10-20) | replaces `coldBoot`, `restartSurvival`, `slashRoundtrip` on the launcher and the circle composer |
+| `plusOffersWhatIsOn` | ✅ 4/4 (Samsung, 2026-12-21) | the circle's "+" offers ask, offer and lend (no bookmark for them) and nothing of tasks when the circle has tasks off; the announcement only where the phone is admin (not in Bram's circle, there in one it made); the test peer's `--features lists,-tasks` switches a feature off |
 
 Run: `npx detox test --configuration android.emu.release --reuse -- --no-watchman` (Watchman on this box fails
 "non-recoverable" now and then; Jest's own crawler is fine). Build with `:app:` tasks only (see the gotchas doc).

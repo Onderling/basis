@@ -41,8 +41,9 @@ a box is one directory, one compose project (`onderling`) and one timer, and a s
 all three.
 
 Which roles SHOULD share a machine is a different question, and one pairing is wrong outside a test:
-**your own always-on device (`assistant`, the `personal` profile) does not belong on the machine that runs
-the public relay.** The relay box has 80 and 443 open to the world by design; the device holds the person's
+**your own always-on device (`assistant`, the `personal` profile: your companion, as docs/architecture.md defines
+it) does not belong on the machine that runs the public relay.** A household bot's box (`ONDERLING_PROFILE_KIND=function`)
+is the bot's node, not a companion. The relay box has 80 and 443 open to the world by design; the device holds the person's
 profile keys, their contacts' keys and the content of every circle they are in, and needs no open port at
 all — it only dials out. Putting the thing that holds the keys on the one machine that is exposed is the
 pairing to avoid; a second small VPS is the cheap fix. (A co-located device also rebuilds the whole app image
@@ -51,7 +52,10 @@ Reaching the relay from a role on the same box works by its public name (`wss://
 2026-09-18 from inside a container: 8/8 smoke); the internal name `ws://relay:8787` also connects but is
 the URL the device would then ADVERTISE on its contact card, which nobody outside can dial — use the public name.
 
-## A household's agenda links (the companion serves them, through the relay)
+## A household's agenda links (the `companion` role serves them, through the relay)
+
+The `companion` role below is the companion-node app, which is being retired: serving these files becomes a role of
+its own. Until then, "the companion" in this section means that role, not your always-on device.
 
 A household bot can give each person their agenda as a link for a calendar app (`/agenda-link`, behind the admin's
 `/huishouden agenda on`). The files are kept by the household's **companion**, sealed to a key only each link carries
@@ -157,8 +161,9 @@ reads it on the box (`tail /opt/onderling/box.log`, or under `BOX_DIR`). Anythin
    `rolledBack: true` + the failing role, log it, and send one Telegram line when `BOX_ALERT_TG_TOKEN` +
    `BOX_ALERT_TG_CHAT` are set in `.env`.
 
-A release whose tag message contains `RESET` (a data reset by the no-backwards-compat rule) is refused
-until the box is run with `ALLOW_RESET=1`. **`ROLLBACK=1 update.sh`** is the way back by hand, for a release whose
+A release whose annotated tag has `RESET` in its FIRST line (a data reset by the no-backwards-compat rule) is refused
+until the box is run with `ALLOW_RESET=1`. The tag comes after the merge and the box looks every minute, so `touch HOLD`
+before the merge and `rm HOLD` after the tag; `npm run release:check` asks for both when a data break is declared. **`ROLLBACK=1 update.sh`** is the way back by hand, for a release whose
 health gate was green but which the household says is wrong: it returns to `previousGood` (the version before the
 newest green one), which becomes `lastGood` again; the abandoned release is not taken again, a newer one is. `FORCE=1 update.sh` rebuilds without a new sha (the first
 bring-up uses it). Run by hand: `sudo -u onderling BOX_DIR=/opt/onderling bash /opt/onderling/repos/basis/deploy/box/update.sh`.
@@ -221,6 +226,14 @@ Telegram hears it once at the third failure and once at the hold, when `TG_BOT_T
 box over from the phrase: stop the container, move the data folder aside (keep it), and run the enrol (`--enrol`) on an
 empty folder; its circles come back from the members. The enrol never counts as a failed start.
 
+**Its own history back (same release):** the assistant mirrors its record into a sealed folder on its shelf,
+`exports/history/` in the assistant's volume, which every snapshot carries. Between the enrol and the first start,
+restore a snapshot (below) and copy that folder from it into the new data folder (`exports/history/`); the first start
+then reads it back as a phone reads its pod: its circles, its reminder marks (so nothing is said twice), and each
+thread's memory and language setting. The people's conversations with the bot are not in it (a forget is final). A
+folder from another release with a data break is not read: the box sets it aside (`exports/history-other-version-…`)
+and says so in its log; across a break only the household file crosses.
+
 ## Backups (role `backup`)
 
 A restic sidecar snapshots every box volume (relay, pod, companion, assistant, feedback, caddy) plus
@@ -232,7 +245,8 @@ prunes and verifies. No target files ⇒ the run says so and backs up nothing. R
 **What a restore needs: two secrets, both kept OFF the box.** The restic password (in the target's `.env`) opens the
 snapshot; the vault passphrase (`BOX_VAULT_PASSPHRASE` in `/opt/onderling/.env`) opens the sealed stores inside it. The
 `.env` is not in any snapshot — the backup mounts the named volumes and `state.json` only — so a leaked snapshot alone
-opens nothing. Keep a copy of both somewhere other than the box. What never enters a snapshot at all (`backup.sh`,
+opens nothing. The vault passphrase also opens the history folder (`exports/history/`): it is sealed to a key the
+vaults hold, as the other stores are. Keep a copy of both somewhere other than the box. What never enters a snapshot at all (`backup.sh`,
 `DEVICE_ONLY`): the device runner's push store and any `vault.passphrase` a box made before still holds.
 
 **The vault passphrase.** `install.sh` writes it into `.env` (a new box gets a fresh one; a box made before kept it as

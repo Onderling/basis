@@ -20,14 +20,14 @@ import { bootAppCircle, untilTrue, addressOf, coreAgentOf } from './_app.mjs';
 
 export const name = 'J-filewire (big payloads chunk under the wire limit and arrive whole)';
 
-const CIRCLE = 'e2e-filewire';
+let CIRCLE;
 
 export async function run({ relayUrl }) {
   const { results, check } = checker();
   let circle = null;
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram'] });
     const [anne, bram] = circle.people;
 
     // Bram's app boundary: payloads with no dedicated handler land in the harness's `received` sink —

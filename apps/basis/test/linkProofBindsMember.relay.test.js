@@ -13,7 +13,7 @@ import {
 } from './support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../src/v2/householdRosterPairing.js';
 
-const GID = 'link-binds-member';
+let GID;
 
 describe('a circle link proof names the member', () => {
   let A; let B; let C;
@@ -22,7 +22,7 @@ describe('a circle link proof names the member', () => {
   it('a member who copies another member\'s address and proof onto their own row is refused; the address stays the other member\'s', async () => {
     [A, B, C] = await Promise.all([bootRealAgentNode('A'), bootRealAgentNode('B'), bootRealAgentNode('C')]);
     await connectNodesOverBus([A, B, C]);
-    await createCircle(A, { groupId: GID, name: 'Link' });
+    await createCircle(A, { setId: (id) => { GID = id; }, name: 'Link' });
     await joinExistingCircle(A, B, { groupId: GID, handle: 'bee' });
     await joinExistingCircle(A, C, { groupId: GID, handle: 'cee' });
     await bindCircleAddresses([A, B, C], GID);

@@ -31,15 +31,15 @@ test('opens on Vandaag; a block moved in "Pas aan" stays moved after a reload', 
   // "Pas aan": move the first block down — a screen op (kept, logged, undoable)
   await page.locator('.circle-vandaag__customise').click();
   await page.locator('.vandaag-customise [data-act="down"]').first().click();
-  await page.locator('.vandaag-customise [data-act="done"]').click();
+  await page.locator('.cc-window__close').click();
   await expect.poll(() => blockIds(page), { timeout: 20_000 }).toEqual([b, a, c, d]);
   await page.reload();
   await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => blockIds(page), { timeout: 20_000 }).toEqual([b, a, c, d]);
   // …and "Ongedaan maken" puts it back
   await page.locator('.circle-vandaag__customise').click();
-  await page.locator('.vandaag-customise [data-act="undo"]').click();
-  await page.locator('.vandaag-customise [data-act="done"]').click();
+  await page.locator('.cc-window__foot [data-act="undo"]').click();
+  await page.locator('.cc-window__close').click();
   await expect.poll(() => blockIds(page), { timeout: 20_000 }).toEqual([a, b, c, d]);
   expect(errs).toEqual([]);
 });
@@ -65,15 +65,17 @@ test('a notes block added in "Pas aan" takes a labels filter, kept after a reloa
   await page.goto('/');
   await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
   await page.locator('.circle-vandaag__customise').click();
-  await page.locator('.vandaag-customise [data-act="add"]').filter({ hasText: /^(Notities|Notes)$/ }).click();
+  await page.locator('.vandaag-customise__line[data-type="notes"] [data-act="add"]').click();
   const labels = page.locator('.vandaag-customise input[data-control="labels"]');
   await expect(labels).toBeVisible({ timeout: 10_000 });
   await labels.fill('Werk, thuis');
   await labels.blur();
   await expect(page.locator('.vandaag-customise input[data-control="labels"]')).toHaveValue('werk, thuis', { timeout: 10_000 });
-  await page.locator('.vandaag-customise [data-act="done"]').click();
+  await page.locator('.cc-window__close').click();
   await page.reload();
   await expect(page.locator('.circle-vandaag__head')).toBeVisible({ timeout: 20_000 });
   await page.locator('.circle-vandaag__customise').click();
+  // every block starts closed: the notes block (the last one) opens to show its labels
+  await page.locator('.vandaag-customise .vandaag-customise__line[data-block-id] [data-act="open"]').last().click();
   await expect(page.locator('.vandaag-customise input[data-control="labels"]')).toHaveValue('werk, thuis');
 });

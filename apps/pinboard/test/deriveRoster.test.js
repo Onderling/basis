@@ -7,7 +7,7 @@
  * `confirmedBy`, display-field left-join, and key backfill from the trail.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { signSpine, AgentIdentity, deriveCircleAddress, signCircleLinkFromSeed, Bootstrap } from '@onderling/core';
+import { signJoinPair, signSpine, AgentIdentity, deriveCircleAddress, signCircleLinkFromSeed, Bootstrap } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { deriveRoster, proveLinksAhead } from '../src/lib/deriveRoster.js';
 
@@ -151,15 +151,16 @@ describe('deriveRoster', () => {
       expect(b.circleAddresses, 'both proven addresses, primary first').toEqual([addrOf(1), addrOf(2)]);
     });
 
-    it('the CEREMONY COMMITMENT rides the row (who may retire this member: their owner root)', () => {
+    it('the CEREMONY COMMITMENT on the row (who may retire this member: their owner root) is what they brought when they joined', () => {
       const commitment = 'c0ffee'.padEnd(64, '0');
       const roster = deriveRoster({
-        redemptions: [redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1), ceremonyCommitment: commitment })],
+        redemptions: [redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1) })],
+        joinPairs: { B: { commitment, personKey: { version: 1, pubKey: 'B-1' }, hash: 'h' } },
       });
       expect(roster.find((m) => m.webid === 'B').ceremonyCommitment).toBe(commitment);
-      // absent on the trail → absent on the row (a row without one cannot be revoked by statement — deny)
+      // brought nothing → nothing on the row, also when the trail row says one (a row without one cannot be revoked by statement — deny)
       const bare = deriveRoster({
-        redemptions: [redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1) })],
+        redemptions: [redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1), ceremonyCommitment: commitment })],
       });
       expect(bare.find((m) => m.webid === 'B').ceremonyCommitment).toBeUndefined();
     });
@@ -301,20 +302,12 @@ describe('deriveRoster', () => {
       expect('circleAddresses' in b).toBe(false);
     });
 
-    it('maxDevicesPerMember caps the projected set — earliest devices keep their place', () => {
-      const redemptions = [
-        redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1) }),
-        redemption({ redeemedBy: 'B', circleAddress: addrOf(2), circleAddressProof: proofOf(2) }),
-        redemption({ redeemedBy: 'B', circleAddress: addrOf(3), circleAddressProof: proofOf(3) }),
-      ];
-      const capped = deriveRoster({ redemptions, rules: { maxDevicesPerMember: 2 } });
-      expect(capped.find((m) => m.webid === 'B').circleAddresses).toEqual([addrOf(1), addrOf(2)]);
-      // cap 1 = the "no multiple devices" circle: only the primary projects
-      const single = deriveRoster({ redemptions, rules: { maxDevicesPerMember: 1 } });
-      expect(single.find((m) => m.webid === 'B').circleAddresses).toEqual([addrOf(1)]);
-      // no cap declared (or nonsense) → unlimited, exactly as before
-      const open = deriveRoster({ redemptions, rules: { maxDevicesPerMember: 0 } });
-      expect(open.find((m) => m.webid === 'B').circleAddresses).toEqual([addrOf(1), addrOf(2), addrOf(3)]);
+    it('no rule of the circle\'s cuts a member\'s addresses: one address per persona per circle, so there is no device count to cap', () => {
+      // A circle once capped each member's devices (`maxDevicesPerMember`). Since one address per persona per circle
+      // (decisions.md 2026-10-31) a person's devices share the address, so the cap counted nothing; it was removed.
+      const redemptions = [1, 2, 3].map((i) => redemption({ redeemedBy: 'B', circleAddress: addrOf(i), circleAddressProof: proofOf(i) }));
+      const row = deriveRoster({ redemptions, rules: { maxDevicesPerMember: 1 } }).find((m) => m.webid === 'B');
+      expect(row.circleAddresses).toEqual([addrOf(1), addrOf(2), addrOf(3)]);
     });
   });
 
@@ -339,6 +332,39 @@ describe('deriveRoster', () => {
       expect(ids).toContain(founder.pubKey);
       expect(ids).toContain(cor.pubKey);
       expect(ids).not.toContain(bea.pubKey);
+    });
+
+    it('a REMOVED member\'s later statements are stored but change nothing: no role, no evict, no way back in by its own join', async () => {
+      // The membership lane does not refuse by today's roster (that lane is where the roster comes from, and a statement
+      // made before a removal that lands late must still count): so the fold is where a removed author has no effect.
+      const founder = await AgentIdentity.generate(new VaultMemory());
+      const bea = await AgentIdentity.generate(new VaultMemory());
+      const cor = await AgentIdentity.generate(new VaultMemory());
+      const base = {
+        redemptions: [
+          redemption({ redeemedBy: bea.pubKey, signingPublicKey: bea.pubKey }),
+          redemption({ redeemedBy: cor.pubKey, signingPublicKey: cor.pubKey }),
+        ],
+        founderWebids: [founder.pubKey],
+      };
+      // bea came in as every member does since the membership rider: her own join, naming her redemption row
+      const beaJoin = signSpine(bea, { kind: 'join', circleId: 'g1', subject: bea.pubKey, payload: { redemptionRef: 'r-bea' } }).body;
+      const removed = [beaJoin, signSpine(founder, { kind: 'evict', circleId: 'g1', subject: bea.pubKey, deps: [beaJoin.hash] }).body];
+      const shape = (r) => r.map((m) => [m.webid, m.role ?? null]).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
+      const before = shape(deriveRoster({ ...base, spineStatements: removed }));
+      for (const [kind, subject, payload] of [
+        ['role', bea.pubKey, { role: 'admin' }],
+        ['role', cor.pubKey, { role: 'admin' }],
+        ['evict', cor.pubKey, undefined],
+        ['join', bea.pubKey, { redemptionRef: 'r-bea' }],   // her OLD row again: a redemption admits once
+        ['join', bea.pubKey, {}],
+        ['member-props', bea.pubKey, { handle: 'still here' }],
+      ]) {
+        // signed AFTER the evict, having seen it (a dep on it): it folds at a greater depth, not concurrently (where a
+        // removal would win anyway and prove nothing)
+        const late = signSpine(bea, { kind, circleId: 'g1', subject, parent: beaJoin.hash, deps: [removed[1].hash], ...(payload ? { payload } : {}) }).body;
+        expect(shape(deriveRoster({ ...base, spineStatements: [...removed, late] })), `the removed member's ${kind} on ${subject === bea.pubKey ? 'itself' : 'cor'} changed the roster`).toEqual(before);
+      }
     });
 
     it('the AUTHORITATIVE fold admits a folded-in member ahead of their trail row (the rider cutover)', async () => {
@@ -537,15 +563,17 @@ describe('the roster row carries the member\'s CURRENT person key (the person-ke
 });
 
 describe('the FIRST person key rides the join (option A) — the row carries it before any ceremony', () => {
-  it('a join-carried key lands on the row; a root-revealed statement supersedes it', () => {
-    const base = { redemptions: [redemption({ redeemedBy: 'B', circleAddress: 'addrB' })] };
-    const fromJoin = deriveRoster({ ...base, spineStatements: [{ kind: 'join', author: 'B', subject: 'B', payload: { redemptionRef: 'r', personKey: { version: 1, pubKey: 'B-1' } } }] });
-    expect(fromJoin.find((m) => m.webid === 'B').personKey).toEqual({ version: 1, pubKey: 'B-1' });
-    const rotated = deriveRoster({ ...base, spineStatements: [
-      { kind: 'join', author: 'B', subject: 'B', payload: { redemptionRef: 'r', personKey: { version: 1, pubKey: 'B-1' } } },
-      { kind: 'person-key', author: 'B', subject: 'B', payload: { version: 2, pubKey: 'B-2' } },
-    ] });
-    expect(rotated.find((m) => m.webid === 'B').personKey).toEqual({ version: 2, pubKey: 'B-2' });
+  it('the key a member brought, on the join an admin signed, lands on the row; one only written there does not; a root-revealed statement supersedes it', async () => {
+    const founder = await AgentIdentity.generate(new VaultMemory());
+    const bea = await AgentIdentity.generate(new VaultMemory());
+    const base = { redemptions: [redemption({ redeemedBy: bea.pubKey, signingPublicKey: bea.pubKey })], founderWebids: [founder.pubKey], foldAuthoritative: true };
+    const joined = (payload) => signSpine(founder, { kind: 'join', circleId: 'g1', subject: bea.pubKey, payload }).body;
+    const keyOf = (spineStatements) => deriveRoster({ ...base, spineStatements }).find((m) => m.webid === bea.pubKey)?.personKey;
+    expect(keyOf([joined({ personKey: { version: 1, pubKey: 'written' } })])).toBeUndefined();
+    const join = joined({ joinPair: signJoinPair(bea, { circleId: 'g1', commitment: 'c', personKey: { version: 1, pubKey: 'bea-1' } }) });
+    expect(keyOf([join])).toEqual({ version: 1, pubKey: 'bea-1' });
+    const rotated = signSpine(bea, { kind: 'person-key', circleId: 'g1', subject: bea.pubKey, parent: join.hash, payload: { authorRef: bea.pubKey, version: 2, pubKey: 'bea-2' } }).body;
+    expect(keyOf([join, rotated])).toEqual({ version: 2, pubKey: 'bea-2' });
   });
 });
 

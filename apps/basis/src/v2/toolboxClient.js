@@ -18,6 +18,7 @@
  * speaks current A2A, so the two do not share code.
  */
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { imageMime } from './mediaType.js';   // the picture types a box hands on, by their first bytes (never svg)
 
 /** How long one tool call may take before it is given up (a filtered search fetches details first). */
 export const TOOL_CALL_TIMEOUT = param({ key: 'tools.callTimeoutMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });
@@ -153,13 +154,30 @@ export function priceCents(price) {
   return Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
 }
 
-/** The picture types a box hands on, by their first bytes (never by a header or a name; never svg). */
-function imageMime(bytes) {
-  const b = bytes;
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) return 'image/png';
-  if (b.length >= 12 && String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP') return 'image/webp';
-  return null;
+/**
+ * The order a reply's pictures come in, as row indices: each shop's card rows first (the first TOOL_CARDS_PER_GROUP of
+ * each `seller`), then the rest as they came. The count of pictures is spent in this order, and a screen's pictures
+ * are left out from its end when an answer must shrink to fit.
+ * @param {Array<{seller?: string|null}>} rows
+ * @returns {number[]}
+ */
+export function thumbOrder(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const seen = new Map();
+  const isCard = list.map((x) => { const s = String(x?.seller ?? ''); const n = seen.get(s) ?? 0; seen.set(s, n + 1); return n < TOOL_CARDS_PER_GROUP; });
+  return [...list.keys()].filter((i) => isCard[i]).concat([...list.keys()].filter((i) => !isCard[i]));
+}
+
+/**
+ * The things' identifiers in picture order (`thumbOrder`), each once: the order a screen's `thumbs` map is meant in. The
+ * map's own key order cannot carry it (an object lists whole-number keys first, ascending), so whoever builds the map
+ * and whoever shrinks it both take the order from here.
+ * @param {Array<{seller?: string|null, ref?: {ref?: string}}>} rows  rows as `readItemList` reads them
+ * @returns {string[]}
+ */
+export function thumbIdsInOrder(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  return [...new Set(thumbOrder(list).map((i) => list[i]?.ref?.ref).filter((id) => typeof id === 'string' && id))];
 }
 
 /**
@@ -177,11 +195,8 @@ export async function fetchThumbs(items, { endpoint, key = null, fetch = globalT
   let origin = null;
   try { origin = new URL(endpoint).origin; } catch { origin = null; }
   const rows = Array.isArray(items) ? items : [];
-  // the order the count is spent in: each shop's card rows, then the others as they came
-  const seen = new Map();
-  const isCard = rows.map((x) => { const s = String(x?.seller ?? ''); const n = seen.get(s) ?? 0; seen.set(s, n + 1); return n < TOOL_CARDS_PER_GROUP; });
   const sameHost = (x) => { const url = typeof x?.image === 'string' ? x.image : null; try { return Boolean(url && origin && new URL(url).origin === origin); } catch { return false; } };
-  const chosen = new Set([...rows.keys()].filter((i) => isCard[i]).concat([...rows.keys()].filter((i) => !isCard[i])).filter((i) => sameHost(rows[i])).slice(0, THUMB_MAX_COUNT));
+  const chosen = new Set(thumbOrder(rows).filter((i) => sameHost(rows[i])).slice(0, THUMB_MAX_COUNT));
   const one = async (url) => {
     // `within` answers {value} · {error} · {timedOut}: only a value goes on
     const got = await within(timeoutMs, Promise.resolve().then(() => fetch(url, { method: 'GET', redirect: 'error', headers: { Accept: 'image/jpeg, image/png, image/webp', ...(key ? { authorization: `Bearer ${key}` } : {}) } })));

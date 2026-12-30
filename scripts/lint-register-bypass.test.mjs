@@ -82,7 +82,7 @@ describe('lint-register-bypass', () => {
       'export const save = (url) => relayStore.set(url);',
     ].join('\n'));
     try {
-      expect(runFails()).toMatch(/writes the 'cc\.relayUrl' cache .* never writes the register param 'relay\.url'/);
+      expect(runFails()).toMatch(/writes the 'basis\.relayUrl' cache .* never writes the register param 'relay\.url'/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -104,6 +104,13 @@ describe('lint-register-bypass', () => {
     writeFileSync(path.join(dir, 'reader.js'), [
       "import { resolveRelayUrl, asyncStorageRelayIo } from '../../../basis/src/v2/relayPref.js';",
       'export const read = async () => resolveRelayUrl(await asyncStorageRelayIo(null).load(), null);',
+    ].join('\n'));
+    // …and a reader that SAVES OTHER stores in the same file (the phone launcher: its connection points, its drafts):
+    // only a save on the relay io itself is a write of the relay cache
+    writeFileSync(path.join(dir, 'reader-saves-other.js'), [
+      "import { asyncStorageRelayIo } from '../../../basis/src/v2/relayPref.js';",
+      'export const read = async () => asyncStorageRelayIo(null).load();',
+      'export const keepDraft = (draftIo, v) => draftIo.save(v);',
     ].join('\n'));
     try {
       const out = execFileSync(process.execPath, [SCRIPT], { cwd: ROOT, encoding: 'utf8' });

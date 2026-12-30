@@ -8,6 +8,7 @@ import { enactOutcomeLine } from '../../src/v2/governanceView.js';
 describe('the line after Enact', () => {
   it('enacted: says it is done', () => {
     expect(enactOutcomeLine({ ok: true, status: 'approved', enacted: true })).toEqual({ key: 'circle.governance.enacted', failed: false });
+    expect(enactOutcomeLine({ ok: true, status: 'approved', enacted: true, result: { ok: true, keyChange: 'not-changed' } }), 'a removal whose key stayed').toEqual({ key: 'circle.governance.enacted_key_kept', failed: false });
     expect(enactOutcomeLine({ ok: true, status: 'approved', closed: true })).toEqual({ key: 'circle.governance.enacted', failed: false });
   });
   it('could not: says so, never looks done', () => {

@@ -13,8 +13,13 @@ const src = readFileSync(resolve(__dirname, '../src/screens/v2/CircleLauncherScr
 describe('Circles and Nearby on the phone', () => {
   it('no Nearby row on Circles; the pair in Vandaag\'s words, one style', () => {
     expect(src).not.toMatch(/testID="circle-nearby"/);
-    expect(src).toMatch(/variant="primary" testID="launcher-new" label=\{t\('circle\.vandaag\.onboarding_begin_create'\)\}/);
-    expect(src).toMatch(/variant="primary" testID="launcher-join" label=\{t\('circle\.vandaag\.onboarding_begin_join'\)\}/);
+    // the pair sits in the "+ Add" window (declared in the manifest, read here; its words in the declaration) and in
+    // the empty list itself; the header holds the one "+ Add"
+    expect(src).toMatch(/addWindowFor\(basisManifest, 'circles'\)/);
+    expect(src).toMatch(/<AddWindow decl=\{circlesAdd\} visible=\{circlesAddOpen\}/);
+    expect(src).toMatch(/<AddRows decl=\{circlesAdd\} onRow=\{runAddRow\} \/>/);
+    expect(src).toMatch(/testID: 'launcher-add'/);
+    expect(src).not.toMatch(/onboarding_begin_create/);
   });
   it('Nearby: no back link, Ask the room a button, the room names you by your handle', () => {
     expect(src).not.toMatch(/testID="circle-nearby-back"/);

@@ -12,16 +12,22 @@ const read = (f) => readFileSync(resolve(__dirname, `../src/screens/v2/${f}`), '
 const contacts = read('ContactsScreen.js');
 const launcher = read('CircleLauncherScreen.js');
 const view = read('CircleScreenView.js');
-const profile = read('CircleProfileScreen.js');
+const profile = read('useMeBlocks.js');
 
 describe('Contacts and Me on the phone', () => {
-  it('Persoon toevoegen opens the scanner (Me\'s Scan, one door)', () => {
-    expect(contacts).toMatch(/testID="contacts-add-person"/);
-    expect(contacts).toMatch(/t\('circle\.contacts\.add_person'\)/);
-    expect(launcher).toMatch(/onAddPerson=\{\(\) => onMeAction\('scan'\)\}/);
+  it('ONE add button: pasted or scanned, routed as the Contacts add field, handed to the host\'s painters', () => {
+    expect(contacts).not.toMatch(/contacts-add-person/);
+    // the window the manifest declares; its field is the router's Contacts add field (shared addFieldVerdict)
+    expect(contacts).toMatch(/addWindowFor\(basisManifest, 'contacts'\)/);
+    expect(contacts).toMatch(/<AddWindow decl=\{addWindow\}/);
+    expect(contacts).toMatch(/forKind=\{addWindow\?\.field\?\.for \?\? 'contacts-add'\}/);
+    expect(read('AddWindow.js')).toMatch(/addFieldVerdict\(text, f\.for\)/);
+    expect(contacts).not.toMatch(/globalThis\.prompt|contacts-add-input/);
+    expect(launcher).toMatch(/onRouted=\{onScan\}/);
   });
   it('the row line is the shared one', () => {
-    expect(contacts).toMatch(/contactRowMeta\(c, t\)/);
+    // the row (name, the contactRowMeta line, unread) comes from the shared contactRowView
+    expect(contacts).toMatch(/contactRowView\(c, \{ unread \}, t\)/);
     expect(contacts).not.toMatch(/function rosterMeta/);
   });
   it('Me: "Nog geen naam"; agents rows plain; this device by the phone\'s name', () => {

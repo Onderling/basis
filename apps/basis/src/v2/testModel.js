@@ -19,7 +19,17 @@ export function readTestModel(g = globalThis) {
   return m && Array.isArray(m.script) ? m : null;
 }
 
-/** The provider map a circle picks from, answered by the script (`local`: the mode a circle resolves to). */
+/**
+ * The model setting the stand-in poses as, set the way a person sets their own: a model on their own machine, or, with
+ * `route: 'company'`, one a company runs (what the "+" asks about before sensitive text goes there).
+ */
+export function testModelSetting(model) {
+  return model.route === 'company'
+    ? { preset: 'openai-compatible', llmBaseUrl: 'https://model.example', mode: 'cloud' }
+    : { preset: 'local-ollama', llmBaseUrl: 'http://127.0.0.1:11434', mode: 'local' };
+}
+
+/** The provider map a circle picks from, answered by the script, for either mode. */
 export function testModelProviders(model) {
   const script = model.script.map((e) => ({ ...e, when: e?.when?.re ? new RegExp(e.when.re, e.when.flags ?? 'i') : e?.when }));
   if (!Array.isArray(model.requests)) model.requests = [];
@@ -27,5 +37,6 @@ export function testModelProviders(model) {
     id: 'test-model', script,
     onRequest: (req) => { model.requests.push({ system: req?.system ?? null, messages: req?.messages ?? [], tools: (req?.tools ?? []).map((t) => t?.name ?? t?.id ?? null) }); },
   });
-  return { local: new LlmClient({ provider }) };
+  const client = new LlmClient({ provider });
+  return { local: client, cloud: client };
 }

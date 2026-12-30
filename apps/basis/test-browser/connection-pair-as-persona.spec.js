@@ -37,7 +37,8 @@ test('a device with two selves pairs a screen as the self chosen in the form', a
   const self = form.locator('.cc-mydata__connection-self');
   await expect(self, 'the form asks which self the screen is for').toBeVisible({ timeout: 10_000 });
   await self.selectOption(werk);
-  await form.locator('.cc-mydata__connection-picker input[type=checkbox]').first().check();
+  // the first act left on with no circle ticked (an act across circles, or in one, is greyed until its circles are)
+  await form.locator('.cc-mydata__connection-picker input[type=checkbox]:not([disabled])').first().check();
   await form.locator('.cc-mydata__connection-confirm').click();
 
   const row = await expect.poll(async () => page.evaluate(async (vk) => {

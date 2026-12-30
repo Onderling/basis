@@ -8,27 +8,36 @@
  * `callSkill` (the same already-wired pinboard ops). Shows the shared circle's posts
  * (one pinboard agent today); per-circle scoping arrives with the pod foundation.
  */
+import { sendOfferingAsk } from '../../../../basis/src/v2/offeringAskForm.js';   // Ask under a match
 import Btn from './Btn.js';
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Image, Modal } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { pickAndEncodeImage } from '../../v2/attachmentPicker.js';
+import { FAN_FILE_MAX_BYTES } from '../../../../basis/src/v2/circleMediaFan.js';
 // embeds[] — cross-object reference chips ("See also"), shared with web.
 import { embedChipsOf, embedTypeLabelKey, shortRef, screenForEmbedType } from '../../../../basis/src/v2/embedChips.js';
 import { enrichEmbedsWithTitles } from '../../../../basis/src/v2/embedResolve.js';
-import { isNoticeboardPost, responderChoices, NOTICEBOARD_REFRESH_EVENTS, scopedWriteFailureKey } from '../../../../basis/src/v2/circlePinboardScope.js';
+import { isNoticeboardPost, responderChoices, NOTICEBOARD_REFRESH_EVENTS, sendKeepingWords } from '../../../../basis/src/v2/circlePinboardScope.js';
 import { NOTICEBOARD_INTENTS, noticeboardIntentOf } from '@onderling/item-types';
 import { memberLabelFor } from '../../../../basis/src/v2/circleStream.js';
 import { replyToPost } from '../../../../basis/src/v2/replyToPost.js';
 import { askMatchChoices, askMatchThreadId, createAskMatchSkips, asyncStorageAskMatchSkipsIo } from '../../../../basis/src/v2/askMatches.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CircleOfferingMatchesScreen from './CircleOfferingMatchesScreen.js';
-import { annotateResonantPosts } from '../../../../basis/src/core/handlers/driverMatchNotify.js';
+import { annotateResonantPosts, judgeDropSilentlyOf } from '../../../../basis/src/core/handlers/driverMatchNotify.js';
+import { matchModesOf, setMatchMode } from '../../../../basis/src/v2/matchSteering.js';
+import { notForMeChoices, sayNotForMe } from '../../../../basis/src/v2/matchDeclines.js';   // "not for me" under a match
+import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the persona's "use for matching" choice per driver in a circle
 import { getCirclePodFetch } from '../../core/circlePods.js';
 // Sealed media (2026-07-11): Uint8Array → base64 data-URL for the full-image viewer (reuse the
 // RN media-card helper — no second encoder).
-import { bytesToStdB64 } from '../../core/mediaCardModel.js';
+import { viewCircleFile, forgetPostFiles } from '../../../../basis/src/v2/circleFileView.js';
+import { attachRefusal } from '../../../../basis/src/v2/attachmentEncoder.js';
+import { labelChips, toggleLabel, postLabelArgs } from '../../../../basis/src/v2/labelProposal.js';   // the chips under the text: proposed labels, off until tapped
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const INTENTS = NOTICEBOARD_INTENTS;
@@ -39,20 +48,27 @@ const INTENTS = NOTICEBOARD_INTENTS;
 // The matches I skipped under my own asks — this device only (AsyncStorage), never the circle (web parity).
 const askMatchSkips = createAskMatchSkips(asyncStorageAskMatchSkipsIo(AsyncStorage));
 
-export default function CircleNoticeboard({ selfProfileId = 'default', callSkill, onRefusal = null, onPinboardEvent, refreshKey = 0, onEmbedOpen, media = null, onReportPost = null, onPeerMuted = null, contactChannel = null, notePeer = null, identityOf = null, onReplied = null, onOpenContact = null,
+export default function CircleNoticeboard({ circleId = null, selfProfileId = 'default', callSkill, onRefusal = null, onPinboardEvent, refreshKey = 0, onEmbedOpen, media = null, onReportPost = null, onPeerMuted = null, contactChannel = null, notePeer = null, identityOf = null, onReplied = null, onOpenContact = null,
+  // `offeringAsks.ask`: Ask under a match sends that member a question (absent: it opens the thread)
+  askOffering = null,
   // Who posted, through the reveal ladder — the roster + the viewer + the circle's reveal policy, the
   // same three the conversation and the screen-mode noticeboard block are stamped with. Absent (roster
   // still loading) → no byline rather than a wire address.
   members = null, viewerId = null, revealPolicy = 'pairwise',
   // a circle an admin removed this person from: this note (and the close) stand where the composer would
   readOnlyNote = null, onCloseRemoved = null }) {
+  const deliveryOf = useItemDeliveryOf(circleId);
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [posts, setPosts] = useState([]);
   const [intent, setIntent] = useState('ask');
   const [text, setText] = useState('');
+  const [labelsOn, setLabelsOn] = useState([]);   // the proposed labels the person tapped on
+  const [notForMeOpen, setNotForMeOpen] = useState(null);   // the matched post whose "not for me" answers are open
+  const [quietOffer, setQuietOffer] = useState(null);       // {driverKey, label, word} after a few on one label
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [errorVars, setErrorVars] = useState({});
   const [myWebid, setMyWebid] = useState(null);
   const [replyingTo, setReplyingTo] = useState(null);
   const [replyText, setReplyText] = useState('');
@@ -60,7 +76,7 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
   const [assigningTo, setAssigningTo] = useState(null);   // S3 #4 — lender assigns a borrower
   const [assignText, setAssignText] = useState('');
   const [attachment, setAttachment] = useState(null);   // S5 — pending image attachment
-  const [viewing, setViewing] = useState(null);         // S5 — { uri, pending } full-image viewer
+  const [viewing, setViewing] = useState(null);         // S5 — { uri, pending, note } full-image viewer
 
   // embeds[] — resolve each post's embed refs to live titles (best-effort), then
   // re-set so the "See also" chips upgrade from a ref to the real title.
@@ -92,6 +108,7 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
         // locale key as its badge on both shells (web≡mobile with circleApp's projection).
         id: it.id, text: it.text ?? it.label ?? '',
         type: noticeboardIntentOf(it),   // the shared canonical→badge translator (web ≡ mobile)
+        postType: it.postType ?? it.type ?? null,   // the stored type: what the matcher reads (postSide)
         addedBy: it.addedBy, mine: !!(meHere && it.addedBy === meHere),
         // the people who answered my request, each an Accept (the shared projection — web ≡ mobile)
         responders: responderChoices(it, { viewerId: meHere, members: members ?? [], policy: revealPolicy }),
@@ -117,6 +134,13 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
           posts: mapped,
           // the drivers of the self this device is in this circle (a persona's circle is the persona's)
           getDrivers: async () => (await callSkill('agents', 'getProfileDrivers', { id: selfProfileId }))?.drivers ?? {},
+          // a driver that self switched off for matching in this circle is not compared
+          getMatchModes: () => matchModesOf({ callSkill, personaId: selfProfileId, circleId }),
+          // a post or a label I said "not for me" to is not shown as a match again
+          getDeclines: () => matchDeclines.read(),
+          // a model's unusable answer about a post is said under it, unless the person chose silence
+          dropSilently: judgeDropSilentlyOf(callSkill),
+          t,
         });
       } catch { /* resonance is a nicety; never block the board */ }
       setPosts(annotated);
@@ -142,9 +166,14 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
   // S5 — pick + encode an image into the inbound-attachment shape, held pending.
   const attachImage = useCallback(async () => {
     try {
-      const att = await pickAndEncodeImage();
+      // encoded for the circle's file cap: every member gets a copy (the fan bucket refuses more)
+      const att = await pickAndEncodeImage({ maxBytes: FAN_FILE_MAX_BYTES });
       if (att) setAttachment(att);
-    } catch { setError('circle.noticeboard.post_failed'); }
+    } catch (err) {
+      // the same words as web: a type outside the one list names what is allowed (attachRefusal)
+      const refusal = attachRefusal(err);
+      setError(refusal.key); setErrorVars(refusal.vars);
+    }
   }, []);
 
   const submitPost = useCallback(async () => {
@@ -152,37 +181,25 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
     if ((!body && !attachment) || typeof callSkill !== 'function') return;
     const dueAt = intent === 'lend' && dueText ? Date.parse(dueText) : undefined;
     const pending = attachment;
-    setText(''); setDueText(''); setError(false); setBusy(true);
-    try {
-      await callSkill('pinboard', 'postRequest', {
-        intent, text: body,
-        ...(Number.isFinite(dueAt) ? { dueAt } : {}),
-        ...(pending ? { attachments: [pending] } : {}),
-      });
-      setAttachment(null);
-    }
-    catch (err) { setError(scopedWriteFailureKey(err)); }   // the sentence decided once for both shells
+    setError(false); setErrorVars({}); setBusy(true);
+    // the words stay in the field until the post lands (the rule both shells follow); a refusal leaves them, and says why
+    const { landed, failureKey } = await sendKeepingWords(() => callSkill('pinboard', 'postRequest', {
+      intent, text: body,
+      ...(Number.isFinite(dueAt) ? { dueAt } : {}),
+      ...postLabelArgs({ text: body, on: labelsOn }),   // the labels switched on and their category
+      ...(pending ? { attachments: [pending] } : {}),
+    }));
+    if (landed) { setText(''); setDueText(''); setAttachment(null); setLabelsOn([]); }
+    else setError(failureKey);
     setBusy(false);
     reload();
-  }, [text, intent, dueText, attachment, callSkill, reload]);
+  }, [text, intent, dueText, attachment, labelsOn, callSkill, reload]);
 
-  // Sealed media (2026-07-11): open the full-size image by unsealing the blob through THIS circle's
-  // media gateway (`openFullImage` → openBlob, gated + decrypted client-side) — the SAME read path
-  // basis's own circle images use, and web's `noticeboardViewAttachment`. Pinboard holds only the
-  // opaque sealed pointer (no plaintext byte round-trip). The sealed thumbnail (already opened for the
-  // chip by the wrapper) stands in on a wrong key / denial.
+  // A tap on a circle file (`viewCircleFile`, the one decision web and phone call): it opens when this device holds the
+  // bytes; else the sealed thumbnail shows, marked waiting, the poster is asked, and the picture replaces it when it comes.
   const viewAttachment = useCallback(async (post, att) => {
-    const line = att && att.source;
-    if (media && line && typeof line === 'object' && line.enc) {
-      try {
-        const { bytes, media: meta } = await media.openFullImage(line);
-        const mime = (meta && meta.mime) || att.mime || 'image/jpeg';
-        setViewing({ uri: `data:${mime};base64,${bytesToStdB64(bytes)}`, pending: false });
-        return;
-      } catch { /* denied / wrong key → fall back to the sealed thumbnail below */ }
-    }
-    if (att && att.thumbnail) setViewing({ uri: att.thumbnail, pending: true });
-  }, [media]);
+    await viewCircleFile({ media, att, post, circleId, callSkill, show: (uri, { pending, note }) => setViewing({ uri, pending, note: note ?? null }) });
+  }, [media, circleId, callSkill]);
 
   // a tap the circle refused (its capability set, asked at the waist: L1042) is told by the launcher, as a typed line's
   const told = (r) => { if (r?.refusal?.layer === 'availability') onRefusal?.(r.refusal); return r; };
@@ -191,7 +208,11 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
       if (action === 'respond') { setReplyingTo(post.id); setReplyText(''); return; }
       if (action === 'assign') { setAssigningTo(post.id); setAssignText(''); return; }
       // a person's tap names its door, so the circle is asked at the waist (L1042); a refusal is told as a typed line's
-      if (action === 'cancel') told(await callSkill('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' }));
+      if (action === 'cancel') {
+        const done = told(await callSkill('pinboard', 'cancelRequest', { requestId: post.id }, { door: 'tap' }));
+        // its files go from this device only (forgetPostFiles, decisions 2026-12-23)
+        await forgetPostFiles({ media, post, result: done });
+      }
       // a post report is a signed governance report (to the circle's admins only) — the one report door
       else if (action === 'report') { if (typeof onReportPost === 'function') onReportPost(post); }
       else if (action === 'markReturned') told(await callSkill('pinboard', 'markReturned', { requestId: post.id }, { door: 'tap' }));
@@ -204,14 +225,28 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
       }
     } catch { /* reload reflects the real state */ }
     reload();
-  }, [callSkill, reload, onPeerMuted]);
+  }, [callSkill, reload, onPeerMuted, media]);
 
   // Ask: the contact thread with the person who offers it (nothing is sent until I write). Skip: hidden on this device.
   const askMatch = useCallback((post, webid) => {
     const choice = (post.matches ?? []).find((m) => m.webid === webid);
-    const contactId = askMatchThreadId(choice, { identityOf });
+    const contactId = askMatchThreadId(choice, { identityOf, persona: selfProfileId });
     if (contactId) { try { onOpenContact?.({ contactId, peerAddr: choice.address, name: choice.label }); } catch { /* opening is a courtesy */ } }
-  }, [identityOf, onOpenContact]);
+  }, [identityOf, onOpenContact, selfProfileId]);
+  // "Not for me" under a match: this post only, or (with a word) no more matches on that label; after a few on one
+  // label the shared function answers with the offer to show that driver's matches quietly here.
+  const notForMe = useCallback(async (post, word = null) => {
+    const modeOf = await matchModesOf({ callSkill, personaId: selfProfileId, circleId });
+    const { offerQuiet } = await sayNotForMe({ declines: matchDeclines, post, word, modeOf });
+    setNotForMeOpen(null);
+    setQuietOffer(offerQuiet);
+    reload();
+  }, [callSkill, selfProfileId, circleId, reload]);
+  const answerQuietOffer = useCallback(async (accept) => {
+    const offer = quietOffer;
+    setQuietOffer(null);
+    if (accept && offer) await setMatchMode({ callSkill, personaId: selfProfileId, circleId, key: offer.driverKey, mode: 'quiet' });
+  }, [quietOffer, callSkill, selfProfileId, circleId]);
   const skipMatch = useCallback(async (post, webid) => {
     await askMatchSkips.add(post.id, webid);
     reload();
@@ -223,11 +258,11 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
     // The reply starts a 1:1 conversation with the poster: persisted into their contact thread, and
     // the launcher opens that thread so the answer that comes back has a place to land (web parity).
     let r = null;
-    try { r = told(await replyToPost({ callSkill, contactChannel, notePeer, identityOf, itemId: post.id, body })); } catch { /* */ }
+    try { r = told(await replyToPost({ callSkill, contactChannel, notePeer, identityOf, persona: selfProfileId, itemId: post.id, body })); } catch { /* */ }
     setReplyingTo(null); setReplyText('');
     reload();
     if (r?.ok && r.toPubKey) { try { onReplied?.(r); } catch { /* opening the thread is a courtesy */ } }
-  }, [replyText, callSkill, contactChannel, notePeer, identityOf, onReplied, reload]);
+  }, [replyText, callSkill, contactChannel, notePeer, identityOf, onReplied, reload, selfProfileId]);
 
   const submitAssign = useCallback(async (post) => {
     const borrowerWebid = assignText.trim();
@@ -269,6 +304,25 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
         ) : null}
         <Pressable style={styles.post} onPress={submitPost} testID="nb-post"><Text style={styles.postText}>{t('circle.noticeboard.post')}</Text></Pressable>
       </View>
+      {(() => {
+        // the proposed labels as chips (the shared `labelChips`): off until tapped; the post carries the ones switched on
+        const { chips, costKey } = labelChips({ text, on: labelsOn });
+        if (!chips.length && !costKey) return null;
+        return (
+          <View style={styles.labels} testID="nb-labels">
+            {chips.length ? <Text style={styles.labelsNote}>{t('circle.labels.title')}</Text> : null}
+            {chips.map((c) => (
+              <Pressable key={c.label} style={[styles.label, !c.on && styles.labelOff]} accessibilityRole="button"
+                accessibilityState={{ selected: c.on }}
+                accessibilityLabel={t(c.on ? 'circle.labels.chip_on' : 'circle.labels.chip_off', { label: c.label })}
+                onPress={() => setLabelsOn((on) => toggleLabel(on, c.label))} testID={`nb-label-${c.label}`}>
+                <Text style={[styles.labelText, !c.on && styles.labelTextOff]}>{c.label}</Text>
+              </Pressable>
+            ))}
+            {costKey ? <Text style={styles.labelsNote}>{t(costKey)}</Text> : null}
+          </View>
+        );
+      })()}
       {attachment && (
         <View style={styles.attachPreview} testID="nb-attach-preview">
           <Image source={{ uri: attachment.thumbnail }} style={styles.attachThumb} />
@@ -285,8 +339,17 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
       )}
       </>)}
       {busy && <Text style={styles.busy}>{t('circle.noticeboard.posting')}</Text>}
-      {error && <Text style={styles.error}>{t(error)}</Text>}
+      {error && <Text style={styles.error}>{t(error, errorVars)}</Text>}
 
+      {quietOffer?.word ? (
+        <View style={styles.quietOffer} testID="nb-quiet-offer">
+          <Text style={styles.quietOfferText}>{t('circle.match.quiet_offer', { label: quietOffer.word })}</Text>
+          <View style={styles.notForMe}>
+            <Btn variant="primary" label={t('circle.match.quiet_offer_yes')} onPress={() => answerQuietOffer(true)} testID="nb-quiet-offer-yes" />
+            <Btn variant="quiet" label={t('circle.match.quiet_offer_no')} onPress={() => answerQuietOffer(false)} testID="nb-quiet-offer-no" />
+          </View>
+        </View>
+      ) : null}
       {posts.length === 0 ? (
         <Text style={styles.empty}>{t('circle.noticeboard.empty')}</Text>
       ) : posts.map((p) => (
@@ -295,6 +358,8 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
             <Text style={styles.badgeText}>{t(`circle.noticeboard.intent.${p.type || 'ask'}`)}</Text>
           </View>
           <Text style={styles.postText2}>{p.text}</Text>
+          {/* a post written here that has not left this device says so (shared: followItemDelivery; web: itemDeliveryLine.js) */}
+          <ItemDeliveryLine presentation={deliveryOf(p)} itemId={p.id ?? ''} />
           {/* Who posted it. web≡mobile with circleNoticeboard.js's meta line — this tab showed no
               author at all, so a board of asks was a board of anonymous asks. */}
           {p.addedByLabel ? (
@@ -332,8 +397,22 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
               ))}
             </View>
           )}
+          {p.judgeNote ? <Text style={styles.judgeNote}>{p.judgeNote}</Text> : null}
           {p.resonance?.reason ? (
             <Text style={styles.resonance}>{`✨ ${t('circle.noticeboard.resonates', { reason: p.resonance.reason })}`}</Text>
+          ) : null}
+          {notForMeChoices(p) ? (
+            <View style={styles.notForMe}>
+              <Btn variant="quiet" label={t('circle.match.not_for_me')} onPress={() => setNotForMeOpen(notForMeOpen === p.id ? null : p.id)} testID={`nb-notforme-${p.id}`} />
+              {notForMeOpen === p.id ? (
+                <>
+                  <Btn variant="quiet" label={t('circle.match.not_this_post')} onPress={() => notForMe(p)} testID={`nb-notforme-post-${p.id}`} />
+                  {notForMeChoices(p).words.map((word) => (
+                    <Btn key={word} variant="quiet" label={t('circle.match.stop_label', { label: word })} onPress={() => notForMe(p, word)} testID={`nb-notforme-label-${p.id}-${word}`} />
+                  ))}
+                </>
+              ) : null}
+            </View>
           ) : null}
           <View style={styles.actions}>
             {!p.mine && <Chip label={t('circle.noticeboard.action.respond')} onPress={() => runAction('respond', p)} />}
@@ -348,7 +427,9 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
           </View>
           {p.mine && Array.isArray(p.matches) && p.matches.length > 0 && (
             <CircleOfferingMatchesScreen
-              matches={p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human' }))}
+              matches={p.matches.map((m) => ({ id: m.webid, label: m.label, offering: m.offering, source: 'human', away: m.away === true }))}
+              askText={p.text ?? ''}
+              onSendAsk={typeof askOffering === 'function' ? (row, text) => sendOfferingAsk({ ask: askOffering, circleId, who: row.id, offering: row.offering, text }) : null}
               onAsk={(row) => askMatch(p, row.id)}
               onSkip={(row) => skipMatch(p, row.id)} />
           )}
@@ -371,7 +452,9 @@ export default function CircleNoticeboard({ selfProfileId = 'default', callSkill
       <Modal visible={!!viewing} transparent animationType="fade" onRequestClose={() => setViewing(null)}>
         <Pressable style={styles.viewerBackdrop} onPress={() => setViewing(null)} testID="nb-att-viewer">
           {viewing?.uri ? <Image source={{ uri: viewing.uri }} style={styles.viewerImage} resizeMode="contain" /> : null}
-          {viewing?.pending ? <Text style={styles.viewerNote}>{t('circle.noticeboard.attach_fetching')}</Text> : null}
+          {/* the line under the picture: the viewer's own words (a file from before this version), or waiting */}
+          {viewing?.note ? <Text style={styles.viewerNote}>{t(viewing.note)}</Text>
+            : viewing?.pending ? <Text style={styles.viewerNote}>{t('circle.noticeboard.attach_fetching')}</Text> : null}
         </Pressable>
       </Modal>
     </View>
@@ -400,6 +483,12 @@ const makeStyles = (theme) => StyleSheet.create({
   input: { flex: 1, fontSize: 14, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
   post: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: theme.radius.md, backgroundColor: theme.color.accent, justifyContent: 'center' },
   postText: { fontSize: 14, fontWeight: '600', color: theme.color.white },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingTop: 6 },
+  labelsNote: { width: '100%', fontSize: 11.5, color: theme.color.inkSoft },
+  label: { borderWidth: 1, borderColor: theme.color.ink, backgroundColor: theme.color.paper, paddingVertical: 3, paddingHorizontal: 8 },
+  labelOff: { borderStyle: 'dashed', borderColor: theme.color.inkSoft },
+  labelText: { fontFamily: theme.font.mono, fontSize: 11, color: theme.color.ink },
+  labelTextOff: { color: theme.color.inkSoft, textDecorationLine: 'line-through' },
   busy: { fontSize: 12, color: theme.color.inkSoft, fontStyle: 'italic' },
   error: { fontSize: 13, color: '#b3261e' },
   empty: { fontSize: 14, color: theme.color.inkSoft, paddingVertical: 12 },
@@ -428,6 +517,10 @@ const makeStyles = (theme) => StyleSheet.create({
   viewerImage: { width: '100%', height: '85%' },
   viewerNote: { color: theme.color.white, fontSize: 13, opacity: 0.85 },
   resonance: { fontSize: 12, color: theme.color.accent, marginTop: 4, fontWeight: '600' },
+  judgeNote: { fontSize: theme.type.meta, color: theme.color.inkSoft, marginTop: theme.space.xs },
+  notForMe: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  quietOffer: { borderWidth: 1, borderColor: theme.color.ink, padding: 10, marginBottom: 8, gap: 4 },
+  quietOfferText: { fontSize: 13, color: theme.color.ink },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   chip: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: theme.color.accent },
   chipMuted: { borderColor: theme.color.line },

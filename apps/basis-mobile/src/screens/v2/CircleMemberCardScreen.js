@@ -16,11 +16,14 @@ import { View, Text, Pressable, ScrollView, StyleSheet, Image } from 'react-nati
 import { useTheme } from './themeContext.js';
 import { memberPersonaView, selfViewSplit, VIEWER_KINDS, revealPresetWords, viewerChipLabel } from '@onderling-app/basis';
 import { t } from '../../core/localisation.js';
+import OfferingAskForm from './OfferingAskForm.js';
 import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
 
 export default function CircleMemberCardScreen({
   member = {}, self = false, roster = [], myWebid = null, policy = 'pairwise', onBack, onReport,
   resolvePicture = null,
+  onSendAsk = null,      // (offering, text) => the line to show; absent: no Ask here
+  onOpenThread = null,   // the conversation with them, offered once a question is sent
 }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -135,6 +138,18 @@ export default function CircleMemberCardScreen({
               return words ? <Text style={styles.lede} testID={d.id}>{`${words.label}: ${words.value}`}</Text> : null;
             },
             'membercard-sees': () => <View key={d.id} testID={d.id}>{renderCol('sees', split.sees)}</View>,
+            // what they offer here, each with the one Ask button; never on my own card (nobody asks themselves)
+            'membercard-offerings': () => (!self && typeof onSendAsk === 'function' && member.offerings?.length ? (
+              <View style={styles.col} testID={d.id}>
+                <Text style={styles.colTitle}>{t('circle.memberCard.offerings')}</Text>
+                {member.offerings.map((o) => (
+                  <View key={o.key} style={{ gap: 6, marginBottom: 10 }} testID={`membercard-offering-${o.key}`}>
+                    <Text style={styles.attrLabel}>{o.text}</Text>
+                    <OfferingAskForm id={`membercard-ask-${o.key}`} away={member.away === true} onSend={(text) => onSendAsk(o, text)} onOpen={onOpenThread} />
+                  </View>
+                ))}
+              </View>
+            ) : null),
             'membercard-hides': () => <View key={d.id} testID={d.id}>{renderCol('hides', split.hides)}</View>,
           };
           const el = PAINT[d.id]?.();

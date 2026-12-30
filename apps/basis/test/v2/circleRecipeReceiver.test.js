@@ -39,7 +39,7 @@ describe('makeCircleRecipePeerHandler · γ-next.recipe receiver', () => {
 
   it('writes the incoming recipe to the per-circle pending cache', async () => {
     const pending = fakePendingStore();
-    const handler = makeCircleRecipePeerHandler({ pendingStore: pending, logger: silentLogger });
+    const handler = makeCircleRecipePeerHandler({ isMember: () => true, pendingStore: pending, logger: silentLogger });
     await handler('nkn-addr-of-anne', envelope());
     expect(pending.calls).toHaveLength(1);
     expect(pending.calls[0].circleId).toBe('g1');
@@ -49,7 +49,7 @@ describe('makeCircleRecipePeerHandler · γ-next.recipe receiver', () => {
 
   it('dedupes by msgId — second envelope with same msgId is a no-op', async () => {
     const pending = fakePendingStore();
-    const handler = makeCircleRecipePeerHandler({ pendingStore: pending, logger: silentLogger });
+    const handler = makeCircleRecipePeerHandler({ isMember: () => true, pendingStore: pending, logger: silentLogger });
     await handler('a', envelope({ msgId: 'm-once', recipe: { id: 'r1', name: 'first', blocks: [] } }));
     await handler('a', envelope({ msgId: 'm-once', recipe: { id: 'r1', name: 'second', blocks: [] } }));
     expect(pending.calls).toHaveLength(1);
@@ -59,8 +59,8 @@ describe('makeCircleRecipePeerHandler · γ-next.recipe receiver', () => {
   it('shares dedup state when caller passes a shared Set', async () => {
     const pending = fakePendingStore();
     const dedup = new Set();
-    const h1 = makeCircleRecipePeerHandler({ pendingStore: pending, dedup, logger: silentLogger });
-    const h2 = makeCircleRecipePeerHandler({ pendingStore: pending, dedup, logger: silentLogger });
+    const h1 = makeCircleRecipePeerHandler({ isMember: () => true, pendingStore: pending, dedup, logger: silentLogger });
+    const h2 = makeCircleRecipePeerHandler({ isMember: () => true, pendingStore: pending, dedup, logger: silentLogger });
     await h1('a', envelope({ msgId: 'shared-1' }));
     await h2('a', envelope({ msgId: 'shared-1' }));
     expect(pending.calls).toHaveLength(1);
@@ -70,6 +70,7 @@ describe('makeCircleRecipePeerHandler · γ-next.recipe receiver', () => {
     const pending = fakePendingStore();
     const warn = vi.fn();
     const handler = makeCircleRecipePeerHandler({
+      isMember: () => true,   // a member of that circle (a stranger's is refused: strangerWrites.test.js)
       pendingStore: pending, logger: { warn, info: () => {}, debug: () => {} },
     });
     await handler('a', null);
@@ -85,6 +86,7 @@ describe('makeCircleRecipePeerHandler · γ-next.recipe receiver', () => {
   it('LRU dedup evicts oldest msgId once cap is exceeded', async () => {
     const pending = fakePendingStore();
     const handler = makeCircleRecipePeerHandler({
+      isMember: () => true,   // a member of that circle (a stranger's is refused: strangerWrites.test.js)
       pendingStore: pending, dedupCap: 2, logger: silentLogger,
     });
     await handler('a', envelope({ msgId: 'A' }));
@@ -97,7 +99,7 @@ describe('makeCircleRecipePeerHandler · γ-next.recipe receiver', () => {
 
   it('last-write-wins when distinct broadcasts arrive for the same circle', async () => {
     const pending = fakePendingStore();
-    const handler = makeCircleRecipePeerHandler({ pendingStore: pending, logger: silentLogger });
+    const handler = makeCircleRecipePeerHandler({ isMember: () => true, pendingStore: pending, logger: silentLogger });
     await handler('a', envelope({ msgId: 'm1', recipe: { id: 'r1', name: 'first', blocks: [] } }));
     await handler('a', envelope({ msgId: 'm2', recipe: { id: 'r1', name: 'second', blocks: [] } }));
     expect(pending.calls).toHaveLength(2);
@@ -110,6 +112,7 @@ describe('makeCircleRecipePeerHandler · γ-next.recipe receiver', () => {
       set: () => Promise.reject(new Error('disk full')),
     };
     const handler = makeCircleRecipePeerHandler({
+      isMember: () => true,   // a member of that circle (a stranger's is refused: strangerWrites.test.js)
       pendingStore: pending, logger: { warn, info: () => {}, debug: () => {} },
     });
     await expect(handler('a', envelope())).resolves.toBeUndefined();

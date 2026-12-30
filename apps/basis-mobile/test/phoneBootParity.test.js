@@ -43,6 +43,7 @@ function bootOptionKeys(src) {
 /** Options only one side passes, each with its reason. Adding here is a decision, not a way to go green. */
 const PHONE_ONLY = {
   secureStore: 'the OS keystore (expo-secure-store) guards the owner-root seed; Node has none, and no story restores from a phrase yet',
+  localAuth: 'the phone\'s screen lock (expo-local-authentication), asked before the words; it guards the keystore door, which Node has none of',
 };
 const NODE_ONLY = {
   nknLib: 'the bundle\'s test seam: a stub client that never dials, so delivery runs over the test relay alone',

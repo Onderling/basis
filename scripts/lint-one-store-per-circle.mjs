@@ -22,7 +22,9 @@
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const SELF = fileURLToPath(import.meta.url);
 const ROOT = execSync('git rev-parse --show-toplevel', { encoding: 'utf8' }).trim();
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
 
@@ -62,27 +64,59 @@ for (const file of callSites()) {
   if (file === 'packages/item-store/src/circleStores.js' || file === 'packages/item-store/src/index.js') continue;
   // Count CALLS, not mentions: the constructor is named in prose all over the substrate (it is the thing
   // those files document), and a guard that cannot tell a sentence from a call reports the docs as the bug.
-  const calls = read(file)
-    .split('\n')
-    .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
-    .filter((line) => /createCircleStores\s*\(/.test(line))
-    .length;
-  if (calls === 0) continue;
+  const calls = [];
+  read(file).split('\n').forEach((line, i) => {
+    if (!/^\s*(\/\/|\*|\/\*)/.test(line) && /createCircleStores\s*\(/.test(line)) calls.push(i + 1);
+  });
+  if (calls.length === 0) continue;
   if (ALLOWED[file]) continue;
-  problems.push(
-    `${file} builds a per-circle store registry (${calls}×). A circle owns ONE store: take it from `
-    + '`agent.circleStoreFor(circleId)`. If this genuinely is not a circle store, add it to ALLOWED with '
-    + 'the reason — that is the sentence review should read.',
-  );
+  for (const line of calls) {
+    problems.push(
+      `${file}:${line}: builds a per-circle store registry — a circle owns ONE store.\n`
+      + '    Fix: take the circle\'s store from `agent.circleStoreFor(circleId)` instead. Only if this genuinely is not a '
+      + `circle store, add it to ALLOWED in ${path.relative(ROOT, SELF)} with the reason — that is the sentence review should read.`,
+    );
+  }
+}
+
+// A LISTS SERVICE IN AN APP IS HANDED A STORE. `makeCircleLists` without `storeFor` builds the fallback registry above
+// (allowed for a composition with no circle store), and in an app that HAS one it is a second store for the circle: the
+// phone's share lists were one, and nothing a share wrote there reached a member. Every call in app source names the
+// store it writes to (the circle's, or a scope of its own such as a person's own calendar).
+{
+  const out = execSync(
+    'grep -rln "makeCircleLists(" --include=*.js --include=*.mjs apps | grep -v node_modules || true',
+    { cwd: ROOT, encoding: 'utf8' },
+  ).trim();
+  for (const file of (out ? out.split('\n') : []).filter((f) => !/\/test\/|\.test\.|__tests__|\/e2e\//.test(f))) {
+    const lines = read(file).split('\n');
+    lines.forEach((line, i) => {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line) || !/makeCircleLists\s*\(/.test(line)) return;
+      const call = lines.slice(i, i + 3).join(' ');   // the argument object may run onto the next line
+      if (!/\bstoreFor\b/.test(call)) {
+        problems.push(
+          `${file}:${i + 1}: makeCircleLists without \`storeFor\` builds a lists store of its own, beside the circle's.\n`
+          + '    Fix: pass `storeFor: (circleId) => agent.circleStoreFor(circleId)` (or the scope\'s own store).',
+        );
+      }
+    });
+  }
+}
+
+/** Where ALLOWED names a file, as `guard:line`, so a stale entry points at the line to delete. */
+function allowedAt(file) {
+  const lines = readFileSync(SELF, 'utf8').split('\n');
+  const i = lines.findIndex((l) => l.includes(`'${file}'`));
+  return `${path.relative(ROOT, SELF)}:${i + 1}`;
 }
 
 // The allowances must stay honest: an entry naming a file that no longer builds one is stale.
 for (const [file, why] of Object.entries(ALLOWED)) {
   let src = '';
-  try { src = read(file); } catch { problems.push(`ALLOWED names "${file}", which does not exist — remove it.`); continue; }
+  try { src = read(file); } catch { problems.push(`${allowedAt(file)}: ALLOWED names "${file}", which does not exist.\n    Fix: remove that entry.`); continue; }
   const builds = src.split('\n').some((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /createCircleStores\s*\(/.test(line));
   if (!builds) {
-    problems.push(`ALLOWED names "${file}" (${why.slice(0, 40)}…) but it no longer builds one — remove the allowance.`);
+    problems.push(`${allowedAt(file)}: ALLOWED names "${file}" (${why.slice(0, 40)}…) but it no longer builds one.\n    Fix: remove the allowance.`);
   }
 }
 

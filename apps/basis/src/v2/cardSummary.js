@@ -13,6 +13,8 @@
  */
 
 /** The icon each variant wears. Same glyphs as the captions, so a card and its text agree. */
+import { fileKindOf } from './fileKind.js';
+
 const ICON = Object.freeze({
   'time-card':  '📅',
   'item-card':  '🔗',
@@ -37,7 +39,8 @@ export function cardSummary(card) {
     return null;
   }
   const snap = card.snapshot && typeof card.snapshot === 'object' ? card.snapshot : {};
-  const title = String(snap.title ?? snap.name ?? snap.caption ?? snap.id ?? '').trim();
+  // a picture has no name of its own: its caption, else nothing (the line it rides says the file), never its media id
+  const title = String(snap.title ?? snap.name ?? snap.caption ?? (card.kind === 'media-card' ? '' : snap.id) ?? '').trim();
 
   let detail = '';
   if (card.kind === 'time-card') {
@@ -55,6 +58,11 @@ export function cardSummary(card) {
     detail = [snap.status, snap.assignee].filter(Boolean).join(' · ');
   }
 
+  // a circle file wears what it is (a PDF, a song, a text, a picture) and carries the word a shell paints through t()
+  if (card.kind === 'media-card') {
+    const file = fileKindOf(snap.mime);
+    return { kind: card.kind, icon: file.icon, title, detail, kindKey: file.key };
+  }
   return { kind: card.kind, icon: ICON[card.kind] ?? '🔗', title, detail };
 }
 

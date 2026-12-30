@@ -19,7 +19,10 @@ COPY . .
 # Focused install, then the second half of installing in this tree: relink-workspace materialises the
 # @onderling/* links a per-package install leaves out (a transitive workspace dep of a workspace dep
 # — e.g. app-manifest → item-types — is otherwise unresolvable at runtime). See CLAUDE.md.
-RUN pnpm install --filter "@onderling-app/basis..." \
+# --frozen-lockfile, as CI installs (the lockfile-drift job keeps every lockfile exact): pnpm then writes no lockfile.
+# Without it pnpm rewrote each project's lockfile through a temp file while a `file:` dependency copied that same
+# folder, and the build failed now and then with ERR_PNPM_ENOENT on `pnpm-lock.yaml.<n>`.
+RUN pnpm install --frozen-lockfile --filter "@onderling-app/basis..." \
  && node scripts/relink-workspace.mjs \
  && (pnpm store prune || true)
 

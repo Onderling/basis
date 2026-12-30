@@ -13,10 +13,10 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Modal, View, ScrollView, StyleSheet, Pressable, Text } from 'react-native';
 
 import {
-  initialState, decodeInvite, fetchGroupRules,
-  handleSuggestions, joinAsLine, joinNeedsName, joinFoldStartsOpen, joinAsNewPersona, addressHintKey,
-  finalSubmit, joinSubmitLabelKey, loadPersonas, setPersona, isJoinDirty,
-  prepareJoinIdentity, setLinkChoice,
+  initialState, decodeInvite, loadJoinLate, withJoinLate,
+  handleSuggestions, joinAsLine, joinNeedsName, joinFoldStartsOpen, typeJoinName, joinAsNewPersona, addressHintKey,
+  finalSubmit, joinSubmitLabelKey, setPersona, isJoinDirty,
+  setLinkChoice,
   setJoinReveal, REVEAL_PRESETS,
   personaLabel,
   secondPersonaRefusal, submitErrorText,
@@ -64,14 +64,10 @@ export default function JoinGroupWizardModal({
     let active = true;
     if (state.inviteParseError || !state.invite) return;
     (async () => {
-      const next = { ...state };
-      await fetchGroupRules({ state: next, callSkill });
-      // Property layer — populate the join-with-persona options for the step-3
-      // picker. Failure is silent (empty → picker offers only "join minimally").
-      next.personas = await loadPersonas({ callSkill });
-      // #4 — load the existing-selves list for the "continue as an existing self" key choice.
-      try { await prepareJoinIdentity({ state: next, callSkill, circles, profileIdOf }); } catch { /* safe defaults */ }
-      if (active) setState(next);
+      // The rules, the personas for the step-3 picker and the circles you are in. A failed read is silent (safe defaults).
+      const read = await loadJoinLate({ invite: state.invite, callSkill, circles, profileIdOf });
+      // laid over the state of THIS moment: the person may be steps further, with a name typed
+      if (active) setState((s) => withJoinLate(s, read));
     })();
     return () => { active = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -224,7 +220,7 @@ export default function JoinGroupWizardModal({
                   <HandleField
                     t={t}
                     value={state.handle}
-                    onChange={(v) => setState((s) => ({ ...s, handle: v }))}
+                    onChange={(v) => setState((s) => typeJoinName({ ...s }, v))}
                     suggestions={handleSuggestions(state.priorHandles ?? [])}
                     hint={t('circle.join.wizard.handle.intro')}
                   />
@@ -304,14 +300,14 @@ export default function JoinGroupWizardModal({
                     options={REVEAL_PRESETS.map((lvl) => ({ id: lvl, label: t(`circle.reveal.preset.${lvl}`) }))}
                   />
                 </Fold>
-                {/* A typed failure carries a locale KEY; an untyped one a raw substrate string. Rendering
-                    only the second meant the two failures that bothered to type themselves — the admin
-                    being offline, and a handle already taken — showed nothing at all (J-NP2, 2026-07-30). */}
-                <ErrorBanner message={submitErrorText(state, t)} />
                 <Submitting visible={state.submitting} label={t(joinSubmitLabelKey(state))} />
               </Body>
             )}
           </ScrollView>
+          {/* A typed failure carries a locale KEY; an untyped one a raw substrate string (both words, J-NP2). Painted
+              HERE, beside the buttons and outside the scroll: at the foot of the step's body, under the persona and
+              reveal choices, a join that got no answer went back to its Join button with no word seen (2026-12-21). */}
+          {state.step === 3 ? <ErrorBanner message={submitErrorText(state, t)} /> : null}
           <Actions buttons={(() => {
             if (state.step === 1) return [
               { label: t('circle.join.wizard.cancel'), onPress: onClose, kind: 'secondary' },

@@ -9,9 +9,10 @@
  * box door's ops, answered by the same handler.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { createPlusDoor, availableOnly, ownPlaceApps } from '../../src/assistant/plusDoor.js';
+import { createPlusDoor, availableOnly, ownPlaceApps, settingRunsAtOnce } from '../../src/assistant/plusDoor.js';
 import { encodeGenericOpId } from '@onderling/app-manifest';
 import { listsManifest as LISTS } from '../../../lists/manifest.js';
+import { plusCardWords } from '../../src/v2/vandaagPlus.js';
 import { EventLog } from '../../src/eventLog.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
 import { catalogueManifests } from '../../src/v2/manifestSources.js';
@@ -746,3 +747,64 @@ describe('what the "+" notes in the person\'s own record that no op shows (ledge
 function createPlusDoorNoModel(noteOwn) {
   return { d: createPlusDoor({ llm: null, threads: threadsOf(), threadId: 'own:me', t, lang: 'nl', circles: async () => [], ownListsOf: async () => [], noteOwn }) };
 }
+
+describe('the conversation\'s own settings: the person\'s command runs at once, a model\'s pick is a card', () => {
+  const pick = (id, args) => ({ invoke: async () => ({ toolCalls: [{ id, args }] }) });
+  const own = (llm, over = {}) => {
+    const threads = threadsOf();
+    const { d, callSkill } = door({ llm, threads, interpret: interpretToCommand, ownRoute: { kind: 'local' }, ...over });
+    return { d, threads, callSkill, mode: () => threads.modeOf('own:me') };
+  };
+
+  it('a model that turns the memory off changes nothing before the yes; the card says what would change', async () => {
+    const { d, mode } = own(pick('assistant-memory', { mode: 'off' }));
+    const before = mode();
+    expect(before).not.toBe('off');
+    const r = await d.read('zet je geheugen uit');
+    expect(mode(), 'nothing changed yet').toBe(before);
+    expect(r.card, JSON.stringify(r)).toMatchObject({ door: 'model', setting: 'assistant-memory', command: { appOrigin: 'assistant', opId: 'assistant-memory', args: { mode: 'off' } } });
+    expect(plusCardWords(r.card, { t }).question).toBe('circle.vandaag.plus_setting_ask.assistant-memory_off');
+    const shellRun = vi.fn();
+    const done = await d.exchange({}, shellRun, r.card);
+    expect(done).toEqual({ error: null, done: 'circle.bot.memory_off' });
+    expect(mode()).toBe('off');
+    expect(shellRun, 'the shell has no way to run it, and is not asked').not.toHaveBeenCalled();
+  });
+
+  it('Cancel leaves it as it is', async () => {
+    const { d, mode } = own(pick('assistant-memory', { mode: 'long' }));
+    const before = mode();
+    const r = await d.read('onthoud voortaan alles');
+    await d.cardRefused({}, r.card);
+    expect(mode()).toBe(before);
+  });
+
+  it('the language too; the setting changes in the conversation the card stood in', async () => {
+    const { d, threads } = own(pick('assistant-language', { lang: 'en' }));
+    const r = await d.read('praat voortaan engels met me');
+    expect(threads.langOf('own:me')).toBe(null);
+    await d.exchange({ asSelf: 'another' }, async () => ({}), r.card);
+    expect(threads.langOf('own:me')).toBe('en');
+  });
+
+  it('only the person\'s own words run it at once: a door nobody named gets the card', () => {
+    expect(['slash', 'phrase'].every(settingRunsAtOnce)).toBe(true);
+    for (const door of ['model', 'something-new', null, undefined]) expect(settingRunsAtOnce(door), String(door)).toBe(false);
+  });
+
+  it('a value there is not gives no card and changes nothing', async () => {
+    const { d, mode } = own(pick('assistant-memory', { mode: 'week' }));
+    const before = mode();
+    const r = await d.read('onthoud alles een week');
+    expect(r.card).toBeUndefined();
+    expect(r.error).toBeTruthy();
+    expect(mode()).toBe(before);
+  });
+
+  it('the person\'s own command stays at once', async () => {
+    const { d, mode } = own(null);
+    const r = await d.read('/geheugen off');
+    expect(r.card).toBeUndefined();
+    expect(mode()).toBe('off');
+  });
+});

@@ -23,6 +23,7 @@ import { test, expect } from '@playwright/test';
 import { bootCss, teardown as podTeardown, provisionAll, reachable } from '../../../scripts/css-harness.mjs';
 import { bootPeers, teardown, gotoCircles, openCircleMatching, getInvite, joinFromInvite, toChat, sendChat, readBubbles, tileNames } from './peerHarness.js';
 import { call, signIn, podResourceCount, createWithStorage } from './podWalk.js';
+import { listReaches, taskReaches, proposalDecided, memberHasTask, tap, refused } from './circleUse.js';
 
 test.setTimeout(600_000);
 
@@ -99,6 +100,25 @@ for (const c of CASES) {
         expect(degraded, `the ${c.type} send degraded instead of using the pod`).toEqual([]);
         const podAfter = await podResourceCount(A.page, accounts.owner.podRoot);
         expect(podAfter, `the founder's pod gained nothing from the send (before ${podBefore})`).toBeGreaterThan(podBefore);
+      }
+
+      // the shared-pod circle USED, not only made: a list, a task, a decision, and a member who was away (circleUse.js,
+      // the same moves the circle-kinds walk makes on every kind)
+      if (c.type === 'shared pod') {
+        const what = 'shared-pod circle';
+        await listReaches(A, B, gid, 'Lijst gedeelde pod', { what });
+        await taskReaches(A, B, gid, 'taak gedeelde pod', { what });
+        await proposalDecided(A, B, gid, new RegExp(name, 'i'), { what });
+        // the member is offline while the founder adds a task; back online, the member has it
+        await B.page.context().setOffline(true);
+        const away = 'taak terwijl Bram weg was';
+        const made = await tap(A.page, 'tasks', 'addTask', { circleId: gid, text: away });
+        expect(refused(made), `a task while the member is away: ${JSON.stringify(made)?.slice(0, 200)}`).toBe(false);
+        await A.page.waitForTimeout(5000);
+        expect(await memberHasTask(B.page, gid, away), 'the member had the task while offline').toBe(false);
+        await B.page.context().setOffline(false);
+        await expect.poll(() => memberHasTask(B.page, gid, away),
+          { timeout: 120_000, intervals: [3000], message: 'the member, back online, does not have the task made while away' }).toBe(true);
       }
     } finally {
       await teardown(peers);

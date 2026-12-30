@@ -192,8 +192,11 @@ describe('subscription lifecycle', () => {
 
 describe('a subscriber that arrives late (seed + rebind)', () => {
   class Connected extends FakeTransport {
-    constructor(peers) { super(); this.peers = peers; }
+    constructor(peers) { super(); this.peers = [...peers]; }
     connectedPeers() { return this.peers; }
+    // as a real transport does: the connection is held before it is reported, and gone before its loss is
+    found(addr) { if (!this.peers.includes(addr)) this.peers.push(addr); super.found(addr); }
+    lost(addr) { this.peers = this.peers.filter((p) => p !== addr); super.lost(addr); }
   }
 
   it('seeds from what the transport already holds — the handshake happened before anyone listened', () => {
@@ -236,5 +239,73 @@ describe('a subscriber that arrives late (seed + rebind)', () => {
     expect(() => src.subscribe(() => {})).not.toThrow();
     bad.found('ada');
     expect(src.list().map((p) => p.pubKey)).toEqual(['ada']);
+  });
+});
+
+describe('the room is the room', () => {
+  /** A transport that holds connections under their handshake keys, and binds a known person's own address onto one. */
+  class ConnTransport extends Emitter {
+    conns = new Set();
+    connectedPeers() { return [...this.conns]; }
+    met(key) { this.conns.add(key); this.emit('peer-discovered', key); }
+    bound(address) { this.emit('peer-discovered', address); }   // a circle address bound onto a connection held already
+  }
+
+  it('a person I know, met in the room, is ONE row: their own address bound onto the connection is not another person', () => {
+    const mdns = new ConnTransport();
+    const src = createNearbyPeerSource({ transports: () => ({ mdns }) });
+    src.subscribe(() => {});
+    mdns.met('visit-key-fair');          // the room's handshake, under the per-visit key
+    mdns.bound('own-key-fair');          // we share a circle: their own address now rides the same connection
+    expect(src.list().map((p) => p.pubKey)).toEqual(['visit-key-fair']);
+  });
+});
+
+describe('the room is who ANNOUNCES, not who is connected', () => {
+  // the shape of MdnsTransport: whom it holds connections to, and whose announcement is live
+  class AnnouncingTransport extends Emitter {
+    held = new Set(); live = new Set();
+    connectedPeers() { return [...this.held]; }
+    announcedPeers() { return [...this.live]; }
+    connect(addr) { this.held.add(addr); this.emit('peer-discovered', addr); }
+    announce(addr) { this.live.add(addr); if (this.held.has(addr)) this.emit('peer-announced', addr); }
+    withdraw(addr) { this.live.delete(addr); this.emit('peer-unannounced', addr); }
+  }
+  const room = () => {
+    const mdns = new AnnouncingTransport();
+    const src = createNearbyPeerSource({ transports: () => ({ mdns }) });
+    let rows = [];
+    src.subscribe((r) => { rows = r; });
+    return { mdns, rows: () => rows.map((r) => r.pubKey) };
+  };
+
+  it('a device on Quiet that dials us is in nobody\'s room (two phones: "1 more here")', () => {
+    const { mdns, rows } = room();
+    mdns.connect('quiet');
+    expect(rows()).toEqual([]);
+  });
+
+  it('one that announces and connects is; going Quiet takes the row away while the link stays', () => {
+    const { mdns, rows } = room();
+    mdns.announce('ada'); mdns.connect('ada');
+    expect(rows()).toEqual(['ada']);
+    mdns.withdraw('ada');
+    expect(rows()).toEqual([]);
+    expect(mdns.connectedPeers()).toEqual(['ada']);
+  });
+
+  it('connected while quiet, then visible: it joins the room when it announces', () => {
+    const { mdns, rows } = room();
+    mdns.connect('bo');
+    mdns.announce('bo');
+    expect(rows()).toEqual(['bo']);
+  });
+
+  it('a transport that cannot say who announces (BLE) lists its connections as before', () => {
+    const { src, ble } = build(['ble']);
+    let rows = [];
+    src.subscribe((r) => { rows = r; });
+    ble.found('cy');
+    expect(rows.map((r) => r.pubKey)).toEqual(['cy']);
   });
 });

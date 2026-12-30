@@ -29,14 +29,14 @@ import { bootAppCircle, rosterOf, hasMember, roleOf, untilTrue } from './_app.mj
 
 export const name = 'J-promotion (authority handed over — and the fold, not the op, is the gate)';
 
-const CIRCLE = 'e2e-promotion';
+let CIRCLE;
 
 export async function run({ relayUrl }) {
   const { results, check } = checker();
   let circle = null;
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
     const call = (node, op, args) => node.agent.callSkill('pinboard', op, args);
 

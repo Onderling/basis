@@ -43,6 +43,13 @@ describe('defaultsForKind', () => {
   });
 });
 
+describe('a team asks its circle', () => {
+  // Frits 2026-12-22: the team preset has the noticeboard on; asking the circle is how a team asks
+  it('the team preset has the noticeboard on', () => {
+    expect(defaultsForKind('team').features.noticeboard).toBe(true);
+  });
+});
+
 describe('applyTemplate — empty state', () => {
   it('fills features + axes from the household template', () => {
     const next = applyTemplate({}, 'household');

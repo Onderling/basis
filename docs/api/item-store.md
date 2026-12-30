@@ -73,6 +73,23 @@ circle policy. The register never persists; it declares + routes.
 
 ## `src/CircleItemStore.js`
 
+### `ROW_CLOCK_LEAD_MAX`
+
+**Kind:** constant · **Import:** `ROW_CLOCK_LEAD_MAX` from `'@onderling/item-store'`
+
+How far ahead of this store's own counter an INBOUND row's clock may be. The merge orders content by the Lamport
+clock and a store advances its counter to the highest clock it sees, so one row stamped near the top of the number
+range would lift every reader past where +1 counts: its writer wins every tie, and an honest later change never
+crosses. Wide on purpose: a device far behind, or just restarted (its counter is rebuilt lazily), still takes in an
+honest circle's rows. Not yet covered: a device that holds nothing in a circle whose counters passed the bound. A
+member can still hold a row inside the bound; the check against the statement's parent and deps is the later step.
+
+### `ROW_CLOCK_TOO_FAR`
+
+**Kind:** constant · **Import:** `ROW_CLOCK_TOO_FAR` from `'@onderling/item-store'`
+
+The error code of an inbound row refused for its clock (not a safe integer, or too far ahead).
+
 ### `CircleItemStore`
 
 **Kind:** class · **Import:** `CircleItemStore` from `'@onderling/item-store'`
@@ -397,7 +414,7 @@ The circle chat message subtype/kind.
 **Kind:** function · **Import:** `toEventLogItem` from `'@onderling/item-store'`
 
 ```js
-toEventLogItem({ msgId, ts, circleId, actor, text, senderDisplay, buttons, scope, embeds, card, review, provenance, consent, })
+toEventLogItem({ msgId, ts, circleId, actor, text, senderDisplay, buttons, scope, embeds, card, review, provenance, consent, said, })
 ```
 
 `toItem` (render item) — project the canonical fields onto the in-memory
@@ -433,6 +450,7 @@ byte-identical to before. `senderDisplay` sits right after `kind`
 - `[a.review]` `object`
 - `[a.provenance]` `(string|object)`
 - `[a.consent]` `*`
+- `[a.said]` `{key: string, vars?: object}` — what the line says, before its words (a reply line's key and values): a place that words it otherwise (a circle's tile) reads it; never fanned to the circle's members (it rides only the person's own sealed history mirror, with the rest of their log)
 
 ### `fromEventLogItem`
 
@@ -1111,6 +1129,35 @@ entries age, and this table names the statements in it that never drop. A circle
 small (settings, version, author, proposal id, the content lanes' tips; no content). Rules changes and votes keep
 compacting.
 
+### `RECORD_DECISION_KINDS`
+
+**Kind:** constant · **Import:** `RECORD_DECISION_KINDS` from `'@onderling/item-store'`
+
+THE DECISIONS A KEPT SETTINGS CHANGE NAMES are kept with it: a settings change names the proposal that decided it
+(`payload.proposalId`), and every device that receives the change tallies that proposal itself, from its propose,
+votes and closing (never from a recorded outcome alone). Compacted, those leave a joiner after the audit window with
+a change it must refuse. Statements on the same lane whose subject is a named proposal id, in the same circle.
+
+### `keptDecisionKeys`
+
+**Kind:** function · **Import:** `keptDecisionKeys` from `'@onderling/item-store'`
+
+```js
+keptDecisionKeys(entries = [])
+```
+
+`${circleId}|${proposalId}` for every proposal a kept statement in `entries` names (the prune's lookup).
+
+### `isKeptDecision`
+
+**Kind:** function · **Import:** `isKeptDecision` from `'@onderling/item-store'`
+
+```js
+isKeptDecision(entry, keys)
+```
+
+Is this entry part of a decision a kept settings change names (`keptDecisionKeys`)?
+
 ### `retentionOfEntry`
 
 **Kind:** function · **Import:** `retentionOfEntry` from `'@onderling/item-store'`
@@ -1433,83 +1480,6 @@ projection — cycles are broken with a seen-set, refs to missing/deleted items 
 recursion is bounded by `opts.maxDepth` (default 6). `renderFor` defaults to
 `{ label: text ?? title ?? id }`. Resolves to `null` when the container itself is absent.
 
-## `src/requestableBridge.js`
-
-### `REQUEST_TASK_KIND`
-
-**Kind:** constant · **Import:** `REQUEST_TASK_KIND` from `'@onderling/item-store'`
-
-The task `kind` a requestable invocation mints.
-
-### `REQUEST_SOURCE_KIND`
-
-**Kind:** constant · **Import:** `REQUEST_SOURCE_KIND` from `'@onderling/item-store'`
-
-The `source.kind` marker stamped on a request-task (provenance).
-
-### `requestableSkillHandler`
-
-**Kind:** function · **Import:** `requestableSkillHandler` from `'@onderling/item-store'`
-
-```js
-requestableSkillHandler({ taskStore, offering, recipient, from: boundFrom, contextId, humanInTheLoop = 'required', requestText: boundRequestText, renderRequest, } = {})
-```
-
-Build a REQUESTABLE skill handler.
-
-The returned handler, when invoked (A → B), CREATES A TASK on B's task store
-carrying the request + the requester, and returns a PENDING task reference. It
-executes NOTHING — the offering is not run; B decides via the task lifecycle.
-
-**Parameters**
-
-- `args` `object`
-- `args.taskStore` `object` — the RECIPIENT's task surface — `createTaskStore` over a `CircleItemStore` (needs `addItems`).
-- `args.offering` `object` — the offering descriptor being made requestable — a skill-kind driver `{ key, text, tags[] }`.
-- `args.recipient` `string` — webid of the member who holds the offering (B).
-- `[args.from]` `string` — DEFAULT requester webid (A). Usually supplied per invocation instead (the A2A caller identity); an invocation-time `from` overrides this.
-- `[args.contextId]` `string` — the circle/context this offering is requestable in (stamped on the task for legibility).
-- `[args.humanInTheLoop='required']` `'required'` — the contract this handler honours. Only `required` is meaningful here — an `immediate` offering would not be projected through this factory, and `standing` is the documented bypass seam (not built).
-- `[args.requestText]` `string` — a fixed request phrase (else derived per invocation).
-- `[args.renderRequest]` `(offering:object, from:string)=>string` — custom phrase fn.
-
-**Returns:** `(invocation?:object)=>Promise<{created:true, taskId:string, status:'pending', task:object}>` — an async skill handler. `invocation` may carry `{ from, requestText, actorDisplayName }`.
-
-### `offeringsToSkillDefinitions`
-
-**Kind:** function · **Import:** `offeringsToSkillDefinitions` from `'@onderling/item-store'`
-
-```js
-offeringsToSkillDefinitions({ offerings, policy, contextId, isRequestable, taskStore, recipient, from, humanInTheLoop = 'required', idPrefix = 'requestable', } = {})
-```
-
-Project a persona's REQUESTABLE offerings into skill DEFINITIONS.
-
-For each offering the member has marked `requestable` in `contextId` (checked via
-the INJECTED `isRequestable` predicate — the host wires `agent-registry`'s real
-one), emit a definition `{ id, humanInTheLoop:'required', posture, offering, handler }`
-whose `handler` is `requestableSkillHandler(...)`. A NON-requestable offering
-produces NO definition (the guard) — its handler is never minted, so it can never
-be invoked as a request.
-
-The host REGISTERS these on the live agent (`agent.register(id, handler, {humanInTheLoop})`)
-and routes peer `callSkill`s to them — see the HOST-WIRING TODO seam in the module doc.
-
-**Parameters**
-
-- `args` `object`
-- `args.offerings` `Array<{key:string, text?:string, tags?:string[]}>` — the persona's skill-kind offerings (e.g. `driversFromProperties` filtered to kind `skill`).
-- `args.policy` `object` — the member's disclosure policy (opaque to us).
-- `args.contextId` `string` — the circle/context to evaluate `requestable` in.
-- `args.isRequestable` `(policy:object, contextId:string, key:string)=>boolean` — the requestable-axis predicate (inject `agent-registry`'s `isRequestable`).
-- `args.taskStore` `object` — the recipient's task surface (see the handler factory).
-- `args.recipient` `string` — the member who holds the offerings (B).
-- `[args.from]` `string` — optional default requester (usually per-invocation).
-- `[args.humanInTheLoop='required']` `'required'`
-- `[args.idPrefix='requestable']` `string` — skill-id namespace.
-
-**Returns:** `Array<{id:string, humanInTheLoop:'required', posture:'negotiable', offering:object, handler:Function}>`
-
 ## `src/resolutionPolicy.js`
 
 ### `RESOLUTION`
@@ -1758,7 +1728,7 @@ key grant. Complement of the copy-reseal postures (`copy` / `trusted` / `registe
 async unsealItem(item, openText)
 ```
 
-Walk an item's own string fields and run each through `openText`. `openText` (the sealing/`open` shape)
+Walk an item's strings, at any depth, and run each through `openText`. `openText` (the sealing/`open` shape)
 passes non-sealed text through unchanged, so this is safe to run over every string field — plaintext
 stays plaintext, only sealed envelopes are opened. Returns a NEW item (never mutates the stored one).
 
@@ -1784,13 +1754,14 @@ e.g. `text`/`body`/`title`) is what a recipient re-seal actually needs to protec
 async sealItem(item, sealText, { reserved = SEAL_RESERVED_KEYS } = {})
 ```
 
-WRITE-SIDE symmetric companion to `unsealItem` — walk an item's own CONTENT string fields and run each
+WRITE-SIDE symmetric companion to `unsealItem` — walk an item's own CONTENT, every string at any depth (labels in a
+list, a photo's name, a nested preview: readable beside a sealed text they give it away), and run each
 through `sealText` (a per-string sealer, e.g. the injected `recipientStrategy({recipients}).seal`), leaving
-the reserved structural keys (`SEAL_RESERVED_KEYS`) untouched so the item stays listable/attributable.
+the item's own reserved structural keys (`SEAL_RESERVED_KEYS`) untouched so the item stays listable/attributable.
 Returns a NEW item (never mutates the stored one). The crypto is INJECTED — item-store never imports
 `@onderling/pod-client` (invariant #5); `sealText` carries the recipient public keys in its closure.
 
-Read-side symmetry: `unsealItem(item, open)` opens EVERY string field, and a non-sealed field passes
+Read-side symmetry: `unsealItem(item, open)` opens EVERY string, and a non-sealed field passes
 through `open` unchanged — so sealing only the content fields here round-trips cleanly (the reserved
 plaintext keys pass straight through the reader's `open`).
 

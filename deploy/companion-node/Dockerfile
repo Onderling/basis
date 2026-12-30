@@ -21,7 +21,10 @@ COPY . .
 # Focused install, then the second half of installing in this tree (as the assistant image does): relink-workspace
 # replaces the COPIES a `file:` dependency leaves (core copied without its own deps — `@onderling/params` not found,
 # so the image could not start) with links, and materialises the transitive workspace links. See CLAUDE.md.
-RUN pnpm install --filter "@onderling-app/companion-node..." \
+# --frozen-lockfile, as CI installs (the lockfile-drift job keeps every lockfile exact): pnpm then writes no lockfile.
+# Without it pnpm rewrote each project's lockfile through a temp file while a `file:` dependency copied that same
+# folder, and the build failed now and then with ERR_PNPM_ENOENT on `pnpm-lock.yaml.<n>`.
+RUN pnpm install --frozen-lockfile --filter "@onderling-app/companion-node..." \
  && node scripts/relink-workspace.mjs \
  && (pnpm store prune || true)
 

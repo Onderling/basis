@@ -24,6 +24,9 @@
  * re-sent statements it already has, and its idempotent ingest drops them. `statementsFor` lets a lane
  * extend the serve set (the items lane adds sign-only snapshots of live heads whose entries aged out).
  *
+ * HOLES: beside its heads the receiver names what it lacks IN THE MIDDLE (`lacks`, laneHoles.js): the walk does not enter
+ * a named hash, so it and what only it leads to are served. An older build ignores the field and answers as before.
+ *
  * Paging: a batch tail with `more:true` makes the receiver re-request with its ADVANCED frontier — but
  * only when the previous round actually landed something new (the no-progress guard, so two peers that
  * have diverged beyond each other's windows never ping-pong).
@@ -31,8 +34,10 @@
 import { frontier, causalOrder } from '@onderling/core';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { chunkItems, DEFAULT_CHUNK_SIZE } from './chunking.js';
-import { catchUpTargets } from './catchUpTargets.js';
+import { catchUpTargets, targetsByMember, askMembers } from './catchUpTargets.js';
 import { sendOnOnlyChecked } from './sendOnOnlyChecked.js';
+import { ownAsk, askerOf, answerTo } from './ownAsk.js';
+import { holesIn, lacksOf } from './laneHoles.js';
 
 /** The most statements one replay round serves. The window a long-offline device converges through —
  *  several rounds page through a bigger backlog. `param()` returns the default (200). */
@@ -69,6 +74,7 @@ function shuffled(list) {
  * @param {(circleId: string) => Promise<object[]>|object[]} [deps.statementsFor]  serve-set override
  * @param {(circleId: string) => void} [deps.onChange]
  * @param {(fromPeerAddr: string, circleId: string) => Promise<boolean>|boolean} [deps.mayServe]
+ *   whether to answer this peer's request (circleLanes `serveMembersOnly`). Without it nobody is answered.
  * @param {number} [deps.limit]      per-round statement cap (default the registered window param)
  * @param {number} [deps.chunkSize]  statements per chunk (default the registered chunk-size param)
  * @param {number} [deps.offerThreshold]  provider: above this many missing, offer first (default param)
@@ -88,6 +94,11 @@ export function makeFrontierReplay({
   // Absent: every member is asked, as before (the deny-wins lanes keep that).
   askFew = null, askWaitMs = CATCHUP_ASK_WAIT_MS, ownAddressFor = null, shuffle = shuffled,
   askedWindowMs = CATCHUP_ASKED_WINDOW_MS, now = Date.now,
+  // A COMPLETE ANSWER from one peer for one circle: its last chunk, with nothing more behind it (an empty answer too).
+  // The restore's hold lifts a lane of a circle on it (restoreHold.js); an observer, never part of ingest.
+  onAnswered = null,
+  // while this device holds (restoreHold.js) its asks carry its ask id, and a device never answers its own ask
+  answerEmpty = null, askerId = null,
 } = {}) {
   if (!rail || typeof rail.storedStatements !== 'function' || typeof rail.ingest !== 'function') {
     throw new Error('frontierReplay: a rail (storedStatements + ingest) is required');
@@ -97,9 +108,16 @@ export function makeFrontierReplay({
   const REQ = subtypes.request;
   const BATCH = subtypes.batch;
   const OFFER = subtypes.offer ?? `${REQ}-offer`;
+  const { isOwnAsk, askerField } = ownAsk(askerId);
+  const holding = () => { try { return typeof answerEmpty === 'function' && answerEmpty() === true; } catch { return false; } };
 
   /** This device's lane frontier for a circle — the head hashes of its stored statement DAG. */
   const localFrontier = (circleId) => frontier(rail.storedStatements(circleId).map((s) => s.body));
+
+  /** What this device lacks in the middle of the lane (laneHoles.js); none on a rail that cannot say the order of arrival. */
+  const localLacks = (circleId) => {
+    try { return typeof rail.statementsAsArrived === 'function' ? holesIn(rail.statementsAsArrived(circleId).map((s) => s?.body)) : []; } catch { return []; }
+  };
 
   /** Approximate wire size of a statement set — a small sample extrapolated, so a huge backlog's offer
    *  never costs a full serialization. */
@@ -114,15 +132,15 @@ export function makeFrontierReplay({
    *  through an allowed backlog never re-triggers the offer gate. */
   const granted = new Map();
 
-  /** Every hash reachable from `heads` through OUR statements' `parentHash`/`deps` edges. */
-  function reachableFrom(heads, statements) {
+  /** Every hash reachable from `heads` through OUR statements' `parentHash`/`deps` edges, never entering one of `lacks`. */
+  function reachableFrom(heads, statements, lacks) {
     const byHash = new Map();
     for (const s of statements) { if (s?.body?.hash) byHash.set(s.body.hash, s.body); }
     const seen = new Set();
     const queue = (Array.isArray(heads) ? heads : []).filter((h) => typeof h === 'string' && h);
     while (queue.length) {
       const h = queue.pop();
-      if (seen.has(h)) continue;
+      if (seen.has(h) || lacks.has(h)) continue;
       seen.add(h);
       const b = byHash.get(h);
       if (!b) continue;                       // pruned/foreign hash — marks nothing further
@@ -137,12 +155,14 @@ export function makeFrontierReplay({
     if (!payload || payload.subtype !== REQ) return;
     const { circleId } = payload;
     if (typeof circleId !== 'string' || !circleId) return;
+    if (isOwnAsk(payload)) return;   // my own ask, come back to me: never answered here
     try {
-      if (mayServe && !(await mayServe(fromPeerAddr, circleId))) return;
+      // who may ask is the composer's to say (circleLanes `serveMembersOnly`); a lane nobody said it for serves nobody
+      if (typeof mayServe !== 'function' || !(await mayServe(fromPeerAddr, circleId))) return;
       const all = typeof statementsFor === 'function'
         ? (await statementsFor(circleId)) ?? []
         : rail.storedStatements(circleId);
-      const known = reachableFrom(payload.frontier, all);
+      const known = reachableFrom(payload.frontier, all, lacksOf(payload));
       // only what this device can still vouch for (checked here, now): an unchecked one would be refused there and
       // leave the receiver a hole it cannot explain
       // OLDEST FIRST by the statements' own causal links, never the log's reading order (the device log reads
@@ -154,7 +174,7 @@ export function makeFrontierReplay({
       // nothing to serve: say so — an empty answer, so the asker can tell "nothing new" from "not reached" (it widens only
       // on silence); an older asker reads it as a batch that landed nothing and stops paging, as before
       if (missing.length === 0) {
-        await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, statements: [], seq: 0, done: true, more: false }, { circleId });
+        await sendToPeer(fromPeerAddr, { subtype: BATCH, circleId, ...answerTo(payload), statements: [], seq: 0, done: true, more: false }, { circleId });
         return;
       }
       const allowance = Number.isFinite(payload.allowance) && payload.allowance > 0 ? Math.floor(payload.allowance) : 0;
@@ -176,7 +196,7 @@ export function makeFrontierReplay({
       const chunks = chunkItems(window, chunkSize);
       for (let i = 0; i < chunks.length; i += 1) {
         await sendToPeer(fromPeerAddr, {
-          subtype: BATCH, circleId, statements: chunks[i],
+          subtype: BATCH, circleId, ...answerTo(payload), statements: chunks[i],
           seq: i, done: i === chunks.length - 1, more,
         }, { circleId });
       }
@@ -199,7 +219,7 @@ export function makeFrontierReplay({
 
   /** RECEIVE — every statement passes the rail's full ingest gate; on a `more` tail with real progress,
    *  page on with the advanced frontier. */
-  async function onBatch(fromPeerAddr, payload) {
+  async function onBatch(fromPeerAddr, payload, { to = null } = {}) {
     if (!payload || payload.subtype !== BATCH) return;
     const { circleId, statements } = payload;
     if (typeof circleId !== 'string' || !circleId || !Array.isArray(statements)) return;
@@ -220,6 +240,9 @@ export function makeFrontierReplay({
       } catch { /* one bad statement never blocks the rest */ }
     }
     await afterAnswer(circleId, fromPeerAddr, statements);
+    if (payload.done === true && payload.more !== true && typeof onAnswered === 'function') {
+      try { onAnswered(circleId, fromPeerAddr, to, askerOf(payload)); } catch { /* an observer never breaks ingest */ }
+    }
     // ONE deferred re-ingest for refusals — the governance catch-up's own posture, for the same reason:
     // a pull-burst's batches race each other, and a statement whose binding needs a fact another
     // batch is still folding (a sibling's proven address, arriving by its announce-back a moment after
@@ -271,13 +294,16 @@ export function makeFrontierReplay({
   const requestFrom = (peerAddr, circleId) => {
     const allowance = granted.get(`${peerAddr}|${circleId}`) ?? 0;
     askedAt.set(askKey(peerAddr, circleId), now());
+    const lacks = localLacks(circleId);
     // One slot per lane per circle: a request held for an offline peer is superseded by the next boot's,
     // never stacked — the frontier in the newest is the only one worth answering.
     // Spoken as this circle's identity — see `governanceCatchUp.requestFrom` for why a canonical request
     // was refused at every member's sender gate.
     return sendToPeer(peerAddr, {
       subtype: REQ, circleId, frontier: localFrontier(circleId), limit,
+      ...(lacks.length > 0 ? { lacks } : {}),
       ...(allowance > 0 ? { allowance } : {}),
+      ...(holding() ? askerField() : {}),
     }, { holdKey: `${REQ}:${circleId}`, circleId });
   };
 
@@ -295,25 +321,35 @@ export function makeFrontierReplay({
     return { requested };
   }
 
-  /** circleId → the ask in progress when asking a few: `{ own, others, next, asked, answered, timer }`. */
+  /** circleId → the ask in progress when asking a few: `{ own, others, next, asked, answered, timer, lacks, lookedOn }`. */
   const asking = new Map();
+
+  /** Does this device still lack a statement this ask named? (whoever answered did not hold it either) */
+  const stillLacks = (circleId, st) => {
+    if (!st.lacks.length) return false;
+    const have = new Set(rail.storedStatements(circleId).map((s) => s?.body?.hash));
+    return st.lacks.some((h) => !have.has(h));
+  };
 
   /**
    * Ask the next few OTHER members of this circle (the first round also asks this person's own other devices, on top);
-   * when more remain, look again after the wait: silence widens.
+   * when more remain, look again after the wait: silence widens, and so does a hole the answers left open, ONCE per ask
+   * (a hole nobody can fill must not ask every member at every connect; the next connect asks others at random).
    */
   async function askNext(circleId, st) {
     if (st.timer) { clearTimeout(st.timer); st.timer = null; }
-    const round = [...(st.next === 0 ? st.own : []), ...st.others.slice(st.next, st.next + Number(askFew))];
+    const round = [...(st.next === 0 ? targetsByMember(st.own) : []), ...st.others.slice(st.next, st.next + Number(askFew))];
     st.next += Math.min(Number(askFew), Math.max(0, st.others.length - st.next));
     st.answered = false;
-    let requested = 0;
-    for (const t of round) {
-      st.asked.add(t.addr);
-      try { await requestFrom(t.addr, circleId); requested += 1; } catch { /* next peer */ }
-    }
+    for (const t of round.flat()) st.asked.add(t.addr);
+    const requested = await askMembers(round, (addr) => requestFrom(addr, circleId));
     if (st.next < st.others.length) {
-      st.timer = setTimeout(() => { st.timer = null; if (!st.answered) askNext(circleId, st).catch(() => {}); }, Number(askWaitMs));
+      st.timer = setTimeout(() => {
+        st.timer = null;
+        const open = st.answered && !st.lookedOn && stillLacks(circleId, st);
+        if (open) st.lookedOn = true;
+        if (!st.answered || open) askNext(circleId, st).catch(() => {});
+      }, Number(askWaitMs));
       st.timer?.unref?.();
     }
     return requested;
@@ -330,7 +366,7 @@ export function makeFrontierReplay({
     const own = st.own.some((t) => t.addr === fromPeerAddr);
     if (!own || st.others.length === 0) {
       st.answered = true;
-      if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+      if (st.timer && (st.lookedOn || !stillLacks(circleId, st))) { clearTimeout(st.timer); st.timer = null; }
     }
     const have = new Set(rail.storedStatements(circleId).map((s) => s?.body?.hash).filter(Boolean));
     const lacks = (h) => typeof h === 'string' && h && !have.has(h);
@@ -338,20 +374,17 @@ export function makeFrontierReplay({
     if (gap && st.next < st.others.length) { try { await askNext(circleId, st); } catch { /* the next start asks again */ } }
   }
 
-  /** ONE circle's replay request, at each other member's PER-CIRCLE address (2026-09-21, see `catchUpTargets`). */
+  /** ONE circle's replay request, at each other member's PER-CIRCLE addresses (2026-09-21, see `catchUpTargets`). */
   async function requestCircle(circleId, { callSkill }) {
     const own = askFew && typeof ownAddressFor === 'function' ? (() => { try { return ownAddressFor(circleId) ?? null; } catch { return null; } })() : null;
     const targets = await catchUpTargets({ callSkill, circleId, selfWebid, allowGlobal, ...(own ? { ownDevicesExcept: own } : {}) });
     if (!(Number(askFew) > 0)) {
-      let requested = 0;
-      for (const t of targets) {
-        try { await requestFrom(t.addr, circleId); requested += 1; } catch { /* next peer */ }
-      }
-      return { requested };
+      return { requested: await askMembers(targetsByMember(targets), (addr) => requestFrom(addr, circleId)) };
     }
     const prior = asking.get(circleId);
     if (prior?.timer) clearTimeout(prior.timer);
-    const st = { own: targets.filter((t) => t.own), others: shuffle(targets.filter((t) => !t.own)), next: 0, asked: new Set(), answered: false, timer: null };
+    // a few MEMBERS, not a few addresses
+    const st = { own: targets.filter((t) => t.own), others: shuffle(targetsByMember(targets.filter((t) => !t.own))), next: 0, asked: new Set(), answered: false, timer: null, lacks: localLacks(circleId), lookedOn: false };
     asking.set(circleId, st);
     return { requested: await askNext(circleId, st) };
   }

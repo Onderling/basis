@@ -1,0 +1,53 @@
+# EVERY SECURITY GATE IS PROVEN BY TAKING IT OUT. A journey that passes with a gate in place does not say the gate is
+# what refuses: a second check may refuse the same thing, or the journey may never reach the gate. Two holes were found
+# on 6 December 2026 only because each gate was removed by hand and the tests that stayed green were read.
+#
+# This does it for every gate on the declared list (`scripts/security-gates.mjs`): the gate's text is replaced, its
+# journey is run, the file is put back, and the run is red for any gate whose named tests did not fail
+# (`scripts/prove-gates.mjs`). The table is in the run's summary.
+#
+# Once a night and by hand. Not on a pull request or a merge: the journeys run over a real relay, a journey with its
+# gate out waits on its time-outs, and each gate is one more run. A pull request gets `lint-security-gates` (in
+# `npm run guards`): each gate's text still stands exactly once in its file. A red here is a finding to read the next
+# morning, never a verdict on a merge or a release (`release:check` reads the `tests` workflow only).
+name: gates proven
+
+on:
+  schedule:
+    - cron: '47 3 * * *'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'one gate id (empty = all)'
+        default: ''
+
+concurrency:
+  group: gates-proven-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  STORE_PATH: ~/.pnpm-store
+
+jobs:
+  gates:
+    name: each gate out, its journey red
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - name: Install (root workspace)
+        run: pnpm install --frozen-lockfile
+      - name: Relink workspace
+        run: node scripts/relink-workspace.mjs
+      - name: Rebuild native bindings (better-sqlite3)
+        run: npm rebuild better-sqlite3 --prefix packages/relay
+      - name: Take each gate out and run its journey
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [ -n "$ONLY" ]; then node scripts/prove-gates.mjs --names --only "$ONLY"; else node scripts/prove-gates.mjs --names; fi

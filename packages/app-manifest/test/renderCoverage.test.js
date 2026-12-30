@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { renderCoverage, coverageGaps, formatCoverageMarkdown } from '../src/index.js';
+import { renderCoverage, coverageGaps, formatCoverageMarkdown, opsWithoutControl, controlOf, opReads } from '../src/index.js';
 
 const manifest = {
   appId: 'demo',
@@ -68,8 +68,55 @@ describe('renderCoverage', () => {
 
   it('formatCoverageMarkdown renders a table with header + totals row', () => {
     const md = formatCoverageMarkdown(cov);
-    expect(md).toContain('| app | op | verb | chat | slash | gate | attach | web/mobile | inline | gate verbs |');
+    expect(md).toContain('| app | op | verb | reads | chat | slash | gate | attach | web/mobile | inline | control | gate verbs |');
     expect(md).toContain('`addThing`');
     expect(md).toContain('**totals**');
+  });
+});
+
+describe('the ops without a control', () => {
+  const m = {
+    appId: 'demo',
+    domainVerbs: { peek: 'read', nudge: 'write' },
+    operations: [
+      { id: 'listThings', verb: 'list', surfaces: { slash: { command: '/list' } } },                       // an atom that reads
+      { id: 'peekThing', verb: 'peek', surfaces: { slash: { command: '/peek' } } },                        // a domain verb classified read
+      { id: 'nudgeThing', verb: 'nudge', writes: { scope: 'device', what: 'control' }, surfaces: { slash: { command: '/nudge' } } },
+      { id: 'listButWrites', verb: 'list', writes: { scope: 'device', what: 'control' }, surfaces: { slash: { command: '/lw' } } },
+      { id: 'unclassified', verb: 'wobble', surfaces: { slash: { command: '/wobble' } } },                 // nobody said it reads
+      { id: 'handBuilt', verb: 'remove', control: { handBuilt: 'a screen of its own' }, surfaces: { slash: { command: '/hb' } } },
+      { id: 'onPurpose', verb: 'remove', control: { none: 'an operator command' }, surfaces: { slash: { command: '/op' } } },
+      { id: 'emptyDeclaration', verb: 'remove', control: { handBuilt: '  ' }, surfaces: { slash: { command: '/e' } } },
+      { id: 'generated', verb: 'remove', surfaces: { slash: { command: '/g' }, ui: { control: 'button', label: 'G' } } },
+      { id: 'noCommand', verb: 'remove', surfaces: {} },                                                   // nothing to be locked out of
+    ],
+  };
+  const cov = renderCoverage(m);
+  const byId = Object.fromEntries(cov.rows.map((r) => [r.op, r]));
+
+  it('a read is what the manifest declares: no `writes`, and a verb the atoms or `domainVerbs` call a read', () => {
+    expect(byId.listThings.reads).toBe(true);
+    expect(byId.peekThing.reads).toBe(true);
+    expect(byId.nudgeThing.reads).toBe(false);
+    expect(byId.listButWrites.reads, 'a declared write wins over a reading verb').toBe(false);
+    expect(byId.unclassified.reads, 'an unclassified verb is never a silent read').toBe(false);
+    expect(opReads(m, { verb: 'list', appends: { lane: 'x' } }), 'an op that appends to a lane writes').toBe(false);
+  });
+
+  it('a control is generated, declared hand-built, declared absent with a reason, or unknown', () => {
+    expect(byId.generated.control).toBe('generated');
+    expect(byId.handBuilt.control).toBe('hand-built');
+    expect(byId.onPurpose.control).toBe('none-declared');
+    expect(byId.emptyDeclaration.control, 'an empty declaration declares nothing').toBeNull();
+    expect(byId.nudgeThing.control).toBeNull();
+    expect(controlOf({ control: { handBuilt: 'x' } }, true), 'a generated control is said first').toBe('generated');
+  });
+
+  it('lists a writing op with a slash command and no control anyone declared; never a read', () => {
+    expect(opsWithoutControl(cov).map((g) => g.op)).toEqual(['nudgeThing', 'listButWrites', 'unclassified', 'emptyDeclaration']);
+    expect(cov.totals).toMatchObject({ reads: 2, handBuilt: 1 });
+    const md = formatCoverageMarkdown(cov);
+    expect(md).toContain('| reads |');
+    expect(md).toMatch(/`handBuilt` \| remove \| · \|.*\| hand-built \|/);
   });
 });

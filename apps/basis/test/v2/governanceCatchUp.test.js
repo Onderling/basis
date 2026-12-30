@@ -87,9 +87,9 @@ describe('governance catch-up — the offline third device converges (pull-all, 
 
     // C reconnects → pulls from A. The wire REVERSES the batch (arrival order must not matter).
     const wire = [];
-    const catchUpA = makeGovernanceCatchUp({ rail: A.rail, sendToPeer: (addr, payload) => wire.push({ addr, payload }) });
+    const catchUpA = makeGovernanceCatchUp({ mayServe: () => true, rail: A.rail, sendToPeer: (addr, payload) => wire.push({ addr, payload }) });
     const landedTotals = [];
-    const catchUpC = makeGovernanceCatchUp({
+    const catchUpC = makeGovernanceCatchUp({ mayServe: () => true,
       rail: C.rail, sendToPeer: () => {}, onChange: (cid) => landedTotals.push(cid),
     });
     await catchUpA.onRequest('peer:cato', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE });
@@ -122,7 +122,7 @@ describe('governance catch-up — the offline third device converges (pull-all, 
     const rogue = await AgentIdentity.generate(new VaultMemory());   // NOT on the roster
     const forged = signSpine(rogue, { kind: 'vote', circleId: CIRCLE, subject: 'prop-cu-1', payload: { voter: 'webid:alice', choice: 'yes', authorRef: 'webid:alice' }, parent: null });
     const genuine = A.rail.storedStatements(CIRCLE);
-    const catchUpC = makeGovernanceCatchUp({ rail: C.rail, sendToPeer: () => {} });
+    const catchUpC = makeGovernanceCatchUp({ mayServe: () => true, rail: C.rail, sendToPeer: () => {} });
     const res = await catchUpC.onBatch('peer:x', { subtype: 'circle-governance-catchup-batch', circleId: CIRCLE, statements: [forged, ...genuine] });
     expect(res.landed).toBe(genuine.length);                         // the forgery dropped, the rest landed
     expect(C.eventLog.entries.every((e) => e.payload?.body?.hash !== forged.body.hash)).toBe(true);
@@ -134,7 +134,7 @@ describe('governance catch-up — the offline third device converges (pull-all, 
   it('requestAll asks every reachable member of every circle (the reconnect kick) — at their PER-CIRCLE address, never mine', async () => {
     const sent = [];
     const rail = { storedStatements: () => [], ingest: async () => ({ ok: false }) };
-    const cu = makeGovernanceCatchUp({ rail, selfWebid: 'me', sendToPeer: (addr, payload) => sent.push({ addr, subtype: payload.subtype }) });
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, selfWebid: 'me', sendToPeer: (addr, payload) => sent.push({ addr, subtype: payload.subtype }) });
     const callSkill = async (o, op) => {
       if (op === 'listMyCircles') return { circles: [{ groupId: 'c1' }, { groupId: 'c2' }] };
       if (op === 'listGroupMembers') return { members: [{ webid: 'me', circleAddress: 'me@c' }, { webid: 'w1', circleAddress: 'w1@c' }, { webid: 'w2' /* never announced */ }] };
@@ -152,7 +152,7 @@ describe('governance catch-up — the offline third device converges (pull-all, 
     const sent = [];
     const rail = { storedStatements: () => [], ingest: async () => ({ ok: false }) };
     let fallback = false;
-    const cu = makeGovernanceCatchUp({ rail, selfWebid: 'me', allowGlobal: () => fallback, sendToPeer: (addr, payload) => sent.push({ addr, circleId: payload.circleId }) });
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, selfWebid: 'me', allowGlobal: () => fallback, sendToPeer: (addr, payload) => sent.push({ addr, circleId: payload.circleId }) });
     const callSkill = async (o, op, a) => (op === 'listGroupMembers' && a.groupId === 'c1'
       ? { members: [{ webid: 'w1', circleAddress: 'addr:1' }, { webid: 'w2', circleAddresses: ['addr:2'] }, { webid: 'w3' }, { webid: 'me', circleAddress: 'addr:me' }] } : {});
     expect((await cu.requestCircle('c1', { callSkill })).requested).toBe(2);
@@ -170,7 +170,7 @@ describe('the settings history is served whole (the content line needs it)', () 
     const stored = [...Array.from({ length: 600 }, (_, i) => st('vote', i)), st('policy-update', 1), st('policy-update', 2)];
     const rail = { storedStatements: () => stored, ingest: async () => ({ ok: true }), checkSigned: () => true };
     const sent = [];
-    const cu = makeGovernanceCatchUp({ rail, sendToPeer: async (to, payload) => { sent.push(payload); } });
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, sendToPeer: async (to, payload) => { sent.push(payload); } });
     await cu.onRequest('peer', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE });
     const kinds = sent[0].statements.map((s) => s.body.hash);
     expect(kinds).toContain('policy-update-1');
@@ -178,3 +178,23 @@ describe('the settings history is served whole (the content line needs it)', () 
     expect(sent[0].statements.length).toBeLessThanOrEqual(500);
   });
 });
+
+describe('a request that asks for the answering member\'s own address', () => {
+  const rail = { storedStatements: () => [], ingest: async () => ({ ok: true }) };
+  it('is answered with my own announcement beside the statements, only when asked for it', async () => {
+    const wire = [];
+    const own = { circleId: CIRCLE, circleAddress: 'mine', circleAddressProof: 'p' };
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, sendToPeer: (addr, payload) => wire.push({ addr, payload }), ownAnnouncementFor: () => own });
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true, withOwnAddress: true, asker: 'start/ask-back-1' });
+    expect(wire.at(-1).payload).toMatchObject({ circleId: CIRCLE, asker: 'start/ask-back-1', announcement: own });
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true });
+    expect(wire.at(-1).payload.announcement, 'not asked: none').toBeUndefined();
+  });
+  it('the ask names its own id and asks for the address', async () => {
+    const wire = [];
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, sendToPeer: (addr, payload) => wire.push({ addr, payload }) });
+    await cu.requestFrom('bea', CIRCLE, { asker: 'start/ask-back-1', withOwnAddress: true });
+    expect(wire[0]).toMatchObject({ addr: 'bea', payload: { circleId: CIRCLE, asker: 'start/ask-back-1', withOwnAddress: true } });
+  });
+});
+

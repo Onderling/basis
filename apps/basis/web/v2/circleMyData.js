@@ -16,8 +16,15 @@ import { renderThemeToggle } from './themeToggle.js';
 import { RETENTION_CHOICES_DAYS } from '../../src/v2/retentionPref.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { historyStatusLine } from '../../src/v2/historyMirror.js';
+import { podStatusLine } from '../../src/v2/podStatusLine.js';
+import { relaySavedLine, RELAY_URL_PLACEHOLDER } from '../../src/v2/relayPref.js';
 import { basisManifest } from '../../src/index.js';
 import { deviceListWords } from '../../src/v2/mijWords.js';
+import { connectionOpOff, connectionGrantableOps, connectionAsksFirst } from '../../src/v2/connections.js';
+import { connectionCeilingChoices, ceilingOf } from '../../src/v2/connectionCeiling.js';   // an act greyed by the circles ticked
+import { markSettingsFound } from './settingsSearchField.js';   // the row "Find a setting" opened the screen at
+import { paintHeader, shortChoice } from './uiParts.js';
+import { APP_LANGUAGE_CHOICES, choiceOptions } from '../../src/v2/appearanceChoices.js';
 
 export function renderCircleMyData(container, {
   dataLocation = {},
@@ -34,8 +41,13 @@ export function renderCircleMyData(container, {
   // the pod provider field: its default and the known providers (podAuth's list)
   podIssuerDefault = null, podIssuers = [],
   onViewMnemonic,
+  onCheckMnemonic,
+  // the person's lock on this browser, the host's acts onto the key door: `{on, set(code), clear(code), lockNow()}`;
+  // `set`/`clear` resolve `{ok}` or `{ok: false, code: 'wrong' | 'failed'}`. Absent ⇒ no lockable door here.
+  appLock = null,
   onRestore,
   onEnroll, onReceivePersonas,
+  onRemoveEverything = null,   // () => the `remove-everything-here` op's answer; it marks, and the app starts again
   onExportRecovery,
   onImportRecovery,
   onReplaceDevice,
@@ -85,6 +97,8 @@ export function renderCircleMyData(container, {
   // re-reads the list after a grant. Absent ⇒ no pairing form.
   connectionChoices = null,
   screenPairing = null,
+  // a screen's connect code scanned on Me: put in 'connect a screen' once, read as if typed (the code pick follows)
+  screenOffer = null,
   onPaired = null,
   notifications,
   onToggleNotifications,
@@ -95,6 +109,8 @@ export function renderCircleMyData(container, {
   historyMirror = null,
   onToggleHistoryMirror = null,
   onExportHistory = null,       // one-shot sealed archive download ("mirror to a file")
+  // The member lists on the pod (`pod.carriesMemberLists`): { on, onToggle(next) } — absent ⇒ no switch.
+  podMemberLists = null,
   // The two delivery settings (2026-07-28). One object, because they are two knobs on one question.
   delivery,               // { sendReceipts, allowFallback } — absent ⇒ the section is omitted
   onSetDelivery,          // (patch) => void
@@ -118,7 +134,8 @@ export function renderCircleMyData(container, {
   validateUserLlm,        // (cfg) => string|null           — confidential-route guard for inline display
   relayUrl,               // in-app relay setting: the saved URL ('' / null = unset ⇒ env fallback)
   relayEnvUrl,            // the build-time env relay URL, shown as the placeholder fallback
-  onSaveRelay,            // (url) => Promise<{ok, effective, error?}> — persist + live-reconnect the transport
+  onSaveRelay,            // (url, code?) => Promise<{ok, effective, error?}> — keep the code typed beside it, persist + reconnect
+  relayCodeKept = null,   // (url) => boolean — does this device keep a tester code for that address (never the code)
   // The doors a group's sections open (connection points): the view each opens → what opens it here. A door without
   // one is omitted.
   doors = {},
@@ -129,27 +146,19 @@ export function renderCircleMyData(container, {
   // section is declared under the gear; nothing is painted outside a group.
   only = null,
   groupTitle = null,
+  // the section "Find a setting" opened this screen at: brought into view and marked briefly
+  focus = null,
 } = {}) {
   if (!container) return container;
   const tr = translatorOr(t, 'circleMyData.js');
   container.innerHTML = '';
   container.className = 'cc-mydata';
 
-  const header = document.createElement('div');
-  header.className = 'cc-mydata__header';
-  if (typeof onBack === 'function') {
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'cc-mydata__back';
-    back.textContent = tr('circle.settings_home.back');   // a group's back is the settings home
-    back.addEventListener('click', () => onBack());
-    header.appendChild(back);
-  }
-  const title = document.createElement('h2');
-  title.className = 'cc-mydata__title';
-  title.textContent = groupTitle ?? tr('circle.mydata.title');
-  header.appendChild(title);
-  container.appendChild(header);
+  // the page header (the shared part): the way back to the settings home on its own line, above the group's title
+  container.appendChild(paintHeader({
+    back: typeof onBack === 'function' ? { label: tr('circle.settings_home.title'), onBack } : null,
+    title: groupTitle ?? tr('circle.mydata.title'),
+  }, { hooks: { head: 'cc-mydata__header', back: 'cc-mydata__back', title: 'cc-mydata__title' } }));
 
   // ── the sections that live under the gear (Instellingen), one painter per declared id ──────────────
   // Painted ONLY on a settings group's screen (`only`, in the manifest's order); the old page paints none of them.
@@ -170,15 +179,8 @@ export function renderCircleMyData(container, {
       // ── app language (global NL/EN — a user preference, applies app-wide) ───────
       if (typeof onSetAppLang === 'function') {
         const sec = section(tr('circle.mydata.language'));
-        for (const lg of ['nl', 'en']) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = `cc-mydata__pref${lg === appLang ? ' is-active' : ''}`;
-          b.dataset.lang = lg;
-          b.textContent = lg.toUpperCase();
-          b.addEventListener('click', () => onSetAppLang(lg));
-          sec.appendChild(b);
-        }
+        sec.appendChild(shortChoice({ options: choiceOptions(APP_LANGUAGE_CHOICES, tr), value: appLang, label: tr('circle.mydata.language'),
+          onPick: (lg) => onSetAppLang(lg), dataKey: 'lang' }));
         container.appendChild(sec);
       }
     },
@@ -186,17 +188,9 @@ export function renderCircleMyData(container, {
       // where the app opens on this device: Vandaag · the circles list · the tab last used
       if (startScreen && typeof onSetStartScreen === 'function') {
         const sec0 = section(tr('circle.mydata.start_title'));
-        const sel = document.createElement('select');
-        sel.dataset.role = 'start-screen';
-        for (const c of startScreen.choices ?? []) {
-          const o = document.createElement('option');
-          o.value = c.value;
-          o.textContent = tr(c.labelKey);
-          if (c.value === startScreen.value) o.selected = true;
-          sel.appendChild(o);
-        }
-        sel.addEventListener('change', () => onSetStartScreen(sel.value));
-        sec0.appendChild(sel);
+        const pick = shortChoice({ options: choiceOptions(startScreen.choices ?? [], tr), value: startScreen.value, label: tr('circle.mydata.start_title'),
+          onPick: (v) => onSetStartScreen(v) });
+        if (pick) { pick.dataset.role = 'start-screen'; sec0.appendChild(pick); }
         container.appendChild(sec0);
       }
     },
@@ -419,7 +413,7 @@ export function renderCircleMyData(container, {
         input.type = 'text';
         input.className = 'cc-mydata__relay-input';
         input.value = relayUrl || '';
-        input.placeholder = relayEnvUrl || 'ws://…:8787';
+        input.placeholder = relayEnvUrl || RELAY_URL_PLACEHOLDER;
         input.setAttribute('aria-label', tr('circle.mydata.relay_set'));
         const save = document.createElement('button');
         save.type = 'button';
@@ -427,21 +421,34 @@ export function renderCircleMyData(container, {
         save.textContent = tr('circle.mydata.relay_save');
         const note = document.createElement('span');
         note.className = 'cc-mydata__relay-note';
+        // the relay operator's tester code, when they gave one: typed hidden, kept for the address beside it, never shown
+        const code = document.createElement('input');
+        code.type = 'password';
+        code.autocomplete = 'off';
+        code.className = 'cc-mydata__relay-code';
+        code.placeholder = tr('circle.mydata.relay_code_placeholder');
+        code.setAttribute('aria-label', tr('circle.mydata.relay_code_placeholder'));
+        const kept = document.createElement('p');
+        kept.className = 'cc-mydata__relay-code-kept';
+        const sayKept = () => { kept.textContent = typeof relayCodeKept === 'function' && relayCodeKept(input.value.trim()) ? tr('circle.mydata.relay_code_kept') : ''; };
+        sayKept();
         save.addEventListener('click', async () => {
           save.disabled = true; note.textContent = tr('circle.mydata.relay_saving');
           try {
-            const r = await onSaveRelay(input.value);
-            note.textContent = r && r.ok
-              ? tr('circle.mydata.relay_saved', { url: r.effective || tr('circle.mydata.relay_off') })
-              : tr('circle.mydata.relay_error', { msg: (r && r.error) || '' });
+            const r = await onSaveRelay(input.value, code.value);
+            const line = relaySavedLine(r && r.ok ? r : { ...(r ?? {}), ok: false });
+            note.textContent = tr(line.key, line.vars);
           } catch (e) { note.textContent = tr('circle.mydata.relay_error', { msg: e?.message ?? '' }); }
+          code.value = '';   // the hidden box is emptied after every save, a failed one too
+          sayKept();
           save.disabled = false;
         });
         const hint = document.createElement('p');
         hint.className = 'cc-mydata__relay-hint';
         hint.textContent = tr('circle.mydata.relay_hint');
-        row.appendChild(input); row.appendChild(save); row.appendChild(note);
+        row.appendChild(input); row.appendChild(code); row.appendChild(save); row.appendChild(note);
         relaySec.appendChild(row);
+        relaySec.appendChild(kept);
         relaySec.appendChild(hint);
       }
       if (relaySec.children.length > 1) container.appendChild(relaySec);
@@ -507,7 +514,8 @@ export function renderCircleMyData(container, {
         const state = document.createElement('p');
         state.className = 'cc-mydata__history-status';
         state.dataset.role = 'history-status';
-        const line = historyStatusLine({ enabled: h.enabled, status: h.status });
+        const needsSignIn = podStatusLine({ signedIn: podStatus?.signedIn, webid: podStatus?.webid }).state === 'expired';
+        const line = historyStatusLine({ enabled: h.enabled, status: h.status, needsSignIn });
         state.textContent = tr(line.key, line.vars);
         sec2.appendChild(state);
         const what = document.createElement('p');
@@ -528,6 +536,23 @@ export function renderCircleMyData(container, {
           exp.textContent = tr('circle.mydata.history_export');
           exp.addEventListener('click', () => onExportHistory());
           sec2.appendChild(exp);
+          // nothing in the app reads this file back yet, so the button must not pass for a backup
+          const note = document.createElement('p');
+          note.className = 'cc-mydata__history-export-note';
+          note.dataset.role = 'history-export-note';
+          note.textContent = tr('circle.mydata.history_export_note');
+          sec2.appendChild(note);
+        }
+        // the circles' member lists on the pod too, so a restore brings them back: a plain switch (Frits 2026-12-27)
+        if (podMemberLists && typeof podMemberLists.onToggle === 'function') {
+          const row = document.createElement('label');
+          row.className = 'cc-mydata__sync-row cc-mydata__pod-member-lists';
+          const box = document.createElement('input');
+          box.type = 'checkbox'; box.checked = podMemberLists.on === true;   // sets: param:pod.carriesMemberLists
+          box.addEventListener('change', () => podMemberLists.onToggle(box.checked));
+          const txt = document.createElement('span'); txt.textContent = tr('circle.mydata.pod_member_lists');
+          row.appendChild(box); row.appendChild(txt);
+          sec2.appendChild(row);
         }
         container.appendChild(sec2);
       }
@@ -689,6 +714,45 @@ export function renderCircleMyData(container, {
         });
         sec.appendChild(wipe);
       }
+      container.appendChild(sec);
+    },
+    'remove-everything': () => {
+      // ── take everything off this device: the op, after a confirm that says what goes and what stays ──
+      if (typeof onRemoveEverything !== 'function') return;
+      const sec = section(tr('circle.remove_everything.title'));
+      sec.dataset.testid = 'mydata-remove-everything';
+      const p = (cls, text) => { const n = document.createElement('p'); n.className = cls; n.textContent = text; return n; };
+      sec.appendChild(p('cc-mydata__note', tr('circle.remove_everything.lede')));
+      const button = (cls, key, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `cc-btn ${cls}`;
+        b.textContent = tr(key);
+        b.addEventListener('click', fn);
+        return b;
+      };
+      const said = p('cc-mydata__note cc-mydata__remove-said', '');
+      said.setAttribute('role', 'alert');
+      const open = button('cc-btn--danger cc-mydata__remove-open', 'circle.remove_everything.title', () => {
+        open.hidden = true;
+        const ask = document.createElement('div');
+        ask.className = 'cc-mydata__remove-confirm';
+        const h = document.createElement('h4');
+        h.textContent = tr('circle.remove_everything.confirm_title');
+        ask.appendChild(h);
+        for (const para of tr('circle.remove_everything.confirm_body').split('\n\n')) ask.appendChild(p('cc-mydata__note', para));
+        const no = button('cc-btn--quiet cc-mydata__remove-no', 'circle.remove_everything.confirm_no', () => { ask.remove(); open.hidden = false; });
+        const yes = button('cc-btn--danger cc-mydata__remove-yes', 'circle.remove_everything.confirm_yes', async () => {
+          yes.disabled = true; no.disabled = true;
+          const r = await Promise.resolve(onRemoveEverything()).catch(() => null);
+          if (r?.ok) return;   // the app starts again: the next start removes everything before it opens anything
+          said.textContent = r?.error ?? tr('circle.remove_everything.failed');
+          yes.disabled = false; no.disabled = false;
+        });
+        ask.append(yes, no);
+        sec.insertBefore(ask, said);
+      });
+      sec.append(open, said);
       container.appendChild(sec);
     },
     'devices': () => {
@@ -991,11 +1055,55 @@ export function renderCircleMyData(container, {
           picker.appendChild(wrap);
         }
 
-        const opsBox = tickList(tr('circle.mydata.connection_may_do'), connectionChoices.ops ?? [],
+        const opRows = connectionChoices.ops ?? [];
+        const opsBox = tickList(tr('circle.mydata.connection_may_do'), opRows,
           (o) => o.id, (o) => o.label || o.id);
+        const holdLine = document.createElement('div');
+        holdLine.style.cssText = 'font-size:.9em;opacity:.75;';
+        holdLine.textContent = tr('circle.mydata.connection_circles_hold');
+        opsBox.insertBefore(holdLine, opsBox.children[1] ?? null);
+        // up to which weight its acts run without asking; a ticked act above it asks the person first
+        const ceilingWrap = document.createElement('label');
+        ceilingWrap.className = 'cc-mydata__connection-ceiling';
+        ceilingWrap.style.cssText = 'display:block;margin:.3rem 0;';
+        ceilingWrap.append(document.createTextNode(`${tr('circle.mydata.connection_ceiling')} `));
+        const ceilingSelect = document.createElement('select');
+        for (const c of connectionCeilingChoices()) {
+          const opt = document.createElement('option');
+          opt.value = String(c);
+          opt.textContent = tr(`circle.mydata.connection_ceiling_${c}`);
+          ceilingSelect.appendChild(opt);
+        }
+        ceilingSelect.value = String(ceilingOf(null));
+        ceilingWrap.appendChild(ceilingSelect);
+        opsBox.insertBefore(ceilingWrap, holdLine.nextSibling);
+        const ceiling = () => Number(ceilingSelect.value);
         const secBox = tickList(tr('circle.mydata.connection_may_see'), connectionChoices.sections ?? [],
-          (x) => x.id, (x) => x.label || tr('circle.mydata.connection_device_section'));
+          (x) => x.id, (x) => x.label || tr(x.kind === 'all-circles' ? 'circle.mydata.connection_all_circles' : 'circle.mydata.connection_device_section'));
         picker.append(opsBox, secBox);
+        const picked = (box) => [...box.querySelectorAll('input[type=checkbox]')].filter((c) => c.checked).map((c) => c.value);
+        // an act the circles ticked leave off is greyed, unticked, with its one reason (the door would refuse it)
+        const paintOff = () => {
+          const sections = picked(secBox);
+          for (const cb of opsBox.querySelectorAll('input[type=checkbox]')) {
+            const off = connectionOpOff(opRows.find((o) => o.id === cb.value), sections);
+            cb.disabled = !!off;
+            if (off) cb.checked = false;
+            const line = cb.parentElement;
+            line.style.opacity = off ? '.5' : '';
+            let why = line.querySelector('.cc-mydata__connection-op-off');
+            if (off && !why) { why = document.createElement('span'); why.className = 'cc-mydata__connection-op-off'; why.style.cssText = 'font-size:.85em;'; line.appendChild(why); }
+            if (why) why.textContent = off ? tr(off) : '';
+            // above the ceiling: it asks first (the door holds it for the person's yes)
+            const asks = !off && connectionAsksFirst(opRows.find((o) => o.id === cb.value), ceiling());
+            let ask = line.querySelector('.cc-mydata__connection-op-asks');
+            if (asks && !ask) { ask = document.createElement('span'); ask.className = 'cc-mydata__connection-op-asks'; ask.style.cssText = 'font-size:.85em;margin-left:.4rem;'; line.appendChild(ask); }
+            if (ask) ask.textContent = asks ? tr('circle.mydata.connection_op_asks_first') : '';
+          }
+        };
+        secBox.addEventListener('change', paintOff);
+        ceilingSelect.addEventListener('change', paintOff);
+        paintOff();
 
         const confirm = document.createElement('button');
         confirm.type = 'button';
@@ -1047,9 +1155,9 @@ export function renderCircleMyData(container, {
           if (!screenPairing.picked) { refused('pairing-no-pick'); return; }
           // no self chosen where one must be: say so, grant nothing
           if (selfSelect && !selfSelect.value) { note.textContent = tr('circle.mydata.connection_pick_self'); return; }
-          const picked = (box) => [...box.querySelectorAll('input[type=checkbox]')].filter((c) => c.checked).map((c) => c.value);
           const r = await screenPairing.grant({
-            ops: picked(opsBox), sections: picked(secBox),
+            ops: connectionGrantableOps(opRows, picked(opsBox), picked(secBox)), sections: picked(secBox),
+            ceiling: ceiling(),
             ...(selfSelect ? { persona: selfSelect.value } : {}),
           });
           if (!r.ok) { refused(r.reason); if (r.reason === 'nothing-picked') return; }
@@ -1057,6 +1165,8 @@ export function renderCircleMyData(container, {
           if (typeof onPaired === 'function') onPaired();
         });
         container.appendChild(sec);
+        // a connect code scanned on Me: in the field, read as if typed (the person still picks the code the screen shows)
+        if (typeof screenOffer === 'string' && screenOffer) { input.value = screenOffer; input.dispatchEvent(new Event('input')); }
       }
     },
     // ── Apparaten: the device acts, each a button of its own (gated on its callback: the section only appears where the
@@ -1104,7 +1214,76 @@ export function renderCircleMyData(container, {
       sec.appendChild(form);
     },
     // ── Herstel: the way back, in a group of its own ────────────────────────────────────────────────────────────────
-    'recovery-phrase': () => actionSection([['cc-mydata__mnemonic', 'circle.mydata.view_mnemonic', onViewMnemonic]]),
+    'recovery-phrase': () => actionSection([['cc-mydata__mnemonic', 'circle.mydata.view_mnemonic', onViewMnemonic], ['cc-mydata__mnemonic-check', 'circle.mydata.check_mnemonic', onCheckMnemonic]]),
+    // The person's own lock on this browser: the switch (on asks the code twice, with the plain line of what it does
+    // not stop; off asks it once) and, while on, "lock now". Every act is the host's (`appLock`) onto the key door:
+    // no op, so the code never passes the waist. "One moment" is painted before the slow derivation starts.
+    'app-lock': () => {
+      if (!appLock) return;
+      const sec = section(tr('circle.lock.section_title'));
+      sec.classList.add('cc-mydata__app-lock');
+      const state = document.createElement('p');
+      state.className = 'cc-mydata__hint';
+      state.textContent = tr(appLock.on ? 'circle.lock.state_on' : 'circle.lock.state_off');
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'cc-mydata__app-lock-switch cc-switch';
+      sw.setAttribute('role', 'switch');   // sets: device:key-door-lock — this browser's lock on the key door
+      sw.setAttribute('aria-checked', appLock.on ? 'true' : 'false');
+      sw.setAttribute('data-testid', 'app-lock-switch');
+      sw.textContent = tr('circle.lock.switch_label');
+      const form = document.createElement('form');
+      form.className = 'cc-mydata__app-lock-form';
+      form.hidden = true;
+      const field = (labelKey, testid) => {
+        const input = document.createElement('input');
+        input.type = 'password';
+        // off, not current/new-password: a browser that saves the code fills it in for whoever opens the app (best effort)
+        input.autocomplete = 'off';
+        input.setAttribute('aria-label', tr(labelKey));
+        input.setAttribute('data-testid', testid);
+        return input;
+      };
+      const first = field('circle.lock.field', 'app-lock-field');
+      const again = appLock.on ? null : field('circle.lock.field_again', 'app-lock-again');
+      const said = document.createElement('p');
+      said.setAttribute('role', 'alert');
+      said.setAttribute('data-testid', 'app-lock-said');
+      const go = document.createElement('button');
+      go.type = 'submit';
+      go.className = 'cc-btn cc-btn--primary';
+      go.setAttribute('data-testid', 'app-lock-go');
+      go.textContent = tr(appLock.on ? 'circle.lock.confirm_off' : 'circle.lock.confirm_on');
+      if (!appLock.on) { const plain = document.createElement('p'); plain.className = 'cc-mydata__hint'; plain.textContent = tr('circle.lock.plain_line'); form.appendChild(plain); }
+      form.append(first, ...(again ? [again] : []), go, said);
+      sw.addEventListener('click', () => { form.hidden = !form.hidden; if (!form.hidden) first.focus(); });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const code = first.value;
+        if (!code) { said.textContent = tr('circle.lock.empty'); return; }
+        if (again && again.value !== code) { said.textContent = tr('circle.lock.mismatch'); return; }
+        go.disabled = true; said.textContent = tr('circle.lock.working');
+        // a frame to show "one moment" before the derivation blocks the page
+        requestAnimationFrame(() => setTimeout(async () => {
+          const r = await (appLock.on ? appLock.clear(code) : appLock.set(code)).catch(() => ({ ok: false }));
+          go.disabled = false;
+          // on success the host repaints this page with the new state
+          if (r?.ok) return;
+          said.textContent = tr(r?.code === 'wrong' ? 'circle.lock.wrong' : 'circle.lock.failed');
+        }, 0));
+      });
+      sec.append(state, sw, form);
+      if (appLock.on) {
+        const now = document.createElement('button');
+        now.type = 'button';
+        now.className = 'cc-mydata__action cc-mydata__lock-now';
+        now.setAttribute('data-testid', 'app-lock-now');
+        now.textContent = tr('circle.lock.lock_now');
+        now.addEventListener('click', () => appLock.lockNow());
+        sec.appendChild(now);
+      }
+      container.appendChild(sec);
+    },
     'restore': () => actionSection([['cc-mydata__restore', 'circle.mydata.restore', onRestore]]),
     // The recovery file: the circle list sealed to the phrase — the pod-less way back.
     'recovery-file': () => actionSection([
@@ -1116,10 +1295,11 @@ export function renderCircleMyData(container, {
     'storage': () => {
       // ── where your data lives ─────────────────────────────────────────────────
       const storage = section(tr('circle.mydata.storage'));
-      const status = podStatus.signedIn
-        ? tr('circle.mydata.pod_signed_in', { webid: podStatus.webid ?? '' })
-        : tr('circle.mydata.pod_local');
-      storage.appendChild(kv(tr('circle.mydata.pod'), status));
+      // signed in · the sign-in has expired · signed out: one choice both shells paint (src/v2/podStatusLine.js)
+      const podLine = podStatusLine({ signedIn: podStatus.signedIn, webid: podStatus.webid });
+      const statusKv = kv(tr('circle.mydata.pod'), tr(podLine.key, podLine.vars));
+      statusKv.dataset.podState = podLine.state;
+      storage.appendChild(statusKv);
       // a sign-in that came back failed says so here, where the person looks for it — with the reason it gave
       if (!podStatus.signedIn && podStatus.signInError) {
         const failed = document.createElement('p');
@@ -1130,7 +1310,7 @@ export function renderCircleMyData(container, {
       // With no pod, say what that COSTS — here, where the state is shown, not at the moment someone tries to
       // leave with their things. A wipe-and-restore walk (2026-08-02) proved the phrase brings back the
       // identity and no circles; learning that while switching devices is learning it too late to act on.
-      if (!podStatus.signedIn) {
+      if (podLine.state === 'signed-out') {
         const localNote = document.createElement('p');
         localNote.className = 'cc-mydata__hint';
         localNote.textContent = tr('circle.mydata.pod_local_consequence');
@@ -1141,31 +1321,17 @@ export function renderCircleMyData(container, {
       // any other pod (and the repo's own test pod) could not connect from the web. Pre-filled with the default, the
       // known providers offered as suggestions; what is typed is what sign-in uses.
       if (!podStatus.signedIn && typeof onSignIn === 'function') {
-        const issuer = document.createElement('input');
-        issuer.type = 'url';
-        issuer.className = 'cc-mydata__issuer';
-        issuer.value = podIssuerDefault ?? '';
-        issuer.placeholder = tr('circle.mydata.pod_issuer');
-        issuer.setAttribute('aria-label', tr('circle.mydata.pod_issuer'));
-        issuer.dataset.role = 'pod-issuer';
-        if (Array.isArray(podIssuers) && podIssuers.length) {
-          const list = document.createElement('datalist');
-          list.id = 'cc-pod-issuers';
-          for (const i of podIssuers) { const o = document.createElement('option'); o.value = i.url; o.label = i.name ?? i.url; list.appendChild(o); }
-          storage.appendChild(list);
-          issuer.setAttribute('list', list.id);
-        }
-        storage.appendChild(issuer);
+        const issuer = podIssuerField(storage, { tr, value: podIssuerDefault ?? '', issuers: podIssuers });
         const signIn = document.createElement('button');
         signIn.type = 'button';
         signIn.className = 'cc-mydata__signin';
-        signIn.textContent = tr('circle.mydata.pod_sign_in');
+        signIn.textContent = tr(podLine.action);
         signIn.addEventListener('click', () => onSignIn(issuer.value.trim() || null));
         storage.appendChild(signIn);
       }
       if (dataLocation.podRoot) storage.appendChild(kv(tr('circle.mydata.pod_root'), dataLocation.podRoot));
       // signed in: the way out again (the phone has had it since the pod moved under the gear)
-      if (podStatus.signedIn && typeof onSignOut === 'function') {
+      if (podLine.state !== 'signed-out' && typeof onSignOut === 'function') {
         const out = document.createElement('button');
         out.type = 'button';
         out.className = 'cc-btn cc-btn--quiet cc-mydata__signout';
@@ -1182,6 +1348,7 @@ export function renderCircleMyData(container, {
     painters[id]?.();
     for (let k = before; k < container.children.length; k += 1) container.children[k].dataset.section = id;
   }
+  if (typeof focus === 'string') markSettingsFound(container.querySelector(`[data-section="${focus}"]`));
   return container;
 
   // ── helpers ──
@@ -1224,4 +1391,30 @@ export function renderCircleMyData(container, {
     row.appendChild(v);
     return row;
   }
+}
+
+/**
+ * WHICH POD PROVIDER, as a field: the known providers offered as suggestions, the address free for a provider of
+ * your own. My data and "Finishing your restore" share it (after a wipe the restore screen starts empty: nothing is
+ * guessed). Appends to `parent`; returns the input, whose trimmed value is what the sign-in uses.
+ * @param {HTMLElement} parent
+ * @param {{tr: Function, value?: string, issuers?: Array<{url: string, name?: string}>}} o
+ */
+export function podIssuerField(parent, { tr, value = '', issuers = [] } = {}) {
+  const issuer = document.createElement('input');
+  issuer.type = 'url';
+  issuer.className = 'cc-mydata__issuer';
+  issuer.value = value ?? '';
+  issuer.placeholder = tr('circle.mydata.pod_issuer');
+  issuer.setAttribute('aria-label', tr('circle.mydata.pod_issuer'));
+  issuer.dataset.role = 'pod-issuer';
+  if (Array.isArray(issuers) && issuers.length) {
+    const list = document.createElement('datalist');
+    list.id = 'cc-pod-issuers';
+    for (const i of issuers) { const o = document.createElement('option'); o.value = i.url; o.label = i.label ?? i.url; list.appendChild(o); }
+    parent.appendChild(list);
+    issuer.setAttribute('list', list.id);
+  }
+  parent.appendChild(issuer);
+  return issuer;
 }

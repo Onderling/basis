@@ -35,9 +35,13 @@ import { POINT_KIND } from './connectionPoints.js';
  *   store, every circle is treated as riding the default
  * @param {string|null} [a.defaultRelayUrl]  the deployment default relay
  * @param {(err: Error, circleId: string) => void} [a.onError]
+ * @param {(circleId: string) => Array<{address: string, sign: Function}>} [a.formerAddressesFor]  the address this
+ *   device's previous root gives the circle (`agent.formerCircleAddressesFor`): registered only where the circle's
+ *   current one is, never on a relay of another circle (two addresses of one circle on one socket link nothing new)
  * @returns {Promise<{registered: string[], skippedOffRelay: string[], noAddress: string[], failed: string[]}>}
  */
 export async function registerCircleAddresses({
+  formerAddressesFor = null,
   alsoAddresses = [],   // [{ address, sign }] — the person address (see below)
   transport,
   relayUrl,
@@ -95,6 +99,16 @@ export async function registerCircleAddresses({
       out.failed.push(circleId);
       report(onError, err, circleId);
     }
+    // …and where it moved from at the last re-key: a member who was away through it still writes there
+    let former = [];
+    try { former = typeof formerAddressesFor === 'function' ? (formerAddressesFor(circleId) ?? []) : []; } catch { former = []; }
+    for (const b of Array.isArray(former) ? former : []) {
+      if (!b || typeof b.address !== 'string' || !b.address || b.address === address || typeof b.sign !== 'function') continue;
+      try {
+        const r = await transport.addAddress(b.address, { sign: b.sign });
+        if (!r?.ok) report(onError, new Error(r?.reason ?? 'bind-failed'), circleId);
+      } catch (err) { report(onError, err, circleId); }
+    }
   }
   // The person's own address(es) beside the per-circle ones — the current person key (2026-09-16), which the
   // enrolling device speaks as before any per-circle address of it is known. Same proof contract.
@@ -107,6 +121,21 @@ export async function registerCircleAddresses({
     } catch (err) { out.failed.push(b.address); report(onError, err, b.address); }
   }
   return out;
+}
+
+/**
+ * The relays a circle rides: its own recorded points, else — a circle with no point of its own yet (made before the
+ * device's relay answered, on no invite) — the relays the device is on, the same rule its address registers by
+ * (`defaultRelayUrl`: an unmapped circle lands on the relay the device connects to). A persona's socket is opened on
+ * these; reading the recorded points alone left a persona's new circle on no relay, and its invite answered nobody.
+ * @param {string[]|null|undefined} recorded   the circle's recorded points (`circlePointsFor`)
+ * @param {Array<{url?: string}>} sockets      the device's own relay sockets
+ * @returns {string[]}
+ */
+export function ridesPoints(recorded, sockets = []) {
+  const own = Array.isArray(recorded) ? recorded.filter((u) => typeof u === 'string' && u) : [];
+  if (own.length) return own;
+  return [...new Set((Array.isArray(sockets) ? sockets : []).map((r) => r?.url).filter((u) => typeof u === 'string' && u))];
 }
 
 /**

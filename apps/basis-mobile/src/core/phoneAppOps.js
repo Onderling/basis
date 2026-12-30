@@ -26,6 +26,7 @@
  */
 import { listsManifest } from '../../../lists/manifest.js';
 import { makeListsOps } from '../../../basis/src/v2/listsOps.js';
+import { openCircleForWrite } from '../../../basis/src/v2/circleWriteOpen.js';   // a write opens its circle; one left is refused
 import { rowAuthorFor } from '../../../basis/src/v2/rowAuthor.js';
 import { buildMobileLocalBuiltins } from './hostOps.js';
 
@@ -36,6 +37,9 @@ export function mountPhoneAppOps({ agent, catalogue, callSkill, t, eventLog, pod
   try {
     agent.mountAppOps('lists', makeListsOps({
       storeFor: (circleId) => agent.circleStoreFor?.(circleId),
+      peekStoreFor: (circleId) => agent.circleStorePeek?.(circleId) ?? null,   // a read op looks, never builds (web's twin)
+      // an op that writes into a circle opens it first, so its sync runs; one the person left is refused (the web's twin)
+      openForWrite: (circleId) => openCircleForWrite({ circleId, callSkill, exitOf: agent.circleExitOf, ensureCircleSync: agent.ensureCircleSync }),
       t,
       activeCircle,
       // a row names its maker by the circle's self, never the local 'me' (rowAuthor.js; the web's twin in circleApp)
@@ -52,6 +56,7 @@ export function mountPhoneAppOps({ agent, catalogue, callSkill, t, eventLog, pod
     appVersion: platform.appVersion ?? '',
     currentScreen: platform.currentScreen ?? null,
     showPersonCard: platform.showPersonCard,
+    removeEverythingDevice: platform.removeEverythingDevice ?? null,
   }));
   return true;
 }

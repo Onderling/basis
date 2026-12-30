@@ -19,7 +19,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { startRelay } from '../src/server.js';
 // Registration is challenge-first (Decision 3): `addr('alice')` is a real key the client can prove.
-import { openClient, send, addr } from './helpers/provenClient.js';
+import { openClient, send, addr, seenBefore } from './helpers/provenClient.js';
 async function waitFor(predicate, timeoutMs = 1_000) {
   const start = Date.now();
   while (!predicate()) {
@@ -39,6 +39,7 @@ describe('startRelay — topic-aware offline queue (Phase 7 step 4)', () => {
   beforeEach(async () => {
     // queueCap=3 for compact tests; queueCapTotal default = 4*3 = 12.
     relay = await startRelay({ port: 0, queueCap: 3 });
+    await seenBefore(`ws://127.0.0.1:${relay.port}`, addr('bob'));   // bob registered here once, then went away
   });
   afterEach(async () => {
     await relay.stop();
@@ -148,6 +149,7 @@ describe('startRelay — topic-aware offline queue (Phase 7 step 4)', () => {
     // tight ceiling so we can verify the safety valve fires before per-bucket.
     await relay.stop();
     relay = await startRelay({ port: 0, queueCap: 3, queueCapTotal: 4 });
+    await seenBefore(`ws://127.0.0.1:${relay.port}`, addr('bob'));
 
     const alice = await openClient(`ws://127.0.0.1:${relay.port}`);
     send(alice, { type: 'register', address: addr('alice') });

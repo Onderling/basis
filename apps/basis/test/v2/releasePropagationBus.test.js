@@ -28,9 +28,10 @@ import {
 } from '../support/pairRealAgents.js';
 import { bindCircleAddressKeysFor } from '../../src/v2/householdRosterPairing.js';
 import { shareDisclosureToCircle, createDisclosureShareMemo } from '../../src/core/handlers/personaPropsUpdate.js';
+import { offeringKeyFor } from '../../src/v2/offeringKey.js';
 
-const X = 'circle-x-release-bus';
-const Y = 'circle-y-release-bus';
+let X;
+let Y;
 // `itemsLane: true` gives each node its DEVICE LOG — without one the factory builds no membership rail, so
 // nothing can be said on the lane at all (the release included). The shells always have one.
 const NO_FALLBACK = { itemsLane: true, agentOpts: { allowAddressFallback: false } };
@@ -62,7 +63,7 @@ describe('release propagation over the BUS — per-circle gated delivery to a th
     await connectNodesOverBus([admin, cato, anne, yuri]);
 
     // Circle X — admin, cato, anne
-    await createCircle(admin, { groupId: X, name: 'Circle X' });
+    await createCircle(admin, { setId: (id) => { X = id; }, name: 'Circle X' });
     await settle(admin, X);
     expect((await joinExistingCircle(admin, cato, { groupId: X, handle: 'cato' })).joined.ok).toBe(true);
     await settle(cato, X);
@@ -70,7 +71,7 @@ describe('release propagation over the BUS — per-circle gated delivery to a th
     await settle(anne, X);
 
     // Circle Y — admin, cato (SAME person, second circle), yuri
-    await createCircle(admin, { groupId: Y, name: 'Circle Y' });
+    await createCircle(admin, { setId: (id) => { Y = id; }, name: 'Circle Y' });
     await settle(admin, Y);
     expect((await joinExistingCircle(admin, cato, { groupId: Y, handle: 'cato-y' })).joined.ok).toBe(true);
     await settle(cato, Y);
@@ -117,6 +118,34 @@ describe('release propagation over the BUS — per-circle gated delivery to a th
       return row?.personaProperties?.realName === 'Catharina Bakker' ? row : null;
     }, { timeout: 15000 });
     expect(updated.personaProperties.realName).toBe('Catharina Bakker');
+  }, 90000);
+
+  it('an offering shown as its category only reaches Anne as the category: no text, no tags, not in its key either', async () => {
+    const call = (op, args) => cato.agent.callSkill('agents', op, args);
+    // the key as the screens make it: from the offering's own words
+    const offer = { text: 'Fietsen repareren bij mij thuis', tags: 'fietsband' };
+    const key = offeringKeyFor(offer);
+    await call('setProfileDriver', { id: 'default', key, kind: 'offering', categoryId: 'klusjes', ...offer });
+    await call('setProfileDisclosure', { id: 'default', contextId: X, key, enabled: true, rung: 'category' });
+    // no category fits this one: then nothing of it goes, not even that it exists
+    await call('setProfileDriver', { id: 'default', key: 'zzz qqq', kind: 'offering', text: 'zzz qqq', tags: '' });
+    await call('setProfileDisclosure', { id: 'default', contextId: X, key: 'zzz qqq', enabled: true, rung: 'category' });
+
+    expect((await sayRelease(cato, X)).ok).toBe(true);
+    const row = await until(async () => {
+      const r = rowFor(await readRoster(anne, X), cato.pubKey);
+      return Object.values(r?.personaProperties ?? {}).some((v) => v?.categoryId || v?.kind === 'offering') ? r : null;
+    }, { timeout: 15000 });
+    expect(JSON.stringify(row.personaProperties)).not.toMatch(/fiets|repareren|thuis|zzz/i);
+    expect(row.personaProperties).toMatchObject({ 'offering-category:klusjes': { categoryId: 'klusjes' } });
+
+    // a join shares offerings by the same rung, and takes its release from the same op
+    const atJoin = (await call('getPersonaRelease', { id: 'default', contextId: X })).released;
+    expect(JSON.stringify(atJoin)).not.toMatch(/fiets|repareren|thuis|zzz/i);
+
+    // shown whole (no rung chosen): it arrives whole, as before
+    await call('setProfileDisclosure', { id: 'default', contextId: X, key, enabled: true, rung: '' });
+    expect((await call('getPersonaRelease', { id: 'default', contextId: X })).released[key]).toMatchObject({ text: offer.text });
   }, 90000);
 
   it('Cato never disclosed in Y → the Y release is empty and Yuri (Y) never holds the name (no cross-context bleed, 9.1)', async () => {

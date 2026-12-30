@@ -176,7 +176,17 @@ test('a visitor writes to the maker: the box takes it, the maker\'s screen shows
     const boxFollow = walkLog(dataDir).filter((e) => e.kind === 'circle-follow');
     const makerFollowed = Object.entries(makerRosters ?? {}).filter(([k]) => k.startsWith('pair-'));
     expect(makerFollowed.length, `the maker's tab did not follow the box into the pair circle — maker rosters: ${JSON.stringify(makerRosters)}; box circle-follow log: ${JSON.stringify(boxFollow)}; maker console:\n${makerConsole.slice(-20).join('\n')}`).toBe(1);
-    expect(makerFollowed[0][1].length, `the followed pair roster names both persons on the maker's tab: ${JSON.stringify(makerFollowed)}`).toBeGreaterThanOrEqual(2);
+    // A ROSTER OF ONE (a flake seen three times, each with the founder alone): say which side lacks whom before failing.
+    // The page reaches no op for the membership entries themselves; the box's walk log names what it followed,
+    // announced, joined and refused, and both consoles carry their refusals.
+    let rosterOfOne = '';
+    if ((makerFollowed[0][1]?.length ?? 0) < 2) {
+      const visitorNow = await rostersOf(visitor.page);
+      const boxMembership = walkLog(dataDir).filter((e) => /follow|announce|member|roster|join|refus|presence|primary|lanes/.test(String(e.kind))).slice(-30);
+      const refusals = (lines) => lines.filter((l) => /refus|denied|reject|not a member|unknown/i.test(l)).slice(-15);
+      rosterOfOne = `\n  visitor rosters: ${JSON.stringify(visitorNow)}\n  box walk log (members, announcements, refusals): ${JSON.stringify(boxMembership)}\n  maker refusals:\n${refusals(makerConsole).join('\n')}\n  visitor refusals:\n${refusals(visitorConsole).join('\n')}`;
+    }
+    expect(makerFollowed[0][1].length, `the followed pair roster names both persons on the maker's tab: ${JSON.stringify(makerFollowed)}${rosterOfOne}`).toBeGreaterThanOrEqual(2);
     log('STEP4b the tab follows the box', 'PASS', `into ${makerFollowed[0][0]}…: ${JSON.stringify(makerFollowed[0][1])}`);
     const visitorRosters = await rostersOf(visitor.page);
     const boxPresence = walkLog(dataDir).filter((e) => e.kind === 'presence').slice(-1)[0] ?? null;

@@ -11,21 +11,26 @@
  *   - getCircleStoragePolicy reads from pod-routing → rules-item → default.
  *   - setCircleStoragePolicy is admin-only and one-way (no downgrade).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { founder } from './support/founding.js';
 import { AgentIdentity, InternalBus, InternalTransport, DataPart } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { createNeighbourhoodAgent } from '../src/index.js';
 import { attachSubstrateMirror }   from '../src/substrateMirror.js';
 
-const ANNE  = 'https://id.example/anne';
+let ANNE = null;   // the founder's member key: a circle's id is minted from its founding (core foundingId.js)
 const BOB   = 'https://id.example/bob';
-const GROUP = 'oosterpoort';
+let GROUP = null;   // minted for the admin's founding
+let F = null;
+const ID = {};   // each circle a test founds, minted
+beforeAll(async () => { F = await founder(); ANNE = F.webid; GROUP = await F.mint(); ID['g-upgrade'] = await F.mint(); ID['g-locked'] = await F.mint(); });
 
 async function makeBundle(actor = ANNE, memberSeed = [{ webid: ANNE, role: 'admin' }]) {
-  const id = await AgentIdentity.generate(new VaultMemory());
+  const id = F.identity;   // the founder's key signs its creation
   const tx = new InternalTransport(new InternalBus(), id.pubKey);
   const bundle = await createNeighbourhoodAgent({
     identity:   id,
+    joinPairFor: F.joinPairFor,
     transport:  tx,
     offeringMatch: { group: GROUP, localActor: actor, peers: [] },
     members:    memberSeed,
@@ -162,30 +167,30 @@ describe('A5 — setCircleStoragePolicy', () => {
   it('upgrades none → shared', async () => {
     const bundle = await makeBundle();
     await callSkill(bundle.agent, 'createGroupV2', {
-      groupId: 'g-upgrade',
+      groupId: ID['g-upgrade'],
       name:    'Test',
       rules:   {},
     });
     const r = await callSkill(bundle.agent, 'setCircleStoragePolicy', {
-      groupId:       'g-upgrade',
+      groupId:       ID['g-upgrade'],
       storagePolicy: 'shared',
       groupPodUri:   'https://anne.pod/',
     });
     expect(r.storage).toEqual({ policy: 'shared', groupPodUri: 'https://anne.pod/' });
-    expect(bundle.podRouting.circlePolicy('g-upgrade').policy).toBe('shared');
+    expect(bundle.podRouting.circlePolicy(ID['g-upgrade']).policy).toBe('shared');
   });
 
   it('rejects downgrade to none', async () => {
     const bundle = await makeBundle();
     await callSkill(bundle.agent, 'createGroupV2', {
-      groupId:       'g-locked',
+      groupId:       ID['g-locked'],
       name:          'Test',
       rules:         {},
       storagePolicy: 'shared',
       groupPodUri:   'https://anne.pod/',
     });
     const r = await callSkill(bundle.agent, 'setCircleStoragePolicy', {
-      groupId:       'g-locked',
+      groupId:       ID['g-locked'],
       storagePolicy: 'none',
     });
     expect(r?.error).toBe('storage-policy-downgrade-not-supported');

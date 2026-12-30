@@ -7,8 +7,8 @@
  * keeps the DOM construction (5 steps + success screen);
  * basis-mobile's RN wizard imports these helpers verbatim.
  */
-import { CIRCLE_STORAGE_POSTURE_NAMES, DEFAULT_CIRCLE_STORAGE_POSTURE } from '@onderling/pod-routing';
-import { deriveCircleId } from '@onderling/core';
+import { CIRCLE_STORAGE_POSTURE_NAMES, DEFAULT_CIRCLE_STORAGE_POSTURE, posturePodUriRequired } from '@onderling/pod-routing';
+import { isPodUrl } from '../../v2/connectionPoints.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 
@@ -244,6 +244,32 @@ export function setStoragePolicy(state, value) {
   return markAxisTouched({ ...state, storagePolicy: value, pod: value }, 'pod');
 }
 
+/**
+ * THE POD ADDRESS A PERSON TYPED, as every part of the app uses it: encoded, or null when it is no pod address. Checked
+ * here, once, for both wizards. A space went on as typed: the invite drops an address with one (`isPodUrl`), so the circle
+ * was made, showed as a shared-pod circle, and a member's post never arrived. Refused too is what the app takes nowhere
+ * else (plain http beyond this machine), and what names no folder to write in (a question mark, a hash, a sign-in).
+ * @param {string} text
+ * @returns {string|null}
+ */
+export function podAddressOf(text) {
+  let url;
+  try { url = new URL(String(text ?? '').trim()); } catch { return null; }
+  if (url.search || url.hash || url.username || url.password) return null;
+  return isPodUrl(url.href) ? url.href : null;
+}
+
+/** Whether the storage choice needs the circle's pod address. */
+export const needsPodAddress = (state) => posturePodUriRequired(state?.storagePolicy);
+/** Whether the storage choice has the address it needs. */
+export const podAddressOk = (state) => !needsPodAddress(state) || podAddressOf(state.groupPodUri) !== null;
+/** What the field says while it holds something that is no pod address (nothing while it is empty). */
+export const podAddressProblem = (state, t) => (String(state?.groupPodUri ?? '').trim() && !podAddressOk(state) ? t('circle.wizard.create.pod_uri_refused') : null);
+/** `submitError` when the create was stopped for the address; `submitErrorText` words it. */
+const POD_ADDRESS_REFUSED = 'pod-address-refused';
+/** What the review says went wrong. */
+export const submitErrorText = (state, t) => (state?.submitError === POD_ADDRESS_REFUSED ? t('circle.wizard.create.pod_uri_refused') : (state?.submitError ?? null));
+
 /* ─── Every axis the person's to change (a preset is a starting point) ─────── */
 
 /** The LLM tool's choices — every value of the policy axis, worded by the settings screen's own keys. */
@@ -474,36 +500,11 @@ function blankState() {
   };
 }
 
-/* ─── The circle's id comes from its founder ───────────────── */
-
-/**
- * A circle's id is derived from its FOUNDER, never from its name (2026-08-28, and on mobile 2026-09-24, L126).
- * A name-derived id let two people who both called their circle "Proeftuin" hold one id, and a device that
- * learned of both merged them — a second door into a circle, since names are public and often obvious.
- * Deriving from the founder's key makes the collision unrepresentable. 16 random bytes beside the key, so one
- * founder's two circles differ even when named the same thing. Refuses without a founder — never falls back to
- * anything a stranger could also produce.
- * @param {string} founderKey  the creating device's identity key
- */
-export function newFounderCircleId(founderKey) {
-  if (typeof founderKey !== 'string' || !founderKey) throw new Error('circle create: no founder identity — a circle id must come from its founder');
-  const nonce = new Uint8Array(16);
-  (globalThis.crypto ?? {}).getRandomValues?.(nonce);
-  return deriveCircleId(founderKey, nonce);
-}
-
-/**
- * Who is founding: a key the caller pins, else the shell's peer address, else the app's `whoAmI`. `null` when
- * none answers — and then no id, so the wizard waits rather than inventing one.
- */
-export async function resolveFounderKey({ founderPubKey = null, getMyPeerAddr = null, callSkill = null } = {}) {
-  if (typeof founderPubKey === 'string' && founderPubKey) return founderPubKey;
-  try { const k = typeof getMyPeerAddr === 'function' ? getMyPeerAddr() : null; if (typeof k === 'string' && k) return k; } catch { /* next rung */ }
-  if (typeof callSkill === 'function') {
-    try { const w = (await callSkill('pinboard', 'whoAmI', {}))?.webid; if (typeof w === 'string' && w) return w; } catch { /* none */ }
-  }
-  return null;
-}
+/* ─── The circle's id ──────────────────────────────────────── */
+// Not made here: the create mints it from the facts of its creation (founder, commitment, first person key, nonce),
+// for the persona picked, in the one act that founds it (the agent's createGroupV2 seam, foundingFacts.js
+// `mintAtCreate`). A name-derived id once let two circles share one (2026-08-28); one minted before the create let a
+// nonce wait between two calls. Only a circle that exists has an id.
 
 /* ─── The founding persona ─────────────────────────────────── */
 
@@ -560,9 +561,9 @@ export function founderHandleSuggestionsFor(state) {
   return founderHandleSuggestions({ personaName, profileName: state?.profileName ?? null, prior: state?.priorHandles ?? [] });
 }
 
-/** Can the identity step be left? A name, a valid id, a kind, and — when the founder needs one — a valid handle. */
+/** Can the identity step be left? A name, a kind, and — when the founder needs one — a valid handle (the id is the create's). */
 export function identityComplete(state) {
-  if (!state?.name?.trim() || !isValidSlug(state.groupId)) return false;
+  if (!state?.name?.trim()) return false;
   if (!CREATE_KIND_CHOICES.includes(state.kind)) return false;   // the kind is asked, never assumed
   return !state.needsHandle || isValidName(String(state.handle ?? '').trim());
 }
@@ -624,7 +625,7 @@ export function buildRulesObjectFromState(state) {
 
 /**
  * Encode the substrate's `{groupId, code, expiresAt, adminPeerAddr?, rules?}`
- * result into a `onderling-invite://<base64url-of-JSON>` URL the joiner
+ * result into a `onderling-invite://<base32>` code (core inviteWire.js) the joiner
  * can paste into `/join-group`.  Lifted from web/createGroupWizard.js
  * 2026-05-27 so the mobile success-screen can reuse it.
  *
@@ -667,22 +668,10 @@ export function encodeMembershipCodeUrl(result) {
   return encodeInviteUri(payload);
 }
 
-/**
- * The wire form of an invite payload: `onderling-invite://<base64url-of-JSON>`.
- *
- * Split out of `encodeMembershipCodeUrl` so a caller that has to REBUILD an invite — the broadcast clamp
- * strips the relay endpoint before putting one in a room — can re-encode without going back through the
- * field whitelist above. That distinction is load-bearing: the whitelist silently dropped `podBacked`/
- * `podUrl` until 2026-07-28, and round-tripping an already-built invite through it would re-create
- * exactly that class of silent loss for every field it does not yet know about.
- */
-export function encodeInviteUri(payload) {
-  const json = JSON.stringify(payload);
-  if (typeof globalThis.btoa !== 'function') return `onderling-invite://${json}`;
-  const b64 = globalThis.btoa(json)
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `onderling-invite://${b64}`;
-}
+// The wire form of an invite payload (`onderling-invite://…`), one writer and reader for every caller: the broadcast
+// clamp re-encodes an already-built invite with it, past the field whitelist above (which once dropped fields silently).
+export { encodeInviteUri } from '@onderling/core';
+import { encodeInviteUri } from '@onderling/core';
 
 /**
  * Final submission: build the `rules` blob from collected fields +
@@ -707,20 +696,27 @@ export async function finalSubmit({ state, callSkill, shareRelease = null, relea
     state.pod = 'none';
     delete state.groupPodUri;
   }
-  // FOUNDING AS A PERSONA: the circle is bound to the persona before the create, as a join binds before its redeem —
-  // so the founding statements, the address and the circle's "me" are the persona's from the first byte.
-  const asPersona = typeof state.persona === 'string' && state.persona && state.persona !== DEFAULT_PERSONA ? state.persona : null;
-  let bound = false;
-  try {
-    if (asPersona && state.groupId) {
-      const b = await callSkill('household', 'bindCirclePersona', { circleId: state.groupId, personaId: asPersona })
-        .catch((err) => ({ ok: false, reason: err?.message ?? 'bind-failed' }));
-      if (!b?.ok) throw new Error(`persona-not-bound: ${b?.reason ?? 'unknown'}`);
-      bound = true;
+  // the address goes on as the whole app uses it, or the circle is not made
+  if (needsPodAddress(state) && state.groupPodUri) {
+    const address = podAddressOf(state.groupPodUri);
+    if (!address) {
+      state.submitError = POD_ADDRESS_REFUSED;
+      state.submitting  = false;
+      return { state, released: Promise.resolve(false), named: Promise.resolve(false) };
     }
+    state.groupPodUri = address;
+  }
+  // FOUNDING AS A PERSONA: the create is handed the persona, and the agent mints the circle's id in that act, for that
+  // persona, bound before anything is said (foundingFacts.js `mintAtCreate`) — so the founding statements, the address and
+  // the circle's "me" are the persona's from the first byte. The id is the create's answer; a failed create binds nothing.
+  const asPersona = typeof state.persona === 'string' && state.persona && state.persona !== DEFAULT_PERSONA ? state.persona : null;
+  try {
     const rules  = { ...buildRulesObjectFromState(state), ...(state.rulesExtra && typeof state.rulesExtra === 'object' ? state.rulesExtra : {}) };
     const result = await callSkill('pinboard', 'createGroupV2', {
-      groupId:              state.groupId,
+      ...(state.groupId ? { groupId: state.groupId } : {}),
+      ...(asPersona ? { personaId: asPersona } : {}),
+      ...(state.idPrefix ? { idPrefix: state.idPrefix } : {}),
+      ...(asPersona && state.relayUrl ? { relayUrl: state.relayUrl } : {}),
       name:                 state.name,
       rules,
       keyRotationMode:      state.keyRotationMode,
@@ -731,6 +727,7 @@ export async function finalSubmit({ state, callSkill, shareRelease = null, relea
       ...(state.groupPodUri ? { groupPodUri: state.groupPodUri } : {}),
     });
     if (result?.error) throw new Error(result.error);
+    state.groupId = result.groupId ?? state.groupId;
     // The founder's persona says what it discloses here — through the same seam the pair roster founds with.
     // AFTER the create, and never able to undo it: a release that does not land is reported on the result and
     // the next Mij share carries it. No seam (the programmatic creates: the help circle, the pair circles) or
@@ -761,8 +758,6 @@ export async function finalSubmit({ state, callSkill, shareRelease = null, relea
     }
     return { result, state, released, named };
   } catch (err) {
-    // a create that did not happen gives the circle back to the default
-    if (bound) await callSkill('household', 'bindCirclePersona', { circleId: state.groupId, personaId: null }).catch(() => {});
     state.submitError = err?.message ?? String(err);
     state.submitting  = false;
     return { state, released: Promise.resolve(false), named: Promise.resolve(false) };

@@ -83,6 +83,10 @@
     "what": "Show the personas on this device.",
     "params": {}
   },
+  "confirmAloneInCircles": {
+    "what": "Say you were alone in a circle after a restore, so that circle no longer holds the retire back.",
+    "params": {"circleId": "which circle"}
+  },
   "pausePersona": {
     "what": "Pause a persona on this device.",
     "params": {"personaId": "which persona"}
@@ -113,7 +117,15 @@
   },
   "restoreSource": {
     "what": "Choose where your circles come from when nothing came back.",
-    "params": {"source": "a file, or later", "file": "the recovery file"}
+    "params": {"source": "a file, the pod, or later", "file": "the recovery file", "issuer": "the pod provider"}
+  },
+  "podSessionReady": {
+    "what": "Bring your circle list from your pod now.",
+    "params": {}
+  },
+  "flushHistoryMirror": {
+    "what": "Write what your history copy on your pod is still waiting to write, now.",
+    "params": {}
   },
   "restoreIntent": {
     "what": "Say what happened to your old device: broken, lost, or you are adding one.",
@@ -131,13 +143,25 @@
     "what": "Make an offer to add a new device.",
     "params": {"relayUrl": "through which connection point"}
   },
+  "getNknChoices": {
+    "what": "See which ways to reach you are on.",
+    "params": {"persona": "as which profile"}
+  },
+  "setNknChoice": {
+    "what": "Switch NKN on or off, for a contact, your own devices or this profile.",
+    "params": {"scope": "for what", "contactId": "which contact", "period": "for how long", "persona": "as which profile"}
+  },
   "revealOwnerPhrase": {
     "what": "Show your recovery phrase.",
-    "params": {}
+    "params": {"lockCode": "this device's lock code, where one is set"}
+  },
+  "confirmOwnerPhrase": {
+    "what": "Type your recovery phrase back, so this device stops keeping it.",
+    "params": {"mnemonic": "every word of your recovery phrase"}
   },
   "restoreOwnerPhrase": {
     "what": "Restore who you are with your recovery phrase.",
-    "params": {"mnemonic": "your recovery phrase"}
+    "params": {"mnemonic": "your recovery phrase", "checkOnly": "only check whether this is already you"}
   },
   "restoreFromMnemonicWizard": {
     "what": "Restore everything with your recovery phrase; what is here is replaced.",

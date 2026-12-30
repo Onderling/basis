@@ -20,7 +20,7 @@ import { bootAppCircle, untilTrue } from './_app.mjs';
 
 export const name = 'J-tasksession (a task with an attachment, shared in a circle, worked on by three)';
 
-const CIRCLE = 'e2e-task-session';
+let CIRCLE;
 
 const tasks = (node, op, args) => node.agent
   .callSkill('tasks', op, { circleId: CIRCLE, ...args })
@@ -35,7 +35,7 @@ export async function run({ relayUrl }) {
   let circle = null;
 
   try {
-    circle = await bootAppCircle({ relayUrl, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
 
     // ── 1. THE WORK EXISTS, AND EVERYONE CAN SEE IT ──────────────────────────────────────────────

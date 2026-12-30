@@ -59,6 +59,8 @@ export {
   // How heavy an op is (L977): what it writes beside where, what a read hands out, and the 1-6 that follows.
   WRITE_WHATS,
   REVEALS,
+  READ_SCOPES,
+  ACCEPTED_FROM,
   opWeight,
 } from './atoms.js';
 
@@ -181,7 +183,7 @@ export const SHELL_PROJECTORS = Object.freeze({ renderWeb, renderMobile });
 
 // renderCoverage — manifest → surface-coverage matrix (op × chat/slash/gate/
 // attach/web-mobile/inline): scan what's wired where, find gaps, plan menus.
-export { renderCoverage, coverageGaps, formatCoverageMarkdown } from './renderCoverage.js';
+export { renderCoverage, coverageGaps, formatCoverageMarkdown, opsWithoutControl, controlOf, opReads } from './renderCoverage.js';
 
 // flows — the declared multi-step layer above ops (L7): the DAG declaration +
 // the load-time verifier (bindings resolvable, kinds/secrets rules, acyclic).

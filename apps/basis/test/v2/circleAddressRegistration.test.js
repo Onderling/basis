@@ -223,3 +223,28 @@ describe('registerCircleAddressesOnRelays — every relay the device is on, each
     expect(await registerCircleAddressesOnRelays({ relays: [], circleIds: ['c'], circleAddressFor: addr })).toEqual([]);
   });
 });
+
+describe('the address a circle moved from at the last re-key', () => {
+  it('registers beside the circle\'s current address, on the relays that circle rides and never on another\'s', async () => {
+    const r1 = mk(); const r2 = mk();
+    const points = pointsMap({ 'wss://r1': ['x'], 'wss://r2': ['y'] });
+    const formerAddressesFor = (cid) => [{ address: `former-${cid}`, sign: () => 'sig' }];
+    for (const [r, url] of [[r1, 'wss://r1'], [r2, 'wss://r2']]) {
+      await registerCircleAddresses({
+        transport: r, relayUrl: url, defaultRelayUrl: 'wss://r1', circleIds: ['x', 'y'], circleAddressFor: addr,
+        circleAddressSignerFor: () => () => 'sig', circlesForPoint: points, formerAddressesFor,
+      });
+    }
+    expect(r1.bound.sort()).toEqual(['addr-x', 'former-x']);
+    expect(r2.bound.sort()).toEqual(['addr-y', 'former-y']);
+  });
+
+  it('none without one, and never a second copy of the current address', async () => {
+    const r = mk();
+    await registerCircleAddresses({
+      transport: r, relayUrl: 'wss://r1', defaultRelayUrl: 'wss://r1', circleIds: ['x'], circleAddressFor: addr,
+      circleAddressSignerFor: () => () => 'sig', formerAddressesFor: (cid) => [{ address: addr(cid), sign: () => 'sig' }],
+    });
+    expect(r.bound).toEqual(['addr-x']);
+  });
+});

@@ -103,6 +103,9 @@ const ITEM_TYPES = [
   //  - 'message-request' — a first message from someone not chosen, held beside the book until the person answers
   //    (listMessageRequests / ignoreMessageRequest appliesTo). Canonical in `@onderling/item-types`, own-devices only.
   'message-request',
+  //  - 'offering-ask' — a question a circle member put to the person about something they offer, kept beside the
+  //    requests with the answer as its state (listOfferingAsks / decideOfferingAsk appliesTo). Own-devices only.
+  'offering-ask',
   //  - 'shared-card' — a contact link the person handed out, let on for its first opener only (mint / list / withdraw /
   //    use appliesTo). Canonical in `@onderling/item-types`, own-devices only.
   'shared-card',
@@ -134,8 +137,8 @@ export const pinboardManifest = {
   // gated capability — to make leaving UNgated instead, reclassify leaveGroup to a domain verb (a curation
   // decision, not done here to stay inert).
   nouns: {
-    post:          { atoms: ['add', 'list', 'claim', 'remove'] },
-    ask:           { atoms: ['remove'] },
+    post:          { atoms: ['add', 'list', 'claim', 'remove'], names: { nl: { one: 'prikbordbericht', other: 'prikbordberichten' }, en: { one: 'noticeboard post', other: 'noticeboard posts' } } },
+    ask:           { atoms: ['remove'], names: { nl: { one: 'hulpvraag', other: 'hulpvragen' }, en: { one: 'request for help', other: 'requests for help' } } },
     // an offer or a request in a merged view: newest first; mine when I placed it (still open is the read's own filter)
     offer:         { atoms: ['remove'], presents: { primary: 'open', label: 'title', moment: 'createdAt', order: 'desc', mine: ['createdBy', 'author', 'actor', 'by'] },
       names: { nl: { other: 'aanbod' }, en: { one: 'offer', other: 'offers' } } },
@@ -145,16 +148,17 @@ export const pinboardManifest = {
       names: { nl: { one: 'uitlening', other: 'uitleningen' }, en: { one: 'loan', other: 'loans' } } },
     request:       { atoms: ['remove'], presents: { primary: 'open', label: 'title', moment: 'createdAt', order: 'desc', mine: ['createdBy', 'author', 'actor', 'by'] },
       names: { nl: { one: 'vraag', other: 'vragen' }, en: { one: 'request', other: 'requests' } } },
-    'group-leave': { atoms: ['remove'] },
+    'group-leave': { atoms: ['remove'], names: { nl: { one: 'vertrek uit de kring', other: 'vertrek uit de kring' }, en: { one: 'leaving the circle', other: 'leaving the circle' } } },
     // No `remove` (retired 2026-09-22): dropping the book row is not deleting a contact — the row is the MemberMap
     // entry every kring roster reads for that person, and the pair roster and its keys stay. Hiding is the act on
     // the alpha surface (`setContactHidden`); the relationship act (leave the pair circle, then drop the row) is a
     // sitting of its own.
-    contact:       { atoms: ['add', 'list', 'submit'] },
-    member:        { atoms: ['add', 'list'] },
+    contact:       { atoms: ['add', 'list', 'submit'], names: { nl: { one: 'contact', other: 'contacten' }, en: { one: 'contact', other: 'contacts' } } },
+    member:        { atoms: ['add', 'list'], names: { nl: { one: 'lid', other: 'leden' }, en: { one: 'member', other: 'members' } } },
     // a request is held by the door (`add`, self only, internal), listed and answered; never merged into a view
-    'message-request': { atoms: ['add', 'list', 'submit', 'remove'] },
-    'shared-card':     { atoms: ['add', 'list', 'submit', 'remove'] },
+    'message-request': { atoms: ['add', 'list', 'submit', 'remove'], names: { nl: { one: 'berichtverzoek', other: 'berichtverzoeken' }, en: { one: 'message request', other: 'message requests' } } },
+    'shared-card':     { atoms: ['add', 'list', 'submit', 'remove'], names: { nl: { one: 'gedeelde contactkaart', other: 'gedeelde contactkaarten' }, en: { one: 'shared contact card', other: 'shared contact cards' } } },
+    'offering-ask':    { atoms: ['list', 'submit'], names: { nl: { one: 'vraag over je aanbod', other: 'vragen over je aanbod' }, en: { one: 'question about your offer', other: 'questions about your offers' } } },
   },
 
   operations: [
@@ -196,6 +200,17 @@ export const pinboardManifest = {
             // demo — same-app follow-up: after posting, suggest viewing
             // the feed.  Folded in from the former mockPinboardManifest.
             { opId: 'listFeed' },
+          ],
+        },
+        // THE "+" (ledger L1665): the board's three posts as the person names them, each its own entry with the intent
+        // it fixes; the form asks the words only (the Noticeboard tab keeps its own form, with a picture and a due date)
+        attach: {
+          group: 'create',
+          fields: [{ name: 'text', kind: 'text', labelKey: 'circle.attach.post_text' }],
+          presets: [
+            { label: 'circle.attach.ask',   args: { intent: 'ask' } },
+            { label: 'circle.attach.offer', args: { intent: 'offer' } },
+            { label: 'circle.attach.lend',  args: { intent: 'lend' } },
           ],
         },
         // Part G dissolve (2026-06-17) — `/post` is declared in BOTH the
@@ -358,6 +373,8 @@ export const pinboardManifest = {
     // ── Lend lifecycle ──────────────────────────────────────────────
     {
       id:        'assignLend', visibility: 'authenticated', group: 'admin',
+      // a control the shells paint themselves: the coverage snapshot cannot see it, so the op says where it is
+      control: { handBuilt: 'the noticeboard: lend an offered thing to a member (web and phone)' },
       circleScoped: true,
       verb:      'reassign',  // canonical — assigns the borrower.
       writes: { scope: 'circle', what: 'content' },
@@ -743,6 +760,41 @@ export const pinboardManifest = {
         chat:  { reply: 'text', hint: 'ignore a request: it stays and can still be accepted' },
       },
     },
+    // ── Questions about what the person offers ──
+    // A member of one of the person's circles asks about an offering shown there. One row per question on the person's
+    // OWN store (never the circle's: that syncs to every member), with accept, answer and decline as state on the row.
+    // These two ops read and answer the rows. A question arrives as a field on a private turn and an accept or an answer
+    // goes back as one (basis, `offeringAskTurn.js`); a decline tells the asker nothing.
+    {
+      id:   'listOfferingAsks', visibility: 'authenticated', group: 'data', verb: 'list',
+      circleScoped: false,   // the person's own questions, never a circle's
+      appliesTo: { type: 'offering-ask' },
+      params: [
+        { name: 'persona', kind: 'string', required: false },
+        { name: 'state',   kind: 'enum', of: ['open', 'accepted', 'answered', 'declined'], required: false },
+      ],
+      surfaces: {
+        slash: { command: '/questions', body: 'flags' },
+        chat:  { reply: 'list', hint: 'list the questions people asked about what you offer' },
+      },
+    },
+    {
+      id:   'decideOfferingAsk', visibility: 'authenticated', group: 'admin', verb: 'submit',
+      circleScoped: false,
+      writes: { scope: 'person', what: 'control' },   // an accept or an answer reaches who asked: the person's own act, never the assistant's
+      appliesTo: { type: 'offering-ask' },
+      resolves: [{ field: 'state', policy: 'content' }],   // the newer answer wins between the person's devices
+      params: [
+        { name: 'id',      kind: 'string', required: true, ...ID_NONEMPTY },
+        { name: 'verdict', kind: 'enum', of: ['accept', 'answer', 'decline-told', 'decline'], required: true },
+        { name: 'text',    kind: 'string', required: false },
+        { name: 'persona', kind: 'string', required: false },
+      ],
+      surfaces: {
+        slash: { command: '/answer-question', body: 'flags' },
+        chat:  { reply: 'text', hint: 'accept, answer or decline (said or quietly) a question about what you offer' },
+      },
+    },
     // ── Shared contact links (Frits 2026-11-12) ──
     // Every "Share my contact" makes a NEW link for the persona shared as: its first opener is let on as if chosen (a
     // thread, the card held, no book row until the person answers); anyone after is a request. Used once, valid 30 days,
@@ -857,6 +909,9 @@ export const pinboardManifest = {
         { name: 'extra-relays', kind: 'string', required: false },
         // WHICH OF YOU the card introduces: a persona's id — its own key, address, person key and relays; absent = the default
         { name: 'persona', kind: 'string', required: false },
+        // THE ROUTES THE CARD KEEPS (comma list of relay · nkn; absent = every route it has): a person sharing leaves a
+        // route off, and at least one stays (a card naming none is refused)
+        { name: 'routes', kind: 'string', required: false },
       ],
       surfaces: {
         slash: { command: '/share-my-contact', body: 'flags' },
@@ -942,6 +997,16 @@ export const pinboardManifest = {
         slash: { command: '/group-members' },
         chat:  { reply: 'list', hint: 'list members of your circle' },
       },
+    },
+    {
+      // Before a write into a circle: has this device's person (the selves named, else the caller) left it, or been
+      // removed? 'left' / 'removed' / null, the circle list's own reading for one circle. Plumbing for the outer waist's
+      // check, no person-facing door.
+      id:   'myCircleExit', visibility: 'private', group: 'data', verb: 'list',
+      params: [
+        { name: 'selves', kind: 'object', required: false },   // a list of this device's own member refs
+      ],
+      surfaces: { internal: true },
     },
     {
       // Asked again on every recompute of a key change that adds someone: is the member still in, after the admission the
@@ -1239,9 +1304,11 @@ export const pinboardManifest = {
     {
       id:   'createGroupV2', visibility: 'authenticated', verb: 'add',
       writes: { scope: 'circle', what: 'control' },
-      // Logic: @onderling/circles circleCreate.js
+      // Logic: @onderling/circles circleCreate.js. The circle's id is not asked: the agent mints it in this act from the
+      // facts of the creation, for the persona named (the default without one), and answers it as `groupId`.
       params: [
-        { name: 'groupId',               kind: 'string', required: true, ...ID_NONEMPTY },
+        { name: 'groupId',               kind: 'string', ...ID_NONEMPTY },
+        { name: 'personaId',             kind: 'string' },
         { name: 'name',                  kind: 'string' },
         { name: 'rules',                 kind: 'object' },
         { name: 'storagePolicy',         kind: 'string' },
@@ -1285,6 +1352,10 @@ export const pinboardManifest = {
         { name: 'requesterWebid',      kind: 'string', required: true, ...ID_NONEMPTY },
         { name: 'circleAddress',       kind: 'string' },
         { name: 'circleAddressProof',  kind: 'object' },
+        // asked over NKN: admit only into a circle whose shared pod reaches the joiner afterwards
+        { name: 'mustKeepSharedPod',   kind: 'boolean' },
+        // a refusal the admin's handler decided (a pair that holds two already), said after "no code here"
+        { name: 'refuseWith',          kind: 'string' },
       ],
       resolves: [{ field: 'membership', policy: 'spine' }],
       surfaces: {
@@ -1415,7 +1486,11 @@ export const pinboardManifest = {
     },
     {
       id:   'getCurrentMembershipCode', visibility: 'authenticated', verb: 'get',
-      params: [{ name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY }],
+      params: [
+        { name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY },
+        // one invite's code: what became of it (open · superseded · used · expired), admin-only
+        { name: 'code',    kind: 'string' },
+      ],
       surfaces: {
         chat: { hint: "The circle's current membership code, for sharing an invite." },
         ui:   { control: 'page' },
@@ -1478,8 +1553,12 @@ export const pinboardManifest = {
       writes: { scope: 'circle', what: 'control' },
       params: [
         { name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY },
-        { name: 'rows',    kind: 'object', required: true },
+        // the roster trail rows; not required when only `rules` are given (a circle whose only member is its maker)
+        { name: 'rows',    kind: 'object' },
         { name: 'members', kind: 'object' },
+        // the circle's rules rows (its name lives in them): taken ONLY from the device's own call (the recovery file's
+        // import), refused from a peer ('rules-own-only'); a member's rules arrive by the rules lane, verified
+        { name: 'rules',   kind: 'object' },
       ],
       resolves: [{ field: 'rows', policy: 'content' }],
       surfaces: {
@@ -1502,6 +1581,8 @@ export const pinboardManifest = {
     {
       id:   'postAnnouncement', visibility: 'authenticated',
       circleScoped: true, verb: 'add',
+      // only an admin posts one: a surface that knows the viewer offers it to an admin only; the handler stays the gate
+      role: 'admin',
       writes: { scope: 'circle', what: 'content' },
       params: [
         { name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY },
@@ -1511,6 +1592,7 @@ export const pinboardManifest = {
       surfaces: {
         chat: { hint: 'Post an announcement to a circle (admin).' },
         ui:   { control: 'button' },
+        attach: { group: 'create', label: 'circle.admin.announce', fields: [{ name: 'text', kind: 'text', labelKey: 'circle.attach.post_text' }] },
       },
     },
     {
@@ -1534,6 +1616,8 @@ export const pinboardManifest = {
         { name: 'persona', kind: 'string', required: false },
         // …and the level that persona discloses to them (`handle` · `profile` · `full`), chosen in the add sheet.
         { name: 'revealPreset', kind: 'enum', of: ['handle', 'profile', 'full'], required: false },
+        // the card's points on the own network the person chose for this contact only, on the add sheet
+        { name: 'pointsChosen', kind: 'object', required: false, schema: { type: 'array', items: { type: 'string' } } },
       ],
       resolves: [{ field: 'contact', policy: 'content' }],
       surfaces: {
@@ -1573,6 +1657,9 @@ export const pinboardManifest = {
       surfaces: {
         chat: { hint: 'Fan a governance statement (propose/vote/resolve/rules-update) to a circle.' },
         ui:   { control: 'page' },
+        // carrying, never a person's act: the act is the propose, the vote, the decision (each told to the act strip in
+        // its own words by the governance handle, governanceActs.js); painting the fan put "Done." over the act's line
+        actState: 'none',
       },
     },
     {
@@ -1641,17 +1728,33 @@ export const pinboardManifest = {
       },
     },
     {
-      id:   'broadcastCircleRules', visibility: 'authenticated', verb: 'share',
-      writes: { scope: 'circle', what: 'control' },
+      id:   'broadcastCircleMedia', visibility: 'authenticated', verb: 'share',
+      writes: { scope: 'circle', what: 'content' },
       params: [
         { name: 'groupId',    kind: 'string', required: true, ...ID_NONEMPTY },
-        { name: 'rulesDoc',   kind: 'object', required: true },
+        { name: 'key',        kind: 'string', required: true },
+        { name: 'sealed',     kind: 'string', required: true },
         { name: 'fromActor',  kind: 'string' },
         { name: 'msgId',      kind: 'string' },
         { name: 'ts',         kind: 'number' },
+        { name: 'to',         kind: 'object' },
       ],
       surfaces: {
-        actState: 'none',   // background: the rules fan a circle's change sets off; never a person's act (L1025 prune)
+        chat: { hint: "Send a circle file's sealed bytes to its members once." },
+        ui:   { control: 'page' },
+      },
+    },
+    {
+      id:   'askCircleMedia', visibility: 'authenticated', verb: 'get',
+      params: [
+        { name: 'groupId',    kind: 'string', required: true, ...ID_NONEMPTY },
+        { name: 'key',        kind: 'string', required: true },
+        // the digest the post's line names for the file: the device asked answers only with that copy
+        { name: 'digest',     kind: 'string', required: true },
+        { name: 'to',         kind: 'object', required: true },
+      ],
+      surfaces: {
+        chat: { hint: "Ask the member who posted a circle file for its bytes." },
         ui:   { control: 'page' },
       },
     },

@@ -16,7 +16,7 @@ import { selfRefIn } from './selfRef.js';
 import { makeGovernanceOrchestrator } from './governanceOrchestrator.js';
 import { autoEnacts } from './circlePolicy.js';
 import { foldGovernance } from './governanceLog.js';
-import { buildGovernanceView, joinsSince } from './governanceView.js';
+import { buildGovernanceView, joinsSince, joinedNameReader } from './governanceView.js';
 
 /**
  * @param {object} deps
@@ -37,7 +37,7 @@ export function makeCircleGovernance({
   localActorRef, setPolicy = null, rotateKey = null, newProposalId, now = () => 0,
   readGovernanceState,
   // the circle's verified membership statement bodies: the Decisions view says how many members joined since a proposal
-  // (a shown hint, never a gate); absent → no line
+  // (a shown hint, never a gate) and names who is no longer on the roster; absent → neither
   readMembershipBodies = null,
   // the WHOLE removal (`removeCircleMember`: the substrate op, then unbind the member's circle address and re-record the
   // authorize snapshot), when the wiring has this device's agent; else the bare pinboard op
@@ -45,6 +45,9 @@ export function makeCircleGovernance({
   // the settings version this device holds for a circle: a rules change it enacts is stamped with it, and every
   // receiving device judges that change by THAT version's rule (the receiver gate)
   policyVersionOf = null,
+  // may this device sign what it enacts in a circle now? A restored device whose history has not answered may not: an
+  // approved decision stays open and is enacted at a later look (restoreHold.js)
+  mayEnactNow = async () => true,
 }) {
   if (typeof readGovernanceState !== 'function') {
     throw new Error('makeCircleGovernance: readGovernanceState is required (the rail\'s verified events + disputed set)');
@@ -81,6 +84,7 @@ export function makeCircleGovernance({
       policy, members: Array.isArray(members) ? members : [],
       events: Array.isArray(state?.events) ? state.events : [],
       disputed: state?.disputed instanceof Set ? state.disputed : new Set(),
+      kept: state?.kept ?? null,   // this device's kept closes (keptCloses.js)
     };
   }
 
@@ -105,15 +109,18 @@ export function makeCircleGovernance({
       try { await settle(circleId); ctx = await getContext(circleId); } catch { /* view must still render */ }
     }
     const me = (ctx.members || []).find((m) => m && m.ref === actorIn(circleId)) || null;
-    const fold = foldGovernance(ctx.events, { policy: ctx.policy, members: ctx.members, now: now(), disputed: ctx.disputed });
+    const fold = foldGovernance(ctx.events, { policy: ctx.policy, members: ctx.members, now: now(), disputed: ctx.disputed, kept: ctx.kept });
     let membershipBodies = null;
     if (typeof readMembershipBodies === 'function') {
       try { const r = await readMembershipBodies(circleId); membershipBodies = Array.isArray(r) ? r : (Array.isArray(r?.bodies) ? r.bodies : null); } catch { membershipBodies = null; }
     }
     const joinedSinceOf = membershipBodies ? (p) => joinsSince(membershipBodies, p.proposedAt, ctx.members) : null;
-    const base = buildGovernanceView({ fold, viewer: me, labelForSubject, joinedSinceOf });
+    // a person the roster no longer holds is named as they joined (joinedNameReader); the shell's labeler asks for it last
+    const joinedName = joinedNameReader(membershipBodies);
+    const label = labelForSubject ? (s, action) => labelForSubject(s, action, { formerName: joinedName(s) }) : undefined;
+    const base = buildGovernanceView({ fold, viewer: me, labelForSubject: label, joinedSinceOf });
     // L3: surface the disputed authors (equivocators) so the shell can prompt "review & remove".
-    const disputed = [...ctx.disputed].map((ref) => ({ ref, label: labelForSubject ? labelForSubject(ref, 'removeMember') : ref }));
+    const disputed = [...ctx.disputed].map((ref) => ({ ref, label: label ? label(ref, 'removeMember') : ref }));
     return { ...base, disputed, hasDisputed: disputed.length > 0 };
   }
 
@@ -135,8 +142,9 @@ export function makeCircleGovernance({
    * @returns {Promise<{enacted: number, results: object[]}>}
    */
   async function settle(circleId) {
+    if (!(await mayEnactNow(circleId))) return { enacted: 0, results: [] };
     const ctx = await getContext(circleId);
-    const fold = foldGovernance(ctx.events, { policy: ctx.policy, members: ctx.members, now: now(), disputed: ctx.disputed });
+    const fold = foldGovernance(ctx.events, { policy: ctx.policy, members: ctx.members, now: now(), disputed: ctx.disputed, kept: ctx.kept });
     const open = (fold.proposals ?? []).filter((p) => p && !p.closed);
     const results = [];
     for (const p of open) {

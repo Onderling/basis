@@ -1,10 +1,11 @@
+import { storageName } from '../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
 /**
  * basis-mobile — first-run identity probe (5.9b).
  *
  * The chat-side vault persists `agent-privkey` under
- * `cc-chat-id:agent-privkey`; its absence is the canonical signal that
+ * `basis.chat-id:agent-privkey`; its absence is the canonical signal that
  * this device has no basis identity yet.  We also write a
- * `cc.welcomed` flag once the user dismisses the welcome screen, so the
+ * `basis.welcomed` flag once the user dismisses the welcome screen, so the
  * intro can't accidentally re-appear if the vault is cleared but the
  * marker survives (or the substrate path changes underneath us).
  *
@@ -13,8 +14,8 @@
  * without any RN runtime.
  */
 
-const CHAT_IDENTITY_KEY = 'cc-chat-id:agent-privkey';
-const WELCOMED_KEY      = 'cc.welcomed';
+const CHAT_IDENTITY_KEY = `${storageName('vaultChatId')}agent-privkey`;   // the chat identity's own key in its vault
+const WELCOMED_KEY      = storageName('welcomed');
 
 /**
  * Decide whether to show the first-run welcome.  True when neither the

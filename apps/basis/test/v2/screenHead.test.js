@@ -80,3 +80,57 @@ describe('a head whose reader comes with the landing', () => {
     expect(runs).toBe(1);
   });
 });
+
+describe('a change during a read is not lost (a slow phone read; the retire card that did not come)', () => {
+  // On a phone just after a restore Today's read takes seconds. The restore's hold changed WHILE a read was out: that
+  // read had already read the hold, its answer came back and marked the head fresh, and the next landing painted it.
+  const slow = () => {
+    const listeners = new Set();
+    let world = 'before';
+    const pending = [];
+    let runs = 0;
+    const materialize = async () => {
+      runs += 1;
+      const seen = world;   // what the read saw when it started
+      await new Promise((r) => { pending.push(r); });
+      return [seen];
+    };
+    const head = createScreenHead({ materialize, subscribe: [(fn) => { listeners.add(fn); return () => listeners.delete(fn); }], debounceMs: 5 });
+    return {
+      head,
+      change: (next) => { world = next; for (const fn of listeners) fn(); },
+      finish: () => { for (const r of pending.splice(0)) r(); },   // every read that is out comes back
+      runs: () => runs,
+    };
+  };
+
+  it('hidden: a landing after a change that came during the read reads again', async () => {
+    const s = slow();
+    const first = s.head.land('k');
+    s.head.hide();
+    s.change('after');           // the hold changed while the read was out
+    s.finish();
+    expect(await first).toEqual(['before']);
+    expect(s.head.isFresh('k'), 'a read that started before the change is not fresh').toBe(false);
+    const next = s.head.land('k');
+    s.finish();
+    expect(await next).toEqual(['after']);
+  });
+
+  it('shown: the refold after a change during the read reads again instead of taking the read that was out', async () => {
+    const s = slow();
+    const updates = [];
+    s.head.onUpdate((b) => updates.push(b));
+    const first = s.head.land('k');
+    s.change('after');
+    await wait(20);              // the debounce ran out while the first read is still out
+    s.finish();
+    await first;
+    await wait(20);              // the refold's own read starts
+    s.finish();
+    await wait(5);
+    expect(s.runs(), 'the refold read again').toBe(2);
+    expect(updates.at(-1)).toEqual(['after']);
+    expect(s.head.isFresh('k')).toBe(true);
+  });
+});

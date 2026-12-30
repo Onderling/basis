@@ -40,6 +40,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
+import { EventLog } from '../src/eventLog.js';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { startJourneyRelay } from './support/testRelay.js';
 import {
@@ -54,8 +55,8 @@ const memStorage = () => {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: (k) => { m.delete(k); } };
 };
 
-const HUIS = 'circle-huis';
-const KOOR = 'circle-koor';
+let HUIS;
+let KOOR;
 
 /** Every message body this node's chat lane holds for a circle — what the person would see. */
 const chatIn = (node, circleId) => node.chatRail.storedStatements(circleId)
@@ -66,6 +67,9 @@ const arrives = (node, circleId, text, why) => until(
   async () => (chatIn(node, circleId).includes(text) ? true : null),
   { timeout: 25_000, step: 200 },
 ).then((got) => expect(got, why).toBe(true));
+
+/** Each phone with its device log, as every shell hands one: without it there is no membership lane to answer. */
+const withLog = () => ({ deviceLog: new EventLog({ initial: [], muted: [] }) });
 
 describe('a restored phone is still a member — the circles talk to it again', () => {
   let relay; let anna; let bea; let annaAgain; let phrase; let file; let bootstrap; let oldAddr;
@@ -83,21 +87,25 @@ describe('a restored phone is still a member — the circles talk to it again', 
     // the old one would be refused by the double and never by the product.
     const beaRef = {}; const anna2Ref = {};
     anna = await bootRealAgentNode('anna', {
-      agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend() },
+      agentOpts: { ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), ...withLog() },
     });
-    bea = await bootRealAgentNode('bea', { verifyChatBinding: rosterBindingVerifier((app, op, args) => beaRef.node.agent.callSkill(app, op, args)) });
+    bea = await bootRealAgentNode('bea', { agentOpts: withLog(), verifyChatBinding: rosterBindingVerifier((app, op, args) => beaRef.node.agent.callSkill(app, op, args)) });
     beaRef.node = bea;
     await connectNodesOverRelay([anna, bea], { relayUrl: relay.url });
 
     // TWO circles: one is a coincidence, two is the circle LIST coming back.
-    await pairCircle(anna, bea, { groupId: HUIS, name: 'Huis', handle: 'bea' });
-    await pairCircle(anna, bea, { groupId: KOOR, name: 'Koor', handle: 'bea' });
+    await pairCircle(anna, bea, { setId: (id) => { HUIS = id; }, name: 'Huis', handle: 'bea' });
+    await pairCircle(anna, bea, { setId: (id) => { KOOR = id; }, name: 'Koor', handle: 'bea' });
     await bindCircleAddresses([anna, bea], HUIS, KOOR);
 
     // Something said before the phone was lost, so the walk can tell "she is back" from "she is new" —
     // and Bea must HOLD it, or the second half would be asking her for what she never had.
     await sendCircleChat(anna, { groupId: HUIS, msgId: 'pre-1', text: 'ik neem brood mee' });
     await arrives(bea, HUIS, 'ik neem brood mee', 'Bea never received what Anna said before the wipe — the walk cannot start');
+
+    // Her own name, as she typed it on Mij: a restored phone that greets her as nobody has not brought HER back.
+    // (the onboarding strip, Settings and the profile basics all write it here: `setMyDisplayName`)
+    expect((await anna.agent.callSkill('pinboard', 'setMyDisplayName', { displayName: 'Anna' }))?.error).toBeFalsy();
 
     oldAddr = { [HUIS]: anna.agent.circleAddressFor(HUIS), [KOOR]: anna.agent.circleAddressFor(KOOR) };
     phrase = (await anna.agent.callSkill('household', 'revealOwnerPhrase', {}))?.mnemonic;
@@ -126,7 +134,7 @@ describe('a restored phone is still a member — the circles talk to it again', 
     await teardown(pre);
 
     annaAgain = await bootRealAgentNode('anna2', {
-      agentOpts: { ...newPhoneVaults, registryBackend: createMemoryBackend() },
+      agentOpts: { ...newPhoneVaults, registryBackend: createMemoryBackend(), ...withLog() },
       verifyChatBinding: rosterBindingVerifier((app, op, args) => anna2Ref.node.agent.callSkill(app, op, args)),
     });
     anna2Ref.node = annaAgain;
@@ -153,6 +161,12 @@ describe('a restored phone is still a member — the circles talk to it again', 
     expect(imported.circles, 'both circles should come back from the file').toEqual(expect.arrayContaining([HUIS, KOOR]));
     bootstrap = imported.bootstrap ?? null;
   }, 60_000);
+
+  it('her own name comes back with the file: the restored phone does not call her Unknown', async () => {
+    // the name every header and greeting reads (`getMyProfile`: the contact thread's "You are … here", the switcher)
+    const me = (await annaAgain.agent.callSkill('pinboard', 'getMyProfile', {}))?.entry ?? null;
+    expect(me?.displayName, 'the name she gave herself did not come back with the file').toBe('Anna');
+  }, 30_000);
 
   it('a circle she STARTED comes back too, not only the ones she joined', async () => {
     // The regression this walk exists to hold: `pairCircle` makes Anna the founder of both, so before

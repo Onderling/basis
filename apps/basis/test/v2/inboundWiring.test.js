@@ -21,7 +21,6 @@ const every = () => ({
   applyIncomingReceipt: vi.fn(),
   nearbyRoom: { handlers: { 'nearby-chat': () => {} }, onReceipt: vi.fn() },
   recipe: { pendingStore: { set: vi.fn() } },
-  rules: { pendingStore: { set: vi.fn() } },
   calendar: { addMainBubble: vi.fn() },
   deliverToContactThread: vi.fn(),
   sharedWithMeStore: { add: vi.fn() },
@@ -39,10 +38,23 @@ describe('the inbound wiring', () => {
   it('with every hook: every shared entry is there', () => {
     const { handlers } = buildInboundWiring({ agent: {}, callSkill: vi.fn(), ...every() });
     for (const k of ['contact-msg', 'contact-reply', 'group-redeem-request', 'group-redeem-response', 'circle-address-announce',
-      'delivery-receipt', 'circle-recipe-broadcast', 'circle-rules-broadcast', 'calendar-invite',
+      'delivery-receipt', 'circle-recipe-broadcast', 'calendar-invite',
       'calendar-rsvp', 'calendar-cancel', 'file-share', 'chat-message', 'shared-copy', 'circle-governance-broadcast', 'nearby-chat']) {
       expect(typeof handlers[k], k).toBe('function');
     }
+  });
+
+  it('a shell that keeps no peer\'s file (the box) has the post reply without the file entry', () => {
+    const { handlers } = buildInboundWiring({ agent: {}, callSkill: vi.fn(), ...every(), peerFiles: false });
+    expect(typeof handlers['chat-message']).toBe('function');
+    expect(handlers['file-share']).toBeUndefined();
+  });
+
+  it('a refused message is noted where the shell says, by its subtype', async () => {
+    const noted = [];
+    const { handlers } = buildInboundWiring({ agent: {}, callSkill: vi.fn(), ...every(), refusedAt: (lane) => (why) => noted.push([lane, why]) });
+    await handlers['circle-recipe-broadcast']('addr:stranger', { subtype: 'circle-recipe-broadcast', circleId: 'c1', msgId: 'm1', ts: 1, recipe: { version: 1 } });
+    expect(noted).toEqual([['circle-recipe-broadcast', 'not-a-member']]);
   });
 
   it('no entry of its own shadows a lane entry, whatever is passed', () => {
@@ -64,5 +76,20 @@ describe('the inbound wiring', () => {
     expect(agent.setNoticeboardLandedHook).not.toHaveBeenCalled();
     buildInboundWiring({ agent, callSkill: vi.fn(), noticeboardLanded: true });
     expect(agent.setNoticeboardLandedHook).toHaveBeenCalledTimes(1);
+  });
+
+  it('the door is asked about the PERSON behind the address (a calendar invite, a shared copy), as the file door asks', async () => {
+    // someone I wrote to first is known by their person id (the thread's), not by the address a turn arrives on
+    const asked = [];
+    const channel = { ...contactChannel, knownSender: (contactId, fromAddr) => { asked.push([contactId, fromAddr]); return contactId === 'person-mila'; } };
+    const agent = { identityOfAddress: (a) => (a === 'addr-mila' ? 'person-mila' : a) };
+    const callSkill = vi.fn(async () => ({ ok: true }));
+    const shared = { add: vi.fn(async () => []) };
+    const { handlers } = buildInboundWiring({ agent, callSkill, contactChannel: channel, calendar: { addMainBubble: vi.fn() }, sharedWithMeStore: shared });
+    await handlers['calendar-invite']('addr-mila', { event: { id: 'e1', title: 'Eten', startsAt: '2026-12-05T18:00:00Z' } });
+    await handlers['shared-copy']('addr-mila', { sealed: { ct: 'x' }, itemMeta: {} });
+    expect(asked[0], 'the person, then the address it came on').toEqual(['person-mila', 'addr-mila']);
+    expect(callSkill).toHaveBeenCalledWith('calendar', 'addEvent', expect.objectContaining({ id: 'e1' }));
+    expect(shared.add).toHaveBeenCalled();
   });
 });

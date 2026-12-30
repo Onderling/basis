@@ -15,6 +15,7 @@
 import { CIRCLE_POLICY_ENUMS } from '../../src/v2/circlePolicy.js';
 import { offeredFeatures } from '../../src/v2/circleTabs.js';
 import { multiControlRows } from '../../src/v2/settingsMultiRows.js';
+import { paintHeader, paintFold } from './uiParts.js';
 import { renderThemeToggle } from './themeToggle.js';
 // Phase 4 §9 — the settings-surface CONTROLS + the `enabledWhen` fold (route × capability).
 import { resolveControlEnablement } from '../../src/v2/circleSettingsControls.js';
@@ -30,8 +31,12 @@ import { renderRecipeConsentCard } from './recipeConsentCard.js';
 import { pageLabel } from '../../src/v2/pageProjection.js';
 import { SETTINGS_ENUM_AXES } from '../../src/v2/circlePolicy.js';
 import { isAdvancedSetting } from '../../src/v2/alphaSurface.js';
+import { circleOwnRows, circleOwnParts, circleOwnFoldLabel, circleOwnRowLabel, CIRCLE_OWN_HEADING_KEY } from '../../src/v2/circleOwnSettings.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { capabilityLabel } from '../../src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup
+import { basisManifest } from '../../src/index.js';
+import { circleSettingsSearch } from '../../src/v2/settingsSearch.js';   // "Find a setting" inside a circle's settings
+import { settingsSearchField, markSettingsFound } from './settingsSearchField.js';
 
 // 5.9a — `view` is the per-circle default-pane axis ('chat' / 'screen' —
 // 'cross-stream' retired with the Stream view, batch 5); an admin picks which surface
@@ -60,7 +65,7 @@ export { SETTINGS_ENUM_AXES as ENUM_AXES } from '../../src/v2/circlePolicy.js';
  * @param {string} [args.note]
  */
 export function renderCircleSettings(container, {
-  policy, t, onChange, onBack, onSave, saveLabel, note, saveControl = null, proposalAnswer = null,
+  policy, t, onChange, onBack, backPlace = '', onSave, saveLabel, note, saveControl = null, proposalAnswer = null,
   // Display theme — surfaced HERE as well as in "Mijn gegevens", where nobody looked for it (2026-07-22
   // demo feedback). Same shared renderer, so the two can't drift; absent deps ⇒ the block is simply omitted.
   themePref, onSetTheme,
@@ -94,27 +99,39 @@ export function renderCircleSettings(container, {
   controls = [],
   transport = null,
   onControl,
+  // the person's own part of this circle's settings (circleOwnSettings.js): their override, and the save of one row,
+  // at once and apart from the circle's own save. Absent: the section is not painted.
+  ownOverride = null,
+  onSetOwn,
+  // the folds of the own part the person opened (app names): the host keeps it, so a repaint after a switch keeps them open
+  ownOpenFolds = null,
 } = {}) {
   const tr = translatorOr(t, 'circleSettings.js');
   const emit = (patch) => { if (typeof onChange === 'function') onChange(patch); };
   container.innerHTML = '';
   container.classList.add('circle-settings');
 
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'circle-settings__back';
-  back.textContent = tr('circle.back');
-  back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
-  container.appendChild(back);
+  // the page header (the shared part): "‹ <the circle>" on its own line above the title. The host names the place it
+  // returns to (the circle). The title comes from the manifest projection: the settings op's `surfaces.page.labelKey`,
+  // projected by renderWeb, resolved through t; else the raw page.title, else tr('circle.settings.title').
+  container.appendChild(paintHeader({
+    back: typeof onBack === 'function' ? { label: backPlace, onBack } : null,
+    title: pageLabel(settingsPage, tr, tr('circle.settings.title')),
+  }, { hooks: { back: 'circle-settings__back', title: 'circle-settings__title' } }));
 
-  const head = document.createElement('h2');
-  head.className = 'circle-settings__title';
-  // D / consumer-switch — label FROM the manifest projection: the
-  // settings op's `surfaces.page.labelKey`, projected by renderWeb, resolved
-  // through t. Falls back to the raw page.title, then to the
-  // pre-existing tr('circle.settings.title') when no projected page is passed.
-  head.textContent = pageLabel(settingsPage, tr, tr('circle.settings.title'));
-  container.appendChild(head);
+  // "Find a setting": this circle's declared controls (the shared `circleSettingsSearch`); a result brings its row into
+  // view and marks it, opening "Advanced" first when the row is folded there
+  const finder = settingsSearchField({
+    tr,
+    search: (q) => (controls.length ? circleSettingsSearch(basisManifest, q, { t: tr }) : null),
+    onChoose: (r) => {
+      finder.field.value = '';
+      finder.field.dispatchEvent(new Event('input'));
+      if (r.folded) advanced.open = true;
+      markSettingsFound(container.querySelector(`[data-control="${r.id}"]`));
+    },
+  });
+  if (Array.isArray(controls) && controls.length) container.append(finder.field, finder.results);
 
   // Theme B — a chat-guided setup that walks you through the basics, then hands
   // off to these toggles (pre-filled). Opt-in; the manual form below always works.
@@ -211,6 +228,53 @@ export function renderCircleSettings(container, {
     featSection.appendChild(row);
   }
   place('features', featSection);
+
+  // THE PERSON'S OWN PART: their switches for this circle (circleOwnSettings.js), saved at once by `onSetOwn` (not by
+  // the circle's save below, which an admin's or a vote's settings take)
+  if (typeof onSetOwn === 'function') {
+    const ownSec = section(tr(CIRCLE_OWN_HEADING_KEY));
+    ownSec.dataset.section = 'own';
+    const ownRow = (r) => {
+      const nodes = [];
+      const row = document.createElement('label');
+      row.className = 'circle-settings__feature circle-settings__own';
+      const box = document.createElement('input');
+      box.type = 'checkbox';   // sets: store:member-override — the person's own choice for this circle
+      box.checked = r.on;
+      box.dataset.own = r.key;
+      box.addEventListener('change', () => onSetOwn(r.key, box.checked));
+      const words = document.createElement('span');
+      words.textContent = circleOwnRowLabel(r, tr);
+      row.append(box, words);
+      nodes.push(row);
+      if (r.hintKey) {
+        const hint = document.createElement('p');
+        hint.className = 'circle-settings__hint';
+        hint.textContent = tr(r.hintKey);
+        nodes.push(hint);
+      }
+      return nodes;
+    };
+    for (const part of circleOwnParts(circleOwnRows(ownOverride, { policy, sources }))) {
+      if (part.kind === 'head') {
+        const head = document.createElement('h4');
+        head.className = 'circle-settings__own-group';
+        head.textContent = tr(part.key);
+        ownSec.appendChild(head);
+      } else if (part.kind === 'row') {
+        ownSec.append(...ownRow(part.row));
+      } else {
+        ownSec.appendChild(paintFold({
+          label: circleOwnFoldLabel(part, tr),
+          open: !!ownOpenFolds?.has(part.app),
+          onToggle: (open) => { if (ownOpenFolds) { if (open) ownOpenFolds.add(part.app); else ownOpenFolds.delete(part.app); } },
+          children: part.rows.flatMap(ownRow),
+          testId: `own-fold-${part.app}`,
+        }));
+      }
+    }
+    container.appendChild(ownSec);
+  }
 
   // S6.C deep — Apps: which whole apps this circle composes into the bot's tools +
   // slash-suggest. Unset (all checked) = all 5; unchecking narrows the catalogue.
@@ -537,10 +601,10 @@ function renderConnectionControls(container, { controls, policy, transport, tr, 
       span.textContent = tr(ctl.labelKey);
       wrap.append(box, span);
       row.appendChild(wrap);
-      if (!state.enabled && ctl.disabledHintKey) {
+      if (!state.enabled && (state.hintKey || ctl.disabledHintKey)) {
         const why = document.createElement('div');
         why.className = 'circle-settings__control-why';
-        why.textContent = tr(ctl.disabledHintKey);
+        why.textContent = tr(state.hintKey || ctl.disabledHintKey);   // the gate's own why first (circleSettingsControls.js)
         row.appendChild(why);
       }
     } else {   // toggle → a circle-policy field (emit), route-gated by enabledWhen.
@@ -557,10 +621,10 @@ function renderConnectionControls(container, { controls, policy, transport, tr, 
       wrap.append(box, span);
       row.appendChild(wrap);
       // When route-disabled, surface WHY (the §7 rule) instead of a silent grey checkbox.
-      if (!state.enabled && ctl.disabledHintKey) {
+      if (!state.enabled && (state.hintKey || ctl.disabledHintKey)) {
         const why = document.createElement('div');
         why.className = 'circle-settings__control-why';
-        why.textContent = tr(ctl.disabledHintKey);
+        why.textContent = tr(state.hintKey || ctl.disabledHintKey);   // the gate's own why first (circleSettingsControls.js)
         row.appendChild(why);
       }
     }

@@ -3,8 +3,11 @@
     "doc": "Add a task; the rest of the line is its text.",
     "verbs": [
       "voeg",
+      "voeg taak",
+      "voeg een taak",
       "zet",
       "maak taak",
+      "maak een taak",
       "nieuwe taak"
     ],
     "dropTrailing": [

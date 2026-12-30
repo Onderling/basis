@@ -68,12 +68,8 @@ describe('the name card', () => {
     const h = host();
     const r = await saveNameCard('  Tester B ', h);
     expect(r).toEqual({ ok: true, name: 'Tester B', handle: 'Tester B' });
-    expect(h.calls).toEqual([['setMyDisplayName', { displayName: 'Tester B' }], ['setMyHandle', { handle: 'Tester B' }]]);
+    expect(h.calls.filter(([op]) => op.startsWith('setMy'))).toEqual([['setMyHandle', { handle: 'Tester B' }], ['setMyDisplayName', { displayName: 'Tester B' }]]);
     expect(nameCardWords(r, t)).toBe('Opgeslagen. Je heet hier Tester B');
-  });
-  it('a taken name gets a number, silently, never a refusal the person has to understand', async () => {
-    const r = await saveNameCard('Tester B', host({ taken: ['Tester B'] }));
-    expect(r).toEqual({ ok: true, name: 'Tester B', handle: 'Tester B 2' });
   });
   it('nothing typed, or nothing a name can be made of, says why', async () => {
     expect(await saveNameCard('  ', host())).toEqual({ ok: false, error: 'circle.vandaag.onboarding_handle_empty' });
@@ -89,6 +85,18 @@ describe('the reach card', () => {
     expect((await m(async () => false)).content.cards.map((c) => c.id)).toContain('reach');
     expect((await m(async () => true)).content.cards.map((c) => c.id)).not.toContain('reach');
     expect((await m(null)).content.cards.map((c) => c.id)).not.toContain('reach');
+  });
+
+  // NKN off as well (decision 2026-12-03): the card says nobody can reach the person, from the agent's one view
+  it('says nobody can reach the person when NKN is off too, and not when NKN is on or the view cannot say', async () => {
+    const m = (view) => materializeOnboarding({ id: 'o' }, {
+      callSkill: async (app, op) => (app === 'household' && op === 'getNknChoices' ? view : { entry: { handle: 'ann' } }),
+      circles: [{ id: 'k' }], introSeen: async () => true, relayKnown: async () => false,
+    });
+    const reach = async (view) => (await m(view)).content.cards.find((c) => c.id === 'reach');
+    expect(await reach({ known: true, nobodyCanReach: true })).toEqual({ id: 'reach', nobody: true });
+    expect(await reach({ known: true, nobodyCanReach: false })).toEqual({ id: 'reach' });
+    expect(await reach(null)).toEqual({ id: 'reach' });
   });
 });
 

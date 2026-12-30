@@ -35,6 +35,8 @@ import {
   deleteFile,
   getSolidDataset,
   getContainedResourceUrlAll,
+  getThingAll,
+  getIriAll,
   getSourceUrl,
   createContainerAt,
 } from '@inrupt/solid-client';
@@ -149,6 +151,31 @@ function toBlob(data, contentType) {
     return new Blob([new Uint8Array(data)], { type: contentType });
   }
   throw podError('Unsupported write payload', { code: 'INVALID_ARGUMENT' });
+}
+
+const LDP_CONTAINS = 'http://www.w3.org/ns/ldp#contains';
+/** A url without the `_=<time>` cache-buster React Native's fetch (whatwg-fetch) appends for `cache: 'no-cache'`. */
+const withoutCacheBuster = (u) => String(u).replace(/([?&])_=[^&#]*&?/, '$1').replace(/[?&]$/, '');
+
+/**
+ * The resources a container lists (`ldp:contains`), read from the container's OWN subject. On React Native the fetch
+ * adds `?_=<time>` to the GET's url, the container's `<>` resolves against that url, and Inrupt's
+ * `getContainedResourceUrlAll` (which looks the container up under the url asked for) then finds nothing: every
+ * container listed empty on a phone. Here the subject is matched with the cache-buster removed; elsewhere it is the
+ * same answer as Inrupt's.
+ */
+function containedUrls(dataset, containerUrl) {
+  const direct = getContainedResourceUrlAll(dataset);
+  if (direct.length) return direct;
+  const out = new Set();
+  for (const thing of getThingAll(dataset)) {
+    if (withoutCacheBuster(thing.url) !== containerUrl) continue;
+    for (const child of getIriAll(thing, LDP_CONTAINS)) {
+      const c = withoutCacheBuster(child);
+      if (c !== containerUrl && c.startsWith(containerUrl) && !c.slice(containerUrl.length).replace(/\/$/, '').includes('/')) out.add(c);
+    }
+  }
+  return [...out];
 }
 
 /* ─────────────────────────────────────────────────────────────────────────── */
@@ -433,7 +460,7 @@ export class SolidPodSource extends DataSource {
     } catch (err) {
       rethrow(err, resolved, 'list');
     }
-    const urls = getContainedResourceUrlAll(dataset);
+    const urls = containedUrls(dataset, resolved);
     return urls.map((uri) => ({
       uri,
       type: uri.endsWith('/') ? 'container' : 'resource',

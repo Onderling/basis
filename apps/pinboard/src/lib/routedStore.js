@@ -68,12 +68,15 @@ function asCircleRow(item, from) {
  */
 /**
  * Pinboard's rows in one circle store, through its type index: a read never scans the circle's tasks, lists or chat —
- * only the post and trail types. Writes and single reads go to the store itself.
+ * only the post and trail types. Writes go to the store itself; a single read answers only for a row of the view's
+ * types, so a view finds what it holds and nothing more. Two views can sit over the same rows (a circle on the local
+ * backing: the device's trail view and the circle's own store): the trail view claiming a post sent its cancel to a
+ * store nothing carries, and the other members kept the post.
  */
 export function circleRowsView(cs, types = CIRCLE_TYPES) {
   return {
     list:   async () => (await Promise.all(types.map((t) => cs.listByType(t)))).flat(),
-    get:    (id, ...r) => cs.get(id, ...r),
+    get:    async (id, ...r) => { const row = await cs.get(id, ...r); return row && types.includes(row.type) ? row : null; },
     put:    (item, ...r) => cs.put(item, ...r),
     // the lifecycle verbs' compare-and-set (claim, approve): a claim on a post is a race between members
     putIfMatch: (item, ...r) => cs.putIfMatch(item, ...r),

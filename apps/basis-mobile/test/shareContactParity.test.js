@@ -14,9 +14,9 @@ const read = (p) => readFileSync(here(p), 'utf8');
 describe('share my contact — parity', () => {
   const webHost      = read('../../basis/web/v2/circleApp.js');
   const webPanel     = read('../../basis/web/v2/shareMyContact.js');
-  const webProfile   = read('../../basis/web/v2/circleProfile.js');
+  const webProfile   = read('../../basis/web/v2/circleApp.js');
   const mobileScreen = read('../src/screens/v2/ShareMyContactScreen.js');
-  const mobileProfile = read('../src/screens/v2/CircleProfileScreen.js');
+  const mobileProfile = read('../src/screens/v2/CircleLauncherScreen.js');
   const en = JSON.parse(read('../../basis/src/locales/circle.en.json'));
   const nl = JSON.parse(read('../../basis/src/locales/circle.nl.json'));
   const mobileClassifier = read('../../basis/src/v2/scanRoute.js');   // the list moved to the shared router (2026-10-09)

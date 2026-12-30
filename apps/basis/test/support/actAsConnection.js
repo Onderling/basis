@@ -16,7 +16,7 @@ import { DataPart, tokenAgentKeyFor } from '@onderling/core';
  * @param {object} agent   the owner's handle from `createRealHouseholdAgent`
  * @param {object} a
  * @param {string} a.callerPubKey  the connection's identity (the token subject)
- * @param {string} a.opId          `app.opId`, e.g. 'params.set-param'
+ * @param {string} a.opId          `app.opId`, e.g. 'params.setAppearance'
  * @param {object} [a.args]
  * @param {object} [a.token]       the CapabilityToken JSON the grant handed over
  * @param {string} [a.addressedTo] the address the connection calls (a persona's, for a grant it issued) — the door
@@ -32,7 +32,9 @@ export async function actAsConnection(agent, { callerPubKey, opId, args = {}, to
   }
   const skill = owner.skills.get(opId);
   if (!skill) return { ok: false, code: 'NOT_FOUND' };
-  return { ok: true, result: await skill.handler({ parts: [DataPart(args)], from: callerPubKey }) };
+  // the verified token rides on the envelope, as the wire hands it to the skill (the door acts as its issuer)
+  const envelope = { payload: { type: 'task', skillId: opId, _token: token } };
+  return { ok: true, result: await skill.handler({ parts: [DataPart(args)], from: callerPubKey, envelope }) };
 }
 
 /**

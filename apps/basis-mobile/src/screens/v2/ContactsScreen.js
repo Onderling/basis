@@ -1,9 +1,10 @@
 /**
  * basis-mobile v2 — Contacten roster (feedback-extension, mobile parity).
  *
- * RN mirror of web's `renderContactsRoster` + add-a-bot. Reads the app-owned
- * PeerGraph (`bundle.peerGraph`) via the SHARED `listContacts`, and adds a bot via
- * the SHARED `addBotToGraph` (URL → reuse `discoverA2A`; raw address → upsert).
+ * RN mirror of web's `renderContactsRoster`. Reads the app-owned PeerGraph (`bundle.peerGraph`) via the SHARED
+ * `listContacts`. Its ONE "+ Add" opens the window the manifest declares (`addWindows`, AddWindow.js): what is pasted
+ * or scanned there goes through the scan router (the Contacts add field) and is handed on routed: the host adds the
+ * card, joins the invite, or asks before it adds a bot. "Show my own card" is a row in the same window.
  * The roster + the conversation logic are shared web≡mobile; only this RN shell
  * (and the thread screen) is platform code.
  */
@@ -15,9 +16,17 @@ import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { FAB_CLEARANCE } from './fab.js';
 import FaceView from './FaceView.js';
-import { splitShownHidden, loadContactRoster, sealedContactNameStore, contactRowMeta } from '../../../../basis/src/v2/contactsSource.js';
-import { addBotToGraph } from '../../../../basis/src/v2/addBot.js';
+import { splitShownHidden, loadContactRoster, sealedContactNameStore } from '../../../../basis/src/v2/contactsSource.js';
+import { FEEDBACK_CARD } from '../../core/feedbackCard.js';
+// Circles and Contacts are one kind of list: one row, one header, one name filter (web parity: web/v2/listRow.js)
+import { contactRowView, filterByName } from '../../../../basis/src/v2/listRows.js';
+import { ListRow, ListHeader, LIST_FACE_SIZE } from './ListRow.js';
+import { addWindowFor } from '../../../../basis/src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
+import { basisManifest } from '../../../../basis/src/index.js';
+import AddWindow from './AddWindow.js';
+import QrScannerModal from '../../rn/QrScannerModal.js';
 import { DEFAULT_PERSONA } from '../../../../basis/src/v2/contactPersona.js';
+import { onContactAdded } from '../../../../basis/src/v2/contactLens.js';   // an add through the sheet: this list reads again
 import { withHelpContact } from '../../../../basis/src/v2/helpContact.js';
 // first messages from people not chosen: the requests section and its three acts, shared with web
 import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRequestRows } from '../../../../basis/src/v2/messageRequestAccept.js';
@@ -25,17 +34,26 @@ import { acceptMessageRequest, ignoreMessageRequest, blockFromRequest, messageRe
 import { useContactLensSheet } from '../../../../basis/src/rn/ContactLensSheet.js';
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';   // never the key on screen
 import { contactPointAdopter } from './RelayQuestionModal.js';
-import { PERSONA_BUTTON_SIDE_CLEARANCE } from './fab.js';
+import Btn from './Btn.js';
+// questions circle members put to me about what I offer: the rows and the answer, shared with web
+import { loadOfferingAskRows, answerOfferingAsk } from '../../../../basis/src/v2/offeringAskList.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 // `unread` — per contact `{unread, lastTs}` from the shared `buildContactUnread` (the launcher computes it, web parity).
-export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePictureFor = null, onAddPerson = null,
+export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePictureFor = null,
+  // ONE add button (Frits 2026-11-20): what is pasted or scanned goes through the router as the Contacts add field and is
+  // handed here routed (`{kind, payload}`): the host's painters add the card, join the invite, or ask before a bot
+  onRouted = null,
+  // a row of the "+ Add" window ("Show my own card"): the host runs its declared target (web parity: circleApp runAddRow)
+  onAddRow = null,
   // the people this device blocks, and the one place a block is undone (web: contactsRoster.js); absent = no door
   onBlocked = null,
   // the help circle is on this device: Contacten shows the help bot as one synthetic row (shared `withHelpContact`)
   helpAvailable = false,
   // the contacts of the selves ticked in the header (shared `contactsInSet`); absent = all
-  keep = null }) {
+  keep = null,
+  // a circle's name as the launcher shows it: the questions section names the circle a question was asked in
+  circleNameOf = null }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar, as the launcher does
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
@@ -44,17 +62,21 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   const [contacts, setContacts] = useState([]);
   const [requests, setRequests] = useState([]);
   const [ignoredOpen, setIgnoredOpen] = useState(false);
+  const [questions, setQuestions] = useState([]);
+  const [answering, setAnswering] = useState(null);   // the question whose answer field is open
+  const [answerText, setAnswerText] = useState('');
   const [addOpen, setAddOpen] = useState(false);
-  const [addText, setAddText] = useState('');
-  const [error, setError] = useState(false);
+  const addWindow = useMemo(() => addWindowFor(basisManifest, 'contacts'), []);
   // a device with no relay of its own adopts the point a scanned card brings (said once)
   const contactAdopter = useMemo(() => contactPointAdopter(bundle?.agent ?? null), [bundle]);
   const lens = useContactLensSheet({
-    callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, t, theme,
+    callSkill, pairCircleIdOf: bundle?.pairRoster?.pairCircleIdFor, shareRelease: bundle?.shareCircleRelease, adoptPoint: contactAdopter, cardPointOf: bundle?.agent?.cardPointFor, checkPoint: bundle?.agent?.cardPointAnswers, t, theme,
   });
   // Hidden contacts (L106, web parity with contactsRoster.js) fold away at the bottom: the row stays, out of
   // sight, until they write again or the person shows them. A list of only hidden contacts is not empty.
   const [foldOpen, setFoldOpen] = useState(false);
+  // the name typed in the header's filter: part of a name, case and accents ignored (shared `filterByName`)
+  const [nameQuery, setNameQuery] = useState('');
   const { shown, hidden } = useMemo(() => splitShownHidden(contacts), [contacts]);
   // What each row last read HERE — the rename marker's left-hand side. The launcher owns the same store;
   // this screen is the other door onto the same list, so it reads through the same one.
@@ -65,10 +87,12 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   const reload = useCallback(async () => {
     // The one Contacten read (web parity): the graph less aliases and my own addresses, the book, merged, and every
     // contact with a pair roster here named by what they said on it.
-    try { const all = await loadContactRoster({ peerGraph, agent: bundle?.agent ?? null, callSkill, names: contactNames }); const kept = typeof keep === 'function' ? keep(all) : all; setContacts(withHelpContact(kept, { t, available: helpAvailable })); }
+    try { const all = await loadContactRoster({ peerGraph, agent: bundle?.agent ?? null, callSkill, names: contactNames, feedbackCard: FEEDBACK_CARD }); const kept = typeof keep === 'function' ? keep(all) : all; setContacts(withHelpContact(kept, { t, available: helpAvailable })); }
     catch { setContacts([]); }
     try { setRequests(messageRequestRows((await callSkill?.('pinboard', 'listMessageRequests', {}))?.requests ?? [])); } catch { setRequests([]); }
-  }, [peerGraph, callSkill, contactNames, helpAvailable]);
+    // questions circle members put to me about what I offer (the shared rows; never throws)
+    setQuestions(callSkill ? await loadOfferingAskRows({ callSkill, circleNameOf }) : []);
+  }, [peerGraph, callSkill, contactNames, helpAvailable, circleNameOf]);
 
   // the three acts on a request (shared with web), then the screen reads again
   const onAccept = useCallback(async (from) => { await acceptMessageRequest({ callSkill, channel: bundle?.contactChannel, from }).catch(() => null); reload(); }, [callSkill, bundle, reload]);
@@ -84,60 +108,38 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
     return () => { for (const ev of ['added', 'removed', 'reachable', 'unreachable', 'cleared']) peerGraph.off?.(ev, h); };
   }, [peerGraph, reload]);
 
-  const submitAdd = useCallback(async () => {
-    const input = addText.trim();
-    if (!input) return;
-    setError(false);
-    try {
-      // A PeerGraph peer/bot (an agent-card URL or a peer address). Same precedence as web's addBotFromInput.
-      await addBotToGraph({
-        input, peerGraph, coreAgent: bundle?.coreAgent, discover: bundle?.discoverA2A,
-        // C13 fast rung — a onderling-contact:// card routes to pinboard's addContactFromQr (the one
-        // decoder); the unified roster merges the ContactBook, so the person appears DM-ready.
-        // …asking first what they will see of you (L125); closing the sheet adds nothing
-        addContact: callSkill ? async (payload) => {
-          const r = await lens.addWithSheet(payload);
-          if (r === null) throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
-          return r;
-        } : undefined,
-      });
-      setAddText(''); setAddOpen(false);
-      reload();
-    } catch (err) {
-      if (err?.code === 'cancelled') return;   // the person closed the sheet: nothing added, the text stays
-      // A circle invite pasted here is the VERIFIED rung — point at the join flow instead of failing mutely.
-      setError(err?.code === 'circle-invite' ? 'invite' : true);
-    }
-  }, [addText, peerGraph, bundle, callSkill, reload, lens]);
+  // A contact added through the sheet (this screen's add field routes to the launcher's painter; a link; a scan): the
+  // add runs outside this list, so it listens and reads the book again (the shared `onContactAdded`; web parity).
+  useEffect(() => onContactAdded(() => { reload(); }), [reload]);
 
+  const [scanOpen, setScanOpen] = useState(false);
+
+  // THE SHARED ROW (Circles and Contacts are one kind of list, web parity): the face or this person's own first
+  // letter (a bot keeps its glyph: it is not a person and has no face), the name they say (never the key), the line
+  // (`contactRowMeta`), what is NEW here (2026-09-21). The whole row opens the thread, as a circle's row opens the circle.
   const rowFor = (c, isHidden = false) => {
-    const n = Number(unread?.[c.contactId]?.unread) || 0;   // what is NEW here (2026-09-21), web parity
+    const row = contactRowView(c, { unread }, t);
     return (
-      <Pressable
+      <ListRow
         key={c.contactId}
+        row={row}
+        face={<FaceView row={c} size={LIST_FACE_SIZE} fallbackGlyph={c.isBot ? '🤖' : null} resolvePicture={typeof resolvePictureFor === 'function' && !c.synthetic ? resolvePictureFor(c) : null} />}
+        unreadLabel={t('circle.contacts.unread', { count: row.unread })}
+        unreadTestID={`contact-unread-${c.contactId}`}
         style={[styles.row, !c.reachable && styles.rowOffline, isHidden && styles.rowHidden]}
         onPress={() => onOpen?.(c)}
-        accessibilityRole="button"
         testID={`contact-row-${c.contactId}`}
-      >
-        {/* THE FACE, or this person's own first letter (web parity: contactsRoster's icon slot). A bot keeps
-            its glyph — it is not a person and has no face. */}
-        <FaceView row={c} size={32} fallbackGlyph={c.isBot ? '🤖' : null} resolvePicture={typeof resolvePictureFor === 'function' && !c.synthetic ? resolvePictureFor(c) : null} />
-        <View style={styles.body}>
-          <Text style={[styles.name, n > 0 && styles.nameUnread]}>
-            {nameShown(c, t)}
-            {/* two contacts, one name (web parity): every row of the set says which one it is */}
-            {c.lookalike ? <Text style={styles.lookalike} accessibilityLabel={t('circle.contacts.lookalike_hint')}>{`  ${c.lookalike}`}</Text> : null}
-          </Text>
-          {/* …and one who renamed themselves says what they were, until the thread is opened */}
-          {c.wasName ? <Text style={styles.wasName}>{t('circle.contacts.was_named', { name: c.wasName })}</Text> : null}
-          <Text style={styles.meta}>{contactRowMeta(c, t)}</Text>
-        </View>
-        {n > 0 ? <Text style={styles.unread} accessibilityLabel={t('circle.contacts.unread', { count: n })} testID={`contact-unread-${c.contactId}`}>{String(n)}</Text> : null}
-        <Text style={styles.open}>{t('circle.contacts.open')}</Text>
-      </Pressable>
+        // two contacts, one name (web parity): every row of the set says which one it is
+        nameExtra={c.lookalike ? <Text style={styles.lookalike} accessibilityLabel={t('circle.contacts.lookalike_hint')}>{`  ${c.lookalike}`}</Text> : null}
+        // …and one who renamed themselves says what they were, until the thread is opened
+        belowName={c.wasName ? <Text style={styles.wasName}>{t('circle.contacts.was_named', { name: c.wasName })}</Text> : null}
+      />
     );
   };
+  // THE NAME FILTER (shared `filterByName`, the name the row shows): the shown rows and the hidden fold alike
+  const shownNamed = filterByName(shown, nameQuery, (c) => nameShown(c, t));
+  const hiddenNamed = filterByName(hidden, nameQuery, (c) => nameShown(c, t));
+  const noneNamed = Boolean(nameQuery.trim()) && contacts.length > 0 && shownNamed.length + hiddenNamed.length === 0;
 
   // THE REQUESTS (web: contactsRoster.js): at the top, only when there is one; the name the card SAYS (unverified)
   const requestRow = (r, ignored) => (
@@ -161,6 +163,52 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
       </View>
     </View>
   );
+  // QUESTIONS ABOUT WHAT YOU OFFER (web: contactsRoster.js), under the requests and only when there is one
+  const onQuestion = useCallback(async (id, verdict, text = '') => {
+    await answerOfferingAsk({ callSkill, id, verdict, text });
+    setAnswering(null); setAnswerText('');
+    reload();
+  }, [callSkill, reload]);
+  const questionRow = (q) => (
+    <View key={`question-${q.id}`} style={styles.reqRow} testID={`question-${q.id}`}>
+      <Text style={styles.reqName}>{t(q.label, { name: q.name ?? '', circle: q.circle ?? '' })}</Text>
+      <Text style={styles.reqLine}>{t('circle.contacts.questions.about', { offering: q.offering })}</Text>
+      {q.text ? <Text style={styles.reqLine}>{q.text}</Text> : null}
+      {q.stateLabel ? <Text style={styles.reqLine} testID={`question-state-${q.id}`}>{t(q.stateLabel)}</Text> : null}
+      {q.answer ? <Text style={styles.reqLine}>{t('circle.contacts.questions.your_answer', { answer: q.answer })}</Text> : null}
+      {q.noteLabel ? <Text style={styles.reqLine} testID={`question-note-${q.id}`}>{t(q.noteLabel)}</Text> : null}
+      {q.acts.length ? (
+        <View style={styles.reqActs}>
+          {q.acts.map((act) => (
+            <Btn key={act} variant="quiet" label={t(`circle.contacts.questions.${act}`)} testID={`question-${act}-${q.id}`}
+              onPress={() => (act === 'answer' ? (setAnswering(q.id), setAnswerText('')) : onQuestion(q.id, act))} />
+          ))}
+        </View>
+      ) : null}
+      {answering === q.id ? (
+        <View style={styles.addRow}>
+          <ThemedTextInput
+            style={styles.addInput}
+            value={answerText}
+            onChangeText={setAnswerText}
+            placeholder={t('circle.contacts.questions.answer_hint')}
+            placeholderTextColor={theme.color.inkSoft}
+            onSubmitEditing={() => { if (answerText.trim()) onQuestion(q.id, 'answer', answerText.trim()); }}
+            testID={`question-answer-input-${q.id}`}
+          />
+          <Btn variant="primary" label={t('circle.contacts.questions.answer_done')} testID={`question-answer-done-${q.id}`}
+            onPress={() => { if (answerText.trim()) onQuestion(q.id, 'answer', answerText.trim()); }} />
+        </View>
+      ) : null}
+    </View>
+  );
+  const questionsSection = questions.length ? (
+    <View style={styles.requests} testID="contacts-questions">
+      <Text style={styles.reqTitle}>{t('circle.contacts.questions.title')}</Text>
+      {questions.map(questionRow)}
+    </View>
+  ) : null;
+
   const openRequests = requests.filter((r) => !r.ignored);
   const ignoredRequests = requests.filter((r) => r.ignored);
   const requestsSection = requests.length ? (
@@ -187,41 +235,27 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
   return (
     <View style={styles.wrap} testID="contacts-screen">
       {lens.sheet}
-      <View style={styles.head}>
-        <Text style={styles.title}>{t('circle.contacts.title')}</Text>
-        {/* the two ways in: a PERSON (the scanner — Me's Scan, the same door) and a bot (its address) */}
-        <View style={styles.acts}>
-          {typeof onAddPerson === 'function' ? (
-            <Pressable style={styles.add} onPress={onAddPerson} accessibilityRole="button" testID="contacts-add-person">
-              <Text style={styles.addText}>{t('circle.contacts.add_person')}</Text>
-            </Pressable>
-          ) : null}
-          <Pressable style={styles.add} onPress={() => setAddOpen((v) => !v)} accessibilityRole="button" testID="contacts-add">
-            <Text style={styles.addText}>{t('circle.contacts.add')}</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {addOpen && (
-        <View style={styles.addRow}>
-          <ThemedTextInput
-            style={styles.addInput}
-            value={addText}
-            onChangeText={setAddText}
-            placeholder={t('circle.contacts.add_prompt')}
-            placeholderTextColor={theme.color.inkSoft}
-            autoCapitalize="none"
-            autoCorrect={false}
-            onSubmitEditing={submitAdd}
-            testID="contacts-add-input"
-          />
-          <Pressable style={styles.addSubmit} onPress={submitAdd} accessibilityRole="button" testID="contacts-add-submit">
-            <Text style={styles.addSubmitText}>{t('circle.contacts.send')}</Text>
-          </Pressable>
-        </View>
-      )}
-      {error && <Text style={styles.error}>{t(error === 'invite' ? 'circle.contacts.invite_not_contact' : 'circle.contacts.add_failed')}</Text>}
+      {/* THE HEADER, the same as Circles' (one row, one header): the title, the one "+ Add", the name filter. ONE way
+          in: a card, an invite or a bot's address — pasted or scanned in the window, the text says which */}
+      <ListHeader
+        title={t('circle.contacts.title')}
+        button={addWindow ? { label: t(addWindow.buttonKey), testID: 'contacts-add', onPress: () => setAddOpen(true) } : null}
+        filterHint={contacts.length ? t('circle.contacts.filter_hint') : null}
+        query={nameQuery}
+        onQuery={setNameQuery}
+        filterTestID="contacts-filter"
+      />
+      {/* the "+ Add" window (Frits 2026-12-23: a window, not the paste bar in the list): the field with one "Add", Scan,
+          "Show my own card"; an unreadable text or a code for somewhere else is said in the window */}
+      <AddWindow decl={addWindow} visible={addOpen} onClose={() => setAddOpen(false)}
+        onText={({ route }) => onRouted?.({ kind: route.kind, payload: route.payload })}
+        onScan={() => setScanOpen(true)}
+        onRow={(row) => onAddRow?.(row)} />
+      {/* the scanner opened FOR this field: a card, an invite or a bot; anything else is said there */}
+      <QrScannerModal visible={scanOpen} onClose={() => setScanOpen(false)} forKind={addWindow?.field?.for ?? 'contacts-add'} t={t}
+        onResult={(res) => { onRouted?.(res); }} />
       {requestsSection}
+      {questionsSection}
 
       {contacts.length === 0 ? (
         <>
@@ -230,13 +264,14 @@ export default function ContactsScreen({ bundle, onOpen, unread = {}, resolvePic
         </>
       ) : (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }}>
-          {shown.map((c) => rowFor(c))}
-          {hidden.length > 0 ? (
+          {noneNamed ? <Text style={styles.empty} testID="contacts-filter-none">{t('circle.contacts.filter_none', { query: nameQuery.trim() })}</Text> : null}
+          {shownNamed.map((c) => rowFor(c))}
+          {hiddenNamed.length > 0 ? (
             <Pressable style={styles.fold} onPress={() => setFoldOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: foldOpen }} testID="contacts-hidden-fold">
-              <Text style={styles.foldText}>{t('circle.contacts.hidden_fold', { count: hidden.length })}</Text>
+              <Text style={styles.foldText}>{t('circle.contacts.hidden_fold', { count: hiddenNamed.length })}</Text>
             </Pressable>
           ) : null}
-          {foldOpen ? hidden.map((c) => rowFor(c, true)) : null}
+          {foldOpen ? hiddenNamed.map((c) => rowFor(c, true)) : null}
           {blockedDoor}
         </ScrollView>
       )}
@@ -259,29 +294,14 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   blockedText: { fontSize: 15, color: theme.color.ink },
   blockedArrow: { fontSize: 15, color: theme.color.inkSoft },
   wrap: { flex: 1, padding: 16, paddingTop: 16 + (insets?.top ?? 0), backgroundColor: theme.color.paper },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, paddingRight: PERSONA_BUTTON_SIDE_CLEARANCE },
-  title: { fontFamily: theme.font.serif, fontSize: 22, fontWeight: '600', color: theme.color.ink },
-  acts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end', flexShrink: 1 },
-  add: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.accent },
-  addText: { fontSize: 13, fontWeight: '600', color: theme.color.accent },
   addRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   addInput: { flex: 1, fontSize: 14, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
-  addSubmit: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: theme.radius.md, backgroundColor: theme.color.accent, justifyContent: 'center' },
-  addSubmitText: { fontSize: 14, fontWeight: '600', color: theme.color.white },
-  error: { fontSize: 13, color: '#b3261e', marginBottom: 8 },
   empty: { fontSize: 14, color: theme.color.inkSoft, paddingVertical: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md },
+  row: { marginBottom: 8 },
   rowOffline: { opacity: 0.6 },
   rowHidden: { opacity: 0.5 },
-  nameUnread: { fontWeight: '800' },
-  unread: { minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, textAlign: 'center', lineHeight: 20, fontSize: 12, fontWeight: '700', backgroundColor: theme.color.accent, color: theme.color.white, overflow: 'hidden', marginRight: 8 },
   fold: { paddingVertical: 10, alignItems: 'center' },
   foldText: { fontSize: 13, color: theme.color.inkSoft, textDecorationLine: 'underline' },
-  icon: { fontSize: 22 },
-  body: { flex: 1 },
-  name: { fontSize: 15, fontWeight: '600', color: theme.color.ink },
   lookalike: { fontSize: 12, fontWeight: '400', color: theme.color.inkSoft },
   wasName: { fontSize: 12, fontStyle: 'italic', color: theme.color.inkSoft },
-  meta: { fontSize: 12, color: theme.color.inkSoft, marginTop: 2 },
-  open: { fontSize: 13, fontWeight: '600', color: theme.color.accent },
 });

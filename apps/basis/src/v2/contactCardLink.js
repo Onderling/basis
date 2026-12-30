@@ -11,6 +11,7 @@
  */
 
 import { decodeContactCard as decodeCardBody } from '@onderling-app/pinboard/lib/contactCard';
+import { cardRoutesOf } from './cardRoutes.js';   // the routes the card names, for the share screen's ticks
 
 export const CONTACT_SCHEME = 'onderling-contact://';
 export const CONTACT_LINK_PARAM = 'contact';
@@ -87,13 +88,25 @@ function bodyOf(payload) {
  * EVERY SHOWING MINTS A NEW LINK (L806, Frits 2026-11-12): the link carries a fresh one-time token for the persona shared
  * as, so its first opener is let on as if chosen; anyone after is a request. Only a link carries it (the code is the bare
  * card), so without a link nothing is minted; a mint that fails leaves the plain link (its opener is a request).
- * @param {{ callSkill: (app: string, op: string, args: object) => Promise<any>, appUrl?: string|null }} a
- * @returns {Promise<{ payload: string|null, link: string|null, qr: string|null, qrEncodes: 'link'|'code'|null, token: string|null }>}
+ * @param {{ callSkill: (app: string, op: string, args: object) => Promise<any>, appUrl?: string|null, routes?: string[]|null }} a  routes: the ticked routes (null = all)
+ * @returns {Promise<{ payload: string|null, link: string|null, qr: string|null, qrEncodes: 'link'|'code'|null, token: string|null, available: string[], ticked: string[] }>}
  */
-export async function loadShareMyContact({ callSkill, appUrl = null } = {}) {
+export async function loadShareMyContact({ callSkill, appUrl = null, routes = null } = {}) {
   let payload = null;
   try { payload = (await callSkill('pinboard', 'getContactShareQr', {}))?.payload ?? null; } catch { payload = null; }
-  if (typeof payload !== 'string' || !payload) return { payload: null, link: null, qr: null, qrEncodes: null, token: null };
+  if (typeof payload !== 'string' || !payload) return { payload: null, link: null, qr: null, qrEncodes: null, token: null, available: [], ticked: [] };
+  // THE ROUTE TICKS (cardRoutes.js): the full card says which routes there are; a person who left one off gets the card
+  // without it. A choice the agent refuses (it would leave none) keeps the full card.
+  let card = null;
+  try { card = decodeContactCard(payload); } catch { card = null; }
+  const available = cardRoutesOf(card);
+  let ticked = available;
+  const wanted = Array.isArray(routes) ? available.filter((r) => routes.includes(r)) : available;
+  if (wanted.length && wanted.length < available.length) {
+    let fewer = null;
+    try { fewer = (await callSkill('pinboard', 'getContactShareQr', { routes: wanted.join(',') }))?.payload ?? null; } catch { fewer = null; }
+    if (typeof fewer === 'string' && fewer) { payload = fewer; ticked = wanted; }
+  }
   const plain = appUrl ? contactCardLink(appUrl, payload) : { ok: false };
   let token = null;
   if (plain.ok) {
@@ -103,7 +116,7 @@ export async function loadShareMyContact({ callSkill, appUrl = null } = {}) {
     } catch { token = null; }
   }
   const link = plain.ok ? contactCardLink(appUrl, payload, token).link : null;
-  return { payload, link, qr: link ?? payload, qrEncodes: link ? 'link' : 'code', token };
+  return { payload, link, qr: link ?? payload, qrEncodes: link ? 'link' : 'code', token, available, ticked };
 }
 
 /**

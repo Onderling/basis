@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startJourneyRelay } from './support/testRelay.js';
 import { bootRealAgentNode, connectNodesOverRelay, pairCircle, until, teardown, sendInCircle } from './support/pairRealAgents.js';
 
-const CIRCLE_ID = 'relay-race-chores';
+let CIRCLE_ID;
 const WARM = { hold: true, firstSendTimeoutMs: 4000, retryDelays: [] };
 
 function wireInboundLikeShell(node) {
@@ -46,7 +46,7 @@ describe('subtask claim-confirmation race over a real relay (§7)', () => {
     wireInboundLikeShell(B);
     // A REAL join, not hand-wired peers: the signed items lane verifies the sender's key↔ref binding
     // against the circle roster, so `addCirclePeer` (a transport peer, no membership) is refused.
-    await pairCircle(A, B, { groupId: CIRCLE_ID, name: 'Claim circle (relay)', handle: 'bee' });
+    await pairCircle(A, B, { setId: (id) => { CIRCLE_ID = id; }, name: 'Claim circle (relay)', handle: 'bee' });
     await warm(A, B);
     await warm(B, A);
   }, 90000);

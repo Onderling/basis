@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { renderContainerCard } from '../web/v2/containerCard.js';
+import { listNodeItem } from '../src/v2/itemDelivery.js';
 
 const tree = {
   id: 'L1', type: 'list', label: 'groceries', canAdd: true,
@@ -14,6 +15,17 @@ const tree = {
 };
 
 describe('renderContainerCard', () => {
+  it('an entry added here that has not left says so under its row, asked by the entry\'s own id in its circle', () => {
+    const asked = [];
+    const deliveryOf = (item) => { asked.push([item?.circleId, item?.id]); return item?.id === 'T1' ? { state: 'pending', labelKey: 'circle.delivery.pending', glyph: '⏳' } : null; };
+    const card = renderContainerCard(tree, { t: (k) => k, deliveryOf, itemOf: (node) => listNodeItem(node, 'huis') });
+    const row = card.querySelector('[data-item-id="T1"].circle-container-card__row');
+    expect(row.querySelector('.item-delivery-line')?.dataset.deliveryState).toBe('pending');
+    expect(row.dataset.deliveryFor, 'the live repaint finds the row by the entry id').toBe('T1');
+    expect(card.querySelector('[data-item-id="T2"].circle-container-card__row .item-delivery-line'), 'an entry that left has no line').toBeNull();
+    expect(asked).toContainEqual(['huis', 'T2']);
+  });
+
   it('renders the container + nested children as rows, with labels + depth', () => {
     const card = renderContainerCard(tree);
     expect(card.dataset.itemId).toBe('L1');

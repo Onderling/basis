@@ -1,5 +1,7 @@
+import { HISTORY_LOADING } from './restoreHold.js';
 import { isAtom, isWritingVerb } from '@onderling/app-manifest';
 import { replyLine } from './replyLine.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 /**
  * ACT STATE — every act a person takes paints pending · done · failed, once, for every op.
@@ -20,7 +22,9 @@ import { replyLine } from './replyLine.js';
  * landing inside that window would paint; the window is short so it rarely does.
  *
  * Timing, shared so the shells cannot differ: `pending` paints only after `ACT_PENDING_DELAY_MS` (a fast act never
- * flickers); `done` stays `ACT_DONE_SHOWN_MS` and clears; `failed` stays until the next act. One act at a time: the
+ * flickers); `done` stays `ACT_DONE_SHOWN_MS` and clears; `failed` stays until the next act, or until the person's next touch once it has shown `ACT_FAILED_HELD_MS` (a
+ * failure belongs where it happened: a tap on Settings is the person moving on, and the line must not follow them
+ * there; the phone walk saw a failed note's line over Settings and Recovery). One act at a time: the
  * newest replaces the one before.
  *
  * Words (`actStateLine`): pending → the generic line; done → the op's reply-family line when it has one (the words the
@@ -30,6 +34,8 @@ import { replyLine } from './replyLine.js';
 export const ACT_PENDING_DELAY_MS = 400;
 export const ACT_DONE_SHOWN_MS = 2500;
 export const ACT_INTERACTION_WINDOW_MS = 1500;
+/** How long a failed line is held against a touch: long enough to be read, so a touch right after it keeps it. */
+export const ACT_FAILED_HELD_MS = param({ key: 'actState.failedHeldMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2000 });
 
 /**
  * An op whose own surface carries its state declares it on its manifest entry — `surfaces.actState: 'bubble'` (the
@@ -90,13 +96,18 @@ export function createActState({ now = () => Date.now(), setTimer = setTimeout, 
     get current() { return current; },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     /** The person did something (a pointer, a key, a touch). */
-    noteInteraction() { lastInteraction = now(); },
+    noteInteraction() {
+      lastInteraction = now();
+      // a failed line that has been readable gives way to the person moving on; pending and done keep their own clock
+      if (current?.state === 'failed' && lastInteraction - (current.endedAt ?? lastInteraction) >= ACT_FAILED_HELD_MS) set(null);
+    },
     /** Was the person active just now? */
     recentlyInteracted() { return now() - lastInteraction <= ACT_INTERACTION_WINDOW_MS; },
     /** An act started: returns a token the end is reported with. Pending paints after the delay, not before. */
-    begin({ appOrigin, opId, args }) {
+    begin({ appOrigin, opId, args, failureSaid = false }) {
       const token = ++seq;
-      newest = { token, appOrigin, opId, args, startedAt: now() };
+      // `failureSaid`: the act's own surface tells its failure (the join wizard, beside its button): the line stays quiet
+      newest = { token, appOrigin, opId, args, startedAt: now(), ...(failureSaid ? { failureSaid: true } : {}) };
       if (timer) { clearTimer(timer); timer = null; }
       // the previous act's done/failed line gives way at once (a new act has started), but silently until the delay
       if (current && current.token !== token) set(null);
@@ -109,7 +120,7 @@ export function createActState({ now = () => Date.now(), setTimer = setTimeout, 
       if (timer) { clearTimer(timer); timer = null; }
       const base = newest;
       const failed = error != null || actFailed(result);
-      set({ ...base, state: failed ? 'failed' : 'done', result, error: error == null ? null : (error?.message ?? String(error)) });
+      set({ ...base, state: failed ? 'failed' : 'done', endedAt: now(), result, error: error == null ? null : (error?.message ?? String(error)) });
       if (!failed) later(() => { if (current?.token === token) set(null); }, ACT_DONE_SHOWN_MS);
     },
     /** Clear whatever shows (a tap on the strip). */
@@ -118,8 +129,8 @@ export function createActState({ now = () => Date.now(), setTimer = setTimeout, 
      * An act the host KNOWS is the person's and that does not pass the waist (a circle's policy Save writes a local
      * store and the governance lane): followed the same way, no interaction window. Resolves/rejects as `promise` does.
      */
-    async track({ appOrigin = 'basis', opId, args = {} } = {}, promise) {
-      const token = this.begin({ appOrigin, opId, args });
+    async track({ appOrigin = 'basis', opId, args = {}, failureSaid = false } = {}, promise) {
+      const token = this.begin({ appOrigin, opId, args, failureSaid });
       let result;
       try { result = await promise; }
       catch (err) { this.end(token, { error: err }); throw err; }
@@ -136,19 +147,42 @@ export function createActState({ now = () => Date.now(), setTimer = setTimeout, 
 export function wrapCallSkillWithActState(callSkill, { store, manifestsByOrigin } = {}) {
   if (typeof callSkill !== 'function' || !store) return callSkill;
   // the call's context (a self it is made as, the selves it reads for) is passed on, never dropped
-  return async function callSkillWithActState(appOrigin, opId, args, ctx) {
+  const wrapped = async function callSkillWithActState(appOrigin, opId, args, ctx) {
     const call = (c) => (c === undefined ? callSkill(appOrigin, opId, args) : callSkill(appOrigin, opId, args, c));
     if (!store.recentlyInteracted() || !isActOp(manifestsByOrigin, appOrigin, opId)) return call(ctx);
     // The act this strip follows is a TAP: say so to the waist, so the person's own record (ownActions.js) names the
     // same act the strip paints. A door a turn already named (slash, phrase, model) is kept.
-    const tapped = ctx && typeof ctx === 'object' ? (ctx.door ? ctx : { ...ctx, door: 'tap' }) : { door: 'tap' };
     const token = store.begin({ appOrigin, opId, args });
     let result;
-    try { result = await call(tapped); }
+    try { result = await call(tappedCtx(ctx)); }
     catch (err) { store.end(token, { error: err }); throw err; }
     store.end(token, { result });
     return result;
   };
+  /**
+   * A person's ONE act made of several waist calls (a join: the code tried here first, the admin asked over the peer
+   * path when this device holds no code, the joined circle recorded): followed as one act with the end `fn` really has.
+   * `fn(callSkill)` is handed the waist to make THAT act's calls with: each goes straight down as the person's tap and
+   * paints nothing of its own, so an inner answer is not the act's (the local redeem's invalid-or-expired-code is how a
+   * join from another device is meant to begin) and a call after the tap's window is still part of it. Being inside the
+   * act travels with those calls, never with the clock: every other call through this waist meanwhile is judged on its
+   * own, as before. `fn` rejecting is the act failing; its resolved value is judged by `actFailed`. With no tap in the
+   * window (a turn started it), `fn` gets this waist unchanged and nothing is followed.
+   */
+  wrapped.asOneAct = (meta, fn) => {
+    if (!store.recentlyInteracted()) return fn(wrapped);
+    // a write inside the act is the person's tap (their own record names it); a read passes as it came
+    const inner = (appOrigin, opId, args, ctx) => (isActOp(manifestsByOrigin, appOrigin, opId)
+      ? callSkill(appOrigin, opId, args, tappedCtx(ctx))
+      : (ctx === undefined ? callSkill(appOrigin, opId, args) : callSkill(appOrigin, opId, args, ctx)));
+    return store.track(meta, Promise.resolve().then(() => fn(inner)));
+  };
+  return wrapped;
+}
+
+/** The context a person's tap travels with: the caller's own, with door 'tap' unless a turn already named its door. */
+function tappedCtx(ctx) {
+  return ctx && typeof ctx === 'object' ? (ctx.door ? ctx : { ...ctx, door: 'tap' }) : { door: 'tap' };
 }
 
 /**
@@ -160,6 +194,13 @@ export function actStateLine(current, { t } = {}) {
   if (!current || typeof t !== 'function') return null;
   if (current.state === 'pending') return { state: 'pending', text: t('circle.act.pending') };
   if (current.state === 'failed') {
+    // the act's own surface says it, in words (the join wizard): not a second time here, as a code
+    if (current.failureSaid) return null;
+    // a restored device whose history in that circle has not answered yet: said, never the bare failure (restoreHold.js)
+    if (current.result?.outcome === HISTORY_LOADING) return { state: 'failed', text: t('circle.act.held_history') };
+    // a failure that carries its own words (`errorKey`: the join's "No admin is online right now") is said in them, not as
+    // "That did not work: <its code>"
+    if (typeof current.result?.errorKey === 'string' && current.result.errorKey) return { state: 'failed', text: t(current.result.errorKey) };
     const error = current.error ?? (typeof current.result?.error === 'string' ? current.result.error : '');
     return { state: 'failed', text: error ? t('circle.act.failed_with', { error }) : t('circle.act.failed') };
   }

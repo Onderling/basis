@@ -15,27 +15,36 @@ import { householdManifest } from '../../../../household/manifest.js';
 import { forgetCircleSealStrategies } from '../../core/circlePods.js';
 import { useTheme } from './themeContext.js';
 import { t } from '../../core/localisation.js';
-import { restoreFinishOutcome } from '../../../../basis/src/v2/restoreFinishView.js';
+import { restoreFinishOutcome, restoreFinishCameFrom, confirmAloneIn, replayFlow, flowWorkingKey } from '../../../../basis/src/v2/restoreFinishView.js';
+import PodProviderPicker from './PodProviderPicker.js';   // the one provider list + the free address (My data shares it)
 import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const FLOW = householdManifest.flows.find((f) => f.id === 'restore-finish');
 const OPS = new Map(householdManifest.operations.map((o) => [o.id, o]));
 
-export default function RestoreFinishModal({ visible, callSkill, onClose }) {
+export default function RestoreFinishModal({ visible, callSkill, onClose, onOpenPoints = null }) {
   const sheetCap = useSheetCap(0.85);   // the card's cap in window pixels (sheetCap.js)
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [inst, setInst] = useState(null);
+  // a run in progress: the screen says it is working and offers nothing to press until the answer comes (web parity)
+  const [busy, setBusy] = useState(false);
   const [phrase, setPhrase] = useState('');
   const [fileText, setFileText] = useState(null);
   const [fileName, setFileName] = useState(null);
+  // which pod to sign in to: after a wipe nothing is known, so the picker starts empty (no default guessed)
+  const [issuer, setIssuer] = useState('');
   const runnerRef = useRef(null);
+  // the input each step got (never the file: a replay does not import it again), for the retire after the alone tap
+  const givenRef = useRef({});
 
   useEffect(() => {
     if (!visible || typeof callSkill !== 'function') return;
     const runner = createFlowRunner({ ops: OPS, callSkill: (opId, args) => callSkill('household', opId, args) });
     runnerRef.current = runner;
+    givenRef.current = {};
+    setBusy(false);
     let alive = true;
     runner.start(FLOW, {})
       .then((r) => { if (alive) { setInst(r); setPhrase(''); setFileText(null); setFileName(null); } })
@@ -49,7 +58,10 @@ export default function RestoreFinishModal({ visible, callSkill, onClose }) {
   const submit = (input) => {
     const runner = runnerRef.current;
     if (!runner || !inst) return;
-    runner.resume(FLOW, inst, { input }).then((r) => setInst(r)).catch(() => finish());
+    if (inst?.awaiting?.step && inst.awaiting.step !== 'source') givenRef.current[inst.awaiting.step] = input;
+    // "Not now" ends with no last screen: the flow closes at once (the shared decision, web parity)
+    setBusy(true);
+    runner.resume(FLOW, inst, { input }).then((r) => { setBusy(false); return (restoreFinishOutcome(r).closeAtOnce ? finish() : setInst(r)); }).catch(() => { setBusy(false); finish(); });
   };
   const pickFile = async () => {
     try {
@@ -68,15 +80,21 @@ export default function RestoreFinishModal({ visible, callSkill, onClose }) {
   );
 
   let body = null;
-  if (view?.status === 'awaiting-input' && view.form?.step === 'source') {
+  if (busy) {
+    body = <Text style={styles.muted} testID="flow-working">{t(flowWorkingKey(FLOW, inst))}</Text>;
+  } else if (view?.status === 'awaiting-input' && view.form?.step === 'source') {
     body = (
       <View>
         <Text style={styles.body}>{t('circle.restore_finish.empty_title')}</Text>
-        <Text style={styles.muted}>{t('circle.restore_finish.empty_body')}</Text>
+        <Text style={styles.muted}>{t('circle.restore_finish.circles_come_back')}</Text>
         {fileName ? <Text style={styles.muted}>{fileName}</Text> : null}
         <View style={styles.row}>
           <Btn label={t('circle.wizard.recovery.pick')} onPress={pickFile} testID="restore-finish-pick" />
           {fileText ? <Btn label={t('circle.restore_finish.source_file')} primary onPress={() => submit({ source: 'file', file: fileText })} testID="restore-finish-load" /> : null}
+          {/* the pod the screen names: its provider chosen here (the same picker as My data), then the shared sign-in
+              through the flow's own source step (web twin: circleApp) */}
+          <PodProviderPicker value={issuer} onChange={setIssuer} testIDPrefix="restore-finish-pod" />
+          {issuer.trim() ? <Btn label={t('circle.restore_finish.source_pod')} onPress={() => submit({ source: 'pod', issuer: issuer.trim() })} testID="restore-finish-pod" /> : null}
           <Btn label={t('circle.restore_finish.source_later')} onPress={() => submit({ source: 'later' })} testID="restore-finish-later" />
         </View>
       </View>
@@ -85,7 +103,7 @@ export default function RestoreFinishModal({ visible, callSkill, onClose }) {
     body = (
       <View>
         <Text style={styles.body}>{t('circle.restore_finish.status_ready')}</Text>
-        <Text style={styles.muted}>{t(status.carrier === 'pod' ? 'circle.restore_finish.status_pod' : 'circle.restore_finish.status_local')}</Text>
+        <Text style={styles.muted}>{t(restoreFinishCameFrom(inst))}</Text>
         <Text style={styles.body}>{t('circle.restore_finish.intent_question')}</Text>
         {['broken', 'lost', 'adding'].map((intent) => (
           <Btn key={intent} label={t(`circle.restore_finish.intent_${intent}`)} onPress={() => submit({ intent })} testID={`restore-finish-${intent}`} />
@@ -110,17 +128,48 @@ export default function RestoreFinishModal({ visible, callSkill, onClose }) {
     );
   } else if (view) {
     // the one shared decision of which sentence ends which branch (web parity by construction)
-    const { messageKey, retry, retiredCount } = restoreFinishOutcome(inst);
+    const { messageKey, messageParams, retry, retiredCount, alone, noPoint, silentLines } = restoreFinishOutcome(inst, { t });
+    const again = () => {
+      const runner = runnerRef.current; if (!runner) return finish();
+      setPhrase(''); runner.start(FLOW, {}).then((r) => setInst(r)).catch(() => finish());
+    };
+    if (!messageKey) return null;   // a branch with no last screen closes in `submit`; never paint an empty key
     body = (
       <View>
-        <Text style={styles.body}>{t(messageKey)}</Text>
+        <Text style={styles.body}>{t(messageKey, messageParams ?? undefined)}</Text>
+        {/* why the history could not be checked: no connection point on this device; one button opens the connection points */}
+        {noPoint ? (
+          <View>
+            <Text style={styles.body} testID="restore-finish-no-point">{t(noPoint.lineKey)}</Text>
+            {typeof onOpenPoints === 'function' ? (
+              <View style={styles.row}>
+                <Btn label={t(noPoint.buttonKey)} primary testID="restore-finish-add-point" onPress={() => { finish(); onOpenPoints(); }} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {retiredCount > 0 ? <Text style={styles.muted}>{t('circle.restore_finish.done_devices')} {retiredCount}</Text> : null}
+        {silentLines.map((l, i) => <Text key={`silent-${i}`} style={styles.body}>{t(l.lineKey, l.lineParams)}</Text>)}
+        {alone ? (
+          <View>
+            <Text style={styles.body}>{t(alone.lineKey, alone.lineParams)}</Text>
+            <View style={styles.row}>
+              <Btn label={t(alone.buttonKey)} primary testID="restore-finish-alone"
+                onPress={() => {
+                  // the retire again, by itself, with the intent and phrase given (web parity)
+                  const runner = runnerRef.current; if (!runner) return finish();
+                  setBusy(true);
+                  confirmAloneIn(callSkill, alone.ids).then(() => replayFlow(runner, FLOW, { given: givenRef.current }))
+                    .then((r) => { setBusy(false); setInst(r); }).catch(() => { setBusy(false); finish(); });
+                }} />
+            </View>
+          </View>
+        ) : null}
         <View style={styles.row}>
           <Btn label={retry ? t('circle.enroll.retry') : t('common.close', { defaultValue: 'Sluiten' })} primary testID="restore-finish-close"
             onPress={() => {
               if (!retry) return finish();
-              const runner = runnerRef.current; if (!runner) return finish();
-              setPhrase(''); runner.start(FLOW, {}).then((r) => setInst(r)).catch(() => finish());
+              again();
             }} />
           {retry ? <Btn label={t('circle.confirm.cancel', { defaultValue: 'Annuleren' })} onPress={finish} /> : null}
         </View>

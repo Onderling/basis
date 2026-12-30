@@ -13,15 +13,35 @@
 import { redact } from '@onderling/redaction';
 
 /**
+ * A phone number as a person writes it, the candidate the `phone` validator then judges by its digits:
+ *   • international: `+` or `00`, then 8–15 digits, each optionally after one space, dot or dash, brackets around a
+ *     digit group allowed, a written trunk `(0)` allowed (`+31 (0)20 …`, `+1 (555) 123-4567`, `0044 20 7946 0958`);
+ *   • Dutch: `0` and a digit, or an area code in brackets, then 5–8 digits, each optionally after one space or dash
+ *     (`06-12345678`, `020 123 4567`, `0592 12 34 56`, `(020) 1234567`).
+ * Never inside a word or a longer digit run, and never right after four capitals or digits and a space: the
+ * groups of an IBAN that failed its check (`NL91 ABNA 0417 …`, `DE89 3704 0044 …`) are not a phone.
+ */
+const PHONE_PATTERN = [
+  '(?<![\\w+(]|[A-Z0-9]{4} )',
+  '(?:',
+  '(?:\\+|\\b00(?=[1-9]))(?:[ .-]?(?:\\(0\\)|\\(?\\d\\)?)){8,15}',
+  '|',
+  '(?:\\(0\\d{1,3}\\)[ ]?\\d|0\\d)(?:[ -]?\\d){5,8}',
+  ')(?!\\d)',
+].join('');
+
+/**
  * The platform default: structured identifiers a person types without thinking — a citizen number
- * (with the 11-proef so an order number survives), an IBAN, a Dutch mobile number, an e-mail address.
+ * (with the 11-proef so an order number survives), an IBAN, a phone number (Dutch mobile and landline,
+ * and any international number with a + or 00 prefix), an e-mail address. The phone rule runs before
+ * the citizen-number rule, so nine digits inside an international number are never read as a BSN.
  * Names are NOT here: a gazetteer is locale content a contact ships itself.
  */
 export const PRESEND_DEFAULT_CONFIG = Object.freeze({
   rules: [
     { type: 'iban',  pattern: '\\b[A-Z]{2}\\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\\b', validate: 'iban', normalize: 'strip-spaces' },
+    { type: 'phone', pattern: PHONE_PATTERN, validate: 'phone' },
     { type: 'bsn',   pattern: '\\b\\d{9}\\b', validate: 'bsn-11proef' },
-    { type: 'phone', pattern: '(?:\\+31|0031|\\b0)6[ -]?\\d{4}[ -]?\\d{4}\\b', validate: 'nl-phone' },
     { type: 'email', pattern: '\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b' },
   ],
   placeholders: { iban: '[iban]', bsn: '[id]', phone: '[phone]', email: '[email]' },

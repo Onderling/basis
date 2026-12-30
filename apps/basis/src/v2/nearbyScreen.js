@@ -21,7 +21,7 @@
  *   • **Closing properly.** Leaving the screen must stop advertising, stop watching, and drop the peer
  *     list — in that order, and even if the caller never opened it.
  */
-import { buildNearbyModel, pickPeerLabel } from './circleNearby.js';
+import { buildNearbyModel, unnamedLabel, localNumbers } from './circleNearby.js';
 import { timeWords }                     from './whenWords.js';
 import { SOMEONE_LABEL_KEY }             from './personLabel.js';
 import { createProximitySession, nearbyActions } from './circleProximity.js';
@@ -37,6 +37,7 @@ import {
 import {
   prepareBroadcastInvite, isInviteLive, inviteActions, INVITE_MESSAGE,
 } from './nearbyInvites.js';
+import { translatorOr } from '../locales/translatorOr.js';
 
 /**
  * Row action id → locale key.
@@ -63,6 +64,13 @@ export const NEARBY_ASK_LABELS = Object.freeze({
 /** Broadcast-invite action → locale key. Shared, so neither shell can offer what the other does not. */
 export const NEARBY_INVITE_LABELS = Object.freeze({
   'join-published-circle': 'circle.nearbyScreen.action_join_published',
+  'open-joined-circle':    'circle.nearbyScreen.action_open_joined',
+});
+
+/** Broadcast-invite note → locale key: what the offer says under its circle's name. Shared, like the labels. */
+export const NEARBY_INVITE_NOTES = Object.freeze({
+  'join-is-a-join': 'circle.nearbyScreen.join_is_a_join',
+  'joined':         'circle.nearbyScreen.invite_joined',
 });
 
 /**
@@ -75,14 +83,14 @@ export const NEARBY_INVITE_LABELS = Object.freeze({
 /**
  * THE ROOM CHAT'S LINES AS A PERSON READS THEM: each line with who said it and when (Frits's own test: without them the
  * chat was "very hard to read"). Who: "Jij" for one's own line; for another's, the label the room shows for them (their
- * face, else the same `peer-…` the person rows show, so a reader can match a line to a row); when: the clock time.
+ * face, else the same "Unnamed N" the person rows show, so a reader can match a line to a row); when: the clock time.
  * Both shells paint exactly these fields.
  * @param {Array<{id: string, text: string, from?: string|null, createdAt?: number, receivedAt?: number}>} messages
  * @param {{rows?: Array<{id: string, pseudonym?: string}>, me?: string|null, t: Function}} o
  * @returns {Array<{id: string, text: string, who: string, when: string, mine: boolean}>}
  */
-export function nearbyChatLines(messages = [], { rows = [], me = null, t } = {}) {
-  const whoOf = nearbyWho({ rows, t });
+export function nearbyChatLines(messages = [], { rows = [], me = null, t, numberFor = null, lastNames = null } = {}) {
+  const whoOf = nearbyWho({ rows, t, numberFor, lastNames });
   return (Array.isArray(messages) ? messages : []).map((m) => {
     const mine = (me != null && m?.from === me) || (m?.createdAt != null && m?.receivedAt == null);
     const who = mine ? t('circle.nearbyScreen.chat_you') : whoOf(m?.from);
@@ -94,17 +102,40 @@ export function nearbyChatLines(messages = [], { rows = [], me = null, t } = {})
 
 /**
  * How the room names someone by their room address: the name their row shows (a face, else their own name), else the
- * same `peer-…` the person rows use, else "someone". One rule for a chat line, a question and an offered circle.
- * @param {{rows?: Array<{id: string, pseudonym?: string}>, t: Function}} o
+ * name their row last showed in this visit (`lastNames`: they closed the view, the room outlives the screen, and what
+ * they say after is still theirs), else the same "Unnamed N" the person rows use (numbered per visit), else "someone";
+ * never a piece of a key. One rule for a chat line, an answer, a question and an offered circle.
+ * @param {{rows?: Array<{id: string, pseudonym?: string}>, t: Function, numberFor?: Function, lastNames?: Map<string, string>|null}} o
  * @returns {(from: string|null|undefined) => string}
  */
-export function nearbyWho({ rows = [], t } = {}) {
+export function nearbyWho({ rows = [], t, numberFor = null, lastNames = null } = {}) {
   const byId = new Map((Array.isArray(rows) ? rows : []).map((r) => [r?.id, r]));
   return (from) => {
     const row = from ? byId.get(from) : null;
-    // `pseudonym` is the name the row shows (a face, else the peer's own name, else `peer-…`, `buildNearbyModel`)
-    return row?.pseudonym || pickPeerLabel({ pubKey: from ?? '' }) || t(SOMEONE_LABEL_KEY);
+    // `pseudonym` is the name the row shows (a face, else the peer's own name, else "Unnamed N", `buildNearbyModel`)
+    if (row?.pseudonym) return row.pseudonym;
+    const last = from && lastNames instanceof Map ? lastNames.get(from) : null;
+    if (last) return last;
+    const n = from && typeof numberFor === 'function' ? numberFor(from) : null;
+    return n ? unnamedLabel(t, n) : t(SOMEONE_LABEL_KEY);
   };
+}
+
+/**
+ * The notice after an ask went out, worded once for both shells: the real reach ("Asked 2 of 3 nearby"), and when it
+ * missed someone, WHO and WHY (no connection, or waiting until they answer) — the walk read "Asked 1 of 2 nearby" and
+ * could not tell who was missed or whether waiting would help. `who` names a room address as the room does.
+ * @param {{sent: number, peers: number, left?: Array<{address: string, why: 'failed'|'held'}>}} r  the fan's answer
+ * @param {(address: string) => string} who
+ * @param {(key: string, vars?: object) => string} t
+ * @returns {{key: string, vars: object}}  a notice key under `circle.nearbyScreen`
+ */
+export function askReachNotice(r, who, t) {
+  const left = Array.isArray(r?.left) ? r.left : [];
+  const vars = { sent: r?.sent ?? 0, peers: r?.peers ?? 0 };
+  if (!left.length) return { key: 'ask_sent', vars };
+  const named = left.map((l) => t(`circle.nearbyScreen.left_${l.why === 'held' ? 'held' : 'failed'}`, { name: who(l.address) }));
+  return { key: 'ask_sent_left', vars: { ...vars, who: named.join(', ') } };
 }
 
 /** The visibility states in which the room does not see this person: "even stil", the radio off, no level chosen yet.
@@ -115,6 +146,25 @@ const HIDDEN_KEYS = Object.freeze(['hidden', 'not_chosen', 'radio_off']);
  *  go to every peer this device sees, from its room address, and tell the room someone is there. */
 export function nearbyIsHidden(visibility) {
   return HIDDEN_KEYS.includes(nearbyVisibilityKey(visibility));
+}
+
+/**
+ * The state line at the top of Nearby, the one door to its menu (Nearby has no gear: one glyph, the global Settings, is
+ * enough). It is always there: a state the model cannot name (no visibility model loaded yet) gets a neutral line, so
+ * the menu is never out of reach. It ends in a word that reads as a door, since the menu holds more than the state (my
+ * card, the room chat, the introduction). Only "still visible" is an alert, and keeps its sentence in view.
+ * @returns {{ key: string, titleKey: string, bodyKey: (string|null), alert: boolean, doorKey: string }}
+ */
+export function nearbyStateLine(visibility) {
+  const key = nearbyVisibilityKey(visibility) ?? 'unknown';
+  const alert = key === 'still_visible';
+  return {
+    key,
+    titleKey: `circle.nearbyScreen.${key}_title`,
+    bodyKey: alert ? `circle.nearbyScreen.${key}_body` : null,
+    alert,
+    doorKey: 'circle.nearbyScreen.state_door',
+  };
 }
 
 export function nearbyVisibilityKey(visibility) {
@@ -136,6 +186,7 @@ export function nearbyVisibilityKey(visibility) {
  * @param {() => Array} [deps.mySkills]  published skills, read at render time
  * @param {string} [deps.myPseudonym]
  * @param {(peerId: string) => boolean} [deps.isKnownMember]  the ROSTER answer, never proximity
+ * @param {(circleId: string) => boolean} [deps.isInCircle]  this device is in that circle (an offer for it opens it)
  * @param {() => boolean} [deps.canInvite]
  * @param {string[]} [deps.supportedActions]  which actions this host can actually SERVICE. Defaults to all.
  * @param {(onAsk: (ask: object) => void) => (() => void)} [deps.subscribeToAsks]  incoming room asks
@@ -145,6 +196,9 @@ export function nearbyVisibilityKey(visibility) {
  * @param {(onMessage: (m: object) => void) => (() => void)} [deps.subscribeToChat]
  * @param {(onInvite: (i: object) => void) => (() => void)} [deps.subscribeToInvites]
  * @param {object} [deps.invitePublish]  per-circle publish allows `{[circleId]: true}` — off by default
+ * @param {() => Array<{from: string, name?: string|null}>} [deps.cardsAtDoor]  cards the contact door held as a message
+ *   request (nearbyRoomBinding.js): each a line with Accept until a tap
+ * @param {(fn: Function) => (() => void)} [deps.subscribeToCardsAtDoor]  that list changed: the screen re-reads
  * @param {() => string|null} [deps.myRoomAddress]  the ephemeral address I present here
  * @param {() => Promise<Record<string,object>>} [deps.getDrivers]  MY drivers — read on-device, never sent
  * @param {() => Promise<string>} [deps.roomLevel]  the room self's Nearby level (`none` refuses a card)
@@ -162,10 +216,14 @@ export function nearbyVisibilityKey(visibility) {
 export function createNearbyScreen({
   control = null,
   subscribeToPeers = null,
+  // which contact a person in the room is (the room binding's `contactOf`: the card that came from their room key)
+  contactOf = null,
   subscribeToNetwork = null,
   mySkills = () => [],
   myPseudonym = null,
   isKnownMember = () => false,
+  // whether this device is in a circle (the shell's own list): an offer for one says so and opens it
+  isInCircle = () => false,
   canInvite = () => false,
   supportedActions = null,
   subscribeToAsks = null,
@@ -175,9 +233,15 @@ export function createNearbyScreen({
   subscribeToChat = null,
   subscribeToInvites = null,
   subscribeToPresence = null,
+  // tell the room I left (`nearbyRoomBinding.announceLeaving`): leaving, the radio off, an unlisted level
+  announceLeaving = null,
+  // tell the room I am here again (`nearbyRoomBinding.announceArriving`): quiet ended, a level chosen, the radio back on
+  announceArriving = null,
   subscribeToHeard = null,
   subscribeToAnswers = null,
   myAsks = null,
+  cardsAtDoor = null,
+  subscribeToCardsAtDoor = null,
   invitePublish = null,
   myRoomAddress = () => null,
   // The room KEY's lifecycle (nearbyRoomKey.js): the view opening enters the room, closing it leaves once the room is
@@ -213,16 +277,31 @@ export function createNearbyScreen({
   // ANNOUNCED ⇔ a level chosen on this self ∧ not quiet ∧ radio on. A port that throws counts as not chosen.
   const chosen = () => { try { return levelChosen?.() === true; } catch { return false; } };
   const announceOrQuiet = () => { if (quiet || !chosen()) adapter.goQuiet(); else adapter.startAdvertising(); };
+  // HIDING on the open view: Quiet, no level chosen yet, or appearing as nobody. The device opens no link, answers no
+  // hello and closes every link but its siblings' (a dial or a hello hands a newcomer its key, and the room learns
+  // someone is here: two phones, 2026-12-23). It sees nobody either, since names come over links. At rest (the view
+  // closed) it does not hide, so a phone still finds its own siblings.
+  const hidingNow = async (open) => {
+    if (!open || radioIsOff()) return false;
+    if (quiet || !chosen()) return true;
+    if (typeof roomLevel !== 'function') return false;
+    try { return (await roomLevel()) === 'none'; } catch { return false; }
+  };
+  const applyHiding = (open) => {
+    void hidingNow(open).then((hiding) => adapter.setHiding?.(hiding), () => adapter.setHiding?.(false));
+  };
 
   const session = createProximitySession({
     // The radio switch outranks the screen: opening the view must never turn a switched-off radio on.
     startAdvertising: () => {
       if (radioIsOff()) return;
       roomKey?.viewOpened?.()?.catch?.((err) => { try { onError?.(err, 'room-key'); } catch { /* diagnostics only */ } });
+      applyHiding(true);
       announceOrQuiet();
     },
     stopAdvertising:  () => {
       roomKey?.viewClosed?.()?.catch?.(() => { /* reported by the room key */ });
+      adapter.setHiding?.(false);   // at rest the device does not hide: its own siblings are found by dialling
       if (radioIsOff()) return;
       adapter.stopAdvertising();
     },
@@ -268,9 +347,37 @@ export function createNearbyScreen({
   /** peer address → their card. One card per person; a new one replaces. */
   const cards = new Map();
   const faces = new Map();   // peer → { label } from nearby-presence
+  // who shows no name is "Unnamed N": numbered at first sight, never renumbered while the visit lasts, fresh per visit
+  let numberFor = localNumbers();
+  // the name each person's row last showed in this visit, by room address: kept for what they say after leaving the view
+  let lastNames = new Map();
+  const left = new Set();    // who told the room they left: not listed or counted until they arrive again
+  // `hidden`: the person chose not to be shown (Nobody, the radio off), not merely closed the view
+  const tellLeaving = ({ hidden = false } = {}) => {
+    if (typeof announceLeaving !== 'function') return;
+    try { Promise.resolve(announceLeaving(hidden ? { hidden: true } : undefined)).catch((err) => { try { onError?.(err, 'announceLeaving'); } catch { /* */ } }); }
+    catch (err) { try { onError?.(err, 'announceLeaving'); } catch { /* */ } }
+  };
+  const tellArriving = () => {
+    if (typeof announceArriving !== 'function') return;
+    try { Promise.resolve(announceArriving()).catch((err) => { try { onError?.(err, 'announceArriving'); } catch { /* */ } }); }
+    catch (err) { try { onError?.(err, 'announceArriving'); } catch { /* */ } }
+  };
+  // seen by the room: the view open, the radio on, not quiet, a level chosen. Each switch that changes it tells the room,
+  // both ways: a hidden leave drops me from the lists of those already connected, and only an arrival brings me back
+  // remembered, not re-read: a level is already changed when `levelChanged` is called
+  const seenNow = () => session.isOpen() && !radioIsOff() && !quiet && chosen();
+  let seenWas = false;
+  const tellSeenChange = () => {
+    const after = seenNow();
+    if (seenWas && !after) tellLeaving({ hidden: true });
+    else if (!seenWas && after) tellArriving();
+    seenWas = after;
+  };
   let unsubscribePresence = null;
   let unsubscribeHeard = null;
   let unsubscribeAnswers = null;
+  let unsubscribeAtDoor = null;
   const chat = createRoomChat();
   let unsubscribeCards = null;
   let unsubscribeChat = null;
@@ -301,7 +408,7 @@ export function createNearbyScreen({
     asksInFlight.add(ask.id);
     let evaluated = { resonant: false, reason: null };
     if (typeof getDrivers === 'function') {
-      try { evaluated = await evaluateIncomingAsk({ ask, getDrivers, judge, modelConsent: modelConsent?.() === true, now }); }
+      try { evaluated = await evaluateIncomingAsk({ ask, getDrivers, judge, modelConsent: modelConsent?.() === true, now, t }); }
       catch (err) { try { onError?.(err, 'evaluateAsk'); } catch { /* diagnostics only */ } }
     }
     asksInFlight.delete(ask.id);
@@ -396,7 +503,7 @@ export function createNearbyScreen({
   function model() {
     const built = buildNearbyModel({
       // A face on the row where the room told us one (`nearby-presence`): a label, never an identifier.
-      peers: session.peers().map((p) => {
+      peers: session.peers().filter((p) => !left.has(p?.pubKey ?? p?.id)).map((p) => {
         const face = faces.get(p?.pubKey ?? p?.id);
         return face?.label ? { ...p, label: face.label } : p;
       }),
@@ -405,6 +512,7 @@ export function createNearbyScreen({
       t,
       // no peer source handed in: this device has no discovering transport (a browser), so it can meet nobody here
       canDiscover: typeof subscribeToPeers === 'function',
+      numberFor,
     });
     // Actions are attached per row rather than computed in the renderer, so web and mobile cannot drift on
     // what proximity entitles someone to.
@@ -420,13 +528,34 @@ export function createNearbyScreen({
       const actions = Array.isArray(supportedActions)
         ? decided.actions.filter((a) => supportedActions.includes(a))
         : decided.actions;
-      return { ...row, ...decided, actions };
+      // what a tap on the row does, decided here for both shells: a CONTACT opens their thread (by the contact the card
+      // made, never the room key); with NO CARD from them this visit, one line on how to reach them. That line makes no
+      // claim about the person: the room key is per visit, so a contact from an earlier visit has no card here yet.
+      let contactId = null;
+      try { contactId = typeof contactOf === 'function' ? (contactOf(row.id) ?? null) : null; } catch { contactId = null; }
+      const tap = contactId
+        ? { kind: 'contact', contactId, name: row.pseudonym }
+        : { kind: 'no-card', notice: { key: 'how_to_reach', vars: { name: row.pseudonym } } };
+      return { ...row, ...decided, actions, tap };
     });
+    for (const row of rows) if (row.named && row.id) lastNames.set(row.id, row.pseudonym);
     // Live asks only, newest first. An expired one is not "greyed out" — it is gone, because the room has
     // moved on and an answer to it would arrive to nobody.
     // My own asks do not echo into the room list, but they DO get a row of their own: the question I
     // put out, how long it still stands, and how many rooms confirmed it.
-    const myAskRows = safeCall(myAsks, []).filter((e) => isAskLive(e?.ask, now));
+    // Its LINE is decided here, once, for both shells: the question in its own words (the walk read "Your ask, heard
+    // by 0" and not what was asked), heard by at least everyone who answered (an answer is proof it was heard), and the
+    // minutes it still stands.
+    // each answer named as the room names its sender (their face's label, else `nearbyWho`): the shells cut the key
+    // themselves and the answerer read as a raw id until their card came
+    const answererOf = nearbyWho({ rows, t, numberFor, lastNames });
+    const myAskRows = safeCall(myAsks, []).filter((e) => isAskLive(e?.ask, now)).map((e) => {
+      const answers = (Array.isArray(e.answers) ? e.answers : []).map((a) => ({ ...a, who: a?.label || answererOf(a?.from) }));
+      const answerers = new Set((Array.isArray(e.answers) ? e.answers : []).map((a) => a?.from).filter(Boolean)).size;
+      const heard = Math.max(Number(e.heard) || 0, answerers);
+      const min = Math.max(1, Math.ceil(((e.ask?.expiresAt ?? now()) - now()) / 60_000));
+      return { ...e, answers, line: { key: 'circle.nearbyScreen.my_ask_row', vars: { text: String(e.ask?.text ?? ''), heard, min } } };
+    });
     const askRows = [...asks.values()]
       .filter((entry) => isAskLive(entry.ask, now))
       .sort((a, b) => b.ask.createdAt - a.ask.createdAt)
@@ -443,10 +572,10 @@ export function createNearbyScreen({
     // out — offering a dead code is worse than offering nothing.
     const inviteRows = [...roomInvites.values()]
       .filter((inv) => isInviteLive(inv, now))
-      .map((inv) => ({ invite: inv, ...inviteActions(inv, { now }) }));
+      .map((inv) => ({ invite: inv, ...inviteActions(inv, { now, isInCircle }) }));
 
     // who asked, who offers the circle: named as their chat lines are (`nearbyWho`), for the cards in the stream
-    const whoOf = nearbyWho({ rows: withCards, t });
+    const whoOf = nearbyWho({ rows: withCards, t, numberFor, lastNames });
     const askRowsNamed = askRows.map((entry) => ({ ...entry, who: whoOf(entry.ask?.from) }));
     const inviteRowsNamed = inviteRows.map((entry) => ({ ...entry, who: whoOf(entry.invite?.from) }));
 
@@ -455,6 +584,12 @@ export function createNearbyScreen({
       rows: withCards,
       asks: askRowsNamed,
       myAsks: myAskRows,
+      // a card the contact door held (a message request): who, and Accept, until a tap (Frits 2026-12-04)
+      cardsAtDoor: safeCall(cardsAtDoor, []).map((h) => ({
+        from: h.from,
+        line: { key: 'circle.nearbyScreen.card_at_door', vars: { name: h.name ?? whoOf(h.from) } },
+        actions: ['held-accept'],
+      })),
       // How many asks this device declined to process, because one sender was flooding. Reported so a
       // surface can be honest about a partial view rather than presenting a filtered room as the room.
       asksIgnored,
@@ -463,7 +598,7 @@ export function createNearbyScreen({
       // Only present when I have joined the conversation. An empty array would read as "nobody has said
       // anything", which is a different fact from "I am not in this chat".
       // each line with who said it and when (`nearbyChatLines`), what both shells paint
-      chat: allows.chat ? nearbyChatLines(chat.list(), { rows: withCards, me: safeCall(myRoomAddress, null), t }) : null,
+      chat: allows.chat ? nearbyChatLines(chat.list(), { rows: withCards, me: safeCall(myRoomAddress, null), t, numberFor, lastNames }) : null,
       visibility: visibility(),
       quiet,
       radioOff: radioIsOff(),
@@ -476,7 +611,9 @@ export function createNearbyScreen({
   return {
     /** Enter the screen: announce, listen for peers and asks, watch for network changes. */
     open() {
+      if (!session.isOpen()) { numberFor = localNumbers(); lastNames = new Map(); }   // a new visit: numbers and names start again
       session.open();      // advertising + peer subscription
+      seenWas = seenNow();  // arriving is the announcement's work (greet); the switches below tell changes
       if (!unsubscribeControl && typeof control?.subscribe === 'function') {
         try { unsubscribeControl = control.subscribe(() => emit()) ?? null; }
         catch (err) { unsubscribeControl = null; try { onError?.(err, 'subscribeToControl'); } catch { /* */ } }
@@ -506,10 +643,22 @@ export function createNearbyScreen({
         try { unsubscribeAnswers = subscribeToAnswers(() => emit()) ?? null; }
         catch (err) { unsubscribeAnswers = null; try { onError?.(err, 'subscribeToAnswers'); } catch { /* */ } }
       }
+      // a card held at the contact door arrived or was accepted: the screen re-reads (cardsAtDoor)
+      if (typeof subscribeToCardsAtDoor === 'function' && !unsubscribeAtDoor) {
+        try { unsubscribeAtDoor = subscribeToCardsAtDoor(() => emit()) ?? null; }
+        catch (err) { unsubscribeAtDoor = null; try { onError?.(err, 'subscribeToCardsAtDoor'); } catch { /* */ } }
+      }
       if (typeof subscribeToPresence === 'function' && !unsubscribePresence) {
         try {
           unsubscribePresence = subscribeToPresence((face) => {
-            if (face?.from) { faces.set(face.from, face); emit(); }
+            if (!face?.from) return;
+            if (face.leaving) {
+              left.add(face.from); faces.delete(face.from);
+              // they chose to hide: their name is not kept for what they say after (a closed view keeps it)
+              if (face.hidden) lastNames.delete(face.from);
+            }
+            else { left.delete(face.from); faces.set(face.from, face); }
+            emit();
           }) ?? null;
         } catch (err) { unsubscribePresence = null; try { onError?.(err, 'subscribeToPresence'); } catch { /* */ } }
       }
@@ -548,7 +697,7 @@ export function createNearbyScreen({
       // strangers needed is a quiet record of where someone has been.
       asks.clear();
       for (const [unsub, name] of [
-        [unsubscribeCards, 'cards'], [unsubscribeChat, 'chat'], [unsubscribeInvites, 'invites'], [unsubscribePresence, 'presence'], [unsubscribeHeard, 'heard'], [unsubscribeAnswers, 'answers'],
+        [unsubscribeCards, 'cards'], [unsubscribeChat, 'chat'], [unsubscribeInvites, 'invites'], [unsubscribePresence, 'presence'], [unsubscribeHeard, 'heard'], [unsubscribeAnswers, 'answers'], [unsubscribeAtDoor, 'atDoor'],
       ]) {
         if (!unsub) continue;
         try { unsub(); } catch (err) { try { onError?.(err, `unsubscribe:${name}`); } catch { /* */ } }
@@ -559,11 +708,15 @@ export function createNearbyScreen({
       unsubscribePresence = null;
       unsubscribeHeard = null;
       unsubscribeAnswers = null;
+      unsubscribeAtDoor = null;
       cards.clear();
       roomInvites.clear();
       chat.clear();     // leaving the room forgets the conversation — there is no history to come back to
+      if (session.isOpen()) tellLeaving();   // the others drop my row now, not when the connection ends
+      faces.clear(); left.clear();
       session.close();
       quiet = false;    // session-only by design: the next open starts visible again
+      seenWas = false;
       emit();
     },
 
@@ -577,8 +730,10 @@ export function createNearbyScreen({
       if (next === quiet) return;
       quiet = next;
       if (session.isOpen() && !radioIsOff()) {
+        applyHiding(true);
         if (quiet || !chosen()) adapter.goQuiet(); else adapter.goVisible();
       }
+      tellSeenChange();   // "quiet for now" promises they do not see me: off their lists, and back when it ends
       emit();
     },
 
@@ -587,9 +742,11 @@ export function createNearbyScreen({
      * or stay unlisted to match — but never over the person's own quiet switch or the radio switch.
      */
     levelChanged() {
+      if (session.isOpen() && !radioIsOff()) applyHiding(true);
       if (session.isOpen() && !radioIsOff() && !quiet) {
         if (chosen()) adapter.goVisible(); else adapter.goQuiet();
       }
+      tellSeenChange();   // unlisted: off their lists too; listed again: back on them
       emit();
     },
 
@@ -601,6 +758,7 @@ export function createNearbyScreen({
     setRadio(v) {
       if (v !== 'on' && v !== 'off') return;
       try { radio?.set?.(v); } catch (err) { try { onError?.(err, 'setRadio'); } catch { /* diagnostics only */ } }
+      tellSeenChange();
       if (v === 'off') { roomKey?.leave?.()?.catch?.(() => { /* reported by the room key */ }); adapter.radioOff(); }
       else if (session.isOpen()) { roomKey?.viewOpened?.()?.catch?.(() => { /* reported by the room key */ }); announceOrQuiet(); }
       else adapter.radioOn();
@@ -624,7 +782,10 @@ export function createNearbyScreen({
         const result = await askChannel.broadcast(built.ask);
         // Reports the REAL reach. "Asked 3 of 5 nearby" is honest; "sent" implies everyone heard it.
         emit();   // my ask does not echo into the room list, but its OWN row (heard + clock) must appear now
-        return { ok: true, ask: built.ask, ...result };
+        // what to say: the real reach, and who it missed and why (`askReachNotice`), named as the room names them
+        const tt = translatorOr(t, 'nearbyScreen.js');
+        const notice = askReachNotice(result, nearbyWho({ rows: model().rows, t: tt, numberFor, lastNames }), tt);
+        return { ok: true, ask: built.ask, ...result, notice };
       } catch (err) {
         try { onError?.(err, 'askRoom'); } catch { /* diagnostics only */ }
         return { ok: false, reason: err?.message ?? 'broadcast-failed', ask: built.ask };
@@ -746,11 +907,11 @@ export function createNearbyScreen({
       const built = createChatMessage({ text, from: safeCall(myRoomAddress, null), allows, now });
       if (!built.ok) return built;
       if (!askChannel?.broadcastKind) return { ok: false, reason: 'no-channel' };
+      // Mine appears locally, AT ONCE: the room does not echo it back, a message that vanishes on send reads as a
+      // failure, and one that appears only when the whole fan has settled waits on the slowest peer in the room
+      chat.add(built.message);
       try {
         const result = await askChannel.broadcastKind(CHAT_MESSAGE, { message: built.message });
-        // Mine appears locally: the room does not echo it back, and a message that vanishes on send reads
-        // as a failure.
-        chat.add(built.message);
         return { ok: true, message: built.message, ...result };
       } catch (err) {
         try { onError?.(err, 'say'); } catch { /* */ }

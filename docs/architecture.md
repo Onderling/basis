@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-11-21** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-30** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -149,8 +149,9 @@ One **runner** (`createFlowRunner`) executes any flow as a resumable instance (p
 `awaiting-input` when a step's declared required params aren't satisfied; restarting on version drift),
 and one **projector** (`renderFlow`) turns flow + instance into the view model both shells paint — a step
 gets a bespoke form only the way a screen does, as a registered override beside the generic one. A
-**verifier** (`verifyFlows`) checks the whole grammar — acyclicity, binding resolvability, the secrets
-rule — loud at declare time, cheap at run time.
+**verifier** (`verifyFlow`) checks the whole grammar — acyclicity, binding resolvability, the secrets
+rule — over every manifest that declares flows, in the guards' own tests (`scripts/flowIntegrity.test.mjs`), so a bad
+declaration is red before it merges; nothing checks it again when an app starts.
 
 Composite ops (an op whose `steps` chain existing ops — the extension arc's linear mini-pipelines) are the
 **linear sugar** over this: a composite compiles to a flow and executes on the same runner. There is
@@ -187,8 +188,9 @@ circle bot's answers are grounded, and how the two surface families compose.*
 does is a job on its tick (`apps/basis/src/v2/hostTick.js`) — a name, a period, what to run — started in a fixed order,
 never two runs of one job at once, one job's failure never stopping another's (`lint-host-tick` refuses an interval
 beside it). The clock has no powers of its own: it only says *when to ask*; what is due is each job's own projection,
-and what it does goes through the same calls a tap would. Today the box's jobs are the reminders, the nightly export,
-the model watch, the unlocked-key sweep, and planned work. A person's own app has a clock too (`src/v2/personClock.js`, web and
+and what it does goes through the same calls a tap would. The box's jobs (`apps/basis/bin/device-runner.mjs`) are the
+reminders, the nightly export and the export a person asks for, the model watch, the unlocked-key sweep, and planned
+work. A person's own app has a clock too (`src/v2/personClock.js`, web and
 mobile): the same tick with one job, planned work over the person's own rows, whose timer is the foreground cadence
 (`foregroundTimers`, from `@onderling/online-cadence`) — it ticks while the app is in front and stops behind it. A phone
 does not keep a loop alive in the background, so the app PAINTS what came due while it is open (the person's week
@@ -226,7 +228,8 @@ The Sunday week overview is such a row (`/overzicht aan` writes it, `sendWeekOve
   idempotency, never the cross-host truth.
 - **A row's authority is the authority that already exists for its case.** Three cases, two without any token: the op
   lives on the host that ticks it (the box running a member's overview) — the host's own door and the person's column
-  decide; the executor is another device of the same person (a companion) — device enrolment decides, it presents the
+  decide; the executor is another device of the same person (for instance their companion, defined in the Surfaces
+  home) — device enrolment decides, it presents the
   person's own identity; only when a different person's agent runs an op that lives on the author's agent does a
   task-scoped grant apply (`TaskGrantManager`: one token, no wider than the issuer's, naming its subject and its callee
   at mint time, revoked with the row). A capability token always names who may present it and to whom, so there is no
@@ -322,7 +325,9 @@ away):
 - **The single-writer claim fold** (`causalMerge`'s immutable-once-set path) — for a field that must have **ONE
   first-come winner** across devices: a task's `assignee`, an offering's reservation, a lend's borrower. An
   item type **declares** a field uses this fold — it is **pluggable, not task-specific**: any dev item can opt
-  a field into single-writer semantics (generalising the fold beyond tasks — offerings, lending — is planned).
+  a field into single-writer semantics. The ops that declare it (`resolves: [{ field, policy: 'claim' }]`) are a
+  task's and a post's `assignee`, a list item's done `state`, and the responder a post accepts; an offering's
+  reservation and a lend's borrower do not use it yet.
 
 Plus, **not a dev channel: the audit chain** (`auditLog`, `@onderling/secure-agent`) — the security layer's
 own signed LINEAR record of key ceremonies/crypto (one author, per-entry signatures, `verify()` walks every
@@ -349,13 +354,15 @@ So the per-circle chat is `scope = this circle, content = the conversation kinds
 stream is `scope = all, content = everything`. A combine-and-filter surface is just a control that sets those
 two arguments — not a new query path.
 
-*(Being completed: the projector functions and the kind registry are converging on exactly this shape — see
-the private roadmap. The principle above is the design of record.)*
+*(The shape in code: the kind table is `ENTRY_KINDS` (`packages/item-store/src/entryKinds.js`), and the log is read
+through `query` (a filter over any field, a time window, muted kinds left out) and `entriesOf(type, circleId)`
+(`apps/basis/src/eventLog.js`). No single projector takes scope and content as its two arguments by name yet; the
+principle above is the design of record.)*
 
 ### The personal history mirror — the record, kept and portable
 
 The log is the record, which raises the obvious question: what happens to it when the device is gone. The
-answer is a **sealed follower**. Turned on (it is off by default), the mirror copies the device log outward,
+answer is a **sealed follower**. On by default once a pod is attached (a person can turn it off), the mirror copies the device log outward,
 batch by batch, into storage the person controls — the pod first, though any read/write/delete/list backend
 fits. It adds no second authority: it follows, and restore hydrates those batches back through the *same*
 verify-on-ingest gates a peer's statements pass, so a tampered mirror can corrupt nothing — it can only fail
@@ -363,7 +370,9 @@ to verify. The seal proves a batch is the owner's, not that each statement in it
 is an ARRIVAL: every entry is handed to the rail that owns its lane (`restoreCheckFor`), which checks the statement's
 signature, circle and declared kind (a chat line also that the text shown is the text signed); an entry it refuses
 never lands and is counted. Whose key a statement is (the author↔member binding) is not judged at restore, since the
-roster is being restored at the same moment; every read decides it, as for a peer's statement.
+roster is being restored at the same moment; every read decides it, as for a peer's statement. A line is logged first and
+signed right after, so the mirror can hold two copies of it: the signed one lands. Between two signed copies the rule of an
+arrival decides (`statementSupersedes.js`: the author's own chain, then the hash).
 
 Three properties make it worth knowing:
 
@@ -438,8 +447,9 @@ Two rules make the bot honest and unobtrusive:
 Both bots live on the conversational side of the waist — which is only one of the two surface *families* over
 it, and the two are not independent. There is **conversational** (chat/gate/slash) and **screen** (the
 web/mobile GUI), and they don't merely render the same op in parallel — they **compose and trigger each
-other**. Today, in the web shell: an op that declares `surfaces.ui.screen` gets an **"Open" button** that opens
-a full-screen panel (`openCircleScreenPanel`); conversely a **row action inside a screen posts `{opId, args}`
+other**. On both shells an op that declares `surfaces.ui.screen` gets an **"Open" button** that opens
+a full-screen panel (web `openCircleScreenPanel`; the phone's twin in `CircleLauncherScreen.js` over the shared
+drill-down, `src/v2/screenDrilldown.js`); conversely a **row action inside a screen posts `{opId, args}`
 back through the same waist** (`dispatchReady`). So a chat command can open a screen, and a screen action can
 drive a chat flow. Three treatments — **inline menu · full-screen panel · chat** — are chosen per user.
 
@@ -450,7 +460,7 @@ hardcoded `LIST_SCREENS` map is **retired**; `openCircleScreenPanel` reads its c
 `manifest.actions[]` → `NavModel.actions[]`, a small shared `NavItem`/`NavTarget` vocabulary (`tabProjection.js`
 · `actionProjection.js`) that both shells render from. Every consumer reads the *same* roster: web's tab bar
 (`web/v2/circleTabBar.js`), web's circle detail *and* the **live web kring (circle) ⋯ menu** (`circleDetail.js` ·
-`circleKring.js`), and the mobile tab bar + **live mobile kring ⋯ menu** (`CircleTabBar.js` ·
+`circleView.js`), and the mobile tab bar + **live mobile kring ⋯ menu** (`CircleTabBar.js` ·
 `CircleLauncherScreen.js` via `circleTabsMobile`/`circleActionsMobile`) — the duplicated `TABS`/action literals
 are gone, and each shell only *filters* the identical roster by an action's `platforms` + `requires` gate.
 A tested generic side-panel (`openPagePanel`) is the live renderer for simple `surfaces.page` ops on **web**
@@ -458,8 +468,8 @@ A tested generic side-panel (`openPagePanel`) is the live renderer for simple `s
 which paints the same `surfaces.page` op over the same `buildFormSpec` — so an argument-taking op is a form
 on both shells, and neither depends on a chat route to run it.
 Still bespoke **by design**: the settings-hub panels (my-data, advisor) and the **circleFolio browser** (a
-separate surface KIND, parked). The compose/trigger loop (open-screen button ↔ `dispatchReady`) is wired in
-**web**; mobile now shares the projected nav chrome but keeps its own screen renderers.
+separate surface KIND, parked). The compose/trigger loop (open-screen button ↔ `dispatchReady`) is wired on both
+shells; each paints the panel with its own renderer over the shared drill-down.
 
 ---
 
@@ -517,9 +527,12 @@ The order matters. A projector asks the manifest whether the op appears on its s
 `opAvailability` whether it may happen; the authorisation layer applies at the door, to a caller, and
 never to the local person's own affordances.
 
-A household bot's things live in ONE circle store under the bot's own circle id, `household:<16 hex of its chat key>` —
-derived, never a fixed name, because a circle id is the scope key on every device and two households under one name
-would merge on the phone of someone in both. The circle's rules exist once someone takes the household into their own
+A household bot's things live in ONE circle store under the bot's own circle id, `house-<24 hex>`, minted from the
+facts of its founding at the bot's first boot and kept (`householdBotStore.js`, core `foundingId.js`) —
+never a fixed name, because a circle id is the scope key on every device and two households under one name
+would merge on the phone of someone in both. A person's node has no such default: an act that names no circle while
+none is open is refused (`circle-required`), unless its noun is declared for the person's own place, which is their
+own store. The circle's rules exist once someone takes the household into their own
 app (`/in-app`, behind the admin's setting): the bot founds it, and the invite is bound to the person's chat key.
 
 A door that acts for people (a household bot) adds checks of its own, and so will grants and the realm's
@@ -593,9 +606,13 @@ a device came to refuse everything its sibling signed (2026-09-13).
 **Store → items.** Items are typed, and the types are declared, not implied — `packages/item-types`
 carries a schema per canonical type:
 
-> `task` · `note` · `chat-message` · `chat-thread` · `offer` · `request` · `claim` · `contact` ·
-> `calendar-event` · `announcement` · `media` · `view` · `circle` · `shared-ref` · `neighbourhood-job` ·
-> `reveal-request`
+> `task` · `note` · `chat-message` · `chat-thread` · `offer` · `request` · `claim` · `calendar-event` ·
+> `announcement` · `reveal-request` · `neighbourhood-job` · `view` · `circle` · `shared-ref` · `removed-list` ·
+> `removed-entry` · `media` · `inbox-item` · `intention` · `rsvp` · `membership-redemption` · `group-rules` · `list` ·
+> `list-item` · `board`, and in a person's own scope (`OWN_SCOPE_TYPES`) `contact` · `message-request` · `shared-card` ·
+> `offering-ask` · `device-link` · `membership-code` · `post-answers` · `read-marks`
+
+(`CANONICAL_TYPES`, `packages/item-types/src/canonical.js`; a plugin adds its own nouns, below.)
 
 **A message and a task are siblings.** Both are typed items in a circle's store; `chatEnvelope.js` sits
 beside `taskLifecycle.js` in the same package. Neither is privileged, and neither belongs to an "app".
@@ -654,6 +671,21 @@ time; a real start now removes those copies once per device (only items whose au
 text is a demo text, deleted without a fan, since they never left the device), and a mark on the device's marker
 vault (`demo-seed-swept`) says it has run.
 
+**A store never saves over what it could not read.** Every store on a device reads what it holds through one of a few
+store kinds, and each kind does the same three things: it knows its format, it treats a value it cannot read (a newer
+build's shape, a torn write, a value that will not open) as **not readable** rather than as empty, and it **refuses
+every save over it** until a later read succeeds or a deliberate act replaces it (the person's start-over, an upgrade
+that knows the format). The kinds: a Map snapshot (`mapSnapshotGate` in `@onderling/local-store`, stamped `{v, data}`;
+a missing `v` reads as today's format), one key's JSON value (`getJson` on `sealedKeyValue` and its plain twin,
+`apps/basis/src/v2/localStoreSeal.js`), one versioned document (the device log gets no save; the outbox, the inbound
+record and the agent registry refuse their writes), and key material (never minted over a key that is there but
+unreadable). A value kept this way is **said to the person** through one register (`notReadableStores`) and one
+notice every shell shows (`apps/basis/src/v2/storeNotice.js`: the web and the phone on the circles launcher, the box in
+its log), naming what is affected as plain words (messages, lists, settings), never a store's name. The relay keeps a
+held row it cannot read until the hold window is past; a person's always-on device (the box, their companion) keeps an
+outbox it cannot read and says so in its log (`apps/basis/test/boxKeepsUnreadableOutbox.box.test.js`). `lint-store-reads` holds the rule: a stored value parsed by hand, or a persist adapter without the
+gate, is red.
+
 #### Where the runtime does NOT match this yet
 
 Written down on 2026-08-03 because all four were live, and because prose that flatters the code is worse than
@@ -670,10 +702,12 @@ the honest tail is named below the table rather than dropped.
 | `household` names circle-level machinery throughout (`addHouseholdPeer`, `getHouseholdScope`) | ✅ RESOLVED (wave 2) — the circle-infra was renamed (`addCirclePeer`, `getCircleScope`, `ensureCircleSync`, …); the remaining `household` is a legitimate template/app name, not circle machinery |
 | Five **in-process agents** (host, household, tasks, pinboard, folio), each with its own key and vault, two with their own policy engine and trust registry | ◐ PARTLY (found 2026-10-23; decided the same day: two agents, the peer façade and the host) — household, tasks and folio are folded onto the host. **The circle engine's agent (pinboard) is the last one beside the host**, with its own key; until it folds, its ops are judged by its own engine. `scripts/lint-agent-count.mjs` holds the count and only lets it shrink, and checks that the Agent home names the same agents |
 | A send to the **person key** is allowed only for the reasons on one list (`PERSON_ALLOWLIST`, `src/v2/peerSendGate.js`) | ✅ ENFORCED (2026-11-13) — a person-key send that matches no entry does not leave: it is held as `unknown-address` (`createHeldSends`, bounded in count and lifetime) and judged again when a roster read lands; every send still records which entry let it through (`allowedBy`) |
-| The **inbound handler map** (which subtype goes to which handler) is one shared composition (`src/v2/inboundWiring.js`) | ◐ MOBILE ONLY — the phone composes it; web (`circleApp.js`) and the box still build their own through `makePeerRouter`. That they route the same subtypes is pinned by `shellsRouteTheSameSubtypes`, not by construction |
+| The **inbound handler map** (which subtype goes to which handler) is one shared composition (`src/v2/inboundWiring.js`) | ✅ RESOLVED — all three shells build it with `buildInboundWiring`: the phone (`phoneInboundWiring.js`), web (`circleApp.js`) and the box (`bin/device-runner.mjs`); `makePeerRouter` is only the router each hands that table to |
+| An item **shared across circles** is read from the circle's own store | ✅ FIXED in #2190 — from 2026-09-01 (`b02db13a4`, web's lists onto the circle's one store) until then, every share op read only the lists service's private registry (`svc.stores`), which a service over the circle store does not have, so a share from web answered `no-stores`. The ops now read the store through one helper, `circleStoreOf` (`src/v2/circleShare.js`), on both shells; `shareOverTheCircleStore.relay.test.js` walks it over a real relay |
+| **NKN** carries the same sealed envelopes as a relay | ◐ OVER PLAIN `ws://` — mainnet NKN nodes refuse a TLS client ("predecessor node doesn't support WSS protocol", three tries of three on 2026-12-28; without TLS two of two connected), so `NknTransport` dials without TLS (`NKN_DIALS_TLS = false`, `packages/transports/src/NknTransport.js`). What rides it is sealed and signed by the secure layer, so a node sees addresses and sizes, not content; the connection itself is plain text, so the Android app allows plain text for it (`network_security_config.xml`, #2189) |
 | Every peer send leaves through the one send gate | ◐ ONE DECLARED EXCEPTION — the screen view (a granted screen on another device) runs its own secure agent and sends outside `peerSend`; `oneSendGate.test.js` names it as the only exception |
 | A member removed from a circle stops being that circle's address at once | ◐ LAGS ONE READ — the gate's circle-address index (`createCircleAddressIndex`) drops a removed member's address at that circle's next non-empty roster read, not at the removal |
-| Everything a shell writes to the device is **sealed with the content key** (`localStoreSeal.js`) | ✅ ENFORCED (2026-11-20) — the stores and the small key-value stores of a person's content are sealed on every shell; what stays readable is named with its reason in `lint-sealed-key-value`'s baseline, none of it as debt (the Agent home lists it) |
+| Everything a shell writes to the device is **sealed with the content key** (`localStoreSeal.js`) | ✅ ENFORCED (2026-11-20) — the stores and the small key-value stores of a person's content are sealed on every shell; what stays readable is named with its reason on its row of the storage register (`lint-storage-register`); none of it as debt (the Agent home lists it) |
 | The circle engine (`apps/pinboard`) keeps a **second physical store**, one pile for every circle tagged by circle id | ◐ PARTLY — noticeboard POSTS live in their circle's own store and ride its lane: pinboard is handed the host's circles (`hostCircles`) and writes and reads posts there (`apps/pinboard/src/lib/routedStore.js`); the copy into the circle store and the bridge back are gone. Who answered a post is the poster's own and stays on the poster's device. The pile still holds the circle engine's other rows (membership codes and redemptions, rules and their acceptances, the circle-chat mirror, reports), each tagged by circle id — the shared pile this section forbids, for those rows |
 
 **The honest tail, so the table is not read as "finished":** the mirror OBJECT and the peer-roster machinery
@@ -727,7 +761,9 @@ Authority over tasks rides on two capability-token primitives, both enforced by 
 
 - **Roles as capability bundles.** A role is a `RoleBundle` — a named, frozen set of grant-templates; assigning
   it calls `RoleGrantManager.materializeBundle`, which signs each template into a real `CapabilityToken` scoped to
-  the member and group. The display role and the enforced authority are the same object.
+  the member and group. The display role and the enforced authority are the same object. In the kernel and tested there;
+  Basis does not grant circle roles this way: there a role is folded from the membership lane, and what it may do is
+  judged per act. Basis uses the bundle's shape for one thing, the grant a connected screen holds (`surfaceGrants.js`).
 - **Task-scoped grants (the mandate / *entrust* primitive).** `TaskGrantManager.attachGrant` issues **one**
   capability token equal-or-narrower than the granter's, stamped `constraints.task = taskId`, **off by default**;
   `revokeTaskGrants(taskId)` revokes it on task complete/cancel. In the UI this is **entrust** (NL
@@ -747,17 +783,21 @@ becomes reachable to others only through the disclosure policy.
 That policy is **three independent axes** per property, not one show/hide flag:
 
 - **disclosed** `{enabled, rung}` — the only axis that releases a value, at a chosen rung on the coarsening
-  ladder.
+  ladder. A chosen rung is applied or nothing goes: what cannot be coarsened is withheld, and an offering at its
+  category rung goes out under a key made from the category, never from its words.
 - **matchable** — may participate in on-device matching *without* being disclosed (`matchable` can be true while
   `disclosed` is false). Matching runs on the matchable set (`matchProfilesMatchable`) and never forces a
   disclosure.
-- **requestable** — another person's agent may invoke or ask about it (default false).
+- **requestable** — decides where a member's question about it lands: in the owner's list of questions, or among their
+  messages (default false; in the alpha honoured only where `disclosed` is on).
 
-All three persist independently across a registry round-trip. The **requestable bridge** is where an offering
-crosses into the invocable world without becoming a remote function call: the `requestOffering` dispatcher on the
-host agent, guarded by the requestable axis, does **not** execute the offering — it **mints a `request`-kind
-task** the owner can accept, adapt, or refuse. So "ask a neighbour to do X" converges on the same task substrate
-above, with the owner's consent step intact.
+All three persist independently across a registry round-trip. **A question about an offering** never executes anything:
+it is a field on an ordinary private turn (`offeringAsk` on `contact-msg`), sent to the member's address in that circle.
+The contact door decides whether the turn gets in; behind it `offeringAskTurn.js` decides whether the question becomes a
+row in the owner's list (an `offering-ask` item on their **own** store, never the circle's, which syncs to every
+member) or stays a plain message with a remark. The owner accepts, answers or declines on that row; an accept or an
+answer goes back as a turn, a decline only when the owner chooses to say it. Neither a question nor its answer ever
+travels unsealed.
 
 ### Sharing — in place, across circles, and beyond them
 
@@ -887,9 +927,9 @@ usually means y is simply not its dependency, not that resolution is broken.
 
 **A fourth region the diagram omits: the deployment / hosting layer.** Client apps host nothing. Server-side
 services — **pod-HOSTING**, relay/proxy, the private-LLM enclave, rollout — form a separate layer, placed by
-trust + latency (below), that sits *outside* the client apps. The `feedback` deployment occupies it today (it
-runs a live Solid-pod host, HTTP services, and a container stack that no client app has). This is where the
-eventual repo split's server side lives.
+trust + latency (below), that sits *outside* the client apps. The `feedback` deployment occupies it (a live Solid-pod
+host, HTTP services and a container stack that no client app has); it is split out of this repo into its own
+(github.com/Onderling/feedback). In this repo the server-side piece is the relay (`packages/relay`).
 
 ### Placement by trust + latency
 
@@ -986,7 +1026,7 @@ composition (`createScreenView` over a browser agent) without the paint, so no s
 at import. Given the toolbox's name and the bot's screen start link once, it pairs by the paste route (`startPairing`
 gives the line the person pastes into their own chat with the bot and the code the page shows; `waitForGrant` answers
 granted, refused or expired) and later resumes from what the browser kept. It keeps everything under a prefix per
-toolbox (`onderling.screen.<toolbox>.`, `onderling-screen:<toolbox>:`), and sign-out removes exactly those keys. A
+toolbox (`basis.screen.<toolbox>.`, `onderling-screen:<toolbox>:`), and sign-out removes exactly those keys. A
 call never throws: it answers the op's answer or `{ok: false, code}`, the code from one table (`screenClientCode`,
 `SCREEN_CLIENT_CODES`). A grant that ran out and a grant that was taken away (`/schermen los`, a pairing elsewhere)
 are ONE code, `grant-expired`, because the page does the same for both: pair again; the screen is then not paired.
@@ -1037,6 +1077,13 @@ strategy off the same posture):
   and members receive a lightweight **ref** envelope pointing at that row.
 - **`pod-only`** (pod-only) — the row is written and *no* fan happens; members read the pod on catch-up.
 
+What the pod row holds is the **signed statement** (chat and the items lane alike, each lane on its own rows:
+`<circleId>/…` for chat, `<circleId>~items/…` for lists, tasks and the other item types). A member who resolves a ref, or
+reads the pod back (on opening a circle, on coming to the front: `podLaneCatchUp.js`), hands that statement to the
+lane's rail, which judges it exactly as a fanned one: signature, chain, roster, removal rules. The pod is transport,
+never authority. A pod circle's store still writes its rows through to the pod (the cache medium), but a row enters a
+member's store only through a statement the rail accepted: nothing lists pod rows into the store.
+
 **Honest degrade — read this before assuming pod-signal is on.** `pod-signal`/`pod-only` take effect only when
 a real shared-pod writer is wired *and* the write succeeds. **Both shells wire it** (2026-08-24), over one
 shared custody resolver rather than a per-platform copy: `circlePodCustody.js` resolves the per-circle
@@ -1067,8 +1114,8 @@ closest to most indirect:
   offline store-and-forward: an indirect, third-party-mediated link.
 - **hop** — peer-as-relay (a third agent forwards a sealed or plaintext payload, hop-count + policy gated); a
   *routing* decision, not a transport class.
-- **companion** — a user-hostable node that consent-grants "route through me"; the last-resort carry when no
-  closer rung reaches the peer.
+- **companion** — your own always-on device (the companion, defined in the Surfaces home) carries for you; the
+  last-resort carry when no closer rung reaches the peer. Carrying for other people is the hop rung.
 
 **Per-peer is not enough for a circle.** The picker answers *"how do I reach this person?"*, which is the
 wrong question for circle traffic: a circle is reached the way **that circle** is reached. Left per-person,
@@ -1100,6 +1147,13 @@ the old terms: those holds wait on *us*, not on the peer, so no presence signal 
 Same vocabulary as every other fallback in the product — no new concept, and the cost is stated where it
 is incurred.
 
+**The one exception is the join request itself.** A second persona may ask to join over NKN when the
+circle keeps its data in a pod: after the join the pod reaches it, not NKN. The rule is that a circle reaches each member
+over some route, so members on a relay and members on NKN may share one. An invite that names a relay is still asked
+over that relay only. The request is
+between two people, so no per-circle address speaks. The admin names the joiner by the key that signed the request's
+envelope, never by the NKN address, which says only where someone is; the join pair must be signed by that same key.
+
 **A different address is not enough on its own: a circle also signs with its own key.** A member holds a
 **per-circle identity** derived from the profile seed (`circleIdentity`), and it is that key — not the
 profile's global one — that signs a circle envelope and that content is sealed to. Without this the routing
@@ -1128,6 +1182,11 @@ silently**. Re-sending such sends blindly is not safe — not every receiver dro
 delivery receipt that would let a send stay held until confirmed exists only for chat messages, and only while the
 person keeps receipts on. Closing it needs an acknowledgement that every kind of send carries.
 
+The receiver does say one thing to a refused stranger: once per address, within a window per circle, it asks them
+back for the circle's membership lane (`restoredCircleAskBack.js`; decisions 2026-12-29). Only the answer to that ask
+passes, and what it carries folds as any statement does. A newcomer whose admin went off before her introduction left
+her device is heard this way: he answers with her signed join of him and his own address statement.
+
 **The relay has two limits, and a sender learns something different from each.** The first is a rate per
 connection: a token bucket per socket (`relay.msgRatePerSec` 30, `relay.msgRateBurst` 60). A frame over it is
 refused at once with `OVER_RATE`, written only to the socket it came in on and naming only that frame's envelope id,
@@ -1142,7 +1201,10 @@ its socket closed (`transports.unansweredAtCloseMs`) may have lost its refusal w
 the next socket, never twice for a close; a receiver drops a copy it already holds by its id. Order is kept among re-sent
 frames, not between a re-sent frame and a newer one. A relay that names no frame in `OVER_RATE` gets no re-send. The
 second limit is the hold for a receiver that is not connected: the relay keeps the frame for up to 24 h
-(`relay.queueTtlMs`, capped in count per address) and, when it gives up, sends the sender an `undelivered` frame with
+(`relay.queueTtlMs`), at most 50 per address and bucket, the oldest given up first (`relay.queueCap`), and within byte
+caps per address, per sender, for addresses not yet seen and for the whole queue (`relay.queueBytesPerAddress` 5 MB,
+`relay.queueBytesPerSender`, `relay.queueBytesUnknownPerSender`, `relay.queueBytesTotal`; over one the frame is
+refused at once). When it gives up or refuses, it sends the sender an `undelivered` frame with
 the envelope id if that sender is still connected. It reports only that give-up, never "queued" or "delivered" now:
 that answer on demand would tell anyone whether an address is online.
 
@@ -1296,8 +1358,8 @@ wall: both run in one process, share its memory, and code in the signed bundle i
 refusal order (*Can this op happen here?*, Part 3), and the façade carries only allow-listed skills; **the keys** —
 what is not signed by a key the roster or the device set proves is not admitted, whatever path it took; **every op
 declares its visibility** (`manifestConformance` fails an op that does not), so the surface a remote caller can reach
-is complete by construction; and **asking first** — an offering another person's agent invokes does not run when it
-is *requestable*: it mints a request the owner approves (§ Offerings). "May someone else make my agent do this?" is
+is complete by construction; and **asking first** — a question about an offering runs nothing: it is a sealed private
+turn that waits for the owner's own answer (§ Offerings). "May someone else make my agent do this?" is
 decided per op at the edge, not by which agent receives the call. A real wall belongs where untrusted CODE would run:
 a third-party extension runs as its own realm peer, with its own key, reaching items only through token-scoped ops
 over the in-process transport and the same gate.
@@ -1310,7 +1372,7 @@ encrypts the agent's stored secrets at rest. Owning the phrase *is* owning the a
 alone rebuilds every one of those keys on any device.
 
 **One address per persona per circle — co-members see one member, not your devices** (decided 2026-10-31, the
-running code since). The per-circle keys (address, signing identity, sealing pair, commitment signer) derive from the
+running code since). The per-circle keys (address, signing identity, sealing pair) derive from the
 persona's **circle root** — root → persona → circle root at an epoch → circle — not from a device seed
 (`personaRuntime.js`). Every FULL device of the persona (a phone, the box) holds that root, so all of them present the
 SAME address in a circle; a co-member cannot tell how many devices you run. What still differs per device is the
@@ -1327,9 +1389,11 @@ below) and revocable on its own.
   delegation and its fan; nothing re-keys. A FULL device takes the ceremony: the persona moves to the next epoch of
   its circle root, the new address is introduced in every circle, and the new root is handed only to the remaining
   full devices. The ceremony is authorised by the owner root itself — a member's roster row carries a per-circle
-  *commitment* to the root, and a revocation carries the root's public key and its signature over exactly that
+  *commitment* to the root (from what the member signed when they joined, and from nothing later), and a revocation carries the root's public key and its signature over exactly that
   circle, subject and member. The root exists only inside a ceremony, reconstructed from the phrase, so no device —
-  stolen or not — holds anything that can revoke a sibling. A persona's runtime computes its commitment once per
+  stolen or not — holds anything that can revoke a sibling. The one exception: the device where the account was
+  created keeps the root until the person types every word of the phrase back (household `confirmOwnerPhrase`, the
+  same cutover a ceremony makes); until then it can show the words, behind its own lock where one is set. A persona's runtime computes its commitment once per
   circle and keeps it in memory (bounded, never written down), and the membership lane asks for it only when a stored
   address-revoke statement names the author it is checking; those statements come from an index rebuilt per log
   version.
@@ -1441,8 +1505,9 @@ see the Pod home), the **recovery file** (the registry sealed to the phrase, exp
 data), or an offer from another device they still hold; a recovery screen that promises more than that is
 promising the wrong thing.
 
-**The recovery file also carries each circle's member list** (2026-09-13). The list of circles alone
-gave a restored device a circle's name and nobody to reach: its own roster is empty because the trail lived on
+**The recovery file also carries each circle's member list** (2026-09-13). The list of circles alone gave a
+restored device a circle (not its name: a circle's name lives in its rules doc, and the registry's membership record
+never carried one) and nobody to reach: its own roster is empty because the trail lived on
 the lost phone, and before the circle root its per-circle addresses were fresh, so no roster named them either. So the export offers, per circle and on by default, to carry that circle's
 roster — the trail rows and the member rows, the same a sibling would serve as a seed — together with
 the device's own proven address announcement, minted while it still holds the key. The person chooses
@@ -1465,9 +1530,14 @@ persona the device was handed writes its own registry entry at boot, so its circ
 strongest door the platform offers: the OS keystore on mobile (Android Keystore / iOS Keychain,
 device-only — never a cloud keychain backup, because the phrase re-derives it anywhere and a synced copy
 would be one more place the secret lives); on the web, the seed sits in IndexedDB only encrypted under a
-**non-extractable** WebCrypto key, so copying the browser profile yields ciphertext plus a key handle
-that cannot travel. Stated honestly: the web door protects against disk and backup readout, not against
-code running inside the same origin; and on hosts with no key door at all (a headless Node agent), the
+**non-extractable** WebCrypto key. Stated honestly: its bytes cannot be read by script, but the browser
+writes it into the profile on disk and any code on the origin can use it, so without a lock a copied
+profile opens the seed. **The browser lock** (optional, the person's choice): the person's code or
+passphrase wraps the door's key (one slot, Argon2id), so the door has four states, `empty` · `open` (no
+lock) · `locked` · `unlocked`. A locked door holds no usable key and answers `KeyLocked`, never "no
+identity". The web shell asks the door before it builds the agent: on `locked` it paints the lock screen
+and nothing starts until the secret opens it, and the same open door is handed to the agent. The phone
+and the box have no lock (their doors answer `unlocked`). On hosts with no key door at all (a headless Node agent), the
 gain is containment — the recovery artifact the product promises "exists only in your hands" is off the
 disk — not hardware secrecy. An install that predates this custody model has its stored phrase adopted
 into the door on first boot, read-back-verified before the cleartext is deleted: a keystore that loses
@@ -1478,8 +1548,8 @@ seed, host identities, per-app identities, token registry — read and write enc
 from the root each boot (never persisted). The seal is bound to the root's fingerprint: restoring a
 *different* phrase is an identity switch, and those vaults start clean rather than carrying the previous
 person's seeds, tokens, or mute lists — entries sealed to the old root are undecryptable to the new one
-by construction. Trust levels and the audit log stay deliberately plain: sealing them buys no secrecy
-and widens the blast radius of an unlock problem.
+by construction. Trust levels are sealed too: they are metadata about people. A trust vault that does
+not read stops the boot, since without it the host has no gate.
 
 **What a shell keeps on the device is sealed with the device's content key** (decided 2026-11-19: everything, unless
 it must be read before a key exists). The agent mints that key at boot and publishes it to the shell
@@ -1516,11 +1586,13 @@ mappings are sealed), the enrol offer (stashed under the throwaway self's key an
 change; its personas and devices parts are sealed by the phrase), what a paired screen keeps in its own browser (its
 grant, and the screen client's storage), because a screen holds no content key, and device flags, settings and view
 state that are not a person's content (the theme, the language, the last tab, first-run flags, delivery-receipt
-preferences, the Nearby switches). `lint-sealed-key-value` holds this: every raw `.setItem(` in the shells and the shared
-v2 code is counted per file against a hand-edited baseline (`scripts/sealed-key-value-baseline.json`) whose every note
-starts with `sealed by its caller:`, `not content:`, `not sealable:` (the reader named) or `debt:`; a new file, a
-grown count or a note without a head is red. Writes through `sealedKeyValue` are not counted. No file is on the
-baseline as debt today.
+preferences, the Nearby switches). The ruling sits on each row of the storage register (`src/v2/storageRegister.js`,
+its `seal`): `'sealed'`, or a reason under `not content:`, `not sealable:` (a key itself, or read before one exists),
+`unwritten:` or `debt: L<n>`. `lint-storage-register` holds it: a raw `.setItem(` in the shells and the shared code must
+name a register row that is not `'sealed'`, and a helper that writes under a key its caller hands it is listed with who
+seals. No row is debt today. The two trust-level vaults were until 2026-11-25: a ceremony reseals every sealed backing
+under a new key, and a vault opened at boot kept the old one; now every sealed vault reads the key from one key holder
+(`createKeyHolder`, `@onderling/vault`) that the ceremony switches inside one window, so they are sealed too.
 
 **Seen-marks are "not known" until they are loaded** (`src/v2/circleSeenMarks.js`, one holder for both shells). The
 circle marks are sealed, so a shell loads them once the content key exists. Until then `current()` is `null`, and the
@@ -1623,6 +1695,114 @@ in it, the same test an evict answers to; a self-signed join stands on its redem
 SIGNING KEY, never per person: a member's devices each sign with their own key and are separate chains, so two
 devices writing at once is not equivocation (2026-09-25).
 
+**When a device's address changes.** A member has one address per persona per circle, derived from the persona's
+circle root at an epoch (decided 2026-10-31). Three acts move it: a **re-key** (a device of the person is revoked, or
+the person retires their other devices), a **restore** from the recovery phrase, and a restore followed by a retire.
+One rule holds for all three: *a member who was away ends with the person's live address, and a device that was cut
+off ends with no address it can speak from.* The door stays as strict as it is throughout: an envelope to a circle
+address is admitted only from a key on that circle's roster (`circleSenderAuthorization.js`), whatever it carries.
+Everything below exists to keep that rule true around a strict door, with no server to ask.
+
+**Who a catch-up is served to** (decided 2026-12-15): at the person's and the device's own address that check asks no
+roster, so every circle lane asks before it answers: an address the same record lists now, or another device of this
+person (`serveMembersOnly`, `circleLanes.js`). Nobody else gets an answer, not even an empty one, and a roster not read
+yet serves nobody.
+
+*The re-key, in order* (`personaRekey.js`; it needs the phrase, so it runs inside a ceremony). The members learn both facts,
+the next address and that the old one is retired, before this device moves (decided 2026-12-24):
+1. **Above every epoch ever used.** The next epoch is one higher than any the person's rows show, live or retired, so a
+   lost device never already holds the root the person moves to.
+2. **Keep first what a later start needs.** Before anybody hears of the next address: the next root, as `next` in the sealed
+   slot that holds the present one, and what only the phrase can sign (the retirements, the hand-over's proofs).
+3. **Introduce the next address while the old one still binds**, in every circle, twice: live, as a self-verifying address
+   announcement (the address's key signs the link to the member, the member's current person key vouches for it at its
+   version, decided 2026-12-04 and 2026-12-14; a carrier is never what is trusted), and on the membership lane as the member's own `membership.address`
+   statement with that word (decided 2026-12-07), so a catch-up brings the successor together with the retirement, and an
+   admin's device may grant the next address the circle key.
+4. **Hand the next root to the person's surviving devices**, with a proof for every circle: they stand at the old address too.
+5. **Retire the old address in every circle where the introduction is on the lane**, said by the old address itself, by a
+   statement the root reveals (the reveal is the authority, whichever key signs). It stops at its introduction. Deny-wins: a
+   retired address never comes back through a statement.
+6. **Move the root**, for every circle of the persona at once, under the **seal hold** (`sealHold.js`): from the move on
+   the device seals nothing in those circles until a key version newer than the one the old address held is in its
+   key store. No time-out and no way back to the old key; a write in the hold is answered as a write with no key yet.
+7. **An introduction that failed is tried once more**, from the address just left.
+8. **Rotate the circle key past the old address**, signed by the new one, where the introduction worked. A circle
+   where it did not stays held; the rotation is tried again when a seal is refused by the hold and at the next start,
+   and that try introduces the address again first.
+9. **Say the retirement by the new address**, with the ban of the old key: the same reveal again where it went out in step 5,
+   for the first time elsewhere. With it go the other addresses of the phrase still live on the own row, so also one that an
+   earlier re-key introduced and never moved to. A device of the person with no circle root keeps its own address.
+
+*Closed before the end* (`unfinishedMove.js`, `owedRetirements.js`): a start that finds a `next` root whose address stands on
+the own row makes the move before the device signs anything, and then does what is left of steps 4 to 9. From step 5 until
+the move, whoever opens that slot is the person in every circle, and a device that cannot read it needs the phrase again.
+
+*What a row keeps after a revoke.* A revoke rotates the person key, and a row shows only the addresses the member's
+CURRENT person key vouched for (decided 2026-12-14): each address keeps the member's words for it, written only by the
+device's own receive door after it checked them, and once the fold knows the member's person key an address with words
+stays only when one of them is at the current version and verifies. So an address a lost device gave the person while
+it was still enrolled leaves every row when the revoke is folded. The rotation statement itself carries the word for
+the address the person answers on, so a member who folds the new version holds the word in the same fold. An address
+that came by a path that carries no word (the founder's in the creation statement, the admin's on a join reply, the
+owner's own in a recovery file) is judged by that path. Two limits stand: a device restored from the phrase vouches
+for nothing new until its retire, and a box that keeps its owner root derives every later version itself.
+
+*A member who missed it* reaches the person by one of three paths. From the lane: the successor is a statement, so
+any member's catch-up carries it. From the address the member still knows: the device goes on listening at the one
+address it moved off and speaks to that member from it, introducing the current address again, until the member
+writes to the current one (`speakAsHeard.js`); one previous root is kept sealed beside the current one so this
+survives a restart (decided 2026-12-07). And after a refusal: a device that refused an unknown key remembers only that
+the circle refused something, and pulls the circle's lanes once when its roster next gains a key
+(`catchUpAfterRefusal.js`); it keeps no refused envelopes.
+
+*A restored device* derives the person's address keys again and would fork its own chain if it signed before its
+history arrived. So it starts under the **restore hold** (`restoreHold.js`, decided 2026-12-03): nothing is signed as
+an address the registry lists in a circle until the pod's history read or a member's catch-up answered that lane in
+full. A circle it founds while held is not held; a circle the recovery file lists with only this person is released
+by the person (they confirm nobody else was in these). The recovery file names no epoch and
+carries no root (a removed device keeps the recovery seal and could open a newer file). When the person gives the file
+in the phrase step, the restore finds the epoch while the phrase is in hand: per self, the highest epoch whose root
+derives one of the file's own addresses, within the bound the seek below uses (`restoreEpochFromFile.js`, decided
+2026-12-14); a file whose own addresses prove nothing under this phrase is refused in words, never read as the first
+epoch. Without the file the device comes back at its persona's first epoch. A persona received later comes back at the epoch
+its own rows prove by the same rule; with none proven, at its first. Any of these may be one the members have retired. So before the retire
+ceremony re-keys, it asks every circle that has another member, held or not, from the epoch it stands at and from the
+other epochs' addresses side by side (`restoreEpochSeek.js`). Only another member's answer counts: the person's own other devices answer from any epoch,
+whatever the members' doors say. The other epochs are the highest its own rows show live, the ones above every epoch those rows prove, then the rows' other live ones
+(`otherEpochs.js`). The likeliest of them are asked from first, the rest only when nobody answered: a member's phone has to work
+through every question, also the ones it refuses. A member who greeted an address asked from is waited for longer. It stays where it is meanwhile and listens at those addresses too, as many in one answer window as a
+relay lets one connection hold. They are closed again whatever comes of it, and the connection is renewed, because a
+relay keeps an address's place until the connection ends. It moves once, to the HIGHEST epoch a
+member's answer arrived at, writes that down, and the ceremony then re-keys above it. Not to the first: a member who
+missed the last re-key still admits the epoch before it, and a re-key from there goes to the epoch the lost phone holds.
+So a search goes on until every member answered or its window ends; one press searches once, in every circle. Only an
+answer to this phone's own question counts, for the search and for lifting the hold: each question carries an id and
+the answer repeats it (`ownAsk.js`), because a member keeps what it could not deliver to the former phone. A member who answered
+at a lower epoch is told the next address from there, as the address they admit, and that address is retired too
+(`addressIntroductions.js`). Who answered nowhere is named when the retire is done, and Today's card comes back when a later
+history shows that the address the retire went to was the lost phone's. A hold that was answered earlier
+does not count for this: the answer must be a fresh one, and say at which address it arrived. When none answers (the
+members are all away), the device has not moved. The next press seeks again, however soon. A hold the pod
+lifted meanwhile lets the ceremony go on without a member's answer: it then speaks from the highest epoch the person's
+own rows prove, live or retired (`standWhereRowsProve`, `membersEpoch.js`). Where that address is retired too, in a circle
+with another member, the retire signs nothing and names the circle.
+
+*What the person writes meanwhile* is kept, unsigned, says what it waits for, and goes by itself (`signHeld` in
+`chatRail.js`). It waits while the chat or the member list of the circle has not answered, and while the address this
+device stands at is retired there on its own membership lane, or while a search runs that may move it (`addressStanding.js`, decided
+2026-12-15). No member answers a retired address, and none says why, so a restored device whose retire is still due names
+both waits on the line: a member's answer, or retiring the other devices. The second question is asked where the line is signed and never by a ceremony: the retire is what moves the
+address. The person's other device is in the same place between a re-key elsewhere and its own new root. An item needs no
+such check: it is served from the new address afterwards.
+
+*Where the runtime does not match this yet:* a re-key run on a device that does not sign for the circle at that
+moment says the next address by announcement only, and retires the old one there only after its own move; a restored device keeps no previous root, so in a circle of two
+nobody else can carry its new address to a member who missed the announcement, and that member's door refuses the
+announcement itself when it comes from the new address. The cases (which act, whether the member was away, a circle of
+two or three) are one table of tests, `addressChangeTable.relay.test.js`. The capability page has each mechanism's files and proofs:
+[`catalogue/keys-devices-and-recovery.md`](catalogue/keys-devices-and-recovery.md).
+
 **Mute hides, eviction refuses.** Muting a person is a view-time filter at the one projection every chat
 surface reads: their messages still land on the log (an append-only record never silently discards), and
 unmuting restores the history intact. Eviction and blocking, by contrast, refuse at the door. Chat
@@ -1659,7 +1839,14 @@ signed in, mirrored to the pod in cache mode, sealed to self with the settings m
 under an **opaque name** only a holder of the owner's key can compute, so the host learns that a resource
 exists and not what it is. It carries the settings mirror's restore gate too: before the first write-through
 it probes the pod copy, and a copy sealed under another key (a fresh install without the phrase) holds rather
-than being overwritten by a one-device list. Without a pod, the pod-less carrier of the same fact is the
+than being overwritten by a one-device list. A copy under OUR key that this device has not read yet (a restored or new
+device signing in after its first start) is MERGED in, its circles taken in, never written over by a newer local clock;
+last-write-wins holds only between copies this device has read (2026-11-28). The mirror attaches when the pod session is
+ready, not only at boot: the sign-in op asks for it (`podSessionReady`), so a phone that signs in in place gets its
+circles in the same start. The pod copy also carries, per circle, the rows the recovery file carries (one snapshot,
+one landing, sealed in the same single body so the host cannot count circles): the circle's rules rows always (its
+name, so a circle whose only member is its maker is listed again), and its member list and this device's own
+announcement unless the person's `pod.carriesMemberLists` says not (on by default since 2026-12-25), so a restore from the pod reaches the circle's members as one from the file does. Without a pod, the pod-less carrier of the same fact is the
 **recovery file** — the registry (and each circle's roster) sealed to the recovery seal, never the root itself, exported and
 imported from My data on both shells. A person with neither loses the list, not the identity.
 
@@ -1730,7 +1917,8 @@ cross-pod integration proof (`apps/basis/test/circlePod2Pod.css.test.js`) declar
 server and fails on a WAC one, which is what keeps this honest rather than aspirational.
 
 **The store rides the pod as a cache feed.** A pod-backed circle's store attaches the pod as a
-read-through, write-behind medium: local is reality, the pod catches up. For the owner's own settings
+write-behind medium: local is reality, the pod catches up. It reads no row back from the pod: any member can
+write there, so a row enters a member's store only as a signed statement its rail judged. For the owner's own settings
 the same idea gets a **restoration gate**: before the attach's bulk flush may touch the pod, a
 read-only probe classifies the blob — openable, missing, sealed-under-another-key, or unreachable —
 and only the first two attach. A key mismatch (a fresh install without the phrase) *holds*, surfaces a
@@ -1759,6 +1947,15 @@ both are compilers to the waist, and so is a peer. Screens, list→detail drill-
 render generically from the declaration; a capability matrix (circle policy × app) decides what shows.
 The coverage snapshot records which op has which surface, and its guard fails when it drifts from the
 manifests (the guard is in the `npm run guards` aggregate, which CI runs as the first job of the merge gate).
+
+**One origin, Basis only.** A browser separates pages by origin (scheme, host and port), never by path: every
+page on an origin shares its storage, and its scripts can use the keys kept there. So the web app's origin runs only
+the Basis bundle. A toolbox's page, a plugin's view, any bundle we did not build gets an origin of its own (the realm
+is the designed form of this); the page loads no script from another origin, not even a library from a CDN; it
+declares a script policy naming only its own scripts; and the main app refuses to run inside another page's frame (a screen address starts there, since Telegram shows
+the screen in a frame). Held by
+`apps/basis/test/webOwnOrigin.test.js`, `apps/basis/test/web/ownWindow.test.js` and the browser spec
+`apps/basis/test-browser/web-own-window.spec.js`. The decision: `docs/decisions.md` 2026-11-18.
 
 **Every op has a default place, by construction.** An op with no bespoke screen is still visible and
 reachable: the **advanced surface** (the settings home → Geavanceerd, behind the developer switch, both platforms) lists exactly the
@@ -1792,7 +1989,16 @@ it works on two separate rails that are deliberately not one:
 
 - **Acting** travels as a signed envelope carrying `{opId, args}` plus the presented token, verified at the
   acting agent's door and dispatched through the ordinary waist. There is no second dispatch path. The
-  view's code is untrusted by construction: it may send anything, and nothing outside its picks verifies.
+  view's code is untrusted by construction: it may send anything, and nothing outside its picks verifies. Each grant
+  carries a **ceiling** the owner picks on the form (an op weight, 1 to `connections.maxWeight`, 3 by default),
+  signed with it on the grants lane (`connectionCeiling.js`). An act up to the ceiling runs; an act above it, up
+  to circle control (weight 5), is offered on the form marked "asks you first" and at the door is **held**: the
+  program hears `{pending, id}`, the owner gets a card in the granting self's "+" thread on the device that took
+  the call, and only a yes runs it, once, as that self (`connectionActing.js`, `connectionYes.js`, the shared
+  `stepUp.js` holder). No, expiry, a newer request or a restart drops it; with the "+" memory off it is refused
+  `not-asked`; the answer op itself is on the door's never list. Keys (weight 6), an act that states no weight,
+  a device op and the withheld ops (`NEVER_DELEGABLE`, `renderA2A.js`) are no connection's: not on the form, and refused at the door before a token
+  is read, so an older grant does not reach them.
 - **Reading** does not travel at all — the view hydrates a **filtered lane of the sealed history mirror**,
   sealed to its key, containing only the sections the owner granted. What crosses the network is a
   **contentless nudge** carrying a lane id and nothing else.
@@ -1811,15 +2017,24 @@ way circle peers exchange circle lanes, so a revoke made on the phone reaches th
 base for that exchange is the add-a-device enrollment: a grant or revoke statement counts only when
 signed by one of the owner's enrolled, unrevoked devices, and on any ordering conflict **revoke wins**.
 This is the running model: the grant registry is a projection folded from the device log's grants
-lane, statements sign with the device-derivation key (the delegation key on an enrolled device; the
-profile key itself on an unenrolled first one — the binding floor every sibling verifies locally),
-an enrolled device's statements carry their root-signed delegation record so a sibling verifies the
+lane, statements sign with the device-derivation key (the delegation key: minted at enrolment, or by the first
+device itself at its first boot; the profile key, which a revoked device keeps, never binds here),
+a device's statements carry their root-signed delegation record so a sibling verifies the
 chain without the owner's registry (the registry supplies only the deny-wins tombstone), and the
 fan targets the device map: each of the owner's enrolled, unrevoked devices at its own device address. Revoke-wins is
 CAUSAL: a grant stands only when every revoke of that view is in its causal past, so a concurrent
 re-grant loses to the revoke it never saw, and re-admitting the view is a deliberate new grant made
 after the merge. Because the device map does not depend on circles, a person in no circles still has
 their devices in reach of each other.
+
+**The companion is your always-on device** (decided 2026-08-19 and 2026-11-10; one definition, here). It is the same
+agent your phone runs, with no screen, joined with add-a-device and speaking as you. Its one defining property is that
+it stays online, so you stay reachable while your phone or browser is away. Your apps run on it as they run on any
+device of yours. Other node-only work (serving a household's agenda files, the media edge, a bot's node) are roles that
+may run on the same machine; the companion is not their broker, and a household bot's node is the bot's, not anyone's
+companion. It is never vital: everything keeps a path without it. In the code it is the box running a person's profile
+(`apps/basis/bin/device-runner.mjs`, the `assistant` role). `apps/companion-node`, the original, had its own key, an
+owner claim and an owner-signed pod token; it is being retired, its parts moving to the device or to roles of their own.
 
 **Who you know belongs to the person too** (2026-09-13). A greeting binds a key on the ONE device it
 landed on, and a card scanned on the phone is a contact on the phone; on a relay the person's address
@@ -1903,8 +2118,9 @@ Two directions are settled and already shaping the work described above:
   boundary, not a product one: each `manifest.js` stays the source of truth every projector reads,
   while the app names become navigation labels inside one unified surface. New functionality means
   adding manifests and projectors to Basis, not standing up new app silos.
-- **The platform is a published surface.** The kernel and substrates ship as versioned
-  `@onderling/*` packages on npm, consumed by external applications — the
+- **The platform is a published surface.** The kernel and substrates are versioned
+  `@onderling/*` packages, meant for npm and for external applications (npm holds one early, incomplete upload; see
+  [`packages.md`](packages.md)) — the
   [feedback app](https://github.com/Onderling/feedback) is the first external tenant and the
   permanent proof that the public surface suffices. More packages publish as their APIs settle;
   the invariants above are enforced by CI fitness functions rather than review discipline.

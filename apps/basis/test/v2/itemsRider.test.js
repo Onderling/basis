@@ -283,11 +283,11 @@ describe('the items lane — snapshots on the device log, heads causally merged'
     wire.length = 0;                                                    // cato was OFFLINE for all of it
 
     const batches = [];
-    const serve = makeFrontierReplay({
+    const serve = makeFrontierReplay({ mayServe: () => true,
       rail: ada.rail, sendToPeer: (a, p) => batches.push(p),
       subtypes: ITEMS_CATCHUP_SUBTYPES, statementsFor: (cid) => ada.rail.catchUpStatements(cid),
     });
-    const pull = makeFrontierReplay({
+    const pull = makeFrontierReplay({ mayServe: () => true,
       rail: cato.rail, sendToPeer: () => {}, subtypes: ITEMS_CATCHUP_SUBTYPES,
     });
     await pull.requestFrom('peer:ada', CIRCLE);                         // cato asks: what ada SERVES is taken only then
@@ -317,11 +317,11 @@ describe('the items lane — snapshots on the device log, heads causally merged'
     await settle();
     ada.eventLog.entries.splice(ada.eventLog.entries.findIndex((e) => e.payload?.body?.subject === 'plant-1'), 1);
     const batches = [];
-    const serve = makeFrontierReplay({
+    const serve = makeFrontierReplay({ mayServe: () => true,
       rail: ada.rail, sendToPeer: (a, p) => batches.push(p),
       subtypes: ITEMS_CATCHUP_SUBTYPES, statementsFor: (cid) => ada.rail.catchUpStatements(cid),
     });
-    const pull = makeFrontierReplay({ rail: cato.rail, sendToPeer: () => {}, subtypes: ITEMS_CATCHUP_SUBTYPES });
+    const pull = makeFrontierReplay({ mayServe: () => true, rail: cato.rail, sendToPeer: () => {}, subtypes: ITEMS_CATCHUP_SUBTYPES });
     await serve.onRequest('peer:cato', { subtype: ITEMS_CATCHUP_SUBTYPES.request, circleId: CIRCLE, frontier: pull.localFrontier(CIRCLE) });
     expect(batches[0]?.statements.map((st) => st.body.payload?.item?.type), 'the plant row must be served').toContain('plant');
   });

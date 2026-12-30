@@ -23,7 +23,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import {
   bootRealAgentNode, connectNodesOverBus, pairCircle, until, teardown, goOffline, goOnline, sendCircleChat } from '../support/pairRealAgents.js';
 
-const GROUP = 'peer-circle';
+let GROUP;
 // `chatEvents` is `EventLog.query()`, which returns MOST-RECENT-FIRST. Reversing here means the rest of
 // the file can talk about conversation order the way a person reads it — and makes the reversal a stated
 // property rather than a silently-passing coincidence.
@@ -43,7 +43,7 @@ describe('4.2 — Anna posts to a circle with Bram online and Cato offline', () 
     await connectNodesOverBus([A, B, C]);
 
     // One circle, both others joined through the REAL join flow.
-    const joinedB = await pairCircle(A, B, { groupId: GROUP, name: 'Peer Circle', handle: 'bram' });
+    const joinedB = await pairCircle(A, B, { setId: (id) => { GROUP = id; }, name: 'Peer Circle', handle: 'bram' });
     expect(joinedB.joined.ok).toBe(true);
     const joinedC = await pairCircle(A, C, { groupId: GROUP, name: 'Peer Circle', handle: 'cato' });
     expect(joinedC.joined.ok).toBe(true);

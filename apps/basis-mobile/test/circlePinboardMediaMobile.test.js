@@ -115,19 +115,24 @@ describe('mobile pinboard media — seals a picked noticeboard image per-circle 
   });
 });
 
-describe('mobile pinboard media — p0/p1 circle: sealed-only, attach hidden', () => {
-  it('a circle with NO seal strategy composes to null → 📎 gating input is null (hidden)', async () => {
-    // p0/p1 resolves no content strategy → createCircleMediaComposition returns null.
+describe('mobile pinboard media — p0/p1 circle: each file its own key; no gateway, attach hidden', () => {
+  it('a circle with NO seal of its own composes with a key per file → 📎 shown (ruled 2026-12-22)', async () => {
+    // p0/p1 resolves no content strategy → each file is sealed with a fresh key carried in the post's line
     const composition = await createCircleMediaComposition({
       circleId: 'circle-p0', getSealStrategy: async () => null,
       localActor: LOCAL_ACTOR, bucket: makeDevMediaBucket(),
     });
-    expect(composition).toBeNull();   // CircleNoticeboard renders `media ? <📎/> : null` → hidden
+    expect(typeof composition.mediaGateway.sealFile).toBe('function');   // CircleNoticeboard renders `media ? <📎/> : null`
+    // …and a seal that could not be resolved composes to nothing → hidden
+    expect(await createCircleMediaComposition({
+      circleId: 'circle-p0', getSealStrategy: async () => { throw new Error('pod down'); },
+      localActor: LOCAL_ACTOR, bucket: makeDevMediaBucket(),
+    })).toBeNull();
   });
 
   it('the wrapper REFUSES an attachment when no media gateway (sealed-only, no plaintext fallback)', async () => {
     const cs = vi.fn().mockResolvedValue({ ok: true });
-    // getMedia resolves null (p0/p1) — even if the 📎 were somehow reachable, the seal is refused.
+    // getMedia resolves null (a seal that could not be resolved) — even if the 📎 were reachable, the seal is refused.
     const scoped = scopePinboardCallSkill(cs, 'circle-p0', async () => null, async () => null);
     await expect(scoped('pinboard', 'postRequest', { text: 'x', attachments: [pickedImage()] }))
       .rejects.toThrow(/media-gateway-unavailable/);

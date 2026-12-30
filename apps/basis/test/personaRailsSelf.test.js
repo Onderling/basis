@@ -15,7 +15,7 @@ import { createRealHouseholdAgent } from '../src/web/realAgent.js';
 import { EventLog } from '../src/eventLog.js';
 import { initialState as createInitial, finalSubmit as createSubmit } from '../src/core/wizards/createGroupState.js';
 
-const Y = 'circle-of-buurt';
+let Y = null;   // the persona's circle: its id is minted by the create, for the persona
 
 describe('a persona\'s circle carries no byte of the default', () => {
   it('every statement this device writes in Y names the persona, never the default', async () => {
@@ -28,11 +28,12 @@ describe('a persona\'s circle carries no byte of the default', () => {
     const B = agent.persona(id);
     const A = agent.identity.chat.pubKey;
 
-    // create Y AS B, through the create wizard's own op path (its persona step binds before the create)
+    // create Y AS B, through the create wizard's own op path (the create mints the id for B and binds B first)
     const state = createInitial();
-    state.groupId = Y; state.name = 'Buurt'; state.purpose = 'test'; state.persona = id;   // the wizard's "founded as"
+    state.name = 'Buurt'; state.purpose = 'test'; state.persona = id;   // the wizard's "founded as"
     const { result } = await createSubmit({ state, callSkill: (a, o, x) => agent.callSkill(a, o, x) });
     expect(result, 'created').toBeTruthy();
+    Y = result.groupId;
 
     // say something in Y, and say who I am there
     await agent.chatRail.appendMessage(Y, { msgId: 'm-1', ts: Date.now(), text: 'hallo buren' });
@@ -59,8 +60,9 @@ describe('a persona\'s circle carries no byte of the default', () => {
     });
     const { id } = await agent.callSkill('agents', 'createProfile', { name: 'Buurt' });
     const state = createInitial();
-    state.groupId = Y; state.name = 'Buurt'; state.purpose = 'test'; state.persona = id;
-    expect((await createSubmit({ state, callSkill: (a, o, x) => agent.callSkill(a, o, x) })).result).toBeTruthy();
+    state.name = 'Buurt'; state.purpose = 'test'; state.persona = id;
+    Y = (await createSubmit({ state, callSkill: (a, o, x) => agent.callSkill(a, o, x) })).result?.groupId;
+    expect(Y).toBeTruthy();
     const B = agent.persona(id);
     expect(agent.circleSelf(Y).webid).toBe(B.chatId.pubKey);
     // the person's circle list (what every launcher reads) holds the circle founded as the persona
@@ -79,7 +81,7 @@ describe('a persona\'s circle carries no byte of the default', () => {
 });
 
 describe('the create wizard founds as the persona', () => {
-  it('binds before the create; a create that fails gives the circle back to the default', async () => {
+  it('hands the persona to the create (the agent\'s seam binds it and gives it back on a failed create); binds nothing itself', async () => {
     const calls = [];
     const callSkill = async (app, op, args) => {
       calls.push(`${app}.${op}:${args?.personaId ?? ''}`);
@@ -87,15 +89,15 @@ describe('the create wizard founds as the persona', () => {
       return { ok: true };
     };
     const state = createInitial();
-    state.groupId = 'c-1'; state.name = 'X'; state.purpose = 'p'; state.persona = 'p-0123456789ab';
+    state.name = 'X'; state.purpose = 'p'; state.persona = 'p-0123456789ab';
     const { state: out } = await createSubmit({ state, callSkill });
     expect(out.submitError).toMatch(/kapot/);
-    expect(calls).toEqual(['household.bindCirclePersona:p-0123456789ab', 'pinboard.createGroupV2:', 'household.bindCirclePersona:']);
+    expect(calls).toEqual(['pinboard.createGroupV2:p-0123456789ab']);
   });
-  it('the default founds as before — no bind at all', async () => {
+  it('the default founds as before — no persona, no bind at all', async () => {
     const calls = [];
     const state = createInitial();
-    state.groupId = 'c-2'; state.name = 'X'; state.purpose = 'p';
+    state.name = 'X'; state.purpose = 'p';
     await createSubmit({ state, callSkill: async (app, op) => { calls.push(`${app}.${op}`); return op === 'createGroupV2' ? { groupId: 'c-2', code: 'x' } : { ok: true }; } });
     expect(calls.some((c) => c.startsWith('household.bindCirclePersona'))).toBe(false);
   });
@@ -108,17 +110,21 @@ describe('never across selves: the circle-less noticeboard post', () => {
       registryBackend: createMemoryBackend(), deviceLog: new EventLog({ initial: [], muted: [] }),
     });
     const { id } = await agent.callSkill('agents', 'createProfile', { name: 'Buurt' });
-    for (const [gid, persona] of [['circle-of-mine', 'default'], [Y, id]]) {
+    const made2 = [];
+    for (const persona of ['default', id]) {
       const st = createInitial();
-      st.groupId = gid; st.name = gid; st.purpose = 't'; st.persona = persona;
-      expect((await createSubmit({ state: st, callSkill: (a, o, x) => agent.callSkill(a, o, x) })).result).toBeTruthy();
+      st.name = persona; st.purpose = 't'; st.persona = persona;
+      const gid = (await createSubmit({ state: st, callSkill: (a, o, x) => agent.callSkill(a, o, x) })).result?.groupId;
+      expect(gid).toBeTruthy();
+      made2.push(gid);
     }
+    Y = made2[1];
     const made = await agent.callSkill('pinboard', 'postRequest', { text: 'wie leent me een ladder', kind: 'request' });
     const postId = made?.itemId ?? made?.id ?? made?.item?.id;
     expect(postId, JSON.stringify(made)).toBeTruthy();
     const holds = async (cid) => !!(await agent.circleStoreFor(cid).get(postId).catch(() => null));
     // it lands in the default's circles (its own, and pinboard's home group) — the default's, by construction
-    expect((await holds('circle-of-mine')) || (await holds('cc-default-circle')), 'it is in a default circle').toBe(true);
+    expect((await holds(made2[0])) || (await holds('cc-default-circle')), 'it is in a default circle').toBe(true);
     expect(await holds(Y), 'never in the persona\'s').toBe(false);
     await agent.shutdown?.();
   }, 60_000);

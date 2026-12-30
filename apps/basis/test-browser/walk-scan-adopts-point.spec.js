@@ -42,6 +42,11 @@ test('a no-relay device adopts the scanned card\'s point and stays reachable aft
     A.page.on('dialog', (d) => { said.push(d.message()); d.accept().catch(() => {}); });
     await A.page.goto('about:blank'); await A.page.goto(`${NO_RELAY_BASE}/${link.slice(link.indexOf('#'))}`);
     await expect(A.page.locator('[data-testid="contact-add-sheet"]'), 'A is asked first').toBeVisible({ timeout: 30_000 });
+    // the sheet names where the first message will go, before the add: B's point is new to A, and nothing is dialled yet
+    const pointLine = A.page.locator('[data-testid="contact-add-point-new"]');
+    await expect(pointLine, 'the sheet names the card\'s point as new').toContainText(new URL(R1).host, { timeout: 10_000 });
+    await expect(pointLine, 'and says whose approval the add is').toContainText('Bea');
+    expect((await relaysOf(A.page)).length, 'reading the card dialled nothing').toBe(0);
     await A.page.locator('.cc-lens__ok').click();
 
     await expect.poll(async () => (await relaysOf(A.page)).some((r) => r.url === R1 && r.connected), { timeout: 30_000, message: 'A is on B\'s relay right after the add' }).toBe(true);

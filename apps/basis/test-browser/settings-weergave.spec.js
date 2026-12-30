@@ -20,9 +20,15 @@ test('the gear opens Instellingen; Weergave holds the appearance settings, Per k
   await page.locator('.cc-persona-button__settings').click();
   const rows = page.locator('.cc-settings__row');
   await expect(rows.first(), 'the home lists the groups').toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.cc-settings__per-circle'), 'Per kring is the last row').toBeVisible();
+  await expect(page.locator('.cc-settings__per-circle'), 'Per kring closes the This app band').toBeVisible();
+  // the settings pages stand in the frame by the shared rule (SETTINGS_PAGE_CHROME): the bar, no tab lit, no gear
+  await expect(page.locator('.circle-tabbar__tab').first(), 'the tab bar shows on Settings').toBeVisible();
+  await expect(page.locator('.circle-tabbar__tab.is-active'), 'no tab is lit: Settings is on none').toHaveCount(0);
+  await expect(page.locator('.cc-persona-button__settings'), 'the gear is not on the screen it opens').toHaveCount(0);
 
   await page.locator('.cc-settings__group--appearance').click();
+  await expect(page.locator('.circle-tabbar__tab.is-active'), 'a group lights no tab either').toHaveCount(0);
+  await expect(page.locator('.cc-persona-button__settings'), 'nor shows the gear').toHaveCount(0);
   for (const id of ['theme', 'language', 'start-screen']) {
     await expect(page.locator(`[data-section="${id}"]`), id).toBeVisible({ timeout: 15_000 });
   }

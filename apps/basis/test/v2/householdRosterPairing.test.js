@@ -81,7 +81,8 @@ describe('bindCircleAddressKeysFor — the peer → kringen index is complete at
       identity: { pubKey: 'me' },
       registerPeerAddress: () => {},
       callSkill: async (_app, op) => (op === 'listGroupMembers' ? { members } : {}),
-      _circleGroupsIndex: { add: (circleId, webid) => edges.push([circleId, webid]) },
+      // the index's one write: a circle's members are exactly what a read named (GroupsIndex.setCircle)
+      _circleGroupsIndex: { setCircle: (circleId, webids) => { for (const w of new Set(webids.filter((x) => typeof x === 'string' && x))) edges.push([circleId, w]); } },
     };
   }
 
@@ -118,7 +119,7 @@ describe('bindCircleAddressKeysFor — the peer → kringen index is complete at
 
   it('an index that throws never breaks priming — the circle still binds', async () => {
     const agent = mkIndexAgent([{ addr: 'anna' }]);
-    agent._circleGroupsIndex = { add: () => { throw new Error('boom'); } };
+    agent._circleGroupsIndex = { setCircle: () => { throw new Error('boom'); } };
     await expect(bindCircleAddressKeysFor({ agent, circleId: 'k1' })).resolves.toMatchObject({ members: [{ addr: 'anna' }] });
   });
 });
@@ -128,7 +129,7 @@ describe('makeCircleReachable — a fresh joiner PULLS the circle\'s lanes (2026
     identity: { pubKey: 'me' },
     registerPeerAddress: () => {},
     callSkill: async (_app, op) => (op === 'listGroupMembers' ? { members: [{ addr: 'anna' }] } : {}),
-    _circleGroupsIndex: { add: () => {} },
+    _circleGroupsIndex: { setCircle: () => {} },
   });
   it('runs the host\'s pull seam for the circle AFTER registering and binding, and reports it', async () => {
     const order = [];
@@ -137,8 +138,29 @@ describe('makeCircleReachable — a fresh joiner PULLS the circle\'s lanes (2026
       registerCirclePresence: async () => { order.push('register'); },
       pullLanes: async (cid) => { order.push(`pull:${cid}`); },
     });
+    expect(r).toMatchObject({ registered: true });
+    await expect(r.pulling).resolves.toBe(true);
     expect(order).toEqual(['register', 'pull:k1']);
-    expect(r).toMatchObject({ registered: true, pulled: true });
+  });
+  it('settles while the pull is still out: the join waits for its address and its binding, not for the answer', async () => {
+    // A pull is answered by the circle's other members, who may be offline for hours (the relay holds the request).
+    // On a phone the wizard sat 63 s on "connecting" waiting for it; an open circle repaints when the late answer
+    // lands (the browser walk walk-late-pull-repaint), so nothing needs the wait.
+    const order = [];
+    let release;
+    const pending = new Promise((res) => { release = res; });
+    const step = makeCircleReachable({
+      agent: mk(), circleId: 'k1',
+      registerCirclePresence: async () => { order.push('register'); },
+      pullLanes: async (cid) => { order.push(`pull:${cid}`); await pending; },
+    });
+    const settled = await Promise.race([step.then(() => 'settled'), new Promise((res) => setTimeout(() => res('waiting'), 200))]);
+    expect(settled, 'the post-join step waited for the pull').toBe('settled');
+    const r = await step;
+    expect(order, 'the pull still left, after the register').toEqual(['register', 'pull:k1']);
+    expect(r).toMatchObject({ registered: true });
+    release();
+    await expect(r.pulling).resolves.toBe(true);
   });
   it('records the circle\'s CONNECTION POINTS from the invite FIRST — before presence, before the pull (2026-09-21)', async () => {
     // The point used to be recorded by the shells' `onDispatched`, after `onJoined` had already registered presence
@@ -153,8 +175,9 @@ describe('makeCircleReachable — a fresh joiner PULLS the circle\'s lanes (2026
       registerCirclePresence: async () => { order.push('register'); },
       pullLanes: async (cid) => { order.push(`pull:${cid}`); },
     });
+    expect(r).toMatchObject({ points: ['relay'], registered: true });
+    await expect(r.pulling).resolves.toBe(true);
     expect(order).toEqual(['points:k1:wss://kring.example', 'register', 'pull:k1']);
-    expect(r).toMatchObject({ points: ['relay'], registered: true, pulled: true });
     // without an invite (a create, a follow) or without the seam: nothing recorded, nothing broken
     expect((await makeCircleReachable({ agent: mk(), circleId: 'k1', recordPoints: () => { throw new Error('never'); } })).points).toEqual([]);
     expect((await makeCircleReachable({ agent: mk(), circleId: 'k1', invite })).points).toEqual([]);
@@ -162,11 +185,29 @@ describe('makeCircleReachable — a fresh joiner PULLS the circle\'s lanes (2026
   it('a pull that fails costs the join nothing — stated, not swallowed', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const r = await makeCircleReachable({ agent: mk(), circleId: 'k1', pullLanes: async () => { throw new Error('no peer'); } });
-    expect(r.pulled).toBe(false);
+    await expect(r.pulling).resolves.toBe(false);
     expect(warn.mock.calls.some(([m]) => /could not pull its lanes/.test(String(m)))).toBe(true);
     warn.mockRestore();
   });
+  it('says at its first step that this join asks the circle, and gives that back when the pull fails or asks nobody', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const run = async (pullLanes) => {
+      const order = [];
+      const agent = { ...mk(), circleLanesAsked: (cid) => { order.push(`asked:${cid}`); return () => order.push('back'); } };
+      const r = await makeCircleReachable({
+        agent, circleId: 'k1', pullLanes: async () => { order.push('pull'); return pullLanes(); },
+        markPolicyPending: async () => { order.push('mark'); }, registerCirclePresence: async () => { order.push('register'); },
+      });
+      await r.pulling;
+      return order;
+    };
+    const steps = ['asked:k1', 'mark', 'register', 'pull'];
+    expect(await run(async () => [{ status: 'fulfilled', value: { requested: 2 } }])).toEqual(steps);
+    expect(await run(async () => [{ status: 'fulfilled', value: { requested: 0 } }])).toEqual([...steps, 'back']);
+    expect(await run(async () => { throw new Error('no peer'); })).toEqual([...steps, 'back']);
+    vi.restoreAllMocks();
+  });
   it('without a pull seam nothing is pulled and nothing breaks (a host from before)', async () => {
-    expect((await makeCircleReachable({ agent: mk(), circleId: 'k1' })).pulled).toBe(false);
+    await expect((await makeCircleReachable({ agent: mk(), circleId: 'k1' })).pulling).resolves.toBe(false);
   });
 });

@@ -1,11 +1,12 @@
 /**
- * basis v2 — the "Copy log / report a problem" screen (web DOM renderer).
+ * basis v2 — the "Report a problem" screen (web DOM renderer).
  *
  * A thin projector: the text is `logReportView` (src/log/logReport.js), which the mobile shell paints too.
  * The person sees exactly what Copy puts on the clipboard; nothing is sent from here.
  */
 
 import { translatorOr } from '../../src/locales/translatorOr.js';
+import { paintHeader } from './uiParts.js';
 
 export function renderLogReport(container, { text = '', n = 0, t, onBack, win = globalThis } = {}) {
   if (!container) return container;
@@ -13,16 +14,11 @@ export function renderLogReport(container, { text = '', n = 0, t, onBack, win = 
   container.innerHTML = '';
   container.classList.add('cc-logreport');
 
-  const back = document.createElement('button');
-  back.type = 'button';
-  back.className = 'cc-btn cc-btn--quiet cc-logreport__back';
-  back.textContent = tr('circle.back_mydata');
-  back.addEventListener('click', () => { if (typeof onBack === 'function') onBack(); });
-  container.appendChild(back);
-
-  const head = document.createElement('h2');
-  head.textContent = tr('circle.logReport.title');
-  container.appendChild(head);
+  // the page header (the shared part): back to the settings home, where its door is
+  container.appendChild(paintHeader({
+    back: typeof onBack === 'function' ? { label: tr('circle.settings_home.title'), onBack } : null,
+    title: tr('circle.logReport.title'),
+  }, { hooks: { back: 'cc-logreport__back' } }));
 
   const note = document.createElement('p');
   note.className = 'cc-logreport__note';

@@ -12,12 +12,21 @@ import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
+import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';
+import { submitListAdd } from '../../../../basis/src/v2/listsOps.js';
+import { actStateLine } from '../../../../basis/src/v2/actState.js';
+import { listNodeItem } from '../../../../basis/src/v2/itemDelivery.js';
+import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
+import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 
 const typeLabel = (type) => t(`circle.container.type.${type}`);
 
 // `embedded`: painted inside the circle's Lists tab — no back row on its index (the tab bar is the way out)
-export default function CircleListsScreen({ circleId, storeFor, callSkill, onBack, embedded = false, onRefusal = null }) {
+export default function CircleListsScreen({ circleId, storeFor, callSkill, onBack, embedded = false, onRefusal = null, onCircleChanged = null }) {
+  // an entry added here that has not left this device says so (shared: followItemDelivery), asked by the entry's own id
+  // (`listNodeItem`); a new function when a line moves, so the tab repaints
+  const deliveryOf = useItemDeliveryOf(circleId ?? null);
   // a tap the circle refused (its capability set, asked at the waist: L1042) is told by the launcher, as a typed line's
   const told = (r) => { if (r?.refusal?.layer === 'availability') onRefusal?.(r.refusal); return r; };
   const theme = useTheme();
@@ -32,12 +41,13 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
   const [pendingHint, setPendingHint] = useState(null);// the chosen child type for the pending add (from the picker)
   const [pendingPick, setPendingPick] = useState(null);// { node, kinds } — a container awaiting a TYPE choice
   const [addText, setAddText] = useState('');
+  const [addLine, setAddLine] = useState(null);   // why the last add did not go (the shared act line), under the kept text
 
   useEffect(() => {
     let alive = true;
     (async () => {
       // THE CIRCLE'S OWN STORE — the same one the waist ops write to and the rail carries. This screen
-      // used to build a service over a DataSource of its own (`cc-circle-lists-cache`), so a list made in
+      // used to build a service over a DataSource of its own (`basis.circle-lists-cache`), so a list made in
       // the conversation was invisible here and one made here reached nobody: two stores for one circle,
       // which the architecture names as a defect outright.
       if (!alive) return;
@@ -47,14 +57,39 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
     return () => { alive = false; };
   }, []);
 
+  // the screen READS through the shared look (`lookContainers` / `lookTree` over `circleStorePeek`), as web's lists panel
+  // does: before the circle's store is built they show nothing, and the agent says the circle changed when it opens one,
+  // which the follow below hears. Its writes go through the waist (`callSkill`), which opens the circle.
   const reloadContainers = useCallback(async () => {
-    if (svcRef.current) setContainers(await svcRef.current.listContainers(circleId));
+    if (svcRef.current) { try { setContainers(await svcRef.current.lookContainers(circleId)); } catch { setContainers([]); } }
   }, [circleId]);
   const reloadTree = useCallback(async (listId) => {
-    if (svcRef.current) setTree(await svcRef.current.tree(circleId, listId));
+    if (svcRef.current) { try { setTree(await svcRef.current.lookTree(circleId, listId)); } catch { setTree(null); } }
   }, [circleId]);
 
   useEffect(() => { if (ready) reloadContainers(); }, [ready, reloadContainers]);
+  // A list or entry a member made LANDS here without leaving the tab (the agent's change feed; web follows the same one
+  // through the same follower). Not while the person is typing: a re-read never takes a half-typed name away.
+  const typingRef = useRef(false);
+  typingRef.current = !!(newName || addText);
+  const openListRef = useRef(null);
+  openListRef.current = openList;
+  // the host hands a fresh arrow each render: kept in a ref so the follow is made once per circle, not per render
+  // (the effect's return is the stop, so a follower never outlives the screen or its circle)
+  const feedRef = useRef(onCircleChanged);
+  feedRef.current = onCircleChanged;
+  const hasFeed = typeof onCircleChanged === 'function';
+  useEffect(() => {
+    if (!ready || !hasFeed) return undefined;
+    return followCircleChanges({
+      onCircleChanged: (fn) => feedRef.current?.(fn) ?? (() => {}), circleId,
+      onChange: () => {
+        if (typingRef.current) return;
+        reloadContainers();
+        if (openListRef.current?.id) reloadTree(openListRef.current.id);
+      },
+    });
+  }, [ready, hasFeed, circleId, reloadContainers, reloadTree]);
 
   const createContainer = useCallback(async (kind) => {
     const v = newName.trim();
@@ -80,17 +115,20 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
     const { ambiguous, kinds } = svcRef.current.addKinds(node.type);
     if (ambiguous) { setPendingPick({ node, kinds }); setPendingAdd(null); }
     else { setPendingAdd(node.id); setPendingHint(null); setPendingPick(null); }
-    setAddText('');
+    setAddText(''); setAddLine(null);
   }, []);
 
   const submitAdd = useCallback(async () => {
-    const v = addText.trim(); const target = pendingAdd; const hint = pendingHint;
-    setPendingAdd(null); setPendingHint(null); setAddText('');
-    if (v && target && svcRef.current && openList) {
-      told(await callSkill?.('lists', 'addToList', { circleId, list: target, text: v, ...(hint ? { kind: hint } : {}) }, { door: 'tap' }));
-      reloadTree(openList.id);
-    }
-  }, [addText, pendingAdd, pendingHint, circleId, openList, reloadTree]);
+    if (!svcRef.current || !openList) return;
+    // the add through the one op; the typed text goes only when it answered ok (submitListAdd, the web's too)
+    const { result, keepText } = await submitListAdd({ callSkill, circleId, target: pendingAdd, text: addText, hint: pendingHint });
+    if (result) told(result);
+    setAddText(keepText);
+    // a refusal says so in the one act line (an availability refusal is said by `told` already)
+    setAddLine(result && result.ok === false && result.refusal?.layer !== 'availability' ? (actStateLine({ state: 'failed', result }, { t })?.text ?? null) : null);
+    if (!keepText) { setPendingAdd(null); setPendingHint(null); }
+    reloadTree(openList.id);
+  }, [addText, pendingAdd, pendingHint, circleId, openList, reloadTree, callSkill]);
 
   const onRowAction = useCallback(async (op, node) => {
     if (!svcRef.current || !openList) return;
@@ -110,6 +148,7 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
           ))}
           {node.canAdd ? <Chip accent label={t('circle.container.add')} onPress={() => onAdd(node)} /> : null}
         </View>
+        <ItemDeliveryLine presentation={deliveryOf(listNodeItem(node, circleId))} itemId={node.id ?? ''} />
         {(node.children || []).map((c) => renderNode(c, depth + 1))}
       </View>
     );
@@ -166,6 +205,7 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
                 <Pressable style={styles.create} onPress={submitAdd} testID="lists-add-submit"><Text style={styles.createText}>{t('circle.lists.create')}</Text></Pressable>
               </View>
             ) : null}
+            {pendingAdd && addLine ? <Text style={styles.empty} accessibilityLiveRegion="polite" testID="lists-add-line">{addLine}</Text> : null}
           </>
         )}
       </ScrollView>

@@ -86,7 +86,7 @@ test('v0.1.18 on the live build: a leave travels, a leave follows, and a disclos
     expect(phrase, 'the phrase is readable on A').toBeTruthy();
     A2 = await boot(browser, 'A(dev2)');
     const enrolled = await A2.page.evaluate(async ([uri, words]) => {
-      localStorage.setItem('onderling.enrollOffer', uri);
+      localStorage.setItem('basis.enrollOffer', uri);
       return window.onderlingCall('household', 'enrollDevice', { mnemonic: words, label: 'walk-dev2' });
     }, [offer.uri, phrase]);
     expect(enrolled?.ok, JSON.stringify(enrolled)).toBe(true);
@@ -103,7 +103,7 @@ test('v0.1.18 on the live build: a leave travels, a leave follows, and a disclos
     await call(A.page, 'agents', 'setProfileDisclosure', { id: 'default', contextId: gid, key: 'place', enabled: true });
     // through the real button (Mij → persona's → "Share to this circle"), as a person does
     const closePanel = async (page) => {
-      const x = page.locator('.cc-screen-panel__close');
+      const x = page.locator('.cc-screen-panel__close, .cc-window__close');
       if (await x.count()) { await x.first().click(); await page.waitForTimeout(1200); }
     };
     const pressShare = async () => {
@@ -111,7 +111,7 @@ test('v0.1.18 on the live build: a leave travels, a leave follows, and a disclos
       await gotoCircles(A.page);
       await A.page.locator('.cc-persona-button__button').click();
       await A.page.waitForTimeout(1500);
-      await A.page.locator('.circle-screen__identity-edit').first().click();
+      await A.page.locator('.cc-persona-panel__name').first().click();
       await A.page.waitForTimeout(2500);
       // SCOPED TO THIS CIRCLE'S ROW. `.first()` on the button and `.first()` on the status are two
       // independent selectors over a table with a row per circle — they are not necessarily the same row,

@@ -64,7 +64,6 @@ describe('the circle types, on the phone', () => {
 
   for (const c of CASES) {
     (c.pod && !HAVE_POD ? it.skip : it)(`${c.type}: made in the wizard, a member's message reaches the other member, and the send took its branch`, async () => {
-      const circle = `types-phone-${c.policy}-${Date.now()}`;
       const text = `${c.type}: de vergadering is om acht uur`;
       relay = await startJourneyRelay();
       anna = await bootMobileNode({ name: 'anna', relayUrl: relay.url });
@@ -74,8 +73,10 @@ describe('the circle types, on the phone', () => {
       bram.onJoined = bram.bundle.onCircleJoined;
       if (c.pod) { await signedIn(anna, 'A'); await signedIn(bram, 'B'); }
 
-      const groupPodUri = c.pod ? `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/${circle}/` : null;
-      const { created, state: made } = await createCircle(anna, { groupId: circle, name: `Soort ${c.type}`, storage: c.storage, groupPodUri, handle: 'anna' });
+      // the pod folder is the person's to name (the wizard's field), never made from the id: the create mints that. With a
+      // space, as a person types one: it goes on encoded, the same for Anna's writes, the invite and Bram's reads
+      const groupPodUri = c.pod ? `${process.env.CSS_A_WEBID.replace(/profile\/card#me$/, '')}circles/soort ${c.type}-${Date.now().toString(36)}/` : null;
+      const { created, groupId: circle, state: made } = await createCircle(anna, { name: `Soort ${c.type}`, storage: c.storage, groupPodUri, handle: 'anna' });
       await anna.persistPolicy(circle, policyPatchFromState(made));
       await anna.openCircle(circle);
       expect((await anna.callSkill('pinboard', 'getCircleStoragePolicy', { groupId: circle }))?.policy, 'the circle has the type the radio gave it').toBe(c.policy);

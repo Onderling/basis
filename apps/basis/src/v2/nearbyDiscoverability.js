@@ -86,6 +86,14 @@ export function makeNearbySessionAdapter({
     /** Back from quiet to announced, the view still open. */
     goVisible() { apply(DISCOVERABILITY.PUBLISH, 'unquiet'); },
 
+    /**
+     * Hide on the open view, or stop: hiding (Quiet, or appearing as nobody) the device opens no link, answers no
+     * hello and closes every link but its siblings'; at rest and when announced it does not hide.
+     */
+    setHiding(on) {
+      try { control?.setHiding?.(on === true); } catch (err) { try { onError?.(err, 'hiding'); } catch { /* diagnostics only */ } }
+    },
+
     /** The full radio switch, off: nothing browsed, nothing announced, the transport disconnected. */
     radioOff() { apply(DISCOVERABILITY.OFF, 'radio-off'); },
 

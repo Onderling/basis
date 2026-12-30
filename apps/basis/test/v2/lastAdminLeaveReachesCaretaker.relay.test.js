@@ -11,7 +11,7 @@ import { startJourneyRelay } from '../support/testRelay.js';
 import { bootAppCircle, rosterOf, hasMember, untilTrue } from '../../../e2e-journeys/journeys/_app.mjs';
 import { MEMBERSHIP_BROADCAST } from '../../src/v2/membershipRail.js';
 
-const CIRCLE = 'last-admin-leave-reaches-caretaker';
+let CIRCLE;
 const roleIn = (rows, pubKey) => rows.find((m) => m?.webid === pubKey)?.role ?? null;
 
 describe('the last admin leaves and the copy to the caretaker is lost', () => {
@@ -20,7 +20,7 @@ describe('the last admin leaves and the copy to the caretaker is lost', () => {
 
   it('the caretaker still learns it is admin: a member who landed it tells the circle', async () => {
     relay = await startJourneyRelay();
-    circle = await bootAppCircle({ relayUrl: relay.url, circleId: CIRCLE, handles: ['anne', 'bram', 'cato'] });
+    circle = await bootAppCircle({ relayUrl: relay.url, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
     expect(roleIn(await rosterOf(bram, CIRCLE), anne.pubKey), 'anne founded it: the one admin').toBe('admin');
     // each of bram and cato drops the LEAVER's own copy of the leave when the fold would make THEM the caretaker

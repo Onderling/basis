@@ -48,6 +48,11 @@ export function createCircleControlAgent({
   podAgents = {},
   // whether this device may establish the circle's first key (only a device whose self may admit)
   mayEstablish = true,
+  // the key lane's highest version, and whether a rotation may be made now (createControlAgent)
+  highestSeen = null,
+  mayRotate = null,
+  formerKeys = null,
+  onListed = null,
 } = {}) {
   if (!circleId) throw new Error('createCircleControlAgent: circleId is required');
   if (!SEALED_POSTURES.has(storagePosture)) return null;   // p0/p1 → no sealing, no control agent
@@ -62,7 +67,10 @@ export function createCircleControlAgent({
     // Grant members access to the WHOLE circle container — they need to read both
     // the per-recipient-wrapped group key (`${root}/.keys/`) AND the sealed content
     // (everything's encrypted, so a shared READ is safe) for true multi-device.
+    // They write the content; the key container they only READ: the pod's owner alone writes the group key, so
+    // another app version on a member's device cannot wrap it to a key of its choosing or rotate a holder out.
     containerUri: `${root}/`,
+    keyContainerUri: `${root}/.keys/`,
     keyStore,
     controllerKey,
     modes: ['read', 'write'],
@@ -74,6 +82,10 @@ export function createCircleControlAgent({
     groupId: circleId,
     podAgents,
     mayEstablish,
+    highestSeen,
+    mayRotate,
+    formerKeys,
+    onListed,
   });
 
   return {
@@ -83,6 +95,12 @@ export function createCircleControlAgent({
     agent,
     keyStore,
     bootstrap:    () => agent.bootstrap(),
+    settleOwnKey: () => agent.settleOwnKey(),
+    lateKeys:     (a) => agent.lateKeys(a),
+    takeLateKeys: (a) => agent.takeLateKeys(a),
+    rotateAbove:  (a) => agent.rotateAbove(a),
+    /** The key container made owner-write-only, once per agent: what the key owner's audience round asks at its start. */
+    keysOwnerOnly: () => agent.keysOwnerOnly(),
     /**
      * Put a saved key resource back ONLY where the pod holds none (the in-memory pod after a reload), through the one
      * key-resource write. Where the pod holds a file it wins: a saved copy is never written over it (a copy older than
@@ -104,6 +122,7 @@ export function createCircleControlAgent({
     // the key-event sink like any membership change.
     grantRecipient:  (a) => agent.grantRecipient(a),
     revokeRecipient: (a) => agent.revokeRecipient(a),
+    revokeRecipients: (a) => agent.revokeRecipients(a),
 
     /**
      * Resolve the circle's CONTENT seal/open strategy once the caller's group key

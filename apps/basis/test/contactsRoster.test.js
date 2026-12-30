@@ -2,13 +2,15 @@
  * contactsRoster — the Contacten roster DOM render (feedback-extension).
  * @vitest-environment happy-dom
  */
+import basisManifest from '../manifest.js';
+import { addWindowFor } from '../src/v2/addWindows.js';
 import { describe, it, expect, vi } from 'vitest';
 import { renderContactsRoster } from '../web/v2/contactsRoster.js';
 
 const ctx = (over = {}) => ({ doc: document, t: (k, v) => (v ? `${k}:${JSON.stringify(v)}` : k), ...over });
 
 describe('renderContactsRoster', () => {
-  it('renders a bot row with the 🤖 icon + skill count + an open button', () => {
+  it('renders a bot row with the 🤖 icon + skill count; a tap on the row opens it (no separate Open button)', () => {
     const onOpen = vi.fn();
     const el = renderContactsRoster(document.createElement('div'), {
       contacts: [{ contactId: 'https://bot.example', name: 'Feedback bot', isBot: true, skillCount: 2, reachable: true }],
@@ -21,7 +23,8 @@ describe('renderContactsRoster', () => {
     expect(row.querySelector('.cc-contacts__name').textContent).toBe('Feedback bot');
     expect(row.querySelector('.cc-contacts__meta').textContent).toContain('circle.contacts.skills:2');
 
-    row.querySelector('.cc-contacts__open').click();
+    expect(row.querySelector('.cc-contacts__open')).toBeNull();
+    row.click();
     expect(onOpen).toHaveBeenCalledWith('https://bot.example');
   });
 
@@ -66,16 +69,17 @@ describe('renderContactsRoster', () => {
     expect(el.querySelector('.cc-contacts__list')).toBeNull();
   });
 
-  it('renders an "Add a bot" button only when onAdd is supplied, and fires it', () => {
-    const onAdd = vi.fn();
+  it('renders the "+ Add" only when its window and onAddText are supplied, and it opens the window', () => {
     const without = renderContactsRoster(document.createElement('div'), { contacts: [], ...ctx() });
     expect(without.querySelector('.cc-contacts__add')).toBeNull();
 
-    const withAdd = renderContactsRoster(document.createElement('div'), { contacts: [], ...ctx(), onAdd });
+    const withAdd = renderContactsRoster(document.createElement('div'), { contacts: [], ...ctx(), addWindow: addWindowFor(basisManifest, 'contacts'), onAddText: () => {} });
     const btn = withAdd.querySelector('.cc-contacts__add');
-    expect(btn.textContent).toBe('circle.contacts.add');
+    expect(btn.textContent).toBe('circle.add_window.button');
     btn.click();
-    expect(onAdd).toHaveBeenCalled();
+    const w = document.querySelector('[data-testid="add-window-contacts"]');
+    expect(w).not.toBeNull();
+    w.querySelector('.cc-window__close').click();
   });
 });
 

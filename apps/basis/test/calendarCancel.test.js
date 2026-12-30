@@ -11,7 +11,7 @@ describe('makeHandleCalendarCancel', () => {
     const publishEvent = vi.fn();
     const handle = makeHandleCalendarCancel({ callSkill, publishEvent });
     await handle('peerAddr', { eventId: 'e-1', title: 'Lunch' });
-    expect(callSkill).toHaveBeenCalledWith('calendar', 'cancelEvent', { id: 'e-1', actor: 'peerAddr' });
+    expect(callSkill).toHaveBeenCalledWith('calendar', 'cancelEvent', { id: 'e-1', actor: 'peerAddr', from: 'peerAddr' });
     expect(publishEvent).toHaveBeenCalledTimes(1);
     expect(publishEvent.mock.calls[0][0]).toMatchObject({ app: 'calendar', type: 'notification' });
   });

@@ -40,8 +40,9 @@
 // across its circles; who wants it otherwise uses a persona per circle. A verifier takes the member from the ROW it
 // writes or reads (never from a field that travels with the proof), so a carrier who re-attributes a proven address
 // to another member breaks the proof.
-import { verifyCeremonyCommitmentDeclaration } from './ceremonyCommitment.js';
-import { signCircleLink, signCircleLinkFromSeed, verifyCircleLink } from './circleLink.js';
+import { circleLinkMessage, signCircleLink, signCircleLinkFromSeed, verifyCircleLink } from './circleLink.js';
+import { processSignatureMemo } from '../security/signatureMemo.js';
+import { signWithPersonKey } from './personKey.js';
 import { deriveCircleAddress } from './circleAddress.js';
 
 /**
@@ -72,7 +73,7 @@ export const CIRCLE_ADDRESS_ANNOUNCE_KIND = 'circle-address-announce';
  */
 export function circleAddressAnnouncement({
   circleId, memberWebid, circleAddress, circleAddressProof, personaProperties,
-  ceremonyCommitment, ceremonyCommitmentProof, primary,
+  primary, memberProof, personKeyStatement,
 } = {}) {
   const s = (v) => (typeof v === 'string' ? v : '');
   const out = {
@@ -85,13 +86,14 @@ export function circleAddressAnnouncement({
   // Not covered by the address proof (the same roster-level trust as the release below): the worst a relaying
   // carrier can do with it is put one of the member's own proven addresses first. Absent unless true.
   if (primary === true) out.primary = true;
-  // The member's CEREMONY COMMITMENT for this circle (who may retire this address: the owner root — see
-  // ceremonyCommitment.js), declared by the device and signed with the circle key the address proves, so a
-  // relaying carrier cannot substitute it. Optional on the wire; verified when present.
-  if (typeof ceremonyCommitment === 'string' && ceremonyCommitment && typeof ceremonyCommitmentProof === 'string' && ceremonyCommitmentProof) {
-    out.ceremonyCommitment = ceremonyCommitment;
-    out.ceremonyCommitmentProof = ceremonyCommitmentProof;
-  }
+  // the MEMBER's own key over the same link message (`memberProof`): the address proof is signed by the address's key,
+  // which anyone can mint for any member; only this one says the member gave the address. Passed on unchanged.
+  if (typeof memberProof === 'string' && memberProof) out.memberProof = memberProof;
+  // …and the signed statement that made that person key version current in this circle (a root-revealed `person-key`
+  // statement of the membership lane), when the proof's version is newer than a receiver may have folded: the receiver
+  // hands it to its own lane, which checks it as it checks any catch-up, and nothing here is trusted for carrying it
+  if (personKeyStatement && typeof personKeyStatement === 'object' && personKeyStatement.body && typeof personKeyStatement.body === 'object'
+    && typeof personKeyStatement.sig === 'string' && personKeyStatement.sig) out.personKeyStatement = personKeyStatement;
   // Only a non-empty plain object rides — never an array, never junk, and absent when empty so the
   // wire shape is byte-identical to a release-less announcement (conservation).
   if (personaProperties && typeof personaProperties === 'object' && !Array.isArray(personaProperties)
@@ -115,7 +117,8 @@ export function circleAddressAnnouncement({
  * @returns {{circleId, memberWebid, circleAddress, circleAddressProof}|null}
  */
 export function ownCircleAddressAnnouncement({
-  circleId, memberWebid, circleAddressFor, signCircleAddress, ceremonyCommitmentFor = null, signCeremonyCommitment = null, primary = false,
+  circleId, memberWebid, circleAddressFor, signCircleAddress, primary = false,
+  memberProofFor = null, personKeyStatementFor = null,
 } = {}) {
   if (typeof circleAddressFor !== 'function' || typeof signCircleAddress !== 'function') return null;
   if (typeof circleId !== 'string' || !circleId) return null;
@@ -125,18 +128,20 @@ export function ownCircleAddressAnnouncement({
     if (typeof circleAddress !== 'string' || !circleAddress) return null;
     const circleAddressProof = signCircleAddress(circleId, circleAddress, memberWebid);
     if (typeof circleAddressProof !== 'string' || !circleAddressProof) return null;
-    // The ceremony commitment rides when the host can declare one (it knows its owner root's public key)
-    // and sign the declaration with this circle's key. A host that cannot announces the address alone.
-    let commitment = null; let commitmentProof = null;
-    if (typeof ceremonyCommitmentFor === 'function' && typeof signCeremonyCommitment === 'function') {
-      try {
-        commitment = ceremonyCommitmentFor(circleId) ?? null;
-        commitmentProof = commitment ? signCeremonyCommitment(circleId, circleAddress, commitment) : null;
-      } catch { commitment = null; commitmentProof = null; }
+    // …and the member's own key signs the same message (every device of the member holds it: an enrolled one too)
+    let memberProof = null;
+    if (typeof memberProofFor === 'function') {
+      try { memberProof = memberProofFor(circleId, circleAddress, memberWebid) ?? null; } catch { memberProof = null; }
+    }
+    // …with the statement that made the vouching version current, so a member who has not folded it yet can
+    let personKeyStatement = null;
+    if (typeof memberProof === 'string' && memberProof && typeof personKeyStatementFor === 'function') {
+      try { personKeyStatement = personKeyStatementFor(circleId, memberProofVersion(memberProof)) ?? null; } catch { personKeyStatement = null; }
     }
     return circleAddressAnnouncement({
       circleId, memberWebid, circleAddress, circleAddressProof, primary,
-      ...(commitment && commitmentProof ? { ceremonyCommitment: commitment, ceremonyCommitmentProof: commitmentProof } : {}),
+      ...(typeof memberProof === 'string' && memberProof ? { memberProof } : {}),
+      ...(personKeyStatement ? { personKeyStatement } : {}),
     });
   } catch {
     return null;   // no signable address → announce nothing, exactly as `ownProvenCircleAddress` does
@@ -194,11 +199,6 @@ export function verifyCircleAddressAnnouncement(announcement, expectedCircleId =
     proof:     a.circleAddressProof,
   });
   if (!proven) return null;
-  // A declared commitment must be signed by the very key the address proves; a bad one voids the whole
-  // announcement rather than being silently dropped (a forged commitment is an attack, not noise).
-  if (a.ceremonyCommitment && !verifyCeremonyCommitmentDeclaration({
-    circleId: a.circleId, circleAddress: a.circleAddress, commitment: a.ceremonyCommitment, proof: a.ceremonyCommitmentProof,
-  })) return null;
   return a;
 }
 
@@ -223,4 +223,58 @@ export function verifyCircleAddressAnnouncements(announcements, expectedCircleId
 
 // Re-exported so a caller that mints announcements does not also have to reach into `circleLink.js`
 // for the signer — the two are one operation from the outside.
+// ── WHO VOUCHES FOR A MEMBER'S ADDRESS: their CURRENT person key (`memberProof`) ───────────────────
+// The address proof is signed by the address's own key, which anyone can mint naming any member. The member's own word
+// that an address is theirs is a signature by their PERSON KEY, the key that rotates at every revoke (personKey.js), and
+// it names the version that signed. Never by the static member key: every device of the person holds that one, a lost
+// or revoked one too, and it never changes. The person key does: once a member folds the rotation, a key a lost device
+// holds vouches for nothing there.
+const MEMBER_PROOF_DOMAIN = 'onderling-member-proof-v2';
+
+/** The bytes a member proof signs: the circle, the address, the member, and the person key version that vouches. */
+export function memberProofMessage(circleId, circleAddress, memberWebid, version) {
+  return new TextEncoder().encode(memberProofText(circleId, circleAddress, memberWebid, version));
+}
+const memberProofText = (circleId, circleAddress, memberWebid, version) => JSON.stringify([MEMBER_PROOF_DOMAIN, circleId, circleAddress, memberWebid, version]);
+
+/**
+ * The member's own word that an address is theirs (`memberProof`), as the wire carries it: `<version>:<signature>`.
+ * @param {{version: number, seed: Uint8Array}|null} personKey  the person key the device holds now
+ * @returns {string|null}  null when the device holds no person key: it vouches for nothing
+ */
+export function signMemberProof(personKey, circleId, circleAddress, memberWebid) {
+  if (!personKey || !Number.isInteger(personKey.version) || personKey.version < 1 || !(personKey.seed instanceof Uint8Array)) return null;
+  if (![circleId, circleAddress, memberWebid].every((v) => typeof v === 'string' && v)) return null;
+  return `${personKey.version}:${signWithPersonKey(personKey.seed, memberProofMessage(circleId, circleAddress, memberWebid, personKey.version))}`;
+}
+
+/** The person key version a member proof names, or null when it is not one. */
+export function memberProofVersion(memberProof) {
+  if (typeof memberProof !== 'string') return null;
+  const m = /^([1-9][0-9]{0,8}):[A-Za-z0-9_\-+/=]+$/.exec(memberProof);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Whether the MEMBER gave this address: `memberProof` is signed by `personKey`, the person key the verifier holds for
+ * them (the row's current one, or the first one their join brought), at that key's version. A proof at any other
+ * version is false: an older one is a key a lost device may hold, a newer one this verifier has not folded yet.
+ * A roster read asks this for every member, every time: the signature check is the process's memo's (a pass is
+ * remembered for exactly these bytes and this key, a refusal never); the version is decided here on every ask.
+ *
+ * @param {{circleId: string, memberWebid: string, circleAddress: string, memberProof?: string}} a
+ * @param {{version: number, pubKey: string}|null} personKey
+ * @returns {boolean}
+ */
+export function verifyMemberProof(a, personKey) {
+  const { circleId, memberWebid, circleAddress, memberProof } = a ?? {};
+  if (![circleId, memberWebid, circleAddress, memberProof].every((v) => typeof v === 'string' && v)) return false;
+  if (!personKey || !Number.isInteger(personKey.version) || typeof personKey.pubKey !== 'string' || !personKey.pubKey) return false;
+  if (memberProofVersion(memberProof) !== personKey.version) return false;
+  const sig = memberProof.slice(memberProof.indexOf(':') + 1);
+  try {
+    return processSignatureMemo().verifierFor('member-proof')(memberProofText(circleId, circleAddress, memberWebid, personKey.version), sig, personKey.pubKey) === true;
+  } catch { return false; }
+}
+
 export { signCircleLink, verifyCircleLink };

@@ -33,7 +33,7 @@ const roster = (n = 12) => [
 const callSkillFor = (rows) => async (app, op) => (op === 'listGroupMembers' ? { members: rows } : null);
 
 function replay({ rail = fakeRail(), askWaitMs = 1000, sent = [] } = {}) {
-  const r = makeFrontierReplay({
+  const r = makeFrontierReplay({ mayServe: () => true,
     rail,
     sendToPeer: (addr, payload) => { sent.push({ addr, payload }); },
     subtypes: SUBTYPES,
@@ -57,6 +57,21 @@ describe('a content lane asks three members per circle', () => {
     expect(a[0]).toBe(SIBLING);
     expect(a.filter((x) => /^a\d+$/.test(x)).length, 'three others').toBe(3);
     expect(a).not.toContain(MINE);
+  });
+
+  it('three MEMBERS, each at every address on their row: a member with two addresses is still one of the three', async () => {
+    vi.useFakeTimers();
+    const rows = [{ webid: ME, circleAddress: MINE }, ...Array.from({ length: 5 }, (_, i) => ({ webid: `w${i}`, circleAddress: `a${i}`, circleAddresses: [`a${i}`, `b${i}`] }))];
+    const { r, sent } = replay();
+    await r.requestCircle(CIRCLE, { callSkill: callSkillFor(rows) });
+    const first = asked(sent);
+    const members = new Set(first.map((x) => x.slice(1)));
+    expect(members.size, 'three members').toBe(3);
+    expect(first.length, 'each at both addresses').toBe(6);
+    // the second address answers: that is the member's answer, nobody more is asked
+    await r.onBatch(first.find((x) => x.startsWith('b')), { subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(asked(sent).length).toBe(6);
   });
 
   it('the pick differs between starts (picked at random by this device)', async () => {
@@ -126,8 +141,34 @@ describe('a content lane asks three members per circle', () => {
 describe('serving: nothing missing is an answer too', () => {
   it('a member with nothing the asker lacks answers with an empty batch, not silence', async () => {
     const sent = [];
-    const r = makeFrontierReplay({ rail: fakeRail([{ hash: 'h0' }]), sendToPeer: (addr, payload) => { sent.push({ addr, payload }); }, subtypes: SUBTYPES });
+    const r = makeFrontierReplay({ mayServe: () => true, rail: fakeRail([{ hash: 'h0' }]), sendToPeer: (addr, payload) => { sent.push({ addr, payload }); }, subtypes: SUBTYPES });
     await r.onRequest('asker', { subtype: SUBTYPES.request, circleId: CIRCLE, frontier: ['h0'], limit: 50 });
     expect(sent.map((s) => s.payload)).toEqual([{ subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false }]);
+  });
+
+  it('widens once when the answers leave a named hole open, and not again for one nobody can fill', async () => {
+    vi.useFakeTimers();
+    const bodies = [{ author: 'x', hash: 'x1' }, { author: 'x', hash: 'x3', parentHash: 'x2' }];
+    const rail = { ...fakeRail(bodies) }; rail.statementsAsArrived = rail.storedStatements;
+    const { r, sent } = replay({ rail });
+    await r.requestCircle(CIRCLE, { callSkill: callSkillFor(roster()) });
+    expect(sent[0].payload.lacks).toEqual(['x2']);
+    const empty = { subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false };
+    await r.onBatch(asked(sent)[1], empty);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(asked(sent).length, 'the first asked lacked it too: three more asked').toBe(7);
+    await r.onBatch(asked(sent)[5], empty);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked(sent).length, 'nobody more at this start').toBe(7);
+  });
+
+  it('does not widen when the first answer fills the named hole', async () => {
+    vi.useFakeTimers();
+    const rail = { ...fakeRail([{ author: 'x', hash: 'x1' }, { author: 'x', hash: 'x3', parentHash: 'x2' }]) }; rail.statementsAsArrived = rail.storedStatements;
+    const { r, sent } = replay({ rail });
+    await r.requestCircle(CIRCLE, { callSkill: callSkillFor(roster()) });
+    await r.onBatch(asked(sent)[1], { subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [{ body: { author: 'x', hash: 'x2', parentHash: 'x1' } }], seq: 0, done: true, more: false });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(asked(sent).length).toBe(4);
   });
 });

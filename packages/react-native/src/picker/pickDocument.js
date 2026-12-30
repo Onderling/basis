@@ -24,6 +24,7 @@
  * @property {string} mime     mimeType reported by the picker (best-effort)
  * @property {number} bytes    file size in bytes (from the picker or derived)
  * @property {string} dataB64  full bytes, base64-encoded (no `data:` prefix)
+ * @property {string} uri      where the picker copied it (a picture is resized from here)
  */
 
 /**
@@ -72,6 +73,7 @@ export async function pickDocument({
         encoding: FileSystem.EncodingType?.Base64 ?? 'base64',
       });
       out.push({
+        uri:     a.uri,   // a picture among the documents is resized from here (resizeImageAt)
         name:    a.name ?? 'document',
         mime:    a.mimeType ?? 'application/octet-stream',
         bytes:   typeof a.size === 'number' ? a.size : Math.floor((dataB64?.length ?? 0) * 0.75),

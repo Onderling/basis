@@ -7,12 +7,13 @@
 Every guard is one machine-checked **design claim**. This index IS the map of what the system is
 designed to be — a claim without a guard is exactly where the code silently drifts from the design.
 
-## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 85
+## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 100
 
 | Guard | Id | Pins (the design claim) |
 |---|---|---|
 | `agent-count` | — | the basis agent constructs exactly the listed in-process agents, and the list only SHRINKS |
 | `alpha-surface` | — | a hidden surface cannot creep back into a shell by accident |
+| `android-release-surface` | — | what a phone build a person installs may connect over and ask for |
 | `api-docs` | — | the API-appendix drift guard (source JSDoc ↔ docs/api/), in the `npm run guards` aggregate |
 | `architecture-date` | — | docs/architecture.md carries a "Last updated: YYYY-MM-DD" line, and every change to the |
 | `architecture-reality` | — | docs/architecture.md describes what RUNS. It carries no plans, no considerations, no history of who |
@@ -21,15 +22,18 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `branch-hygiene` | — | the trunk and the release branch move by MERGE, not by commits typed on them |
 | `browser-specs-assert` | — | every spec in apps/basis/test-browser/ asserts something |
 | `callskill-literals` | — | a literal `callSkill('group', 'op')` must name an op some manifest declares |
+| `capability-row-words` | — | every capability row a member may decline has a verb word and a noun word, nl and en |
 | `capability-rows` | — | every op is gated by a capability row (ledger L1040 / L1042) |
 | `carrying` | — | the carrying index held to the code (`carrying.mjs`): every server route and store is declared with |
 | `catalogue-ops` | — | every op in every app manifest is named on exactly ONE page of the functionality catalogue |
 | `chat-hints-localised` | — | every op the household assistant can be asked for has a Dutch hint |
 | `ci-runs-guards` | — | the mechanism that runs the checks is itself checked |
 | `circle-store-door` | G-C1 | one store per circle |
+| `code-names-english` | — | CODE NAMES ARE ENGLISH: no new file name or exported name with a Dutch product word in it |
 | `codenames` | — | no internal PLANNING CODENAMES in public code comments or docs |
 | `content-classification` | — | every durable STORE a shell builds is classified in `enrolForgets.js` |
 | `css-tokens` | — | every `var(--name)` in ANY web file (all of apps/basis/web: style.css, inline `cssText` in the JS) is one a… |
+| `data-mark` | — | THE DATA MARK every host writes its history under is the one the declared data breaks give |
 | `decisions` | — | docs/decisions.md is in date order, and every decision docs/architecture.md cites is in it |
 | `default-literal` | — | PRIMARY |
 | `dep-boundaries` | — | Dependency-boundary fitness function — CLAUDE.md invariant #5 |
@@ -41,6 +45,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `hardcoded-strings` | — | CLAIM: every word a person reads on a shipping surface comes from a locale |
 | `host-tick` | — | a host has ONE clock. Nothing in the basis app code keeps an interval of its own |
 | `hosts-literals` | — | every host an app's code names in a URL literal is in that app's manifest `hosts` |
+| `html-sinks` | — | a string handed to the page AS HTML is checked against what a peer can send |
 | `image-entrypoints` | — | an image's entrypoint imports only Node builtins and relative paths |
 | `integration-index` | — | the integration index stays in sync with reality |
 | `journeys-reach-users` | — | a journey walks a corridor a PERSON can walk |
@@ -49,12 +54,15 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `kring-not-cirkel` | — | ONE WORD: "kring". A circle is a "kring" in every Dutch string the person reads; "cirkel" crept back beside… |
 | `lanes-sign-per-circle` | — | a lane module never names the profile identity — a statement on a lane signs with the |
 | `ledger` | — | Fitness function for the open-questions ledger in REMAINING-WORK.md |
+| `lists-ops-declared` | — | every lists op is declared in the lists manifest |
 | `locale-duplicate-keys` | — | NO KEY TWICE IN ONE LOCALE OBJECT. JSON.parse keeps the LAST of two equal keys in one object and drops the … |
 | `locale-key-parity` | — | what one shell SAYS, the other says too, or the difference is a decision |
 | `locale-ownership` | — | a user-facing string is defined in exactly ONE place, and the place is |
+| `log-no-content` | — | no log call is handed an opened message |
 | `manifest-scopes` | — | every writing op declares where it writes; every manifest, the hosts it reaches |
 | `mobile-buttons` | — | the phone's twin of lint-unstyled-buttons: a button on the phone wears the one button family |
 | `my-circle-ids` | — | the circles this device is in are read through ONE reader (`apps/basis/src/v2/myCircleIds.js`) |
+| `no-cookies` | — | Basis keeps no state in cookies (Frits 2026-11-26): one declared exception, red on any other |
 | `no-pinboard-pod-attach` | — | basis never attaches pinboard's own store to a person's pod while what it writes is |
 | `no-relay-literal` | — | the public relay's domain appears nowhere in the tree |
 | `no-relay-word` | — | THE WORD "RELAY" IS NOT SHOWN TO A PERSON |
@@ -68,27 +76,34 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `op-owners` | — | one owner per op. The op ids two or more composed manifests BOTH declare are a baseline that only |
 | `plans-structure` | — | the private plans/ folder keeps the shape it was sorted into (2026-09-25) |
 | `platform-exceptions-declared` | — | a surface one shell paints on purpose and the other does not is DECLARED in |
+| `pod-acp-default` | — | every deploy file that gives the pod server a default configuration gives it ACP |
 | `rails-named-verifier` | — | every signed rail is constructed with a NAMED binding verifier, and the name agrees |
 | `register-bypass` | — | a settable value has ONE home, and it is the register |
 | `resolution-policy` | G-L23 | the DECLARATION LAYER is complete + has no SECOND ordering mechanism |
 | `retired-modules` | — | a RETIRED module must stay dead (the legacy-deletion-after-cutover discipline) |
 | `revocation-resolver` | — | a revocation resolver is taken at CONSTRUCTION; nothing may replace one later |
+| `scan-schemes` | — | every code Basis makes goes through the ONE scan router (Frits 2026-11-20) |
 | `scope-leaks` | — | no CROSS-SCOPE REFERENCE LEAKS in the RN shell screens |
 | `screen-pairing-door` | — | a shell reaches a screen's grant only through the shared pairing, never by itself |
 | `screen-sections` | — | a hand-painted screen whose sections are DECLARED (`apps/basis/src/v2/screenSections.js`) is |
 | `sealed-at-rest` | — | every local store a shell builds is sealed on the way to disk |
-| `sealed-key-value` | — | the KEY-VALUE writes of the shells, the sibling of lint-sealed-at-rest (ledger L1081) |
 | `searchable-sources` | — | every source file must be findable by search |
+| `security-gates` | — | that must then go red; `prove-gates.mjs` does that every night. This is the part a pull request gets: each … |
+| `shapes` | — | a declared shape does not change without its version, and a version does not rise without a reader |
 | `sheet-cap` | — | A PHONE SHEET IS CAPPED IN WINDOW PIXELS, NEVER A PERCENTAGE. A card capped with `maxHeight: '85%'` did not… |
 | `shell-reaches-waist` | — | a shell may COMPOSE the substrate, never CALL it |
 | `shell-seams` | — | web ≡ mobile ≡ box: every shell composes every seam (`shell-seams.mjs` declares them) |
+| `source-reading-tests` | — | a test that reads source code as TEXT is one rung 1 can find |
 | `stale-params` | — | a REGISTERED param that NOTHING reads is dead (the #36 fork of lint-unreached-exports) |
+| `storage-register` | — | every name a shell or the box stores under comes from the one register, and the register |
+| `store-reads` | — | a store never takes what it could not read for "nothing" and saves over it |
 | `switch-names-its-setting` | — | EVERY SWITCH NAMES WHAT IT SETS. A switch a person can flip that changes nothing is a promise unkept |
 | `telegram-imports` | — | the Telegram folder is the BOX's Telegram door, nothing more |
 | `theme-tokens` | — | the web design system's drift guards (theme.css regenerates clean; circle.css uses only defined tokens; no … |
 | `themed-inputs` | — | every text input takes its colours from the theme, never from the platform |
 | `typed-commands-reachable` | — | a command a person can TYPE must have a door, in both shells |
 | `ui-copy-dashes` | — | UI COPY IS PLAIN SENTENCES: NO DASH CONSTRUCTIONS |
+| `ui-parts` | — | screens are painted from the shared parts (src/v2/uiParts.js): one window per shell, and web's |
 | `unbound-names` | — | a Node entry point uses no name that nothing defines |
 | `unconstructed-classes` | — | an exported class that nothing ever `new`s is a liability, not an asset |
 | `ungoverned-user-params` | — | a `kind:user` param that NO register governs advertises settability it |
@@ -97,26 +112,37 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `untrusted-json` | — | JSON that someone else wrote is parsed with `parseUntrustedJson` (@onderling/core) |
 | `web-buttons` | — | no bare <button> in the web shell |
 
-## Named design guards (`G-*`, in fitness tests) · 28
+## Named design guards (`G-*`, in fitness tests) · 37
 
 *From an explicit `@guard [<id>] — <claim>` tag in a fitness test (preferred), or a `G-*` id in a
 `describe(...)` block (fallback). Tag a fitness test with `@guard` to add it here — an id is optional.*
 
 | Id | Claim | Where |
 |---|---|---|
+| G-C1 | a circle owns ONE store: the local write and its publisher are the same object | `apps/basis/test/appTaskFanTwoDevice.test.js` |
+| G-C3 | a task fanned from one device arrives on another device's per-type tasks store | `apps/basis/test/appTaskFanTwoDevice.test.js` |
+| G-DICT | every field the runtime writes on a type is declared on its canonical schema | `packages/item-types/test/taskSchemaSuperset.test.js` |
+| G-L23 | resolution policy is DECLARED per (item-type,field), receiver-enforced, behaviour-preserving | `packages/item-store/test/resolutionPolicy.test.js` |
 | — | a circle owns ONE store: a list entry is an item in the circle's `CircleItemStore`, so it rides | `apps/basis/test/appListFanTwoDevice.test.js` |
 | — | an entry added on A arrives on B | `apps/basis/test/appListFanTwoDevice.test.js` |
 | — | sa.audit and the agent trail read their AUDIT retention window from ONE shared table | `apps/basis/test/auditRetentionAgreement.test.js` |
 | — | what leaves for a toolbox is exactly the tool and its input; a toolbox that is not on is refused before the call; eve… | `apps/basis/test/egressToolbox.test.js` |
-| — | an entry added with a ref and a quantity on A arrives on B with both (the item travels whole) | `apps/basis/test/entryRefQuantity.test.js` |
 | — | a second add of the same thing raises the quantity, never a second entry; the reply says so | `apps/basis/test/entryRefQuantity.test.js` |
+| — | an entry added with a ref and a quantity on A arrives on B with both (the item travels whole) | `apps/basis/test/entryRefQuantity.test.js` |
 | — | list never learns what the thing is: nothing branches on the reference's type | `apps/basis/test/entryRefQuantity.test.js` |
+| — | connection-reads-declare-scope — every read a connection can be granted says what it ranges over | `apps/basis/test/fitness/connectionReadsDeclareScope.test.js` |
 | — | every call, in either shell, of an op the circle's capability check would gate names a person door, or is on the decl… | `apps/basis/test/fitness/tapsNameTheirDoor.test.js` |
 | — | a param declared `form: false` (a thing's reference, filled by a toolbox's choice) is not a field of any form built f… | `apps/basis/test/forms/buildFormSpecProgramOnly.test.js` |
+| — | while the door is locked its stored data holds no usable key: a copy of the browser's database opens to `locked`, a w… | `apps/basis/test/keyDoorLock.test.js` |
+| — | lists switched off are hidden and refused, never deleted; switched on again they come back whole | `apps/basis/test/listsOffHidesKeeps.test.js` |
 | — | one item of EVERY canonical type, written to a circle store on one device, arrives in the | `apps/basis/test/perTypeSyncMatrix.test.js` |
+| — | a row written straight to a circle's pod, with no accepted statement behind it, never reaches a member's store | `apps/basis/test/podRowNeedsAStatement.test.js` |
 | — | a write a circle switched off is refused when tapped, the same refusal as the typed line; a door-less call (plumbing,… | `apps/basis/test/tapAsksTheCircle.test.js` |
 | — | on the booted box, a toolbox's list of things comes with a button each, and tapping one puts that thing on the househ… | `apps/basis/test/toolboxButtons.box.test.js` |
+| — | no two vault names of the storage register land on one box file | `apps/basis/test/v2/boxAgentVaultFile.test.js` |
+| — | relay's and the toolbox page's home-network rules differ only where this file declares it | `apps/basis/test/v2/homeNetworkRulesAgree.test.js` |
 | — | every op is gated by exactly one capability row, and every row gates at least one op | `apps/basis/test/v2/lendCapabilityRows.test.js` |
+| — | forget list of a freshly enrolled device and the start-over's names are read from the storage register, and every reg… | `apps/basis/test/v2/storageRegister.test.js` |
 | — | confirming a claim, editing and sharing an appointment pass the capability gate in a circle that did not switch them off | `apps/basis/test/v2/threeActsRows.test.js` |
 | — | a toolbox's list of things gets one /kies button per thing, and the tap adds THAT thing (its reference, quantity 1) t… | `apps/basis/test/v2/toolboxChoices.test.js` |
 | — | a tool call speaks the recorded wire (card, SendMessage, A2A-Version 1.0, bearer) and every failure ends in ONE code,… | `apps/basis/test/v2/toolboxClient.test.js` |
@@ -124,11 +150,9 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | — | Telegram door and a screen's kernel skill both reach tools.useTool through the gated call, so both write the tool-cal… | `apps/basis/test/v2/toolboxEveryRoute.test.js` |
 | — | toolbox wire is crossed for real: a socket, an HTTP server, the client's own fetch | `apps/basis/test/v2/toolboxOverHttp.test.js` |
 | — | a toolbox word's slot phrase is taken off the line only as whole words at its start or end (longest first, any case),… | `apps/basis/test/v2/toolboxSlots.test.js` |
-| — | a toolbox's key never appears in a reply, a refusal, a log line or the list of tools, and a toolbox with no key on th… | `apps/basis/test/v2/toolboxes.test.js` |
 | — | a placed toolbox is off until the admin's yes; one that is off is refused before any call leaves, and its words reach… | `apps/basis/test/v2/toolboxes.test.js` |
+| — | a toolbox's key never appears in a reply, a refusal, a log line or the list of tools, and a toolbox with no key on th… | `apps/basis/test/v2/toolboxes.test.js` |
+| — | framed by another page, the web app's main shell refuses to start and a screen address starts (its entry asks before … | `apps/basis/test/web/ownWindow.test.js` |
+| — | web app's page loads no script, stylesheet or frame from another origin, and the NKN library it runs is the installed… | `apps/basis/test/webOwnOrigin.test.js` |
 | — | subtask-spawn gate bites — only an authorized actor can spawn under a parent | `packages/item-store/test/spawnSubtask.test.js` |
 | — | a param declares scope (sync) + kind (security); kind:internal is immutable by construction, and set-param gates on kind | `packages/params/test/params.test.js` |
-| G-C1 | a circle owns ONE store: the local write and its publisher are the same object | `apps/basis/test/appTaskFanTwoDevice.test.js` |
-| G-C3 | a task fanned from one device arrives on another device's per-type tasks store | `apps/basis/test/appTaskFanTwoDevice.test.js` |
-| G-DICT | every field the runtime writes on a type is declared on its canonical schema | `packages/item-types/test/taskSchemaSuperset.test.js` |
-| G-L23 | resolution policy is DECLARED per (item-type,field), receiver-enforced, behaviour-preserving | `packages/item-store/test/resolutionPolicy.test.js` |

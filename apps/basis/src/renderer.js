@@ -250,7 +250,9 @@ export function renderReply(reply, opts = {}) {
       name:        typeof (p.name ?? p.filename) === 'string' ? (p.name ?? p.filename) : '',
       mime:        typeof (p.mime ?? p.contentType ?? p.type) === 'string' ? (p.mime ?? p.contentType ?? p.type) : undefined,
       size:        typeof p.size === 'number' && Number.isFinite(p.size) ? p.size : undefined,
-      url:         typeof (p.url ?? p.href) === 'string' ? (p.url ?? p.href) : undefined,
+      // the url comes from whoever answered (a peer's skill can): only a web address becomes the Open link, never a
+      // `javascript:` / `data:` one that would run in this page's origin when clicked
+      url:         typeof (p.url ?? p.href) === 'string' && /^https?:\/\//i.test(p.url ?? p.href) ? (p.url ?? p.href) : undefined,
       description: typeof (p.description ?? p.caption) === 'string' ? (p.description ?? p.caption) : undefined,
     };
   }

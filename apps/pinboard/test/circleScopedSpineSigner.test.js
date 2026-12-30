@@ -2,13 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { AgentIdentity, createSpineAppender, verifySpine, SPINE_STATEMENT_ITEM } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { projectCircleRoster } from '../src/skills/index.js';
+import { foundCircle } from './support/founding.js';
 
 // The circle-scoped spine signer fix (principle 5): statements are signed with a PER-CIRCLE identity, carry
 // the member ref (webid) as the signed `authorRef`, and the roster projection VERIFIES that binding before
 // folding — via the device's own resolver, or the trail's proof-checked circleAddress. Unverifiable → ignored
 // (strengthen-only). Legacy statements (author == ref, no authorRef) fold exactly as before.
 
-const CIRCLE = 'circle:c1';
+let CIRCLE = 'circle:c1';   // a roster case founds its own (core foundingId.js: the id names its founder)
 
 function memStore() {
   let seq = 0; const items = [];
@@ -70,18 +71,21 @@ describe('circle-scoped spine signing (signerFor) — append side', () => {
 describe('roster projection — verified author resolution (read side)', () => {
   it('SELF binding: a circle-key evict by this device folds after resolution via circleSignerFor', async () => {
     const myCircleId = await AgentIdentity.generate(new VaultMemory());
+    const f = await foundCircle();
+    CIRCLE = f.circleId;
+    const ME = f.founder;
     const store = memStore();
-    // mel joined via the trail, admitted by webid:me — which is what makes webid:me the FOUNDER and
-    // therefore able to evict. This used to rely on an admin-role row in the MemberMap; that map
-    // carries no authority any more, so the circle's own record has to say who admitted whom.
-    await store.addItems([redemption('webid:mel', 1000, { confirmedBy: 'webid:me' })]);
-    const emit = createSpineAppender({ store, signerFor: async () => ({ identity: myCircleId, ref: 'webid:me' }) });
+    // ME founded the circle (its creation, signed with the per-circle key, carries the pair whose facts give the id),
+    // which is what lets ME evict; mel joined via the trail, admitted by ME
+    await store.addItems([redemption('webid:mel', 1000, { confirmedBy: ME })]);
+    const emit = createSpineAppender({ store, signerFor: async () => ({ identity: myCircleId, ref: ME }) });
+    await emit({ kind: 'create', circleId: CIRCLE, subject: ME, payload: { joinPair: f.joinPair } });
     await emit({ kind: 'evict', circleId: CIRCLE, subject: 'webid:mel' });
 
-    const memberMapList = [{ webid: 'webid:me' }];   // display only — authority comes from the trail
+    const memberMapList = [{ webid: ME }];   // display only — authority comes from the creation
     const withResolver = await projectCircleRoster({
       store, groupId: CIRCLE, memberMapList,
-      circleSignerFor: async () => ({ identity: myCircleId, ref: 'webid:me' }),
+      circleSignerFor: async () => ({ identity: myCircleId, ref: ME }),
     });
     expect(withResolver.map((r) => r.webid)).not.toContain('webid:mel');   // evict folded (binding verified)
 
@@ -120,12 +124,15 @@ describe('roster projection — verified author resolution (read side)', () => {
   });
 
   it('LEGACY statements (author == ref, no authorRef) fold exactly as before', async () => {
-    const admin = await AgentIdentity.generate(new VaultMemory());
+    const f = await foundCircle();
+    const admin = f.identity;
+    CIRCLE = f.circleId;
     const store = memStore();
-    // The admin is the founder because they admitted mel — the circle's own record, not a role on a
-    // display row. In the static-signer shape `author` IS the ref, so admin.pubKey is the webid here.
+    // The admin founded the circle: their creation carries the pair whose facts give its id. In the static-signer
+    // shape `author` IS the ref, so admin.pubKey is the webid here.
     await store.addItems([redemption('webid:mel', 1000, { confirmedBy: admin.pubKey })]);
     const emit = createSpineAppender({ store, signer: admin });      // static: author IS the ref space
+    await emit({ kind: 'create', circleId: CIRCLE, subject: admin.pubKey, payload: { joinPair: f.joinPair } });
     await emit({ kind: 'evict', circleId: CIRCLE, subject: 'webid:mel' });
     const roster = await projectCircleRoster({
       store, groupId: CIRCLE, memberMapList: [{ webid: admin.pubKey }],

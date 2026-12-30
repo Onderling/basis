@@ -3,7 +3,7 @@
  * src/web/wizards/createGroupWizard.js.
  *
  * 5-step flow:
- *   1. Identity — name, groupId, purpose, tags
+ *   1. Identity — name, purpose, tags (the id is the create's)
  *   2. Governance — accessPolicy, leavePolicy
  *   3. Rules — rulesText, conflictPolicy
  *   4. Tech — keyRotationMode, rotationDays, inviteExpiresInHours,
@@ -24,14 +24,12 @@ import {
   buildRulesObjectFromState, finalSubmit, encodeMembershipCodeUrl, withinMs, POLICY_WRITE_BOUND_MS,
   newOfferingRow, OFFERING_AXES,
   // N1+E8 — kind picker + neighbourhood size/chat advice + policy patch.
-  CREATE_KIND_CHOICES, chooseKind, setSize, setStoragePolicy, setChatEnabled, chatAdvice, policyPatchFromState,
+  CREATE_KIND_CHOICES, chooseKind, setSize, setStoragePolicy, needsPodAddress, podAddressOk, podAddressOf, podAddressProblem, submitErrorText, setChatEnabled, chatAdvice, policyPatchFromState,
   LLM_TOOL_CHOICES, AGENTS_CHOICES, FEATURE_CHOICES, setLlmTool, setAgents, setConsensus, setFeature,
   // N3 — extra role templates (admin opt-in).
   ROLE_TEMPLATE_IDS, toggleRole,
   // The persona the circle is founded as (web parity).
   loadPersonas, withPersonas, founderPersonaName, personaLabel,
-  // The circle's id comes from its founder (web parity, L126).
-  resolveFounderKey, newFounderCircleId,
   // The founder's handle, asked only when their profile has none (the join wizard's field and checks).
   loadFounderHandle, founderHandleSuggestionsFor, identityComplete,
 } from '../../core/wizards/createGroupState.js';
@@ -72,18 +70,8 @@ export default function CreateGroupWizardModal({
     loadPersonas({ callSkill }).then((personas) => { if (active) setState((s) => withPersonas(s, personas)); }).catch(() => {});
     return () => { active = false; };
   }, [callSkill]);
-  // THE ID COMES FROM THE FOUNDER, derived once at mount — never from the name, and never typed (L126). It was
-  // `slugify(name)` here, with an editable id field: two people who both called their circle "Proeftuin" held one
-  // id, and a device that learned of both merged them. Web closed that on 2026-08-28; this wizard never followed.
-  // Until the founder is known the Next button stays off — a circle with no founder is not created at all.
-  useEffect(() => {
-    let active = true;
-    resolveFounderKey({ getMyPeerAddr, callSkill }).then((key) => {
-      if (!active || !key) return;
-      setState((s) => (s.groupId ? s : { ...s, groupId: newFounderCircleId(key) }));
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [callSkill]);   // not `getMyPeerAddr`: the shells pass an inline arrow, new on every render — read once is the point
+  // The circle's id is not made here: the create mints it from the facts of its creation, for the persona picked, and
+  // answers it (the agent's createGroupV2 seam, foundingFacts.js `mintAtCreate`). Only a circle that exists has an id.
   // Does the founder need a handle? Read once on open; a founder without one reached every member as `peer-xxxxxx`.
   useEffect(() => {
     let active = true;
@@ -184,9 +172,10 @@ export default function CreateGroupWizardModal({
                     value={state.handle}
                     onChange={(v) => setState((s) => ({ ...s, handle: v }))}
                     suggestions={founderHandleSuggestionsFor(state)}
-                    // Under the circle's own name, "Name" read twice: here it is the person's name IN the circle.
+                    // Under the circle's own name, "Name" read twice: here it is the person's own name, which every
+                    // circle sees (setMyHandle sets the profile), so the hint is the Today name card's sentence.
                     label={t('circle.wizard.create.your_name')}
-                    hint={t('circle.join.wizard.handle.intro')}
+                    hint={t('circle.vandaag.onboarding_handle_hint')}
                   />
                 ) : null}
                 {/* THE KIND AND THE PURPOSE, asked here and never assumed (web twin): the kind's template fills what the
@@ -428,7 +417,7 @@ export default function CreateGroupWizardModal({
                   onChange={(v) => setState((s) => setStoragePolicy(s, v))}
                   consequenceLabel={t('common.consequences')}
                 />
-                {(state.storagePolicy === 'shared' || state.storagePolicy === 'hybrid') && (
+                {needsPodAddress(state) && (
                   <>
                     <Field
                       label={t('circle.wizard.create.pod_uri')}
@@ -437,7 +426,9 @@ export default function CreateGroupWizardModal({
                       onChangeText={(v) => setState((s) => ({ ...s, groupPodUri: v }))}
                       placeholder="https://group.example/pod/"
                       monospace
+                      testID="create-group-pod-address"
                     />
+                    <ErrorBanner message={podAddressProblem(state, t)} />
                     {/* J-NP3, the CREATE half — web had this and mobile did not (found 2026-07-30).
                         Choosing a shared pod means its host can see the membership, and the fact belongs
                         next to the choice that causes it: a creator deciding here should not meet it
@@ -520,10 +511,10 @@ export default function CreateGroupWizardModal({
                     { label: t('circle.settings.agents'),     value: t(AGENTS_CHOICES.find((o) => o.id === state.agents)?.labelKey ?? 'circle.settings.opt.admin-approval') },
                     { label: t('circle.settings.whoDecides'), value: t(`circle.settings.whoDecides_opt.${state.consensusRequired === true ? 'admin-quorum' : 'any-admin'}`) },
                     { label: t('circle.settings.features'),   value: FEATURE_CHOICES.filter((f) => state.features?.[f.id] === true).map((f) => t(f.labelKey)).join(', ') || '—' },
-                    ...(state.groupPodUri  ? [{ label: t('circle.wizard.create.review_pod'), value: state.groupPodUri, monospace: true }] : []),
+                    ...(state.groupPodUri  ? [{ label: t('circle.wizard.create.review_pod'), value: podAddressOf(state.groupPodUri) ?? state.groupPodUri, monospace: true }] : []),
                     ]),
                   ]} />
-                  <ErrorBanner message={state.submitError} />
+                  <ErrorBanner message={submitErrorText(state, t)} />
                   <Submitting visible={state.submitting} label={t('circle.wizard.create.creating')} />
                 </Body>
               );
@@ -535,11 +526,11 @@ export default function CreateGroupWizardModal({
               { label: t('common.cancel'), onPress: onClose, kind: 'secondary' },
               { label: nextLabel,          onPress: () => setStep(nextStep), kind: 'primary', disabled: !canAdvance1, testID: 'create-group-next' },
             ];
-            // the steps between share Back/Next; the last is the review
+            // the steps between share Back/Next; the last is the review, and it needs the pod's address (web parity)
             if (state.step !== REVIEW_STEP) return [
               { label: t('common.back'),   onPress: () => setStep(prevCreateStep(state)), kind: 'secondary' },
               { label: t('common.cancel'), onPress: onClose, kind: 'secondary' },
-              { label: nextLabel,          onPress: () => setStep(nextStep), kind: 'primary', testID: 'create-group-next' },
+              { label: nextLabel,          onPress: () => setStep(nextStep), kind: 'primary', disabled: nextStep === REVIEW_STEP && !podAddressOk(state), testID: 'create-group-next' },
             ];
             return [
               { label: t('common.back'),   onPress: () => setStep(prevCreateStep(state)), kind: 'secondary', disabled: state.submitting },

@@ -27,7 +27,8 @@
 import { VIEWER_FACING_SYSTEM_KINDS } from '@onderling/item-store';
 import { revealedMemberLabel } from './circleViewAs.js';
 import { SOMEONE_LABEL_KEY, isKeyLike } from './personLabel.js';
-import { REMOVAL_NOTICE_KEYS, SHOW_REMOVAL_REASON } from './removalNotice.js';
+import { REMOVAL_NOTICE_KEYS, SHOW_REMOVAL_REASON, removalNotice } from './removalNotice.js';
+import { memberRefOf as refOf } from './memberRef.js';
 
 export const MEMBERSHIP_NOTICE_KEYS = Object.freeze({
   // The removal wording (and the reason flag beside it) stays where it was decided — removalNotice.js.
@@ -43,7 +44,6 @@ export const MEMBERSHIP_NOTICE_KEYS = Object.freeze({
   memberDemoted:  'circle.membership.member_is_no_longer_admin',
 });
 
-const refOf = (row) => (typeof row === 'string' ? row : (row?.webid ?? row?.addr ?? row?.ref ?? ''));
 
 /**
  * What one membership statement means to THIS viewer, or null.
@@ -103,6 +103,10 @@ export function membershipNoticeRows({ events = [], circleId, viewerId, members 
     const body = e.payload?.body;
     const hit = membershipNoticeFor(body, { viewerId, members });
     if (!hit) continue;
+    // ONLY WHILE THE MEMBER LIST SAYS THEY ARE OUT: a statement carries no time, so the log dates it when it lands, and
+    // a device that catches up on an old removal would tell it as today's to someone who is back in. A list that has
+    // not been read yet says nothing about anybody, and so does this.
+    if (body.kind === 'evict' && !removalNotice({ members, myRef: viewerId })) continue;
     if (typeof wants === 'function' && !wants(hit.notice)) continue;
     const args = hit.args ?? {};
     const text = t(MEMBERSHIP_NOTICE_KEYS[hit.notice], 'name' in args && args.name == null ? { ...args, name: t(SOMEONE_LABEL_KEY) } : args);

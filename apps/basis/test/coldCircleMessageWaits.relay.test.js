@@ -21,8 +21,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const OPENED = 'cold-start-opened';
-const COLD = 'cold-start-cold';
+let OPENED;
+let COLD;
 const log = () => new EventLog({ initial: [], muted: [] });
 const textsIn = (node, cid) => node.chatRail.storedStatements(cid).map((s) => s?.body?.payload?.text).filter(Boolean);
 
@@ -46,8 +46,9 @@ describe('a message for a circle not read since the start', () => {
     const carol = await bootRealAgentNode('carol', { agentOpts: { deviceLog: log() } });
     nodes.push(carol);
     await connectNodesOverRelay([first, carol], { relayUrl: relay.url });
+    ({ groupId: OPENED } = await createCircle(first, { name: 'Open' }));
+    ({ groupId: COLD } = await createCircle(first, { name: 'Koud' }));
     for (const cid of [OPENED, COLD]) {
-      await createCircle(first, { groupId: cid, name: cid });
       await bindCircleAddresses([first], cid);
       expect((await joinExistingCircle(first, carol, { groupId: cid, handle: 'carol' })).joined.ok).toBe(true);
       for (const n of [first, carol]) { await bindCircleAddresses([n], cid); await bindCircleAddressKeysFor({ agent: n.agent, circleId: cid }); }

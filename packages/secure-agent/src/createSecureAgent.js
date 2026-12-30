@@ -45,6 +45,7 @@
  * All roadmap slices S0–S8 are now wired.  STUB_OPTS is empty.
  */
 
+import { readVersionedDoc } from './versionedDoc.js';
 import {
   Agent,
   AgentIdentity,
@@ -60,7 +61,7 @@ import {
   PARAM_SCOPE,
   PARAM_KIND,
 } from '@onderling/core';
-import { isBackgroundSend } from '@onderling/core';
+import { isBackgroundSend, relayAddressRefusal, resolveSenderKey, carriedSenderCredential } from '@onderling/core';
 import {
   NknTransport,
   RelayTransport,
@@ -231,6 +232,13 @@ const YOUNG_ADDRESS_RETRY_MS = param({ key: 'secureAgent.youngAddressRetryMs', s
 // with room (five circles of fifteen are ~75 addresses, one per circle): at 64 a start that held for every absent member
 // evicted queues and the boot re-fan held their lines again, ~1350 holds and ~90 evictions in a start's first 40 s on the
 // seeded phone, each a write of the outbox. A held queue is small (one entry per line, 50 at most).
+// HOW LONG a held message waits for its peer: a day, as long as a relay holds it (`relay.queueTtlMs`;
+// queueRetentionMatchesTheApp pins the two together). `0`/negative through the option disables the TTL.
+const HOLD_TTL_MS = param({ key: 'secureAgent.holdTtlMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 24 * 60 * 60 * 1000 });
+// MOST messages held for ONE peer; past it the oldest is dropped (and reported).
+const HOLD_MAX_PER_PEER = param({ key: 'secureAgent.holdMaxPerPeer', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 50 });
+// Consecutive failed delivery attempts to one address before the attempts stop (0 through the option = never stop).
+const HOLD_MAX_DELIVERY_FAILURES = param({ key: 'secureAgent.holdMaxDeliveryFailures', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 3 });
 const HOLD_MAX_PEERS = param({ key: 'secureAgent.holdMaxPeers', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 256 });
 const SWEPT_COPIES_TTL_MS = param({ key: 'secureAgent.sweptCopiesTtlMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 24 * 60 * 60 * 1000 });
 /** How many such messages it remembers at once; the oldest goes first (then a give-up for it is reported as before). */
@@ -798,6 +806,7 @@ export async function createSecureAgent(opts = {}) {
   // ─── Peer state (NKN cross-peer; stays idle until connect()) ───
   let peerTransport = null;
   const peerState = { status: 'idle', address: null, error: null };
+  const personaNkn = new Map();   // a persona's pubKey → { identity, tx }: its own NKN client (addPersonaNkn)
   // Keyed by `${peerAddress}|${theAddressWeSpokeFrom}` (`helloKey`) — Decision 4. An HI announces ONE
   // of our identities: having introduced our canonical self to a peer says nothing about whether they
   // hold the per-circle key we are about to sign with, and treating it as if it did leaves them unable
@@ -882,6 +891,9 @@ export async function createSecureAgent(opts = {}) {
   const holdStoreUri = typeof opts.holdStoreUri === 'string' ? opts.holdStoreUri : 'mem://secure-agent/outbox.json';
   let   holdPersist = Promise.resolve();
   let   outboxRestored = Promise.resolve(0);
+  /** Why the stored outbox could not be read, or null. While set, nothing is saved over it: the holds of this run live
+   *  in memory only, and the shell's notice says so (`opts.onStoreNotReadable`, kind `messages`). */
+  let   outboxRefused = null;
 
   /** Serialise the queue. `opts` is JSON round-tripped, so anything unserialisable (a callback) is
    *  dropped rather than throwing — a resend must not depend on a closure the restart cannot restore.
@@ -896,7 +908,9 @@ export async function createSecureAgent(opts = {}) {
     if (holdPersistWaiting) return holdPersist;   // the waiting write reads the queue when it runs: this change included
     holdPersistWaiting = true;
     holdPersist = holdPersist.then(async () => {
+      await outboxRestored;                       // the stored copy is read (and judged) before anything is written over it
       holdPersistWaiting = false;                 // from here on a change needs a write of its own
+      if (outboxRefused) return;                  // a stored outbox this build could not read: never written over
       const snapshot = serialiseHolds();
       if (snapshot == null) return;               // a queue we cannot serialise stays in memory
       try { await holdStore.write(holdStoreUri, snapshot); }
@@ -924,15 +938,18 @@ export async function createSecureAgent(opts = {}) {
    *  REPORTED, exactly as the live sweep does — a restart must not resurrect what had already expired. */
   async function restoreHolds() {
     if (!holdStore || typeof holdStore.read !== 'function') return 0;
-    let parsed = null;
-    try {
-      const raw = await holdStore.read(holdStoreUri);
-      parsed = raw ? JSON.parse(typeof raw === 'string' ? raw : raw?.content ?? 'null') : null;
-    } catch (err) {
-      if (typeof console !== 'undefined') console.warn('[secure-agent] outbox unreadable — starting empty', err?.message ?? err);
+    const refuse = (reason, detail = '') => {
+      outboxRefused = reason;
+      if (typeof console !== 'undefined') console.warn(`[secure-agent] the stored outbox is not readable by this build (${reason}) — kept as it is, not saved over`, detail);
+      try { opts.onStoreNotReadable?.({ name: holdStoreUri, kind: 'messages', reason }); } catch { /* a report never breaks the outbox */ }
       return 0;
-    }
-    if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.peers)) return 0;
+    };
+    let raw;
+    try { raw = await holdStore.read(holdStoreUri); }
+    catch (err) { return refuse('read-failed', err?.message ?? err); }
+    const { doc: parsed, notReadable } = readVersionedDoc(raw, { v: 1, valid: (d) => Array.isArray(d.peers) });
+    if (notReadable) return refuse(notReadable);
+    if (!parsed) return 0;
     let restored = 0;
     const now = Date.now();
     if (Array.isArray(parsed.alive)) for (const addr of parsed.alive) if (typeof addr === 'string') markSeenAlive(addr);
@@ -961,14 +978,14 @@ export async function createSecureAgent(opts = {}) {
     return restored;
   }
   /** How long a held message may wait for its peer. `0`/negative disables the TTL. */
-  const holdTtlMs = Number.isFinite(opts.holdTtlMs) ? opts.holdTtlMs : 24 * 60 * 60 * 1000;
+  const holdTtlMs = Number.isFinite(opts.holdTtlMs) ? opts.holdTtlMs : HOLD_TTL_MS;
   /** Most messages held for ONE peer; the oldest is dropped past this. */
-  const holdMaxPerPeer = Number.isFinite(opts.holdMaxPerPeer) ? opts.holdMaxPerPeer : 50;
+  const holdMaxPerPeer = Number.isFinite(opts.holdMaxPerPeer) ? opts.holdMaxPerPeer : HOLD_MAX_PER_PEER;
   /** Most PEERS we hold anything for; the least-recently-queued peer's queue goes first. */
   const holdMaxPeers = Number.isFinite(opts.holdMaxPeers) ? opts.holdMaxPeers : HOLD_MAX_PEERS;
   /** Consecutive failed delivery attempts to one address before we stop attempting (0 = never stop). */
   const holdMaxDeliveryFailures = Number.isFinite(opts.holdMaxDeliveryFailures)
-    ? opts.holdMaxDeliveryFailures : 3;
+    ? opts.holdMaxDeliveryFailures : HOLD_MAX_DELIVERY_FAILURES;
   /** How long one of our own addresses counts as YOUNG after it is first registered: a receiver may not have folded its
    *  introduction yet, and refuses it silently — so a send held from it is re-flushed on a back-off (below). */
   const youngAddressWindowMs = Number.isFinite(opts.youngAddressWindowMs) ? opts.youngAddressWindowMs : YOUNG_ADDRESS_WINDOW_MS;
@@ -1002,6 +1019,13 @@ export async function createSecureAgent(opts = {}) {
    * is to never drop one silently.
    */
   const onHoldDropped = typeof opts.onHoldDropped === 'function' ? opts.onHoldDropped : null;
+  /** An address this agent had GIVEN UP on (`holdMaxDeliveryFailures`) showed life and is tried again. What was refused
+   *  `peer-unreachable` meanwhile was never held: the caller that refused it sends it again from here. */
+  const onAddressReinstated = typeof opts.onAddressReinstated === 'function' ? opts.onAddressReinstated : null;
+  /** A message that was already HELD for an address is dropped because this agent gives up on that address: `{ addr, payload }`.
+   *  The twin of a send refused `peer-unreachable` after it: that one's caller reads its own answer, this one's was told
+   *  "held" long ago. With the payload, so its sender can send it once more at `onAddressReinstated`. */
+  const onHeldRefused = typeof opts.onHeldRefused === 'function' ? opts.onHeldRefused : null;
   /** A HELD message went out after all (a flush sent it) — the twin of `onHoldDropped`: what lets a "waiting" bubble move on.
    *  `{ addr, msgId }`; never fired for a send that went out the first time (that one was never held). */
   const onHeldSent = typeof opts.onHeldSent === 'function' ? opts.onHeldSent : null;
@@ -1018,6 +1042,17 @@ export async function createSecureAgent(opts = {}) {
   // Read at every relay socket open; `relays.setPrimaryDevice` moves it at runtime. A function so the host's choice
   // store answers live; absent → plain registrations, as before.
   let primaryDevice = typeof opts.primaryDevice === 'function' ? opts.primaryDevice : () => opts.primaryDevice === true;
+  // A relay operator's tester code, per relay ADDRESS (the code is that relay's, never sent to another): read at each
+  // register by the transport. A refusal of it (`NEEDS_CODE` · `BAD_CODE` · `CODE_FULL`) is handed to the host to say.
+  const relayAdmissionCode = typeof opts.relayAdmissionCode === 'function' ? opts.relayAdmissionCode : () => null;
+  const onRelayAdmissionRefused = typeof opts.onRelayAdmissionRefused === 'function' ? opts.onRelayAdmissionRefused : null;
+  const admissionOf = (url) => () => { try { return relayAdmissionCode(url) ?? null; } catch { return null; } };
+  const sayAdmission = (tx) => { if (onRelayAdmissionRefused) tx.on('admission-refused', (info) => { try { onRelayAdmissionRefused(info); } catch { /* the host's notice never breaks the socket */ } }); };
+  // THE RELAY FACT CHANGED: a relay socket of this device opened or closed, or a relay was added or dropped. A host that
+  // shows "connected" (`relays.list()` rows' `connected`) hears it here, at the moment, rather than on its next repaint.
+  const relaysChangedListeners = new Set();
+  const sayRelaysChanged = () => { for (const fn of [...relaysChangedListeners]) { try { fn(); } catch { /* a listener never breaks the socket */ } } };
+  const watchRelaySocket = (tx) => { if (typeof tx?.on === 'function') { tx.on('connect', sayRelaysChanged); tx.on('disconnect', sayRelaysChanged); } };
   /** address → consecutive failed delivery attempts. Cleared by a success or a presence signal. */
   const deliveryFailures = new Map();
   /** peer address → the transport an envelope from it last arrived on (where that peer is). Overwritten per peer. */
@@ -1068,7 +1103,8 @@ export async function createSecureAgent(opts = {}) {
     seenAlive.add(addr);
     while (seenAliveMax > 0 && seenAlive.size > seenAliveMax) seenAlive.delete(seenAlive.values().next().value);
   }
-  /** address never seen alive → when its last wire attempt was made (`notYetWaits`). In memory: a restart may try once. */
+  /** address never seen alive → (the address of ours it went from → when that last wire attempt was made) (`notYetWaits`).
+   *  In memory: a restart may try once. */
   const notYetAttemptAt = new Map();
   const notYetAttemptIntervalMs = Number.isFinite(opts.notYetAttemptIntervalMs) ? opts.notYetAttemptIntervalMs : NOT_YET_ATTEMPT_INTERVAL_MS;
   const flushParallelAddresses = Number.isFinite(opts.flushParallelAddresses) ? opts.flushParallelAddresses : FLUSH_PARALLEL_ADDRESSES;
@@ -1098,6 +1134,8 @@ export async function createSecureAgent(opts = {}) {
 
   /** Does this send opt in to the hold-forward delivery guarantee? */
   function wantsHold(sendOpts) {
+    // a send that may only speak as a room key is never held: a room message does not outlive the visit
+    if (sendOpts?.requireSendAs === true) return false;
     return sendOpts?.hold === true || sendOpts?.guarantee === 'hold-forward';
   }
 
@@ -1242,22 +1280,33 @@ export async function createSecureAgent(opts = {}) {
    * Should a send to `addr` join its hold WITHOUT a wire attempt? Only for an address never seen alive whose last attempt
    * is younger than `notYetAttemptIntervalMs`: at most one attempt per interval (a fresh install or a restore holds a
    * whole roster of not-yet addresses; one handshake wait per send to each would undo the cold start). Marks the attempt.
+   * Counted per address WE SEND FROM (`sendAs`): a member's door refuses an address of ours it does not know, silently, so
+   * an attempt from one says nothing of another. Counted per peer alone, a restored device that looks for the address its
+   * members admit sent its first ask from a retired one, and none from the right one.
    */
-  function notYetWaits(addr) {
+  function notYetWaits(addr, sendAs = null) {
     if (seenAlive.has(addr) || !(notYetAttemptIntervalMs > 0)) return false;
     const now = Date.now();
-    const last = notYetAttemptAt.get(addr);
+    const last = notYetAttemptAt.get(addr)?.get(sendAs ?? null);
     if (last != null && now - last < notYetAttemptIntervalMs) return true;
-    notYetAttemptAt.set(addr, now);
+    markNotYetAttempt(addr, sendAs);
     return false;
+  }
+  function markNotYetAttempt(addr, sendAs = null) {
+    let from = notYetAttemptAt.get(addr);
+    if (!from) { from = new Map(); notYetAttemptAt.set(addr, from); }
+    from.set(sendAs ?? null, Date.now());
   }
 
   /** This address answered (or announced itself) — it is not a dead address after all. */
   function clearDeliveryFailures(addr) {
     const firstSign = !seenAlive.has(addr);
+    const wasGivenUp = isProbeSuppressed(addr);
     markSeenAlive(addr);
     notYetAttemptAt.delete(addr);
     if (deliveryFailures.delete(addr) || firstSign) persistHolds();
+    // a copy refused while it was given up on is gone from this layer: its sender sends it once more now
+    if (wasGivenUp && onAddressReinstated) { try { onAddressReinstated(addr); } catch { /* the sender's retell never breaks receive */ } }
   }
 
   /** Have we given up on attempting delivery to this address until it shows a sign of life? */
@@ -1462,7 +1511,7 @@ export async function createSecureAgent(opts = {}) {
     let answered = false;
     // this flush's attempt is the not-yet address's one attempt for the interval (`notYetWaits`): a send right after it
     // joins the hold instead of paying the wait again
-    if (!seenAlive.has(addr)) notYetAttemptAt.set(addr, Date.now());
+    if (!seenAlive.has(addr)) for (const e of entries) markNotYetAttempt(addr, e?.opts?.sendAs);
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
       const { payload, opts } = entry;
@@ -1484,8 +1533,12 @@ export async function createSecureAgent(opts = {}) {
         // ONE failure per address per flush: its later messages share its fate, so they are re-held (in order) without
         // each paying another handshake wait (or, written off, all reported) — one attempt per address per flush
         const rest = entries.slice(i);
-        if (countFailures && recordDeliveryFailure(addr)) for (const e of rest) dropHeld(addr, e, 'peer-unreachable');
-        else for (const e of rest) reholdEntry(addr, e);
+        if (countFailures && recordDeliveryFailure(addr)) {
+          for (const e of rest) {
+            dropHeld(addr, e, 'peer-unreachable');
+            try { onHeldRefused?.({ addr, payload: e.payload }); } catch { /* a report hook must never break a flush */ }
+          }
+        } else for (const e of rest) reholdEntry(addr, e);
         break;
       }
     }
@@ -1563,10 +1616,12 @@ export async function createSecureAgent(opts = {}) {
   // The receiving half of façade chunking (peerChunking.js): reassembles a chunked payload and hands
   // the whole to the SAME onPeerMessage fan, so the app cannot tell a chunked arrival from a plain one.
   const reassembleChunk = makeChunkReassembler({
+    // the composition may bound one transfer (the largest payload it expects in chunks); else the reassembler's default
+    ...(Number.isFinite(opts.chunkMaxTransferChars) ? { maxTransferChars: opts.chunkMaxTransferChars } : {}),
     // a transfer given up on is a receive-boundary drop like any other: said once per reason and sender, counted
     onDrop: (reason, env) => noteDrop(reason, env),
     onPayload: (whole, env) => {
-      handToApp(env._from, whole, env._ts ?? Date.now(), env._to).catch(() => { /* handToApp says its own failures */ });
+      handToApp(env._from, whole, env._ts ?? Date.now(), env._to, provenOf(env)).catch(() => { /* handToApp says its own failures */ });
     },
   });
 
@@ -1586,26 +1641,46 @@ export async function createSecureAgent(opts = {}) {
   const seenInbound = (opts.seenInbound && typeof opts.seenInbound.has === 'function' && typeof opts.seenInbound.add === 'function')
     ? opts.seenInbound
     : (opts.seenInboundStore && typeof opts.seenInboundStore.write === 'function')
-      ? createSeenInboundRing({ store: opts.seenInboundStore, ...(typeof opts.seenInboundUri === 'string' ? { uri: opts.seenInboundUri } : {}) })
+      ? createSeenInboundRing({ store: opts.seenInboundStore, onNotReadable: opts.onStoreNotReadable ?? null, ...(typeof opts.seenInboundUri === 'string' ? { uri: opts.seenInboundUri } : {}) })
       : null;
   const landingNow = new Set();              // keys whose handler is running: a concurrent copy is the same message
   const repeatSaid = new Set();              // say a dropped repeat once per subtype (never who), count every one
   let repeatsDropped = 0;
-  function inboundMessageKey(from, payload) {
-    if (typeof from !== 'string' || !from || !payload || typeof payload !== 'object') return null;
+  function messageIdOf(payload) {
+    if (!payload || typeof payload !== 'object') return null;
     // A chat turn rides the A2A message shape with its id inside the data part (`nonce`); every other kind is flat.
     const inner = (payload.type === 'message' && Array.isArray(payload.parts))
       ? (payload.parts.find((p) => p && typeof p.data === 'object')?.data ?? null) : null;
     const id = payload.msgId ?? inner?.msgId ?? inner?.nonce ?? null;
-    return (typeof id === 'string' && id) ? `${from}\u0000${id}` : null;
+    return (typeof id === 'string' && id) ? id : null;
+  }
+  function inboundMessageKey(from, payload) {
+    if (typeof from !== 'string' || !from) return null;
+    const id = messageIdOf(payload);
+    return id ? `${from}\u0000${id}` : null;
   }
   function subtypeOf(payload) {
     const inner = (payload?.type === 'message' && Array.isArray(payload.parts)) ? payload.parts.find((p) => p?.data)?.data : null;
     return inner?.subtype ?? payload?.subtype ?? payload?.type ?? '?';
   }
+  // MY OWN SEND, COMING BACK. All of a persona's devices open one bare NKN address, and NKN hands a send to every client
+  // there, the sender's own included (probe on real NKN, 2026-12-04). A send to that address is marked TAKEN in the same
+  // record the receive path asks, under the key its return will carry (from that address, this id): the return is an
+  // ordinary repeat, dropped before the app (no row, no unread mark, no notification, nothing fanned again). A sibling's
+  // send has its own id and lands. A host that keeps no record (no `seenInbound`) drops nothing.
+  async function markOwnEcho(ownNknAddress, addr, payload) {
+    if (!seenInbound || !ownNknAddress || addr !== ownNknAddress) return;
+    const key = inboundMessageKey(ownNknAddress, payload);
+    if (key) { try { await seenInbound.add(key); } catch { /* the record never breaks a send */ } }
+  }
   // `to`: the address this frame arrived on (one of this agent's own): it names WHICH self the message is for, the
   // same address the handshake answers from. Handed on beside the sender so the app need not guess the self.
-  async function handToApp(from, payload, ts, to = null) {
+  // `signer`: the key that signed this very envelope (the security layer checked the signature and that this key is the one
+  // held for the address); `via`: the kind of transport that delivered it. On a relay the address is a key of the sender;
+  // on NKN it is only where they are, and who they are is the signer.
+  const arrivedBy = new WeakMap();   // envelope → the transport that delivered it
+  const provenOf = (env) => ({ signer: resolveSenderKey(carriedSenderCredential(env)), via: arrivedBy.has(env) ? kindOf(arrivedBy.get(env)) : null });
+  async function handToApp(from, payload, ts, to = null, { signer = null, via = null } = {}) {
     if (typeof onPeerMessageFn !== 'function') return;
     const key = seenInbound ? inboundMessageKey(from, payload) : null;
     if (key) {
@@ -1628,7 +1703,7 @@ export async function createSecureAgent(opts = {}) {
     try {
       let verdict;
       try {
-        verdict = await onPeerMessageFn({ from, payload, ts, ...(typeof to === 'string' && to ? { to } : {}) });
+        verdict = await onPeerMessageFn({ from, payload, ts, ...(typeof to === 'string' && to ? { to } : {}), ...(signer ? { signer } : {}), ...(via ? { via } : {}) });
       } catch (err) {
         if (typeof console !== 'undefined') console.error('[secure-agent] onPeerMessage threw', err);
         return;
@@ -1736,6 +1811,8 @@ export async function createSecureAgent(opts = {}) {
     tx.on('security-error', (err, raw) => {
       if (typeof raw?._id === 'string' && rejudging.has(raw._id)) refusedAtRejudge.add(raw._id);
       if (err?.code === 'SENDER_STALE') { parkStale(tx, raw, err.bucket, err.staleReason === 'unbound-sender' ? 'unbound-sender' : 'stale-roster'); return; }
+      // a wire below ours (the kernel's wire gate): the agent marks the peer and answers ONE refusal frame on this transport
+      if (err?.code === 'WIRE_REFUSED') { try { agent.refuseWire?.(tx, err); } catch { /* the refusal is best-effort; the gate already refused */ } }
       try { agent.emit('security-error', err, raw); } catch { /* a listener that throws must not take the receive path down */ }
     });
     // bilateral HI auto-handshake on receive.  When we
@@ -1749,8 +1826,12 @@ export async function createSecureAgent(opts = {}) {
     // Bilateral fix: when B receives A's HI, B auto-sends HI back.
     // Now A also knows B's pubKey + can encrypt OW.
     tx.on('envelope', async (env) => {
+      // a peer's refusal frame for our wire is consumed here (marked, said once, never answered); any other envelope
+      // passed the wire gate, which clears a standing mark on its sender
+      try { if (agent.takeWireFrame?.(env)) return; } catch { /* never breaks the receive path */ }
       // the socket a peer last spoke to us on is where they are: the relay sweep tries it first (`relaySweep`)
       if (typeof env?._from === 'string' && env._from) noteHeardOn(env._from, tx);
+      if (env && typeof env === 'object') arrivedBy.set(env, tx);
       // 2026-05-27 (DM cross-device debug) — log every inbound
       // envelope so we can see HI / chat-message deliveries on the
       // other phone's Metro log.  Top-level type + subtype identify
@@ -1800,6 +1881,7 @@ export async function createSecureAgent(opts = {}) {
         try {
           agent.emit('peer', {
             address:      env._from,
+            to:           env._to ?? null,   // which of this device's addresses it greeted
             pubKey:       env.payload?.pubKey ?? null,
             label:        env.payload?.label ?? null,
             ack:          !!env.payload?.ack,
@@ -1833,7 +1915,11 @@ export async function createSecureAgent(opts = {}) {
         // …or one that SAYS it is an answer (`payload.ack`, the core hello protocol's reply). Treating a
         // core ack as a fresh HI reciprocated it, the core acked that, and so on at round-trip cadence.
         const inboundIsReply = inboundIsHi && (!!env?._re || env?.payload?.ack === true);
-        const owePeerAnHi    = inboundIsHi ? !inboundIsReply : !reciprocatedPeers.has(env._from);
+        const owesHi         = inboundIsHi ? !inboundIsReply : !reciprocatedPeers.has(env._from);
+        // on a persona's own NKN client only what was sent to that persona is answered, as that persona: an answer in any
+        // other name, there or on another route, would tell the sender which person the persona is
+        const clientOf       = personaClientKey(tx);
+        const owePeerAnHi    = owesHi && (!clientOf || agent.security?.selfIdentityFor?.(env._to)?.pubKey === clientOf);
         if (owePeerAnHi) {
           if (typeof console !== 'undefined') {
             console.log('[secure-agent] sending reciprocal HI to ' + String(env._from).slice(0, 16) + '…');
@@ -1864,7 +1950,8 @@ export async function createSecureAgent(opts = {}) {
           // over an alias-capable transport, or not at all — silence is retried on the next envelope, a
           // canonical answer is refused AND leaks the alias→identity link the address exists to withhold.
           const aliasAnswer = !!dialledIdentity;
-          const canCarry = (t) => !aliasAnswer
+          // A transport whose OWN address is the one dialled (a persona's NKN client) speaks as it natively: no alias.
+          const canCarry = (t) => !aliasAnswer || (typeof t?.address === 'string' && t.address === env._to)
             || (t?.supportsAliases === true && (typeof t.holdsAddress !== 'function' || t.holdsAddress(env._to)));
           try {
             if (!canCarry(tx)) throw new Error('this transport cannot answer as a per-circle address');
@@ -1931,7 +2018,7 @@ export async function createSecureAgent(opts = {}) {
       // A greeting is this channel's own handshake — answered above and told as `peer` — never a message for the app:
       // handed on, its payload (no subtype, no type) reached every router as a frame it could not route.
       // Handed on now; awaited at the end, so the presence flush below never waits on an app handler.
-      const handed = env?._p !== 'HI' ? handToApp(env._from, env.payload, env._ts ?? Date.now(), env._to) : null;
+      const handed = env?._p !== 'HI' ? handToApp(env._from, env.payload, env._ts ?? Date.now(), env._to, provenOf(env)) : null;
       // Delivery guarantee — PRESENCE-FLUSH. Any inbound envelope from a peer
       // (their reconnect HI, or any message) proves they are reachable now, so
       // flush anything we were holding for them. Fire-and-forget: re-hold on a
@@ -1960,6 +2047,9 @@ export async function createSecureAgent(opts = {}) {
    */
   async function connectPeer(callOpts = {}) {
     const nknLib = callOpts.nknLib ?? opts.nknLib;
+    // the seed the client opens with: the persona's own (@onderling/core personaNkn.js), handed in by the agent; the
+    // client's address is the one its card carries. None handed: nkn-sdk's own random seed, never one from a key.
+    const nknSeed = callOpts.nknSeed ?? opts.nknSeed ?? null;
     if (callOpts.onPeerMessage) onPeerMessageFn = callOpts.onPeerMessage;
     if (!nknLib) {
       throw new Error(
@@ -1974,7 +2064,7 @@ export async function createSecureAgent(opts = {}) {
     }
     peerState.status = 'connecting';
     try {
-      const tx = new NknTransport({ identity, nknLib });
+      const tx = new NknTransport({ identity, nknLib, ...(nknSeed ? { seed: nknSeed } : {}) });
       makeReceiveHandler(tx);
       await tx.connect();
       peerTransport     = tx;
@@ -1997,6 +2087,84 @@ export async function createSecureAgent(opts = {}) {
       peerState.error  = err?.message ?? String(err);
       throw err;
     }
+  }
+
+  /**
+   * Stop the NKN client while the agent runs (NKN runs only while the person has it switched on): the client closed,
+   * the router no longer offering it, the state back to idle. A later `connect()` opens a fresh client. No client: nothing.
+   */
+  async function disconnectPeer() {
+    const tx = peerTransport;
+    peerTransport = null;
+    try { routing.removeTransport('nkn'); } catch { /* defensive */ }
+    if (tx) { try { await tx.disconnect?.(); } catch { /* swallow */ } }
+    peerState.status = 'idle';
+    peerState.address = null;
+    peerState.error = null;
+    if (tx && auditAutoLog) audit('peer.disconnect', null);
+  }
+
+  /** One of this device's own addresses speaks as `selfIdentity` (see `registerSelfIdentity`). */
+  function registerSelf(address, selfIdentity, owner = null) {
+    if (typeof agent.security?.addSelfIdentity !== 'function') return false;
+    // `owner`: the persona this address belongs to (its chat key). Absent → the default identity — but only while
+    // no persona exists: once one does, an owner-less identity would route a persona's key as the default's without
+    // anyone noticing, so it is refused and said.
+    if (!owner && selfOwners.size > 0) {
+      if (typeof console !== 'undefined') console.warn(`[secure-agent] refused an identity of ours without an owner (${String(address).slice(0, 16)}…) — a persona exists, so every registration names its owner`);
+      return false;
+    }
+    if (owner && owner !== identity.pubKey) selfOwners.set(address, owner); else selfOwners.delete(address);
+    if (!selfAddressBornAt.has(address)) selfAddressBornAt.set(address, Date.now());
+    return agent.security.addSelfIdentity(address, selfIdentity);
+  }
+  /** The address is no longer one of ours (see `forgetSelfIdentity`). */
+  function forgetSelf(address) {
+    selfOwners.delete(address);
+    selfAddressBornAt.delete(address);
+    // A forgotten address (a rotated-away person key) must leave every socket too: left registered, each
+    // reconnect re-presents it to the relay with a proof this device can no longer sign — a refused
+    // registration per connect for an address nobody should reach here any more.
+    const sockets = [relayTransport, ...extraTransports.values(), ...[...personaTransports.values()].map((p) => p.tx)];
+    for (const t of sockets) { try { t?.removeAddress?.(address); } catch { /* best-effort */ } }
+    if (typeof agent.security?.removeSelfIdentity !== 'function') return false;
+    return agent.security.removeSelfIdentity(address);
+  }
+
+  /** Whose client this is, when it is a persona's own (it carries no aliases, so it speaks as that persona alone); else null. */
+  const personaClientKey = (tx) => (tx?.supportsAliases !== true && tx?.identity?.pubKey && tx.identity.pubKey !== identity.pubKey ? tx.identity.pubKey : null);
+
+  /**
+   * A persona's OWN NKN client (decision 2026-12-03, "NKN per persona"): opened at the persona's seed, which the agent
+   * derives from the persona's secret and hands in (never one nkn-sdk makes up, never one from a key). Like a persona's
+   * relay socket it receives into this one agent and never joins the router, so nothing of another identity leaves on
+   * it. All the persona's devices open the SAME bare address (no identifier): NKN hands every message to each of them.
+   */
+  async function addPersonaNkn(personaIdentity, { seed = null, nknLib: lib = null } = {}) {
+    if (!personaIdentity?.pubKey) throw new Error('peer.personas.add: a persona identity is needed');
+    if (!(seed instanceof Uint8Array) && !(typeof seed === 'string' && seed)) throw new Error('peer.personas.add: the persona seed is needed');
+    const have = personaNkn.get(personaIdentity.pubKey);
+    if (have) return { persona: personaIdentity.pubKey, address: have.tx.address ?? null };
+    const nknLib = lib ?? opts.nknLib;
+    if (!nknLib) throw new Error('peer.personas.add: no nknLib');
+    const tx = new NknTransport({ identity: personaIdentity, nknLib, seed });
+    makeReceiveHandler(tx);                 // inbound for the persona lands in this one agent
+    await tx.connect();
+    // its NKN address is one of the persona's own: a hello there is answered AS the persona, and what arrives there is
+    // opened with the persona's key (left out, a sibling's send to it fails to open)
+    if (tx.address) registerSelf(tx.address, personaIdentity, personaIdentity.pubKey);
+    personaNkn.set(personaIdentity.pubKey, { identity: personaIdentity, tx });
+    if (auditAutoLog) audit('peer.persona.add', null);
+    return { persona: personaIdentity.pubKey, address: tx.address ?? null };
+  }
+  /** Close a persona's NKN client (NKN went off for it). None: nothing. */
+  async function removePersonaNkn(pubKey) {
+    const have = personaNkn.get(pubKey);
+    if (!have) return;
+    personaNkn.delete(pubKey);
+    if (have.tx.address) forgetSelf(have.tx.address);
+    try { await have.tx.disconnect?.(); } catch { /* swallow */ }
+    if (auditAutoLog) audit('peer.persona.remove', null);
   }
 
   /**
@@ -2034,6 +2202,11 @@ export async function createSecureAgent(opts = {}) {
         '(sa.relay.connect({relayUrl})).',
       );
     }
+    // A plain ws address to a public host (stored before the wss rule, or handed over) is answered, not thrown, and the
+    // socket the device is on now stays: the relay transport refuses to be made for it (`relayAddressRefusal`).
+    if (relayAddressRefusal(relayUrl) === 'plain-on-public-host') {
+      return { ...relayState, refused: { url: relayUrl, reason: 'plain-ws-public' } };
+    }
     if (relayState.status === 'connected' || relayState.status === 'connecting') {
       // Same relay ⇒ the cheap no-op this has always been. A DIFFERENT one is a MOVE, and returning the old
       // state for it is how the in-app relay setting became inert: it saved, reported success, and left the
@@ -2050,9 +2223,12 @@ export async function createSecureAgent(opts = {}) {
         identity,
         relayUrl,
         primaryDevice: () => primaryDevice() === true,
+        admissionCode: admissionOf(relayUrl),
         onUndelivered: (info) => relayGaveUp(box.tx, info),
       });
       box.tx = tx;
+      sayAdmission(tx);
+      watchRelaySocket(tx);
       makeReceiveHandler(tx);
       // A send made before this socket opened was HELD — nothing could carry it, and no peer event
       // would ever flush it (presence flushes are per peer, on THEIR inbound). The socket opening is the
@@ -2137,6 +2313,8 @@ export async function createSecureAgent(opts = {}) {
       try { await tx.disconnect?.(); } catch { /* swallow */ }
       try { routing.removeTransport(name); } catch { /* defensive */ }
       extraTransports.delete(name);
+      contactOnlyRelays.delete(tx);
+      sayRelaysChanged();
     }
   }
 
@@ -2206,6 +2384,7 @@ export async function createSecureAgent(opts = {}) {
       try { agent.removeTransport?.('relay'); } catch { /* defensive */ }
       try { routing.removeTransport('relay'); } catch { /* defensive */ }   // T2 — deregister from the router
       relayTransport = null;
+      sayRelaysChanged();
     }
     relayState.status = 'idle';
     relayState.address = null;
@@ -2225,12 +2404,21 @@ export async function createSecureAgent(opts = {}) {
   // relay-only device into 'both' (that is what `addSecureTransport` does for mdns/ble, and it would route
   // unscoped sends through the shared strategy instead of the pinned relay).
   const RELAY_NAME_PREFIX = 'relay:';
+  // A RELAY THIS DEVICE IS BESIDE FOR ONE CONTACT ONLY (their card named it; the person did not choose it and no circle
+  // rides it). It is a stranger's choice of server, so it carries what is addressed THERE and nothing else: a send whose
+  // scope names its point. No message that names no route is tried on it, the router never picks it, and the host
+  // registers no further address of the person on it. `forOneContactOnly` is the ONE reading (the sweep, the scoped
+  // route, the router's pick, and `relays.list()`'s `contactOnly` the host's registrations read). The mark falls when
+  // the same relay is added without it: the person took the point up, or a circle of theirs rides it.
+  const contactOnlyRelays = new Set();   // of transports
+  const forOneContactOnly = (tx) => !!tx && contactOnlyRelays.has(tx);
   const relayNameFor = (url) => `${RELAY_NAME_PREFIX}${url}`;
   function relayEntry(url, tx, primary, socketIdentity = identity) {
     return {
       url,
       primary,
       identity: socketIdentity?.pubKey ?? null,
+      get contactOnly() { return forOneContactOnly(tx); },
       get connected() { return tx?.connected === true; },
       // The alias half of the transport port, per relay — what the host's per-circle address registration
       // needs, scoped to the circles that ride THIS relay (the relay-diversity rule lives in the caller).
@@ -2247,14 +2435,21 @@ export async function createSecureAgent(opts = {}) {
           })
           : Promise.resolve({ ok: false, reason: 'not-connected' })),
         removeAddress: (a) => { try { tx?.removeAddress(a); } catch { /* best-effort */ } },
+        /** A new connection with only the addresses still ours: what was removed gives its place at the relay back. */
+        renew:         async () => { try { return (await tx?.renewSocket?.()) === true; } catch { return false; } },
       },
     };
   }
   function hasRelay(url) {
     return (!!relayTransport && relayState.url === url) || extraTransports.has(relayNameFor(url));
   }
-  async function addRelay(url, { awaitReady = false, identity: socketIdentity = null } = {}) {
+  async function addRelay(url, { awaitReady = false, identity: socketIdentity = null, forContact = false } = {}) {
     if (typeof url !== 'string' || !url) throw new Error('relays.add: url required');
+    // A stored plain ws address to a public host is skipped with its reason, for the default and a persona alike; no
+    // socket is made (the transport would refuse) and the caller's other relays go on.
+    if (relayAddressRefusal(url) === 'plain-on-public-host') {
+      return { ...relayEntry(url, null, false, socketIdentity ?? identity), ok: false, reason: 'plain-ws-public' };
+    }
     if (socketIdentity && socketIdentity.pubKey !== identity.pubKey) return addPersonaRelay(url, socketIdentity, { awaitReady });
     if (relayTransport && relayState.url === url) {
       if (awaitReady) await waitForSocket(relayTransport, relayReadyTimeoutMs);
@@ -2263,6 +2458,7 @@ export async function createSecureAgent(opts = {}) {
     const name = relayNameFor(url);
     const have = extraTransports.get(name);
     if (have) {
+      if (!forContact) contactOnlyRelays.delete(have);   // asked for as one of the person's own: no longer a card's only
       if (awaitReady) await waitForSocket(have, relayReadyTimeoutMs);
       return relayEntry(url, have, false);
     }
@@ -2271,9 +2467,13 @@ export async function createSecureAgent(opts = {}) {
       identity,
       relayUrl: url,
       primaryDevice: () => primaryDevice() === true,
+      admissionCode: admissionOf(url),
       onUndelivered: (info) => relayGaveUp(box.tx, info),
     });
     box.tx = tx;
+    sayAdmission(tx);
+    watchRelaySocket(tx);
+    if (forContact) contactOnlyRelays.add(tx);   // before the socket opens: nothing may take it for one of the person's own
     makeReceiveHandler(tx);                 // the secure receive wiring — same as the primary
     await tx.connect();                     // requests the socket; never blocks boot (see connectRelay)
     routing.addTransport(name, tx);
@@ -2294,8 +2494,11 @@ export async function createSecureAgent(opts = {}) {
       identity: socketIdentity,
       relayUrl: url,
       primaryDevice: () => false,
+      admissionCode: admissionOf(url),
       onUndelivered: (info) => relayGaveUp(null, info),
     });
+    sayAdmission(tx);
+    watchRelaySocket(tx);
     makeReceiveHandler(tx);                 // inbound for the persona lands in this one agent
     // what the persona could not send while it had no socket goes out now, on this socket (`resendHeld` keeps a
     // persona's held message on that persona's sockets) — as the primary socket's connect does for the default's
@@ -2350,7 +2553,7 @@ export async function createSecureAgent(opts = {}) {
     const out = [];
     if (relayTransport) out.push({ name: 'relay', transport: relayTransport });
     for (const [name, tx] of extraTransports) {
-      if (name.startsWith(RELAY_NAME_PREFIX)) out.push({ name, transport: tx });
+      if (name.startsWith(RELAY_NAME_PREFIX) && !forOneContactOnly(tx)) out.push({ name, transport: tx });
     }
     const theirs = heardFrom(addr);
     const ordered = theirs ? [...out.filter((e) => e.transport === theirs), ...out.filter((e) => e.transport !== theirs)] : out;
@@ -2445,23 +2648,26 @@ export async function createSecureAgent(opts = {}) {
   function eligibleUnderScope(transport, scope) {
     return whyUnderScope(transport, scope) === 'ok';
   }
-  /** Why a transport is (not) eligible under a scope: 'ok' · 'no-aliases' · 'point-mismatch'. Points compare by
+  /** Why a transport is (not) eligible under a scope: 'ok' · 'no-aliases' · 'point-mismatch' · 'contact-only' (a relay
+   *  held for one contact, under a scope that does not name its point). Points compare by
    *  `pointKey`, never as raw strings: one relay reaches us under several spellings, and a raw comparison made a
    *  circle's traffic skip its own relay. */
   function whyUnderScope(transport, scope) {
     if (!transport) return 'absent';
     if (scope?.requireAliasCapable && transport.supportsAliases !== true) return 'no-aliases';
     const points = Array.isArray(scope?.points) ? scope.points.map(pointKey).filter(Boolean) : [];
-    if (points.length === 0) return 'ok';
     const url = typeof transport.url === 'string' && transport.url ? pointKey(transport.url) : null;
+    if (forOneContactOnly(transport) && !(url && points.includes(url))) return 'contact-only';
+    if (points.length === 0) return 'ok';
     return !url || points.includes(url) ? 'ok' : 'point-mismatch';
   }
   /** A transport's KIND for a record a person may read: never its name when the name carries a url. */
   function kindOf(transport, name = null) {
     if (transport && transport === relayTransport) return 'relay';
-    if (transport && transport === peerTransport) return 'nkn';
+    if (transport && (transport === peerTransport || [...personaNkn.values()].some((e) => e.tx === transport))) return 'nkn';
     const n = name ?? [...extraTransports.entries()].find(([, t]) => t === transport)?.[0] ?? null;
     if (typeof n !== 'string' || !n) return 'other';
+    if (n.startsWith('nkn@')) return 'nkn';                    // a persona's own NKN client (sendAsPersona)
     if (n.startsWith(RELAY_NAME_PREFIX) || (transport && typeof transport.url === 'string' && transport.url)) return 'relay';
     return /^[a-z][a-z0-9-]{0,15}$/i.test(n) ? n.toLowerCase() : 'other';
   }
@@ -2494,7 +2700,11 @@ export async function createSecureAgent(opts = {}) {
       // anything else registered, then NKN last (reachable here only when the user accepted the fallback).
       const reachable = (t) => (typeof t.canReach !== 'function' ? true : t.canReach(addr) === true);
       const candidates = [relayTransport, ...extraTransports.values(), peerTransport].filter(Boolean);
-      const pick = candidates.find((t) => eligibleUnderScope(t, scope) && reachable(t));
+      // Several may be eligible (a circle on two points): the one this member last spoke to us on is where they are. A
+      // relay socket's `canReach` says only that it is connected, so the first eligible one is a guess.
+      const eligible = candidates.filter((t) => eligibleUnderScope(t, scope) && reachable(t));
+      const theirs = heardFrom(addr);
+      const pick = eligible.find((t) => t === theirs) ?? eligible[0];
       if (!pick) return null;
       const name = pick === relayTransport ? 'relay'
         : pick === peerTransport ? 'nkn'
@@ -2538,7 +2748,7 @@ export async function createSecureAgent(opts = {}) {
     if (addr) {
       try {
         const sel = await routing.selectTransport(addr);
-        if (sel?.transport) {
+        if (sel?.transport && !forOneContactOnly(sel.transport)) {
           return { name: sel.name, transport: sel.transport, address: await addressFor(addr, sel.name) };
         }
       } catch { /* fall through to the static fallback */ }
@@ -2576,6 +2786,19 @@ export async function createSecureAgent(opts = {}) {
         if (map && typeof map[name] === 'string' && map[name]) return map[name];
       } catch { /* fall through to peerId */ }
     }
+    return peerId;
+  }
+
+  /**
+   * The same for a send of a second persona (`owner`, its key): only what the graph answers for THAT self
+   * (`addressesForSelf`). A graph that cannot tell whose an address is gives none, and the send keeps the id it was given:
+   * writing to an address another persona learned would show the receiver that the two are one person.
+   */
+  async function addressForSelf(peerId, name, owner) {
+    try {
+      const at = (await routing.peerGraph?.addressesForSelf?.(peerId, owner))?.[name];
+      if (typeof at === 'string' && at) return at;
+    } catch { /* fall through to peerId */ }
     return peerId;
   }
 
@@ -2628,6 +2851,7 @@ export async function createSecureAgent(opts = {}) {
     // A send that speaks as a PERSONA's address leaves on that persona's own sockets — never the default's routes.
     const owner = (typeof opts?.sendAs === 'string' && selfOwners.get(opts.sendAs)) || null;
     if (owner) return sendAsPersona(addr, payload, opts, owner);
+    await markOwnEcho(peerTransport?.address ?? null, addr, payload);   // the default persona's NKN is the router's
     // Delivery guarantee — hold-forward. When the caller opts in, a peer we
     // can't reach right now enqueues locally and returns "held" instead of
     // erroring; a later presence signal flushes it. Two triggers:
@@ -2669,7 +2893,7 @@ export async function createSecureAgent(opts = {}) {
         return enqueueHold(addr, payload, opts, scopedOut ? 'no-eligible-route' : 'unreachable');
       }
       // not yet seen alive and attempted within the interval: join the hold, no wire attempt (`notYetWaits`)
-      if (notYetWaits(addr)) return enqueueHold(addr, payload, opts);
+      if (notYetWaits(addr, opts?.sendAs)) return enqueueHold(addr, payload, opts);
       try {
         const result = notDeliveredThrows(await _sendWithHandshakeRetry(addr, payload, opts));
         const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
@@ -2776,17 +3000,32 @@ export async function createSecureAgent(opts = {}) {
     const sockets = lan.length ? lan : [...proven, ...[...personaTransports.entries()]
       .filter(([, e]) => e.identity.pubKey === owner && (!points || points.has(pointKey(e.url))))
       .filter(([, e]) => !speaksAs || (e.tx.addresses ?? []).includes(speaksAs))];
+    // The persona's own NKN client (open only while NKN is on for it) LAST, after its relays, as the router ranks relay
+    // above NKN: an NKN send cannot tell whether the address is on NKN. Not for a send held to named relays, nor one
+    // spoken as a circle address (a circle rides relays and pods); spoken as the client's OWN address (a hello answered
+    // there), it is the one socket that holds it.
+    // …nor one that must carry the circle address (`requireAliasCapable`), as the general route's `no-aliases` rule: NKN
+    // speaks as its own native address, so a join asked over it would admit an address no circle traffic reaches.
+    const nkn = personaNkn.get(owner);
+    const nknScopedOut = !!nkn && opts?.scope?.requireAliasCapable === true;
+    if (nkn && !nknScopedOut && !lan.length && !points && (!speaksAs || speaksAs === nkn.tx.address)) {
+      // NKN reaches the peer at its own NKN address, never at its key: the one the
+      // caller names (`nknAddr`, from the invite this persona answers), else the one THIS persona knows
+      sockets.push([`nkn@${owner}`, { tx: nkn.tx, at: opts?.nknAddr ?? await addressForSelf(addr, 'nkn', owner) }]);
+    }
     const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
+    await markOwnEcho(personaNkn.get(owner)?.tx?.address ?? null, addr, payload);
     // Not sendable now: held on hold-forward, exactly as the general persona's send would be — and every flush re-sends
     // it through `resendHeld`, which keeps it on this persona's own sockets.
     // The owner rides in the held entry: a restored outbox can flush before the personas register again, and a held
     // message whose owner is unknown at that moment must still never leave on the general persona's sockets.
     const holdOr = (r) => (wantsHold(opts) ? { ...enqueueHold(addr, payload, { ...opts, personaOwner: owner }, r.reason), persona: owner } : r);
-    if (!sockets.length) return holdOr({ held: false, delivered: false, msgId, reason: 'persona-no-connection', persona: owner });
+    // the reason names a route that was there but could not carry the address, as the general route says it
+    if (!sockets.length) return holdOr({ held: false, delivered: false, msgId, reason: nknScopedOut ? 'no-eligible-route' : 'persona-no-connection', persona: owner });
     let last = null;
     for (const [key, e] of sockets) {
       try {
-        const r = await _sendOverRoute(addr, payload, { name: key, transport: e.tx, address: addr }, opts);
+        const r = await _sendOverRoute(addr, payload, { name: key, transport: e.tx, address: e.at ?? addr }, opts);
         if (r?.delivered !== false) { routeTaken(opts, e.tx, key); return { held: false, delivered: true, msgId, result: r }; }
         last = { held: false, delivered: false, msgId, reason: r?.reason ?? 'not-delivered', persona: owner };
       } catch (err) {
@@ -2828,9 +3067,15 @@ export async function createSecureAgent(opts = {}) {
     // timeout, which is why the ordering will matter once a contact card carries the person's own relays
     // — then the first attempt is usually the right one and this becomes the fallback it should be.
     //
-    // Only when NOTHING names a route: a scope with points is a route that is known, and it is used.
+    // A scope with points is a route that is known, and it is used: with ONE relay of ours under it there is nothing to
+    // sweep. With SEVERAL (a circle on two points) the scope does not say which one this member is on: the relay they
+    // last spoke to us on carries it alone (`route`), and a member not heard from yet is tried on each relay the scope
+    // allows, once, as a route-less message is. Without that every scoped send left on the first connected relay, which
+    // took the frame, and a member on the other point got nothing while the sender read "delivered".
     const routeNamed = Array.isArray(opts?.scope?.points) && opts.scope.points.length > 0;
-    const sweep = routeNamed ? [] : relaySweep(addr);
+    const underScope = routeNamed ? relaySweep(addr).filter(({ transport }) => eligibleUnderScope(transport, opts.scope)) : [];
+    const heardUnderScope = routeNamed && underScope.some(({ transport }) => transport === heardFrom(addr));
+    const sweep = routeNamed ? (heardUnderScope ? [] : underScope) : relaySweep(addr);
     if (sweep.length > 1) {
       // ONE AT A TIME, and briefly.
       //
@@ -2961,8 +3206,35 @@ export async function createSecureAgent(opts = {}) {
     // on that transport the person speaks to the person. The payload is untouched — a circle statement
     // inside it is still signed by the circle key and still verified against the roster on landing.
     const aliasBlind = tx.supportsAliases !== true;
-    const speakAs = (sendingIdentity && !aliasBlind) ? sendAs : null;
-    if (sendingIdentity && aliasBlind && typeof console !== 'undefined') {
+    // A send that may ONLY speak as `sendAs` (a Nearby room key: `requireSendAs`) never takes a transport that cannot
+    // carry it: there it would speak as the canonical identity, and a stranger in the room would learn the person's main
+    // address, the one thing the room key withholds. The address fallback below is the CIRCLE's consent, not a room's.
+    // Refused HERE, in the handshake every send and task call goes through, so no caller can walk around it; the
+    // failover loop moves on to the next transport, and a send with none left is refused (never held).
+    if (opts?.requireSendAs === true && sendAs && aliasBlind) {
+      throw Object.assign(new Error(`secure-agent: refused, "${sel.name}" cannot carry the address this send must speak as`),
+        { code: 'SEND_AS_NOT_CARRIED', transport: sel.name });
+    }
+    // NKN speaks only as the identity its client was opened for (the router's slot: the default persona; a persona's
+    // own client: that persona). The main-address fallback is retired for NKN (decision 2026-12-03, "NKN per persona"):
+    // a send speaking as any OTHER address of ours (a circle's, a room's) never leaves on an NKN client, whatever scope
+    // the caller handed; the failover loop moves on to the next transport.
+    const nativeKey = tx.identity?.pubKey ?? identity.pubKey;
+    if (sendAs && kindOf(tx, sel.name) === 'nkn' && sendAs !== nativeKey && sendAs !== tx.address) {
+      throw Object.assign(new Error(`secure-agent: refused, NKN speaks only as its own persona, not as ${String(sendAs).slice(0, 16)}…`),
+        { code: 'SEND_AS_NOT_CARRIED', transport: sel.name });
+    }
+    // A PERSONA'S OWN NKN CLIENT speaks as that persona, from the client's own address (`addPersonaNkn` registers the two
+    // together): the canonical identity there would hand the device's main key to whoever the persona writes to.
+    // With no identity registered there the send fails: never the main key instead.
+    const clientOf = personaClientKey(tx);
+    const ownClient = clientOf ? (tx.address ?? null) : null;
+    if (clientOf && agent.security?.selfIdentityFor?.(ownClient)?.pubKey !== clientOf) {
+      throw Object.assign(new Error(`secure-agent: refused, "${sel.name}" has no identity of its own registered`),
+        { code: 'SEND_AS_NOT_CARRIED', transport: sel.name });
+    }
+    const speakAs = ownClient ?? ((sendingIdentity && !aliasBlind) ? sendAs : null);
+    if (sendingIdentity && aliasBlind && !ownClient && typeof console !== 'undefined') {
       console.info(`[secure-agent] "${sel.name}" cannot carry per-circle addresses — speaking as the canonical `
         + `identity for this send (the accepted address fallback), not as ${String(sendAs).slice(0, 16)}…`);
     }
@@ -2982,7 +3254,7 @@ export async function createSecureAgent(opts = {}) {
           // would make the peer file the wrong key under it and reject everything that follows.
           await tx.sendHello(
             wireAddr,
-            { pubKey: (speakAs ? sendingIdentity : identity).pubKey },
+            { pubKey: clientOf ?? (speakAs ? sendingIdentity : identity).pubKey },
             speakAs ? { from: speakAs } : {},
           );
           if (typeof console !== 'undefined') {
@@ -3214,6 +3486,8 @@ export async function createSecureAgent(opts = {}) {
     personaTransports.clear();
     try { await relayTransport?.disconnect?.(); } catch { /* defensive */ }
     try { await peerTransport?.disconnect?.(); } catch { /* defensive */ }
+    for (const [, e] of personaNkn) { try { await e.tx.disconnect?.(); } catch { /* defensive */ } }
+    personaNkn.clear();
     try { await agent.stop?.(); } catch { /* defensive */ }
     peerTransport = null;
     peerState.status = 'idle';
@@ -3290,32 +3564,14 @@ export async function createSecureAgent(opts = {}) {
      * @param {object} identity  the AgentIdentity behind it
      * @returns {boolean}
      */
-    registerSelfIdentity(address, selfIdentity, { owner = null } = {}) {
-      if (typeof agent.security?.addSelfIdentity !== 'function') return false;
-      // `owner`: the persona this address belongs to (its chat key). Absent → the default identity — but only while
-      // no persona exists: once one does, an owner-less identity would route a persona's key as the default's without
-      // anyone noticing, so it is refused and said.
-      if (!owner && selfOwners.size > 0) {
-        if (typeof console !== 'undefined') console.warn(`[secure-agent] refused an identity of ours without an owner (${String(address).slice(0, 16)}…) — a persona exists, so every registration names its owner`);
-        return false;
-      }
-      if (owner && owner !== identity.pubKey) selfOwners.set(address, owner); else selfOwners.delete(address);
-      if (!selfAddressBornAt.has(address)) selfAddressBornAt.set(address, Date.now());
-      return agent.security.addSelfIdentity(address, selfIdentity);
-    },
+    registerSelfIdentity(address, selfIdentity, { owner = null } = {}) { return registerSelf(address, selfIdentity, owner); },
+
+    /** Whose address this is: the chat key of the persona it was registered for, the default identity's when it named no
+     *  other; null when it is not one of ours. */
+    selfOwnerOf(address) { return selfOwners.get(address) ?? (agent.security?.selfIdentityFor?.(address) ? identity.pubKey : null); },
 
     /** Stop speaking as the identity at `address` — the circle was left. Idempotent. */
-    forgetSelfIdentity(address) {
-      selfOwners.delete(address);
-      selfAddressBornAt.delete(address);
-      // A forgotten address (a rotated-away person key) must leave every socket too: left registered, each
-      // reconnect re-presents it to the relay with a proof this device can no longer sign — a refused
-      // registration per connect for an address nobody should reach here any more.
-      const sockets = [relayTransport, ...extraTransports.values(), ...[...personaTransports.values()].map((p) => p.tx)];
-      for (const t of sockets) { try { t?.removeAddress?.(address); } catch { /* best-effort */ } }
-      if (typeof agent.security?.removeSelfIdentity !== 'function') return false;
-      return agent.security.removeSelfIdentity(address);
-    },
+    forgetSelfIdentity(address) { return forgetSelf(address); },
 
     /** Diagnostic: the addresses this device holds an identity of its own for. */
     get selfIdentityAddresses() { return agent.security?.selfAddresses ?? []; },
@@ -3381,6 +3637,13 @@ export async function createSecureAgent(opts = {}) {
 
     peer: {
       connect: connectPeer,
+      disconnect: disconnectPeer,
+      /** A persona's own NKN client: `add(identity, { seed })`, `remove(pubKey)`, `list()`. */
+      personas: {
+        add: addPersonaNkn,
+        remove: removePersonaNkn,
+        list: () => [...personaNkn.entries()].map(([persona, e]) => ({ persona, address: e.tx.address ?? null })),
+      },
       sendTo:  sendToPeer,
       invoke:  invokePeer,
       /** The route decision for `addr` under `scope`, described by kind without sending (see `explainRoute`). */
@@ -3401,8 +3664,21 @@ export async function createSecureAgent(opts = {}) {
       connect:    connectRelay,
       disconnect: disconnectRelay,
       get status()  { return relayState.status;  },
+      // THE SOCKET, not the request: `status` says 'connected' the moment connect() returned (it does not wait),
+      // while this reads the open socket routing itself trusts. A line that tells a person "connected" reads this.
+      get socketOpen() { return relayTransport?.connected === true; },
+      /** Be told when the CURRENT relay socket opens (its transport's `connect`); returns the unsubscribe. */
+      onSocketOpen(fn) {
+        const tx = relayTransport;
+        if (!tx || typeof fn !== 'function' || typeof tx.on !== 'function') return () => {};
+        const once = () => { try { tx.off?.('connect', once); } catch { /* already gone */ } fn(); };
+        tx.on('connect', once);
+        return () => { try { tx.off?.('connect', once); } catch { /* already gone */ } };
+      },
       get address() { return relayState.address; },
       get url()     { return relayState.url;     },
+      /** Ask the relay in use again, on its open socket (a tester code was just entered for it). */
+      askAgain: () => relayTransport?.askAgain?.() === true,
       get error()   { return relayState.error;   },
       // G13 — the alias half of the transport PORT, surfaced here so a host registers per-circle
       // addresses through the facade it already holds instead of reaching for the transport (the
@@ -3431,6 +3707,8 @@ export async function createSecureAgent(opts = {}) {
     // Every relay this device is on: the primary first, then the ones its circles ride (2026-09-08).
     relays: {
       add: addRelay, remove: removeRelay, list: listRelays, has: hasRelay,
+      /** Be told when the relay fact changes (a socket opened or closed, a relay added or dropped); returns the unsubscribe. */
+      onChange(fn) { if (typeof fn !== 'function') return () => {}; relaysChangedListeners.add(fn); return () => relaysChangedListeners.delete(fn); },
       /** The person's choice of primary device moved: every relay socket re-registers its own address with the new flag. */
       setPrimaryDevice: async (isPrimary) => {
         primaryDevice = () => isPrimary === true;
@@ -3788,7 +4066,7 @@ async function isInboundAgentBlockedLocal({
   if (!memberMap || typeof memberMap.resolveByWebid !== 'function') return false;
 
   let member = null;
-  try { member = await memberMap.resolveByWebid(peerWebid); }
+  try { member = await memberMap.resolveByWebid(peerWebid, circleId); }   // an agent IN this circle
   catch { member = null; }
   if (!member || member.relation !== 'agent') return false;
 

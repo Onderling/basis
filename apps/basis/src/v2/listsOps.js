@@ -18,6 +18,10 @@ import { calendarManifest } from '../../../calendar/manifest.js';
 import { matchEntry, choicesOf } from './entryRef.js';
 import { childIdsOf, deleteContainer, contain, RETAIN, retentionWindowFor } from '@onderling/item-store';
 import { LOCAL_ME } from './rowAuthor.js';
+import { circleRequired } from './householdBucketGone.js';   // the one answer to an act that names no circle
+import { circleWriteTarget } from './circleActGate.js';   // which circle an op writes into, read from its declaration
+import { listsManifest } from '../../../lists/manifest.js';
+import { WRITE_REFUSED } from './circleWriteOpen.js';   // a write into a circle left or removed from: its code and words
 
 /**
  * @param {object} a
@@ -32,6 +36,10 @@ import { LOCAL_ME } from './rowAuthor.js';
  *        has passed (shown marked · shown marked for N days · deleted); absent → a done entry leaves the read at once
  * @param {(a: {circleId: string, entry: object, ctx?: object}) => Promise<object>} [a.completeChore]  how a chore on a
  *        list is ticked: the chore's own verb (a household bot's tasks); absent → a plain tick
+ * @param {(circleId: string) => Promise<void>} [a.openForWrite]  opens a circle before an op writes into it (the agent's
+ *        `ensureCircleSync`), so its sync runs and the write fans to the members: a circle the call names, or the one the
+ *        person is looking at, whose sync never ran on this device (a write during boot, before the reopen reached it;
+ *        a reopen that failed). Which ops write into which circle: the manifest (`circleWriteTarget`). Absent: none
  * @returns {Record<string, (args: object, ctx?: object) => Promise<object>>} opId → handler
  */
 /** How long a removed list or an entry in the trash can be put back, in days: the shared table's keep-aside window. */
@@ -80,9 +88,11 @@ const readThing = (args) => {
 // An item id (a ULID) — what a button carries; a person never types one.
 const ID_SHAPED = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
-export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', passed = null, completeChore = null, now = Date.now } = {}) {
-  // What a list may hold beyond its own entries and tasks: appointments (the calendar's `accepts` line).
-  const svc = makeCircleLists({ storeFor, manifests: [calendarManifest] });
+export function makeListsOps({ storeFor, peekStoreFor = null, t, activeCircle, localActor = 'me', passed = null, completeChore = null, openForWrite = null, now = Date.now } = {}) {
+  // What a list may hold beyond its own entries and tasks: appointments (the calendar's `accepts` line). The READ ops look
+  // (`peekStoreFor`, the agent's `circleStorePeek`): a read never builds a circle's store, the way the lists screens read;
+  // a write opens its circle first, so its store is built by then.
+  const svc = makeCircleLists({ storeFor, peekStoreFor, manifests: [calendarManifest] });
   // A call names its circle, or means the one the person is looking at. Named wins: an agent or a
   // journey acts on a circle it is not "in", and must be able to say which.
   const circleOf = (args) => args?.circleId ?? activeCircle?.() ?? null;
@@ -113,16 +123,32 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
   };
 
   /** A person types a list's NAME; an id is what the app uses. Accept either. */
-  const findList = async (circleId, ref) => {
-    const containers = await svc.listContainers(circleId);
+  // `look`: a READ op's (never builds the store; nothing before the circle opens); a write's helpers build (it opened first)
+  const containersOf = (circleId, look) => (look ? svc.lookContainers(circleId) : svc.listContainers(circleId));
+  const treeOf = (circleId, listId, look) => (look ? svc.lookTree(circleId, listId) : svc.tree(circleId, listId));
+  const findList = async (circleId, ref, look = false) => {
+    const containers = await containersOf(circleId, look);
     return containers.find((c) => c.id === ref)
       ?? containers.find((c) => String(c.text ?? '').toLowerCase() === String(ref).toLowerCase())
       ?? null;
   };
 
+  /**
+   * Where an add goes: a list by its name or id, else an ENTRY by its id when that entry takes entries of its own (a
+   * sub-item): "+ add" on a row names the row's id. Only by id: a person's words name a list, never an entry to add under.
+   */
+  const findAddTarget = async (circleId, ref) => {
+    const list = await findList(circleId, ref);
+    if (list) return list;
+    let entry = null;
+    try { entry = await svc.storeFor(circleId).get(ref); } catch { entry = null; }
+    if (!entry || entry.completedAt || entry.state === 'cancelled') return null;
+    return (svc.acceptsFor(entry.type) ?? []).length ? entry : null;
+  };
+
   /** A list's open entries (its direct children), oldest first. */
-  const entriesOf = async (circleId, listId) => {
-    const tree = await svc.tree(circleId, listId);
+  const entriesOf = async (circleId, listId, look = false) => {
+    const tree = await treeOf(circleId, listId, look);
     return (Array.isArray(tree?.children) ? tree.children : []).filter((c) => c && !c.completedAt && c.state !== 'cancelled');
   };
   /** An entry on a list, by its id or its words (`matchEntry`: exact words, else the one entry that contains them; several → which). */
@@ -161,7 +187,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
    */
   const locate = async (args) => {
     const circleId = circleOf(args);
-    if (!circleId) return { error: t('circle.lists.no_circle') };
+    if (!circleId) return circleRequired(t);
     const item = String(args?.item ?? '').trim();
     if (!item) return { error: t('circle.lists.need_item') };
     const ref = String(args?.list ?? '').trim();
@@ -171,17 +197,24 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       return { circleId, target, entry };
     }
     const target = await findList(circleId, ref);
-    if (!target) return { error: t('circle.lists.no_such_list', { name: ref }) };
+    if (!target) return { error: await noSuchList(circleId, ref) };
     const { entry, among } = await findEntry(circleId, target.id, item);
     if (!entry) return among.length ? { error: which(among) } : { error: ID_SHAPED.test(item) ? await notOpen(circleId, item) : t('circle.lists.no_such_entry', { item, name: target.text ?? ref }), notFound: true };
     return { circleId, target, entry };
   };
 
+  /**
+   * The refusal for a list that is not there. A person names a list by its words, and those are said back; the app
+   * names one by its id (a tap), and an id is never said back: the row it names is worded by what became of it (done,
+   * gone), else a plain line.
+   */
+  const noSuchList = async (circleId, ref) => (ID_SHAPED.test(ref) ? notOpen(circleId, ref) : t('circle.lists.no_such_list', { name: ref }));
+
   const ops = {
     createList: async (args, ctx) => {
       const circleId = circleOf(args);
       const text = String(args?.text ?? '').trim();
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       if (!text) return { ok: false, error: t('circle.lists.need_name') };
       // What a bare add to it makes (a chores list: `task`) — one of the kinds a list accepts, else ignored.
       const defaultChild = typeof args?.defaultChild === 'string' && args.defaultChild.trim() ? args.defaultChild.trim() : undefined;
@@ -193,13 +226,13 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       const circleId = circleOf(args);
       const text = String(args?.text ?? '').trim();
       const ref = String(args?.list ?? '').trim();
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       if (!text || !ref) return { ok: false, error: t('circle.lists.need_list_and_text') };
       const thingIn = readThing(args);
       if (thingIn.badRef) return { ok: false, error: t('circle.lists.bad_ref') };
       if (thingIn.badQuantity) return { ok: false, error: t('circle.lists.bad_quantity') };
-      const target = await findList(circleId, ref);
-      if (!target) return { ok: false, error: t('circle.lists.no_such_list', { name: ref }) };
+      const target = await findAddTarget(circleId, ref);
+      if (!target) return { ok: false, error: await noSuchList(circleId, ref) };
       // WHICH KIND of child is the container's `accepts` policy's decision, not this handler's: `hint`
       // names one of the kinds that container accepts, and absent it the policy's default child wins.
       const kind = String(args?.kind ?? '').trim() || undefined;
@@ -234,8 +267,8 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
 
     listLists: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
-      const containers = await svc.listContainers(circleId);
+      if (!circleId) return circleRequired(t);
+      const containers = await containersOf(circleId, true);
       return { ok: true, items: containers.map((c) => ({ id: c.id, label: c.text ?? c.id, type: c.type })) };
     },
 
@@ -264,10 +297,10 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
      */
     shopVisit: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const shop = String(args?.shop ?? '').trim();
       if (!shop) return { ok: false, error: t('circle.lists.need_list_and_text') };
-      const containers = (await svc.listContainers(circleId)).filter((c) => c.type === 'list');
+      const containers = (await containersOf(circleId, true)).filter((c) => c.type === 'list');
       const lower = shop.toLowerCase();
       const own = containers.filter((c) => String(c.text ?? '').toLowerCase().includes(lower));
       if (!own.length) return { ok: false, code: 'not-found', error: t('circle.lists.no_shop_list', { shop }) };
@@ -275,7 +308,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
       const generalList = general ? containers.find((c) => String(c.text ?? '').toLowerCase() === general.toLowerCase() && !own.includes(c)) : null;
       const parts = [];
       for (const list of [...(generalList ? [generalList] : []), ...own]) {
-        const open = await entriesOf(circleId, list.id);
+        const open = await entriesOf(circleId, list.id, true);
         parts.push(open.length ? t('circle.lists.shop_part', { list: list.text, items: open.map((c) => entryWords(c)).filter(Boolean).join(', ') }) : t('circle.lists.shop_part_empty', { list: list.text }));
       }
       return { ok: true, message: parts.join('\n') };
@@ -302,18 +335,18 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
      */
     listDone: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const days = Math.min(31, Math.max(1, Math.round(Number(args?.days) || 7)));
       const since = now() - days * 86_400_000;
       // this device's own ticks name no doer (as before: they were stamped 'me'; now the circle's self)
       const mine = selfIn(circleId);
       const ref = String(args?.list ?? '').trim();
-      const containers = await svc.listContainers(circleId);
+      const containers = await containersOf(circleId, true);
       const lists = ref ? containers.filter((c) => c.id === ref || String(c.text ?? '').toLowerCase() === ref.toLowerCase()) : containers;
-      if (ref && !lists.length) return { ok: false, error: t('circle.lists.no_such_list', { name: ref }) };
+      if (ref && !lists.length) return { ok: false, error: await noSuchList(circleId, ref) };
       const items = [];
       for (const list of lists) {
-        const tree = await svc.tree(circleId, list.id);
+        const tree = await treeOf(circleId, list.id, true);
         for (const c of (Array.isArray(tree?.children) ? tree.children : [])) {
           if (!c?.completedAt || c.state === 'cancelled') continue;
           const at = new Date(c.completedAt).getTime();
@@ -328,20 +361,20 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
 
     listEntries: async (args) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const ref = String(args?.list ?? '').trim();
-      const target = ref ? await findList(circleId, ref) : null;
-      if (!target) return { ok: false, error: t('circle.lists.no_such_list', { name: ref }) };
+      const target = ref ? await findList(circleId, ref, true) : null;
+      if (!target) return { ok: false, error: await noSuchList(circleId, ref) };
       // the list's own name goes with its entries: a read of five lists says which is which
       if (typeof passed !== 'function') {
-        const open = await entriesOf(circleId, target.id);
+        const open = await entriesOf(circleId, target.id, true);
         return { ok: true, title: target.text ?? ref, items: open.map((c) => ({ id: c.id, label: entryWords(c) || c.id, type: c.type, ...entryFacts(c), ...holdersOf(c) })) };
       }
       // A household bot: what is done (ticked, completed) or has passed (an appointment before now) follows its setting.
       const { mode, days } = passed();
       const now = Date.now();
       const keepMs = Math.max(0, Number(days) || 0) * 86_400_000;
-      const tree = await svc.tree(circleId, target.id);
+      const tree = await treeOf(circleId, target.id, true);
       const items = [];
       for (const c of (Array.isArray(tree?.children) ? tree.children : [])) {
         if (!c || c.state === 'cancelled') continue;
@@ -359,11 +392,11 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
 
     removeList: async (args, ctx) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       const ref = String(args?.list ?? '').trim();
       const target = ref ? await findList(circleId, ref) : null;
       // a fixed code beside the words: a toolbox's page (and any caller) tells "no such list" from other refusals
-      if (!target) return { ok: false, code: 'not-found', error: t('circle.lists.no_such_list', { name: ref }) };
+      if (!target) return { ok: false, code: 'not-found', error: await noSuchList(circleId, ref) };
       // What goes: the list, and every item under it that has no parent left once it is gone (children of children
       // too). An item on another list as well is detached from this one and stays there.
       const store = svc.storeFor(circleId);
@@ -409,7 +442,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
      */
     restoreList: async (args, ctx) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       await dropExpired(circleId);
       const removed = (await removedOf(circleId)).sort((a, b) => b.removedAt - a.removedAt);
       const ref = String(args?.list ?? '').trim();
@@ -462,7 +495,7 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
      */
     restoreEntry: async (args, ctx) => {
       const circleId = circleOf(args);
-      if (!circleId) return { ok: false, error: t('circle.lists.no_circle') };
+      if (!circleId) return circleRequired(t);
       await dropExpired(circleId);
       const me = doorPersonOf(ctx);
       const all = await seesAllTrash(ctx);
@@ -539,9 +572,16 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
     /** The service itself, for a screen that projects containers (a read, not a second write path). */
     _service: svc,
   };
-  // no maker here (`writer` threw before the first write): said, never written
+  // no maker here (`writer` threw before the first write): said, never written; an op that writes into a circle opens
+  // it first (an open that fails: the write lands here, and reaches a member when they next catch up from this device)
   for (const [id, handler] of Object.entries(ops)) {
     ops[id] = async (args, ctx) => {
+      const into = typeof openForWrite === 'function' ? circleWriteTarget({ app: 'lists', op: id, args, manifests: [listsManifest], activeCircle }) : null;
+      // a circle the person LEFT (or was removed from) is refused here, with the reason, before anything is written
+      let opened = null;
+      if (into) { try { opened = await openForWrite(into.circleId); } catch { /* the write still lands here */ } }
+      const refused = opened?.refused ? WRITE_REFUSED[opened.refused] : null;
+      if (refused) return { ok: false, code: refused.code, error: t(refused.key) };
       try { return await handler(args, ctx); } catch (err) {
         if (err === NO_SELF) return { ok: false, code: 'no-self', error: t('circle.lists.no_self') };
         throw err;
@@ -549,6 +589,28 @@ export function makeListsOps({ storeFor, t, activeCircle, localActor = 'me', pas
     };
   }
   return ops;
+}
+
+/**
+ * "+ ADD" FROM A LIST SCREEN, both shells: the add through the one op, and what the input keeps after it. The typed
+ * text is cleared only when the add answered ok; a refusal leaves it, so nothing the person typed is lost to a refusal
+ * (seen 2026-11-27: the text went with the error). The shells paint `keepText`, and a refusal through the shared act
+ * line (`actStateLine`: "That did not work." with the op's own worded refusal); a throw is a fixed code, never its text.
+ * @param {{ callSkill: Function, circleId: string, target: string, text: string, hint?: string|null }} a
+ * @returns {Promise<{ result: object|null, keepText: string }>}
+ */
+export async function submitListAdd({ callSkill, circleId, target, text, hint = null } = {}) {
+  const typed = String(text ?? '').trim();
+  if (!typed || !target || typeof callSkill !== 'function') return { result: null, keepText: typed };
+  let result = null;
+  try {
+    result = await callSkill('lists', 'addToList', { circleId, list: target, text: typed, ...(hint ? { kind: hint } : {}) }, { door: 'tap' });
+  } catch (err) {
+    // a person never reads a thrown error: the log keeps it, the screen says its own plain line (the code says why)
+    console.warn(`[lists] the add threw: ${err?.message ?? err}`);
+    result = { ok: false, code: 'threw' };
+  }
+  return { result, keepText: result?.ok === true ? '' : typed };
 }
 
 export default makeListsOps;

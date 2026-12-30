@@ -43,23 +43,6 @@ export async function householdCircleOf({ vault, foundings, founder, authority, 
   return { ok: true, circleId: m.circleId, minted: true };
 }
 
-/**
- * The household at a bot's boot: its circle id (`householdCircleOf`), and its rows from before (under the bare
- * `household` id) moved there ONCE, beneath the store: item ids unchanged, nothing fanned. A second boot finds the circle
- * holding rows and moves nothing; rows still under `household` then (an older version wrote there again) are never
- * merged over the circle's own, only counted, so the box says so.
- * @param {object} a   `householdCircleOf`'s, and `stores` (the household service's: `rename`, `count`)
- * @param {{warn: Function}} [a.logger]
- * @returns {Promise<{circleId: string|null, move: object|null}>}
- */
-export async function householdAtBoot({ stores, logger = console, ...facts }) {
-  const id = await householdCircleOf({ ...facts, logger });
-  if (!id.ok) { logger?.warn?.(`[household] the household circle has no id: ${id.reason}`); return { circleId: null, move: null }; }
-  const rows = await stores.rename('household', id.circleId);
-  const leftover = rows ? 0 : await stores.count('household');
-  return { circleId: id.circleId, move: rows || leftover ? { from: 'household', to: id.circleId, rows, ...(leftover ? { leftover } : {}) } : null };
-}
-
 export const HOUSEHOLD_BOT_STORE_OPTS = Object.freeze({
   // the household's circle id is minted at the bot's first boot and kept (`householdCircleOf`)
   householdBot: true,

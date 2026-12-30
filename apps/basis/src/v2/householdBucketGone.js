@@ -3,8 +3,8 @@
  * that belongs to no circle. Two things live here, both shared by every shell (web, phone and the box):
  *
  *  - `circleRequired(tr)`: the one refusal such an op gets, with its code and its line.
- *  - `moveHouseholdBucketOnce(…)`: on a person's node (never a household bot: its rows move into its own circle,
- *    `householdAtBoot`), the rows an older version left in the bucket move ONCE into the person's own store, the bucket
+ *  - `moveHouseholdBucketOnce(…)`: on a person's node (never a household bot: its rows live in its own minted
+ *    circle), the rows an older version left in the bucket move ONCE into the person's own store, the bucket
  *    is dropped, and a mark keeps a second start from doing it again (Frits 2026-12-27, "ok yes move").
  */
 

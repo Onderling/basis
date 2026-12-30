@@ -28,12 +28,13 @@ import {
 } from '../../core/wizards/conflictDisputeState.js';
 
 import {
-  Steps, Body, Field, Textarea, RadioGroup, ContextCard, Actions, ErrorBanner, Submitting, ReviewList, Warn, WizardTheme, wizardPalette,
+  Steps, Body, Field, Textarea, RadioGroup, ContextCard, Actions, ErrorBanner, Submitting, ReviewList, Warn, WizardTheme, themeColors,
 } from './_kit.js';
 
 export default function ConflictDisputeWizardModal({
   visible, theme = null, args, callSkill, onClose, onDispatched, t,
 }) {
+  const styles = useMemo(() => sheetStyles(themeColors(theme)), [theme]);
   const [state, setState] = useState(() => initialState(args ?? {}));
 
   // Lazy-load the post text so the wizard can show "Disputing: <text>"
@@ -77,7 +78,7 @@ export default function ConflictDisputeWizardModal({
     >
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { backgroundColor: wizardPalette(theme).card }]}
+          style={[styles.sheet, { backgroundColor: themeColors(theme).card }]}
           onPress={(e) => e.stopPropagation()}
           testID="conflict-dispute-wizard"
         >
@@ -231,12 +232,15 @@ export default function ConflictDisputeWizardModal({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+/** The sheet's styles, from the theme's colours in force (`themeColors`): no colour of its own. */
+function sheetStyles(c) {
+  return StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#fff',
+    backgroundColor: c.card,
     borderTopLeftRadius: 16, borderTopRightRadius: 16,
     maxHeight: '88%', minHeight: '60%',
   },
   scroll: { flexGrow: 1 },
 });
+}

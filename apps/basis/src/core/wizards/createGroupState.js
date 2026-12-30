@@ -568,6 +568,18 @@ export function identityComplete(state) {
   return !state.needsHandle || isValidName(String(state.handle ?? '').trim());
 }
 
+/**
+ * What the first step still misses, as the locale key of the line above its grey next button ("Choose a kind of circle
+ * to go on."), in the order the fields stand; null once `identityComplete` holds. A grey button that says nothing was
+ * the step's quirk: the line names the one thing to do next.
+ */
+export function identityMissingKey(state) {
+  if (!state?.name?.trim()) return 'circle.wizard.create.missing_name';
+  if (state.needsHandle && !isValidName(String(state.handle ?? '').trim())) return 'circle.wizard.create.missing_handle';
+  if (!CREATE_KIND_CHOICES.includes(state.kind)) return 'circle.wizard.create.missing_kind';
+  return null;
+}
+
 export function founderPersonaName(state, t = null) {
   if (!state?.persona) return null;
   const p = (state.personas ?? []).find((x) => x.id === state.persona) ?? { id: state.persona };

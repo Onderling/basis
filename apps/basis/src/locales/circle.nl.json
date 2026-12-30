@@ -140,8 +140,16 @@
         "doc": "Join wizard — the post-join reachability work, after the membership is already real."
       },
       "invite_error": {
-        "text": "Uitnodigingsfout",
-        "doc": "Join wizard — bad-invite heading."
+        "text": "Deze uitnodiging werkt niet",
+        "doc": "Join wizard: the heading when an invitation cannot be read; the reason stands under it."
+      },
+      "invite_none": {
+        "text": "Er kwam geen uitnodiging mee. Open de link of scan de code opnieuw.",
+        "doc": "Join wizard: why the invitation does not work, when none was given."
+      },
+      "invite_unreadable": {
+        "text": "De code is afgebroken, veranderd of geen uitnodiging. Kopieer de hele link opnieuw.",
+        "doc": "Join wizard: why the invitation does not work, when its code cannot be read."
       },
       "rules": {
         "title": {
@@ -10441,12 +10449,28 @@
         "doc": "Create wizard, both shells: the placeholder in the circle-name field."
       },
       "name": {
-        "text": "Naam *",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
+        "text": "Naam",
+        "doc": "Create/settings wizard: the circle's name. Required; the optional fields say so instead of a star on this one."
       },
       "purpose": {
-        "text": "Waarvoor is deze kring?",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
+        "text": "Waarvoor hij is",
+        "doc": "Create/settings wizard and the create review: the circle's purpose."
+      },
+      "purpose_field": {
+        "text": "Waarvoor hij is (optioneel)",
+        "doc": "Create wizard, both shells: the purpose field's label; it may be left empty."
+      },
+      "missing_name": {
+        "text": "Geef de kring een naam om verder te gaan.",
+        "doc": "Create wizard, first step: the line above the grey next button while the name is empty."
+      },
+      "missing_kind": {
+        "text": "Kies een soort kring om verder te gaan.",
+        "doc": "Create wizard, first step: the line above the grey next button while no kind is chosen."
+      },
+      "missing_handle": {
+        "text": "Vul je eigen naam in om verder te gaan.",
+        "doc": "Create wizard, first step: the line above the grey next button while the founder's own name is still needed."
       },
       "tags": {
         "text": "Labels (komma-gescheiden)",
@@ -10591,8 +10615,8 @@
         "doc": "Create wizard, review — the founding row when the founder starts minimally."
       },
       "step_identity": {
-        "text": "Een kring maken",
-        "doc": "Mobile create-wizard, step 1 heading."
+        "text": "Maak een kring",
+        "doc": "Create wizard, both shells: the window's title (it matches the button that opens it)."
       },
       "step_members": {
         "text": "Leden + bestuur",
@@ -10635,7 +10659,7 @@
         "doc": "Create wizard step 5 body."
       },
       "step_review": {
-        "text": "Nakijken + maken",
+        "text": "Nakijken en maken",
         "doc": "Create wizard step 6 title."
       },
       "step_review_intro": {
@@ -10651,7 +10675,7 @@
         "doc": "Create wizard, the final screen: which circle was made."
       },
       "dot_identity": {
-        "text": "Identiteit",
+        "text": "Wat het is",
         "doc": "Create wizard: the step-dot label. Short by design — it sits in a row of six."
       },
       "dot_governance": {

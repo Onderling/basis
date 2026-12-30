@@ -140,8 +140,16 @@
         "doc": "Join wizard — the post-join reachability work, after the membership is already real."
       },
       "invite_error": {
-        "text": "Invite error",
-        "doc": "Join wizard — bad-invite heading."
+        "text": "This invitation does not work",
+        "doc": "Join wizard: the heading when an invitation cannot be read; the reason stands under it."
+      },
+      "invite_none": {
+        "text": "No invitation came with it. Open the link or scan the code again.",
+        "doc": "Join wizard: why the invitation does not work, when none was given."
+      },
+      "invite_unreadable": {
+        "text": "The code is cut off, changed or not an invitation. Copy the whole link again.",
+        "doc": "Join wizard: why the invitation does not work, when its code cannot be read."
       },
       "rules": {
         "title": {
@@ -5225,7 +5233,7 @@
     }
   },
   "kindPicker": {
-    "text": "Type of circle",
+    "text": "Kind of circle",
     "doc": "N1+E8 — kind picker legend in the create wizard."
   },
   "size": {
@@ -10446,12 +10454,28 @@
         "doc": "Create wizard, both shells: the placeholder in the circle-name field."
       },
       "name": {
-        "text": "Name *",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
+        "text": "Name",
+        "doc": "Create/settings wizard: the circle's name. Required; the optional fields say so instead of a star on this one."
       },
       "purpose": {
-        "text": "Purpose",
-        "doc": "Create/settings wizard — keyed 2026-08-28 when the guard learned these surfaces ship to members."
+        "text": "What it is for",
+        "doc": "Create/settings wizard and the create review: the circle's purpose."
+      },
+      "purpose_field": {
+        "text": "What it is for (optional)",
+        "doc": "Create wizard, both shells: the purpose field's label; it may be left empty."
+      },
+      "missing_name": {
+        "text": "Give the circle a name to go on.",
+        "doc": "Create wizard, first step: the line above the grey next button while the name is empty."
+      },
+      "missing_kind": {
+        "text": "Choose a kind of circle to go on.",
+        "doc": "Create wizard, first step: the line above the grey next button while no kind is chosen."
+      },
+      "missing_handle": {
+        "text": "Fill in your own name to go on.",
+        "doc": "Create wizard, first step: the line above the grey next button while the founder's own name is still needed."
       },
       "tags": {
         "text": "Tags (comma-separated)",
@@ -10596,8 +10620,8 @@
         "doc": "Create wizard, review — the founding row when the founder starts minimally."
       },
       "step_identity": {
-        "text": "Create a circle",
-        "doc": "Mobile create-wizard, step 1 heading."
+        "text": "Make a circle",
+        "doc": "Create wizard, both shells: the window's title (it matches the button that opens it)."
       },
       "step_members": {
         "text": "Members + governance",
@@ -10640,7 +10664,7 @@
         "doc": "Create wizard step 5 body."
       },
       "step_review": {
-        "text": "Review + create",
+        "text": "Check and make",
         "doc": "Create wizard step 6 title."
       },
       "step_review_intro": {
@@ -10656,7 +10680,7 @@
         "doc": "Create wizard, the final screen: which circle was made."
       },
       "dot_identity": {
-        "text": "Identity",
+        "text": "What it is",
         "doc": "Create wizard: the step-dot label. Short by design — it sits in a row of six."
       },
       "dot_governance": {
@@ -10676,11 +10700,11 @@
         "doc": "Create wizard: the step-dot label. Short by design — it sits in a row of six."
       },
       "dot_review": {
-        "text": "Review",
+        "text": "Check",
         "doc": "Create wizard: the step-dot label. Short by design — it sits in a row of six."
       },
       "review_button": {
-        "text": "Review →",
+        "text": "Check →",
         "doc": "Create wizard, both shells: the button to the last step."
       },
       "purpose_placeholder": {

@@ -56,7 +56,7 @@ import {
   prepareJoinIdentity, landedPersonas,
   setLinkChoice,
   setJoinReveal,
-  REVEAL_PRESETS, isJoinDirty, personaLabel, secondPersonaRefusal, submitErrorText } from '../../core/wizards/joinGroupState.js';
+  REVEAL_PRESETS, isJoinDirty, personaLabel, secondPersonaRefusal, submitErrorText, inviteErrorText } from '../../core/wizards/joinGroupState.js';
 import { RULES_FIELDS } from '../../v2/circleRules.js';
 import { t } from '../../localisation.js';
 import { mkHandleField, handleSuggestionRow, lateSlot } from './_wizardKit.js';   // the one handle field the join and create wizards share
@@ -134,7 +134,7 @@ export function renderJoinGroupWizard(opts) {
     repaintLate = null;
     renderStepHeader(container, doc, state);
     if (state.inviteParseError) {
-      renderError(container, doc, state.inviteParseError, onClose);
+      renderError(container, doc, inviteErrorText(state, t), onClose);
       return;
     }
     if (state.step === 1) renderRulesStep(container, doc, state, () => { state.step = 2; rerender(); }, onClose, rerender);
@@ -492,7 +492,7 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
       input.classList.add('cc-wizard-new-persona-name');
       const make = doc.createElement('button');
       make.type = 'button';
-      make.className = 'cc-wizard-new-persona-make';
+      make.className = 'cc-btn cc-btn--quiet cc-wizard-new-persona-make';
       make.textContent = t('circle.join.wizard.new_persona.make');
       make.addEventListener('click', async () => {
         const r = await joinAsNewPersona({ state, callSkill, name: state.newPersonaName });
@@ -503,7 +503,7 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
     } else {
       const open = doc.createElement('button');
       open.type = 'button';
-      open.className = 'cc-wizard-new-persona-open';
+      open.className = 'cc-btn cc-btn--quiet cc-wizard-new-persona-open';
       open.textContent = t('circle.join.wizard.new_persona.button');
       open.addEventListener('click', () => { state.newPersonaOpen = true; state.foldOpen = true; rerender(); });
       nWrap.appendChild(open);
@@ -605,9 +605,13 @@ function renderHandleStep(container, doc, state, onSubmit, onBack, onCancel, rer
   };
 }
 
+/** The invitation does not work: the heading says so, the line under it names why (`inviteErrorText`). */
 function renderError(container, doc, message, onClose) {
   const wrap = doc.createElement('div');
   wrap.className = 'cc-wizard-body';
+  const h = doc.createElement('h3');
+  h.textContent = t('circle.join.wizard.invite_error');
+  wrap.appendChild(h);
   const err = doc.createElement('div');
   err.className = 'cc-wizard-error';
   err.textContent = message;

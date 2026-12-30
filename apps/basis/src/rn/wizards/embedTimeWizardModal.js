@@ -17,7 +17,7 @@
  * Shares src/core/wizards/embedTimeState.js with web (web wizard
  * portion lands later — today web uses slash flags).
  */
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { Modal, ScrollView, StyleSheet, Pressable } from 'react-native';
 
 import {
@@ -25,12 +25,13 @@ import {
 } from '../../core/wizards/embedTimeState.js';
 
 import {
-  Body, Field, Actions, ErrorBanner, Submitting, WizardTheme, wizardPalette,
+  Body, Field, Actions, ErrorBanner, Submitting, WizardTheme, themeColors,
 } from './_kit.js';
 
 export default function EmbedTimeWizardModal({
   visible, theme = null, args, callSkill, onClose, onDispatched, t,
 }) {
+  const styles = useMemo(() => sheetStyles(themeColors(theme)), [theme]);
   const [state, setState] = useState(() => initialState(args ?? {}));
 
   const onCreate = useCallback(async () => {
@@ -55,7 +56,7 @@ export default function EmbedTimeWizardModal({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { backgroundColor: wizardPalette(theme).card }]}
+          style={[styles.sheet, { backgroundColor: themeColors(theme).card }]}
           onPress={(e) => e.stopPropagation()}
           testID="embed-time-wizard"
         >
@@ -114,11 +115,14 @@ export default function EmbedTimeWizardModal({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+/** The sheet's styles, from the theme's colours in force (`themeColors`): no colour of its own. */
+function sheetStyles(c) {
+  return StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16,
+    backgroundColor: c.card, borderTopLeftRadius: 16, borderTopRightRadius: 16,
     maxHeight: '88%', minHeight: '60%',
   },
   scroll: { flexGrow: 1 },
 });
+}

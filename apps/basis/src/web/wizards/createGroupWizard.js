@@ -35,7 +35,7 @@ import {
   ROLE_TEMPLATE_IDS, toggleRole,
   setStoragePolicy, needsPodAddress, podAddressOk, podAddressOf, podAddressProblem, submitErrorText,
   // The persona the circle is founded as — the list, and the choice kept honest against it.
-  loadPersonas, withPersonas, founderPersonaName, personaLabel, loadFounderHandle, founderHandleSuggestionsFor, identityComplete,
+  loadPersonas, withPersonas, founderPersonaName, personaLabel, loadFounderHandle, founderHandleSuggestionsFor, identityComplete, identityMissingKey,
 } from '../../core/wizards/createGroupState.js';
 import { ROLE_TEMPLATES } from '../../v2/roleTemplates.js';
 // B5 — the ceiling field. `markAxisTouched` so an explicit choice survives a kind switch (the same
@@ -48,7 +48,8 @@ import { localCirclePolicyStore } from '../../v2/circlePolicyStore.js';
 import { consequenceKeyFor } from '../../v2/optionConsequences.js';
 import { t } from '../../localisation.js';
 import { paintQr } from '../paintQr.js';
-import { mkHandleField } from './_wizardKit.js';   // the one handle field the join and create wizards share
+// the one handle field the join and create wizards share, and the kit's body and button row (its buttons are the family's)
+import { mkHandleField, mkActions, mkBody } from './_wizardKit.js';
 
 /**
  * N1+E8 — persist the wizard's chosen policy axes (features incl. the
@@ -114,12 +115,12 @@ export function renderCreateGroupWizard(opts) {
       return;
     }
     renderStepHeader(container, doc, state);
-    if (state.step === 1) identityStep = renderIdentityStep(container, doc, state, advance, onClose, rerender);
-    if (state.step === 2) renderGovernanceStep(container, doc, state, advance, back, onClose, rerender);
-    if (state.step === 3) renderRulesStep(container, doc, state, advance, back, onClose, rerender);
-    if (state.step === 4) renderOfferingsStep(container, doc, state, advance, back, onClose, rerender);
-    if (state.step === 5) renderTechStep(container, doc, state, advance, back, onClose, rerender);
-    if (state.step === REVIEW_STEP) renderReviewStep(container, doc, state, back, onClose, rerender, async () => {
+    if (state.step === 1) identityStep = renderIdentityStep(container, doc, state, advance, rerender);
+    if (state.step === 2) renderGovernanceStep(container, doc, state, advance, back, rerender);
+    if (state.step === 3) renderRulesStep(container, doc, state, advance, back, rerender);
+    if (state.step === 4) renderOfferingsStep(container, doc, state, advance, back, rerender);
+    if (state.step === 5) renderTechStep(container, doc, state, advance, back, rerender);
+    if (state.step === REVIEW_STEP) renderReviewStep(container, doc, state, back, rerender, async () => {
       // what the short path did not ask is filled in now, so the circle and its invite carry it (never an empty purpose)
       Object.assign(state, withCreateDefaults(state, t));
       rerender(); // show submitting state
@@ -166,10 +167,11 @@ function renderStepHeader(container, doc, state) {
 }
 
 /** Paints the identity step; answers how to add what loads after the paint, without touching the fields already there. */
-function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
-  const wrap = makeBody(doc, t('circle.wizard.create.step_identity'), t('circle.wizard.create.step_identity_intro'));
+function renderIdentityStep(container, doc, state, onNext, rerender) {
+  // the window's title is the step's heading ("Make a circle"), so the step opens with its sentence
+  const wrap = mkBody(doc, null, t('circle.wizard.create.step_identity_intro'));
 
-  const refreshNextBtn = () => refreshActionsLocal(container, () => identityComplete(state));
+  const refreshNextBtn = () => { refreshActionsLocal(container, () => identityComplete(state)); paintMissing(container, state); };
 
   // THE ID IS NOT A FIELD ANY MORE — and it is not derived from the name.
   //
@@ -226,7 +228,7 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
       { consequenceGroup: 'size' });
     appendChatAdvice(wrap, doc, state, rerender);
   }
-  appendField(wrap, doc, t('circle.wizard.create.purpose'), 'purpose',
+  appendField(wrap, doc, t('circle.wizard.create.purpose_field'), 'purpose',
     state.purpose, (v) => { state.purpose = v; },
     { placeholder: t('circle.wizard.create.purpose_placeholder') });
 
@@ -267,8 +269,13 @@ function renderIdentityStep(container, doc, state, onNext, onCancel, rerender) {
   wrap.appendChild(fold);
 
   container.appendChild(wrap);
-  renderActions(container, doc, [
-    { label: t('common.cancel'), onClick: onCancel, kind: 'secondary' },
+  // the grey next button says what is missing, in the line above it
+  const need = doc.createElement('p');
+  need.className = 'cc-wizard-need';
+  need.dataset.role = 'missing';
+  container.appendChild(need);
+  paintMissing(container, state);
+  mkActions(container, doc, [
     { label: t('common.next'), onClick: onNext, kind: 'primary',
       disabled: !identityComplete(state),
       validate: 'identityOk' },
@@ -311,13 +318,22 @@ function appendFounderPersona(wrap, doc, state) {
 
 // Local refresh-helper for C1 — the wizardKit's refreshActions uses
 // a predicates map; here we just refresh the single primary button.
+/** The line above the first step's next button: what is still missing, or nothing (`identityMissingKey`). */
+function paintMissing(container, state) {
+  const need = container.querySelector('[data-role="missing"]');
+  if (!need) return;
+  const key = identityMissingKey(state);
+  need.textContent = key ? t(key) : '';
+  need.hidden = !key;
+}
+
 function refreshActionsLocal(container, ok) {
   const btn = container.querySelector('button[data-cc-validate]');
   if (btn) btn.disabled = !ok();
 }
 
-function renderGovernanceStep(container, doc, state, onNext, onBack, onCancel, rerender) {
-  const wrap = makeBody(doc, t('circle.wizard.create.step_members'), t('circle.wizard.create.step_members_intro'));
+function renderGovernanceStep(container, doc, state, onNext, onBack, rerender) {
+  const wrap = mkBody(doc, t('circle.wizard.create.step_members'), t('circle.wizard.create.step_members_intro'));
 
   appendRadioField(wrap, doc, t('circle.wizard.create.access'), state.accessPolicy, ACCESS_POLICIES,
     (v) => { state.accessPolicy = v; rerender(); }, { consequenceGroup: 'accessPolicy' });
@@ -350,15 +366,14 @@ function renderGovernanceStep(container, doc, state, onNext, onBack, onCancel, r
   appendRoleChecklist(wrap, doc, state, rerender);
 
   container.appendChild(wrap);
-  renderActions(container, doc, [
+  mkActions(container, doc, [
     { label: t('common.back'),  onClick: onBack,   kind: 'secondary' },
-    { label: t('common.cancel'),  onClick: onCancel, kind: 'secondary' },
     { label: t('common.next'),  onClick: onNext,   kind: 'primary' },
   ]);
 }
 
-function renderRulesStep(container, doc, state, onNext, onBack, onCancel, rerender) {
-  const wrap = makeBody(doc, t('circle.wizard.create.step_rules'), t('circle.wizard.create.step_rules_intro'));
+function renderRulesStep(container, doc, state, onNext, onBack, rerender) {
+  const wrap = mkBody(doc, t('circle.wizard.create.step_rules'), t('circle.wizard.create.step_rules_intro'));
 
   // 5.5a — render the v2 structured rules doc.  Step 1 already captured
   // `purpose` (the one-liner), so we skip that question here; the rules
@@ -385,9 +400,8 @@ function renderRulesStep(container, doc, state, onNext, onBack, onCancel, rerend
     (v) => { state.conflictPolicy = v; rerender(); }, { consequenceGroup: 'conflictPolicy' });
 
   container.appendChild(wrap);
-  renderActions(container, doc, [
+  mkActions(container, doc, [
     { label: t('common.back'),  onClick: onBack,   kind: 'secondary' },
-    { label: t('common.cancel'),  onClick: onCancel, kind: 'secondary' },
     { label: t('common.next'),  onClick: onNext,   kind: 'primary' },
   ]);
 }
@@ -395,8 +409,8 @@ function renderRulesStep(container, doc, state, onNext, onBack, onCancel, rerend
 // 5.5c — Offerings step: list `{name, openness, posture, status, radius}`
 // rows.  Each row's four axes are radio groups over `OFFERING_AXES`.
 // Unnamed rows are dropped at submit (see buildRulesObjectFromState).
-function renderOfferingsStep(container, doc, state, onNext, onBack, onCancel, rerender) {
-  const wrap = makeBody(doc, t('circle.wizard.create.step_offerings'), t('circle.wizard.create.step_offerings_intro'));
+function renderOfferingsStep(container, doc, state, onNext, onBack, rerender) {
+  const wrap = mkBody(doc, t('circle.wizard.create.step_offerings'), t('circle.wizard.create.step_offerings_intro'));
 
   state.offerings.forEach((row, i) => {
     const card = doc.createElement('div');
@@ -414,7 +428,7 @@ function renderOfferingsStep(container, doc, state, onNext, onBack, onCancel, re
 
     const del = doc.createElement('button');
     del.type = 'button';
-    del.className = 'cc-wizard-cta-secondary';
+    del.className = 'cc-btn cc-btn--ghost cc-wizard-cta-secondary';
     del.textContent = t('circle.wizard.create.offering_remove');
     del.addEventListener('click', () => {
       state.offerings.splice(i, 1);
@@ -426,7 +440,7 @@ function renderOfferingsStep(container, doc, state, onNext, onBack, onCancel, re
 
   const add = doc.createElement('button');
   add.type = 'button';
-  add.className = 'cc-wizard-cta-secondary';
+  add.className = 'cc-btn cc-btn--quiet cc-wizard-cta-secondary';
   add.textContent = t('circle.wizard.create.offering_add');
   add.addEventListener('click', () => {
     state.offerings.push(newOfferingRow());
@@ -435,15 +449,14 @@ function renderOfferingsStep(container, doc, state, onNext, onBack, onCancel, re
   wrap.appendChild(add);
 
   container.appendChild(wrap);
-  renderActions(container, doc, [
+  mkActions(container, doc, [
     { label: t('common.back'),  onClick: onBack,   kind: 'secondary' },
-    { label: t('common.cancel'),  onClick: onCancel, kind: 'secondary' },
     { label: t('common.next'),  onClick: onNext,   kind: 'primary' },
   ]);
 }
 
-function renderTechStep(container, doc, state, onNext, onBack, onCancel, rerender) {
-  const wrap = makeBody(doc, t('circle.wizard.create.step_tech'), t('circle.wizard.create.step_tech_intro'));
+function renderTechStep(container, doc, state, onNext, onBack, rerender) {
+  const wrap = mkBody(doc, t('circle.wizard.create.step_tech'), t('circle.wizard.create.step_tech_intro'));
   // A pod storage choice needs the pod's address before the review. The field writes state without a re-render (a
   // re-render would take the cursor out of it), so the review button is refreshed from the field instead — drawn once,
   // it stayed disabled after an address was typed.
@@ -521,15 +534,14 @@ function renderTechStep(container, doc, state, onNext, onBack, onCancel, rerende
       hint: t('circle.wizard.create.rotation_days_hint') });
 
   container.appendChild(wrap);
-  renderActions(container, doc, [
+  mkActions(container, doc, [
     { label: t('common.back'),  onClick: onBack,   kind: 'secondary' },
-    { label: t('common.cancel'),  onClick: onCancel, kind: 'secondary' },
     { label: t('circle.wizard.create.review_button'),  onClick: onNext, kind: 'primary', disabled: !uriOk(), validate: 'pod-uri' },
   ]);
 }
 
-function renderReviewStep(container, doc, state, onBack, onCancel, rerender, onSubmit) {
-  const wrap = makeBody(doc, t('circle.wizard.create.step_review'), t('circle.wizard.create.step_review_intro'));
+function renderReviewStep(container, doc, state, onBack, rerender, onSubmit) {
+  const wrap = mkBody(doc, t('circle.wizard.create.step_review'), t('circle.wizard.create.step_review_intro'));
 
   const dl = doc.createElement('dl');
   dl.className = 'cc-wizard-review';
@@ -588,15 +600,14 @@ function renderReviewStep(container, doc, state, onBack, onCancel, rerender, onS
   }
 
   container.appendChild(wrap);
-  renderActions(container, doc, [
+  mkActions(container, doc, [
     { label: t('common.back'),         onClick: onBack,                       kind: 'secondary', disabled: state.submitting },
-    { label: t('common.cancel'),         onClick: onCancel,                     kind: 'secondary', disabled: state.submitting },
     { label: t('circle.wizard.create.create_button'), onClick: onSubmit,                     kind: 'primary',   disabled: state.submitting },
   ]);
 }
 
 function renderSuccessStep(container, doc, state, onClose) {
-  const wrap = makeBody(doc, t('circle.wizard.create.created_title'), t('circle.wizard.create.created_intro', { circleId: state.successResult.groupId }));
+  const wrap = mkBody(doc, t('circle.wizard.create.created_title'), t('circle.wizard.create.created_intro', { circleId: state.successResult.groupId }));
 
   // The invite as one string (the shared encoder, the one the phone uses): the invitee scans or pastes it. If
   // `adminPeerAddr` is set, the joiner falls back to a peer-redeem when its local substrate has no copy of the code.
@@ -688,27 +699,13 @@ function renderSuccessStep(container, doc, state, onClose) {
   wrap.appendChild(hint);
 
   container.appendChild(wrap);
-  renderActions(container, doc, [
+  mkActions(container, doc, [
     { label: t('common.done'), onClick: onClose, kind: 'primary' },
   ]);
 }
 
 /* ─── helpers ──────────────────────────────────────────────── */
 
-function makeBody(doc, heading, blurb) {
-  const wrap = doc.createElement('div');
-  wrap.className = 'cc-wizard-body';
-  const h = doc.createElement('h3');
-  h.textContent = heading;
-  wrap.appendChild(h);
-  if (blurb) {
-    const p = doc.createElement('p');
-    p.className = 'cc-wizard-blurb';
-    p.textContent = blurb;
-    wrap.appendChild(p);
-  }
-  return wrap;
-}
 
 function appendField(wrap, doc, label, name, value, onInput, extra = {}) {
   const labelEl = doc.createElement('label');
@@ -764,7 +761,7 @@ function appendRadioField(wrap, doc, label, value, options, onPick, opts = {}) {
       // inside a <label> does NOT toggle the radio) + a hidden note.
       const info = doc.createElement('button');
       info.type = 'button';
-      info.className = 'cc-radio-info';
+      info.className = 'cc-btn cc-btn--ghost cc-radio-info';
       info.textContent = 'ⓘ';
       info.title = t('common.consequences');
       info.setAttribute('aria-label', t('common.consequences'));
@@ -875,21 +872,6 @@ function appendReview(dl, doc, label, value, opts = {}) {
   dl.appendChild(dd);
 }
 
-function renderActions(container, doc, buttons) {
-  const row = doc.createElement('div');
-  row.className = 'cc-wizard-actions';
-  for (const b of buttons) {
-    const btn = doc.createElement('button');
-    btn.type = 'button';
-    btn.className = `cc-wizard-btn cc-wizard-btn-${b.kind ?? 'secondary'} ${b.className ?? ''}`.trim();
-    btn.textContent = b.label;
-    btn.disabled = !!b.disabled;
-    if (b.validate) btn.setAttribute('data-cc-validate', b.validate);
-    btn.addEventListener('click', b.onClick);
-    row.appendChild(btn);
-  }
-  container.appendChild(row);
-}
 
 // slugify, isValidSlug, labelOf, buildRulesObjectFromState, finalSubmit
 // moved to../../core/wizards/createGroupState.js.

@@ -91,7 +91,7 @@
       "doc": "Free-text in a DM thread failed to send via NKN"
     },
     "scan_heading": {
-      "text": "Scan a QR code",
+      "text": "Scan a code",
       "doc": "QrScannerModal title"
     },
     "scan_subheading": {
@@ -99,16 +99,16 @@
       "doc": "QrScannerModal under-camera hint"
     },
     "scan_perm_rationale": {
-      "text": "basis needs camera access to scan QR codes.",
+      "text": "Basis needs the camera to scan a code. It is used for nothing else.",
       "doc": "Permission rationale on QR scanner"
     },
     "scan_grant_perm": {
-      "text": "Grant camera access",
+      "text": "Allow the camera",
       "doc": "Grant-permission button label on QR scanner"
     },
     "scan_paste_link": {
-      "text": "Paste instead",
-      "doc": "Toggle for paste fallback on QR scanner"
+      "text": "Paste a code or link instead",
+      "doc": "QrScannerModal: the quiet button that opens the paste field (it also takes a contact card and a bot's address)."
     },
     "scan_paste_placeholder": {
       "text": "Paste a onderling-contact:// or onderling-invite:// URL",

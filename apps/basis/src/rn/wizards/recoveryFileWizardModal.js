@@ -4,17 +4,18 @@
  * by the screen (`onPickFile`, `onSaveFile`) so this module stays free of expo modules.
  * Shares src/core/wizards/recoveryFileState.js with web.
  */
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Modal, ScrollView, StyleSheet, Pressable, Text } from 'react-native';
 import {
   initialExportState, initialImportState, submitExport, submitImport, canImport, importErrorKey, exportErrorKey,
   loadExportChoices, toggleRosterChoice,
 } from '../../core/wizards/recoveryFileState.js';
 import {
-  Body, Actions, ErrorBanner, Submitting, Checkbox, WizardTheme, wizardPalette,
+  Body, Actions, ErrorBanner, Submitting, Checkbox, WizardTheme, themeColors,
 } from './_kit.js';
 
 export default function RecoveryFileWizardModal({ visible, theme = null, mode = 'export', callSkill, onClose, onDispatched, onPickFile, onSaveFile, t }) {
+  const styles = useMemo(() => sheetStyles(themeColors(theme)), [theme]);
   const [state, setState] = useState(() => (mode === 'import' ? initialImportState() : initialExportState()));
 
   // The per-circle choice (the member list, default on) is listed before the file is made — web parity.
@@ -69,7 +70,7 @@ export default function RecoveryFileWizardModal({ visible, theme = null, mode = 
     <WizardTheme theme={theme}>
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={[styles.sheet, { backgroundColor: wizardPalette(theme).card }]} onPress={(e) => e.stopPropagation()} testID={`recovery-file-wizard-${mode}`}>
+        <Pressable style={[styles.sheet, { backgroundColor: themeColors(theme).card }]} onPress={(e) => e.stopPropagation()} testID={`recovery-file-wizard-${mode}`}>
           <ScrollView style={styles.scroll}>
             {mode === 'export' && (
               <Body title={t('circle.wizard.recovery.export_title')} intro={t('circle.wizard.recovery.export_intro')}>
@@ -117,9 +118,12 @@ export default function RecoveryFileWizardModal({ visible, theme = null, mode = 
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: '88%', minHeight: '45%' },
+/** The sheet's styles, from the theme's colours in force (`themeColors`): no colour of its own. */
+function sheetStyles(c) {
+  return StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'flex-end' },
+  sheet: { backgroundColor: c.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: '88%', minHeight: '45%' },
   scroll: { flexGrow: 1 },
-  note: { fontSize: 13, color: '#444', marginTop: 6 },
+  note: { fontSize: 13, color: c.inkSoft, marginTop: 6 },
 });
+}

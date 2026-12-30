@@ -13,7 +13,7 @@
  * screen (each app provides its own — see priority doc).  For now
  * this matches web's settingsWizard 1:1.
  */
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Modal, View, ScrollView, StyleSheet, Pressable, Text, TouchableOpacity } from 'react-native';
 
 import {
@@ -24,7 +24,7 @@ import { yourNameOf, saveYourName } from '../../v2/yourName.js';   // "Your name
 import { nameCardWords } from '../../v2/onboardingStrip.js';      // the name's answer in words, said the same everywhere
 
 import {
-  Body, Field, Actions, ErrorBanner, WizardTheme, wizardPalette,
+  Body, Field, Actions, ErrorBanner, WizardTheme, themeColors,
 } from './_kit.js';
 import { KNOWN_ISSUERS } from '@onderling/oidc-session-rn';   // the one provider list (no Expo deps on this entry)
 
@@ -45,6 +45,7 @@ export default function SettingsWizardModal({
   agent,                         // { relay: { url, status, address, connect, disconnect }, vault }
   onSignOut,                     // () => Promise<void> — tears down podAuth session
 }) {
+  const styles = useMemo(() => sheetStyles(themeColors(theme)), [theme]);
   const [state, setState] = useState(() => initialState());
   const [nameInput, setNameInput] = useState('');
   const [feedback, setFeedback] = useState(null);
@@ -179,7 +180,7 @@ export default function SettingsWizardModal({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { backgroundColor: wizardPalette(theme).card }]}
+          style={[styles.sheet, { backgroundColor: themeColors(theme).card }]}
           onPress={(e) => e.stopPropagation()}
           testID="settings-wizard"
         >
@@ -207,7 +208,7 @@ export default function SettingsWizardModal({
                         onPress={onToggleHoliday}
                         style={[styles.toggle, state.holiday && styles.toggleOn]}
                       >
-                        <Text style={styles.toggleText}>
+                        <Text style={[styles.toggleText, state.holiday && styles.toggleTextOn]}>
                           {t(state.holiday ? 'circle.params.opt.on' : 'circle.params.opt.off')}
                         </Text>
                       </TouchableOpacity>
@@ -356,47 +357,51 @@ export default function SettingsWizardModal({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+/** The sheet's styles, from the theme's colours in force (`themeColors`): no colour of its own. */
+function sheetStyles(c) {
+  return StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16,
+    backgroundColor: c.card, borderTopLeftRadius: 16, borderTopRightRadius: 16,
     maxHeight: '88%', minHeight: '60%',
   },
   scroll: { flexGrow: 1 },
-  loading: { fontSize: 13, color: '#666', fontStyle: 'italic' },
+  loading: { fontSize: 13, color: c.inkSoft, fontStyle: 'italic' },
   section: { gap: 6, marginTop: 12 },
   saveBtn: {
     alignSelf: 'flex-start',
-    backgroundColor: '#1e88e5', paddingHorizontal: 12, paddingVertical: 6,
-    borderRadius: 14, marginTop: 4,
+    backgroundColor: c.accent, paddingHorizontal: 12, paddingVertical: 6,
+    borderRadius: 999, marginTop: 4, borderWidth: 1.5, borderColor: c.accent,
   },
-  saveBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  saveBtnText: { color: c.accentContrast, fontSize: 13, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  rowLabel: { fontSize: 14, color: '#222', fontWeight: '600' },
+  rowLabel: { fontSize: 14, color: c.ink, fontWeight: '600' },
   toggle: {
     paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14,
-    backgroundColor: '#ddd',
+    backgroundColor: c.trackOff,
   },
-  toggleOn: { backgroundColor: '#43a047' },
-  toggleText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  hint: { fontSize: 11, color: '#666', marginTop: 2 },
+  toggleOn: { backgroundColor: c.accent },
+  toggleText: { color: c.ink, fontSize: 13, fontWeight: '600' },
+  toggleTextOn: { color: c.accentContrast },
+  hint: { fontSize: 11, color: c.inkSoft, marginTop: 2 },
   feedback: { fontSize: 13, marginTop: 12 },
-  feedbackOk: { color: '#1b5e20' },
-  feedbackError: { color: '#b00', fontSize: 12, marginTop: 6 },
+  feedbackOk: { color: c.green },
+  feedbackError: { color: c.danger, fontSize: 12, marginTop: 6 },
   // Bundle I additions — pod + relay sections.
   sectionHeader: {
-    fontSize: 11, fontWeight: '700', color: '#666',
+    fontSize: 11, fontWeight: '700', color: c.inkSoft,
     textTransform: 'uppercase', letterSpacing: 0.6,
     marginTop: 16, marginBottom: 4,
   },
-  rowValue:           { fontSize: 13, color: '#222', flex: 1, marginLeft: 12 },
-  saveBtnSecondary:   { backgroundColor: '#eee', marginLeft: 8 },
-  saveBtnTextSecondary: { color: '#222' },
+  rowValue:           { fontSize: 13, color: c.ink, flex: 1, marginLeft: 12 },
+  saveBtnSecondary:   { backgroundColor: 'transparent', borderColor: c.ink, marginLeft: 8 },
+  saveBtnTextSecondary: { color: c.ink },
   btnDisabled:        { opacity: 0.5 },
   btnRow:             { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
-  hint:               { fontSize: 11, color: '#666', marginTop: 4, lineHeight: 16 },
+  hint:               { fontSize: 11, color: c.inkSoft, marginTop: 4, lineHeight: 16 },
   radioRow:           { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
-  radio:              { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: '#999', marginRight: 8 },
-  radioOn:            { borderColor: '#1e88e5', backgroundColor: '#1e88e5' },
-  radioLabel:         { fontSize: 13, color: '#222' },
+  radio:              { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.inkSoft, marginRight: 8 },
+  radioOn:            { borderColor: c.accent, backgroundColor: c.accent },
+  radioLabel:         { fontSize: 13, color: c.ink },
 });
+}

@@ -11,7 +11,7 @@ import { contactRowNamed } from '../v2/contactId.js';
 import React, { useState, useCallback, useRef } from 'react';   // useRef: the ask counter
 import { Modal, View, ScrollView, Pressable, Text, StyleSheet, Alert } from 'react-native';
 import { RadioGroup, Actions, WizardTheme } from './wizards/_kit.js';
-import { wizardPalette } from './wizards/_palette.js';
+import { themeColors } from './wizards/_kit.js';
 import {
   contactAddSheetModel, addContactAs, contactLensModel, changeContactLens, cardPointLine, takeUpCardPointOnSheet,
 } from '../v2/contactLens.js';
@@ -20,7 +20,7 @@ import { personaLabel } from '../core/wizards/joinGroupState.js';   // the one p
 
 /** The sheet itself: persona + level, prefilled, the honest hint, cancel / confirm. */
 export function ContactLensSheet({ visible, mode = 'change', model, t, theme, onSubmit, onCancel }) {
-  const p = wizardPalette(theme);
+  const p = themeColors(theme);
   const styles = sheetStyles(p);
   // Each ask mounts a fresh sheet (the hook keys it), so these start from that ask's prefills.
   const [persona, setPersona] = useState(model?.persona ?? DEFAULT_PERSONA);
@@ -149,7 +149,7 @@ function sheetStyles(p) {
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
     sheet: { backgroundColor: p.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16, maxHeight: '85%' },
     title: { fontSize: 17, fontWeight: '700', color: p.ink, marginBottom: 8 },
-    intro: { fontSize: 14, lineHeight: 20, color: p.inkStrong, marginBottom: 10 },
+    intro: { fontSize: 14, lineHeight: 20, color: p.ink, marginBottom: 10 },
     hint:  { fontSize: 12, lineHeight: 17, color: p.inkSoft, marginTop: 6, marginBottom: 6 },
     takePoint: { fontSize: 14, fontWeight: '600', color: p.ink, textDecorationLine: 'underline', marginBottom: 10 },
   });

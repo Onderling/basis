@@ -19,13 +19,13 @@ import {
   setLinkChoice,
   setJoinReveal, REVEAL_PRESETS,
   personaLabel,
-  secondPersonaRefusal, submitErrorText,
+  secondPersonaRefusal, submitErrorText, inviteErrorText,
 } from '../../core/wizards/joinGroupState.js';
 import { RULES_FIELDS } from '../../v2/circleRules.js';
 
 import {
   Steps, Body, Field, Checkbox, HandleField, RadioGroup, Actions, ErrorBanner, Submitting, Fold, Hint, Lead, SmallButton,
-  WizardTheme, wizardPalette,
+  WizardTheme, themeColors,
 } from './_kit.js';
 
 export default function JoinGroupWizardModal({
@@ -104,7 +104,7 @@ export default function JoinGroupWizardModal({
           <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}
                      testID="join-group-wizard">
             <ScrollView style={styles.scroll}>
-              <Body title={t('circle.join.wizard.invite_error')} intro={state.inviteParseError} />
+              <Body title={t('circle.join.wizard.invite_error')} intro={inviteErrorText(state, t)} />
             </ScrollView>
             <Actions buttons={[{ label: t('common.close'), onPress: onClose, kind: 'primary' }]} />
           </Pressable>
@@ -349,20 +349,19 @@ export default function JoinGroupWizardModal({
 function sheetStyles(theme) {
   // The same palette the kit uses — theming the container from one source and its contents from another is
   // how the sheet ended up dark with dark text on it (2026-07-30).
-  const p = wizardPalette(theme);
-  const c = { card: p.card, ink: p.ink, inkSoft: p.inkSoft, consentBg: p.quote };
+  const c = themeColors(theme);
   return StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+    backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'flex-end' },
     sheet: {
-      backgroundColor: c.card ?? '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16,
+      backgroundColor: c.card, borderTopLeftRadius: 16, borderTopRightRadius: 16,
       maxHeight: '88%', minHeight: '60%',
     },
     scroll: { flexGrow: 1 },
-    rulesBlock: { padding: 10, backgroundColor: c.consentBg ?? c.card ?? '#f7f7f7', borderRadius: 8 },
-    rulesText: { fontSize: 13, color: c.ink ?? '#222', lineHeight: 18 },
-    rulesQ: { fontWeight: '600', marginBottom: 2, color: c.ink ?? '#222' },
-    loading: { fontSize: 13, color: c.inkSoft ?? '#666', fontStyle: 'italic' },
-    subLabel: { fontSize: 12, color: c.inkSoft ?? '#555', fontWeight: '600', marginTop: 8 },
+    rulesBlock: { padding: 10, backgroundColor: c.paper2, borderRadius: 8 },
+    rulesText: { fontSize: 13, color: c.ink, lineHeight: 18 },
+    rulesQ: { fontWeight: '600', marginBottom: 2, color: c.ink },
+    loading: { fontSize: 13, color: c.inkSoft, fontStyle: 'italic' },
+    subLabel: { fontSize: 12, color: c.inkSoft, fontWeight: '600', marginTop: 8 },
   });
 }
 

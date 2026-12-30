@@ -1505,7 +1505,7 @@ if (tgToken || inboxDoor.bridge) {
     setDoorCaller: (id, role) => agent.setDoorCaller(id, role),
     clearDoorCaller: (id) => agent.clearDoorCaller(id),
     // the bot's line onto the circle's chat: signed with its per-circle key and fanned, as any member's
-    post: (circleId, text) => agent.chatEmit(circleId, { msgId: `bot-${randomBytes(9).toString('hex')}`, ts: Date.now(), text, actor: botCircleRef() }),
+    post: (circleId, text, said) => agent.chatEmit(circleId, { msgId: `bot-${randomBytes(9).toString('hex')}`, ts: Date.now(), text, actor: botCircleRef(), ...(said ? { said } : {}) }),
     makeRunner: ({ circleId, bridge, roleOf }) => composeCircleRunner({
       // through the door's call (composed below; a runner is built on a circle's first line): it refuses the assistant's
       // own ops for a circle's call, and hands the rest to the agent's door gate

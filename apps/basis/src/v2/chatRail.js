@@ -64,6 +64,26 @@ export const CHAT_CATCHUP_SUBTYPES = Object.freeze({
  *  `LOCAL_ACTOR` and the phone's appendCircleMessage) and the local bot's bubbles and notices (`'bot'`). */
 const UNSIGNED_LOCAL_ACTORS = new Set(['me', 'bot']);
 
+/**
+ * What a line SAID (a reply line's key and values, `said`) as it may leave this device inside the signed statement: the
+ * plain fact only, so a member's tile words the line as the answering device's does (the declared noun, not the bot's
+ * own text). A reply key, its values as plain strings or numbers, its day; never who a read names (`who`: "you" is the
+ * reader here, a name is this device's to show), so a fact that names people does not travel. Null: nothing travels.
+ * @param {*} said
+ * @returns {{key: string, vars: Record<string, string|number>, when?: {at: number|null, dayOnly?: boolean|string, suffix?: boolean}}|null}
+ */
+export function saidForCircleWire(said) {
+  if (!said || typeof said !== 'object' || typeof said.key !== 'string' || !said.key.startsWith('circle.reply.')) return null;
+  if (said.who !== undefined || said.nobody) return null;
+  const vars = Object.fromEntries(Object.entries(said.vars && typeof said.vars === 'object' ? said.vars : {})
+    .filter(([, v]) => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))));
+  const w = said.when && typeof said.when === 'object' ? said.when : null;
+  const when = w && (w.at === null || (typeof w.at === 'number' && Number.isFinite(w.at)))
+    ? { at: w.at, ...(typeof w.dayOnly === 'boolean' || typeof w.dayOnly === 'string' ? { dayOnly: w.dayOnly } : {}), ...(typeof w.suffix === 'boolean' ? { suffix: w.suffix } : {}) }
+    : null;
+  return { key: said.key, vars, ...(when ? { when } : {}) };
+}
+
 export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, verifyBinding = null, mayChain = null, cannotSpeakIn = null }) {
   const refIn = selfRefIn(myRef);   // in each circle, the self this device is there
   if (!eventLog || typeof eventLog.query !== 'function' || typeof eventLog.append !== 'function') {
@@ -120,7 +140,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
    * fields kept: the full embed card, the caller's actor label), return `{entry, statement}` for the
    * fan. Returns null when no circle signer resolves.
    */
-  async function appendMessage(circleId, { msgId, ts, text, actor, scope, card, embeds, buttons } = {}) {
+  async function appendMessage(circleId, { msgId, ts, text, actor, scope, card, embeds, buttons, said } = {}) {
     if (typeof msgId !== 'string' || !msgId) return null;
     const kept = await keptFor(circleId);
     const identity = await signerIn(circleId);
@@ -130,7 +150,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     // entry (a restart keeps it); `signHeld` signs it from the real head when the hold lifts. Never dropped, never
     // chained from nothing.
     if (kept) {
-      const held = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons });
+      const held = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons, said });
       const entry = eventLog.append({ ...held, payload: { ...held.payload, heldFor: kept } });
       return { entry, statement: null };
     }
@@ -144,13 +164,15 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     };
     const wireCard = cardForCircleWire(card);
     if (wireCard) wire.card = wireCard;
+    const wireSaid = saidForCircleWire(said);
+    if (wireSaid) wire.said = wireSaid;
     const bodies = storedStatements(circleId).map((s) => s.body);
     const parent = authorHead(bodies, identity.pubKey);
     const deps = frontier(bodies).filter((h) => h !== parent);
     const statement = signSpine(identity, { kind: 'message', circleId, subject: msgId, payload: wire, parent, deps });
     // The LOCAL render entry keeps the caller's presentation fields (full embed card incl. sender-local
     // bookkeeping, the local actor label) — only the WIRE copy is whitelisted, and it rides the signature.
-    const rendered = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons });
+    const rendered = toEventLogItem({ msgId, ts: at, circleId, actor: actor ?? refIn(circleId), text, scope, card, embeds, buttons, said });
     const entry = eventLog.append({ ...rendered, payload: { ...rendered.payload, statement } });
     return { entry, statement };
   }
@@ -196,6 +218,8 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     };
     const wireCard = cardForCircleWire(p.card);
     if (wireCard) wire.card = wireCard;
+    const wireSaid = saidForCircleWire(p.said);
+    if (wireSaid) wire.said = wireSaid;
     const bodies = storedStatements(circleId).map((s) => s.body);
     const parent = authorHead(bodies, identity.pubKey);
     const deps = frontier(bodies).filter((h) => h !== parent);
@@ -252,6 +276,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
     }
     // Derive the render entry FROM THE VERIFIED BODY — never from any unsigned wrapper around it.
     const p = b.payload;
+    const said = saidForCircleWire(p.said);   // what the line said, as its author signed it: a member's tile words it so
     const rendered = toEventLogItem({
       msgId, ts: typeof p.ts === 'number' ? p.ts : Date.now(), circleId,
       actor: ref, senderDisplay: ref,
@@ -259,6 +284,7 @@ export function makeChatRail({ eventLog, circleIdentityFor, myRef, callSkill, ve
       ...(p.scope ? { scope: p.scope } : {}),
       ...(p.card ? { card: p.card } : {}),
       ...(p.embeds?.length ? { embeds: p.embeds } : {}),
+      ...(said ? { said } : {}),
     });
     const entry = eventLog.append({ ...rendered, payload: { ...rendered.payload, statement } });
     return { ok: true, entry, existed: false };

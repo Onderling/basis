@@ -74,8 +74,8 @@ export const CIRCLE_CHAT_KIND = 'circle-chat-message';
  * @param {(string|object)} [a.provenance]
  * @param {*}      [a.consent]
  * @param {{key: string, vars?: object}} [a.said]  what the line says, before its words (a reply line's key and values):
- *   a place that words it otherwise (a circle's tile) reads it; never fanned to the circle's members (it rides only
- *   the person's own sealed history mirror, with the rest of their log)
+ *   a place that words it otherwise (a circle's tile) reads it; it reaches the circle's members only as the plain fact
+ *   inside a signed line (the chat rail's `saidForCircleWire`), and rides the person's own sealed history mirror
  */
 export function toEventLogItem({
   msgId, ts, circleId, actor, text,

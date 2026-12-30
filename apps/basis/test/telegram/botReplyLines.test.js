@@ -130,6 +130,9 @@ describe('the household bot says one line per op family', () => {
     await say('nieuwe taak: lamp vervangen');
     // said so that it reads right wherever the reply lands (a circle door posts it for everyone): "opgepakt", not "van jou"
     expect(await say('ik doe de lamp')).toEqual(["Klusje 'lamp vervangen' is opgepakt."]);
+    // the line hands its fact to the door beside its words (a circle's door signs it, so a member's tile words it)
+    expect(bridge.outbox.map((m) => m.said?.key)).toEqual(['circle.reply.chore_claimed']);
+    expect(bridge.outbox[0].said.vars.title).toBe('lamp vervangen');
     const tomorrow = daysFromNow(1);
     expect(await say('nieuwe taak voor mij: ramen lappen, morgen')).toEqual([`Klusje 'ramen lappen' is opgepakt, ${dayWords(tomorrow)}.`]);
     // the model moves a chore to someone, by the name the person said

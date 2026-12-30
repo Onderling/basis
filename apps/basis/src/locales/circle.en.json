@@ -6371,8 +6371,36 @@
       "doc": "Household import: the answers to appointments in the file came back as a record on the appointment (never as answers — an answer is signed by the person who gave it)."
     },
     "import_missed": {
-      "text": "{{count}} things could not be restored.",
-      "doc": "The household's export files and reading one back (the admin's /exports and /import)."
+      "text": "Not restored ({{count}}): {{which}}.",
+      "doc": "Household import: what could not be restored, each thing named ({{which}} = the import_missed_* words, comma-separated)."
+    },
+    "import_missed_person": {
+      "text": "person {{name}}",
+      "doc": "Household import, one thing not restored: a person (or their role or week overview); {{name}} = their name or id."
+    },
+    "import_missed_setting": {
+      "text": "setting {{name}}",
+      "doc": "Household import, one thing not restored: a setting or an announcement switch; {{name}} = its key or label."
+    },
+    "import_missed_appointment": {
+      "text": "appointment “{{name}}”",
+      "doc": "Household import, one thing not restored: an appointment (or its cancel or tick); {{name}} = its title."
+    },
+    "import_missed_chore": {
+      "text": "chore “{{name}}”",
+      "doc": "Household import, one thing not restored: a chore (or its holder or sub-chore); {{name}} = its text."
+    },
+    "import_missed_entry": {
+      "text": "entry “{{name}}”",
+      "doc": "Household import, one thing not restored: a list entry (or a part of one); {{name}} = its text."
+    },
+    "import_missed_list": {
+      "text": "list “{{name}}”",
+      "doc": "Household import, one thing not restored: a list or board; {{name}} = its name."
+    },
+    "import_missed_more": {
+      "text": "and {{count}} more",
+      "doc": "Household import: how many more things were not restored than the answer names."
     },
     "basic_head": {
       "text": "I can't read ordinary sentences right now. This does work:",

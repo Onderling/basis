@@ -24,10 +24,35 @@ export const botRow = (members) => members.find((m) => /^huisbot/.test(String(m.
 export const soon = (fn, timeout = 30_000) => until(async () => ((await fn()) ? true : null), { timeout, step: 300 }).catch(() => null);
 
 /**
+ * Does the box HEAR Bob: it answers his catch-up (a box that does not yet hold Bob's circle address refuses his key, and
+ * then his ask too). Bob asks again every 5 s until `timeout`.
+ */
+export async function boxHears(bob, C, boxAddress, { timeout = 60_000 } = {}) {
+  const lane = bob.agent.itemsRail?.entryKind;
+  const was = bob.agent.restoreCatchUpAnswered;
+  let done; const answered = new Promise((go) => { done = go; });
+  bob.agent.restoreCatchUpAnswered = (circleId, kind, ...rest) => {
+    if (circleId === C && kind === lane) done(true);
+    return was?.(circleId, kind, ...rest);
+  };
+  try {
+    const until = Date.now() + timeout;
+    while (Date.now() < until) {
+      await bob.itemsCatchUp.requestFrom(boxAddress, C);
+      if (await Promise.race([answered, new Promise((go) => { setTimeout(() => go(false), 5_000); })])) return true;
+    }
+    return false;
+  } finally { bob.agent.restoreCatchUpAnswered = was; }
+}
+
+/**
  * @param {string} tag  names the data folder and the two people's nodes
+ * @param {{ bobAfterBox?: (a: { relay: object, ann: object, bob: object, C: string, box: object, boxAddresses: string[] }) => Promise<void> }} [o]
+ *   `bobAfterBox`: Bob joins only once the box is in, and this runs just before his join (the box's row on Ann's roster,
+ *   and every address the box is reached at: what a walk withholds from it)
  * @returns {Promise<{relay: object, dataDir: string, out: () => string, ann: object, bob: object, C: string, stop: () => Promise<void>, away: (who: 'ann'|'bob') => Promise<void>}>}
  */
-export async function boxInAnnsCircle(tag) {
+export async function boxInAnnsCircle(tag, { bobAfterBox = null } = {}) {
   const relay = await startJourneyRelay();
   const dataDir = mkdtempSync(path.join(tmpdir(), `basis-box-${tag}-`));
   let out = '';
@@ -54,10 +79,13 @@ export async function boxInAnnsCircle(tag) {
   await connectNodesOverRelay([ann, bob], { relayUrl: relay.url });
   let C;
   await createCircle(ann, { setId: (id) => { C = id; }, name: 'Huize Rood', purpose: 'samen het huis' });
-  const bj = await joinExistingCircle(ann, bob, { groupId: C, handle: 'bob' });
-  expect(bj.joined?.ok, `Bob did not join: ${JSON.stringify(bj.joined)}`).toBe(true);
-  await bindCircleAddresses([ann, bob], C);
-  await Promise.all([ann, bob].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: C })));
+  const bobJoins = async () => {
+    const bj = await joinExistingCircle(ann, bob, { groupId: C, handle: 'bob' });
+    expect(bj.joined?.ok, `Bob did not join: ${JSON.stringify(bj.joined)}`).toBe(true);
+    await bindCircleAddresses([ann, bob], C);
+    await Promise.all([ann, bob].map((n) => bindCircleAddressKeysFor({ agent: n.agent, circleId: C })));
+  };
+  if (!bobAfterBox) await bobJoins();
   // Ann is the bot's admin, then invites it into her circle and says yes
   const card = cardFrom(out);
   const send = (text) => ann.contactThreadChannel.sendTurn({ peerAddr: card.peerAddr, threadId: card.peerAddr, text }).sent;
@@ -72,6 +100,11 @@ export async function boxInAnnsCircle(tag) {
   await send(/\/kring ja \S+/.exec(question.text)[0].replace(/\)$/, ''));
   // Ann's roster is what her fan reads; Bob's view of the box is waited for where he needs it, before he asks
   expect(await soon(async () => botRow(await readRoster(ann, C)), 60_000), `the box is not on Ann's roster:\n${out.slice(-2000)}`).toBe(true);
+  if (bobAfterBox) {
+    const box = botRow(await readRoster(ann, C));
+    await bobAfterBox({ relay, ann, bob, C, box, boxAddresses: [card.peerAddr, box.circleAddress].filter(Boolean) });
+    await bobJoins();
+  }
   // a person goes away: their node stops (and is not stopped again at the end)
   const away = async (who) => {
     if (who === 'ann') { await teardown(ann); ann = null; } else if (who === 'bob') { await teardown(bob); bob = null; }

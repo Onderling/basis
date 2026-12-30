@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-28** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2026-12-29** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -1181,6 +1181,11 @@ receiver, no handshake goes first and the send reads **delivered**: nothing is h
 silently**. Re-sending such sends blindly is not safe — not every receiver drops a repeat by `msgId` — and the
 delivery receipt that would let a send stay held until confirmed exists only for chat messages, and only while the
 person keeps receipts on. Closing it needs an acknowledgement that every kind of send carries.
+
+The receiver does say one thing to a refused stranger: once per address, within a window per circle, it asks them
+back for the circle's membership lane (`restoredCircleAskBack.js`; decisions 2026-12-29). Only the answer to that ask
+passes, and what it carries folds as any statement does. A newcomer whose admin went off before her introduction left
+her device is heard this way: he answers with her signed join of him and his own address statement.
 
 **The relay has two limits, and a sender learns something different from each.** The first is a rate per
 connection: a token bucket per socket (`relay.msgRatePerSec` 30, `relay.msgRateBurst` 60). A frame over it is

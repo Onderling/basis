@@ -110,7 +110,7 @@ const _reportAddressFallback = makeFallbackReporter(undefined, {
 import { getPrivacyNotice } from '../lib/privacyNotice.js';
 import { categoryFor, TAXONOMY } from '../lib/offeringsMatch.js';
 import { findNearDuplicate } from '../lib/dupCheck.js';
-import { deriveRoster, proveLinksAhead } from '../lib/deriveRoster.js';
+import { deriveRoster, proveLinksAhead, boundAddressesOf } from '../lib/deriveRoster.js';
 // B4 — who has LEFT or been REMOVED from ONE circle. The rule lives in one place so the roster
 // projection, the fan-out roster and the legacy MemberMap fallback cannot disagree about who is in.
 // B5 — how many people ONE invite may admit: circle ceiling → per-invite choice → system cap,
@@ -750,13 +750,16 @@ async function listGroupMembersCore(scope, a, ctx) {
   const project = (circleSignerFor || membershipRead || selfSigner || skipSpine)
     ? ((a2) => projectCircleRoster({ ...a2, circleSignerFor, membershipRead, selfSigner, skipSpine, withRetirements }))
     : projectCircleRoster;
-  return listCircleMembers(
+  const r = await listCircleMembers(
     {
       store, members, projectCircleRoster: project,
       rosterCallerIsForeign, gateRosterReplyForPeer,
     },
     { a, from: ctx?.from ?? null, localActor: scope.localActorIn ? scope.localActorIn(a?.groupId ?? groupId) : localActor, groupId },
   );
+  // every address the fold ever bound, to a local caller (a peer's gated reply is a new list without it): the ask-back's read
+  const bound = r?.members?.boundAddresses;
+  return Array.isArray(bound) ? { ...r, bound } : r;
 }
 
 /**
@@ -1123,9 +1126,20 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // the circle's rule is KNOWN to need a vote here: a gate that could not be built holds every governed change back
     // (fail closed) until the next read can judge it; a person's own acts never ask it
     if (typeof governedGate !== 'function') governedGate = () => false;
-    return deriveRoster(Object.assign({}, rosterArgs, { governedGate }));
+    return withBoundAddresses(deriveRoster(Object.assign({}, rosterArgs, { governedGate })), rosterArgs);
   }
-  return deriveRoster(rosterArgs);
+  return withBoundAddresses(deriveRoster(rosterArgs), rosterArgs);
+}
+
+/**
+ * The rows, carrying every address the fold ever bound (`boundAddresses`, deriveRoster.js `boundAddressesOf`) on the
+ * array itself: one read, one cache. Not a row, so nothing that maps the rows carries it; `listGroupMembers` says it to
+ * a local caller as `bound`, never to a peer (a gated reply is a new list).
+ */
+function withBoundAddresses(rows, args) {
+  if (!Array.isArray(rows)) return rows;
+  Object.defineProperty(rows, 'boundAddresses', { value: boundAddressesOf({ ...args, rows }), enumerable: false });
+  return rows;
 }
 
 async function respondToItemCore(scope, a, ctx) {

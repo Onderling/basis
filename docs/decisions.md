@@ -4628,3 +4628,39 @@ and the household move was decided for rows a person's box held from Telegram. *
 
 **Limits for a person:** unchanged
 
+
+## 2026-12-29 — A stranger refused in any circle is asked back once; a newcomer carries their admin's signed join (Frits decided)
+
+**Status:** decided by Frits 2026-12-29 ("ok", on the second of three options).
+
+**Context:** an admin alone signs a newcomer's join, and only her device sends it out. When nothing of it left her device
+before she went off, nobody else in the circle held it: every other member, the circle's box included, refused the
+newcomer's validly-signed envelopes as a stranger's, his catch-up ask too, until she came back. The newcomer holds that
+signed join himself (the redeem's reply). A device already asked a refused stranger back once, but only in a circle
+restored from a recovery file.
+
+**Decision:** a stranger refused in any circle is asked back once, per address, for the membership lane, within the same
+window as before (`ASK_BACK_MAX` addresses in `ASK_BACK_WINDOW_MS`, per circle). The one envelope let through from that
+address is the membership answer naming that ask; it carries what the stranger holds (the admin's join of him) and his
+own address statement. They fold as any statement does: the join counts only with the admin's signature and the admin
+admin at that point of the lane. The carrier vouches for nothing. The restored-from-file mark stays for what else it
+says; it no longer decides the ask. A newcomer is heard as soon as any one device, his own included, can show the
+admin's signature on his join.
+
+Only an address the circle's fold NEVER bound is asked (coordinator ruling 2026-12-29 17:44): a removed member's, and a
+retired or revoked device address, stay refused at the door, unasked. That list (`boundAddressesOf`, deriveRoster.js)
+is read off the same fold as the roster and cached and dropped with it; when it cannot be read, nobody is asked (fail
+closed). What an asked address sends besides the answer is held (`restore.askBackHoldMax`, within the window) and
+delivered once the roster gains a key and the sender may speak; it is not dropped (a re-keyed member's lines were lost
+that way). On the asked side an ask-back is no sign that the asker admits the address it was sent to (it asks because
+it does not), so a re-keyed device does not move its speech to that address for that member (speakAsHeard.js).
+
+**Alternatives / why:** *another admin or the box carries the introduction:* before her word leaves her device nobody
+else holds it, so nobody has anything to carry. *A signed invite the box checks:* the invite carries no signature, the
+box could not know an invite is still good without the admin's later statements, and it would make the box an admitter
+(only a join makes a member; the admitting device checks the pair before any row exists, 2026-12-16).
+
+**Cost:** anyone who knows a device's circle address and the circle id can make it send one ask per address, inside the
+window. The asked learn nothing they did not already know (they wrote to that address in that circle).
+
+**Limits for a person:** unchanged

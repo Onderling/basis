@@ -13,36 +13,13 @@ import { readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { uploadBlob, openBlob, createBlobGatekeeper } from '@onderling/blob-gateway';
 import { readRoster } from './support/pairRealAgents.js';
-import { boxInAnnsCircle, botRow, soon } from './support/boxInACircle.js';
+import { boxInAnnsCircle, botRow, soon, boxHears } from './support/boxInACircle.js';
 import { createFanMediaBucket, circleFileId } from '../src/v2/circleMediaFan.js';
 import { openCircleCardLine } from '../src/v2/circleFileView.js';
 
 const sealer = (text) => `fp1:${Buffer.from(text).toString('base64')}`;
 const opener = (sealed) => Buffer.from(sealed.slice(4), 'base64').toString();
 const allowAll = { verifyToken: async () => ({ webId: 'me' }), acl: { canRead: async () => true } };
-
-/**
- * Does the box HEAR Bob: it answers his catch-up (a box that does not yet hold Bob's circle address refuses his key, and
- * then his tap's ask too). The box learns that address from Ann, the admin, who tells a newcomer where every member is;
- * her word waits on her device until the box answers there, so she must not go away before it has left.
- */
-async function boxHears(bob, C, boxAddress, { timeout = 60_000 } = {}) {
-  const lane = bob.agent.itemsRail?.entryKind;
-  const was = bob.agent.restoreCatchUpAnswered;
-  let done; const answered = new Promise((go) => { done = go; });
-  bob.agent.restoreCatchUpAnswered = (circleId, kind, ...rest) => {
-    if (circleId === C && kind === lane) done(true);
-    return was?.(circleId, kind, ...rest);
-  };
-  try {
-    const until = Date.now() + timeout;
-    while (Date.now() < until) {
-      await bob.itemsCatchUp.requestFrom(boxAddress, C);
-      if (await Promise.race([answered, new Promise((go) => { setTimeout(() => go(false), 5_000); })])) return true;
-    }
-    return false;
-  } finally { bob.agent.restoreCatchUpAnswered = was; }
-}
 
 describe('a tap on a file whose poster is away', () => {
   let walk;

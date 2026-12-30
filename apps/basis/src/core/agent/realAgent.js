@@ -337,7 +337,7 @@ import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { createRestoreReach } from '../../v2/restoreReach.js';   // what a pod restore takes up (its gate: this start)
 import { createMembershipStored } from '../../v2/membershipStored.js';
-import { createRestoredCircleAskBack } from '../../v2/restoredCircleAskBack.js';
+import { createRestoredCircleAskBack, isAskBack } from '../../v2/restoredCircleAskBack.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
 import { createSealHold } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
 import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
@@ -1402,8 +1402,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // A circle that refused a member's envelope (the key not on its roster yet) is pulled once when its roster next gains
   // a key (catchUpAfterRefusal.js): the refused envelope is not kept, the line comes back by the lanes' own catch-up.
   const refusalCatchUp = createCatchUpAfterRefusal();
-  // a circle restored from a file asks a stranger refused there back, once (restoredCircleAskBack.js)
-  const restoredAskBack = createRestoredCircleAskBack({ askerId: () => restoreAskId, batchSubtype: MEMBERSHIP_CATCHUP_SUBTYPES.batch, vault: hostVault });
+  // a stranger refused in a circle is asked back, once per address (restoredCircleAskBack.js): a newcomer, a member a recovery file did not know
+  const restoredAskBack = createRestoredCircleAskBack({ askerId: () => restoreAskId, batchSubtype: MEMBERSHIP_CATCHUP_SUBTYPES.batch, vault: hostVault, boundOf: async (c) => (await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.bound ?? null });   // boundOf: the roster read's every-address-ever-bound
   await restoredAskBack.load();
   // which of my circle addresses each member admits — a member is spoken to from the newest it has written to (speakAsHeard.js)
   const speakAsHeard = createSpeakAsHeard();
@@ -9955,7 +9955,9 @@ export async function createRealHouseholdAgent(opts = {}) {
       // bug surfaced by the Layer-3 relay test; the shell router was unaffected as it
       // reads the env object regardless.)
       const routedOnPeerMessage = (env) => {
-        const askedBack = restoredAskBack.receive(env, { ownAddressOf: circleAddressFor, isMember: (c, f) => circleSenders.maySpeakIn(c, f), deliver: (e) => onPeerMessage?.(e), onDropped: () => { inboundRefused['asked-back-not-the-answer'] = (inboundRefused['asked-back-not-the-answer'] ?? 0) + 1; } });
+        // a member's ask-back came TO an address of mine it does not admit yet: no sign of which it admits (speakAsHeard.js `read`)
+        speakAsHeard.read(env, isAskBack);
+        const askedBack = restoredAskBack.receive(env, { ownAddressOf: circleAddressFor, isMember: (c, f) => circleSenders.maySpeakIn(c, f), deliver: (e) => onPeerMessage?.(e), onHeld: (c) => parkedRejudge.onParked(c, { reason: 'asked-back' }), onDropped: () => { inboundRefused['asked-back-not-the-answer'] = (inboundRefused['asked-back-not-the-answer'] ?? 0) + 1; } });
         if (askedBack !== null) return askedBack;
         // OBJ-2 mutual pairing — the other device added us as a peer and asks us to add it back, so the
         // sync is bidirectional from one scan. Add + persist (no echo → no loop), then consume.
@@ -10726,7 +10728,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // now, its one re-judge spent on the fuller roster (parkedRejudge.js)…
       if (parkedRejudge.afterRecord(circleId, keysBefore, circleSenders.snapshotFor(ownAddress)?.keys ?? [])) {
         // …and what this circle refused and DROPPED before the key landed comes back by one pull of its lanes
-        refusalCatchUp.rosterGained(circleId);
+        refusalCatchUp.rosterGained(circleId); restoredAskBack.rosterGained(circleId);   // …and what an asked address sent meanwhile
       }
       return recorded;
     },

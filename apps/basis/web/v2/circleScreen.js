@@ -23,7 +23,8 @@
  *   error   → red border + error message (per-block, page keeps rendering)
  */
 
-import { blockEmptyLine, blockOpensWhole, blockHidden } from '../../src/v2/blockTitle.js';
+import { blockEmptyParts, blockOpensWhole, blockHidden } from '../../src/v2/blockTitle.js';
+import { emptyLine } from './uiParts.js';
 import { paintItemLine } from './itemDeliveryLine.js';
 import { agendaRowItem } from '../../src/v2/itemDelivery.js';
 import { paintFace } from './faceView.js';
@@ -159,8 +160,13 @@ function renderBlock(block, { tr, onAction, onEmbedOpen, highlightRef, deliveryO
   if (blockHidden(block)) { section.hidden = true; return section; }
   if (block.status === 'empty') {
     section.classList.add('circle-screen__block--empty');
-    // one quiet line under the block's own title, in its own words — never its type (blockTitle.js, both shells)
-    section.textContent = blockEmptyLine(block, tr);
+    // the block's label, as a filled block has it, and one grey line in its own words — never its type (blockTitle.js,
+    // both shells): a filled section and an empty one look alike
+    const { label, line } = blockEmptyParts(block, tr);
+    const title = document.createElement('h3');
+    title.className = 'circle-screen__block-title';
+    title.textContent = label;
+    section.append(title, emptyLine(line));
     return section;
   }
 
@@ -322,7 +328,8 @@ function renderForYou(section, block, tr, onAction) {
   if (items.length > 0 && typeof onAction === 'function') {
     const all = document.createElement('button');
     all.type = 'button';
-    all.className = 'circle-screen__for-you-all';
+    // a text button (the ghost family), not a loose coloured line
+    all.className = 'cc-btn cc-btn--ghost circle-screen__for-you-all';
     all.textContent = tr('circle.forYou.all_read');
     all.addEventListener('click', () => onAction({ kind: 'for-you-read', rows: items }));
     section.appendChild(all);

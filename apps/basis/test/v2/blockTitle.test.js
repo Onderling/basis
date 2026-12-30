@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { blockTitle, blockEmptyLine, blockHidden } from '../../src/v2/blockTitle.js';
+import { blockTitle, blockEmptyLine, blockEmptyParts, blockHidden } from '../../src/v2/blockTitle.js';
 import { initLocalisation, t as tr } from '../../src/localisation.js';
 
 describe("a block's title and empty line (Vandaag polish)", () => {
@@ -8,26 +8,31 @@ describe("a block's title and empty line (Vandaag polish)", () => {
   it('never the TYPE: an empty generic list is called by its noun', () => {
     const line = blockEmptyLine({ type: 'items', status: 'empty', content: { noun: 'note', items: [] } }, t);
     expect(line).not.toMatch(/items/i);
-    expect(line).toBe('Notes — nothing yet');
+    expect(line).toBe('Nothing yet');
+    expect(blockEmptyParts({ type: 'items', status: 'empty', content: { noun: 'note', items: [] } }, t).label).toBe('Notes');
+  });
+  it('an empty block is its label and one line that does not repeat it: it looks as a filled one does', () => {
+    expect(blockEmptyParts({ type: 'calendar', status: 'empty' }, t)).toEqual({ label: 'Agenda', line: 'Nothing planned' });
+    expect(blockEmptyParts({ type: 'tasks', status: 'empty' }, t)).toEqual({ label: 'Tasks', line: 'Nothing open' });
   });
   it('the agenda says nothing is planned, tasks that nothing is open, the news line that there is none', () => {
-    expect(blockEmptyLine({ type: 'calendar', status: 'empty' }, t)).toBe('Agenda — nothing planned');
-    expect(blockEmptyLine({ type: 'tasks', status: 'empty' }, t)).toBe('Tasks — nothing open');
+    expect(blockEmptyLine({ type: 'calendar', status: 'empty' }, t)).toBe('Nothing planned');
+    expect(blockEmptyLine({ type: 'tasks', status: 'empty' }, t)).toBe('Nothing open');
     expect(blockEmptyLine({ type: 'circlesUnread', status: 'empty' }, t)).toBe('No circles here yet');
     // never silently empty: it names what it looked at
     expect(blockEmptyLine({ type: 'circlesUnread', status: 'empty', content: { quiet: ['Werk Test'] } }, t)).toBe('Nothing new in Werk Test');
     expect(blockEmptyLine({ type: 'circlesUnread', status: 'empty', content: { quiet: ['A', 'B', 'C'] } }, t)).toBe('Nothing new in your 3 circles');
     // …and a projected list of appointments or tasks says the same as its kind does
-    expect(blockEmptyLine({ type: 'items', status: 'empty', content: { noun: 'calendar-event' } }, t)).toMatch(/— nothing planned$/);
-    expect(blockEmptyLine({ type: 'items', status: 'empty', content: { noun: 'task' } }, t)).toMatch(/— nothing open$/);
+    expect(blockEmptyLine({ type: 'items', status: 'empty', content: { noun: 'calendar-event' } }, t)).toBe('Nothing planned');
+    expect(blockEmptyLine({ type: 'items', status: 'empty', content: { noun: 'task' } }, t)).toBe('Nothing open');
   });
   it("a block's own title wins", () => {
     expect(blockTitle({ type: 'calendar', titleKey: 'circle.recipe.block.notes' }, t)).toBe('Notes');
   });
   it('and in Dutch', () => {
     const nl = (k, v) => tr(k, v, 'nl');
-    expect(blockEmptyLine({ type: 'calendar', status: 'empty' }, nl)).toMatch(/niets gepland/);
-    expect(blockEmptyLine({ type: 'tasks', status: 'empty' }, nl)).toMatch(/niets open/);
+    expect(blockEmptyLine({ type: 'calendar', status: 'empty' }, nl)).toBe('Niets gepland');
+    expect(blockEmptyLine({ type: 'tasks', status: 'empty' }, nl)).toBe('Niets open');
   });
 });
 

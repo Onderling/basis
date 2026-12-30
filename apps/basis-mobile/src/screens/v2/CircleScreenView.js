@@ -22,7 +22,7 @@
  * Empty `blocks` array → top-level empty state ("admin hasn't set up
  * a screen yet").
  */
-import { blockEmptyLine, blockOpensWhole, blockHidden } from '../../../../basis/src/v2/blockTitle.js';
+import { blockEmptyParts, blockOpensWhole, blockHidden } from '../../../../basis/src/v2/blockTitle.js';
 import { onboardingStripLine } from '../../../../basis/src/v2/onboardingStrip.js';
 import { agendaGroups, taskGroups } from '../../../../basis/src/v2/dayShape.js';
 import React, { useMemo, useState } from 'react';
@@ -121,9 +121,13 @@ function BlockSection({ block, onAction, onEmbedOpen, highlightRef, highlightRow
   // circles with news when the person sees no circle (the onboarding line says that, once)
   if (blockHidden(block)) return null;
   if (block.status === 'empty') {
+    // the block's label, as a filled block has it, and one grey line (blockEmptyParts, shared with web): a filled
+    // section and an empty one look alike
+    const { label, line } = blockEmptyParts(block, t);
     return (
       <View style={[...baseStyle, styles.blockEmpty]} testID={`screen-block-${block.blockId}`}>
-        <Text style={styles.blockEmptyText}>{blockEmptyLine(block, t)}</Text>
+        <Text style={styles.blockTitle}>{label}</Text>
+        <Text style={styles.blockEmptyText}>{line}</Text>
       </View>
     );
   }
@@ -669,6 +673,8 @@ const makeStyles = (theme) => StyleSheet.create({
   // δ.1 — refresh pip: muted, small, right-aligned above the block list.
   refreshing:      { color: theme.color.inkSoft, fontSize: 11, opacity: 0.6, textAlign: 'right', marginBottom: 4 },
   block:           { padding: 14, marginBottom: 10, borderWidth: 1, borderColor: theme.color.line, borderRadius: 10, backgroundColor: theme.color.card },
+  // the set-up strip is its own card: no box around it (it was a box inside an empty box)
+  block_onboarding: { padding: 0, borderWidth: 0, backgroundColor: 'transparent' },
   // D1 (§5A) — "Veel-gebruikt" pill row.
   quickActionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   quickAction:     { paddingVertical: 8, paddingHorizontal: 14, borderWidth: 1, borderColor: theme.color.line, borderRadius: 999, backgroundColor: theme.color.paper2 },
@@ -703,7 +709,8 @@ const makeStyles = (theme) => StyleSheet.create({
   forYouRow:           { flexDirection: 'row', alignItems: 'center', gap: 8 },
   forYouText:          { flex: 1 },
   forYouDismiss:       { fontSize: 14, color: theme.color.inkSoft, paddingHorizontal: 6 },
-  forYouAll:           { fontSize: 13, color: theme.color.accent, marginTop: 6 },
+  // a text button (the ghost family): grey bold words, not a loose coloured line
+  forYouAll:           { fontSize: 13, fontWeight: '700', color: theme.color.inkSoft, marginTop: 6, paddingVertical: 4 },
   noticeTextCompact:   { fontSize: 12, color: theme.color.ink, lineHeight: 16 },
 
   // a row is a CARD: the words, and ONE button (the action its noun declares)

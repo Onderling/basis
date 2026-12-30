@@ -19,9 +19,19 @@ const view = read('CircleScreenView.js');
 const profile = read('useMeBlocks.js');
 
 describe('Vandaag on the phone', () => {
-  it('the customise trigger is the word, not ⋯', () => {
-    expect(launcher).toMatch(/: t\('circle\.vandaag\.customise'\)\}/);
+  it('the customise trigger is the word, not ⋯: a ghost text button at the foot of the page, after the blocks', () => {
+    expect(launcher).toMatch(/<Btn variant="ghost" onPress=\{\(\) => setCustomiseOpen\(true\)\} testID="vandaag-customise"\s+label=\{t\('circle\.vandaag\.customise'\)\}/);
     expect(launcher).not.toMatch(/: '⋯'\}/);
+    const blocks = launcher.indexOf('<CircleScreenView blocks={screenViewBlocks}');
+    expect(launcher.indexOf('testID="vandaag-customise"', blocks), 'under the blocks, not under the date').toBeGreaterThan(blocks);
+  });
+  it('a block opened whole has the ordinary back link, named for Today (web twin)', () => {
+    expect(launcher).toMatch(/testID="vandaag-more-back">\s*<Text[^>]*>\{backText\(t\('circle\.tab\.vandaag'\)\)\}/);
+  });
+  it('an empty block is its label and one grey line (blockEmptyParts, shared); the set-up strip has no box around it', () => {
+    expect(view).toMatch(/const \{ label, line \} = blockEmptyParts\(block, t\);/);
+    expect(view).toMatch(/<Text style=\{styles\.blockTitle\}>\{label\}<\/Text>\s*<Text style=\{styles\.blockEmptyText\}>\{line\}<\/Text>/);
+    expect(view).toMatch(/block_onboarding: \{ padding: 0, borderWidth: 0, backgroundColor: 'transparent' \}/);
   });
   it('the customise window: the kit\'s window, as drawn, painted from the shared model', () => {
     // the kit's window (✕, outside, back, swipe), no Modal or Done of its own

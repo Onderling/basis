@@ -279,6 +279,9 @@ describe('renderCircleScreen · α.1c.1 — status branches', () => {
     const block = el.querySelector('.circle-screen__block--announcement');
     expect(block.classList.contains('circle-screen__block--empty')).toBe(true);
     expect(block.textContent).toContain('circle.screen.block_empty');
+    // the label a filled block has, then the shared empty line (grey upright letters)
+    expect(block.querySelector('.circle-screen__block-title').textContent).toBe('circle.recipe.block.announcement');
+    expect(block.querySelector('.cc-empty').textContent).toBe('circle.screen.block_empty');
   });
 
   it('status:"error" renders an error block with the error message', () => {

@@ -44,9 +44,8 @@ pod, or another device of yours that still works.
 
 What your pod holds of others: if you use a pod, it keeps a copy of your circles, and that copy includes each circle's
 member list, so a phone you restore from the pod can reach the others again. The copy is sealed: the pod's host cannot
-read it, but anyone who has your recovery words and your pod can. In this test version the member lists can only be
-turned off under Settings, Advanced, which shows with developer mode on; a restore from the pod then brings your
-circles back without anyone to reach.
+read it, but anyone who has your recovery words and your pod can. You can turn the member lists off with a switch in
+My data, in the section about your pod; a restore from the pod then brings your circles back without anyone to reach.
 
 What you do: save a recovery file (in My data) and keep it apart from the paper. If you have one phone, this is the
 one that matters most.
@@ -233,10 +232,19 @@ asking, block them, or ask the circle's admin.
 
 ## What a connected screen may not do
 
-A screen you connect to your account, such as a browser on another computer, does the acts you tick for it, without asking
-you each time. So it only gets light ones: reading, adding and changing things in the circles you ticked, and how the app
-looks. It cannot change your settings, invite someone, pause or archive a circle, or put settings back from your pod. You do
-those in the app itself. A screen you connected earlier with such an act ticked keeps its other acts; that one is refused.
+A screen you connect to your account, such as a browser on another computer, does only the acts you tick for it. When you
+connect it you also pick which of those it may do without asking you: only reading; reading and changes to your own
+things; or also changes in the circles you ticked (the default).
+
+A heavier act can be ticked too, and the form marks it "asks you first": changing your settings, inviting someone,
+pausing, archiving or bringing back a circle, and the like. When the screen tries one, nothing happens yet. A card in your
+"+", on the device of yours the screen talks to, asks whether it may go ahead. Yes runs the act once. No, no answer
+within ten minutes, a newer request from the same screen, or a restart of the app drops it, and the act does not run.
+With the memory of your "+" off there is no card, so the act is refused. The screen cannot answer its own card.
+
+Some acts a connected screen can never do, with or without your yes, also when it was connected earlier: anything with
+your keys or recovery words, your recovery file, adding or removing your devices, connecting another screen, and putting
+settings back from your pod. You do those in the app itself.
 
 ## What you share can be copied
 

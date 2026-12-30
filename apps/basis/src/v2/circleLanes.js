@@ -491,17 +491,7 @@ export function buildCircleLanes({
     ...(agent.identityLinks?.handlers ?? {}),
   };
 
-  // A NEW POINT CATCHES UP FIRST: before it signs a circle's spine, it pulls that circle's membership, governance and key
-  // statements — from the person's OWN devices first (the previous point most likely holds the newest own statement), then
-  // from the circle's members. The agent opens the circle for signing when a membership batch has landed from any of them.
-  // `only: 'key'` asks the key lane alone: a circle held for sealing whose rotation did not reach this device.
-  agent.setSpineCatchUp?.(async (circleId, { own = [], callSkill = null, only = null } = {}) => {
-    const lanesFor = (only === 'key' ? [key] : [membership, gov, key]).filter(Boolean);
-    let asked = 0;
-    for (const addr of own) for (const lane of lanesFor) { try { await lane.requestFrom(addr, circleId); asked += 1; } catch { /* next */ } }
-    for (const lane of lanesFor) { try { asked += (await lane.requestCircle(circleId, { callSkill: callSkill ?? ((...a) => agent.callSkill(...a)) })).requested; } catch { /* next */ } }
-    return { asked };
-  });
+  agent.setSpineCatchUp?.(spineCatchUp(() => ({ membership, gov, key }), (...a) => agent.callSkill(...a)));
 
   // opening a pod circle reads its statements back (the agent's `ensureCircleSync`), never its rows
   agent.setPodStatementsReadBack?.(pod);
@@ -529,6 +519,28 @@ export function buildCircleLanes({
  * content lanes a fresh joiner saw the circle empty until its next boot.
  */
 export const JOIN_PULL_LANES = Object.freeze(['membership', 'gov', 'key', 'task', 'chat']);
+
+/**
+ * A NEW POINT CATCHES UP FIRST: before it signs a circle's spine, it pulls that circle's membership, governance and key
+ * statements — from the person's OWN devices first (the previous point most likely holds the newest own statement), then
+ * from the circle's members. The agent opens the circle for signing when a membership batch has landed from any of them.
+ * `only: 'key'` asks the key lane alone: a circle held for sealing whose rotation did not reach this device.
+ * `asker`, `wantsAnswer`, `onTargets`: the key lane's ask before a rotation counts its answers (keyLaneAsk.js).
+ * One function, for every lane table that composes the catch-ups (the agent's `setSpineCatchUp`).
+ * @param {() => {membership?: object, gov?: object, key?: object}} lanes  the catch-ups, read at each ask
+ * @param {Function} defaultCallSkill
+ */
+export function spineCatchUp(lanes, defaultCallSkill) {
+  return async (circleId, { own = [], callSkill = null, only = null, asker = null, wantsAnswer = false, onTargets = null } = {}) => {
+    const { membership = null, gov = null, key = null } = lanes() ?? {};
+    const lanesFor = (only === 'key' ? [key] : [membership, gov, key]).filter(Boolean);
+    const counted = (lane) => (lane === key && asker ? { asker, wantsAnswer } : {});
+    let asked = 0;
+    for (const addr of own) for (const lane of lanesFor) { try { await lane.requestFrom(addr, circleId, counted(lane)); asked += 1; } catch { /* next */ } }
+    for (const lane of lanesFor) { try { asked += (await lane.requestCircle(circleId, { callSkill: callSkill ?? defaultCallSkill, ...counted(lane), ...(lane === key && onTargets ? { onTargets } : {}) }))?.requested ?? 0; } catch { /* next */ } }
+    return { asked };
+  };
+}
 
 /** Pull `JOIN_PULL_LANES` for one circle from the members this device knows; a missing or failing lane stops none. */
 export function pullCircleLanes(catchUps, circleId, { callSkill } = {}) {

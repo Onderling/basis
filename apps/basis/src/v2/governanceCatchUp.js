@@ -169,9 +169,11 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
   // `asker`: an ask of its own (a restored circle's ask-back), named in the answer, so that one answer can be told apart
   // `withOwnAddress`: the answer carries the answering member's own proven announcement (a restored circle's ask-back
   // learns the member and where they are in one answer: restoredCircleAskBack.js)
-  const requestFrom = (peerAddr, circleId, { asker = null, withOwnAddress = false, missing = [], own = null } = {}) => {
-    let needsAnswer = false;
-    try { needsAnswer = typeof answerEmpty === 'function' && answerEmpty(circleId) === true; } catch { needsAnswer = false; }
+  // `wantsAnswer`: this ask is answered also when the member holds nothing to send (a rotation that waits for every member
+  // asked to have answered: keyLaneAsk.js)
+  const requestFrom = (peerAddr, circleId, { asker = null, withOwnAddress = false, missing = [], own = null, wantsAnswer = false } = {}) => {
+    let needsAnswer = wantsAnswer === true;
+    try { needsAnswer = needsAnswer || (typeof answerEmpty === 'function' && answerEmpty(circleId) === true); } catch { needsAnswer = wantsAnswer === true; }
     const named = typeof asker === 'string' && asker ? { asker } : (needsAnswer ? askerField() : {});
     return sendToPeer(peerAddr, { subtype: REQ, circleId, ...(needsAnswer ? { answerEmpty: true } : {}), ...named, ...(withOwnAddress === true ? { withOwnAddress: true } : {}), ...(missing.length ? { noAddressFor: missing, ...(own ? { announcement: own } : {}) } : {}) }, { holdKey: `${REQ}:${circleId}${named.asker ? `:${peerAddr}` : ''}`, circleId });
   };
@@ -207,14 +209,17 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
   // AT THE MEMBER'S PER-CIRCLE ADDRESSES (2026-09-21): the same ladder the fan climbs, from the derived roster — never
   // the global webid `listGroupRoster` names, which met the member at its canonical door and drew a canonical
   // greeting the requester's gate refused (`catchUpTargets`).
-  async function requestCircle(circleId, { callSkill }) {
+  // `asker`, `wantsAnswer`: as `requestFrom`; `onTargets`: told the members asked, each with every address they are asked at
+  async function requestCircle(circleId, { callSkill, asker = null, wantsAnswer = false, onTargets = null }) {
     const targets = await catchUpTargets({ callSkill, circleId, selfWebid, allowGlobal });
+    const members = targetsByMember(targets);
+    try { onTargets?.(members.map((m) => m.map((t) => t.addr))); } catch { /* the asker's own bookkeeping */ }
     let missing = [];
     try { missing = typeof noAddressFor === 'function' ? await noAddressFor(circleId) : []; } catch { missing = []; }
     // whoever answers tells the named ones where this device is, and they take it only with this member's own word
     let own = null;
     if (missing.length && typeof ownAnnouncementFor === 'function') { try { own = ownAnnouncementFor(circleId) ?? null; } catch { own = null; } }
-    return { requested: await askMembers(targetsByMember(targets), (addr) => requestFrom(addr, circleId, { missing, own })) };
+    return { requested: await askMembers(members, (addr) => requestFrom(addr, circleId, { missing, own, asker, wantsAnswer })) };
   }
 
   return { onRequest, onBatch, requestFrom, requestAll, requestCircle, subtypes: { request: REQ, batch: BATCH } };

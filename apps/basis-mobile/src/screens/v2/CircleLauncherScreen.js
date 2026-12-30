@@ -17,7 +17,7 @@ import { markerVaultOver } from '../../../../basis/src/v2/enrolForgets.js';   //
 import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
 import PartWindow from './PartWindow.js';
-import { MenuRow, ScreenHeader, CircleTabs } from './Parts.js';
+import { MenuRow, ScreenHeader, CircleTabs, EmptyLine } from './Parts.js';
 import { moreMenuRows, tileMenuRows, attachMenuRows, messageMenuRows } from '../../../../basis/src/v2/menuWindows.js';
 import { GOVERNANCE_OPEN_ACTION } from '../../../../basis/src/v2/governanceNotices.js';
 import { pendingEnrollOffer } from '../../../../basis/src/v2/enrollOffer.js';
@@ -46,7 +46,7 @@ import { faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, 
 import { readNearbyAllows, writeNearbyAllows, readNearbyAsked, markNearbyAsked, readNearbyRadio, writeNearbyRadio, readNearbySelf, writeNearbySelf } from '../../core/nearbyAllowsStore.js';
 import { nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor, nearbyAppearLine } from '../../../../basis/src/v2/nearbyIdentity.js';
 import { NEARBY_LEVELS, nearbyLevelLabelKey, nearbyFirstUse } from '../../../../basis/src/v2/nearbyLevel.js';
-import { nearbyFirstOpenIntro } from '../../../../basis/src/v2/introDeck.js';   // the introduction's Nearby words, the first open
+import { nearbyFirstOpenIntro, nearbyIntroAfter } from '../../../../basis/src/v2/introDeck.js';   // the introduction's Nearby words, the first open
 import { nearbyWizardStep, nearbyWizardPress, nearbyCardTags } from '../../../../basis/src/v2/nearbyWizard.js';
 import { nearbyTabs, nearbyTabHolding } from '../../../../basis/src/v2/nearbyTabs.js';
 import { nearbyStream, nearbyTabNews } from '../../../../basis/src/v2/nearbyStream.js';
@@ -194,7 +194,7 @@ import { createOnboardingFlags, asyncStorageOnboardingIo, keyCardPending } from 
 import { alphaViewModes, alphaViewMode, isAlphaTab } from '../../../../basis/src/v2/alphaSurface.js';
 import { chatComposerVisible } from '../../../../basis/src/v2/circleTabs.js';
 import { circleHeadBack, backToCircle, circleViewHead } from '../../../../basis/src/v2/circleHead.js';
-import { backText, CHAT_LINE_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { backText, CHAT_LINE_LOOK, CLOSE_MARK } from '../../../../basis/src/v2/uiParts.js';
 import { chatLineFoot, chatLineFace, chatLineFile } from '../../../../basis/src/v2/chatLine.js';
 import { chatLineStyles } from './partStyles.js';
 import { buildOnboardingTemplate } from '../../../../basis/src/v2/onboardingTemplate.js';
@@ -6476,6 +6476,7 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       cardShown: (r) => setNotice(r.ok ? { key: 'card_shown', vars: { sent: r.sent, peers: r.peers } } : { key: r.notice ?? 'ask_expired' }),
     });
     setWizard(r.done ? null : { step: r.step, notice: r.notice ?? null });
+    if (r.done) setIntro((i) => nearbyIntroAfter(i, 'wizard-done'));   // the note explained the wizard: it goes with it
   }, [wizard, screen, roomLevel, changeLevel, roomSelfId, bundle]);
 
   // the gear menu's "how you are here": one shared rule for what each choice writes (`nearbyHereChoose`, as on web)
@@ -6532,6 +6533,8 @@ function NearbyScreenHost({ bundle, heldSelves = [], selvesOn = ['default'], onB
       onLevelChange={changeLevel}
       wizard={wizard ? { ...wizard, onPress: wizardPress } : null}
       intro={intro}
+      // the intro's close mark: gone at once (it stayed until another tab and back)
+      onIntroClose={() => setIntro((i) => nearbyIntroAfter(i, 'close'))}
       onSetQuiet={(v) => screen?.setQuiet?.(v)}
       onSetRadio={(v) => screen?.setRadio?.(v)}
       onHereChoose={hereChoose}
@@ -6659,7 +6662,7 @@ function NearbyWizard({ wizard, roomView = null, offers = [], chat = false, onPi
 function NearbyScreen({
   model, roomView = null, onPickRoomSelf = null, onBack, onAction, onAskAction, onCompose, composing, notice, onSubmitAsk,
   answering, answeringAsk = null, onSubmitAnswer, onCancel, onToggleAllow, onPrefillCard, level = null, wizard = null, onLevelChange, onSetQuiet, onSetRadio, onSubmitCard, onSay, onInviteAction,
-  onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null, intro = null,
+  onShareCard = null, onAcceptCard = null, onHereChoose = null, onIntroAgain = null, onPersonTap = null, intro = null, onIntroClose = null,
 }) {
   const theme = useTheme();
   // the own line in the room (shared nearbyAppearLine): the name, the one question, or under Nobody that none is shown
@@ -6936,12 +6939,10 @@ function NearbyScreen({
     ),
     'nearby-chat': () => (
         <View style={styles.nearbyAsks} testID="nearby-chat">
-          {/* No title: the tab names it. A chat window normally implies history; this one has none, so it says so. */}
-          <Text style={styles.muted}>{t('circle.nearbyScreen.chat_ephemeral')}</Text>
-          {/* One stream by arrival (`nearbyStream`, shared with web): the chat lines, and a card for each question asked
+          {/* No title: the tab names it. One stream by arrival (`nearbyStream`, shared with web): the chat lines, and a card for each question asked
               here and each circle offered here. */}
           {stream.length === 0 ? (
-            <Text style={styles.muted}>{t('circle.nearbyScreen.chat_empty')}</Text>
+            <EmptyLine>{t('circle.nearbyScreen.chat_empty')}</EmptyLine>
           ) : stream.map((item) => {
             if (item.kind === 'ask') return askCard(item.entry, true);
             if (item.kind === 'invite') return inviteCard(item.entry, true);
@@ -6954,6 +6955,9 @@ function NearbyScreen({
               </View>
             );
           })}
+          {/* A chat window normally implies history; this one has none, so it says so: one small line right above the
+              composer (web: `.circle-nearby__chat-ephemeral`) */}
+          <Text style={styles.nearbyEphemeral} testID="nearby-chat-ephemeral">{t('circle.nearbyScreen.chat_ephemeral')}</Text>
           <View style={styles.nearbyComposer}>
             <ThemedTextInput
               style={styles.nearbyInput}
@@ -6997,9 +7001,17 @@ function NearbyScreen({
     },
   };
   // the first open on this device: the introduction's Nearby words under the title (web: `.circle-nearby__intro`)
-  const introNote = intro?.bodyKey
-    ? <Text style={[styles.muted, { marginBottom: 10 }]} accessibilityRole="text" testID="nearby-intro">{t(intro.bodyKey)}</Text>
-    : null;
+  // it goes by its close mark (and when the first-time wizard is done): the host repaints without it (`nearbyIntroAfter`)
+  const introNote = intro?.bodyKey ? (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
+      <Text style={[styles.muted, { flex: 1 }]} accessibilityRole="text" testID="nearby-intro">{t(intro.bodyKey)}</Text>
+      {onIntroClose ? (
+        <Pressable onPress={onIntroClose} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('circle.window.close')} testID="nearby-intro-close">
+          <Text style={styles.muted}>{CLOSE_MARK}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  ) : null;
   if (wizard) {
     // THE FIRST TIME: while the wizard is open it is the page (no state line, no tabs); its last line says where it all opens again
     return (
@@ -7029,7 +7041,7 @@ function NearbyScreen({
       >
         <View style={styles.nearbyBannerRow}>
           <Text style={[styles.nearbyBannerTitle, { flexShrink: 1 }]}>{t(stateLine.titleKey)}</Text>
-          <Text style={styles.nearbyBannerDoor}>{t(stateLine.doorKey)} ›</Text>
+          <Text style={styles.nearbyBannerDoor}>{t(stateLine.doorKey)}</Text>
         </View>
         {stateLine.bodyKey ? <Text style={styles.muted}>{t(stateLine.bodyKey)}</Text> : null}
       </Pressable>
@@ -7293,7 +7305,7 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   shortcutText: { fontSize: 13, color: theme.color.ink },
   bootFailed: { color: theme.color.ink, fontSize: 14, marginVertical: 10, lineHeight: 20 },
   bootRetry: { color: theme.color.accent, fontSize: 15, fontWeight: '600', marginBottom: 10 },
-  muted:      { color: theme.color.inkSoft, fontStyle: 'italic', paddingVertical: 10 },
+  muted:      { color: theme.color.inkSoft, paddingVertical: 10 },   // grey upright letters (EMPTY_LINE_LOOK: no italics)
   inviteBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   inviteCard: { backgroundColor: theme.color.paper, borderRadius: 14, padding: 20, alignItems: 'center', maxWidth: 320 },
   inviteTitle:{ fontSize: 16, fontWeight: '700', color: theme.color.ink, marginBottom: 12 },
@@ -7403,7 +7415,9 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   nearbyBannerAlert: { borderColor: theme.color.danger, borderWidth: 2 },
   nearbyBannerTitle: { fontSize: 13, fontWeight: '600', color: theme.color.ink, marginBottom: 2 },
   nearbyBannerRow:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  nearbyBannerDoor:  { fontSize: 13, fontWeight: '600', color: theme.color.accentInk, textDecorationLine: 'underline' },
+  // the door reads as the ghost text button ("Change"), not a coloured underlined link
+  nearbyBannerDoor:  { fontSize: 13, fontWeight: '700', color: theme.color.inkSoft },
+  nearbyEphemeral:   { fontSize: 12, color: theme.color.inkSoft, marginTop: 10, marginBottom: 4 },
   nearbyActions:     { flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 },
   nearbyAsks:        { marginTop: 12, paddingHorizontal: 2 },
   nearbyAsk:         { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.color.line },

@@ -97,7 +97,7 @@ export function createReplyCap({ perMinute = CIRCLE_REPLIES_PER_MINUTE, now = Da
 
 /**
  * One circle's MessagingBridge for the runner: the chat is the circle, the sender the member who wrote.
- * @param {{circleId: string, post: (circleId: string, text: string) => Promise<unknown>, cap: ReturnType<typeof createReplyCap>, onCapped?: (circleId: string) => void}} a
+ * @param {{circleId: string, post: (circleId: string, text: string, said?: object|null) => Promise<unknown>, cap: ReturnType<typeof createReplyCap>, onCapped?: (circleId: string) => void}} a
  */
 function createCircleDoorBridge({ circleId, post, cap, onCapped = null }) {
   let handler = null;
@@ -107,10 +107,12 @@ function createCircleDoorBridge({ circleId, post, cap, onCapped = null }) {
     async start() {},
     async stop() {},
     onMessage(h) { handler = h; },
-    async sendReply({ text }) {
+    // `said`: what the line says before its words (a reply line's key and values), signed with it so a member's tile
+    // words it with the declared noun, as the tile of a device that answered itself does
+    async sendReply({ text, said = null }) {
       if (typeof text !== 'string' || !text) return;
       if (!cap.allow(circleId)) { try { onCapped?.(circleId); } catch { /* a log never breaks a reply */ } return; }
-      await post(circleId, text);
+      await post(circleId, text, said);
     },
     feed({ authorRef, text, msgId, displayName = null }) {
       if (typeof handler !== 'function') return false;
@@ -129,7 +131,8 @@ function createCircleDoorBridge({ circleId, post, cap, onCapped = null }) {
  * @param {(circleId: string) => string|null|Promise<string|null>} a.botHandle   the bot's handle on that roster (its names)
  * @param {(callerId: string, role: string) => Promise<void>} a.setDoorCaller  the host gate's tier for a caller
  * @param {(callerId: string) => Promise<void>} [a.clearDoorCaller]  …and its removal (the circle left, the member gone)
- * @param {(circleId: string, text: string) => Promise<unknown>} a.post   the bot's line onto the circle's chat
+ * @param {(circleId: string, text: string, said?: object|null) => Promise<unknown>} a.post   the bot's line onto the circle's chat
+ *        (`said`: what the line says before its words, when it is one reply fact)
  * @param {(a: {circleId: string, bridge: object, roleOf: (callerId: string) => string|null}) => Promise<{start: Function, stop: Function, idle: Function}>|{start: Function, stop: Function, idle: Function}} a.makeRunner
  *        the host's runner for one circle (its catalogue, its lists' lines, its call pinned to the circle)
  * @param {number} [a.perMinute]

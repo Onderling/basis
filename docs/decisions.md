@@ -361,6 +361,7 @@ per-inbound permission check on the invoke path remains `PolicyEngine.checkInbou
 ## 2026-07-18 — Roles are capability bundles that materialize signed cap-tokens on grant
 
 **Status:** settled and shipped (`packages/core/src/permissions` — `RoleBundle`, `RoleGrantManager`).
+Reversed 2026-12-25 by "The trust route: roles hand out no tokens (Frits decided)"; the code is not changed yet.
 
 **Context:** role names (admin / coordinator / member) gated actions via a per-skill `requiredRole`
 check, but a "role" was not a first-class object you could grant and revoke as a unit, and nothing bound
@@ -917,6 +918,8 @@ unrepresentable rather than merely discouraged.
 **Status:** settled (design); first implementation target chosen, not yet built. Sits on the settled
 2026-07-18 substrate — roles are capability bundles that materialize signed cap-tokens on grant
 (`RoleBundle` / `RoleGrantManager`), with `PolicyEngine` as the single enforcement point.
+Role-token half reversed 2026-12-25 by "The trust route: roles hand out no tokens (Frits decided)"; the mandate half
+stands.
 
 **Context:** with a capability-token substrate in place, the open question was *which* operations carry a
 token. Left unanswered, every new operation re-argues it, and the answer drifts per surface. The decision
@@ -4032,7 +4035,8 @@ nothing used a connection yet, so nothing breaks.
 
 ## 2026-12-25 — The pod copy carries each circle's member list by default, sealed (Frits decided)
 
-**Status:** decided; built with this entry.
+**Status:** decided; built with this entry. The switch moved to My data in #2171 (Frits, 12-25 answer sheet item 12): a
+plain switch in the pod section, no longer on the Advanced screen.
 
 **Limits for a person:** changed, The words alone do not bring back your circles
 
@@ -4266,6 +4270,29 @@ Limits for a person: unchanged
 
 ---
 
+## 2026-12-25 — The trust route: roles hand out no tokens (Frits decided)
+
+**Status:** decided, not built. Reverses 2026-07-18 "Roles are capability bundles that materialize signed cap-tokens on
+grant" and the role-token half of 2026-07-30 "Two token kinds, and only two".
+
+**Context:** who may do what is answered in several places at once: role vocabularies, door limits beside each other,
+and a role that was to mint signed tokens on grant. In a circle a ladder already exists: `acceptedFrom` on the lane
+statements, judged by the device that receives them. Membership stays tokenless (2026-07-30).
+
+**Decision:** Frits, 2026-12-25:
+- Roles hand out no tokens.
+- The op weight (`opWeight`) is the ladder at a person's own doors (a connection, a bot's screen, an agent, the "+"),
+  not in a circle.
+- In a circle a role is a signed role definition in the circle's settings, judged through `acceptedFrom`.
+- `external` leaves the role templates; it becomes a task grant to a non-member.
+- A ceiling per own device comes later.
+
+Nothing is built with this entry.
+
+**Limits for a person:** unchanged
+
+---
+
 ## 2026-12-26 — The reply to a line passed on is a quote, read from its own thread and kept nowhere else
 
 **Status:** built, web and phone.
@@ -4397,6 +4424,8 @@ Limits for a person: changed, Remove a lost device
 ## 2026-12-26 — A connection does no heavy act, until there is a yes per act (a stopgap; Frits agreed to one 2026-12-25, the coordinator ruled the shape)
 
 **Status:** built with this entry. It goes when an act can ask its person first.
+Ended 2026-12-27: each heavy act now asks its person first (the yes card, #2147, #2152); see the 2026-12-27 entry "A
+connection's heavy act asks its person first (the yes card)".
 
 **Context:** a connected screen acts for its person without them at hand. Of the 77 acts its form offered, 13 weigh 5 or 6: any
 setting, putting settings back from the pod, an invite (also as admin), pausing or archiving a circle, a task grant. None
@@ -4604,6 +4633,41 @@ hers:* a stranger's address would carry all her circles. A relay's owner decides
 role) is an idea for after the alpha.
 
 **Limits for a person:** unchanged
+
+---
+
+## 2026-12-27 — A connection's heavy act asks its person first (the yes card)
+
+**Status:** built (#2147, #2152). Ends the 2026-12-26 stopgap "A connection does no heavy act, until there is a yes per act".
+
+**Context:** the stopgap kept every act above weight 3 off a connection's form. Frits wanted both: a ceiling the person
+sets per program, and heavy acts after a yes.
+
+**Decision:**
+- Each grant carries a ceiling, picked on the form and signed with the grant on the grants lane (`connectionCeiling.js`):
+  only reading (1), also the person's own things (2), or also changes in the circles ticked (3, the default; at most
+  `connections.maxWeight`). An act up to the ceiling runs without asking.
+- An act above the ceiling, up to circle control (weight 5), can be ticked; the form marks it "asks you first". At the
+  door it is held: the program hears that it waits, and a card in the "+" thread of the self that granted it, on the
+  device that took the call, asks the person. Examples: changing a setting, an invite, pausing, archiving or bringing
+  back a circle. Yes runs it once, as that self (`connectionActing.js`, `connectionYes.js`, the shared `stepUp.js`).
+- No, no answer within ten minutes (`assistant.stepUpTtlMs`), a newer request from the same program or a restart drops
+  it; it never runs. With the "+" memory off no card can be kept and the act is refused (`not-asked`). The answer op is
+  on the door's never list, so a program cannot answer its own card.
+- Never, with or without a yes, also for a grant made earlier: keys and anything that reveals one (weight 6: the
+  recovery words, the recovery file, putting settings back from the pod), a device op (adding or removing a device,
+  connecting another screen), the withheld ops (`NEVER_DELEGABLE`) and an act that states no weight. The form does not
+  offer them and the door refuses them before a token is read.
+
+**Alternatives / why:** *a ceiling only:* a heavy act stays out of reach of every program. *A yes for every act:* a
+reading program would ask all day. *The card in the household bot's chat:* that holder answers the bot's own question;
+the card is keyed by (person, asker), so a /bevestig never answers a program's card.
+
+Frits agreed 2026-12-30.
+
+**Limits for a person:** changed, What a connected screen may not do
+
+---
 
 ## 2026-12-28 — A person's node has no tasks circle of its own; a task names its circle
 

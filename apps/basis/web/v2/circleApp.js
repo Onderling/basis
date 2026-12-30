@@ -471,7 +471,7 @@ import { createScreenHead } from '../../src/v2/screenHead.js';
 import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
 import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
-import { openWindow, paintHeader } from './uiParts.js';
+import { openWindow, paintHeader, paintTabs } from './uiParts.js';
 import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹ <place>", both shells
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
@@ -4983,44 +4983,41 @@ async function _showVandaag({ landing = false } = {}) {
   const day = document.createElement('h2');
   day.className = 'circle-vandaag__day';
   day.textContent = dayHeader(Date.now(), { locale: dateLocaleOf(t) });
-  rootEl.appendChild(day);
+  // the head holds the day, then the pages as tabs or the way back (the page's one header)
   const head = document.createElement('div');
   head.className = 'circle-vandaag__head';
+  head.appendChild(day);
   if (book.screens.length > 1 && !_expandedBlockId) {
-    const tabs = document.createElement('div');
-    tabs.className = 'circle-vandaag__pages';
-    tabs.setAttribute('role', 'tablist');
-    for (const page of book.screens) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `cc-btn cc-btn--quiet circle-vandaag__page${page.id === screen?.id ? ' is-active' : ''}`;
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(page.id === screen?.id));
-      b.dataset.pageId = page.id;
-      b.textContent = page.name || t('circle.screens.untitled');
-      b.addEventListener('click', () => { if (page.id !== screen?.id) _setActivePage(page.id); });
-      tabs.appendChild(b);
-    }
-    head.appendChild(tabs);
+    // the pages are the ordinary tabs under the date (the shared tabs part, as a circle's)
+    head.appendChild(paintTabs({
+      tabs: book.screens.map((page) => ({ id: page.id, label: page.name || t('circle.screens.untitled') })),
+      active: screen?.id ?? null,
+      onTab: (id) => { if (id !== screen?.id) _setActivePage(id); },
+      hooks: { row: 'circle-vandaag__pages', tab: 'circle-vandaag__page' },
+    }));
   }
   if (_expandedBlockId) {
+    // a block opened whole: the ordinary back link, named for the place it returns to ("‹ Today")
     const back = document.createElement('button');
     back.type = 'button';
-    back.className = 'circle-vandaag__back';
-    back.textContent = backText(t('circle.screen.more_back'));
+    back.className = 'cc-btn cc-btn--ghost circle-vandaag__back';
+    back.textContent = backText(t('circle.tab.vandaag'));
     back.addEventListener('click', () => { _expandedBlockId = null; _showVandaag(); });
     head.appendChild(back);
-  } else {
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'circle-vandaag__customise';
-    // a quiet word, not a bare ⋯ nobody reads as "customise": the "+" is the page's one accent
-    edit.textContent = t('circle.vandaag.customise');
-    edit.addEventListener('click', () => showVandaagCustomise());
-    head.appendChild(edit);
-    // the "+" is no longer here: it is docked in the tab bar (`paintTabBar`)
   }
   rootEl.appendChild(head);
+  // "Customise this page": a text button at the foot of the page (painted after the blocks), not a subtitle under the
+  // date; the "+" is docked in the tab bar (`paintTabBar`)
+  const foot = document.createElement('div');
+  foot.className = 'circle-vandaag__foot';
+  if (!_expandedBlockId) {
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'cc-btn cc-btn--ghost circle-vandaag__customise';
+    edit.textContent = t('circle.vandaag.customise');
+    edit.addEventListener('click', () => showVandaagCustomise());
+    foot.appendChild(edit);
+  }
   if (!screen) return;
   const shown = _expandedBlockId ? (expandedPage(screen, _expandedBlockId) ?? screen) : screen;
   const onMore = _expandedBlockId ? undefined : (blockId) => { _expandedBlockId = blockId; _showVandaag(); };
@@ -5029,6 +5026,7 @@ async function _showVandaag({ landing = false } = {}) {
   // payload at once, then the fresh one when it is in. The token drops a stale result once the person moved on.
   const body = document.createElement('div');
   rootEl.appendChild(body);
+  rootEl.appendChild(foot);
   const token = ++_showActiveScreenToken;
   const cacheKey = _expandedBlockId ? null : screen.id;
   let cached = null;

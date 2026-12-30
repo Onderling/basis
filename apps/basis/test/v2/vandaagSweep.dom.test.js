@@ -55,8 +55,8 @@ describe('the customise sheet', () => {
     expect(removes[0].className).toMatch(/\bcc-btn--danger\b/);
     expect(removes[0].className).not.toMatch(/cc-btn--ghost/);
   });
-  it('the Vandaag trigger is called "Aanpassen"', () => {
-    expect(nl.vandaag.customise.text).toBe('Aanpassen');
+  it('the Vandaag trigger says what it customises: "Pas deze pagina aan"', () => {
+    expect(nl.vandaag.customise.text).toBe('Pas deze pagina aan');
   });
 });
 

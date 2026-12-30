@@ -1551,11 +1551,13 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 /* Vandaag: a day, with ONE accent — the "+" (terracotta); everything else is quiet text (schets-2, L343c). */
 .circle-vandaag__day { margin: 4px 0 10px; font-family: var(--font-serif); font-size: 22px; font-weight: 600; color: var(--ink); }
 .circle-vandaag__day::first-letter { text-transform: uppercase; }
-.circle-vandaag__head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.circle-vandaag__head { margin-bottom: 8px; }
 .circle-vandaag__plus { margin-left: auto; font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; border: 0; border-radius: 999px; background: var(--accent-ink); color: var(--accent-contrast); cursor: pointer; }
 .circle-vandaag__plus:hover { filter: brightness(1.08); }
-.circle-vandaag__customise, .circle-vandaag__back { font: inherit; font-size: 13px; line-height: 1; padding: 2px 6px; border: 0; background: none; color: var(--ink-soft); cursor: pointer; }
-.circle-vandaag__customise:hover, .circle-vandaag__back:hover { color: var(--ink); }
+/* the back link and "Customise this page" wear the ghost text button (cc-btn--ghost); only their place is here */
+.circle-vandaag__back { padding-left: 0; }
+.circle-vandaag__foot { margin: 12px 0 4px; }
+.circle-vandaag__customise { padding-left: 0; }
 .circle-screen__block--empty { padding: 4px 0; font-size: 14px; color: var(--ink-soft); }
 .circle-screen__more { font: inherit; font-size: 13px; padding: 2px 0; border: 0; background: none; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .circle-screen__more:hover { color: var(--ink); }
@@ -1664,7 +1666,8 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .circle-screen__for-you-face { flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--paper-2); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; color: var(--ink-soft); }
 .circle-screen__for-you-late { flex: none; font-size: 11px; color: var(--ink-soft); }
 .circle-screen__for-you-dismiss { flex: none; background: transparent; border: none; color: var(--ink-soft); cursor: pointer; font: inherit; padding: 2px 6px; }
-.circle-screen__for-you-all { margin-top: 6px; background: transparent; border: none; color: var(--accent-ink); cursor: pointer; font: inherit; font-size: 13px; padding: 0; }
+/* a text button (cc-btn--ghost): only its place is here */
+.circle-screen__for-you-all { margin-top: 6px; padding-left: 0; }
 /* Today's circles with news: the name, what is new (icons), the count, with room between them */
 .circle-screen__circles-unread-row > span + span { margin-left: 8px; }
 

@@ -15,7 +15,7 @@ import { openSealed, newPod } from './support/restoredOwner.js';
 import { enrolFull } from './support/enrolFull.js';
 import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
 import { strategyFromKeyLog } from '../src/v2/keyEventStore.js';
-import { KEY_STATEMENT_BROADCAST } from '../src/v2/keyRail.js';
+import { KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES } from '../src/v2/keyRail.js';
 import { MEMBERSHIP_CATCHUP_SUBTYPES } from '../src/v2/membershipRail.js';
 
 const log = () => new EventLog({ initial: [], muted: [] });
@@ -224,8 +224,7 @@ describe('a revoke cut off right after the move, with a second device that stays
       const relay = c.relay.meddle();
       relay.set('drop', { sentBy: now, sentTo: bea.agent.circleAddressFor(G) });
       // what her device asks the circle again for something it refused, as the shells hand it the pull
-      let askedAgain = 0;
-      bea.agent.setCatchUpAfterRefusal((circleId) => { if (circleId === G && !holding) askedAgain += 1; return bea.pullLanes(circleId); });
+      bea.agent.setCatchUpAfterRefusal((circleId) => bea.pullLanes(circleId));
       const again = await c.start(); await c.connect(again);
       expect(await until(() => (early > 0 ? true : null), { timeout: 30_000, step: 50 }), 'the rotation reached Bea first').toBe(true);
       expect(await until(async () => ((await c.retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
@@ -233,7 +232,11 @@ describe('a revoke cut off right after the move, with a second device that stays
       expect(relay.counts().dropped, 'the next address spoke to her itself').toBeGreaterThan(0);
       holding = false; relay.set('pass');
       for (const env of waiting) await deliver(env);
-      expect(await until(() => (askedAgain > 0 ? true : null), { timeout: 15_000, step: 50 }), 'her device never asked the circle again').toBe(true);
+      // THE FACT, not the pull that brings it: which pull brings it depends on where the 1.5 s wait of the pull after a
+      // refusal falls, before or after the release; counting only a pull after it failed on a loaded machine
+      const rotated = () => again.keyEventStore.list(G).filter((e) => e.version > 1).map((e) => e.keyId);
+      const reached = () => { const hers = new Set(bea.keyEventStore.list(G).map((e) => e.keyId)); const r = rotated(); return r.length && r.every((k) => hers.has(k)) ? true : null; };
+      expect(await until(reached, { timeout: 15_000, step: 50 }), 'the rotation reached her once the address was announced').toBe(true);
       await c.finished(again);
     } finally { await c.close(); }
   }, 300_000);
@@ -242,10 +245,14 @@ describe('a revoke cut off right after the move, with a second device that stays
     const c = await cutOff({ introduced: false });
     try {
       const { bea, now } = c;
+      // …and the answers to her ask come slowly, as on a slow link or a busy device: 3.5 s, a second past what a fixed wait
+      // of 2.5 s gave them (CI and a loaded machine: the rotation came 1.3 s after it, and she made a second one)
+      const late = 3_500;
       const deliver = bea._routerRef.fn; let missed = 0;
       bea._routerRef.fn = (env) => {
         const p = env?.payload;
         if (p?.subtype === KEY_STATEMENT_BROADCAST && p.event?.body?.author === now) { missed += 1; return undefined; }
+        if (p?.subtype === KEY_CATCHUP_SUBTYPES.batch) { setTimeout(() => deliver(env), late); return undefined; }
         return deliver(env);
       };
       const again = await c.start(); await c.connect(again);

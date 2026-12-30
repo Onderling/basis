@@ -86,7 +86,7 @@ import {
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded } from '../../src/v2/circleLanes.js';
+import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded, spineCatchUp } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { makePodLaneCatchUp, podReadBackLanes } from '../../src/v2/podLaneCatchUp.js';
@@ -429,14 +429,10 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
   agent.setRestoredAskBack?.((circleId, address, asker) => membershipCatchUp?.requestFrom(address, circleId, { asker, withOwnAddress: true }));
   // a new point catches up first — the same registration the shared lane table makes (own devices, then members)
   if (membershipCatchUp) {
-    // AS THE SHARED TABLE (circleLanes.js): a point's catch-up asks membership, governance and key, from own devices
+    // THE SHARED TABLE'S OWN (circleLanes.js `spineCatchUp`): a point's catch-up asks membership, governance and key, from own devices
     // first; the one-lane ask (`only`, a held circle's key lane) asks the key lane alone. (On the membership lane alone
     // this harness hid a key store that fell behind its lane: keyStoreBehindTheLane.test.js.)
-    agent.setSpineCatchUp?.(async (circleId, { own = [], only = null } = {}) => {
-      const lanesFor = (only === 'key' ? [keyCatchUpRef.current] : [membershipCatchUp, govCatchUpRef.current, keyCatchUpRef.current]).filter(Boolean);
-      for (const a of own) for (const lane of lanesFor) { try { await lane.requestFrom(a, circleId); } catch { /* next */ } }
-      for (const lane of lanesFor) { try { await lane.requestCircle(circleId, { callSkill: (...x) => agent.callSkill(...x) }); } catch { /* next */ } }
-    });
+    agent.setSpineCatchUp?.(spineCatchUp(() => ({ membership: membershipCatchUp, gov: govCatchUpRef.current, key: keyCatchUpRef.current }), (...x) => agent.callSkill(...x)));
   }
   // a circle that refused a member's envelope is pulled once when its roster gains a key: the same registration the
   // shared lane table makes, over the catch-ups this harness composes (the refs fill in below)

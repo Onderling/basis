@@ -10483,7 +10483,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      *  and whether this device still holds; `restoreHoldStatus` says what is held and what answered, and `retirePending`:
      *  a retire the hold stopped that no retire has finished since (Today's set-up strip says so). */
     // every answer is told, whether or not the hold still waits for it: a ceremony asks whether a member answers HERE
-    restoreCatchUpAnswered: (...a) => restoreAnswers.answered(...a),
+    restoreCatchUpAnswered: (...a) => { keyLaneAsk.answered(...a); return restoreAnswers.answered(...a); },   // …and the ask before a rotation counts its answers (keyLaneAsk.js)
     // this start's ask id: a held device's catch-up asks carry it, and no device answers its own (ownAsk.js) — a restored
     // device holds the person's old per-circle address again, so an ask to it could come back to itself, empty
     restoreAskId,

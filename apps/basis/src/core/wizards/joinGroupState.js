@@ -82,7 +82,8 @@ export async function loadPriorHandles({ callSkill } = {}) {
 
 /**
  * Decode an invite arg (URL form OR pre-decoded object) and write
- * the result into `state.invite` / `state.inviteParseError`.
+ * the result into `state.invite` / `state.inviteParseError`, with `state.inviteErrorKey` the locale key of the reason
+ * a person reads (both shells say it under "This invitation does not work"; the English line stays for logs).
  *
  * The code is read by `decodeInviteUri` (`../inviteWire.js`): `onderling-invite://<base32>`, also with `:` or `/` after
  * the scheme (slash-arg parsers sometimes mangle "://"). A cut or altered code is refused whole.
@@ -94,6 +95,7 @@ export async function loadPriorHandles({ callSkill } = {}) {
 export function decodeInvite(invite, state) {
   if (!invite) {
     state.inviteParseError = 'No invite supplied — type /join-group <invite-url>.';
+    state.inviteErrorKey = 'circle.join.wizard.invite_none';
     return;
   }
   if (typeof invite === 'object') {
@@ -102,12 +104,19 @@ export function decodeInvite(invite, state) {
   }
   const str = String(invite).trim();
   if (str.startsWith('{')) {
-    try { state.invite = parseUntrustedJson(str); } catch (err) { state.inviteParseError = `Bad invite: ${err.message ?? err}`; }
+    try { state.invite = parseUntrustedJson(str); } catch (err) { state.inviteParseError = `Bad invite: ${err.message ?? err}`; state.inviteErrorKey = 'circle.join.wizard.invite_unreadable'; }
     return;
   }
   const decoded = decodeInviteUri(str);
   if (decoded) { state.invite = decoded; return; }
   state.inviteParseError = 'Bad invite: the code is cut, altered or not an invite. Try copying the whole link again.';
+  state.inviteErrorKey = 'circle.join.wizard.invite_unreadable';
+}
+
+/** The reason a person reads when the invitation does not work: its locale key, or the readable fallback. */
+export function inviteErrorText(state, t) {
+  if (!state?.inviteParseError) return null;
+  return state.inviteErrorKey && typeof t === 'function' ? t(state.inviteErrorKey) : state.inviteParseError;
 }
 
 /* ─── Peer-address population from an invite ─────────────────── */
@@ -806,6 +815,7 @@ export function initialState() {
     step:             1,            // 1..3 — JOIN_FLOW_STEPS[step - 1] is the declared name
     invite:           null,         // decoded invite object
     inviteParseError: null,
+    inviteErrorKey:   null,         // the locale key of why the invitation does not work (decodeInvite)
     rulesText:        null,
     rulesDoc:         null,      // 5.5b — structured v2 doc; null → fallback to rulesText
     rulesError:       null,

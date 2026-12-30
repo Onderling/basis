@@ -6233,7 +6233,16 @@ function showSettingsCircleChooser() {
 // container + the shared `rawCallSkill` (the wizards call `callSkill('pinboard', …)`).
 function mountMyDataWizard(renderWizard, extraIn = {}) {
   // `afterClose`: what follows EVERY way out (the wizard's own button, a click outside), for a host that repaints behind it
-  const { afterClose = null, ...extra } = extraIn ?? {};
+  const { afterClose = null, windowTitle = null, ...extra } = extraIn ?? {};
+  // `windowTitle`: the wizard opens in the shared window (its title, ✕, a click outside, Escape), not a card of its own;
+  // the wizard then carries no Cancel of its own. The others move to it as each is touched.
+  if (windowTitle) {
+    const w = openWindow({ title: windowTitle, onClose: () => { if (typeof afterClose === 'function') afterClose(); } });
+    try {
+      renderWizard({ container: w.body, doc: document, callSkill: rawCallSkill, onClose: w.close, onDispatched: () => {}, setCloseGuard: () => {}, ...extra });
+    } catch (err) { w.close(); globalThis.alert?.(err?.message ?? String(err)); }
+    return;
+  }
   const overlay = document.createElement('div');
   overlay.className = 'cc-mydata-modal';
   const card = document.createElement('div');
@@ -8208,6 +8217,7 @@ async function handleOnboardingAnswer(id, value) {
 function openCreateCircleWizard() {
   if (typeof rawCallSkill !== 'function') { globalThis.alert?.(t('circle.create_unavailable')); return; }
   mountMyDataWizard(renderCreateGroupWizard, {
+    windowTitle: t('circle.wizard.create.step_identity'),   // "Make a circle", as the button that opens it
     getMyPeerAddr: () => circleHouseholdAgent?.householdSelfAddr ?? null,
     podConnected: !!circleOwnerWebId,   // no pod session → the circle is made a normal one
     // the persona the founder picked says what it discloses in the new circle

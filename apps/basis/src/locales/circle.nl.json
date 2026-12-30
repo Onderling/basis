@@ -2845,7 +2845,7 @@
   },
   "settings": {
     "own_agents_hint": {
-      "text": "Uit: een bot of agent in deze kring kan je niets sturen.",
+      "text": "Uit: een lid dat als bot is ingesteld, kan je in deze kring niets sturen. Een bot die niet zegt dat hij een bot is, of die je buiten de kring schrijft, houdt dit niet tegen.",
       "doc": "Under the switch Agents may contact me in a circle's settings: what switching it off does."
     },
     "own_tasks_hint": {

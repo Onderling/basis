@@ -80,7 +80,8 @@ export function renderPostAudienceWizard(opts) {
     for (const d of DISTANCE_OPTS) {
       const btn = doc.createElement('button');
       btn.type = 'button';
-      btn.className = `cc-btn cc-btn--quiet cc-wizard-distance${state.distanceKm === d.km ? ' is-active cc-wizard-distance-active' : ''}`;
+      btn.className = 'cc-btn cc-btn--quiet cc-wizard-distance';
+      btn.classList.toggle('is-active', state.distanceKm === d.km);   // the chosen distance: the family's chosen look
       btn.textContent = d.label;
       btn.addEventListener('click', () => { state.distanceKm = d.km; rerender(); });
       distGrid.appendChild(btn);

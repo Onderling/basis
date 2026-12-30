@@ -84,13 +84,13 @@ export function Body({ title, intro, children }) {
  * 2026-12-29). `lint-themed-inputs` fails any other raw TextInput in the shared RN screens.
  */
 export function KitTextInput({ style, ...rest }) {
-  const c = useWizardColors();
+  const p = useWizardColors();
   return (
     <TextInput
       {...rest}
-      placeholderTextColor={c.inkSoft}
-      selectionColor={c.accent}
-      style={[{ color: c.ink }, style]}
+      placeholderTextColor={p.inkSoft}
+      selectionColor={p.accent}
+      style={[{ color: p.ink }, style]}
     />
   );
 }

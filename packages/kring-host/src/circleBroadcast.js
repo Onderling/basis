@@ -36,8 +36,8 @@ export function circleChatMessageEvent({ msgId, ts, circleId, actor, text, butto
   //   `review` — a structured Stage-1 feedback review ({intro, points, labels}); rendered as
   //   editable per-point cards. Private by construction (scope 'self'), never fans out.
   //   `provenance` / `consent` — bot-bubble presentation markers; local-only, never fanned out.
-  //   `said` — what a reply line says before its words ({key, vars}), for a place that words it otherwise; never fanned to
-  //   the circle's members (only the person's own sealed history mirror carries it, with the rest of their log).
+  //   `said` — what a reply line says before its words ({key, vars}), for a place that words it otherwise; a signed line
+  //   carries its plain fact to the members (the chat rail's `saidForCircleWire`); the history mirror carries it too.
   return toEventLogItem({ msgId, ts, circleId, actor, text, buttons, scope, embeds, card, review, provenance, consent, said });
 }
 

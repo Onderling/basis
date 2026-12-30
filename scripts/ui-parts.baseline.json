@@ -1,7 +1,4 @@
 {
-  "apps/basis-mobile/src/rn/QrScannerModal.js": {
-    "window": 1
-  },
   "apps/basis-mobile/src/rn/SlashFAB.js": {
     "window": 1
   },
@@ -76,18 +73,6 @@
   },
   "apps/basis/src/web/pagePanel.js": {
     "button": 2
-  },
-  "apps/basis/src/web/wizards/_wizardKit.js": {
-    "button": 1
-  },
-  "apps/basis/src/web/wizards/createGroupWizard.js": {
-    "button": 3
-  },
-  "apps/basis/src/web/wizards/joinGroupWizard.js": {
-    "button": 2
-  },
-  "apps/basis/src/web/wizards/postAudienceWizard.js": {
-    "button": 1
   },
   "apps/basis/web/v2/circle.css": {
     "window": 4

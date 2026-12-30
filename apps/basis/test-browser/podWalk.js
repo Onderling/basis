@@ -96,7 +96,7 @@ export async function createWithStorage(page, name, { storage, podUri = null, ha
         await field.first().fill(podUri);
       }
     }
-    const advance = page.locator('.cc-wizard-btn:visible').filter({ hasText: /next|review|create|volgende|overzicht|controle|maken/i });
+    const advance = page.locator('.cc-wizard-btn:visible').filter({ hasText: /next|review|check|create|volgende|overzicht|controle|nakijken|maken/i });
     if (await advance.count() === 0) break;
     const label = (await advance.first().textContent() ?? '').trim();
     await advance.first().click();

@@ -153,6 +153,37 @@ test('HOLD freezes the box; a RESET tag is refused without ALLOW_RESET', () => {
   assert.equal(b.headOfBox(), reset, 'ALLOW_RESET applies it');
 });
 
+test('a release that declares a data break is refused like a RESET tag, before any tag is pushed', () => {
+  // 2026-12-30, v0.1.88: the public box fetched live's merge a minute before the annotated RESET tag went on, saw no
+  // RESET, and took a release that stops reading its data. The declaration (`*.data-break.json`, the file
+  // release:check reads) rides the merge itself, so the box reads it there.
+  const b = makeBox();
+  b.run({ FORCE: '1' });
+  const before = b.headOfBox();
+  const brk = b.commit('{"what":"the old ids are not read","since":"2026-12-30","wayBack":"the export"}', null, 'apps/x/src/store.data-break.json');
+  assert.equal(b.run().status, 0);
+  assert.equal(b.headOfBox(), before, 'an untagged release with a new data break was taken');
+  const log = () => readFileSync(join(b.box, 'box.log'), 'utf8');
+  assert.match(log(), /declares a data break \(apps\/x\/src\/store\.data-break\.json\)/);
+  assert.equal(readFileSync(join(b.box, '.refused-mono'), 'utf8').split(' ')[0], brk, 'refused, and tried again at the retry rhythm');
+  const said = () => (log().match(/declares a data break/g) ?? []).length;
+  assert.equal(b.run().status, 0);
+  assert.equal(said(), 1, 'not refused again inside the window');
+  assert.equal(b.run({ ALLOW_RESET: '1' }).status, 0);
+  assert.equal(b.headOfBox(), brk, 'ALLOW_RESET applies it');
+  // the declaration is already on the box: the next release (it still carries the file) is not a break any more
+  const next = b.commit('v7');
+  assert.equal(b.run().status, 0);
+  assert.equal(b.headOfBox(), next, 'a release after the break is taken as any');
+});
+
+test("the box's data-break pattern is release:check's (one rule, one place)", async () => {
+  const { BREAK_FILE } = await import(resolve(RUNNER, '../../scripts/release-data-breaks.mjs'));
+  const m = readFileSync(join(RUNNER, 'update.sh'), 'utf8').match(/^DATA_BREAK_FILE='([^']+)'/m);
+  assert.ok(m, 'update.sh names its pattern as DATA_BREAK_FILE');
+  assert.equal(m[1], BREAK_FILE.source, 'update.sh and release-data-breaks.mjs read different files as a data break');
+});
+
 test('the Caddyfile is rendered from the enabled roles\' snippets with .env values', () => {
   const b = makeBox();
   writeFileSync(join(b.work, 'deploy/roles/thing.caddy'), '${RELAY_DOMAIN} {\n\treverse_proxy thing:1\n}\n');

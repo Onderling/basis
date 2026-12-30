@@ -22,7 +22,7 @@ describe('the phone create wizard: the short path', () => {
   it('the kind and the purpose are asked on the first step; who sees whose name, the persona and the tags sit behind the fold', () => {
     const fold = src.indexOf('testID="create-group-advanced"');
     expect(fold).toBeGreaterThan(0);
-    for (const marker of ["label={t('circle.kindPicker')}", "label={t('circle.wizard.create.purpose')}"]) {
+    for (const marker of ["label={t('circle.kindPicker')}", "label={t('circle.wizard.create.purpose_field')}"]) {
       expect(src.indexOf(marker), marker).toBeGreaterThan(0);
       expect(src.indexOf(marker), marker).toBeLessThan(fold);
     }

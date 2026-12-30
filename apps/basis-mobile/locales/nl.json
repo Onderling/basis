@@ -91,7 +91,7 @@
       "doc": "Free-text in een DM-thread kon niet via NKN worden verzonden"
     },
     "scan_heading": {
-      "text": "Scan een QR-code",
+      "text": "Scan een code",
       "doc": "QrScannerModal titel"
     },
     "scan_subheading": {
@@ -99,16 +99,16 @@
       "doc": "QrScannerModal hint onder camera"
     },
     "scan_perm_rationale": {
-      "text": "basis heeft camera-toegang nodig om QR-codes te scannen.",
+      "text": "Basis heeft de camera nodig om een code te scannen. Hij wordt voor niets anders gebruikt.",
       "doc": "Permission rationale"
     },
     "scan_grant_perm": {
-      "text": "Geef toegang",
+      "text": "Camera toestaan",
       "doc": "Grant-permission knop"
     },
     "scan_paste_link": {
-      "text": "Plak in plaats daarvan",
-      "doc": "Toggle naar plak-fallback"
+      "text": "Plak liever een code of link",
+      "doc": "QrScannerModal: the quiet button that opens the paste field (it also takes a contact card and a bot's address)."
     },
     "scan_paste_placeholder": {
       "text": "Plak een onderling-contact:// of onderling-invite:// URL",

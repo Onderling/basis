@@ -215,7 +215,8 @@
 
 /* the create-circle wizard's per-option ⓘ and its note (they were styled only in the retired v1 sheet, so they
    rendered as the browser's grey default) */
-.cc-radio-info { background: transparent; border: none; color: var(--accent-ink); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; vertical-align: baseline; }
+/* the consequence mark wears the ghost button (grey, no edge); only its size and room are its own */
+.cc-radio-info { font-size: 15px; font-weight: 400; line-height: 1; padding: 0 4px; vertical-align: baseline; }
 .cc-radio-info:hover { opacity: .75; }
 .cc-radio-consequence { font-size: 13px; line-height: 1.4; color: var(--ink-soft); margin: 2px 0 6px 22px; padding-left: 8px; border-left: 2px solid var(--line); }
 
@@ -1419,26 +1420,18 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .cc-wizard-fold > summary { cursor: pointer; font-size: 13px; color: var(--accent); margin-bottom: 8px; }
 .cc-wizard-address, .cc-wizard-new-persona { margin: 10px 0; }
 .cc-wizard-address-hint, .cc-wizard-new-persona-name { margin-top: 4px; }
-.cc-wizard-new-persona-open, .cc-wizard-new-persona-make {
-  margin-top: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: transparent;
-  color: var(--ink); font-size: 13px; cursor: pointer;
-}
+/* the two persona buttons wear the quiet button; only their room is their own */
+.cc-wizard-new-persona-open, .cc-wizard-new-persona-make { margin-top: 6px; }
 .cc-wizard-offerings-default-box { margin-top: 2px; flex: none; }
 .cc-wizard-offerings-default-hint, .cc-wizard-reveal-suggested {
   font-size: 12px; color: var(--ink-soft); margin: 2px 0 8px; line-height: 1.45;
 }
 .cc-wizard-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.cc-wizard-suggestion {
-  font: inherit; font-size: 12px; cursor: pointer; padding: 3px 10px; border-radius: 999px;
-  color: var(--ink); background: var(--card); border: 1px solid var(--line);
-}
-.cc-wizard-suggestion:hover { background: var(--ink); color: var(--accent-contrast); border-color: var(--ink); }
+/* the suggestion chips wear the quiet button; only their size is their own */
+.cc-wizard-suggestion { font-size: 12px; padding: 3px 10px; }
 .cc-wizard-distance-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-.cc-wizard-distance {
-  font: inherit; font-size: 12px; cursor: pointer; padding: 4px 12px; border-radius: 999px;
-  color: var(--ink); background: var(--card); border: 1px solid var(--line);
-}
-.cc-wizard-distance-active { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); font-weight: 700; }
+/* the distances wear the quiet button, the chosen one the family's `.is-active`; only their size is their own */
+.cc-wizard-distance { font-size: 12px; padding: 4px 12px; }
 
 /* Consent card (dashed rust — the shared consent grammar) */
 .cc-wizard-consent {
@@ -1460,6 +1453,8 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 
 /* Status + action row */
 .cc-wizard-error { color: var(--danger); font-size: 12.5px; margin: 8px 0; }
+/* what a grey next button still needs, in the line above it */
+.cc-wizard-need { color: var(--ink-soft); font-size: 13px; margin: 12px 0 0; text-align: right; }
 .cc-wizard-submitting { color: var(--ink-soft); font-size: 12.5px; font-style: italic; margin: 8px 0; }
 .cc-wizard-actions {
   display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;

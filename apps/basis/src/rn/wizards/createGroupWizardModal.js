@@ -31,7 +31,7 @@ import {
   // The persona the circle is founded as (web parity).
   loadPersonas, withPersonas, founderPersonaName, personaLabel,
   // The founder's handle, asked only when their profile has none (the join wizard's field and checks).
-  loadFounderHandle, founderHandleSuggestionsFor, identityComplete,
+  loadFounderHandle, founderHandleSuggestionsFor, identityComplete, identityMissingKey,
 } from '../../core/wizards/createGroupState.js';
 import { RULES_QUESTIONS } from '../../v2/circleRules.js';
 import { attachConsequences } from '../../v2/optionConsequences.js';
@@ -42,8 +42,8 @@ import { INVITE_REDEMPTION_SYSTEM_CAP } from '@onderling-app/pinboard/lib/invite
 
 import {
   Steps, Body, Field, Textarea, RadioGroup, Checkbox, HandleField, Actions, ErrorBanner, Submitting, ReviewList, Warn, WizardTheme,
+  WizardHead, Need, themeColors,
 } from './_kit.js';
-import { wizardPalette } from './_palette.js';
 
 export default function CreateGroupWizardModal({
   visible, callSkill, onClose, onDispatched, t,
@@ -155,10 +155,13 @@ export default function CreateGroupWizardModal({
           onPress={(e) => e.stopPropagation()}
           testID="create-group-wizard"
         >
+          {/* the title is the button's that opened it ("Make a circle"); the close mark closes, no step has a Cancel */}
+          <WizardHead title={t('circle.wizard.create.step_identity')} onClose={onClose} closeLabel={t('circle.window.close')}
+            testID="create-group-head" />
           <Steps labels={dots.map((d) => t(d.labelKey))} current={dots.findIndex((d) => d.step === state.step) + 1} />
           <ScrollView style={styles.scroll}>
             {state.step === 1 && (
-              <Body title={t('circle.wizard.create.step_identity')} intro={t('circle.wizard.create.step_identity_intro')}>
+              <Body intro={t('circle.wizard.create.step_identity_intro')}>
                 <Field
                   label={t('circle.wizard.create.name')}
                   value={state.name}
@@ -215,7 +218,7 @@ export default function CreateGroupWizardModal({
                   </>
                 )}
                 <Field
-                  label={t('circle.wizard.create.purpose')}
+                  label={t('circle.wizard.create.purpose_field')}
                   value={state.purpose}
                   onChangeText={(v) => setState((s) => ({ ...s, purpose: v }))}
                   placeholder={t('circle.wizard.create.purpose_placeholder')}
@@ -335,7 +338,7 @@ export default function CreateGroupWizardModal({
             {state.step === 4 && (
               <Body title={t('circle.wizard.create.step_offerings')} intro={t('circle.wizard.create.step_offerings_intro')}>
                 {state.offerings.map((row, i) => (
-                  <View key={i} style={{ borderWidth: 1, borderColor: wizardPalette(theme).rail, borderRadius: 6, padding: 10, marginBottom: 10 }}>
+                  <View key={i} style={{ borderWidth: 1, borderColor: themeColors(theme).line, borderRadius: 6, padding: 10, marginBottom: 10 }}>
                     <Field
                       label={t('circle.wizard.create.offering_name')}
                       value={row.name}
@@ -364,14 +367,14 @@ export default function CreateGroupWizardModal({
                     <Pressable
                       onPress={() => setState((s) => ({ ...s, offerings: s.offerings.filter((_, j) => j !== i) }))}
                     >
-                      <Text style={{ color: wizardPalette(theme).info, marginTop: 4 }}>{t('circle.wizard.create.offering_remove_row')}</Text>
+                      <Text style={{ color: themeColors(theme).inkSoft, marginTop: 4 }}>{t('circle.wizard.create.offering_remove_row')}</Text>
                     </Pressable>
                   </View>
                 ))}
                 <Pressable
                   onPress={() => setState((s) => ({ ...s, offerings: [...s.offerings, newOfferingRow()] }))}
                 >
-                  <Text style={{ color: wizardPalette(theme).info }}>{t('circle.wizard.create.offering_add')}</Text>
+                  <Text style={{ color: themeColors(theme).inkSoft }}>{t('circle.wizard.create.offering_add')}</Text>
                 </Pressable>
               </Body>
             )}
@@ -520,21 +523,19 @@ export default function CreateGroupWizardModal({
               );
             })()}
           </ScrollView>
+          {state.step === 1 ? <Need testID="create-group-need">{identityMissingKey(state) ? t(identityMissingKey(state)) : null}</Need> : null}
           <Actions buttons={(() => {
             const nextLabel = t(nextStep === REVIEW_STEP ? 'circle.wizard.create.review_button' : 'common.next');
             if (state.step === 1) return [
-              { label: t('common.cancel'), onPress: onClose, kind: 'secondary' },
               { label: nextLabel,          onPress: () => setStep(nextStep), kind: 'primary', disabled: !canAdvance1, testID: 'create-group-next' },
             ];
             // the steps between share Back/Next; the last is the review, and it needs the pod's address (web parity)
             if (state.step !== REVIEW_STEP) return [
               { label: t('common.back'),   onPress: () => setStep(prevCreateStep(state)), kind: 'secondary' },
-              { label: t('common.cancel'), onPress: onClose, kind: 'secondary' },
               { label: nextLabel,          onPress: () => setStep(nextStep), kind: 'primary', disabled: nextStep === REVIEW_STEP && !podAddressOk(state), testID: 'create-group-next' },
             ];
             return [
               { label: t('common.back'),   onPress: () => setStep(prevCreateStep(state)), kind: 'secondary', disabled: state.submitting },
-              { label: t('common.cancel'), onPress: onClose, kind: 'secondary', disabled: state.submitting },
               { label: t('circle.wizard.create.create_button'), onPress: onCreate, kind: 'primary', disabled: state.submitting, testID: 'create-group-create' },
             ];
           })()} />
@@ -546,22 +547,22 @@ export default function CreateGroupWizardModal({
 }
 
 /**
- * The sheet follows the host's theme the way the join wizard's does (one palette, `wizardPalette`): a
+ * The sheet follows the host's theme the way the join wizard's does (the theme's colours, `themeColors`): a
  * module-level light StyleSheet here painted the create sheet WHITE on a dark app (W26, 2026-08-29).
  * Absent theme ⇒ the previous light values.
  */
 function sheetStyles(theme) {
-  const p = wizardPalette(theme);
+  const p = themeColors(theme);
   return StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  backdrop: { flex: 1, backgroundColor: p.scrim, justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: p.card ?? '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16,
+    backgroundColor: p.card, borderTopLeftRadius: 16, borderTopRightRadius: 16,
     maxHeight: '92%', minHeight: '60%',
   },
   scroll: { flexGrow: 1 },
-  foldHead: { fontSize: 14, fontWeight: '600', color: p.inkStrong, marginTop: 14, marginBottom: 4 },
+  foldHead: { fontSize: 14, fontWeight: '600', color: p.ink, marginTop: 14, marginBottom: 4 },
   // N3 — extra-roles section.
-  roleHeading: { fontSize: 13, fontWeight: '700', color: p.inkStrong, marginTop: 14, marginBottom: 2 },
+  roleHeading: { fontSize: 13, fontWeight: '700', color: p.ink, marginTop: 14, marginBottom: 2 },
   roleHint:    { fontSize: 12, lineHeight: 17, color: p.inkSoft, marginBottom: 6 },
   roleDesc:    { fontSize: 12, lineHeight: 17, color: p.inkSoft, marginLeft: 28, marginBottom: 8 },
   // J-NP3 — the pod-host disclosure sits under the pod field. Same weight as the other hints: a

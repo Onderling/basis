@@ -17,19 +17,24 @@
  * apps that want to render the same wizards import from this
  * directory.
  *
+ * Colours: the theme's own tokens (theme.js), never a palette of the kit's: the host passes its theme (`WizardTheme`),
+ * the shared light theme stands in when it passes none. The buttons are the shared parts' (`BUTTON_LOOK`, src/v2/uiParts.js):
+ * round, the primary in the theme's accent with its contrast on it, the others quiet (an ink edge).
+ *
  * No hardcoded strings policy — callers MUST pass localised
  * strings.  Helpers don't reach into `t()` themselves.
  */
 import React from 'react';
 
-import { LIGHT, wizardPalette } from './_palette.js';
+import { THEME } from '../../v2/theme.js';
+import { BUTTON_LOOK, CLOSE_MARK } from '../../v2/uiParts.js';
 import {
   View, Text, TextInput, TouchableOpacity, ActivityIndicator,
   StyleSheet,
 } from 'react-native';
 
 export function Steps({ labels, current }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.stepsRow} testID="wizard-steps">
       {labels.map((label, i) => {
@@ -63,7 +68,7 @@ export function Steps({ labels, current }) {
 }
 
 export function Body({ title, intro, children }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.body}>
       {title ? <Text style={styles.bodyTitle}>{title}</Text> : null}
@@ -74,12 +79,12 @@ export function Body({ title, intro, children }) {
 }
 
 /**
- * THE KIT'S ONE TEXT INPUT: its text, placeholder and cursor from the wizard's palette, never from Android (whose app
+ * THE KIT'S ONE TEXT INPUT: its text, placeholder and cursor from the theme, never from Android (whose app
  * theme paints an EditText's text black: the create-circle form's typed name was near-black on the dark field, walk
  * 2026-12-29). `lint-themed-inputs` fails any other raw TextInput in the shared RN screens.
  */
 export function KitTextInput({ style, ...rest }) {
-  const p = useWizardPalette();
+  const p = useWizardColors();
   return (
     <TextInput
       {...rest}
@@ -91,7 +96,7 @@ export function KitTextInput({ style, ...rest }) {
 }
 
 export function Field({ label, value, onChangeText, placeholder, monospace, hint, testID }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.fieldRow}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -116,7 +121,7 @@ export function Field({ label, value, onChangeText, placeholder, monospace, hint
  * when there is something to suggest) live here, so the two cannot drift.
  */
 export function HandleField({ t, value, onChange, suggestions = [], label = null, hint = null, testID = 'wizard-handle' }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <>
       <Field
@@ -138,7 +143,7 @@ export function HandleField({ t, value, onChange, suggestions = [], label = null
 }
 
 export function Textarea({ label, value, onChangeText, placeholder, rows = 4 }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.fieldRow}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -155,7 +160,7 @@ export function Textarea({ label, value, onChangeText, placeholder, rows = 4 }) 
 }
 
 export function RadioGroup({ label, value, options, onChange, consequenceLabel }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   // N2 — when an option carries a `consequence` string (callers attach it
   // via `attachConsequences`), show an ⓘ that toggles the note inline.
   const [openInfo, setOpenInfo] = React.useState(null);
@@ -204,7 +209,7 @@ export function RadioGroup({ label, value, options, onChange, consequenceLabel }
 }
 
 export function Checkbox({ label, checked, onToggle, testID }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <TouchableOpacity
       onPress={() => onToggle?.(!checked)}
@@ -223,7 +228,7 @@ export function Checkbox({ label, checked, onToggle, testID }) {
 
 /** A fold: a line that opens the rest (the web `<details>`). Open or shut is the caller's state. */
 export function Fold({ label, open, onToggle, children, testID }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.fieldRow}>
       <TouchableOpacity onPress={() => onToggle?.(!open)} accessibilityRole="button"
@@ -237,19 +242,19 @@ export function Fold({ label, open, onToggle, children, testID }) {
 
 /** The step's one line, larger than an intro: what will happen when the step's button is pressed. */
 export function Lead({ children, testID }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return <Text style={styles.joinAsLine} testID={testID}>{children}</Text>;
 }
 
 /** A plain sentence under a choice. */
 export function Hint({ children }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return <Text style={styles.fieldHint}>{children}</Text>;
 }
 
 /** A small bordered button inside a step (the chip's look), for an act that is not the step's own. */
 export function SmallButton({ label, onPress, testID }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.chipsRow}>
       <TouchableOpacity onPress={onPress} style={styles.chip} accessibilityRole="button" testID={testID}>
@@ -260,7 +265,7 @@ export function SmallButton({ label, onPress, testID }) {
 }
 
 export function Chips({ items, onPress }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.chipsRow}>
       {items.map((it, i) => (
@@ -278,7 +283,7 @@ export function Chips({ items, onPress }) {
 }
 
 export function ContextCard({ label, quoteText, placeholder }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.contextCard}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -292,7 +297,7 @@ export function ContextCard({ label, quoteText, placeholder }) {
 }
 
 export function Actions({ buttons }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.actionsRow}>
       {buttons.map((b, i) => {
@@ -326,8 +331,32 @@ export function Actions({ buttons }) {
   );
 }
 
+/**
+ * A wizard window's head: its title left and the close mark right, as the shared window's (PartWindow, paintWindow);
+ * the close mark is how it closes, so a step carries no Cancel of its own.
+ */
+export function WizardHead({ title, onClose, closeLabel, testID = 'wizard-head' }) {
+  const styles = makeStyles(useWizardColors());
+  return (
+    <View style={styles.head} testID={testID}>
+      <Text style={styles.headTitle} accessibilityRole="header">{title}</Text>
+      <TouchableOpacity onPress={onClose} style={styles.headClose} hitSlop={8} accessibilityRole="button"
+        accessibilityLabel={closeLabel} testID={`${testID}-close`}>
+        <Text style={styles.headCloseText}>{CLOSE_MARK}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+/** What a grey next button still needs, in a line above it; nothing when nothing is missing. */
+export function Need({ children, testID = 'wizard-need' }) {
+  const styles = makeStyles(useWizardColors());
+  if (!children) return null;
+  return <Text style={styles.need} testID={testID}>{children}</Text>;
+}
+
 export function ErrorBanner({ message }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   if (!message) return null;
   return (
     <View style={styles.errorBanner} testID="wizard-error">
@@ -337,7 +366,7 @@ export function ErrorBanner({ message }) {
 }
 
 export function Submitting({ visible, label }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   if (!visible) return null;
   return (
     <View style={styles.submittingRow} testID="wizard-submitting">
@@ -348,7 +377,7 @@ export function Submitting({ visible, label }) {
 }
 
 export function ReviewList({ items }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.reviewList}>
       {items.map((it, i) => (
@@ -368,7 +397,7 @@ export function ReviewList({ items }) {
 }
 
 export function Warn({ children }) {
-  const styles = makeStyles(useWizardPalette());
+  const styles = makeStyles(useWizardColors());
   return (
     <View style={styles.warnBox}>
       <Text style={styles.warnText}>{children}</Text>
@@ -377,149 +406,150 @@ export function Warn({ children }) {
 }
 
 /**
- * The wizard kit's palette — set by the shell, defaulted to what it always was.
- *
- * Every colour below used to be a literal, which was invisible until the join sheet started following the
- * app's dark theme (2026-07-30): the SHEET went dark and its contents stayed dark grey on dark, so
- * "Pick a name", the step labels and the field labels were all but unreadable. Theming the container and
- * not its contents is worse than theming neither.
- *
- * A context rather than a prop on every component: these are ~10 small primitives used dozens of times,
- * and threading a theme through each call site would be a lot of edits for a value that is constant for
- * the whole sheet. The shell wraps the wizard in `WizardTheme` and the kit reads it — the dependency still
- * points from the shell into the shared tree, never the other way.
+ * The theme's colours, set by the shell: the host wraps the wizard in `WizardTheme` and the kit reads it, so the
+ * dependency points from the shell into the shared tree, never the other way. Theming the container and not its
+ * contents is worse than theming neither (the join sheet went dark with dark text on it, 2026-07-30): the sheet's own
+ * styles read the same `themeColors`.
  */
-const WizardThemeContext = React.createContext(LIGHT);
+const WizardThemeContext = React.createContext(THEME.color);
 
+/** The theme's colours; the shared light theme's for a token the host's theme leaves out, or when it passes none. */
+export function themeColors(theme) {
+  return theme?.color ? { ...THEME.color, ...theme.color } : THEME.color;
+}
 
 /** Wrap a wizard so the kit's primitives follow the host's theme. */
 export function WizardTheme({ theme, children }) {
-  const value = React.useMemo(() => wizardPalette(theme), [theme]);
+  const value = React.useMemo(() => themeColors(theme), [theme]);
   return <WizardThemeContext.Provider value={value}>{children}</WizardThemeContext.Provider>;
 }
 
-/** The palette in force. Used by the kit's own components; exported for a wizard's local styles. */
-export function useWizardPalette() {
+/** The colours in force. Used by the kit's own components; exported for a wizard's local styles. */
+export function useWizardColors() {
   return React.useContext(WizardThemeContext);
 }
 
-/** The kit's stylesheet, built from the palette in force. See `WizardTheme`. */
-function makeStyles(p) {
+/** The kit's stylesheet, built from the theme's colours in force. See `WizardTheme`. */
+function makeStyles(c) {
   return StyleSheet.create({
   stepsRow: {
     flexDirection: 'row', justifyContent: 'space-between',
     paddingHorizontal: 12, paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.hair,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line,
   },
   stepCell: { alignItems: 'center', flex: 1 },
   stepBubble: {
     width: 28, height: 28, borderRadius: 14,
-    backgroundColor: p.rail,
+    backgroundColor: c.line,
     alignItems: 'center', justifyContent: 'center',
     marginBottom: 4,
   },
-  stepBubbleActive: { backgroundColor: p.accent },
-  stepBubbleDone:   { backgroundColor: p.done },
-  stepBubbleText:   { fontSize: 12, fontWeight: '700', color: p.inkSoft },
-  stepBubbleTextActive: { color: p.onAccent },
-  stepLabel:        { fontSize: 11, color: p.inkSoft },
-  stepLabelActive:  { color: p.ink, fontWeight: '600' },
+  stepBubbleActive: { backgroundColor: c.accent },
+  stepBubbleDone:   { backgroundColor: c.inkSoft },
+  stepBubbleText:   { fontSize: 12, fontWeight: '700', color: c.inkSoft },
+  stepBubbleTextActive: { color: c.accentContrast },
+  stepLabel:        { fontSize: 11, color: c.inkSoft },
+  stepLabelActive:  { color: c.ink, fontWeight: '600' },
 
   body:       { padding: 16, gap: 12 },
-  bodyTitle:  { fontSize: 18, fontWeight: '700', color: p.ink },
-  bodyIntro:  { fontSize: 13, color: p.inkSoft, lineHeight: 18 },
+  bodyTitle:  { fontSize: 18, fontWeight: '700', color: c.ink },
+  bodyIntro:  { fontSize: 13, color: c.inkSoft, lineHeight: 18 },
 
   fieldRow:    { gap: 6, marginTop: 4 },
-  fieldLabel:  { fontSize: 12, color: p.inkMuted, fontWeight: '600' },
-  fieldHint:   { fontSize: 11, color: p.inkSoft, lineHeight: 15, marginTop: 2 },
-  foldLabel:   { fontSize: 13, color: p.accent, paddingVertical: 6 },
-  joinAsLine:  { fontSize: 15, color: p.ink, lineHeight: 21, marginBottom: 8 },
+  fieldLabel:  { fontSize: 12, color: c.inkSoft, fontWeight: '600' },
+  fieldHint:   { fontSize: 11, color: c.inkSoft, lineHeight: 15, marginTop: 2 },
+  foldLabel:   { fontSize: 13, color: c.accent, paddingVertical: 6 },
+  joinAsLine:  { fontSize: 15, color: c.ink, lineHeight: 21, marginBottom: 8 },
   fieldInput: {
-    borderWidth: 1, borderColor: p.hair, borderRadius: 8,
+    borderWidth: 1, borderColor: c.line, borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 8, fontSize: 14,
-    backgroundColor: p.card,
+    backgroundColor: c.card,
   },
   fieldInputMono: { fontFamily: 'monospace' },
 
   radioRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, gap: 8, flex: 1 },
   // N2 — option row holds the radio + the ⓘ button; the note sits below.
   radioOptionRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  radioInfoIcon:  { fontSize: 15, color: p.info, paddingHorizontal: 4 },
+  radioInfoIcon:  { fontSize: 15, color: c.inkSoft, paddingHorizontal: 4 },
   radioConsequence: {
-    fontSize: 12, lineHeight: 17, color: p.inkSoft,
+    fontSize: 12, lineHeight: 17, color: c.inkSoft,
     marginLeft: 28, marginBottom: 6, paddingLeft: 8,
-    borderLeftWidth: 2, borderLeftColor: p.hair,
+    borderLeftWidth: 2, borderLeftColor: c.line,
   },
   radioCircle: {
     width: 18, height: 18, borderRadius: 9,
-    borderWidth: 2, borderColor: p.inkSoft,
+    borderWidth: 2, borderColor: c.inkSoft,
     alignItems: 'center', justifyContent: 'center',
   },
-  radioCircleChecked: { borderColor: p.accent },
+  radioCircleChecked: { borderColor: c.accent },
   radioInner: {
-    width: 10, height: 10, borderRadius: 5, backgroundColor: p.accent,
+    width: 10, height: 10, borderRadius: 5, backgroundColor: c.accent,
   },
-  radioLabel: { fontSize: 13, color: p.ink, flex: 1 },
+  radioLabel: { fontSize: 13, color: c.ink, flex: 1 },
 
   checkRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 8, gap: 10 },
   checkBox: {
     width: 18, height: 18, borderRadius: 4, borderWidth: 2,
-    borderColor: p.inkSoft, alignItems: 'center', justifyContent: 'center',
+    borderColor: c.inkSoft, alignItems: 'center', justifyContent: 'center',
     marginTop: 2,
   },
-  checkBoxChecked: { backgroundColor: p.accent, borderColor: p.accent },
-  checkMark: { color: p.card, fontSize: 12, fontWeight: '700' },
-  checkLabel: { flex: 1, fontSize: 13, color: p.ink, lineHeight: 18 },
+  checkBoxChecked: { backgroundColor: c.accent, borderColor: c.accent },
+  checkMark: { color: c.accentContrast, fontSize: 12, fontWeight: '700' },
+  checkLabel: { flex: 1, fontSize: 13, color: c.ink, lineHeight: 18 },
 
   chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   chip: {
     paddingHorizontal: 10, paddingVertical: 4,
-    backgroundColor: p.accentSoft, borderRadius: 14,
+    backgroundColor: c.paper2, borderRadius: 14,
   },
-  chipText: { color: p.accentStrong, fontSize: 12, fontWeight: '600' },
+  chipText: { color: c.accentInk, fontSize: 12, fontWeight: '600' },
 
-  contextCard: { padding: 10, backgroundColor: p.quote, borderRadius: 8, gap: 4 },
-  contextQuote: { borderLeftWidth: 3, borderLeftColor: p.accent, paddingLeft: 10 },
-  contextQuoteText: { fontSize: 13, fontStyle: 'italic', color: p.ink },
+  contextCard: { padding: 10, backgroundColor: c.paper2, borderRadius: 8, gap: 4 },
+  contextQuote: { borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: 10 },
+  contextQuoteText: { fontSize: 13, fontStyle: 'italic', color: c.ink },
 
   actionsRow: {
     flexDirection: 'row', justifyContent: 'flex-end',
     padding: 12, gap: 8, borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: p.hair,
+    borderTopColor: c.line,
   },
-  actionBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18 },
-  actionBtnPrimary:   { backgroundColor: p.accent },
-  actionBtnSecondary: { backgroundColor: p.railSoft },
-  actionBtnDisabled:  { backgroundColor: p.hair },
-  actionBtnText:      { fontSize: 14, fontWeight: '600' },
-  actionBtnTextPrimary:   { color: p.card },
-  actionBtnTextSecondary: { color: p.inkStrong },
-  actionBtnTextDisabled:  { color: p.inkFaint },
+  // the shared button look (BUTTON_LOOK): one round shape, the primary filled, the others quiet; grey while off
+  actionBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1.5, borderColor: 'transparent' },
+  actionBtnPrimary:   { backgroundColor: c[BUTTON_LOOK.primary.bg] },
+  actionBtnSecondary: { backgroundColor: 'transparent', borderColor: c[BUTTON_LOOK.quiet.border] },
+  actionBtnDisabled:  { opacity: 0.5 },
+  actionBtnText:      { fontSize: 14, fontWeight: '700' },
+  actionBtnTextPrimary:   { color: c[BUTTON_LOOK.primary.fg] },
+  actionBtnTextSecondary: { color: c[BUTTON_LOOK.quiet.fg] },
+  actionBtnTextDisabled:  {},
 
   errorBanner: {
-    backgroundColor: p.dangerSurface, padding: 10, borderRadius: 8,
-    borderWidth: 1, borderColor: p.dangerEdge, marginTop: 8,
+    backgroundColor: c.dangerBg, padding: 10, borderRadius: 8,
+    borderWidth: 1, borderColor: c.danger, marginTop: 8,
   },
-  errorBannerText: { fontSize: 13, color: p.danger },
+  errorBannerText: { fontSize: 13, color: c.danger },
 
   submittingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  submittingLabel: { fontSize: 13, color: p.inkSoft },
+  submittingLabel: { fontSize: 13, color: c.inkSoft },
 
   reviewList:  { gap: 6, marginTop: 4 },
   reviewRow:   { gap: 2 },
-  reviewLabel: { fontSize: 11, color: p.inkSoft, fontWeight: '600' },
-  reviewValue: { fontSize: 14, color: p.ink },
+  reviewLabel: { fontSize: 11, color: c.inkSoft, fontWeight: '600' },
+  reviewValue: { fontSize: 14, color: c.ink },
   reviewValueMono: { fontFamily: 'monospace', fontSize: 12 },
   reviewValuePre:  { fontFamily: 'monospace', fontSize: 13 },
 
   warnBox: {
-    backgroundColor: p.warnSurface, padding: 10, borderRadius: 8,
-    borderWidth: 1, borderColor: p.warnEdge, marginTop: 8,
+    backgroundColor: c.amberBg, padding: 10, borderRadius: 8,
+    borderWidth: 1, borderColor: c.amber, marginTop: 8,
   },
-  warnText: { fontSize: 12, color: p.infoInk },
+  warnText: { fontSize: 12, color: c.ink },
+
+  head:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4, gap: 12 },
+  headTitle: { flex: 1, fontSize: THEME.type.lead, fontWeight: '700', color: c.ink },
+  headClose: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  headCloseText: { fontSize: 16, color: c.inkSoft },
+  need:      { fontSize: 13, color: c.inkSoft, textAlign: 'right', paddingHorizontal: 12, paddingTop: 10 },
   });
 }
 
-// Re-exported: the modal builds its own sheet styles from the SAME palette, so the container and its
-// contents cannot disagree — which is exactly how the dark-sheet-with-dark-text bug happened.
-export { wizardPalette };

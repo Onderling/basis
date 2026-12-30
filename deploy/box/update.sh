@@ -10,7 +10,8 @@
 #   5. green → write state.json; red → check the previous sha back out, restart, write
 #      state.json with rolledBack + the failing role, and say so (log + one Telegram line).
 # It never touches .env. It never runs a migration: a release that needs a data reset says so in its
-# tag message ("RESET") and is refused unless ALLOW_RESET=1 is in the environment.
+# tag message ("RESET"), or declares it in a `*.data-break.json` file the box does not have yet (the file
+# release:check reads, `scripts/release-data-breaks.mjs`), and is refused unless ALLOW_RESET=1 is in the environment.
 #
 #   BOX_DIR=/opt/onderling deploy/box/update.sh            # the timer runs exactly this
 #   BOX_DIR=… FORCE=1 deploy/box/update.sh                 # rebuild even without a new sha
@@ -26,6 +27,11 @@ load_conf
 # Work from the box directory: the timer and `sudo -u onderling` both inherit a cwd the box user may not
 # read (root's shell in /home/ubuntu, mode 750) and docker compose stats "." before doing anything.
 cd "$BOX_DIR"
+
+# A declared data break: a file of this name the new release has and the running one has not. The same pattern as
+# release:check's (`BREAK_FILE` in scripts/release-data-breaks.mjs; deploy/box/test/update.test.mjs pins the two).
+# Read from the merge itself, so a box that looks before the RESET tag is pushed still refuses (v0.1.88, 2026-12-30).
+DATA_BREAK_FILE='\.data-break\.json$'
 
 # The roles a release touches: of the changed repos' roles, those whose declared build paths saw a change.
 # FORCE (the install's first bring-up) and a repo we cannot diff mean "all of them".
@@ -161,6 +167,15 @@ for name in $(repo_names); do
   if [[ "$msg" == *RESET* ]] && [ "${ALLOW_RESET:-0}" != 1 ]; then
     log "$name: $new is tagged RESET — refusing without ALLOW_RESET=1"; alert "$name: release $new needs a data reset; held"
     echo "$new $(date +%s)" > "$BOX_DIR/.refused-$name"; continue
+  fi
+  # the same refusal for a break the release declares, tag or no tag (a diff that cannot be read counts as one)
+  if [ "${ALLOW_RESET:-0}" != 1 ]; then
+    breaks="$($GIT -C "$d" diff --name-only --no-renames --diff-filter=A "$cur" "$new" 2>/dev/null)" || breaks="(the change could not be read)"
+    breaks="$(printf '%s\n' "$breaks" | grep -E "$DATA_BREAK_FILE|^\(the change could not be read\)$" | tr '\n' ' ' | sed 's/ $//')" || true
+    if [ -n "$breaks" ]; then
+      log "$name: $new declares a data break ($breaks) — refusing without ALLOW_RESET=1"; alert "$name: release $new needs a data reset; held"
+      echo "$new $(date +%s)" > "$BOX_DIR/.refused-$name"; continue
+    fi
   fi
   if ! pre_update_export "$cur"; then
     log "${HOLD_REASON:-pre-update export failed} — update held"; alert "update held: ${HOLD_REASON:-the export before updating failed}"

@@ -1253,8 +1253,6 @@ if (tgToken || inboxDoor.bridge) {
   }
   const inGate = await doorAdmit.atStart().catch((e) => { console.warn(`device-runner: could not put the bot's people in the gate at start: ${e?.message ?? e}`); return null; });
   walkLog({ kind: 'gate-at-start', people: inGate });
-  // The household's rows moved to its own circle id on this boot (once, the first boot of the version that gave it one)
-  if (agent.householdCircleMove) walkLog({ kind: 'household-circle-move', rows: agent.householdCircleMove.rows, to: agent.householdCircleMove.to, ...(agent.householdCircleMove.leftover ? { leftover: agent.householdCircleMove.leftover } : {}) });
   // A bot nobody can get into: no admin yet and no bootstrap id. One code for one person, printed HERE (the box's
   // console, never a chat or the walk log) — the first person admitted is the bot's admin.
   let bootstrapCode = null;
@@ -1505,7 +1503,7 @@ if (tgToken || inboxDoor.bridge) {
     setDoorCaller: (id, role) => agent.setDoorCaller(id, role),
     clearDoorCaller: (id) => agent.clearDoorCaller(id),
     // the bot's line onto the circle's chat: signed with its per-circle key and fanned, as any member's
-    post: (circleId, text) => agent.chatEmit(circleId, { msgId: `bot-${randomBytes(9).toString('hex')}`, ts: Date.now(), text, actor: botCircleRef() }),
+    post: (circleId, text, said) => agent.chatEmit(circleId, { msgId: `bot-${randomBytes(9).toString('hex')}`, ts: Date.now(), text, actor: botCircleRef(), ...(said ? { said } : {}) }),
     makeRunner: ({ circleId, bridge, roleOf }) => composeCircleRunner({
       // through the door's call (composed below; a runner is built on a circle's first line): it refuses the assistant's
       // own ops for a circle's call, and hands the rest to the agent's door gate

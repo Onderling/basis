@@ -230,7 +230,7 @@ export function handleSuggestionRow(doc, suggestions, onPick) {
   for (const s of suggestions) {
     const chip = doc.createElement('button');
     chip.type = 'button';
-    chip.className = 'cc-wizard-suggestion';
+    chip.className = 'cc-btn cc-btn--quiet cc-wizard-suggestion';
     chip.textContent = s;
     chip.addEventListener('click', () => onPick?.(s));
     row.appendChild(chip);

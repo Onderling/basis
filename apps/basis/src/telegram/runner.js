@@ -30,6 +30,7 @@ import { createAssistantEngine } from '../v2/assistantEngine.js';
 import { circleAssistantReply } from '../assistant/circleWords.js';
 import { householdListType, coerceListArgs } from '../v2/circleGate.js';
 import { replyFact, replyLines, isReadFamily } from '../v2/replyLine.js';
+import { saidOfFact } from '../v2/circleReply.js';
 import { createLastReads } from '../v2/lastRead.js';
 import { telegramPlain } from './telegramPlain.js';
 import { scrubSecrets } from '@onderling/logger';
@@ -116,23 +117,28 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
     const said = labelKey(text);
     return said ? (offer.find((b) => labelKey(b.label) === said)?.id ?? null) : null;
   };
-  const speak = (chatId, said, buttons) => {
+  // `fact`: the one reply fact the line words (`saidOfFact`), handed to the bridge beside the words: a circle's door
+  // signs it with the line, so a member's tile words it as the answering device's does; Telegram ignores it
+  const speak = (chatId, said, buttons, fact = null) => {
     // Telegram shows plain text: the model's markdown leaves here without its marks ("**Taken**" arrived with the stars).
     // And no credential leaves here: whatever path an error's message took into a reply, its URL's token stays behind.
     const text = scrubSecrets(telegramPlain(said));
     const slashButtons = (buttons ?? []).filter((b) => typeof b?.id === 'string' && b.id.startsWith('/') && b.label);
     if (slashButtons.length) quickOffer.set(chatId, slashButtons); else quickOffer.delete(chatId);
     const t0 = turns.get(chatId); if (t0) (t0.replies ??= []).push({ text, ...(buttons?.length ? { buttons: buttons.map((b) => b.id) } : {}) });
-    return bridge.sendReply({ chatId, text, ...(buttons?.length ? { buttons } : {}) });
+    const saidFact = saidOfFact(fact);
+    return bridge.sendReply({ chatId, text, ...(buttons?.length ? { buttons } : {}), ...(saidFact ? { said: saidFact } : {}) });
   };
   // A turn's op lines that fold (three adds to one list, two ticks) wait for the turn to end, and are said as one line;
   // anything else the turn says goes after them, so the order stays the turn's.
-  const say = async (chatId, text, buttons) => { await sayLines(chatId); return speak(chatId, text, buttons); };
+  const say = async (chatId, text, buttons, fact = null) => { await sayLines(chatId); return speak(chatId, text, buttons, fact); };
   async function sayLines(chatId) {
     const t0 = turns.get(chatId);
     if (!t0?.lines?.length) return;
     const facts = t0.lines.splice(0);
-    for (const line of replyLines(facts, { t: tc(chatId) })) await speak(chatId, line);
+    const lines = replyLines(facts, { t: tc(chatId) });
+    // one fact, one line: the line is that fact (folded lines are several facts, and say none of them alone)
+    for (const line of lines) await speak(chatId, line, undefined, facts.length === 1 && lines.length === 1 ? facts[0] : null);
   }
 
   /** Paint a RenderedReply as bridge messages. */
@@ -206,7 +212,7 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
     // a reply's quick replies (a settings menu) are buttons; a tap sends the button's slash line, which the person's
     // own gate decides like a typed one
     const quick = (rendered.quickReplies ?? []).map((q) => ({ id: q.slash, label: q.label }));
-    if (text) await say(chatId, text, quick.length ? quick : undefined);
+    if (text) await say(chatId, text, quick.length ? quick : undefined, rendered.fact ?? null);
   }
 
   /** Run a ready route and paint its reply. */
@@ -248,7 +254,7 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
     const fact = !reply?.error && (rendered.kind === 'text' || isReadFamily(ready.opId)) ? replyFact(reply?.payload, { opId: ready.opId, args: ready.args }) : null;
     if (fact?.fold && turns.has(chatId)) { (turns.get(chatId).lines ??= []).push(fact); return; }
     const line = fact ? replyLines([fact], { t: tc(chatId) })[0] : null;
-    await paint(chatId, line ? { ...rendered, kind: 'text', text: line } : rendered, { readAgain: ready.opId === 'listEntries' });
+    await paint(chatId, line ? { ...rendered, kind: 'text', text: line, fact } : rendered, { readAgain: ready.opId === 'listEntries' });
   }
 
   /** `/help` (and the `help` op): the commands this bot answers to, with their hints — from the catalogue as scoped to

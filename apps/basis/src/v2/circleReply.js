@@ -30,8 +30,15 @@ export function circleReplySaid(reply) {
   const p = (p0 && typeof p0 === 'object' && p0.via === 'generic' && p0.result && typeof p0.result === 'object') ? p0.result : p0;
   let f = null;
   try { f = replyFact(p, { opId: reply.opId }); } catch { f = null; }
+  return saidOfFact(f);
+}
+
+/**
+ * A reply fact (`replyFact`) as a line keeps it (`said`): the key, its values, and who and when as the fact holds them
+ * (plain data, so a bubble can keep it and a door can hand it on with its line), or null.
+ */
+export function saidOfFact(f) {
   if (!f || typeof f.key !== 'string') return null;
-  // the key, its values, and who and when as the fact holds them (plain data, so a bubble can keep it)
   return {
     key: f.key, vars: { ...(f.vars ?? {}) },
     ...(f.when ? { when: { ...f.when } } : {}),

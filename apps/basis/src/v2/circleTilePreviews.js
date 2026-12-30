@@ -193,7 +193,7 @@ export function renderSubtitle(event, { actorLabel = null, t = null } = {}) {
 
 /**
  * The circle's own answer about a task, worded for the tile from what it SAID (`said`, the reply line's key and values,
- * kept on the bubble) and the task's DECLARED noun (`noun.task`, the tasks manifest), not from the reply's text: that is
+ * kept on the bubble, and signed with a bot member's line so every member's tile has it) and the task's DECLARED noun (`noun.task`, the tasks manifest), not from the reply's text: that is
  * the household bot's own vocabulary (a circle template names its own nouns). Null for anything else: its text stands.
  */
 const TILE_SAID = Object.freeze({

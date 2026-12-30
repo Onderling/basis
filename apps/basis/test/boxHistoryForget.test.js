@@ -1,8 +1,9 @@
 /**
- * A FORGOTTEN THREAD LEAVES NO TRACE IN THE BOX'S HISTORY HEAD (Frits 2026-12-29: `/vergeet` also drops the thread's row,
- * so a restore shows no trace the thread existed). The head carries the thread rows' settings; it is written at a flush
- * that mirrors an entry, so after a forget nothing would rewrite it until the next one. `flushHistoryMirror` with
- * `head: true` writes it again at once: the row dropped is gone from the head too.
+ * A FORGOTTEN THREAD'S ROW IS WRITTEN TO THE BOX'S HISTORY HEAD AT ONCE. `/vergeet` clears the thread's row down to the
+ * person's chosen settings (or removes it when it holds none), so a restore holds no part of the conversation. The head
+ * carries the thread rows; it is written at a flush that mirrors an entry, so after a forget nothing would rewrite it
+ * until the next one. `flushHistoryMirror` with `head: true` writes it again at once: a row removed is gone from the
+ * head too.
  */
 import { describe, it, expect, afterAll } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';

@@ -1989,9 +1989,16 @@ it works on two separate rails that are deliberately not one:
 
 - **Acting** travels as a signed envelope carrying `{opId, args}` plus the presented token, verified at the
   acting agent's door and dispatched through the ordinary waist. There is no second dispatch path. The
-  view's code is untrusted by construction: it may send anything, and nothing outside its picks verifies. An act
-  above a weight (`connectionCeiling.js`), or one that states none, is no connection's: not on the form, and
-  refused at the door before a token is read, so an older grant does not reach it.
+  view's code is untrusted by construction: it may send anything, and nothing outside its picks verifies. Each grant
+  carries a **ceiling** the owner picks on the form (an op weight, 1 to `connections.maxWeight`, 3 by default),
+  signed with it on the grants lane (`connectionCeiling.js`). An act up to the ceiling runs; an act above it, up
+  to circle control (weight 5), is offered on the form marked "asks you first" and at the door is **held**: the
+  program hears `{pending, id}`, the owner gets a card in the granting self's "+" thread on the device that took
+  the call, and only a yes runs it, once, as that self (`connectionActing.js`, `connectionYes.js`, the shared
+  `stepUp.js` holder). No, expiry, a newer request or a restart drops it; with the "+" memory off it is refused
+  `not-asked`; the answer op itself is on the door's never list. Keys (weight 6), an act that states no weight,
+  a device op and the withheld ops (`NEVER_DELEGABLE`, `renderA2A.js`) are no connection's: not on the form, and refused at the door before a token
+  is read, so an older grant does not reach them.
 - **Reading** does not travel at all — the view hydrates a **filtered lane of the sealed history mirror**,
   sealed to its key, containing only the sections the owner granted. What crosses the network is a
   **contentless nudge** carrying a lane id and nothing else.

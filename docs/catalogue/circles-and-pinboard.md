@@ -118,7 +118,9 @@ catalogue baseline until it is.
 - **The box keeps a circle's files** (`apps/basis/bin/device-runner.mjs`, `attachmentBlobStore.js` `createFileBlobStore`):
   what a member fans is kept on the box's disk, sealed at rest, and a member who missed a file can ask the box, which
   answers by the same rules as a phone. A post deleted on a device takes its files from that device only
-  (`forgetPostFiles`); the other members keep theirs.
+  (`forgetPostFiles`); the other members keep theirs. The box keeps them within a total on its disk, all circles
+  together (`circleMedia.boxKeptMaxBytes`, default 1 GB, `createFileBlobStore` `maxTotalBytes`): over it, the oldest
+  kept file goes first; it is still on the poster's device (`fileBlobStore.test.js`).
 
 ## Proof
 

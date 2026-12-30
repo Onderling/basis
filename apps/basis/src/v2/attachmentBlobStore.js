@@ -123,13 +123,35 @@ const PLAIN_KEY = /^[A-Za-z0-9_-]{1,240}$/;   // under a filename's 255 bytes, w
  * under `dir` (the box's data folder). A write goes to a neighbour and is renamed over the target, so a process killed
  * mid-write leaves the old file or none. A key that is not a plain name is neither written nor read. The node modules
  * load on first use, so the web bundle never asks for them. Wrap it in `sealedBlobStore`, as the shells do.
- * @param {{dir: string}} o
+ *
+ * A TOTAL ON ITS DISK (`maxTotalBytes`): every member of a circle can send the box files it keeps, so without one a
+ * single member could fill the box's disk. After each put, while the folder holds more than the total, the oldest kept
+ * file (by when it was written) is deleted first; the file just kept is never the one deleted, so one file over the
+ * total alone still stays. A deleted file is still on the device of the member who posted it, who answers a tap.
+ * @param {{dir: string, maxTotalBytes?: number|null}} o  no total (null): nothing is counted
  * @returns {{put: Function, get: Function, delete: Function}}
  */
-export function createFileBlobStore({ dir }) {
+export function createFileBlobStore({ dir, maxTotalBytes = null }) {
   if (typeof dir !== 'string' || !dir) throw new Error('createFileBlobStore: dir required');
   const fs = () => import('node:fs/promises');
   const at = (id) => `${dir}/${id}`;
+  const keepWithinTotal = async (justKept) => {
+    if (!Number.isFinite(maxTotalBytes) || maxTotalBytes <= 0) return;
+    const { readdir, stat, rm } = await fs();
+    const files = [];
+    for (const name of await readdir(dir)) {
+      if (!PLAIN_KEY.test(name)) continue;   // a write's ".tmp" neighbour is not a kept file
+      try { const st = await stat(at(name)); if (st.isFile()) files.push({ name, size: st.size, at: st.mtimeMs }); } catch { /* gone meanwhile */ }
+    }
+    let total = files.reduce((n, f) => n + f.size, 0);
+    files.sort((a, b) => a.at - b.at || (a.name < b.name ? -1 : 1));
+    for (const f of files) {
+      if (total <= maxTotalBytes) break;
+      if (f.name === justKept) continue;
+      await rm(at(f.name), { force: true });
+      total -= f.size;
+    }
+  };
   return {
     async put(id, value) {
       if (!PLAIN_KEY.test(String(id ?? '')) || typeof value !== 'string') return;
@@ -138,6 +160,7 @@ export function createFileBlobStore({ dir }) {
       const tmp = `${at(id)}.tmp`;
       await writeFile(tmp, value, { mode: 0o600 });
       await rename(tmp, at(id));
+      await keepWithinTotal(id);
     },
     async get(id) {
       if (!PLAIN_KEY.test(String(id ?? ''))) return null;

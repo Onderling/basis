@@ -9,6 +9,34 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// The files that boot REAL agents, relays and sockets: the `boot-serial` project (below) runs them one at a time, the
+// `parallel` project runs everything else. ONE list, included by the first and excluded by the second, so a file can
+// never fall between the two (a pattern added to one side only used to be enough to drop a file from CI);
+// lint-basis-test-split checks that every test file is in exactly one project.
+export const BOOT_SERIAL = [
+  'test/app*.test.js',
+  'test/**/*.relay.*(repro.)test.js',
+  'test/**/*RealReceive*.test.js',
+  'test/**/*ThreeDevice*.test.js',
+  'test/v2/circleAddressAnnounce.relay.test.js',
+  'test/v2/circleChatReliableSend.integration.test.js',
+  'test/reachabilityOracleAdoption.test.js',
+];
+
+// Rung 1 of the verification ladder (`npx vitest related <files> --run`) runs the parallel project only. The
+// boot-serial walks take tens of seconds up to ten minutes each and go red under a loaded machine; CI runs every one
+// of them (the jobs "basis serial 1/2" and "2/2", scripts/ci-affected.mjs), and rung 2 is the one walk a change
+// crosses, run by name (`npx vitest run test/<walk>.relay.test.js`). A related run that names a `--project`, or runs
+// with BASIS_SERIAL=1, keeps both projects.
+export function relatedRunSkipsSerial(argv = process.argv.slice(2), env = process.env) {
+  const command = argv.find((a) => !a.startsWith('-'));
+  return command === 'related' && !argv.some((a) => a.startsWith('--project')) && !env.BASIS_SERIAL;
+}
+const SKIP_SERIAL = relatedRunSkipsSerial();
+if (SKIP_SERIAL) {
+  console.warn('basis: this related run skips the boot-serial project (the relay walks): CI runs them; run one by name, or set BASIS_SERIAL=1');
+}
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -43,15 +71,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'boot-serial',
-          include: [
-            'test/app*.test.js',
-            'test/**/*.relay.*(repro.)test.js',
-            'test/**/*RealReceive*.test.js',
-            'test/**/*ThreeDevice*.test.js',
-            'test/v2/circleAddressAnnounce.relay.test.js',
-            'test/v2/circleChatReliableSend.integration.test.js',
-            'test/reachabilityOracleAdoption.test.js',
-          ],
+          include: BOOT_SERIAL,
           exclude: ['test-browser/**', 'node_modules/**'],
           fileParallelism: false,
           // Booting a real agent (vaults, identities, a transport) takes seconds, and these files run
@@ -75,18 +95,9 @@ export default defineConfig({
           // by its own `until(..., {timeout})` budget. What this buys is that a red run MEANS something.
           testTimeout: 30_000,
           hookTimeout: 30_000,
-          exclude: [
-            'test-browser/**', 'node_modules/**',
-            'test/app*.test.js',
-            'test/**/*.relay.*(repro.)test.js',
-            'test/**/*RealReceive*.test.js',
-            'test/**/*ThreeDevice*.test.js',
-            'test/v2/circleAddressAnnounce.relay.test.js',
-            'test/v2/circleChatReliableSend.integration.test.js',
-            'test/reachabilityOracleAdoption.test.js',
-          ],
+          exclude: ['test-browser/**', 'node_modules/**'].concat(BOOT_SERIAL),
         },
       },
-    ],
+    ].filter((p) => !(SKIP_SERIAL && p.test.name === 'boot-serial')),
   },
 });

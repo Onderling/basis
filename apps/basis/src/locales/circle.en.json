@@ -2840,7 +2840,7 @@
   },
   "settings": {
     "own_agents_hint": {
-      "text": "Off: a bot or agent in this circle cannot send you anything.",
+      "text": "Off: a member set up as a bot cannot send you anything in this circle. It does not stop a bot that does not say it is one, or one that writes to you outside the circle.",
       "doc": "Under the switch Agents may contact me in a circle's settings: what switching it off does."
     },
     "own_tasks_hint": {

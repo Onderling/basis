@@ -310,6 +310,7 @@ export const SEAMS = Object.freeze([
   // through `heldCardAnswer`. The box paints no "+".
   { id: 'connection-yes-card-answered', shells: ['web', 'mobile'], pattern: /heldCardAnswer\(held/, why: 'without it a tap on the card answers nothing, and the program waits until the request expires' },
   { id: 'connection-yes-card-painted', shells: ['web', 'mobile'], pattern: /heldCardOpen\(turn/, why: 'without it a program\'s held act waits as words in the thread, with no way to say yes or no' },
+  { id: 'report-reaches-asked', shells: ['web', 'mobile'], pattern: /reports\.reaches\(/, why: 'a report only the member reported could read (the circle\'s only admin) is written and then not sent, and only the act strip says why; the box files no report' },
   // A FILE SENT FROM A CONTACT THREAD SHOWS IN IT. The thread's "+" runs send-file, which answers in the slash door's words
   // (the contact's key in them); the shared settle step keeps the sent file on our side of the thread and says only what
   // the bubble cannot. A walk on the test phone (2026-11-06) sent a file, saw the key in an alert and no bubble.
@@ -541,6 +542,8 @@ export const SEAMS = Object.freeze([
   // self's contact card, signed over the room key; a card that arrives goes into the book): decided once
   // (`src/v2/nearbyIdentity.js`). Both person shells carried the same two functions by copy until 2026-10-16. The box has no room.
   { id: 'nearby-identity', pattern: /createNearbyIdentity\(/, shells: ['web', 'mobile'], why: 'the room learns the same face and the same card from every shell, and every shell keeps an arriving card in the book' },
+  // and it goes when it has done its work: its close mark and the first-time wizard done repaint the page without it
+  { id: 'nearby-intro-goes', shells: ['web', 'mobile'], pattern: /nearbyIntroAfter\([^)]*'close'\)/, why: 'without it the note stays on the page until the person leaves the tab and comes back' },
   // Nearby the first time: what each press of the three-step wizard writes is decided once (`src/v2/nearbyWizard.js`); a
   // host deciding it itself turns "Alleen kijken" into a level, or sends a card the person did not save, on one shell only.
   { id: 'nearby-screen-deps', pattern: /screenDeps\?*\.?\(\)/, shells: ['web', 'mobile'], why: 'the room screen takes leaving and arriving from the room binding; a shell that built it without them left a person who went quiet, chose Nobody or turned the radio off on the others\' lists, or never back on them' },

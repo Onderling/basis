@@ -26,4 +26,21 @@ describe('the Nearby tab the first time, phone', () => {
     const painted = screen.match(/\{introNote\}/g) ?? [];
     expect(painted.length, 'with the wizard open and without').toBe(2);
   });
+  it('the chat: the shared empty line, and "nothing is kept" one small line right above the composer (web parity)', () => {
+    const screen = slice('function NearbyScreen({', '\nfunction ');
+    expect(screen).toMatch(/<EmptyLine>\{t\('circle\.nearbyScreen\.chat_empty'\)\}<\/EmptyLine>/);
+    const eph = screen.indexOf('testID="nearby-chat-ephemeral"');
+    const composer = screen.indexOf('<View style={styles.nearbyComposer}>', eph);
+    expect(eph).toBeGreaterThan(0);
+    expect(composer - eph, 'the line sits right above the composer').toBeLessThan(200);
+    expect(SRC).not.toMatch(/doorKey\)\} ›/);
+  });
+  it('the note goes by its close mark and when the first-time wizard is done: the host repaints (nearbyIntroAfter)', () => {
+    const host = slice('function NearbyScreenHost(', '\nfunction ');
+    expect(host).toMatch(/onIntroClose=\{\(\) => setIntro\(\(i\) => nearbyIntroAfter\(i, 'close'\)\)\}/);
+    expect(host).toMatch(/if \(r\.done\) setIntro\(\(i\) => nearbyIntroAfter\(i, 'wizard-done'\)\)/);
+    const screen = slice('function NearbyScreen({', '\nfunction ');
+    expect(screen).toMatch(/onPress=\{onIntroClose\}[^>]*testID="nearby-intro-close"/);
+    expect(screen).toMatch(/\{CLOSE_MARK\}/);
+  });
 });

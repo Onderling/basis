@@ -25,7 +25,8 @@ kernel's roster fold; every shell composes the same binding).
   a proposal opens and the screen says so. An admin may always step down from their OWN role; that never waits.
 - Past a decision's deadline, an admin may decide a stuck member vote (the override).
 - File a report on a post, a message or a member; the admins see it and may act on it (a member-target ban is a
-  removal, under the removal class).
+  removal, under the removal class). The member it is about never receives it, also when they are an admin; when
+  they are the circle's only admin, the reporter is told nobody else can read it and nothing is sent.
 - See a change someone made WITHOUT the vote the circle requires: it is listed on the Decisions screen ("X changed the
   rules without the vote this circle requires. The change is not applied.") and no device applies it.
 - Switch an app, a feature or an act off for the circle and have it hold on every member's device, not only in each

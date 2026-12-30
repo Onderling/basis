@@ -9224,6 +9224,10 @@
         "text": "Report sent to the admins.",
         "doc": "The act strip after a member reported something."
       },
+      "report_no_reader": {
+        "text": "Nobody else can read this report: the circle's only admin is the person you are reporting. Nothing was sent.",
+        "doc": "Told before a report is written, and in the act strip if one is tried: the only admin of the circle is the member reported, so nobody else could read it and nothing is sent."
+      },
       "report_dismiss": {
         "text": "Report set aside.",
         "doc": "The act strip after an admin set a report aside."

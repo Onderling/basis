@@ -29,6 +29,8 @@ import { memberLabel } from './mandate.js';
 import { SETTINGS_ENUM_AXES } from './circlePolicy.js';
 import { policyChangeLines, policyChangeText } from './policyChangeWords.js';
 import { trackGovernanceActs } from './governanceActs.js';
+/** The words for a report only the member reported could read: both shells say them before the reason is asked. */
+export { REPORT_NO_READER_KEY } from './governanceActs.js';
 // the words for a policy change live in one small pure module ("Nieuw voor jou" reads them too); re-exported here
 export { policyChangeLines, policyChangeText };
 
@@ -133,7 +135,7 @@ function withReportAdmission(bind, callSkill, adminsOf = null) {
   };
 }
 import { makeCircleReports } from './reportHost.js';
-import { REPORT_FILE_KIND, REPORT_RESOLVE_KIND, isReportStatementKind, reportStatementAdmissible, reportReaders, reportEventOf } from './reportLane.js';
+import { REPORT_FILE_KIND, REPORT_RESOLVE_KIND, isReportStatementKind, reportStatementAdmissible, reportReaders, reportHasReader, reportEventOf } from './reportLane.js';
 import { REPORT_EVENT } from './reportModel.js';
 import { keptClosesFor } from './keptCloses.js';
 
@@ -298,32 +300,34 @@ export function bindCircleGovernance({ eventLog, callSkill, getPolicy, myRef, ge
   };
   const iAmAdmin = async (circleId) => (await adminRefsOf(circleId)).includes(refIn(circleId));
 
-  /** Who filed the report this event concerns — a filing names it; a resolution is read through the report it closes. */
-  const reporterOf = async (circleId, event) => {
-    if (typeof event?.by === 'string' && event.event === REPORT_EVENT.REPORT) return event.by;
-    if (typeof event?.reportId !== 'string') return null;
+  /** Who filed the report this event concerns, and whom it is about — a filing names both; a resolution is read through the report it closes. */
+  const filingOf = async (circleId, event) => {
+    if (event?.event === REPORT_EVENT.REPORT) return { by: typeof event.by === 'string' ? event.by : null, about: event.about ?? null };
+    if (typeof event?.reportId !== 'string') return { by: null, about: null };
     const original = (await readReportEvents(circleId)).find((e) => e?.event === REPORT_EVENT.REPORT && e.reportId === event.reportId);
-    return typeof original?.by === 'string' ? original.by : null;
+    return { by: typeof original?.by === 'string' ? original.by : null, about: original?.about ?? null };
   };
 
   // A report goes on the rail as a signed statement and is fanned to its READERS only — the circle's admins and the
   // person who filed it (`reportReaders`, the same rule the catch-up serve applies). Everyone else, the reported
-  // person first, never receives it.
+  // person first, never receives it, also when they are an admin.
   const appendReportEvent = async (circleId, event) => {
     const forwarded = await viaPoint('report', circleId, event);
     if (forwarded) return forwarded;
     const filing = event?.event === REPORT_EVENT.REPORT;
     const res = await rail.append(circleId, filing
-      ? { kind: REPORT_FILE_KIND, subject: event.reportId, payload: { targetType: event.targetType, targetRef: event.targetRef ?? null, targetLabel: event.targetLabel ?? null, reason: event.reason ?? '', by: event.by, at: event.at ?? 0 } }
+      ? { kind: REPORT_FILE_KIND, subject: event.reportId, payload: { targetType: event.targetType, targetRef: event.targetRef ?? null, targetLabel: event.targetLabel ?? null, reason: event.reason ?? '', by: event.by, ...(event.about ? { about: event.about } : {}), at: event.at ?? 0 } }
       : { kind: REPORT_RESOLVE_KIND, subject: event.reportId, payload: { outcome: event.outcome ?? null, at: event.at ?? 0 } });
     if (!res) return null;   // no per-circle signer for this circle — nothing lands unsigned
-    const to = await reportReaders({ circleId, reporter: await reporterOf(circleId, event) }, { callSkill });
+    const { by: reporter, about } = await filingOf(circleId, event);
+    const to = await reportReaders({ circleId, reporter, about }, { callSkill });
     fan('report', circleId, res.statement, { to });
     return res.entry;
   };
   const reports = makeCircleReports({
     readReportEvents, appendReportEvent, governance, removeReported, newReportId: genId, localActorRef: refIn, now,
     isAdmin: iAmAdmin,
+    hasReader: (circleId, about) => reportHasReader({ circleId, about }, { callSkill }),
   });
 
   // THE CHANGES MADE WITHOUT THE VOTE (the receiver gate's refusals, shown): an admin's rules or settings change this

@@ -9226,6 +9226,10 @@
         "text": "Melding verstuurd naar de beheerders.",
         "doc": "The act strip after a member reported something."
       },
+      "report_no_reader": {
+        "text": "Niemand anders kan deze melding lezen: de enige beheerder van de kring is degene die je meldt. Er is niets verstuurd.",
+        "doc": "Told before a report is written, and in the act strip if one is tried: the only admin of the circle is the member reported, so nobody else could read it and nothing is sent."
+      },
       "report_dismiss": {
         "text": "Melding terzijde gelegd.",
         "doc": "The act strip after an admin set a report aside."

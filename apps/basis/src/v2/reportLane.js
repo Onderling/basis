@@ -6,7 +6,9 @@
  *   - ADMISSION (`reportStatementAdmissible`, checked at the rail's ingest — a live fan and a catch-up batch alike): a
  *     filed report's `by` is its author; a resolution's author is an admin of the circle in the folded roster.
  *   - VISIBILITY (`reportReaders`, read by the fan AND the catch-up serve): a report statement is for the circle's
- *     admins and the person who filed it, nobody else — the reported member never learns a report exists.
+ *     admins and the person who filed it, nobody else — the reported member never learns a report exists, also when
+ *     they are an admin (the filing names them, `about`). A report that would leave no admin but the one it is about
+ *     is not filed: there is nobody to read it (`reportHasReader`).
  *
  * Confidentiality on the wire is the envelope's: every copy is sealed to its one recipient.
  */
@@ -42,18 +44,42 @@ export async function reportStatementAdmissible({ kind, ref, circleId, payload }
   return true;
 }
 
-/**
- * Who may hold a report statement: the circle's admins and the reporter. For a resolution the reporter is read from the
- * filed report it closes (`reporterOf`), so the person who filed learns the outcome and nobody else does.
- */
-export async function reportReaders({ circleId, reporter }, { callSkill }) {
-  return [...new Set([...(await adminRefs(callSkill, circleId)), ...(typeof reporter === 'string' && reporter ? [reporter] : [])])];
+/** The member a report is about: a member report names them as its target; a post or message report names its writer. */
+export function reportAboutOf({ targetType, targetRef = null, about = null } = {}) {
+  if (typeof about === 'string' && about) return about;
+  return targetType === 'member' && typeof targetRef === 'string' && targetRef ? targetRef : null;
 }
 
-/** Who filed the report a statement is about: a filing names them; a resolution is read through the filing it closes, among `statements`. */
+/**
+ * Who may hold a report statement: the circle's admins and the reporter, never the member it is about (`about`), also
+ * when that member is an admin. For a resolution the reporter and the member are read from the filed report it closes,
+ * so the person who filed learns the outcome and the person reported does not.
+ */
+export async function reportReaders({ circleId, reporter, about = null }, { callSkill }) {
+  const readers = [...new Set([...(await adminRefs(callSkill, circleId)), ...(typeof reporter === 'string' && reporter ? [reporter] : [])])];
+  return typeof about === 'string' && about ? readers.filter((r) => r !== about) : readers;
+}
+
+/**
+ * May a report about this member be filed at all: is there an admin besides the member it is about? No: the only admin
+ * is the one reported, so the report would reach nobody but the reporter, and it is not sent.
+ */
+export async function reportHasReader({ circleId, about = null }, { callSkill }) {
+  const admins = await adminRefs(callSkill, circleId);
+  return admins.some((a) => a !== about);
+}
+
+/** The filing a statement belongs to: itself, or for a resolution the filing it closes, among `statements`. */
+function filingOfStatement(body, statements) {
+  return body?.kind === REPORT_FILE_KIND ? body : (statements ?? []).find((s) => s?.body?.kind === REPORT_FILE_KIND && s.body.subject === body?.subject)?.body;
+}
+/** Who filed the report a statement is about. */
 function reporterOfStatement(body, statements) {
-  const filing = body?.kind === REPORT_FILE_KIND ? body : (statements ?? []).find((s) => s?.body?.kind === REPORT_FILE_KIND && s.body.subject === body?.subject)?.body;
-  return filing?.payload?.by ?? null;
+  return filingOfStatement(body, statements)?.payload?.by ?? null;
+}
+/** The member the report a statement belongs to is about. */
+function aboutOfStatement(body, statements) {
+  return reportAboutOf(filingOfStatement(body, statements)?.payload ?? {});
 }
 
 /**
@@ -61,7 +87,7 @@ function reporterOfStatement(body, statements) {
  * `only` when the caller names whom it is for. Nobody: an empty list, and then nothing may go out.
  */
 export async function reportRetellTo(statement, { circleId, only = null, statements = [] }, { callSkill }) {
-  const readers = await reportReaders({ circleId, reporter: reporterOfStatement(statement?.body, statements) }, { callSkill });
+  const readers = await reportReaders({ circleId, reporter: reporterOfStatement(statement?.body, statements), about: aboutOfStatement(statement?.body, statements) }, { callSkill });
   return Array.isArray(only) ? readers.filter((w) => only.includes(w)) : readers;
 }
 
@@ -71,7 +97,7 @@ export function reportEventOf(statementBody) {
   const p = b.payload ?? {};
   if (b.kind === REPORT_FILE_KIND) {
     return { kind: 'report', event: 'report', reportId: b.subject, targetType: p.targetType, targetRef: p.targetRef ?? null,
-      targetLabel: p.targetLabel ?? null, reason: typeof p.reason === 'string' ? p.reason : '', by: p.authorRef ?? p.by ?? null, at: p.at ?? 0 };
+      targetLabel: p.targetLabel ?? null, reason: typeof p.reason === 'string' ? p.reason : '', by: p.authorRef ?? p.by ?? null, about: reportAboutOf(p), at: p.at ?? 0 };
   }
   if (b.kind === REPORT_RESOLVE_KIND) {
     return { kind: 'report', event: 'resolve', reportId: b.subject, outcome: p.outcome ?? null, by: p.authorRef ?? null, at: p.at ?? 0 };
@@ -92,7 +118,7 @@ async function memberAt(callSkill, circleId, addr) {
 /**
  * THE CATCH-UP SERVE'S NARROWING, by kind: of a circle's governance statements, the report ones go only to their readers
  * (`reportReaders`) — the requester must be an admin, or the person who filed the report (a resolution is theirs through
- * the filing it closes). Every other statement passes. An unknown requester gets no report statement at all.
+ * the filing it closes), and never the member the report is about. Every other statement passes. An unknown requester gets no report statement at all.
  *
  * @param {Array<object>} statements  what the serve would send
  * @param {{fromPeerAddr: string, circleId: string}} who
@@ -106,6 +132,7 @@ export async function narrowReportStatements(statements, { fromPeerAddr, circleI
     const b = s?.body;
     if (!isReportStatementKind(b?.kind)) return true;
     if (!requester) return false;
+    if (aboutOfStatement(b, list) === requester) return false;   // the member it is about, admin or not
     if (admins.includes(requester)) return true;
     return reporterOfStatement(b, list) === requester;
   });

@@ -24,7 +24,10 @@ export const GOVERNANCE_ACTS = Object.freeze({
 });
 
 /** The handle's methods that are NOT a person's act (reads, and what a sibling's forwarded act runs). */
-export const GOVERNANCE_NOT_ACTS = Object.freeze(['view', 'settle', 'getContext', 'refusedChanges', 'appendGovernanceEvent', 'appendReportEvent', 'reports.list']);
+export const GOVERNANCE_NOT_ACTS = Object.freeze(['view', 'settle', 'getContext', 'refusedChanges', 'appendGovernanceEvent', 'appendReportEvent', 'reports.list', 'reports.reaches']);
+
+/** The words for a report nobody else can read (the circle's only admin is the member reported); the shells say it before the reason is asked. */
+export const REPORT_NO_READER_KEY = 'circle.governance.act.report_no_reader';
 
 const STATUSES = new Set(['approved', 'pending', 'rejected']);
 const idToPath = Object.fromEntries(Object.entries(GOVERNANCE_ACTS).map(([path, id]) => [id, path]));
@@ -67,6 +70,8 @@ export function governanceActFact(opId, result, args = {}) {
   }
   if (path === 'vote' || path === 'tally') return { family: 'governance', key: `circle.governance.act.${path}_${status ?? 'pending'}` };
   if (path === 'override') return { family: 'governance', key: 'circle.governance.act.override' };
+  // a report that only the member it is about could read is not sent (reportLane's `reportHasReader`): say so
+  if (path === 'reports.file' && result.ok === false && result.reason === 'no-reader') return { family: 'governance', key: REPORT_NO_READER_KEY };
   return { family: 'governance', key: `circle.governance.act.${path.replace('reports.', 'report_')}` };
 }
 
@@ -76,4 +81,5 @@ export const GOVERNANCE_ACT_KEYS = Object.freeze([
   ...['propose', 'vote', 'tally'].flatMap((k) => [...STATUSES].map((s) => `circle.governance.act.${k}_${s}`)),
   'circle.governance.act.override',
   'circle.governance.act.report_file', 'circle.governance.act.report_dismiss', 'circle.governance.act.report_act',
+  REPORT_NO_READER_KEY,
 ]);

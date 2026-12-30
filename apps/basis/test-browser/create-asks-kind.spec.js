@@ -21,8 +21,11 @@ test('the first step asks the kind; the purpose is the kind\'s sentence, changea
 
   const next = page.locator('.cc-wizard-btn-primary:visible').first();
   await expect(next, 'no kind yet: Next waits').toBeDisabled();
+  // the window is the shared one, titled as the button that opened it, and the grey Next says what is missing
+  await expect(page.locator('.cc-window__title:visible').first()).toHaveText(/Make a circle|Maak een kring/);
+  await expect(page.locator('[data-role="missing"]:visible').first(), 'the grey Next says why').toContainText(/kind of circle|soort kring/i);
   await page.locator('input[type="radio"][value="neighbourhood"]:visible').first().check();
-  const purpose = page.locator('input[data-field="purpose"], .cc-wizard-field:has-text("Purpose") input, .cc-wizard-field:has-text("Doel") input').first();
+  const purpose = page.locator('input[data-field="purpose"], .cc-wizard-field:has-text("What it is for") input, .cc-wizard-field:has-text("Waarvoor") input').first();
   await expect(purpose, 'the kind\'s sentence, in the field').toHaveValue(/neighbourhood|buurt/i, { timeout: 5000 });
   await purpose.fill('Samen de straat schoonhouden');
 

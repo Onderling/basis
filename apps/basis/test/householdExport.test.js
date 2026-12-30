@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * A household's data survives a wipe, a lost disk and a new version: exported as ONE file of public fields, and read
  * back through the ordinary ops on a bot with a NEW identity. What people see afterwards — each list's entries, the

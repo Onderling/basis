@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * `export-key.mjs unlock --from <file>` takes the names the export shelf itself writes: the nightly file AND the
  * pre-update file (the one a RESET release tells the admin to import). Found on the tablet 2026-12-30 (ledger L2173):

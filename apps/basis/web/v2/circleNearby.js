@@ -41,6 +41,8 @@ import { nearbyNoticeText } from '../../src/v2/nearbyRoomBinding.js';   // a not
 import { nearbyStream, nearbyTabNews } from '../../src/v2/nearbyStream.js';
 import { nearbyMenu } from '../../src/v2/nearbyMenu.js';
 import { nearbyWizardStep, nearbyCardTags } from '../../src/v2/nearbyWizard.js';
+import { CLOSE_MARK } from '../../src/v2/uiParts.js';
+import { emptyLine } from './uiParts.js';
 
 export function renderCircleNearby(container, {
   model = null,
@@ -69,6 +71,7 @@ export function renderCircleNearby(container, {
   onHereChoose = null,    // ('visible'|'quiet'|'off') — the Nearby menu's choice; the host runs `nearbyHereChoose`
   onIntroAgain = null,    // () — the Nearby menu's "read the introduction again"
   intro = null,           // { bodyKey } — the introduction's own Nearby words, the first time this device opens Nearby (`nearbyFirstOpenIntro`)
+  onIntroClose = null,    // () — the intro's close mark: the host repaints without it (`nearbyIntroAfter`)
 } = {}) {
   const tr = translatorOr(t, 'circleNearby.js');
   container.innerHTML = '';
@@ -90,7 +93,20 @@ export function renderCircleNearby(container, {
     const note = document.createElement('p');
     note.className = 'circle-nearby__intro';
     note.setAttribute('role', 'note');
-    note.textContent = tr(intro.bodyKey);
+    const words = document.createElement('span');
+    words.className = 'circle-nearby__intro-text';
+    words.textContent = tr(intro.bodyKey);
+    note.appendChild(words);
+    // it goes when the person closes it (or when the first-time wizard is done): the host repaints without it
+    if (typeof onIntroClose === 'function') {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'cc-btn cc-btn--ghost circle-nearby__intro-close';
+      x.textContent = CLOSE_MARK;
+      x.setAttribute('aria-label', tr('circle.window.close'));
+      x.addEventListener('click', () => onIntroClose());
+      note.appendChild(x);
+    }
     container.appendChild(note);
   }
 
@@ -385,17 +401,11 @@ export function renderCircleNearby(container, {
     const block = document.createElement('div');
     block.className = 'circle-nearby__chat';
 
-    // Said out loud, because a chat window normally implies history and this one has none.
-    const eph = document.createElement('div');
-    eph.className = 'circle-nearby__chat-ephemeral';
-    eph.textContent = tr('circle.nearbyScreen.chat_ephemeral');
-    block.appendChild(eph);
-
     const stream = nearbyStream(safeModel);
     if (!stream.length) {
-      const empty = document.createElement('div');
-      empty.className = 'circle-nearby__chat-empty';
-      empty.textContent = tr('circle.nearbyScreen.chat_empty');
+      // the shared empty line: grey upright letters
+      const empty = emptyLine(tr('circle.nearbyScreen.chat_empty'));
+      empty.classList.add('circle-nearby__chat-empty');
       block.appendChild(empty);
     } else {
       for (const item of stream) {
@@ -417,6 +427,13 @@ export function renderCircleNearby(container, {
         block.appendChild(line);
       }
     }
+
+    // Said out loud, because a chat window normally implies history and this one has none: one small line right above
+    // the composer, where it is read before something is said
+    const eph = document.createElement('div');
+    eph.className = 'circle-nearby__chat-ephemeral';
+    eph.textContent = tr('circle.nearbyScreen.chat_ephemeral');
+    block.appendChild(eph);
 
     const form = document.createElement('form');
     form.className = 'circle-nearby__chat-form';

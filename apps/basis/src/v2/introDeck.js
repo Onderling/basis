@@ -63,3 +63,17 @@ export function nearbyFirstOpenIntro({ seen = true } = {}) {
   if (seen !== false) return null;
   return { bodyKey: introStep(INTRO_CARDS.indexOf('nearby')).bodyKey };
 }
+
+/**
+ * What becomes of the Nearby intro note after something happens on the page, for both shells (they repaint with the
+ * answer): its close mark (`'close'`) and the first-time wizard finished (`'wizard-done'`, the note explained what the
+ * wizard asks) take it away at once; anything else keeps it for this open. Frits 2026-12-30: the note stayed on the
+ * page until he went to another tab and back, because nothing repainted the page when it had done its work.
+ * @param {{bodyKey: string}|null} intro   what is shown now (`nearbyFirstOpenIntro`)
+ * @param {'close'|'wizard-done'|string} [event]
+ * @returns {{bodyKey: string}|null}
+ */
+export function nearbyIntroAfter(intro, event) {
+  if (!intro) return null;
+  return event === 'close' || event === 'wizard-done' ? null : intro;
+}

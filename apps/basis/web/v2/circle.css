@@ -138,11 +138,11 @@
 }
 .circle-page .circle-rules-consent__decline:hover { border-color: var(--accent); }
 
-/* notes / empties / loading */
+/* notes / empties / loading: grey upright letters, as the shared empty line (src/v2/uiParts.js EMPTY_LINE_LOOK) */
 .circle-page [class$="__note"],
 .circle-page [class$="__empty"],
 .circle-page [class$="__loading"] {
-  color: var(--ink-soft); font-style: italic; font-size: 13px; padding: 8px 0;
+  color: var(--ink-soft); font-style: normal; font-size: 13px; padding: 8px 0;
 }
 
 /* framed-card sections */
@@ -1706,10 +1706,16 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .circle-nearby__top { display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
 .circle-nearby__top .circle-nearby__title { margin: 0; }
 /* the first open: the introduction's Nearby words under the title, quiet, the room's own width */
-.circle-nearby__intro { margin: 8px 0 12px; color: var(--ink-soft); line-height: 1.45; }
+.circle-nearby__intro { margin: 8px 0 12px; color: var(--ink-soft); line-height: 1.45; display: flex; align-items: flex-start; gap: 8px; }
+.circle-nearby__intro-text { flex: 1; }
+.circle-nearby__intro-close { padding: 0 6px; font-weight: 400; }
+.circle-nearby__chat-ephemeral { font-size: 12px; color: var(--ink-soft); margin: 10px 0 4px; }
+/* the window asking for a line of text (uiParts askTextWindow) */
+.cc-ask-text__field { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm); resize: vertical; }
 .circle-nearby__visibility-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.circle-nearby__visibility-door { color: var(--accent, var(--ink)); text-decoration: underline; white-space: nowrap; }
-.circle-nearby__visibility-door::after { content: ' ›'; }
+/* the door reads as the ghost text button ("Change"), not a coloured underlined link */
+.circle-nearby__visibility-door { color: var(--ink-soft); font-weight: 700; white-space: nowrap; }
+.circle-nearby__visibility-title:hover .circle-nearby__visibility-door { text-decoration: underline; }
 .circle-nearby__menu { margin: 8px 0 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 .circle-nearby__menu-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .circle-nearby__menu-title { font-weight: 700; }

@@ -471,7 +471,7 @@ import { createScreenHead } from '../../src/v2/screenHead.js';
 import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
 import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
-import { openWindow, paintHeader } from './uiParts.js';
+import { openWindow, paintHeader, askTextWindow } from './uiParts.js';
 import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹ <place>", both shells
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
@@ -836,7 +836,8 @@ import {
   sharedFilesFromListFiles, FOLIO_SHARE_FILTERS,
 } from '../../src/v2/folioSharedFilters.js';
 import { createNearbyScreen } from '../../src/v2/nearbyScreen.js';
-import { nearbyFirstOpenIntro } from '../../src/v2/introDeck.js';
+import { nearbyFirstOpenIntro, nearbyIntroAfter } from '../../src/v2/introDeck.js';
+import { ASK_MAX_TEXT } from '../../src/v2/nearbyAsks.js';   // an answer is held to the length an ask is
 import { createNearbyIdentity, nearbyRoomSelf, nearbyRoomSelfView, roomSelfFor } from '../../src/v2/nearbyIdentity.js';
 import { nearbyFirstUse, nearbyAskedKey } from '../../src/v2/nearbyLevel.js';
 import { createNearbyRoomBinding, faceNoticeFor, reachShareNotice, nearbyNoticeText, announceInviteText, announceReachNote } from '../../src/v2/nearbyRoomBinding.js';
@@ -4691,6 +4692,7 @@ function showNearby() {
       cardShown: (r) => { notice = r.ok ? { key: 'card_shown', vars: { sent: r.sent, peers: r.peers } } : { key: r.notice ?? 'ask_expired' }; if (nearbyScreen) draw(nearbyScreen.model()); },
     });
     wizard = r.done ? null : { step: r.step, notice: r.notice ?? null };
+    if (r.done) firstOpenIntro = nearbyIntroAfter(firstOpenIntro, 'wizard-done');   // the note explained the wizard: it goes with it
     draw(nearbyScreen.model());
   };
   const readRoomLevel = () => _nearbyIdentity?.levelState?.().then((st) => {
@@ -4711,6 +4713,8 @@ function showNearby() {
 
   const draw = (model) => renderCircleNearby(rootEl, {
     model, t, composing, notice, intro: firstOpenIntro,
+    // the intro's close mark: gone at once, this paint (it stayed until another tab and back)
+    onIntroClose: () => { firstOpenIntro = nearbyIntroAfter(firstOpenIntro, 'close'); draw(nearbyScreen.model()); },
     // who this device enters the room as — and, when several selves are ticked and none chosen, the one question
     roomSelf: {
       view: nearbyRoomSelfNow().view,
@@ -4799,10 +4803,12 @@ function showNearby() {
     if (action === 'dismiss-ask') { nearbyScreen.dismissAsk(ask?.id); return; }
     if (action !== 'answer-ask') return;
 
-    const text = typeof window !== 'undefined' && typeof window.prompt === 'function'
-      ? window.prompt(t('circle.nearbyScreen.answer_placeholder'))
-      : null;
-    if (!text || !text.trim()) return;          // cancelling must not disclose
+    // asked in the shared window (its ✕, a click outside, Escape: nothing is sent)
+    const text = await askTextWindow({
+      title: t('circle.nearbyScreen.action_answer'), placeholder: t('circle.nearbyScreen.answer_placeholder'),
+      sendLabel: t('circle.nearbyScreen.answer_send'), maxLength: ASK_MAX_TEXT, t, testId: 'nearby-answer',
+    });
+    if (!text) return;          // cancelling must not disclose
 
     const r = await nearbyScreen.answer(ask?.id, text.trim());
     if (!r.ok) { notice = { key: 'ask_expired' }; draw(nearbyScreen.model()); return; }

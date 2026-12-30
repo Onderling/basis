@@ -373,15 +373,17 @@ describe('cards and chat, each behind its allow (step G)', () => {
 
   it('joined but silent renders the empty state', () => {
     const el = render(model({ allows: { card: false, chat: true }, chat: [] }));
-    expect(el.querySelector('.circle-nearby__chat-empty').textContent)
-      .toBe('circle.nearbyScreen.chat_empty');
+    const empty = el.querySelector('.circle-nearby__chat-empty');
+    expect(empty.textContent).toBe('circle.nearbyScreen.chat_empty');
+    expect(empty.classList.contains('cc-empty'), 'the shared empty line: grey upright letters').toBe(true);
   });
 
   it('says out loud that nothing is kept', () => {
     // A chat window normally implies history; this one has none, so it has to say so.
     const el = render(model({ allows: { card: false, chat: true }, chat: [] }));
-    expect(el.querySelector('.circle-nearby__chat-ephemeral').textContent)
-      .toBe('circle.nearbyScreen.chat_ephemeral');
+    const eph = el.querySelector('.circle-nearby__chat-ephemeral');
+    expect(eph.textContent).toBe('circle.nearbyScreen.chat_ephemeral');
+    expect(eph.nextElementSibling.classList.contains('circle-nearby__chat-form'), 'one small line right above the composer').toBe(true);
   });
 
   it('renders messages and sends new ones, clearing the input', () => {
@@ -806,7 +808,7 @@ describe('the Nearby tab the first time: the introduction\'s own Nearby words', 
     const el = render(model(), { intro });
     const note = el.querySelector('.circle-nearby__intro');
     expect(note, 'the intro is shown').not.toBe(null);
-    expect(note.textContent).toBe('circle.introDeck.nearby_body');
+    expect(note.querySelector('.circle-nearby__intro-text').textContent).toBe('circle.introDeck.nearby_body');
     expect(note.getAttribute('role')).toBe('note');
     expect(el.querySelector('.circle-nearby__top').nextElementSibling).toBe(note);
   });
@@ -818,5 +820,15 @@ describe('the Nearby tab the first time: the introduction\'s own Nearby words', 
   });
   it('no intro handed (seen before): nothing', () => {
     expect(render(model()).querySelector('.circle-nearby__intro')).toBe(null);
+  });
+  it('its close mark asks the host to take it away (the host repaints without it: nearbyIntroAfter)', () => {
+    let closed = 0;
+    const el = render(model(), { intro, onIntroClose: () => { closed += 1; } });
+    const x = el.querySelector('.circle-nearby__intro-close');
+    expect(x, 'the note has a close mark').not.toBe(null);
+    expect(x.textContent).toBe('✕');
+    expect(x.getAttribute('aria-label')).toBe('circle.window.close');
+    x.click();
+    expect(closed).toBe(1);
   });
 });

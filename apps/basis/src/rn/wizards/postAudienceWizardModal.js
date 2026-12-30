@@ -6,7 +6,7 @@
  * tags + distance + recipients + group selection).  Shares
  * src/core/wizards/postAudienceState.js with web.
  */
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Modal, View, ScrollView, StyleSheet, Pressable, Text, TouchableOpacity } from 'react-native';
 
 import {
@@ -16,13 +16,14 @@ import {
 } from '../../core/wizards/postAudienceState.js';
 
 import {
-  Body, Field, Textarea, RadioGroup, Actions, ErrorBanner, Submitting, WizardTheme, wizardPalette,
+  Body, Field, Textarea, RadioGroup, Actions, ErrorBanner, Submitting, WizardTheme, themeColors,
 } from './_kit.js';
 
 
 export default function PostAudienceWizardModal({
   visible, theme = null, args, callSkill, onClose, onDispatched, t,
 }) {
+  const styles = useMemo(() => sheetStyles(themeColors(theme)), [theme]);
   const [state, setState] = useState(() => initialState(args ?? {}));
 
   useEffect(() => {
@@ -52,7 +53,7 @@ export default function PostAudienceWizardModal({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { backgroundColor: wizardPalette(theme).card }]}
+          style={[styles.sheet, { backgroundColor: themeColors(theme).card }]}
           onPress={(e) => e.stopPropagation()}
           testID="post-audience-wizard"
         >
@@ -135,20 +136,23 @@ export default function PostAudienceWizardModal({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+/** The sheet's styles, from the theme's colours in force (`themeColors`): no colour of its own. */
+function sheetStyles(c) {
+  return StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16,
+    backgroundColor: c.card, borderTopLeftRadius: 16, borderTopRightRadius: 16,
     maxHeight: '88%', minHeight: '60%',
   },
   scroll: { flexGrow: 1 },
-  subLabel: { fontSize: 12, color: '#555', fontWeight: '600', marginTop: 8 },
+  subLabel: { fontSize: 12, color: c.inkSoft, fontWeight: '600', marginTop: 8 },
   distanceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   distanceCell: {
     paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: 'transparent', borderWidth: 1.5, borderColor: c.ink,
   },
-  distanceCellActive: { backgroundColor: '#1e88e5' },
-  distanceText: { fontSize: 12, fontWeight: '600', color: '#333' },
-  distanceTextActive: { color: '#fff' },
+  distanceCellActive: { backgroundColor: c.accent, borderColor: c.accent },
+  distanceText: { fontSize: 12, fontWeight: '600', color: c.ink },
+  distanceTextActive: { color: c.accentContrast },
 });
+}

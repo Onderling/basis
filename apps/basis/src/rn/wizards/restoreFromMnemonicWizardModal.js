@@ -9,14 +9,14 @@
  *
  * Shares src/core/wizards/restoreFromMnemonicState.js with web.
  */
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Modal, View, ScrollView, StyleSheet, Pressable, Text } from 'react-native';
 import {
   initialState, mnemonicWordCount, isMnemonicValid,
   canAdvanceFromConfirm, submitRestore, checkPhrase, restoreErrorKey,
 } from '../../core/wizards/restoreFromMnemonicState.js';
 import {
-  Steps, Body, Textarea, Checkbox, Actions, ErrorBanner, Submitting, WizardTheme, wizardPalette, Warn,
+  Steps, Body, Textarea, Checkbox, Actions, ErrorBanner, Submitting, WizardTheme, themeColors, Warn,
 } from './_kit.js';
 
 export default function RestoreFromMnemonicWizardModal({
@@ -24,6 +24,7 @@ export default function RestoreFromMnemonicWizardModal({
   // the shell's file picker (expo modules stay in the shell): resolves `{text, name}` or null. Absent, no file is offered.
   onPickFile = null,
 }) {
+  const styles = useMemo(() => sheetStyles(themeColors(theme)), [theme]);
   const [state, setState] = useState(() => initialState());
   // The sheet stays mounted and is only hidden: however it is left (Cancel, Done, the back button, a tap outside), the
   // typed phrase and everything typed with it go back to the fresh state, so opening it again shows nothing of them.
@@ -53,7 +54,7 @@ export default function RestoreFromMnemonicWizardModal({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { backgroundColor: wizardPalette(theme).card }]}
+          style={[styles.sheet, { backgroundColor: themeColors(theme).card }]}
           onPress={(e) => e.stopPropagation()}
           testID="restore-from-mnemonic-wizard"
         >
@@ -150,12 +151,15 @@ export default function RestoreFromMnemonicWizardModal({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+/** The sheet's styles, from the theme's colours in force (`themeColors`): no colour of its own. */
+function sheetStyles(c) {
+  return StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: c.scrim, justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16,
+    backgroundColor: c.card, borderTopLeftRadius: 16, borderTopRightRadius: 16,
     maxHeight: '88%', minHeight: '60%',
   },
   scroll: { flexGrow: 1 },
-  count: { fontSize: 12, color: '#666', marginTop: 4 },
+  count: { fontSize: 12, color: c.inkSoft, marginTop: 4 },
 });
+}

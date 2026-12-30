@@ -396,7 +396,7 @@ import CircleGovernanceScreen from './CircleGovernanceScreen.js';   // Wave C §
 import { createOpenDecisions } from '../../../../basis/src/v2/openDecisions.js';
 import { FALLBACK_OFFER_ACTION } from '../../../../basis/src/v2/addressFallback.js';
 import { createProposalCounts } from '../../../../basis/src/v2/proposalCounts.js';
-import { bindCircleGovernance, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
+import { bindCircleGovernance, REPORT_NO_READER_KEY, openPolicyProposals, proposePolicyChange, makeGovernanceBroadcast } from '../../../../basis/src/v2/governanceAppWiring.js';   // §8 reports + settings-consensus governance
 import { onCirclePolicyChange } from '../../../../basis/src/v2/circlePolicyStore.js';   // the open circle follows its policy
 import SharedWithMeScreen from './SharedWithMeScreen.js';   // SILENT out-of-circle delivery — personal "shared with me" inbox (web≡mobile)
 import { launcherListPaint } from './launcherListPaint.js';
@@ -1131,13 +1131,16 @@ export default function CircleLauncherScreen({
   // §8 unification — the ONE report write path (member · post · message) → the governance
   // report host, so every report propagates + shows in the governance Reports section (folds
   // the older reportPost). Best-effort; scoped to the active circle.
-  const fileCircleReportMobile = useCallback(async (targetType, targetRef, targetLabel = null, reason = '') => {
+  const fileCircleReportMobile = useCallback(async (targetType, targetRef, targetLabel = null, reason = '', about = null) => {
     const circleId = selected?.id; if (!circleId || !targetRef) return;
     try {
       // the phone's ONE governance binding (govPolicy below), never a second one with its own options
       const gov = govPolicyRef.current;
       if (!gov) return;
-      await gov.reports.file({ circleId, targetType, targetRef, targetLabel, reason });
+      // only the member reported could read it (the circle's only admin): say so, send nothing (the shared `reaches`)
+      const can = await gov.reports.reaches({ circleId, targetType, targetRef, about });
+      if (can?.ok === false) { Alert.alert(t(REPORT_NO_READER_KEY)); return; }
+      await gov.reports.file({ circleId, targetType, targetRef, targetLabel, reason, about });
     } catch { /* best-effort */ }
   }, [selected]);
   // The ops this phone mounts on the waist (the lists, basis's own), composed once in src/core/phoneAppOps.js — the
@@ -3184,7 +3187,7 @@ export default function CircleLauncherScreen({
         onAdmin={() => setView('admin')}
         onGovernance={() => setView('governance')}
         onReportMember={(m) => { const ref = m?.webid || m?.id; if (ref) fileCircleReportMobile('member', ref, m?.handle || m?.realName || ref); }}
-        onReportPost={(post) => { if (post?.id) fileCircleReportMobile('post', post.id, (post.text || '').slice(0, 48)); }}
+        onReportPost={(post) => { if (post?.id) fileCircleReportMobile('post', post.id, (post.text || '').slice(0, 48), '', post.addedBy ?? null); }}
         contactChannel={bundle?.contactChannel ?? null}
         askOffering={bundle?.agent?.offeringAsks?.ask ?? null}
         notePeer={(addr) => bundle?.peerGraph?.upsert?.({ pubKey: addr, lastSeen: Date.now() })}
@@ -3195,7 +3198,7 @@ export default function CircleLauncherScreen({
         // The row comes from the contacts list (the card's NKN address, points, persona), the same row a tap in the
         // list opens; the reply or the person tap only names who.
         onOpenContact={(c) => openContactThreadById(c?.contactId, { handed: c })}
-        onReportMessage={(row) => { if (row?.id) fileCircleReportMobile('message', row.id, (row?.event?.payload?.text || '').slice(0, 48)); }}
+        onReportMessage={(row) => { if (row?.id) fileCircleReportMobile('message', row.id, (row?.event?.payload?.text || '').slice(0, 48), '', typeof row?.actor === 'string' ? row.actor : null); }}
         onViewAs={async () => {
           const p = await policyStore.get(selected.id);
           setViewAsPolicy(p?.revealPolicy ?? 'pairwise');

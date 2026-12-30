@@ -278,7 +278,7 @@ import { createFanMediaBucket, circleBoxesOf, FAN_FILE_MAX_BYTES } from '../../s
 import { viewCircleFile, forgetPostFiles, openCircleCardLine } from '../../src/v2/circleFileView.js';
 import { buildSelfMediaComposition, makeResealMediaForCircle, circleCarriesMedia } from '../../src/v2/profileMediaReseal.js';
 import { createOpenDecisions } from '../../src/v2/openDecisions.js';
-import { bindCircleGovernance, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
+import { bindCircleGovernance, REPORT_NO_READER_KEY, makeGovernanceRail, makeGovernanceBroadcast, openPolicyProposals, proposePolicyChange, policyProposalNote, policyProposalForAdmin, policyChangeText } from '../../src/v2/governanceAppWiring.js';
 import { policyMoved } from '../../src/v2/policyChangeWords.js';   // an open circle drawn again when its policy moved
 import { GOVERNANCE_OPEN_ACTION } from '../../src/v2/governanceNotices.js';
 import { voteFailedLine, enactOutcomeLine } from '../../src/v2/governanceView.js';
@@ -8943,8 +8943,9 @@ function showCircle(id, circle, policy) {
       } else if (action === 'report') {
         // §8 unification — a post report is now a governance report event (propagates +
         // shows in the governance Reports section + act→remove), not the older reportPost item.
+        if (!(await reportMayReach(id, 'post', post.id, post.addedBy ?? null))) return;
         const reason = (globalThis.prompt?.(t('circle.governance.report_reason_prompt')) ?? '') || '';
-        await fileCircleReport(id, 'post', post.id, (post.text || '').slice(0, 48), reason);
+        await fileCircleReport(id, 'post', post.id, (post.text || '').slice(0, 48), reason, post.addedBy ?? null);
       } else if (action === 'markReturned') {
         toldTap(await pinboardCall('pinboard', 'markReturned', { requestId: post.id }, { door: 'tap' }));
       } else if (action === 'askMatch' && match) {
@@ -9061,10 +9062,12 @@ function showCircle(id, circle, policy) {
       taskItemOf: (row) => taskRowItem(row),   // the tasks tab asks the line by the task's own id, not the row's
       circle, rows, t,
       // §8 — report another member's message to the admins (a governance `message` report).
-      onReportMessage: (msgId, row) => {
+      onReportMessage: async (msgId, row) => {
+        const about = typeof row?.actor === 'string' ? row.actor : null;   // the writer: a report is never theirs to read
+        if (!(await reportMayReach(id, 'message', msgId, about))) return;
         const reason = (globalThis.prompt?.(t('circle.governance.report_reason_prompt')) ?? '') || '';
         const label = (row?.event?.payload?.text || row?.text || '').slice(0, 48);
-        fileCircleReport(id, 'message', msgId, label, reason);
+        fileCircleReport(id, 'message', msgId, label, reason, about);
       },
       // 1:1-bot chat gate — the assistant-header strip shows ONLY when this circle is
       // you + exactly one participant, and that participant is a bot (relation==='agent').
@@ -9941,9 +9944,10 @@ async function showMemberPersona(id, member) {
       },
     } : {}),
     // §8 — file a report against this member (goes to the circle's admins).
-    onReport: (m) => {
+    onReport: async (m) => {
       const ref = m?.webid || m?.id;
       if (!ref) return;
+      if (!(await reportMayReach(id, 'member', ref))) return;
       const reason = (typeof window !== 'undefined' && window.prompt) ? (window.prompt(t('circle.governance.report_reason_prompt')) ?? '') : '';
       fileCircleReport(id, 'member', ref, m?.handle || m?.realName || ref, reason).then(() => showDetail(id)).catch(() => {});
     },
@@ -10007,12 +10011,20 @@ function removeReportedItem(circleId, targetType, targetRef) {
 // The ONE write path for reporting anything (member · post · message) — folds the older
 // `reportPost` into the §8 governance report host so every report lands as a propagated
 // report event and shows in the governance panel's Reports section (Frits: unify on §8).
-async function fileCircleReport(circleId, targetType, targetRef, targetLabel = null, reason = '') {
+async function fileCircleReport(circleId, targetType, targetRef, targetLabel = null, reason = '', about = null) {
   let myWebid = '';
   try { const r = await rawCallSkill('pinboard', 'whoAmI', {}); myWebid = r?.webid ?? r?.webId ?? ''; } catch { /* */ }
   const gov = shellGovernance({ myWebid });
-  try { return await gov.reports.file({ circleId, targetType, targetRef, targetLabel, reason }); }
+  try { return await gov.reports.file({ circleId, targetType, targetRef, targetLabel, reason, about }); }
   catch { return { ok: false }; }
+}
+// Before the reason is asked: can anyone but the member reported read it (the shared `reports.reaches`)? If not, say so
+// and ask nothing; `file` refuses it too.
+async function reportMayReach(circleId, targetType, targetRef, about = null) {
+  let r = { ok: true };
+  try { r = await shellGovernance({}).reports.reaches({ circleId, targetType, targetRef, about }); } catch { r = { ok: true }; }
+  if (r?.ok === false) globalThis.alert?.(t(REPORT_NO_READER_KEY));
+  return r?.ok !== false;
 }
 
 // Wave C §5 — the governance surface: open decisions (vote / admin override) + the

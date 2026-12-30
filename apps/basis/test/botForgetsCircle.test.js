@@ -53,7 +53,6 @@ describe('a household bot lets go of a circle it left', () => {
     expect(JSON.stringify(await agent.reminderSources())).not.toContain('kring-geheim');
 
     expect(await agent.forgetCircleContent(HOME)).toMatchObject({ ok: false });
-    expect(await agent.forgetCircleContent('household')).toMatchObject({ ok: false });
     expect(await agent.forgetCircleContent('')).toMatchObject({ ok: false });
 
     const r = await agent.forgetCircleContent(JOINED);

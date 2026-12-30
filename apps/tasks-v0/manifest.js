@@ -969,8 +969,8 @@ export const tasksManifest = {
     },
     /**
      * (B3, 2026-05-23) — circle admin surface. getCircleConfig +
-     * pause/unpause (circleControls).  All accept a circleId; auto-injected
-     * from opts.tasksCircleConfig.circleId by realAgent.
+     * pause/unpause (circleControls).  All take a circleId; on a household bot
+     * one that names none is the bot's own circle.
      */
     {
       reads: { scope: 'circle' }, id:    'getCircleConfig', visibility: 'authenticated', group: 'admin', verb: 'list',

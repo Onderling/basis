@@ -4,7 +4,7 @@
  * Found probing the household template (2026-09-29): a task added to Klusjes through the lists ops landed in the
  * household circle's store, while the tasks engine ran its primary circle as `cc-default` — another circle, another
  * store — so `listOpen` never saw the task and `claimTask` could not reach it. An "engine" is verbs, not storage: the
- * box now runs the tasks engine in the household circle (`tasksCircleId`), so the lists' store is the engine's.
+ * box now runs the tasks engine in the household circle (the bot's own minted circle), so the lists' store is the engine's.
  * Composed as the box composes it.
  */
 import { describe, it, expect, afterAll } from 'vitest';

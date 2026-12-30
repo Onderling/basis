@@ -163,7 +163,7 @@ import { processRefusalLog } from '../../v2/refusalLog.js';   // every refusal s
 import { onEarlierCircleLink, frontier, signMemberProof, signJoinPair } from '@onderling/core';
 import { personKeyAt, provenFounding } from '../../v2/creationProof.js';
 import { createFoundingFacts, mintAtCreate } from '../../v2/foundingFacts.js';
-import { householdAtBoot } from '../../v2/householdBotStore.js';
+import { householdCircleOf } from '../../v2/householdBotStore.js';
 import { derivePersonaNknSeed, nknAddressOfSeed, signNknCardProof, signNknKeyProof } from '@onderling/core';   // the persona's NKN address on its card
 // a link proof made before the member was named in it says so in the device log (no circle id, no address)
 onEarlierCircleLink(() => processRefusalLog().note({ tag: 'identity', lane: 'circle-link', check: 'link-proof', reason: 'earlier-link-proof' }));
@@ -1270,8 +1270,10 @@ export async function createRealHouseholdAgent(opts = {}) {
   // THE PERSON'S OWN SPACE ON A POD, from the same identity everything there is sealed to: the settings and history
   // mirrors write under it, so another person or persona with its own keys on the same pod has a space of its own.
   const ownPodSpace = recoverySealIdentity ? podSpaceName(recoverySealIdentity) : null;
-  // A household bot's circle id, minted at its first boot and kept, and its rows from before moved there once (householdBotStore.js)
-  const { circleId: botHouseholdId = null, move: householdCircleMove = null } = opts.householdBot ? await householdAtBoot({ vault: chatVault, foundings, ...foundingSelfOf(persona), stores: householdService.stores }) : {};
+  // A household bot's circle id, minted at its first boot and kept (householdBotStore.js)
+  const botHousehold = opts.householdBot ? await householdCircleOf({ vault: chatVault, foundings, ...foundingSelfOf(persona) }) : null;
+  if (botHousehold && !botHousehold.ok) console.warn(`[household] the household circle has no id: ${botHousehold.reason}`);
+  const botHouseholdId = botHousehold?.ok ? botHousehold.circleId : null;
   if (botHouseholdId) homeCircleId = botHouseholdId;
   // A token this agent mints (a screen's grant) is checked at its own door, which wants the issuer at `trusted` in
   // this registry — the kernel's documented enablement step. On every agent now that the door ALLOWS only surface
@@ -2759,7 +2761,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           if (typeof id === 'string' && id) ids.add(id);
         }
       } catch { /* the registry's list alone still serves */ }
-      return [...ids].filter((id) => id && id !== tasksPrimaryCircleId);
+      return [...ids].filter(Boolean);
     },
   }));
   // MY OTHER DEVICES ARE FOUND IN THE REGISTRY'S DEVICE MAP, AND REACHED AT THEIR DEVICE ADDRESS — never through a circle.
@@ -4311,7 +4313,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     const onRelays = (() => { try { return (sa.relays?.list?.() ?? []).map((r) => r?.url).filter((u) => typeof u === 'string' && u); } catch { return []; } })();
     const out = [];
     for (const id of ids) {
-      if (!id || id === tasksPrimaryCircleId) continue;   // same exclusions as reopen
+      if (!id) continue;
       const address = circleAddressFor(id);
       if (!address) continue;
       const rec = memberships[id] ?? null;
@@ -5600,7 +5602,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       try { names = (await callSkill('pinboard', 'listMyCircles', {}))?.names ?? {}; } catch { names = {}; }
       const nameOf = new Map(Object.entries(names && typeof names === 'object' ? names : {}));
       const circles = Object.keys(memberships)
-        .filter((id) => id && id !== tasksPrimaryCircleId)
+        .filter(Boolean)
         .map((id) => ({ id, name: nameOf.get(id) ?? null }));
       return [DataPart({ ok: true, circles })];
     } catch (e) { return [DataPart({ ok: false, error: e?.message ?? 'list-failed' })]; }
@@ -5704,7 +5706,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     try { await ownerRootVault.delete?.(RESTORE_PENDING_KEY); } catch { /* best-effort */ }
     restorePendingAtBoot = false;
     const memberships = await readSelfCircleMemberships().catch(() => ({}));
-    const circles = Object.keys(memberships).filter((id) => id && id !== tasksPrimaryCircleId);
+    const circles = Object.keys(memberships).filter(Boolean);
     const myDeviceId = enrolledDevice?.deviceId ?? custody.deviceId ?? null;
     let otherDevices = [];
     try {
@@ -5782,8 +5784,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       try { signed = await callSkill('basis', 'signin', { issuer }); } catch (e) { signed = { ok: false, error: e?.message ?? String(e) }; }
       if (signed?.ok === false) return [DataPart({ ok: false, outcome: 'pod-failed', error: signed.error ?? 'signin-failed', source })];
       if (signed?.opening) return [DataPart({ ok: true, outcome: 'pod-opening', source })];
-      const circleIds = Object.keys(await readSelfCircleMemberships().catch(() => ({})))
-        .filter((id) => id && id !== tasksPrimaryCircleId);
+      const circleIds = Object.keys(await readSelfCircleMemberships().catch(() => ({}))).filter(Boolean);
       if (!circleIds.length) return [DataPart({ ok: false, outcome: 'pod-empty', error: 'pod-empty', source })];
       return [DataPart({ ok: true, outcome: 'ok', source, circles: circleIds.length, circleIds })];
     }
@@ -6223,8 +6224,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // not a store of its own: on the bot (`householdBot`, the box) its tasks are the household circle's, so a task
   // on a list (Klusjes) is the engine's to list, claim and complete. A person's node has no such circle: a task that
   // names no circle is refused (`circleRequired`), never put in a circle of its own.
-  const choresInHousehold = Boolean(opts.householdBot || opts.tasksCircleId);   // a bot's chores are its household's (lists, reads, the gate below)
-  const tasksDefaultCircleId = botHouseholdId ?? ((typeof opts.tasksCircleId === 'string' && opts.tasksCircleId) ? opts.tasksCircleId : null);
+  const choresInHousehold = Boolean(opts.householdBot);   // a bot's chores are its household's (lists, reads, the gate below)
+  const tasksDefaultCircleId = botHouseholdId;
   // tasks-v0 sees the host's key as `from`: admin of every circle it opens. Demo names (Anne/Karl/Maria) only with the
   // opt-in seedDemoData flag (OFF by default), so a real circle's roster holds only real members.
   const tasksMembers = [{ webid: chatId.pubKey, role: 'admin' }, ...(seedDemoData ? [
@@ -6254,8 +6255,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     },
     circleMembers: tasksMembers,
     // the circle an unscoped task call goes to: a bot's own (or one the caller names); a person's node has none
-    primaryCircleConfig: opts.tasksCircleConfig
-      ?? (tasksDefaultCircleId ? { circleId: tasksDefaultCircleId, name: 'Onderling tasks', kind: 'household', members: tasksMembers } : null),
+    primaryCircleConfig: tasksDefaultCircleId ? { circleId: tasksDefaultCircleId, name: 'Onderling tasks', kind: 'household', members: tasksMembers } : null,
     // Mirrors `opts.pinboardPersistDb` below.  Browser passes
     // `{dbName:'cc-tasks-state', storeName:'items'}` (IDB); mobile
     // gets `{dbName:'basis.tasks', asyncStorage}` (AsyncStorage)
@@ -6296,8 +6296,7 @@ export async function createRealHouseholdAgent(opts = {}) {
 
   // A bot's tasks circle needs its store<->mirror sync wired so unscoped task ops (no circleId, so the per-op wiring at
   // dispatch is skipped) still fan out. Idempotent with the dispatch-time wire. A person's node has none (null).
-  const tasksPrimaryCircleId = opts.tasksCircleConfig?.circleId ?? tasksDefaultCircleId;
-  if (tasksPrimaryCircleId) await ensureCircleSync(tasksPrimaryCircleId);
+  if (tasksDefaultCircleId) await ensureCircleSync(tasksDefaultCircleId);
 
   // Registry restore-and-open — the READ side of the circle-membership registry, the consumer that
   // was missing (the writer records {handle,address} per circle on the default profile at join, but
@@ -6335,8 +6334,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         if (pid === 'default') continue;
         try { for (const cid of Object.keys(circleMembershipsOf((await agentsRegistryRef?.lookup?.(pid)) ?? {}))) { ids.add(cid); circlePersonas.set(cid, pid); } } catch { /* next */ }
       }
-      memberCircleIds = [...ids]
-        .filter((id) => id && id !== tasksPrimaryCircleId);
+      memberCircleIds = [...ids].filter(Boolean);
     } catch (err) {
       if (typeof console !== 'undefined') console.warn('[restore-open] membership enumeration failed — no circles auto-reopened', err?.message ?? err);
       return { reopened };
@@ -6381,7 +6379,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // every boot on mobile.  Fail-open: if the probe errors, seed anyway.
   // Seeded into the bot's own tasks circle only: on a person's node the open circle's store is the household's, and
   // demo tasks there would join its lists; a person's node has no tasks circle of its own, so it gets no demo tasks.
-  const taskSeedCircle = tasksPrimaryCircleId;
+  const taskSeedCircle = tasksDefaultCircleId;
   if (seedDemoData && opts.seedTasks !== false && taskSeedCircle) {
     const SEED_TASKS = [
       { text: "Set up Anne's bedroom", requiredSkill: 'household' },
@@ -9364,7 +9362,7 @@ export async function createRealHouseholdAgent(opts = {}) {
             source,
             laneId: w.laneId,
             // held to the granting self: the general self's grant never carries a row of a persona's circle (the wall)
-            filter: connectionLaneFilter(w.reads, { self: DEFAULT_PERSONA, selfOfCircle: (cid) => circlePersonas.get(cid) ?? (generalCircles.has(cid) || cid === tasksPrimaryCircleId ? DEFAULT_PERSONA : null) }),
+            filter: connectionLaneFilter(w.reads, { self: DEFAULT_PERSONA, selfOfCircle: (cid) => circlePersonas.get(cid) ?? (generalCircles.has(cid) || (homeCircleId && cid === homeCircleId) ? DEFAULT_PERSONA : null) }),
             // The CONTENTLESS re-pull nudge, per durable flush: lane id only, best-effort over
             // the reliable peer choke (hold-forward — an offline view gets it on reconnect).
             // Tests inject `opts.surfaceNudge`; production sends to the view's own address.
@@ -10301,7 +10299,7 @@ export async function createRealHouseholdAgent(opts = {}) {
      * @returns {Promise<{ok: boolean, rows?: number, entries?: number, reason?: string}>}
      */
     forgetCircleContent: async (circleId) => {
-      if (typeof circleId !== 'string' || !circleId || circleId === 'household' || circleId === homeCircleId) return { ok: false, reason: 'not-a-joined-circle' };
+      if (typeof circleId !== 'string' || !circleId || circleId === homeCircleId) return { ok: false, reason: 'not-a-joined-circle' };
       await contentFansRef.current?.fansSettled?.(circleId); let rows = await householdService.stores.forget(circleId);   // a fan of it still going out ends first: its row would land after the forget
       // …and the legacy per-circle bucket the peer mirror kept, if it ever held this circle
       if (householdDataSource) {
@@ -10320,7 +10318,6 @@ export async function createRealHouseholdAgent(opts = {}) {
      */
     /** A household bot's circle id (minted at its first boot), and what its first boot of this version moved there. */
     householdCircleId: botHouseholdId,
-    householdCircleMove,
     householdItems: async () => (seedCircleId() ? (await householdService.stores.getStore(seedCircleId()).list()) ?? [] : []),
     /** A household bot's reminders read the household's chores and appointments, whole (dates, who comes) — never a joined circle's. */
     /**
@@ -10336,7 +10333,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         }
       } catch { /* the home circle alone still serves */ }
       // whose circle, failing closed (`heldCircleSelf`): a persona's, the general self's when its memberships name it, else no self's
-      const selfOf = heldCircleSelf({ personaOf: (id) => circlePersonas.get(id), general: [...generalCircles, ...Object.keys(await readSelfCircleMemberships().catch(() => ({}))), homeCircleId, tasksPrimaryCircleId] });
+      const selfOf = heldCircleSelf({ personaOf: (id) => circlePersonas.get(id), general: [...generalCircles, ...Object.keys(await readSelfCircleMemberships().catch(() => ({}))), homeCircleId] });
       return [...ids].map((id) => ({ scope: id, store: householdService.stores.getStore(id), self: selfOf(id) }));
     },
     reminderSources: async () => {
@@ -10819,8 +10816,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // that did not land (an agents store that was down) is written here, at the next boot. Not awaited: boot does
   // not wait on it, and each write is bounded.
   healRestoreList({
-    circleIds: async () => circleIdsFrom(await rawPinboard('listMyCircles', {}))
-      .filter((id) => id && id !== tasksPrimaryCircleId),
+    circleIds: async () => circleIdsFrom(await rawPinboard('listMyCircles', {})).filter(Boolean),
     memberships: () => readSelfCircleMemberships(),
     addressFor: circleAddressFor, handleFor: (c) => ownHandleIn((g) => rawPinboard('listGroupMembers', { groupId: g }), c, circleSelf(c)?.webid ?? chatId.pubKey),
     write: (circleId, address, handle) => callSkill('agents', 'setProfileCircleMembership', { id: profileIdOf(circleId), circleId, address, ...(handle ? { handle } : {}) }),
@@ -10858,7 +10854,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     for (const pid of personas.keys()) writeDeviceLink(pid);
     onPersonaStarted = writeDeviceLink;   // …and a persona that starts later (created here, or handed) writes its own
   }
-  // a person's node: the old 'household' bucket moves once into the own store (a bot's: `householdAtBoot`)
+  // a person's node: the old 'household' bucket moves once into the own store (a bot's rows are its own circle's)
   api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null,
     personaSelves: async () => ((await agentsRegistryRef?.list?.()) ?? []).filter((e) => e?.role === 'profile' && /^p-[0-9a-f]{12}$/.test(e?.agentId ?? '') && e.pubKey).map((e) => ({ key: e.pubKey, here: personas.get(e.agentId)?.chatId?.pubKey === e.pubKey })),
     markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) }).catch((err) => { console.warn(`[household-bucket] the move did not run, the next start tries again: ${err?.message ?? err}`); return null; });

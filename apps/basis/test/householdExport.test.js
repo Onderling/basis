@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * A household's data survives a wipe, a lost disk and a new version: exported as ONE file of public fields, and read
  * back through the ordinary ops on a bot with a NEW identity. What people see afterwards — each list's entries, the
@@ -195,6 +196,27 @@ describe('the admin\'s /exports and /import', () => {
     // it is asked first: the manifest's danger confirm, with the preview
     const r = resolveDispatch({ kind: 'slash', opId: 'assistant-import', args: { file: 'x' } }, mergeManifests([{ manifest: assistantManifest }]));
     expect(r.kind).toBe('needsConfirm');
+  });
+});
+
+describe('the import\'s answer names what it could not restore', () => {
+  it('each thing by its kind and its own name, nl and en — found on the tablet 2026-12-30: "1 dingen kon ik niet terugzetten" named nothing', async () => {
+    const { withAssistantOps } = await import('../src/v2/assistantOps.js');
+    const { missedNamed } = await import('../src/v2/householdExport.js');
+    expect(missedNamed({ what: 'cancel', title: 'Tandarts', why: 'refused' })).toEqual({ kind: 'appointment', name: 'Tandarts' });
+    expect(missedNamed({ what: 'role-capped', id: 'telegram:666', name: 'Ada' })).toEqual({ kind: 'person', name: 'Ada' });
+    expect(missedNamed({ what: 'child', of: 'Boodschappen', text: 'melk' })).toEqual({ kind: 'entry', name: 'melk' });
+    const file = JSON.parse(await readFile(FIXTURE, 'utf8'));
+    const notRestored = [{ what: 'appointment', title: 'Tandarts', why: 'refused' }, { what: 'board-as-list', name: 'Ideeën' }];
+    for (const lang of ['nl', 'en']) {
+      const words = JSON.parse(await readFile(new URL(`../src/locales/circle.${lang}.json`, import.meta.url), 'utf8'));
+      const t = (k, v = {}) => k.split('.').slice(1).reduce((o, p) => o?.[p], words).text.replace(/\{\{(\w+)\}\}/g, (_, x) => String(v[x]));
+      const exports = { names: async () => [], read: async () => file };
+      const call = withAssistantOps({ callSkill: async () => ({ ok: false }), threads: null, t, admin: { exports, importFile: async () => ({ ok: true, done: { lists: 1, entries: 0, chores: 0, appointments: 0, people: 0 }, notRestored }) } });
+      const msg = (await call('assistant', 'assistant-import', { file: 'household-export-2026-10-01-0200.json' })).message;
+      expect(msg, lang).toContain(lang === 'nl' ? 'afspraak “Tandarts”, lijst “Ideeën”' : 'appointment “Tandarts”, list “Ideeën”');
+      expect(msg, lang).toContain('(2)');
+    }
   });
 });
 

@@ -7,7 +7,7 @@ import { parsePairingOffer } from './connectionPairing.js';
 import { screenLabel } from './screenDoor.js';
 import { personNamed, linkedKeyOf } from './botUsers.js';
 import { MIN_PASSPHRASE } from './exportKeyFile.js';
-import { checkExport, countExport } from './householdExport.js';
+import { checkExport, countExport, missedNamed } from './householdExport.js';
 import { isSealedExport, openExport } from './householdExportSeal.js';
 import { REMINDER_LEAD_CHOICES, ASSIGN_POLICIES, ASSIGN_POLICY_KEY, BOT_ROLES, NAMES_POLICIES, NAMES_KEY, PASSED_POLICIES, PASSED_KEY, PASSED_DAYS_KEY, CANCEL_POLICIES, CANCEL_KEY, REMINDERS_KEY, REMINDERS_MODES, QUIET_KEY, ROLES_KEY, ROLES_PRESETS, rolesPresetFrom, HOUSEHOLD_IN_APP_KEY, IN_APP_MODES, inAppModeFrom, CALENDAR_FEED_KEY, CALENDAR_FEED_MODES, calendarFeedFrom, USAGE_VISIBLE_KEY, USAGE_VISIBILITY, usageVisibleFrom, MONTHLY_TOKEN_LIMIT_KEY, monthlyTokenLimitFrom, isQuietHours, assignPolicyFrom, namesPolicyFrom, passedPolicyFrom, passedDaysFrom, cancelPolicyFrom, remindersModeFrom, quietHoursFrom } from './botSettings.js';
 import { REMINDER_RULES_KEY, reminderRulesFrom, reminderRulesValue, reminderLayerFromWords, leadOf, withLead, describeRules } from './reminderWords.js';
@@ -46,6 +46,10 @@ const TOOLBOX_TICKET_REFUSALS = new Set(['toolbox-needs-ticket', 'pairing-needs-
 
 /** How many entries of one part the week overview shows before it says how many more there are. */
 export const WEEK_OVERVIEW_MAX_ITEMS = param({ key: 'assistant.weekOverviewMaxItems', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 15 });
+/** How many of the things an import could not restore its answer names, before it says how many more there are. */
+export const IMPORT_MISSED_NAMED = param({ key: 'assistant.importMissedNamed', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 8 });
+/** The words for each kind of thing an import could not restore (`missedNamed`). */
+const MISSED_KEY = { person: 'circle.bot.import_missed_person', setting: 'circle.bot.import_missed_setting', appointment: 'circle.bot.import_missed_appointment', chore: 'circle.bot.import_missed_chore', entry: 'circle.bot.import_missed_entry', list: 'circle.bot.import_missed_list' };
 
 /**
  * The door's callSkill, with its own ops handled here, and nothing else changed.
@@ -555,6 +559,14 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
   /** Close the key unlocked on the box (after an import, or a real attempt that failed). */
   async function lock() { if (typeof admin.lockKey === 'function') await admin.lockKey().catch(() => {}); }
 
+  /** What an import could not restore, each thing named ('' when it restored everything). */
+  function missedWords(list) {
+    if (!list.length) return '';
+    const named = list.slice(0, IMPORT_MISSED_NAMED).map((n) => { const m = missedNamed(n); return t(MISSED_KEY[m.kind] ?? MISSED_KEY.entry, { name: m.name }); });
+    if (list.length > named.length) named.push(t('circle.bot.import_missed_more', { count: list.length - named.length }));
+    return t('circle.bot.import_missed', { count: list.length, which: named.join(', ') });
+  }
+
   /** Read an export back (the admin's; asked first — `preview` answers the question with what the file holds). */
   async function importOp(name, { preview = false } = {}) {
     if (!admin.exports || typeof admin.importFile !== 'function') return { ok: false, error: 'unwired' };
@@ -585,10 +597,10 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
       const partly = r?.done ? `\n${t('circle.bot.import_done', { ...r.done })}` : '';
       return { ok: false, error: { code: 'failed', message: t('circle.bot.import_unreadable', { name: file }) + partly } };
     }
-    const missed = (r.notRestored ?? []).length;
+    const missed = missedWords(r.notRestored ?? []);
     // answers in the file come back as a record on their appointments, never as answers (the host cannot sign for a person)
     const kept = Number(r.done?.answersKept) || 0;
-    return { ok: true, message: t('circle.bot.import_done', { ...r.done }) + (kept ? `\n${t('circle.bot.import_answers_kept', { count: kept })}` : '') + (missed ? `\n${t('circle.bot.import_missed', { count: missed })}` : '') };
+    return { ok: true, message: t('circle.bot.import_done', { ...r.done }) + (kept ? `\n${t('circle.bot.import_answers_kept', { count: kept })}` : '') + (missed ? `\n${missed}` : '') };
   }
 
   /** Which changes the household's rows announce, in words ('' when none is on), or null when it has none at all. */

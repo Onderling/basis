@@ -162,8 +162,10 @@ reads it on the box (`tail /opt/onderling/box.log`, or under `BOX_DIR`). Anythin
    `BOX_ALERT_TG_CHAT` are set in `.env`.
 
 A release whose annotated tag has `RESET` in its FIRST line (a data reset by the no-backwards-compat rule) is refused
-until the box is run with `ALLOW_RESET=1`. The tag comes after the merge and the box looks every minute, so `touch HOLD`
-before the merge and `rm HOLD` after the tag; `npm run release:check` asks for both when a data break is declared. **`ROLLBACK=1 update.sh`** is the way back by hand, for a release whose
+until the box is run with `ALLOW_RESET=1`. So is a release that adds a `*.data-break.json` declaration the box does not
+have yet (the file `npm run release:check` reads), tag or no tag: a box that looks between the merge and the tag still
+refuses it. `touch HOLD` before the merge and `rm HOLD` after the tag stay the release order; `npm run release:check` asks
+for both when a data break is declared. **`ROLLBACK=1 update.sh`** is the way back by hand, for a release whose
 health gate was green but which the household says is wrong: it returns to `previousGood` (the version before the
 newest green one), which becomes `lastGood` again; the abandoned release is not taken again, a newer one is. `FORCE=1 update.sh` rebuilds without a new sha (the first
 bring-up uses it). Run by hand: `sudo -u onderling BOX_DIR=/opt/onderling bash /opt/onderling/repos/basis/deploy/box/update.sh`.

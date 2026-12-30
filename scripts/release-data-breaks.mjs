@@ -5,9 +5,10 @@
  * A break is DECLARED, never guessed: a file `<the thing that breaks>.data-break.json` beside that thing
  * (`{what, since, wayBack}`). It is open while `live` does not have it, so the release that carries it closes it.
  *
- * The box's updater (`deploy/box/update.sh`) looks every minute and refuses a release only when an ANNOTATED tag on it
- * has RESET in its FIRST line. The tag is made after the merge, so a look in between takes the release: the box is put
- * on HOLD before the merge. Both are lines the pull request into `live` must carry.
+ * The box's updater (`deploy/box/update.sh`) looks every minute and refuses a release when an ANNOTATED tag on it has
+ * RESET in its FIRST line, or when the release adds a declaration the box does not have (the same `BREAK_FILE`, pinned
+ * by deploy/box/test/update.test.mjs), so a look between the merge and the tag refuses it too. The box is still put on
+ * HOLD before the merge and the tag still goes on: both are lines the pull request into `live` must carry.
  */
 export const BREAK_FILE = /\.data-break\.json$/;
 

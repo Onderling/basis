@@ -310,6 +310,7 @@ export const SEAMS = Object.freeze([
   // through `heldCardAnswer`. The box paints no "+".
   { id: 'connection-yes-card-answered', shells: ['web', 'mobile'], pattern: /heldCardAnswer\(held/, why: 'without it a tap on the card answers nothing, and the program waits until the request expires' },
   { id: 'connection-yes-card-painted', shells: ['web', 'mobile'], pattern: /heldCardOpen\(turn/, why: 'without it a program\'s held act waits as words in the thread, with no way to say yes or no' },
+  { id: 'report-reaches-asked', shells: ['web', 'mobile'], pattern: /reports\.reaches\(/, why: 'a report only the member reported could read (the circle\'s only admin) is written and then not sent, and only the act strip says why; the box files no report' },
   // A FILE SENT FROM A CONTACT THREAD SHOWS IN IT. The thread's "+" runs send-file, which answers in the slash door's words
   // (the contact's key in them); the shared settle step keeps the sent file on our side of the thread and says only what
   // the bubble cannot. A walk on the test phone (2026-11-06) sent a file, saw the key in an alert and no bubble.

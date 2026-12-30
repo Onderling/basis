@@ -16,6 +16,7 @@
  */
 import { selfRefIn } from './selfRef.js';
 import { reportEvent, resolveReportEvent, foldReports, REPORT_STATUS } from './reportModel.js';
+import { reportAboutOf } from './reportLane.js';
 
 /**
  * @param {object} deps
@@ -28,7 +29,7 @@ import { reportEvent, resolveReportEvent, foldReports, REPORT_STATUS } from './r
  * @param {string|((circleId: string) => string|null)} deps.localActorRef  this device's ref — or its self per circle (personas)
  * @param {()=>number} [deps.now]
  */
-export function makeCircleReports({ readReportEvents, appendReportEvent, governance = null, removeReported = null, newReportId, localActorRef, now = () => 0, isAdmin = null }) {
+export function makeCircleReports({ readReportEvents, appendReportEvent, governance = null, removeReported = null, newReportId, localActorRef, now = () => 0, isAdmin = null, hasReader = null }) {
   const actorIn = selfRefIn(localActorRef);   // in each circle, the self this device is there
   /** May THIS device's user see everyone's reports? Absent an `isAdmin` seam, assume not (deny-by-default). */
   async function viewerIsAdmin(circleId) {
@@ -44,7 +45,12 @@ export function makeCircleReports({ readReportEvents, appendReportEvent, governa
   async function list(circleId) {
     const events = await readReportEvents(circleId);
     const folded = foldReports(Array.isArray(events) ? events : []);
-    if (await viewerIsAdmin(circleId)) return { ...folded, scope: 'all' };
+    if (await viewerIsAdmin(circleId)) {
+      // an admin sees every report but one about themselves: that one is for the other admins (reportLane's readers)
+      const notMine = (rs) => (Array.isArray(rs) ? rs.filter((r) => !(r && r.about && r.about === actorIn(circleId))) : []);
+      const open = notMine(folded.open);
+      return { ...folded, open, resolved: notMine(folded.resolved), openCount: open.length, scope: 'all' };
+    }
     const mine = (rs) => (Array.isArray(rs) ? rs.filter((r) => r && r.by === actorIn(circleId)) : []);
     const open = mine(folded.open);
     return { ...folded, open, resolved: mine(folded.resolved), openCount: open.length, scope: 'own' };
@@ -58,9 +64,23 @@ export function makeCircleReports({ readReportEvents, appendReportEvent, governa
     return foldReports(Array.isArray(events) ? events : []);
   }
 
-  async function file({ circleId, targetType, targetRef, targetLabel = null, reason = '' }) {
+  /**
+   * Can a report about this member reach anyone: is there an admin besides them? Asked before the reason is asked, so
+   * the person hears it first; `file` asks again. `{ok: false, reason: 'no-reader'}`: the only admin is the one reported.
+   */
+  async function reaches({ circleId, targetType, targetRef = null, about = null }) {
+    if (typeof hasReader !== 'function') return { ok: true };
+    const who = reportAboutOf({ targetType, targetRef, about });
+    let ok = true;
+    try { ok = !!(await hasReader(circleId, who)); } catch { ok = true; }
+    return ok ? { ok: true } : { ok: false, reason: 'no-reader' };
+  }
+
+  async function file({ circleId, targetType, targetRef, targetLabel = null, reason = '', about = null }) {
+    const can = await reaches({ circleId, targetType, targetRef, about });
+    if (!can.ok) return can;   // nobody but the member reported could read it: nothing is sent
     const reportId = newReportId();
-    await appendReportEvent(circleId, reportEvent({ reportId, targetType, targetRef, targetLabel, reason, by: actorIn(circleId), at: now() }));
+    await appendReportEvent(circleId, reportEvent({ reportId, targetType, targetRef, targetLabel, reason, by: actorIn(circleId), about: reportAboutOf({ targetType, targetRef, about }), at: now() }));
     return { ok: true, reportId };
   }
 
@@ -86,5 +106,5 @@ export function makeCircleReports({ readReportEvents, appendReportEvent, governa
     return { ok: true, status: REPORT_STATUS.ACTIONED, governance: governanceResult, removed };
   }
 
-  return { list, file, dismiss, act };
+  return { list, reaches, file, dismiss, act };
 }

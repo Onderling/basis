@@ -19,8 +19,8 @@ export const REPORT_TARGETS = ['post', 'message', 'member'];
 export const REPORT_STATUS = { OPEN: 'open', DISMISSED: 'dismissed', ACTIONED: 'actioned' };
 
 /** File a report against a target. `targetRef` is the item/message id or the member ref. */
-export function reportEvent({ reportId, targetType, targetRef, targetLabel = null, reason = '', by, at = 0 }) {
-  return { kind: REPORT_KIND, event: REPORT_EVENT.REPORT, reportId, targetType, targetRef, targetLabel, reason, by, at };
+export function reportEvent({ reportId, targetType, targetRef, targetLabel = null, reason = '', by, about = null, at = 0 }) {
+  return { kind: REPORT_KIND, event: REPORT_EVENT.REPORT, reportId, targetType, targetRef, targetLabel, reason, by, about, at };
 }
 /** Close a report with an outcome (`dismissed` | `actioned`). */
 export function resolveReportEvent({ reportId, outcome, by = null, at = 0 }) {
@@ -36,7 +36,7 @@ export function resolveReportEvent({ reportId, outcome, by = null, at = 0 }) {
 export function foldReports(events) {
   const byId = new Map();
   const get = (id) => {
-    if (!byId.has(id)) byId.set(id, { reportId: id, targetType: null, targetRef: null, targetLabel: null, reason: '', by: null, at: 0, closed: false, outcome: null, closedBy: null });
+    if (!byId.has(id)) byId.set(id, { reportId: id, targetType: null, targetRef: null, targetLabel: null, reason: '', by: null, about: null, at: 0, closed: false, outcome: null, closedBy: null });
     return byId.get(id);
   };
   for (const e of Array.isArray(events) ? events : []) {
@@ -45,7 +45,7 @@ export function foldReports(events) {
     if (e.event === REPORT_EVENT.REPORT) {
       if (r.targetType === null && REPORT_TARGETS.includes(e.targetType)) {
         r.targetType = e.targetType; r.targetRef = e.targetRef ?? null; r.targetLabel = e.targetLabel ?? null;
-        r.reason = typeof e.reason === 'string' ? e.reason : ''; r.by = e.by ?? null; r.at = e.at ?? 0;
+        r.reason = typeof e.reason === 'string' ? e.reason : ''; r.by = e.by ?? null; r.about = e.about ?? null; r.at = e.at ?? 0;
       }
     } else if (e.event === REPORT_EVENT.RESOLVE) {
       r.closed = true; r.outcome = e.outcome ?? REPORT_STATUS.DISMISSED; r.closedBy = e.by ?? null;
@@ -56,7 +56,7 @@ export function foldReports(events) {
     if (r.targetType === null) continue;   // a resolve with no matching report — drop
     rows.push({
       reportId: r.reportId, targetType: r.targetType, targetRef: r.targetRef, targetLabel: r.targetLabel,
-      reason: r.reason, by: r.by, at: r.at, closed: r.closed,
+      reason: r.reason, by: r.by, about: r.about, at: r.at, closed: r.closed,
       status: r.closed ? (r.outcome ?? REPORT_STATUS.DISMISSED) : REPORT_STATUS.OPEN,
     });
   }

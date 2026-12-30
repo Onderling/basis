@@ -121,12 +121,14 @@ describe('/vergeet — a person empties their own thread', () => {
     expect(left.some((x) => /\/mine|\/help/.test(x)), JSON.stringify(left)).toBe(false);
     expect(threadEntries(d.eventLog, 'telegram:222')).toHaveLength(before222);
   });
-
-  it('drops the thread\'s row too (its memory mode, its language): a restore shows no trace the thread was there', async () => {
+  it('keeps the person\'s chosen settings (memory mode, language, reminders, quiet hours): only the conversation goes', async () => {
     const d = door();
     await d.start();
     d.threads.setMode('telegram:111', 'long');
     d.threads.setLang('telegram:111', 'en');
+    d.threads.setReminders('telegram:111', false);
+    d.threads.setQuiet('telegram:111', '22:00-08:00');
+    d.threads.setPending('telegram:111', { op: 'addItem' });
     d.threads.setLang('telegram:222', 'en');
     await d.say('111', '/mine');
     await d.say('222', '/mine');
@@ -137,15 +139,18 @@ describe('/vergeet — a person empties their own thread', () => {
     await d.runner.idle();
     await new Promise((r) => setTimeout(r, 0));
     const row = await store.get('telegram:111');
-    expect(row?.memory, 'the memory mode outlived /vergeet').toBeUndefined();
-    expect(row?.lang, 'the language outlived /vergeet').toBeUndefined();
-    expect(d.threads.modeOf('telegram:111')).toBe('short');
-    expect(d.threads.langOf('telegram:111')).toBeNull();
-    expect((await store.get('telegram:222'))?.lang, 'another person\'s row went too').toBe('en');
-    expect(d.agent.calls.some(([a, o, x]) => a === 'household' && o === 'flushHistoryMirror' && x?.head === true), 'the mirror\'s head still carries the row').toBe(true);
+    expect(row?.memory, 'the memory mode went with /vergeet').toBe('long');
+    expect(row?.lang, 'the language went with /vergeet').toBe('en');
+    expect(row?.reminders, 'the reminders switch went with /vergeet').toBe('off');
+    expect(row?.quiet, 'the quiet hours went with /vergeet').toBe('22:00-08:00');
+    expect(row?.pending, 'a half-answered ask is part of the conversation').toBeUndefined();
+    expect(d.threads.modeOf('telegram:111')).toBe('long');
+    expect(d.threads.langOf('telegram:111')).toBe('en');
+    expect((await store.get('telegram:222'))?.lang, 'another person\'s row changed').toBe('en');
+    expect(d.agent.calls.some(([a, o, x]) => a === 'household' && o === 'flushHistoryMirror' && x?.head === true), 'the mirror\'s head was not written again').toBe(true);
   });
 
-  it('memory was off: the reply says the settings are back to the standard and that memory is on again', async () => {
+  it('memory off stays off after /vergeet, and the reply says nothing about settings', async () => {
     const d = door();
     await d.start();
     d.threads.setMode('telegram:111', 'off');
@@ -153,29 +158,11 @@ describe('/vergeet — a person empties their own thread', () => {
     d.clock.now += 1;
     const reply = await d.say('111', '/vergeet');
     expect(reply).toContain('circle.bot.forget_done');
-    expect(reply, 'memory off became short without a word').toContain('circle.bot.forget_settings_reset_memory');
-    expect(d.threads.modeOf('telegram:111')).toBe('short');
-  });
-
-  it('a setting other than memory was chosen: the reply says the settings are back to the standard', async () => {
-    const d = door();
-    await d.start();
-    d.threads.setLang('telegram:111', 'en');
-    await d.say('111', '/mine');
+    expect(reply).not.toContain('forget_settings');
+    expect(d.threads.modeOf('telegram:111'), 'memory off became short').toBe('off');
     d.clock.now += 1;
-    const reply = await d.say('111', '/vergeet');
-    expect(reply).toContain('circle.bot.forget_settings_reset');
-    expect(reply).not.toContain('circle.bot.forget_settings_reset_memory');
-  });
-
-  it('only the defaults: no word about settings', async () => {
-    const d = door();
-    await d.start();
     await d.say('111', '/mine');
-    d.clock.now += 1;
-    const reply = await d.say('111', '/vergeet');
-    expect(reply).toContain('circle.bot.forget_done');
-    expect(reply).not.toContain('circle.bot.forget_settings_reset');
+    expect(threadEntries(d.eventLog, 'telegram:111').filter((e) => e.payload.text === '/mine'), 'a turn was kept with memory off').toHaveLength(0);
   });
 
   it('is said only in the person\'s own chat: from a group it forgets nothing', async () => {

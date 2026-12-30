@@ -8,7 +8,7 @@
  *     turn did (a list line, an appointment, a setting) is a store row and stays; the words are plumbing to it — the
  *     chat retention class, so they age out on the device's chat window through the log's own compactor. Memory is a
  *     PROJECTION over them — the last turns of one thread inside that window — the same shape web's circle memory
- *     reads from its rows. A person empties their own thread with `/vergeet` (`forget`), the log's own purge, scoped.
+ *     reads from its rows. A person empties their own thread with `/vergeet` (`forget`), the log's own purge, scoped; their settings stay.
  *   - the thread's SETTINGS — its memory mode, its language, the ask it is waiting on — are one `chat-thread` row
  *     per thread, in a store the host hands in (sealed on the box).
  * A thread is one person's: the door keys it by the person it admitted (their contact id), so what one person said
@@ -39,18 +39,11 @@ export { THREAD_LANGS };
 const isMode = (m) => MEMORY_MODES.includes(m);
 
 /**
- * The settings a person chooses for their thread, each with the test that it differs from the standard: what a dropped
- * row (`drop`) gives back to the standard, so the reply can say so. Memory is compared by the mode in force.
+ * The settings a person chooses for their thread: what `/vergeet` keeps when it lets the conversation go (the memory
+ * mode, the language, reminders and the person's own reminder rules, the weekly overview, how menus are painted, quiet
+ * hours). Everything else on the row belongs to the conversation (the ask it waits on, what was said, the greeting).
  */
-const CHOSEN_SETTINGS = Object.freeze({
-  lang:            (v) => v != null,
-  reminders:       (v) => v != null && v !== 'on',
-  overview:        (v) => v === 'on',
-  view:            (v) => v != null && v !== 'inline',
-  quiet:           (v) => v != null,
-  reminderDefault: (v) => v != null,
-  reminderExtras:  (v) => v != null && Object.keys(v).length > 0,
-});
+const CHOSEN_SETTINGS = Object.freeze(['memory', 'lang', 'reminders', 'overview', 'view', 'quiet', 'reminderDefault', 'reminderExtras']);
 
 /**
  * Rows by id kept in a DataSource (a sealed one on the box), one path per row — the door's thread rows, its
@@ -139,23 +132,23 @@ export function createBotThreads({ eventLog, store = memoryThreadStore(), memory
       return rows.size;
     },
     /**
-     * Drop one thread's row, here and in the store: its settings (memory mode, language and the rest) go with it, so
-     * nothing a backup or the history mirror's head carries shows the thread was there (`/vergeet`). A later turn
-     * starts a new row, with the defaults. Says what went back to the standard: `reset` (any chosen setting, memory
-     * included) and `memoryBack` (memory was off and is on again), so the person is told, never left to find out.
-     * @returns {Promise<{dropped: boolean, reset: boolean, memoryBack: boolean}>}
+     * Let one thread's conversation go from its row, here and in the store (`/vergeet`): the row keeps only the
+     * person's chosen settings (`CHOSEN_SETTINGS`), so memory off stays off and the language stays theirs; the rest
+     * (the ask it waits on, what was said) goes. A row with no chosen setting goes whole.
+     * @returns {Promise<{cleared: boolean}>}
      */
-    async drop(id) {
-      if (!id) return { dropped: false, reset: false, memoryBack: false };
-      const row = rows.get(id) ?? null;
-      const memoryBefore = modeOf(id);
-      const dropped = rows.delete(id);
-      const memoryNow = modeOf(id);
-      writes = writes.then(() => store.remove?.(id)).catch((e) => warn(`[bot-threads] ${id}: row not removed`, e));
+    async clearConversation(id) {
+      if (!id || !rows.has(id)) return { cleared: false };
+      const row = rows.get(id);
+      const kept = Object.fromEntries(CHOSEN_SETTINGS.filter((k) => row[k] != null).map((k) => [k, row[k]]));
+      if (Object.keys(kept).length) {
+        save({ id, type: 'chat-thread', name: row.name ?? id, ...kept });
+      } else {
+        rows.delete(id);
+        writes = writes.then(() => store.remove?.(id)).catch((e) => warn(`[bot-threads] ${id}: row not removed`, e));
+      }
       await writes;
-      const memoryBack = memoryBefore === 'off' && memoryNow !== 'off';
-      const reset = memoryBefore !== memoryNow || Object.entries(CHOSEN_SETTINGS).some(([k, differs]) => differs(row?.[k]));
-      return { dropped, reset, memoryBack };
+      return { cleared: true };
     },
     modeOf,
     /** @param {string} id @param {string} mode */

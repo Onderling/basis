@@ -12,7 +12,7 @@ import {
   BUTTON_LOOK, WINDOW_CLOSES_BY, WINDOW_SWIPE_CLOSE_PX, swipeCloses, headerParts, ROW_OPENS_MARK,
   SHORT_CHOICE_MAX, SHORT_CHOICE_LOOK, isShortChoice,
 } from '../../src/v2/uiParts.js';
-import { paintHeader, openWindow, sectionLabel, openRow, emptyLine, shortChoice, openMenu } from '../../web/v2/uiParts.js';
+import { paintHeader, openWindow, sectionLabel, openRow, emptyLine, shortChoice, openMenu, askTextWindow } from '../../web/v2/uiParts.js';
 
 const css = readFileSync(resolve(__dirname, '../../web/v2/circle.css'), 'utf8');
 const rule = (sel) => {
@@ -184,5 +184,28 @@ describe('a menu: the window with rows in it (web)', () => {
   it('the danger and grey rows read theme colours only', () => {
     expect(rule('.cc-row--danger .cc-row__label')).toMatch(/var\(--danger\)/);
     expect(rule('.cc-row--off .cc-row__label')).toMatch(/var\(--ink-soft\)/);
+  });
+});
+
+describe('the window asking for a line of text (in place of the browser prompt)', () => {
+  const t = (k) => k;
+  it('its primary button answers what was typed; an empty field sends nothing and stays', async () => {
+    const asked = askTextWindow({ title: 'Answer', placeholder: 'Your answer', sendLabel: 'Send answer', t });
+    const sheet = document.querySelector('.cc-window__sheet');
+    expect(sheet.querySelector('.cc-window__title').textContent).toBe('Answer');
+    const send = sheet.querySelector('.cc-ask-text__send');
+    expect(send.className).toMatch(/cc-btn--primary/);
+    send.click();
+    expect(document.querySelector('.cc-window__sheet'), 'nothing typed: still open').not.toBe(null);
+    sheet.querySelector('.cc-ask-text__field').value = '  bij de bakker  ';
+    send.click();
+    await expect(asked).resolves.toBe('bij de bakker');
+    expect(document.querySelector('.cc-window__sheet')).toBe(null);
+  });
+  it('its ✕ answers null: nothing is sent', async () => {
+    const asked = askTextWindow({ title: 'Answer', sendLabel: 'Send', t });
+    document.querySelector('.cc-window__close').click();
+    await expect(asked).resolves.toBeNull();
+    expect(document.querySelector('.cc-window__sheet')).toBe(null);
   });
 });

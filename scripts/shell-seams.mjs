@@ -542,6 +542,8 @@ export const SEAMS = Object.freeze([
   // self's contact card, signed over the room key; a card that arrives goes into the book): decided once
   // (`src/v2/nearbyIdentity.js`). Both person shells carried the same two functions by copy until 2026-10-16. The box has no room.
   { id: 'nearby-identity', pattern: /createNearbyIdentity\(/, shells: ['web', 'mobile'], why: 'the room learns the same face and the same card from every shell, and every shell keeps an arriving card in the book' },
+  // and it goes when it has done its work: its close mark and the first-time wizard done repaint the page without it
+  { id: 'nearby-intro-goes', shells: ['web', 'mobile'], pattern: /nearbyIntroAfter\([^)]*'close'\)/, why: 'without it the note stays on the page until the person leaves the tab and comes back' },
   // Nearby the first time: what each press of the three-step wizard writes is decided once (`src/v2/nearbyWizard.js`); a
   // host deciding it itself turns "Alleen kijken" into a level, or sends a card the person did not save, on one shell only.
   { id: 'nearby-screen-deps', pattern: /screenDeps\?*\.?\(\)/, shells: ['web', 'mobile'], why: 'the room screen takes leaving and arriving from the room binding; a shell that built it without them left a person who went quiet, chose Nobody or turned the radio off on the others\' lists, or never back on them' },

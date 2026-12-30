@@ -235,6 +235,37 @@ export function paintFold({ label = '', open = false, onToggle = null, children 
   return fold;
 }
 
+/**
+ * The window asking for a line of text (in place of the browser's `prompt`): its title, one field, the primary button
+ * last; every way it closes without that button answers null. Resolves with the text as typed, trimmed ('' counts as
+ * nothing: null). Paint only; what the text is for is the caller's.
+ * @param {{ title?: string, placeholder?: string, sendLabel?: string, maxLength?: number, t?: Function, testId?: string|null }} [o]
+ * @returns {Promise<string|null>}
+ */
+export function askTextWindow({ title = '', placeholder = '', sendLabel = '', maxLength = 0, t = defaultT, testId = null } = {}, { doc = document } = {}) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const field = el(doc, 'textarea', 'cc-ask-text__field');
+    field.rows = 3;
+    if (placeholder) field.placeholder = placeholder;
+    if (maxLength > 0) field.maxLength = maxLength;
+    field.setAttribute('aria-label', placeholder || title);
+    const send = el(doc, 'button', 'cc-btn cc-btn--primary cc-ask-text__send', sendLabel);
+    send.type = 'button';
+    const w = openWindow({ title, body: field, actions: [send], t,
+      onClose: () => { if (!answered) resolve(null); } }, { doc });
+    if (testId) w.sheet.dataset.testid = testId;
+    send.addEventListener('click', () => {
+      const text = field.value.trim();
+      if (!text) return;   // nothing typed: the window stays, nothing is sent
+      answered = true;
+      resolve(text);
+      w.close();
+    });
+    field.focus?.();
+  });
+}
+
 export function emptyLine(text, { doc = document } = {}) {
   return el(doc, 'p', 'cc-empty', text);
 }

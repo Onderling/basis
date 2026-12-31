@@ -210,7 +210,8 @@ import { renderProfileBasics } from './profileBasics.js';
 import { newPersonaArgs } from '../../src/v2/newPersona.js';
 import { renderVandaagPlus } from './vandaagPlus.js';
 import { sealBoardWrites, boardPostOpener } from '../../src/v2/sealedBoardCall.js';
-import { ownMatchModel } from '../../src/v2/matchJudge.js';
+import { ownModelIn } from '../../src/v2/matchJudge.js';
+import { boardResonance } from '../../src/v2/boardResonance.js';
 import { renderPersonaPanel } from './personaPanel.js';
 import { personaPanelModel, mePanelView } from '../../src/v2/personaPanel.js';
 import { meActionsFor } from '../../src/v2/meActionProjection.js';
@@ -443,7 +444,6 @@ import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handler
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
 // drivers #5 (b) — flag noticeboard posts that resonate with my private drivers (on-device match).
-import { annotateResonantPosts, judgeDropSilentlyOf } from '../../src/core/handlers/driverMatchNotify.js';
 import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';
 import { createMatchDeclines, localStorageMatchDeclinesIo, sayNotForMe } from '../../src/v2/matchDeclines.js';   // the persona's "use for matching" choice per driver in a circle
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
@@ -8658,17 +8658,13 @@ function showCircle(id, circle, policy) {
       // Drivers #5 (b) — flag posts that resonate with my drivers (on-device). The existing "respond"
       // action on a flagged post IS the anonymous reach-out (respondToItem → @handle DM). Best-effort.
       try {
-        noticeboardPosts = await annotateResonantPosts({
-          posts:      noticeboardPosts,
-          // the drivers of the self this device is in this circle (a persona's circle is the persona's)
-          getDrivers: async () => (await rawCallSkill('agents', 'getProfileDrivers', { id: profileIdOfCircle(id) }))?.drivers ?? {},
-          // a driver that self switched off for matching in this circle is not compared
-          getMatchModes: () => matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id }),
-          // a post or a label I said "not for me" to is not shown as a match again
+        // which posts fit something of the self this device is in this circle, and why (`boardResonance`): its drivers,
+        // its "use for matching" choice here, my "not for me" list, and my own model where the judge's rules let it
+        noticeboardPosts = await boardResonance({
+          posts: noticeboardPosts, callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id, t,
           getDeclines: () => matchDeclines.read(),
-          // a model's unusable answer about a post is said under it, unless the person chose silence
-          dropSilently: judgeDropSilentlyOf(rawCallSkill),
-          t,
+          ownModel: ownModelIn(globalThis.localStorage),
+          circlePolicyOf: (cid) => policyStore.get(cid),
         });
       } catch { /* resonance is a nicety; never block the board */ }
     } catch { noticeboardPosts = []; }
@@ -11256,7 +11252,7 @@ async function boot() {
         t,   // a match's notification is stored worded
         getMatchDeclines: () => matchDeclines.read(),   // a label I stopped does not notify
         // my own model may judge an arrived post, by the judge's rules (`matchJudge.js`): my saved route, the circle's policy
-        ownModel: async () => ownMatchModel(await createUserLlmDefaultStore(localStorageUserLlmIo()).get()),
+        ownModel: ownModelIn(globalThis.localStorage),
         circlePolicyOf: (cid) => policyStore.get(cid),
         addressesLearned: () => fallbackOffer.recheck(),   // an offer about members who now have an address goes away
         logger: console,

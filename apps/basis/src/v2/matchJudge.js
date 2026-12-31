@@ -19,10 +19,22 @@
  * `{match, reason}`; a yes needs a reason in words, and an answer that is not one is dropped and told (`judgeVerdict`).
  */
 import { modelConsentFor } from '@onderling/agent-registry';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { routeAsksFirst } from '../assistant/sendCheck.js';
 import { ownModelOf, ownRouteOf } from './userLlmRuntime.js';
+import { createUserLlmDefaultStore, sealedUserLlmIo } from './userLlmDefault.js';
 
 const GENERAL = 'default';
+
+/**
+ * How many verdicts this device keeps in memory, so the board asks the model once per post and driver, not at every
+ * paint, and a post judged on arrival is not judged again when the board shows it. Never stored.
+ */
+export const MATCH_JUDGE_KEPT_MAX = param({ key: 'match.judge.keptVerdictsMax', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 500 });
+const kept = new Map();
+
+/** Forget every kept verdict (a test; a changed model setting is a different key anyway). */
+export function forgetMatchVerdicts() { kept.clear(); }
 
 /**
  * Whether the judge may run for a post in this circle, and if not, why (for a test and a log; never shown).
@@ -70,8 +82,26 @@ function verdictOf(replyText) {
  * not answer throws, and the matcher then keeps only what shares a label.
  * @param {{invoke: Function}} llm
  */
-export function makeMatchJudge(llm) {
-  return async ({ driver, signature }) => verdictOf((await llm.invoke(matchJudgeRequest({ driver, signature })))?.replyText);
+export function makeMatchJudge(llm, { route = null } = {}) {
+  return async ({ driver, signature }) => {
+    const req = matchJudgeRequest({ driver, signature });
+    // the same pair on the same route is the same question: answered once (a model that threw is asked again)
+    const key = `${route?.kind ?? ''}|${route?.host ?? ''}|${req.messages[0].content}`;
+    if (kept.has(key)) return kept.get(key);
+    const verdict = verdictOf((await llm.invoke(req))?.replyText);
+    if (kept.size >= MATCH_JUDGE_KEPT_MAX) kept.delete(kept.keys().next().value);
+    kept.set(key, verdict);
+    return verdict;
+  };
+}
+
+/**
+ * The person's own model, read from their saved setting in this shell's storage (localStorage, AsyncStorage), for
+ * `ownModel`: every shell hands in the same reader.
+ * @param {object} storage
+ */
+export function ownModelIn(storage) {
+  return async () => ownMatchModel(await createUserLlmDefaultStore(sealedUserLlmIo(storage)).get());
 }
 
 /**
@@ -106,6 +136,6 @@ export async function matchJudgeFor({ callSkill, personaId = GENERAL, circleId =
     let circlePolicy = null;
     try { circlePolicy = typeof circlePolicyOf === 'function' ? await circlePolicyOf(circleId) : null; } catch { circlePolicy = null; }
     if (!matchJudgeAllowed({ consent, route: model.route, circlePolicy }).ok) return none;
-    return { judge: makeMatchJudge(model.llm), modelConsent: true };
+    return { judge: makeMatchJudge(model.llm, { route: model.route }), modelConsent: true };
   } catch { return none; }
 }

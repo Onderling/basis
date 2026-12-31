@@ -67,7 +67,7 @@ export const SEAMS = Object.freeze([
   { id: 'announcer', pattern: /createAnnouncer\(/, shells: ['box'], why: 'the household hears of a shared appointment, a move or a cancel, and a chore given to them, when it happens' },
   // THE MATCH JUDGE: the person's own model reads an arrived post beside their own offering, only under the rules of
   // `matchJudge.js` (their yes, a closed route, a circle not set to "no model"). The box shows no match.
-  { id: 'arriving-post-judged', shells: ['web', 'mobile'], pattern: /ownModel: async \(\) => ownMatchModel\(/, why: 'without it a post that shares no label with what a person offers never meets it, even where their own model may judge' },
+  { id: 'arriving-post-judged', shells: ['web', 'mobile'], pattern: /ownModel: ownModelIn\(/, why: 'without it a post that shares no label with what a person offers never meets it, even where their own model may judge' },
   { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
   // A SEALED POST IS OPENED AS IT ARRIVES: the match reads its words and labels, which are sealed; unopened it meets nobody's
   // driver and says nothing. The box holds no circle key and shows no match.
@@ -90,6 +90,9 @@ export const SEAMS = Object.freeze([
   { id: 'banner-recheck-on-open', pattern: /\.recheck\(\)/, shells: ['web', 'mobile'], why: 'a banner raised before its thread or circle was opened stays over the header of that screen and takes the taps meant for it' },
   { id: 'circles-list-hears-new-lines', pattern: /subscribeTileChanges\(/, shells: ['web', 'mobile'], why: 'a line that lands while the circles list is on screen stays off its tile (old preview, old count) until the person leaves and comes back' },
   { id: 'flush-on-leave', pattern: /flushOnLeave\(/, shells: ['web', 'mobile'], why: 'an app put away (backgrounded, a page hidden or closed) must write what is waiting: the local stores AND the person\'s copy on their pod, or the last acts before it is put away are lost' },
+  // THE BOARD'S MATCH LINES come from one composition (`boardResonance`), with the person's own model where the judge's
+  // rules let it, so a post the model matched shows its reason under it as the notification did.
+  { id: 'board-posts-judged', shells: ['web', 'mobile'], pattern: /boardResonance\(\{[\s\S]{0,400}?ownModel: ownModelIn\(/, why: 'without it a post the person\'s own model matched notifies but shows no line under it on the board' },
   // A BOARD WRITE IS SEALED AT THE SHELL'S ONE AGENT CALL, so no door (typed, the assistant, the "+", an announcement, the
   // next one) can store plain text in a sealed circle. The box cannot seal, and refuses there.
   { id: 'board-writes-sealed', pattern: /sealBoardWrites\(/, why: 'without it a post typed in a sealed circle, or an admin\'s announcement, is stored and carried in plain text' },

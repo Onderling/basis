@@ -64,7 +64,7 @@ describe('fileOpenWords: what the person hears when it cannot open', () => {
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 describe('the circle screen: a tap on a file card opens it', () => {
-  const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/openFileWithPhone\.test\.js$/, 'src/screens/v2/CircleLauncherScreen.js'), 'utf8');
+  const src = readFileSync(fileURLToPath(import.meta.url).replace(/test\/openFileWithPhone\.test\.js$/, 'src/screens/v2/CircleDetailScreen.js'), 'utf8');
   it('a media card (a picture too) is its words, pressable, and calls the delivery option', () => {
     // every media card is said in words now (chatLineFile; a picture with its thumbnail above them, Frits 2026-12-27);
     // the message's author goes with the tap: a file this phone does not hold is asked of them

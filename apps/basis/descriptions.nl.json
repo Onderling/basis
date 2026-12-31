@@ -92,7 +92,7 @@
     "params": {"confirmed": "dat de persoon het verwijderen bevestigde"}
   },
   "settings": {
-    "what": "Open de instellingen.",
+    "what": "Zet de taal van de app op dit apparaat.",
     "params": {"lang": "in welke taal"}
   },
   "mute": {

@@ -92,7 +92,7 @@
     "params": {"confirmed": "that the person confirmed the removal"}
   },
   "settings": {
-    "what": "Open the settings.",
+    "what": "Switch the app's language on this device.",
     "params": {"lang": "in which language"}
   },
   "mute": {

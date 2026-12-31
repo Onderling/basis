@@ -132,7 +132,7 @@
     "params": {"intent": "broken, lost or adding"}
   },
   "replaceDevice": {
-    "what": "Replace a device that is broken or lost.",
+    "what": "After a loss, go on with this device alone: all your other devices stop working and must be added again.",
     "params": {"mnemonic": "your recovery phrase"}
   },
   "enrollDevice": {

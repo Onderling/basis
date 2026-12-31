@@ -10275,7 +10275,7 @@
     "intent_broken": "No, it broke or I wiped it",
     "intent_lost": "Maybe, it is lost or stolen",
     "intent_adding": "It still works, I am adding this one",
-    "intent_hint": "Broken or lost, the app does the same thing: your old phone stops counting as you. The difference is only what we tell you.",
+    "intent_hint": "Broken or lost, the app does the same thing: every other device of yours stops counting as you, not only the old phone; a device you still use must be added again. The difference is only what we tell you.",
     "phrase_body": "Type your recovery phrase once more to finish.",
     "done_quiet": "Done. This is your phone now.",
     "done_loud": "Done. Your old phone can no longer act as you in any circle. Whatever it already read stays read; nothing new reaches it.",

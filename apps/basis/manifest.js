@@ -642,9 +642,10 @@ export const basisManifest = {
      */
     {
       id:    'settings', visibility: 'private',
-      reveals: 'none',
       group: 'device',
-      verb:  'list',
+      // with `lang` it switches the app's language on this device (`settingsHandler`): a write, never a read
+      verb:  'update',
+      writes: { scope: 'device', what: 'preference' },
       params: [
         {
           name: 'lang',
@@ -726,7 +727,7 @@ export const basisManifest = {
       ],
       surfaces: {
         slash: { command: '/settings' },
-        chat:  { hint: 'open Settings in a side panel' },
+        chat:  { hint: 'switch the app\'s language on this device (en or nl)' },
         // localisation passthrough (D consumer-switch): the
         // running Settings surface (renderCircleSettings) derives its
         // header label from renderWeb(manifest).pages[].labelKey via

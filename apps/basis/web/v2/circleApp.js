@@ -425,7 +425,7 @@ import {
   makeThisDevicePrimary, makePrimaryResultWords, announceOwnCircleAddress,
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
-import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
+import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId, openTabView, tabViewOn } from '../../src/v2/circleTabs.js';
 import { circleHeadBack, backToCircle, circleViewHead } from '../../src/v2/circleHead.js';
 import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 // D1 (§5A) — per-circle action-frequency counter behind the quickActions block.
@@ -8472,7 +8472,7 @@ function showCircle(id, circle, policy) {
   // opened again because its policy moved while it was open: back on the tab the person was on, while it is still there
   const reopenTab = _reopenOnTab?.circleId === id ? _reopenOnTab.tab : null;
   _reopenOnTab = null;
-  let activeTab = reopenTab && tabs.some((x) => x?.id === reopenTab) ? reopenTab : DEFAULT_CIRCLE_TAB;
+  let activeTab = reopenTab && tabViewOn(tabs, reopenTab) ? reopenTab : DEFAULT_CIRCLE_TAB;
   // Chat ↔ Screen pill state, persisted per circle. §4 — the
   // admin's policy.view sets the landing surface until the user overrides.
   let viewMode = readViewMode(id, policy);
@@ -9259,7 +9259,9 @@ function showCircle(id, circle, policy) {
         writeViewMode(id, mode);
         rerender();
       },
-      onTab: (tabId) => {
+      onTab: (tapped) => {
+        // a tab or one of Items' kinds; Items opens the kind that was open, else its first
+        const tabId = openTabView(tabs, tapped, activeTab);
         // a tap on the open tab re-reads it (the board's answers); only a switch counts as a use
         const switched = tabId !== activeTab;
         activeTab = tabId;

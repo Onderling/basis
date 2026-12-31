@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { bootCircle, enableTasksFeature } from './helpers.js';
+import { bootCircle, enableTasksFeature, openItemsKind } from './helpers.js';
 
 // S6.A e2e — manifest-driven inline buttons on a bot reply. The deterministic
 // gate ("@assistant add X" → addTask) dispatches a real task op; the reply must
@@ -46,7 +46,7 @@ test('adding a task renders an inline Claim button on the bot reply, and it disp
   expect(blob).not.toContain('couldn');
 
   // The tasks tab says WHO holds it (the claimer is this person: "you" / "jou"), and offers its holder Done.
-  await page.locator('.circle-view__tab[data-tab="tasks"]').click();
+  await openItemsKind(page, 'tasks');
   const card = page.locator('.circle-view__task', { hasText: 's6abuy' }).first();
   await expect(card.locator('.circle-view__task-status')).toHaveText(/^(claimed by you|opgepakt door jou)$/, { timeout: 10_000 });
   await expect(card.locator('.circle-view__bubble-action[data-action="done"]')).toBeVisible();

@@ -1,7 +1,8 @@
 // @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
- * A CIRCLE'S LISTS ARE A TAB BESIDE TASKS (walk rows 62/64; Frits: "a tab in the circle, the settings switch = that
- * tab"). The tab is the lists feature's surface: on, the circle shows a Lists tab after Tasks; off, no tab. The tab
+ * A CIRCLE'S LISTS ARE A KIND IN ITS ITEMS TAB, BESIDE TASKS (Frits: "the settings switch = that tab"; since the one
+ * Items tab, a kind inside it). The kind is the lists feature's surface: on, Items has Lists after Tasks; off, no
+ * kind. The kind's view
  * paints the circle's lists screen itself (make a list, add an entry, tick one off), the one both shells already had
  * behind the circle's menu, so nothing is drawn twice: web renders the panel's body into the tab, the phone mounts
  * the same screen inside it. The lists block is no longer the gate for the "+".
@@ -14,10 +15,12 @@ import * as circleTabs from '../../src/v2/circleTabs.js';
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
-describe("a circle's Lists tab", () => {
-  it('is on with the lists feature, after Tasks; off, there is no tab', () => {
-    expect(buildCircleTabs({ features: { noticeboard: false, tasks: true, lists: true, memberDirectory: false } }).map((t) => t.id)).toEqual(['conversation', 'tasks', 'lists']);
-    expect(buildCircleTabs({ features: { noticeboard: false, tasks: true, lists: false, memberDirectory: false } }).map((t) => t.id)).toEqual(['conversation', 'tasks']);
+const kindsOf = (policy) => buildCircleTabs(policy).find((t) => t.id === 'items')?.kinds.map((k) => k.id) ?? [];
+
+describe("a circle's Lists, a kind in its Items tab", () => {
+  it('is on with the lists feature, after Tasks; off, there is no Lists kind', () => {
+    expect(kindsOf({ features: { noticeboard: false, tasks: true, lists: true, memberDirectory: false } })).toEqual(['tasks', 'lists']);
+    expect(kindsOf({ features: { noticeboard: false, tasks: true, lists: false, memberDirectory: false } })).toEqual(['tasks']);
   });
 
   it('the block is no longer the surface the "+" waits for', () => {

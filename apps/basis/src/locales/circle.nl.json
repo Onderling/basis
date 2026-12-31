@@ -952,6 +952,10 @@
       "text": "Agenda",
       "doc": "SP-13.3."
     },
+    "items": {
+      "text": "Items",
+      "doc": "Een kring-tab voor wat de kring bijhoudt (taken, lijsten, …), één soort per keuze; staat er zodra één soort aan staat. Hetzelfde woord in elke kring, ook met één soort."
+    },
     "members": {
       "text": "Leden",
       "doc": "SP-13.3."
@@ -1293,6 +1297,10 @@
     "tasks_untitled": {
       "text": "(naamloze taak)",
       "doc": "tasks tab — fallback als een taak geen tekst heeft."
+    },
+    "kinds_label": {
+      "text": "Soorten",
+      "doc": "a11y-label op de rij soorten in de Items-tab van een kring."
     },
     "tabs_label": {
       "text": "Kring-tabs",

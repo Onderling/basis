@@ -952,6 +952,10 @@
       "text": "Agenda",
       "doc": "SP-13.3 — bottom-tab when calendar is on."
     },
+    "items": {
+      "text": "Items",
+      "doc": "A circle tab for the things it keeps (tasks, lists, …), one kind each; shows when at least one kind is on. The same word in every circle, also with one kind."
+    },
     "members": {
       "text": "Members",
       "doc": "SP-13.3 — bottom-tab when memberDirectory is on (renders last per board ordering)."
@@ -1293,6 +1297,10 @@
     "tasks_untitled": {
       "text": "(untitled task)",
       "doc": "Taken (tasks) tab — fallback when a task has no text."
+    },
+    "kinds_label": {
+      "text": "Kinds of items",
+      "doc": "a11y label on the row of kinds inside a circle's Items tab."
     },
     "tabs_label": {
       "text": "Circle tabs",

@@ -834,6 +834,21 @@ export function circleMemberWebids(rosterResult) {
   return normalizeCircleMembers(rosterResult).map((m) => m.webid ?? m.id).filter((w) => typeof w === 'string' && w);
 }
 
+/**
+ * WHO A SHARE INTO A CIRCLE IS GRANTED TO, decided once for every shell: the recipients the caller named, else the
+ * TARGET circle's members now. Never the person sharing, by default: a circle share is for the circle. Undefined when
+ * nobody is named and the roster cannot be read (the share's own rule then decides, and a pod share refuses).
+ * @param {{recipients?: string[], recipient?: string|null, toCircleId: string, membersOf: (circleId: string) => Promise<string[]|null>}} a
+ * @returns {Promise<string[]|undefined>}
+ */
+export async function shareAudience({ recipients, recipient = null, toCircleId, membersOf } = {}) {
+  if (Array.isArray(recipients) && recipients.length) return recipients;
+  if (recipient) return [recipient];
+  if (!toCircleId || typeof membersOf !== 'function') return undefined;
+  const members = await membersOf(toCircleId);
+  return Array.isArray(members) && members.length ? members : undefined;
+}
+
 /** Who holds the grant of a whole share into `toCircleId` now and is not a member of `fromCircleId`. Null when it
  *  cannot be said for certain: no grant read, the grant or the source roster unreadable, or nobody to ask. */
 async function grantAudienceOf({ resolveService, enforcement, membersOf, ref, fromCircleId, toCircleId }) {

@@ -729,6 +729,9 @@ export const SEAMS = Object.freeze([
   // the lane kept, and asks the lane when they are not known yet; a lane never handed its rail answers nothing at a quiet
   // start, and the circle switches go unjudged on that device (the box lacked it until 2026-11-21).
   { id: 'settings-lane-knows-its-rail', pattern: /circlePolicyLane\??\.useRail\(/, why: 'without its rail at boot the settings lane cannot tell the content rails what a circle\'s switches were, and they are not judged on arrival' },
+  // A SHARE INTO ANOTHER CIRCLE IS FOR THAT CIRCLE'S MEMBERS: each shell asks the shared `shareAudience` who it is granted
+  // to (the recipients named, else the target's members now). The phone handed the viewer instead and granted the sharer.
+  { id: 'share-audience', pattern: /shareAudience\(\{/, shells: ['web', 'mobile'], why: 'without it a share into another circle reaches only the sharer on one shell and the circle\'s members on the other' },
   // THE SIGNATURE CHECK: each shell installs its faster Ed25519 equation behind the one strict rule (core
   // `useSignatureEquation`): node:crypto on the box, WebCrypto's batch on the web. A shell that does not checks every
   // signature in pure JS (~10 ms on a laptop, ~61 ms on a mid-range phone, against ~0.15 ms).

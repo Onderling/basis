@@ -485,7 +485,7 @@ import { createContactDmStore } from '../../src/v2/contactDmStore.js';
 import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachmentBlobStore.js';
 import {
   outOfCircleShareOffered,
-  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
+  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, shareAudience, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
   shareErrorStatusKey, writableStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
@@ -656,16 +656,13 @@ async function _circleMemberWebidsOf(circleId) {
  * to the TARGET circle's member WebIDs (a circle share → its members); a pod share REFUSES with no recipient.
  */
 async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recipient, recipients } = {}) {
-  let who = recipients;
-  if ((!Array.isArray(who) || who.length === 0) && !recipient) {
-    // Resolve the target circle's member WebIDs (reuses the existing pinboard roster op).
-    who = (await _circleMemberWebidsOf(toCircleId)) ?? undefined;
-  }
+  // who it is granted to: the one shared decision both shells call (named recipients, else the target's members)
+  const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: _circleMemberWebidsOf });
   // resolve each recipient's SEALING PUBLIC KEY from the TARGET circle's roster, so a cross-circle
   // recipient (NOT in the source's group key) can decrypt the re-sealed content. A recipient missing from the
   // target roster resolves to no key ⇒ deny-by-default (dropped from the re-seal; the grant hook still refuses
   // a keyless recipient-seal). Best-effort: a plaintext/unprovisioned source just gets an empty key set.
-  const whoList = Array.isArray(who) && who.length ? who : (recipient ? [recipient] : []);
+  const whoList = who ?? [];
   let recipientKeys = [];
   try {
     recipientKeys = (await Promise.all(whoList.map((w) => recipientSealKeyFor(toCircleId, w)))).filter(Boolean);

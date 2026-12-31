@@ -37,6 +37,13 @@ const LINE_CHORD = 0.9;   // the line's width inside the disc, of the disc's wid
 const DISC_OF_SIDE = 0.28;
 const DISC_MIN = 72;
 const DISC_MAX = 120;
+/**
+ * The phone's logo has one size, in points: the one Android's own start draws before the app runs (the splash icon,
+ * android res drawable/start_logo.xml, and the window behind the app). The cover's first frame takes this size and the
+ * screen's centre, so the hand-over from Android's start to the app's does not move; the phone test pins the drawing
+ * to these numbers.
+ */
+export const START_LOGO_PHONE_DISC = 108;
 
 /** Does the start move? Not when the device asks for less motion. */
 export function startLinePlays({ reducedMotion = false } = {}) {
@@ -45,13 +52,16 @@ export function startLinePlays({ reducedMotion = false } = {}) {
 
 /**
  * Where the logo stands on a screen of this size: the disc and its line, in points from the screen's top left.
- * @param {{ width: number, height: number }} screen
+ * By default the disc follows the screen's shorter side and stands in its middle; a shell whose start already drew the
+ * logo at a fixed size and place (the phone: START_LOGO_PHONE_DISC, on the whole display's centre) passes `disc` and
+ * the centre, in the same points.
+ * @param {{ width: number, height: number, disc?: number, centreX?: number, centreY?: number }} screen
  */
-export function startLogo({ width, height }) {
-  const d = Math.round(Math.min(DISC_MAX, Math.max(DISC_MIN, Math.min(width, height) * DISC_OF_SIDE)));
-  const disc = { left: (width - d) / 2, top: (height - d) / 2, size: d };
+export function startLogo({ width, height, disc: fixed, centreX = width / 2, centreY = height / 2 }) {
+  const d = fixed ?? Math.round(Math.min(DISC_MAX, Math.max(DISC_MIN, Math.min(width, height) * DISC_OF_SIDE)));
+  const disc = { left: centreX - d / 2, top: centreY - d / 2, size: d };
   const lineWidth = d * LINE_CHORD;
-  const line = { left: (width - lineWidth) / 2, top: disc.top + d * LINE_TOP, width: lineWidth, height: Math.max(2, d * LINE_HEIGHT) };
+  const line = { left: centreX - lineWidth / 2, top: disc.top + d * LINE_TOP, width: lineWidth, height: Math.max(2, d * LINE_HEIGHT) };
   return { disc, line };
 }
 
@@ -59,10 +69,11 @@ export function startLogo({ width, height }) {
  * The move, as keyframes a shell plays over START_LINE_MS. `at` runs from 0 to 1; each frame holds the line's box,
  * its tone (the text's colour, then on the ground the bar's own hairline colour), the disc's opacity and the cover's
  * opacity (the paper over the first screen). Between frames a shell eases.
- * @param {{ width: number, height: number, barTop: number }} screen  barTop: the tab bar's top edge, in points
+ * @param {{ width: number, height: number, barTop: number, disc?: number, centreX?: number, centreY?: number }} screen
+ *   barTop: the tab bar's top edge, in points; disc and the centre as startLogo takes them
  */
-export function startLineFrames({ width, height, barTop }) {
-  const { line } = startLogo({ width, height });
+export function startLineFrames({ width, height, barTop, disc, centreX, centreY }) {
+  const { line } = startLogo({ width, height, disc, centreX, centreY });
   const out = { left: 0, top: line.top, width, height: line.height };
   const ground = { left: 0, top: barTop, width, height: 1 };
   return [

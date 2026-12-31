@@ -8,10 +8,16 @@
  * cover goes at once. Either happens once per start; a start that says neither loses the cover after START_LINE_WAIT_MS.
  * With "remove animations" set on the phone it does not move. While its paper hides the screen it takes taps (nothing
  * unseen can be pressed); from START_LINE_TAPS_FROM in the move they pass. Paint only.
+ *
+ * One hand-over: Android's start (the splash, then the window behind the app) draws the logo at START_LOGO_PHONE_DISC
+ * on the display's centre, with the status bar see-through; the cover's first frame draws the same logo at the same
+ * size and centre (from the display's size, not its own box, which may begin below the status bar), so nothing moves
+ * when it takes over. The move itself is transform and opacity only, so it runs on the native driver and does not wait
+ * for the JS thread, which is busiest exactly then (the first tab mounting, the stores opening).
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, AccessibilityInfo, StyleSheet, View } from 'react-native';
-import { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, startLinePlays, startLogo, startLineFrames } from '@onderling-app/basis';
+import { Animated, AccessibilityInfo, Dimensions, StyleSheet, View } from 'react-native';
+import { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, START_LOGO_PHONE_DISC, startLinePlays, startLogo, startLineFrames } from '@onderling-app/basis';
 import { useTheme } from '../screens/v2/themeContext.js';
 
 // once per start: the state lives as long as the JS does
@@ -56,42 +62,51 @@ export function StartLineCover() {
     Promise.resolve(AccessibilityInfo.isReduceMotionEnabled?.()).catch(() => false).then((reducedMotion) => {
       if (!alive) return;
       if (!startLinePlays({ reducedMotion: !!reducedMotion })) { setDone(true); return; }
-      Animated.timing(progress, { toValue: 1, duration: START_LINE_MS, useNativeDriver: false }).start(() => { if (alive) setDone(true); });
+      Animated.timing(progress, { toValue: 1, duration: START_LINE_MS, useNativeDriver: true }).start(() => { if (alive) setDone(true); });
       pass = setTimeout(() => { if (alive) setPassTaps(true); }, START_LINE_MS * START_LINE_TAPS_FROM);
     });
     return () => { alive = false; clearTimeout(pass); };
   }, [state, box, progress]);
 
   if (done) return null;
-  const onLayout = () => self.current?.measureInWindow?.((x, y, width, height) => setBox({ y, width, height }));
-  const screen = box ?? { y: 0, width: 0, height: 0 };
-  const { disc, line } = startLogo(screen);
-  let lineStyle = { left: line.left, top: line.top, width: line.width, height: line.height, backgroundColor: theme.color.ink };
+  // the cover's own place in the window; until it is measured, the whole window (the app draws under the status bar)
+  const onLayout = () => self.current?.measureInWindow?.((x, y, width, height) => setBox((b) => (
+    b && b.x === x && b.y === y && b.width === width && b.height === height ? b : { x, y, width, height })));
+  const display = Dimensions.get('screen');
+  const screen = box ?? { x: 0, y: 0, ...Dimensions.get('window') };
+  // the logo where Android's start drew it: its one size, on the display's centre, in the cover's own points
+  const at = { width: screen.width, height: screen.height, disc: START_LOGO_PHONE_DISC, centreX: display.width / 2 - screen.x, centreY: display.height / 2 - screen.y };
+  const { disc, line } = startLogo(at);
+  // the line is drawn once, in its place in the logo; the move scales and shifts it (both on the native driver)
+  let lineMove = [];
+  let inkOpacity = 1;
   let discOpacity = 1;
   let coverOpacity = 1;
   if (state.at === 'land' && box) {
-    const frames = startLineFrames({ width: screen.width, height: screen.height, barTop: state.barTop - screen.y });
+    const frames = startLineFrames({ ...at, barTop: state.barTop - screen.y });
     const inputRange = frames.map((f) => f.at);
     const along = (pick) => progress.interpolate({ inputRange, outputRange: frames.map(pick) });
-    const tone = { ink: theme.color.ink, line: theme.color.line };
-    lineStyle = {
-      left: along((f) => f.line.left), top: along((f) => f.line.top), width: along((f) => f.line.width), height: along((f) => f.line.height),
-      backgroundColor: along((f) => tone[f.tone]),
-    };
+    const mid = (b) => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 });
+    lineMove = [
+      { translateX: along((f) => mid(f.line).x - mid(line).x) },
+      { translateY: along((f) => mid(f.line).y - mid(line).y) },
+      { scaleX: along((f) => f.line.width / line.width) },
+      { scaleY: along((f) => f.line.height / line.height) },
+    ];
+    inkOpacity = along((f) => (f.tone === 'ink' ? 1 : 0));   // the ink fades to the bar's hairline colour under it
     discOpacity = along((f) => f.disc);
     coverOpacity = along((f) => f.cover);
   }
   return (
     <View ref={self} onLayout={onLayout} pointerEvents={passTaps ? 'none' : 'auto'} onStartShouldSetResponder={() => !passTaps} style={StyleSheet.absoluteFill} testID="start-line"
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {box ? (
-        <>
-          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme.color.paper, opacity: coverOpacity }]} />
-          <Animated.View style={{ position: 'absolute', left: disc.left, top: disc.top, width: disc.size, height: disc.size, borderRadius: disc.size / 2,
-            borderWidth: 1, borderColor: theme.color.line, opacity: discOpacity }} />
-          <Animated.View style={[{ position: 'absolute' }, lineStyle]} />
-        </>
-      ) : <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.color.paper }]} />}
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme.color.paper, opacity: coverOpacity }]} />
+      <Animated.View style={{ position: 'absolute', left: disc.left, top: disc.top, width: disc.size, height: disc.size, borderRadius: disc.size / 2,
+        borderWidth: 1, borderColor: theme.color.line, opacity: discOpacity }} />
+      <Animated.View style={{ position: 'absolute', left: line.left, top: line.top, width: line.width, height: line.height,
+        backgroundColor: theme.color.line, transform: lineMove }}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme.color.ink, opacity: inkOpacity }]} />
+      </Animated.View>
     </View>
   );
 }

@@ -1,0 +1,4 @@
+<resources>
+  <!-- The status bar's icons over the start's paper: dark on the light paper (values-night: light on the dark). -->
+  <bool name="start_light_bars">true</bool>
+</resources>

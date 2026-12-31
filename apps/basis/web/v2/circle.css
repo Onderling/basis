@@ -14,8 +14,7 @@
   margin: 0 auto;
   /* bottom clears the fixed tab bar AND the opened "+"'s round buttons above it (76 + 56 tall + 16 room) — the
      phone's FAB_CLEARANCE (fab.js) is the same number, pinned by fitness/fabClearance.test.js */
-  --page-pad-top: 18px;
-  padding: var(--page-pad-top) 16px 148px;
+  padding: var(--tab-head-box-page-top) 16px 148px;   /* the top from TAB_HEAD_LOOK: the tab head steps back over it */
 }
 
 /* ───────────────── launcher bottom tab bar (board 1/5/6C) ───────────────── */
@@ -1757,7 +1756,7 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 /* ── the shared parts (src/v2/uiParts.js; painted by web/v2/uiParts.js; the phone's twins in screens/v2) ── */
 /* the tab head: every tab's top line, on the fixed persona and settings buttons' line (TAB_HEAD_LOOK). Its line starts
    at the buttons' top whatever the page's own top room is; the title and the one quiet button share their middle. */
-.cc-tab-head { display: flex; flex-direction: column; gap: var(--tab-head-box-gap); margin: calc(var(--tab-head-box-top) - var(--page-pad-top, 0px)) 0 var(--tab-head-box-between); }
+.cc-tab-head { display: flex; flex-direction: column; gap: var(--tab-head-box-gap); margin: calc(var(--tab-head-box-top) - var(--tab-head-box-page-top)) 0 var(--tab-head-box-between); }
 .cc-tab-head__row { display: flex; align-items: center; gap: var(--tab-head-box-gap); min-height: var(--tab-head-box-height); padding-right: var(--tab-head-box-reserve); }
 .circle-page .cc-tab-head__title { flex: 1; min-width: 0; margin: 0; font-family: var(--font-sans); font-size: var(--tab-head-title-size); font-weight: var(--tab-head-title-weight); letter-spacing: normal; line-height: 1.2; color: var(--tab-head-title-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-tab-head__button { white-space: nowrap; flex: 0 0 auto; box-sizing: border-box; height: var(--tab-head-box-height); padding-block: 0; display: inline-flex; align-items: center; }

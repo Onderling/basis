@@ -162,6 +162,8 @@ export const TAB_HEAD_LOOK = Object.freeze({
     height: TAB_HEAD_PLACE.button,
     buttonGap: TAB_HEAD_PLACE.gap,
     reserve: TAB_HEAD_PLACE.right + 2 * TAB_HEAD_PLACE.button + TAB_HEAD_PLACE.gap + TAB_HEAD_ROOM,
+    // the web page's own top room (.circle-page), which the tab head steps back over to stand on the buttons' line
+    pageTop: 18,
     gap: 'md',
     between: 'md',
   }),

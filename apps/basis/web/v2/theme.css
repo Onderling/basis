@@ -181,6 +181,7 @@
   --tab-head-box-height: 34px;
   --tab-head-box-button-gap: 6px;
   --tab-head-box-reserve: 94px;
+  --tab-head-box-page-top: 18px;
   --tab-head-box-gap: var(--space-md);
   --tab-head-box-between: var(--space-md);
   --tab-head-title-size: var(--type-title);

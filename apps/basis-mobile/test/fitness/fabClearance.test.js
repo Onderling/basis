@@ -30,8 +30,8 @@ describe('the "+" and the room under it', () => {
 
   it('the web page leaves the room the phone\'s lists leave', () => {
     const page = CSS.match(/\.circle-page\s*\{([^}]*)\}/)?.[1] ?? '';
-    // the top is the page's own var (--page-pad-top, which the tab head subtracts to stand on the persona button's line)
-    expect(page).toMatch(new RegExp(`padding:\\s*(?:\\d+px|var\\(--page-pad-top\\))\\s+\\d+px\\s+${FAB_CLEARANCE}px`));
+    // the top is the tab head's token (--tab-head-box-page-top, which the tab head steps back over to stand on the buttons' line)
+    expect(page).toMatch(new RegExp(`padding:\\s*(?:\\d+px|var\\(--tab-head-box-page-top\\))\\s+\\d+px\\s+${FAB_CLEARANCE}px`));
   });
 
   it('every list under the "+" ends with the clearance, and its round buttons are drawn from FAB', () => {

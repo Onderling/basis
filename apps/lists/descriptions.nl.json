@@ -4,7 +4,7 @@
     "params": { "text": "de naam van de lijst", "defaultChild": "wat er standaard op komt" }
   },
   "addToList": {
-    "what": "Zet iets op een lijst.",
+    "what": "Voeg iets toe aan een lijst: zet erop wat je nodig hebt of wat op is.",
     "params": { "list": "op welke lijst", "text": "wat erop komt", "kind": "wat voor soort regel", "assignee": "wie het doet (alleen huishoud-bot)", "due": "op welke dag (alleen huishoud-bot)", "ref": "naar welk ding het verwijst", "quantity": "hoeveel" }
   },
   "listLists": {
@@ -28,7 +28,7 @@
     "params": { "shop": "in welke winkel je bent", "general": "de gewone boodschappenlijst" }
   },
   "listEntries": {
-    "what": "Laat zien wat er op een lijst staat.",
+    "what": "Laat zien wat er op een lijst staat: wat nodig is, zoals de boodschappen.",
     "params": { "list": "welke lijst" }
   },
   "listDone": {

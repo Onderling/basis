@@ -1,6 +1,6 @@
 {
   "postRequest": {
-    "what": "Put something on the pinboard: a request, an offer or something to lend.",
+    "what": "Put something on the pinboard: something you look for, offer, or want to borrow or lend.",
     "params": {"text": "what you ask or offer", "intent": "ask, offer or lend", "dueAt": "when a lend comes back", "skill": "not read; leave it out"}
   },
   "listOpenRequests": {
@@ -184,7 +184,7 @@
     "params": {"lang": "in which language"}
   },
   "setMyLocation": {
-    "what": "Say roughly where you are, as a place name.",
+    "what": "Say roughly where you are or live, as a place name: your place.",
     "params": {"lat": "not read; any number", "lon": "not read; any number", "label": "the place name; needed"}
   },
   "clearMyLocation": {

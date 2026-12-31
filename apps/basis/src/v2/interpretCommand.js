@@ -158,7 +158,8 @@ export async function interpretToCommand(text, { catalogue, llm, system, hints, 
   const partial = acted.length < named.length;
   if (acted.length) {
     const [first, ...rest] = acted.map((c) => ({ opId: String(c.id), args: c.args && typeof c.args === 'object' ? c.args : {} }));
-    return { ...first, ...(rest.length ? { more: rest } : {}), ...(partial ? { partial: true } : {}), offered };
+    // `offered` rides along unlisted (a door that copies the pick does not carry it on; the turn engine reads it here)
+    return Object.defineProperty({ ...first, ...(rest.length ? { more: rest } : {}), ...(partial ? { partial: true } : {}) }, 'offered', { value: offered });
   }
   if (partial) return { partial: true };
   // the model named only ops it was not offered: nothing to act on, and its words with them are not shown either

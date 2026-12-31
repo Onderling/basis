@@ -21,18 +21,21 @@ const NEVER = new Set(NEVER_MODEL_PICKS);
 /** The op of a catalogue entry (an entry is `{op, appOrigin}` or the op itself). */
 function opOf(entry) { return entry && entry.op ? entry.op : entry; }
 
+/** Is this catalogue entry one no model is ever offered? */
+function isNever(entry) { return NEVER.has(`${entry?.appOrigin ?? ''}.${opOf(entry)?.id}`); }
+
 /** May this catalogue entry be offered to a model: it declares a chat surface, and it is not one of the never-ops. */
 export function offerableToModel(entry) {
   const op = opOf(entry);
   if (!op || !op.surfaces || !op.surfaces.chat) return false;
-  return !NEVER.has(`${entry?.appOrigin ?? ''}.${op.id}`);
+  return !isNever(entry);
 }
 
 /**
  * Keep only the model's picks that were offered for this line. `cmd` is the interpreter's result (`{opId, args, more?,
  * partial?, offered?}`, `{reply}`, or null); `catalogue` the one handed to the interpreter. A pick runs only when its
- * id is in `cmd.offered` (when the interpreter said what it offered) AND the catalogue holds it as something a model
- * may be offered: an interpreter that names no offered set is held to the catalogue, never to nothing at all.
+ * id is in `cmd.offered`, the ids the interpreter offered for this line (never a never-op). An interpreter that names
+ * no offered set is held to the catalogue: an op there that a model may be offered. With neither, nothing runs.
  *
  * @returns {{cmd: object|null, refused: string[]}}  `cmd` with the refused picks taken out (null when none is left
  *          and there is no reply), `refused` the ids taken out, in order
@@ -41,10 +44,13 @@ export function fenceModelPicks(cmd, catalogue) {
   if (!cmd || typeof cmd !== 'object' || !cmd.opId) return { cmd: cmd ?? null, refused: [] };
   const offered = Array.isArray(cmd.offered) ? new Set(cmd.offered.map(String)) : null;
   const opsById = catalogue && catalogue.opsById;
+  const entryOf = (key) => (opsById && typeof opsById.get === 'function' ? opsById.get(key) : null);
   const allowed = (id) => {
     const key = String(id ?? '');
-    if (!key || (offered && !offered.has(key))) return false;
-    const entry = opsById && typeof opsById.get === 'function' ? opsById.get(key) : null;
+    if (!key) return false;
+    const entry = entryOf(key);
+    // what the interpreter offered decides (it offered only what a model may be offered); a never-op never runs
+    if (offered) return offered.has(key) && !(entry && isNever(entry));
     return Boolean(entry) && offerableToModel(entry);
   };
   const picks = [{ opId: cmd.opId, args: cmd.args }, ...(Array.isArray(cmd.more) ? cmd.more : [])].filter((p) => p && p.opId);

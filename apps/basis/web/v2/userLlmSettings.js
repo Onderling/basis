@@ -5,7 +5,7 @@
 // (passed in as `validate`) runs before save, so a "confidential" preset can't be pointed at a host
 // that could read raw circle text. Pure render: `onSave(cfg)` persists + applies; `validate(cfg)` → msg|null.
 
-const PRESETS = ['off', 'local-ollama', 'confidential-proxy', 'openai-compatible'];
+import { USER_LLM_PRESETS as PRESETS, isConfidentialPreset, presetChoiceNoteKey, presetAttestationKey, presetAddressPlaceholder } from '../../src/v2/circleLlmRoutes.js';
 
 /**
  * @param {Element} container
@@ -48,6 +48,14 @@ export function renderUserLlmSettings(container, { current = {}, onSave, validat
     const span = document.createElement('span');
     span.textContent = t(`circle.userLlm.preset.${p}`);
     label.append(radio, span);
+    // the two Privatemode presets each say which of them is safer, and why
+    const noteKey = presetChoiceNoteKey(p);
+    if (noteKey) {
+      const note = document.createElement('span');
+      note.className = 'cc-user-llm__note';
+      note.textContent = t(noteKey);
+      label.appendChild(note);
+    }
     presetWrap.appendChild(label);
   }
   sec.appendChild(presetWrap);
@@ -87,20 +95,20 @@ export function renderUserLlmSettings(container, { current = {}, onSave, validat
     fields.innerHTML = '';
     msg.textContent = '';
     if (cfg.preset === 'off') return;
-    fields.appendChild(textField('llmBaseUrl', 'circle.userLlm.llmBaseUrl', { placeholder: 'http://localhost:11434' }));
+    fields.appendChild(textField('llmBaseUrl', 'circle.userLlm.llmBaseUrl', { placeholder: presetAddressPlaceholder(cfg.preset, t) }));
     fields.appendChild(textField('llmModel', 'circle.userLlm.llmModel', { placeholder: 'qwen2.5:7b-instruct' }));
     fields.appendChild(textField('embedBaseUrl', 'circle.userLlm.embedBaseUrl', { placeholder: t('circle.userLlm.embedBaseUrl_ph') }));
     fields.appendChild(textField('embedModel', 'circle.userLlm.embedModel', { placeholder: 'qwen3-embedding-4b' }));
     fields.appendChild(textField('apiKey', 'circle.userLlm.apiKey', { password: true }));
-    // attestation only matters for the confidential preset (the documented Option-B bypass).
-    if (cfg.preset === 'confidential-proxy') {
+    // the guard's word only matters for a confidential preset: an attested enclave, or the person's own machine
+    if (isConfidentialPreset(cfg.preset)) {
       const row = document.createElement('label');
       row.className = 'cc-user-llm__field cc-user-llm__attest';
       const chk = document.createElement('input');
       chk.type = 'checkbox'; chk.checked = !!cfg.attestation;   // sets: form — the assistant endpoint's attestation, saved with Save
       chk.addEventListener('change', () => { cfg.attestation = chk.checked; });
       const cap = document.createElement('span');
-      cap.textContent = t('circle.userLlm.attestation');
+      cap.textContent = t(presetAttestationKey(cfg.preset));
       row.append(chk, cap);
       fields.appendChild(row);
     }

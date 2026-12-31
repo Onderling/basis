@@ -63,7 +63,7 @@ export function isFoldedSection(id, layout = CIRCLE_SETTINGS_LAYOUT) {
  * household): a group with nothing to paint is left out, and so is "Advanced" when every group in it is.
  * @returns {Array<{id: string, labelKey: string|null, lineKey?: string, folded: boolean, sections: string[], groups?: object[]}>}
  */
-export function settingsPage(has = () => true, layout = CIRCLE_SETTINGS_LAYOUT) {
+export function circleSettingsPage(has = () => true, layout = CIRCLE_SETTINGS_LAYOUT) {
   const keep = (g) => ({ ...g, sections: g.sections.filter((id) => has(id)) });
   const out = [];
   for (const g of layout) {

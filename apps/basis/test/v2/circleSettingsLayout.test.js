@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  CIRCLE_SETTINGS_LAYOUT, settingsSectionOrder, settingsSectionGroup, isFoldedSection, settingsPage, settingsGroups,
+  CIRCLE_SETTINGS_LAYOUT, settingsSectionOrder, settingsSectionGroup, isFoldedSection, circleSettingsPage, settingsGroups,
 } from '../../src/v2/circleSettingsLayout.js';
 import { SETTINGS_ENUM_AXES } from '../../src/v2/circlePolicy.js';
 import { settingsControlsFromManifest } from '../../src/v2/circleSettingsControls.js';
@@ -45,14 +45,14 @@ describe('the circle settings layout', () => {
 
   it('"Advanced" is read from the layout: alphaSurface asks it, never a list of its own', () => {
     for (const id of PAINTED) expect(isAdvancedSetting(id), id).toBe(isFoldedSection(id));
-    expect([...ADVANCED_SETTINGS].sort()).toEqual(PAINTED.filter(isFoldedSection).sort());
+    expect([...ADVANCED_SETTINGS].sort()).toEqual(PAINTED.filter((id) => isFoldedSection(id)).sort());
   });
 
   it('a group with nothing to paint is left out, and Advanced with it when all its groups are', () => {
-    const page = settingsPage((id) => id === 'features' || id === 'own');
+    const page = circleSettingsPage((id) => id === 'features' || id === 'own');
     expect(page.map((g) => g.id)).toEqual(['has', 'mine']);
     expect(page[0].sections).toEqual(['features']);
-    const withDevice = settingsPage((id) => id === 'control:wake-nudges');
+    const withDevice = circleSettingsPage((id) => id === 'control:wake-nudges');
     expect(withDevice.map((g) => g.id)).toEqual(['advanced']);
     expect(withDevice[0].groups.map((g) => g.id)).toEqual(['device']);
   });

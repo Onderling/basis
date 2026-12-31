@@ -30,7 +30,7 @@ import { renderRecipeConsentCard } from './recipeConsentCard.js';
 // not a hardcoded tr('circle.settings.title') call.  Pure selector in shared src.
 import { pageLabel } from '../../src/v2/pageProjection.js';
 import { SETTINGS_ENUM_AXES } from '../../src/v2/circlePolicy.js';
-import { settingsPage } from '../../src/v2/circleSettingsLayout.js';   // the page's groups and order, declared once
+import { circleSettingsPage } from '../../src/v2/circleSettingsLayout.js';   // the page's groups and order, declared once
 import { circleOwnRows, circleOwnParts, circleOwnFoldLabel, circleOwnRowLabel, CIRCLE_OWN_HEADING_KEY } from '../../src/v2/circleOwnSettings.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { capabilityLabel } from '../../src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup
@@ -429,7 +429,7 @@ export function renderCircleSettings(container, {
     for (const id of g.sections) wrap.appendChild(parts.get(id));
     parent.appendChild(wrap);
   };
-  for (const g of settingsPage((id) => parts.has(id))) {
+  for (const g of circleSettingsPage((id) => parts.has(id))) {
     if (Array.isArray(g.groups)) {
       for (const sub of g.groups) groupEl(sub, advanced);
       container.appendChild(advanced);

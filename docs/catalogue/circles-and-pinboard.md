@@ -130,14 +130,17 @@ catalogue baseline until it is.
   `buildInboundWiring`). Built for the closed route only: it runs when the persona said yes (`modelConsentFor`), the
   person's own route is local or confidential on this machine (`routeAsksFirst` false), and the circle is not set to
   `llmTool: 'off'` (its default; a policy not arrived counts as off). It sends the post's words, labels and side and the
-  one driver's kind, words and labels; never the author or the circle. The board's own line under a post
-  (`annotateResonantPosts`) does not use it yet.
+  one driver's kind, words and labels; never the author or the circle. The board's line under a post uses the same
+  judge (`apps/basis/src/v2/boardResonance.js`, web and phone); a verdict is kept in memory
+  (`match.judge.keptVerdictsMax`), so a paint does not ask again what the arrival or an earlier paint asked.
 
 ## Proof
 
 - `apps/basis/test/matchJudgeCirclePost.test.js`: with a scripted model, a post with no shared label notifies through
   the model's yes and its reason; a no says nothing; a yes without a reason is told as unusable; a circle set to off,
   a route a company can read and a persona's no never call the model; the request holds neither the author nor the circle.
+- `apps/basis/test/boardResonanceJudge.test.js`: the board shows the model's reason under such a post, asks once
+  however often it paints, and asks nothing in a circle set to off or on a company's route.
 
 - `apps/basis/test/v2/plainCircleFiles.test.js`: a circle with no key of its own composes; each file its own key, in
   the post's line and nowhere in what the fan carries; a member opens the file and the thumbnail.

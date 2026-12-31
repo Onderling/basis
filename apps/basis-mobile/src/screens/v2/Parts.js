@@ -9,7 +9,7 @@ import { useTheme } from './themeContext.js';
 import { partStyles, settingsSearchStyles } from './partStyles.js';
 import ThemedTextInput from './ThemedTextInput.js';
 import Btn from './Btn.js';
-import { ROW_OPENS_MARK, FOLD_MARK, backText, headerParts, isShortChoice, menuRowParts, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { ROW_OPENS_MARK, FOLD_MARK, backText, headerParts, tabHeadParts, isShortChoice, menuRowParts, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 const useParts = () => { const theme = useTheme(); return useMemo(() => partStyles(theme), [theme]); };
 
@@ -29,6 +29,26 @@ export function ScreenHeader({ back = null, title = '', button = null, testID = 
         <Text style={s.title} numberOfLines={1} accessibilityRole="header">{p.title}</Text>
         {p.button ? <Btn variant={p.button.variant} label={p.button.label} accessibilityLabel={p.button.a11yLabel} onPress={p.button.onPress} testID={buttonTestID ?? `${testID}-button`} /> : null}
       </View>
+    </View>
+  );
+}
+
+/**
+ * The tab head: every tab's top line (TAB_HEAD_LOOK, src/v2/uiParts.js), the title and at most one quiet button on the
+ * line of the fixed persona and settings buttons. The tab's page starts it at `tabPageTop` (partStyles.js), the
+ * buttons' own top, so the line is the same on every tab. `children` hang under the line (Today's pages, a list's name
+ * filter). The twin of web's paintTabHead.
+ */
+export function TabHead({ title = '', button = null, testID = 'tab-head', titleTestID = null, buttonTestID = null, children = null }) {
+  const s = useParts().tabHead;
+  const p = tabHeadParts({ title, button });
+  return (
+    <View style={s.box} testID={testID}>
+      <View style={s.row}>
+        <Text style={s.title} numberOfLines={1} accessibilityRole="header" testID={titleTestID ?? `${testID}-title`}>{p.title}</Text>
+        {p.button ? <Btn variant="quiet" label={p.button.label} accessibilityLabel={p.button.a11yLabel} onPress={p.button.onPress} style={s.button} testID={buttonTestID ?? `${testID}-button`} /> : null}
+      </View>
+      {children}
     </View>
   );
 }

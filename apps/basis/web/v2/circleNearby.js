@@ -42,7 +42,7 @@ import { nearbyStream, nearbyTabNews } from '../../src/v2/nearbyStream.js';
 import { nearbyMenu } from '../../src/v2/nearbyMenu.js';
 import { nearbyWizardStep, nearbyCardTags } from '../../src/v2/nearbyWizard.js';
 import { CLOSE_MARK } from '../../src/v2/uiParts.js';
-import { emptyLine } from './uiParts.js';
+import { emptyLine, paintTabHead } from './uiParts.js';
 
 export function renderCircleNearby(container, {
   model = null,
@@ -79,15 +79,9 @@ export function renderCircleNearby(container, {
 
   // no "← circles": Nearby is a tab of its own, not a page under Circles
 
-  const head = document.createElement('h2');
-  head.className = 'circle-nearby__title';
-  head.textContent = tr('circle.nearbyScreen.title');
-  // the title row: the title alone. Nearby has no gear: the state line below is the door to its menu, and the one gear
-  // on the screen is the global Settings beside the persona button
-  const topRow = document.createElement('div');
-  topRow.className = 'circle-nearby__top';
-  topRow.appendChild(head);
-  container.appendChild(topRow);
+  // the tab head (the line every tab shares), the title alone. Nearby has no gear: the state line below is the door to
+  // its menu, and the one gear on the screen is the global Settings beside the persona button
+  container.appendChild(paintTabHead({ title: tr('circle.nearbyScreen.title') }, { hooks: { head: 'circle-nearby__top', title: 'circle-nearby__title' } }));
   // THE FIRST OPEN on this device: what Nearby is for, in the introduction's own words, under the title (also above the wizard)
   if (intro?.bodyKey) {
     const note = document.createElement('p');

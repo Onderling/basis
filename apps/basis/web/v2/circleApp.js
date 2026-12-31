@@ -473,7 +473,7 @@ import { createScreenHead } from '../../src/v2/screenHead.js';
 import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
 import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
-import { openWindow, paintHeader, paintTabs, askTextWindow } from './uiParts.js';
+import { openWindow, paintHeader, paintTabHead, paintTabs, askTextWindow } from './uiParts.js';
 import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹ <place>", both shells
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
@@ -3398,12 +3398,12 @@ function placePersonaButton() {
   if (!_personaButtonEl) return;
   const bar = document.querySelector('.cc-host-frame');
   const below = bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0;
-  _personaButtonEl.style.top = `calc(${below}px + .5rem)`;
+  _personaButtonEl.style.top = `calc(${below}px + var(--tab-head-box-top))`;
 }
 function paintPersonaButton() {
   if (!_personaButtonEl) {
     _personaButtonEl = document.createElement('div');
-    _personaButtonEl.style.cssText = 'position:fixed;top:.5rem;right:.75rem;z-index:50;';
+    _personaButtonEl.style.cssText = 'position:fixed;top:var(--tab-head-box-top);right:var(--tab-head-box-right);z-index:50;';   // on the tab head's line (TAB_HEAD_LOOK)
     document.body.appendChild(_personaButtonEl);
     // placed against the APP, not the whole window: a hosted build paints the site's "back to …" line above the app
     // (hostFrameBar.js), and the button sat half over it. Its top follows that line while the line is on screen.
@@ -4993,14 +4993,10 @@ async function _showVandaag({ landing = false } = {}) {
   const book = _screensBook ?? { screens: [], activeId: null };
   const screen = getActiveScreen(book);
   rootEl.innerHTML = '';
-  // the day this page is about, above everything: a day, not a list
-  const day = document.createElement('h2');
-  day.className = 'circle-vandaag__day';
-  day.textContent = dayHeader(Date.now(), { locale: dateLocaleOf(t) });
-  // the head holds the day, then the pages as tabs or the way back (the page's one header)
-  const head = document.createElement('div');
-  head.className = 'circle-vandaag__head';
-  head.appendChild(day);
+  // the day this page is about, above everything: a day, not a list. It is the tab head's title (the line every tab
+  // shares, `paintTabHead`); under that line the pages as tabs or the way back (the page's one header)
+  const head = paintTabHead({ title: dayHeader(Date.now(), { locale: dateLocaleOf(t) }) },
+    { hooks: { head: 'circle-vandaag__head', title: 'circle-vandaag__day' } });
   if (book.screens.length > 1 && !_expandedBlockId) {
     // the pages are the ordinary tabs under the date (the shared tabs part, as a circle's)
     head.appendChild(paintTabs({

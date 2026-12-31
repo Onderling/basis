@@ -5,7 +5,7 @@
  * SectionLabel, OpenRow, EmptyLine). Paint only: a part never decides what a screen does.
  */
 import { t as defaultT } from '../../src/localisation.js';
-import { ROW_OPENS_MARK, CLOSE_MARK, FOLD_MARK, headerParts, backText, swipeCloses, isShortChoice, menuRowParts } from '../../src/v2/uiParts.js';
+import { ROW_OPENS_MARK, CLOSE_MARK, FOLD_MARK, headerParts, tabHeadParts, backText, swipeCloses, isShortChoice, menuRowParts } from '../../src/v2/uiParts.js';
 
 const el = (doc, tag, cls, text) => {
   const n = doc.createElement(tag);
@@ -39,6 +39,30 @@ export function paintHeader(p = {}, { doc = document, hooks = {} } = {}) {
     row.appendChild(b);
   }
   head.appendChild(row);
+  return head;
+}
+
+/**
+ * The tab head: every tab's top line (src/v2/uiParts.js `TAB_HEAD_LOOK`), the title and at most one quiet button on the
+ * line of the fixed persona and settings buttons. `below` is what the tab hangs under the line inside the head (Today's
+ * pages, a list's name filter). The phone's twin is `TabHead` (screens/v2/Parts.js).
+ * @param {{ title: string, button?: { label: string, onPress: Function, a11yLabel?: string }|null, below?: Node[] }} p
+ */
+export function paintTabHead({ title = '', button = null, below = [] } = {}, { doc = document, hooks = {} } = {}) {
+  const parts = tabHeadParts({ title, button });
+  const hook = (name) => (hooks?.[name] ? ` ${hooks[name]}` : '');
+  const head = el(doc, 'header', `cc-tab-head${hook('head')}`);
+  const row = el(doc, 'div', 'cc-tab-head__row');
+  row.appendChild(el(doc, 'h1', `cc-tab-head__title${hook('title')}`, parts.title));
+  if (parts.button) {
+    const b = el(doc, 'button', `cc-tab-head__button cc-btn cc-btn--quiet${hook('button')}`, parts.button.label);
+    b.type = 'button';
+    if (parts.button.a11yLabel !== parts.button.label) b.setAttribute('aria-label', parts.button.a11yLabel);
+    b.addEventListener('click', () => parts.button.onPress());
+    row.appendChild(b);
+  }
+  head.appendChild(row);
+  for (const n of below ?? []) if (n) head.appendChild(n);
   return head;
 }
 

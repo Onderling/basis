@@ -1,7 +1,7 @@
 /** The phone's shared parts, their look: the header, the window, the section label, the row that opens something and
  *  the empty line and the short choice, from the one declaration (src/v2/uiParts.js) and the theme. Plain JS so a test can read it; painted
  *  by Parts.js and PartWindow.js. Web twin: the `.cc-header`, `.cc-tabs`, `.cc-window`, `.cc-label`, `.cc-row`, `.cc-empty` rules. */
-import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, PAGE_HEADER_LOOK, FOLD_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { SECTION_LABEL_LOOK, EMPTY_LINE_LOOK, SHORT_CHOICE_LOOK, PAGE_HEADER_LOOK, FOLD_LOOK, MENU_ROW_TONE, CIRCLE_TABS_LOOK, CHAT_LINE_LOOK, SETTINGS_SEARCH_LOOK, PERSONA_CARD_LOOK, TAB_HEAD_LOOK, TAB_HEAD_PLACE } from '../../../../basis/src/v2/uiParts.js';
 
 export function partStyles(theme) {
   const c = theme.color;
@@ -15,6 +15,14 @@ export function partStyles(theme) {
       backText: { fontSize: ty[H.back.size], fontWeight: wt[H.back.weight], color: c[H.back.fg] },
       row: { flexDirection: 'row', alignItems: 'center', gap: sp[H.title.gap] },
       title: { flex: 1, fontSize: ty[H.title.size], fontWeight: wt[H.title.weight], color: c[H.title.fg] },
+    },
+    // the tab head (TAB_HEAD_LOOK): every tab's top line, on the fixed persona and settings buttons' line
+    tabHead: {
+      box: { gap: sp[TAB_HEAD_LOOK.box.gap], marginBottom: sp[TAB_HEAD_LOOK.box.between] },
+      row: { flexDirection: 'row', alignItems: 'center', gap: sp[TAB_HEAD_LOOK.box.gap], minHeight: TAB_HEAD_LOOK.box.height, paddingRight: TAB_HEAD_LOOK.box.reserve },
+      title: { flex: 1, fontSize: ty[TAB_HEAD_LOOK.title.size], fontWeight: wt[TAB_HEAD_LOOK.title.weight], color: c[TAB_HEAD_LOOK.title.fg] },
+      // the one button the height of the line, so its middle is the persona button's
+      button: { height: TAB_HEAD_LOOK.box.height, paddingVertical: 0, justifyContent: 'center' },
     },
     // a circle's tabs under its title (CircleTabs): ordinary letters, never shrunk; the row grows to the width and
     // scrolls sideways past it
@@ -152,4 +160,10 @@ export function settingsSearchStyles(theme) {
     none: { fontSize: theme.type[L.none.size], color: c[L.none.fg], paddingVertical: theme.space[L.none.padY] },
     found: { backgroundColor: c[L.found.bg], borderRadius: theme.radius[L.found.radius] },
   };
+}
+
+/** Where a tab's page starts its first line: the persona and settings buttons' own top under the status bar, so the tab
+ *  head (Parts.js `TabHead`) stands on their line. Every tab's page uses it as its paddingTop. */
+export function tabPageTop(insetTop = 0) {
+  return (Number(insetTop) || 0) + TAB_HEAD_PLACE.top;
 }

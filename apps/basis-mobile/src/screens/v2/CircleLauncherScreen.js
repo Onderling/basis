@@ -17,7 +17,7 @@ import { markerVaultOver } from '../../../../basis/src/v2/enrolForgets.js';   //
 import { flushPendingSaves } from '@onderling/local-store';
 import Btn from './Btn.js';
 import PartWindow from './PartWindow.js';
-import { MenuRow, ScreenHeader, CircleTabs, EmptyLine } from './Parts.js';
+import { MenuRow, ScreenHeader, TabHead, CircleTabs, EmptyLine } from './Parts.js';
 import { tileMenuRows } from '../../../../basis/src/v2/menuWindows.js';
 import { pendingEnrollOffer } from '../../../../basis/src/v2/enrollOffer.js';
 import { pinsOf, pinKey, paintablePins, openPin } from '../../../../basis/src/v2/plusPins.js';
@@ -124,6 +124,7 @@ import { createOnboardingFlags, asyncStorageOnboardingIo, keyCardPending } from 
 import { isAlphaTab } from '../../../../basis/src/v2/alphaSurface.js';
 import { circleHeadBack, backToCircle, circleViewHead } from '../../../../basis/src/v2/circleHead.js';
 import { backText, CLOSE_MARK } from '../../../../basis/src/v2/uiParts.js';
+import { tabPageTop } from './partStyles.js';   // the tab page's top: the persona button's line
 // the admin's addresses from the invite go into the peer graph before the redeem (web twin: circleApp's join)
 import { decodeInvite as decodeInviteForPopulate, populateAdminAddressesFromInvite } from '../../../../basis/src/core/wizards/joinGroupState.js';
 // OBJ-2 membership — reuse the classic RN join wizard + the camera scanner + the shared invite glue.
@@ -2414,12 +2415,11 @@ export default function CircleLauncherScreen({
     const active = getActiveScreen(screensBook);
     return (
       <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active="screens" onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
-        {/* clear the status bar: the day's header sat under the clock */}
-        <View style={{ flex: 1, padding: 16, paddingTop: 16 + (insets?.top ?? 0), backgroundColor: theme.color.paper }}>
-          {/* the day this page is about, above everything: a day, not a list (web twin: circle-vandaag__day) */}
-          <Text style={{ color: theme.color.ink, fontSize: 20, fontWeight: '600', marginBottom: 8 }} testID="vandaag-day">
-            {dayHeader(Date.now(), { locale: dateLocaleOf(t) })}
-          </Text>
+        {/* clear the status bar: the page starts on the persona button's line (`tabPageTop`) */}
+        <View style={{ flex: 1, padding: 16, paddingTop: tabPageTop(insets?.top), backgroundColor: theme.color.paper }}>
+          {/* the day this page is about, above everything: a day, not a list. It is the tab head's title (the line every
+              tab shares, web twin: paintTabHead); the pages or the way back hang under that line */}
+          <TabHead title={dayHeader(Date.now(), { locale: dateLocaleOf(t) })} testID="vandaag-head" titleTestID="vandaag-day">
           {screensBook.screens.length > 1 && !expandedBlockId ? (
             // the pages are the ordinary tabs under the date (the shared tabs part, as a circle's; web twin)
             <CircleTabs tabs={screensBook.screens.map((page) => ({ id: page.id, label: page.name || t('circle.screens.untitled') }))}
@@ -2433,6 +2433,7 @@ export default function CircleLauncherScreen({
               <Text style={{ color: theme.color.inkSoft, fontSize: 14, marginBottom: 8 }}>{backText(t('circle.tab.vandaag'))}</Text>
             </Pressable>
           ) : null}
+          </TabHead>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} testID="vandaag-scroll">
             <CircleScreenView blocks={screenViewBlocks} refreshing={screenViewRefreshing}
               onMore={expandedBlockId ? null : setExpandedBlockId}
@@ -3032,7 +3033,7 @@ export default function CircleLauncherScreen({
     && shownNamed.length + removedNamed.length + foldedNamed.length === 0;
   return (
     <WithTabBar avatar={personaButtonRinged} onAvatar={openPersonaPanel} onSettings={openSettings} plus={plusBar} plusSheet={plusSheet} overlay={screenOverlay} active="circles" onSelect={onTabTap} badges={tabBadges} hasMesh={HAS_MESH}>
-      <View style={styles.page} testID="circle-launcher">
+      <View style={[styles.page, { paddingTop: tabPageTop(insets?.top) }]} testID="circle-launcher">
         {/* THE HEADER, the same as Contacts' (one row, one header, web parity): the title, ONE "+ Add" that opens the
             window with "Make a circle" and "I have an invitation" (Frits 2026-12-23: the two stacked buttons sat
             awkwardly and took a quarter of the screen at the largest text size), the name filter. Not while loading,
@@ -4360,8 +4361,8 @@ function NearbyScreen({
   if (wizard) {
     // THE FIRST TIME: while the wizard is open it is the page (no state line, no tabs); its last line says where it all opens again
     return (
-      <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} keyboardShouldPersistTaps="handled" testID="circle-nearby-screen">
-        <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
+      <ScrollView style={[styles.page, { paddingTop: tabPageTop(insets?.top) }]} contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} keyboardShouldPersistTaps="handled" testID="circle-nearby-screen">
+        <TabHead title={t('circle.nearbyScreen.title')} testID="nearby-head" />
         {introNote}
         <NearbyWizard wizard={wizard} roomView={roomView} offers={own.publishedSkills ?? []} chat={!!allows.chat} onPickRoomSelf={onPickRoomSelf} onPrefillCard={onPrefillCard} styles={styles} />
       </ScrollView>
@@ -4370,10 +4371,10 @@ function NearbyScreen({
   return (
     // ONE scroll column for the whole room (the walk of 2026-10-26: the peer list took the full height and the sections
     // below it sat at the bottom edge, unreachable): the peers are sized to their content and everything scrolls together.
-    <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} keyboardShouldPersistTaps="handled" testID="circle-nearby-screen">
+    <ScrollView style={[styles.page, { paddingTop: tabPageTop(insets?.top) }]} contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} keyboardShouldPersistTaps="handled" testID="circle-nearby-screen">
       {/* no "← circles": Nearby is a tab of its own, not a page under Circles */}
-      {/* the title alone: Nearby has no gear, the state line below is the door to its menu (`nearbyStateLine`) */}
-      <Text style={styles.title}>{t('circle.nearbyScreen.title')}</Text>
+      {/* the tab head, the title alone: Nearby has no gear, the state line below is the door to its menu (`nearbyStateLine`) */}
+      <TabHead title={t('circle.nearbyScreen.title')} testID="nearby-head" />
       {introNote}
       {/* Always there, and it ends in a word that reads as a door. A degraded state keeps its sentence in view: that one is
           a warning, not an explanation. */}

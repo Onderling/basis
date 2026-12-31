@@ -15,12 +15,14 @@ const read = (f) => fs.readFileSync(path.join(MOBILE, f), 'utf8');
 
 describe('the Contacts header next to the floating avatar', () => {
   it('fab.js declares the side clearance once', () => {
-    // the persona button and, left of it, the settings button
-    expect(read('fab.js')).toMatch(/export const PERSONA_BUTTON_SIDE_CLEARANCE = PERSONA_BUTTON\.right \+ 2 \* PERSONA_BUTTON\.size \+ SETTINGS_BUTTON_GAP/);
+    // the persona button and, left of it, the settings button: the tab head's room for both (TAB_HEAD_LOOK.box.reserve)
+    expect(read('fab.js')).toMatch(/export const PERSONA_BUTTON_SIDE_CLEARANCE = TAB_HEAD_LOOK\.box\.reserve;/);
   });
   it('the Contacts head row keeps it free on the right', () => {
-    // the Contacts head is the shared list header (ListRow.js, Circles has the same): its top row keeps it free
+    // the Contacts head is the shared list header (ListRow.js, Circles has the same), which is the tab head: its line
+    // keeps the room free (partStyles.js tabHead.row)
     expect(read('ContactsScreen.js')).toMatch(/<ListHeader\b/);
-    expect(read('ListRow.js')).toMatch(/headTop: \{[^}]*paddingRight: PERSONA_BUTTON_SIDE_CLEARANCE/);
+    expect(read('ListRow.js')).toMatch(/<TabHead\b/);
+    expect(read('partStyles.js')).toMatch(/tabHead: \{[\s\S]*?row: \{[^}]*paddingRight: TAB_HEAD_LOOK\.box\.reserve/);
   });
 });

@@ -297,8 +297,9 @@ export function emptyLine(text, { doc = document } = {}) {
 /**
  * A circle's tabs, the row under its title (CIRCLE_TABS_LOOK): ordinary letters, one line each, never shrunk; when
  * they do not fit (five at a large text size) the row scrolls sideways. A tap on the open tab calls `onTab` too (it
- * re-reads that tab). `hooks.row` / `hooks.tab`: extra class names the screen keeps on the row and its tabs.
- * @param {{ tabs: Array<{id: string, label: string}>, active?: string|null, onTab?: Function, label?: string, hooks?: { row?: string, tab?: string } }} p
+ * re-reads that tab). `hooks.row` / `hooks.tab`: extra class names the screen keeps on the row and its tabs. A tab's
+ * `kinds` (the Items tab's) is written on it as `data-kinds`, so what the tab holds can be read without opening it.
+ * @param {{ tabs: Array<{id: string, label: string, kinds?: string[]}>, active?: string|null, onTab?: Function, label?: string, hooks?: { row?: string, tab?: string } }} p
  */
 export function paintTabs({ tabs = [], active = null, onTab, label = '', hooks = {} } = {}, { doc = document } = {}) {
   const row = el(doc, 'nav', `cc-tabs${hooks?.row ? ` ${hooks.row}` : ''}`);
@@ -307,6 +308,7 @@ export function paintTabs({ tabs = [], active = null, onTab, label = '', hooks =
     const b = el(doc, 'button', `cc-tabs__tab${hooks?.tab ? ` ${hooks.tab}` : ''}`, tab.label ?? '');
     b.type = 'button';
     b.dataset.tab = tab.id;
+    if (Array.isArray(tab.kinds)) b.dataset.kinds = tab.kinds.join(' ');
     if (tab.id === active) { b.classList.add('is-active'); b.setAttribute('aria-current', 'page'); }
     b.addEventListener('click', () => { if (typeof onTab === 'function') onTab(tab.id); });
     row.appendChild(b);

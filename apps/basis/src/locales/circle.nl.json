@@ -952,6 +952,10 @@
       "text": "Agenda",
       "doc": "SP-13.3."
     },
+    "items": {
+      "text": "Items",
+      "doc": "Een kring-tab voor wat de kring bijhoudt (taken, lijsten, …), één soort per keuze; staat er zodra één soort aan staat. Hetzelfde woord in elke kring, ook met één soort."
+    },
     "members": {
       "text": "Leden",
       "doc": "SP-13.3."
@@ -1293,6 +1297,10 @@
     "tasks_untitled": {
       "text": "(naamloze taak)",
       "doc": "tasks tab — fallback als een taak geen tekst heeft."
+    },
+    "kinds_label": {
+      "text": "Soorten",
+      "doc": "a11y-label op de rij soorten in de Items-tab van een kring."
     },
     "tabs_label": {
       "text": "Kring-tabs",
@@ -5334,7 +5342,7 @@
     },
     "type": {
       "list-item": {
-        "text": "Item",
+        "text": "Regel",
         "doc": "K2 type picker / badge — a checklist item."
       },
       "list": {
@@ -5373,7 +5381,7 @@
       "doc": "K2 lists panel — empty state."
     },
     "add_prompt": {
-      "text": "Voeg een item toe:",
+      "text": "Voeg een regel toe:",
       "doc": "K2 lists panel — prompt when adding a child to a container."
     },
     "pick_type": {
@@ -5401,7 +5409,7 @@
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
     },
     "need_item": {
-      "text": "Zeg welk item.",
+      "text": "Zeg welke regel.",
       "doc": "The composable lists feature, spoken from the waist."
     },
     "done": {
@@ -5863,7 +5871,7 @@
       "doc": "Circle-bot confirmation when the reply has no specific label."
     },
     "listed": {
-      "text": "{{n}} item(s) gevonden.",
+      "text": "{{n}} regel(s) gevonden.",
       "doc": "Circle-bot reply for a list command (fallback when items have no labels)."
     },
     "listEmpty": {
@@ -10122,7 +10130,7 @@
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "list_item": {
-      "text": "Lijstitem",
+      "text": "Lijstregel",
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "ask": {

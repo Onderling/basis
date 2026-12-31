@@ -478,6 +478,16 @@ export const SEAMS = Object.freeze([
   // AN ITEM WRITTEN WITH NO CONNECTION says it waits (a list row, a task, an entry, a post), and stops saying it when its
   // copy goes out: every painting shell follows the item fan entries into its one delivery map. The box paints no items.
   { id: 'item-delivery-line', pattern: /followItemDelivery\(/, shells: ['web', 'mobile'], why: 'an item written offline looked sent: a list item, task or post said nothing while it waited on the device' },
+  // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
+  // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
+  // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
+  // ONE ITEMS TAB: tasks and lists are kinds inside a circle's Items tab. Each shell marks the tab bar through the shared
+  // itemsTabTarget (a kind's view sits in Items), opens a tab's view through openTabView (Items opens the kind that was
+  // open, else the first) and paints the row of kinds from itemsKindsRow (none with one kind).
+  { id: 'items-kinds-row', pattern: /itemsKindsRow\(/, shells: ['web', 'mobile'], why: 'a circle with tasks and lists on reaches only one of them' },
+  { id: 'items-tab-holds-kinds', pattern: /itemsTabTarget\(/, shells: ['web', 'mobile'], why: 'a shell that marks the old tasks/lists tab ids shows no tab open while a kind is' },
+  { id: 'items-tab-opens-a-kind', pattern: /openTabView\(/, shells: ['web', 'mobile'], why: 'a tap on Items opens nothing, or a different kind on each shell' },
+  { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
   // A JOIN WITH NO CONNECTION POINT IS TOLD AT ONCE: the redeem asks `relayMayCome` whether a relay route can still come;
   // a shell that does not pass it waits the whole 40 s for a route a local network can never give.
   { id: 'join-says-no-point-at-once', pattern: /relayPending: relayMayCome\(agent\)/, why: 'without it a join from a device with no connection point waits out the whole wait before saying that one is needed' },
@@ -783,10 +793,6 @@ export const SEAMS = Object.freeze([
   // queue in shared code, the circle on screen first and one step at a time. Each shell had its own dozen timers, all
   // firing at once over every circle, in the window where the person first taps (the cold-start freeze on a phone).
   { id: 'start-queue', pattern: /runStartQueue\(/, why: 'a start must pull in one order, one step at a time, the circle on screen first — never a burst of timers over every circle' },
-  // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
-  // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
-  // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
-  { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
   // Today's reach card: a device with no relay says so and what works already. The host hands the strip the relay
   // question's own predicate; a shell that does not shows no card, and its person sends into nothing unwarned.
   { id: 'today-knows-no-relay', pattern: /relayKnown:\s*\(\)\s*=>/, shells: ['web', 'mobile'], why: 'a device with no connection point sends into nothing and nothing on Today says so' },

@@ -33,11 +33,12 @@ describe('the circle\'s "+" on the phone offers what the circle has on', () => {
     await listsTabReached(ready.circleId, 'plus-on-01b-tabs');
   });
 
-  it('the circle shows no Tasks tab (tasks is off)', async () => {
+  it('the circle shows no Tasks in Items (tasks is off)', async () => {
     await tapSoon(by.id('circle-tab-circles'), 30_000);
     await tapSoon(by.id(`circle-tile-${ready.circleId}`), 30_000);
-    await soon(by.id('circle-detail-tab-lists'), 30_000);
-    if (await isVisible(by.id('circle-detail-tab-tasks'))) throw new Error('the Tasks tab shows: the peer did not switch tasks off');
+    await tapSoon(by.id('circle-detail-tab-items'), 30_000);
+    await soon(by.id('circle-detail-lists'), 30_000);   // lists the only kind: Items is the lists view, no row of kinds
+    if (await isVisible(by.id('circle-detail-kind-tasks'))) throw new Error('Tasks shows in Items: the peer did not switch tasks off');
   });
 
   it('the "+" lists ask, offer and lend, none of them pinnable, and no task', async () => {

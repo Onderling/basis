@@ -140,6 +140,20 @@ export async function enableTasksFeature(page, on = true) {
   if (await chat.count()) { await chat.click(); await page.waitForTimeout(800); }
 }
 
+/**
+ * The things a circle keeps (tasks, lists) are kinds inside its one Items tab. This opens Items and, when it shows a
+ * row of kinds (two or more), the given kind. The Items tab names its kinds in `data-kinds`, so whether a kind is on
+ * reads without opening it: `itemsKindTab(page, 'lists')`.
+ */
+export function itemsKindTab(page, kind) {
+  return page.locator(`.circle-view__tab[data-tab="items"][data-kinds~="${kind}"]`);
+}
+export async function openItemsKind(page, kind) {
+  await itemsKindTab(page, kind).click();
+  const k = page.locator(`.circle-view__kind[data-tab="${kind}"]`);
+  if (await k.count()) await k.click();
+}
+
 export async function bootCircle(page, circleName = 'Test Circle', { tasks = false } = {}) {
   await page.goto('/');
   await page.waitForTimeout(2500);

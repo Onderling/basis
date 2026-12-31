@@ -56,13 +56,13 @@ export function TabHead({ title = '', button = null, testID = 'tab-head', titleT
 /**
  * A circle's tabs under its title (CIRCLE_TABS_LOOK): ordinary letters, one line each, never shrunk. While they fit they
  * share the row; when they do not (five at a large text size) the row scrolls sideways. A tap on the open tab calls
- * `onTab` too (it re-reads that tab). The twin of web's paintTabs.
+ * `onTab` too (it re-reads that tab); `label` names the row for a screen reader. The twin of web's paintTabs.
  */
-export function CircleTabs({ tabs = [], active = null, onTab, testID = 'circle-tabs', tabTestID = (id) => `${testID}-${id}` }) {
+export function CircleTabs({ tabs = [], active = null, onTab, label = undefined, testID = 'circle-tabs', tabTestID = (id) => `${testID}-${id}` }) {
   const s = useParts().tabs;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.row} contentContainerStyle={s.content}
-      accessibilityRole="tablist" testID={testID}>
+      accessibilityRole="tablist" accessibilityLabel={label} testID={testID}>
       {tabs.map((tab) => {
         const on = tab.id === active;
         return (

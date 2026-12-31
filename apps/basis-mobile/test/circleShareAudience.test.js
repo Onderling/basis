@@ -38,6 +38,8 @@ describe('a share into another circle reaches that circle\'s members, on the pho
     const sharing = fakeSharing();
     let stored = null;
     const controllerKey = generateKeypair();
+    // the other circle's pinboard roster, with each joiner's sealing key: where the phone reads the keys (as web)
+    const roster = [{ webid: 'did:bob', sealingPublicKey: generateKeypair().publicKey }, { webid: 'did:cora', sealingPublicKey: generateKeypair().publicKey }];
     const enforcement = buildCircleShareEnforcement({
       sharing, strategy: { open: (text) => text }, podRoot: POD_ROOT,
       controlAgent: { keyStore: { read: async () => stored, write: async (r) => { stored = r; } }, members: () => [] },
@@ -47,6 +49,7 @@ describe('a share into another circle reaches that circle\'s members, on the pho
     const r = await shareItemIntoCircle({
       resolveService: async () => svc, enforcementFor: async () => enforcement, policyOf: () => ({ sharePosture: 'canonical' }),
       membersOf: async (id) => (id === 'B' ? ['did:bob', 'did:cora'] : ['did:alice']),
+      rostersOf: async (id) => (id === 'B' ? [roster] : []),
       itemId: src.id, fromCircleId: 'A', toCircleId: 'B', by: 'did:alice',
     });
     expect(r?.ok, JSON.stringify(r)).toBe(true);

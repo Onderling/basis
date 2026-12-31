@@ -44,7 +44,7 @@ import { createCirclePodSharing } from '../../../basis/src/v2/circlePodSharing.j
 // Mobile calls the SAME builder + ops as web (circleApp.js) — invariant #1/#2, no mobile fork.
 import { buildCircleShareEnforcement } from '../../../basis/src/v2/circleShareEnforcement.js';
 import { recipientSealingKeyResolver } from '../../../basis/src/v2/shareRecipients.js';
-import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, circleMemberWebids, shareAudience, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
+import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, circleMemberWebids, shareAudience, shareAudienceKeys, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
 // Cache-mode mirroring (RN parity): the SHARED custody-resolution + cache medium, fed by mobile's own
 // ensureCirclePod / getCircleSealStrategy / policy resolver / AsyncStorage backend.
 import { createCirclePodCustody } from '../../../basis/src/v2/circlePodCustody.js';
@@ -523,16 +523,19 @@ function _shareResolvers(policyOf) {
  */
 export async function shareItemIntoCircle({
   itemId, fromCircleId, toCircleId, by, recipient, recipients, recipientKeys, sealCopy,
-  resolveService, enforcementFor, policyOf, membersOf,
+  resolveService, enforcementFor, policyOf, membersOf, rostersOf,
 } = {}) {
   const r = _shareResolvers(policyOf);
   // who it is granted to: the one shared decision both shells call (named recipients, else the target's members)
   const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: membersOf ?? _circleMemberWebidsOf });
+  // …and each one's sealing key from the target circle's rosters (shared `shareAudienceKeys`, as web); keys a caller
+  // hands in (a test, a person picked by their published key) are taken as they are
+  const keys = Array.isArray(recipientKeys) ? recipientKeys : await shareAudienceKeys({ who, toCircleId, rostersOf: rostersOf ?? _circleRostersOf });
   return shareItemAcrossCircles({
     resolveService: resolveService ?? r.resolveService,
     enforcementFor: enforcementFor ?? r.enforcementFor,
     policyOf: r.policyOf,
-    recipientKeys, sealCopy, mayWriteInto,
+    recipientKeys: keys, sealCopy, mayWriteInto,
     // objective L — thread the signed-in member's WebID as the initiator (mirrors web's `by ?? LOCAL_ACTOR`),
     // so the source circle's initiator gate sees a real actor. Null when signed out ⇒ deny-by-default holds.
     itemId, fromCircleId, toCircleId, by: by ?? getCircleActorWebId() ?? undefined, recipient, recipients: who,
@@ -624,6 +627,20 @@ const _circleMemberWebidsOf = async (circleId) => {
   if (typeof _keyEventWiring?.callSkill !== 'function') return null;
   try { return circleMemberWebids(await _keyEventWiring.callSkill('pinboard', 'listGroupMembers', { groupId: circleId })); }
   catch { return null; }
+};
+
+// A circle's rosters a share's sealing keys are read from, in order (web parity, `_circleRostersOf` in circleApp.js):
+// the circle pod's control agent, then the pinboard roster.
+const _circleRostersOf = async (circleId) => {
+  const rosters = [];
+  try {
+    const prod = await ensureCirclePod(circleId, await _defaultPolicyOf(circleId));
+    rosters.push(typeof prod?.controlAgent?.members === 'function' ? prod.controlAgent.members() : []);
+  } catch { /* the pinboard roster below */ }
+  if (typeof _keyEventWiring?.callSkill === 'function') {
+    try { rosters.push(await _keyEventWiring.callSkill('pinboard', 'listGroupMembers', { groupId: circleId })); } catch { /* none */ }
+  }
+  return rosters;
 };
 
 /** A circle's stored policy (the share resolvers' default), for a screen that knows only its own circle's. */

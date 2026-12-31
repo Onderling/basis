@@ -1968,6 +1968,9 @@ one act is the duplication the manifest exists to prevent.
 
 A projection asked without a scope offers every op, as before; the "+" asks for `own`. Code:
 `packages/app-manifest/src/scopes.js`, `validate.js` (`checkPlaces`). Ledger: L668.
+*Amended 2026-12-31 (Frits), see "Through the '+', any op up to circle control is reachable, by a card the app writes":
+it read "the '+' asks for `own`"; the "+" now also asks for `circle` and `contact`, each reached through the card that
+names the circle or the contact.*
 
 ---
 
@@ -2127,6 +2130,11 @@ op a door offers beyond its column is an exception from a closed list, each name
 row (`botException`), without a chat surface, and with its effect kept in the person's private chat. An op with no
 weight is not offered. A toolbox's ops are a circle's control (5): a toolbox decides where the circle's questions go,
 and scope is the widest place an op affects, not where its record is kept.
+*Amended 2026-12-31 (Frits), see "Through the '+', any op up to circle control is reachable, by a card the app writes",
+"The '+' ceiling gains step 4, the default for every persona" and "Settings by conversation: one op over the
+declared settings, weighed by the setting it reaches": it read "the own '+' up to 3 by default, set per persona to 0, 1,
+2 or 3"; the "+" now offers up to 5 by card, the steps are 0 to 4 with 4 the default; and the settings op is weighed per
+call by the setting it reaches, never above its row.*
 
 **Alternatives / why:** *a weight declared per op* would be one more value to keep honest beside `writes`; derived, it
 cannot disagree. *Lists per door* (the old fence, the old columns) let a new op through by default and kept the reason
@@ -3688,6 +3696,9 @@ what the "+" may DO in a circle, and what a model may READ.
    and 4 say. Proposing sends the person's line and the names of the acts, not the circle's rows, so this needs no
    consent beyond 2026-11-17. The four levels per persona (off · look things up · own things · things in my circles
    when I approve them) stay as they are, for now.
+   *Amended 2026-12-31 (Frits), see "The '+' ceiling gains step 4, the default for every persona": it read "the
+   four levels per persona … stay as they are, for now"; a fifth, "also my settings and my circles' settings, each after
+   my yes", is added and is the default.*
 2. **Without asking.** A card carries a box "next time, send to this one without asking". It is a yes for ONE target
    (this bot, this circle), kept on the persona, listed and removed in the persona's settings; the "+" is never offered
    the act that changes it. For a target with other people in it, the yes covers only a line the person typed
@@ -4160,6 +4171,9 @@ about something the person sees a moment later and can judge better then.
 **Decision:** an own preference (weight 2, kind `preference`) whose effect is on the screen at once runs without a card, and
 the answer's button puts back what stood there, through the same op. Only that: an own item is still a form or a card, and
 what decides who reaches what stays on its settings screen.
+*Amended 2026-12-31 (Frits), see "Through the '+', any op up to circle control is reachable, by a card the app writes":
+it read "what decides who reaches what stays on its settings screen"; such a setting is now also reachable from the "+"
+by a card, never at once and never "without asking".*
 How the "+" itself talks (its memory of the conversation, the language it answers in) is not such a look: the memory is what it
 keeps of the person. The person's own command changes it at once; a model's pick is a card that says what would change.
 
@@ -4766,5 +4780,172 @@ one line kept a line-count cap quiet while the file grew.
 
 **Alternatives:** statements or bytes as the size (statements missed a third of one file's growth in December; bytes move
 with comments); a marker comment on each long line.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-31 — Through the "+", any op up to circle control is reachable, by a card the app writes (Frits)
+
+**Status:** decided; not built.
+
+**Context:** the "+" offered its model only the own place's ops, up to weight 3; settings that decide who reaches what
+stayed on their screens. Frits: "through chat, any op should be callable. An AI going rogue (taking control of the chat
+and opids) is prevented by these inline menu's that ask for confirmation, of which the LLM should ofcourse never get
+control over." Asked whether that means settings only: "Ok. And actions too." Asked about a circle's admin acts: yes,
+within the circle's rules.
+
+**Decision:**
+- Through the "+" every op of weight 1 to 5 is reachable, settings and acts alike, a circle's admin acts included. Reads
+  and an own preference seen at once run as before; every other act is a card.
+- The app writes the card from the manifest and the values: the op's description for a person, each argument under its
+  own phrase, the old and new value of a setting, a fixed line per weight. The model's own words never become the
+  card's question; words a model supplied are shown as such.
+- Only a tap answers a card. Its answer is not an op, a typed "ja" is a line for the model, and the yes runs the exact
+  act it showed.
+- Weight 4 and 5 are never "next time without asking".
+- A circle's act stays within the circle's rules: an act the person's role there does not allow is not offered; an act
+  the circle decides together (`changeNeedsVote`) becomes the proposal, and the card says so.
+- The door refuses a model's pick it did not offer this turn, also one read from the reply's text.
+- The "+" also asks for `circle` and `contact`, each through the card that names the circle or the contact.
+
+**Alternatives / why:** *every op offered to the model at once:* about 25,000 to 33,000 tokens on every line; the door
+offers a few, ranked on the device. *Settings on their screens only:* the "+" would not be one door to the app.
+
+**Consequences:** amends 2026-11-16 ("the '+' asks for `own`"), 2026-11-19 (the "+" offered up to 3) and 2026-12-25 ("what
+decides who reaches what stays on its settings screen"); each carries a note. Nothing is built by this entry, so the line
+below says unchanged; the PR that builds it changes the page on what a person's account can do.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-31 — The "+" ceiling gains step 4, the default for every persona (Frits)
+
+**Status:** decided; not built.
+
+**Decision:** the ceiling per persona gains a step: 4, "also my settings and my circles' settings, each after my yes".
+It stays a choice per persona, and 4 is the default for every persona. Frits: "Configurable per persona. I would say all
+personas should be able to reach its own settings and its circles too." A persona with no value of its own (and none on
+the general persona it inherits from) reads 4; a value the person set stays as set, so a chosen 3 keeps meaning what it
+meant. The "+" never changes the ceiling: under a lower one it points to the ceiling's row.
+
+**Alternatives / why:** *3 as the default, step 4 by choice:* settings by conversation would be off for nearly everyone.
+*Changing what 3 means:* rejected on 2026-12-23 for the same reason as then: a stored value would change meaning.
+
+**Consequences:** amends 2026-11-19 (the default 3, the steps 0 to 3) and rule 1 of the 2026-12-23 "+" entry ("stay as they
+are, for now"); both carry a note.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-31 — Keys stay out of the chat (Frits)
+
+**Status:** decided.
+
+**Decision:** an op of weight 6 (keys, devices, recovery, identity, what is deleted for good) is never offered in the
+chat, with or without a card. The "+" may name its screen and open it. Frits: "Keys out of chat is fine."
+
+**Consequences:** the "+" keeps the rule 2026-12-27 set for a connection's heavy acts.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-31 — Opening a screen delegates nothing; what is never offered to a model (Frits)
+
+**Status:** decided; not built.
+
+**Context:** Frits asked: "When the chat only triggers a menu, nothing is delegated right?" Right: a screen or a menu
+opened is a place shown; the person acts there.
+
+**Decision:**
+- An op withheld from every peer (`NEVER_DELEGABLE`) is reached from the chat only by opening its screen, filled where
+  the screen takes a value. It is never a card a model proposes.
+- Never offered to a model at all: the reach of an assistant (the "+" ceiling, the "sent without asking" list, the model
+  route, the phrases it learned, the parameters that say which apps or roles an assistant has, a member's per-circle
+  override of a circle's "no model", the circle's settings for its members' assistants); the answer to any card or held
+  request; the ops that pair another screen; and the steps inside other acts (the lanes, ops marked internal).
+
+**Consequences:** builds on rule 2 of the 2026-12-23 "+" entry, on "The circle says how its members' assistants behave in
+it" ("never offered to the '+'") and on 2026-12-27 (the answer op on the never list; connecting another screen never).
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-31 — A highly consequential act asks twice, the second time by the device's lock (Frits)
+
+**Status:** decided; not built.
+
+**Decision:** an act that cannot be undone or that cuts a tie (an irreversible delete; replacing or retiring a device;
+leaving or ending a circle, or leaving it without an admin; an act next to keys) asks twice, whatever the door it came
+by. After the first yes the request is held as a connection's heavy act is held (one per person and asker, ten minutes,
+a restart drops it, no op answers it). The second yes is the device's own lock, through the check the recovery words
+already use (`deviceLockLets` in `apps/basis/src/core/agent/ownerPhrase.js`): on the phone the OS prompt, fingerprint,
+face or the device code (`apps/basis-mobile/src/core/deviceLockPresence.js`); on the web the browser lock's code. Where the
+device has no lock (a browser without one set, a phone without a screen lock), a second card that names the act again.
+The op says it is such an act on its own row (`consequence: 'grave'`), with the reason. Frits: "highly consequential acts
+need double confirmation or maybe even a verification (asking for biometrics or a code)", and the lock code that exists is
+reused.
+
+**Alternatives / why:** *the slash command only, as for "forget this conversation" today:* the chat would still not reach
+them, and a typed command is no stronger a yes than a tap. *A new lock check:* one exists and every door already calls it
+for the recovery words.
+
+**Consequences:** builds on 2026-12-27 "A connection's heavy act asks its person first" and 2026-12-13 "The first device
+stops keeping the root once the words are typed back, and the reveal asks for the device's own lock". It replaces the
+code comment that a model is never handed a tool that deletes.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-31 — Settings by conversation: one op over the declared settings, weighed by the setting it reaches (Frits)
+
+**Status:** decided; not built.
+
+**Context:** Frits: "About the settings: arent those params? And dont we have a general param editor function? Would it be
+simpler to make a settings-oriented wrapper for this param editor, which can then be called through the chat?" Later: "Ok,
+but only if you really think its useful." It is: one op of about 100 tokens reaches the 55 settable parameters and the
+settings rows, where an op per setting would add about 60.
+
+**Decision:**
+- One op, `change-setting {setting, value}`, over the settings rows the manifest declares and the settable parameters.
+  "Find a setting" and the chat read the same rows.
+- Its row declares the widest it may write, as `set-param` does (circle control, 5). Each call is weighed by the setting
+  it reaches, never above the row, and that weight decides: at once, a card, or not offered.
+- Every settable parameter declares what it is (`preference` or `control`; in doubt `control`), says when it is an
+  assistant's reach (then never by chat), and carries a hint and keywords beside its label, in every language.
+
+**Consequences:** amends 2026-11-19 (a second way of weighing, by the call's target); the entry carries a note. It takes up
+the "deliberate future opt-in" for settings by conversation, noted in the parameters manifest on 2026-08-10.
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-31 — The person's own-action record: raw events, kept 13 weeks by default (Frits)
+
+**Status:** decided; the record is built (#1378 to #1381); the self on each entry is not.
+
+**Context:** the record of what a person did in Basis was first planned as counters per day (2026-10-30). Frits then
+chose raw events, from which summaries are computed and of which only a summary leaves, and 13 weeks. That was not in this
+file. Asked for the keeping time: "8 or 13, i dont know. Just choose a sensible default and let users configure
+themselves."
+
+**Decision:** one entry per act on this device's log: the op, the door it came by, an outcome where it did not run, the
+circle, the time, and the self it was made as. Never the arguments, the words or another person. Local, never fanned to a
+circle or a contact; copied to the person's own storage only when the history mirror is on. On by default, kept 13 weeks
+by default, both changeable in My data. A weekly summary the person sends is computed from it, and only that summary
+leaves, after their yes.
+
+**Alternatives / why:** *8 weeks:* an act done once a month would count twice; 13 holds a quarter, three counts, and the
+entries hold no words. *Counters per day:* summaries could not be recomputed from them.
+
+**Not decided:** phrases the "+" learns from the person stay on this device for now. Frits: "in the future it would be
+cool when learned phrases are part of your persona maybe anyway? Or even cross persona? Lets think about this after the
+alpha."
 
 Limits for a person: unchanged

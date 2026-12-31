@@ -52,6 +52,7 @@ import { makeSyncSelection, SYNC_SILOS, SYNC_SILO_PARAM_KEYS, SYNC_KRINGEN_OFF_P
 import { makeThisDevicePrimary, makePrimaryResultWords } from '../../../../basis/src/v2/circleAddressAnnounce.js';
 import { CONNECTION_MANIFESTS } from '../../../../basis/src/v2/connectionManifests.js';
 import UserLlmSettings from './UserLlmSettings.js';
+import { matchCapInput, matchCapOf, MATCH_JUDGE_PER_DAY_KEY } from '../../../../basis/src/v2/matchJudgeBudget.js';   // the model's daily match cap (web twin)
 import RestoreFromMnemonicWizardModal from '../../../../basis/src/rn/wizards/restoreFromMnemonicWizardModal.js';
 import { DEFAULT_ISSUER } from '@onderling/oidc-session-rn';   // the one provider list (the settings wizard reads it too)
 import RecoveryFileWizardModal from '../../../../basis/src/rn/wizards/recoveryFileWizardModal.js';
@@ -148,6 +149,9 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
   const [, setOwnTick] = useState(0);
   const [ownWipeArmed, setOwnWipeArmed] = useState(false);
   const [ownWiped, setOwnWiped] = useState(null);
+  // the daily cap of posts the person's own model judges: the field's text, and what saving it said
+  const [matchCapText, setMatchCapText] = useState(null);
+  const [matchCapMsg, setMatchCapMsg] = useState(null);
   const [podStatus, setPodStatus] = useState({});
   // The pod session as the `whoami` op reports it — `ok:false` means this build has no pod session
   // capability at all, which is what used to be read off the presence of a `podAuth` prop.
@@ -608,6 +612,22 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
         {typeof onSaveUserLlm === 'function' && (
           <Section title={t('circle.userLlm.title')}>
             <UserLlmSettings current={userLlm || {}} onSave={onSaveUserLlm} validate={validateUserLlm} />
+          </Section>
+        )}
+        {/* the daily cap of posts that model judges for matching (matchJudgeBudget.js; web twin: circleMyData.js) */}
+        {typeof callSkill === 'function' && (
+          <Section title={t('circle.params.key.match_judge_postsPerDay')}>
+            <ThemedTextInput /* sets: agent:match.judge.postsPerDay — through set-param */ style={styles.relayInput} keyboardType="number-pad" testID="mydata-match-cap"
+              value={matchCapText ?? String(matchCapOf(agent?.getParamValue?.(MATCH_JUDGE_PER_DAY_KEY)))}
+              onChangeText={(v) => { setMatchCapText(v); setMatchCapMsg(null); }}
+              onEndEditing={async () => {
+                if (matchCapText == null) return;
+                const r = matchCapInput(matchCapText);
+                if (r.error) { setMatchCapMsg(t(r.error)); return; }
+                try { await callSkill('params', 'set-param', { key: MATCH_JUDGE_PER_DAY_KEY, value: r.value }); setMatchCapMsg(t('circle.userLlm.saved')); } catch (e) { setMatchCapMsg(String(e?.message ?? e)); }
+              }} />
+            <Text style={styles.privacyBody}>{t('circle.userLlm.match_cap_hint')}</Text>
+            {matchCapMsg ? <Text style={styles.privacyBody} testID="mydata-match-cap-msg">{matchCapMsg}</Text> : null}
           </Section>
         )}
       </>

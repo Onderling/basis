@@ -116,6 +116,19 @@ describe('the bot answers its inbox on a function profile', () => {
     expect(log().filter((e) => e.kind === 'stranger-refused' && e.reason !== 'needs-code'), 'an admitted person met a stranger budget').toEqual([]);
   }, 90_000);
 
+  it('/vergeet takes the person\'s lines the inbox kept in the box\'s contact store, not only the thread\'s turns', async () => {
+    const card = cardFrom(out);
+    const before = (await botSaid(sender)).length;
+    await sender.contactThreadChannel.sendTurn({ peerAddr: card.peerAddr, threadId: card.peerAddr, text: '/vergeet' }).sent;
+    const answered = await until(async () => ((await botSaid(sender)).length > before ? true : null), { timeout: 30_000, step: 500 });
+    expect(answered, `no answer to /vergeet. Runner:\n${out.slice(-1200)}`).toBe(true);
+    const log = () => readdirSync(dataDir).filter((f) => f.startsWith('walk-log-')).flatMap((f) => readFileSync(path.join(dataDir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
+    const forgot = log().filter((e) => e.kind === 'conversation-forgotten');
+    // every message above and every reply to it was a contact turn here: well over ten of them went
+    expect(forgot.length, 'the box never reached its contact store on /vergeet').toBe(1);
+    expect(forgot[0].contactTurns, 'the contact turns stayed').toBeGreaterThan(10);
+  }, 90_000);
+
   // A threaded answer from the person the door admitted leaves on their address in a circle the box is in: proven in
   // botJoinsCircle.relay.test.js (it needs a circle with the box in it); the stranger case is in the stranger walk.
 });

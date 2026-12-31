@@ -20,6 +20,7 @@ import { encodeMembershipCodeUrl } from '../core/wizards/createGroupState.js';
 import { isPodUrl, isRelayUrl } from './connectionPoints.js';
 import { initialState, decodeInvite, finalSubmit, existingSelvesFrom, setLinkChoice, setPersona } from '../core/wizards/joinGroupState.js';
 import { rulesDocFromAnswer } from './circleRules.js';
+import { redeemMayAskOverNkn } from '../core/handlers/groupRedeem.js';
 
 /**
  * Build a `onderling-invite://` URI for an EXISTING circle so the admin can show it as a QR.
@@ -165,8 +166,13 @@ export async function buildCircleInviteUri({ callSkill, circleId, adminPeerAddr 
     // without telling them anything they need. It rides the RETURN value, for the admin's own screen.
     ...(maxRedemptions  != null ? { maxRedemptions }  : {}),
     ...(redemptionsUsed != null ? { redemptionsUsed } : {}),
-    // the admin's own screen says NKN stays on until this invite ends (never on the wire)
-    ...(nknKeptOn ? { nknKeptOn: true } : {}),
+    // the admin's own screen says NKN stays on until this invite ends (never on the wire), and who can join over it:
+    // a join over NKN reaches only a circle that keeps a shared pod (`redeemMayAskOverNkn`; the admin refuses the rest
+    // with `circle-cannot-reach-you`), so with no pod the line says nobody can join with this invite
+    ...(nknKeptOn ? {
+      nknKeptOn: true,
+      nknNotice: redeemMayAskOverNkn({ podBacked: podBacked === true && isPodUrl(podUrl) }) ? 'circle.invite.nkn_kept_on' : 'circle.invite.nkn_kept_on_no_pod',
+    } : {}),
     // …and that the invite names no relay: nobody can join it over the Nearby room or the same Wi-Fi (a join leaves as
     // the joiner's circle address, which a local network does not carry); the announcer's screen says so
     ...(isRelayUrl(relayUrl) ? {} : { noRelayPoint: true }),

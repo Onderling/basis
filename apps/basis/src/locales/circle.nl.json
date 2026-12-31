@@ -328,7 +328,11 @@
     },
     "nkn_kept_on": {
       "text": "Zonder verbindingspunt blijft NKN aan voor deze persona tot de uitnodiging afloopt. Wie je uitnodigt kan er alleen over meedoen als een eigen persona met NKN aan; anders is een verbindingspunt nodig.",
-      "doc": "Under the invite when it was made with no connection point: the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so."
+      "doc": "Under the invite when it was made with no connection point and the circle keeps a shared pod (with none: nkn_kept_on_no_pod): the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so."
+    },
+    "nkn_kept_on_no_pod": {
+      "text": "Zonder verbindingspunt blijft NKN aan voor deze persona tot de uitnodiging afloopt, maar met deze uitnodiging kan niemand meedoen: meedoen over NKN kan alleen in een kring met een gedeelde pod, en deze kring heeft er geen. Voeg een verbindingspunt toe om mensen te laten meedoen.",
+      "doc": "Under the invite when it was made with no connection point and the circle keeps no shared pod: NKN stays on for the admin persona until the invite ends (decision 2026-12-03), but the admin refuses a join over NKN into a circle without a shared pod (circle-cannot-reach-you), so nobody can join with this invite."
     },
     "hint": {
       "text": "Scan dit op het andere apparaat om lid te worden van deze kring.",

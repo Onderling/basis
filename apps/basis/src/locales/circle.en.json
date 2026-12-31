@@ -10228,9 +10228,9 @@
       "text": "Welcome to Basis",
       "doc": "First-run welcome (5.9b→batch 6): screen title."
     },
-    "bullet_items": {
-      "text": "Tasks, posts, and notes scoped to each circle.",
-      "doc": "First-run bullet 2."
+    "about": {
+      "text": "Basis is an app for people who do things together: you talk, keep tasks and lists, and ask and offer help.",
+      "doc": "The first open, under the title on both shells: what Basis is, in one plain sentence (the README's first lines)."
     },
     "start": {
       "text": "Start",
@@ -10240,13 +10240,9 @@
       "text": "I have a recovery phrase",
       "doc": "Secondary CTA → mnemonic entry."
     },
-    "notice_title": {
-      "text": "Restore comes after sign-in",
-      "doc": "Fallback notice title (only when the host wires no onRestore)."
-    },
-    "notice_body": {
-      "text": "Tap Start to get going; once you're in, open the chat (← chat) and run /restore-from-mnemonic to swap in your recovery phrase.  A boot-time restore lands in a future update.",
-      "doc": "Fallback notice body."
+    "restore_hint": {
+      "text": "Have a recovery phrase? Choose Just continue, then go to Settings → Recovery → Restore from recovery phrase.",
+      "doc": "The first open's restore line: web shows it under the doors (web has no restore at the start); the phone shows it only when the host wires no restore of its own (its start has the button). Names circle.firstOpen.continue, circle.settings_home.title, circle.settings_home.recovery and circle.mydata.restore; change it with them."
     }
   },
   "restart_required": {

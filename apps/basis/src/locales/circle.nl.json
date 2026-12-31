@@ -10223,9 +10223,9 @@
       "text": "Welkom bij Basis",
       "doc": "Eerste-start welkom: titel."
     },
-    "bullet_items": {
-      "text": "Taken, berichten en notities per kring.",
-      "doc": "Bullet 2."
+    "about": {
+      "text": "Basis is een app voor mensen die samen dingen doen: je praat met elkaar, houdt taken en lijsten bij, en vraagt en biedt hulp.",
+      "doc": "Eerste opening, onder de titel in beide shells: wat Basis is, in één gewone zin."
     },
     "start": {
       "text": "Start",
@@ -10235,13 +10235,9 @@
       "text": "Ik heb een herstelzin",
       "doc": "Secundaire knop → herstelzin invoeren."
     },
-    "notice_title": {
-      "text": "Herstellen kan na het starten",
-      "doc": "Fallback-melding titel."
-    },
-    "notice_body": {
-      "text": "Tik op Start om te beginnen; open daarna de chat (← chat) en gebruik /restore-from-mnemonic om je herstelzin in te laden.  Herstellen bij het opstarten komt in een latere update.",
-      "doc": "Fallback-melding tekst."
+    "restore_hint": {
+      "text": "Heb je een herstelzin? Kies Gewoon doorgaan en ga daarna naar Instellingen → Herstel → Herstellen met herstelzin.",
+      "doc": "De herstelregel van de eerste opening: web toont hem onder de deuren; de telefoon alleen als de host geen eigen herstel aansluit."
     }
   },
   "restart_required": {

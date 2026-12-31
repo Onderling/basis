@@ -439,7 +439,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // shell builds over this device log, so the log is where it is seen. Without this an open Decisions screen never heard a
   // vote from another device until it was left and opened again.
   // a membership statement refused only for its binding is held, ingested again when the circle's membership changes here
-  const heldBindings = createHeldBindings(); const retryHeldBindings = (cid) => { heldBindings.retry(cid, (c, st) => membershipRail?.ingest?.(c, st)).catch(() => {}); };
+  const heldBindings = createHeldBindings(); const heldCarryOn = { fn: null }; const retryHeldBindings = (cid) => { heldBindings.retry(cid, async (c, st) => { const r = await membershipRail?.ingest?.(c, st); if (r?.ok && !r.existed) await heldCarryOn.fn?.(c, st, null)?.catch?.(() => {}); return r; }).catch(() => {}); };   // …and what lands then sets off what a landing does (the peer handler's carryOn)
   try {
     opts.deviceLog?.subscribe?.((e) => {
       if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) { rosterReads.invalidate(e.circleId); circleChanged(e.circleId, 'landed'); }   // a vote can decide a removal or a role: the roster is read anew
@@ -10406,7 +10406,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     onRestoreAnswer: (fn) => restoreHold.onAnswer(fn),
     askKeyLaneFirst: keyLaneAsk.askFirst, setRestoreCatchUp: restoreAnswers.setCatchUp, circleLanesAsked: heldCircleAsk.asked,   // heldCircleHeard.js
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
-    setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed,   // membershipStored.js
+    setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed, setMembershipCarryOn: (fn) => { heldCarryOn.fn = typeof fn === 'function' ? fn : null; },   // membershipStored.js; heldBindings.js
     /** The one-circle pull of every lane, handed by the shared lane table (catchUpAfterRefusal.js). */
     setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
     setRestoredAskBack: (fn) => restoredAskBack.setSend(fn), takePeerMessage: async (env) => shellDoorRef.current?.(env),   // restoredCircleAskBack.js; a message that came inside another, through the shell's own handlers (missingAddresses.js)

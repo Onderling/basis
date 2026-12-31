@@ -49,11 +49,18 @@ describe('a role that reaches a member before the address it was signed with', (
     expect((await A.agent.callSkill('pinboard', 'setMemberRole', { groupId: G, memberWebid: B.pubKey, role: 'admin' }))?.ok).toBe(true);
     expect(await until(() => B.agent.membershipRail.storedStatements(G).some((s) => s.body?.kind === 'role'), { timeout: 3_000, step: 100 }), 'the role cannot bind yet').toBeFalsy();
 
+    // what a landing sets off (the roster, the shell, the person's other devices) runs for the held copy too
+    const carried = [];
+    const carry = B.agent.siblingCarry.carry;
+    B.agent.siblingCarry.carry = (payload, o) => { carried.push(payload); return carry(payload, o); };
+
     // now the address statements arrive: the held role lands with them
     B._routerRef.fn = (env) => (env?.payload?.subtype === 'circle-membership-catchup-batch' ? undefined : route(env));
     // only the move itself: a catch-up batch would bring the role again, and the point is the copy that already came
     for (const env of heldBack) if (env.payload?.subtype !== 'circle-membership-catchup-batch') await route(env);
     expect(await until(async () => (await row(B, A))?.circleAddresses?.includes(moved), { timeout: 15_000, step: 100 }), 'Bram took the move').toBe(true);
     expect(await until(async () => (await row(B, B))?.role === 'admin', { timeout: 15_000, step: 100 }), 'Bram is an admin on his own device').toBe(true);
+    const role = B.agent.membershipRail.storedStatements(G).find((s) => s.body?.kind === 'role');
+    expect(await until(() => carried.some((p) => p.msgId === `mem:${role.body.hash}`), { timeout: 5_000, step: 100 }), 'the held role went on to Bram\'s other devices').toBe(true);
   }, 120_000);
 });

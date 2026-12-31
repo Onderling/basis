@@ -46,6 +46,11 @@ one in ten skipped runs turns out red in CI after two weeks, the whole suite com
 - 2026-11-26, from the first two weeks measured (the retro's follow-up): of 100 red whole-suite runs the first form of
   this rung would have missed 24; 11 of them were tests that read source as text outside `test/fitness` (the Parity
   tests in `apps/basis-mobile`, the guards' self-tests). Those are in the row above since this date.
+- 2026-12-31: in `apps/basis` a related run skips the `boot-serial` project (`apps/basis/vitest.config.js`): the relay
+  walks took most of rung 1 (one walk alone 40 minutes under load). Measured on `src/core/agent/realAgent.js`: 40 min
+  27 s for 555 files before, 5 min 6 s for 318 files after. CI runs both projects unchanged; `lint-basis-test-split`
+  keeps every test file in exactly one project and every project in a CI job. A change that crosses a walk's seam
+  still runs that walk by name (rung 2); `BASIS_SERIAL=1` keeps the walks in a related run.
 
 **Reading a red suite:** run a package's suite as `node scripts/suite.mjs <package dir> [vitest args]`
 from the repo root. It prints every failing file, its failing tests and the first line of each failure, after the

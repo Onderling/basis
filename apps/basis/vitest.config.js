@@ -33,7 +33,9 @@ export function relatedRunSkipsSerial(argv = process.argv.slice(2), env = proces
   return command === 'related' && !argv.some((a) => a.startsWith('--project')) && !env.BASIS_SERIAL;
 }
 const SKIP_SERIAL = relatedRunSkipsSerial();
-if (SKIP_SERIAL) {
+// vitest loads this file twice in one run; the note is said once
+if (SKIP_SERIAL && !process.env.BASIS_SERIAL_SKIP_SAID) {
+  process.env.BASIS_SERIAL_SKIP_SAID = '1';
   console.warn('basis: this related run skips the boot-serial project (the relay walks): CI runs them; run one by name, or set BASIS_SERIAL=1');
 }
 

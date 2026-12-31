@@ -76,7 +76,7 @@ export const agentsManifest = {
         slash: { command: '/agents' },
         chat: {
           reply: 'list',
-          hint:  'List your registered agents (devices + delegated agents), newest signing first. '
+          hint:  'List your personas (the default included) and the agents you installed, newest signing first; a persona row holds its devices. '
                + 'Shows name, role, status (active), and when each was last seen. Revoked agents are omitted. Read-only.',
         },
       },
@@ -125,9 +125,9 @@ export const agentsManifest = {
         slash: { command: '/agent-skill' },
         chat: {
           reply: 'text',
-          hint:  'Show or hide one of an agent\'s skills — agent-wide (owner) or inside one circle '
-               + '(admin, hide only). This changes what OTHERS SEE in catalogues and cards; it does not '
-               + 'restrict what the agent may do — a grant does that.',
+          hint:  'Show or hide one skill (skillId) of an agent (agentId): exposed true or false, agent-wide (owner) or inside one circle '
+               + '(circleId, admin, hide only). It changes what OTHERS SEE in catalogues and cards, not what the agent may do. '
+               + 'As composed today it is always refused (agent-wide needs a signer, per circle an admin flag).',
         },
       },
     },
@@ -143,7 +143,7 @@ export const agentsManifest = {
       surfaces: {
         chat: {
           reply: 'list',
-          hint:  'List an agent\'s skills with whether each is currently advertised (optionally as seen '
+          hint:  'List the skills of an agent (agentId) with whether each is currently advertised (optionally as seen '
                + 'in one circle). Read-only.',
         },
       },
@@ -199,7 +199,7 @@ export const agentsManifest = {
         // object. Declared as a string alone, the waist refused every picture, and Mij swallowed the refusal.
         { name: 'value', kind: 'object', schema: { type: ['string', 'object'] } },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'Set a coarse property (e.g. place) on a profile — curated once, reusable across apps.' } },
+      surfaces: { chat: { reply: 'record', hint: 'Set a coarse property (key, e.g. place) on a persona (id), curated once, reusable across apps.' } },
     },
     {
       id:        'getProfileProperties', visibility: 'authenticated', group: 'data',
@@ -208,7 +208,7 @@ export const agentsManifest = {
       params: [
         { name: 'id', kind: 'string', required: true, schema: { minLength: 1 } },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'Read a profile\'s properties (own/inherit).' } },
+      surfaces: { chat: { reply: 'record', hint: 'Read the properties of a persona (id), own or inherited.' } },
     },
     /* How far the person's own "+" goes for a persona (`_plus.ceiling`, @onderling/agent-registry plusCeiling.js):
      * 0 hidden, 1 looks things up, 2 also the person's own things, 3 also a circle's after their yes on a card. Set on the
@@ -279,7 +279,7 @@ export const agentsManifest = {
         { name: 'text', kind: 'string' },
         { name: 'tags', kind: 'string' },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'Set a personal driver (goal/hobby/…) on a profile: a phrase + comma-separated tags.' } },
+      surfaces: { chat: { reply: 'record', hint: 'Set a personal driver (key: a goal, a hobby) on a persona (id): a phrase + comma-separated tags.' } },
     },
     {
       // Taking a driver off again (an offering, an interest, a goal): only a driver key; any other property is refused.
@@ -291,7 +291,7 @@ export const agentsManifest = {
         { name: 'id',  kind: 'string', required: true, schema: { minLength: 1 } },
         { name: 'key', kind: 'string', required: true, schema: { minLength: 1 } },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'Remove a personal driver (an offering, an interest, a goal) from a profile, by its key.' } },
+      surfaces: { chat: { reply: 'record', hint: 'Remove a personal driver (an offering, an interest, a goal) from a persona (id), by its key.' } },
     },
     {
       id:        'getProfileDrivers', visibility: 'authenticated', group: 'data',
@@ -300,7 +300,7 @@ export const agentsManifest = {
       params: [
         { name: 'id', kind: 'string', required: true, schema: { minLength: 1 } },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'Read a profile\'s personal drivers.' } },
+      surfaces: { chat: { reply: 'record', hint: 'Read the personal drivers of a persona (id).' } },
     },
     /* Registry restore-data — record a per-circle membership ({handle, address, …}) on a profile so a
      * restored device knows its circles + the handle it used. The join wizard writes through this on a
@@ -321,7 +321,7 @@ export const agentsManifest = {
         // join: a mask set later on a circle that already heard a display name leaves that name in the fold there
         { name: 'chosenName', kind: 'object' },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'Record a per-circle membership on a profile (restore-data).' } },
+      surfaces: { chat: { reply: 'record', hint: 'Machinery the join does itself: record that a persona (id) is a member of a circle (circleId); this device then acts as it there.' } },
     },
     /* …and its removal: a circle the person LEFT comes off the restore-data (2026-09-22), or a restored device
      * re-opens it. The agent's leave writes through this; a leave that follows a sibling's does too. */
@@ -337,7 +337,7 @@ export const agentsManifest = {
         { name: 'id',       kind: 'string', required: true, schema: { minLength: 1 } },
         { name: 'circleId', kind: 'string', required: true, schema: { minLength: 1 } },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'Take a per-circle membership off a profile (the person left that circle).' } },
+      surfaces: { chat: { reply: 'record', hint: 'Take the membership of a circle (circleId) off a persona (id): the person left that circle.' } },
     },
 
     /* Personas — persist what a persona SHARES per context (circle/project). The general per-persona version
@@ -358,7 +358,7 @@ export const agentsManifest = {
         // "people may ask me" about an offering shown in that circle: a question about it lands in the person's list
         { name: 'requestable', kind: 'boolean' },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'Choose whether a persona shares a property in a given circle/context.' } },
+      surfaces: { chat: { reply: 'record', hint: 'Choose whether a persona (id) shares a property (key) in a given circle or context (contextId).' } },
     },
     {
       id:        'getProfileDisclosure', visibility: 'authenticated', group: 'data',
@@ -367,7 +367,7 @@ export const agentsManifest = {
       params: [
         { name: 'id', kind: 'string', required: true, schema: { minLength: 1 } },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'Read a persona\'s per-context disclosure policy.' } },
+      surfaces: { chat: { reply: 'record', hint: 'Read the sharing choices of a persona (id), circle by circle: the choices, not the values.' } },
     },
     {
       id:        'getPersonaView', visibility: 'authenticated', group: 'data',
@@ -376,7 +376,7 @@ export const agentsManifest = {
       params: [
         { name: 'id', kind: 'string', required: true, schema: { minLength: 1 } },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'The "About me" view — a persona\'s properties + per-context sharing in one call.' } },
+      surfaces: { chat: { reply: 'record', hint: 'The "About me" view of a persona (id): its properties + per-context sharing in one call.' } },
     },
     {
       id:        'getPersonaRelease', visibility: 'authenticated', group: 'data',
@@ -387,7 +387,7 @@ export const agentsManifest = {
         { name: 'contextId', kind: 'string', required: true, schema: { minLength: 1 } },
         { name: 'keys',      kind: 'string' },
       ],
-      surfaces: { chat: { reply: 'record', hint: 'What a persona would share in a circle (its release for that context).' } },
+      surfaces: { chat: { reply: 'record', hint: 'What a persona (id) would share in a circle (contextId): its release for that context.' } },
     },
 
     /* ── CONTROL ops ─────────────────────────────────────────────────
@@ -554,9 +554,8 @@ export const agentsManifest = {
         slash: { command: '/agent-catalogue' },
         chat: {
           reply: 'list',
-          hint:  'List the curated agent catalogue: installable agents (id, name, description, '
-               + 'the skills each declares). Read-only. Until the community catalogue ships this '
-               + 'may be empty/placeholder — use installAgent with a pasted card to install '
+          hint:  'List the agent catalogue: today two example entries with made-up keys, which cannot be installed '
+               + '(installing one registers a dead entry). Read-only. Use installAgent with a pasted card to install '
                + 'from any source.',
         },
       },
@@ -640,7 +639,7 @@ export const agentsManifest = {
       surfaces: {
         chat: {
           reply: 'record',
-          hint:  'Restore a circle pod resource to a previous version (by uri + version ts/id '
+          hint:  'Restore a resource of a circle (circleId) pod to a previous version (by uri + version ts/id '
                + 'from listDataVersions). Overwrites the CURRENT content — but undoably: the '
                + 'current state is snapshotted first (snapshotMsBeforeRestore), so a wrong '
                + 'restore can itself be restored. Use to recover data corrupted or deleted by '

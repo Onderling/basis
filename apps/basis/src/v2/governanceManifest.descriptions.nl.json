@@ -1,10 +1,10 @@
 {
   "governance.propose": {
-    "what": "Doe een voorstel in de kring.",
+    "what": "Leg vast dat er een voorstel in de kring is gedaan.",
     "params": {}
   },
   "governance.vote": {
-    "what": "Stem voor of tegen een voorstel.",
+    "what": "Leg een stem voor of tegen een voorstel vast.",
     "params": {}
   },
   "governance.resolve": {
@@ -12,19 +12,19 @@
     "params": {}
   },
   "governance.policyUpdate": {
-    "what": "Leg als beheerder vast hoe de kring werkt.",
+    "what": "Leg vast dat een beheerder heeft bepaald hoe de kring werkt.",
     "params": {}
   },
   "governance.rulesUpdate": {
-    "what": "Vervang als beheerder de regels van de kring.",
+    "what": "Leg vast dat een beheerder de regels van de kring heeft vervangen.",
     "params": {}
   },
   "governance.reportFile": {
-    "what": "Meld een bericht of een lid bij de beheerders, met een reden.",
+    "what": "Leg een melding over een bericht, een chatbericht of een lid vast voor de beheerders, met een reden.",
     "params": {}
   },
   "governance.reportResolve": {
-    "what": "Sluit als beheerder een melding.",
+    "what": "Leg vast dat een beheerder een melding heeft gesloten.",
     "params": {}
   }
 }

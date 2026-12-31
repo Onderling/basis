@@ -1,10 +1,10 @@
 {
   "items.snapshot": {
-    "what": "Send an item's new state to the circle.",
+    "what": "Record an item's new state for the circle.",
     "params": {}
   },
   "items.remove": {
-    "what": "Tell the circle an item is gone.",
+    "what": "Record that an item is gone.",
     "params": {}
   }
 }

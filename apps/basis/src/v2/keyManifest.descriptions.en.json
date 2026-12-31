@@ -1,10 +1,10 @@
 {
   "keys.establish": {
-    "what": "Make the circle's first key.",
+    "what": "Record the circle's first key.",
     "params": {}
   },
   "keys.rotate": {
-    "what": "Replace the circle's key with a new one.",
+    "what": "Record that the circle's key was replaced.",
     "params": {}
   }
 }

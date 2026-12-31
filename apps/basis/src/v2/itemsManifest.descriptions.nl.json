@@ -1,10 +1,10 @@
 {
   "items.snapshot": {
-    "what": "Stuur de nieuwe stand van een item naar de kring.",
+    "what": "Leg de nieuwe stand van een item voor de kring vast.",
     "params": {}
   },
   "items.remove": {
-    "what": "Laat de kring weten dat een item weg is.",
+    "what": "Leg vast dat een item weg is.",
     "params": {}
   }
 }

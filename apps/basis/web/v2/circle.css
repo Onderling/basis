@@ -1689,11 +1689,13 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .circle-intro__sub, .circle-intro__mode-head { color: var(--ink-soft); font-size: 0.9em; }
 .circle-intro__mode-head { margin: 4px 0 0; }
 
-/* THE FIRST OPEN (firstOpen.js): the welcome's title, one line, three doors stacked */
+/* THE FIRST OPEN (firstOpen.js): the welcome's title, what Basis is, one line, three doors stacked, the restore line */
 .circle-first-open { display: flex; flex-direction: column; gap: 12px; max-width: 28rem; margin: 15vh auto 0; padding: 0 16px; }
 .circle-first-open__title { margin: 0; }
+.circle-first-open__about { margin: 0; line-height: 1.5; }
 .circle-first-open__lead { margin: 0 0 8px; line-height: 1.5; }
 .circle-first-open__door { width: 100%; }
+.circle-first-open__restore { margin: 8px 0 0; line-height: 1.5; font-size: 0.9em; color: var(--ink-soft); }
 
 /* THE ROOM CHAT: each line says who and when (nearbyChatLines), small and soft above the words */
 .circle-nearby__chat-meta { font-size: 12px; color: var(--ink-soft); }

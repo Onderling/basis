@@ -39,3 +39,24 @@ describe('FITNESS — the circle bot\'s model route: one source, both shells', (
     });
   }
 });
+
+// Where each shell builds the circle bot's policy. The phone did scope the bot's tool list by the circle's apps (else
+// the build's CIRCLE_LLM_APPS) and web did not, so web offered every app's ops (ledger L2183).
+const POLICY_SITES = [
+  { name: 'web (circleApp.js)', src: read('../../web/v2/circleApp.js') },
+  { name: 'phone (CircleDetailScreen.js)', src: read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js') },
+];
+
+describe('FITNESS — the circle bot\'s llmTool and app scope: one decision, both shells', () => {
+  for (const { name, src } of POLICY_SITES) {
+    it(`${name} takes the bot's policy from the shared circleBotPolicy`, () => {
+      expect(src).toMatch(/circleBotPolicy\(/);
+      expect(src).toMatch(/import \{[^}]*\bcircleBotPolicy\b[^}]*\} from '[^']*\/src\/v2\/circleLlmEnv\.js'/);
+    });
+
+    it(`${name} decides neither fallback itself (no own reading of CIRCLE_LLM_APPS or of a stored llmTool)`, () => {
+      expect(src).not.toMatch(/CIRCLE_LLM_APPS\.length/);
+      expect(src).not.toMatch(/typeof raw\.llmTool === 'string'/);
+    });
+  }
+});

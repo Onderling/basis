@@ -144,6 +144,7 @@ import {
   CIRCLE_LLM_BASEURL, CIRCLE_LLM_POLICY, CIRCLE_LLM_APPS, CIRCLE_LLM_MODEL, CIRCLE_EMBED_BASEURL,
   CIRCLE_EMBED_MODEL, CIRCLE_LLM_TIMEOUT_MS, CIRCLE_BOT_NAME,
 } from './circleLlmEnv.js';
+import { circleBotPolicy } from '../../../../basis/src/v2/circleLlmEnv.js';   // which llmTool and app scope the circle bot runs on, as on web
 import PersonaEditor from './PersonaEditor.js';
 
 // F-retrieve persistence (web parity): one app-level StorageBackend for the
@@ -1304,27 +1305,28 @@ function CircleDetail({
 
   // B (per-circle policy) — THIS circle's llmTool is authoritative (same basis.circlePolicy.<id> store the
   // settings screen writes). Unset → the deployment default CIRCLE_LLM_POLICY. Reloads per circle.
-  const [circleLlmPolicy, setCircleLlmPolicy] = useState(CIRCLE_LLM_POLICY);
-  // This circle's app scope for the LLM tool list (the S6.C per-circle apps). Empty → fall back to the
-  // deployment env default (CIRCLE_LLM_APPS), else all apps. Per-circle so a household circle offers
-  // household tools while a chores circle offers its own — not a blunt global switch.
-  const [circleApps, setCircleApps] = useState([]);
+  // This circle's app scope for the LLM tool list (the S6.C per-circle apps), so a household circle offers
+  // household tools while a chores circle offers its own. Which wins (the circle's own, else the build's, else
+  // every app) is the shared circleBotPolicy, as on web.
+  const [storedCirclePolicy, setStoredCirclePolicy] = useState(null);
   useEffect(() => {
     let alive = true;
-    if (!circle?.id) { setCircleLlmPolicy(CIRCLE_LLM_POLICY); setCircleApps([]); return undefined; }
+    if (!circle?.id) { setStoredCirclePolicy(null); return undefined; }
     AsyncStorage.getItem(`${storageName('circlePolicy')}${circle.id}`)
       .then((s) => {
         if (!alive) return;
         let raw = null;
         try { raw = s ? JSON.parse(s) : null; } catch { raw = null; }
-        setCircleLlmPolicy(raw && typeof raw.llmTool === 'string' ? raw.llmTool : CIRCLE_LLM_POLICY);
-        setCircleApps(Array.isArray(raw?.apps) ? raw.apps.filter((a) => typeof a === 'string' && a) : []);
+        setStoredCirclePolicy(raw);
       })
-      .catch(() => { if (alive) { setCircleLlmPolicy(CIRCLE_LLM_POLICY); setCircleApps([]); } });
+      .catch(() => { if (alive) setStoredCirclePolicy(null); });
     return () => { alive = false; };
   }, [circle?.id]);
-  // Per-circle apps win; deployment env is the fallback; neither → all apps (undefined → no scoping).
-  const llmApps = circleApps.length ? circleApps : (CIRCLE_LLM_APPS.length ? CIRCLE_LLM_APPS : null);
+  const botPolicy = useMemo(
+    () => circleBotPolicy(storedCirclePolicy, { policy: CIRCLE_LLM_POLICY, apps: CIRCLE_LLM_APPS }),
+    [storedCirclePolicy],
+  );
+  const circleLlmPolicy = botPolicy.llmTool;
 
   // B (circle bot) — the circle composer router: slash command → dispatch; free text addressed to the
   // bot (when the circle's LLM route is on) → interpret → dispatch; everything else → normal circle
@@ -1355,7 +1357,7 @@ function CircleDetail({
     lang: lang(),
     // Circle policy is authoritative (this circle's own llmTool); 'user' delegates to the member default.
     // `apps` scopes the LLM's tool list to the relevant app origins (per-circle policy.apps, env fallback).
-    policy: { llmTool: circleLlmPolicy, ...(llmApps ? { apps: llmApps } : {}) },
+    policy: botPolicy,
     userDefault: { mode: llmRuntime.mode },
     llmProviders: llmRuntime.llmProviders,
     interpret: interpretToCommand,
@@ -1420,7 +1422,7 @@ function CircleDetail({
       dispatchReady: (cmd) => runCircleCommandResolved(cmd),
       catalogue,
     }),
-  }), [catalogue, clarify, circle?.id, resolveSkill, appendCircleMessage, broadcastFanOut, llmRuntime, hasEmbedProvider, circleLlmPolicy, llmApps, handleCircleBulk, runCircleCommandResolved, rawCallSkill, capabilityDenyFor]);
+  }), [catalogue, clarify, circle?.id, resolveSkill, appendCircleMessage, broadcastFanOut, llmRuntime, hasEmbedProvider, botPolicy, handleCircleBulk, runCircleCommandResolved, rawCallSkill, capabilityDenyFor]);
   circleBotRef.current = circleBot;
 
   // ── Task #13 — onboarding-as-bot-chat + standing help Q&A (thin twin of web circleApp.js) ──────────

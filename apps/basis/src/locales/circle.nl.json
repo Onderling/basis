@@ -4033,7 +4033,7 @@
       "doc": "The no-admin-online notice at join (J-NP2). Without it this failure is indistinguishable from a broken invite, and nobody retries."
     },
     "join_no_admin_reasking": {
-      "text": "Er heeft nog geen beheerder geantwoord. Dit apparaat vraagt het zelf opnieuw tot de uitnodiging verloopt; je kunt het ook zelf opnieuw proberen.",
+      "text": "Er is nu geen beheerder online. De uitnodiging blijft geldig, en dit apparaat vraagt het zelf opnieuw tot die verloopt; je kunt het ook zelf opnieuw proberen.",
       "doc": "The no-admin notice at join when the device keeps asking the admin again by itself (joinReask.js): her answer may have been lost, and the join completes once she answers."
     },
     "join_no_own_route": {

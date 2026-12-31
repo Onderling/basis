@@ -69,6 +69,30 @@ export function addressStatementsOf(spineStatements = []) {
 }
 
 /**
+ * The address statements a member said on the lane that a TRAIL-ONLY read (a binding verifier's) may take as theirs.
+ * That read has no spine to read them against, so each one is taken only on the member's WORD as it stands now: a
+ * `memberProof` at the member's current person key (the same fold of `person-key` statements the roster runs, given the
+ * same join pairs) that verifies for this address under that key. No person key known: none is taken. A word that does
+ * not parse, an older version, another key's: refused. A statement signed by an address that a retirement names is
+ * refused too: a device a re-key cut off still holds that address, and what it says is not the member's.
+ *
+ * @param {object[]} statements  the lane's landed bodies
+ * @param {{ personKeyStatements?: object[], joinPairs?: object|null, retirements?: object[], circleId?: string|null }} [opts]
+ * @returns {object[]}  the statements to take (each `addressStatementsOf`-shaped)
+ */
+export function wordedLaneAddresses(statements, { personKeyStatements = [], joinPairs = null, retirements = [], circleId = null } = {}) {
+  const personKeys = foldPersonKeys(Array.isArray(personKeyStatements) ? personKeyStatements : [], joinPairs ?? {});
+  const retired = new Set((Array.isArray(retirements) ? retirements : []).filter((r) => r?.kind === 'address-revoke' && typeof r.subject === 'string').map((r) => r.subject));
+  return addressStatementsOf(statements).filter((st) => {
+    const pk = personKeys.get(st.subject);
+    const { address, memberProof } = st.payload;
+    if (!pk || typeof memberProof !== 'string' || memberProofVersion(memberProof) !== pk.version) return false;
+    if (typeof st.authorKey === 'string' && retired.has(st.authorKey)) return false;
+    return verifyMemberProof({ circleId: st.circleId ?? circleId, memberWebid: st.subject, circleAddress: address, memberProof }, pk);
+  });
+}
+
+/**
  * EVERY ADDRESS THIS CIRCLE'S FOLD EVER BOUND, read off the fold's own inputs and its rows: a founder's, a joiner's (and
  * the admin's as the joiner recorded it), a member's own address statement, the address a join names, a retired one,
  * and every address on a row. A removed member's stays in it (their redemption is still in the trail), and so does an

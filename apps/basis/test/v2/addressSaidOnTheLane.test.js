@@ -74,6 +74,45 @@ describe('an address said on the membership lane', () => {
     expect((await bothReads([said(n, { memberProof: null })], [moved])).verifiers, 'no word').not.toContain(n.address);
   });
 
+  // a word that is no word: none of these parses as the member's, so none may vouch (they were once taken as strings)
+  const JUNK = ['', 'x', '0:AAAA', 'v2:AAAA', ' 2:AAAA'];
+  const NEXT_SEED = new Uint8Array(32).fill(7);
+  // (a function: the founder is made in beforeAll)
+  const movedTo2 = () => ({ hash: 'p2', kind: 'person-key', author: FOUNDER, authorKey: 'key-create', subject: FOUNDER, parentHash: 'c0', deps: [], payload: { version: 2, pubKey: personKeyPubKeyB64(NEXT_SEED), authorRef: FOUNDER }, circleId: CIRCLE });
+
+  it('…not on a word that is no word, with the person key moved on or not', async () => {
+    for (const memberProof of JUNK) {
+      const n = next();
+      for (const revokes of [[], [movedTo2()]]) {
+        const st = said(n); st.payload.memberProof = memberProof;
+        const { verifiers } = await bothReads([st], revokes);
+        expect(verifiers, `the word ${JSON.stringify(memberProof)} ${revokes.length ? 'after' : 'before'} the re-key`).not.toContain(n.address);
+      }
+    }
+  });
+
+  it('…not on a word of another key, though the person key never moved', async () => {
+    const n = next();
+    expect((await bothReads([said(n, { memberProof: word(n.address, new Uint8Array(32).fill(3)) })])).verifiers).not.toContain(n.address);
+  });
+
+  it('…not an address a lost device said for itself before the re-key: after it, the address does not bind', async () => {
+    // the lost device holds the address being left and the person key before; it says an address of its own making
+    const left = 'key-left';
+    const mine = next();
+    const planted = { ...said(mine), authorKey: left };
+    const retire = { hash: 'r0', kind: 'address-revoke', author: FOUNDER, authorKey: 'key-create', subject: left, parentHash: 'c0', deps: [], payload: { authorRef: FOUNDER }, circleId: CIRCLE };
+    const moved = movedTo2();
+    for (const memberProof of [word(mine.address), ...JUNK]) {
+      planted.payload = { ...planted.payload, memberProof };
+      expect((await bothReads([planted], [moved, retire])).verifiers, `with the word ${JSON.stringify(memberProof).slice(0, 12)}`).not.toContain(mine.address);
+    }
+    // …nor with a word of the current key, from the address the retirement names
+    planted.payload = { ...planted.payload, memberProof: signMemberProof({ version: 2, seed: NEXT_SEED }, CIRCLE, mine.address, FOUNDER) };
+    expect((await bothReads([planted], [moved, retire])).verifiers).not.toContain(mine.address);
+    expect((await bothReads([{ ...planted, authorKey: 'key-create' }], [moved, retire])).verifiers, 'the control: the member\'s own device').toContain(mine.address);
+  });
+
   it('…and not once it is retired: deny-wins, in both reads', async () => {
     const n = next();
     const revoke = { hash: 'r1', kind: 'address-revoke', author: FOUNDER, authorKey: n.address, subject: n.address, parentHash: 'a1', deps: [], payload: { authorRef: FOUNDER }, circleId: CIRCLE };

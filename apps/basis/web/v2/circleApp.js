@@ -98,6 +98,7 @@ import { discoverPodRoot, createPodWriter } from '../../src/web/podStorage.js';
 // order — one list, shared with the mobile shell.
 import { catalogueManifests } from '../../src/v2/manifestSources.js';
 import { buildCircleLlmProviders } from '../../src/v2/circleLlmProviders.js';
+import { circleLlmEnv } from '../../src/v2/circleLlmEnv.js';   // the circle bot's model route from the build variables, one decision for both shells
 import { interpretToCommand } from '../../src/v2/interpretCommand.js';
 import { DEVELOPER_PARAM_KEY, POD_MEMBER_LISTS_PARAM_KEY } from '../../src/v2/paramsService.js';
 import { createRelayPrefStore, localStorageRelayIo, resolveRelayUrl } from '../../src/v2/relayPref.js';
@@ -1733,26 +1734,31 @@ let noticeboardRefreshHook = null;
 const absLocalBase = (v) => (typeof v === 'string' && v.startsWith('/') && typeof window !== 'undefined' && window.location)
   ? window.location.origin + v
   : v;
-const CIRCLE_LLM_BASEURL   = absLocalBase(import.meta.env?.VITE_CIRCLE_LLM_BASEURL ?? null);
-const CIRCLE_LLM_MODEL     = import.meta.env?.VITE_CIRCLE_LLM_MODEL ?? undefined;
-// Per-call LLM timeout. The provider's 12s default is fine for a fast cloud/enclave model
-// but aborts a local model's cold-start (qwen2.5:7b warms up in 30–60s) → the bot silently
-// drops to "basic mode". Default generous (90s) for the local case; override via env.
-const CIRCLE_LLM_TIMEOUT_MS = Number(import.meta.env?.VITE_CIRCLE_LLM_TIMEOUT_MS ?? 90000) || 90000;
+// The circle bot's model route: this shell reads its build variables (each named literally, so Vite inlines it) and
+// the shared circleLlmEnv decides the defaults, the fallbacks and the timeout, the same for the phone.
+const CIRCLE_LLM = circleLlmEnv({
+  LLM_BASEURL: absLocalBase(import.meta.env?.VITE_CIRCLE_LLM_BASEURL ?? null),
+  LLM_MODEL: import.meta.env?.VITE_CIRCLE_LLM_MODEL,
+  LLM_TIMEOUT_MS: import.meta.env?.VITE_CIRCLE_LLM_TIMEOUT_MS,
+  LLM_APIKEY: import.meta.env?.VITE_CIRCLE_LLM_APIKEY,
+  LLM_POLICY: import.meta.env?.VITE_CIRCLE_LLM_POLICY,
+  LLM_APPS: import.meta.env?.VITE_CIRCLE_LLM_APPS,
+  EMBED_BASEURL: import.meta.env?.VITE_CIRCLE_EMBED_BASEURL,
+  EMBED_MODEL: import.meta.env?.VITE_CIRCLE_EMBED_MODEL,
+  EMBED_APIKEY: import.meta.env?.VITE_CIRCLE_EMBED_APIKEY,
+  BOT_NAME: import.meta.env?.VITE_CIRCLE_BOT_NAME,
+});
+const CIRCLE_LLM_BASEURL   = CIRCLE_LLM.baseUrl;
+const CIRCLE_LLM_MODEL     = CIRCLE_LLM.model;
+const CIRCLE_LLM_TIMEOUT_MS = CIRCLE_LLM.timeoutMs;
 // The build this tab runs — the tag the publish baked in ('' on a dev server). Shown under Mij; compared with the
 // site's version.json at boot and on every return to the tab, so a tab left open does not silently run last week.
 const APP_VERSION = String(import.meta.env?.VITE_APP_VERSION ?? '');
-// F-retrieve tier-2 embeddings — defaults to the LLM base (the enclave serves both
-// /v1/chat/completions + /v1/embeddings), so semantic RAG rides the same trust
-// boundary unless explicitly pointed elsewhere. Model defaults to the provider's
-// (qwen3-embedding-4b) when unset; null base → semantic stays inert (tier-1 lexical).
-const CIRCLE_EMBED_BASEURL = import.meta.env?.VITE_CIRCLE_EMBED_BASEURL ?? CIRCLE_LLM_BASEURL;
-const CIRCLE_EMBED_MODEL   = import.meta.env?.VITE_CIRCLE_EMBED_MODEL ?? undefined;
-// Bearer key for an OpenAI-compatible gateway behind the LLM/embed base — notably
-// the Privatemode loopback proxy's project key. Unset → local Ollama (no auth).
-// Embeddings default to the same key (same enclave serves chat + /v1/embeddings).
-const CIRCLE_LLM_APIKEY    = import.meta.env?.VITE_CIRCLE_LLM_APIKEY ?? null;
-const CIRCLE_EMBED_APIKEY  = import.meta.env?.VITE_CIRCLE_EMBED_APIKEY ?? CIRCLE_LLM_APIKEY;
+// Embeddings: the model defaults to the provider's (qwen3-embedding-4b) when unset.
+const CIRCLE_EMBED_BASEURL = CIRCLE_LLM.embedBaseUrl;
+const CIRCLE_EMBED_MODEL   = CIRCLE_LLM.embedModel;
+const CIRCLE_LLM_APIKEY    = CIRCLE_LLM.apiKey;
+const CIRCLE_EMBED_APIKEY  = CIRCLE_LLM.embedApiKey;
 // T3a — optional relay (ws://|wss://). When set, the agent connects relay ALONGSIDE NKN and the
 // RoutingStrategy picks the best route per peer (relay > nkn). Unset → NKN-only (unchanged).
 // In-app override: the relay URL set in Settings → Mij wins over the env var, so the relay is
@@ -1930,8 +1936,8 @@ function currentTransportState() {
 // bucket (single-device), so the working sealed-attach path is unchanged until the R2
 // bucket + relay blob-gate mount are stood up (infra: Frits' action).
 const CIRCLE_MEDIA_EDGE_URL = import.meta.env?.VITE_CIRCLE_MEDIA_EDGE_URL ?? null;
-const CIRCLE_BOT_NAME      = import.meta.env?.VITE_CIRCLE_BOT_NAME ?? 'assistant';
-const CIRCLE_LLM_POLICY    = import.meta.env?.VITE_CIRCLE_LLM_POLICY ?? 'user';
+const CIRCLE_BOT_NAME      = CIRCLE_LLM.botName;
+const CIRCLE_LLM_POLICY    = CIRCLE_LLM.policy;
 // Theme B — the settings-chatbot template. HQ can host an updated (open-source)
 // one at this URL; we fall back to the bundled DEFAULT_SETTINGS_TEMPLATE.
 const SETTINGS_TEMPLATE_URL = import.meta.env?.VITE_SETTINGS_TEMPLATE_URL ?? null;

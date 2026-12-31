@@ -485,7 +485,7 @@ import { createContactDmStore } from '../../src/v2/contactDmStore.js';
 import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachmentBlobStore.js';
 import {
   outOfCircleShareOffered,
-  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, shareAudience, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
+  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, shareAudience, shareAudienceKeys, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
   shareErrorStatusKey, writableStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
@@ -658,15 +658,9 @@ async function _circleMemberWebidsOf(circleId) {
 async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recipient, recipients } = {}) {
   // who it is granted to: the one shared decision both shells call (named recipients, else the target's members)
   const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: _circleMemberWebidsOf });
-  // resolve each recipient's SEALING PUBLIC KEY from the TARGET circle's roster, so a cross-circle
-  // recipient (NOT in the source's group key) can decrypt the re-sealed content. A recipient missing from the
-  // target roster resolves to no key ⇒ deny-by-default (dropped from the re-seal; the grant hook still refuses
-  // a keyless recipient-seal). Best-effort: a plaintext/unprovisioned source just gets an empty key set.
-  const whoList = who ?? [];
-  let recipientKeys = [];
-  try {
-    recipientKeys = (await Promise.all(whoList.map((w) => recipientSealKeyFor(toCircleId, w)))).filter(Boolean);
-  } catch { recipientKeys = []; }
+  // each one's SEALING PUBLIC KEY from the TARGET circle's rosters (shared `shareAudienceKeys`, as the phone): a
+  // recipient no roster has a key for gets none, so the grant refuses them rather than guessing
+  const recipientKeys = await shareAudienceKeys({ who, toCircleId, rostersOf: _circleRostersOf });
   return shareItemAcrossCircles({
     resolveService: _circleServiceFor,
     enforcementFor: _shareEnforcementFor,
@@ -748,34 +742,25 @@ async function _shareEnforcementFor(circleId) {
 }
 
 /**
- * share-policy — resolve a recipient's SEALING PUBLIC KEY from the TARGET circle's roster (the
- * redemption trail the control agent already holds). NO publish, NO WebID network resolution (per
- * ADVICE-cross-circle-sharing-key-model.md): the circle-scoped key is already local. Two roster sources,
- * both circle-scoped:
- *   1. the circle's control-agent roster (`ensureCirclePod → controlAgent.members()` → {webId, publicKey}) —
- *      the exact keys the circle wraps its group key to, and
+ * share-policy — the TARGET circle's rosters a recipient's SEALING PUBLIC KEY is read from, in order, for the shared
+ * `shareAudienceKeys` (no publish, no WebID network resolution: the circle-scoped key is already local):
+ *   1. the circle's control-agent roster (`ensureCirclePod → controlAgent.members()` → {webId, publicKey}): the exact
+ *      keys the circle wraps its group key to, and
  *   2. pinboard `listGroupMembers` ({webid, sealingPublicKey}), the authoritative redemption roster.
- * Returns null when the recipient isn't in the target roster ⇒ deny-by-default: no re-seal, their share is
- * refused (consistent with the existing `share-grant-failed`).
- *
+ * A recipient in neither has no key: deny-by-default, their share is refused (`share-grant-failed`).
  * @param {string} circleId  the TARGET circle to share INTO
- * @param {string} webId     the recipient's WebID
- * @returns {Promise<string|null>}
+ * @returns {Promise<Array<unknown>>}
  */
-async function recipientSealKeyFor(circleId, webId) {
-  if (!circleId || !webId) return null;
-  // 1. Control-agent roster (in-app, circle-scoped) — the group-key recipient public keys.
+async function _circleRostersOf(circleId) {
+  const rosters = [];
+  // 1. the circle pod's control agent (in-app, circle-scoped): the group-key recipients' public keys
   try {
     const prod = await ensureCirclePod(circleId, await _circlePolicy(circleId));
-    const members = typeof prod?.controlAgent?.members === 'function' ? prod.controlAgent.members() : [];
-    const k = recipientSealKeyFromMembers(members, webId);
-    if (k) return k;
-  } catch { /* fall through to the pinboard roster */ }
-  // 2. pinboard listGroupMembers — the redemption roster carries each joiner's sealingPublicKey.
-  try {
-    const res = await resolveSkill('listGroupMembers', { groupId: circleId });
-    return recipientSealKeyFromMembers(res, webId);
-  } catch { return null; }
+    rosters.push(typeof prod?.controlAgent?.members === 'function' ? prod.controlAgent.members() : []);
+  } catch { /* the pinboard roster below */ }
+  // 2. pinboard listGroupMembers: the redemption roster carries each joiner's sealingPublicKey
+  try { rosters.push(await resolveSkill('listGroupMembers', { groupId: circleId })); } catch { /* none */ }
+  return rosters;
 }
 
 /**
@@ -868,7 +853,7 @@ import { buildCircleEmbedProviders } from '../../src/v2/circleEmbedProviders.js'
 import { resolveCircleEmbedder } from '../../src/v2/embedPicker.js';
 import { quickCreateCircle } from '../../src/v2/circleCreate.js';
 import { setActiveCircle, getActiveCircle, subscribeActiveCircle } from '../../src/v2/activeCircle.js';
-import { normalizeCircleMembers, recipientSealKeyFromMembers } from '@onderling/kring-host/circleMembers';
+import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
 import { buildFindExtras } from '../../src/v2/offeringFit.js';
 import { executeBulkDispatch } from '../../src/bulkOps.js';
 import { mergeCirclePolicy, mergeMemberOverride, settingsSaveNeedsProposal, policyPatch } from '../../src/v2/circlePolicy.js';

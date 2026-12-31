@@ -24,7 +24,7 @@
 import { shareIntoAudience, resolveSharedRef, listShared, unsealItem, isCanonicalPosture, shareContainerTree } from '@onderling/item-store';
 import { gateRefusalKey } from './circleActGate.js';
 import { normalizeCirclePolicy } from './circlePolicy.js';
-import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
+import { normalizeCircleMembers, recipientSealKeyFromMembers } from '@onderling/kring-host/circleMembers';
 
 /**
  * The storage postures that PROMISE client-side sealing (`circlePolicy.storagePosture`). p0 (trusted host)
@@ -329,7 +329,9 @@ async function shareOneResolved({
 
   if (isCanonicalPosture(posture) && !mustCopy) {
     return shareIntoAudience(stores, {
-      itemId, fromCircleId, toCircleId, by, recipient, recipients, recipientKeys: keys, postureOf,
+      // the keys as given, by place: the grant pairs key i with recipient i, so a missing key must stay a gap (the
+      // grant then refuses) and never shift the next person's key onto this one
+      itemId, fromCircleId, toCircleId, by, recipient, recipients, recipientKeys: Array.isArray(recipientKeys) ? recipientKeys : [], postureOf,
       onShare: enforcement?.onShareCanonical,   // grant IN PLACE; undefined on the memory path → plain ref write
     });
   }
@@ -847,6 +849,27 @@ export async function shareAudience({ recipients, recipient = null, toCircleId, 
   if (!toCircleId || typeof membersOf !== 'function') return undefined;
   const members = await membersOf(toCircleId);
   return Array.isArray(members) && members.length ? members : undefined;
+}
+
+/**
+ * The sealing public key of each person a share goes to, read from the TARGET circle's rosters in the order given (a
+ * shell's own: the circle pod's control agent first, then the pinboard roster). One entry per person, in `who`'s
+ * order (a canonical grant pairs them by place): null where no roster has their key, so that grant refuses rather
+ * than handing one person another's key; a copy share drops the nulls. Both shells call this with `shareAudience`.
+ * @param {{who: string[]|undefined, toCircleId: string, rostersOf: (circleId: string) => Promise<Array<unknown>>}} a
+ * @returns {Promise<Array<string|null>>}
+ */
+export async function shareAudienceKeys({ who, toCircleId, rostersOf } = {}) {
+  if (!Array.isArray(who) || who.length === 0 || !toCircleId || typeof rostersOf !== 'function') return [];
+  let rosters = [];
+  try { rosters = (await rostersOf(toCircleId)) ?? []; } catch { rosters = []; }
+  const keyOf = (webId) => {
+    for (const roster of rosters) {
+      try { const k = recipientSealKeyFromMembers(roster, webId); if (k) return k; } catch { /* the next roster */ }
+    }
+    return null;
+  };
+  return who.map(keyOf);
 }
 
 /** Who holds the grant of a whole share into `toCircleId` now and is not a member of `fromCircleId`. Null when it

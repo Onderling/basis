@@ -118,3 +118,18 @@ export function affordanceTreatment(matrix, { app, atom, noun } = {}) {
   if (row.enabled && !row.optedOut) return 'show';   // authorised → normal
   return row.consequence === 'hidden' ? 'hide' : row.consequence === 'limited' ? 'limit' : 'grey';
 }
+
+/**
+ * The policy patch an admin's change to one capability writes: the template's own entry for it, with only the field
+ * the admin changed set over it. Never the resolved row: writing a freedom the admin did not touch would turn the
+ * default into an explicit choice ('required' ends a member's held opt-out). Both shells' matrices write through this.
+ *
+ * @param {object} template  the circle's freedom template (`policy.capabilities`)
+ * @param {string} key       "<app> <atom> <noun>"
+ * @param {{enabled?: boolean, freedom?: string, consequence?: string}} change
+ * @returns {{capabilities: object}}
+ */
+export function capabilityTemplatePatch(template, key, change = {}) {
+  const own = template && typeof template === 'object' && template[key] && typeof template[key] === 'object' ? template[key] : {};
+  return { capabilities: { [key]: { ...own, ...change } } };
+}

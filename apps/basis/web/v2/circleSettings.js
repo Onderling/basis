@@ -21,7 +21,7 @@ import { renderThemeToggle } from './themeToggle.js';
 import { resolveControlEnablement } from '../../src/v2/circleSettingsControls.js';
 import { DEFAULT_CIRCLE_ORIGINS } from '../../src/v2/circleSources.js';   // S6.C — composable apps
 // the manifest-driven settings form + the per-skill freedom matrix (rulings).
-import { buildSettingsForm, buildCapabilityMatrix, FREEDOM_LEVELS, OPT_OUT_CONSEQUENCES } from '@onderling/app-manifest';
+import { buildSettingsForm, buildCapabilityMatrix, capabilityTemplatePatch, FREEDOM_LEVELS, OPT_OUT_CONSEQUENCES } from '@onderling/app-manifest';
 import { renderPairedDevices } from './pairedDevices.js';
 // B · consent-card — REVIEWED recipe apply: load → show the consent card → Agree/Decline (no silent apply).
 import { renderRecipeConsentCard } from './recipeConsentCard.js';
@@ -377,7 +377,7 @@ export function renderCircleSettings(container, {
     // apps, merged with the admin freedom template (policy.capabilities). This is what the gate enforces.
     const enabledApps = Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null;
     const matrix = buildCapabilityMatrix(sources, { enabledApps, template: policy?.capabilities || {} });
-    renderCapabilitiesSection(advanced, { matrix, tr, emit });
+    renderCapabilitiesSection(advanced, { matrix, template: policy?.capabilities || {}, tr, emit });
   }
 
   // OBJ-2 — paired devices (no-pod sync). Shown only when the host wires it (household
@@ -697,7 +697,7 @@ function renderSettingsSection(container, { forms, tr, emit }) {
  * consequence select (greyed/hidden/limited). Each change emits the FULL row under its key so the
  * stored template is self-contained.
  */
-function renderCapabilitiesSection(container, { matrix, tr, emit }) {
+function renderCapabilitiesSection(container, { matrix, template = {}, tr, emit }) {
   if (!matrix.length) return;
   const sec = section(tr('circle.settings.capabilities'));
   sec.classList.add('circle-settings__capabilities');
@@ -715,12 +715,13 @@ function renderCapabilitiesSection(container, { matrix, tr, emit }) {
       const el = document.createElement('div');
       el.className = 'circle-settings__cap-row';
       el.dataset.cap = row.key;
-      const base = () => ({ enabled: row.enabled, freedom: row.freedom, consequence: row.consequence, privacyFloor: row.privacyFloor });
+      // only the field the admin changed, over the template's own entry (never a resolved freedom it did not touch)
+      const write = (change) => emit(capabilityTemplatePatch(template, row.key, change));
 
       const enWrap = document.createElement('label');
       const en = document.createElement('input');
       en.type = 'checkbox'; en.checked = row.enabled; en.dataset.role = 'enabled';   // sets: policy:capabilities — a capability the circle allows
-      en.addEventListener('change', () => emit({ capabilities: { [row.key]: { ...base(), enabled: en.checked } } }));
+      en.addEventListener('change', () => write({ enabled: en.checked }));
       const enSpan = document.createElement('span');
       enSpan.textContent = capabilityLabel(tr, row);
       enWrap.append(en, enSpan);
@@ -730,14 +731,14 @@ function renderCapabilitiesSection(container, { matrix, tr, emit }) {
       freeSel.dataset.role = 'freedom';
       freeSel.disabled = row.privacyFloor || !row.enabled;   // floor → always optional; disabled cap → n/a
       for (const lvl of FREEDOM_LEVELS) { const o = document.createElement('option'); o.value = lvl; o.textContent = tr(`circle.settings.freedom.${lvl}`); o.selected = row.freedom === lvl; freeSel.appendChild(o); }
-      freeSel.addEventListener('change', () => emit({ capabilities: { [row.key]: { ...base(), freedom: freeSel.value } } }));
+      freeSel.addEventListener('change', () => write({ freedom: freeSel.value }));
       el.appendChild(freeSel);
 
       const consSel = document.createElement('select');
       consSel.dataset.role = 'consequence';
       consSel.disabled = !row.enabled || row.freedom === 'required';   // consequence only bites when opt-outable
       for (const c of OPT_OUT_CONSEQUENCES) { const o = document.createElement('option'); o.value = c; o.textContent = tr(`circle.settings.consequence_opt.${c}`); o.selected = row.consequence === c; consSel.appendChild(o); }
-      consSel.addEventListener('change', () => emit({ capabilities: { [row.key]: { ...base(), consequence: consSel.value } } }));
+      consSel.addEventListener('change', () => write({ consequence: consSel.value }));
       el.appendChild(consSel);
 
       if (row.privacyFloor) {

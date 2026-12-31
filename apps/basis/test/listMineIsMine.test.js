@@ -24,5 +24,13 @@ describe('tasks.listMine on a person\'s node', () => {
     const mine = await ann.agent.callSkill('tasks', 'listMine', { circleId });
     expect(labels(mine)).toContain('gras maaien');
     expect(labels(mine)).not.toContain('ramen lappen');
+    // for someone the host names (`actor`, as a door does), it is what THEY hold, not the host's and not everything
+    const bins = await ann.agent.callSkill('tasks', 'addTask', { text: 'kliko buiten', circleId });
+    const binsId = bins?.id ?? bins?.item?.id ?? bins?.task?.id
+      ?? ((await ann.agent.callSkill('tasks', 'listOpen', { circleId }))?.items ?? []).find((t) => (t.text ?? t.title) === 'kliko buiten')?.id;
+    expect((await ann.agent.callSkill('tasks', 'claimTask', { id: binsId, circleId, actor: 'telegram:42' }))?.ok).not.toBe(false);
+    const theirs = await ann.agent.callSkill('tasks', 'listMine', { circleId, actor: 'telegram:42' });
+    expect(labels(theirs)).toEqual(['kliko buiten']);
+    expect(labels(await ann.agent.callSkill('tasks', 'listMine', { circleId }))).not.toContain('kliko buiten');
   }, 60_000);
 });

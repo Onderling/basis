@@ -646,6 +646,8 @@ export const basisManifest = {
       // with `lang` it switches the app's language on this device (`settingsHandler`): a write, never a read
       verb:  'update',
       writes: { scope: 'device', what: 'preference' },
+      // one device's own choice, not a synced item: the last write on this device is the language
+      resolves: [{ field: 'lang', policy: 'content' }],
       params: [
         {
           name: 'lang',

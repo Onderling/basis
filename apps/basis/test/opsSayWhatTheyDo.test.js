@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * Two ops whose declaration or words said less than they do (the op-descriptions check of 2026-12-31). The chat's
  * offer, the gate and `opWeight` read the declaration, and a model reads the description: both must be the truth.

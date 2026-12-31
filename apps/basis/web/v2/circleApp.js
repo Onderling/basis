@@ -160,7 +160,7 @@ import { oneToOneBotLabel } from '../../src/v2/botChat.js';
 // Telling someone the circle became theirs. The decision (WHO is told, and whether they have signed
 // for it yet) is shared; the shell only paints the line and carries the button.
 import { caretakerNotice } from '../../src/v2/caretakerNotice.js';
-import { scopeCatalogueToApps } from '../../src/v2/circleCatalogueScope.js';
+import { scopeCatalogueToApps, circleAppsNarrowing } from '../../src/v2/circleCatalogueScope.js';
 // the default-deny capability gate applied at the user-dispatch waist (dispatchReady).
 import { effectiveCapabilities, checkCapability } from '../../src/v2/capabilityGate.js';
 import { gateRefusalKey } from '../../src/v2/circleActGate.js';   // a refusal's words, the same for a typed line and a tap
@@ -2031,7 +2031,7 @@ if (typeof window !== 'undefined') {
         const pol = (await policyStore.get(circleId)) ?? {};
         const ovr = (await overrideStore.get(circleId)) ?? {};
         capabilityMatrix = buildCapabilityMatrix(circleBaseSources, {
-          enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+          enabledApps: circleAppsNarrowing(pol),
           template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
         });
       }
@@ -2959,7 +2959,7 @@ function buildCircleBot(agent) {
           const pol = (await policyStore.get(cid)) ?? {};
           const ovr = (await overrideStore.get(cid)) ?? {};
           capMatrix = buildCapabilityMatrix(baseSources, {
-            enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+            enabledApps: circleAppsNarrowing(pol),
             template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
           });
         }
@@ -7850,7 +7850,7 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
         const pol = (await policyStore.get(circleId)) ?? {};
         const ovr = (await overrideStore.get(circleId)) ?? {};
         capabilityMatrix = buildCapabilityMatrix(circleBaseSources, {
-          enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+          enabledApps: circleAppsNarrowing(pol),
           template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
         });
       } catch { /* best-effort */ }
@@ -9822,7 +9822,7 @@ function showFolio(id) {
       const pol = (await policyStore.get(id)) ?? {};
       const ovr = (await overrideStore.get(id)) ?? {};
       capabilityMatrix = buildCapabilityMatrix(circleBaseSources, {
-        enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+        enabledApps: circleAppsNarrowing(pol),
         template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
       });
     } catch { /* best-effort */ }

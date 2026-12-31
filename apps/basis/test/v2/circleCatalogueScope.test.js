@@ -56,3 +56,19 @@ describe('scopeCatalogueToApps (Part D — catalogue scoping)', () => {
     expect(ids).toContain('addItem');
   });
 });
+
+describe('one reading of a circle\'s apps (policy.apps), for every shell', () => {
+  it('unset or empty is every circle app; a list narrows; the matrix reads null as no narrowing', async () => {
+    const { circleAppsOn, circleAppsNarrowing } = await import('../../src/v2/circleCatalogueScope.js');
+    const { DEFAULT_CIRCLE_ORIGINS } = await import('../../src/v2/circleSources.js');
+    for (const policy of [{}, { apps: null }, { apps: [] }, null]) {
+      expect(circleAppsOn(policy), JSON.stringify(policy)).toEqual(DEFAULT_CIRCLE_ORIGINS);
+      expect(circleAppsNarrowing(policy), JSON.stringify(policy)).toBe(null);
+    }
+    expect(circleAppsOn({ apps: ['tasks', 'lists'] })).toEqual(['tasks', 'lists']);
+    expect(circleAppsNarrowing({ apps: ['tasks'] })).toEqual(['tasks']);
+    // the catalogue scope reads it the same way
+    const scoped = scopeCatalogueToApps(makeCatalogue(), []);
+    expect([...scoped.opsById.values()].map((e) => e.appOrigin).sort()).toEqual(['household', 'pinboard', 'tasks']);
+  });
+});

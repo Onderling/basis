@@ -20,6 +20,7 @@ import { renderThemeToggle } from './themeToggle.js';
 // Phase 4 §9 — the settings-surface CONTROLS + the `enabledWhen` fold (route × capability).
 import { resolveControlEnablement } from '../../src/v2/circleSettingsControls.js';
 import { DEFAULT_CIRCLE_ORIGINS } from '../../src/v2/circleSources.js';   // S6.C — composable apps
+import { circleAppsNarrowing } from '../../src/v2/circleCatalogueScope.js';   // one reading of policy.apps, both shells
 // the manifest-driven settings form + the per-skill freedom matrix (rulings).
 import { buildSettingsForm, buildCapabilityMatrix, capabilityTemplatePatch, FREEDOM_LEVELS, OPT_OUT_CONSEQUENCES } from '@onderling/app-manifest';
 import { renderPairedDevices } from './pairedDevices.js';
@@ -279,7 +280,8 @@ export function renderCircleSettings(container, {
   // S6.C deep — Apps: which whole apps this circle composes into the bot's tools +
   // slash-suggest. Unset (all checked) = all 5; unchecking narrows the catalogue.
   const appsSection = section(tr('circle.settings.apps'));
-  const enabledApps = Array.isArray(policy?.apps) && policy.apps.length ? new Set(policy.apps) : null;
+  const narrowed = circleAppsNarrowing(policy);
+  const enabledApps = narrowed ? new Set(narrowed) : null;
   for (const app of DEFAULT_CIRCLE_ORIGINS) {
     const row = document.createElement('label');
     row.className = 'circle-settings__app';
@@ -375,7 +377,7 @@ export function renderCircleSettings(container, {
 
     // the per-skill FREEDOM matrix over the (verb×noun) capabilities of the enabled
     // apps, merged with the admin freedom template (policy.capabilities). This is what the gate enforces.
-    const enabledApps = Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null;
+    const enabledApps = circleAppsNarrowing(policy);
     const matrix = buildCapabilityMatrix(sources, { enabledApps, template: policy?.capabilities || {} });
     renderCapabilitiesSection(advanced, { matrix, template: policy?.capabilities || {}, tr, emit });
   }

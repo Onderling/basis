@@ -16,6 +16,22 @@ import { DEFAULT_CIRCLE_ORIGINS } from './circleSources.js';
 import { inScope } from '@onderling/app-manifest';
 
 /**
+ * A circle's apps as the admin set them (`policy.apps`), or null when they narrow nothing: unset or an EMPTY list is
+ * every circle app (the web read an empty list as all, the phone as none). The one reading every shell uses.
+ * @param {{apps?: string[]|null}|null} policy
+ * @returns {string[]|null}
+ */
+export function circleAppsNarrowing(policy) {
+  const apps = policy?.apps;
+  return Array.isArray(apps) && apps.length ? apps : null;
+}
+
+/** The circle apps that are on: the admin's list, or every circle app when it narrows nothing. */
+export function circleAppsOn(policy) {
+  return circleAppsNarrowing(policy) ?? DEFAULT_CIRCLE_ORIGINS;
+}
+
+/**
  * @param {{opsById?:Map<string,{op:object,appOrigin:string}>, commandMenu?:Array}} catalogue
  * @param {string[]} [apps]  allowed app origins; falsy → DEFAULT_CIRCLE_ORIGINS
  * @param {{place?: 'own'|'circle'|'contact'}} [o]  the PLACE asked for: only the ops declared to be offered there (the
@@ -25,7 +41,7 @@ import { inScope } from '@onderling/app-manifest';
  */
 export function scopeCatalogueToApps(catalogue, apps, { place } = {}) {
   if (!catalogue || !catalogue.opsById || typeof catalogue.opsById.forEach !== 'function') return catalogue;
-  const allow = new Set(Array.isArray(apps) && apps.length ? apps : DEFAULT_CIRCLE_ORIGINS);
+  const allow = new Set(circleAppsOn({ apps }));
   const opsById = new Map();
   for (const [k, entry] of catalogue.opsById) if (allow.has(entry && entry.appOrigin) && inScope(entry?.op, place)) opsById.set(k, entry);
   const kept = new Set([...opsById.values()].map((e) => `${e?.appOrigin}:${e?.op?.id}`));

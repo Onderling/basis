@@ -41,8 +41,7 @@ import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { pushContactReply } from './contactReplyInbox.js';
 import { circleResolveRef, circlePodReadSince, circleSendDataMove, circleControlAgentRouter, refreshCircleKeyEventsFromLane, circlePolicyOf } from './circlePods.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createUserLlmDefaultStore, asyncStorageUserLlmIo } from '../../../basis/src/v2/userLlmDefault.js';
-import { ownMatchModel } from '../../../basis/src/v2/matchJudge.js';
+import { ownModelIn } from '../../../basis/src/v2/matchJudge.js';
 
 export function buildPhoneInboundWiring({
   bundle, agent, callSkill, contactChannel = null, pendingRedeems, sharedWithMeStore = null,
@@ -206,7 +205,7 @@ export function buildPhoneInboundWiring({
     t,   // a match's notification is stored worded
     getMatchDeclines,   // this device's "not for me" list, read by the matcher
     // my own model may judge an arrived post, by the judge's rules (`matchJudge.js`): my saved route, the circle's policy
-    ownModel: async () => ownMatchModel(await createUserLlmDefaultStore(asyncStorageUserLlmIo(AsyncStorage)).get()),
+    ownModel: ownModelIn(AsyncStorage),
     circlePolicyOf,
   });
   // Hand the bundle the catch-ups, so a join made from any screen pulls the circle's lanes (`onCircleJoined`).

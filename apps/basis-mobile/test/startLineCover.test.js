@@ -139,7 +139,7 @@ describe('the splash leaves without a fade, and the move waits for the first scr
   it('the line lands only when the bar is laid out AND the first screen has its content (or the boot failed)', () => {
     const cover = read('src/rn/StartLineCover.js');
     expect(cover).toMatch(/export function startScreenReady\(\)/);
-    expect(cover).toMatch(/if \(_barTop !== null && _ready\) setState\(\{ at: 'land', barTop: _barTop \}\)/);
+    expect(cover).toMatch(/createStartLanding\(\(barTop\) => setState\(\{ at: 'land', barTop \}\)\)/);
     // the move starts after the UI thread has drawn the screen it lands on (two frames), not inside its mount
     expect(cover).toMatch(/requestAnimationFrame\(\(\) => \{ raf = requestAnimationFrame\(/);
     const launcher = read('src/screens/v2/CircleLauncherScreen.js');

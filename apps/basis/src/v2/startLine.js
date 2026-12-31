@@ -45,6 +45,30 @@ const DISC_MAX = 120;
  */
 export const START_LOGO_PHONE_DISC = 108;
 
+/**
+ * WHEN the line lands, the same on every shell: once the tab bar is laid out AND the first screen has its content (the
+ * first circle read through the agent, kept or failed). Until then the logo stays: the screen under it is still empty,
+ * and its first full render is the heaviest frame of the start, so the line moves over a screen already drawn. A shell
+ * tells the gate both (`bar` with what its landing needs, the bar's top or the bar itself; `ready`) and the gate calls
+ * `land` once, with the last bar it was told. A start whose first screen has no bar never lands: the shell lets the
+ * logo go itself.
+ * @param {(bar: any) => void} land
+ */
+export function createStartLanding(land) {
+  let bar = null;
+  let ready = false;
+  let done = false;
+  const go = () => {
+    if (done || bar === null || !ready) return;
+    done = true;
+    land(bar);
+  };
+  return {
+    bar(b) { if (b === null || b === undefined) return; bar = b; go(); },
+    ready() { ready = true; go(); },
+  };
+}
+
 /** Does the start move? Not when the device asks for less motion. */
 export function startLinePlays({ reducedMotion = false } = {}) {
   return !reducedMotion;

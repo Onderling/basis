@@ -2,12 +2,13 @@
  * The web's start: paints the logo cover that index.html puts on the page, and moves it as src/v2/startLine.js says.
  *
  * The cover (#start-line) is in the page itself, so it shows from the first paint, before any module runs. The app
- * calls `landStartLine(bar)` when the first screen with the tab bar is painted: the line runs out, sinks onto the bar's
- * top edge and the cover goes. `leaveStartLine()` is for a start whose first screen has no bar (the lock, the first
+ * calls `landStartLine(bar)` when the first screen with the tab bar is painted, and `startScreenReady()` once its first
+ * circle read through the agent is done (kept or failed); with both (the shared gate, createStartLanding, as on the
+ * phone) the line runs out, sinks onto the bar's top edge and the cover goes. `leaveStartLine()` is for a start whose first screen has no bar (the lock, the first
  * open, the start-over page): the cover goes at once. Either happens once; a start that says neither loses the cover
  * after START_LINE_WAIT_MS. Paint only: what moves where, and when it does not move, is the shared file's.
  */
-import { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, startLinePlays, startLogo, startLineFrames } from '../../src/v2/startLine.js';
+import { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, createStartLanding, startLinePlays, startLogo, startLineFrames } from '../../src/v2/startLine.js';
 
 let _done = false;
 /** The shared frames' tones, as this shell's colour tokens. */
@@ -25,8 +26,22 @@ export function leaveStartLine() {
   remove();
 }
 
-/** The first screen with the bar is painted: the line becomes the bar's edge, then the cover goes. */
+/** The first screen with the bar is painted: the line becomes the bar's edge (once the first read is done too). */
 export function landStartLine(bar) {
+  if (_done) return;
+  _landing.bar(bar ?? null);
+}
+
+/** The first screen has its content (the first circle read through the agent, kept or failed). */
+export function startScreenReady() {
+  if (_done) return;
+  _landing.ready();
+}
+
+const _landing = createStartLanding(play);
+
+/** The move itself: the line becomes the bar's edge, then the cover goes. */
+function play(bar) {
   if (_done) return;
   const el = cover();
   if (!el) { _done = true; return; }

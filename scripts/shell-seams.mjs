@@ -766,6 +766,9 @@ export const SEAMS = Object.freeze([
   // THE START: the logo's line becomes the tab bar's edge (src/v2/startLine.js); each shell lands it when its bar is
   // first painted. The box paints nothing.
   { id: 'start-line-lands-on-the-bar', shells: ['web', 'mobile'], pattern: /landStartLine\(/, why: 'without it the start\'s logo waits out its whole wait over the first screen, and the line never becomes the bar\'s edge' },
+  // …and only once the first screen has its content: the shared gate (createStartLanding) waits for the bar AND the first
+  // circle read through the agent, kept or failed; each shell says that read is done.
+  { id: 'start-line-waits-for-the-first-read', shells: ['web', 'mobile'], pattern: /startScreenReady\(/, why: 'without it one shell moves the line over an empty first screen while the other waits for its content: two starts, and the move runs through the heaviest frame' },
   { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // A SAVE REFUSED because the value it would replace could not be opened is SAID (L1115): the stores swallow the throw.
   // THE WAY OUT (L1115): the start-failure notice's second door, "start this device over from your phrase", and a boot

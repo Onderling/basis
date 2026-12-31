@@ -18,14 +18,13 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, AccessibilityInfo, Dimensions, StyleSheet, View } from 'react-native';
-import { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, START_LOGO_PHONE_DISC, startLinePlays, startLogo, startLineFrames } from '@onderling-app/basis';
+import { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, START_LOGO_PHONE_DISC, createStartLanding, startLinePlays, startLogo, startLineFrames } from '@onderling-app/basis';
 import { useTheme } from '../screens/v2/themeContext.js';
 
 // once per start: the state lives as long as the JS does
 let _state = { at: 'logo', barTop: null };
-// the two things the landing waits for: the bar's top edge, and the first screen holding its content
-let _barTop = null;
-let _ready = false;
+// the landing waits for the bar's top edge and the first screen holding its content (the shared gate, as on the web)
+const _landing = createStartLanding((barTop) => setState({ at: 'land', barTop }));
 const _listeners = new Set();
 function setState(next) {
   if (_state.at !== 'logo') return;
@@ -33,12 +32,9 @@ function setState(next) {
   for (const fn of _listeners) fn(_state);
 }
 
-function landWhenBoth() {
-  if (_barTop !== null && _ready) setState({ at: 'land', barTop: _barTop });
-}
 /** The first screen with the bar is laid out: `barTop` is its top edge, in points from the window's top. */
 export function landStartLine(barTop) {
-  if (typeof barTop === 'number' && barTop > 0) { _barTop = barTop; landWhenBoth(); }
+  if (typeof barTop === 'number' && barTop > 0) _landing.bar(barTop);
 }
 /**
  * The first screen has its content (the circles read through the agent), or the boot failed and it never will. Until
@@ -46,8 +42,7 @@ export function landStartLine(barTop) {
  * start, so the line moves over a screen that is already drawn, not through its mount.
  */
 export function startScreenReady() {
-  _ready = true;
-  landWhenBoth();
+  _landing.ready();
 }
 /** The first screen is not one that stands on the bar: the cover goes at once. */
 export function leaveStartLine() {

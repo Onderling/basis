@@ -110,7 +110,7 @@ const _reportAddressFallback = makeFallbackReporter(undefined, {
 import { getPrivacyNotice } from '../lib/privacyNotice.js';
 import { categoryFor, TAXONOMY } from '../lib/offeringsMatch.js';
 import { findNearDuplicate } from '../lib/dupCheck.js';
-import { deriveRoster, proveLinksAhead, boundAddressesOf } from '../lib/deriveRoster.js';
+import { deriveRoster, proveLinksAhead, boundAddressesOf, addressStatementsOf } from '../lib/deriveRoster.js';
 // B4 — who has LEFT or been REMOVED from ONE circle. The rule lives in one place so the roster
 // projection, the fan-out roster and the legacy MemberMap fallback cannot disagree about who is in.
 // B5 — how many people ONE invite may admit: circle ceiling → per-invite choice → system cap,
@@ -1007,6 +1007,15 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
             admits(b.author, { address: b.authorKey, proof: b.payload.circleAddressProof, memberProof: b.payload.memberProof });
           }
           if (b?.kind === 'join' && b.hash && folded.lastJoinBy?.[b.subject] === b.hash && typeof b.payload?.circleAddress === 'string') admits(b.subject, { address: b.payload.circleAddress });
+        }
+        // …and the address a member SAID on this lane themselves (a re-key's introduction), as the full read folds it
+        // (`addressStatementsOf`: self-subject, with its link proof). The roster shows it from that statement; this read
+        // knew it only from the live announce, so a member who missed the announce showed the address and refused all it
+        // signed, a leave too. Only WITH the member's word: `landed` is not read against a later retirement's cut, and the
+        // word has to verify at the current person key (the fold's gate below), which the device a re-key cut off lacks.
+        // The proof and the retirements (deny-wins) apply as to every address here.
+        for (const b of addressStatementsOf(landed)) {
+          if (typeof b.payload.memberProof === 'string') admits(b.subject, { address: b.payload.address, proof: b.payload.proof, memberProof: b.payload.memberProof });
         }
         if (!withRetirements) joinPairs = folded.joinPairs;
       } catch { joinPairs = null; }

@@ -32,7 +32,7 @@
     "params": {"path": "which note"}
   },
   "shareFolder": {
-    "what": "Make an access token for a contact to read and change a folder, for 90 days; it is not sent to them.",
+    "what": "Make a token letting a contact read and change a folder for 90 days; it is not sent.",
     "params": {"folder": "which folder", "with": "with whom"}
   },
   "getFileSnapshot": {
@@ -57,6 +57,6 @@
   },
   "searchNotes": {
     "what": "Search your notes by words; by meaning when you ask for it and it is on.",
-    "params": {"query": "what for", "mode": "by words (lexical), by meaning (semantic) or both (hybrid)"}
+    "params": {"query": "what for", "mode": "words (lexical), meaning (semantic) or both (hybrid)"}
   }
 }

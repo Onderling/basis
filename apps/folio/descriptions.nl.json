@@ -57,6 +57,6 @@
   },
   "searchNotes": {
     "what": "Zoek in je notities op woorden; op betekenis als je dat vraagt en het aan staat.",
-    "params": {"query": "waarnaar", "mode": "op woorden (lexical), op betekenis (semantic) of beide (hybrid)"}
+    "params": {"query": "waarnaar", "mode": "woorden (lexical), betekenis (semantic) of beide (hybrid)"}
   }
 }

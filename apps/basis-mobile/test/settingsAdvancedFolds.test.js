@@ -16,7 +16,7 @@ const src = readFileSync(fileURLToPath(new URL('../src/screens/v2/CircleSettings
 describe('Circle settings on the phone', () => {
   it('paints the shared layout, and decides no place or order itself', () => {
     expect(src).toMatch(/from '[^']*circleSettingsLayout\.js'/);
-    expect(src).toMatch(/settingsPage\(/);
+    expect(src).toMatch(/circleSettingsPage\(/);
     // no hand-made pick of what is advanced, no axis filtered into a place
     expect(src).not.toMatch(/isAdvancedSetting|ADVANCED_SETTINGS/);
     expect(src).not.toMatch(/ENUM_AXES\.filter\(/);

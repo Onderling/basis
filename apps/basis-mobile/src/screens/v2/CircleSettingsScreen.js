@@ -45,7 +45,7 @@ import { basisManifest } from '../../../../basis/src/index.js';
 // Phase 4 §9 — the manifest-declared settings controls + the `enabledWhen` fold (route × capability).
 // Same shared source the web renderer uses (invariants #1/#2).
 import { resolveControlEnablement, settingsControlsFromManifest } from '../../../../basis/src/v2/circleSettingsControls.js';
-import { settingsPage, settingsSectionGroup } from '../../../../basis/src/v2/circleSettingsLayout.js';   // the page's groups and order, declared once (web twin)
+import { circleSettingsPage, settingsSectionGroup } from '../../../../basis/src/v2/circleSettingsLayout.js';   // the page's groups and order, declared once (web twin)
 import { circleOwnRows, circleOwnParts, circleOwnFoldLabel, circleOwnRowLabel, circleOwnPatch, CIRCLE_OWN_HEADING_KEY } from '../../../../basis/src/v2/circleOwnSettings.js';
 import { settingsSaveNeedsProposal } from '../../../../basis/src/v2/circlePolicy.js';
 import { policySaveControlFor } from '../../../../basis/src/v2/circleRoleControl.js';
@@ -731,7 +731,7 @@ export default function CircleSettingsScreen({
         {/* B · consent-card — apply an authored recipe (URL/JSON) as REVIEWED action: load → native consent
             card (what it enables + opt-out switches) → Agree applies, Decline nothing. Same shared model as web. */}
 
-        {settingsPage((id) => typeof paint[id] === 'function').map((g) => (Array.isArray(g.groups) ? (
+        {circleSettingsPage((id) => typeof paint[id] === 'function').map((g) => (Array.isArray(g.groups) ? (
           <View key={g.id} onLayout={(e) => { advYRef.current = e.nativeEvent.layout.y; }}>
             {/* the one closed "Advanced": its groups are drawn only while it is open (web parity: the <details> fold) */}
             <Pressable

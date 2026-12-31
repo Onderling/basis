@@ -4746,5 +4746,7 @@ for that act ends it. Nothing a person declined comes back on without an act.
 **Alternatives / why:** *keep 'optional' by default:* every act is a row nobody asked for. *Drop held opt-outs at the
 new default:* an act the person declined would silently come back on.
 
-**Limits for a person:** a member can no longer opt out of an act the admin left at the default; they can still decline
-what the admin made optional, and every privacy floor.
+**Cost:** a member can no longer opt out of an act the admin left at the default; they can still decline what the
+admin made optional, and every privacy floor.
+
+**Limits for a person:** unchanged

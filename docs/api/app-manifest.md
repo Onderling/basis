@@ -598,7 +598,8 @@ buildCapabilityMatrix(sources, { enabledApps = null, template = {}, optOuts } = 
 The full per-capability matrix the wizard renders: one row per (app × atom × noun) capability of the
 ENABLED apps, merged with the admin `template`. Rows carry the resolved freedom/consequence + the
 implementing `opId` (or null = declared-but-unimplemented), plus (B) whether a member may
-opt out (`optOutable` = freedom 'optional' OR a privacy floor) and whether THIS member has (`optedOut`).
+opt out (`optOutable` = freedom 'optional' OR a privacy floor) and whether THIS member has (`optedOut`: an
+opt-out they hold of an opt-outable cap, or of one at the default that no admin made required).
 
 **Parameters**
 

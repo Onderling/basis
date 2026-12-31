@@ -779,6 +779,9 @@ export const SEAMS = Object.freeze([
   // queue in shared code, the circle on screen first and one step at a time. Each shell had its own dozen timers, all
   // firing at once over every circle, in the window where the person first taps (the cold-start freeze on a phone).
   { id: 'start-queue', pattern: /runStartQueue\(/, why: 'a start must pull in one order, one step at a time, the circle on screen first — never a burst of timers over every circle' },
+  // "STOP SHARING" TAKES THE GRANT BACK FROM THE MEMBERS IT WENT TO: a share keeps no list of them, so each shell hands
+  // the stop its roster read through the shared `circleMemberWebids` (a sealed circle with a pod refused every stop without)
+  { id: 'stop-share-audience', pattern: /membersOf:[^,]*_circleMemberWebidsOf/, shells: ['web', 'mobile'], why: 'without it "Stop sharing" on a sealed circle with a pod fails, and the share and its grant stay' },
   // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
   // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
   // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).

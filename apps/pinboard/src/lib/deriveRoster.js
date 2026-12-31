@@ -73,21 +73,22 @@ export function addressStatementsOf(spineStatements = []) {
  * That read has no spine to read them against, so each one is taken only on the member's WORD as it stands now: a
  * `memberProof` at the member's current person key (the same fold of `person-key` statements the roster runs, given the
  * same join pairs) that verifies for this address under that key. No person key known: none is taken. A word that does
- * not parse, an older version, another key's: refused. A statement signed by an address that a retirement names is
- * refused too: a device a re-key cut off still holds that address, and what it says is not the member's.
+ * not parse, an older version, another key's: refused. That is also what keeps out a device a re-key cut off: it
+ * still holds the address being left, and the person key only up to the version it was cut off at, so whatever address
+ * it says for itself carries an older word. The signing address is NOT judged: the re-key's own introduction is said
+ * from the address it leaves (seen in the relay test of a missed announce), with the new key's word. A retired address named by the
+ * statement stays out by the fold's deny-wins, as everywhere.
  *
  * @param {object[]} statements  the lane's landed bodies
- * @param {{ personKeyStatements?: object[], joinPairs?: object|null, retirements?: object[], circleId?: string|null }} [opts]
+ * @param {{ personKeyStatements?: object[], joinPairs?: object|null, circleId?: string|null }} [opts]
  * @returns {object[]}  the statements to take (each `addressStatementsOf`-shaped)
  */
-export function wordedLaneAddresses(statements, { personKeyStatements = [], joinPairs = null, retirements = [], circleId = null } = {}) {
+export function wordedLaneAddresses(statements, { personKeyStatements = [], joinPairs = null, circleId = null } = {}) {
   const personKeys = foldPersonKeys(Array.isArray(personKeyStatements) ? personKeyStatements : [], joinPairs ?? {});
-  const retired = new Set((Array.isArray(retirements) ? retirements : []).filter((r) => r?.kind === 'address-revoke' && typeof r.subject === 'string').map((r) => r.subject));
   return addressStatementsOf(statements).filter((st) => {
     const pk = personKeys.get(st.subject);
     const { address, memberProof } = st.payload;
     if (!pk || typeof memberProof !== 'string' || memberProofVersion(memberProof) !== pk.version) return false;
-    if (typeof st.authorKey === 'string' && retired.has(st.authorKey)) return false;
     return verifyMemberProof({ circleId: st.circleId ?? circleId, memberWebid: st.subject, circleAddress: address, memberProof }, pk);
   });
 }

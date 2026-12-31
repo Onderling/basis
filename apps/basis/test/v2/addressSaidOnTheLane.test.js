@@ -96,7 +96,7 @@ describe('an address said on the membership lane', () => {
     expect((await bothReads([said(n, { memberProof: word(n.address, new Uint8Array(32).fill(3)) })])).verifiers).not.toContain(n.address);
   });
 
-  it('…not an address a lost device said for itself before the re-key: after it, the address does not bind', async () => {
+  it('…not an address a lost device said for itself before the re-key (it holds the older key only): after it, the address does not bind', async () => {
     // the lost device holds the address being left and the person key before; it says an address of its own making
     const left = 'key-left';
     const mine = next();
@@ -107,10 +107,9 @@ describe('an address said on the membership lane', () => {
       planted.payload = { ...planted.payload, memberProof };
       expect((await bothReads([planted], [moved, retire])).verifiers, `with the word ${JSON.stringify(memberProof).slice(0, 12)}`).not.toContain(mine.address);
     }
-    // …nor with a word of the current key, from the address the retirement names
+    // the control: the re-key's own introduction, said from the address it leaves, with the new key's word, binds
     planted.payload = { ...planted.payload, memberProof: signMemberProof({ version: 2, seed: NEXT_SEED }, CIRCLE, mine.address, FOUNDER) };
-    expect((await bothReads([planted], [moved, retire])).verifiers).not.toContain(mine.address);
-    expect((await bothReads([{ ...planted, authorKey: 'key-create' }], [moved, retire])).verifiers, 'the control: the member\'s own device').toContain(mine.address);
+    expect((await bothReads([planted], [moved, retire])).verifiers, 'the member\'s introduction from the address it leaves').toContain(mine.address);
   });
 
   it('…and not once it is retired: deny-wins, in both reads', async () => {

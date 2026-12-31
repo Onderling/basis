@@ -1026,10 +1026,9 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
     // roster shows it from that statement; this read knew it only from the live announce, so a member who missed the
     // announce showed the address and refused all it signed, a leave too. `landed` is not read against a later
     // retirement's cut, so a statement is taken only on a word that VERIFIES at the member's current person key (the
-    // person keys said since over the key each member joined with), and never from an address a retirement names
-    // (`wordedLaneAddresses`). No person key known: nothing.
+    // person keys said since over the key each member joined with; `wordedLaneAddresses`). No person key known: nothing.
     if (trailAdmitted) {
-      for (const b of wordedLaneAddresses(laneSaid, { personKeyStatements: laterPersonKeys, joinPairs: joinPairs ?? laneJoinPairs, retirements: ceremonyRetirements, circleId: groupId })) {
+      for (const b of wordedLaneAddresses(laneSaid, { personKeyStatements: laterPersonKeys, joinPairs: joinPairs ?? laneJoinPairs, circleId: groupId })) {
         trailAdmitted.set(b.subject, [...(trailAdmitted.get(b.subject) ?? []), { address: b.payload.address, proof: b.payload.proof, memberProof: b.payload.memberProof }]);
       }
     }

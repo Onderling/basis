@@ -502,6 +502,8 @@ const _defaultPolicyOf = async (circleId) => {
   if (!store || !circleId) return {};
   try { return (await store.get(circleId)) ?? {}; } catch { return {}; }
 };
+/** A circle's policy as this phone holds it, for a reader outside this module (the match judge's "no model" check). */
+export const circlePolicyOf = _defaultPolicyOf;
 
 // Build the resolveService / enforcementFor pair for a share op, closing over the effective policy lookup so
 // each circle picks its own pod-vs-default lists + enforcement (mirrors web's _circleServiceFor / _shareEnforcementFor).

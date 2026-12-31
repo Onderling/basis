@@ -405,6 +405,7 @@ import { createTimeSlice } from '@onderling/core';
 import { createInProcessSenderAuthorizer } from '@onderling/core';
 import { seedDemoHousehold, sweepDemoSeedOnce, isDemoSeedItem } from './demoHouseholdSeed.js';
 import { circleRequired, CIRCLE_REQUIRED, moveHouseholdBucketOnce } from '../../v2/householdBucketGone.js';   // no bucket for a call that names no circle
+import { PINBOARD_HOME_GROUP, isHomeGroup, pinboardWithoutCircle, movePinboardHomeGroupOnce } from '../../v2/pinboardHomeGroup.js';   // pinboard's home group is the own store
 import { makeClaimMirror } from '../../v2/claimMirror.js';   // a claimed task's copy in the person's own list
 import { heldCircleSelf } from '../../v2/heldCircleSelf.js';   // whose a held circle is, for a one-self read: unknown is no self's
 import { readLaneRetirements } from './laneRetirements.js';
@@ -7250,6 +7251,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     hostCircles: {
       // a write opens the circle (its sync wired first, as any write's); a read takes it only if it is open already
       storeFor: async (circleId, { write = false } = {}) => {
+        if (isHomeGroup(circleId)) return getOwnStore();   // the home group is the own store, which no circle sync carries
         if (write) { await ensureCircleSync(circleId); return householdService.stores.getStore(circleId); }
         return householdService.stores.has(circleId) ? householdService.stores.getStore(circleId) : null;
       },
@@ -7262,7 +7264,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE TRAIL IS A DEVICE'S VIEW — it records its siblings' proven addresses and never its own — so a medium every
       // member writes can never hold it: "the circle's own store" for the trail means the circle's root on THIS device's
       // backing, even when the circle itself runs on a pod. The rules head likewise (the version this device applied).
-      localStoreFor: (circleId) => householdService.stores.localStore(circleId),
+      localStoreFor: (circleId) => (isHomeGroup(circleId) ? null : householdService.stores.localStore(circleId)),
       writerIn: (circleId) => circleSelf(circleId).webid ?? chatId.pubKey,
       // the admin's own rows (a circle's invite code): the person's own-devices store, written as the circle's self
       ownStore: getOwnStore,
@@ -7283,7 +7285,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // Bind chatAgent's pubKey as the local actor so real pinboard
     // skills' `from` lookups resolve back to 'me' (admin role).
     localActor: chatId.pubKey,
-    group:      opts.pinboardGroup ?? 'cc-default-circle',
+    group:      opts.pinboardGroup ?? PINBOARD_HOME_GROUP,   // the substrate's home group: the person's own store (pinboardHomeGroup.js)
     members:    opts.pinboardMembers ?? [
       { webid: chatId.pubKey,     role: 'admin'       },
       // Demo-only phantom members — gated behind seedDemoData (OFF by default)
@@ -8535,15 +8537,10 @@ export async function createRealHouseholdAgent(opts = {}) {
           console.log('[realAgent] getContactShareQr inject peerAddr=' + (myPeerAddr ? myPeerAddr.slice(0,16)+'…' : 'NONE'));
         }
       }
-      // F1 5.3d — per-circle posts.  Pinboard's browser bundle in
-      // basis runs single-group (`cc-default-circle`); the
-      // substrate's `postRequest` falls back to that bundle groupId
-      // when `args.targets` is empty, so a per-call `groupId` (from
-      // `scopeReadyDispatch`) would otherwise be silently dropped.
-      // Pre-build `targets` here so the post lands tagged with the
-      // ACTIVE circle's id, and `listOpen` / `keepForCircle` (via
-      // `getBulletin` alias) can separate circle A from circle B
-      // without a substrate multi-group rewrite.
+      // a post, an announcement or a group op that names no circle: the open one (never at a door, as for tasks), else refused
+      if (pinboardWithoutCircle(realOpId, realArgs, tr)) { const open = ctx?.caller || ctx?.atDoor ? null : resolveCircleId({}); if (!open) return circleRequired(tr); realArgs = { ...realArgs, groupId: open }; }
+      // per-circle posts: the substrate's `postRequest` falls back to its home group when `args.targets` is empty, so the
+      // per-call `groupId` becomes `targets` here, and the post lands tagged with its circle
       if (realOpId === 'postRequest'
           && typeof realArgs.groupId === 'string'
           && realArgs.groupId
@@ -8551,19 +8548,6 @@ export async function createRealHouseholdAgent(opts = {}) {
         realArgs = {
           ...realArgs,
           targets: [{ kind: 'group', groupId: realArgs.groupId }],
-        };
-      }
-      // circle/group skills. Several require groupId; the
-      // chat-shell knows which circle this agent is in (single-circle
-      // mode), so auto-inject when missing.
-      const REQUIRES_GROUP_ID = new Set([
-        'getGroupRules', 'leaveGroup',
-        'editGroupRules', 'removeMember',
-      ]);
-      if (REQUIRES_GROUP_ID.has(realOpId) && !realArgs.groupId) {
-        realArgs = {
-          ...realArgs,
-          groupId: opts.pinboardGroup ?? 'cc-default-circle',
         };
       }
       // Identity 5B/C — present THIS device's per-circle ADDRESS
@@ -8606,18 +8590,13 @@ export async function createRealHouseholdAgent(opts = {}) {
         // style two-step confirm. Short-circuit before invoke.
         return { ok: false, error: tr('circle.groups.leave_confirm') };
       }
-      // Synthesize a `/groups` op locally — there's no listMyGroups
-      // skill in single-circle mode; we render what we know.  After
-      // invoke for member count.
+      // `/groups`, said here for the circle it names (no listMyGroups skill): its member count from the roster
       if (realOpId === 'getCurrentGroup') {
-        const membersResult = await chatAgent.invoke(
-          pinboardAgent.address, 'listGroupMembers',
-          [DataPart({ groupId: opts.pinboardGroup ?? 'cc-default-circle' })],
-        );
+        const membersResult = await chatAgent.invoke(pinboardAgent.address, 'listGroupMembers', [DataPart({ groupId: realArgs.groupId })]);
         const members = membersResult?.[0]?.data?.members ?? [];
         return {
           title:       tr('circle.groups.current_title'),
-          groupId:     opts.pinboardGroup ?? 'cc-default-circle',
+          groupId:     realArgs.groupId,
           memberCount: members.length,
           mode:        tr('circle.groups.single_mode'),
           note:        tr('circle.groups.current_note'),
@@ -10758,9 +10737,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     onPersonaStarted = writeDeviceLink;   // …and a persona that starts later (created here, or handed) writes its own
   }
   // a person's node: the old 'household' bucket moves once into the own store (a bot's rows are its own circle's)
-  api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null,
-    personaSelves: async () => ((await agentsRegistryRef?.list?.()) ?? []).filter((e) => e?.role === 'profile' && /^p-[0-9a-f]{12}$/.test(e?.agentId ?? '') && e.pubKey).map((e) => ({ key: e.pubKey, here: personas.get(e.agentId)?.chatId?.pubKey === e.pubKey })),
+  const personaSelves = async () => ((await agentsRegistryRef?.list?.()) ?? []).filter((e) => e?.role === 'profile' && /^p-[0-9a-f]{12}$/.test(e?.agentId ?? '') && e.pubKey).map((e) => ({ key: e.pubKey, here: personas.get(e.agentId)?.chatId?.pubKey === e.pubKey }));
+  api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null, personaSelves,
     markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) }).catch((err) => { console.warn(`[household-bucket] the move did not run, the next start tries again: ${err?.message ?? err}`); return null; });
+  // …and what an older version put in pinboard's old home group, the same way (pinboardHomeGroup.js)
+  api.pinboardHomeGroupMove = opts.householdBot ? null : await movePinboardHomeGroupOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null, personaSelves, markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) });
   // a move a re-key left unfinished, before anything of this start is signed: the address left may be retired at the members
   await owedRetirements.load().catch((err) => { console.warn(`[ceremony] what a cut-off re-key still owes could not be read: ${err?.message ?? err}`); });
   await unfinishedMove.finishMoves();

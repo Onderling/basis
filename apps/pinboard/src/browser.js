@@ -36,7 +36,8 @@ import { attachPodToBundle, detachPodFromBundle } from './lib/attachPodToBundle.
  *                                               passes its synthetic
  *                                               'webid:local-demo-user' or
  *                                               the real WebID after sign-in)
- * @param {string}         [args.group='cc-default-circle']  closed-group id
+ * @param {string}         args.group            the home group id (required: the host names it; basis hands its
+ *                                               own store's scope, never a group nobody joined)
  * @param {Array}          [args.members]        seed roster; defaults to the
  *                                               local actor only
  * @param {object}         [args.persistDb]      `{dbName, storeName?}` for
@@ -65,7 +66,7 @@ export async function createBrowserPinboardAgent({
   bus,
   identityVault,
   localActor,
-  group = 'cc-default-circle',
+  group,
   members,
   persistDb,
   label = 'PinboardAgent',

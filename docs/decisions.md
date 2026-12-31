@@ -3804,7 +3804,10 @@ Limits for a person: unchanged
 
 ## 2026-12-23 — A company's model may judge a match when the person chooses it (amends rule 5 of "A match always states its reason")
 
-**Status:** settled (Frits, 2026-12-23); not built yet.
+**Status:** settled (Frits, 2026-12-23). Built 2026-12-31 for an arrived circle post on the closed route only
+(`apps/basis/src/v2/matchJudge.js`, called from `circlePost.js`): the three widenings below (any route, past a
+circle's closed routes, past its "no model") are not built, so no route a company can read is used and a circle set
+to "no model" is never judged. The circle's "no model" is its `llmTool: 'off'`.
 
 **Context:** rule 5 of that entry let a model judge a match only on a route nobody outside can read, with no way past it.
 Frits: a company's route may judge a match too, and that is up to the person in the end, because the app cannot enforce
@@ -3840,7 +3843,7 @@ and past a circle's "no model" (both per circle). The last lifts "no model" only
 not told that a member's model at a company may read it. Nothing is built by this entry, so the line below says
 unchanged; the PR that builds it changes the limits page and says so.
 
-Limits for a person: unchanged
+Limits for a person: changed, What your own model reads of a circle's posts
 
 ---
 

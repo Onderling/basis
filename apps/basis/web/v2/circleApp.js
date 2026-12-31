@@ -209,6 +209,7 @@ import { renderProfileBasics } from './profileBasics.js';
 import { newPersonaArgs } from '../../src/v2/newPersona.js';
 import { renderVandaagPlus } from './vandaagPlus.js';
 import { sealBoardWrites, boardPostOpener } from '../../src/v2/sealedBoardCall.js';
+import { ownMatchModel } from '../../src/v2/matchJudge.js';
 import { renderPersonaPanel } from './personaPanel.js';
 import { personaPanelModel, mePanelView } from '../../src/v2/personaPanel.js';
 import { meActionsFor } from '../../src/v2/meActionProjection.js';
@@ -11249,6 +11250,9 @@ async function boot() {
         openPost: boardPostOpener(boardSeal),   // a sealed post is matched, and named, by its words
         t,   // a match's notification is stored worded
         getMatchDeclines: () => matchDeclines.read(),   // a label I stopped does not notify
+        // my own model may judge an arrived post, by the judge's rules (`matchJudge.js`): my saved route, the circle's policy
+        ownModel: async () => ownMatchModel(await createUserLlmDefaultStore(localStorageUserLlmIo()).get()),
+        circlePolicyOf: (cid) => policyStore.get(cid),
         addressesLearned: () => fallbackOffer.recheck(),   // an offer about members who now have an address goes away
         logger: console,
         lanes: {

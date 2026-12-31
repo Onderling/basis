@@ -1,5 +1,6 @@
 import { notifyIfResonant, judgeDropSilentlyOf } from './driverMatchNotify.js';
 import { matchModesOf } from '../../v2/matchSteering.js';
+import { matchJudgeFor } from '../../v2/matchJudge.js';
 
 /**
  * A circle post from another member that arrived on this device for the first time. The post itself is already in the
@@ -19,11 +20,15 @@ import { matchModesOf } from '../../v2/matchSteering.js';
  * @param {(circleId: string, post: object) => Promise<object>} [args.openPost]  opens a sealed post (`boardPostOpener`): its words
  *   and its labels are what the driver match reads, and what the notification says
  * @param {Function} [args.t]  the shell's translator: the notification is stored worded, in the person's language
+ * @param {() => Promise<{llm: object|null, route: object}>} [args.ownModel]  the person's own model and its route
+ *   (`ownMatchModel` over their saved setting): the match judge, under the rules of `matchJudge.js`; absent = no judge
+ * @param {(circleId: string) => Promise<object|null>} [args.circlePolicyOf]  the circle's policy as this device holds
+ *   it: a circle set to "no model" is never judged
  * @param {{info?, warn?, error?}}                                         [args.logger]
  * @returns {(fromAddr: string, envelope: object) => Promise<void>}
  */
 export function makeHandleCirclePost({
-  callSkill, publishEvent, getDrivers, personaId = 'default', profileIdOf = null, getMatchDeclines = null, openPost = null, t, logger = console,
+  callSkill, publishEvent, getDrivers, personaId = 'default', profileIdOf = null, getMatchDeclines = null, openPost = null, ownModel = null, circlePolicyOf = null, t, logger = console,
 } = {}) {
   if (typeof callSkill !== 'function') throw new Error('makeHandleCirclePost: callSkill required');
   // Drivers #5 — load MY private drivers on-device to match incoming posts (default: the default persona).
@@ -51,7 +56,10 @@ export function makeHandleCirclePost({
     // this already works on the existing feed. The user reaching out is their follow-up (existing channel).
     try {
       if (typeof openPost === 'function' && groupId) payload = await openPost(groupId, arrived);
+      // that self's own model may judge what shares no label, only where the rules let it (`matchJudge.js`)
+      const { judge, modelConsent } = await matchJudgeFor({ callSkill, personaId: selfFor(groupId), circleId: groupId ?? null, ownModel, circlePolicyOf });
       await notifyIfResonant({
+        judge, modelConsent,
         item: { ...payload, id: result?.itemId ?? payload.requestId, title: payload.text },
         getDrivers: () => loadDrivers(groupId),
         // that self's "use for matching" choice per driver in THIS circle: off is not compared, quiet never notifies

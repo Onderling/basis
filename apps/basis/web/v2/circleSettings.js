@@ -278,7 +278,7 @@ export function renderCircleSettings(container, {
   }
 
   // S6.C deep — Apps: which whole apps this circle composes into the bot's tools +
-  // slash-suggest. Unset (all checked) = all 5; unchecking narrows the catalogue.
+  // slash-suggest (circleAppsNarrowing): unset = all checked; unchecking narrows; all unchecked = none.
   const appsSection = section(tr('circle.settings.apps'));
   const narrowed = circleAppsNarrowing(policy);
   const enabledApps = narrowed ? new Set(narrowed) : null;

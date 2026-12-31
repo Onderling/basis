@@ -1,8 +1,8 @@
 // @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * The phone's Circle settings read a circle's apps (`policy.apps`) through the one shared reading (circleCatalogueScope.js):
- * an empty list is every app, as on the web. The phone read `[]` as none: every app switch drawn off while the circle
- * composed them all. `src/screens/**` cannot be rendered under vitest, so the reading is pinned as source text.
+ * unset is every circle app, an explicit empty list is none, the same on both shells (the web read an empty list as all,
+ * the phone as none). `src/screens/**` cannot be rendered under vitest, so the reading is pinned as source text.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

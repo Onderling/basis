@@ -140,8 +140,8 @@ export const SEAMS = Object.freeze([
   { id: 'circle-address-per-self', pattern: /relaysOf:\s*\(cid\)\s*=>\s*agent\.relaysFor/, why: 'a persona\'s circle traffic crosses the wire on the persona\'s own socket, from every shell' },
   { id: 'contact-self-per-persona', pattern: /selfFor:\s*\(peerAddr\)\s*=>\s*agent\.contactSelf/, why: 'a contact filed under a persona hears from that persona, never the default, from every shell' },
   { id: 'pair-roster-per-persona', pattern: /selfWebidOf:\s*\(personaId\)\s*=>\s*agent\.personaWebid/, why: 'a persona\'s contact gets the persona\'s own pair circle, from every shell' },
-  // A CIRCLE'S APPS ARE READ ONCE: `circleAppsNarrowing` / `circleAppsOn` (circleCatalogueScope.js); an empty `policy.apps`
-  // is every app. The phone read it as none and drew every app switch off (circleAppsReadOnce.test.js holds the copies out).
+  // A CIRCLE'S APPS ARE READ ONCE: `circleAppsNarrowing` / `circleAppsOn` (circleCatalogueScope.js): unset `policy.apps` is
+  // every circle app, an explicit empty list is none; the shells read [] differently (circleAppsReadOnce.test.js holds copies out).
   { id: 'circle-apps-one-reading', shells: ['web', 'mobile'], pattern: /circleAppsNarrowing\(|circleAppsOn\(/, why: 'a shell that reads policy.apps by hand reads an empty list differently from the other shell' },
   // A PERSON'S WRITE IN A CIRCLE ASKS THAT CIRCLE (L1042): the agent decides at the outer waist; a shell hands in only
   // the stores it alone has. The box hands none until the box row (L1050): one circle's rule at every door is Frits's call.

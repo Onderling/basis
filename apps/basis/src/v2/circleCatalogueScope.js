@@ -16,24 +16,26 @@ import { DEFAULT_CIRCLE_ORIGINS } from './circleSources.js';
 import { inScope } from '@onderling/app-manifest';
 
 /**
- * A circle's apps as the admin set them (`policy.apps`), or null when they narrow nothing: unset or an EMPTY list is
- * every circle app (the web read an empty list as all, the phone as none). The one reading every shell uses.
+ * A circle's apps as the admin set them (`policy.apps`), or null when the admin set none. UNSET is the default set (every
+ * circle app); an EXPLICIT empty list is none: the admin switched every app off, and nothing widens it back to all. The
+ * web read an empty list as all, the phone as none; no decision said which, so the two are kept apart. The one
+ * reading every shell uses. (The circle bot's tool list, `circleBotPolicy`, is a different reading and stays its own.)
  * @param {{apps?: string[]|null}|null} policy
  * @returns {string[]|null}
  */
 export function circleAppsNarrowing(policy) {
   const apps = policy?.apps;
-  return Array.isArray(apps) && apps.length ? apps : null;
+  return Array.isArray(apps) ? apps : null;
 }
 
-/** The circle apps that are on: the admin's list, or every circle app when it narrows nothing. */
+/** The circle apps that are on: the admin's list (empty = none), or every circle app when the admin set none. */
 export function circleAppsOn(policy) {
   return circleAppsNarrowing(policy) ?? DEFAULT_CIRCLE_ORIGINS;
 }
 
 /**
  * @param {{opsById?:Map<string,{op:object,appOrigin:string}>, commandMenu?:Array}} catalogue
- * @param {string[]} [apps]  allowed app origins; falsy → DEFAULT_CIRCLE_ORIGINS
+ * @param {string[]} [apps]  allowed app origins; unset → DEFAULT_CIRCLE_ORIGINS, an empty list → none (`circleAppsOn`)
  * @param {{place?: 'own'|'circle'|'contact'}} [o]  the PLACE asked for: only the ops declared to be offered there (the
  *   op's `scopes`, read through `@onderling/app-manifest`'s `inScope`); absent → every op, as before. The person's own
  *   "+" asks for `own`.

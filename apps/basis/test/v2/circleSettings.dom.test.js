@@ -395,3 +395,13 @@ describe("a control's hint shows once", () => {
     expect(hints.filter((h, i) => hints.indexOf(h) !== i)).toEqual([]);
   });
 });
+
+describe("a circle's apps on its settings page", () => {
+  it('unset: every app switch on; an explicit empty list: every app switch off, as on the phone', () => {
+    const boxes = (policy) => { const el = mount(); renderCircleSettings(el, { policy, t }); return [...el.querySelectorAll('input[data-app]')].map((b) => b.checked); };
+    const unset = boxes({ ...DEFAULT_CIRCLE_POLICY, apps: null });
+    expect(unset.length).toBeGreaterThan(0);
+    expect(unset.every(Boolean)).toBe(true);
+    expect(boxes({ ...DEFAULT_CIRCLE_POLICY, apps: [] }).some(Boolean)).toBe(false);
+  });
+});

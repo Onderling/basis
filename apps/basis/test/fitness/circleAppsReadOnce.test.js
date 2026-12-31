@@ -2,8 +2,8 @@
  * A circle's apps (`policy.apps`) are read in one place: `circleAppsNarrowing` / `circleAppsOn` (circleCatalogueScope.js).
  *
  * The reading was copied into a dozen places across both shells, and the copies disagreed: the web read an empty list as
- * every app, the phone's Circle settings as none, so the phone drew every app switch off for a circle that composed
- * them all. A new copy gives no error, so this reads the sources: nothing outside the definition tests `.apps.length`
+ * every app, the phone's Circle settings as none. Now unset is every circle app and an explicit empty list is none,
+ * in one place. A new copy gives no error, so this reads the sources: nothing outside the definition tests `.apps.length`
  * or falls back from `.apps` to the circle origins by hand.
  */
 import { describe, it, expect } from 'vitest';

@@ -35,8 +35,8 @@ describe('scopeCatalogueToApps (Part D — catalogue scoping)', () => {
     expect(scopeCatalogueToApps(makeCatalogue()).commandMenu.map((e) => e.opId)).toEqual(['addTask', 'addItem']);
   });
 
-  it('empty apps array falls back to the default scope', () => {
-    const c = scopeCatalogueToApps(makeCatalogue(), []);
+  it('unset apps falls back to the default scope (an explicit empty list is none: below)', () => {
+    const c = scopeCatalogueToApps(makeCatalogue(), undefined);
     expect(c.opsById.has('me')).toBe(false);
     expect(c.opsById.has('addTask')).toBe(true);
   });
@@ -58,17 +58,19 @@ describe('scopeCatalogueToApps (Part D — catalogue scoping)', () => {
 });
 
 describe('one reading of a circle\'s apps (policy.apps), for every shell', () => {
-  it('unset or empty is every circle app; a list narrows; the matrix reads null as no narrowing', async () => {
+  it('unset is every circle app; an explicit empty list is none; a list narrows', async () => {
     const { circleAppsOn, circleAppsNarrowing } = await import('../../src/v2/circleCatalogueScope.js');
     const { DEFAULT_CIRCLE_ORIGINS } = await import('../../src/v2/circleSources.js');
-    for (const policy of [{}, { apps: null }, { apps: [] }, null]) {
+    for (const policy of [{}, { apps: null }, null]) {
       expect(circleAppsOn(policy), JSON.stringify(policy)).toEqual(DEFAULT_CIRCLE_ORIGINS);
       expect(circleAppsNarrowing(policy), JSON.stringify(policy)).toBe(null);
     }
+    // the admin switched every app off: nothing widens it back to all
+    expect(circleAppsOn({ apps: [] })).toEqual([]);
+    expect(circleAppsNarrowing({ apps: [] })).toEqual([]);
     expect(circleAppsOn({ apps: ['tasks', 'lists'] })).toEqual(['tasks', 'lists']);
-    expect(circleAppsNarrowing({ apps: ['tasks'] })).toEqual(['tasks']);
     // the catalogue scope reads it the same way
-    const scoped = scopeCatalogueToApps(makeCatalogue(), []);
-    expect([...scoped.opsById.values()].map((e) => e.appOrigin).sort()).toEqual(['household', 'pinboard', 'tasks']);
+    expect([...scopeCatalogueToApps(makeCatalogue(), []).opsById.values()]).toEqual([]);
+    expect([...scopeCatalogueToApps(makeCatalogue(), undefined).opsById.values()].map((e) => e.appOrigin).sort()).toEqual(['household', 'pinboard', 'tasks']);
   });
 });

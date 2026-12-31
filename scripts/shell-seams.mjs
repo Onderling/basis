@@ -65,13 +65,13 @@ export const SEAMS = Object.freeze([
   // A change that concerns others (a new, moved or cancelled appointment; a chore given) is told to them by the door
   // that hosts the bot, at once; a person's device writes first to nobody.
   { id: 'announcer', pattern: /createAnnouncer\(/, shells: ['box'], why: 'the household hears of a shared appointment, a move or a cancel, and a chore given to them, when it happens' },
-  // A SEALED POST IS OPENED AS IT ARRIVES: the match reads its words and labels, which are sealed; unopened it meets nobody's
-  // driver and says nothing. The box holds no circle key and shows no match.
-  { id: 'arriving-post-opened', shells: ['web', 'mobile'], pattern: /openPost: /, why: 'without it a post in a sealed circle never meets what a person offers, and nothing says so' },
   // THE MATCH JUDGE: the person's own model reads an arrived post beside their own offering, only under the rules of
   // `matchJudge.js` (their yes, a closed route, a circle not set to "no model"). The box shows no match.
   { id: 'arriving-post-judged', shells: ['web', 'mobile'], pattern: /ownModel: async \(\) => ownMatchModel\(/, why: 'without it a post that shares no label with what a person offers never meets it, even where their own model may judge' },
   { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
+  // A SEALED POST IS OPENED AS IT ARRIVES: the match reads its words and labels, which are sealed; unopened it meets nobody's
+  // driver and says nothing. The box holds no circle key and shows no match.
+  { id: 'arriving-post-opened', shells: ['web', 'mobile'], pattern: /openPost: /, why: 'without it a post in a sealed circle never meets what a person offers, and nothing says so' },
   // Who offers what I asked: the matches under the asker's own open ask, from the members' released offerings only,
   // computed on the asker's device (`askMatchChoices`). A shell matching any other way could read what was not released.
   { id: 'ask-matches', pattern: /askMatchChoices\(/, shells: ['web', 'mobile'], why: 'matches under my own ask come from released offerings only, and only the asker sees them' },

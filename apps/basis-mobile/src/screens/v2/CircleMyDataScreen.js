@@ -612,11 +612,9 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
         {typeof onSaveUserLlm === 'function' && (
           <Section title={t('circle.userLlm.title')}>
             <UserLlmSettings current={userLlm || {}} onSave={onSaveUserLlm} validate={validateUserLlm} />
-          </Section>
-        )}
-        {/* the daily cap of posts that model judges for matching (matchJudgeBudget.js; web twin: circleMyData.js) */}
-        {typeof callSkill === 'function' && (
-          <Section title={t('circle.params.key.match_judge_postsPerDay')}>
+            {/* the daily cap of posts that model judges for matching (matchJudgeBudget.js; web twin: circleMyData.js) */}
+            {typeof callSkill === 'function' && (<>
+            <Text style={styles.privacyBody}>{t('circle.params.key.match_judge_postsPerDay')}</Text>
             <ThemedTextInput /* sets: agent:match.judge.postsPerDay — through set-param */ style={styles.relayInput} keyboardType="number-pad" testID="mydata-match-cap"
               value={matchCapText ?? String(matchCapOf(agent?.getParamValue?.(MATCH_JUDGE_PER_DAY_KEY)))}
               onChangeText={(v) => { setMatchCapText(v); setMatchCapMsg(null); }}
@@ -628,6 +626,7 @@ export default function CircleMyDataScreen({ circles = [], screenOffer = null, o
               }} />
             <Text style={styles.privacyBody}>{t('circle.userLlm.match_cap_hint')}</Text>
             {matchCapMsg ? <Text style={styles.privacyBody} testID="mydata-match-cap-msg">{matchCapMsg}</Text> : null}
+            </>)}
           </Section>
         )}
       </>

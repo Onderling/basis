@@ -27,7 +27,7 @@ import { readFileSync } from 'node:fs';
 const FILES = [
   { path: 'apps/basis/web/v2/circleApp.js',                        factory: 'pickWebBackend',   wrapper: 'sealedLocalBackend' },
   { path: 'apps/basis-mobile/src/core/circlePods.js',              factory: 'createAsBackend',  wrapper: 'sealedLocalBackend' },
-  { path: 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', factory: 'createAsBackend',  wrapper: 'sealedLocalBackend' },
+  { path: 'apps/basis-mobile/src/screens/v2/CircleDetailScreen.js',   factory: 'createAsBackend',  wrapper: 'sealedLocalBackend' },
   { path: 'apps/basis-mobile/src/core/objectVersionsStorageRN.js', factory: 'createAsBackend',  wrapper: 'sealedLocalBackend' },
   { path: 'apps/basis-mobile/App.js',                              factory: 'createAsBackend',  wrapper: 'sealedLocalBackend' },
   // The per-circle KEY vault — two private keys per circle. See the header.

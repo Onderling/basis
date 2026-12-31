@@ -438,10 +438,8 @@ export async function createRealHouseholdAgent(opts = {}) {
   // A DECISION IS A CHANGE TO ITS CIRCLE: a proposal or a vote is a statement on the circle's governance lane, which each
   // shell builds over this device log, so the log is where it is seen. Without this an open Decisions screen never heard a
   // vote from another device until it was left and opened again.
-  // A MEMBERSHIP STATEMENT REFUSED ONLY FOR ITS BINDING is held and ingested again when the circle's membership changes
-  // here (v2/heldBindings.js): its key may be bound a moment later (an address move's statements arriving after it).
-  const heldBindings = createHeldBindings();
-  const retryHeldBindings = (circleId) => { heldBindings.retry(circleId, (c, st) => membershipRail?.ingest?.(c, st)).catch(() => {}); };
+  // a membership statement refused only for its binding is held, ingested again when the circle's membership changes here
+  const heldBindings = createHeldBindings(); const retryHeldBindings = (cid) => { heldBindings.retry(cid, (c, st) => membershipRail?.ingest?.(c, st)).catch(() => {}); };
   try {
     opts.deviceLog?.subscribe?.((e) => {
       if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) { rosterReads.invalidate(e.circleId); circleChanged(e.circleId, 'landed'); }   // a vote can decide a removal or a role: the roster is read anew

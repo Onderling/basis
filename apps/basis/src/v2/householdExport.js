@@ -152,6 +152,20 @@ export async function importHousehold(file, { call, tier = null, switches = null
   return { ok: true, done, notRestored };
 }
 
+/** Which kind of thing a step that was not restored is about, in the words an admin reads (`circle.bot.import_missed_<kind>`). */
+const MISSED_KIND = {
+  person: 'person', 'role-capped': 'person', overview: 'person',
+  setting: 'setting', 'announce-off': 'setting',
+  appointment: 'appointment', cancel: 'appointment', passed: 'appointment',
+  chore: 'chore', holder: 'chore', 'second-holder': 'chore', 'sub-chore': 'chore',
+  list: 'list', 'board-as-list': 'list',
+};
+/** One `notRestored` step, named: its kind (person, setting, appointment, chore, entry, list) and the thing's own name. */
+export function missedNamed(n) {
+  const name = n?.title ?? n?.text ?? n?.name ?? n?.label ?? n?.key ?? n?.of ?? n?.who ?? n?.id ?? n?.list ?? '';
+  return { kind: MISSED_KIND[n?.what] ?? 'entry', name: String(name) };
+}
+
 /** What a file may set: the household's own settings, nothing else the register holds. */
 const HOUSEHOLD_SETTING = /^assistant\./;
 /** The roles a file may give a NEW person: a file never makes an admin (the one importing already is one). */
@@ -174,9 +188,9 @@ async function restore(file, { call, tier, switches, done, notRestored }) {
       continue;
     }
     let role = p.role ?? 'member';
-    if (!FILE_ROLES.has(role)) { notRestored.push({ what: 'role-capped', id: p.id, from: role, to: 'member' }); role = 'member'; }
+    if (!FILE_ROLES.has(role)) { notRestored.push({ what: 'role-capped', id: p.id, name: p.displayName, from: role, to: 'member' }); role = 'member'; }
     const r = await call('pinboard', 'addContact', clean({ webid: p.id, channel: p.channel, role, displayName: p.displayName }));
-    if (r?.ok === false) { notRestored.push({ what: 'person', id: p.id, why: r.error ?? 'refused' }); continue; }
+    if (r?.ok === false) { notRestored.push({ what: 'person', id: p.id, name: p.displayName, why: r.error ?? 'refused' }); continue; }
     inBook.set(p.id, role);
     if (typeof tier === 'function') await tier(p.id, role).catch(() => {});
     done.people += 1;

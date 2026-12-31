@@ -22,6 +22,7 @@ import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { createExportKeyFile, MIN_PASSPHRASE } from '../src/v2/exportKeyFile.js';
+import { isExportName } from '../src/v2/householdExportShelf.js';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { 'data-dir': { type: 'string', default: '/data/assistant' }, from: { type: 'string' } } });
 const dataDir = path.resolve(values['data-dir']);
@@ -66,7 +67,8 @@ if (cmd === 'set') {
 } else if (cmd === 'unlock') {
   let source = null;
   if (values.from) {
-    if (!/^household-export-[\d-]+\.json$/.test(values.from)) { console.error('export-key: --from takes a file name from /exports'); process.exit(2); }
+    // the shelf's own name check (nightly and pre-update files alike), never a pattern of this script's own
+    if (!isExportName(values.from)) { console.error('export-key: --from takes a file name from /exports'); process.exit(2); }
     source = JSON.parse(readFileSync(path.join(dataDir, 'exports', values.from), 'utf8'));
   } else if (!exportKey.exists()) { console.error('export-key: no key set here; use --from <file> to open the key an export carries'); process.exit(2); }
   const pass = await ask('Passphrase: ');

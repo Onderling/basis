@@ -85,7 +85,7 @@
   },
   "apps/basis/web/v2/circleApp.js": {
     "window": 3,
-    "button": 10
+    "button": 8
   },
   "apps/basis/web/v2/circleFolio.js": {
     "button": 4
@@ -106,7 +106,7 @@
     "button": 4
   },
   "apps/basis/web/v2/circleScreen.js": {
-    "button": 6
+    "button": 5
   },
   "apps/basis/web/v2/circleSettings.js": {
     "button": 3

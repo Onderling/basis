@@ -5,8 +5,9 @@
  * noun ("Notes", "Appointments"), else the block kind's declared name ("Agenda", "Tasks"). It is never the block's
  * TYPE — an empty generic list used to say "items: nothing to show here yet".
  *
- * An empty block is ONE quiet line under that title, in the block's own words: the agenda has "nothing planned",
- * a task list "nothing open", anything else "nothing yet".
+ * An empty block is its title as the label, and ONE quiet line under it in the block's own words: the agenda has
+ * "Nothing planned", a task list "Nothing open", anything else "Nothing yet" (`blockEmptyParts`). The line does not
+ * repeat the title, so a filled block and an empty one look alike: label, then what is there.
  */
 import { nounHeading } from './nounNames.js';
 
@@ -43,7 +44,15 @@ export function blockOpensWhole(block) {
   return block?.status === 'ok' && !NOT_WHOLE.has(block?.type);
 }
 
-/** The one quiet line an empty block shows. */
+/**
+ * What an empty block paints, on both shells: the block's label (the title a filled block has) and its one grey line.
+ * @returns {{ label: string, line: string }}
+ */
+export function blockEmptyParts(block, t) {
+  return { label: blockTitle(block, t), line: blockEmptyLine(block, t) };
+}
+
+/** The one quiet line an empty block shows (under its label: `blockEmptyParts`). */
 /**
  * A block that paints nothing at all, not even its empty line: the onboarding strip with nothing left, and the circles
  * with news when the person sees no circle (it looked at none; Today's onboarding line already says "you are in no

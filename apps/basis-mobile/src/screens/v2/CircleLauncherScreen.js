@@ -2653,29 +2653,18 @@ export default function CircleLauncherScreen({
             {dayHeader(Date.now(), { locale: dateLocaleOf(t) })}
           </Text>
           {screensBook.screens.length > 1 && !expandedBlockId ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 }} accessibilityRole="tablist">
-              {screensBook.screens.map((page) => (
-                <Pressable key={page.id} accessibilityRole="tab" accessibilityState={{ selected: page.id === active?.id }}
-                  onPress={() => { if (page.id !== active?.id) { setExpandedBlockId(null); runScreenOp('screen-set-active', { pageId: page.id }); } }}
-                  testID={`vandaag-page-${page.id}`}>
-                  <Text style={{ color: page.id === active?.id ? theme.color.ink : theme.color.inkSoft, fontSize: 14, fontWeight: page.id === active?.id ? '600' : '400' }}>
-                    {page.name || t('circle.screens.untitled')}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            // the pages are the ordinary tabs under the date (the shared tabs part, as a circle's; web twin)
+            <CircleTabs tabs={screensBook.screens.map((page) => ({ id: page.id, label: page.name || t('circle.screens.untitled') }))}
+              active={active?.id ?? null} testID="vandaag-pages" tabTestID={(id) => `vandaag-page-${id}`}
+              onTab={(id) => { if (id !== active?.id) { setExpandedBlockId(null); runScreenOp('screen-set-active', { pageId: id }); } }} />
           ) : null}
-          <View style={{ flexDirection: 'row', gap: 16 }}>
-            {/* quiet: the Customise word and the way back; the "+" is the page's ONE accent (web twin: circle.css) */}
-            <Pressable onPress={() => (expandedBlockId ? setExpandedBlockId(null) : setCustomiseOpen(true))} accessibilityRole="button"
-              accessibilityLabel={expandedBlockId ? t('circle.screen.more_back') : t('circle.vandaag.customise')}
-              testID={expandedBlockId ? 'vandaag-more-back' : 'vandaag-customise'}>
-              <Text style={{ color: theme.color.inkSoft, fontSize: 13, marginBottom: 8 }}>
-                {expandedBlockId ? backText(t('circle.screen.more_back')) : t('circle.vandaag.customise')}
-              </Text>
+          {/* a block opened whole: the ordinary back link, named for the place it returns to ("‹ Today"; web twin) */}
+          {expandedBlockId ? (
+            <Pressable onPress={() => setExpandedBlockId(null)} accessibilityRole="button"
+              accessibilityLabel={t('circle.tab.vandaag')} testID="vandaag-more-back">
+              <Text style={{ color: theme.color.inkSoft, fontSize: 14, marginBottom: 8 }}>{backText(t('circle.tab.vandaag'))}</Text>
             </Pressable>
-            {/* the "+" is the floating button on every tab now (WithTabBar) */}
-          </View>
+          ) : null}
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: FAB_CLEARANCE }} testID="vandaag-scroll">
             <CircleScreenView blocks={screenViewBlocks} refreshing={screenViewRefreshing}
               onMore={expandedBlockId ? null : setExpandedBlockId}
@@ -2727,6 +2716,12 @@ export default function CircleLauncherScreen({
                   Promise.resolve(bundle?.callSkill?.(a.op.app, a.op.opId, a.op.args ?? {})).catch(() => null).then(() => refreshScreensBook());
                 }
               }} />
+            {/* "Customise this page": a text button at the foot of the page, not a subtitle under the date (web twin);
+                the "+" is the floating button on every tab (WithTabBar) */}
+            {expandedBlockId ? null : (
+              <Btn variant="ghost" onPress={() => setCustomiseOpen(true)} testID="vandaag-customise"
+                label={t('circle.vandaag.customise')} style={{ alignSelf: 'flex-start', marginTop: 4 }} />
+            )}
           </ScrollView>
         </View>
         <VandaagCustomiseModal visible={customiseOpen} model={customiseModel(screensBook, { circles })}

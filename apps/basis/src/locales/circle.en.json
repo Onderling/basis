@@ -1504,10 +1504,6 @@
       "text": "more",
       "doc": "Under a capped block on Vandaag: open the whole block on its own."
     },
-    "more_back": {
-      "text": "back",
-      "doc": "Back from one block shown whole, to the page."
-    },
     "unread_count": {
       "text": "{{count}} new",
       "doc": "Vandaag, circles-with-news block: how many lines are new in that circle since this device last looked. count = how many."
@@ -1562,15 +1558,15 @@
       "doc": "δ.1 — subtle pip tooltip while a cached screen is rendered and a fresh materialize runs in the background."
     },
     "block_empty": {
-      "text": "{{title}} — nothing yet",
+      "text": "Nothing yet",
       "doc": "An empty block: ONE quiet line under its own title (blockTitle.js) — never the block's type."
     },
     "block_empty_planned": {
-      "text": "{{title}} — nothing planned",
+      "text": "Nothing planned",
       "doc": "An empty agenda block: nothing planned."
     },
     "block_empty_open": {
-      "text": "{{title}} — nothing open",
+      "text": "Nothing open",
       "doc": "An empty task block: nothing open."
     },
     "block_empty_news": {
@@ -1590,7 +1586,7 @@
       "doc": "α.1c — defensive label for a block type the renderer doesn't recognize (forward-compat)."
     },
     "block_empty_awaiting": {
-      "text": "{{title}} — nothing",
+      "text": "Nothing waiting",
       "doc": "Mij's \"what is waiting for you\" block (each chip opens where the thing lives)."
     },
     "block_empty_news_in": {
@@ -1626,7 +1622,7 @@
       "doc": "Placeholder of the labels filter field."
     },
     "customise": {
-      "text": "Customise",
+      "text": "Customise this page",
       "doc": "The button on Vandaag that opens the customise sheet."
     },
     "customise_title": {
@@ -6371,8 +6367,36 @@
       "doc": "Household import: the answers to appointments in the file came back as a record on the appointment (never as answers — an answer is signed by the person who gave it)."
     },
     "import_missed": {
-      "text": "{{count}} things could not be restored.",
-      "doc": "The household's export files and reading one back (the admin's /exports and /import)."
+      "text": "Not restored ({{count}}): {{which}}.",
+      "doc": "Household import: what could not be restored, each thing named ({{which}} = the import_missed_* words, comma-separated)."
+    },
+    "import_missed_person": {
+      "text": "person {{name}}",
+      "doc": "Household import, one thing not restored: a person (or their role or week overview); {{name}} = their name or id."
+    },
+    "import_missed_setting": {
+      "text": "setting {{name}}",
+      "doc": "Household import, one thing not restored: a setting or an announcement switch; {{name}} = its key or label."
+    },
+    "import_missed_appointment": {
+      "text": "appointment “{{name}}”",
+      "doc": "Household import, one thing not restored: an appointment (or its cancel or tick); {{name}} = its title."
+    },
+    "import_missed_chore": {
+      "text": "chore “{{name}}”",
+      "doc": "Household import, one thing not restored: a chore (or its holder or sub-chore); {{name}} = its text."
+    },
+    "import_missed_entry": {
+      "text": "entry “{{name}}”",
+      "doc": "Household import, one thing not restored: a list entry (or a part of one); {{name}} = its text."
+    },
+    "import_missed_list": {
+      "text": "list “{{name}}”",
+      "doc": "Household import, one thing not restored: a list or board; {{name}} = its name."
+    },
+    "import_missed_more": {
+      "text": "and {{count}} more",
+      "doc": "Household import: how many more things were not restored than the answer names."
     },
     "basic_head": {
       "text": "I can't read ordinary sentences right now. This does work:",

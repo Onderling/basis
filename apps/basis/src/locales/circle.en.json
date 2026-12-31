@@ -5305,7 +5305,7 @@
     },
     "type": {
       "list-item": {
-        "text": "Item",
+        "text": "Line",
         "doc": "K2 type picker / badge — a checklist item."
       },
       "list": {
@@ -5344,7 +5344,7 @@
       "doc": "K2 lists panel — empty state."
     },
     "add_prompt": {
-      "text": "Add an item:",
+      "text": "Add a line:",
       "doc": "K2 lists panel — prompt when adding a child to a container."
     },
     "pick_type": {
@@ -5372,7 +5372,7 @@
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
     },
     "need_item": {
-      "text": "Say which item.",
+      "text": "Say which line.",
       "doc": "The composable lists feature, spoken from the waist."
     },
     "done": {
@@ -5834,7 +5834,7 @@
       "doc": "Circle-bot confirmation when the reply has no specific label."
     },
     "listed": {
-      "text": "Found {{n}} item(s).",
+      "text": "Found {{n}} line(s).",
       "doc": "Circle-bot reply for a list command (fallback when items have no labels)."
     },
     "listEmpty": {
@@ -10096,7 +10096,7 @@
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "list_item": {
-      "text": "List item",
+      "text": "List line",
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "ask": {

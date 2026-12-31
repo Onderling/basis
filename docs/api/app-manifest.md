@@ -646,6 +646,26 @@ A cap not in the matrix (domain verb / not gated) → `'show'`. Pure; surfaces m
 
 **Returns:** `'show'|'grey'|'hide'|'limit'`
 
+### `capabilityTemplatePatch`
+
+**Kind:** function · **Import:** `capabilityTemplatePatch` from `'@onderling/app-manifest'`
+
+```js
+capabilityTemplatePatch(template, key, change = {})
+```
+
+The policy patch an admin's change to one capability writes: the template's own entry for it, with only the field
+the admin changed set over it. Never the resolved row: writing a freedom the admin did not touch would turn the
+default into an explicit choice ('required' ends a member's held opt-out). Both shells' matrices write through this.
+
+**Parameters**
+
+- `template` `object` — the circle's freedom template (`policy.capabilities`)
+- `key` `string` — "<app> <atom> <noun>"
+- `change` `{enabled?: boolean, freedom?: string, consequence?: string}`
+
+**Returns:** `{capabilities: object}`
+
 ## `src/gateVerbs.js`
 
 ### `gateVerbsOf`

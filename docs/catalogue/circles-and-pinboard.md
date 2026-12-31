@@ -9,6 +9,10 @@ catalogue baseline until it is.
 
 - Join a circle with an invite; once their join stands on the circle's membership lane, a sealed circle's key is
   wrapped for them, and their devices that prove an address in the circle are added to the key's audience.
+- Get in when the admin's answer to their join was lost, or the admin was away: the device says so and asks again by
+  itself, with a growing wait, until the invite ends; the admin's device answers the repeat with the join it signed the
+  first time, never a second admission (web, phone and box alike, also for a pair circle). Kept for one run of the app.
+  Proven by `joinAnswerLost.test.js`.
 - Be refused, in words, when their app does not send what they bring at a join (whose recovery words may speak for them,
   and their first person key, signed by themselves): the admitting device writes nothing. Proven by
   `joinNeedsItsPair.relay.test.js`.

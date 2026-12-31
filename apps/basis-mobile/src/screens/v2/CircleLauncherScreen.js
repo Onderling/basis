@@ -2354,9 +2354,9 @@ export default function CircleLauncherScreen({
                   {/* the link itself under the code, selectable, as web shows it: for someone who cannot scan */}
                   <Text style={styles.inviteLink} selectable numberOfLines={3} testID="invite-link">{inviteFor.uri}</Text>
                   <Text style={styles.inviteHint} testID={inviteFor.forFunction ? 'invite-bot-hint' : 'invite-hint'}>{t(inviteFor.forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint')}</Text>
-                  {/* made with no connection point: this persona's NKN stays on until the invite ends (web twin: invite-nkn-kept-on) */}
+                  {/* made with no connection point: this persona's NKN stays on until the invite ends, and whether anyone can join over it (web twin: invite-nkn-kept-on) */}
                   {inviteFor.nknKeptOn ? (
-                    <Text style={styles.inviteHint} testID="invite-nkn-kept-on">{t('circle.invite.nkn_kept_on')}</Text>
+                    <Text style={styles.inviteHint} testID="invite-nkn-kept-on">{t(inviteFor.nknNotice ?? 'circle.invite.nkn_kept_on_no_pod')}</Text>
                   ) : null}
                   {/* B5 — web ≡ mobile: the same "n of m places used" line, from the same key. */}
                   {typeof inviteFor.maxRedemptions === 'number' && typeof inviteFor.redemptionsUsed === 'number' ? (

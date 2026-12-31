@@ -2,7 +2,8 @@
  * RULES AND SETTINGS FORGED WITH A LOST DEVICE'S KEY GO BACK. Anna's lost phone is used to change the circle's rules and
  * its settings. The change reaches Bram, whose app applies it, and never Anna's own device. Then she removes the phone:
  * her address moves and the old one ends at a statement that does not name the forged ones. Bram's app goes back to what
- * Anna set, and Cato, who hears the forged ones only afterwards, never leaves it.
+ * Anna set, and so does Cato: he hears the forged ones from Anna's old address only afterwards, but he may have had them
+ * before from Bram's catch-up (a loaded machine is slow enough for that), and then he goes back as Bram does.
  *
  * Real agents over a shared bus, the production bindings; the shells' reaction to a membership change is their own.
  */
@@ -62,8 +63,7 @@ describe('rules and settings forged with a lost device\'s key', () => {
     await hears(C);
     await waits(async () => (await purpose(B)) === 'what Anna set', 'Bram still has the forged rules');
     await waits(async () => (await B.settings.lane.headVersion(G)) === 1, 'Bram still has the forged settings');
-    expect(await purpose(C)).toBe('what Anna set');
-    expect(await C.settings.lane.headVersion(G)).toBe(1);
+    await waits(async () => (await purpose(C)) === 'what Anna set' && (await C.settings.lane.headVersion(G)) === 1, 'Cato ends at what Anna set');
 
     // …and what Anna sets next, from her new address, reaches both
     expect(await A.agent.callSkill('pinboard', 'editGroupRules', { groupId: G, rules: { ...doc, purpose: 'the next one' } })).not.toHaveProperty('error');

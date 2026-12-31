@@ -107,7 +107,22 @@ export async function preservedRulesStatementsFor({ callSkill, circleId } = {}) 
  *   gate judges each change by the circle's rule for changing the rules (governanceReceiverGate.js)
  * @returns {Promise<{applied: boolean, version?: number, skipped?: number}>}
  */
-export async function applyRulesUpdates({ rail, callSkill, circleId, readPolicy = null } = {}) {
+export function applyRulesUpdates(a = {}) {
+  const { rail, circleId } = a;
+  if (!rail || typeof rail !== 'object' || typeof circleId !== 'string' || !circleId) return applyRulesUpdatesNow(a);
+  // ONE APPLY AT A TIME PER CIRCLE, as the settings lane (`makeCirclePolicyLane`): every landed statement asks for one and
+  // nobody waits, so two could overlap, and the one that read the lane before an address was retired could write a forged
+  // doc after the newer one had put the circle's own back. Each runs after the one asked before it, on what the lane holds then.
+  let perCircle = applying.get(rail);
+  if (!perCircle) { perCircle = new Map(); applying.set(rail, perCircle); }
+  const run = (perCircle.get(circleId) ?? Promise.resolve()).catch(() => {}).then(() => applyRulesUpdatesNow(a));
+  perCircle.set(circleId, run);
+  run.catch(() => {}).finally(() => { if (perCircle.get(circleId) === run) perCircle.delete(circleId); });
+  return run;
+}
+const applying = new WeakMap();   // rail → circleId → the last apply asked for
+
+async function applyRulesUpdatesNow({ rail, callSkill, circleId, readPolicy = null } = {}) {
   if (!rail || typeof callSkill !== 'function' || typeof circleId !== 'string' || !circleId) {
     return { applied: false };
   }

@@ -23,10 +23,10 @@ describe('tool hints in the member\'s language', () => {
     const en = buildToolDescriptors(catalogue, { lang: 'en', hintFor: chatHintFor }).find((x) => x.id === 'createList');
     const dutch = chatHintFor('lists', 'createList', 'nl');
     expect(dutch, 'the Dutch hint exists').toBeTruthy();
-    expect(nl.description).toBe(`${dutch} (Start a new list in this circle.)`);
-    expect(en.description).toBe(`Start a new list in this circle. (${dutch})`);
+    expect(nl.description).toBe(`${dutch} (Start a new list (text: its name), in this circle or your own.)`);
+    expect(en.description).toBe(`Start a new list (text: its name), in this circle or your own. (${dutch})`);
     // without a language or a lookup: the manifest's own hint, as before
-    expect(buildToolDescriptors(catalogue).find((x) => x.id === 'createList').description).toBe('Start a new list in this circle.');
+    expect(buildToolDescriptors(catalogue).find((x) => x.id === 'createList').description).toBe('Start a new list (text: its name), in this circle or your own.');
   });
 
   it('the engine hands the interpreter the thread\'s language and a pinned temperature', async () => {

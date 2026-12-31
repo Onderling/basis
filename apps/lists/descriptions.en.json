@@ -5,7 +5,7 @@
   },
   "addToList": {
     "what": "Put something on a list.",
-    "params": { "list": "which list", "text": "what goes on it", "kind": "what kind of entry", "assignee": "who does it", "due": "on which day", "ref": "the thing it refers to", "quantity": "how many" }
+    "params": { "list": "which list", "text": "what goes on it", "kind": "what kind of entry", "assignee": "who does it (household bot only)", "due": "on which day (household bot only)", "ref": "the thing it refers to", "quantity": "how many" }
   },
   "listLists": {
     "what": "Show the lists.",
@@ -16,15 +16,15 @@
     "params": { "item": "what you tick off", "list": "on which list" }
   },
   "makeChore": {
-    "what": "Make an entry a chore: who does it, or when.",
-    "params": { "item": "which entry", "list": "on which list", "assignee": "who does it", "due": "on which day" }
+    "what": "Make an entry a chore.",
+    "params": { "item": "which entry", "list": "on which list", "assignee": "who does it (household bot only)", "due": "on which day (household bot only)" }
   },
   "entryReminders": {
     "what": "Set when everyone is reminded of an entry.",
     "params": { "item": "which entry", "reminders": "when, for example 60 minutes before or morning", "list": "on which list" }
   },
   "shopVisit": {
-    "what": "Show what you need at a shop.",
+    "what": "Show what is on the lists for a shop.",
     "params": { "shop": "which shop you are in", "general": "the general shopping list" }
   },
   "listEntries": {
@@ -36,7 +36,7 @@
     "params": { "days": "how many days back", "list": "on which list" }
   },
   "removeFromList": {
-    "what": "Take something off a list.",
+    "what": "Remove an entry from a list without ticking it off: a mistake, or no longer needed.",
     "params": { "item": "what comes off", "list": "from which list" }
   },
   "removeList": {
@@ -48,7 +48,7 @@
     "params": { "list": "which list" }
   },
   "restoreEntry": {
-    "what": "Put back something another person took off your list.",
+    "what": "Put back an entry of yours that someone else removed; without a name, show what can come back.",
     "params": { "item": "what goes back" }
   },
   "editEntry": {

@@ -1,7 +1,7 @@
 {
   "addTask": {
-    "what": "Make a new task.",
-    "params": {"text": "what needs doing", "notes": "more detail", "dueAt": "when it must be done", "definitionOfDone": "how you can tell it is done", "claimConfirmation": "whether taking it on needs confirming", "claimLease": "how long someone may hold it"}
+    "what": "Make a new task in the circle.",
+    "params": {"text": "what needs doing", "notes": "more detail", "dueAt": "when it must be done, in milliseconds", "definitionOfDone": "how you can tell it is done", "claimConfirmation": "whether taking it on needs confirming", "claimLease": "how many milliseconds someone may hold it"}
   },
   "claimTask": {
     "what": "Take on a task: you will do it.",
@@ -24,8 +24,8 @@
     "params": {"id": "which task"}
   },
   "attachTaskGrant": {
-    "what": "Give someone extra rights for this task, until the task is done.",
-    "params": {"taskId": "which task", "member": "to whom"}
+    "what": "Give someone extra rights for one task; they end when the task is done or removed.",
+    "params": {"taskId": "which task", "member": "their key, not their name"}
   },
   "reassignTask": {
     "what": "Give a task to someone else.",
@@ -44,19 +44,19 @@
     "params": {"id": "which task", "note": "why, in a sentence"}
   },
   "revokeTask": {
-    "what": "Withdraw a task, and say why.",
+    "what": "Take a task back from the person doing it, and say why; the task stays open.",
     "params": {"id": "which task", "reason": "why, in a sentence"}
   },
   "listOpen": {
     "what": "Show the open tasks.",
-    "params": {"type": "what kind of task", "requiredSkill": "what skill it needs", "assignee": "who does it", "status": "how far along it is", "text": "words from the task"}
+    "params": {"type": "another kind of item than tasks", "requiredSkill": "what skill it needs", "assignee": "whose id", "status": "how far along it is", "text": "words from the task"}
   },
   "listMine": {
     "what": "Show what you still have to do.",
     "params": {"who": "whose, if not yours"}
   },
   "listClaimable": {
-    "what": "Show tasks nobody has taken on yet.",
+    "what": "Show open items in the circle nobody has taken on yet, tasks and other kinds.",
     "params": {"skill": "what skill it needs"}
   },
   "listClaimConflicts": {
@@ -65,14 +65,14 @@
   },
   "resolveClaim": {
     "what": "Choose who does a task two people took on at once.",
-    "params": {"taskId": "which task", "decision": "you, the other or both"}
+    "params": {"taskId": "which task", "decision": "keep this device's, take the other, or both"}
   },
   "listAwaitingApproval": {
     "what": "Show handed in tasks waiting for approval.",
     "params": {}
   },
   "listMyMasteredTasks": {
-    "what": "Show the tasks you look after.",
+    "what": "Show the open tasks you made or are in charge of, whoever does them.",
     "params": {}
   },
   "listMyPendingClaims": {
@@ -88,19 +88,19 @@
     "params": {"id": "which notification"}
   },
   "approveSubtaskRequest": {
-    "what": "Approve a request for a subtask.",
+    "what": "As admin, approve a subtask that was asked for deep under a task.",
     "params": {"requestId": "which request"}
   },
   "declineSubtaskRequest": {
-    "what": "Turn down a request for a subtask.",
+    "what": "As admin, turn down a subtask that was asked for deep under a task.",
     "params": {"requestId": "which request", "note": "why, in a sentence"}
   },
   "approveSubtaskProposal": {
-    "what": "Approve a proposed subtask.",
+    "what": "Agree to an extra subtask under a task you handed in; your hand-in is taken back until it is done.",
     "params": {"proposalId": "which proposal"}
   },
   "declineSubtaskProposal": {
-    "what": "Turn down a proposed subtask.",
+    "what": "Turn down an extra subtask proposed under a task you handed in; your hand-in stands.",
     "params": {"proposalId": "which proposal", "note": "why, in a sentence"}
   },
   "clearInbox": {
@@ -112,35 +112,35 @@
     "params": {"rootId": "from which task"}
   },
   "archiveCircle": {
-    "what": "Archive the circle; everything is kept.",
-    "params": {"confirm": "that you are sure"}
+    "what": "Stop new tasks and task changes in this circle on this device, until you undo it.",
+    "params": {"confirm": "must be yes"}
   },
   "unarchiveCircle": {
-    "what": "Bring the circle back from the archive.",
+    "what": "Allow new tasks in the circle again after archiving.",
     "params": {}
   },
   "editTask": {
-    "what": "Change a task.",
+    "what": "Change a task you made: its words, notes or dates.",
     "params": {"id": "which task", "text": "what needs doing", "notes": "more detail", "dueAt": "when it must be done", "requiredSkills": "what skills it needs", "definitionOfDone": "how you can tell it is done", "scheduledAt": "when you work on it", "estimateMinutes": "how many minutes it takes", "visibility": "who can see it"}
   },
   "provisionMyCircle": {
-    "what": "Make a new circle.",
+    "what": "Set up a task board under a new name; it is not a circle people can join.",
     "params": {"name": "the name of the circle", "kind": "what kind of circle"}
   },
   "myInbox": {
-    "what": "Show what needs your attention.",
+    "what": "Show your notifications, newest first.",
     "params": {}
   },
   "getMyAvailability": {
-    "what": "Show when you are free this week.",
+    "what": "Show when you are free this week; availability is off in every circle for now.",
     "params": {"week": "which week"}
   },
   "setMyAvailability": {
-    "what": "Say whether you are free for half a day.",
-    "params": {"cellKey": "week, day, morning or afternoon, free or not"}
+    "what": "Say whether you are free for half a day; refused while availability is off, as now.",
+    "params": {"cellKey": "week, day, AM or PM, and how free"}
   },
   "setAvailabilityOptIn": {
-    "what": "Say whether others may see when you are free.",
+    "what": "Say whether the circle's admins may see when you are free; switching off removes what you filled in.",
     "params": {"on": "on or off"}
   },
   "suggestSchedule": {
@@ -152,7 +152,7 @@
     "params": {"slotKey": "which time"}
   },
   "getMyCircles": {
-    "what": "Show your circles, with what is open in each.",
+    "what": "Show how many items are open in each circle the tasks part has opened.",
     "params": {}
   },
   "listMyTasksAcrossCircles": {
@@ -160,27 +160,27 @@
     "params": {}
   },
   "getCircleConfig": {
-    "what": "Show how the circle is set up.",
+    "what": "Show the task settings of the circle: paused or archived.",
     "params": {}
   },
   "listCircleMembers": {
-    "what": "Show the members of the circle, with their role.",
+    "what": "Show the member list the tasks part keeps itself; not the circle's members.",
     "params": {}
   },
   "pauseCircle": {
-    "what": "Pause the circle: no new tasks, the old ones go on.",
+    "what": "Stop new tasks and task changes in this circle for now; taking on and finishing go on. Admins and coordinators.",
     "params": {}
   },
   "unpauseCircle": {
-    "what": "Start the circle again after a pause.",
+    "what": "Allow new tasks in the circle again after a pause.",
     "params": {}
   },
   "issueInvite": {
-    "what": "Make an invite to the circle that works once.",
+    "what": "Retired: make a one-time invite that the join screen no longer accepts.",
     "params": {"role": "as member or admin", "ttl-hours": "for how many hours it holds"}
   },
   "redeemInvite": {
-    "what": "Join a circle with an invite.",
+    "what": "Retired: join with an invite of the old kind; it cannot succeed as declared.",
     "params": {"invite": "the invite", "displayName": "your name in the circle"}
   },
   "addSubtask": {

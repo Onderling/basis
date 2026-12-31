@@ -60,7 +60,7 @@ export const listsManifest = {
       ],
       surfaces: {
         slash: { command: '/new-list', body: 'argline' },
-        chat:  { reply: 'text', hint: 'Start a new list in this circle.' },
+        chat:  { reply: 'text', hint: 'Start a new list (text: its name), in this circle or your own.' },
         // In the "+": making a list is a thing you do while talking about it.
         // the form it opens, in a person's words: the name only (an absent default child is the list type's own)
         attach: { label: 'circle.attach.new_list', group: 'create', buttonIn: ['circle'],
@@ -111,7 +111,7 @@ export const listsManifest = {
       ],
       surfaces: {
         slash: { command: '/add-to-list', body: 'flags' },
-        chat:  { reply: 'text', hint: 'ONE call per thing to add — several things are several calls; a sentence (even one with a comma, like \"the dishes, but the pans first\") is ONE thing. Add something to a list — a plain entry, or any kind that list accepts.' },
+        chat:  { reply: 'text', hint: 'ONE call per thing to add — several things are several calls; a sentence (even one with a comma, like \"the dishes, but the pans first\") is ONE thing. Add something (text) to a list — a plain entry, or any kind that list accepts. assignee and due count on a household bot only; an appointment goes through addEvent.' },
         // the form it opens, in a person's words. `kind` is not asked: it has no chooser of its own yet (see above), and
         // an absent kind is the list's default child
         attach: { label: 'circle.attach.list_item', group: 'create', buttonIn: ['circle'],
@@ -153,7 +153,7 @@ export const listsManifest = {
       ],
       surfaces: {
         slash: { command: '/list-done', body: 'argline' },
-        chat:  { reply: 'text', hint: 'Tick something off a list.' },
+        chat:  { reply: 'text', hint: 'Tick something off a list (item: its words or id).' },
         ui:    { control: 'button', labelKey: 'circle.list.done' },
       },
     },
@@ -175,7 +175,7 @@ export const listsManifest = {
       ],
       surfaces: {
         slash: { command: '/list-chore', body: 'argline' },
-        chat:  { reply: 'text', hint: 'Make a line on a list a chore: who does it, or when.' },
+        chat:  { reply: 'text', hint: 'Make a line on a list (item) a chore; who does it (assignee) and when (due) are applied by a household bot only.' },
       },
     },
     {
@@ -194,7 +194,7 @@ export const listsManifest = {
       ],
       surfaces: {
         slash: { command: '/list-reminders', body: 'flags' },
-        chat:  { reply: 'text', hint: 'The reminders everyone gets for one entry (an appointment or a dated chore), in words: "60" (minutes before), "ochtend", "avond" (the evening before), "7:30", "ook …" to add to the usual ones, "gewoon" to drop them. For one person\'s own reminder use remindMe.' },
+        chat:  { reply: 'text', hint: 'The reminders everyone gets for one entry (item: an appointment or a dated chore), in words: "60" (minutes before), "ochtend", "avond" (the evening before), "7:30", "ook …" to add to the usual ones, "gewoon" to drop them. For one person\'s own reminder use remindMe.' },
       },
     },
     {
@@ -208,7 +208,7 @@ export const listsManifest = {
       ],
       surfaces: {
         slash: { command: '/winkel', body: 'argline' },
-        chat:  { reply: 'text', hint: 'The person is at a shop: the general shopping list and that shop\'s own list(s).' },
+        chat:  { reply: 'text', hint: 'The person is at a shop: the lists whose name holds the shop name, plus the general shopping list when general names it; no such list: refused.' },
       },
     },
     {
@@ -221,7 +221,7 @@ export const listsManifest = {
       ],
       surfaces: {
         slash: { command: '/list-entries', body: 'argline' },
-        chat:  { reply: 'list', hint: 'What is on one list (the open entries).' },
+        chat:  { reply: 'list', hint: 'What is on one list (list: its name); a household bot also shows done or passed entries.' },
       },
     },
     {
@@ -256,7 +256,7 @@ export const listsManifest = {
       ],
       surfaces: {
         slash: { command: '/list-remove', body: 'flags' },
-        chat:  { reply: 'text', hint: 'Take an entry off a list (a mistake, or no longer needed).' },
+        chat:  { reply: 'text', hint: 'Take an entry (item) off a list without ticking it off: a mistake, or no longer needed.' },
       },
     },
     {

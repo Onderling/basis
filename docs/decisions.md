@@ -4352,8 +4352,12 @@ what was sealed under it until their next pull of the lanes.
 
 **Decision:**
 - Before the round takes anyone out, or rotates past a late key, it asks the key lane once (own devices first, then the
-  members) and judges the whole round again with what came. The ask is the one that existed; nothing new is sent.
-- The wait ends at the first statement that lands, or after 2.5 seconds: a member with nothing newer stays silent.
+  members) and judges the whole round again with what came. The ask asks every member to answer, also one with
+  nothing newer (the empty answer the restore hold already uses).
+- The wait ends at the first of: a key statement lands; every own device and member asked has answered; or the cap of
+  10 seconds (`keys.askBeforeRotateWaitMs`). *Amended 2026-12-31 (Frits yes): it read "nothing new is sent" and "after
+  2.5 seconds: a member with nothing newer stays silent"; on a loaded device the answer came 1.3 s after the wait ended
+  and a second key of one version was made (#2250).*
 - A circle asked within the last minute is not asked again before a rotation, or a round that cannot write would never stop.
 - After a new version of its own a device asks once more, without waiting.
 - A person who removes a member or a device does not wait for the ask: that change is always needed. The ask after it covers it.
@@ -4750,3 +4754,39 @@ new default:* an act the person declined would silently come back on.
 admin made optional, and every privacy floor.
 
 **Limits for a person:** unchanged
+
+---
+
+## 2026-12-31 — Basis's mark: the light disc with one low line (Frits)
+
+**Status:** built for the app (#2084 launcher, web tab and manifest, notification shape; #2086 start screen); the site
+still shows the old green ring and follows.
+
+**Decision:** Basis's mark is a near-white disc with one dark line low in it, the "only the line" idea of the 2026-12-24
+sketches, on the start screen as the line that runs out and becomes the edge of the bottom bar. It is the base for now and
+may be refined later; a refinement keeps the disc and the line.
+
+**Alternatives:** a dot on a line, a circle on a line, a small "b" on its line (the 12-24 sketches).
+
+Limits for a person: unchanged
+
+---
+
+## 2026-12-31 — A shape rule for code files, as a guideline that is reviewed (Frits)
+
+**Status:** decided; the guard is not built yet.
+
+**Context:** some files grew so large that an agent spent most of an edit reading them, and packing several statements on
+one line kept a line-count cap quiet while the file grew.
+
+**Decision:**
+- A file's size is counted in code tokens (from the parse), so packing and comments do not move it; a no-grow cap holds on
+  the large files.
+- Code lines stay within 140 characters; long strings, URLs, regexes, imports and data tables are exempt.
+- A file may carry 3 longer lines without a marker; the rule judges the lines a change adds or touches.
+- These are guidelines, not iron rules: the numbers are reviewed when they get in the way, and changed in the guard's header.
+
+**Alternatives:** statements or bytes as the size (statements missed a third of one file's growth in December; bytes move
+with comments); a marker comment on each long line.
+
+Limits for a person: unchanged

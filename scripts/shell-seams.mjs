@@ -98,6 +98,7 @@ export const SEAMS = Object.freeze([
   // THE EGRESS GATE (L1035): what leaves for a toolbox passes one gate at the box's waist. Web and phone hold no
   // toolboxes (the tools app is a door manifest of the box): a screen reaches a tool through the box's door.
   { id: 'bot-inbox-door', pattern: /createInboxDoor\(/, shells: ['box'], why: 'a function profile\'s contact inbox is answered by its assistant; a person\'s never is' },
+  { id: 'bot-forget-contact-turns', pattern: /forgetPerson\(/, shells: ['box'], why: '/vergeet on the bot also takes the lines its inbox kept as contact turns; without it the bot says the conversation is gone while it stays' },
   { id: 'egress-gate', pattern: /wrapCallSkillWithEgressGate\(/, shells: ['box'], why: 'exactly a toolbox\'s tool and its input leave, an off toolbox is refused before the call, and every call is recorded' },
   // What is coming for me, wherever it lives (my circles' appointments, my own, my chores) — Vandaag's seeded page,
   // read on the person's device, no bot (the household bot is optional). The box hosts no person, so it has no Vandaag.

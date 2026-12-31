@@ -8987,16 +8987,23 @@
     "preset": {
       "off": "Uit (geen assistent)",
       "local-ollama": "Lokaal (Ollama op je eigen machine)",
-      "confidential-proxy": "Vertrouwelijk (Privatemode / attested enclave)",
+      "confidential-proxy": "Vertrouwelijk: Privatemode-proxy op dit apparaat",
+      "confidential-proxy-remote": "Vertrouwelijk: Privatemode-proxy op een andere machine van jou",
       "openai-compatible": "Cloud (OpenAI-compatibel — niet privé)"
     },
+    "presetNote": {
+      "confidential-proxy": "Makkelijk: er hoeft verder niets te draaien. Minder veilig dan je eigen machine: de proxy en de API-sleutel staan op dit apparaat, dat je bij je draagt en kunt verliezen.",
+      "confidential-proxy-remote": "Veiliger: de API-sleutel blijft op een machine van jou die op zijn plek blijft, niet op het apparaat dat je bij je draagt. Je tekst gaat er via je eigen netwerk heen: gebruik een versleutelde verbinding (zoals Tailscale)."
+    },
+    "remoteAddress_ph": "het adres van je machine, met de poort van de proxy",
     "llmBaseUrl": "LLM-adres",
     "llmModel": "LLM-model",
     "embedBaseUrl": "Embedder-adres (optioneel)",
     "embedBaseUrl_ph": "zelfde als het LLM-adres",
     "embedModel": "Embedder-model",
     "apiKey": "API-sleutel (optioneel)",
-    "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)"
+    "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)",
+    "attestation_remote": "Dit adres is mijn eigen machine met de Privatemode-proxy, bereikt over een versleutelde verbinding"
   },
   "sharedWithMe": {
     "title": {

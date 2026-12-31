@@ -10,9 +10,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
-import { presetAddressHint } from '../../../../basis/src/v2/circleLlmRoutes.js';
-
-const PRESETS = ['off', 'local-ollama', 'confidential-proxy', 'openai-compatible'];
+import { USER_LLM_PRESETS as PRESETS, isConfidentialPreset, presetChoiceNoteKey, presetAttestationKey, presetAddressPlaceholder } from '../../../../basis/src/v2/circleLlmRoutes.js';
 
 export default function UserLlmSettings({ current = {}, onSave, validate }) {
   const theme = useTheme();
@@ -67,21 +65,22 @@ export default function UserLlmSettings({ current = {}, onSave, validate }) {
             onPress={() => patch({ preset: p })}
           >
             <Text style={[styles.presetText, cfg.preset === p && styles.presetTextActive]}>{t(`circle.userLlm.preset.${p}`)}</Text>
+            {presetChoiceNoteKey(p) ? <Text style={styles.presetNote}>{t(presetChoiceNoteKey(p))}</Text> : null}
           </Pressable>
         ))}
       </View>
 
       {cfg.preset !== 'off' && (
         <View>
-          {field('llmBaseUrl', 'circle.userLlm.llmBaseUrl', { placeholder: presetAddressHint(cfg.preset) })}
+          {field('llmBaseUrl', 'circle.userLlm.llmBaseUrl', { placeholder: presetAddressPlaceholder(cfg.preset, t) })}
           {field('llmModel', 'circle.userLlm.llmModel', { placeholder: 'qwen2.5:7b-instruct' })}
           {field('embedBaseUrl', 'circle.userLlm.embedBaseUrl', { placeholder: t('circle.userLlm.embedBaseUrl_ph') })}
           {field('embedModel', 'circle.userLlm.embedModel', { placeholder: 'qwen3-embedding-4b' })}
           {field('apiKey', 'circle.userLlm.apiKey', { secure: true })}
-          {cfg.preset === 'confidential-proxy' && (
+          {isConfidentialPreset(cfg.preset) && (
             <Pressable style={styles.attest} onPress={() => patch({ attestation: !cfg.attestation })} testID="user-llm-attestation">
               <View style={[styles.checkbox, cfg.attestation && styles.checkboxOn]}>{cfg.attestation ? <Text style={styles.check}>✓</Text> : null}</View>
-              <Text style={styles.attestText}>{t('circle.userLlm.attestation')}</Text>
+              <Text style={styles.attestText}>{t(presetAttestationKey(cfg.preset))}</Text>
             </Pressable>
           )}
         </View>
@@ -105,6 +104,7 @@ const makeStyles = (theme) => StyleSheet.create({
   presetActive: { borderColor: theme.color.accent, backgroundColor: theme.color.paper2 },
   presetText: { color: theme.color.ink, fontSize: 14 },
   presetTextActive: { color: theme.color.accent, fontWeight: '700' },
+  presetNote: { color: theme.color.inkSoft, fontSize: 12, marginTop: 4 },
   field: { marginBottom: 8 },
   cap: { fontSize: 12, color: theme.color.inkSoft, marginBottom: 4 },
   input: { borderWidth: 1, borderColor: theme.color.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, color: theme.color.ink, backgroundColor: theme.color.paper },

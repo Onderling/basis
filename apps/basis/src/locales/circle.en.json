@@ -328,7 +328,11 @@
     },
     "nkn_kept_on": {
       "text": "With no connection point, NKN stays on for this persona until the invite ends. The person you invite can join over it only as one of their personas with NKN on; otherwise they need a connection point.",
-      "doc": "Under the invite when it was made with no connection point: the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so. Who it helps, said exactly: a join leaves over NKN only when the joiner speaks as a persona of theirs with NKN on (nothing speaks over NKN as the main identity, decisions 2026-12-03); a join as their general self needs a connection point."
+      "doc": "Under the invite when it was made with no connection point and the circle keeps a shared pod (with none: nkn_kept_on_no_pod): the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so. Who it helps, said exactly: a join leaves over NKN only when the joiner speaks as a persona of theirs with NKN on (nothing speaks over NKN as the main identity, decisions 2026-12-03); a join as their general self needs a connection point."
+    },
+    "nkn_kept_on_no_pod": {
+      "text": "With no connection point, NKN stays on for this persona until the invite ends, but nobody can join with this invite: a join over NKN needs a circle that keeps a shared pod, and this one keeps none. Add a connection point to let people join.",
+      "doc": "Under the invite when it was made with no connection point and the circle keeps no shared pod: NKN stays on for the admin persona until the invite ends (decision 2026-12-03), but the admin refuses a join over NKN into a circle without a shared pod (circle-cannot-reach-you), so nobody can join with this invite."
     },
     "hint": {
       "text": "Scan this on the other device to join this circle.",

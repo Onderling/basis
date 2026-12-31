@@ -6513,11 +6513,12 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   const hint = document.createElement('p');
   hint.textContent = t(forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint');
   card.appendChild(hint);
-  // made with no connection point: this persona's NKN stays on until the invite ends, and the admin is told so
+  // made with no connection point: this persona's NKN stays on until the invite ends, and the admin is told so, and
+  // whether anyone can join over it (only into a circle that keeps a shared pod)
   if (r.nknKeptOn) {
     const kept = document.createElement('p');
     kept.dataset.role = 'invite-nkn-kept-on';
-    kept.textContent = t('circle.invite.nkn_kept_on');
+    kept.textContent = t(r.nknNotice ?? 'circle.invite.nkn_kept_on_no_pod');   // who can join over it (`buildCircleInviteUri`)
     kept.style.cssText = 'font-size:12px;opacity:.8';
     card.appendChild(kept);
   }

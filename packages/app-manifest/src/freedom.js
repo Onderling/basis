@@ -7,8 +7,9 @@
  * opt-outable (location, real-name reveal, DMs-from-strangers, being-assignable) — those can never be
  * set `required`.
  *
- * The template is partial: any capability the admin didn't touch takes DEFAULT_ROW (enabled, optional,
- * greyed) — default-on migration (ruling). `buildCapabilityMatrix` is what the wizard renders;
+ * The template is partial: any capability the admin didn't touch takes DEFAULT_ROW (enabled, required,
+ * greyed): members are not asked about what an admin chose nothing for (Frits 2026-12-30). A member's
+ * opt-out already held stays in force at that default; only an admin's explicit 'required' ends it. `buildCapabilityMatrix` is what the wizard renders;
  * `effectiveCapabilityKeys` is the narrowed set the Slice-1 gate authorises — this is where the gate
  * finally drops BELOW app-level (an admin can disable `pinboard add post` without disabling all of pinboard).
  */
@@ -21,7 +22,7 @@ export const FREEDOM_LEVELS = Object.freeze(['required', 'optional']);
 export const OPT_OUT_CONSEQUENCES = Object.freeze(['greyed', 'hidden', 'limited']);
 
 /** The freedom row for a capability the admin template says nothing about (default-on). */
-export const DEFAULT_ROW = Object.freeze({ enabled: true, freedom: 'optional', consequence: 'greyed', privacyFloor: false });
+export const DEFAULT_ROW = Object.freeze({ enabled: true, freedom: 'required', consequence: 'greyed', privacyFloor: false });
 
 /** The apps in play — `enabledApps` (a Set|array|null); null ⇒ every app in `sources`. */
 function isAppEnabled(app, enabledApps) {
@@ -40,7 +41,9 @@ function resolveRow(entry = {}) {
   if (privacyFloor) freedom = 'optional';                                   // floor wins — never required
   const consequence = OPT_OUT_CONSEQUENCES.includes(entry.consequence) ? entry.consequence : DEFAULT_ROW.consequence;
   const enabled = entry.enabled === undefined ? DEFAULT_ROW.enabled : !!entry.enabled;
-  return { enabled, freedom, consequence, privacyFloor };
+  // only an admin's own 'required' binds a member who declined; the default does not take a held opt-out away
+  const requiredByAdmin = freedom === 'required' && entry.freedom === 'required';
+  return { enabled, freedom, consequence, privacyFloor, requiredByAdmin };
 }
 
 /** Coerce `optOuts` (Set|array|undefined) to a Set of keys. */
@@ -53,7 +56,8 @@ function toSet(optOuts) {
  * The full per-capability matrix the wizard renders: one row per (app × atom × noun) capability of the
  * ENABLED apps, merged with the admin `template`. Rows carry the resolved freedom/consequence + the
  * implementing `opId` (or null = declared-but-unimplemented), plus (B) whether a member may
- * opt out (`optOutable` = freedom 'optional' OR a privacy floor) and whether THIS member has (`optedOut`).
+ * opt out (`optOutable` = freedom 'optional' OR a privacy floor) and whether THIS member has (`optedOut`: an
+ * opt-out they hold of an opt-outable cap, or of one at the default that no admin made required).
  *
  * @param {Array<{manifest:object}>} sources
  * @param {object} [opts]
@@ -72,9 +76,10 @@ export function buildCapabilityMatrix(sources, { enabledApps = null, template = 
     if (!app || !isAppEnabled(app, enabledApps)) continue;
     for (const cap of capabilitiesOf(manifest)) {
       const key = capabilityKey(app, cap.atom, cap.noun);
-      const row = { key, app, atom: cap.atom, noun: cap.noun, opId: cap.opId, ...resolveRow(tmpl[key]) };
+      const { requiredByAdmin, ...resolved } = resolveRow(tmpl[key]);
+      const row = { key, app, atom: cap.atom, noun: cap.noun, opId: cap.opId, ...resolved };
       row.optOutable = row.freedom === 'optional' || row.privacyFloor;   // a member MAY decline these
-      row.optedOut = row.optOutable && out.has(key);                     // …and THIS member has
+      row.optedOut = out.has(key) && (row.optOutable || !requiredByAdmin);   // …and THIS member has
       rows.push(row);
     }
   }

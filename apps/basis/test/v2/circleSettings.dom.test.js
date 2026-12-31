@@ -310,7 +310,7 @@ describe('B · Slice 2 — settings form + freedom matrix (sources-driven)', () 
     const box = el.querySelector('[data-cap="demo add task"] input[data-role=enabled]');
     box.checked = false;
     box.dispatchEvent(new Event('change'));
-    expect(onChange).toHaveBeenCalledWith({ capabilities: { 'demo add task': { enabled: false, freedom: 'optional', consequence: 'greyed', privacyFloor: false } } });
+    expect(onChange).toHaveBeenCalledWith({ capabilities: { 'demo add task': { enabled: false, freedom: 'required', consequence: 'greyed', privacyFloor: false } } });
   });
 
   it('emits a settings patch keyed "<app>.<key>" on change', () => {

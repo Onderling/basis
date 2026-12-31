@@ -3,7 +3,8 @@
  * as the shared src/v2/startLine.js says (web twin: web/v2/startScreen.js).
  *
  * App.js puts <StartLineCover /> over the app. The tab frame (CircleLauncherScreen's WithTabBar) calls
- * `landStartLine(barTop)` when its bar is laid out: the line runs out, sinks onto the bar's top edge and the cover goes.
+ * `landStartLine(barTop)` when its bar is laid out, and the launcher calls `startScreenReady()` once its circles are read
+ * through the agent (or the boot failed); with both, the line runs out, sinks onto the bar's top edge and the cover goes.
  * `leaveStartLine()` is for a start whose first screen has no bar (the welcome, the restore or start-over page): the
  * cover goes at once. Either happens once per start; a start that says neither loses the cover after START_LINE_WAIT_MS.
  * With "remove animations" set on the phone it does not move. While its paper hides the screen it takes taps (nothing
@@ -22,6 +23,9 @@ import { useTheme } from '../screens/v2/themeContext.js';
 
 // once per start: the state lives as long as the JS does
 let _state = { at: 'logo', barTop: null };
+// the two things the landing waits for: the bar's top edge, and the first screen holding its content
+let _barTop = null;
+let _ready = false;
 const _listeners = new Set();
 function setState(next) {
   if (_state.at !== 'logo') return;
@@ -29,9 +33,21 @@ function setState(next) {
   for (const fn of _listeners) fn(_state);
 }
 
+function landWhenBoth() {
+  if (_barTop !== null && _ready) setState({ at: 'land', barTop: _barTop });
+}
 /** The first screen with the bar is laid out: `barTop` is its top edge, in points from the window's top. */
 export function landStartLine(barTop) {
-  if (typeof barTop === 'number' && barTop > 0) setState({ at: 'land', barTop });
+  if (typeof barTop === 'number' && barTop > 0) { _barTop = barTop; landWhenBoth(); }
+}
+/**
+ * The first screen has its content (the circles read through the agent), or the boot failed and it never will. Until
+ * then the logo stays: the screen under it is still empty, and the first full render is the heaviest frame of the
+ * start, so the line moves over a screen that is already drawn, not through its mount.
+ */
+export function startScreenReady() {
+  _ready = true;
+  landWhenBoth();
 }
 /** The first screen is not one that stands on the bar: the cover goes at once. */
 export function leaveStartLine() {
@@ -59,13 +75,19 @@ export function StartLineCover() {
     if (state.at !== 'land' || !box) return undefined;
     let alive = true;
     let pass = null;
+    let raf = null;
     Promise.resolve(AccessibilityInfo.isReduceMotionEnabled?.()).catch(() => false).then((reducedMotion) => {
       if (!alive) return;
       if (!startLinePlays({ reducedMotion: !!reducedMotion })) { setDone(true); return; }
-      Animated.timing(progress, { toValue: 1, duration: START_LINE_MS, useNativeDriver: true }).start(() => { if (alive) setDone(true); });
-      pass = setTimeout(() => { if (alive) setPassTaps(true); }, START_LINE_MS * START_LINE_TAPS_FROM);
+      // two frames first: a frame callback comes only once the UI thread has drawn, so a long first render of the screen
+      // below ends before the line starts, never inside its move
+      raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => {
+        if (!alive) return;
+        Animated.timing(progress, { toValue: 1, duration: START_LINE_MS, useNativeDriver: true }).start(() => { if (alive) setDone(true); });
+        pass = setTimeout(() => { if (alive) setPassTaps(true); }, START_LINE_MS * START_LINE_TAPS_FROM);
+      }); });
     });
-    return () => { alive = false; clearTimeout(pass); };
+    return () => { alive = false; clearTimeout(pass); if (raf !== null) cancelAnimationFrame(raf); };
   }, [state, box, progress]);
 
   if (done) return null;

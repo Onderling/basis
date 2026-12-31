@@ -324,7 +324,7 @@ import CircleRulesScreen from './CircleRulesScreen.js';
 import { changeRulesDoor, readCircleRules, rulesForSave } from '../../../../basis/src/v2/governanceDoors.js';
 import CircleRulesConsentScreen from './CircleRulesConsentScreen.js';
 import CircleTabBar, { PlusDialButtons } from './CircleTabBar.js';
-import { landStartLine } from '../../rn/StartLineCover.js';
+import { landStartLine, startScreenReady } from '../../rn/StartLineCover.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY } from '../../../../basis/src/v2/plusDial.js';
 import CircleScreenView from './CircleScreenView.js';
 import PersonaButton from './PersonaButton.js';
@@ -627,6 +627,8 @@ export default function CircleLauncherScreen({
   const [removedCircles, setRemovedCircles] = useState([]);
   // the boot timeline's last steps: the launcher mounted, and the first time it had circles read from the agent
   useEffect(() => { bootMark('launcher.mount', { bundle: !!bundle }); }, []);
+  // a boot that failed gives the screen no content to wait for: the start's line lands on what is there
+  useEffect(() => { if (bootError) startScreenReady(); }, [bootError]);
   const circlesMarked = useRef(false);
   // circles left here whose leave the main device has not signed yet (id → { held }): the tile says so (web parity)
   const leavingCircles = useRef(new Map());
@@ -1718,6 +1720,8 @@ export default function CircleLauncherScreen({
       return 0;
     } finally {
       setLoading(false);
+      // the first read through the agent, kept or failed: the screen has what it will show, the start's line may land
+      if (resolveSkill) startScreenReady();
     }
   }, [resolveSkill, bundle]);
 

@@ -128,3 +128,24 @@ describe('the hand-over from Android\'s start to the cover does not move', () =>
     expect(activity).toMatch(/window\.setStatusBarTranslucency\(true\)/);
   });
 });
+
+describe('the splash leaves without a fade, and the move waits for the first screen\'s content', () => {
+  it('Android 12+ hands the splash to the app, which removes it at once (no exit fade, so the line never dims)', () => {
+    const activity = read('android/app/src/main/java/org/onderling/basis/MainActivity.kt');
+    expect(activity).toMatch(/Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.S/);
+    expect(activity).toMatch(/splashScreen\.setOnExitAnimationListener \{ view -> view\.remove\(\) \}/);
+  });
+
+  it('the line lands only when the bar is laid out AND the first screen has its content (or the boot failed)', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/export function startScreenReady\(\)/);
+    expect(cover).toMatch(/if \(_barTop !== null && _ready\) setState\(\{ at: 'land', barTop: _barTop \}\)/);
+    // the move starts after the UI thread has drawn the screen it lands on (two frames), not inside its mount
+    expect(cover).toMatch(/requestAnimationFrame\(\(\) => \{ raf = requestAnimationFrame\(/);
+    const launcher = read('src/screens/v2/CircleLauncherScreen.js');
+    expect(launcher).toMatch(/import \{ landStartLine, startScreenReady \} from '\.\.\/\.\.\/rn\/StartLineCover\.js';/);
+    // ready = the circles read through the agent (not the first, agent-less read), or a boot that failed
+    expect(launcher).toMatch(/if \(resolveSkill\) startScreenReady\(\);/);
+    expect(launcher).toMatch(/useEffect\(\(\) => \{ if \(bootError\) startScreenReady\(\); \}, \[bootError\]\);/);
+  });
+});

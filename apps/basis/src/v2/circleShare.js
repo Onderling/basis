@@ -755,7 +755,8 @@ async function shareSilentCopyToPublishedKey({
  * @param {(circleId:string)=>Promise<{revokeCanonical?:Function}|null>} [args.enforcementFor]
  * @param {(circleId:string)=>(object|Promise<object>)} [args.policyOf]  the SOURCE circle's admin policy
  * @param {(circleId:string)=>Promise<string[]|null>} [args.membersOf]  a circle's member WebIDs (the shells' roster
- *        read, `circleMemberWebids`): the audience a whole-share stop takes the grant back from when no one is named
+ *        read, `circleMemberWebids`): for a whole-share stop that names no one, the source's members are left out of
+ *        the revoke and the other circle's are asked of the grant, beside whom the share recorded it granted
  * @returns {Promise<{ok:true}|{ok:false, error:string, cause?:any}>}
  */
 export async function revokeItemShare({
@@ -785,20 +786,23 @@ export async function revokeItemShare({
   if (!enforcement && wholeShare) return { ok: false, error: 'needs-pod' };
   if (typeof enforcement?.revokeCanonical !== 'function') return { ok: false, error: 'no-canonical-enforcement' };
 
-  // A WHOLE-SHARE stop names no one: a `shared-ref` keeps no list of who was granted, and both stop buttons hand only
-  // the item and the two circles. The grant went to the other circle's members (the share resolves them from its
-  // roster), so the stop takes it back from them, less the source circle's own members: they hold the item as
-  // members, and revoking them would turn the key away from its own circle. A roster that cannot be read refuses
-  // (the share and its grant stay, the admin can try again); nobody outside the source circle = only the pointer goes.
+  // The `shared-ref` shape the canonical controller derives the source resource URI from (resourceUriFor).
+  const ref = { type: 'shared-ref', sourceCircle: fromCircleId, sourceId: itemId };
+
+  // A WHOLE-SHARE stop names no one (both stop buttons hand only the item and the two circles), so it takes the
+  // audience from THE GRANT: who holds access on the shared item now (`grantHoldersOf`, the pod's access record),
+  // asked for everyone the share granted (`grantedTo` on its pointer) and the other circle's members now; less the
+  // source circle's own members, who hold the item as members (revoking them would turn the key away from their own
+  // circle). So a member who left the other circle since is taken out too. A grant or a roster that cannot be read
+  // refuses (the share and its grant stay, the admin can try again); nobody outside the source circle = only the
+  // pointer goes.
   let named = Array.isArray(recipients) && recipients.length ? recipients : (recipient ? [recipient] : []);
   if (named.length === 0 && wholeShare) {
-    const audience = await shareAudienceOf({ membersOf, fromCircleId, toCircleId });
+    const audience = await grantAudienceOf({ resolveService, enforcement, membersOf, ref, fromCircleId, toCircleId });
     if (!audience) return { ok: false, error: 'no-audience' };
     named = audience;
   }
 
-  // The `shared-ref` shape the canonical controller derives the source resource URI from (resourceUriFor).
-  const ref = { type: 'shared-ref', sourceCircle: fromCircleId, sourceId: itemId };
   if (named.length > 0) {
     try {
       await enforcement.revokeCanonical({ ref, recipients: named, remainingRecipients });
@@ -830,15 +834,27 @@ export function circleMemberWebids(rosterResult) {
   return normalizeCircleMembers(rosterResult).map((m) => m.webid ?? m.id).filter((w) => typeof w === 'string' && w);
 }
 
-/** Who a whole share into `toCircleId` was granted to and is not a member of `fromCircleId`; null when either
- *  roster cannot be read (never a guess: the source's members must be left out for certain). */
-async function shareAudienceOf({ membersOf, fromCircleId, toCircleId }) {
-  if (typeof membersOf !== 'function' || !toCircleId) return null;
-  let to; let from;
-  try { [to, from] = await Promise.all([membersOf(toCircleId), membersOf(fromCircleId)]); } catch { return null; }
-  if (!Array.isArray(to) || !Array.isArray(from)) return null;
+/** Who holds the grant of a whole share into `toCircleId` now and is not a member of `fromCircleId`. Null when it
+ *  cannot be said for certain: no grant read, the grant or the source roster unreadable, or nobody to ask. */
+async function grantAudienceOf({ resolveService, enforcement, membersOf, ref, fromCircleId, toCircleId }) {
+  if (typeof enforcement?.grantHoldersOf !== 'function' || typeof membersOf !== 'function' || !toCircleId) return null;
+  const granted = new Set();
+  try {
+    const store = circleStoreOf(await resolveService(toCircleId), toCircleId);
+    for (const r of store ? await listShared(oneStore(store), toCircleId) : []) {
+      if (r?.sourceCircle !== fromCircleId || r?.sourceId !== ref.sourceId) continue;
+      for (const w of Array.isArray(r.grantedTo) ? r.grantedTo : []) if (typeof w === 'string' && w) granted.add(w);
+    }
+  } catch { /* the pointer is a list of whom to ask; the members now are asked too */ }
+  let from; let now;
+  try { [from, now] = await Promise.all([membersOf(fromCircleId), membersOf(toCircleId)]); } catch { return null; }
+  if (!Array.isArray(from)) return null;
+  for (const w of Array.isArray(now) ? now : []) if (typeof w === 'string' && w) granted.add(w);
+  if (granted.size === 0 && !Array.isArray(now)) return null;
   const own = new Set(from);
-  return [...new Set(to.filter((w) => typeof w === 'string' && w && !own.has(w)))];
+  let holders;
+  try { holders = await enforcement.grantHoldersOf({ ref, candidates: [...granted].filter((w) => !own.has(w)) }); } catch { return null; }
+  return Array.isArray(holders) ? holders.filter((w) => !own.has(w)) : null;
 }
 
 /** Whether a policy was read: it names its storage posture (a shell answers {} for one it could not read). */

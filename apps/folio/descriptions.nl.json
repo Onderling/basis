@@ -24,15 +24,15 @@
     "params": {}
   },
   "verifyPodState": {
-    "what": "Kijk of een bestand hier en op je pod hetzelfde is.",
+    "what": "Kijk of een bestand op je pod staat en even groot is als hier.",
     "params": {"relPath": "welk bestand"}
   },
   "readNote": {
-    "what": "Lees een notitie uit je map.",
+    "what": "Lees de tekst van een notitie van je pod; zonder pod alleen de naam en grootte.",
     "params": {"path": "welke notitie"}
   },
   "shareFolder": {
-    "what": "Deel een map met een contact.",
+    "what": "Maak een toegangssleutel waarmee een contact een map 90 dagen kan lezen en wijzigen; die wordt niet naar hen gestuurd.",
     "params": {"folder": "welke map", "with": "met wie"}
   },
   "getFileSnapshot": {
@@ -40,23 +40,23 @@
     "params": {"path": "welk bestand"}
   },
   "downloadFile": {
-    "what": "Haal een gedeeld bestand op van de pod van wie het stuurde.",
+    "what": "Haal een gedeeld bestand op van de pod van wie het stuurde (nog niet gebouwd: dat zegt het dan).",
     "params": {"path": "welk bestand"}
   },
   "saveToMyPod": {
-    "what": "Bewaar een gedeeld bestand op je eigen pod.",
+    "what": "Bewaar een gedeeld bestand op je eigen pod (nog niet gebouwd: dat zegt het dan).",
     "params": {"path": "welk bestand", "name": "onder welke naam"}
   },
   "folioStatus": {
-    "what": "Laat zien hoe ver je map en je pod gelijk zijn.",
+    "what": "Laat zien hoeveel bestanden hier op de lijst staan en hoeveel in conflict zijn.",
     "params": {}
   },
   "listFiles": {
-    "what": "Laat de bestanden in je map zien.",
-    "params": {}
+    "what": "Laat de bestanden op de lijst van dit apparaat zien, of op je pod.",
+    "params": {"source": "de lijst van dit apparaat, of \"pod\""}
   },
   "searchNotes": {
-    "what": "Zoek in je notities, ook op betekenis.",
-    "params": {"query": "waarnaar", "mode": "op woorden of op betekenis"}
+    "what": "Zoek in je notities op woorden; op betekenis als je dat vraagt en het aan staat.",
+    "params": {"query": "waarnaar", "mode": "op woorden (lexical), op betekenis (semantic) of beide (hybrid)"}
   }
 }

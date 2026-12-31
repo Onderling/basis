@@ -3948,6 +3948,38 @@
     "shared_with_me_empty": {
       "text": "Nobody has shared an item with you yet.",
       "doc": "Empty state for the Shared-with-me filter."
+    },
+    "deleted": {
+      "text": "Deleted from your pod: {{name}}",
+      "doc": "folio's deleteFromPod deleted the file on the pod (through the pod client)."
+    },
+    "text_not_shown": {
+      "text": "{{name}} is on the list here, but its text is not shown: this device has no pod attached.",
+      "doc": "folio's readNote without a pod: only the row on this device's list is known."
+    },
+    "on_pod_same": {
+      "text": "{{name}} is on your pod, the same size as here.",
+      "doc": "folio's verifyPodState: found on the pod with the same byte size."
+    },
+    "on_pod_other_size": {
+      "text": "{{name}} is on your pod, but not the same size as here.",
+      "doc": "folio's verifyPodState: found on the pod, size differs."
+    },
+    "on_pod": {
+      "text": "{{name}} is on your pod.",
+      "doc": "folio's verifyPodState: found on the pod; no size here to compare."
+    },
+    "not_on_pod": {
+      "text": "{{name}} is not on your pod.",
+      "doc": "folio's verifyPodState: the pod has no such file."
+    },
+    "token_made": {
+      "text": "An access token for {{folder}} is made; it is not sent to the contact yet.",
+      "doc": "folio's shareFolder minted a share token and returned it; nothing goes to the contact."
+    },
+    "text_not_on_pod": {
+      "text": "{{name}} is on the list here, but its text is not on your pod.",
+      "doc": "folio's readNote with a pod attached: the file is on this device's list but the pod has no such file."
     }
   },
   "pol": {
@@ -10158,6 +10190,22 @@
     "rules_acceptance_required": {
       "text": "This circle asks you to accept its agreements before joining.",
       "doc": "The admitting device refused the join because no accepted rules version rode the request (`rules-acceptance-required`). The wizard's consent step is the fix; a programmatic join must pass rulesAccepted."
+    },
+    "folio_no_pod": {
+      "text": "No pod is attached on this device, so nothing was done on your pod.",
+      "doc": "A folio op that works on the pod (delete from pod, check on pod) refused: this device has no pod source attached. Nothing was changed."
+    },
+    "folio_not_built": {
+      "text": "That cannot be done yet: fetching or saving a shared file is not built. Nothing was fetched or saved.",
+      "doc": "folio's downloadFile / saveToMyPod refused: the cross-pod fetch and copy do not exist yet. Said instead of a success that did nothing."
+    },
+    "folio_not_on_pod": {
+      "text": "That file is not on your pod.",
+      "doc": "A folio pod op found no such file on the attached pod; nothing was changed."
+    },
+    "folio_bad_path": {
+      "text": "That path points outside your files.",
+      "doc": "A folio op was given a path that climbs out of the folio folder; refused before any pod call."
     }
   },
   "firstRun": {

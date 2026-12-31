@@ -24,15 +24,15 @@
     "params": {}
   },
   "verifyPodState": {
-    "what": "Check whether a file is the same here and on your pod.",
+    "what": "Check whether a file is on your pod and the same size as here.",
     "params": {"relPath": "which file"}
   },
   "readNote": {
-    "what": "Read a note from your folder.",
+    "what": "Read a note's text from your pod; without a pod, only its name and size.",
     "params": {"path": "which note"}
   },
   "shareFolder": {
-    "what": "Share a folder with a contact.",
+    "what": "Make an access token for a contact to read and change a folder, for 90 days; it is not sent to them.",
     "params": {"folder": "which folder", "with": "with whom"}
   },
   "getFileSnapshot": {
@@ -40,23 +40,23 @@
     "params": {"path": "which file"}
   },
   "downloadFile": {
-    "what": "Fetch a shared file from the sender's pod.",
+    "what": "Fetch a shared file from the sender's pod (not built yet: it says so).",
     "params": {"path": "which file"}
   },
   "saveToMyPod": {
-    "what": "Keep a shared file on your own pod.",
+    "what": "Keep a shared file on your own pod (not built yet: it says so).",
     "params": {"path": "which file", "name": "under which name"}
   },
   "folioStatus": {
-    "what": "Show how far your folder and your pod are in line.",
+    "what": "Show how many files are on the list here and how many are in conflict.",
     "params": {}
   },
   "listFiles": {
-    "what": "Show the files in your folder.",
-    "params": {}
+    "what": "Show the files on this device's list, or on your pod.",
+    "params": {"source": "this device's list, or \"pod\""}
   },
   "searchNotes": {
-    "what": "Search your notes, by meaning too.",
-    "params": {"query": "what for", "mode": "by words or by meaning"}
+    "what": "Search your notes by words; by meaning when you ask for it and it is on.",
+    "params": {"query": "what for", "mode": "by words (lexical), by meaning (semantic) or both (hybrid)"}
   }
 }

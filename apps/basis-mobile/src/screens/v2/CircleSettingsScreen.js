@@ -19,7 +19,7 @@ import {
   CIRCLE_POLICY_ENUMS, SETTINGS_ENUM_AXES, mergeCirclePolicy, policyPatch, DEFAULT_CIRCLE_ORIGINS,
 } from '@onderling-app/basis';
 // the shared manifest-driven settings form + per-skill freedom matrix (web≡mobile).
-import { buildSettingsForm, buildCapabilityMatrix, FREEDOM_LEVELS, OPT_OUT_CONSEQUENCES } from '@onderling/app-manifest';
+import { buildSettingsForm, buildCapabilityMatrix, capabilityTemplatePatch, FREEDOM_LEVELS, OPT_OUT_CONSEQUENCES } from '@onderling/app-manifest';
 import { buildManifestsByOrigin } from '../../core/composeManifests.js';
 import { t } from '../../core/localisation.js';
 import { capabilityLabel } from '../../../../basis/src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup (web twin)
@@ -724,19 +724,20 @@ export default function CircleSettingsScreen({
               <View key={app}>
                 <Text style={styles.subhead}>{t(`circle.settings.app.${app}`)}</Text>
                 {rows.map((row) => {
-                  const base = { enabled: row.enabled, freedom: row.freedom, consequence: row.consequence, privacyFloor: row.privacyFloor };
+                  // only the field the admin changed, over the template's own entry (never a resolved freedom it did not touch)
+                  const write = (change) => patch(capabilityTemplatePatch(working.capabilities, row.key, change));
                   return (
                     <View key={row.key} style={styles.capRow} testID={`cap-${row.key}`}>
                       <View style={styles.row}>
                         <Text style={styles.rowLabel}>{capabilityLabel(t, row)}</Text>
                         <Switch /* sets: policy:capabilities — a capability the circle allows */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
-                          value={row.enabled} onValueChange={(v) => patch({ capabilities: { [row.key]: { ...base, enabled: v } } })}
+                          value={row.enabled} onValueChange={(v) => write({ enabled: v })}
                           testID={`cap-${row.key}-enabled`} />
                       </View>
                       {row.enabled ? (
                         <View style={styles.chipRow}>
                           {FREEDOM_LEVELS.map((lvl) => (
-                            <Pressable key={lvl} disabled={row.privacyFloor} onPress={() => patch({ capabilities: { [row.key]: { ...base, freedom: lvl } } })}
+                            <Pressable key={lvl} disabled={row.privacyFloor} onPress={() => write({ freedom: lvl })}
                               style={[styles.chip, row.freedom === lvl && styles.chipOn, row.privacyFloor && styles.chipDisabled]}
                               testID={`cap-${row.key}-freedom-${lvl}`}>
                               <Text style={styles.chipText}>{t(`circle.settings.freedom.${lvl}`)}</Text>
@@ -747,7 +748,7 @@ export default function CircleSettingsScreen({
                       {row.enabled && row.freedom === 'optional' ? (
                         <View style={styles.chipRow}>
                           {OPT_OUT_CONSEQUENCES.map((c) => (
-                            <Pressable key={c} onPress={() => patch({ capabilities: { [row.key]: { ...base, consequence: c } } })}
+                            <Pressable key={c} onPress={() => write({ consequence: c })}
                               style={[styles.chip, row.consequence === c && styles.chipOn]} testID={`cap-${row.key}-cons-${c}`}>
                               <Text style={styles.chipText}>{t(`circle.settings.consequence_opt.${c}`)}</Text>
                             </Pressable>

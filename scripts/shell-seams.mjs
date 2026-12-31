@@ -273,6 +273,9 @@ export const SEAMS = Object.freeze([
   { id: 'circle-row-shared', pattern: /circleRowView\(/, shells: ['web', 'mobile'], why: 'a circle row painted from the shell\'s own choice of line drifts from the other shell and from the contact row' },
   { id: 'contact-row-shared', pattern: /contactRowView\(/, shells: ['web', 'mobile'], why: 'a contact row painted from the shell\'s own choice of name and line drifts from the other shell and from the circle row' },
   { id: 'list-name-filter', pattern: /applyNameFilter\(|filterByName\(/, shells: ['web', 'mobile'], why: 'a person must find a circle and a contact by typing part of its name on every screen that lists them' },
+  // THE ADMIN'S PER-ACT MATRIX WRITES ONLY WHAT THE ADMIN CHANGED: `capabilityTemplatePatch` sets the changed field over the
+  // template's own entry; a shell that writes the resolved row makes the default freedom an explicit 'required'.
+  { id: 'circle-settings-capability-writes-change', shells: ['web', 'mobile'], pattern: /capabilityTemplatePatch\(/, why: 'a toggle of an act\'s switch would end a member\'s held opt-out of that act, though the admin never set its freedom' },
   // …laid out by the shared `circleOwnParts`: the capability rows folded per app, closed, a privacy floor outside them
   { id: 'circle-settings-own-folds', shells: ['web', 'mobile'], pattern: /circleOwnParts\(/, why: 'without it one page lists every capability of every app in one long run' },
   // A CIRCLE'S SETTINGS CARRY THE PERSON'S OWN PART: both pages paint `circleOwnRows` ("Tasks → My things", which the claim

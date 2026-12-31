@@ -24,6 +24,7 @@
 import { shareIntoAudience, resolveSharedRef, listShared, unsealItem, isCanonicalPosture, shareContainerTree } from '@onderling/item-store';
 import { gateRefusalKey } from './circleActGate.js';
 import { normalizeCirclePolicy } from './circlePolicy.js';
+import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
 
 /**
  * The storage postures that PROMISE client-side sealing (`circlePolicy.storagePosture`). p0 (trusted host)
@@ -753,11 +754,13 @@ async function shareSilentCopyToPublishedKey({
  * @param {string[]} [args.remainingRecipients]    sealing keys that KEEP access (defaults to the origin roster)
  * @param {(circleId:string)=>Promise<{revokeCanonical?:Function}|null>} [args.enforcementFor]
  * @param {(circleId:string)=>(object|Promise<object>)} [args.policyOf]  the SOURCE circle's admin policy
+ * @param {(circleId:string)=>Promise<string[]|null>} [args.membersOf]  a circle's member WebIDs (the shells' roster
+ *        read, `circleMemberWebids`): the audience a whole-share stop takes the grant back from when no one is named
  * @returns {Promise<{ok:true}|{ok:false, error:string, cause?:any}>}
  */
 export async function revokeItemShare({
   resolveService, itemId, fromCircleId, toCircleId,
-  recipient, recipients, remainingRecipients, enforcementFor, policyOf, wholeShare = false,
+  recipient, recipients, remainingRecipients, enforcementFor, policyOf, membersOf, wholeShare = false,
 } = {}) {
   if (typeof resolveService !== 'function' || !itemId || !fromCircleId) return { ok: false, error: 'missing-args' };
 
@@ -782,12 +785,26 @@ export async function revokeItemShare({
   if (!enforcement && wholeShare) return { ok: false, error: 'needs-pod' };
   if (typeof enforcement?.revokeCanonical !== 'function') return { ok: false, error: 'no-canonical-enforcement' };
 
+  // A WHOLE-SHARE stop names no one: a `shared-ref` keeps no list of who was granted, and both stop buttons hand only
+  // the item and the two circles. The grant went to the other circle's members (the share resolves them from its
+  // roster), so the stop takes it back from them, less the source circle's own members: they hold the item as
+  // members, and revoking them would turn the key away from its own circle. A roster that cannot be read refuses
+  // (the share and its grant stay, the admin can try again); nobody outside the source circle = only the pointer goes.
+  let named = Array.isArray(recipients) && recipients.length ? recipients : (recipient ? [recipient] : []);
+  if (named.length === 0 && wholeShare) {
+    const audience = await shareAudienceOf({ membersOf, fromCircleId, toCircleId });
+    if (!audience) return { ok: false, error: 'no-audience' };
+    named = audience;
+  }
+
   // The `shared-ref` shape the canonical controller derives the source resource URI from (resourceUriFor).
   const ref = { type: 'shared-ref', sourceCircle: fromCircleId, sourceId: itemId };
-  try {
-    await enforcement.revokeCanonical({ ref, recipient, recipients, remainingRecipients });
-  } catch (cause) {
-    return { ok: false, error: 'revoke-failed', cause };
+  if (named.length > 0) {
+    try {
+      await enforcement.revokeCanonical({ ref, recipients: named, remainingRecipients });
+    } catch (cause) {
+      return { ok: false, error: 'revoke-failed', cause };
+    }
   }
 
   // Best-effort: drop the target circle's pointer(s) to this canonical item (cosmetic — the ACP revoke +
@@ -805,6 +822,23 @@ export async function revokeItemShare({
     } catch { /* best-effort */ }
   }
   return { ok: true };
+}
+
+/** A circle's member WebIDs from the pinboard's `listGroupMembers` answer (what both shells read): the audience a
+ *  circle share is granted to, and the one its whole-share stop takes back. */
+export function circleMemberWebids(rosterResult) {
+  return normalizeCircleMembers(rosterResult).map((m) => m.webid ?? m.id).filter((w) => typeof w === 'string' && w);
+}
+
+/** Who a whole share into `toCircleId` was granted to and is not a member of `fromCircleId`; null when either
+ *  roster cannot be read (never a guess: the source's members must be left out for certain). */
+async function shareAudienceOf({ membersOf, fromCircleId, toCircleId }) {
+  if (typeof membersOf !== 'function' || !toCircleId) return null;
+  let to; let from;
+  try { [to, from] = await Promise.all([membersOf(toCircleId), membersOf(fromCircleId)]); } catch { return null; }
+  if (!Array.isArray(to) || !Array.isArray(from)) return null;
+  const own = new Set(from);
+  return [...new Set(to.filter((w) => typeof w === 'string' && w && !own.has(w)))];
 }
 
 /** Whether a policy was read: it names its storage posture (a shell answers {} for one it could not read). */

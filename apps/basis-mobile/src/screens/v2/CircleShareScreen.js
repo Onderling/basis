@@ -16,7 +16,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { outOfCircleShareOffered } from '../../../../basis/src/v2/circleShare.js';
-import { loadShareableItems, loadSharedRows, shareOut, shareToRecipient, stopSharing, pickableCircles, pickableRecipients, outOfCircleLinkWarning } from '../../core/circleShareScreen.js';
+import { loadShareableItems, loadSharedRows, shareOut, shareToRecipient, stopSharing, pickableCircles, pickableRecipients, outOfCircleLinkWarning, screenPolicyOf } from '../../core/circleShareScreen.js';
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';
 
 export default function CircleShareScreen({ circleId, policy, by, recipient, circles, contacts, onBack }) {
@@ -34,7 +34,7 @@ export default function CircleShareScreen({ circleId, policy, by, recipient, cir
   // D7 — whether picking here would create a visible out-of-circle link (shared rule; web parity).
   const linkWarning = useMemo(() => outOfCircleLinkWarning(recipients), [recipients]);
   const [status, setStatus] = useState(null);    // { statusKey, params }
-  const policyOf = useCallback(async () => policy || {}, [policy]);
+  const policyOf = useMemo(() => screenPolicyOf({ circleId, policy }), [circleId, policy]);   // each circle its own policy
 
   const reloadShared = useCallback(async () => {
     setRows(await loadSharedRows({ circleId, recipient, policyOf }));

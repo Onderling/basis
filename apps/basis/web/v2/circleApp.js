@@ -484,7 +484,7 @@ import { createContactDmStore } from '../../src/v2/contactDmStore.js';
 import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachmentBlobStore.js';
 import {
   outOfCircleShareOffered,
-  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
+  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
   shareErrorStatusKey, writableStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
@@ -642,6 +642,12 @@ async function _circleServiceFor(circleId) {
   return getCircleLists(circleId, await _circlePolicy(circleId));
 }
 
+// A circle's member WebIDs (the pinboard roster op): who a circle share is granted to, and who its stop takes it back
+// from. null when the roster cannot be read.
+async function _circleMemberWebidsOf(circleId) {
+  try { return circleMemberWebids(await resolveSkill('listGroupMembers', { groupId: circleId })); } catch { return null; }
+}
+
 /**
  * the app-level cross-circle SHARE write op. Shares ONE item from `fromCircleId` into
  * `toCircleId`'s audience: writes the `shared-ref` into the target AND (pod-active source) lands the ACP
@@ -652,10 +658,7 @@ async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recip
   let who = recipients;
   if ((!Array.isArray(who) || who.length === 0) && !recipient) {
     // Resolve the target circle's member WebIDs (reuses the existing pinboard roster op).
-    try {
-      const members = normalizeCircleMembers(await resolveSkill('listGroupMembers', { groupId: toCircleId }));
-      who = members.map((m) => m.webid ?? m.id).filter(Boolean);
-    } catch { who = undefined; }
+    who = (await _circleMemberWebidsOf(toCircleId)) ?? undefined;
   }
   // resolve each recipient's SEALING PUBLIC KEY from the TARGET circle's roster, so a cross-circle
   // recipient (NOT in the source's group key) can decrypt the re-sealed content. A recipient missing from the
@@ -692,6 +695,7 @@ async function unshareItemFromCircle({ itemId, fromCircleId, toCircleId, recipie
     resolveService: _circleServiceFor,
     enforcementFor: _shareEnforcementFor,
     policyOf: _circlePolicy,
+    membersOf: _circleMemberWebidsOf,
     itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare,
   });
 }

@@ -32,7 +32,7 @@ describe('the phone card (cardSummary)', () => {
     expect(s.kindKey).toBe('media.kind.pdf');
   });
   it('the phone paints the word when the card has no caption', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url).replace(/apps\/basis\/test\/v2\/fileKindWords\.test\.js$/, 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js'), 'utf8');
+    const src = readFileSync(fileURLToPath(import.meta.url).replace(/apps\/basis\/test\/v2\/fileKindWords\.test\.js$/, 'apps/basis-mobile/src/screens/v2/CircleDetailScreen.js'), 'utf8');
     expect(src).toMatch(/summary\.title \|\| \(summary\.kindKey \? t\(summary\.kindKey\)/);
   });
 });

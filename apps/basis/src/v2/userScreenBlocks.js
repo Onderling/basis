@@ -14,7 +14,7 @@
  *
  * Per-block circle-aware sources:
  *   announcement / text / photo  → circle-agnostic; render once
- *   noticeboard                  → merge stream rows across circles,
+ *   noticeboard                  → the circles' open posts (pinboard),
  *                                  sort newest-first, cap to limit
  *   agenda                       → merge calendar events across the
  *                                  user's circles (calendar IS user-
@@ -38,7 +38,9 @@ import { calendarManifest } from '../../../calendar/manifest.js';
 import { tasksManifest } from '../../../tasks-v0/manifest.js';
 import { householdManifest } from '../../../household/manifest.js';
 import { effectiveCircleIds, isAllCircles } from './userScreens.js';
-import { circleRows, memberLabelFor } from './circleStream.js';
+import { memberLabelFor } from './circleStream.js';
+import { itemCircleId } from './circleScope.js';
+import { isNoticeboardPost } from '@onderling/item-types';
 import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
 import { SOMEONE_LABEL_KEY, loadOwnName } from './personLabel.js';
 import { normalizeRulesDoc, isRulesEmpty, rulesDocFromAnswer } from './circleRules.js';
@@ -210,7 +212,7 @@ async function materializeOneBlock({ block, activeCircleIds: pageCircleIds, host
         return await _materializeCircleBlock({ block, hostOps });
 
       case 'noticeboard':
-        return materializeNoticeboard(block, activeCircleIds, hostOps);
+        return await materializeNoticeboard(block, activeCircleIds, hostOps);
 
       // one circle's lists: the circle the block names (`config.circleId`), else the page's one circle; that circle's
       // policy decides whether lists are on (the same block the circle's own screen paints)
@@ -345,18 +347,33 @@ async function materializeAgents(block, { callSkill, deviceId: personDeviceId = 
   return { ...base, status: 'ok', content: { items } };
 }
 
-function materializeNoticeboard(block, activeCircleIds, { eventLog, circles } = {}) {
+/**
+ * The page's noticeboard: the open POSTS of the page's circles, read as the circle's own noticeboard block reads them
+ * (the pinboard's `listOpenRequests` through the shell's board call, which opens a sealed circle's words; only real
+ * posts). Never the circles' log: that is their conversation, the "+" turns and the silent bookkeeping, and an entry
+ * with no text painted as an empty row (walked 2026-12-31). A post that names none of the page's circles is not shown.
+ */
+async function materializeNoticeboard(block, activeCircleIds, { callSkill, circles } = {}) {
   const limit = clampInt(block.config?.limit, 1, 100, 5);
-  if (!eventLog?.query || activeCircleIds.length === 0) {
-    return { blockId: block.id, type: 'noticeboard', status: 'empty', content: { items: [] } };
-  }
-  const events = eventLog.query({ excludeMuted: true });
-  // The projector takes a circle LIST, so a multi-circle Screen is one call. This used to loop per circle
-  // and merge by hand — hand-rolling the very thing a Screen expresses (`circleFilter` IS a scope), which is
-  // what made the missing list-scope obvious. Rows stay newest-first and each keeps its `circleId` for the
-  // tag, exactly as before.
-  const items = circleRows({ events, circles: circles ?? [], circleId: activeCircleIds })
-    .sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
+  const empty = { blockId: block.id, type: 'noticeboard', status: 'empty', content: { items: [] } };
+  if (typeof callSkill !== 'function' || activeCircleIds.length === 0) return empty;
+  let open;
+  try { open = await callSkill('pinboard', 'listOpenRequests', {}); } catch { return empty; }
+  const wanted = new Set(activeCircleIds);
+  const names = new Map((circles ?? []).map((c) => [c?.id, c?.name ?? null]));
+  const items = (Array.isArray(open?.items) ? open.items : [])
+    .filter(isNoticeboardPost)
+    .map((it) => ({ it, circleId: itemCircleId(it) }))
+    .filter(({ circleId }) => wanted.has(circleId))
+    .map(({ it, circleId }) => ({
+      id: it.id,
+      ts: Date.parse(it.createdAt ?? '') || 0,
+      actor: it.addedBy ?? null,
+      circleId,
+      circleName: names.get(circleId) ?? null,
+      event: { payload: { text: it.text ?? it.label ?? '' } },
+    }))
+    .sort((a, b) => b.ts - a.ts)
     .slice(0, limit);
   return {
     blockId: block.id, type: 'noticeboard',

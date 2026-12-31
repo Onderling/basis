@@ -11,7 +11,9 @@ import { THEME } from '../../basis/src/v2/theme.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel) => readFileSync(join(here, rel), 'utf8');
-const launcher = read('../src/screens/v2/CircleLauncherScreen.js');
+// the launcher, the circle's own screen and their stylesheet, read as one text
+const launcher = ['CircleLauncherScreen.js', 'CircleDetailScreen.js', 'circleLauncherStyles.js']
+  .map((f) => read(`../src/screens/v2/${f}`)).join('\n');
 const webView = read('../../basis/web/v2/circleView.js');
 const chip = read('../src/rn/DeliveryChip.js');
 const theme = { color: THEME.color, radius: THEME.radius, space: THEME.space, type: THEME.type, leading: THEME.leading, weight: THEME.weight, box: THEME.box };

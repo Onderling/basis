@@ -7,7 +7,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const src = readFileSync(resolve(__dirname, '../src/screens/v2/CircleLauncherScreen.js'), 'utf8')
+const src = ['CircleLauncherScreen.js', 'CircleDetailScreen.js']
+  .map((f) => readFileSync(resolve(__dirname, `../src/screens/v2/${f}`), 'utf8')).join('\n')
   .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 describe('the invite on the phone', () => {

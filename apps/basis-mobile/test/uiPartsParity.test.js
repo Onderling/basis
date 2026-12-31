@@ -89,7 +89,8 @@ describe('the window', () => {
     const host = read('../src/screens/v2/ConfirmWindowHost.js');
     expect(host).toMatch(/<PartWindow visible=\{!!open\}[^>]*onClose=\{\(\) => open\?\.settle\(false\)\}/s);
     expect(read('../App.js')).toMatch(/<ConfirmWindowHost \/>/);
-    for (const f of ['CircleLauncherScreen.js', 'CircleAdminPanelScreen.js']) {
+    expect(read('../src/screens/v2/CircleLauncherScreen.js')).not.toMatch(/alertConfirmPresenter/);
+    for (const f of ['CircleDetailScreen.js', 'CircleAdminPanelScreen.js']) {
       const s = read(`../src/screens/v2/${f}`);
       expect(s, f).toMatch(/present: windowConfirmPresenter,/);
       expect(s, f).not.toMatch(/alertConfirmPresenter/);

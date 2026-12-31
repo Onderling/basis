@@ -68,7 +68,7 @@ function shellRoutesEveryCommand(rel) {
 }
 const GENERAL_ROUTE = [
   'apps/basis/web/v2/circleApp.js',
-  'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js',
+  'apps/basis-mobile/src/screens/v2/CircleDetailScreen.js',
 ].filter((f) => !shellRoutesEveryCommand(f));
 
 /** The command keys of the chat builtins table — the first object `createLocalBuiltins` returns. */
@@ -99,6 +99,7 @@ const shellSrc = [
   'apps/basis/web/v2/circleSettings.js',
   'apps/basis/web/v2/personaPanel.js',
   'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js',
+  'apps/basis-mobile/src/screens/v2/CircleDetailScreen.js',
   'apps/basis-mobile/src/screens/v2/CircleSettingsScreen.js',
   'apps/basis-mobile/src/core/wizardRegistry.js',
 ].map(read).join('\n');

@@ -34,7 +34,7 @@ describe("a circle's Lists tab", () => {
   });
 
   it('the phone mounts its lists screen in the tab', () => {
-    const src = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+    const src = (read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
     expect(src).toMatch(/\) : activeTab === 'lists' \? \(\s+(\/\/[^\n]*\n\s+)?<View testID="circle-detail-lists"[^>]*>\s+<CircleListsScreen embedded/);
     // the screen's own back row is for a list it opened, not for the tab
     expect(read('../../../basis-mobile/src/screens/v2/CircleListsScreen.js')).toMatch(/\{\(!embedded \|\| openList\) \? \(/);

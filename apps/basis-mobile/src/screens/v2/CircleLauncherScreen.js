@@ -127,7 +127,7 @@ import {
   // beginFormFollowUp/completeMultiFieldFollowUp drive the 2+-field inline form (parity with web).
   beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp,
   // Shared one-line bot reply (verb-aware Added:/Completed:) + Part D catalogue scoping (drops /me etc.).
-  circleReplyText, circleReplySaid, scopeCatalogueToApps,
+  circleReplyText, circleReplySaid, scopeCatalogueToApps, circleAppsNarrowing,
   // B (circle bot) — dispatch primitives to run an interpreted command in the circle.
   parseInput, resolveDispatch, runDispatch, scopeReadyDispatch, executeBulkDispatch,
   statingPolicyStore, saveCircleSettings,
@@ -1255,7 +1255,7 @@ export default function CircleLauncherScreen({
         const sources = [...new Set(Object.values(buildManifestsByOrigin()))].map((manifest) => ({ manifest }));
         const ovr = await overrideStore.get(selected.id);
         matrix = buildCapabilityMatrix(sources, {
-          enabledApps: Array.isArray(selectedPolicy?.apps) && selectedPolicy.apps.length ? selectedPolicy.apps : null,
+          enabledApps: circleAppsNarrowing(selectedPolicy),
           template: selectedPolicy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
         });
       } catch { /* best-effort — empty ⇒ show */ }
@@ -3821,7 +3821,7 @@ function CircleDetail({
       try {
         const ovr = circle?.id ? (await overrideStore.get(circle.id)) : null;
         const m = buildCapabilityMatrix(capabilitySources, {
-          enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null,
+          enabledApps: circleAppsNarrowing(policy),
           template: policy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
         });
         if (alive) setCircleCapMatrix(m);
@@ -4386,7 +4386,7 @@ function CircleDetail({
       try {
         const ovr = circle?.id ? (await overrideStore.get(circle.id)) : null;
         capMatrix = buildCapabilityMatrix(capabilitySources, {
-          enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null,
+          enabledApps: circleAppsNarrowing(policy),
           template: policy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
         });
       } catch { /* best-effort — no greying on error */ }
@@ -4619,7 +4619,7 @@ function CircleDetail({
           try {
             const ovr = circle?.id ? (await overrideStore.get(circle.id)) : null;
             capabilityMatrix = buildCapabilityMatrix(capabilitySources, {
-              enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null,
+              enabledApps: circleAppsNarrowing(policy),
               template: policy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
             });
           } catch { /* best-effort */ }

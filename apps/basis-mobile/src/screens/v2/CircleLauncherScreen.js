@@ -147,6 +147,7 @@ import { circleActionsMobile } from '../../../../basis/src/v2/actionProjection.j
 // de-registers its per-circle address on the transport. Both shared with web; the transport handle
 // is the only per-shell part, passed in as `unregister`.
 import { leaveCircleLocally } from '../../../../basis/src/v2/circleMembershipHygiene.js';
+import { whereLeaveLands } from '../../../../basis/src/v2/leaveLanding.js';   // where a leave lands: the circle list
 import { unregisterCircleAddressesOnRelays } from '../../../../basis/src/v2/circleAddressRegistration.js';
 import { basisManifest } from '../../../../basis/src/index.js';
 // Which ops the DEVICE declares — the gate on the typed door's general case, read from the one contract
@@ -1959,7 +1960,7 @@ export default function CircleLauncherScreen({
     refreshMutedMap();
   }, [overrideStore, refreshMutedMap]);
 
-  const onLeaveCircle = useCallback((cid, circle, onLeft = null) => {
+  const onLeaveCircle = useCallback((cid, circle) => {
     const name = circle?.name ?? cid;
     Alert.alert(
       t('circle.tile.menu.leave'),
@@ -1994,12 +1995,13 @@ export default function CircleLauncherScreen({
               if (cur[cid]) setPinnedMap(await pinStore.toggle(cid));
             } catch { /* tolerate */ }
             load();
-            onLeft?.();   // a caller inside the circle (the admin panel) goes back to the list
+            // left from inside the circle (its admin panel) too: the open page would show a circle the person is no longer in
+            if (whereLeaveLands({ leftCircleId: cid, openCircleId: selected?.id ?? null }) === 'circles') closeCircle();
           },
         },
       ],
     );
-  }, [bundle, pinStore, load]);
+  }, [bundle, pinStore, load, selected]);
 
   // β.5 — long-press on a tile opens the modal menu.
   const openTileMenu = useCallback((circle) => {
@@ -2899,7 +2901,7 @@ export default function CircleLauncherScreen({
         revealPolicyOf={async () => (await policyStore.get(selected.id).catch(() => null))?.revealPolicy ?? 'pairwise'}
         onBack={() => setView('detail')}
         // a member's own row offers LEAVING (the shared decision): the same leave the tile menu runs, with its confirm
-        onLeave={() => onLeaveCircle(selected.id, selected, () => setView('list'))}
+        onLeave={() => onLeaveCircle(selected.id, selected)}
         // what this circle shared out, and taking it back — the shared decision over this device's resolvers
         outboundFor={() => outboundSharesForAdmin({ fromCircleId: selected.id, circleIds: circles.map((c) => c.id), circleNames: Object.fromEntries(circles.filter((c) => c?.name).map((c) => [c.id, c.name])) })}
         stopShare={(s) => unshareItemFromCircle({ itemId: s.itemId, fromCircleId: selected.id, toCircleId: s.toCircleId, wholeShare: true })}

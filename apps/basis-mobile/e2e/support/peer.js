@@ -95,20 +95,22 @@ async function peerListsHold(peer, pred, tries = 20) {
 }
 
 /**
- * PROVE THE HARNESS FIRST: the peer's lists setting has reached the phone once its circle shows a Lists tab; until then
+ * PROVE THE HARNESS FIRST: the peer's lists setting has reached the phone once its circle's Items shows Lists; until then
  * no read can find the circle's list. Leaves the phone on the circles tab.
  */
 async function listsTabReached(circleId, shot = 'peer-lists-tab') {
   for (let i = 0; i < 12; i += 1) {
     await tapSoon(by.id('circle-tab-circles'), 30_000);
     await tapSoon(by.id(`circle-tile-${circleId}`), 30_000);
-    const tab = (await firstOf([by.id('circle-detail-tab-lists')], 6_000)) === 0;
+    await tapSoon(by.id('circle-detail-tab-items'), 6_000).catch(() => {});   // no Items tab yet: nothing on
+    await tapSoon(by.id('circle-detail-kind-lists'), 3_000).catch(() => {});  // a row of kinds only with two or more
+    const tab = (await firstOf([by.id('circle-detail-lists')], 6_000)) === 0;
     await device.takeScreenshot(`${shot}-${i}`);
     await device.pressBack();
     if (tab) return;
     await new Promise((r) => setTimeout(r, 5000));
   }
-  throw new Error("the peer's lists setting never reached the phone: no Lists tab on its circle");
+  throw new Error("the peer's lists setting never reached the phone: no Lists in its circle's Items");
 }
 
 module.exports = { startPeer, joinByInvite, peerListsHold, listsTabReached };

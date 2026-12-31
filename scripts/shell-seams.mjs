@@ -782,6 +782,12 @@ export const SEAMS = Object.freeze([
   // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
   // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
   // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
+  // ONE ITEMS TAB: tasks and lists are kinds inside a circle's Items tab. Each shell marks the tab bar through the shared
+  // itemsTabTarget (a kind's view sits in Items), opens a tab's view through openTabView (Items opens the kind that was
+  // open, else the first) and paints the row of kinds from itemsKindsRow (none with one kind).
+  { id: 'items-tab-holds-kinds', pattern: /itemsTabTarget\(/, shells: ['web', 'mobile'], why: 'a shell that marks the old tasks/lists tab ids shows no tab open while a kind is' },
+  { id: 'items-tab-opens-a-kind', pattern: /openTabView\(/, shells: ['web', 'mobile'], why: 'a tap on Items opens nothing, or a different kind on each shell' },
+  { id: 'items-kinds-row', pattern: /itemsKindsRow\(/, shells: ['web', 'mobile'], why: 'a circle with tasks and lists on reaches only one of them' },
   { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
   // Today's reach card: a device with no relay says so and what works already. The host hands the strip the relay
   // question's own predicate; a shell that does not shows no card, and its person sends into nothing unwarned.

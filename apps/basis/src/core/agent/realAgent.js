@@ -7447,11 +7447,8 @@ export async function createRealHouseholdAgent(opts = {}) {
    */
   const TASKS_OP_ALIAS = {
     myInbox:  'listMyInbox',                  // basis → real tasks circle
-    // listMine on real tasks-v0 filters by t.assignee === from (only
-    // tasks ALREADY assigned to me).  The chat-shell semantic of
-    // /mytasks is broader — "everything actionable in my circle".  Map
-    // to listOpen so the chat user sees what they expect.
-    listMine: 'listOpen',
+    // listMine is NOT aliased: tasks-v0's own listMine is the person's own open tasks (the ones they hold), which is
+    // what "what do I still have to do" asks; mapping it to listOpen answered with every open task in the circle.
     // F1 circle content (5.3) — `loadCircleItems` reads a circle's
     // tasks via the unique source op `getMyTasks` (no app defines it,
     // so `makeResolvingCallSkill` probes past pinboard/household and lands
@@ -8207,9 +8204,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     if (appOrigin === 'tasks') {
       // Derived ops (not in the real circle agent): build the reply
-      // from listMine + a small shape adapter.
+      // from listOpen (every open task in the circle) + a small shape adapter.
       if (opId === 'briefSummary' || opId === 'tasks_briefSummary') {
-        const list = await callSkill('tasks', 'listMine', args?.actor ? { actor: args.actor } : {});
+        const list = await callSkill('tasks', 'listOpen', args?.actor ? { actor: args.actor } : {});
         const items = (list?.items ?? []).filter((t) => t.state === 'open');
         if (items.length === 0) return { ok: true };   // empty → /brief skips
         return {
@@ -8220,7 +8217,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (opId === 'searchTasks') {
         const q = String(args?.query ?? '').toLowerCase();
         if (!q) return { items: [] };
-        const list = await callSkill('tasks', 'listMine', args?.actor ? { actor: args.actor } : {});
+        const list = await callSkill('tasks', 'listOpen', args?.actor ? { actor: args.actor } : {});
         const hits = (list?.items ?? []).filter((t) =>
           String(t.text ?? t.title ?? '').toLowerCase().includes(q),
         );
@@ -8373,8 +8370,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       }
       if (data && noteHint) data.noteHint = noteHint;
       const adapted = adaptTasksReply(opId, data, { actor: realArgs?.actor ?? args?.actor ?? null, named: namedTask, givenTo, args: realArgs ?? args ?? {} });
-      // On a household bot "wat moet ik nog doen" is MINE: the open chores this person claimed (the chat-shell reading of
-      // `listMine` — everything open — stays for the painting shells, which show every chore on their own screen).
+      // On a household bot "wat moet ik nog doen" is MINE: the open chores this person claimed, by the person the door
+      // named (the host's own listMine would answer for the host's key).
       const mineOf = choresInHousehold && opId === 'listMine' ? (args?.actor ?? null) : null;
       if (mineOf && Array.isArray(adapted?.items)) {
         const holds = (it) => [...(Array.isArray(it?.assignees) ? it.assignees : []), it?.assignee].filter(Boolean).includes(mineOf);
@@ -9316,7 +9313,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   }
 
   const claimMirror = makeClaimMirror({ ownStore: getOwnStore, general: chatId?.pubKey ?? null, listName: () => agentT('circle.lists.personal_list'), writerFor: (cid) => { try { return circleSelf(cid)?.webid ?? null; } catch { return null; } },
-    tasksHere: async (cid) => { const r = await api.callSkill('tasks', 'listMine', { circleId: cid }); return Array.isArray(r?.items) ? r.items : null; } });
+    tasksHere: async (cid) => { const r = await api.callSkill('tasks', 'listOpen', { circleId: cid }); return Array.isArray(r?.items) ? r.items : null; } });
   const api = {
     // The in-process agents' PUBLIC keys, read-only — for checks that none of them is the root's or the chat's.
     // Each agent's CURRENT identity key (an identity can be swapped in place while its bus address stays).

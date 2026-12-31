@@ -31,7 +31,7 @@
  * Param vocabulary speaks the REAL skill's names (no shell-side rewrite):
  * `rejectTask` declares `note` (not the mock's `reason`); `submitTask`
  * keeps the real optional `note`.  Semantic op-aliases that ARE product
- * decisions (listMine→listOpen, getMyTasks→listOpen, myInbox→listMyInbox)
+ * decisions (getMyTasks→listOpen, myInbox→listMyInbox; listMine is NOT aliased: it is the person's own)
  * stay in `realAgent.js`'s `TASKS_OP_ALIAS` — they are NOT drift.
  *
  * Hints come from the existing `defineSkill({description})` strings

@@ -164,7 +164,7 @@ import { createContactDmStore } from '../src/v2/contactDmStore.js';
 import { buildInboundWiring, inboundRefusal } from '../src/v2/inboundWiring.js';
 import { shareDisclosureToCircle } from '../src/core/handlers/personaPropsUpdate.js';
 import { announceOwnCircleAddress } from '../src/v2/circleAddressAnnounce.js';
-import { makeSendGroupRedeemRequest, relayMayCome } from '../src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome, lateRedeemSender } from '../src/core/handlers/groupRedeem.js';
 import { createPairRoster } from '../src/v2/pairRoster.js';
 import { makeCircleReachable } from '../src/v2/householdRosterPairing.js';
 import { makeCircleGroupsIndex, makeCircleMembraneOpts } from '../src/v2/circleMembrane.js';
@@ -665,7 +665,7 @@ if (relayUrl) {
     ownAddresses: () => agent.ownAddresses?.() ?? [],
     selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? agent.identity?.pubKey,
     callSkill,
-    sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
+    sendPeerRedeem: lateRedeemSender(() => pairSeams.sendPeerRedeem),
     circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,
     signCircleLink: (cid, gid, addr) => agent.signCircleLink?.(cid, gid, addr) ?? null,
     onJoined: (a) => pairSeams.onJoined?.(a),

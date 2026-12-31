@@ -4027,6 +4027,10 @@
       "text": "No admin is online right now — try again later. The invitation stays valid.",
       "doc": "The no-admin-online notice at join (J-NP2). Without it this failure is indistinguishable from a broken invite, and nobody retries."
     },
+    "join_no_admin_reasking": {
+      "text": "No admin answered yet. This device asks again by itself until the invitation ends; you can also try again yourself.",
+      "doc": "The no-admin notice at join when the device keeps asking the admin again by itself (joinReask.js): her answer may have been lost, and the join completes once she answers."
+    },
     "join_no_own_route": {
       "text": "Your join could not be sent: this device has no connection that carries your own address. Set a connection point in Settings, Connection, and try again. The invitation stays valid.",
       "doc": "At join, when the redeem found no route that carries the joiner's own per-circle address: no relay, or a relay the admin is not on. A local network (the Nearby room, the same Wi-Fi) does not count: it carries only this device's own key, never a circle address. With no connection point set at all it is said at once; with one coming up, after the wait. Never sent another way. Not the admin's absence; the joiner's fix is a connection point."
@@ -6758,6 +6762,7 @@
     "kring_not_private": "That only works in your private chat with the bot.",
     "kring_not_an_invite": "That is not an invite to a circle.",
     "kring_admin_offline": "The admin of “{{name}}” cannot be reached now. Try again later, when they are online.",
+    "kring_admin_offline_reasking": "The admin of “{{name}}” has not answered yet. I ask again by myself until the invitation ends, and join once they answer.",
     "kring_join_failed": "The bot could not join “{{name}}”. Ask for a new invite.",
     "kring_left": "The bot left “{{name}}” and took that circle's data off this device.",
     "kring_unknown": "The bot is in no circle called “{{name}}”. /kringen shows where it is.",

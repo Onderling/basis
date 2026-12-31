@@ -120,13 +120,14 @@ function status(ok, statusKey, params) { return { ok, statusKey, params }; }
  * keyed to `circle.share.done` / `circle.share.failed`.
  */
 export async function shareOut({
-  itemId, fromCircleId, toCircleId, by, recipient, policyOf, deps = defaultShareDeps,
+  itemId, fromCircleId, toCircleId, by, policyOf, deps = defaultShareDeps,
 } = {}) {
   const target = String(toCircleId ?? '').trim();
   if (!itemId || !fromCircleId || !target) return status(false, 'circle.share.failed', { error: 'missing' });
   if (target === fromCircleId) return status(false, shareErrorStatusKey('same-circle'), { error: 'same-circle' });
   let r;
-  try { r = await deps.shareItemIntoCircle({ itemId, fromCircleId, toCircleId: target, by, recipient, policyOf }); }
+  // no recipient: a circle share is for the target circle's members (the shared `shareAudience`), never the sharer alone
+  try { r = await deps.shareItemIntoCircle({ itemId, fromCircleId, toCircleId: target, by, policyOf }); }
   catch (e) { return status(false, 'circle.share.failed', { error: e?.message ?? 'error' }); }
   if (r?.ok) return status(true, 'circle.share.done', { item: itemId, circle: target });
   // The KEY carries the explanation for a known code ("your pod is not connected…"), so a refusal reads as
@@ -170,7 +171,7 @@ export async function shareToRecipient({
  * keyed to `circle.share.revoked` / `circle.share.revoke_failed`.
  */
 export async function stopSharing({
-  row, toCircleId, recipient, policyOf, deps = defaultShareDeps,
+  row, toCircleId, policyOf, deps = defaultShareDeps,
 } = {}) {
   if (!row?.canonical) return status(false, 'circle.share.not_revocable');
   const { sourceCircle, sourceId } = row.ref ?? {};
@@ -178,13 +179,14 @@ export async function stopSharing({
   let r;
   try {
     r = await deps.unshareItemFromCircle({
-      itemId: sourceId, fromCircleId: sourceCircle, toCircleId, recipient, policyOf, wholeShare: true,
+      // no recipient: the whole share stops, its audience read from the grant (as web's stop does)
+      itemId: sourceId, fromCircleId: sourceCircle, toCircleId, policyOf, wholeShare: true,
     });
   } catch (e) { return status(false, 'circle.share.revoke_failed', { error: e?.message ?? 'error' }); }
   // no share enforcement: the pointer went, which is no take-back; the shared words say so
   // the item by its own text where the row has it (a person reads that, not the id)
   const itemText = row.item?.text ?? row.item?.title ?? null;
-  if (r?.ok && r.pointerOnly) { const w = stopShareWords(r, { itemId: sourceId, itemText, toCircleId }); return status(true, w.key, w.params); }
-  if (r?.ok) return status(true, 'circle.share.revoked', { recipient: recipient ?? '', item: itemText ?? sourceId });
-  return status(false, 'circle.share.revoke_failed', { error: r?.error ?? 'unknown' });
+  // the words web says for the same answer (one source): taken out, needs a pod, revoked from the circle, or failed
+  const w = stopShareWords(r, { itemId: sourceId, itemText, toCircleId });
+  return status(r?.ok === true, w.key, w.params);
 }

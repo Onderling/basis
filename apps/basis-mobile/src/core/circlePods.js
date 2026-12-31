@@ -44,7 +44,7 @@ import { createCirclePodSharing } from '../../../basis/src/v2/circlePodSharing.j
 // Mobile calls the SAME builder + ops as web (circleApp.js) — invariant #1/#2, no mobile fork.
 import { buildCircleShareEnforcement } from '../../../basis/src/v2/circleShareEnforcement.js';
 import { recipientSealingKeyResolver } from '../../../basis/src/v2/shareRecipients.js';
-import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, circleMemberWebids, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
+import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, circleMemberWebids, shareAudience, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
 // Cache-mode mirroring (RN parity): the SHARED custody-resolution + cache medium, fed by mobile's own
 // ensureCirclePod / getCircleSealStrategy / policy resolver / AsyncStorage backend.
 import { createCirclePodCustody } from '../../../basis/src/v2/circlePodCustody.js';
@@ -523,9 +523,11 @@ function _shareResolvers(policyOf) {
  */
 export async function shareItemIntoCircle({
   itemId, fromCircleId, toCircleId, by, recipient, recipients, recipientKeys, sealCopy,
-  resolveService, enforcementFor, policyOf,
+  resolveService, enforcementFor, policyOf, membersOf,
 } = {}) {
   const r = _shareResolvers(policyOf);
+  // who it is granted to: the one shared decision both shells call (named recipients, else the target's members)
+  const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: membersOf ?? _circleMemberWebidsOf });
   return shareItemAcrossCircles({
     resolveService: resolveService ?? r.resolveService,
     enforcementFor: enforcementFor ?? r.enforcementFor,
@@ -533,7 +535,7 @@ export async function shareItemIntoCircle({
     recipientKeys, sealCopy, mayWriteInto,
     // objective L — thread the signed-in member's WebID as the initiator (mirrors web's `by ?? LOCAL_ACTOR`),
     // so the source circle's initiator gate sees a real actor. Null when signed out ⇒ deny-by-default holds.
-    itemId, fromCircleId, toCircleId, by: by ?? getCircleActorWebId() ?? undefined, recipient, recipients,
+    itemId, fromCircleId, toCircleId, by: by ?? getCircleActorWebId() ?? undefined, recipient, recipients: who,
   });
 }
 

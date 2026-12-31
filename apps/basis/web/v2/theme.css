@@ -175,6 +175,17 @@
   --fold-mark-fg: var(--ink-soft);
   --fold-body-pad-x: var(--space-md);
   --fold-body-gap: var(--space-xs);
+  /* the tab head: every tab's top line, on the persona and settings buttons' line (TAB_HEAD_LOOK, src/v2/uiParts.js) */
+  --tab-head-box-top: 8px;
+  --tab-head-box-right: 12px;
+  --tab-head-box-height: 34px;
+  --tab-head-box-button-gap: 6px;
+  --tab-head-box-reserve: 94px;
+  --tab-head-box-gap: var(--space-md);
+  --tab-head-box-between: var(--space-md);
+  --tab-head-title-size: var(--type-title);
+  --tab-head-title-weight: var(--weight-bold);
+  --tab-head-title-fg: var(--ink);
 }
 
 /* the looks (src/v2/looks.js): neutral the standard; dark follows the OS unless data-theme overrides */

@@ -12,7 +12,7 @@ import {
   BUTTON_LOOK, WINDOW_CLOSES_BY, WINDOW_SWIPE_CLOSE_PX, swipeCloses, headerParts, ROW_OPENS_MARK,
   SHORT_CHOICE_MAX, SHORT_CHOICE_LOOK, isShortChoice,
 } from '../../src/v2/uiParts.js';
-import { paintHeader, openWindow, sectionLabel, openRow, emptyLine, shortChoice, openMenu, askTextWindow } from '../../web/v2/uiParts.js';
+import { paintHeader, paintTabHead, openWindow, sectionLabel, openRow, emptyLine, shortChoice, openMenu, askTextWindow } from '../../web/v2/uiParts.js';
 
 const css = readFileSync(resolve(__dirname, '../../web/v2/circle.css'), 'utf8');
 const rule = (sel) => {
@@ -207,5 +207,29 @@ describe('the window asking for a line of text (in place of the browser prompt)'
     document.querySelector('.cc-window__close').click();
     await expect(asked).resolves.toBeNull();
     expect(document.querySelector('.cc-window__sheet')).toBe(null);
+  });
+});
+
+describe('the tab head (web paint)', () => {
+  it('paints the title and one quiet button on one line, keeps the tab\'s hooks, hangs the rest under the line', () => {
+    const onPress = vi.fn();
+    const below = document.createElement('input');
+    const head = paintTabHead({ title: 'Your circles', button: { label: '+ Add', onPress, variant: 'primary' }, below: [below] },
+      { hooks: { head: 'cc-list-head', title: 'circle-launcher__title', button: 'circle-launcher__add' } });
+    expect(head.classList.contains('cc-tab-head')).toBe(true);
+    expect(head.classList.contains('cc-list-head')).toBe(true);
+    const row = head.querySelector('.cc-tab-head__row');
+    expect(row.querySelector('h1.cc-tab-head__title.circle-launcher__title').textContent).toBe('Your circles');
+    const b = row.querySelector('button.cc-tab-head__button.circle-launcher__add');
+    expect(b.className).toContain('cc-btn--quiet');   // always quiet, whatever the caller asks
+    b.click();
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(head.lastChild).toBe(below);
+    expect(paintTabHead({ title: 'Today' }).querySelector('.cc-tab-head__button')).toBe(null);
+  });
+  it('its line has the buttons\' height and keeps their room free, from the shared tokens only', () => {
+    const r = rule('.cc-tab-head__row');
+    expect(r).toContain('min-height: var(--tab-head-box-height)');
+    expect(r).toContain('padding-right: var(--tab-head-box-reserve)');
   });
 });

@@ -10,7 +10,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const screen = readFileSync(resolve(__dirname, '../src/screens/v2/CircleLauncherScreen.js'), 'utf8');
-const detail = screen.slice(screen.indexOf('function CircleDetail('), screen.indexOf('function renderBubblesWithDayDividers('));
+const detailFile = readFileSync(resolve(__dirname, '../src/screens/v2/CircleDetailScreen.js'), 'utf8');
+const detail = detailFile.slice(detailFile.indexOf('function CircleDetail('), detailFile.indexOf('function renderBubblesWithDayDividers('));
 
 describe('a contact opened from the inside, on the phone', () => {
   it('the detail paints the shared head: its tabs, its "⋯" and its member line follow the head', () => {

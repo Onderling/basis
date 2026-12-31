@@ -12,7 +12,7 @@ import { partStyles } from '../src/screens/v2/partStyles.js';
 import { THEME } from '../../basis/src/v2/theme.js';
 
 const read = (p) => readFileSync(resolve(__dirname, p), 'utf8');
-const screen = read('../src/screens/v2/CircleLauncherScreen.js');
+const screen = read('../src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../src/screens/v2/CircleDetailScreen.js');
 const detail = screen.slice(screen.indexOf('function CircleDetail('), screen.indexOf('function renderBubblesWithDayDividers('));
 
 describe('a circle\'s head on the phone', () => {

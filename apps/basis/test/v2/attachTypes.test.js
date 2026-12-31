@@ -58,7 +58,7 @@ describe("the web picker's accept", () => {
     expect(src).toMatch(/fileAccept: \[\.\.\.PICKABLE_MIMES\]\.join\(','\)/);
   });
   it("the phone's circle \"+ → File\" picks with the same list (openCircleFilePicker)", () => {
-    const src = readFileSync(fileURLToPath(import.meta.url).replace(/apps\/basis\/test\/v2\/attachTypes\.test\.js$/, 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js'), 'utf8');
+    const src = readFileSync(fileURLToPath(import.meta.url).replace(/apps\/basis\/test\/v2\/attachTypes\.test\.js$/, 'apps/basis-mobile/src/screens/v2/CircleDetailScreen.js'), 'utf8');
     const step = src.slice(src.indexOf('const circleAttachMedia = useCallback'), src.indexOf('const circleAttachMedia = useCallback') + 900);
     expect(step).toMatch(/openFilePicker: openCircleFilePicker,/);
     const picker = readFileSync(fileURLToPath(import.meta.url).replace(/apps\/basis\/test\/v2\/attachTypes\.test\.js$/, 'apps/basis-mobile/src/core/mediaPicker.js'), 'utf8');

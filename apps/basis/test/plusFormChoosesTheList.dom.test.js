@@ -81,7 +81,7 @@ describe('both shells hand their "+" form the circle\'s lists', () => {
   });
 
   it('phone: the "+" form gets the choices from the same fetcher, and a pick beside a typed field selects', () => {
-    const mobile = read('../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+    const mobile = (read('../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
     const at = mobile.indexOf('<OpPageModal', mobile.indexOf('{attachForm ? ('));
     expect(mobile.slice(at, at + 900)).toMatch(/choices=\{attachChoices\}/);
     expect(mobile).toMatch(/attachChoices[\s\S]{0,1200}makePickerFetcher\(/);

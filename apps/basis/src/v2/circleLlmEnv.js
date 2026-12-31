@@ -45,3 +45,18 @@ export function circleLlmEnv(raw = {}) {
     botName: text(raw.BOT_NAME) ?? 'assistant',
   });
 }
+
+/**
+ * The policy the circle bot runs on for one circle, the same on every shell: the circle's own stored `llmTool`, else
+ * the build's posture; and the app origins its tool list is scoped to: the circle's own `apps` (a household circle
+ * offers household tools), else the build's list, else none (every circle app's ops).
+ * @param {object|null} stored  the circle's stored policy (null when there is no circle or nothing stored)
+ * @param {{ policy: string, apps: string[] }} env  what circleLlmEnv gave
+ * @returns {{ llmTool: string, apps?: string[] }}
+ */
+export function circleBotPolicy(stored, env) {
+  const llmTool = stored && typeof stored.llmTool === 'string' ? stored.llmTool : env.policy;
+  const own = Array.isArray(stored?.apps) ? stored.apps.filter((a) => typeof a === 'string' && a) : [];
+  const apps = own.length ? own : (env.apps?.length ? env.apps : null);
+  return apps ? { llmTool, apps } : { llmTool };
+}

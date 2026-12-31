@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { circleLlmEnv, CIRCLE_LLM_TIMEOUT_MS, CIRCLE_LLM_ENV_NAMES } from '../../src/v2/circleLlmEnv.js';
+import { circleLlmEnv, circleBotPolicy, CIRCLE_LLM_TIMEOUT_MS, CIRCLE_LLM_ENV_NAMES } from '../../src/v2/circleLlmEnv.js';
 
 describe('circleLlmEnv — the circle bot\'s model route from a shell\'s build variables', () => {
   it('unset: no provider, the one timeout default, the user posture, the assistant name', () => {
@@ -35,6 +35,14 @@ describe('circleLlmEnv — the circle bot\'s model route from a shell\'s build v
     expect(circleLlmEnv({ LLM_TIMEOUT_MS: '45000' }).timeoutMs).toBe(45000);
     expect(circleLlmEnv({ LLM_TIMEOUT_MS: 'soon' }).timeoutMs).toBe(CIRCLE_LLM_TIMEOUT_MS);
     expect(circleLlmEnv({ LLM_APPS: ' household , tasks,,' }).apps).toEqual(['household', 'tasks']);
+  });
+
+  it('circleBotPolicy: the circle\'s own llmTool and apps win, the build\'s are the fallback, else no scope', () => {
+    const env = circleLlmEnv({ LLM_POLICY: 'local', LLM_APPS: 'household' });
+    expect(circleBotPolicy(null, env)).toEqual({ llmTool: 'local', apps: ['household'] });
+    expect(circleBotPolicy({ llmTool: 'off', apps: ['tasks', '', 3] }, env)).toEqual({ llmTool: 'off', apps: ['tasks'] });
+    expect(circleBotPolicy({ apps: [] }, env)).toEqual({ llmTool: 'local', apps: ['household'] });
+    expect(circleBotPolicy({ llmTool: 'cloud' }, circleLlmEnv({}))).toEqual({ llmTool: 'cloud' });
   });
 
   it('names every variable it reads', () => {

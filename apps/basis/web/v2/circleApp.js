@@ -98,7 +98,7 @@ import { discoverPodRoot, createPodWriter } from '../../src/web/podStorage.js';
 // order — one list, shared with the mobile shell.
 import { catalogueManifests } from '../../src/v2/manifestSources.js';
 import { buildCircleLlmProviders } from '../../src/v2/circleLlmProviders.js';
-import { circleLlmEnv } from '../../src/v2/circleLlmEnv.js';   // the circle bot's model route from the build variables, one decision for both shells
+import { circleLlmEnv, circleBotPolicy } from '../../src/v2/circleLlmEnv.js';   // the circle bot's model route from the build variables, one decision for both shells
 import { interpretToCommand } from '../../src/v2/interpretCommand.js';
 import { DEVELOPER_PARAM_KEY, POD_MEMBER_LISTS_PARAM_KEY } from '../../src/v2/paramsService.js';
 import { createRelayPrefStore, localStorageRelayIo, resolveRelayUrl } from '../../src/v2/relayPref.js';
@@ -2857,12 +2857,13 @@ function buildCircleBot(agent) {
   circleOwnModel = () => ownModelClient({ userCfg: userDefault, providers: llmProviders });
   circleOwnRoute = () => ownRouteOf(userDefault);
   const policyIo = localStoragePolicyIo(sealedKeyValue(globalThis.localStorage, { name: 'the circle policy' }));
+  // the circle's llmTool and the app scope of the bot's tool list, decided by the shared circleBotPolicy (as on the phone)
   async function policyFor() {
     const cid = getActiveCircle();
-    if (!cid) return { llmTool: CIRCLE_LLM_POLICY };
+    if (!cid) return circleBotPolicy(null, CIRCLE_LLM);
     let raw = null;
     try { raw = await policyIo.load(cid); } catch { /* defaults */ }
-    return { llmTool: raw && typeof raw.llmTool === 'string' ? raw.llmTool : CIRCLE_LLM_POLICY };
+    return circleBotPolicy(raw, CIRCLE_LLM);
   }
 
   // Live, app-qualified label→candidate lookup (no preloaded base here — the circle stream isn't an item

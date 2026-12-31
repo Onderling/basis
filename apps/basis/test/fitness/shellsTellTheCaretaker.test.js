@@ -38,7 +38,7 @@ const dir = (p) => fileURLToPath(new URL(p, import.meta.url));
 const read = (p) => readFileSync(dir(p), 'utf8');
 
 const WEB    = read('../../web/v2/circleApp.js');
-const MOBILE = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+const MOBILE = (read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
 const SHELLS = [['web (circleApp.js)', WEB], ['mobile (CircleLauncherScreen.js)', MOBILE]];
 
 const localeText = (lang, key) => {

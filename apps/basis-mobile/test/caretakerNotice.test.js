@@ -25,8 +25,9 @@ import { VaultMemory } from '@onderling/vault';
 import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
 import { caretakerNotice, CARETAKER_NOTICE_KEYS } from '../../basis/src/v2/caretakerNotice.js';
 
-const SCREEN = readFileSync(
-  fileURLToPath(new URL('../src/screens/v2/CircleLauncherScreen.js', import.meta.url)), 'utf8');
+// the launcher and the circle's own screen (CircleDetailScreen.js), read as one text
+const SCREEN = ['CircleLauncherScreen.js', 'CircleDetailScreen.js'].map((f) => readFileSync(
+  fileURLToPath(new URL(`../src/screens/v2/${f}`, import.meta.url)), 'utf8')).join('\n');
 
 const CIRCLE = 'c';
 const body = (id, kind, subject, { payload, parent = null, deps = [] } = {}) =>

@@ -77,7 +77,7 @@ describe('sendCircleLine: the one send of a circle line', () => {
   it('both composers (web and phone) append their typed line and fan it through circleLine, never inline', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const web = readFileSync(join(here, '../../web/v2/circleApp.js'), 'utf8');
-    const phone = readFileSync(join(here, '../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js'), 'utf8');
+    const phone = readFileSync(join(here, '../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'), 'utf8');
     for (const [name, src] of [['web', web], ['phone', phone]]) {
       expect(src, name).toMatch(/import \{[^}]*appendCircleLine[^}]*fanCircleLine[^}]*\} from '[^']*circleLine\.js'/);
       // the fan-out is the circle line's fan (one call site per shell: the helper the retry and the bot use too)

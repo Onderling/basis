@@ -23,7 +23,7 @@ const dir = (p) => fileURLToPath(new URL(p, import.meta.url));
 const read = (p) => readFileSync(dir(p), 'utf8');
 
 const WEB_MEMBERS_TAB  = read('../../web/v2/circleView.js');
-const RN_MEMBERS_TAB   = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+const RN_MEMBERS_TAB   = (read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
 const WEB_ADMIN_PANEL  = read('../../web/v2/circleAdminPanel.js');
 const RN_ADMIN_PANEL   = read('../../../basis-mobile/src/screens/v2/CircleAdminPanelScreen.js');
 

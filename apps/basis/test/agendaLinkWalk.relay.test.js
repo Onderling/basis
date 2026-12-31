@@ -152,6 +152,10 @@ describe('the agenda link, on a real box and a real companion', () => {
     await ask(api, ADMIN, '/revoke Bea', () => true, { log });
     expect(await until(async () => ((await fetchFeed(beaLink)).status === 404 ? true : null), { timeout: 15_000, step: 500 }), 'revoked: dark').toBe(true);
 
+    // /vergeet lets the conversation go, not the link: the file is still served, and the switch below still reaches it
+    await ask(api, ADMIN, '/vergeet', () => true, { log });
+    expect((await fetchFeed(link2)).status, 'the link outlives /vergeet').toBe(200);
+
     // the switch off: every link dark
     await ask(api, ADMIN, '/huishouden agenda off', () => true, { log });
     expect(await until(async () => ((await fetchFeed(link2)).status === 404 ? true : null), { timeout: 15_000, step: 500 }), 'switched off: dark').toBe(true);

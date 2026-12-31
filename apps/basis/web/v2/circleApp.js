@@ -114,6 +114,7 @@ import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } fr
 // re-recording the boundary-authentication snapshot from a fresh roster read, which is the step that
 // makes a removal a security change rather than a list edit. web ≡ mobile by construction.
 import { leaveCircleLocally } from '../../src/v2/circleMembershipHygiene.js';
+import { whereLeaveLands } from '../../src/v2/leaveLanding.js';   // where a leave lands: the circle list
 import { removeMemberDoor, doorNoticeKey, afterRemovalNotice, changeRulesDoor, changeRoleDoor, changeSettingsDoor, readCircleRules, rulesForSave } from '../../src/v2/governanceDoors.js';
 // "Never share my global address" (Frits, 2026-07-29) — a per-user PUBLICATION lock, distinct from the
 // routing fallback: a global address seen in two contexts collapses two personas into one person.
@@ -4471,7 +4472,8 @@ async function onLeaveCircle(id, circle) {
     const cur = await pinStore.get();
     if (cur[id]) { await pinStore.toggle(id); launcherPinnedMap = await pinStore.get(); }
   } catch { /* tolerate */ }
-  if (getActiveCircle() == null) showLauncher();
+  // left from inside the circle (its admin panel) too: the open page would show a circle the person is no longer in
+  if (whereLeaveLands({ leftCircleId: id, openCircleId: getActiveCircle() }) === 'circles') showLauncher();
 }
 
 // per-circle pending-admin-action counts. The

@@ -521,6 +521,9 @@ export const SEAMS = Object.freeze([
   // history) attaches through `podSessionReady`, called when a shell's pod session is ready. The phone signs in in place
   // and restores its session after the agent boots; the web restores it before the boot and says the same moment after
   // it. The box composes no pod mirror (no provisionRegistryMedium / provisionSettingsMedium in device-runner).
+  // LEAVING A CIRCLE LANDS ON THE CIRCLE LIST: where a leave lands is decided once (`whereLeaveLands`, src/v2/leaveLanding.js),
+  // whether it started on the list's tile menu or inside the circle (the own row in the admin panel). The box has no page.
+  { id: 'leave-lands-on-circles', pattern: /whereLeaveLands\(/, shells: ['web', 'mobile'], why: 'a leave from inside the circle left the phone on the page of a circle it was no longer in, and the web on its admin panel (walk 2026-12-31)' },
   // AN OPEN LIST VIEW FOLLOWS ITS CIRCLE (the two-phone walk): the Lists view re-reads on the agent's change feed through
   // the one follower, so a list a member made paints without leaving the tab. The box paints no lists.
   { id: 'lists-follow-their-circle', pattern: /followCircleChanges\(/, shells: ['web', 'mobile'], why: 'an open Lists tab said "Nothing yet" while a list from another member had landed, until the tab was left and opened again' },

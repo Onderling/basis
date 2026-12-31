@@ -44,24 +44,40 @@ const STOP = {
        'not no yes there this that these those go goes have has had').split(' '),
 };
 
+/** The stoplists per language, as the matcher drops them (the act search, `assistant/actSearch.js`, reads them too). */
+export const HELP_STOP_WORDS = Object.freeze({ nl: Object.freeze(STOP.nl.slice()), en: Object.freeze(STOP.en.slice()) });
+
+/**
+ * A text's search words: lower case, accents off, split on anything but letters and digits, the stoplist taken out.
+ * @param {string} s @param {readonly string[]} [stop]
+ * @returns {string[]}
+ */
+export function searchWords(s, stop = []) {
+  const norm = String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const list = norm.replace(/[^a-z0-9@/*]+/g, ' ').split(' ').filter(Boolean);
+  return list.filter((w) => stop.indexOf(w) === -1);
+}
+
+/**
+ * How a word hits a list of words: exact = 2, prefix-stem = 1 ("kost" ~ "kosten"), miss = 0. Exact must outrank stem,
+ * or "werkt" ~ "werk" ties a real "telefoon".
+ * @param {string} word @param {readonly string[]} list
+ * @returns {0|1|2}
+ */
+export function wordHit(word, list) {
+  let stem = 0;
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    if (t === word) return 2;
+    if (word.length >= 4 && t.length >= 4 && (t.indexOf(word) === 0 || word.indexOf(t) === 0)) stem = 1;
+  }
+  return stem;
+}
+
 function createMatcher(deck, lang) {
   const stop = STOP[lang];
-  function words(s) {
-    const norm = s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-    const list = norm.replace(/[^a-z0-9@/*]+/g, ' ').split(' ').filter(Boolean);
-    return list.filter((w) => stop.indexOf(w) === -1);
-  }
-  // exact hit = 2, prefix-stem hit = 1 ("kost" ~ "kosten"), miss = 0.
-  // Exact must outrank stem, or "werkt" ~ "werk" ties a real "telefoon".
-  function hits(word, list) {
-    let stem = 0;
-    for (let i = 0; i < list.length; i++) {
-      const t = list[i];
-      if (t === word) return 2;
-      if (word.length >= 4 && t.length >= 4 && (t.indexOf(word) === 0 || word.indexOf(t) === 0)) stem = 1;
-    }
-    return stem;
-  }
+  const words = (s) => searchWords(s, stop);
+  const hits = wordHit;
   // Score every (non-fallback) card on tag/heading overlap with the query, best
   // first. Shared by `match` (the deterministic hit) and `rank` (RAG grounding),
   // so the language-model path grounds on the SAME relatedness the on-device

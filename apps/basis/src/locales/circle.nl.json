@@ -12750,6 +12750,10 @@
         "text": "Zo lang blijft dat bewaard (weken; 0 = altijd)",
         "doc": "A setting's label (projected from the parameter register)."
       },
+      "assistant_searchTopK": {
+        "text": "Hoeveel acties het model per zin krijgt (3 tot 20)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
       "notify_windowDays": {
         "text": "Hoe lang iets nieuws in je nieuws blijft (dagen)",
         "doc": "A setting's label (projected from the parameter register)."

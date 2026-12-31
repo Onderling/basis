@@ -12755,6 +12755,10 @@
         "text": "Kept for (weeks; 0 = always)",
         "doc": "A setting's label (projected from the parameter register)."
       },
+      "assistant_searchTopK": {
+        "text": "How many acts the model is offered per line (3 to 20)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
       "notify_windowDays": {
         "text": "How long something new stays in your news (days)",
         "doc": "A setting's label (projected from the parameter register)."

@@ -2126,7 +2126,6 @@ function CircleDetail({
                 roster={Array.isArray(tabMembers) ? tabMembers : []}
                 myWebid={mandateViewer.viewerWebid ?? null}
                 policy={policy?.revealPolicy ?? 'pairwise'}
-                onBack={() => setMemberCard(null)}
                 onReport={onReportMember ? (m) => { onReportMember(m); setMemberCard(null); } : undefined}
                 resolvePicture={(ref) => resolveSealedThumbUri(ref, circleMedia?.mediaGateway?.opener)}
                 onSendAsk={typeof askOffering === 'function' && memberCard.member?.circleAddress

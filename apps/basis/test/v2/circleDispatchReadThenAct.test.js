@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createCircleDispatch } from '../../src/v2/circleDispatch.js';
+import { offering } from '../support/offered.js';
 
 const op = (id, verb) => [id, { op: { id, verb }, appOrigin: 'lists' }];
 const catalogue = { opsById: new Map([op('listEntries', 'list'), op('markListItemDone', 'complete'), op('addToList', 'add')]), commandMenu: [] };
@@ -25,8 +26,8 @@ function harness({ interpret, peek }) {
   return { cd, dispatched };
 }
 
-const LIST = { opId: 'listEntries', args: { list: 'Boodschappen' } };
-const TICK = { opId: 'markListItemDone', args: { item: 'e1' } };
+const LIST = offering({ opId: 'listEntries', args: { list: 'Boodschappen' } });
+const TICK = offering({ opId: 'markListItemDone', args: { item: 'e1' } });
 const peek = vi.fn(async () => ({ payload: { items: [{ id: 'e1', label: 'melk' }] } }));
 
 describe('a turn that reads, then acts', () => {

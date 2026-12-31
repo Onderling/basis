@@ -49,65 +49,84 @@ describe('materializeScreen · α.2.b — empty + agnostic blocks', () => {
 });
 
 /* ─────────────────────────────────────────────────────────────────── */
-/* noticeboard: cross-circle merge                                     */
+/* noticeboard: the circles' open posts, never their conversation      */
 /* ─────────────────────────────────────────────────────────────────── */
 
-describe('materializeScreen · α.2.b — noticeboard (multi-circle)', () => {
-  it('ALL_CIRCLES: merges every circle\'s stream rows, newest-first', async () => {
+// The pinboard's open posts, as the shell's board call answers them (each post names its circle in its targets).
+const post = (id, circleId, text, createdAt) => ({ id, type: 'request', text, addedBy: 'webid:ada', createdAt,
+  source: { targets: [{ kind: 'group', groupId: circleId }] } });
+const posts = [
+  post('p1', 'g1', 'oldest g1', '2026-12-01T10:00:00.000Z'),
+  post('p2', 'g2', 'middle g2', '2026-12-02T10:00:00.000Z'),
+  post('p3', 'g3', 'newest g3', '2026-12-03T10:00:00.000Z'),
+  post('p4', 'g1', 'newer g1',  '2026-12-04T10:00:00.000Z'),
+];
+function boardCall(items = posts) {
+  return vi.fn(async (app, op) => (app === 'pinboard' && op === 'listOpenRequests' ? { items } : null));
+}
+
+describe('materializeScreen · noticeboard (multi-circle)', () => {
+  it('ALL_CIRCLES: merges every circle\'s open posts, newest-first, each tagged with its circle', async () => {
     const screen = addBlock(emptyScreen('Stream'), 'noticeboard', { limit: 10 });
-    const out = await materializeScreen({
-      screen,
-      hostOps: { circles, eventLog: fakeEventLog(events) },
-    });
+    const out = await materializeScreen({ screen, hostOps: { circles, callSkill: boardCall() } });
     expect(out[0].status).toBe('ok');
-    expect(out[0].content.items.map((r) => r.id)).toEqual(['e4', 'e3', 'e2', 'e1']);
+    expect(out[0].content.items.map((r) => r.id)).toEqual(['p4', 'p3', 'p2', 'p1']);
+    expect(out[0].content.items[0]).toMatchObject({ circleId: 'g1', circleName: 'Selwerd', actor: 'webid:ada', event: { payload: { text: 'newer g1' } } });
+  });
+
+  it('the circles\' conversation is not the noticeboard: chat lines, the "+" turns, command replies and silent entries stay off it', async () => {
+    // walked 2026-12-31: the page's Noticeboard listed every log entry of the circles; what had no text painted as an empty row
+    const log = [
+      ...events,
+      { id: 'turn', ts: 500, app: 'basis', type: 'assistant-turn', actor: 'bot', payload: { kind: 'assistant-turn', threadId: 'own:me', who: 'assistant', text: '✓ Posted: blokje kaas' } },
+      { id: 'reply', ts: 600, app: 'basis', type: 'chat-message', actor: 'bot', payload: { circleId: 'g1', text: 'I don\'t have a set answer for that.' } },
+      { id: 'silent', ts: 700, app: 'system', type: 'membership', circleId: 'g1', silent: true, payload: {} },
+    ];
+    const screen = addBlock(emptyScreen('Stream'), 'noticeboard', { limit: 50 });
+    const out = await materializeScreen({ screen, hostOps: { circles, eventLog: fakeEventLog(log), callSkill: boardCall([posts[0]]) } });
+    expect(out[0].content.items.map((r) => r.id)).toEqual(['p1']);
   });
 
   it('respects limit', async () => {
     const screen = addBlock(emptyScreen('Stream'), 'noticeboard', { limit: 2 });
-    const out = await materializeScreen({
-      screen,
-      hostOps: { circles, eventLog: fakeEventLog(events) },
-    });
-    expect(out[0].content.items.map((r) => r.id)).toEqual(['e4', 'e3']);
+    const out = await materializeScreen({ screen, hostOps: { circles, callSkill: boardCall() } });
+    expect(out[0].content.items.map((r) => r.id)).toEqual(['p4', 'p3']);
   });
 
   it('circleFilter narrows to the picked circles', async () => {
     let screen = addBlock(emptyScreen('Selwerd'), 'noticeboard', { limit: 10 });
     screen = addCircleToScreen(screen, 'g1');
-    const out = await materializeScreen({
-      screen,
-      hostOps: { circles, eventLog: fakeEventLog(events) },
-    });
-    expect(out[0].content.items.map((r) => r.id)).toEqual(['e4', 'e1']);
+    const out = await materializeScreen({ screen, hostOps: { circles, callSkill: boardCall() } });
+    expect(out[0].content.items.map((r) => r.id)).toEqual(['p4', 'p1']);
+  });
+
+  it('a post that names no circle of the page is not shown', async () => {
+    const screen = addBlock(emptyScreen('Stream'), 'noticeboard', { limit: 10 });
+    const stray = [{ id: 'nowhere', type: 'request', text: 'no circle', createdAt: '2026-12-05T10:00:00.000Z' }, post('other', 'g9', 'not mine', '2026-12-05T10:00:00.000Z')];
+    const out = await materializeScreen({ screen, hostOps: { circles, callSkill: boardCall([...posts, ...stray]) } });
+    expect(out[0].content.items.map((r) => r.id)).toEqual(['p4', 'p3', 'p2', 'p1']);
   });
 
   it('Q5: muted circles drop entirely from the merge', async () => {
     const screen = addBlock(emptyScreen('Stream'), 'noticeboard', { limit: 10 });
-    const out = await materializeScreen({
-      screen,
-      hostOps: { circles, eventLog: fakeEventLog(events) },
-      mutedCircleIds: new Set(['g1']),
-    });
-    // g1's events (e1, e4) are gone — leaves e3, e2.
-    expect(out[0].content.items.map((r) => r.id)).toEqual(['e3', 'e2']);
+    const out = await materializeScreen({ screen, hostOps: { circles, callSkill: boardCall() }, mutedCircleIds: new Set(['g1']) });
+    expect(out[0].content.items.map((r) => r.id)).toEqual(['p3', 'p2']);
   });
 
-  it('all-muted: noticeboard renders empty', async () => {
+  it('all-muted: noticeboard renders empty and reads nothing', async () => {
     const screen = addBlock(emptyScreen('Stream'), 'noticeboard', { limit: 10 });
-    const out = await materializeScreen({
-      screen,
-      hostOps: { circles, eventLog: fakeEventLog(events) },
-      mutedCircleIds: ['g1', 'g2', 'g3'],
-    });
+    const callSkill = boardCall();
+    const out = await materializeScreen({ screen, hostOps: { circles, callSkill }, mutedCircleIds: ['g1', 'g2', 'g3'] });
     expect(out[0].status).toBe('empty');
     expect(out[0].content.items).toEqual([]);
+    expect(callSkill).not.toHaveBeenCalled();
   });
 
-  it('no eventLog wired → empty (graceful)', async () => {
+  it('no board call wired, or the board does not answer → empty (graceful), never the log', async () => {
     const screen = addBlock(emptyScreen('Stream'), 'noticeboard');
-    const out = await materializeScreen({ screen, hostOps: { circles } });
-    expect(out[0].status).toBe('empty');
+    expect((await materializeScreen({ screen, hostOps: { circles, eventLog: fakeEventLog(events) } }))[0].status).toBe('empty');
+    const failing = vi.fn(async () => { throw new Error('down'); });
+    expect((await materializeScreen({ screen, hostOps: { circles, eventLog: fakeEventLog(events), callSkill: failing } }))[0].status).toBe('empty');
   });
 });
 

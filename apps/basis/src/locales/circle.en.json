@@ -8985,16 +8985,23 @@
     "preset": {
       "off": "Off (no assistant)",
       "local-ollama": "Local (Ollama on your machine)",
-      "confidential-proxy": "Confidential (Privatemode / attested enclave)",
+      "confidential-proxy": "Confidential: Privatemode proxy on this device",
+      "confidential-proxy-remote": "Confidential: Privatemode proxy on another machine of yours",
       "openai-compatible": "Cloud (OpenAI-compatible — not private)"
     },
+    "presetNote": {
+      "confidential-proxy": "Convenient: nothing else to run. Less safe than your own machine: the proxy and its API key are on this device, which you carry and can lose.",
+      "confidential-proxy-remote": "Safer: the API key stays on a machine of yours that stays put, not on the device you carry. Your text travels to it over your own network: use an encrypted link to it (such as Tailscale)."
+    },
+    "remoteAddress_ph": "the address of your machine, with the proxy port",
     "llmBaseUrl": "LLM address",
     "llmModel": "LLM model",
     "embedBaseUrl": "Embedder address (optional)",
     "embedBaseUrl_ph": "same as the LLM address",
     "embedModel": "Embedder model",
     "apiKey": "API key (optional)",
-    "attestation": "I have verified this enclave is attested (allows a non-loopback confidential address)"
+    "attestation": "I have verified this enclave is attested (allows a non-loopback confidential address)",
+    "attestation_remote": "This address is my own machine running the Privatemode proxy, reached over an encrypted link"
   },
   "sharedWithMe": {
     "title": {

@@ -36,6 +36,8 @@ import { telegramPlain } from './telegramPlain.js';
 import { scrubSecrets } from '@onderling/logger';
 import { modelDownClass } from '../v2/modelWatch.js';
 import { redactPairingSecrets } from '../v2/connectionPairing.js';
+import { DEFAULT_CIRCLE_ORIGINS } from '../v2/circleSources.js';
+import { DOOR_MANIFESTS } from '../v2/manifestSources.js';
 
 /** The line a person gets when the model did not answer, by cause class. */
 const MODEL_DOWN_LINE = { refused: 'circle.bot.model_refused', slow: 'circle.bot.model_slow', unreachable: 'circle.bot.model_down' };
@@ -375,6 +377,11 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
   // the turn before it; quick free-text lines are gathered into one turn by the engine's collect window.
   const engine = engineIn ?? createAssistantEngine({
     catalogue: catalogueOf, lang, llm, interpret, loadItems, botName,
+    // the apps this door's model is offered: a circle's default apps and the door's own (the assistant's: a reminder of
+    // your own, the week's overview, the people reads; the toolbox), as the "+" names its own. With none named the
+    // dispatcher kept only a circle's default apps, so the door's own ops were never offered, and a model that named
+    // one anyway ran it, until a pick had to be offered (modelPickFence.js).
+    policy: { llmTool: llm && typeof interpret === 'function' ? 'local' : 'off', apps: [...DEFAULT_CIRCLE_ORIGINS, ...DOOR_MANIFESTS.map((m) => m.app)] },
     // On a route somebody outside can read, the circle's items and other people's words stay here (the engine's rule,
     // the one web and the phone follow); this door searches by words only (it hands the engine no embedder).
     route: () => llmRoute,

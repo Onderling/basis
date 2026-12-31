@@ -14,12 +14,6 @@ import { chatLineStyles } from './partStyles.js';
  * Defaults to zero so a caller with no header (the launcher TILE) keeps the exact previous padding.
  */
 const makeStyles = (theme, insets = null) => StyleSheet.create({
-  // S6.B — chat-triggered screen panel.
-  panelBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  panelCard:  { backgroundColor: theme.color.paper, borderTopLeftRadius: 16, borderTopRightRadius: 16, minHeight: '50%', padding: 16 },
-  panelHead:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  panelTitle: { fontFamily: theme.font.serif, fontSize: 18, fontWeight: '600', color: theme.color.ink },
-  panelClose: { fontSize: 16, color: theme.color.inkSoft, paddingHorizontal: 6 },
   page:       { flex: 1, paddingHorizontal: 16, paddingTop: (insets?.top ?? 0) + 12, backgroundColor: theme.color.paper },
   bar:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 22 },
   back:       { fontSize: 13, color: theme.color.inkSoft },
@@ -120,12 +114,6 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   circleTabActive:   { borderTopColor: theme.color.accent },
   circleTabText:     { fontSize: 11, color: theme.color.inkSoft, textTransform: 'uppercase', letterSpacing: 0.8 },
   circleTabTextActive:{ color: theme.color.accentInk, fontWeight: '600' },
-  // Chat ↔ Screen header pill.
-  viewToggle:          { flexDirection: 'row', borderWidth: 1, borderColor: theme.color.line, borderRadius: 999, overflow: 'hidden', backgroundColor: theme.color.paper, marginLeft: 'auto', marginRight: 8 },
-  viewToggleBtn:       { paddingHorizontal: 12, paddingVertical: 5 },
-  viewToggleBtnActive: { backgroundColor: theme.color.accent },
-  viewToggleText:      { fontSize: 12, color: theme.color.inkSoft },
-  viewToggleTextActive:{ color: theme.color.white, fontWeight: '600' },
   placeholder:      { color: theme.color.inkSoft, fontStyle: 'italic', textAlign: 'center', paddingVertical: 24, paddingHorizontal: 12 },
   memberRow:        { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: theme.color.line },
   memberHandle:     { fontSize: 15, color: theme.color.ink, fontWeight: '600' },
@@ -140,13 +128,9 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   memberRulesStale: { color: theme.color.accent },
   rulesBanner:        { padding: 10, borderBottomWidth: 1, borderBottomColor: theme.color.line, gap: 8 },
   rulesBannerText:    { fontSize: 13, color: theme.color.inkSoft },
-  rulesBannerBtn:     { alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.color.accent, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
-  rulesBannerBtnText: { fontSize: 13, color: theme.color.accent, fontWeight: '600' },
   memberYou:        { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, color: theme.color.inkSoft, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: theme.color.card },
   // Per-row action buttons (Ik help / Negeer …) — used by chat bubbles.
   rowActions:     { flexDirection: 'row', gap: 6, marginTop: 8, flexWrap: 'wrap' },
-  rowActionBtn:   { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: theme.color.line, backgroundColor: theme.color.paper },
-  rowActionText:  { fontSize: 12, color: theme.color.ink },
   // Taken (tasks) tab — compose affordance + one card per task (text + status + chips).
   takenAdd:       { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.color.line, backgroundColor: theme.color.card, marginBottom: 10 },
   takenAddText:   { fontSize: 13, fontWeight: '600', color: theme.color.ink },
@@ -154,10 +138,6 @@ const makeStyles = (theme, insets = null) => StyleSheet.create({
   taskText:       { fontSize: 14, color: theme.color.ink },
   taskStatus:     { fontSize: 11, color: theme.color.inkSoft, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 3 },
   taskChipMandate:{ borderColor: theme.color.accentInk },
-  // Consent-card button variants (web parity): primary = filled ink, secondary = ink-outline.
-  consentBtnPrimary:     { backgroundColor: theme.color.accent, borderColor: theme.color.accent },
-  consentBtnPrimaryText: { color: theme.color.accentContrast, fontWeight: '700' },
-  consentBtnSecondary:   { backgroundColor: theme.color.card, borderColor: theme.color.ink },
   // δ.2 — per-message delivery state.  Pending = subtle clock-line,
   // Failed = warning pill (tap-to-retry).  Sent renders nothing.
   deliveryUndeliverable: { marginTop: 4, fontSize: 11, color: theme.color.inkSoft },

@@ -2,7 +2,7 @@
 import { storageName } from '../../../../basis/src/v2/storageRegister.js';   // every storage name from the one register
 import Btn from './Btn.js';
 import PartWindow from './PartWindow.js';
-import { MenuRow, ScreenHeader, CircleTabs } from './Parts.js';
+import { MenuRow, ScreenHeader, CircleTabs, ShortChoice } from './Parts.js';
 import { moreMenuRows, attachMenuRows, messageMenuRows } from '../../../../basis/src/v2/menuWindows.js';
 import { GOVERNANCE_OPEN_ACTION } from '../../../../basis/src/v2/governanceNotices.js';
 import { TRANSPORT_MODES } from '../../../../basis/src/v2/circleSettingsControls.js';   // the one list of transport modes
@@ -11,7 +11,7 @@ import { readCircleCardFile } from '../../../../basis/src/v2/circleFileView.js';
 import { openFileWithPhone, fileOpenWords } from '../../core/fileSave.js';
 import { chunkBubble } from '../../../../basis/src/v2/chunkBubble.js';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { View, Text, Pressable, ScrollView, Modal, findNodeHandle, Image } from 'react-native';
+import { View, Text, Pressable, ScrollView, findNodeHandle, Image } from 'react-native';
 import { useTheme } from './themeContext.js';
 import DeliveryChip from '../../rn/DeliveryChip.js';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -89,7 +89,7 @@ import ItemDeliveryLine from '../../rn/ItemDeliveryLine.js';   // the lists + ba
 import { recentCircleTurns } from '../../../../basis/src/v2/circleMemory.js';
 import { createMemoryBackend } from '@onderling/pseudo-pod';
 import { createAsBackend } from '@onderling/react-native/pseudo-pod-adapter';
-import { sealedLocalBackend, onShellContentSeal } from '../../../../basis/src/v2/localStoreSeal.js';   // every local store seals at rest — one shared call, web ≡ mobile
+import { sealedLocalBackend, onShellContentSeal, plainKeyValue } from '../../../../basis/src/v2/localStoreSeal.js';   // every local store seals at rest — one shared call, web ≡ mobile
 import { resolveCircleEmbedder } from '../../../../basis/src/v2/embedPicker.js';
 // Telling someone the circle became theirs. The decision (WHO is told, and whether they have
 // signed for it yet) is shared; the shell only paints the line and carries the button.
@@ -136,7 +136,7 @@ import CircleNoticeboard from './CircleNoticeboard.js';
 import CircleListsScreen from './CircleListsScreen.js';   // composable lists (web≡mobile)
 import { createOpenDecisions } from '../../../../basis/src/v2/openDecisions.js';
 import { FALLBACK_OFFER_ACTION } from '../../../../basis/src/v2/addressFallback.js';
-import { useSheetCap, SHEET_SCROLL } from './sheetCap.js';
+import { SHEET_SCROLL } from './sheetCap.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
 import { makeStyles } from './circleLauncherStyles.js';
 import { actionFrequency } from './circleActionFrequency.js';
@@ -159,6 +159,10 @@ import PersonaEditor from './PersonaEditor.js';
 const circleSearchVectorStore = (AsyncStorage && typeof AsyncStorage.getItem === 'function')
   ? sealedLocalBackend(createAsBackend({ AsyncStorage, scope: storageName('circleRag') }), { scope: storageName('circleRag') })
   : createMemoryBackend();
+
+// The per-circle Chat ↔ Screen choice (basis.circleViewMode: view state, not content, so plain). Read through the
+// shared `getJson`: a value that does not parse is kept and said, never read as "nothing" and saved over.
+const viewModeStore = plainKeyValue(AsyncStorage, { name: 'the circle view mode', kind: 'settings' });
 
 // D1 (§5A) — in-memory fallback recipe (just the Veel-gebruikt row) for a
 // circle with no authored screen.  Never persisted.
@@ -216,7 +220,6 @@ function CircleDetail({
   // a circle an admin removed this person from: the close (`dismissRemovedCircle`), offered where the composers were
   onCloseRemoved = null,
 }) {
-  const sheetCap = useSheetCap(0.85);   // the panels' card cap in window pixels (sheetCap.js)
   const theme = useTheme();
   const insets = useSafeAreaInsets();   // clear the status bar so the header bar is fully tappable
   const styles = useMemo(() => makeStyles(theme, insets), [theme, insets]);
@@ -620,8 +623,7 @@ function CircleDetail({
       if (!circle?.id) return;
       const fallback = alphaViewMode(defaultViewModeFromPolicy(policy));
       try {
-        const raw = await AsyncStorage.getItem(storageName('circleViewMode'));
-        const map = raw ? JSON.parse(raw) : {};
+        const map = (await viewModeStore.getJson(storageName('circleViewMode'))) ?? {};
         const saved = map?.[circle.id];
         // clamped to what the alpha paints: a mode saved before the cut opens as chat (alphaSurface.js)
         if (alive) setViewModeState(saved === 'screen' || saved === 'chat' ? alphaViewMode(saved) : fallback);
@@ -634,11 +636,10 @@ function CircleDetail({
     setViewModeState(mode);
     if (!circle?.id) return;
     try {
-      const raw = await AsyncStorage.getItem(storageName('circleViewMode'));
-      const map = raw ? JSON.parse(raw) : {};
+      const map = (await viewModeStore.getJson(storageName('circleViewMode'))) ?? {};
       map[circle.id] = mode;
-      await AsyncStorage.setItem(storageName('circleViewMode'), JSON.stringify(map));
-    } catch { /* quota / disabled */ }
+      await viewModeStore.setItem(storageName('circleViewMode'), JSON.stringify(map));
+    } catch { /* quota / disabled, or a kept value that did not parse (refused, said) */ }
   }, [circle?.id]);
 
   // D1 (§5A) — a "Veel-gebruikt" pill tap: bump the feature's count, route
@@ -1723,32 +1724,15 @@ function CircleDetail({
         title={head.title}
         button={head.menu ? { label: '⋯', variant: 'ghost', a11yLabel: t('circle.view.more'), onPress: () => setMenuOpen(true) } : null}
         testID="circle-detail-head" backTestID="circle-detail-back" buttonTestID="circle-detail-more" />
-      {/* Chat ↔ Screen pill (v2 §4).
-          React Native's accessibilityRole vocabulary doesn't include
-          'group' (that's a web-only ARIA role).  The buttons inside
-          carry their own role + accessibilityState; the wrapper just
-          needs a label for screen-reader context. */}
+      {/* Chat ↔ Screen pill (v2 §4): the shared short choice (Parts.js), one shape per mode. */}
       {alphaViewModes().length > 1 ? (
-      <View
-        style={styles.viewToggle}
-        accessibilityLabel={t('circle.view.view_toggle_label')}
-        testID="circle-detail-view-toggle"
-      >
-        {alphaViewModes().map((mode) => (
-          <Pressable
-            key={mode}
-            accessibilityRole="button"
-            accessibilityState={{ selected: mode === viewMode }}
-            testID={`circle-detail-view-${mode}`}
-            onPress={() => { if (mode !== viewMode) setViewMode(mode); }}
-            style={[styles.viewToggleBtn, mode === viewMode && styles.viewToggleBtnActive]}
-          >
-            <Text style={[styles.viewToggleText, mode === viewMode && styles.viewToggleTextActive]}>
-              {t(`circle.view.view_${mode}`)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+        <ShortChoice
+          options={alphaViewModes().map((mode) => ({ value: mode, label: t(`circle.view.view_${mode}`) }))}
+          value={viewMode}
+          label={t('circle.view.view_toggle_label')}
+          onPick={setViewMode}
+          testID="circle-detail-view"
+        />
       ) : null}
       {head.memberLine && circle.memberCount != null ? (
         <Text style={styles.tileMeta}>{t('circle.members', { count: circle.memberCount })}</Text>
@@ -1904,16 +1888,14 @@ function CircleDetail({
                   <Text style={styles.rulesBannerText}>
                     {t('circle.members_tab.rules_banner', { accepted: selfRow.rules.accepted, current: selfRow.rules.current })}
                   </Text>
-                  <Pressable
-                    style={styles.rulesBannerBtn}
-                    accessibilityRole="button"
+                  <Btn
+                    variant="primary"
+                    label={t('circle.members_tab.rules_banner_accept')}
                     onPress={async () => {
                       try { await pinboardCall('pinboard', 'acceptGroupRules', { groupId: circle.id }); } catch { /* voluntary */ }
                       setMembersReloadTick((n) => n + 1);
                     }}
-                  >
-                    <Text style={styles.rulesBannerBtnText}>{t('circle.members_tab.rules_banner_accept')}</Text>
-                  </Pressable>
+                  />
                 </View>
               );
             })()}
@@ -2025,16 +2007,14 @@ function CircleDetail({
                       isAdmin: mandateViewer.isAdmin ?? false,
                       availability: circleAvailability,
                     }).map((a) => (
-                      <Pressable
+                      <Btn
                         key={a.id}
-                        style={[styles.rowActionBtn, a.action === 'mandate' && styles.taskChipMandate, a.disabled ? { opacity: 0.45 } : null]}
-                        accessibilityRole="button"
+                        label={t(a.label)}
+                        style={a.action === 'mandate' ? styles.taskChipMandate : null}
                         disabled={a.disabled === true}   // greyed by the one fold
                         testID={`circle-task-chip-${a.action}`}
                         onPress={() => onRowAction(a, row)}
-                      >
-                        <Text style={styles.rowActionText}>{t(a.label)}</Text>
-                      </Pressable>
+                      />
                     ))}
                   </View>
                   <ItemDeliveryLine presentation={taskDeliveryOf(taskRowItem(row))} itemId={row.taskId ?? ''} />
@@ -2081,18 +2061,13 @@ function CircleDetail({
         )}
       </ScrollView>
 
-      {/* S6.B — chat-triggered screen panel (tasks/agenda overview) in a modal. */}
-      <Modal visible={!!screenPanel} animationType="slide" transparent onRequestClose={() => setScreenPanel(null)}>
-        <View style={styles.panelBackdrop}>
-          <View style={[styles.panelCard, sheetCap]} testID="circle-screen-panel">
-            <View style={styles.panelHead}>
-              <Text style={styles.panelTitle}>
-                {screenPanel ? t(`circle.screen.open.${screenPanel.screen}`, { defaultValue: t('circle.screen.open_generic') }) : ''}
-              </Text>
-              <Pressable onPress={() => setScreenPanel(null)} testID="circle-screen-panel-close">
-                <Text style={styles.panelClose}>✕</Text>
-              </Pressable>
-            </View>
+      {/* S6.B — the chat-triggered screen panel (tasks/agenda overview), in the phone's one window. */}
+      <PartWindow
+        visible={!!screenPanel}
+        title={screenPanel ? t(`circle.screen.open.${screenPanel.screen}`, { defaultValue: t('circle.screen.open_generic') }) : ''}
+        onClose={() => setScreenPanel(null)}
+        testID="circle-screen-panel"
+      >
             {listScreenData?.shape === 'record' ? (
               /* a record-shaped DETAIL screen (read-only key→value, web parity). */
               <ScrollView keyboardShouldPersistTaps="handled" style={SHEET_SCROLL}>
@@ -2138,14 +2113,10 @@ function CircleDetail({
                 </View>
               </ScrollView>
             )}
-          </View>
-        </View>
-      </Modal>
+      </PartWindow>
 
-      {/* §2 — member-persona card / self-view, opened by tapping a MEMBERS-tab row. */}
-      <Modal visible={!!memberCard} animationType="slide" transparent onRequestClose={() => setMemberCard(null)}>
-        <View style={styles.panelBackdrop}>
-          <View style={[styles.panelCard, sheetCap]}>
+      {/* §2 — member-persona card / self-view, opened by tapping a MEMBERS-tab row, in the phone's one window. */}
+      <PartWindow visible={!!memberCard} onClose={() => setMemberCard(null)} testID="circle-membercard-window">
             {memberCard ? (
               <CircleMemberCardScreen
                 member={memberCard.member}
@@ -2166,9 +2137,7 @@ function CircleDetail({
                 }}
               />
             ) : null}
-          </View>
-        </View>
-      </Modal>
+      </PartWindow>
 
       {/* The "Mij → persona's" surface, opened from a profile row on the agents surface. */}
       <PersonaEditor
@@ -2513,42 +2482,31 @@ function renderBubble(row, t, deliveryOpts = null, styles) {
           {actions.length > 0 ? (
             <View style={styles.rowActions}>
               {actions.map((a) => (
-                <Pressable
+                <Btn
                   key={a.id}
-                  style={[styles.rowActionBtn, a.disabled ? { opacity: 0.45 } : null]}
+                  label={t(a.label)}
                   disabled={a.disabled === true}   // greyed by the one fold
                   testID={`circle-rowaction-${a.action}`}
                   onPress={() => { if (onRowAction) onRowAction(a, row); else console.info('[circle] action', a.action, row.id); }}
-                >
-                  <Text style={styles.rowActionText}>{t(a.label)}</Text>
-                </Pressable>
+                />
               ))}
             </View>
           ) : null}
           {msgButtons.length > 0 ? (
             <View style={styles.rowActions}>
-              {msgButtons.map((b) => {
-                // Bulletin restyle — a consent-card button carries `variant` so the
-                // "ja, doorsturen" (primary, filled ink) / "nee, ik kies zelf"
-                // (secondary, ink-outline) pair reads right (web parity).
-                const primary = b.variant === 'primary';
-                const secondary = b.variant === 'secondary';
-                return (
-                  <Pressable
-                    key={b.id}
-                    style={[styles.rowActionBtn, primary && styles.consentBtnPrimary, secondary && styles.consentBtnSecondary, b.disabled ? { opacity: 0.45 } : null]}
-                    accessibilityRole="button"
-                    disabled={b.disabled === true}   // an inline button whose op the circle greys
-                    testID={`circle-msgbtn-${b.id}`}
-                    onPress={() => { if (onBubbleButton) onBubbleButton(b); }}
-                  >
-                    <Text style={[styles.rowActionText, primary && styles.consentBtnPrimaryText]}>
-                      {/* web parity: a declared `labelKey` is resolved, a literal `label` printed as given. */}
-                      {b.labelKey ? t(b.labelKey) : b.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              {msgButtons.map((b) => (
+                // a consent-card button carries `variant`: "ja, doorsturen" is the primary of the pair, the
+                // other the quiet one of the button family (web parity).
+                <Btn
+                  key={b.id}
+                  variant={b.variant === 'primary' ? 'primary' : 'quiet'}
+                  // web parity: a declared `labelKey` is resolved, a literal `label` printed as given.
+                  label={b.labelKey ? t(b.labelKey) : b.label}
+                  disabled={b.disabled === true}   // an inline button whose op the circle greys
+                  testID={`circle-msgbtn-${b.id}`}
+                  onPress={() => { if (onBubbleButton) onBubbleButton(b); }}
+                />
+              ))}
             </View>
           ) : null}
         </Pressable>

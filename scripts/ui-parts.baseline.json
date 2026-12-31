@@ -11,9 +11,6 @@
   "apps/basis-mobile/src/screens/v2/ChoiceSheet.js": {
     "window": 1
   },
-  "apps/basis-mobile/src/screens/v2/CircleDetailScreen.js": {
-    "window": 2
-  },
   "apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js": {
     "window": 2
   },

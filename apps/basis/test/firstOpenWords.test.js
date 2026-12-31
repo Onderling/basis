@@ -1,3 +1,4 @@
+// @reads-source: this test reads the locale files as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * THE FIRST OPEN's words: what Basis is under the title, and a restore line that says what the app does today (Settings,
  * Recovery, Restore), on web as on the phone, from one model (src/v2/firstOpen.js). The old words sent a person to a

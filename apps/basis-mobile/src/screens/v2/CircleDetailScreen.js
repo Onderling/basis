@@ -1767,6 +1767,7 @@ function CircleDetail({
         <CircleTabs
           tabs={kindsRow}
           active={activeTab}
+          label={t('circle.view.kinds_label')}
           testID="circle-detail-kinds"
           tabTestID={(id) => `circle-detail-kind-${id}`}
           onTab={openTab} />

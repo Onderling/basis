@@ -18,7 +18,7 @@ describe('the Items tab on the phone', () => {
 
   it('inside Items it paints the row of kinds from itemsKindsRow, each kind opening through the same tap', () => {
     expect(src).toMatch(/const kindsRow = itemsTabTarget\(activeTab\)\.tab === 'items' \? itemsKindsRow\(tabs\) : \[\];/);
-    expect(src).toMatch(/<CircleTabs\s+tabs=\{kindsRow\}\s+active=\{activeTab\}\s+testID="circle-detail-kinds"[\s\S]{0,120}?onTab=\{openTab\} \/>/);
+    expect(src).toMatch(/<CircleTabs\s+tabs=\{kindsRow\}\s+active=\{activeTab\}\s+label=\{t\('circle.view.kinds_label'\)\}\s+testID="circle-detail-kinds"[\s\S]{0,120}?onTab=\{openTab\} \/>/);
   });
 
   it('a view the settings took away goes back to the conversation', () => {

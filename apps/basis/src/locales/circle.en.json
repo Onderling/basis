@@ -8994,7 +8994,11 @@
     "embedBaseUrl_ph": "same as the LLM address",
     "embedModel": "Embedder model",
     "apiKey": "API key (optional)",
-    "attestation": "I have verified this enclave is attested (allows a non-loopback confidential address)"
+    "attestation": "I have verified this enclave is attested (allows a non-loopback confidential address)",
+    "match_cap_hint": {
+      "text": "Per persona, on this device. Past it, matching goes on without the model, on shared labels. 0 = the model judges no posts.",
+      "doc": "under the daily-cap field in the model settings"
+    }
   },
   "sharedWithMe": {
     "title": {
@@ -9556,6 +9560,10 @@
     "judge_unusable_notify_untitled": {
       "text": "A model answered about a new post, but without a reason this phone can use; that answer was left out.",
       "doc": "the same notification for a post with no text."
+    },
+    "judge_capped": {
+      "text": "Your model has judged {{n}} posts today, your daily limit. Until tomorrow the matches here come from shared labels only.",
+      "doc": "once a day per persona, under the top board post or in the news: the person's daily cap of posts their own model judges is reached; matching goes on without the model. {{n}} = the cap"
     }
   },
   "mij": {
@@ -12794,6 +12802,10 @@
       "notify_policy_role": {
         "text": "Notify: my role in a circle changed",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_postsPerDay": {
+        "text": "Posts your model may judge a day for matching",
+        "doc": "A setting's label (projected from the parameter register): the daily cap of posts the person's own model judges, per persona; past it matching uses shared labels only."
       }
     },
     "opt": {

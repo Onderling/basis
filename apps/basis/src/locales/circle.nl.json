@@ -8996,7 +8996,11 @@
     "embedBaseUrl_ph": "zelfde als het LLM-adres",
     "embedModel": "Embedder-model",
     "apiKey": "API-sleutel (optioneel)",
-    "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)"
+    "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)",
+    "match_cap_hint": {
+      "text": "Per persona, op dit apparaat. Daarna gaat matchen door zonder model, op gedeelde labels. 0 = het model beoordeelt geen berichten.",
+      "doc": "onder het veld voor de daglimiet bij de modelinstellingen"
+    }
   },
   "sharedWithMe": {
     "title": {
@@ -9551,6 +9555,10 @@
     "judge_unusable_notify_untitled": {
       "text": "Een model gaf een antwoord over een nieuw bericht, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
       "doc": "dezelfde melding voor een bericht zonder tekst."
+    },
+    "judge_capped": {
+      "text": "Je model heeft vandaag {{n}} berichten beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "een keer per dag per persona, onder het bovenste bericht of in het nieuws: de daglimiet van het model is bereikt; matchen gaat door zonder model. {{n}} = de limiet"
     }
   },
   "mij": {
@@ -12789,6 +12797,10 @@
       "notify_policy_role": {
         "text": "Melding: mijn rol in een kring veranderde",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_postsPerDay": {
+        "text": "Berichten die je model per dag mag beoordelen voor matches",
+        "doc": "Het label van een instelling (uit het parameterregister): de daglimiet van berichten die het eigen model beoordeelt, per persona."
       }
     },
     "opt": {

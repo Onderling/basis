@@ -211,6 +211,7 @@ import { newPersonaArgs } from '../../src/v2/newPersona.js';
 import { renderVandaagPlus } from './vandaagPlus.js';
 import { sealBoardWrites, boardPostOpener } from '../../src/v2/sealedBoardCall.js';
 import { ownModelIn } from '../../src/v2/matchJudge.js';
+import { MATCH_JUDGE_PER_DAY_KEY } from '../../src/v2/matchJudgeBudget.js';   // the model's daily match cap (a param)
 import { boardResonance } from '../../src/v2/boardResonance.js';
 import { renderPersonaPanel } from './personaPanel.js';
 import { personaPanelModel, mePanelView } from '../../src/v2/personaPanel.js';
@@ -5952,6 +5953,8 @@ async function showMyData(opts) {
   const rerender = () => renderCircleMyData(rootEl, { screenOffer: takeScreenOffer(), dataLocation, podStatus, privacy, metrics, t, onBack: showSettingsHome,
     only: group.sections.map((sec) => sec.id), groupTitle: t(group.labelKey), focus: focusNow(),
     frequent: frequentRows(), onClearFrequent: () => { actionFrequency.clear(); rerender(); },
+    // how many posts the person's own model judges a day for matching (the registered param, set through the waist)
+    matchCap: { value: circleHouseholdAgent?.getParamValue?.(MATCH_JUDGE_PER_DAY_KEY), onSet: async (n) => { await rawCallSkill('params', 'set-param', { key: MATCH_JUDGE_PER_DAY_KEY, value: n }); } },
     // the person's own record (ownActions.js): its switch (the registered param, set through the waist), how much is
     // kept, a file to save, the wipe — the agent's own methods, as the history export is
     ownActions: circleHouseholdAgent?.ownActionRows ? {

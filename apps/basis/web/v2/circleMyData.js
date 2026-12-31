@@ -11,6 +11,7 @@
  */
 
 import { renderUserLlmSettings } from './userLlmSettings.js';
+import { matchCapInput, matchCapOf } from '../../src/v2/matchJudgeBudget.js';   // the model's daily match cap, one reading
 import { ownActionsLines } from '../../src/ownActions.js';   // the record's row: its count and its off line, shared
 import { renderThemeToggle } from './themeToggle.js';
 import { RETENTION_CHOICES_DAYS } from '../../src/v2/retentionPref.js';
@@ -132,6 +133,9 @@ export function renderCircleMyData(container, {
   userLlm,                // the member's saved assistant endpoint config (userLlmDefault value)
   onSaveUserLlm,          // (cfg) => Promise<string|null>  — persist + apply; returns an error message or null
   validateUserLlm,        // (cfg) => string|null           — confidential-route guard for inline display
+  // how many posts the person's own model judges a day for matching: `{ value, onSet(n) }` (the register's param, set
+  // through the waist); absent = no field
+  matchCap = null,
   relayUrl,               // in-app relay setting: the saved URL ('' / null = unset ⇒ env fallback)
   relayEnvUrl,            // the build-time env relay URL, shown as the placeholder fallback
   onSaveRelay,            // (url, code?) => Promise<{ok, effective, error?}> — keep the code typed beside it, persist + reconnect
@@ -301,6 +305,26 @@ export function renderCircleMyData(container, {
         holder.className = 'cc-mydata__section';
         renderUserLlmSettings(holder, { current: userLlm || {}, onSave: onSaveUserLlm, validate: validateUserLlm, t: tr });
         container.appendChild(holder);
+      }
+      // the daily cap of posts that model judges for matching (matchJudgeBudget.js), beside where the model is set
+      if (matchCap && typeof matchCap.onSet === 'function') {
+        const sec = section(tr('circle.params.key.match_judge_postsPerDay'));
+        const input = document.createElement('input');
+        input.type = 'number'; input.min = '0'; input.step = '1';
+        input.className = 'cc-mydata__match-cap';
+        input.value = String(matchCapOf(matchCap.value));
+        const hint = document.createElement('p');
+        hint.className = 'cc-mydata__note';
+        hint.textContent = tr('circle.userLlm.match_cap_hint');
+        const msg = document.createElement('p');
+        msg.className = 'cc-mydata__note cc-mydata__match-cap-msg';
+        input.addEventListener('change', async () => {   // sets: agent:match.judge.postsPerDay — through set-param
+          const r = matchCapInput(input.value);
+          if (r.error) { msg.textContent = tr(r.error); return; }
+          try { await matchCap.onSet(r.value); msg.textContent = tr('circle.userLlm.saved'); } catch (e) { msg.textContent = String(e?.message ?? e); }
+        });
+        sec.append(input, hint, msg);
+        container.appendChild(sec);
       }
     },
     'connection-points': () => {

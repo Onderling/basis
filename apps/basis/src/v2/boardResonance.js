@@ -5,10 +5,12 @@
  * It reads that self's drivers, their "use for matching" choice in this circle and this device's "not for me" list,
  * as the arriving post does (`circlePost.js`), and the same judge: the person's own model where its rules let it
  * (`matchJudgeFor`). A verdict is kept in memory, so a paint asks nothing the arrival or an earlier paint already asked.
+ * Past the person's daily cap the board matches on shared labels, and says so once that day.
  */
 import { annotateResonantPosts, judgeDropSilentlyOf } from '../core/handlers/driverMatchNotify.js';
 import { matchModesOf } from './matchSteering.js';
 import { matchJudgeFor } from './matchJudge.js';
+import { translatorOr } from '../locales/translatorOr.js';
 
 /**
  * @param {object} a
@@ -23,8 +25,8 @@ import { matchJudgeFor } from './matchJudge.js';
  * @returns {Promise<Array<object>>}  the rows, a matched one carrying `resonance`
  */
 export async function boardResonance({ posts, callSkill, personaId, circleId, getDeclines, ownModel, circlePolicyOf, t } = {}) {
-  const { judge, modelConsent } = await matchJudgeFor({ callSkill, personaId, circleId, ownModel, circlePolicyOf });
-  return annotateResonantPosts({
+  const { judge, modelConsent, capToldOnce, cap } = await matchJudgeFor({ callSkill, personaId, circleId, ownModel, circlePolicyOf });
+  const rows = await annotateResonantPosts({
     judge, modelConsent,
     posts,
     getDrivers: async () => (await callSkill('agents', 'getProfileDrivers', { id: personaId }))?.drivers ?? {},
@@ -33,4 +35,10 @@ export async function boardResonance({ posts, callSkill, personaId, circleId, ge
     dropSilently: judgeDropSilentlyOf(callSkill),
     t,
   });
+  // the person's daily cap stopped the model on this board: said once that day, under the top post
+  if (rows.length && await capToldOnce()) {
+    const line = translatorOr(t, 'boardResonance.js')('circle.match.judge_capped', { n: cap });
+    return [{ ...rows[0], judgeNote: rows[0].judgeNote ? `${rows[0].judgeNote}\n${line}` : line }, ...rows.slice(1)];
+  }
+  return rows;
 }

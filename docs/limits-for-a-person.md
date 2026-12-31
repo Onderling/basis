@@ -310,6 +310,10 @@ otherwise with your posts: this is what this app does, not a lock.
 What you do: write in a circle as you would anywhere its members read; nothing you set keeps your posts from their
 own models.
 
+How many posts your model judges is yours to cap: 30 a day per persona by default, set where you set your model. Past
+it, matching goes on without the model, on shared labels only, until the next day, and you are told once. Each device
+counts its own posts, so with two devices your model can judge up to twice the cap.
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

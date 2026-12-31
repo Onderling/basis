@@ -11,7 +11,7 @@ import { partStyles } from '../src/screens/v2/partStyles.js';
 import { THEME } from '../../basis/src/v2/theme.js';
 
 const read = (p) => readFileSync(resolve(__dirname, p), 'utf8');
-const screen = read('../src/screens/v2/CircleLauncherScreen.js');
+const screen = read('../src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../src/screens/v2/CircleDetailScreen.js');
 
 describe('the menu row on the phone', () => {
   it('reads the shared row (menuRowParts): ›, its reason when grey, its own "Pin to +" as a ghost button', () => {

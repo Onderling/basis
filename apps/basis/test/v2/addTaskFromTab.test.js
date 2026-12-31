@@ -25,7 +25,7 @@ describe('the Tasks tab add button', () => {
 
   it('both shells run that entry from the tab — no prompt(), no composer text the tab cannot show', () => {
     const web = read('../../web/v2/circleApp.js');
-    const mobile = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+    const mobile = (read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
     expect(/attachCommandDispatch\(\s*entry\s*\)/.test(web.slice(web.indexOf('async function addTaskFromTab')))).toBe(true);
     expect(web.includes("circle.view.tasks_add_prompt")).toBe(false);
     expect(/runAttachEntry\(\s*attachEntryForType\(\s*attachEntries\s*,\s*'task'\s*\)\s*\)/.test(mobile)).toBe(true);
@@ -34,7 +34,7 @@ describe('the Tasks tab add button', () => {
 
   it('the OPEN Tasks tab follows its circle\'s change feed on both shells (a new task paints without leaving the tab)', () => {
     const web = read('../../web/v2/circleApp.js');
-    const mobile = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+    const mobile = (read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
     // web: one follower for the open circle's Tasks tab, re-reading the tasks when it is the tab showing
     expect(/followCircleChanges\(\{[^}]*owner:\s*TASKS_TAB_FOLLOWER/.test(web)).toBe(true);
     // mobile: while the Tasks tab shows, a change in this circle bumps the tab's reload

@@ -101,7 +101,7 @@ describe('its words exist in both languages, and both shells paint it from the o
     'web contact bubble':       ['apps/basis/web/v2/contactThread.js', /relayGaveUp:\s*typeof deliveryRelayGaveUpFor/],
     'web repaints':             ['apps/basis/web/v2/circleApp.js', /relayGaveUp:\s*deliveryStateMap\.relayGaveUpOf/],
     'mobile chip':              ['apps/basis-mobile/src/rn/DeliveryChip.js', /deliveryPresentation\(state,\s*\{[^}]*relayGaveUp/],
-    'mobile circle bubble':     ['apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', /relayGaveUp=\{deliveryRelayGaveUp\}/],
+    'mobile circle bubble':     ['apps/basis-mobile/src/screens/v2/CircleDetailScreen.js', /relayGaveUp=\{deliveryRelayGaveUp\}/],
     'mobile contact bubble':    ['apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', /relayGaveUp=\{deliveryStateMap\.relayGaveUpOf/],
   };
   for (const [name, [rel, re]] of Object.entries(painters)) {

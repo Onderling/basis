@@ -19,7 +19,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel) => readFileSync(join(here, rel), 'utf8');
 
 const chatScreen = read('../src/screens/ChatScreen.js');
-const launcher   = read('../src/screens/v2/CircleLauncherScreen.js');
+const launcher   = read('../src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../src/screens/v2/CircleDetailScreen.js');
 const appJs      = read('../App.js');
 const webShell   = read('../../basis/web/v2/circleApp.js');
 const circleLine = read('../../basis/src/v2/circleLine.js');

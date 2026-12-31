@@ -31,9 +31,9 @@
     "count": 1,
     "note": "harmless loss: the nearby allows (card/chat) on the phone; a lost one is simply asked again"
   },
-  "apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js": {
+  "apps/basis-mobile/src/screens/v2/CircleDetailScreen.js": {
     "count": 2,
-    "note": "harmless loss: the per-circle view mode on the phone (basis.circleViewMode), read and written at :3902/:3916; the alpha paints chat whatever it holds"
+    "note": "harmless loss: the per-circle view mode on the phone (basis.circleViewMode), read and written at :623/:637; the alpha paints chat whatever it holds"
   },
   "apps/basis/src/v2/boxStorage.js": {
     "count": 3,

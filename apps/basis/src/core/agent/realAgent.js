@@ -57,6 +57,7 @@ import { createCircleAddressIndex, decidePeerSend, sendDecisionFields, personAll
 import { createNotUnderstood, isNotUnderstood } from '../../v2/notUnderstood.js';
 import { log as structuredLog } from '@onderling/logger';
 import { createRosterReadCache, isRosterRead } from '../../v2/rosterReadCache.js';
+import { createHeldBindings } from '../../v2/heldBindings.js';   // a membership statement refused only for its binding, tried again
 import { shareableAddress, SHARE_NKN_ADDRESS_PARAM_KEY } from '../../v2/addressSharing.js';
 import { contactRelayScope, cardPointOnAddSheet, isRelayUrl, riddenRelayUrls } from '../../v2/connectionPoints.js';
 import { createParamsService, basisParamRegistry, POD_MEMBER_LISTS_PARAM_KEY } from '../../v2/paramsService.js';   // #36 — settable params surface
@@ -437,9 +438,14 @@ export async function createRealHouseholdAgent(opts = {}) {
   // A DECISION IS A CHANGE TO ITS CIRCLE: a proposal or a vote is a statement on the circle's governance lane, which each
   // shell builds over this device log, so the log is where it is seen. Without this an open Decisions screen never heard a
   // vote from another device until it was left and opened again.
+  // A MEMBERSHIP STATEMENT REFUSED ONLY FOR ITS BINDING is held and ingested again when the circle's membership changes
+  // here (v2/heldBindings.js): its key may be bound a moment later (an address move's statements arriving after it).
+  const heldBindings = createHeldBindings();
+  const retryHeldBindings = (circleId) => { heldBindings.retry(circleId, (c, st) => membershipRail?.ingest?.(c, st)).catch(() => {}); };
   try {
     opts.deviceLog?.subscribe?.((e) => {
       if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) { rosterReads.invalidate(e.circleId); circleChanged(e.circleId, 'landed'); }   // a vote can decide a removal or a role: the roster is read anew
+      if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) retryHeldBindings(e.circleId);   // …and what did not bind yet is asked again
     });
   } catch { /* a log without subscribers: the screens re-read on open, as before */ }
   // Durable storage for every vault this agent makes for itself, when the host has some (the phone hands its
@@ -6483,8 +6489,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         // a departure landing here: the admins as they were BEFORE it (did it empty them? — see retellDeparture)
         const adminsBefore = fn === 'ingest' && cid && isDeparture(a[1]) ? await adminsOf(cid).catch(() => null) : null;
         const r = await raw(...a);
+        if (fn === 'ingest' && cid) heldBindings.keep(cid, a[1], r);   // refused only for its binding: kept (heldBindings.js)
         if (fn === 'ingest' && r?.ok && r.existed) return r;   // held already: no statement more, so the same roster
         if (cid) rosterReads.invalidate(cid); else rosterReads.invalidateAll();
+        if (cid && r?.ok) retryHeldBindings(cid);   // the membership changed: a statement that did not bind may now
         if (fn !== 'ingest' && r) membershipStored.changed(cid, { shell: false });
         if (fn === 'ingest' && r?.ok && !r.existed) {
           retellDeparture(cid, a[1], adminsBefore); tellLateRecipients(cid);

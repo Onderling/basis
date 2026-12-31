@@ -45,7 +45,7 @@ import { basisManifest } from '../../../../basis/src/index.js';
 // Phase 4 §9 — the manifest-declared settings controls + the `enabledWhen` fold (route × capability).
 // Same shared source the web renderer uses (invariants #1/#2).
 import { resolveControlEnablement, settingsControlsFromManifest } from '../../../../basis/src/v2/circleSettingsControls.js';
-import { isAdvancedSetting } from '../../../../basis/src/v2/alphaSurface.js';
+import { settingsPage, settingsSectionGroup } from '../../../../basis/src/v2/circleSettingsLayout.js';   // the page's groups and order, declared once (web twin)
 import { circleOwnRows, circleOwnParts, circleOwnFoldLabel, circleOwnRowLabel, circleOwnPatch, CIRCLE_OWN_HEADING_KEY } from '../../../../basis/src/v2/circleOwnSettings.js';
 import { settingsSaveNeedsProposal } from '../../../../basis/src/v2/circlePolicy.js';
 import { policySaveControlFor } from '../../../../basis/src/v2/circleRoleControl.js';
@@ -149,7 +149,7 @@ export default function CircleSettingsScreen({
     try { const r = await loadPolicyProposals(circleId); setPolicyProposals(Array.isArray(r?.proposals) ? r.proposals : []); } catch { /* none shown */ }
   }, [loadPolicyProposals, circleId]);
   useEffect(() => { refreshPolicyProposals(); }, [refreshPolicyProposals]);
-  // the alpha's "Geavanceerd" fold (alphaSurface.js ADVANCED_SETTINGS) — closed until tapped; web parity
+  // the one closed "Advanced" (its groups: circleSettingsLayout.js) — closed until tapped; web parity
   const [advancedOpen, setAdvancedOpen] = useState(false);
   // "Find a setting" (web parity): this circle's declared controls, searched; a result scrolls its row into view and
   // marks it, opening the fold first when the row is folded there
@@ -158,10 +158,15 @@ export default function CircleSettingsScreen({
   const foundStyle = useSettingsFoundStyle();
   const [foundCtl, setFoundCtl] = useState(null);
   const scrollRef = useRef(null);
-  const connYRef = useRef(0);
+  const groupYRef = useRef({});   // each group's place in the scroll (an Advanced group's: inside the fold)
+  const advYRef = useRef(0);
   const rowYRef = useRef({});
   const pendingRef = useRef(null);
-  const scrollToRow = (id) => scrollRef.current?.scrollTo({ y: Math.max(0, connYRef.current + rowYRef.current[id] - theme.space.lg), animated: true });
+  const scrollToRow = (id) => {
+    const g = settingsSectionGroup(`control:${id}`);
+    const top = (g?.folded ? advYRef.current : 0) + (groupYRef.current[g?.id] ?? 0);
+    scrollRef.current?.scrollTo({ y: Math.max(0, top + rowYRef.current[id] - theme.space.lg), animated: true });
+  };
   const rowLayout = (id) => (e) => {
     rowYRef.current[id] = e.nativeEvent.layout.y;
     if (pendingRef.current === id) { pendingRef.current = null; scrollToRow(id); }
@@ -179,6 +184,8 @@ export default function CircleSettingsScreen({
   }, [foundCtl]);
   const [guidedOpen, setGuidedOpen] = useState(false);   // Theme B — guided-setup chatbot modal
   const [storageNote, setStorageNote] = useState(null);  // §4 — pinboard storage-policy rejection note
+  // the storage note stands with the pod choice, inside "Advanced": a note the person must read opens it
+  useEffect(() => { if (storageNote) setAdvancedOpen(true); }, [storageNote]);
   const baselinePodRef = useRef(undefined);              // §4 — pod tier at load (push only on change)
   const entryPolicyRef = useRef(null);
 
@@ -336,78 +343,9 @@ export default function CircleSettingsScreen({
     );
   }
 
-  return (
-    <>
-    <View style={styles.page} testID="circle-settings">
-      {/* the page header (the shared part): "‹ <the circle>" on its own line above the title. The title comes from the
-          manifest projection: the `settings` op's surfaces.page.labelKey → renderMobile → pageLabel → t(); else
-          t('circle.settings.title'). */}
-      <ScreenHeader back={typeof onBack === 'function' ? { label: backPlace, onBack } : null}
-        title={pageLabel(SETTINGS_PAGE, t, t('circle.settings.title'))} testID="circle-settings-header" backTestID="circle-settings-back" />
-
-      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body} testID="circle-settings-scroll">
-        {SETTINGS_CONTROLS.length ? (
-          <SettingsSearchField value={findQuery} onChange={setFindQuery} placeholder={t('circle.settings_search.field')} results={findResults}
-            noneText={t('circle.settings_search.none')} labelOf={t} onChoose={chooseFound} testID="circle-settings-search" />
-        ) : null}
-        {/* Theme B — walk the basics in chat, then pre-fill the form below (the GUI hand-off). */}
-        <Pressable
-          style={styles.guided}
-          onPress={() => setGuidedOpen(true)}
-          accessibilityRole="button"
-          testID="circle-settings-guided"
-        >
-          <Text style={styles.guidedText}>{t('circle.guided.button')}</Text>
-        </Pressable>
-
-        {/* B · consent-card — apply an authored recipe (URL/JSON) as REVIEWED action: load → native consent
-            card (what it enables + opt-out switches) → Agree applies, Decline nothing. Same shared model as web. */}
-
-        <Text style={styles.section}>{t('circle.settings.features')}</Text>
-        {offeredFeatures().map((f) => (   /* only features that have a surface (web parity) */
-          <View key={f} style={styles.row}>
-            <Text style={styles.rowLabel}>{t(`circle.settings.feat.${f}`)}</Text>
-            <Switch /* sets: policy:features — the circle's feature, an admin's statement */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
-              value={!!working.features?.[f]}
-              onValueChange={(v) => patch({ features: { [f]: v } })}
-              testID={`feat-${f}`}
-            />
-          </View>
-        ))}
-
-        {/* the person's own part: their switches for this circle, saved at once (not by the circle's Save) — web parity */}
-        {overrideStore?.update ? (
-          <View testID="circle-settings-own">
-            <Text style={styles.section}>{t(CIRCLE_OWN_HEADING_KEY)}</Text>
-            {circleOwnParts(circleOwnRows(ownOverride, { policy: working, sources })).map((part) => {
-              const ownRow = (r) => (
-                <View key={r.key}>
-                  <View style={styles.row}>
-                    <Text style={styles.rowLabel}>{circleOwnRowLabel(r, t)}</Text>
-                    <Switch /* sets: store:member-override — the person's own choice for this circle */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
-                      value={r.on}
-                      onValueChange={(v) => { setOwn(r.key, v); }}
-                      testID={`own-${r.key}`}
-                    />
-                  </View>
-                  {r.hintKey ? <Text style={styles.ownHint}>{t(r.hintKey)}</Text> : null}
-                </View>
-              );
-              if (part.kind === 'head') return <Text key={`head-${part.key}`} style={styles.ownGroup}>{t(part.key)}</Text>;
-              if (part.kind === 'row') return ownRow(part.row);
-              return (
-                <Fold key={`fold-${part.app}`} label={circleOwnFoldLabel(part, t)} open={!!openFolds[part.app]}
-                  onToggle={(open) => setOpenFolds((f) => ({ ...f, [part.app]: open }))} testID={`own-fold-${part.app}`}>
-                  {part.rows.map(ownRow)}
-                </Fold>
-              );
-            })}
-          </View>
-        ) : null}
-
-        {/* S6.C deep — which whole apps this circle composes (catalogue scope). */}
-
-        {ENUM_AXES.filter((axis) => !isAdvancedSetting(`axis:${axis}`)).map((axis) => (
+  // EVERY SECTION BY ITS ID: what each one paints. The page draws them in the groups and order of the one shared layout
+  // (circleSettingsLayout.js) and holds no order of its own; a section with nothing to paint here is null.
+  const axisView = (axis) => (
           <View key={axis}>
             <Text style={styles.section}>{t(`circle.settings.${axis}`)}</Text>
             {CIRCLE_POLICY_ENUMS[axis].map((opt) => {
@@ -449,16 +387,8 @@ export default function CircleSettingsScreen({
               );
             })}
           </View>
-        ))}
-
-        {storageNote ? <Text style={styles.note} testID="circle-settings-storage-note">{storageNote}</Text> : null}
-
-        {/* Phase 4 §9 — Connection & transport controls (manifest-declared). The enabledWhen fold
-            greys out incompatible options (route × capability); web parity with circleSettings.js. */}
-        {SETTINGS_CONTROLS.length ? (
-          <View testID="circle-settings-connection" onLayout={(e) => { connYRef.current = e.nativeEvent.layout.y; }}>
-            <Text style={styles.section}>{t('circle.settings.connection')}</Text>
-            {SETTINGS_CONTROLS.filter((ctl) => advancedOpen || !isAdvancedSetting(`control:${ctl.id}`)).map((ctl) => {
+  );
+  const controlView = (ctl) => {
               const cs = controlEnable[ctl.id] || { enabled: true };
               if (ctl.kind === 'choice') {
                 const current = transport?.mode || (ctl.of && ctl.of[0]);
@@ -554,65 +484,55 @@ export default function CircleSettingsScreen({
                   {!cs.enabled && (cs.hintKey || ctl.disabledHintKey) ? <Text style={styles.note}>{t(cs.hintKey || ctl.disabledHintKey)}</Text> : null}
                 </View>
               );
-            })}
+  };
+  const paint = {
+    features: () => (
+      <View testID="circle-settings-features">
+        {offeredFeatures().map((f) => (   /* only features that have a surface (web parity) */
+          <View key={f} style={styles.row}>
+            <Text style={styles.rowLabel}>{t(`circle.settings.feat.${f}`)}</Text>
+            <Switch /* sets: policy:features — the circle's feature, an admin's statement */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
+              value={!!working.features?.[f]}
+              onValueChange={(v) => patch({ features: { [f]: v } })}
+              testID={`feat-${f}`}
+            />
           </View>
-        ) : null}
-
-        {/* The alpha's "Geavanceerd" fold: everything a member does not need weekly (alphaSurface.js). */}
-        <Pressable
-          onPress={() => setAdvancedOpen((v) => !v)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: advancedOpen }}
-          testID="circle-settings-advanced"
-          style={styles.advancedToggle}
-        >
-          <Text style={styles.advancedToggleText}>{advancedOpen ? '▾' : '▸'} {t('circle.settings.advanced')}</Text>
-        </Pressable>
-        {/* the folded group, in one place (web parity: the <details> fold sits below the essentials) */}
-        {ENUM_AXES.filter((axis) => advancedOpen && isAdvancedSetting(`axis:${axis}`)).map((axis) => (
-          <View key={axis}>
-            <Text style={styles.section}>{t(`circle.settings.${axis}`)}</Text>
-            {CIRCLE_POLICY_ENUMS[axis].map((opt) => {
-              const consKey = `circle.settings.consequence.${opt}`;
-              const consText = t(consKey);
-              const hasCons = consText && consText !== consKey;
-              const selected = working[axis] === opt;
-              return (
-                <View key={opt} style={[styles.optBox, selected && styles.optBoxSelected]}>
-                  <View style={styles.optRow}>
-                    <Pressable
-                      style={styles.optTap}
-                      onPress={() => patch({ [axis]: opt })}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      testID={`opt-${opt}`}
-                    >
-                      <View style={[styles.radio, selected && styles.radioOn]}>
-                        {selected ? <View style={styles.radioDot} /> : null}
-                      </View>
-                      <Text style={styles.rowLabel}>{t(`circle.settings.opt.${opt}`)}</Text>
-                    </Pressable>
-                    {hasCons ? (
-                      <Pressable
-                        onPress={() => setExpanded((e) => ({ ...e, [opt]: !e[opt] }))}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('circle.settings.consequence_aria')}
-                        testID={`info-${opt}`}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Text style={styles.info}>ⓘ</Text>
-                      </Pressable>
-                    ) : null}
+        ))}
+      </View>
+    ),
+    own: overrideStore?.update ? () => (
+          <View testID="circle-settings-own">
+            <Text style={styles.section}>{t(CIRCLE_OWN_HEADING_KEY)}</Text>
+            {circleOwnParts(circleOwnRows(ownOverride, { policy: working, sources })).map((part) => {
+              const ownRow = (r) => (
+                <View key={r.key}>
+                  <View style={styles.row}>
+                    <Text style={styles.rowLabel}>{circleOwnRowLabel(r, t)}</Text>
+                    <Switch /* sets: store:member-override — the person's own choice for this circle */ trackColor={{ true: theme.color.accent, false: theme.color.trackOff }} thumbColor={theme.color.white}
+                      value={r.on}
+                      onValueChange={(v) => { setOwn(r.key, v); }}
+                      testID={`own-${r.key}`}
+                    />
                   </View>
-                  {hasCons && expanded[opt] ? (
-                    <Text style={styles.consequence} testID={`consequence-${opt}`}>{consText}</Text>
-                  ) : null}
+                  {r.hintKey ? <Text style={styles.ownHint}>{t(r.hintKey)}</Text> : null}
                 </View>
+              );
+              if (part.kind === 'head') return <Text key={`head-${part.key}`} style={styles.ownGroup}>{t(part.key)}</Text>;
+              if (part.kind === 'row') return ownRow(part.row);
+              return (
+                <Fold key={`fold-${part.app}`} label={circleOwnFoldLabel(part, t)} open={!!openFolds[part.app]}
+                  onToggle={(open) => setOpenFolds((f) => ({ ...f, [part.app]: open }))} testID={`own-fold-${part.app}`}>
+                  {part.rows.map(ownRow)}
+                </Fold>
               );
             })}
           </View>
-        ))}
-        {advancedOpen ? (<>
+    ) : null,
+    ...Object.fromEntries(ENUM_AXES.map((a) => [`axis:${a}`, () => axisView(a)])),
+    ...Object.fromEntries(SETTINGS_CONTROLS.map((ctl) => [`control:${ctl.id}`, () => controlView(ctl)])),
+    storageNote: storageNote ? () => <Text style={styles.note} testID="circle-settings-storage-note">{storageNote}</Text> : null,
+    consensus: () => (
+      <View>
         <Text style={styles.section}>{t('circle.settings.consensus')}</Text>
         {/* WHO DECIDES a settings change (the decision-kind unification): writes the ONE decision
             table (governance.changePolicy); the old consensus boolean asked exactly this question
@@ -631,9 +551,10 @@ export default function CircleSettingsScreen({
             })}
           </View>
         </View>
-        {consensusActive ? <Text style={styles.note}>{t('circle.settings.pending')}</Text> : null}
-        </>) : null}
-        {advancedOpen ? (<>
+      </View>
+    ),
+    apps: () => (
+      <View>
         <Text style={styles.section}>{t('circle.settings.apps')}</Text>
         {DEFAULT_CIRCLE_ORIGINS.map((app) => {
           const current = Array.isArray(working.apps) ? working.apps : DEFAULT_CIRCLE_ORIGINS;
@@ -652,8 +573,10 @@ export default function CircleSettingsScreen({
             </View>
           );
         })}
-        </>) : null}
-        {advancedOpen ? (<>
+      </View>
+    ),
+    recipeApply: () => (
+      <View>
         <Text style={styles.section}>{t('circle.recipeApply.heading')}</Text>
         <ThemedTextInput
           style={styles.recipeInput}
@@ -676,11 +599,10 @@ export default function CircleSettingsScreen({
           <Text style={styles.recipeApplyText}>{t('circle.recipeApply.apply')}</Text>
         </Pressable>
         {recipeStatus ? <Text style={styles.note} testID="recipe-status">{recipeStatus}</Text> : null}
-        </>) : null}
-
-        {/* manifest-driven per-app settings form */}
-        {advancedOpen && settingsForms.length ? (
-          <>
+      </View>
+    ),
+    appSettings: settingsForms.length ? () => (
+      <View>
             <Text style={styles.section}>{t('circle.settings.appSettings')}</Text>
             {settingsForms.map(({ app, fields }) => (
               <View key={app}>
@@ -713,12 +635,10 @@ export default function CircleSettingsScreen({
                 })}
               </View>
             ))}
-          </>
-        ) : null}
-
-        {/* the per-skill freedom matrix (what the gate enforces) */}
-        {advancedOpen && capMatrix.length ? (
-          <>
+      </View>
+    ) : null,
+    capabilities: capMatrix.length ? () => (
+      <View>
             <Text style={styles.section}>{t('circle.settings.capabilities')}</Text>
             {groupByApp(capMatrix).map(([app, rows]) => (
               <View key={app}>
@@ -760,11 +680,10 @@ export default function CircleSettingsScreen({
                 })}
               </View>
             ))}
-          </>
-        ) : null}
-
-        {advancedOpen && householdSelfAddr && typeof onAddHouseholdPeer === 'function' ? (
-          <>
+      </View>
+    ) : null,
+    pairedDevices: householdSelfAddr && typeof onAddHouseholdPeer === 'function' ? () => (
+      <View>
             <Text style={styles.section}>{t('circle.pairedDevices.title')}</Text>
             <PairedDevices
               selfAddr={householdSelfAddr}
@@ -773,8 +692,62 @@ export default function CircleSettingsScreen({
               onAdd={onAddHouseholdPeer}
               onRemove={onRemoveHouseholdPeer}
             />
-          </>
+      </View>
+    ) : null,
+  };
+  // a group: its label, its line, its sections; where it stands is kept so "Find a setting" can scroll to a row in it
+  const groupView = (g) => (
+    <View key={g.id} testID={`circle-settings-group-${g.id}`} onLayout={(e) => { groupYRef.current[g.id] = e.nativeEvent.layout.y; }}>
+      {g.labelKey ? <Text style={styles.groupTitle}>{t(g.labelKey)}</Text> : null}
+      {g.lineKey ? <Text style={styles.ownHint}>{t(g.lineKey)}</Text> : null}
+      {g.sections.map((id) => <React.Fragment key={id}>{paint[id]()}</React.Fragment>)}
+    </View>
+  );
+
+  return (
+    <>
+    <View style={styles.page} testID="circle-settings">
+      {/* the page header (the shared part): "‹ <the circle>" on its own line above the title. The title comes from the
+          manifest projection: the `settings` op's surfaces.page.labelKey → renderMobile → pageLabel → t(); else
+          t('circle.settings.title'). */}
+      <ScreenHeader back={typeof onBack === 'function' ? { label: backPlace, onBack } : null}
+        title={pageLabel(SETTINGS_PAGE, t, t('circle.settings.title'))} testID="circle-settings-header" backTestID="circle-settings-back" />
+
+      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body} testID="circle-settings-scroll">
+        {SETTINGS_CONTROLS.length ? (
+          <SettingsSearchField value={findQuery} onChange={setFindQuery} placeholder={t('circle.settings_search.field')} results={findResults}
+            noneText={t('circle.settings_search.none')} labelOf={t} onChoose={chooseFound} testID="circle-settings-search" />
         ) : null}
+        {/* Theme B — walk the basics in chat, then pre-fill the form below (the GUI hand-off). */}
+        <Pressable
+          style={styles.guided}
+          onPress={() => setGuidedOpen(true)}
+          accessibilityRole="button"
+          testID="circle-settings-guided"
+        >
+          <Text style={styles.guidedText}>{t('circle.guided.button')}</Text>
+        </Pressable>
+
+        {/* B · consent-card — apply an authored recipe (URL/JSON) as REVIEWED action: load → native consent
+            card (what it enables + opt-out switches) → Agree applies, Decline nothing. Same shared model as web. */}
+
+        {settingsPage((id) => typeof paint[id] === 'function').map((g) => (Array.isArray(g.groups) ? (
+          <View key={g.id} onLayout={(e) => { advYRef.current = e.nativeEvent.layout.y; }}>
+            {/* the one closed "Advanced": its groups are drawn only while it is open (web parity: the <details> fold) */}
+            <Pressable
+              onPress={() => setAdvancedOpen((v) => !v)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: advancedOpen }}
+              testID="circle-settings-advanced"
+              style={styles.advancedToggle}
+            >
+              <Text style={styles.advancedToggleText}>{advancedOpen ? '▾' : '▸'} {t('circle.settings.advanced')}</Text>
+            </Pressable>
+            {advancedOpen ? g.groups.map(groupView) : null}
+          </View>
+        ) : groupView(g)))}
+        {/* what waits on a decision: in view, after the fold (web parity) */}
+        {consensusActive ? <Text style={styles.note} testID="circle-settings-pending">{t('circle.settings.pending')}</Text> : null}
       </ScrollView>
 
       {(() => {
@@ -852,6 +825,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   page:        { flex: 1, paddingHorizontal: 16, paddingTop: 12 + (insets?.top ?? 0), backgroundColor: theme.color.paper },
   body:        { paddingBottom: 24 },
   section:     { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: theme.color.inkSoft, marginTop: 16, marginBottom: 4 },
+  groupTitle:  { fontSize: 15, fontWeight: '700', color: theme.color.ink, marginTop: 22, marginBottom: 2 },   // a group of the layout (circleSettingsLayout.js)
   row:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 7 },
   rowLabel:    { fontSize: 14, color: theme.color.ink, flexShrink: 1, paddingRight: 8 },
   ownHint:     { fontSize: theme.type.small, color: theme.color.inkSoft, marginBottom: theme.space.sm },

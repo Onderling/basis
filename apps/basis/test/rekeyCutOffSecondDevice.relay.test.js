@@ -249,20 +249,24 @@ describe('a revoke cut off right after the move, with a second device that stays
         }))?.ok, 'the own row was not written').toBe(true);
       }
       await c.connect(again);
-      expect(await until(() => (early > 0 ? true : null), { timeout: 30_000, step: 50 }), 'the rotation reached Bea first').toBe(true);
+      // The old address is retired at Bea while she knows no other for the phone. WHICH CAME FIRST, the rotation said as
+      // the old address or that address's retirement, is not asserted: it depends on the sender's order and the link, and
+      // she ends the same either way (retiredAddressEitherOrder.relay.test.js holds both orders, one by one). The rotation
+      // that came first was refused for its unknown signer; the one that came after was refused at her door with the
+      // address that carried it, and that refusal pulls the lanes (catchUpAfterRefusal.js).
       expect(await until(async () => ((await c.retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
       expect((await c.rowAt(bea)).circleAddresses ?? [], 'Bea does not know the next address yet').not.toContain(now);
-      // …and nothing went to her from the next address, which she does not admit: the phone speaks to her from the left one
-      // while she knows no other (addressIntroductions.js sayFromLeft puts its key in place first; before that, a restart
-      // that came ahead of the shell's circle install spoke from the next address, and the drop above caught it)
-      expect(relay.counts().dropped, 'nothing went to her from the next address').toBe(0);
+      // (After its retirement left, the phone says its present address once as that address: addressIntroductions.js
+      // `aroundRetirement`. So the relay's count of what it dropped from the next address is no longer zero here; that the
+      // introduction BEFORE the retirement leaves as the old address is held by addressIntroductionsFromLeft.test.js.)
       holding = false; relay.set('pass');
       for (const env of waiting) await deliver(env);
-      // THE FACT, not the pull that brings it: which pull brings it depends on where the 1.5 s wait of the pull after a
-      // refusal falls, before or after the release; counting only a pull after it failed on a loaded machine
+      // THE OUTCOME: she knows the next address, and holds every key the phone rotated to. Not the pull that brings it:
+      // which one does depends on where the waits of the pulls after a refusal fall, before or after the release
+      expect(await until(async () => (((await c.rowAt(bea)).circleAddresses ?? []).includes(now) ? true : null), { timeout: 15_000, step: 50 }), 'Bea knows the next address once it was announced').toBe(true);
       const rotated = () => again.keyEventStore.list(G).filter((e) => e.version > 1).map((e) => e.keyId);
       const reached = () => { const hers = new Set(bea.keyEventStore.list(G).map((e) => e.keyId)); const r = rotated(); return r.length && r.every((k) => hers.has(k)) ? true : null; };
-      expect(await until(reached, { timeout: 15_000, step: 50 }), 'the rotation reached her once the address was announced').toBe(true);
+      expect(await until(reached, { timeout: 15_000, step: 50 }), `the rotation reached her once the address was announced (her door let ${early} of its statements in before the release)`).toBe(true);
       await c.finished(again);
     } finally { trace.stop(); await c.close(); }
   }, 300_000);

@@ -1421,7 +1421,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       `[realAgent] no roster recorded for own circle address ${String(ownAddress).slice(0, 12)}… — `
       + 'traffic to it is REFUSED until this circle\'s membership has been read (a read is under way).',
     ),
-    onRefused: (info) => (info.reason === SENDER_REASON.STRANGER && (refusalCatchUp.refused(info.circleId), restoredAskBack.askBack(info.circleId, info.from)), console.warn(refusalLine(info))),
+    // …and an address its member retired starts one pull of the circle's lanes per window, and is never asked back (catchUpAfterRefusal.js)
+    onRefused: (info) => (info.reason === SENDER_REASON.STRANGER && (refusalCatchUp.refused(info.circleId), restoredAskBack.askBack(info.circleId, info.from)), info.reason === SENDER_REASON.RETIRED && refusalCatchUp.refusedRetired(info.circleId), console.warn(refusalLine(info))),
     // The transition, said out loud (B6). These members are still accepted on their canonical key
     // because refusing them would make them undeliverable rather than pseudonymous — a shrinking
     // set, not an open door, and the only way to know which it is in practice is to print it.
@@ -4850,6 +4851,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     membershipEmit: () => membershipEmit, profileIdOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, speakAsHeard, rereadCircleRoster: (c) => rereadCircleRoster(c),
     signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere: (a) => opts.pinboardControlAgent?.revokeRecipient?.(a), keyRail: () => keyRail, sealHold, loadSpineOutbox, spineOutbox,
     storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], signOnLane: (c, act) => membershipRail?.sign?.(c, act), callSkill: (...a) => callSkill(...a),
+    // the present address said once more around a retirement (addressIntroductions.js); the one before it is waited for, but not for long
+    tellPresent: { before: (c, retired) => bounded(introductions.aroundRetirement.before(c, retired)), after: (c, retired) => introductions.aroundRetirement.after(c, retired) },
   });
   const bounded = (p, ms = 3000) => Promise.race([p, new Promise((res) => { setTimeout(res, ms); })]);
   const tombstoneDevices = async ({ root, deviceIds }) => {
@@ -6514,7 +6517,10 @@ export async function createRealHouseholdAgent(opts = {}) {
           // round starts here, also when a PERSON KEY lands (which addresses it vouches for decides who holds the key); only
           // on the device that owns the circle's root (keyAudienceCheck.js). Not awaited: the ingest answers its sender now.
           if (cid && (k === 'address-revoke' || k === PERSON_KEY_KIND)) {
-            if (k === 'address-revoke' && a[1].body.payload?.authorRef === circleSelfRef(cid)) speakAsHeard.retired(cid, a[1].body.subject);   // my own, by another device of mine: nobody is spoken to from it here either
+            if (k === 'address-revoke' && a[1].body.payload?.authorRef === circleSelfRef(cid)) {
+              speakAsHeard.retired(cid, a[1].body.subject);   // my own, by another device of mine: nobody is spoken to from it here either
+              introductions.aroundRetirement.after(cid, a[1].body.subject).catch(() => false);   // …and the present address is said once, as itself (addressIntroductions.js)
+            }
             Promise.resolve(opts.pinboardControlAgent?.audienceRound?.(cid)).catch(() => { /* the next round tries again */ });
           }
         }

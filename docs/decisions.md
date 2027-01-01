@@ -4971,3 +4971,56 @@ cool when learned phrases are part of your persona maybe anyway? Or even cross p
 alpha."
 
 Limits for a person: unchanged
+
+---
+
+## 2027-01-01 — An address its member retired is refused plainly, and that refusal pulls the circle's lanes (Frits agreed)
+
+**Status:** Frits agreed 2027-01-01, to the fourth of four options (put to him by the coordinator, after a second
+opinion).
+
+**Context:** the order in which a device takes in what a circle said must not change where it ends (2026-12-07). A
+re-keying device says its rotation as the address it is leaving, because the members may know no other yet, and then
+says that address's retirement. A member that folds the retirement first refuses those envelopes at its door. The
+rotation inside is signed by the next address and would count; it is the envelope that is refused, before anything is
+read. When that member already held the next address, nothing made it ask again: the pull after a refusal waits for
+the roster to gain a key, and it gains none. The rotation stayed away until the next start. Seen as the relay case
+that failed one run in some (`rekeyCutOffSecondDevice.relay.test.js`), and repeated in a circle of two
+(`retiredAddressEitherOrder.relay.test.js`). A second fact found beside it: the door treated a retired address as a
+stranger whose roster read may be behind, and held its envelopes for a second judgement (64 envelopes or 1 MB per
+circle). Whoever keeps a lost device's key could fill that hold and push members' waiting envelopes out of it.
+
+**Decision:** three parts, none of which admits anyone new.
+- *The door knows a retired address.* The roster snapshot it judges by also holds the addresses that the members on
+  it retired. Such a key is refused with a reason of its own: not held for a second judgement, and not let in as an
+  awaited answer either, also when an ask to it is still open from before its retirement
+  (`circleSenderAuthorization.js`). Nothing of the envelope is read or kept.
+- *That refusal pulls the circle's lanes.* At most once per window per circle (`circle.retiredRefusalPullWindowMs`,
+  30 s): at once when the window is free, otherwise once more when it ends, so a refusal after the last pull always
+  gets a pull (`catchUpAfterRefusal.js`). The pull is the one a device already makes after a join or a refusal; it
+  goes to the addresses the roster shows live, never to the retired one.
+- *A device says its present address around a retirement.* Right before it says the retirement of an address it
+  left, as the address each member still admits; and once after the retirement has left, or after it folded one that
+  another device of the person said, as the present address itself (`addressIntroductions.js`). A member that does
+  not know the present address refuses it as a stranger's and asks it back, as decided 2026-12-29.
+
+2026-12-29 is not amended: a retired address stays refused at the door, unasked. No wire format changes.
+
+**Alternatives / why:** *a retired address of a current member may still carry announcements and lane statements,
+each judged by its own proof:* the only one that needs no round trip, but it lets the holder of a lost device's key
+past the door into three doors written for members as carriers, and changes a sentence decided three days before.
+*Ask the retired address back:* works only while the member's device still holds the old key, tells whoever listens
+at that address that the asker is there, and amends the same sentence. *A signed refusal
+frame, after which the sender says it again from its present address:* covers every kind of message, but it is a new
+wire frame on both sides and the door is no longer silent to a retired key.
+
+**Cost:** whoever holds a retired address's key and knows the circle can make a member pull the circle's lanes once
+per window, from the other members; less than the hold it could fill before. A member that folds a retirement first
+ends as one that did not only after a round trip with a device that holds what is missing: the pull, or the ask-back
+and its answer. In a circle of two that device is the re-keyed member's own.
+
+**Not decided:** whether a device should also keep a key statement whose signer it does not know yet. Today it is
+refused and asked again; kept, a third member's catch-up alone would close this in a circle of three or more, without
+the re-keyed member's own device.
+
+Limits for a person: unchanged

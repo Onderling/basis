@@ -245,9 +245,11 @@ export function asAdversary(node) {
  * clean receiver would prove nothing), and then that the receiver's sender authorization refused it: parked (in case the
  * roster there were behind) and dropped at its re-judge, never admitted, never routed. The re-judge is asked for through
  * the seam the park's one-minute expiry takes, rather than waiting the minute. `isOurs(payload)` picks the write out of
- * what the receiver's router hears.
+ * what the receiver's router hears. `sentBy` (the adversary's addresses) narrows that to what the adversary itself sent:
+ * a device that refused a retired address pulls the circle's lanes (catchUpAfterRefusal.js), so an honest member's
+ * batches of the same kind reach the router during the walk.
  */
-export async function refusedAtSenderCheck({ receiver, circleId, lane, send, isOurs }) {
+export async function refusedAtSenderCheck({ receiver, circleId, lane, send, isOurs, sentBy = null }) {
   const sa = receiver.agent.sa;
   const refused = () => sa.agent.security.refusedUnauthorizedSenders + (sa.parkStats?.droppedAfterRejudge ?? 0);
   const parked = () => sa.parkStats?.parked ?? 0;
@@ -255,7 +257,8 @@ export async function refusedAtSenderCheck({ receiver, circleId, lane, send, isO
   const [refusedBefore, parkedBefore, admittedBefore] = [refused(), parked(), admitted()];
   let routed = 0;
   const route = receiver._routerRef.fn;
-  receiver._routerRef.fn = (env) => { if (isOurs(env?.payload)) routed += 1; return route(env); };
+  const theirs = (env) => !Array.isArray(sentBy) || sentBy.includes(env?.from) || sentBy.includes(env?.signer);
+  receiver._routerRef.fn = (env) => { if (isOurs(env?.payload) && theirs(env)) routed += 1; return route(env); };
   try {
     await send();
     expect(await until(() => ((refused() > refusedBefore || parked() > parkedBefore || routed > 0) ? true : null), { timeout: 20_000, step: 200 }),

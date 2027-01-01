@@ -82,3 +82,60 @@ describe('a circle that refused an envelope is pulled once when its roster gains
     expect(c.waiting()).toEqual([]);
   });
 });
+
+describe('a refused envelope of an address its member retired pulls the circle by itself, once per window', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const make = () => {
+    const pulls = [];
+    const c = createCatchUpAfterRefusal({ debounceMs: 1000, retiredWindowMs: 30_000 });
+    c.setPull((cid) => { pulls.push(cid); });
+    return { c, pulls };
+  };
+
+  it('the first refusal pulls at once, with no key gained: the roster never gains a retired address back', async () => {
+    const { c, pulls } = make();
+    c.refusedRetired('kring');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pulls).toEqual(['kring']);
+    expect(c.waiting(), 'no note left for a key that will not come').toEqual([]);
+  });
+
+  it('a burst is one pull, and a refusal after it gets one more when the window ends: never two in one window', async () => {
+    const { c, pulls } = make();
+    for (let i = 0; i < 20; i += 1) c.refusedRetired('kring');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(pulls).toEqual(['kring']);
+    for (let i = 0; i < 20; i += 1) c.refusedRetired('kring');   // after the pull: what they carried may have come after it
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(pulls).toEqual(['kring']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pulls).toEqual(['kring', 'kring']);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(pulls, 'nothing refused since: nothing more').toEqual(['kring', 'kring']);
+  });
+
+  it('a refusal after a quiet window pulls at once again, and each circle has its own window', async () => {
+    const { c, pulls } = make();
+    c.refusedRetired('kring');
+    await vi.advanceTimersByTimeAsync(30_000);
+    c.refusedRetired('kring'); c.refusedRetired('koor');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pulls).toEqual(['kring', 'kring', 'koor']);
+  });
+
+  it('without a pull yet nothing is marked, so the next refusal pulls; a left circle\'s waiting pull is dropped', async () => {
+    const pulls = [];
+    const c = createCatchUpAfterRefusal({ retiredWindowMs: 30_000 });
+    c.refusedRetired('kring');
+    await vi.advanceTimersByTimeAsync(0);
+    c.setPull((cid) => { pulls.push(cid); throw new Error('no members reachable'); });
+    c.refusedRetired('kring');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pulls).toEqual(['kring']);
+    c.refusedRetired('kring'); c.forget('kring');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(pulls).toEqual(['kring']);
+  });
+});

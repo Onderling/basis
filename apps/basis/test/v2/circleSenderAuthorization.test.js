@@ -8,6 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createCircleSenderAuthorization, SENDER_REASON } from '../../src/v2/circleSenderAuthorization.js';
+import { askSenderAuthorizer } from '@onderling/core';
 
 const OURS_IN_CIRCLE = 'ours-in-circle';
 const OURS_IN_KOOR  = 'ours-in-koor';
@@ -501,3 +502,53 @@ describe('a stranger a restored circle asked back', () => {
   });
 });
 
+
+describe('an address its member retired', () => {
+  // anna moved to a next address and retired the one she left; a lost device of hers still holds that key
+  const annaMoved = { webid: 'anna', pubKey: 'anna-identity', circleAddress: 'anna-next', circleAddressProof: 'anna-proof', retiredAddresses: [{ address: 'anna-left', atSeq: 7 }] };
+  const make = (more = {}) => {
+    const refused = [];
+    const auth = createCircleSenderAuthorization({ onRefused: (info) => refused.push(info), ...more });
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [annaMoved, member('bram')] });
+    return { auth, refused };
+  };
+
+  it('is refused plainly, with its own reason: not held for a second judgement, so it cannot fill the circle\'s hold', () => {
+    const { auth, refused } = make();
+    const verdict = askSenderAuthorizer(auth.authorizeSender, { senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE, id: 'e1' });
+    expect(verdict).toEqual({ allow: false, reason: SENDER_REASON.RETIRED });   // no `stale`, no bucket: the secure agent parks only a stale one
+    expect(refused.map((r) => [r.reason, r.circleId, r.from])).toEqual([[SENDER_REASON.RETIRED, 'circle', 'anna-left']]);
+    expect([auth.refusedRetired, auth.refusedStrangers]).toEqual([1, 0]);
+    // a stranger is still held for its one more judgement, as before
+    expect(auth.authorizeSender({ senderKey: 'mallory-key', from: 'mallory-key', ownAddress: OURS_IN_CIRCLE })).toMatchObject({ allow: false, stale: true, reason: SENDER_REASON.STRANGER });
+    expect(auth.snapshotFor(OURS_IN_CIRCLE).retired).toEqual(['anna-left']);
+  });
+
+  it('is not let in as an awaited answer either, when an ask to it is still open from before its retirement', () => {
+    const { auth } = make({ askedBack: (circleId, from) => circleId === 'circle' && from === 'anna-left' });
+    expect(auth.authorizeSender({ senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE })).toEqual({ allow: false, reason: SENDER_REASON.RETIRED });
+  });
+
+  it('changes nothing about who is admitted: the next address speaks, and a key the same read admits is admitted', () => {
+    const { auth } = make();
+    expect(auth.authorizeSender({ senderKey: 'anna-next', ownAddress: OURS_IN_CIRCLE }).allow).toBe(true);
+    expect(auth.maySpeakIn('circle', 'anna-left')).toBe(false);
+    // a row that shows one address both live and retired (no fold gives that): the read admits it, as before this rule
+    const both = createCircleSenderAuthorization();
+    both.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [{ ...annaMoved, retiredAddresses: ['anna-next'] }] });
+    expect(both.authorizeSender({ senderKey: 'anna-next', ownAddress: OURS_IN_CIRCLE }).allow).toBe(true);
+    expect(both.snapshotFor(OURS_IN_CIRCLE).retired).toEqual([]);
+  });
+
+  it('is known only while its member is on the roster: a removed member\'s old address is a stranger\'s again', () => {
+    const { auth } = make();
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [member('bram')] });
+    expect(auth.authorizeSender({ senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE })).toMatchObject({ allow: false, stale: true, reason: SENDER_REASON.STRANGER });
+  });
+
+  it('at an address of ours we moved off and still listen at, the same', () => {
+    const auth = createCircleSenderAuthorization();
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [annaMoved, member('bram')], alsoAt: ['ours-left'] });
+    expect(auth.authorizeSender({ senderKey: 'anna-left', from: 'anna-left', ownAddress: 'ours-left' })).toEqual({ allow: false, reason: SENDER_REASON.RETIRED });
+  });
+});

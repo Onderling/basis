@@ -1,0 +1,109 @@
+/**
+ * THE PRESENT ADDRESS, SAID ONCE MORE AROUND A RETIREMENT (addressIntroductions.js `aroundRetirement`, called by
+ * addressRetirement.js `sayRetirement` and by the agent when it folds a retirement another device of the person said).
+ *
+ * A member can fold the retirement of the address a device left before it took the address the device moved to: it then
+ * refuses the old one and knows no other. So the present announcement goes out right before the retirement, as the address
+ * each member still admits, and once after it, as the present address itself: that one a member who does not know it
+ * refuses as a stranger's and asks back (restoredCircleAskBack.js), which brings the address with its proofs.
+ */
+import { describe, it, expect } from 'vitest';
+import { createAddressIntroductions } from '../src/core/agent/addressIntroductions.js';
+import { createAddressRetirement } from '../src/core/agent/addressRetirement.js';
+import { createSpeakAsHeard } from '../src/v2/speakAsHeard.js';
+
+const C = 'circle-1'; const OLD = 'old-address'; const NOW = 'now-address'; const BEA = 'bea-address'; const CAS = 'cas-address';
+
+function setup({ present = NOW, announcement = true } = {}) {
+  const log = [];   // what left this device, in order
+  const speakAsHeard = createSpeakAsHeard();
+  // both members answered the old address before the move, so they are still spoken to from it
+  speakAsHeard.heard(C, BEA, OLD); speakAsHeard.heard(C, CAS, OLD); speakAsHeard.moved(C, OLD);
+  const rows = [{ webid: 'me', circleAddress: present, retiredAddresses: [] }, { webid: 'bea', circleAddress: BEA }, { webid: 'cas', circleAddress: CAS }];
+  const callSkill = async (_app, op, args) => {
+    if (op === 'listGroupMembers') return { members: rows };
+    if (op === 'broadcastCircleAddresses') {
+      const outcomes = rows.filter((r) => r.webid !== 'me').map((r) => {
+        log.push({ says: 'address', address: args.announcements[0].circleAddress, to: r.circleAddress, as: speakAsHeard.speakAs(args.groupId, r.circleAddress, present, () => true) });
+        return { webid: r.webid, addr: r.circleAddress, outcome: 'written' };
+      });
+      return { sent: outcomes.length, attempted: outcomes.length, errors: [], outcomes };
+    }
+    throw new Error(`unexpected ${op}`);
+  };
+  const intros = createAddressIntroductions({
+    personas: new Map(), pidOf: () => 'default', circleSelfRef: () => 'me', circleAddressFor: () => present, callSkill,
+    rootMove: { installIn: async () => {}, tell: async () => {} }, speakAsHeard,
+    currentAddressAnnouncement: () => (announcement ? { memberWebid: 'me', circleAddress: present, circleAddressProof: 'proof' } : null),
+    memberProofFor: () => null, personKeyStatementFor: () => null, signsHere: () => true, spineOpen: () => true,
+    membershipEmit: () => undefined, otherEpochs: () => ({ listenAt: async () => {}, room: () => 1 }), holdLeft: async () => true,
+  });
+  const retirement = createAddressRetirement({
+    membershipEmit: () => async (act) => { log.push({ says: 'retirement', of: act.subject }); return { body: { kind: act.kind, subject: act.subject, hash: 'h1' } }; },
+    profileIdOf: () => 'default', circleSelfRef: () => 'me', circleAddressFor: () => present, speakAsHeard, rereadCircleRoster: () => {},
+    signsHere: () => false, spineOpen: () => true, queueOwnSpineAct: async () => {}, forwardKeyAct: async () => {}, banHere: async () => {},
+    keyRail: () => null, sealHold: { heldAbove: () => null }, loadSpineOutbox: async () => {}, spineOutbox: new Map(),
+    storedStatements: () => [], signOnLane: async () => null, callSkill,
+    tellPresent: intros.aroundRetirement,
+  });
+  return { intros, retirement, log, speakAsHeard };
+}
+const settled = () => new Promise((res) => { setTimeout(res, 0); });
+
+describe('the present address, said once more around the retirement of an address this device left', () => {
+  it('goes out before the retirement as the address each member still admits, and once after it as the present address', async () => {
+    const { retirement, log } = setup();
+    expect(await retirement.sayRetirement({ circleId: C, address: OLD, reveal: 'reveal' }, { ban: false })).toBe(true);
+    await settled();
+    expect(log).toEqual([
+      { says: 'address', address: NOW, to: BEA, as: OLD },
+      { says: 'address', address: NOW, to: CAS, as: OLD },
+      { says: 'retirement', of: OLD },
+      { says: 'address', address: NOW, to: BEA, as: NOW },
+      { says: 'address', address: NOW, to: CAS, as: NOW },
+    ]);
+  });
+
+  it('a retirement said a second time (the kept one, then the one signed anew) says the address no more', async () => {
+    const { retirement, log } = setup();
+    await retirement.sayRetirement({ circleId: C, address: OLD, reveal: 'reveal' }, { ban: false });
+    await settled();
+    const first = log.length;
+    await retirement.sayRetirement({ circleId: C, address: OLD, reveal: 'reveal' }, { ban: false });
+    await settled();
+    expect(log.slice(first)).toEqual([{ says: 'retirement', of: OLD }]);
+  });
+
+  it('after a retirement another device of the person said: once as the present address, and not again for the same one', async () => {
+    const { intros, log, speakAsHeard } = setup();
+    speakAsHeard.retired(C, OLD);   // as the agent does when it folds it
+    expect(await intros.aroundRetirement.after(C, OLD)).toBe(true);
+    expect(await intros.aroundRetirement.after(C, OLD), 'the same retirement landing again').toBe(false);
+    expect(log).toEqual([{ says: 'address', address: NOW, to: BEA, as: NOW }, { says: 'address', address: NOW, to: CAS, as: NOW }]);
+  });
+
+  it('says nothing while this device still presents the retired address, nor when it has no announcement; the retirement goes on', async () => {
+    const still = setup({ present: OLD });
+    expect(await still.intros.aroundRetirement.before(C, OLD)).toBe(false);
+    expect(await still.intros.aroundRetirement.after(C, OLD)).toBe(false);
+    const none = setup({ announcement: false });
+    expect(await none.retirement.sayRetirement({ circleId: C, address: OLD, reveal: 'reveal' }, { ban: false })).toBe(true);
+    await settled();
+    expect(none.log).toEqual([{ says: 'retirement', of: OLD }]);
+  });
+
+  it('a send that fails does not stop the retirement', async () => {
+    const { log } = setup();
+    const failing = createAddressRetirement({
+      membershipEmit: () => async (act) => { log.push({ says: 'retirement', of: act.subject }); return { body: { hash: 'h1' } }; },
+      profileIdOf: () => 'default', circleSelfRef: () => 'me', circleAddressFor: () => NOW, speakAsHeard: createSpeakAsHeard(), rereadCircleRoster: () => {},
+      signsHere: () => false, spineOpen: () => true, queueOwnSpineAct: async () => {}, forwardKeyAct: async () => {}, banHere: async () => {},
+      keyRail: () => null, sealHold: { heldAbove: () => null }, loadSpineOutbox: async () => {}, spineOutbox: new Map(),
+      storedStatements: () => [], signOnLane: async () => null, callSkill: async () => ({}),
+      tellPresent: { before: async () => { throw new Error('no member reachable'); }, after: async () => { throw new Error('no member reachable'); } },
+    });
+    expect(await failing.sayRetirement({ circleId: C, address: OLD, reveal: 'reveal' }, { ban: false })).toBe(true);
+    await settled();
+    expect(log).toEqual([{ says: 'retirement', of: OLD }]);
+  });
+});

@@ -206,5 +206,41 @@ export function createAddressIntroductions({
     return reached(said);
   };
 
-  return { introduceNext, introduceLeftAgain, tellFromLeft, introduceWhereTheyAnswered, addressesBehind };
+  /**
+   * THE PRESENT ADDRESS, SAID ONCE MORE AROUND THE RETIREMENT OF ONE THIS DEVICE NO LONGER PRESENTS. A member that folds
+   * the retirement before it took the present address refuses the old one and knows no other, and this device may have
+   * nothing more to say to it until its next start. Live announce only, to every member, each from the address that
+   * member is spoken to from (speakAsHeard.js):
+   *  - `before`: right before the retirement is said, so to a member still spoken to from the old address it travels as
+   *    that address, ahead of the retirement (the hold keeps that order per peer and per address of ours);
+   *  - `after`: once, when the retirement has left or another device of the person said it. Nobody is spoken to from the
+   *    retired address any more, so it goes out as the present one. A member that admits it: no change. One that does
+   *    not refuses a stranger and asks it back (restoredCircleAskBack.js), which brings the address with its proofs.
+   * Each once per retirement in one run. Never the retirement's condition: it fails in silence, and the retirement goes on.
+   */
+  const toldBefore = new Set();  // `${circleId}|${retired}`: said before that retirement, in this run
+  const toldAfter = new Set();   // …and after it
+  const tellPresent = async (circleId, retired) => {
+    if (!circleAddressFor(circleId) || circleAddressFor(circleId) === retired) return false;   // it still stands there
+    const ann = currentAddressAnnouncement(circleId);
+    if (!ann) return false;
+    return reached(await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: circleId, announcements: [ann] }));
+  };
+  const aroundRetirement = {
+    before: (circleId, retired) => {
+      // once: a retirement said a second time (the kept one, then the one signed anew at the next address) has left already
+      const id = `${circleId}|${retired}`;
+      if (toldBefore.has(id) || toldAfter.has(id)) return Promise.resolve(false);
+      toldBefore.add(id);
+      return tellPresent(circleId, retired).catch(() => false);
+    },
+    after: (circleId, retired) => {
+      const id = `${circleId}|${retired}`;
+      if (toldAfter.has(id) || circleAddressFor(circleId) === retired) return Promise.resolve(false);
+      toldAfter.add(id);
+      return tellPresent(circleId, retired).catch(() => false);
+    },
+  };
+
+  return { introduceNext, introduceLeftAgain, tellFromLeft, introduceWhereTheyAnswered, addressesBehind, aroundRetirement };
 }

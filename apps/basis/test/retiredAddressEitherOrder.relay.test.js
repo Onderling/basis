@@ -1,0 +1,171 @@
+/**
+ * A MEMBER WHO FOLDS A RETIREMENT BEFORE WHAT THE OLD ADDRESS STILL CARRIED ENDS WHERE THE OTHER ORDER ENDS.
+ *
+ * A re-key says the next address, rotates the circle's key and retires the address it leaves. A re-key cut off right
+ * after its move does that at the next start, and says all of it to a member as the OLD address, the one that member
+ * admits: the rotation too, which the next address signed. A member that folds the retirement before those envelopes
+ * refuses them at its door, and nothing of a refused envelope is kept. In a circle of two only the person's own device
+ * holds what the member then lacks, and that device has said all it had to say.
+ *
+ * Two cases, each in both orders, in a circle of two over a relay (the agents' own receive path, which a bus skips).
+ * The relay keeps what A sends B after the restart and hands it on later, through B's own door:
+ *   X  B already holds the next address; only the rotation is missing;
+ *   Y  B holds no live address for A.
+ * Each asserts the END STATE: B's row of A shows the next address, and B holds the rotation's key.
+ *
+ * What brings it, where the retirement came first:
+ *   X  B's door refuses the old address as one its member retired, and that refusal pulls the circle's lanes
+ *      (catchUpAfterRefusal.js `refusedRetired`); the rotation comes back from the next address, which B holds. Before
+ *      that pull this case ended without the rotation: no key is gained after such a refusal, so nothing asked again.
+ *   Y  A also speaks as its next address after the start. B refuses that one as a stranger's and asks it back
+ *      (restoredCircleAskBack.js); the answer brings the address, the roster gains a key, and the pull after a refusal
+ *      brings the rotation. A says its present address once more around the retirement so that this does not wait for
+ *      A to have something else to say (addressIntroductions.js `aroundRetirement`).
+ */
+import { describe, it, expect } from 'vitest';
+import { VaultMemory } from '@onderling/vault';
+import { createMemoryBackend } from '@onderling/pseudo-pod';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { EventLog } from '../src/eventLog.js';
+import { startJourneyRelay } from './support/testRelay.js';
+import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { openSealed, newPod } from './support/restoredOwner.js';
+import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
+import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../src/v2/circleAddressAnnounce.js';
+import { MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
+
+const log = () => new EventLog({ initial: [], muted: [] });
+const live = (row) => [row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean);
+
+/**
+ * A and B in a circle of two. A's re-key is cut off right after its address moved, before B heard of the next address.
+ * A starts again; what it then sends B waits at the relay until the case hands it on.
+ */
+async function cutOffInACircleOfTwo() {
+  const relay = await startJourneyRelay(); const nodes = [];
+  const close = async () => { await teardown(...nodes).catch(() => {}); await relay.close?.(); };
+  try {
+    const disk = fs.mkdtempSync(path.join(os.tmpdir(), 'retired-order-'));
+    const stays = {
+      ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(), registryBackend: createMemoryBackend(), deviceLog: log(),
+      pinboardPersistDb: { path: path.join(disk, 'pinboard-state.json') }, householdPersistDb: { path: path.join(disk, 'household-state.json') },
+    };
+    let throwing = false; let thrown = 0; let A = null; let G = null; let old = null;
+    A = await bootRealAgentNode('A', { agentOpts: { ...stays, allowAddressFallback: () => {
+      if (throwing && A?.agent.circleAddressFor(G) === old) { thrown += 1; throw new Error('the introduction did not go out'); }
+      return false;
+    } } }); nodes.push(A);
+    const B = await bootRealAgentNode('B', { agentOpts: { deviceLog: log() } }); nodes.push(B);
+    await connectNodesOverRelay([A, B], { relayUrl: relay.url });
+    await pairCircle(A, B, { setId: (id) => { G = id; }, name: 'Twee', handle: 'bea' });
+    const vault = new VaultMemory();
+    await openSealed(A, G, { vault, pod: newPod() });
+    expect(await until(() => (B.keyEventStore.list(G).length ? true : null), { timeout: 15_000, step: 50 }), 'B holds the circle\'s first key').toBe(true);
+    const rowOfA = async (node = B) => ((await node.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G }))?.members ?? []).find((m) => m.webid === A.pubKey) ?? null;
+    const retiredAt = async (node) => ((await rowOfA(node))?.retiredAddresses ?? []).some((r) => (r?.address ?? r) === old);
+    const phrase = (await A.agent.callSkill('household', 'revealOwnerPhrase', {})).mnemonic;
+    // the first ceremony on a root-custody device cuts it over; B takes that while present
+    const first = await A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: 'gone-0', circleIds: [G] });
+    expect(first.ok, JSON.stringify(first)).toBe(true);
+    old = A.agent.circleAddressFor(G);
+    expect(await until(async () => (live(await rowOfA()).includes(old) ? true : null), { timeout: 20_000, step: 100 }), 'B knows the address A stands at').toBe(true);
+
+    // CUT OFF: the introduction of the next address throws, the address moves, and the app closes
+    const unhook = onAnnouncementBuilt(A, G, () => { throwing = true; });
+    let cut; const moved = new Promise((res) => { cut = res; });
+    A.agent.onCircleRootMoved(() => { cut(true); return new Promise(() => {}); });
+    A.agent.callSkill('household', 'revokeDevice', { mnemonic: phrase, deviceId: 'gone-1', circleIds: [G] }).catch(() => {});
+    expect(await Promise.race([moved, new Promise((res) => { setTimeout(() => res(false), 60_000); })]), 'the address moved').toBe(true);
+    unhook(); throwing = false;
+    const now = A.agent.circleAddressFor(G);
+    expect(now).not.toBe(old);
+    expect(thrown, 'the introduction never threw').toBeGreaterThan(0);
+    expect(live(await rowOfA()), 'B does not know the next address').not.toContain(now);
+    expect(await retiredAt(B), 'retired while B was never told the next address').toBe(false);
+    await teardown(A);
+
+    // the next start, on the same storage; what A's two addresses send B from here waits at the relay
+    const toB = relay.meddle();
+    toB.set('hold', { sentBy: [old, now], sentTo: [B.agent.circleAddressFor(G), B.pubKey] });
+    const again = await bootRealAgentNode('A-again', { agentOpts: stays }); nodes.push(again);
+    expect(again.agent.circleAddressFor(G), 'A stands where it moved to').toBe(now);
+    await again.agent.connectPeerTransport({ relayUrl: relay.url, onPeerMessage: (env) => again._routerRef.fn?.(env), awaitRelayReady: true });
+    await bindCircleAddresses([again], G);
+    await openSealed(again, G, { vault, pod: newPod() });
+    again.pullLanes?.(G);
+    // A does what the cut-off re-key still owed (the introduction again, the rotation, the retirement), unanswered
+    const rotated = () => again.keyEventStore.list(G).filter((e) => e.version > 1).map((e) => e.keyId);
+    expect(await until(async () => (rotated().length && (await retiredAt(again)) ? true : null), { timeout: 90_000, step: 250 }), 'A rotated and retired the address it left').toBe(true);
+    // …and has said it: nothing more joins what the relay keeps for B
+    let kept = -1;
+    await until(() => { const n = toB.counts().held; const still = n === kept; kept = n; return still ? true : null; }, { timeout: 20_000, step: 2_000 });
+    const retirement = (again.agent.membershipRail.storedStatements(G) ?? []).find((st) => st?.body?.kind === 'address-revoke' && st.body.subject === old);
+    expect(retirement, 'A holds the retirement it said').toBeTruthy();
+
+    /** B takes A's present announcement, as one that reached it while the old address was still admitted. */
+    const announceNext = async () => {
+      const ann = ownAnnouncementFor({ agent: again.agent, circleId: G, primary: true });
+      await B._routerRef.fn({ from: old, payload: { subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId: G, announcements: [ann], msgId: `early:${now}` } });
+      expect(await until(async () => (live(await rowOfA()).includes(now) ? true : null), { timeout: 15_000, step: 100 }), 'B took the next address').toBe(true);
+    };
+    /** B folds the retirement, as one that reached it ahead of everything else, and its door reads the roster again. */
+    const retireFirst = async () => {
+      await B._routerRef.fn({ from: old, payload: { subtype: MEMBERSHIP_BROADCAST, circleId: G, event: retirement } });
+      expect(await until(async () => ((await retiredAt(B)) ? true : null), { timeout: 15_000, step: 100 }), 'B folded the retirement').toBe(true);
+      expect(await until(async () => ((await B.agent.mayServeCircle(old, G)) ? null : true), { timeout: 15_000, step: 50 }), 'B\'s door no longer admits the old address').toBe(true);
+    };
+    /** The relay hands B what it kept, in the order it came. */
+    const handOn = () => { const n = toB.release(); toB.set('pass'); return n; };
+    /** Where B ends: A's next address on its row, and the rotation's key. */
+    const ends = async () => {
+      const reached = async () => {
+        const hers = new Set(B.keyEventStore.list(G).map((e) => e.keyId));
+        return live(await rowOfA()).includes(now) && rotated().every((k) => hers.has(k)) ? true : null;
+      };
+      const ok = await until(reached, { timeout: 45_000, step: 250 });
+      const row = await rowOfA();
+      const state = `B's row of A ${JSON.stringify(live(row).map((a) => (a === now ? 'next' : a === old ? 'old' : 'another')))}, retired ${(row?.retiredAddresses ?? []).length}, `
+        + `B's key versions ${JSON.stringify(B.keyEventStore.list(G).map((e) => e.version))}, A's ${JSON.stringify(again.keyEventStore.list(G).map((e) => e.version))}`;
+      expect(ok, `B ends with the next address and the rotation (${state})`).toBe(true);
+    };
+    return { announceNext, retireFirst, handOn, ends, close };
+  } catch (err) { await close(); throw err; }
+}
+
+describe('a retirement folded before what the old address still carried: the same end in either order', () => {
+  it('X, as sent: B holds the next address; the rotation comes as the old address, then the retirement', async () => {
+    const s = await cutOffInACircleOfTwo();
+    try {
+      await s.announceNext();
+      expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
+      await s.ends();
+    } finally { await s.close(); }
+  }, 300_000);
+
+  it('X, the retirement first: B holds the next address and folds the retirement before the rotation comes as the old address', async () => {
+    const s = await cutOffInACircleOfTwo();
+    try {
+      await s.announceNext();
+      await s.retireFirst();
+      expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
+      await s.ends();
+    } finally { await s.close(); }
+  }, 300_000);
+
+  it('Y, as sent: B holds no other address; the announcement and the rotation come as the old address, then the retirement', async () => {
+    const s = await cutOffInACircleOfTwo();
+    try {
+      expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
+      await s.ends();
+    } finally { await s.close(); }
+  }, 300_000);
+
+  it('Y, the retirement first: B folds the retirement while it holds no other address for A, then the rest comes as the old address', async () => {
+    const s = await cutOffInACircleOfTwo();
+    try {
+      await s.retireFirst();
+      expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
+      await s.ends();
+    } finally { await s.close(); }
+  }, 300_000);
+});

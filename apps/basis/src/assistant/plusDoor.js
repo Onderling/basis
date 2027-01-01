@@ -234,6 +234,16 @@ export function availableOnly(catalogue, manifestsByOrigin = {}, policy = null) 
 export const settingRunsAtOnce = (door) => door === 'slash' || door === 'phrase';
 
 /**
+ * The door a call the "+" makes for a line hands to the shell's call: the line's door by name, and a model's door WITH
+ * the ops its line was offered, so the waist can judge what the model named (modelPickFence.js; `doorOnly` reads both).
+ * @param {object} [ctx]  the turn's context, as the engine dispatched it
+ */
+const callDoorOf = (ctx) => (ctx?.door === 'model' ? { door: 'model', ...(Array.isArray(ctx.offered) ? { offered: ctx.offered } : {}) } : ctx?.door);
+
+/** The door the yes to a card is made by: the line's door, a model's with the ops its line was offered. */
+export const plusCardDoor = (card) => (card?.door === 'model' ? { door: 'model', ...(Array.isArray(card.offered) ? { offered: card.offered } : {}) } : card?.door);
+
+/**
  * @param {object} a
  * @param {{invoke: Function}|null} a.llm          the person's OWN model (`ownModelOf`), or null: no model
  * @param {object} a.threads                        the bot threads over this device's log (`createBotThreads`): the
@@ -327,12 +337,12 @@ export function createPlusDoor({
     return Object.fromEntries(Object.entries(each[0] ?? {}).filter(([ref]) => each.every((e) => Object.hasOwn(e, ref))));
   };
   /** A line for somebody else: sent now where the person ticked that place and typed the words, else its card. */
-  const passOrAsk = async (card, door, { set, primary }) => {
+  const passOrAsk = async (card, door, { set, primary }, callDoor = door) => {
     const typed = typedLine(card, door) && typeof readAs === 'function';
     const to = typed ? passesUnasked(card, door, await placesUnasked(set)) : null;
-    if (!to) return { card: { ...card, door, ...(typed && card.to.length === 1 ? { mayRemember: true } : {}) } };   // one place: with a choice, the same words are asked again anyway
+    if (!to) return { card: { ...card, door, ...(Array.isArray(callDoor?.offered) ? { offered: callDoor.offered } : {}), ...(typed && card.to.length === 1 ? { mayRemember: true } : {}) } };   // one place: with a choice, the same words are asked again anyway
     const at = Date.now();
-    const r = await Promise.resolve().then(() => readAs(primary, door)(PASS_LINE_APP, PASS_LINE_OP, { text: card.message.text, to })).catch((err) => ({ ok: false, error: err?.message ?? String(err) }));
+    const r = await Promise.resolve().then(() => readAs(primary, callDoor)(PASS_LINE_APP, PASS_LINE_OP, { text: card.message.text, to })).catch((err) => ({ ok: false, error: err?.message ?? String(err) }));
     const said = r?.ok === false ? null : passedWords(r, { t });
     return said ? { done: said, passed: { to, name: card.to[0].name ?? '', at } } : { error: t('circle.vandaag.plus_failed', { error: r?.error ?? '' }) };
   };
@@ -355,8 +365,8 @@ export function createPlusDoor({
    */
   const readForTurn = async (ctx, e, args) => {
     const set = Array.isArray(ctx?.selves) && ctx.selves.length > 1 ? ctx.selves : null;
-    if (!set) return readOwn(ctx?.asSelf ?? null, e, args, ctx?.door);
-    const parts = await Promise.all(set.map(async (id) => ({ id, r: await Promise.resolve(readOwn(id, e, args, ctx?.door)).catch(() => null) })));
+    if (!set) return readOwn(ctx?.asSelf ?? null, e, args, callDoorOf(ctx));
+    const parts = await Promise.all(set.map(async (id) => ({ id, r: await Promise.resolve(readOwn(id, e, args, callDoorOf(ctx))).catch(() => null) })));
     const items = parts.flatMap(({ id, r }) => (Array.isArray(r?.items) ? r.items.map((it) => ({ ...it, self: id })) : []));
     return parts.every(({ r }) => r?.ok === false) ? parts[0].r : { ok: true, items };
   };
@@ -394,6 +404,8 @@ export function createPlusDoor({
   };
   // the door the line now being read came through (slash, phrase, model): what a `no_act` names
   let lineDoor = null;
+  // the ops a model's line was offered, for the Save of a form that line opened (`formDoor`)
+  let lineOffered = null;
 
   // What this turn came to: set by the engine's sinks while the turn runs (the lane runs one turn at a time).
   let outcome = null;
@@ -436,6 +448,9 @@ export function createPlusDoor({
   // naming the act and its list, run only on the person's pick as the self.
   const answer = async (input, ctx) => {
     const cmd = typeof input === 'object' && input ? input : null;
+    // a form opened from a model's pick (its own, or a card too long to show) is saved by the model's door, with what
+    // the line was offered (`formDoor`)
+    if (ctx?.door === 'model') lineOffered = Array.isArray(ctx.offered) ? ctx.offered : null;
     // above this persona's ceiling: refused, whichever way it came in (a slash line, a phrase, the model's pick)
     if (cmd && overCeiling(cmd.opId)) { outcome = { error: t('circle.vandaag.plus_ceiling_refused') }; return; }
     // the conversation's own settings (memory mode, language): the door's ops. The person's own words run at once; a
@@ -464,14 +479,14 @@ export function createPlusDoor({
     if (e && e.op.id === PASS_LINE_OP) {
       const [cs, people] = await Promise.all([circles, contacts].map((f) => Promise.resolve().then(() => f()).catch(() => [])));
       const card = passCard(currentLine, cmd.args ?? {}, passPlaces({ circles: (cs ?? []).filter((c) => c?.id !== HELP_CIRCLE_ID), contacts: people }));
-      outcome = card ? await passOrAsk(card, ctx?.door ?? lineDoor, setOf({ asSelf: ctx?.asSelf ?? null, selves: ctx?.selves ?? null })) : { error: t('circle.vandaag.plus_message_nobody') };
+      outcome = card ? await passOrAsk(card, ctx?.door ?? lineDoor, setOf({ asSelf: ctx?.asSelf ?? null, selves: ctx?.selves ?? null }), ctx?.door ? callDoorOf(ctx) : lineDoor) : { error: t('circle.vandaag.plus_message_nobody') };
       return;
     }
     // how the app looks: a preference the person sees change, so it runs at once, and the answer's button puts it back
     // (the same op with what stood there); a word it does not know is answered with what there is
     if (e && e.op.id === APPEARANCE_OP && typeof readAs === 'function') {
       const { circleId: _c, ...args } = cmd.args ?? {};
-      const r = await Promise.resolve(readAs(ctx?.asSelf ?? null, ctx?.door)(e.appOrigin, e.op.id, args)).catch((err) => ({ ok: false, error: err?.message ?? String(err) }));
+      const r = await Promise.resolve(readAs(ctx?.asSelf ?? null, callDoorOf(ctx))(e.appOrigin, e.op.id, args)).catch((err) => ({ ok: false, error: err?.message ?? String(err) }));
       const said = appearanceWords(r, { t });
       if (r?.ok === false || !said) { outcome = { error: said ?? t('circle.vandaag.plus_failed', { error: r?.error ?? '' }) }; return; }
       outcome = r.was
@@ -481,7 +496,7 @@ export function createPlusDoor({
     }
     if (e && !reads(e) && !actRunsAtOnce(acts.find((a) => a.opId === cmd.opId))) {
       const { circleId: _c, ...args } = cmd.args ?? {};
-      outcome = { card: { line: currentLine, to: [{ circleId: OWN_DEVICES_SCOPE, name: '', own: true }], command: { appOrigin: e.appOrigin, opId: e.op.id, args }, door: ctx?.door ?? lineDoor } };
+      outcome = { card: { line: currentLine, to: [{ circleId: OWN_DEVICES_SCOPE, name: '', own: true }], command: { appOrigin: e.appOrigin, opId: e.op.id, args }, door: ctx?.door ?? lineDoor, ...(ctx?.door === 'model' && Array.isArray(ctx.offered) ? { offered: ctx.offered } : {}) } };
       return;
     }
     if (!act) { outcome = unread(); return; }
@@ -666,12 +681,13 @@ export function createPlusDoor({
     /** One line read, and kept: the line and what the door answered go into this conversation's thread afterwards. */
     async read(line, opts = {}) {
       lineDoor = null;
+      lineOffered = null;
       const r = offered(await read(line, opts), opts);
       // a turn that waits for an answer is no turn yet: the line is kept when it is answered (`answerSend`)
       const thread = r?.askSelf || r?.askSend ? null : threadIdFor(setOf(opts).set);
       if (r && placedNowhere.has(r) && lineDoor) note({ outcome: 'no_act', door: lineDoor });
       // a form opened from a line: the door it came through, until it is settled (`settled` notes a refused one)
-      if (thread) { if (r?.actId) PLUS_OPEN_FORM_DOOR.set(thread, { door: lineDoor ?? 'phrase', actId: r.actId }); else PLUS_OPEN_FORM_DOOR.delete(thread); }
+      if (thread) { if (r?.actId) PLUS_OPEN_FORM_DOOR.set(thread, { door: lineDoor ?? 'phrase', actId: r.actId, ...(lineDoor === 'model' && lineOffered ? { offered: lineOffered } : {}) }); else PLUS_OPEN_FORM_DOOR.delete(thread); }
       // a turn ended: the read it made lives one turn more, an older one goes
       if (thread) PLUS_LAST_READS.turnEnded(thread);
       if (memory && thread) {
@@ -762,7 +778,7 @@ export function createPlusDoor({
      */
     formDoor(opts = {}, actId = null) {
       const open = PLUS_OPEN_FORM_DOOR.get(threadIdFor(setOf(opts).set));
-      return open && open.actId === actId ? open.door : undefined;
+      return open && open.actId === actId ? plusCardDoor(open) : undefined;
     },
     async cardRefused(opts = {}, card = null) {
       PLUS_CARDS.drop(card);

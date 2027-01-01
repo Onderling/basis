@@ -221,7 +221,7 @@ import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '..
 import { addWindowFor } from '../../src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
 import { heldCardAnswer } from '../../src/v2/connectionYes.js';
-import { createPlusDoor, conversationSelf, plusRouteLine } from '../../src/assistant/plusDoor.js';
+import { createPlusDoor, conversationSelf, plusRouteLine, plusCardDoor } from '../../src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../src/v2/circleGate.js';
@@ -3010,12 +3010,14 @@ function buildCircleBot(agent) {
 
   // run a bulk route ("/done all") over the most-recent listing's items; item-changed events fan out
   // cross-thread via the event log. Ported from classic handleBulkRoute.
-  async function handleBulkRoute(route) {
+  // `ctx`: the turn's; its door goes down with each call (a model's with its offered set: the waist judges the pick)
+  async function handleBulkRoute(route, ctx) {
     const itemIds = (_lastCircleListing?.items ?? []).map((it) => it.id).filter(Boolean);
     if (!itemIds.length) { _circleRender?.botBubble(t('circle.bulk.noList')); return; }
+    const door = ctx?.door === 'model' ? doorOnly(ctx) : undefined;   // only a model's door, as before for the others
     try {
       const { message } = await executeBulkDispatch({
-        bulk: route, itemIds, callSkill: rawCallSkill,
+        bulk: route, itemIds, callSkill: door ? (app, op, args) => rawCallSkill(app, op, args, door) : rawCallSkill,
         emitEvent: (e) => { try { publishEventToLog(e); } catch { /* swallow */ } },
         opLabel: route.opId,
       });
@@ -3196,7 +3198,7 @@ function buildCircleBot(agent) {
       // Run it over the last listing, bypassing the clarifying dispatch (which would treat "all" as a target).
       try {
         const r = resolveDispatch({ kind: 'slash', opId: cmd.opId, args: cmd.args || {}, appOrigin: cmd.appOrigin }, catalogue);
-        if (r && r.kind === 'bulk') return handleBulkRoute(r);
+        if (r && r.kind === 'bulk') return handleBulkRoute(r, ctx);
       } catch { /* not bulk → normal path */ }
       return circleClarify.run(cmd, ctx);
     },
@@ -5245,9 +5247,10 @@ function showVandaagPlus({ edit = null } = {}) {
   // a call AS one self (the waist's actAs): it rides that self's own lane; the default needs no saying. Through the
   // wrapped waist for every self, so a persona's act paints the strip and names its door as the general self's does;
   // `door`: the door the "+" read it through (its own record, ownActions.js), none for what it reads for itself
+  // (a model's door comes with the ops its line was offered: `doorOnly` hands both to the waist, which judges the pick)
   const callAs = (id, door) => (app, opId, args) => {
     const actAs = id && id !== 'default' ? (_selfSet.held.find((p) => p.id === id)?.webid ?? null) : null;
-    const ctx = actAs || door ? { ...(actAs ? { actAs } : {}), ...(door ? { door } : {}) } : undefined;
+    const ctx = actAs || doorOnly(door) ? { ...(actAs ? { actAs } : {}), ...(doorOnly(door) ?? {}) } : undefined;
     return Promise.resolve(ctx ? rawCallSkill(app, opId, args, ctx) : rawCallSkill(app, opId, args))
       .catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
   };
@@ -5272,7 +5275,7 @@ function showVandaagPlus({ edit = null } = {}) {
     const op = plusCircleOp(command, circleId);
     if (!op) { error = t('circle.vandaag.plus_line_unread'); paint(); return { error }; }
     // an own list's op runs as the ticked self (`call`); a circle's as the person
-    const r = op.own ? await call(op, door) : await Promise.resolve(door ? rawCallSkill(op.app, op.opId, op.args, { door }) : rawCallSkill(op.app, op.opId, op.args)).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
+    const r = op.own ? await call(op, door) : await Promise.resolve(doorOnly(door) ? rawCallSkill(op.app, op.opId, op.args, doorOnly(door)) : rawCallSkill(op.app, op.opId, op.args)).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
     if (r?.ok === false || r?.error) { error = t('circle.vandaag.plus_failed', { error: r.error ?? '' }); done = null; }
     else { error = null; done = plusDoneLine(r, { opId: op.opId, args: op.args, t }); }
     paint();
@@ -5400,7 +5403,7 @@ function showVandaagPlus({ edit = null } = {}) {
       if (!card) return;
       // the pick on the card: no new line, the run's answer kept (the same shared exchange)
       // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
-      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; }, card, { ...how, to: circleId }) ?? {});   // the yes by the door of the line, as the no is
+      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, plusCardDoor(card)); if (r?.error) break; } return { error, done }; }, card, { ...how, to: circleId }) ?? {});   // the yes by the door of the line, as the no is
       paint(); readReplies();
     },
     // the card's no: the line was not done, said in the conversation (as a closed form is)

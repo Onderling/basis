@@ -211,7 +211,8 @@ import VandaagCustomiseModal from './VandaagCustomiseModal.js';
 import VandaagPlusModal from './VandaagPlusModal.js';
 import { createPlusThread, plusThreadId } from '../../../../basis/src/v2/plusThread.js';
 import { heldCardAnswer } from '../../../../basis/src/v2/connectionYes.js';   // a connected program's card (web twin)
-import { createPlusDoor, plusRouteLine } from '../../../../basis/src/assistant/plusDoor.js';
+import { createPlusDoor, plusRouteLine, plusCardDoor } from '../../../../basis/src/assistant/plusDoor.js';
+import { doorOnly } from '../../../../basis/src/ownActions.js';   // the door a call is made by, a model's with its offered set (web twin)
 import { createBotThreads, memoryThreadStore } from '../../../../basis/src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../../../basis/src/v2/vandaagPlus.js';
 import { sendCircleLine } from '../../../../basis/src/v2/circleLine.js';
@@ -2225,7 +2226,7 @@ export default function CircleLauncherScreen({
     const op = plusCircleOp(command, circleId);
     if (!op) return { error: t('circle.vandaag.plus_line_unread') };
     // an own list's op runs as the ticked self (`plusAsSelf`); a circle's as the person
-    const r = await Promise.resolve(op.own ? plusAsSelf(asSelf, door)(op.app, op.opId, op.args) : (door ? bundle?.callSkill?.(op.app, op.opId, op.args, { door }) : bundle?.callSkill?.(op.app, op.opId, op.args))).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
+    const r = await Promise.resolve(op.own ? plusAsSelf(asSelf, door)(op.app, op.opId, op.args) : (doorOnly(door) ? bundle?.callSkill?.(op.app, op.opId, op.args, doorOnly(door)) : bundle?.callSkill?.(op.app, op.opId, op.args))).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
     if (r?.ok === false || r?.error) return { error: t('circle.vandaag.plus_failed', { error: r.error ?? '' }) };
     refreshScreensBook();
     return { done: plusDoneLine(r, { opId: op.opId, args: op.args, t }) };
@@ -2235,7 +2236,7 @@ export default function CircleLauncherScreen({
   // does); `door`: the door the "+" read it through (its own record, ownActions.js) — web twin: circleApp `callAs`
   const plusAsSelf = (asSelf, door = undefined) => {
     const actAs = asSelf && asSelf !== 'default' ? (heldSelves.find((p) => p.id === asSelf)?.webid ?? null) : null;
-    const ctx = actAs || door ? { ...(actAs ? { actAs } : {}), ...(door ? { door } : {}) } : undefined;
+    const ctx = actAs || doorOnly(door) ? { ...(actAs ? { actAs } : {}), ...(doorOnly(door) ?? {}) } : undefined;
     return (app, opId, args) => (ctx ? bundle?.callSkill?.(app, opId, args, ctx) : bundle?.callSkill?.(app, opId, args));
   };
   // the person's OWN lists, of the ticked self (read as that self, so another self's are never read) — web twin: ownLists
@@ -2362,7 +2363,7 @@ export default function CircleLauncherScreen({
         onCircleRun={async (card, circleId, asSelf, how) => {
           const r = await plusDoorNow().exchange({ asSelf }, async () => {
             let last = null;
-            for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, card?.door); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)
+            for (const c of plusCardCommands(card)) { last = await plusRunInCircle(c, circleId, asSelf, plusCardDoor(card)); if (last?.error) break; }   // the yes by the line's door, as the no (web twin)
             return last;
           }, card, { ...how, to: circleId });
           setPlusTurnsTick((n) => n + 1);

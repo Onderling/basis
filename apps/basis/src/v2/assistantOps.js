@@ -14,6 +14,7 @@ import { REMINDER_RULES_KEY, reminderRulesFrom, reminderRulesValue, reminderLaye
 import { layeredRules, reminderOccurrences } from './reminderOccurrences.js';
 import { upcoming } from './intentions.js';
 import { assistantManifest } from './assistantManifest.js';
+import { modelCallRefusal, MODEL_PICK_REFUSED_KEY } from './modelPickFence.js';
 /** The ops beyond a role's weight at the bot, each named with its reason on its row (`botException`). */
 const BOT_EXCEPTIONS = new Set(assistantManifest.operations.filter((o) => o.botException).map((o) => o.id));
 /**
@@ -163,6 +164,10 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
   };
   const door = async (app, op, args = {}, ctx = {}) => {
     const caller = typeof ctx?.caller === 'string' && ctx.caller ? ctx.caller : null;
+    // THE GATE ON A MODEL'S PICK, at this door's waist: the door's own ops (forget, the yes to a screen, the settings)
+    // are answered here and never reach the agent's, so a model's call is judged here too, before any op (modelPickFence.js)
+    const notOffered = modelCallRefusal({ app, op, ctx });
+    if (notOffered) return { ok: false, code: notOffered.code, error: { code: notOffered.code, message: t(MODEL_PICK_REFUSED_KEY) }, refusal: notOffered };
     // A call from a circle the bot joined never reaches the door's own ops — a person's settings, the overview, the
     // admin's book, exports, screens are the household's. A circle's admin is `trusted` in the host gate (their circle's
     // admin column needs it), which is also the level the bot's admin ops ask for: so refused here, before any op.

@@ -1,7 +1,7 @@
 /**
- * A stand-in interpreter's pick, as the real one hands it on: with the ids it OFFERED for the line (here: exactly what
- * it picks). The turn engine runs a model's pick only when it was offered (modelPickFence.js); a stand-in that says
- * nothing of what it offered is held to the door's catalogue, which a routing test's small catalogue does not model.
+ * A stand-in interpreter's pick, as the real one hands it on: stamped with the ops it OFFERED for the line (here:
+ * exactly what it picks, by bare id). The turn engine hands that set on with the pick, and the waist refuses a model's
+ * call without one (modelPickFence.js); a routing test whose dispatch is a spy needs it only to see the same context.
  * Unlisted, as on the real result, so a test comparing the pick sees the same object as before.
  */
 export function offering(cmd) {

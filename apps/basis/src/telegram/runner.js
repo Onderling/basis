@@ -38,6 +38,11 @@ import { modelDownClass } from '../v2/modelWatch.js';
 import { redactPairingSecrets } from '../v2/connectionPairing.js';
 import { DEFAULT_CIRCLE_ORIGINS } from '../v2/circleSources.js';
 import { DOOR_MANIFESTS } from '../v2/manifestSources.js';
+import { doorOnly } from '../ownActions.js';
+
+/** The door a call hands down from this door's engine: a model's door and its offered set only (this door names no
+ *  other door to the waist, as before). */
+const modelDoorOf = (ctx) => (ctx?.door === 'model' ? doorOnly(ctx) : undefined);
 
 /** The line a person gets when the model did not answer, by cause class. */
 const MODEL_DOWN_LINE = { refused: 'circle.bot.model_refused', slow: 'circle.bot.model_slow', unreachable: 'circle.bot.model_down' };
@@ -219,31 +224,33 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
 
   /** Run a ready route and paint its reply. */
   /** The call for this chat's turn: it carries the person, so the host's gate decides what they reach. */
-  function callFor(chatId) {
+  // `door`: the door a model's pick came through, with the ops its line was offered (`doorOnly`): the waist refuses a
+  // model's call outside them (modelPickFence.js). A tap, a typed command or a form's answer hands none.
+  function callFor(chatId, door = undefined) {
     const rec = turns.get(chatId);
     const caller = rec?.caller ?? null;
     const threadId = rec?.thread ?? null;
     // the person's own language (`/taal`) rides along too, so an app's own reply is worded in it, not only the bot's lines
     const lang = threadId ? (threads?.langOf?.(threadId) ?? null) : null;
-    return caller || threadId
+    return caller || threadId || door
       // the chat the line came from rides along: an answer that counts only in the person's private chat reads it
-      ? (app, op, args) => callSkill(app, op, args, { ...(caller ? { caller } : {}), ...(threadId ? { threadId } : {}), chatId, ...(lang ? { lang } : {}) })
+      ? (app, op, args) => callSkill(app, op, args, { ...(caller ? { caller } : {}), ...(threadId ? { threadId } : {}), chatId, ...(lang ? { lang } : {}), ...(door ?? {}) })
       : callSkill;
   }
 
   /** A read the model asked for, run through the same gated call as any op but not shown (the turn acts on it). */
-  async function peekOp(chatId, threadId, cmd) {
+  async function peekOp(chatId, threadId, cmd, door = undefined) {
     const r = resolveDispatch(splitTypedMatch(opToParse(cmd, threadId)), catalogueOf());
     if (r?.kind !== 'ready') return null;
     note(chatId, { peeked: r.opId });
-    return runDispatch(coerceEnums(r), callFor(chatId));
+    return runDispatch(coerceEnums(r), callFor(chatId, door));
   }
 
-  async function run(chatId, ready, { tryRule = false } = {}) {
+  async function run(chatId, ready, { tryRule = false, door = undefined } = {}) {
     let reply;
     note(chatId, { opId: ready.opId, args: ready.args ?? {}, appOrigin: ready.appOrigin });
     // The person this turn is for: every call carries them, so the host's gate decides what they reach.
-    try { reply = await runDispatch(ready, callFor(chatId)); }
+    try { reply = await runDispatch(ready, callFor(chatId, door)); }
     catch (err) { note(chatId, { error: errorText(err) }); await say(chatId, tc(chatId)('circle.telegram.error', { message: errorText(err) })); return; }
     // a greeting answered in the turn that already said the welcome (a first contact's "hoi"): said once, not twice
     if (reply?.payload?.greeting === true && turns.get(chatId)?.welcomed) { note(chatId, { welcomedOnce: true }); return; }
@@ -320,7 +327,7 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
     return { kind: 'slash', opId, args: args ?? {}, threadId, ...(appOrigin ? { appOrigin } : {}) };
   }
 
-  async function route(chatId, threadId, text, { tryRule = false } = {}) {
+  async function route(chatId, threadId, text, { tryRule = false, door = undefined } = {}) {
     if (typeof text === 'string' && /^\/(help|hulp)$/i.test(text.trim())) { note(chatId, { via: 'slash', route: 'help' }); return say(chatId, helpText(chatId, threadId)); }
     let parse = typeof text === 'string'
       ? (tapToParse(text, threadId) ?? parseInput(text, catalogueOf(), { threadId }))
@@ -332,13 +339,14 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
     note(chatId, { route: r?.kind });
     switch (r?.kind) {
       case 'ready':
-        return run(chatId, coerceEnums(r), { tryRule });
+        return run(chatId, coerceEnums(r), { tryRule, door });
       case 'needsForm': {
         const single = beginFollowUp({ dispatch: r, t });
         const p = single ?? beginFormFollowUp({ dispatch: r, t });
         if (!p) return say(chatId, tc(chatId)('circle.telegram.unknown'));
         if (p.kind === 'multi') p.values = {};
-        pending.set(threadId, { kind: 'form', p });
+        // a form asked for a model's pick is answered with the same door: the waist still judges what the model named
+        pending.set(threadId, { kind: 'form', p, ...(door ? { door } : {}) });
         const fields = p.kind === 'single' ? p.missingParam : p.fields.map((f) => f.name).join(', ');
         // An enum field asks with BUTTONS: the declared values, named the way people say them.
         const op = catalogueOf().opsById?.get?.(r.opId)?.op;
@@ -348,9 +356,9 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
         return say(chatId, `${tc(chatId)('circle.telegram.needs_form', { fields })}\n${p.kind === 'single' ? p.promptText : p.fields[0].label}`, buttons);
       }
       case 'needsConfirm': {
-        pending.set(threadId, { kind: 'confirm', ready: { ...r, kind: 'ready' } });
+        pending.set(threadId, { kind: 'confirm', ready: { ...r, kind: 'ready' }, ...(door ? { door } : {}) });
         // a confirm that declares a preview asks with what is there (asked as this person, through the same gate)
-        const previewed = await confirmPreview({ route: r, catalogue: catalogueOf(), call: callFor(chatId) });
+        const previewed = await confirmPreview({ route: r, catalogue: catalogueOf(), call: callFor(chatId, door) });
         // the preview refused (the act would be too): say why, and ask nothing
         if (previewed?.refused) { pending.delete(threadId); return say(chatId, previewed.refused); }
         const confirmMessage = previewed?.message ?? (r.messageKey ? tc(chatId)(r.messageKey, r.args ?? {}) : (r.message ?? ''));
@@ -398,8 +406,8 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
       : {}),
     ...(gate ? { gate } : {}),
     ...(collectMs !== undefined ? { collectMs } : {}),
-    dispatch: (input, ctx) => route(ctx.chatId, ctx.id, input, { tryRule: Boolean(ctx?.tryRule) }),
-    peek: (cmd, ctx) => peekOp(ctx.chatId, ctx.id, cmd),
+    dispatch: (input, ctx) => route(ctx.chatId, ctx.id, input, { tryRule: Boolean(ctx?.tryRule), door: modelDoorOf(ctx) }),
+    peek: (cmd, ctx) => peekOp(ctx.chatId, ctx.id, cmd, modelDoorOf(ctx)),
     onUnhandled: async (_text, ctx) => { await say(ctx.chatId, tc(ctx.chatId)('circle.telegram.unknown')); return 'hint'; },
     // A model that is slow is SAID: "even geduld" while it retries, and when it does not come back, that it is not
     // reachable now — never "I did not understand" for a model that did not answer.
@@ -540,7 +548,7 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
     if (pend.kind === 'confirm') {
       if (text !== CONFIRM_YES && text !== CONFIRM_NO) return false;   // something else — leave the confirm standing
       pending.delete(threadId); note(chatId, { via: 'confirm', confirmed: text === CONFIRM_YES });
-      if (text === CONFIRM_YES) await run(chatId, pend.ready);
+      if (text === CONFIRM_YES) await run(chatId, pend.ready, { door: pend.door });
       return true;
     }
     if (text.startsWith('/')) { pending.delete(threadId); return false; }   // a new command cancels the ask
@@ -549,7 +557,7 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
     if (pend.p.kind === 'single' && !answersEnum(chatId, pend.p, text)) { pending.delete(threadId); note(chatId, { via: 'form', dropped: true }); return false; }
     pending.delete(threadId); note(chatId, { via: 'form' });
     // The answer is typed the way people say it ("boodschappen"): an enum field takes its declared value.
-    if (pend.p.kind === 'single') { await run(chatId, coerceEnums(completeFollowUp({ pending: pend.p, text }))); return true; }
+    if (pend.p.kind === 'single') { await run(chatId, coerceEnums(completeFollowUp({ pending: pend.p, text })), { door: pend.door }); return true; }
     // multi: one field per line, in order
     const p = pend.p;
     const next = p.fields[Object.keys(p.values).length];
@@ -559,7 +567,7 @@ export function createTelegramRunner({ bridge, callSkill, catalogue: catalogueIn
       await say(chatId, p.fields[Object.keys(p.values).length].label);
       return true;
     }
-    await run(chatId, coerceEnums(completeMultiFieldFollowUp({ pending: p, values: p.values })));
+    await run(chatId, coerceEnums(completeMultiFieldFollowUp({ pending: p, values: p.values })), { door: pend.door });
     return true;
   }
 

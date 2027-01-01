@@ -1,5 +1,5 @@
 /**
- * THE MODEL'S PICK IS FENCED AT DISPATCH (modelPickFence.js). The tools handed to a model are no fence by themselves:
+ * THE MODEL'S PICK IS FENCED (modelPickFence.js; the waist's own refusal, door by door: modelPickGate.test.js). The tools handed to a model are no fence by themselves:
  * the provider recovers calls from the reply's TEXT, a JSON blob naming any tool (`parseLooseToolCalls`, the ollama
  * provider), and a native tool call can name any function. Each door that takes a model's pick is driven here the way
  * its shell composes it, with a stand-in model whose answer goes through the provider's REAL parser: a call to an op
@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { InMemoryBridge } from '@onderling/chat-agent';
 import { parseOpenAIChatResponse } from '@onderling/llm-client/providers/ollama';
 import { interpretToCommand, buildToolDescriptors } from '../../src/v2/interpretCommand.js';
-import { fenceModelPicks, NEVER_MODEL_PICKS } from '../../src/v2/modelPickFence.js';
+import { modelCallRefusal, NEVER_MODEL_PICKS } from '../../src/v2/modelPickFence.js';
 import { createAssistantEngine } from '../../src/v2/assistantEngine.js';
 import { createTelegramRunner } from '../../src/telegram/runner.js';
 import { composeAssistantCatalogue } from '../../src/assistant/assistantCatalogue.js';
@@ -40,8 +40,9 @@ describe('the interpreter hands on only what it offered', () => {
     expect((await interpretToCommand('wat staat er nog open?', { catalogue: box.catalogue, llm: nativeModel('pairCirclePeer') }))?.opId ?? null).toBe(null);
     const ok = await interpretToCommand('wat staat er nog open?', { catalogue: box.catalogue, llm: nativeModel('listOpenItems') });
     expect(ok.opId).toBe('listOpenItems');
-    expect(ok.offered).toContain('listOpenItems');
-    expect(ok.offered).not.toContain('revokeDevice');
+    expect(ok.offered).toContain('household.listOpenItems');
+    expect(ok.offered).not.toContain('household.revokeDevice');
+    expect(ok.origin).toBe('model');
   });
 
   it('of several calls, only the offered ones are kept', async () => {
@@ -61,7 +62,7 @@ describe('the yes to a held request is never offered to a model', () => {
       ['listLists', { appOrigin: 'lists', op: op('listLists') }],
     ]) };
     expect(buildToolDescriptors(catalogue).map((x) => x.id)).toEqual(['listLists']);
-    expect(fenceModelPicks({ opId: 'assistant-screen-approve', args: { answer: 'ja ABCD' } }, catalogue)).toEqual({ cmd: null, refused: ['assistant-screen-approve'] });
+    expect(modelCallRefusal({ app: 'assistant', op: 'assistant-screen-approve', ctx: { door: 'model', offered: ['assistant.assistant-screen-approve'] } })?.code).toBe('never-a-model-pick');
     expect(NEVER_MODEL_PICKS).toContain('assistant.assistant-screen-approve');
   });
 
@@ -78,13 +79,13 @@ describe('a circle\'s bot (the engine web and the phone compose): a pick not off
     interpret: interpretToCommand, collectMs: 0, dispatch, onNoMatch: () => {}, onUnhandled: () => 'none',
   });
 
-  it('a key op named in the reply text is refused before dispatch', async () => {
+  it('a key op named in the reply text is not handed on', async () => {
     const dispatch = vi.fn(async () => ({ ok: true }));
     await engine(textModel(smuggle('revokeDevice', { deviceId: 'x' })), dispatch).handle('@assistent wat staat er nog open?', { threadId: 'c1' });
     expect(dispatch.mock.calls.map(([c]) => c?.opId ?? c)).toEqual([]);
   });
 
-  it('an interpreter that says nothing of what it offered is held to the catalogue: a pick outside it is refused', async () => {
+  it('an interpreter that says nothing of what it offered: its picks go on with no offered set, so the waist refuses them', async () => {
     const dispatch = vi.fn(async () => ({ ok: true }));
     const e = createAssistantEngine({
       catalogue: box.catalogue, lang: 'nl', policy: { llmTool: 'local' }, llmProviders: { local: nativeModel('x') },
@@ -92,13 +93,15 @@ describe('a circle\'s bot (the engine web and the phone compose): a pick not off
       collectMs: 0, dispatch, onNoMatch: () => {}, onUnhandled: () => 'none',
     });
     await e.handle('@assistent wat staat er nog open?', { threadId: 'c1' });
-    expect(dispatch.mock.calls.map(([c]) => c?.opId)).toEqual(['listOpenItems']);
+    expect(dispatch.mock.calls.map(([c, ctx]) => [c?.opId, ctx.door, ctx.offered])).toEqual([['assistant-forget', 'model', undefined], ['listOpenItems', 'model', undefined]]);
+    expect(dispatch.mock.calls.map(([c, ctx]) => modelCallRefusal({ app: 'x', op: c.opId, ctx })?.code)).toEqual(['no-offered-set', 'no-offered-set']);
   });
 
-  it('an offered pick still runs', async () => {
+  it('an offered pick still runs, with its line\'s set', async () => {
     const dispatch = vi.fn(async () => ({ ok: true }));
     await engine(nativeModel('listOpenItems'), dispatch).handle('@assistent wat staat er nog open?', { threadId: 'c1' });
     expect(dispatch.mock.calls.map(([c]) => c?.opId)).toEqual(['listOpenItems']);
+    expect(dispatch.mock.calls[0][1].offered).toContain('household.listOpenItems');
   });
 });
 

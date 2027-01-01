@@ -180,6 +180,7 @@ export const SEAMS = Object.freeze([
   // gets none at all. The box searches by words only (it builds no embedder).
   { id: 'circle-chat-send-once', pattern: /sendOnceLine\([\s\S]{0,260}?\.sendOnce\b/, shells: ['web', 'mobile'], why: 'the offer to send them for one question does something when tapped' },
   { id: 'plus-asks-before-sensitive', pattern: /createPlusDoor\(\{[^}]*ownRoute:/, shells: ['web', 'mobile'], why: 'the "+" asks before text that looks like a bank account or a phone number goes to a company\'s model' },
+  { id: 'plus-card-door', pattern: /plusCardDoor\(/, shells: ['web', 'mobile'], why: 'the yes to a card a model\'s line made goes to the waist with the ops that line was offered; without them the waist refuses it (deny by default)' },
   { id: 'plus-card-rows', pattern: /plusCardRows\(/, shells: ['web', 'mobile'], why: 'a "+" card shows each value its yes runs with, in the op\'s own words; a shell that paints only the question asks a yes to values the person never saw' },
   { id: 'plus-kept-thread', pattern: /createPlusDoor\(\{[^}]*threads:/, shells: ['web', 'mobile'], why: 'the "+" opens on the person\'s kept conversation; each read is one shared exchange that keeps the line and the answer' },
   { id: 'plus-reply-quote', pattern: /replyRows: \{ circle: \(id\) => circleReplyRows\(/, shells: ['web', 'mobile'], why: 'the reply to a line passed on is shown as a quote read from its own thread, on both shells; the box has no "+" sheet' },

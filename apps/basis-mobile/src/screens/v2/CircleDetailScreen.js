@@ -1095,11 +1095,13 @@ function CircleDetail({
 
   // Run a bulk route ("/done all") over the most-recent listing's items (web≡mobile parity via the shared
   // executeBulkDispatch). Mobile has no filter-router; cross-thread propagation is the fan-out itself.
-  const handleCircleBulk = useCallback(async (route) => {
+  // `ctx`: the turn's; its door goes down with each call (a model's with its offered set: the waist judges the pick; web twin)
+  const handleCircleBulk = useCallback(async (route, ctx) => {
     const itemIds = (lastCircleListingRef.current?.items ?? []).map((it) => it.id).filter(Boolean);
     if (!itemIds.length) { appendCircleMessage({ actor: 'bot', text: t('circle.bulk.noList') }); return; }
+    const door = ctx?.door === 'model' ? doorOnly(ctx) : undefined;   // only a model's door, as before for the others
     try {
-      const { message } = await executeBulkDispatch({ bulk: route, itemIds, callSkill: rawCallSkill, opLabel: route.opId });
+      const { message } = await executeBulkDispatch({ bulk: route, itemIds, callSkill: door ? (app, op, args) => rawCallSkill(app, op, args, door) : rawCallSkill, opLabel: route.opId });
       appendCircleMessage({ actor: 'bot', text: message });
     } catch (e) { appendCircleMessage({ actor: 'bot', text: t('circle.bot.failed', { msg: e?.message ?? String(e) }) }); }
   }, [appendCircleMessage, rawCallSkill]);
@@ -1408,7 +1410,7 @@ function CircleDetail({
       // E2 bulk fan-out ("/done all"): resolveDispatch flags it; run over the last listing, bypassing clarify.
       try {
         const r = resolveDispatch({ kind: 'slash', opId: cmd.opId, args: cmd.args || {} }, catalogue);
-        if (r && r.kind === 'bulk') return handleCircleBulk(r);
+        if (r && r.kind === 'bulk') return handleCircleBulk(r, ctx);
       } catch { /* not bulk → normal path */ }
       return clarify.run(cmd, { id: circle?.id, ...doorOnly(ctx) });   // the door the engine named rides the clarify scope
     },

@@ -3397,8 +3397,8 @@
         "doc": "S6.C — app label. Key MUST match the DEFAULT_CIRCLE_ORIGINS origin 'tasks' (Part G merged tasks-v0 → 'tasks')."
       },
       "household": {
-        "text": "Lists",
-        "doc": "S6.C — app label (household). K0: structure-forward name (household = simple LISTS, vs tasks = graphs)."
+        "text": "Household",
+        "doc": "App label (household): the household's own lists. Not the lists app's name (circle.settings.app.lists): two apps never share a name (appNamesDistinct.test.js)."
       },
       "calendar": {
         "text": "Calendar",

@@ -23,7 +23,7 @@ import {
   buildTaskRows, taskStatusShown, taskRowItem, transportsStatusLine, buildCircleTabs, DEFAULT_CIRCLE_TAB,
   featureTabId, featureForTabId, itemsTabTarget, itemsKindsRow, openTabView, tabViewOn, getActiveRecipe, materializeRecipe, materializeBlock, createAppDeliveryMap,
   circleChatMessageEvent, makeCircleLookup, beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp,
-  circleReplyText, circleReplySaid, scopeCatalogueToApps, parseInput, resolveDispatch, runDispatch,
+  circleReplyText, circleReplySaid, scopeCatalogueToApps, circleAppsNarrowing, circleCatalogueApps, parseInput, resolveDispatch, runDispatch,
   scopeReadyDispatch, executeBulkDispatch,
 } from '@onderling-app/basis';
 import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';   // the open Tasks tab follows its circle (the Lists tab's way)
@@ -227,7 +227,7 @@ function CircleDetail({
   // Part D — scope the bot/suggest catalogue to the circle's apps: drops basis's infra ops (/me etc.)
   // that the circle bot can't run (they threw `circle.bot.failed`) and keeps them out of the suggest list.
   const catalogue = useMemo(
-    () => (rawCatalogue ? scopeCatalogueToApps(rawCatalogue, policy?.apps) : rawCatalogue),
+    () => (rawCatalogue ? scopeCatalogueToApps(rawCatalogue, circleCatalogueApps(policy)) : rawCatalogue),
     [rawCatalogue, policy],
   );
   // S6.A — {appOrigin → manifest} for computing inline buttons on bot replies.
@@ -420,7 +420,7 @@ function CircleDetail({
       try {
         const ovr = circle?.id ? (await overrideStore.get(circle.id)) : null;
         const m = buildCapabilityMatrix(capabilitySources, {
-          enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null,
+          enabledApps: circleAppsNarrowing(policy),
           template: policy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
         });
         if (alive) setCircleCapMatrix(m);
@@ -997,7 +997,7 @@ function CircleDetail({
       try {
         const ovr = circle?.id ? (await overrideStore.get(circle.id)) : null;
         capMatrix = buildCapabilityMatrix(capabilitySources, {
-          enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null,
+          enabledApps: circleAppsNarrowing(policy),
           template: policy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
         });
       } catch { /* best-effort — no greying on error */ }
@@ -1230,7 +1230,7 @@ function CircleDetail({
           try {
             const ovr = circle?.id ? (await overrideStore.get(circle.id)) : null;
             capabilityMatrix = buildCapabilityMatrix(capabilitySources, {
-              enabledApps: Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null,
+              enabledApps: circleAppsNarrowing(policy),
               template: policy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
             });
           } catch { /* best-effort */ }

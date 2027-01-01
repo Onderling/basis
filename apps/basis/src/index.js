@@ -174,7 +174,7 @@ export { circleReplyText, circleReplySaid } from './v2/circleReply.js';
 // chat, hidden on multi-person circles (web ≡ mobile; one shared decision).
 export { oneToOneBotLabel } from './v2/botChat.js';
 // Part D — scope a circle's catalogue to its apps (drops basis infra ops like /me); web + mobile.
-export { scopeCatalogueToApps } from './v2/circleCatalogueScope.js';
+export { scopeCatalogueToApps, circleAppsOn, circleAppsNarrowing, circleCatalogueApps } from './v2/circleCatalogueScope.js';
 // E3 — shared record-panel auto-refresh helpers (web EventRouter + mobile post-mutation).
 export {
   REFRESHABLE_VERBS, panelMatchesItemRef, itemRefFromReply, collectStalePanels,

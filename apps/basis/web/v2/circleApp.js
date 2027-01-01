@@ -162,7 +162,7 @@ import { oneToOneBotLabel } from '../../src/v2/botChat.js';
 // Telling someone the circle became theirs. The decision (WHO is told, and whether they have signed
 // for it yet) is shared; the shell only paints the line and carries the button.
 import { caretakerNotice } from '../../src/v2/caretakerNotice.js';
-import { scopeCatalogueToApps } from '../../src/v2/circleCatalogueScope.js';
+import { scopeCatalogueToApps, circleAppsNarrowing, circleCatalogueApps } from '../../src/v2/circleCatalogueScope.js';
 // the default-deny capability gate applied at the user-dispatch waist (dispatchReady).
 import { effectiveCapabilities, checkCapability } from '../../src/v2/capabilityGate.js';
 import { gateRefusalKey } from '../../src/v2/circleActGate.js';   // a refusal's words, the same for a typed line and a tap
@@ -2044,7 +2044,7 @@ if (typeof window !== 'undefined') {
         const pol = (await policyStore.get(circleId)) ?? {};
         const ovr = (await overrideStore.get(circleId)) ?? {};
         capabilityMatrix = buildCapabilityMatrix(circleBaseSources, {
-          enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+          enabledApps: circleAppsNarrowing(pol),
           template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
         });
       }
@@ -2580,16 +2580,8 @@ function buildCircleBot(agent) {
   const mappingsStore = localStorageMappingsStore(sealedKeyValue(globalThis.localStorage, { name: 'the extension mappings', strict: true }), { prefix: storageName('mappingsWeb') });   // V0 web store, sealed at rest; swap for a pseudo-pod at 3.3c
   // S6.C deep — base scope = the 5 circle apps (+ accepted extension mappings); the
   // active circle's policy.apps narrows it further (intersection), so a circle can
-  // compose only the apps it uses. null/empty policy.apps → all (no dead circles).
-  const allowedApps = () => {
-    const base = [...DEFAULT_CIRCLE_ORIGINS, ...mappingOrigins];
-    if (Array.isArray(circleActiveApps) && circleActiveApps.length) {
-      const want = new Set(circleActiveApps);
-      const scoped = base.filter((a) => want.has(a));
-      if (scoped.length) return scoped;
-    }
-    return mappingOrigins.length ? base : undefined;   // undefined → scopeCatalogueToApps uses DEFAULT_CIRCLE_ORIGINS
-  };
+  // compose only the apps it uses. Unset = all; an empty list = none (the shared circleCatalogueApps).
+  const allowedApps = () => circleCatalogueApps({ apps: circleActiveApps }, mappingOrigins);
   let catalogue = scopeCatalogueToApps(filterCatalogue(rawCatalogue, appRegistry), allowedApps());
   circleCatalogue = catalogue;        // expose to showCircle's composer (slash-suggest)
   mountBasisOpsOnAgent(_peerAgent);   // `/help` prints from the catalogue the table was built with
@@ -2973,7 +2965,7 @@ function buildCircleBot(agent) {
           const pol = (await policyStore.get(cid)) ?? {};
           const ovr = (await overrideStore.get(cid)) ?? {};
           capMatrix = buildCapabilityMatrix(baseSources, {
-            enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+            enabledApps: circleAppsNarrowing(pol),
             template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
           });
         }
@@ -7864,7 +7856,7 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
         const pol = (await policyStore.get(circleId)) ?? {};
         const ovr = (await overrideStore.get(circleId)) ?? {};
         capabilityMatrix = buildCapabilityMatrix(circleBaseSources, {
-          enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+          enabledApps: circleAppsNarrowing(pol),
           template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
         });
       } catch { /* best-effort */ }
@@ -8395,7 +8387,7 @@ function showCircle(id, circle, policy) {
   shownCircleId = id ?? null;
   // S6.C deep — scope the bot catalogue (tools + slash-suggest) to the apps THIS
   // circle composes (policy.apps); null = all. Re-scopes on every circle-open.
-  circleActiveApps = Array.isArray(policy?.apps) ? policy.apps : null;
+  circleActiveApps = circleAppsNarrowing(policy);
   try { circleRescopeCatalogue?.(); } catch { /* catalogue stays at the previous scope */ }
   // D / Surface 2 — `more` is the host's callback bag keyed by manifest action
   // id (NOT a roster: `renderCircleView` projects the roster + gates from
@@ -9834,7 +9826,7 @@ function showFolio(id) {
       const pol = (await policyStore.get(id)) ?? {};
       const ovr = (await overrideStore.get(id)) ?? {};
       capabilityMatrix = buildCapabilityMatrix(circleBaseSources, {
-        enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+        enabledApps: circleAppsNarrowing(pol),
         template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
       });
     } catch { /* best-effort */ }

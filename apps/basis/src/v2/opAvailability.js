@@ -45,9 +45,10 @@
  *
  * Precedence is DENY-WINS and hidden beats greyed (Frits, 2026-08-28: *"'deny wins' has been a good
  * default so far"*). Stated rather than inherited by accident, because the gates disagree about
- * defaults — an empty `policy.apps` means ALL, an absent `requires` means ALLOWED.
+ * defaults — an unset `policy.apps` means ALL (an empty list means none), an absent `requires` means ALLOWED.
  */
 
+import { circleAppsNarrowing } from './circleCatalogueScope.js';
 import { affordanceTreatment, canonicalAtom, buildCapabilityMatrix } from '@onderling/app-manifest';
 import { isCircleAdminRole } from '@onderling/core';
 import { isFeatureEnabled } from './circlePolicy.js';
@@ -192,7 +193,7 @@ export async function circleAvailabilityFor(circleId, { policyStore, overrideSto
     const ovr = (await overrideStore?.get?.(circleId)) ?? {};
     policy = pol;
     capabilityMatrix = buildCapabilityMatrix(sources ?? [], {
-      enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+      enabledApps: circleAppsNarrowing(pol),
       template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
     });
   } catch { /* best-effort */ }

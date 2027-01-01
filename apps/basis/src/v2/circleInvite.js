@@ -137,7 +137,8 @@ export async function buildCircleInviteUri({ callSkill, circleId, adminPeerAddr 
     // embed the freedom template so the joiner can review + opt out at join.
     ...(capabilities && typeof capabilities === 'object' && !Array.isArray(capabilities) && Object.keys(capabilities).length
       ? { capabilities } : {}),
-    ...(Array.isArray(apps) && apps.length ? { apps } : {}),
+    // as set: an empty list (every app off) travels as [] and means none; absent means every app (circleAppsNarrowing)
+    ...(Array.isArray(apps) ? { apps } : {}),
     // Fold-in phase C — only ever embedded as an explicit true; false/null stays absent.
     ...(offeringsMatching === true ? { offeringsMatching: true } : {}),
     // NKN+pod circle (2026-07-28) — the circle's shared store is its meeting place, and the pod host can

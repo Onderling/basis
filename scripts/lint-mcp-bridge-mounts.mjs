@@ -4,7 +4,7 @@
  *
  * `@onderling/mcp-bridge` lets an outside MCP client (Claude Desktop, any LLM tool) call an app's ops. No shell mounts
  * it today (2027-01-01). The model-pick gate (`modelCallRefusal`, apps/basis/src/v2/modelPickFence.js) does NOT judge such a
- * call: `isModelCall` passes only a call that carries the model door (`door: 'model'` or an `offered` set), and
+ * call: `isModelCall` counts as a model's only a call that carries the model door (`door: 'model'` or an `offered` set), and
  * `handleMcpToolCall` sends none. So a mount is a new way for a model to reach ops, and it must be chosen on purpose.
  *
  * The rule: a tracked source under apps/, packages/ (the bridge's own package excepted), deploy/, scripts/ or

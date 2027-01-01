@@ -9101,7 +9101,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   }
 
   const claimMirror = makeClaimMirror({ ownStore: getOwnStore, general: chatId?.pubKey ?? null, listName: () => agentT('circle.lists.personal_list'), writerFor: (cid) => { try { return circleSelf(cid)?.webid ?? null; } catch { return null; } },
-    tasksHere: async (cid) => { const r = await api.callSkill('tasks', 'listMine', { circleId: cid }); return Array.isArray(r?.items) ? r.items : null; } });
+    tasksHere: async (cid) => { const r = await api.callSkill('tasks', 'listOpen', { circleId: cid }); return Array.isArray(r?.items) ? r.items : null; } });
   const api = {
     // The in-process agents' PUBLIC keys, read-only — for checks that none of them is the root's or the chat's.
     // Each agent's CURRENT identity key (an identity can be swapped in place while its bus address stays).

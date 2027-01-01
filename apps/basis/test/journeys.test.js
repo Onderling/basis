@@ -193,7 +193,7 @@ describe('J2 — Add task with details', () => {
     // tasks have a `text` field (canonical task schema); the renderer
     // maps it to `label` at render time but the raw payload exposes
     // the schema name.
-    const list = await ws.userInput('/mytasks');
+    const list = await ws.userInput('/tasks');
     const added = list.payload.items.find((i) => i.text === 'Set up bedroom');
     expect(added).toBeTruthy();
     // Post-integration: real tasks-v0's addTask doesn't set assignee
@@ -204,10 +204,10 @@ describe('J2 — Add task with details', () => {
     expect(added.text).toBe('Set up bedroom');
   });
 
-  it("/mytasks shows the open tasks of the open circle", async () => {
+  it("/tasks shows the open tasks of the open circle", async () => {
     // a person's node has no tasks circle of its own, so the demo seeds none: the tasks are added in the open one
     for (const text of ['Fix the leaky tap', 'Order groceries', 'Take out the bins']) await ws.userInput(`/addtask ${text}`);
-    const reply = await ws.userInput('/mytasks');
+    const reply = await ws.userInput('/tasks');
     expect(reply.shape).toBe('list');
     expect(reply.payload.items.length).toBeGreaterThanOrEqual(3);
   });
@@ -238,8 +238,8 @@ describe('J4 — Browse tasks + drill-down', () => {
   let ws;
   beforeEach(async () => { ws = await bootTestWorkspace(); });
 
-  it("/mytasks returns a list with stable ids", async () => {
-    const reply = await ws.userInput('/mytasks');
+  it("/tasks returns a list with stable ids", async () => {
+    const reply = await ws.userInput('/tasks');
     expect(reply.shape).toBe('list');
     // Post-integration: real tasks-v0 uses ULIDs (26-char base32-ish),
     // not the mock's `t-<random>` shape.  Just check non-empty.
@@ -250,7 +250,7 @@ describe('J4 — Browse tasks + drill-down', () => {
   });
 
   it("getTaskSnapshot returns embed-shape data", async () => {
-    const list = await ws.userInput('/mytasks');
+    const list = await ws.userInput('/tasks');
     const first = list.payload.items[0];
     const snap = await ws.callSkill('tasks', 'getTaskSnapshot', { id: first.id });
     expect(snap.type).toBe('task');

@@ -132,7 +132,7 @@
     "params": {"intent": "kapot, kwijt of erbij"}
   },
   "replaceDevice": {
-    "what": "Vervang een apparaat dat kapot of kwijt is.",
+    "what": "Ga na verlies alleen met dit apparaat verder: al je andere apparaten stoppen en moet je opnieuw toevoegen.",
     "params": {"mnemonic": "je herstelzin"}
   },
   "enrollDevice": {

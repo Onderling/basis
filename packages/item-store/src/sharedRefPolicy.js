@@ -355,6 +355,19 @@ export function makeCircleShareEnforcement({ sharing, resourceUriFor, recipient,
     const canon = makeCanonicalShareHook({ canonicalShare, currentRecipients, grantRecipients, revokeRecipients, revokedKeysFor });
     out.onShareCanonical = canon.onShare;
     out.revokeCanonical  = canon.revoke;
+    // WHO HOLDS THE GRANT NOW, among `candidates` (WebIDs): the pod's own access record on the canonical resource. The
+    // pod cannot list every agent, so the caller names whom to ask (whom the share granted, and who might hold it). A
+    // read that fails throws: a stop must never take "nobody answered" for "nobody holds it".
+    out.grantHoldersOf = async ({ ref, candidates } = {}) => {
+      const who = [...new Set((Array.isArray(candidates) ? candidates : []).filter((w) => typeof w === 'string' && w))];
+      if (who.length === 0) return [];
+      const resourceUri = resourceUriFor(ref);
+      if (!resourceUri) throw new Error('makeCircleShareEnforcement: no resource for this share');
+      const rows = await sharing.list({ resourceUri, agentsToQuery: who });
+      return [...new Set((Array.isArray(rows) ? rows : [])
+        .filter((g) => g?.subject === 'agent' && Array.isArray(g.modes) && g.modes.includes(mode) && who.includes(g.agent))
+        .map((g) => g.agent))];
+    };
   }
   return out;
 }

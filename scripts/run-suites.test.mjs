@@ -44,10 +44,10 @@ describe('run-suites', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('a label with a space in it (basis serial 1/2) is one suite', () => {
+  it('a label with a space in it (basis serial 1/N) is one suite', () => {
     const { calls, spawn } = spawnOf();
-    runSuites('basis serial 1/2', { spawn, log: quiet });
-    const s = SUITES.find((x) => x.label === 'basis serial 1/2');
+    const s = SUITES.find((x) => x.label.startsWith('basis serial 1/'));
+    runSuites(s.label, { spawn, log: quiet });
     expect(calls).toEqual([['npm', 'test', '--prefix', s.dir, ...s.args.split(/\s+/).filter(Boolean)]]);
   });
 });

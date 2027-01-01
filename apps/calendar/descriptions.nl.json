@@ -4,7 +4,7 @@
     "params": { "title": "waar de afspraak over gaat", "when": "wanneer", "duration": "hoe lang", "location": "waar", "attendees": "wie erbij zijn", "attendees-addr": "naar wie de uitnodiging gaat", "reminders": "wanneer je herinnerd wordt" }
   },
   "listEvents": {
-    "what": "Laat de afspraken zien die eraan komen.",
+    "what": "Laat zien wat er gepland staat: de afspraken die eraan komen.",
     "params": { "days": "hoeveel dagen vooruit", "day": "op welke dag" }
   },
   "rsvpAccept": {
@@ -20,11 +20,11 @@
     "params": { "id": "welke afspraak" }
   },
   "cancelEvent": {
-    "what": "Zeg een afspraak af; in een huishouden kan alleen wie hem maakte of een beheerder dat.",
+    "what": "Zeg een afspraak af die jij hebt gemaakt.",
     "params": { "id": "welke afspraak" }
   },
   "updateEvent": {
-    "what": "Verander de naam of het moment van een afspraak; in een huishouden alleen wie hem maakte of een beheerder.",
+    "what": "Verander de naam of het moment van een afspraak die jij hebt gemaakt.",
     "params": { "id": "welke afspraak", "title": "de nieuwe naam", "when": "het nieuwe moment" }
   },
   "shareEvent": {

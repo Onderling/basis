@@ -125,7 +125,7 @@ export const tasksManifest = {
             dropTrailing: true,
           } },
         chat: {
-          reply: 'text', hint: 'Create a task (text); dueAt and claimLease are milliseconds. Rejects on dependency cycles; blocked while the circle is paused or archived.',
+          reply: 'text', hint: 'Create a task (text); dueAt and claimLease are milliseconds. Rejects on dependency cycles; blocked when the circle is paused or archived (not on a household bot).',
           // The created task's own card — the snapshot a composer reads back so a task made from the
           // conversation APPEARS in the conversation, instead of only existing in the Tasks tab.
           embed: { cardSnapshotSkill: 'getTaskSnapshot' },
@@ -422,7 +422,7 @@ export const tasksManifest = {
         // '/tasks': the circle's open chores (the household's word for it, kept when household's own list of tasks went)
         slash: { command: '/tasks', body: 'none' },
         chat: {
-          hint: 'List open tasks with computed status; filters: requiredSkill, assignee (an id), status, text; type lists another kind of item of the circle instead. Who does a task, and when: text = words of the task ("who does the lamp" → text: lamp).',
+          hint: 'List open tasks with computed status; filters: requiredSkill, assignee (an id), status, text; type lists another kind of item of the circle instead (a household bot reads assignee and text only). Who does a task, and when: text = words of the task ("who does the lamp" → text: lamp).',
           // (DESIGN gap, closed 2026-05-27) — tasks-v0's slot in
           // the morning brief.  /brief fans across apps that declare
           // `surfaces.chat.brief`; the `tasks_briefSummary` skill
@@ -770,7 +770,7 @@ export const tasksManifest = {
       surfaces: {
         // Part G (2026-06-17) — slash folded in from mockTasksManifest.
         slash: { command: '/archive-circle', body: 'flags' },
-        chat: { reply: 'text', hint: 'Admin only, on this device only: stop new tasks and task changes in this circle until undone (a flag in memory, gone at restart). The waist refuses without confirm: true.' },
+        chat: { reply: 'text', hint: 'Admin only, on this device only: stop new tasks and task changes in this circle until undone (a flag in memory, gone at restart). It needs confirm: true.' },
         ui: {
           control: 'button', labelKey: 'circle.button.tasks.archiveCircle',
           label:   'Archive circle',
@@ -790,7 +790,7 @@ export const tasksManifest = {
       surfaces: {
         // Part G (2026-06-17) — slash folded in from mockTasksManifest.
         slash: { command: '/unarchive-circle' },
-        chat: { reply: 'text', hint: 'Admin only: allow new tasks in this circle again after archiving.' },
+        chat: { reply: 'text', hint: 'Admin only: allow new tasks and task changes in this circle again after archiving.' },
         // No confirm — unarchive is the undo path; low-barrier reversal.
         ui:   { control: 'button', labelKey: 'circle.button.tasks.unarchiveCircle', label: 'Unarchive circle' },
       },
@@ -834,7 +834,7 @@ export const tasksManifest = {
       surfaces: {
         slash: { command: '/edit-task', body: 'flags' },
         ui:    { control: 'button', labelKey: 'circle.button.tasks.editTask', label: 'Edit' },
-        chat:  { reply: 'text', hint: 'patch fields on an existing task (id); maker, coordinator or admin only; refused while paused' },
+        chat:  { reply: 'text', hint: 'patch fields on an existing task (id); maker, coordinator or admin only; refused when paused or archived (not on a household bot)' },
       },
     },
     /**
@@ -976,7 +976,7 @@ export const tasksManifest = {
       params: [],
       surfaces: {
         slash: { command: '/circle-info' },
-        chat:  { reply: 'record', hint: 'show the task settings of the circle held by the tasks engine (paused or archived); not its rules or members' },
+        chat:  { reply: 'record', hint: 'show whether the tasks engine holds the circle paused or archived; not its rules or members' },
       },
     },
     /**

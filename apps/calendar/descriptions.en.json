@@ -4,7 +4,7 @@
     "params": { "title": "what the appointment is about", "when": "when", "duration": "how long", "location": "where", "attendees": "who will be there", "attendees-addr": "who the invitation goes to", "reminders": "when you are reminded" }
   },
   "listEvents": {
-    "what": "Show the appointments that are coming up.",
+    "what": "Show what is planned: the appointments that are coming up.",
     "params": { "days": "how many days ahead", "day": "on which day" }
   },
   "rsvpAccept": {
@@ -20,11 +20,11 @@
     "params": { "id": "which appointment" }
   },
   "cancelEvent": {
-    "what": "Cancel an appointment; in a household only its maker or an admin can.",
+    "what": "Cancel an appointment you made.",
     "params": { "id": "which appointment" }
   },
   "updateEvent": {
-    "what": "Change an appointment's name or moment; in a household only its maker or an admin can.",
+    "what": "Change the name or moment of an appointment you made.",
     "params": { "id": "which appointment", "title": "the new name", "when": "the new moment" }
   },
   "shareEvent": {

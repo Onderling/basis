@@ -879,7 +879,7 @@ export function buildSkills({ bundleResolver, circlesProvider, circleRoleOf = nu
         throw err;
       }
     }, {
-      description: 'Patch body fields on an existing task (text, notes, dueAt, …); paused/archived circles blocked.',
+      description: 'Patch body fields on an existing task (text, notes, dueAt, …); its maker, a coordinator or an admin; paused/archived circles blocked.',
       visibility:  'authenticated',
     }),
 

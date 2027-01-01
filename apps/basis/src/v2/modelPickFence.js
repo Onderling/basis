@@ -40,7 +40,8 @@ const NEVER = new Set(NEVER_MODEL_PICKS);
  * door (it imports one of `MODEL_DOOR_PARTS`) is in this list, or the guard is red; `modelPickGate.test.js` drives
  * each `door` named here. `role`: `door` (a place a person talks to a model), `composer` (wires a door; its turns go
  * through that door), `engine` (the shared composition, an adapter over it included), `eval` (a developer's
- * measurement over a stand-in dispatch; reaches no waist).
+ * measurement over a stand-in dispatch; reaches no waist), `package-door` (a `ChatAgent` over its own handlers, which
+ * no shell composes).
  */
 export const MODEL_PICK_DOORS = Object.freeze([
   { file: 'apps/basis/src/assistant/plusDoor.js', role: 'door', door: 'plus' },                          // the "+", web and phone
@@ -55,10 +56,15 @@ export const MODEL_PICK_DOORS = Object.freeze([
   { file: 'apps/basis/src/v2/interpretCommand.js', role: 'engine' },
   { file: 'apps/basis/src/v2/circleTurn.js', role: 'engine' },                                           // an adapter over the engine
   { file: 'apps/basis/scripts/assistant-eval.mjs', role: 'eval' },
+  { file: 'apps/basis/scripts/circle-bot-smoke.mjs', role: 'eval' },                                    // a live smoke of the turn adapter
+  // a ChatAgent over an app's own handlers (no Basis waist): a package's door, reached by no shell; a shell that
+  // imports one names it here first (the guard), and it then needs a door case
+  { file: 'apps/pinboard/src/chat/llmChat.js', role: 'package-door' },
+  { file: 'examples/manifest-host-demo/scenario.js', role: 'package-door' },
 ].map(Object.freeze));
 
 /** What a file imports when it composes a model door: the interpreter, the engine, or a door built on them. */
-export const MODEL_DOOR_PARTS = Object.freeze(['interpretToCommand', 'createAssistantEngine', 'createCircleDispatch', 'createPlusDoor', 'createTelegramRunner', 'composeCircleRunner']);
+export const MODEL_DOOR_PARTS = Object.freeze(['interpretToCommand', 'createAssistantEngine', 'createCircleDispatch', 'createCircleTurn', 'createPlusDoor', 'createTelegramRunner', 'composeCircleRunner', 'createLlmChat']);
 
 /** The op of a catalogue entry (an entry is `{op, appOrigin}` or the op itself). */
 function opOf(entry) { return entry && entry.op ? entry.op : entry; }
@@ -90,8 +96,9 @@ export function modelCalls(result) {
 }
 
 /**
- * The ops offered for a line, as the waist reads them: `<appOrigin>.<opId>` per tool handed to the model (an entry
- * without an app, a test's catalogue, as its bare op id).
+ * The ops offered for a line, as the waist reads them: `<appOrigin>.<opId>` per tool handed to the model. The waist
+ * compares that pair and nothing else, so an entry without an app is offered as `.<opId>` and matches only a call that
+ * names no app either (a bare op id never stands in for an app's op).
  * @param {Array<{id: string}>} tools   the tools handed to the model (their ids are the catalogue's keys)
  * @param {{opsById?: Map<string, object>}} catalogue
  * @returns {readonly string[]}
@@ -103,7 +110,7 @@ export function offeredOps(tools, catalogue) {
     const entry = opsById && typeof opsById.get === 'function' ? opsById.get(tool.id) : null;
     const op = opOf(entry);
     if (!op || !op.id) continue;
-    out.push(entry?.appOrigin ? `${entry.appOrigin}.${op.id}` : String(op.id));
+    out.push(`${entry?.appOrigin ?? ''}.${op.id}`);
   }
   return Object.freeze([...new Set(out)]);
 }
@@ -134,6 +141,23 @@ export function modelCtx(ctx, cmd) {
   return { ...rest, door: 'model', ...(Array.isArray(cmd?.offered) ? { offered: cmd.offered } : {}) };
 }
 
+// A door op's own calls (`doorOpOwnCtx`): marked with a value no other module can make.
+const DOOR_OP_OWN = Symbol('a door op\'s own call');
+
+/**
+ * The context for a call a door op makes ITSELF (the week overview reading the agenda, the toolbox listing its tools).
+ * The door op was the model's pick and the door-op waist checked it against the line's set; the reads it makes for its
+ * answer are its own code, not picks, so they go down marked as the op's own (the door stays `model`, so the person's
+ * own record reads them as before) and the waist does not judge them against the set. A call that is no model's passes
+ * unchanged. Only `assistantOps.js` makes one (the guard).
+ * @param {object} [ctx] @param {string} app @param {string} op   the door op the call is made for
+ */
+export function doorOpOwnCtx(ctx, app, op) {
+  if (!isModelCall(ctx)) return ctx;
+  const { offered: _set, ...rest } = ctx;
+  return { ...rest, [DOOR_OP_OWN]: `${app ?? ''}.${op ?? ''}` };
+}
+
 /** Does this call come from a model: it names the model door, or it carries an offered set. */
 export const isModelCall = (ctx) => Boolean(ctx && typeof ctx === 'object' && (ctx.door === 'model' || ctx.offered !== undefined));
 
@@ -146,11 +170,12 @@ export const isModelCall = (ctx) => Boolean(ctx && typeof ctx === 'object' && (c
  */
 export function modelCallRefusal({ app, op, ctx } = {}) {
   if (!isModelCall(ctx)) return null;
+  if (typeof ctx[DOOR_OP_OWN] === 'string') return null;   // a door op's own read, the op itself was judged
   const pair = `${app ?? ''}.${op ?? ''}`;
   if (NEVER.has(pair)) return refuse('door-map', 'never-a-model-pick');
   const offered = ctx.offered;
   if (!Array.isArray(offered)) return refuse('door-map', 'no-offered-set');
-  return offered.includes(pair) || offered.includes(String(op ?? '')) ? null : refuse('door-map', 'not-offered');
+  return offered.includes(pair) ? null : refuse('door-map', 'not-offered');
 }
 
 /** The words key a door says for a refusal of this check. */

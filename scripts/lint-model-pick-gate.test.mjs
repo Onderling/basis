@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { modelPickGateProblems, codeOnly, importsName } from './lint-model-pick-gate.mjs';
+import { modelPickGateProblems, codeOnly, importsName, callArgCounts } from './lint-model-pick-gate.mjs';
 
 const parts = ['interpretToCommand', 'createAssistantEngine'];
 const waists = [
@@ -24,7 +24,7 @@ describe('lint-model-pick-gate', () => {
   });
 
   it('a call to the one reader outside the interpreter is red', () => {
-    expect(run([{ file: 'apps/basis/src/v2/other.js', text: 'const calls = modelCalls(result);' }])[0]).toMatch(/calls modelCalls/);
+    expect(run([{ file: 'apps/basis/src/v2/other.js', text: 'const calls = modelCalls(result);' }])[0]).toMatch(/names modelCalls/);
     expect(run([{ file: 'apps/basis/src/v2/interpretCommand.js', text: 'const calls = modelCalls(result);' }])).toEqual([]);
   });
 
@@ -34,7 +34,7 @@ describe('lint-model-pick-gate', () => {
   });
 
   it('a Basis file that builds a ChatAgent is red', () => {
-    expect(run([{ file: 'apps/basis/src/v2/bot.js', text: "import { ChatAgent } from '@onderling/chat-agent';" }]).join('\n')).toMatch(/imports ChatAgent/);
+    expect(run([{ file: 'apps/basis/src/v2/bot.js', text: "import { ChatAgent } from '@onderling/chat-agent';" }]).join('\n')).toMatch(/names ChatAgent/);
   });
 
   it('a waist that stops asking, or an engine that names the model door by hand, is red', () => {
@@ -49,5 +49,59 @@ describe('lint-model-pick-gate', () => {
     expect(codeOnly("const u = 1; // result.toolCalls")).not.toContain('toolCalls');
     expect(importsName("import { a,\n  createAssistantEngine } from 'x';", 'createAssistantEngine')).toBe(true);
     expect(importsName("const createAssistantEngine = 1;", 'createAssistantEngine')).toBe(false);
+  });
+  // the shapes a review found green before (each is a way around the gate a new file could take)
+  describe('ways around it that are red', () => {
+    const allParts = ['interpretToCommand', 'createAssistantEngine', 'createCircleTurn', 'createLlmChat'];
+    const listed = [
+      { file: 'apps/basis/src/telegram/runner.js', role: 'door', door: 'box-chat' },
+      { file: 'apps/basis/web/v2/circleApp.js', role: 'door', door: 'circle-bot' },
+      { file: 'apps/basis/src/v2/assistantEngine.js', role: 'engine' },
+      { file: 'apps/basis/src/v2/circleTurn.js', role: 'engine' },
+    ];
+    const green = [
+      ...waists,
+      { file: 'apps/basis/src/telegram/runner.js', text: "import { createAssistantEngine } from '../v2/assistantEngine.js';\nrunDispatch(r, callFor(chatId, door));" },
+      { file: 'apps/basis/web/v2/circleApp.js', text: "import { createAssistantEngine } from '../../src/v2/assistantEngine.js';\nconst d = createReadyDispatch({});\nrunDispatch(route, rawCallSkill, door);" },
+      { file: 'apps/basis/src/v2/assistantEngine.js', text: 'export function createAssistantEngine() {}' },
+      { file: 'apps/basis/src/v2/circleTurn.js', text: 'export function createCircleTurn() {}' },
+    ];
+    const check = (files) => modelPickGateProblems(files, { doors: listed, parts: allParts });
+    const withNew = (text, file = 'apps/basis/src/v2/newDoor.js') => check([...green, { file, text }]);
+    const withDoor = (file, text) => check(green.map((f) => (f.file === file ? { ...f, text } : f)));
+
+    it('the declared shape is green', () => { expect(check(green)).toEqual([]); });
+
+    it.each([
+      ['a destructured read of the calls', 'const { toolCalls } = await llm.invoke(req);'],
+      ['a destructured single call', 'const { toolCall } = result;'],
+      ['a bracket read of the calls', "const calls = result['toolCalls'];"],
+      ['the one reader under an alias', "import { modelCalls as picks } from './modelPickFence.js';"],
+      ['the engine through a namespace import', "import * as eng from './assistantEngine.js'; eng.createAssistantEngine({});"],
+      ['a part module imported whole', "import * as eng from './assistantEngine.js'; eng.make({});"],
+      ['the engine through a dynamic import', "const { createAssistantEngine } = await import('./assistantEngine.js');"],
+      ['the turn adapter', "import { createCircleTurn } from './circleTurn.js';"],
+      ['a ChatAgent wrapper', "import { createLlmChat } from '@onderling/pinboard/chat';"],
+      ['a ChatAgent outside Basis', "import { ChatAgent } from '@onderling/chat-agent';", 'apps/pinboard/src/chat/other.js'],
+      ['a model op marked as a door op\'s own', "callSkill(app, op, args, doorOpOwnCtx(ctx, 'assistant', 'x'));"],
+      ['a script', "const { toolCalls } = r;", 'scripts/new-bot.mjs'],
+      ['a deploy file', "import { createAssistantEngine } from 'x';", 'deploy/box/bot.mjs'],
+      ['an example', "const { toolCalls } = r;", 'examples/demo/bot.js'],
+    ])('%s', (_name, text, file) => { expect(withNew(text, file)).not.toEqual([]); });
+
+    it('a listed door that drops the turn on its way to the waist is red', () => {
+      const web = 'apps/basis/web/v2/circleApp.js';
+      expect(withDoor(web, "createReadyDispatch({}); createAssistantEngine({ dispatch: (input) => runDispatch(resolve(input), rawCallSkill) });").join('\n')).toMatch(/runDispatch without the call's context/);
+      expect(withDoor(web, "createReadyDispatch({}); createAssistantEngine({ dispatch: (cmd) => go(cmd) });").join('\n')).toMatch(/drops the turn/);
+      expect(withDoor(web, "createReadyDispatch({}); runDispatch(r, raw, doorOnly());").join('\n')).toMatch(/doorOnly of nothing/);
+      expect(withDoor(web, "runDispatch(r, raw, door);").join('\n')).toMatch(/does not route through createReadyDispatch/);
+      expect(withDoor('apps/basis/src/telegram/runner.js', 'runDispatch(r, callSkill);').join('\n')).toMatch(/runDispatch without/);
+    });
+
+    it('counts a call\'s top-level arguments', () => {
+      expect(callArgCounts("runDispatch(scope(r, x), raw, { a: [1, 2], s: 'a,b' })", 'runDispatch')[0].count).toBe(3);
+      expect(callArgCounts('runDispatch(r, f(a, b))', 'runDispatch')[0].count).toBe(2);
+      expect(callArgCounts('x.runDispatch(r)', 'runDispatch')).toEqual([]);
+    });
   });
 });

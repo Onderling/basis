@@ -182,7 +182,10 @@ circle bot's answers are grounded, and how the two surface families compose.*
    A call a **model** made is judged here too: it carries the door `model` and the ops offered for its line, and
    the waist refuses one whose op was not offered, or that carries no set (deny by default). The interpreter is the
    one place that reads a provider's tool calls; `lint-model-pick-gate` keeps it the only one and every model door
-   declared (`apps/basis/src/v2/modelPickFence.js`).
+   declared (`apps/basis/src/v2/modelPickFence.js`). A pick answered later keeps its door: the circle bot's follow-up,
+   form, confirm and "which one?" run through the shared `createReadyDispatch` (`src/v2/readyDispatch.js`) and
+   `createClarifyingDispatch`, which hold the door with what waits for the person. A door op's own reads (the week
+   overview reading the agenda) go down marked as its own (`doorOpOwnCtx`), after the op itself was judged.
 5. **Functionality resolves** — wherever it lives: a local skill handler, a peer agent over a transport, an
    LLM, a read/write against the Solid pod, an MCP tool, or a scheduled job.
 6. **Result** — flows back to the invoking surface. Verify the *result*, not just that dispatch fired: a gate

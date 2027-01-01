@@ -273,6 +273,10 @@ export const SEAMS = Object.freeze([
   { id: 'primary-device-request', pattern: /primaryDevice\??\.requestFromSiblings|startQueueSiblings\(/, why: 'which device is the primary contact address — asked of the siblings at boot, so a claim made elsewhere reaches here' },
   { id: 'profile-facts-catchup', pattern: /profileFactsSync|startQueueSiblings\(/,                    why: "a profile's properties and disclosure, the same on every device holding that self" },
   { id: 'restore-finish-applies', pattern: /restoreFinishApplies\(/, shells: ['web', 'mobile'], why: 'an enrol from an offer is not a restore — "your circles are not here" would tell a person adding a device that their circles are gone' },
+  // A CIRCLE BOT'S RESOLVED COMMAND GOES THROUGH ONE ROUTE (`createReadyDispatch`, src/v2/readyDispatch.js): the
+  // follow-up, the form, the confirm and the refusal, with the door the command came by held by what waits for the
+  // person. The box has no circle bot form of its own (its runner holds its pending form with the door).
+  { id: 'circle-ready-dispatch', pattern: /createReadyDispatch\(\{/, shells: ['web', 'mobile'], why: 'a model\'s pick answered later (a form, a "which one?", a yes) still runs through the model\'s door, so the waist judges it against what its line was offered' },
   // A SCREEN'S DATA IS A HEAD: Vandaag's blocks kept current by the circles' changes and the event log (`screenHead.js`),
   // so a tab landing on a fresh head reads nothing. A shell that materialized per landing paid the whole read every time
   // (a phone: calendar.listEvents ×6 + tasks.listOpen ×3 per Vandaag landing). The box paints no screen.

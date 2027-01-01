@@ -378,18 +378,22 @@ export function createPlusDoor({
     admin: { users: async () => (thread ? [{ id: thread, channel: 'app' }] : []) },
   });
   const DOOR_OP_IDS = new Set((assistantManifest.operations ?? []).map((o) => o.id));
-  const runDoorOp = async (opId, args = {}, thread = threadId) => {
-    const r = await doorOpsFor(thread)('assistant', opId, args, { threadId: thread });
+  // `door`: the door the op runs through (a card's yes: the model's, with what its line was offered; `plusCardDoor`)
+  const runDoorOp = async (opId, args = {}, thread = threadId, door = undefined) => {
+    const through = door && typeof door === 'object' ? door : (typeof door === 'string' ? { door } : {});
+    const r = await doorOpsFor(thread)('assistant', opId, args, { ...through, threadId: thread });
     const said = typeof r?.message === 'string' ? r.message : typeof r?.reply === 'string' ? r.reply : null;
     return r?.ok === false ? { error: (typeof r.error === 'object' ? r.error?.message : r.error) || t('circle.vandaag.plus_line_unread') } : said ? { done: said } : unread();
   };
   /** The card for a setting of this conversation a model picked, or null for a value the op does not have. `thread`: the
-   *  conversation it stood in, so the yes changes that one. */
-  const settingCard = (e, args = {}, thread = threadId) => {
+   *  conversation it stood in, so the yes changes that one; `offered`: what the model's line was offered, so the yes
+   *  is judged as the model's pick it is (the waist refuses a card with no set). */
+  const settingCard = (e, args = {}, thread = threadId, offered = null) => {
     const p = e?.op?.params?.[0];
     const value = p ? args?.[p.name] : undefined;
     if (!p || !(p.of ?? []).includes(value)) return null;
     return { line: currentLine, to: [{ circleId: OWN_DEVICES_SCOPE, name: '', own: true }], setting: e.op.id, value, thread, door: 'model',
+      ...(Array.isArray(offered) ? { offered } : {}),
       command: { appOrigin: e.appOrigin, opId: e.op.id, args: { [p.name]: value } } };
   };
   // what the "+" could place nowhere: marked (never a field on the answer the sheets paint) so `read` notes it
@@ -456,7 +460,7 @@ export function createPlusDoor({
     // the conversation's own settings (memory mode, language): the door's ops. The person's own words run at once; a
     // model's pick (and any door not known) is a card, since the memory is what the "+" keeps of them (forgetting it is never a model's tool)
     if (cmd && DOOR_OP_IDS.has(cmd.opId) && !settingRunsAtOnce(ctx?.door ?? lineDoor)) {
-      const card = settingCard(entryOf(cmd.opId), cmd.args, ctx?.id ?? threadId);
+      const card = settingCard(entryOf(cmd.opId), cmd.args, ctx?.id ?? threadId, ctx?.door === 'model' ? ctx.offered : null);
       outcome = card ? { card } : unread();
       return;
     }
@@ -740,7 +744,7 @@ export function createPlusDoor({
         if (memory && thread) memory.remember(thread, 'system', gone.error);
         return gone;
       }
-      const r = card?.setting ? { error: null, done: null, ...(await runDoorOp(card.setting, card.command?.args ?? {}, card.thread ?? undefined)) } : await run();
+      const r = card?.setting ? { error: null, done: null, ...(await runDoorOp(card.setting, card.command?.args ?? {}, card.thread ?? undefined, plusCardDoor(card))) } : await run();
       // ticked, and the line went out: what the person types for that place goes at once from now on. For every self
       // of the turn: a line goes at once only when the place is on the list of each (`placesUnasked`)
       if (remember && card?.mayRemember && !r?.error && typeof readAs === 'function') {

@@ -14,7 +14,7 @@ import { REMINDER_RULES_KEY, reminderRulesFrom, reminderRulesValue, reminderLaye
 import { layeredRules, reminderOccurrences } from './reminderOccurrences.js';
 import { upcoming } from './intentions.js';
 import { assistantManifest } from './assistantManifest.js';
-import { modelCallRefusal, MODEL_PICK_REFUSED_KEY } from './modelPickFence.js';
+import { modelCallRefusal, doorOpOwnCtx, MODEL_PICK_REFUSED_KEY } from './modelPickFence.js';
 /** The ops beyond a role's weight at the bot, each named with its reason on its row (`botException`). */
 const BOT_EXCEPTIONS = new Set(assistantManifest.operations.filter((o) => o.botException).map((o) => o.id));
 /**
@@ -428,7 +428,8 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
     // no `who`, and the words are a moment rather than reminder rules ("over 10 minuten"): a reminder of their own
     if (q && !usual && !layer && momentFromWords(words, { now: now(), tz: intentions.tz ?? 'UTC' })) return remindMineOp(person, args, tp);
     if (!q || (!usual && !layer)) return { ok: false, error: { code: 'invalid-argument', message: tp('circle.bot.remind_me_usage') } };
-    const asThem = (a, o, x) => callSkill(a, o, x, { ...ctx, caller: person, threadId: person }).catch(() => null);
+    // the op's own reads, not a model's picks (doorOpOwnCtx)
+    const asThem = (a, o, x) => callSkill(a, o, x, { ...doorOpOwnCtx(ctx, 'assistant', 'remindMe'), caller: person, threadId: person }).catch(() => null);
     const rows = (r) => (Array.isArray(r?.items) ? r.items : []);
     const seen = new Map();
     for (const e of rows(await asThem('calendar', 'listEvents', { days: 60 }))) if (e?.id) seen.set(e.id, e);
@@ -719,7 +720,7 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
       const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
       return d.getHours() || d.getMinutes() ? `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}` : day;
     };
-    const asThem = (a, o, x) => callSkill(a, o, x, ctx);
+    const asThem = (a, o, x) => callSkill(a, o, x, doorOpOwnCtx(ctx, 'assistant', 'weekOverview'));   // the op's own reads
     const itemsOf = (r) => (Array.isArray(r?.items) ? r.items : []);
     const labelOf = (i) => i?.label ?? i?.text ?? i?.title ?? '';
     const max = WEEK_OVERVIEW_MAX_ITEMS;
@@ -772,7 +773,7 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
     // the agenda's read runs from now: as many days as reach the end of the day asked about
     const days = Math.max(1, Math.ceil((new Date(y, m - 1, d + 1).getTime() - now()) / 86_400_000));
     const itemsOf = (r) => (Array.isArray(r?.items) ? r.items : []);
-    const asThem = (a, o, x) => callSkill(a, o, x, ctx).catch(() => null);
+    const asThem = (a, o, x) => callSkill(a, o, x, doorOpOwnCtx(ctx, 'assistant', 'weekOverview')).catch(() => null);   // the op's own reads
     const events = itemsOf(await asThem('calendar', 'listEvents', { days })).filter((e) => dayOf(e?.startsAt) === iso)
       .map((e) => ({ id: e.id, title: e.title ?? e.label, startsAt: e.startsAt, ...(e.comes ? { comes: e.comes } : {}), ...(e.everyone ? { everyone: true } : {}) }));
     const chores = itemsOf(await asThem('tasks', 'listOpen', {})).filter((c) => c?.dueAt && dayOf(c.dueAt) === iso)
@@ -1137,7 +1138,8 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
    * `<naam> aan`: the card (its name, address, words, what it receives) with Ja/Nee, asked in the admin's own private
    * chat; the Ja (`<naam> aan ja`) switches it on, from that chat only. `<naam> uit`: off. Calls the tools ops at the waist.
    */
-  async function toolboxOp(person, spec, ctx) {
+  async function toolboxOp(person, spec, doorCtx) {
+    const ctx = doorOpOwnCtx(doorCtx, 'assistant', 'assistant-toolbox');   // its calls to the tools app are its own
     if (!person) return { ok: false, error: 'unwired' };
     const tp = personT(person);
     const words = String(spec ?? '').trim().split(/\s+/).filter(Boolean);

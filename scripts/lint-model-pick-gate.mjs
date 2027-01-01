@@ -15,16 +15,24 @@
  *   4. No Basis source constructs a `ChatAgent` (a model door outside the gate).
  *   5. Both waists ask the check (`modelCallRefusal(` in realAgent.js and assistantOps.js), and the turn engine hands a
  *      model's pick on through `modelCtx` (never a bare `'model'` door without the offered set).
- *   6. EVERY LISTED DOOR HANDS THE TURN'S CONTEXT ON: in a `door` or `composer` file each `runDispatch(` has its
- *      context argument (three), no engine hook takes the turn and drops it (`dispatch: (cmd) =>`), and a circle
+ *   6. EVERY LISTED DOOR HANDS THE TURN'S CONTEXT ON: in a `door` or `composer` file each `runDispatch(` has a
+ *      real context argument (a third one that is not `{}`, `undefined` or `null`), no engine hook takes the command
+ *      and drops the turn (`dispatch: (cmd) =>`, `async (cmd) =>`, `(cmd, _ctx) =>`, `dispatch(cmd) {`), and a circle
  *      bot's door routes through the shared `createReadyDispatch` (the form, the confirm and the clarify keep the door).
+ *      RULE 6 IS A TRIPWIRE, NOT THE GATE: the model label is still opt-in. A call that reaches the waist with no door
+ *      is not known to be a model's and is not judged; rule 6 catches the common ways a door drops the label, not
+ *      every way (a hook given by name, `dispatch: handle`, or a context built by hand is not read).
+ *   7. The engine's files export only their pinned names (`ENGINE_EXPORTS`), no file imports another name from them,
+ *      no file re-exports a part under another name (`export { createAssistantEngine as makeBot }`), and nothing but the
+ *      fence's own module takes the fence whole (`import * as`): a new name for a way in would escape rule 3.
  * Scanned: every tracked source under apps/, packages/, scripts/, deploy/ and examples/ (tests skipped).
  *
  * What a regex cannot catch, said plainly: code that parses a call out of the reply's TEXT by itself
- * (`JSON.parse(result.replyText)`) and calls an op from it, or that builds a name at run time
- * (`ns['create' + 'PlusDoor']`). The waist still refuses such a call when it carries the model door; a call made
- * with no door at all is not known to be a model's. Review is the check there. The limit overall: repo code can always
- * be changed; this makes a removal fail CI and show in review.
+ * (`JSON.parse(result.replyText)`) and calls an op from it; a name built at run time (`ns['create' + 'PlusDoor']`,
+ * `result[k]` with `k = 'toolCall'`); a helper the provider package exports under a name of its own that hands a
+ * call out. The waist still refuses such a call when it carries the model door; a call made with no door at all is not
+ * known to be a model's. Review is the check there. The limit overall: repo code can always be changed; this makes a
+ * removal fail CI and show in review.
  *
  *   node scripts/lint-model-pick-gate.mjs
  */
@@ -41,6 +49,15 @@ const SELF = 'scripts/lint-model-pick-gate.mjs';
 const DECLARES = new Set([SELF, 'scripts/shell-seams.mjs']);
 const INTERPRETER = 'apps/basis/src/v2/interpretCommand.js';
 const DOOR_OP_WAIST = 'apps/basis/src/v2/assistantOps.js';
+/** The names the engine's files export. A new export is added here on purpose (and is a part when it composes a door). */
+const ENGINE_EXPORTS = {
+  'apps/basis/src/v2/assistantEngine.js': ['ASSISTANT_MEMORY_TURNS', 'ASSISTANT_TEMPERATURE', 'createAssistantEngine', 'assistantReplyText', 'interpretSystemFor', 'replyInHint', 'interpretHintsFor', 'loadAssistantItems'],
+  'apps/basis/src/v2/circleDispatch.js': ['createCircleDispatch', 'claimsResult', 'addressesBot', 'stripBotTag'],
+  'apps/basis/src/v2/interpretCommand.js': ['MAX_CALLS_PER_TURN', 'CONTEXT_MAX_CHARS', 'TURN_MARKER', 'DEFAULT_INTERPRET_SYSTEM', 'buildToolDescriptors', 'interpretToCommand', 'personsWords', 'looksLikeConfirmation', 'localNow'],
+  'apps/basis/src/v2/circleTurn.js': ['createCircleTurn'],
+};
+// the singular call destructured from a value, over one line or several (`const {\n toolCall,\n} = result`)
+const DESTRUCTURES_CALL = /\{[^{}]*\btoolCall\b[^{}]*\}\s*=(?!\s*[{=>])/g;
 const ENGINE = 'apps/basis/src/v2/circleDispatch.js';
 const WAISTS = ['apps/basis/src/core/agent/realAgent.js', 'apps/basis/src/v2/assistantOps.js'];
 /** The readers of provider tool calls allowed besides the fence, each with its reason. */
@@ -92,9 +109,38 @@ export function callArgCounts(code, name) {
       if (c === ',' && depth === 0) { args++; continue; }
       if (!/\s/.test(c)) any = true;
     }
-    out.push({ line: code.slice(0, m.index).split('\n').length, count: any ? args + 1 : 0, text: code.slice(m.index + m[0].length, i) });
+    const text = code.slice(m.index + m[0].length, i);
+    out.push({ line: code.slice(0, m.index).split('\n').length, count: any ? args + 1 : 0, text, args: splitArgs(text) });
   }
   return out;
+}
+
+/** A call's argument text split at its top-level commas (strings and brackets kept whole), each trimmed. */
+function splitArgs(text) {
+  const out = []; let depth = 0; let quote = null; let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
+    if (c === '"' || c === "'" || c === '`') quote = c;
+    else if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ',' && depth === 0) { out.push(text.slice(from, i).trim()); from = i + 1; }
+  }
+  const last = text.slice(from).trim();
+  if (last || out.length) out.push(last);
+  return out.filter((a, i, all) => a !== '' || i < all.length - 1);
+}
+
+/** The names a file exports (declarations, `export { a, b as c }` as the outside sees them, `export *` as '*'). */
+export function exportedNames(code) {
+  const names = [];
+  for (const m of code.matchAll(/\bexport\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([\w$]+)/g)) names.push(m[1]);
+  for (const m of code.matchAll(/\bexport\s*\{([^}]*)\}/g)) {
+    for (const part of m[1].split(',').map((x) => x.trim()).filter(Boolean)) names.push(part.split(/\s+as\s+/).pop().trim());
+  }
+  if (/\bexport\s*\*/.test(code)) names.push('*');
+  if (/\bexport\s+default\s+(?!(?:async\s+)?(?:function|class)\b)/.test(code)) names.push('default');
+  return names;
 }
 
 /**
@@ -114,6 +160,9 @@ export function modelPickGateProblems(files, { doors, parts }) {
     const lines = code.split('\n');
     // 1. one reader of provider tool calls
     if (file !== FENCE && !DECLARES.has(file) && !READERS.some((r) => r.re.test(file))) {
+      for (const m of code.matchAll(DESTRUCTURES_CALL)) {
+        if (m[0].includes('\n')) out.push(`${file}:${code.slice(0, m.index).split('\n').length}: reads a provider's tool call (destructured over several lines). Only modelPickFence.js reads them (modelCalls).`);
+      }
       lines.forEach((l, i) => {
         if (READS_CALLS.test(l)) out.push(`${file}:${i + 1}: reads a provider's tool calls (${l.trim().slice(0, 100)}). Only modelPickFence.js reads them (modelCalls), and only the interpreter calls it: take the model's picks from interpretToCommand through the turn engine, so the waist can judge them.`);
       });
@@ -142,14 +191,45 @@ export function modelPickGateProblems(files, { doors, parts }) {
     const role = doors.find((d) => d.file === file)?.role;
     if (role === 'door' || role === 'composer') {
       // three arguments, or the box's call bound to the turn's door (`callFor(chat, door)`, telegram/runner.js)
-      for (const { line, count, text } of callArgCounts(code, 'runDispatch')) {
-        if (count < 3 && !/^[^,]*,\s*callFor\s*\(\s*[\w$]+\s*,\s*[\w$.?]+\s*\)\s*$/.test(text)) out.push(`${file}:${line}: runDispatch without the call's context. Hand the turn's door down (doorOnly(ctx)), so the waist can judge a model's pick.`);
+      for (const { line, count, text, args } of callArgCounts(code, 'runDispatch')) {
+        const bound = count === 2 && /^[^,]*,\s*callFor\s*\(\s*[\w$]+\s*,\s*[\w$.?]+\s*\)\s*$/.test(text);
+        const empty = count >= 3 && /^(\{\s*\}|undefined|null|void 0)$/.test(args[2] ?? '');
+        if ((count < 3 && !bound) || empty) out.push(`${file}:${line}: runDispatch without the call's context${empty ? ` (${args[2]})` : ''}. Hand the turn's door down (doorOnly(ctx)), so the waist can judge a model's pick.`);
       }
+      const HOOK = '(?:dispatch|dispatchCommand|dispatchReady|peek)';
+      const ONE_PARAM = '\\(\\s*[\\w$]*\\s*(?:,\\s*_[\\w$]*\\s*)?\\)';   // (cmd), (), (cmd, _ctx)
+      const arrowHook = new RegExp(`\\b${HOOK}\\s*:\\s*(?:async\\s+)?(?:${ONE_PARAM}|[\\w$]+)\\s*=>`);
+      const methodHook = new RegExp(`(?:^|[{,;]\\s*|\\basync\\s+)${HOOK}\\s*${ONE_PARAM}\\s*\\{`);
       lines.forEach((l, i) => {
-        if (/\b(dispatch|dispatchCommand|dispatchReady|peek)\s*:\s*(\(\s*[\w$]+\s*\)|[\w$]+)\s*=>/.test(l)) out.push(`${file}:${i + 1}: an engine hook that takes the command and drops the turn (${l.trim().slice(0, 80)}). Take (cmd, ctx) and hand the door on.`);
+        if (arrowHook.test(l) || methodHook.test(l)) out.push(`${file}:${i + 1}: an engine hook that takes the command and drops the turn (${l.trim().slice(0, 80)}). Take (cmd, ctx) and hand the door on.`);
         if (/\bdoorOnly\s*\(\s*(undefined|null)?\s*\)/.test(l)) out.push(`${file}:${i + 1}: doorOnly of nothing: the call goes down with no door. Hand the turn's context.`);
       });
       if (doors.find((d) => d.file === file)?.door === 'circle-bot' && !/\bcreateReadyDispatch\s*\(/.test(code)) out.push(`${file}: a circle bot that does not route through createReadyDispatch (src/v2/readyDispatch.js), which keeps the door through the form, the confirm and the clarify.`);
+    }
+  }
+  // 7. the engine's exports pinned; no part under a new name
+  for (const [file, pinned] of Object.entries(ENGINE_EXPORTS)) {
+    const t = byFile.get(file);
+    if (t === undefined) continue;
+    const extra = exportedNames(codeOnly(t)).filter((n) => !pinned.includes(n));
+    if (extra.length) out.push(`${file}: exports ${extra.join(', ')}, not in the pinned list (ENGINE_EXPORTS, ${SELF}). A new export of the engine is added there on purpose; one that composes a door is also a part (MODEL_DOOR_PARTS).`);
+  }
+  const engineModule = (spec) => Object.keys(ENGINE_EXPORTS).find((f) => new RegExp(`/${path.posix.basename(f, '.js')}(\\.js)?$`).test(spec));
+  for (const { file, text } of files) {
+    if (TEST.some((re) => re.test(file)) || DECLARES.has(file)) continue;
+    const code = codeOnly(text);
+    // a name taken from an engine file that the engine does not export by its pinned names (a wrapper under a new name)
+    for (const m of code.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+      const mod = engineModule(m[2]);
+      if (!mod) continue;
+      const unknown = m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0].trim()).filter((n) => n && !ENGINE_EXPORTS[mod].includes(n));
+      if (unknown.length) out.push(`${file}: imports ${unknown.join(', ')} from ${mod}, not one of its pinned exports (ENGINE_EXPORTS). A new way into the engine is a part, named there and in MODEL_DOOR_PARTS.`);
+    }
+    // the fence taken whole: its mark maker could be reached by a name built at run time
+    if (file !== FENCE && /\bimport\s*\*\s*as\s+[\w$]+\s+from\s*['"][^'"]*\/modelPickFence(\.js)?['"]/.test(code)) out.push(`${file}: imports modelPickFence whole (import * as). Import the names it needs; the door op's mark is made only in assistantOps.js.`);
+    for (const m of code.matchAll(/\bexport\s*\{([^}]*)\}/g)) {
+      const renamed = parts.find((p) => new RegExp(`(^|[^\\w$])${p}\\s+as\\s+(?!${p}\\b)[\\w$]+`).test(m[1]));
+      if (renamed) out.push(`${file}: re-exports ${renamed} under another name. A part keeps its name, so the guard sees every file that composes it.`);
     }
   }
   for (const d of doors) if (!byFile.has(d.file)) out.push(`${FENCE}: MODEL_PICK_DOORS lists ${d.file}, which does not exist. Remove or correct the entry.`);

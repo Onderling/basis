@@ -141,16 +141,28 @@ export function modelCtx(ctx, cmd) {
   return { ...rest, door: 'model', ...(Array.isArray(cmd?.offered) ? { offered: cmd.offered } : {}) };
 }
 
-// A door op's own calls (`doorOpOwnCtx`): marked with a value no other module can make.
-const DOOR_OP_OWN = Symbol('a door op\'s own call');
+/**
+ * THE READS A DOOR OP MAKES FOR ITS OWN ANSWER, per door op (`<app>.<op>`), as the exact `<app>.<op>` pairs. A door op
+ * the model picked was judged at the door-op waist against the line's set; these reads are its own code, not picks. A
+ * pair that is not here is judged as any model call is, and a door op that writes through a nested call is not here
+ * at all (its nested calls go through the gate as they are).
+ */
+export const DOOR_OP_OWN_READS = Object.freeze({
+  'assistant.weekOverview': Object.freeze(['calendar.listEvents', 'lists.listLists', 'lists.listEntries', 'tasks.listOpen']),   // the week, and one day of it
+  'assistant.remindMe': Object.freeze(['calendar.listEvents', 'lists.listLists', 'lists.listEntries']),                       // what to set a reminder on
+});
+
+// A door op's own reads (`doorOpOwnCtx`): marked with the door op they are made for. The mark names a door op, never
+// the pairs: the waist reads the pairs from `DOOR_OP_OWN_READS`, so a mark copied onto another call (a spread, a
+// reflection) lets through at most those reads, and a mark naming anything else lets through nothing.
+const DOOR_OP_OWN = Symbol('a door op\'s own read');
 
 /**
- * The context for a call a door op makes ITSELF (the week overview reading the agenda, the toolbox listing its tools).
- * The door op was the model's pick and the door-op waist checked it against the line's set; the reads it makes for its
- * answer are its own code, not picks, so they go down marked as the op's own (the door stays `model`, so the person's
- * own record reads them as before) and the waist does not judge them against the set. A call that is no model's passes
- * unchanged. Only `assistantOps.js` makes one (the guard).
- * @param {object} [ctx] @param {string} app @param {string} op   the door op the call is made for
+ * The context for a read a door op makes ITSELF (the week overview reading the agenda). The door stays `model` (the
+ * person's own record reads it as before) and the call carries the door op it is made for; the waist lets it through
+ * only for a pair in `DOOR_OP_OWN_READS` for that op. A call that is no model's passes unchanged. Only `assistantOps.js`
+ * makes one (the guard).
+ * @param {object} [ctx] @param {string} app @param {string} op   the door op the read is made for
  */
 export function doorOpOwnCtx(ctx, app, op) {
   if (!isModelCall(ctx)) return ctx;
@@ -164,15 +176,17 @@ export const isModelCall = (ctx) => Boolean(ctx && typeof ctx === 'object' && (c
 /**
  * THE WAIST'S CHECK. `null` for a call that may go on; a refusal (`door-map`: the op is not on this door for a model)
  * for a model-origin call whose op was not offered for its line, for one that carries no offered set, and for a
- * never-op whatever the set says.
+ * never-op whatever the set or a door op's mark says. A door op's own read passes only for its declared pairs.
  * @param {{app: string, op: string, ctx?: object}} a
  * @returns {{layer: string, code: string}|null}
  */
 export function modelCallRefusal({ app, op, ctx } = {}) {
   if (!isModelCall(ctx)) return null;
-  if (typeof ctx[DOOR_OP_OWN] === 'string') return null;   // a door op's own read, the op itself was judged
   const pair = `${app ?? ''}.${op ?? ''}`;
   if (NEVER.has(pair)) return refuse('door-map', 'never-a-model-pick');
+  // a door op's own read: only a pair that op is declared to read (the op itself was judged at the door-op waist)
+  const own = ctx[DOOR_OP_OWN];
+  if (typeof own === 'string' && Object.prototype.hasOwnProperty.call(DOOR_OP_OWN_READS, own) && DOOR_OP_OWN_READS[own].includes(pair)) return null;
   const offered = ctx.offered;
   if (!Array.isArray(offered)) return refuse('door-map', 'no-offered-set');
   return offered.includes(pair) ? null : refuse('door-map', 'not-offered');

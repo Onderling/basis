@@ -20,7 +20,7 @@ import { InMemoryBridge } from '@onderling/chat-agent';
 import { VaultMemory } from '@onderling/vault';
 import { parseOpenAIChatResponse } from '@onderling/llm-client/providers/ollama';
 import { interpretToCommand, buildToolDescriptors } from '../../src/v2/interpretCommand.js';
-import { MODEL_PICK_DOORS, modelCalls, offeredOps, stampModelPick, modelCallRefusal, isModelCall } from '../../src/v2/modelPickFence.js';
+import { MODEL_PICK_DOORS, DOOR_OP_OWN_READS, doorOpOwnCtx, modelCalls, offeredOps, stampModelPick, modelCallRefusal, isModelCall } from '../../src/v2/modelPickFence.js';
 import { createAssistantEngine } from '../../src/v2/assistantEngine.js';
 import { createTelegramRunner } from '../../src/telegram/runner.js';
 import { withAssistantOps } from '../../src/v2/assistantOps.js';
@@ -350,6 +350,23 @@ describe('an offered pick still runs, and a person\'s call is not judged', () =>
     expect(modelCallRefusal({ app: 'lists', op: 'addToList', ctx: { door: 'model' } })?.code).toBe('no-offered-set');
     expect(modelCallRefusal({ app: 'lists', op: 'addToList', ctx: { door: 'model', offered: ['lists.listLists'] } })?.code).toBe('not-offered');
     expect(modelCallRefusal({ app: 'lists', op: 'addToList', ctx: { door: 'tap', offered: [] } })?.code).toBe('not-offered');
+    // a door op's own read passes only for the pairs that op declares; never a write, never a never-op, never a
+    // mark copied onto another call or naming an op with no declared reads
+    const line = { door: 'model', offered: ['assistant.weekOverview'] };
+    const own = doorOpOwnCtx(line, 'assistant', 'weekOverview');
+    for (const pair of DOOR_OP_OWN_READS['assistant.weekOverview']) {
+      const [app, op] = pair.split('.');
+      expect(modelCallRefusal({ app, op, ctx: own })).toBe(null);
+      expect(modelCallRefusal({ app, op, ctx: line })?.code).toBe('not-offered');
+    }
+    expect(modelCallRefusal({ app: 'lists', op: 'addToList', ctx: own })?.code).toBe('no-offered-set');
+    expect(modelCallRefusal({ app: 'assistant', op: 'assistant-screen-approve', ctx: own })?.code).toBe('never-a-model-pick');
+    expect(modelCallRefusal({ app: 'assistant', op: 'assistant-screen-approve', ctx: { ...own, offered: ['assistant.assistant-screen-approve'] } })?.code).toBe('never-a-model-pick');
+    const [mark] = Object.getOwnPropertySymbols(own);
+    expect(modelCallRefusal({ app: 'lists', op: 'addToList', ctx: { door: 'model', [mark]: 'lists.addToList' } })?.code).toBe('no-offered-set');
+    expect(modelCallRefusal({ app: 'calendar', op: 'listEvents', ctx: doorOpOwnCtx(line, 'assistant', 'assistant-toolbox') })?.code).toBe('no-offered-set');
+    expect(modelCallRefusal({ app: 'tasks', op: 'listOpen', ctx: doorOpOwnCtx(line, 'assistant', 'remindMe') })?.code).toBe('no-offered-set');
+    expect(doorOpOwnCtx({ door: 'tap' }, 'assistant', 'weekOverview')).toEqual({ door: 'tap' });
     // a bare op id never stands in for an app's op
     expect(modelCallRefusal({ app: 'lists', op: 'addToList', ctx: { door: 'model', offered: ['addToList'] } })?.code).toBe('not-offered');
     expect(modelCallRefusal({ app: 'assistant', op: 'assistant-screen-approve', ctx: { door: 'model', offered: ['assistant.assistant-screen-approve'] } })?.code).toBe('never-a-model-pick');

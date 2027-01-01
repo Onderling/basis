@@ -1138,8 +1138,7 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
    * `<naam> aan`: the card (its name, address, words, what it receives) with Ja/Nee, asked in the admin's own private
    * chat; the Ja (`<naam> aan ja`) switches it on, from that chat only. `<naam> uit`: off. Calls the tools ops at the waist.
    */
-  async function toolboxOp(person, spec, doorCtx) {
-    const ctx = doorOpOwnCtx(doorCtx, 'assistant', 'assistant-toolbox');   // its calls to the tools app are its own
+  async function toolboxOp(person, spec, ctx) {
     if (!person) return { ok: false, error: 'unwired' };
     const tp = personT(person);
     const words = String(spec ?? '').trim().split(/\s+/).filter(Boolean);

@@ -185,7 +185,8 @@ circle bot's answers are grounded, and how the two surface families compose.*
    declared (`apps/basis/src/v2/modelPickFence.js`). A pick answered later keeps its door: the circle bot's follow-up,
    form, confirm and "which one?" run through the shared `createReadyDispatch` (`src/v2/readyDispatch.js`) and
    `createClarifyingDispatch`, which hold the door with what waits for the person. A door op's own reads (the week
-   overview reading the agenda) go down marked as its own (`doorOpOwnCtx`), after the op itself was judged.
+   overview reading the agenda) go down marked as its own (`doorOpOwnCtx`), after the op itself was judged; the waist
+   lets a marked call through only for the reads that op declares (`DOOR_OP_OWN_READS`), never for a never-op.
 5. **Functionality resolves** — wherever it lives: a local skill handler, a peer agent over a transport, an
    LLM, a read/write against the Solid pod, an MCP tool, or a scheduled job.
 6. **Result** — flows back to the invoking surface. Verify the *result*, not just that dispatch fired: a gate

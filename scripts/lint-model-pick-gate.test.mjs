@@ -89,6 +89,32 @@ describe('lint-model-pick-gate', () => {
       ['an example', "const { toolCalls } = r;", 'examples/demo/bot.js'],
     ])('%s', (_name, text, file) => { expect(withNew(text, file)).not.toEqual([]); });
 
+    it.each([
+      ['an async hook that drops the turn', 'dispatch: async (input) => rawCallSkill(app, input.opId, input.args)'],
+      ['a hook that names the turn and ignores it', 'dispatch: (input, _ctx) => rawCallSkill(app, input.opId, input.args)'],
+      ['a method shorthand hook', 'dispatch(input) { return rawCallSkill(app, input.opId, input.args); }'],
+      ['an async method shorthand hook', 'async peek(input) { return rawCallSkill(app, input.opId, input.args); }'],
+      ['runDispatch with an empty context', 'dispatch: (input, ctx) => runDispatch(resolve(input), rawCallSkill, {})'],
+      ['runDispatch with an undefined context', 'execute: (route, door) => runDispatch(route, rawCallSkill, undefined)'],
+    ])('in a listed door: %s', (_name, hook) => {
+      const out = withDoor('apps/basis/web/v2/circleApp.js', `createReadyDispatch({}); createAssistantEngine({ ${hook} });`);
+      expect(out.join('\n')).toMatch(/drops the turn|runDispatch without the call's context/);
+    });
+
+    it('a hook that takes the turn and hands it on stays green', () => {
+      expect(withDoor('apps/basis/web/v2/circleApp.js', 'createReadyDispatch({}); createAssistantEngine({ dispatch: (input, ctx) => runDispatch(resolve(input), rawCallSkill, doorOnly(ctx)) });')).toEqual([]);
+      expect(withDoor('apps/basis/web/v2/circleApp.js', 'createReadyDispatch({}); createAssistantEngine({ async dispatch(input, ctx) { return go(input, ctx); } });')).toEqual([]);
+    });
+
+    it('the engine\'s exports are pinned; a part is never re-exported under another name', () => {
+      expect(check(green.map((f) => (f.file === 'apps/basis/src/v2/circleTurn.js' ? { ...f, text: 'export function createCircleTurn() {}\nexport const makeBot = createCircleTurn;' } : f))).join('\n')).toMatch(/exports makeBot, not in the pinned list/);
+      expect(withNew("export { createAssistantEngine as makeBot } from './v2/assistantEngine.js';", 'apps/basis/src/index.js').join('\n')).toMatch(/re-exports createAssistantEngine under another name/);
+      expect(withNew("import { makeBot } from './assistantEngine.js';").join('\n')).toMatch(/imports makeBot from/);
+      expect(withNew("import { buildToolDescriptors } from './interpretCommand.js';")).toEqual([]);
+      expect(withNew("import * as f from './modelPickFence.js';").join('\n')).toMatch(/imports modelPickFence whole/);
+      expect(withNew('const {\n  toolCall,\n} = result;').join('\n')).toMatch(/destructured over several lines/);
+    });
+
     it('a listed door that drops the turn on its way to the waist is red', () => {
       const web = 'apps/basis/web/v2/circleApp.js';
       expect(withDoor(web, "createReadyDispatch({}); createAssistantEngine({ dispatch: (input) => runDispatch(resolve(input), rawCallSkill) });").join('\n')).toMatch(/runDispatch without the call's context/);

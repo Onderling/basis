@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOOKS } from '@onderling-app/basis';
+import { LOOKS, START_LINE_AGENT_WAIT_MS, START_LOGO_PHONE_DISC, startLogo } from '@onderling-app/basis';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel) => readFileSync(path.join(here, '..', rel), 'utf-8');
@@ -58,5 +58,141 @@ describe('the phone start', () => {
     // after the splash, until React Native draws, the app's own window shows the start too (seen white on the Samsung)
     const appTheme = res('values/styles.xml').match(/<style name="AppTheme"[\s\S]*?<\/style>/)?.[0] ?? '';
     expect(appTheme).toMatch(/windowBackground">@drawable\/ic_launcher_background</);
+  });
+});
+
+// Android 12 and later draw a splash icon without its own plate at 288 dp for the drawing's 108-unit viewport (only the
+// middle 72 units, a 192 dp circle, show). The window behind the app (ic_launcher_background) draws the same drawing at
+// the same 288 dp, so Android's two starts are one; the cover's first frame is the third, from START_LOGO_PHONE_DISC.
+const SPLASH_ICON_DP = 288;
+const VIEWPORT = 108;
+const dp = (units) => (units * SPLASH_ICON_DP) / VIEWPORT;
+const near = (a, b) => Math.abs(a - b) < 0.01;
+
+describe('the hand-over from Android\'s start to the cover does not move', () => {
+  it('the splash drawing is the shared phone logo: disc, hairline and line, in the same place and size', () => {
+    const xml = res('drawable/start_logo.xml');
+    expect(xml).toMatch(new RegExp(`android:width="${SPLASH_ICON_DP}dp" android:height="${SPLASH_ICON_DP}dp"`));
+    expect(xml).toMatch(new RegExp(`android:viewportWidth="${VIEWPORT}" android:viewportHeight="${VIEWPORT}"`));
+    const bg = res('drawable/ic_launcher_background.xml');
+    expect(bg).toMatch(new RegExp(`android:width="${SPLASH_ICON_DP}dp" android:height="${SPLASH_ICON_DP}dp" android:drawable="@drawable/start_logo"`));
+
+    // the logo centred on any screen; the drawing is centred on the screen too, so compare from the centre
+    const W = 400; const H = 860;
+    const { disc, line } = startLogo({ width: W, height: H, disc: START_LOGO_PHONE_DISC });
+    expect(disc.size).toBe(START_LOGO_PHONE_DISC);
+    const stroke = Number(xml.match(/strokeWidth="([\d.]+)"/)?.[1]);
+    const r = Number(xml.match(/pathData="M54,[\d.]+a([\d.]+),/)?.[1]);
+    expect(stroke > 0 && r > 0, 'the ring as a stroked circle').toBe(true);
+    // the cover's disc: a 1-point border inside its box, so the stroke's middle is half a point in
+    expect(near(dp(stroke), 1), `hairline ${dp(stroke)} dp`).toBe(true);
+    expect(near(dp(r), disc.size / 2 - 0.5), `ring radius ${dp(r)} dp`).toBe(true);
+
+    const rect = xml.match(/fillColor="@color\/start_ink" android:pathData="M([\d.]+),([\d.]+)h([\d.]+)v([\d.]+)h-[\d.]+z"/);
+    expect(rect, 'the line as a rectangle').toBeTruthy();
+    const [x, y, w, h] = rect.slice(1).map(Number);
+    const centreX = W / 2; const centreY = H / 2;
+    expect(near(dp(x - 54), line.left - centreX), 'line left').toBe(true);
+    expect(near(dp(y - 54), line.top - centreY), 'line top').toBe(true);
+    expect(near(dp(w), line.width), 'line width').toBe(true);
+    expect(near(dp(h), line.height), 'line height').toBe(true);
+  });
+
+  it('the cover draws the logo from the first frame, on the screen\'s centre, at the phone logo\'s one size', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/START_LOGO_PHONE_DISC/);
+    expect(cover).toMatch(/Dimensions\.get\('screen'\)/);
+    // its place from startCoverPlace (test/startCoverPlace.test.js), never its measured box: measureInWindow answers
+    // from below the status bar, and the logo stepped down by it on the Fairphone
+    expect(cover).toMatch(/startCoverPlace\(\{ display: Dimensions\.get\('screen'\), window: Dimensions\.get\('window'\), box, barTop: state\.barTop \}\)/);
+    expect(cover).not.toMatch(/display\.height \/ 2 - /);
+    // one floor for the start, not one per mount (App.js mounts the cover again when the first screen is known)
+    expect(cover).toMatch(/if \(_floor === null\) \{ _floor = setTimeout\(leaveStartLine, START_LINE_WAIT_MS\)/);
+    // no frame of bare paper before the logo
+    expect(cover).not.toMatch(/: <View style=\{\[StyleSheet\.absoluteFill, \{ backgroundColor: theme\.color\.paper \}\]\} \/>/);
+  });
+
+  it('the move runs on the native driver: transform and opacity only', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/useNativeDriver: true/);
+    expect(cover).not.toMatch(/useNativeDriver: false/);
+    for (const prop of ['left', 'top', 'width', 'height', 'backgroundColor']) {
+      expect(cover, `${prop} is not animated`).not.toMatch(new RegExp(`\\b${prop}: along\\(`));
+    }
+    expect(cover).toMatch(/translateY: along\(/);
+    expect(cover).toMatch(/scaleX: along\(/);
+  });
+
+  it('the status bar after the splash is the splash\'s: see-through over the paper, icons by light or dark, from the first native frame', () => {
+    const appTheme = res('values/styles.xml').match(/<style name="AppTheme"[\s\S]*?<\/style>/)?.[0] ?? '';
+    expect(appTheme).toMatch(/statusBarColor">@android:color\/transparent</);
+    expect(appTheme).toMatch(/windowLightStatusBar">@bool\/start_light_bars</);
+    expect(res('values/bools.xml')).toMatch(/<bool name="start_light_bars">true<\/bool>/);
+    expect(res('values-night/bools.xml')).toMatch(/<bool name="start_light_bars">false<\/bool>/);
+    // the app draws under the status bar from the start (expo-status-bar's translucent default does the same later)
+    const activity = read('android/app/src/main/java/org/onderling/basis/MainActivity.kt');
+    expect(activity).toMatch(/window\.setStatusBarTranslucency\(true\)/);
+  });
+});
+
+describe('the splash leaves without a fade, and the move waits for the first screen\'s content', () => {
+  it('Android 12+ hands the splash to the app, which removes it at once (no exit fade, so the line never dims)', () => {
+    const activity = read('android/app/src/main/java/org/onderling/basis/MainActivity.kt');
+    expect(activity).toMatch(/Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.S/);
+    expect(activity).toMatch(/splashScreen\.setOnExitAnimationListener \{ view -> view\.remove\(\) \}/);
+  });
+
+  it('the line lands only when the bar is laid out AND the first screen has its content (or the boot failed)', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/export function startScreenReady\(\)/);
+    expect(cover).toMatch(/createStartLanding\(\(barTop, why\) => setState\(\{ at: 'land', barTop, why \}\)\)/);
+    // the move starts after the UI thread has drawn the screen it lands on (two frames), not inside its mount
+    expect(cover).toMatch(/requestAnimationFrame\(\(\) => \{ raf = requestAnimationFrame\(/);
+    const launcher = read('src/screens/v2/CircleLauncherScreen.js');
+    expect(launcher).toMatch(/import \{ landStartLine, startScreenBare, startScreenReady \} from '\.\.\/\.\.\/rn\/StartLineCover\.js';/);
+    // ready = the circles read through the agent, or a boot that failed
+    expect(launcher).toMatch(/useEffect\(\(\) => \{ if \(bootError\) startScreenReady\(\); \}, \[bootError\]\);/);
+  });
+
+  it('a first read without the agent lands as it is: no wait (the shared gate\'s bare)', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/export function startScreenBare\(\) \{\n\s+_landing\.bare\(\);/);
+    const launcher = read('src/screens/v2/CircleLauncherScreen.js');
+    expect(launcher).toMatch(/if \(resolveSkill\) startScreenReady\(\); else startScreenBare\(\);/);
+    // the mark says which landing it was, for the timing runs
+    expect(cover).toMatch(/bootMark\('start\.land', \{ why: state\.why \}\)/);
+  });
+});
+
+describe('the agent boots after the line has started its move', () => {
+  it('App.js waits for afterStartLine before the agent\'s boot, and the wait has a cap', () => {
+    const app = read('App.js');
+    const i = app.indexOf('await afterStartLine();');
+    expect(i).toBeGreaterThan(0);
+    expect(app.indexOf("bootMark('agent.boot');")).toBeGreaterThan(i);
+    expect(app.indexOf('await bootAgentBundle(')).toBeGreaterThan(i);
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/afterStartLine\(\{ capMs = START_LINE_AGENT_WAIT_MS \} = \{\}\)/);
+    expect(START_LINE_AGENT_WAIT_MS).toBeGreaterThan(0);
+    expect(START_LINE_AGENT_WAIT_MS).toBeLessThanOrEqual(1500);
+    expect(cover).toMatch(/new Promise\(\(r\) => \{ cap = setTimeout\(r, capMs\); \}\)/);
+  });
+
+  it('every way the start ends settles the wait: the move started, no move (less motion), the cover gone', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/if \(next\.at === 'gone'\) settle\(\);/);
+    expect(cover).toMatch(/if \(!startLinePlays\(\{ reducedMotion: !!reducedMotion \}\)\) \{ setDone\(true\); settle\(\); return; \}/);
+    expect(cover).toMatch(/useNativeDriver: true \}\)\.start\([^\n]*\n\s+settle\(\);/);
+  });
+});
+
+describe('the bundle\'s first moment is marked apart from the app\'s', () => {
+  it('index.js imports src/bootFirst.js before anything else and marks bundle.start before js.start', () => {
+    const index = read('index.js');
+    const firstImport = index.match(/^import [^\n]+$/m)?.[0];
+    expect(firstImport).toBe("import './src/bootFirst.js';");
+    expect(index.indexOf("bootMark('bundle.start', {}, bundleStartAt());")).toBeGreaterThan(0);
+    expect(index.indexOf("bootMark('bundle.start'")).toBeLessThan(index.indexOf("bootMark('js.start')"));
+    expect(read('src/bootFirst.js')).not.toMatch(/^import /m);
   });
 });

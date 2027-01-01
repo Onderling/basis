@@ -7,6 +7,7 @@ import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
+import com.facebook.react.views.view.setStatusBarTranslucency
 
 import expo.modules.ReactActivityDelegateWrapper
 
@@ -17,6 +18,16 @@ class MainActivity : ReactActivity() {
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
     super.onCreate(null)
+    // The app draws under the status bar from its first frame, as the start (the splash, then the window) shows it, so
+    // the start's cover lies on the same centre; expo-status-bar's translucent default asks the same later, so nothing
+    // moves when it does.
+    window.setStatusBarTranslucency(true)
+    // Android 12 and later: without a listener the system fades its splash out while it fades the app in, so the start's
+    // line dims for a moment although both draw it in the same place. With one, the splash is handed to the app at its
+    // first frame and removed at once: the window behind it and the start's cover draw the same logo, so nothing moves.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      splashScreen.setOnExitAnimationListener { view -> view.remove() }
+    }
   }
 
   /**

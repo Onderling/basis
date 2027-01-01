@@ -75,22 +75,18 @@ export default function CircleScreenView({ blocks = null, refreshing = false, on
   }
   return (
     <View testID="circle-screen">
-      {/* δ.1 — refresh pip shown when rendering cached blocks while a
-         fresh materialize runs in the background.  Static glyph; muted
-         tone so it doesn't compete with the page body. */}
-      {refreshing ? (
-        <Text
-          style={styles.refreshing}
-          accessibilityLabel={t('circle.screen.refreshing')}
-          testID="circle-screen-refreshing"
-        >
-          {`⟳ ${t('circle.screen.refreshing')}`}
-        </Text>
-      ) : null}
       {blocks.map((block) => (
         <BlockSection key={block.blockId} block={block} onAction={onAction} onEmbedOpen={onEmbedOpen} onMore={onMore} circleId={circleId}
           highlightRef={highlightRef} highlightRowRef={highlightRowRef} onHighlightLayout={onHighlightLayout} />
       ))}
+      {/* the refresh pip while cached blocks show and a fresh read runs: a glyph in the top-right corner, OUT of the
+          flow (web twin: circle.css .circle-screen__refreshing), so nothing moves when it goes; drawn after the blocks
+          so it stands over them. The word is its label. */}
+      {refreshing ? (
+        <View style={styles.refreshing} pointerEvents="none">
+          <Text style={styles.refreshingGlyph} accessibilityLabel={t('circle.screen.refreshing')} testID="circle-screen-refreshing">⟳</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -671,7 +667,8 @@ function pickRowText(row) {
 const makeStyles = (theme) => StyleSheet.create({
   empty:           { color: theme.color.inkSoft, fontStyle: 'italic', textAlign: 'center', paddingVertical: 24, paddingHorizontal: 12 },
   // δ.1 — refresh pip: muted, small, right-aligned above the block list.
-  refreshing:      { color: theme.color.inkSoft, fontSize: 11, opacity: 0.6, textAlign: 'right', marginBottom: 4 },
+  refreshing:      { position: 'absolute', top: 0, right: 0 },
+  refreshingGlyph: { color: theme.color.inkSoft, fontSize: 11, opacity: 0.6 },
   block:           { padding: 14, marginBottom: 10, borderWidth: 1, borderColor: theme.color.line, borderRadius: 10, backgroundColor: theme.color.card },
   // the set-up strip is its own card: no box around it (it was a box inside an empty box)
   block_onboarding: { padding: 0, borderWidth: 0, backgroundColor: 'transparent' },

@@ -1,4 +1,8 @@
-// CRITICAL: polyfills MUST be the first import (Hermes resolves crypto
+// The bundle's first moment, before anything else evaluates (src/bootFirst.js: it imports nothing, so it may precede
+// the polyfills below).
+import './src/bootFirst.js';
+
+// CRITICAL: polyfills MUST be the first import that reaches any other module (Hermes resolves crypto
 // at module-load time; later imports that need crypto.getRandomValues,
 // globalThis.Buffer, Blob.arrayBuffer / .text, or Blob constructor for
 // ArrayBuffer parts will crash silently if this lands second).  Same
@@ -15,10 +19,13 @@ import { registerRootComponent } from 'expo';
 
 import App from './App.js';
 import { attachTestBuildLogMirror, bootMark, startStallWatch } from '@onderling-app/basis';
+import { bundleStartAt } from './src/bootFirst.js';
 
 // A test APK built with EXPO_PUBLIC_TEST_BUILD=1 mirrors the logger's PII-safe lines to logcat; any other
 // build attaches nothing (the flag is in no committed env or config).
 if (attachTestBuildLogMirror(process.env.EXPO_PUBLIC_TEST_BUILD)) startStallWatch();
+// the timeline starts where the bundle did: js.start's dt is then the static import graph's evaluation
+bootMark('bundle.start', {}, bundleStartAt());
 bootMark('js.start');
 
 // Background-fetch task definition — MUST be at JS-bundle load time per Expo's

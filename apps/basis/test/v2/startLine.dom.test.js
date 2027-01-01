@@ -89,6 +89,7 @@ describe('the web paints the start (web/v2/startScreen.js)', () => {
     motion(true);
     const animate = vi.fn();
     document.querySelector('.start-line__line').animate = animate;
+    mod.startScreenReady();
     mod.landStartLine(bar(700));
     expect(animate).not.toHaveBeenCalled();
     expect(document.getElementById('start-line')).toBeNull();
@@ -102,6 +103,7 @@ describe('the web paints the start (web/v2/startScreen.js)', () => {
         document.querySelector(sel).animate = () => ({ finished: new Promise(() => {}) });
       }
       const el = document.getElementById('start-line');
+      mod.startScreenReady();
       mod.landStartLine(bar(700));
       expect(el.style.pointerEvents).not.toBe('none');
       vi.advanceTimersByTime(START_LINE_MS * START_LINE_TAPS_FROM - 1);
@@ -120,6 +122,8 @@ describe('the web paints the start (web/v2/startScreen.js)', () => {
       document.querySelector(sel).animate = (frames, timing) => { calls.push({ sel, frames, timing }); return { finished }; };
     }
     mod.landStartLine(bar(700));
+    expect(calls).toEqual([]);   // the bar alone moves nothing: the first screen has no content yet
+    mod.startScreenReady();
     mod.landStartLine(bar(700));   // a later paint of the bar moves nothing
     expect(calls.map((c) => c.sel)).toEqual(['.start-line__line', '.start-line__disc', '.start-line__paper']);
     const line = calls[0];

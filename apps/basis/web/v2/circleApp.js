@@ -908,7 +908,7 @@ import { askStateIn, sendOfferingAsk } from '../../src/v2/offeringAskForm.js';
 import { memberPersonaView, selfViewSplit } from '../../src/v2/memberCards.js';
 import { renderCircleLauncher, launcherIsShowing } from './circleLauncher.js';
 import { renderCircleTabBar, hideCircleTabBar } from './circleTabBar.js';
-import { armStartLine, landStartLine, leaveStartLine } from './startScreen.js';
+import { armStartLine, landStartLine, leaveStartLine, startScreenReady } from './startScreen.js';
 import { renderCircleSettings } from './circleSettings.js';
 import { circleOwnPatch } from '../../src/v2/circleOwnSettings.js';
 import { primeCircleSecurity, announceCircleAddresses, presenceCircleIds } from '../../src/v2/circleSecurityPriming.js';
@@ -11490,6 +11490,7 @@ async function boot() {
     console.warn('[circleApp] loadCircles failed', err);
     circlesCache = [];
   }
+  startScreenReady();   // the first read through the agent, kept or failed: the start's line may land (startScreen.js)
   // In-app onboarding (task #13) — provision the default help circle + the Onderling-bot once (idempotent),
   // then refresh the launcher list so its tile appears. Best-effort; a failure never blocks the app.
   await maybeProvisionHelpCircle();

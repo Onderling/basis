@@ -87,14 +87,14 @@ const results = [];
 for (const f of fixtures) {
   const dispatched = [];
   const replies = [];
-  let modelCalls = 0;
+  let invokeCount = 0;
   let peeked = null;   // a read the model picked first and the turn looked at (the box's read-then-act step)
   // every model call of the fixture, ok or not, with what it cost: a run where no call succeeded must say so, never
   // read as a cache result (a 0-token run on 2026-10-30 was taken for an unwired meter)
   const calls = [];
   const counted = {
     invoke: async (req) => {
-      modelCalls += 1;
+      invokeCount += 1;
       const before = { ...tokens };
       const t = Date.now();
       try {
@@ -137,7 +137,7 @@ for (const f of fixtures) {
   const ms = Date.now() - t0;
   const got = dispatched[0] ? { op: dispatched[0].opId, args: dispatched[0].args ?? {} } : (replies[0] ? { reply: replies[0] } : null);
   let verdict = judge(f.expect, got, dispatched.length);
-  if (verdict.ok && f.lines && modelCalls > 1) verdict = { ok: false, why: `${modelCalls} model calls, wanted one turn` };
+  if (verdict.ok && f.lines && invokeCount > 1) verdict = { ok: false, why: `${invokeCount} model calls, wanted one turn` };
   results.push({ id: f.id, text, via, ms, got, wanted: f.expect ?? null, ok: verdict.ok, why: verdict.why, readFirst: Boolean(peeked), replies, calls });
   console.log(`${verdict.ok ? '✓' : '✗'} ${f.id.padEnd(22)} ${String(ms).padStart(5)}ms ${(peeked ? `${via}·read` : via).padEnd(15)} ${text.slice(0, 48).padEnd(48)} → ${verdict.ok ? describe(got) : `${describe(got)}  (wanted ${describe(f.expect)}) ${verdict.why}`}`);
 }
@@ -154,7 +154,7 @@ if (values.report) {
   writeFileSync(values.report, `${JSON.stringify({
     at: new Date().toISOString(), model: values.mock ? 'mock' : (values.model || 'default'), cache: Boolean(values.cache),
     pass, total: results.length, medianMs: median(results.map((r) => r.ms)), tokens,
-    modelCalls: { ok: allCalls.length - failedCalls.length, failed: failedCalls.length },
+    invokes: { ok: allCalls.length - failedCalls.length, failed: failedCalls.length },
     results,
   }, null, 2)}\n`);
   console.log(`report: ${values.report}`);

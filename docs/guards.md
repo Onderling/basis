@@ -64,6 +64,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `manifest-scopes` | — | every writing op declares where it writes; every manifest, the hosts it reaches |
 | `mcp-bridge-mounts` | — | every place that mounts the MCP bridge is declared, with a reason |
 | `mobile-buttons` | — | the phone's twin of lint-unstyled-buttons: a button on the phone wears the one button family |
+| `model-pick-gate` | — | a model's pick is judged AT THE WAIST, and no code can route around that judgement unseen |
 | `my-circle-ids` | — | the circles this device is in are read through ONE reader (`apps/basis/src/v2/myCircleIds.js`) |
 | `no-cookies` | — | Basis keeps no state in cookies (Frits 2026-11-26): one declared exception, red on any other |
 | `no-default-circle` | — | no code names a circle nobody joined: not 'household' as a circle id, not 'cc-default' |

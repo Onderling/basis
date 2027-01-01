@@ -15,7 +15,7 @@
 import { resolveCircleLlm } from './llmPicker.js';
 import { scopeCatalogueToApps } from './circleCatalogueScope.js';
 import { splitRecentTurns } from './circleMemory.js';
-import { fenceModelPicks } from './modelPickFence.js';
+import { modelCtx } from './modelPickFence.js';
 
 /**
  * @param {object} a
@@ -148,14 +148,14 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
           if (remembered.context.length) context = [...remembered.context, ...(Array.isArray(context) ? context : [])];
           // Part D — scope the LLM's tool list to the circle's apps. Gate/dispatch unaffected.
           const scopedCatalogue = scopeCatalogueToApps(getCatalogue(), circlePolicy?.apps);
-          // THE FENCE: a model's pick runs only when it was offered for this line (the interpreter says which ids it
-          // offered; one that does not is held to this catalogue). Every interpretation below, its read-before-act
-          // too, passes it before anything is looked at or run; what it took out is told to the no-match path.
+          // A model's pick is handed on with the door `model` and the ops the line was offered (`modelCtx`): THE WAIST
+          // refuses one outside them, and one that carries none (modelPickFence.js). Nothing is judged here, so no door
+          // can forget it. What the interpreter left out (ops it did not offer) is told to the no-match path.
           let refused = [];
           const pick = async (words, opts) => {
-            const out = fenceModelPicks(await interpret(words, opts), scopedCatalogue);
-            refused = [...refused, ...out.refused, ...(Array.isArray(out.cmd?.refused) ? out.cmd.refused : [])];
-            return out.cmd;
+            const out = await interpret(words, opts);
+            if (Array.isArray(out?.refused)) refused = [...refused, ...out.refused];
+            return out ?? null;
           };
           let cmd = null;
           try {
@@ -188,7 +188,7 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
           }
           // where the words stay, the read is shown to the person and the model never sees it
           if (!stay && cmd && cmd.opId && typeof peek === 'function' && !(Array.isArray(cmd.more) && cmd.more.length) && isRead(scopedCatalogue, cmd.opId)) {
-            const seen = await Promise.resolve(peek({ opId: cmd.opId, args: cmd.args ?? {} }, through(ctx, 'model'))).catch(() => null);
+            const seen = await Promise.resolve(peek({ opId: cmd.opId, args: cmd.args ?? {} }, modelCtx(ctx, cmd))).catch(() => null);
             const line = readLine(cmd, seen, { itemsOnly: outside });
             if (line) {
               const history = Array.isArray(ctx?.history) ? ctx.history : (remembered.history.length ? remembered.history : undefined);
@@ -197,10 +197,10 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
             }
           }
           if (cmd && cmd.opId) {
-            for (const c of expanded({ opId: cmd.opId, args: cmd.args && typeof cmd.args === 'object' ? cmd.args : {} })) await dispatch(c, through(ctx, 'model'));
+            for (const c of expanded({ opId: cmd.opId, args: cmd.args && typeof cmd.args === 'object' ? cmd.args : {} })) await dispatch(c, modelCtx(ctx, cmd));
             // A member who names three items gets three acts in one turn — the further calls, in order.
             for (const m of (Array.isArray(cmd.more) ? cmd.more : [])) {
-              if (m && m.opId) for (const c of expanded({ opId: m.opId, args: m.args && typeof m.args === 'object' ? m.args : {} })) await dispatch(c, through(ctx, 'model'));
+              if (m && m.opId) for (const c of expanded({ opId: m.opId, args: m.args && typeof m.args === 'object' ? m.args : {} })) await dispatch(c, modelCtx(ctx, cmd));
             }
             // The turn was cut (the per-turn cap, or a call the output cut off): ask the member for the rest.
             if (cmd.partial) await noMatch({ partial: true });

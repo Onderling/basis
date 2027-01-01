@@ -15,7 +15,8 @@ import { coerceListArgs } from './circleGate.js';
  * @param {object} a
  * @param {() => object|null} a.pending      the door's pending single-field ask (`beginFollowUp`'s result), or null
  * @param {() => void} a.clear               forget it
- * @param {(cmd: {opId: string, args: object}) => any} a.dispatchReady  run the completed command the door's way
+ * @param {(cmd: {opId: string, args: object}, turn?: object) => any} a.dispatchReady  run the completed command the door's
+ *        way, through the door that asked (`turn`, held on the ask by `createReadyDispatch`)
  * @param {object|(() => object)} [a.catalogue]  the door's catalogue: a list named the way people say it
  *        ("boodschappen") becomes the declared value, as a typed command's does
  * @returns {(text: string) => (null | (() => Promise<{via: string}>))}  the engine's `claim`
@@ -31,7 +32,7 @@ export function followUpClaim({ pending, clear, dispatchReady, catalogue }) {
       const ready = completeFollowUp({ pending: p, text: line });
       const cat = typeof catalogue === 'function' ? catalogue() : catalogue;
       const cmd = cat ? coerceListArgs({ opId: ready.opId, args: ready.args }, cat) : { opId: ready.opId, args: ready.args };
-      await dispatchReady(cmd);
+      await dispatchReady(cmd, p.turn);
       return { via: 'follow-up' };
     };
   };

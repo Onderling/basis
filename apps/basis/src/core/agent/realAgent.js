@@ -54,7 +54,7 @@ import {
 } from '../../v2/circleSigningIdentity.js';
 import { createCircleSenderAuthorization, SENDER_REASON, refusalLine } from '../../v2/circleSenderAuthorization.js';
 import { createCircleAddressIndex, decidePeerSend, sendDecisionFields, personAllowedBy, createInviteExchange, exchangeKindOf, createHeldSends, HELD_SEND_RECHECK_MS, wireRefusedSend } from '../../v2/peerSendGate.js'; import { createCircleAddressPeers } from '../../v2/circleAddressPeers.js';
-import { createNotUnderstood, isNotUnderstood } from '../../v2/notUnderstood.js';
+import { createNotUnderstood } from '../../v2/notUnderstood.js';
 import { log as structuredLog } from '@onderling/logger';
 import { createRosterReadCache, isRosterRead } from '../../v2/rosterReadCache.js';
 import { createHeldBindings } from '../../v2/heldBindings.js';   // a membership statement refused only for its binding, tried again
@@ -339,7 +339,8 @@ import { bindCircleAddressKeysFor } from '../../v2/householdRosterPairing.js';
 import { createCatchUpAfterRefusal } from '../../v2/catchUpAfterRefusal.js';
 import { createRestoreReach } from '../../v2/restoreReach.js';   // what a pod restore takes up (its gate: this start)
 import { createMembershipStored } from '../../v2/membershipStored.js';
-import { createRestoredCircleAskBack, isAskBack } from '../../v2/restoredCircleAskBack.js';
+import { createRestoredCircleAskBack } from '../../v2/restoredCircleAskBack.js';
+import { createRoutedReceive } from './routedReceive.js';
 import { createSpeakAsHeard } from '../../v2/speakAsHeard.js';
 import { createSealHold } from '../../v2/sealHold.js';   // no seal between an address move and the rotation past the old address
 import { makeParkedRejudge } from '../../v2/parkedRejudge.js';
@@ -9113,6 +9114,15 @@ export async function createRealHouseholdAgent(opts = {}) {
     } catch (e) { console.warn('[a2a] surface NOT exposed:', e?.message ?? e); }
   }
 
+  // THE ROUTED RECEIVE (routedReceive.js): what every transport hands an inbound envelope to before the shell's router;
+  // connectPeerTransport builds its receive from it and an in-process bus goes through it by `receiveThrough`
+  const routedReceive = createRoutedReceive({
+    shellDoorRef, speakAsHeard, restoredAskBack, circleAddressFor, maySpeakIn: (c, f) => circleSenders.maySpeakIn(c, f),
+    onParked: (c, o) => parkedRejudge.onParked(c, o), refused: (k) => { inboundRefused[k] = (inboundRefused[k] ?? 0) + 1; },
+    selfPubKey: () => chatId.pubKey, pairRequestAllowed, notUnderstood, ourWire, heldCircleAsk, peerSend,
+    addCirclePeer: (cid, addr) => { const fresh = isNewCirclePeer(cid, addr); return ensureCircleMirror(cid).then((m) => m.addPeer(addr)).then(() => persistCirclePeers(cid)).then(() => { if (fresh) return republishCircleItemsToNewPeer(cid); }); },   // backfill, per-circle
+  });
+
   const claimMirror = makeClaimMirror({ ownStore: getOwnStore, general: chatId?.pubKey ?? null, listName: () => agentT('circle.lists.personal_list'), writerFor: (cid) => { try { return circleSelf(cid)?.webid ?? null; } catch { return null; } },
     tasksHere: async (cid) => { const r = await api.callSkill('tasks', 'listOpen', { circleId: cid }); return Array.isArray(r?.items) ? r.items : null; } });
   const api = {
@@ -9637,83 +9647,8 @@ export async function createRealHouseholdAgent(opts = {}) {
       if (!nknLib && !relayUrl) {
         throw new Error('connectPeerTransport: provide nknLib and/or relayUrl (nothing to connect)');
       }
-      // OBJ-2 (S1a) — consume household substrate-sync envelopes off the inbound
-      // peer-message stream BEFORE the shell router. handleInbound returns true
-      // (consumed) only for tagged household-item envelopes; everything else
-      // (DMs, circle-posts, calendar invites) falls through to the shell's
-      // onPeerMessage unchanged.
-      shellDoorRef.current = (env) => onPeerMessage?.(env);
-      // The secure-mesh receive path delivers a SINGLE `{ from, payload, ts }` env
-      // (createSecureAgent makeReceiveHandler → onPeerMessageFn({from,payload,ts})),
-      // and the shell router (makePeerRouter) also takes that env object. handleInbound,
-      // though, wants `(fromAddress, payload)` positionally — so extract them from the
-      // env. (The earlier `(addr, payload)` form passed the whole env as the address +
-      // undefined payload, so household sync never matched over the real wire — a latent
-      // bug surfaced by the Layer-3 relay test; the shell router was unaffected as it
-      // reads the env object regardless.)
-      const routedOnPeerMessage = (env) => {
-        // a member's ask-back came TO an address of mine it does not admit yet: no sign of which it admits (speakAsHeard.js `read`)
-        speakAsHeard.read(env, isAskBack);
-        const askedBack = restoredAskBack.receive(env, { ownAddressOf: circleAddressFor, isMember: (c, f) => circleSenders.maySpeakIn(c, f), deliver: (e) => onPeerMessage?.(e), onHeld: (c) => parkedRejudge.onParked(c, { reason: 'asked-back' }), onDropped: () => { inboundRefused['asked-back-not-the-answer'] = (inboundRefused['asked-back-not-the-answer'] ?? 0) + 1; } });
-        if (askedBack !== null) return askedBack;
-        // OBJ-2 mutual pairing — the other device added us as a peer and asks us to add it back, so the
-        // sync is bidirectional from one scan. Add + persist (no echo → no loop), then consume.
-        const pr = env?.payload?.__pairReq;
-        if (pr && typeof pr.addr === 'string' && pr.addr && pr.addr !== chatId.pubKey) {
-          const cid = (typeof pr.circleId === 'string' && pr.circleId) ? pr.circleId : null;
-          if (!cid) { inboundRefused['pair-request-no-circle'] = (inboundRefused['pair-request-no-circle'] ?? 0) + 1; return undefined; }   // names no circle: nothing added
-          // Honoured only from a member of that circle (by the roster the membership rail folds) or one of my own
-          // devices — the sender AND the address it asks to add. A stranger's request would otherwise grow the
-          // circle's persisted peer list on its say-so, and make this device re-fan every open item to every member
-          // as often as it liked. Refused: counted, nothing added, nothing sent.
-          pairRequestAllowed(cid, [pr.addr, env?.from])
-            .then((ok) => {
-              if (!ok) { inboundRefused['pair-request-stranger'] = (inboundRefused['pair-request-stranger'] ?? 0) + 1; return null; }
-              const fresh = isNewCirclePeer(cid, pr.addr);
-              return ensureCircleMirror(cid)
-                .then((m) => m.addPeer(pr.addr))
-                .then(() => persistCirclePeers(cid))
-                .then(() => { if (fresh) return republishCircleItemsToNewPeer(cid); });   // backfill, per-circle
-            })
-            .catch(() => {});
-          return undefined;   // taken: the request is answered (or counted) by the chain above
-        }
-        // THE OLD ITEM-ENVELOPE WIRE IS CUT INBOUND (2026-10-07). An envelope tagged `__ntfyEnv` used to reach
-        // notify-envelope, which writes its payload into this agent's local pseudo-pod at whatever `ref` it names
-        // before anything checks it — the pod that holds this agent's endorsements (the catalogue's trust). Any
-        // address that could say hello on the relay could rewrite them. Nothing current sends the shape (items ride
-        // the signed items lane), so it stops here, counted, and writes nothing. The adapter and the mirror stay in
-        // the tree (kept mechanisms); the wire to them is what is cut.
-        if (env?.payload && typeof env.payload === 'object' && Object.prototype.hasOwnProperty.call(env.payload, '__ntfyEnv')) {
-          inboundRefused['old-envelope'] = (inboundRefused['old-envelope'] ?? 0) + 1;
-          return { refused: true };
-        }
-        // A PEER'S ANSWER that it could not receive a subtype of ours (notUnderstood.js): kept per peer (the words on its
-        // row), logged once, never answered and never handed to the shell router (so it can never be "unknown" itself).
-        if (isNotUnderstood(env?.payload)) {
-          const kind = notUnderstood.noteAnswer(env?.from, env.payload, ourWire());
-          // an older build: kept for its row; the SAME wire: two current builds disagree, a gap in one of our shells
-          if (kind) {
-            try { structuredLog.warn('agent', kind === 'older' ? 'peer.not-understood' : 'peer.not-understood.same-wire', { of: env.payload.of, wire: env.payload.wire ?? null, peer: String(env?.from ?? '?').slice(0, 12) }); } catch { /* the log never breaks */ }
-          }
-          return undefined;
-        }
-        // a frame naming a circle this restored device is still held in: that circle's history is asked again
-        // (heldCircleHeard.js; once per quiet window, to the members and own devices, never to the sender)
-        {
-          const named = env?.payload?.circleId ?? env?.payload?.groupId ?? null;
-          if (typeof named === 'string' && named) heldCircleAsk.heard(named, env?.from ?? null).catch(() => {});
-        }
-        const verdict = onPeerMessage?.(env);
-        // …and a NAMED subtype the shell router did not take: answered ONCE per peer and subtype per start, through the
-        // send gate (a blocked peer gets nothing; the answer is direct contact). Only a verified sender reaches here.
-        Promise.resolve(verdict).then((v) => {
-          const answer = notUnderstood.answerFor(env?.from, v?.notUnderstood, ourWire());
-          if (answer) return peerSend(env.from, answer);
-          return null;
-        }).catch(() => {});
-        return verdict;
-      };
+      // the receive every transport hands its envelopes to (`routedReceive`, above: the one a bus harness takes too)
+      const routedOnPeerMessage = routedReceive(onPeerMessage);
       // THE RELAY NEVER WAITS ON NKN (2026-09-18). This used to `await` NKN first and dial the relay after
       // — so an unreachable NKN network (its fallback chain is minutes long, then it throws) meant the relay,
       // the alpha's one default transport, was never dialled at all, while the settings panel said
@@ -10206,6 +10141,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     /** The one-circle pull of every lane, handed by the shared lane table (catchUpAfterRefusal.js). */
     setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
     setRestoredAskBack: (fn) => restoredAskBack.setSend(fn), takePeerMessage: async (env) => shellDoorRef.current?.(env),   // restoredCircleAskBack.js; a message that came inside another, through the shell's own handlers (missingAddresses.js)
+    /** The receive a transport hands its envelopes to, around a shell's router (`routedReceive`): for an in-process bus,
+     *  which reaches the secure agent without connectPeerTransport, so it takes the same steps a relay's envelope takes. */
+    receiveThrough: (shellRouter) => routedReceive(shellRouter),
     spineClosedCircles: () => [...spineClosed.keys()],
     spineCatchUpAgain,
     circleRootSubtype: CIRCLE_ROOT_SUBTYPE,

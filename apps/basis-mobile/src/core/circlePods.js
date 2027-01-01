@@ -44,7 +44,7 @@ import { createCirclePodSharing } from '../../../basis/src/v2/circlePodSharing.j
 // Mobile calls the SAME builder + ops as web (circleApp.js) — invariant #1/#2, no mobile fork.
 import { buildCircleShareEnforcement } from '../../../basis/src/v2/circleShareEnforcement.js';
 import { recipientSealingKeyResolver } from '../../../basis/src/v2/shareRecipients.js';
-import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, circleMemberWebids, shareAudience, shareAudienceKeys, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
+import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, circleMemberWebids, circleAudienceWebids, shareAudience, shareAudienceKeys, shareWhoNames, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
 // Cache-mode mirroring (RN parity): the SHARED custody-resolution + cache medium, fed by mobile's own
 // ensureCirclePod / getCircleSealStrategy / policy resolver / AsyncStorage backend.
 import { createCirclePodCustody } from '../../../basis/src/v2/circlePodCustody.js';
@@ -533,11 +533,11 @@ export async function shareItemIntoCircle({
   const named = (Array.isArray(recipients) && recipients.length > 0) || !!recipient;
   if (Array.isArray(recipientKeys) && !named) return { ok: false, error: 'share-keys-without-recipients' };
   // who it is granted to: the one shared decision both shells call (named recipients, else the target's members)
-  const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: membersOf ?? _circleMemberWebidsOf });
+  const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: membersOf ?? _circleAudienceWebidsOf });
   // …and each one's sealing key from the target circle's rosters (shared `shareAudienceKeys`, as web); keys a caller
   // hands in with the named people (a test, a person picked by their published key) are taken as they are
   const keys = Array.isArray(recipientKeys) ? recipientKeys : await shareAudienceKeys({ who, toCircleId, rostersOf: rostersOf ?? _circleRostersOf });
-  return shareItemAcrossCircles({
+  const res = await shareItemAcrossCircles({
     resolveService: resolveService ?? r.resolveService,
     enforcementFor: enforcementFor ?? r.enforcementFor,
     policyOf: r.policyOf,
@@ -546,6 +546,8 @@ export async function shareItemIntoCircle({
     // so the source circle's initiator gate sees a real actor. Null when signed out ⇒ deny-by-default holds.
     itemId, fromCircleId, toCircleId, by: by ?? getCircleActorWebId() ?? undefined, recipient, recipients: who,
   });
+  // a refusal that names people (no key, or still granted) names them by their names in the target circle (as web)
+  return res?.ok ? res : shareWhoNames(res, { toCircleId, rostersOf: rostersOf ?? _circleRostersOf });
 }
 
 /**
@@ -632,6 +634,13 @@ export async function revokeOutboundForMember({ fromCircleId, circleIds, recipie
 const _circleMemberWebidsOf = async (circleId) => {
   if (typeof _keyEventWiring?.callSkill !== 'function') return null;
   try { return circleMemberWebids(await _keyEventWiring.callSkill('pinboard', 'listGroupMembers', { groupId: circleId })); }
+  catch { return null; }
+};
+
+// …and the people a share into it goes to by default: the members minus its bots (a bot gets a share only when named).
+const _circleAudienceWebidsOf = async (circleId) => {
+  if (typeof _keyEventWiring?.callSkill !== 'function') return null;
+  try { return circleAudienceWebids(await _keyEventWiring.callSkill('pinboard', 'listGroupMembers', { groupId: circleId })); }
   catch { return null; }
 };
 

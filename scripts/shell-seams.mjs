@@ -759,6 +759,9 @@ export const SEAMS = Object.freeze([
   // to (the recipients named, else the target's members now) and `shareAudienceKeys` their sealing keys. The phone
   // handed the viewer instead and granted the sharer, with no keys.
   { id: 'share-audience', pattern: /shareAudienceKeys\(\{/, shells: ['web', 'mobile'], why: 'without it a share into another circle reaches only the sharer on one shell and the circle\'s members on the other' },
+  // …and a household bot is out of that default audience (Frits 2027-01-01: a bot gets a share only when the sharer
+  // names it): each shell hands `shareAudience` the shared `circleAudienceWebids` read, not the whole member list
+  { id: 'share-audience-no-bots', pattern: /membersOf:[^,]*_circleAudienceWebidsOf/, shells: ['web', 'mobile'], why: 'without it a share into a household circle reaches its bots unasked on one shell (and is refused when a bot has no sealing key)' },
   // THE SIGNATURE CHECK: each shell installs its faster Ed25519 equation behind the one strict rule (core
   // `useSignatureEquation`): node:crypto on the box, WebCrypto's batch on the web. A shell that does not checks every
   // signature in pure JS (~10 ms on a laptop, ~61 ms on a mid-range phone, against ~0.15 ms).

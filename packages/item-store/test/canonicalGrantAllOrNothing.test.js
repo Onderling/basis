@@ -74,11 +74,13 @@ describe('canonical share: all or nothing', () => {
     expect(r).toMatchObject({ ok: false, error: 'share-grant-failed' });
     expect(r.stillGranted).toBeUndefined();
     expect([...granted]).toEqual([]);
-    expect(canonicalShare.revoke).toHaveBeenCalledWith(expect.objectContaining({ recipient: 'bob', remainingRecipients: ['k-base'] }));
+    // only the keys this share added are pruned (a concurrent grant by another share stays), the failed one too
+    expect(canonicalShare.revoke).toHaveBeenCalledWith(expect.objectContaining({ recipient: 'bob', revokedKeys: ['k-bob', 'k-cora'] }));
+    expect(canonicalShare.revoke).toHaveBeenCalledWith(expect.objectContaining({ recipient: 'cora', revokedKeys: ['k-bob', 'k-cora'] }));
     expect(refsIn(stores)).toEqual([]);
   });
 
-  it('a grant that cannot be taken back stays on the ref, and only that one', async () => {
+  it('grants that cannot be taken back stay on the ref, and only those (dan was never tried)', async () => {
     const canonicalShare = {
       share: vi.fn(async ({ recipient }) => { if (recipient === 'cora') throw new Error('pod down'); }),
       revoke: vi.fn(async () => { throw new Error('still down'); }),
@@ -88,9 +90,10 @@ describe('canonical share: all or nothing', () => {
       itemId: 'i1', fromCircleId: 'A', toCircleId: 'B', by: 'me', onShare,
       recipients: ['bob', 'cora', 'dan'], recipientKeys: ['k-bob', 'k-cora', 'k-dan'],
     });
-    expect(r).toMatchObject({ ok: false, error: 'share-grant-failed', stillGranted: ['bob'] });
+    // bob was granted, cora's grant failed part-way (it may have written her key wrap): neither could be taken back
+    expect(r).toMatchObject({ ok: false, error: 'share-grant-failed', stillGranted: ['bob', 'cora'] });
     const refs = refsIn(stores);
     expect(refs).toHaveLength(1);
-    expect(refs[0].grantedTo).toEqual(['bob']);
+    expect(refs[0].grantedTo).toEqual(['bob', 'cora']);
   });
 });

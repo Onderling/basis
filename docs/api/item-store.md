@@ -1826,7 +1826,7 @@ read grant on `resourceUriFor(ref)`?"; this hook is what PUTS that grant there. 
 **Kind:** function · **Import:** `makeCanonicalShareHook` from `'@onderling/item-store'`
 
 ```js
-makeCanonicalShareHook({ canonicalShare, currentRecipients, grantRecipients, revokeRecipients, revokedKeysFor } = {})
+makeCanonicalShareHook({ canonicalShare, currentRecipients, grantRecipients, revokeRecipients, revokedKeysFor, holdersOf } = {})
 ```
 
 CANONICAL share hook (objective L) — the WRITE-side companion for the `canonical` posture. Where
@@ -1847,6 +1847,7 @@ recipient loop and the roster bookkeeping the substrate's `grantMember`/`rotate`
 - `[opts.currentRecipients]` `string[]|(()=>string[]|Promise<string[]>)` — the EXISTING roster's sealing PUBLIC KEYS (the origin circle's members already holding the group key). Passed to `grantMember` so a grant re-wraps the SAME key to the roster PLUS the new recipient — omitting it would drop the origin members from the resource. A thunk is resolved at share time (the live roster). Default: none. ALSO the revoke-side FALLBACK when no `revokeRecipients` is given — so it must NOT include anyone revocable.
 - `[opts.grantRecipients]` `string[]|(()=>string[]|Promise<string[]>)` — GRANT-side base, when it should be WIDER than the roster: "everyone who currently holds this item's key" (roster ∪ the key resource's own `recipients`), so an earlier out-of-circle grantee survives a later grant. Defaults to `currentRecipients`.
 - `[opts.revokeRecipients]` `(revokeeWebids: string[]) => (string[]|Promise<string[]>)` — REVOKE-side base: given the WebIDs being revoked, return the sealing keys that should KEEP the key — i.e. every current holder MINUS the revokee(s). Lets a revoke evict exactly the named party instead of rotating to the roster and collaterally evicting unrelated out-of-circle grantees. Absent → `currentRecipients`.
+- `[opts.holdersOf]` `(a:{ref:object, candidates:string[]})=>Promise<string[]>` — who among the recipients holds ACP read on the item already (an earlier share), read before the first grant so a failed share takes back only its own grants. Absent → nobody is taken as a prior holder.
 
 **Returns:** `{ onShare: Function, revoke: Function }`
 

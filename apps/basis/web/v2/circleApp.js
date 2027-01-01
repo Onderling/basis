@@ -487,8 +487,8 @@ import { createContactDmStore } from '../../src/v2/contactDmStore.js';
 import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachmentBlobStore.js';
 import {
   outOfCircleShareOffered,
-  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, shareAudience, shareAudienceKeys, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
-  shareErrorStatusKey, writableStoreOf,
+  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, circleAudienceWebids, shareAudience, shareAudienceKeys, shareWhoNames, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
+  shareErrorStatusKey, shareFailureParams, writableStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
 import { renderRecipientPicker } from './recipientPicker.js';
@@ -650,6 +650,10 @@ async function _circleServiceFor(circleId) {
 async function _circleMemberWebidsOf(circleId) {
   try { return circleMemberWebids(await resolveSkill('listGroupMembers', { groupId: circleId })); } catch { return null; }
 }
+// …and the people a share into it goes to by default: the members minus its bots (a bot gets a share only when named).
+async function _circleAudienceWebidsOf(circleId) {
+  try { return circleAudienceWebids(await resolveSkill('listGroupMembers', { groupId: circleId })); } catch { return null; }
+}
 
 /**
  * the app-level cross-circle SHARE write op. Shares ONE item from `fromCircleId` into
@@ -659,11 +663,11 @@ async function _circleMemberWebidsOf(circleId) {
  */
 async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recipient, recipients } = {}) {
   // who it is granted to: the one shared decision both shells call (named recipients, else the target's members)
-  const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: _circleMemberWebidsOf });
+  const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: _circleAudienceWebidsOf });
   // each one's SEALING PUBLIC KEY from the TARGET circle's rosters (shared `shareAudienceKeys`, as the phone): a
   // recipient no roster has a key for gets none, so the grant refuses them rather than guessing
   const recipientKeys = await shareAudienceKeys({ who, toCircleId, rostersOf: _circleRostersOf });
-  return shareItemAcrossCircles({
+  const res = await shareItemAcrossCircles({
     resolveService: _circleServiceFor,
     enforcementFor: _shareEnforcementFor,
     // the initiator gate reads the SOURCE circle's admin policy (sharePosture + admins).
@@ -675,6 +679,8 @@ async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recip
     itemId, fromCircleId, toCircleId, by: by ?? rowAuthorWeb(fromCircleId) ?? undefined,
     recipient, recipients: who,
   });
+  // a refusal that names people (no key, or still granted) names them by their names in the target circle (as the phone)
+  return res?.ok ? res : shareWhoNames(res, { toCircleId, rostersOf: _circleRostersOf });
 }
 
 /**
@@ -9363,7 +9369,7 @@ function showCircle(id, circle, policy) {
           const r = await shareItemIntoCircle({ itemId, fromCircleId: id, toCircleId });
           circleNote(r?.ok
             ? t('circle.share.done', { item: itemId, circle: toCircleId })
-            : t(shareFailureKey(r), { error: r?.error ?? 'unknown' }));
+            : t(shareFailureKey(r), shareFailureParams(r)));
           return;
         }
         // objective L · Phase 2 — share an item OUT to an out-of-circle PERSON (a contact), ALONGSIDE the

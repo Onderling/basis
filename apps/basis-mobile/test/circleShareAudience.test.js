@@ -17,17 +17,22 @@ import { shareOut, stopSharing, shareRowFrom } from '../src/core/circleShareScre
 import { signSpine, AgentIdentity } from '@onderling/core';
 import { VaultMemory } from '@onderling/vault';
 import { deriveRoster } from '../../pinboard/src/lib/deriveRoster.js';
-import { circleMemberWebids } from '../../basis/src/v2/circleShare.js';
+import { circleMemberWebids, circleAudienceWebids } from '../../basis/src/v2/circleShare.js';
+import { shareIntoAudience } from '@onderling/item-store';
 
 const POD_ROOT = 'https://pod.example/';
 const resourceUriFor = sharedRefResourceUri(makeResourceUriResolver({ podUri: POD_ROOT }));
 
-function fakeSharing() {
+function fakeSharing({ failGrantFor = new Set() } = {}) {
   const table = new Map();
   const key = (uri) => { if (!table.has(uri)) table.set(uri, new Set()); return table.get(uri); };
   return {
+    failGrantFor,
     has: (uri, agent) => key(uri).has(agent),
-    async grant({ resourceUri, agent }) { key(resourceUri).add(agent); return { resourceUri, agent }; },
+    async grant({ resourceUri, agent }) {
+      if (failGrantFor.has(agent)) throw Object.assign(new Error('pod refused the grant'), { code: 'SHARING_GRANT_FAILED' });
+      key(resourceUri).add(agent); return { resourceUri, agent };
+    },
     async revoke({ resourceUri, agent }) { key(resourceUri).delete(agent); return { resourceUri, agent }; },
     async list({ resourceUri, agentsToQuery = [] }) {
       const set = key(resourceUri);
@@ -40,13 +45,14 @@ function canonicalSetup() {
   const svc = makeCircleLists();
   const sharing = fakeSharing();
   let stored = null;
+  const keyHolders = () => stored?.recipients ?? [];
   const enforcement = buildCircleShareEnforcement({
     sharing, strategy: { open: (text) => text }, podRoot: POD_ROOT,
     controlAgent: { keyStore: { read: async () => stored, write: async (r) => { stored = r; } }, members: () => [] },
     idKey: generateKeypair(),
   });
   const base = { resolveService: async () => svc, enforcementFor: async () => enforcement, policyOf: () => ({ sharePosture: 'canonical' }) };
-  return { svc, sharing, base };
+  return { svc, sharing, base, keyHolders, enforcement };
 }
 
 describe('a share into another circle reaches that circle\'s members, on the phone', () => {
@@ -173,5 +179,110 @@ describe('a share into another circle reaches that circle\'s members, on the pho
     const row = shareRowFrom({ ref: { sourceCircle: 'A', sourceId: 'i1' }, item: { text: 'the plan' } });
     await stopSharing({ row, toCircleId: 'B', recipient: 'did:alice', deps });
     for (const [what, a] of calls) expect(a.recipient, `${what} names the viewer`).toBeUndefined();
+  });
+});
+
+describe('a share that fails part-way takes back what it gave, and only that (real canonical controller)', () => {
+  const people = () => {
+    const ann = generateKeypair(); const bob = generateKeypair();
+    return { ann, bob, roster: [{ webid: 'did:ann', sealingPublicKey: ann.publicKey }, { webid: 'did:bob', sealingPublicKey: bob.publicKey }] };
+  };
+
+  it('an EARLIER share\'s grant survives a later share that fails: Ann keeps her read and her key', async () => {
+    const { svc, sharing, base, keyHolders } = canonicalSetup();
+    const { ann, bob, roster } = people();
+    const src = await svc.createList('A', 'the plan', 'did:alice');
+    const common = { ...base, rostersOf: async () => [roster], itemId: src.id, fromCircleId: 'A', by: 'did:alice' };
+    // X into B, for Ann
+    const first = await shareItemIntoCircle({ ...common, toCircleId: 'B', recipients: ['did:ann'] });
+    expect(first?.ok, JSON.stringify(first)).toBe(true);
+    const uri = resourceUriFor(first.ref);
+    // X into C, for Ann and Bob: Bob's read grant fails (after his key wrap was written)
+    sharing.failGrantFor.add('did:bob');
+    const second = await shareItemIntoCircle({ ...common, toCircleId: 'C', recipients: ['did:ann', 'did:bob'] });
+    expect(second?.ok).toBe(false);
+    expect(second?.error).toBe('share-grant-failed');
+    expect(sharing.has(uri, 'did:ann'), 'Ann keeps the read the B share gave her').toBe(true);
+    expect(keyHolders(), 'and her key').toContain(ann.publicKey);
+    expect(keyHolders(), 'Bob\'s half-made key wrap is taken back').not.toContain(bob.publicKey);
+    expect(sharing.has(uri, 'did:bob')).toBe(false);
+    expect(await svc.stores.getStore('C').listByType('shared-ref'), 'no ref in C').toEqual([]);
+    const [refB] = await svc.stores.getStore('B').listByType('shared-ref');
+    expect(refB.grantedTo).toEqual(['did:ann']);
+  });
+
+  it('a one-person share whose read grant fails leaves no key wrap behind', async () => {
+    const { svc, sharing, base, keyHolders } = canonicalSetup();
+    const { bob, roster } = people();
+    sharing.failGrantFor.add('did:bob');
+    const src = await svc.createList('A', 'the plan', 'did:alice');
+    const r = await shareItemIntoCircle({ ...base, rostersOf: async () => [roster], itemId: src.id, fromCircleId: 'A', toCircleId: 'B', by: 'did:alice', recipients: ['did:bob'] });
+    expect(r?.ok).toBe(false);
+    expect(keyHolders()).not.toContain(bob.publicKey);
+    expect(await svc.stores.getStore('B').listByType('shared-ref')).toEqual([]);
+  });
+
+  it('the plain read-grant hook (the copy postures) takes back its earlier grants too, and keeps an earlier share\'s', async () => {
+    const { svc, sharing, enforcement } = canonicalSetup();
+    const src = await svc.createList('A', 'the plan', 'did:alice');
+    const uri = resourceUriFor({ sourceCircle: 'A', sourceId: src.id });
+    await sharing.grant({ resourceUri: uri, agent: 'did:ann', modes: ['read'] });   // an earlier share gave Ann read
+    sharing.failGrantFor.add('did:cora');
+    const r = await shareIntoAudience(svc.stores, {
+      itemId: src.id, fromCircleId: 'A', toCircleId: 'B', by: 'did:alice', onShare: enforcement.onShare,
+      recipients: ['did:ann', 'did:bob', 'did:cora'],
+    });
+    expect(r.ok).toBe(false);
+    expect(sharing.has(uri, 'did:bob'), 'granted by this share, taken back').toBe(false);
+    expect(sharing.has(uri, 'did:ann'), 'granted by an earlier share, kept').toBe(true);
+    expect(await svc.stores.getStore('B').listByType('shared-ref')).toEqual([]);
+  });
+});
+
+describe('a household bot gets a share only when the sharer names it (Frits 2027-01-01)', () => {
+  // the other circle's roster as listGroupMembers hands it: two people and a bot (kind function) with no sealing key
+  const rows = (bob, cora) => ({ members: [
+    { webid: 'did:bob', sealingPublicKey: bob.publicKey },
+    { webid: 'did:cora', sealingPublicKey: cora.publicKey },
+    { webid: 'did:bot', kind: 'function' },
+  ] });
+
+  it('with nobody named, the bot is not in the audience: not granted, and its missing key refuses nothing', async () => {
+    const { svc, sharing, base } = canonicalSetup();
+    const roster = rows(generateKeypair(), generateKeypair());
+    const src = await svc.createList('A', 'the plan', 'did:alice');
+    const r = await shareItemIntoCircle({
+      ...base, membersOf: async () => circleAudienceWebids(roster), rostersOf: async () => [roster],
+      itemId: src.id, fromCircleId: 'A', toCircleId: 'B', by: 'did:alice',
+    });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const [ref] = await svc.stores.getStore('B').listByType('shared-ref');
+    expect(ref.grantedTo).toEqual(['did:bob', 'did:cora']);
+    expect(sharing.has(resourceUriFor(ref), 'did:bot')).toBe(false);
+  });
+
+  it('a bot NAMED by the sharer gets it', async () => {
+    const { svc, sharing, base } = canonicalSetup();
+    const botKey = generateKeypair();
+    const roster = { members: [{ webid: 'did:bot', kind: 'function', sealingPublicKey: botKey.publicKey }] };
+    const src = await svc.createList('A', 'the plan', 'did:alice');
+    const r = await shareItemIntoCircle({
+      ...base, membersOf: async () => circleAudienceWebids(roster), rostersOf: async () => [roster], recipients: ['did:bot'],
+      itemId: src.id, fromCircleId: 'A', toCircleId: 'B', by: 'did:alice',
+    });
+    expect(r?.ok, JSON.stringify(r)).toBe(true);
+    const [ref] = await svc.stores.getStore('B').listByType('shared-ref');
+    expect(sharing.has(resourceUriFor(ref), 'did:bot')).toBe(true);
+  });
+
+  it('a keyless PERSON still refuses the whole share, named by their name', async () => {
+    const { svc, base } = canonicalSetup();
+    const roster = { members: [{ webid: 'did:bob', handle: 'Bob', sealingPublicKey: generateKeypair().publicKey }, { webid: 'did:dirk', handle: 'Dirk' }] };
+    const src = await svc.createList('A', 'the plan', 'did:alice');
+    const r = await shareItemIntoCircle({
+      ...base, membersOf: async () => circleAudienceWebids(roster), rostersOf: async () => [roster],
+      itemId: src.id, fromCircleId: 'A', toCircleId: 'B', by: 'did:alice',
+    });
+    expect(r).toMatchObject({ ok: false, error: 'share-recipient-no-key', missing: ['did:dirk'], who: 'Dirk' });
   });
 });

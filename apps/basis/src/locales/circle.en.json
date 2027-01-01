@@ -5701,7 +5701,23 @@
     }
   },
   "share": {
+    "still_granted": {
+      "text": "Sharing failed, and access could not be taken back from everyone: {{who}} may still see this item. Stop sharing it to try again.",
+      "doc": "A share failed part-way and could not take back every grant it made; {{who}} names those who may still have access (the shared-ref keeps them, so Stop sharing reaches them)."
+    },
+    "still_granted_someone": {
+      "text": "Sharing failed, and access could not be taken back from everyone: someone in the receiving circle may still see this item. Stop sharing it to try again.",
+      "doc": "As still_granted, when none of them has a name to show (the reveal ladder gives none, or the roster could not be read)."
+    },
+    "no_key": {
+      "text": "Nothing was shared: {{who}} has no sealing key in the receiving circle yet, so the item cannot be opened for them. Nobody was given access.",
+      "doc": "As error.share_recipient_no_key, naming in {{who}} the people without a sealing key (the reveal ladder's names)."
+    },
     "error": {
+      "share_recipient_no_key": {
+        "text": "Nothing was shared: someone in the receiving circle has no sealing key yet, so the item cannot be opened for them. Nobody was given access.",
+        "doc": "Share refused before any grant: a recipient has no sealing key in the target circle. Nobody is skipped; the whole share is refused. Said this way when none of them has a name to show; with names: share.no_key."
+      },
       "seal_unavailable": {
         "text": "This circle keeps its content sealed, and your pod is not connected — so nothing was shared. Sign in to your pod and try again.",
         "doc": "Share refused (2026-07-26): the circle's storagePosture (p2/p3) promises client-side sealing, but there is no pod session to seal or grant with. Refusing beats writing plaintext under a policy that promised otherwise."

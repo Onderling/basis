@@ -1272,7 +1272,7 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
   /**
    * `/vergeet` — the person's own thread emptied, now: every turn of it on this device (the log's purge, scoped to their
    * thread), and what the thread's row held of the conversation (the ask it waited on); the person's settings (memory
-   * mode, language, reminders, quiet hours) stay. From their private door only. What the turns did stays — it is the
+   * mode, language, reminders, quiet hours) and their agenda link stay. From their private door only. What the turns did stays — it is the
    * household's, in its stores.
    */
   async function forgetOp(person, ctx) {

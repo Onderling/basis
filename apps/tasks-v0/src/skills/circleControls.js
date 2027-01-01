@@ -9,14 +9,14 @@
  *                          Reversible — does NOT delete items.
  *   - `unarchiveCircle()`  — admin only. Clears `circle.archived`.
  *
- * The pause/archive flags are honoured by `addTask` (in
- * `src/skills/index.js`) — when paused or archived, addTask returns
+ * The pause/archive flags are honoured by `addTask` and `editTask` (in
+ * `src/skills/index.js`) — when paused or archived, they return
  * `{error: 'circle-paused' | 'circle-archived'}` instead of writing.
+ * The flags live in memory (`circleMutator`): gone at restart.
  *
  * Other skills (claim, complete, submit, approve, reject, revoke,
- * addSubtask) are NOT blocked by pause — paused circles keep
- * processing existing tasks; they only block creating new ones.
- * Archived circles block all mutations except read + close-out.
+ * addSubtask) are NOT blocked by pause or archive — existing tasks keep
+ * moving; only new tasks and task edits are refused.
  *
  * The circle config is mutated through `circle.circleMutator(patch)` so the
  * Circle.js wiring keeps the `liveCircle` pointer in sync (frozen-copy
@@ -48,7 +48,7 @@ export function buildCircleControlSkills({ bundleResolver, roleOf = makeRoleOf(n
       circle.circleMutator({ paused: true });
       return { ok: true, paused: !!circle.liveCircle?.paused };
     }, {
-      description: 'Pause the circle — blocks new tasks; existing tasks remain workable.',
+      description: 'Pause the circle — blocks new tasks and task edits on this device; claiming and completing go on.',
     }),
 
     defineSkill('unpauseCircle', async ({ parts, from, envelope }) => {
@@ -61,7 +61,7 @@ export function buildCircleControlSkills({ bundleResolver, roleOf = makeRoleOf(n
       circle.circleMutator({ paused: false });
       return { ok: true, paused: !!circle.liveCircle?.paused };
     }, {
-      description: 'Resume the circle after a pause.',
+      description: 'Resume the circle after a pause: new tasks and task edits are allowed again.',
     }),
 
     defineSkill('archiveCircle', async ({ parts, from, envelope }) => {
@@ -74,7 +74,7 @@ export function buildCircleControlSkills({ bundleResolver, roleOf = makeRoleOf(n
       circle.circleMutator({ archived: true });
       return { ok: true, archived: !!circle.liveCircle?.archived };
     }, {
-      description: 'Archive the circle — read-only ledger; reversible via unarchiveCircle.',
+      description: 'Archive the circle — blocks new tasks and task edits on this device (an in-memory flag); reversible via unarchiveCircle.',
     }),
 
     defineSkill('unarchiveCircle', async ({ parts, from, envelope }) => {
@@ -87,7 +87,7 @@ export function buildCircleControlSkills({ bundleResolver, roleOf = makeRoleOf(n
       circle.circleMutator({ archived: false });
       return { ok: true, archived: !!circle.liveCircle?.archived };
     }, {
-      description: 'Reverse an archive.',
+      description: 'Reverse an archive: new tasks and task edits are allowed again.',
     }),
 
   ];

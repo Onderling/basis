@@ -440,7 +440,7 @@ import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEven
 import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf, keyRefreshInFlight } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
-import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome, lateRedeemSender } from '../../src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle": the same request/ack + orchestrator trio, wired
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
@@ -2690,7 +2690,7 @@ function buildCircleBot(agent) {
     ownAddresses: () => agent.ownAddresses?.() ?? [],
     selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? agent.identity?.pubKey,
     callSkill: (app, op, args) => rawCallSkill ? rawCallSkill(app, op, args) : agent.callSkill(app, op, args),
-    sendPeerRedeem: (...a) => (circleSendPeerRedeem ? circleSendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
+    sendPeerRedeem: lateRedeemSender(() => circleSendPeerRedeem),
     circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,
     signCircleLink: (cid, gid, addr) => agent.signCircleLink?.(cid, gid, addr) ?? null,
     onJoined: circleOnJoined,

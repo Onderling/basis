@@ -247,6 +247,8 @@ export async function joinCircleFromInvite({
       error:    out?.submitError || out?.submitErrorReason || 'join-failed',
       reason:   out?.submitErrorReason ?? 'join-failed',
       ...(out?.submitErrorKey ? { errorKey: out.submitErrorKey } : {}),
+      // the admin did not answer and the device asks again by itself (joinReask.js): the join may still stand
+      ...(out?.reasking === true ? { reasking: true } : {}),
     };
   }
   return { ok: true, circleId: result.groupId, message: result.message, handle: result.handle };

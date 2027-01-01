@@ -77,6 +77,7 @@ import {
   makeHandleGroupRedeemRequest,
   makeSendGroupRedeemRequest,
   makeHandleGroupRedeemResponse,
+  lateRedeemSender,
   REDEEM_WAIT_MS,
 } from '../../src/core/handlers/groupRedeem.js';
 // B2 — the exact per-circle address announcing wiring both shells use.
@@ -159,7 +160,7 @@ const LIVE_NODES = new Set();
  * makes — so an address-revoke fanned to it lands; two walks had wired that by hand. The full suite
  * stayed green: the equilibrium tests keep the minimal composition, which has no rail.)
  */
-export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null, podMedium = false, membrane = null } = {}) {
+export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null, podMedium = false, membrane = null, joinReask = null } = {}) {
   const routerRef = { fn: null };
   // A CENTRAL POD (opt-in, `makeCentralPod()`): the shared custody module both shells compose
   // (`createCirclePodCustody`), over ONE pod every node of the walk is handed, with the posture the walk names.
@@ -353,7 +354,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
     ownAddresses: () => agent.ownAddresses?.() ?? [],   // every self of this person, as the shells compose it
     callSkill: (app, op, args) => callSkill(app, op, args),
-    sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
+    sendPeerRedeem: lateRedeemSender(() => pairSeams.sendPeerRedeem),   // as the three shells
     circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,
     signCircleLink: (cid, gid, addr) => agent.signCircleLink?.(cid, gid, addr) ?? null,
     // the post-join step as the shells run it (above): register, bind, PULL the circle's lanes, announce
@@ -483,6 +484,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     'group-redeem-request': makeHandleGroupRedeemRequest({
       callSkill, sendPeer, logger: QUIET,
       inviteExchange: agent.inviteExchange ?? null,   // as both shells: the one answer to a proven request
+      membershipStatementsOf: (gid) => agent.membershipRail?.storedStatements?.(gid) ?? [],   // as the shells: a repeat's answer
       onAdmitted: (a) => pairRoster.onAdmitted(a),
       // a code bound to one person is theirs from any of their addresses (the canonical chat key), as the shells pass it
       identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
@@ -692,6 +694,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // A test about the failure itself passes a short wait; the NKN gate passes a longer one.
     timeoutMs: redeemTimeoutMs,
     logger: QUIET,
+    ...(joinReask ? { reask: joinReask } : {}),   // a test about the device's own re-ask passes short waits (joinReask.js)
   });
   pairSeams.sendPeerRedeem = sendPeerRedeem;
 

@@ -56,7 +56,7 @@ import { withCalendarOutbound } from '../../../basis/src/core/handlers/calendarO
 import { createActState, wrapCallSkillWithActState } from '../../../basis/src/v2/actState.js';
 import { sealBoardWrites, boardPostOpener } from '../../../basis/src/v2/sealedBoardCall.js';
 // OBJ-2 membership — shared joiner-side peer-redeem sender (correlated by the bundle's pending-map).
-import { makeSendGroupRedeemRequest, relayMayCome } from '../../../basis/src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome, lateRedeemSender } from '../../../basis/src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle" sender (member → admin roster-property push).
 import { createDisclosureShareMemo, shareDisclosureToCircle } from '../../../basis/src/core/handlers/personaPropsUpdate.js';
 import { sendA2ATask } from '@onderling/core';
@@ -851,7 +851,7 @@ export async function bootAgentBundle(opts = {}) {
     ownAddresses: () => agent.ownAddresses?.() ?? [],
     selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? agent.identity?.pubKey,
     callSkill: (app, op, args) => agent.callSkill(app, op, args),
-    sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
+    sendPeerRedeem: lateRedeemSender(() => pairSeams.sendPeerRedeem),
     circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,
     signCircleLink: (cid, gid, addr) => agent.signCircleLink?.(cid, gid, addr) ?? null,
     onJoined: (a) => pairSeams.onJoined?.(a),

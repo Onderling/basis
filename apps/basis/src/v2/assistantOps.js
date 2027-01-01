@@ -1316,7 +1316,7 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
       const r = await circles.answer(person, yes === 'on', words[1], { isPrivate });
       if (r.ok && r.joined) return { ok: true, message: tp('circle.bot.kring_joined', { name: r.name }) };
       if (r.ok && r.declined) return { ok: true, message: tp('circle.bot.kring_declined', { name: r.name }) };
-      const key = { 'not-private': 'kring_not_private', expired: 'screen_confirm_expired', 'nothing-pending': 'kring_nothing', replaced: 'stepup_replaced', 'admin-unreachable': 'kring_admin_offline' }[r.reason] ?? 'kring_join_failed';
+      const key = { 'not-private': 'kring_not_private', expired: 'screen_confirm_expired', 'nothing-pending': 'kring_nothing', replaced: 'stepup_replaced', 'admin-unreachable': r.reasking === true ? 'kring_admin_offline_reasking' : 'kring_admin_offline' }[r.reason] ?? 'kring_join_failed';
       return { ok: false, error: { code: r.reason, message: tp(`circle.bot.${key}`, { name: r.name ?? '' }) } };
     }
     const question = ({ name, rules, id, handle }) => ({

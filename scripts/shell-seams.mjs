@@ -597,6 +597,8 @@ export const SEAMS = Object.freeze([
   // The person's own store rides between their own devices (signed by the device, sealed to the person); what a
   // sibling wrote while this device was off is asked for on connect — every shell that holds the person's store.
   { id: 'own-store-catch-up', pattern: /ownStoreSync\??\.requestFromSiblings\(|kick\(agent\.ownStoreSync|startQueueSiblings\(/, why: 'an appointment added on the phone while the laptop was off is on the laptop when it comes back' },
+  // A JOIN WHOSE ANSWER WAS LOST IS ASKED AGAIN (joinReask.js): the pair roster's late-bound sender keeps the sender's re-ask
+  { id: 'pair-join-reasks', pattern: /lateRedeemSender\(/, why: 'a pair circle joined while its admin was away stayed out for good: the wrapper dropped the redeem sender\'s re-ask' },
   // Mij's device and agent rows (and the device offer) open the settings group where devices live; the old My data
   // page is no longer that place, so a shell that kept opening it would show a page without them.
   { id: 'person-node-store', pattern: /\.\.\.PERSON_NODE_STORE_OPTS/, shells: ['web', 'mobile'], why: 'a person\'s app sees the appointments of the circles they are in' },

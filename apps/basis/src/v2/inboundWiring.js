@@ -136,6 +136,7 @@ export function buildInboundWiring({
       propagateCircleAddresses: ({ circleId, newMemberWebid }) => propagateCircleAddressesAfterJoin({ agent, circleId, newMemberWebid }),
       // the one answer to a proven request may leave on the person key (the send gate's invite exchange)
       inviteExchange: agent?.inviteExchange ?? null,
+      membershipStatementsOf: (gid) => agent?.membershipRail?.storedStatements?.(gid) ?? [],   // a repeat's answer: the join signed before
       logger,
     })),
     ...(pendingRedeems ? { 'group-redeem-response': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemResponse({ pendingMap: pendingRedeems })) } : {}),

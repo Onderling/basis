@@ -1,6 +1,6 @@
 {
   "listAgents": {
-    "what": "Show your agents: your devices and who works for you.",
+    "what": "Show your personas and the agents you installed.",
     "params": {}
   },
   "viewAgent": {
@@ -8,7 +8,7 @@
     "params": {"agentId": "which agent"}
   },
   "setAgentSkillExposure": {
-    "what": "Show or hide one of an agent's skills from others.",
+    "what": "Show or hide one of an agent's skills from others; as composed today it is always refused.",
     "params": {"agentId": "which agent", "skillId": "which skill", "exposed": "shown or not", "circleId": "only in this circle"}
   },
   "getAgentSkillExposure": {
@@ -56,7 +56,7 @@
     "params": {"id": "which persona"}
   },
   "setProfileCircleMembership": {
-    "what": "Remember on a persona that it is in a circle.",
+    "what": "Record that a persona is a member of a circle; the join does this itself.",
     "params": {"id": "which persona", "circleId": "which circle", "handle": "its name there", "address": "its address there", "sight": "what it sees there", "chosenName": "its own name there, set when joining"}
   },
   "removeProfileCircleMembership": {
@@ -68,7 +68,7 @@
     "params": {"id": "which persona", "contextId": "in which circle", "key": "what", "enabled": "share or not", "rung": "how precisely", "matchMode": "use for matching: off, quiet or notify", "requestable": "people may ask me about it, or not"}
   },
   "getProfileDisclosure": {
-    "what": "Show what a persona shares where.",
+    "what": "Show a persona's sharing choices, circle by circle.",
     "params": {"id": "which persona"}
   },
   "getPersonaView": {
@@ -88,7 +88,7 @@
     "params": {"agentId": "which agent", "skill": "for which act", "profile": "for which persona", "capability": "what kind of right", "expiresInDays": "for how many days it holds", "subject": "who gets the right", "persona": "as which persona you give it"}
   },
   "grantRole": {
-    "what": "Give someone a role in a circle.",
+    "what": "Give someone a role in a circle; not wired yet, so it always answers no.",
     "params": {"groupId": "in which circle", "role": "which role", "agentId": "to which agent", "subject": "to whom", "expiresInDays": "for how many days it holds"}
   },
   "revokeGrant": {
@@ -100,7 +100,7 @@
     "params": {"agentId": "which agent"}
   },
   "listCatalogue": {
-    "what": "Show agents you can install.",
+    "what": "Show example agents; none can be installed yet.",
     "params": {}
   },
   "installAgent": {

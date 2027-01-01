@@ -18,6 +18,7 @@ import { NEVER_MODEL_PICKS } from '../../src/v2/modelPickFence.js';
 import { composeAssistantCatalogue } from '../../src/assistant/assistantCatalogue.js';
 import { STEP_UP_TTL_MS } from '../../src/v2/stepUp.js';
 import { EventLog } from '../../src/eventLog.js';
+import { opDescription } from '../../src/v2/opDescriptions.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
 
 const t = (k, v) => (v ? `${k} ${JSON.stringify(v)}` : k);
@@ -47,7 +48,10 @@ afterEach(() => { vi.useRealTimers(); });
 describe('actCard: the act and its values, in the op\'s own words', () => {
   it('names the act by its description and each value under its parameter\'s phrase', () => {
     const c = actCard({ appOrigin: 'lists', opId: 'addToList', args: { list: 'Boodschappen', text: 'melk' } }, { lang: 'nl', line: 'zet melk op de boodschappen' });
-    expect(c.act).toBe('Zet iets op een lijst.');
+    // the op's own Dutch description, whatever its words are today: the card and the description agree
+    const what = opDescription('lists', 'addToList', 'nl')?.what;
+    expect(what, 'addToList has a Dutch description').toBeTruthy();
+    expect(c.act).toBe(what);
     expect(c.rows).toEqual([
       { name: 'list', label: 'op welke lijst', value: 'Boodschappen', worded: false },
       { name: 'text', label: 'wat erop komt', value: 'melk', worded: false },

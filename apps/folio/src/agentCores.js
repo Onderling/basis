@@ -39,15 +39,58 @@
  * threaded via `store`, so this module drags no node/browser deps.
  */
 
-/* ── readNote — fetch a known file's contents by path/name ── */
-export function readNote(store, args = {}) {
-  const target = store.files.find((f) => f.id === args.path || f.name === args.path);
-  if (!target) return { ok: false, error: `No file at "${args.path}".` };
-  const reply = {
-    message: `[browser] Contents of ${target.name} would be shown here. ${target.bytes} bytes; mime ${target.mime}.`,
-  };
-  if (target.frontmatter?.embeds) reply.embeds = target.frontmatter.embeds;
-  return reply;
+/* ── the pod a file is on, when this device has one attached ──
+ * The folio ops that name the pod reach it through the attached pod source's client (`read`, `delete`): the pod
+ * client's surface, never a transport. No pod source ⇒ null, and those ops refuse (`folio-no-pod`) rather than answer
+ * as if they had done it. A path that climbs out of the folio container is refused (`folio-bad-path`) before any call. */
+const CLIMBS = /(^|\/)\.{2}(\/|$)/;
+
+function findFile(store, path) {
+  return store.files.find((f) => f.id === path || f.name === path || f.relPath === path) ?? null;
+}
+
+function podFileOf(store, target, path) {
+  const src = store.getPodSource?.();
+  if (!src?.podClient || !src.containerUri) return { none: true };
+  const rel = String(target?.relPath ?? target?.id ?? path ?? '').replace(/^\/+/, '');
+  if (!rel || CLIMBS.test(rel)) return { bad: true };
+  const root = String(src.containerUri).endsWith('/') ? String(src.containerUri) : `${src.containerUri}/`;
+  const uri = typeof target?.podUri === 'string' && target.podUri.startsWith(root) ? target.podUri : `${root}${rel}`;
+  return { podClient: src.podClient, uri };
+}
+
+const isNotFound = (err) => err?.code === 'NOT_FOUND' || err?.status === 404;
+const sizeOf = (content) => (typeof content === 'string' ? new TextEncoder().encode(content).length
+  : (content?.byteLength ?? content?.length ?? null));
+
+/* ── readNote — a note's text from the pod; without a pod, its name and size and that the text is not shown ── */
+export async function readNote(store, args = {}) {
+  const target = findFile(store, args.path);
+  const pod = podFileOf(store, target, args.path);
+  if (pod.bad) return { ok: false, error: 'folio-bad-path' };
+  if (!target && pod.none) return { ok: false, error: `No file at "${args.path}".` };
+  const reply = { name: target?.name ?? String(args.path), path: target?.id ?? args.path };
+  if (target?.bytes != null) reply.bytes = target.bytes;
+  if (target?.mime) reply.mime = target.mime;
+  if (target?.frontmatter?.embeds) reply.embeds = target.frontmatter.embeds;
+  if (pod.none) {
+    // what is known here is the row on this device's list; the text is on the pod, and no pod is attached
+    return { ...reply, textShown: false,
+      message: `${reply.name}: ${target.bytes} bytes, ${target.mime}. Its text is not shown: this device has no pod attached.` };
+  }
+  try {
+    const res = await pod.podClient.read(pod.uri, { decode: 'string' });
+    const text = typeof res?.content === 'string' ? res.content : String(res?.content ?? '');
+    return { ...reply, textShown: true, text, message: text };
+  } catch (err) {
+    if (isNotFound(err)) {
+      // on the list here, not on the pod: its name and size are known, its text is not
+      if (target) return { ...reply, textShown: false, onPod: false,
+        message: `${reply.name}: ${target.bytes} bytes, ${target.mime}. Its text is not on your pod.` };
+      return { ok: false, error: 'folio-not-on-pod' };
+    }
+    return { ok: false, error: `readNote failed: ${err?.message ?? err}` };
+  }
 }
 
 /* ── shareFolder — REAL PodCapabilityToken via autoShare ── */
@@ -68,7 +111,9 @@ export async function shareFolder(store, args = {}) {
     });
     return {
       ok:      true,
-      message: `✓ Shared "${folder}" with ${subjectWebid}.`,
+      // the token is made and returned; nothing is sent to the contact, so the reply does not say they have it
+      sent:    false,
+      message: `Access token made for "${folder}" (${record.mode}) for ${subjectWebid}; it is not sent to them.`,
       share: {
         webid:     record.webid,
         sharePath: record.sharePath,
@@ -146,54 +191,63 @@ export function getFileSnapshot(store, args = {}) {
   };
 }
 
-/* ── verifyPodState — manifest declares runtime:'browser' ── */
-export function verifyPodState(store, args = {}) {
-  const target = store.files.find((f) => f.id === args.relPath || f.name === args.relPath);
-  if (!target) {
-    return { message: `[browser] ${args.relPath ?? 'file'} not in local index; verification skipped.` };
+/* ── verifyPodState — is the file on the pod, and the same size as on the list here ── */
+export async function verifyPodState(store, args = {}) {
+  const target = findFile(store, args.relPath);
+  const pod = podFileOf(store, target, args.relPath);
+  if (pod.none) return { ok: false, error: 'folio-no-pod' };
+  if (pod.bad)  return { ok: false, error: 'folio-bad-path' };
+  const name = target?.name ?? String(args.relPath).split('/').pop();
+  try {
+    const res = await pod.podClient.read(pod.uri, { decode: 'bytes' });
+    const podBytes = sizeOf(res?.content);
+    const sameSize = typeof target?.bytes === 'number' && typeof podBytes === 'number' ? podBytes === target.bytes : null;
+    return { ok: true, name, onPod: true, sameSize, podBytes, ...(target ? { localBytes: target.bytes } : {}) };
+  } catch (err) {
+    if (isNotFound(err)) return { ok: true, name, onPod: false };
+    return { ok: false, error: `verifyPodState failed: ${err?.message ?? err}` };
   }
-  return { message: `[browser] ${target.name} matches local index (sha + size assumed; pod verify needs sign-in).` };
 }
 
-/* ── deleteFromPod — runtime:'browser' (pod HTTPS DELETE) ── */
-export function deleteFromPod(store, args = {}) {
-  const idx = store.files.findIndex((f) => f.id === args.relPath || f.name === args.relPath);
-  if (idx === -1) return { ok: false, error: `No file at "${args.relPath}".` };
-  const removed = store.files.splice(idx, 1)[0];
-  return { ok: true, message: `✓ Deleted from pod: ${removed.name}`, _sync: store.simulateSync() };
+/* ── deleteFromPod — delete on the pod through its client, then drop the row; no pod ⇒ refused, nothing dropped ── */
+export async function deleteFromPod(store, args = {}) {
+  const target = findFile(store, args.relPath);
+  const pod = podFileOf(store, target, args.relPath);
+  if (pod.none) return { ok: false, error: 'folio-no-pod' };
+  if (pod.bad)  return { ok: false, error: 'folio-bad-path' };
+  try {
+    await pod.podClient.delete(pod.uri);
+  } catch (err) {
+    if (isNotFound(err)) return { ok: false, error: 'folio-not-on-pod' };
+    return { ok: false, error: `deleteFromPod failed: ${err?.message ?? err}` };
+  }
+  const idx = target ? store.files.indexOf(target) : -1;
+  if (idx !== -1) store.files.splice(idx, 1);
+  const name = target?.name ?? String(args.relPath).split('/').pop();
+  return { ok: true, name, deleted: pod.uri, message: `Deleted from your pod: ${name}`, _sync: store.simulateSync() };
 }
 
-/* ── downloadFile — receiver-side; real bytes via Blob in main.js ── */
-export function downloadFile(store, args = {}) {
-  const target = store.files.find((f) => f.id === args.path || f.name === args.path);
-  return {
-    ok:      true,
-    message: target
-      ? `↓ Downloading ${target.name} (${target.bytes} bytes, ${target.mime})…`
-      : `↓ Downloading ${args.path} from sender's pod…`,
-  };
+/* ── downloadFile / saveToMyPod — the cross-pod fetch and copy are not built: refused, never "done" ──
+ * Fetching from the sender's pod needs a read grant on THEIR pod and a path the receiver can hold; neither exists
+ * yet. A file card that carries its bytes inline is saved by the shell before this op (mobile `buttonSpecials`). */
+export function downloadFile() {
+  return { ok: false, error: 'folio-not-built' };
 }
 
-/* ── saveToMyPod — receiver-side cross-pod copy ── */
-export function saveToMyPod(store, args = {}) {
-  return {
-    ok:      true,
-    message: `📥 Saved "${args.name ?? args.path ?? 'file'}" to your pod's /shared-with-me/ folder.`,
-    _sync:   store.simulateSync(),
-  };
+export function saveToMyPod() {
+  return { ok: false, error: 'folio-not-built' };
 }
 
-/* ── folioStatus — record reply ── */
+/* ── folioStatus — what this device's list holds; no sync time or share count it does not know ── */
 export function folioStatus(store /*, args, ctx */) {
   const synced     = store.files.filter((f) => f.state === 'synced').length;
   const conflicted = store.files.filter((f) => f.state === 'conflict').length;
   return {
     title:         'Folio sync status',
-    lastSync:      new Date().toISOString(),
     fileCount:     store.files.length,
     syncedCount:   synced,
     conflictCount: conflicted,
-    sharedFolders: 0,
+    podAttached:   Boolean(store.getPodSource?.()?.podClient),
   };
 }
 

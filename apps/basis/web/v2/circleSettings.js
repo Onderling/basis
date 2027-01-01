@@ -30,7 +30,7 @@ import { renderRecipeConsentCard } from './recipeConsentCard.js';
 // not a hardcoded tr('circle.settings.title') call.  Pure selector in shared src.
 import { pageLabel } from '../../src/v2/pageProjection.js';
 import { SETTINGS_ENUM_AXES } from '../../src/v2/circlePolicy.js';
-import { isAdvancedSetting } from '../../src/v2/alphaSurface.js';
+import { circleSettingsPage } from '../../src/v2/circleSettingsLayout.js';   // the page's groups and order, declared once
 import { circleOwnRows, circleOwnParts, circleOwnFoldLabel, circleOwnRowLabel, CIRCLE_OWN_HEADING_KEY } from '../../src/v2/circleOwnSettings.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { capabilityLabel } from '../../src/v2/capabilityLabel.js';   // a capability as a person reads it, one lookup
@@ -62,10 +62,11 @@ export { SETTINGS_ENUM_AXES as ENUM_AXES } from '../../src/v2/circlePolicy.js';
  * @param {Function} [args.onBack]
  * @param {Function} [args.onSave]
  * @param {string} [args.saveLabel]
- * @param {string} [args.note]
+ * @param {string} [args.pendingNote]  what waits on a decision: painted in view, after "Advanced"
+ * @param {string} [args.storageNote]  the storage tier's answer: painted with the pod choice
  */
 export function renderCircleSettings(container, {
-  policy, t, onChange, onBack, backPlace = '', onSave, saveLabel, note, saveControl = null, proposalAnswer = null,
+  policy, t, onChange, onBack, backPlace = '', onSave, saveLabel, pendingNote = null, storageNote = null, saveControl = null, proposalAnswer = null,
   // Display theme — surfaced HERE as well as in "Mijn gegevens", where nobody looked for it (2026-07-22
   // demo feedback). Same shared renderer, so the two can't drift; absent deps ⇒ the block is simply omitted.
   themePref, onSetTheme,
@@ -144,16 +145,17 @@ export function renderCircleSettings(container, {
     container.appendChild(guided);
   }
 
-  // The alpha keeps five settings in view and folds the rest behind one closed "Geavanceerd"
-  // (alphaSurface.js ADVANCED_SETTINGS). `place` routes a section to the page or to the fold; the fold is
-  // appended before the save button, so the DOM order reads: essentials · Geavanceerd · Opslaan.
+  // Each section is built here and kept by its id; the page then paints them in the groups and order of the one
+  // shared layout (circleSettingsLayout.js): what this circle has, the own part, then the closed "Advanced" with its
+  // four groups, before the save. Nothing here decides an order.
+  const parts = new Map();
+  const place = (id, el) => { el.dataset.section = id; parts.set(id, el); };
   const advanced = document.createElement('details');
   advanced.className = 'circle-settings__advanced';
   const advancedSummary = document.createElement('summary');
   advancedSummary.className = 'circle-settings__advanced-summary';
   advancedSummary.textContent = tr('circle.settings.advanced');
   advanced.appendChild(advancedSummary);
-  const place = (id, el) => (isAdvancedSetting(id) ? advanced : container).appendChild(el);
 
   // B #64 + consent-card — apply an authored remote recipe. Opt-in; the manual form still works.
   // When `onReviewRecipe` is wired (production), applying a recipe is a REVIEWED action: load → show the
@@ -212,8 +214,8 @@ export function renderCircleSettings(container, {
     place('recipeApply', sec);
   }
 
-  // Axis 1 — features (toggles)
-  const featSection = section(tr('circle.settings.features'));
+  // Axis 1 — features (toggles); the group's label ("What this circle has") is its heading
+  const featSection = section(null);
   for (const f of offeredFeatures()) {   // only features that have a surface — never offer what doesn't work
     const row = document.createElement('label');
     row.className = 'circle-settings__feature';
@@ -233,7 +235,6 @@ export function renderCircleSettings(container, {
   // the circle's save below, which an admin's or a vote's settings take)
   if (typeof onSetOwn === 'function') {
     const ownSec = section(tr(CIRCLE_OWN_HEADING_KEY));
-    ownSec.dataset.section = 'own';
     const ownRow = (r) => {
       const nodes = [];
       const row = document.createElement('label');
@@ -273,7 +274,7 @@ export function renderCircleSettings(container, {
         }));
       }
     }
-    container.appendChild(ownSec);
+    place('own', ownSec);
   }
 
   // S6.C deep — Apps: which whole apps this circle composes into the bot's tools +
@@ -359,10 +360,10 @@ export function renderCircleSettings(container, {
   // Phase 4 §9 — the Connection & transport controls (manifest-declared). Rendered only when
   // the host wires them; the `enabledWhen` fold greys out incompatible options (route × capability).
   if (Array.isArray(controls) && controls.length) {
-    const essential = controls.filter((c) => !isAdvancedSetting(`control:${c.id}`));
-    const rest = controls.filter((c) => isAdvancedSetting(`control:${c.id}`));
-    if (essential.length) renderConnectionControls(container, { controls: essential, policy, transport, tr, emit, onControl });
-    if (rest.length) renderConnectionControls(advanced, { controls: rest, policy, transport, tr, emit, onControl });
+    // one section per control, each placed by the layout in its own group (private chat with what the circle has,
+    // the device's under "This device"); enablement is read over all of them at once
+    const enable = resolveControlEnablement(controls, { policy, transport });
+    for (const ctl of controls) place(`control:${ctl.id}`, renderConnectionControls({ controls: [ctl], enable, policy, transport, tr, emit, onControl }));
   }
 
   // manifest-driven per-app SETTINGS form. Values live in policy.settings keyed
@@ -371,13 +372,15 @@ export function renderCircleSettings(container, {
     const forms = sources
       .map((s) => ({ app: s?.manifest?.app, fields: buildSettingsForm(s?.manifest, { scope: 'circle', values: settingValuesForApp(policy, s?.manifest?.app) }) }))
       .filter((f) => f.app && f.fields.length);
-    renderSettingsSection(advanced, { forms, tr, emit });
+    const appSettings = renderSettingsSection({ forms, tr, emit });
+    if (appSettings) place('appSettings', appSettings);
 
     // the per-skill FREEDOM matrix over the (verb×noun) capabilities of the enabled
     // apps, merged with the admin freedom template (policy.capabilities). This is what the gate enforces.
     const enabledApps = Array.isArray(policy?.apps) && policy.apps.length ? policy.apps : null;
     const matrix = buildCapabilityMatrix(sources, { enabledApps, template: policy?.capabilities || {} });
-    renderCapabilitiesSection(advanced, { matrix, template: policy?.capabilities || {}, tr, emit });
+    const caps = renderCapabilitiesSection({ matrix, template: policy?.capabilities || {}, tr, emit });
+    if (caps) place('capabilities', caps);
   }
 
   // OBJ-2 — paired devices (no-pod sync). Shown only when the host wires it (household
@@ -397,14 +400,49 @@ export function renderCircleSettings(container, {
     place('pairedDevices', pairedSec);
   }
 
-  if (note) {
+  // the storage note stands with the pod choice (its group, "Where the data lives")
+  if (storageNote) {
     const noteEl = document.createElement('div');
-    noteEl.className = 'circle-settings__note';
-    noteEl.textContent = note;
-    container.appendChild(noteEl);
+    noteEl.className = 'circle-settings__note circle-settings__storage-note';
+    noteEl.textContent = storageNote;
+    place('storageNote', noteEl);
+    advanced.open = true;   // it stands inside "Advanced": a note the person must read opens it
   }
 
-  if (advanced.childElementCount > 1) container.appendChild(advanced);   // only when something is folded
+  // THE PAGE, in the layout's order: each group under its label, "Advanced" folded (only when something is in it)
+  const groupEl = (g, parent) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'circle-settings__group';
+    wrap.dataset.group = g.id;
+    if (g.labelKey) {
+      const h = document.createElement('h3');
+      h.className = 'circle-settings__group-title';
+      h.textContent = tr(g.labelKey);
+      wrap.appendChild(h);
+    }
+    if (g.lineKey) {
+      const line = document.createElement('p');
+      line.className = 'circle-settings__hint circle-settings__group-line';
+      line.textContent = tr(g.lineKey);
+      wrap.appendChild(line);
+    }
+    for (const id of g.sections) wrap.appendChild(parts.get(id));
+    parent.appendChild(wrap);
+  };
+  for (const g of circleSettingsPage((id) => parts.has(id))) {
+    if (Array.isArray(g.groups)) {
+      for (const sub of g.groups) groupEl(sub, advanced);
+      container.appendChild(advanced);
+    } else groupEl(g, container);
+  }
+
+  // what is waiting on a decision: in view, after the fold (the "pending" note)
+  if (pendingNote) {
+    const noteEl = document.createElement('div');
+    noteEl.className = 'circle-settings__note circle-settings__pending-note';
+    noteEl.textContent = pendingNote;
+    container.appendChild(noteEl);
+  }
 
   // an open proposal this admin has not answered: what it changes, and take it over or turn it down
   if (proposalAnswer) {
@@ -485,9 +523,11 @@ function addConsequence(row, tr, opt) {
   row.append(info, panel);
 }
 
+/** A section; `title` null for one whose group's label is its heading. */
 function section(title) {
   const sec = document.createElement('section');
   sec.className = 'circle-settings__section';
+  if (title == null) return sec;
   const h = document.createElement('h3');
   h.className = 'circle-settings__section-title';
   h.textContent = title;
@@ -503,10 +543,10 @@ function section(title) {
  * route greys the relay/both transport options. Device-scoped controls dispatch through
  * `onControl(opId, args)`; the circle-policy toggle emits like the rest of the panel.
  */
-function renderConnectionControls(container, { controls, policy, transport, tr, emit, onControl }) {
-  const enable = resolveControlEnablement(controls, { policy, transport });
+function renderConnectionControls({ controls, enable = null, policy, transport, tr, emit, onControl }) {
+  enable = enable ?? resolveControlEnablement(controls, { policy, transport });
   const dispatch = typeof onControl === 'function' ? onControl : () => {};
-  const sec = section(tr('circle.settings.connection'));
+  const sec = section(null);
   sec.classList.add('circle-settings__connection');
 
   for (const ctl of controls) {
@@ -638,7 +678,7 @@ function renderConnectionControls(container, { controls, policy, transport, tr, 
     }
     sec.appendChild(row);
   }
-  container.appendChild(sec);
+  return sec;
 }
 
 /** The `policy.settings` values for one app: entries keyed "<app>.<key>" → `{ key: value }`. */
@@ -651,8 +691,8 @@ function settingValuesForApp(policy, app) {
 }
 
 /** render the manifest-driven per-app settings form; emit `{settings:{"<app>.<key>":v}}`. */
-function renderSettingsSection(container, { forms, tr, emit }) {
-  if (!forms.length) return;
+function renderSettingsSection({ forms, tr, emit }) {
+  if (!forms.length) return null;
   const sec = section(tr('circle.settings.appSettings'));
   sec.classList.add('circle-settings__app-settings');
   for (const { app, fields } of forms) {
@@ -688,7 +728,7 @@ function renderSettingsSection(container, { forms, tr, emit }) {
       sec.appendChild(row);
     }
   }
-  container.appendChild(sec);
+  return sec;
 }
 
 /**
@@ -697,8 +737,8 @@ function renderSettingsSection(container, { forms, tr, emit }) {
  * consequence select (greyed/hidden/limited). Each change emits the FULL row under its key so the
  * stored template is self-contained.
  */
-function renderCapabilitiesSection(container, { matrix, template = {}, tr, emit }) {
-  if (!matrix.length) return;
+function renderCapabilitiesSection({ matrix, template = {}, tr, emit }) {
+  if (!matrix.length) return null;
   const sec = section(tr('circle.settings.capabilities'));
   sec.classList.add('circle-settings__capabilities');
 
@@ -750,7 +790,7 @@ function renderCapabilitiesSection(container, { matrix, template = {}, tr, emit 
       sec.appendChild(el);
     }
   }
-  container.appendChild(sec);
+  return sec;
 }
 
 /**

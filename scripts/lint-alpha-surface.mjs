@@ -30,7 +30,7 @@ async function main() {
   const problems = [];
 
   // 1 · no shell keeps its own list of view modes — the pill comes from alphaViewModes()
-  for (const f of ['apps/basis/web/v2/circleView.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js']) {
+  for (const f of ['apps/basis/web/v2/circleView.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleDetailScreen.js']) {
     problems.push(...pillProblems(f, readFileSync(path.join(ROOT, f), 'utf8')));
   }
 

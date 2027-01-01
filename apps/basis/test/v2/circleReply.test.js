@@ -63,4 +63,16 @@ describe('circleReplyText — the household families read as on the bot', () => 
     // a code without a sentence of its own: the failed line, with the code
     expect(circleReplyText({ payload: { ok: false, error: 'card-parse-failed' } }, { verb: 'add', t })).toBe('circle.bot.failed:{"msg":"card-parse-failed"}');
   });
+
+  // L2207 — folio's file ops: a refusal in its own sentence, a pod act in its own words, a read never "Klaar."
+  it('folio: no pod, not built, not on the pod — each in its own sentence; what was done, in its words', async () => {
+    expect(circleReplyText(await ran('deleteFromPod', { ok: false, error: 'folio-no-pod' }), { verb: 'remove', t })).toBe('circle.errors.folio_no_pod');
+    expect(circleReplyText(await ran('saveToMyPod', { ok: false, error: 'folio-not-built' }), { verb: 'add', t })).toBe('circle.errors.folio_not_built');
+    expect(circleReplyText(await ran('deleteFromPod', { ok: false, error: 'folio-not-on-pod' }), { verb: 'remove', t })).toBe('circle.errors.folio_not_on_pod');
+    expect(circleReplyText(await ran('deleteFromPod', { ok: true, name: 'a.md', message: 'x' }), { verb: 'remove', t })).toBe('circle.folio.deleted:{"name":"a.md"}');
+    expect(circleReplyText(await ran('verifyPodState', { ok: true, name: 'a.md', onPod: true, sameSize: false }), { verb: 'read', t })).toBe('circle.folio.on_pod_other_size:{"name":"a.md"}');
+    expect(circleReplyText(await ran('verifyPodState', { ok: true, name: 'a.md', onPod: false }), { verb: 'read', t })).toBe('circle.folio.not_on_pod:{"name":"a.md"}');
+    expect(circleReplyText(await ran('readNote', { name: 'a.md', textShown: false, message: 'x' }), { verb: 'list', t })).toBe('circle.folio.text_not_shown:{"name":"a.md"}');
+    expect(circleReplyText(await ran('shareFolder', { ok: true, sent: false, share: { sharePath: '/notes' }, message: 'x' }), { verb: 'add', t })).toBe('circle.folio.token_made:{"folder":"/notes"}');
+  });
 });

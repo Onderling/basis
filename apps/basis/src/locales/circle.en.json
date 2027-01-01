@@ -328,7 +328,11 @@
     },
     "nkn_kept_on": {
       "text": "With no connection point, NKN stays on for this persona until the invite ends. The person you invite can join over it only as one of their personas with NKN on; otherwise they need a connection point.",
-      "doc": "Under the invite when it was made with no connection point: the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so. Who it helps, said exactly: a join leaves over NKN only when the joiner speaks as a persona of theirs with NKN on (nothing speaks over NKN as the main identity, decisions 2026-12-03); a join as their general self needs a connection point."
+      "doc": "Under the invite when it was made with no connection point and the circle keeps a shared pod (with none: nkn_kept_on_no_pod): the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so. Who it helps, said exactly: a join leaves over NKN only when the joiner speaks as a persona of theirs with NKN on (nothing speaks over NKN as the main identity, decisions 2026-12-03); a join as their general self needs a connection point."
+    },
+    "nkn_kept_on_no_pod": {
+      "text": "With no connection point, NKN stays on for this persona until the invite ends, but nobody can join with this invite: a join over NKN needs a circle that keeps a shared pod, and this one keeps none. Add a connection point to let people join.",
+      "doc": "Under the invite when it was made with no connection point and the circle keeps no shared pod: NKN stays on for the admin persona until the invite ends (decision 2026-12-03), but the admin refuses a join over NKN into a circle without a shared pod (circle-cannot-reach-you), so nobody can join with this invite."
     },
     "hint": {
       "text": "Scan this on the other device to join this circle.",
@@ -952,6 +956,10 @@
       "text": "Agenda",
       "doc": "SP-13.3 — bottom-tab when calendar is on."
     },
+    "items": {
+      "text": "Items",
+      "doc": "A circle tab for the things it keeps (tasks, lists, …), one kind each; shows when at least one kind is on. The same word in every circle, also with one kind."
+    },
     "members": {
       "text": "Members",
       "doc": "SP-13.3 — bottom-tab when memberDirectory is on (renders last per board ordering)."
@@ -1293,6 +1301,10 @@
     "tasks_untitled": {
       "text": "(untitled task)",
       "doc": "Taken (tasks) tab — fallback when a task has no text."
+    },
+    "kinds_label": {
+      "text": "Kinds of items",
+      "doc": "a11y label on the row of kinds inside a circle's Items tab."
     },
     "tabs_label": {
       "text": "Circle tabs",
@@ -3073,7 +3085,7 @@
     },
     "advanced": {
       "text": "Advanced",
-      "doc": "Settings — the closed fold that holds every setting a member does not need weekly (the alpha keeps five in view; alphaSurface.js ADVANCED_SETTINGS)."
+      "doc": "Settings: the closed fold over the groups a member does not need weekly (how the circle decides, where its data lives, its apps, this device); the page order is circleSettingsLayout.js."
     },
     "connection": {
       "text": "Connection & transport",
@@ -3586,6 +3598,32 @@
     "notices_hint": {
       "text": "Rendered from the circle’s record, never sent. Members can turn any of these off for themselves.",
       "doc": "Circle settings: the admin default per rendered-notice kind (decision 4)."
+    },
+    "group": {
+      "has": {
+        "text": "What this circle has",
+        "doc": "Circle settings: the group in view with what the circle has (its features, private chat between members). An admin saves; a member sends a proposal."
+      },
+      "decides": {
+        "text": "How this circle decides",
+        "doc": "Circle settings, under Advanced: who decides a change, how long a decision stays open, agents, what members see of each other, the assistant, what the conversation holds."
+      },
+      "data": {
+        "text": "Where the data lives",
+        "doc": "Circle settings, under Advanced: the storage choice, sealing at rest, sharing with other circles, a recipe, paired devices."
+      },
+      "apps": {
+        "text": "Apps in this circle",
+        "doc": "Circle settings, under Advanced: which apps the assistant may use here, what members may do, and the apps’ own settings."
+      },
+      "device": {
+        "text": "This device (all circles)",
+        "doc": "Circle settings, under Advanced: the connection settings of this device, which apply in every circle."
+      },
+      "device_line": {
+        "text": "These apply to this device in every circle, not only to this one.",
+        "doc": "Circle settings: the line under \"This device (all circles)\"."
+      }
     }
   },
   "override": {
@@ -3948,6 +3986,38 @@
     "shared_with_me_empty": {
       "text": "Nobody has shared an item with you yet.",
       "doc": "Empty state for the Shared-with-me filter."
+    },
+    "deleted": {
+      "text": "Deleted from your pod: {{name}}",
+      "doc": "folio's deleteFromPod deleted the file on the pod (through the pod client)."
+    },
+    "text_not_shown": {
+      "text": "{{name}} is on the list here, but its text is not shown: this device has no pod attached.",
+      "doc": "folio's readNote without a pod: only the row on this device's list is known."
+    },
+    "on_pod_same": {
+      "text": "{{name}} is on your pod, the same size as here.",
+      "doc": "folio's verifyPodState: found on the pod with the same byte size."
+    },
+    "on_pod_other_size": {
+      "text": "{{name}} is on your pod, but not the same size as here.",
+      "doc": "folio's verifyPodState: found on the pod, size differs."
+    },
+    "on_pod": {
+      "text": "{{name}} is on your pod.",
+      "doc": "folio's verifyPodState: found on the pod; no size here to compare."
+    },
+    "not_on_pod": {
+      "text": "{{name}} is not on your pod.",
+      "doc": "folio's verifyPodState: the pod has no such file."
+    },
+    "token_made": {
+      "text": "An access token for {{folder}} is made; it is not sent to the contact yet.",
+      "doc": "folio's shareFolder minted a share token and returned it; nothing goes to the contact."
+    },
+    "text_not_on_pod": {
+      "text": "{{name}} is on the list here, but its text is not on your pod.",
+      "doc": "folio's readNote with a pod attached: the file is on this device's list but the pod has no such file."
     }
   },
   "pol": {
@@ -4026,6 +4096,10 @@
     "join_no_admin": {
       "text": "No admin is online right now — try again later. The invitation stays valid.",
       "doc": "The no-admin-online notice at join (J-NP2). Without it this failure is indistinguishable from a broken invite, and nobody retries."
+    },
+    "join_no_admin_reasking": {
+      "text": "No admin is online right now. The invitation stays valid, and this device asks again by itself until it ends; you can also try again yourself.",
+      "doc": "The no-admin notice at join when the device keeps asking the admin again by itself (joinReask.js): her answer may have been lost, and the join completes once she answers."
     },
     "join_no_own_route": {
       "text": "Your join could not be sent: this device has no connection that carries your own address. Set a connection point in Settings, Connection, and try again. The invitation stays valid.",
@@ -5297,7 +5371,7 @@
     },
     "type": {
       "list-item": {
-        "text": "Item",
+        "text": "Line",
         "doc": "K2 type picker / badge — a checklist item."
       },
       "list": {
@@ -5336,7 +5410,7 @@
       "doc": "K2 lists panel — empty state."
     },
     "add_prompt": {
-      "text": "Add an item:",
+      "text": "Add a line:",
       "doc": "K2 lists panel — prompt when adding a child to a container."
     },
     "pick_type": {
@@ -5364,7 +5438,7 @@
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
     },
     "need_item": {
-      "text": "Say which item.",
+      "text": "Say which line.",
       "doc": "The composable lists feature, spoken from the waist."
     },
     "done": {
@@ -5826,7 +5900,7 @@
       "doc": "Circle-bot confirmation when the reply has no specific label."
     },
     "listed": {
-      "text": "Found {{n}} item(s).",
+      "text": "Found {{n}} line(s).",
       "doc": "Circle-bot reply for a list command (fallback when items have no labels)."
     },
     "listEmpty": {
@@ -6758,6 +6832,7 @@
     "kring_not_private": "That only works in your private chat with the bot.",
     "kring_not_an_invite": "That is not an invite to a circle.",
     "kring_admin_offline": "The admin of “{{name}}” cannot be reached now. Try again later, when they are online.",
+    "kring_admin_offline_reasking": "The admin of “{{name}}” has not answered yet. I ask again by myself until the invitation ends, and join once they answer.",
     "kring_join_failed": "The bot could not join “{{name}}”. Ask for a new invite.",
     "kring_left": "The bot left “{{name}}” and took that circle's data off this device.",
     "kring_unknown": "The bot is in no circle called “{{name}}”. /kringen shows where it is.",
@@ -8985,16 +9060,23 @@
     "preset": {
       "off": "Off (no assistant)",
       "local-ollama": "Local (Ollama on your machine)",
-      "confidential-proxy": "Confidential (Privatemode / attested enclave)",
+      "confidential-proxy": "Confidential: Privatemode proxy on this device",
+      "confidential-proxy-remote": "Confidential: Privatemode proxy on another machine of yours",
       "openai-compatible": "Cloud (OpenAI-compatible — not private)"
     },
+    "presetNote": {
+      "confidential-proxy": "Convenient: nothing else to run. Less safe than your own machine: the proxy and its API key are on this device, which you carry and can lose.",
+      "confidential-proxy-remote": "Safer: the API key stays on a machine of yours that stays put, not on the device you carry. Your text travels to it over your own network: use an encrypted link to it (such as Tailscale)."
+    },
+    "remoteAddress_ph": "the address of your machine, with the proxy port",
     "llmBaseUrl": "LLM address",
     "llmModel": "LLM model",
     "embedBaseUrl": "Embedder address (optional)",
     "embedBaseUrl_ph": "same as the LLM address",
     "embedModel": "Embedder model",
     "apiKey": "API key (optional)",
-    "attestation": "I have verified this enclave is attested (allows a non-loopback confidential address)"
+    "attestation": "I have verified this enclave is attested (allows a non-loopback confidential address)",
+    "attestation_remote": "This address is my own machine running the Privatemode proxy, reached over an encrypted link"
   },
   "sharedWithMe": {
     "title": {
@@ -10088,7 +10170,7 @@
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "list_item": {
-      "text": "List item",
+      "text": "List line",
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "ask": {
@@ -10158,6 +10240,22 @@
     "rules_acceptance_required": {
       "text": "This circle asks you to accept its agreements before joining.",
       "doc": "The admitting device refused the join because no accepted rules version rode the request (`rules-acceptance-required`). The wizard's consent step is the fix; a programmatic join must pass rulesAccepted."
+    },
+    "folio_no_pod": {
+      "text": "No pod is attached on this device, so nothing was done on your pod.",
+      "doc": "A folio op that works on the pod (delete from pod, check on pod) refused: this device has no pod source attached. Nothing was changed."
+    },
+    "folio_not_built": {
+      "text": "That cannot be done yet: fetching or saving a shared file is not built. Nothing was fetched or saved.",
+      "doc": "folio's downloadFile / saveToMyPod refused: the cross-pod fetch and copy do not exist yet. Said instead of a success that did nothing."
+    },
+    "folio_not_on_pod": {
+      "text": "That file is not on your pod.",
+      "doc": "A folio pod op found no such file on the attached pod; nothing was changed."
+    },
+    "folio_bad_path": {
+      "text": "That path points outside your files.",
+      "doc": "A folio op was given a path that climbs out of the folio folder; refused before any pod call."
     }
   },
   "firstRun": {
@@ -10165,9 +10263,9 @@
       "text": "Welcome to Basis",
       "doc": "First-run welcome (5.9b→batch 6): screen title."
     },
-    "bullet_items": {
-      "text": "Tasks, posts, and notes scoped to each circle.",
-      "doc": "First-run bullet 2."
+    "about": {
+      "text": "Basis is an app for people who do things together: you talk, keep tasks and lists, and ask and offer help.",
+      "doc": "The first open, under the title on both shells: what Basis is, in one plain sentence (the README's first lines)."
     },
     "start": {
       "text": "Start",
@@ -10177,13 +10275,9 @@
       "text": "I have a recovery phrase",
       "doc": "Secondary CTA → mnemonic entry."
     },
-    "notice_title": {
-      "text": "Restore comes after sign-in",
-      "doc": "Fallback notice title (only when the host wires no onRestore)."
-    },
-    "notice_body": {
-      "text": "Tap Start to get going; once you're in, open the chat (← chat) and run /restore-from-mnemonic to swap in your recovery phrase.  A boot-time restore lands in a future update.",
-      "doc": "Fallback notice body."
+    "restore_hint": {
+      "text": "Have a recovery phrase? Choose Just continue, then go to Settings → Recovery → Restore from recovery phrase.",
+      "doc": "The first open's restore line: web shows it under the doors (web has no restore at the start); the phone shows it only when the host wires no restore of its own (its start has the button). Names circle.firstOpen.continue, circle.settings_home.title, circle.settings_home.recovery and circle.mydata.restore; change it with them."
     }
   },
   "restart_required": {
@@ -12753,6 +12847,10 @@
       },
       "ownActions_keepWeeks": {
         "text": "Kept for (weeks; 0 = always)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
+      "assistant_searchTopK": {
+        "text": "How many acts the model is offered per line (3 to 20)",
         "doc": "A setting's label (projected from the parameter register)."
       },
       "notify_windowDays": {

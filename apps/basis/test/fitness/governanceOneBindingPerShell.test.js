@@ -19,6 +19,7 @@ const SHELLS = {
   web: ['../../web/v2/circleApp.js'],
   phone: [
     '../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js',
+    '../../../basis-mobile/src/screens/v2/CircleDetailScreen.js',
     '../../../basis-mobile/src/screens/v2/CircleGovernanceScreen.js',
     '../../../basis-mobile/src/screens/v2/CircleSettingsScreen.js',
     '../../../basis-mobile/src/screens/v2/CircleAdminPanelScreen.js',

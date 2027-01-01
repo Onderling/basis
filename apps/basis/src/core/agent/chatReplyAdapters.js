@@ -603,7 +603,7 @@ export function createChatReplyAdapters({
         title:       tr('circle.noticeboard.profile_title'),
         handle:      e.handle ?? null,
         displayName: e.displayName ?? null,
-        circle:       pinboardGroup ?? 'cc-default-circle',
+        circle:       pinboardGroup ?? null,   // a group the host named; none by default (pinboardHomeGroup.js)
       };
     }
     // setHolidayMode: real returns {holidayMode: bool} → friendly text.

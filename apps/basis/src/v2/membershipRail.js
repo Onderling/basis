@@ -509,7 +509,23 @@ export function makeGapAsk({ requestCircle, callSkill, rail, waitMs = MEMBERSHIP
  */
 export function makeMembershipPeerHandler({ rail, onChange = null, onLanded = null, onGap = null } = {}) {
   if (!rail) throw new Error('makeMembershipPeerHandler: a membership rail is required');
-  return async function onCircleMembership(fromPeerAddr, payload) {
+  // WHAT A NEW STATEMENT SETS OFF, one function for both ways it lands: from the wire here, and later from the hold
+  // (heldBindings.js: a statement refused for its binding, ingested again once the address came). The hold calls it
+  // through `handler.carryOn`, so the roster, the shell, the person's other devices and the gap ask run for it too.
+  const carryOn = async (circleId, statement, fromPeerAddr = null) => {
+    if (typeof onChange === 'function') { try { onChange(circleId); } catch { /* best-effort */ } }
+    if (typeof onLanded === 'function') {
+      try { await onLanded(circleId, statement, fromPeerAddr); } catch { /* side effects are best-effort */ }
+    }
+    if (typeof onGap === 'function') {
+      try {
+        const missing = missingParentsOf(rail.storedStatements?.(circleId) ?? [], statement.body);
+        // not awaited: the ask waits a while first, and the handler answers the sender now
+        if (missing.length) Promise.resolve(onGap(circleId, missing, fromPeerAddr)).catch(() => {});
+      } catch { /* a gap ask is best-effort */ }
+    }
+  };
+  return Object.assign(async function onCircleMembership(fromPeerAddr, payload) {
     if (!payload || payload.subtype !== MEMBERSHIP_BROADCAST) return NOT_TAKEN;
     const { circleId, event: statement } = payload;
     if (typeof circleId !== 'string' || !circleId || !statement?.body || !statement?.sig) return NOT_TAKEN;
@@ -521,20 +537,10 @@ export function makeMembershipPeerHandler({ rail, onChange = null, onLanded = nu
       // …and a leave or an evict that LANDED says so too: with the leaver's line (where each copy went), the two ends of
       // one statement can be read side by side
       if (res?.ok && !res.existed && (statement?.body?.kind === 'leave' || statement?.body?.kind === 'evict')) console.info(`[membership] landed a ${statement.body.kind} from ${String(fromPeerAddr ?? '').slice(0, 8)} in ${String(circleId).slice(0, 8)}`);
-      if (res?.ok && !res.existed && typeof onChange === 'function') { try { onChange(circleId); } catch { /* best-effort */ } }
-      if (res?.ok && !res.existed && typeof onLanded === 'function') {
-        try { await onLanded(circleId, statement, fromPeerAddr); } catch { /* side effects are best-effort */ }
-      }
-      if (res?.ok && !res.existed && typeof onGap === 'function') {
-        try {
-          const missing = missingParentsOf(rail.storedStatements?.(circleId) ?? [], statement.body);
-          // not awaited: the ask waits a while first, and the handler answers the sender now
-          if (missing.length) Promise.resolve(onGap(circleId, missing, fromPeerAddr)).catch(() => {});
-        } catch { /* a gap ask is best-effort */ }
-      }
+      if (res?.ok && !res.existed) await carryOn(circleId, statement, fromPeerAddr);
       // Taken only when the fold took it: a refusal (its signer not on the roster yet, a bad signature) stays
       // retryable, so the copy that arrives after the fold is not dropped as a repeat.
       return res?.ok ? undefined : NOT_TAKEN;
     } catch { return NOT_TAKEN; /* ingest is best-effort — never throw on a peer message */ }
-  };
+  }, { carryOn });
 }

@@ -28,11 +28,12 @@ import { replyToPost } from '../../../../basis/src/v2/replyToPost.js';
 import { askMatchChoices, askMatchThreadId, createAskMatchSkips, asyncStorageAskMatchSkipsIo } from '../../../../basis/src/v2/askMatches.js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CircleOfferingMatchesScreen from './CircleOfferingMatchesScreen.js';
-import { annotateResonantPosts, judgeDropSilentlyOf } from '../../../../basis/src/core/handlers/driverMatchNotify.js';
+import { boardResonance } from '../../../../basis/src/v2/boardResonance.js';   // the match lines under the posts
+import { ownModelIn } from '../../../../basis/src/v2/matchJudge.js';
 import { matchModesOf, setMatchMode } from '../../../../basis/src/v2/matchSteering.js';
 import { notForMeChoices, sayNotForMe } from '../../../../basis/src/v2/matchDeclines.js';   // "not for me" under a match
 import { matchDeclines } from '../../core/matchDeclinesStore.js';   // the persona's "use for matching" choice per driver in a circle
-import { getCirclePodFetch } from '../../core/circlePods.js';
+import { getCirclePodFetch, circlePolicyOf } from '../../core/circlePods.js';
 // Sealed media (2026-07-11): Uint8Array → base64 data-URL for the full-image viewer (reuse the
 // RN media-card helper — no second encoder).
 import { viewCircleFile, forgetPostFiles } from '../../../../basis/src/v2/circleFileView.js';
@@ -130,17 +131,13 @@ export default function CircleNoticeboard({ circleId = null, selfProfileId = 'de
       // "respond" chip on a flagged post IS the anonymous reach-out. Best-effort.
       let annotated = mapped;
       try {
-        annotated = await annotateResonantPosts({
-          posts: mapped,
-          // the drivers of the self this device is in this circle (a persona's circle is the persona's)
-          getDrivers: async () => (await callSkill('agents', 'getProfileDrivers', { id: selfProfileId }))?.drivers ?? {},
-          // a driver that self switched off for matching in this circle is not compared
-          getMatchModes: () => matchModesOf({ callSkill, personaId: selfProfileId, circleId }),
-          // a post or a label I said "not for me" to is not shown as a match again
+        // which posts fit something of the self this device is in this circle, and why (`boardResonance`): its drivers,
+        // its "use for matching" choice here, my "not for me" list, and my own model where the judge's rules let it
+        annotated = await boardResonance({
+          posts: mapped, callSkill, personaId: selfProfileId, circleId, t,
           getDeclines: () => matchDeclines.read(),
-          // a model's unusable answer about a post is said under it, unless the person chose silence
-          dropSilently: judgeDropSilentlyOf(callSkill),
-          t,
+          ownModel: ownModelIn(AsyncStorage),
+          circlePolicyOf,
         });
       } catch { /* resonance is a nicety; never block the board */ }
       setPosts(annotated);

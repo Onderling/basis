@@ -33,6 +33,7 @@ const ABOUT = {
   'circle.restore_finish.err_pod_failed':       { sections: ['storage'] },
   'circle.restore_finish.no_point_line':        { sections: ['connection-points'] },
   'circle.wizard.recovery.err_needs_phrase':    { sections: ['personas-receive'], control: 'circle.mydata.receive_personas' },
+  'circle.firstRun.restore_hint':               { sections: ['restore'], control: 'circle.mydata.restore' },
 };
 /** The page's own name where it is a label, not a way to somewhere. */
 const LABELS = new Set(['circle.settings_home.my_data', 'circle.mydata.title', 'circle.back_mydata']);

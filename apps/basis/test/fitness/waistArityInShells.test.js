@@ -36,6 +36,7 @@ const ORIGINS = new Set(
 /** The shells where BOTH waists are in scope — the only place this reading is sound. */
 const SHELLS = [
   'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js',
+  'apps/basis-mobile/src/screens/v2/CircleDetailScreen.js',
   'apps/basis/web/v2/circleApp.js',
 ];
 

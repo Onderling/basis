@@ -96,7 +96,7 @@ describe('web: the editor\'s rules read the --persona-* look; the Me panel has n
 
 describe('"Name and personas" on the phone: the shared window with the five cards (web: circleMij.js)', () => {
   it('opens in the phone\'s one window (PartWindow), not a Modal of its own', () => {
-    const src = read('../src/screens/v2/CircleLauncherScreen.js');
+    const src = read('../src/screens/v2/PersonaEditor.js');
     const editor = src.slice(src.indexOf('function PersonaEditor('), src.indexOf('\n}\n', src.indexOf('function PersonaEditor(')));
     expect(editor).toMatch(/<PartWindow visible=\{!!personaId\} title=\{t\('circle\.mij\.title'\)\}/);
     expect(editor).not.toMatch(/<Modal\b/);

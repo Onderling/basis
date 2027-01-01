@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { mergeManifests } from '../../src/manifestMerge.js';
 import { mockHouseholdManifest } from '../../src/core/agent/mockAgent.js';
 import { createAssistantEngine, loadAssistantItems, interpretSystemFor, interpretHintsFor } from '../../src/v2/assistantEngine.js';
+import { offering } from '../support/offered.js';
 
 const catalogue = mergeManifests([{ manifest: mockHouseholdManifest }]);
 const llm = { invoke: async () => null };
@@ -13,7 +14,7 @@ const llm = { invoke: async () => null };
 describe('createAssistantEngine', () => {
   it('re-sends the thread\'s recent turns to the interpreter, per thread', async () => {
     const seen = [];
-    const interpret = async (text, { history }) => { seen.push({ text, history }); return { opId: 'listOpen', args: {} }; };
+    const interpret = async (text, { history }) => { seen.push({ text, history }); return offering({ opId: 'listOpen', args: {} }); };
     const dispatched = [];
     const e = createAssistantEngine({ collectMs: 0, catalogue, dispatch: (i) => dispatched.push(i), llm, interpret });
     e.remember('a', 'you', 'welke lijst?');
@@ -62,7 +63,7 @@ describe('createAssistantEngine', () => {
   });
   it('a circle door: handle() takes the raw line — an unaddressed group line is chat, not a bot turn', async () => {
     const posted = [];
-    const interpret = async () => ({ opId: 'listOpen', args: {} });
+    const interpret = async () => offering({ opId: 'listOpen', args: {} });
     const dispatched = [];
     const e = createAssistantEngine({ collectMs: 0, catalogue, dispatch: (i) => dispatched.push(i), llm, interpret, postToCircle: (text) => posted.push(text) });
     const r1 = await e.handle('ik koop straks melk', { id: 'c1' });
@@ -116,7 +117,7 @@ describe('createAssistantEngine', () => {
   });
   it('a door\'s expand reaches the dispatcher: one chosen add becomes the adds it stands for', async () => {
     const dispatched = [];
-    const interpret = async () => ({ opId: 'addToList', args: { list: 'Boodschappen', text: 'melk en kaas' } });
+    const interpret = async () => offering({ opId: 'addToList', args: { list: 'Boodschappen', text: 'melk en kaas' } });
     const e = createAssistantEngine({ collectMs: 0, catalogue, dispatch: (i) => { dispatched.push(i.args.text); }, llm, interpret, onNoMatch: () => {},
       expand: (c) => c.args.text.split(' en ').map((text) => ({ ...c, args: { ...c.args, text } })) });
     await e.ask('t', 'melk en kaas graag');

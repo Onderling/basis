@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createCircleTurn } from '../../src/v2/circleTurn.js';
+import { offering } from '../support/offered.js';
 
 const CATALOGUE = { opsById: new Map([['addTask', { op: { id: 'addTask', params: [{ name: 'title', kind: 'string', required: true }] } }]]) };
 
@@ -12,7 +13,7 @@ function setup({ llmTool = 'local', providers = { local: { invoke: vi.fn() } }, 
     botName: 'helper',
     userDefault,
     gate,
-    interpret: interpret ?? (async () => ({ opId: 'addTask', args: { title: 'milk' } })),
+    interpret: interpret ?? (async () => offering({ opId: 'addTask', args: { title: 'milk' } })),
     dispatchCommand: (cmd, scope) => { dispatched.push({ cmd, scope }); },
   });
   return { handle, dispatched };
@@ -84,7 +85,7 @@ describe('createCircleTurn (web interceptor)', () => {
   });
 
   it('token gate: llm verdict still interprets', async () => {
-    const interpret = vi.fn(async () => ({ opId: 'addTask', args: { title: 'milk' } }));
+    const interpret = vi.fn(async () => offering({ opId: 'addTask', args: { title: 'milk' } }));
     const gate = { evaluate: async () => ({ via: 'llm', context: [] }) };
     const { handle, dispatched } = setup({ interpret, gate });
     expect(await handle('@helper add milk', {})).toBe(true);

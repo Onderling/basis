@@ -99,6 +99,42 @@ describe('the bot\'s agenda links', () => {
   });
 });
 
+describe('/vergeet and the agenda link', () => {
+  // /vergeet lets the conversation go and keeps what the person chose; their agenda link is one of those. Were the link
+  // dropped from the row while its file stays on the companion, nothing could reach that file any more: the admin's
+  // switch going off (endAll) and /revoke (end) find no link, and the file stays served to whoever holds the URL.
+  it('the link survives /vergeet: still re-sealed, and the admin\'s switch going off still takes the file away', async () => {
+    const { withAssistantOps } = await import('../src/v2/assistantOps.js');
+    const { createBotThreads, memoryThreadStore } = await import('../src/v2/botThreads.js');
+    const { EventLog } = await import('../src/eventLog.js');
+    const store = memoryThreadStore();
+    const threads = createBotThreads({ eventLog: new EventLog({ initial: [], muted: [] }), store });
+    const bucket = new Map();
+    let events = [{ id: 'e1', type: 'calendar-event', title: 'Tandarts', startsAt: new Date(Date.now() + 86_400_000).toISOString(), createdBy: 'basis:1' }];
+    const feeds = createBotFeeds({
+      threads, events: async () => events, people: async () => [{ id: 'basis:1' }],
+      companion: async () => ({ node: NODE, base: 'https://relay.example.org' }),
+      put: async (_n, id, env) => { bucket.set(id, env); return { ok: true }; },
+      drop: async (_n, id) => { bucket.delete(id); return { ok: true }; },
+    });
+    expect((await feeds.mint('basis:1')).ok).toBe(true);
+    const link = threads.feedLinkOf('basis:1');
+    const door = withAssistantOps({ callSkill: async () => null, threads, t: (k) => k, admin: { feeds, users: async () => [{ id: 'basis:1', channel: 'basis' }] } });
+    const r = await door('assistant', 'assistant-forget', {}, { caller: 'basis:1', threadId: 'basis:1' });
+    expect(r.ok).toBe(true);
+    // the bot still holds the link (in its own sealed store, not only in memory) and keeps the file filled
+    expect(threads.feedLinkOf('basis:1')).toEqual(link);
+    expect((await store.get('basis:1'))?.feedLink).toEqual(link);
+    events = [{ id: 'e2', type: 'calendar-event', title: 'Kapper', startsAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), createdBy: 'basis:1' }];
+    expect(await feeds.push('basis:1')).toEqual({ ok: true });
+    expect(openForLink(bucket.get(link.id), link.k)).toContain('SUMMARY:Kapper');
+    // and the release stays revocable: the admin's switch going off reaches the file
+    await feeds.endAll();
+    expect(bucket.has(link.id)).toBe(false);
+    expect(threads.feedLinkOf('basis:1')).toBe(null);
+  });
+});
+
 describe('/agenda-link with no companion among the bot\'s contacts', () => {
   it('says this household has no agenda link — not "try again later"', async () => {
     const { withAssistantOps } = await import('../src/v2/assistantOps.js');

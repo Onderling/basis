@@ -9,6 +9,10 @@ catalogue baseline until it is.
 
 - Join a circle with an invite; once their join stands on the circle's membership lane, a sealed circle's key is
   wrapped for them, and their devices that prove an address in the circle are added to the key's audience.
+- Get in when the admin's answer to their join was lost, or the admin was away: the device says so and asks again by
+  itself, with a growing wait, until the invite ends; the admin's device answers the repeat with the join it signed the
+  first time, never a second admission (web, phone and box alike, also for a pair circle). Kept for one run of the app.
+  Proven by `joinAnswerLost.test.js`.
 - Be refused, in words, when their app does not send what they bring at a join (whose recovery words may speak for them,
   and their first person key, signed by themselves): the admitting device writes nothing. Proven by
   `joinNeedsItsPair.relay.test.js`.
@@ -35,6 +39,9 @@ catalogue baseline until it is.
 - See whether a noticeboard post they wrote has left this device: written with no connection, it says "Nog niet verzonden: wacht op een
   verbinding" under it ("bezig met versturen" for the first half minute), and the line goes when the copy goes out.
   Nothing is said once it left. Web and phone, from one follower of the log (`apps/basis/src/v2/itemDelivery.js`).
+- Be told when a post that arrives in a circle fits something they offer, look for or care about, with the reason. Where
+  the post shares no label with it, their own model may judge the pair on their own device, and the notification gives
+  the model's own sentence. Web and phone; the box shows no match.
 
 ## Where
 
@@ -122,7 +129,22 @@ catalogue baseline until it is.
   together (`circleMedia.boxKeptMaxBytes`, default 1 GB, `createFileBlobStore` `maxTotalBytes`): over it, the oldest
   kept file goes first; it is still on the poster's device (`fileBlobStore.test.js`).
 
+- **The match judge on an arrived post** (`apps/basis/src/v2/matchJudge.js`, called from
+  `apps/basis/src/core/handlers/circlePost.js`; web and phone hand in `ownModel` and `circlePolicyOf` through
+  `buildInboundWiring`). Built for the closed route only: it runs when the persona said yes (`modelConsentFor`), the
+  person's own route is local or confidential on this machine (`routeAsksFirst` false), and the circle is not set to
+  `llmTool: 'off'` (its default; a policy not arrived counts as off). It sends the post's words, labels and side and the
+  one driver's kind, words and labels; never the author or the circle. The board's line under a post uses the same
+  judge (`apps/basis/src/v2/boardResonance.js`, web and phone); a verdict is kept in memory
+  (`match.judge.keptVerdictsMax`), so a paint does not ask again what the arrival or an earlier paint asked.
+
 ## Proof
+
+- `apps/basis/test/matchJudgeCirclePost.test.js`: with a scripted model, a post with no shared label notifies through
+  the model's yes and its reason; a no says nothing; a yes without a reason is told as unusable; a circle set to off,
+  a route a company can read and a persona's no never call the model; the request holds neither the author nor the circle.
+- `apps/basis/test/boardResonanceJudge.test.js`: the board shows the model's reason under such a post, asks once
+  however often it paints, and asks nothing in a circle set to off or on a company's route.
 
 - `apps/basis/test/v2/plainCircleFiles.test.js`: a circle with no key of its own composes; each file its own key, in
   the post's line and nowhere in what the fan carries; a member opens the file and the thumbnail.
@@ -156,7 +178,10 @@ catalogue baseline until it is.
 
 ## Decided, not built
 
-- (none yet on this page)
+- The three widenings of the match judge (decisions.md 2026-12-23, "A company's model may judge a match when the person
+  chooses it"): any route, per persona; past a circle's closed routes, per circle; past a circle's "no model", per
+  circle. Each with its warning, kept on the persona. Until they are built no company route is used for a match and a
+  circle set to off is never judged.
 
 ## Open rows
 

@@ -7,8 +7,9 @@ still to be described.
 
 ## What a person can do
 
-- Open a circle's **Lists tab** (after Tasks) when the circle has lists on. The circle's settings switch for lists is
-  that tab: off, there is no tab. The tab is the circle's lists screen: an empty circle says how to make the first one.
+- Open **Lists** in a circle's **Items** tab (a kind after Tasks; with lists the only kind on, Items is the lists
+  screen) when the circle has lists on. The circle's settings switch for lists is that kind: off, Items has no Lists.
+  The kind's view is the circle's lists screen: an empty circle says how to make the first one.
 - Make a list (or a board, which holds entries of more than one kind) by name, add an entry to it, tick an entry off,
   remove and restore entries and lists, and edit an entry's words.
 - Make a list from the circle's "+" (`/new-list`), wherever lists are on.
@@ -30,7 +31,8 @@ still to be described.
 ## Where
 
 - The ops: `apps/lists/manifest.js` (below), mounted on every shell (`listsOpsForShell`).
-- The tab: `apps/basis/src/v2/circleTabs.js` (the lists tab, after Tasks, on with the `lists` feature). It paints the
+- The kind: `apps/basis/src/v2/circleTabs.js` (`ITEM_KINDS`: lists after tasks, on with the `lists` feature; a
+  navigation that names the old lists tab lands on Items with Lists chosen through `itemsTabTarget`). It paints the
   circle's lists screen itself: web `renderListsInto` in `apps/basis/web/v2/circleApp.js` (the same body the circle's
   menu opens in a panel), mobile `CircleListsScreen` mounted `embedded` in the tab (`CircleLauncherScreen.js`).
 - The read model both shells draw from: `makeCircleLists` (`@onderling/kring-host/circleLists`) over the circle's own

@@ -98,6 +98,7 @@ export {
   buildCapabilityMatrix,
   effectiveCapabilityKeys,
   affordanceTreatment,
+  capabilityTemplatePatch,
 } from './freedom.js';
 
 // §6 standardisation — the manifest-conformance standard as a reusable check:

@@ -37,7 +37,7 @@ export const CIRCLE_OWN_NOTICES_KEY = 'circle.override.notices';
 const NOTICE_ROW = 'notice:';
 
 /**
- * "What I take part in": one row per capability that a member may decline (the admin left it optional, or it is a
+ * "What I take part in": one row per capability that a member may decline (the admin made it optional, or it is a
  * privacy floor) of the apps the circle's gate binds (capabilityScope.js), and one for every opt-out the person holds. On = I take part; off writes the key into `capabilityOptOuts`, which the same
  * gate then refuses. The recipe consent card sets these when a recipe is applied; here they are changed afterwards.
  */

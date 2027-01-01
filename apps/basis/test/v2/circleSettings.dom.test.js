@@ -320,14 +320,21 @@ describe('B · Slice 2 — settings form + freedom matrix (sources-driven)', () 
     expect(addRow.querySelector('select[data-role=consequence]')).toBeTruthy();
   });
 
-  it('emits a full capability row on toggle (self-contained template entry)', () => {
+  it('a toggle writes only what the admin changed, over what the template held: a member\'s held opt-out stays in force', async () => {
+    const { effectiveCapabilityKeys } = await import('@onderling/app-manifest');
     const el = mount();
     const onChange = vi.fn();
-    renderCircleSettings(el, { policy, t, sources, onChange });
+    const held = { ...policy, capabilities: { 'demo add task': { consequence: 'hidden' } } };
+    renderCircleSettings(el, { policy: held, t, sources, onChange });
     const box = el.querySelector('[data-cap="demo add task"] input[data-role=enabled]');
     box.checked = false;
     box.dispatchEvent(new Event('change'));
-    expect(onChange).toHaveBeenCalledWith({ capabilities: { 'demo add task': { enabled: false, freedom: 'optional', consequence: 'greyed', privacyFloor: false } } });
+    // no resolved freedom the admin did not touch: the default stays a default
+    expect(onChange).toHaveBeenCalledWith({ capabilities: { 'demo add task': { consequence: 'hidden', enabled: false } } });
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    const template = { ...held.capabilities, ...onChange.mock.calls.at(-1)[0].capabilities };
+    expect(effectiveCapabilityKeys(sources, { template, optOuts: ['demo add task'] }).has('demo add task')).toBe(false);
   });
 
   it('emits a settings patch keyed "<app>.<key>" on change', () => {

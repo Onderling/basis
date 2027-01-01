@@ -39,7 +39,7 @@ describe("a circle's settings: the person's own part", () => {
   it('the capabilities are folded per app, closed, only for the apps the circle has on; a privacy floor stays in view', () => {
     const app = (name, atoms) => ({ manifest: { app: name, itemTypes: ['item'], nouns: { item: { atoms } }, operations: atoms.map((v) => ({ id: `${v}${name}`, verb: v, appliesTo: { type: 'item' } })) } });
     const sources = [app('tasks', ['add', 'complete']), app('lists', ['add']), app('calendar', ['remove'])];
-    const policy = { ...DEFAULT_CIRCLE_POLICY, apps: [], features: { ...DEFAULT_CIRCLE_POLICY.features, lists: true }, capabilities: { 'tasks add item': { privacyFloor: true } } };
+    const policy = { ...DEFAULT_CIRCLE_POLICY, apps: [], features: { ...DEFAULT_CIRCLE_POLICY.features, lists: true }, capabilities: { 'tasks add item': { privacyFloor: true }, 'tasks complete item': { freedom: 'optional' }, 'lists add item': { freedom: 'optional' }, 'calendar remove item': { freedom: 'optional' } } };   // the default is required: no row
     const tv = (k, o) => (k === 'circle.override.fold' ? `${o.app} · ${o.on} of ${o.total}` : k);
     const open = new Set();
     const el = mount();

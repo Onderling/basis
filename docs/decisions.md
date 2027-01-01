@@ -4747,6 +4747,28 @@ window. The asked learn nothing they did not already know (they wrote to that ad
 
 **Limits for a person:** unchanged
 
+## 2026-12-30 — An act the admin chose nothing for binds every member; a member is asked only where an admin asked (Frits decided)
+
+**Status:** decided by Frits 2026-12-30 (option (a) of two), built 2026-12-31.
+
+**Context:** every act a circle's apps declare took freedom 'optional' when the admin's freedom template said nothing
+about it (`DEFAULT_ROW` in `packages/app-manifest/src/freedom.js`), so a default circle showed each member 77 "What I
+take part in" rows, most of the settings page. Frits: keep the feature for advanced users and communities, but when an
+admin chose nothing, members are not bothered.
+
+**Decision:** the default freedom is 'required'. A member gets a row, and the join and recipe consent cards ask, only
+for an act an admin (or a recipe) made 'optional' explicitly, or a privacy floor. An opt-out a member already holds
+for an act at the default stays in force and keeps its row, so they can undo it; only an admin's explicit 'required'
+for that act ends it. Nothing a person declined comes back on without an act.
+
+**Alternatives / why:** *keep 'optional' by default:* every act is a row nobody asked for. *Drop held opt-outs at the
+new default:* an act the person declined would silently come back on.
+
+**Cost:** a member can no longer opt out of an act the admin left at the default; they can still decline what the
+admin made optional, and every privacy floor.
+
+**Limits for a person:** unchanged
+
 ---
 
 ## 2026-12-31 — Basis's mark: the light disc with one low line (Frits)

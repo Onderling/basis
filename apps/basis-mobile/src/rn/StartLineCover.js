@@ -20,7 +20,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, AccessibilityInfo, Dimensions, StyleSheet, View } from 'react-native';
-import { START_LINE_AGENT_WAIT_MS, START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, START_LOGO_PHONE_DISC, bootMark, createStartLanding, startLinePlays, startLogo, startLineTracks, whenAgentMayBoot } from '@onderling-app/basis';
+import { START_LINE_AGENT_WAIT_MS, START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, START_LOGO_PHONE_DISC, bootMark, createStartLanding, createStartMove, startLinePlays, startLogo, startLineTracks, whenAgentMayBoot } from '@onderling-app/basis';
 import { useTheme } from '../screens/v2/themeContext.js';
 import { startCoverPlace } from './startCoverPlace.js';
 
@@ -33,6 +33,8 @@ let _floor = null;
 // its move (`_mover`); the gate's decision calls it at once, no render and no frame callback between, so a JS thread
 // that the agent's boot (stage 2, which starts at this same decision) keeps busy cannot hold the line.
 let _mover = null;
+// _mover before setState on purpose: the move is started (or parked until the cover is measured) in this turn, before the
+// listeners' renders and before the agent, which waits on the same decision
 const _landing = createStartLanding((barTop, why) => { _mover?.(barTop, why); setState({ at: 'land', barTop, why }); });
 const _listeners = new Set();
 function setState(next) {
@@ -86,41 +88,51 @@ export function StartLineCover() {
   // the bar's top in the cover's points: set at the landing, the move's tracks follow it (startLineTracks' onBar)
   const barTopValue = useRef(new Animated.Value(0)).current;
   const self = useRef(null);
-  const boxRef = useRef(null);
-  boxRef.current = box;
-  // less motion, asked once at the mount so the landing need not wait for the answer
-  const motion = useRef({ reduced: null });
+  const alive = useRef(true);
+  const pass = useRef(null);
+  // the width the move's tracks were built for, frozen once the move plays, so no render swaps its nodes mid-move
+  const trackWidth = useRef({ attached: null, frozen: null });
+  // THE MOVE PLAYS ONCE, when the landing, the cover's measured box and the less-motion answer are all in (shared
+  // createStartMove): a landing before the measure or the answer is parked, never played with a guess
+  const move = useRef(null);
+  if (move.current === null) {
+    move.current = createStartMove(({ barTop, why, box: measured, reducedMotion }) => {
+      if (!alive.current) return;
+      if (!startLinePlays({ reducedMotion })) { setDone(true); return; }
+      const place = startCoverPlace({ display: Dimensions.get('screen'), window: Dimensions.get('window'), box: measured, barTop });
+      trackWidth.current.frozen = trackWidth.current.attached;
+      barTopValue.setValue(place.barTop ?? 0);
+      bootMark('start.land', { why });
+      Animated.timing(progress, { toValue: 1, duration: START_LINE_MS, useNativeDriver: true }).start(() => { if (alive.current) setDone(true); });
+      // taps reach the screen once the paper fades; the mark shows how late a busy JS thread let this timer run
+      pass.current = setTimeout(() => { if (alive.current) { setPassTaps(true); bootMark('start.taps'); } }, START_LINE_MS * START_LINE_TAPS_FROM);
+    });
+  }
 
   useEffect(() => {
     _listeners.add(setLocal);
     if (_floor === null) { _floor = setTimeout(leaveStartLine, START_LINE_WAIT_MS); bootMark('start.cover'); }
-    Promise.resolve(AccessibilityInfo.isReduceMotionEnabled?.()).catch(() => false).then((r) => { motion.current.reduced = !!r; });
+    Promise.resolve(AccessibilityInfo.isReduceMotionEnabled?.()).catch(() => false).then((r) => move.current.motion(r));
     return () => { _listeners.delete(setLocal); };
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    let pass = null;
-    _mover = (barTop, why) => {
-      if (!alive) return;
-      if (!startLinePlays({ reducedMotion: motion.current.reduced === true })) { setDone(true); return; }
-      const place = startCoverPlace({ display: Dimensions.get('screen'), window: Dimensions.get('window'), box: boxRef.current, barTop });
-      barTopValue.setValue(place.barTop ?? 0);
-      bootMark('start.land', { why });
-      Animated.timing(progress, { toValue: 1, duration: START_LINE_MS, useNativeDriver: true }).start(() => { if (alive) setDone(true); });
-      // taps reach the screen once the paper fades; the mark shows how late a busy JS thread let this timer run
-      pass = setTimeout(() => { if (alive) { setPassTaps(true); bootMark('start.taps'); } }, START_LINE_MS * START_LINE_TAPS_FROM);
-    };
-    // a cover mounted after the decision (App.js mounts it again when the first screen is known) plays it itself
+    alive.current = true;
+    _mover = (barTop, why) => move.current.land(barTop, why);
+    // a cover mounted after the decision (App.js mounts it again when the first screen is known) plays it itself, once
+    // its own box and the less-motion answer are in
     if (_state.at === 'land') _mover(_state.barTop, _state.why);
-    return () => { alive = false; _mover = null; clearTimeout(pass); };
-  }, [progress, barTopValue]);
+    return () => { alive.current = false; _mover = null; clearTimeout(pass.current); };
+  }, []);
 
   useEffect(() => { if (state.at === 'gone') setDone(true); }, [state]);
 
   // the cover's own place in the window (for the bar's top only: startCoverPlace.js says why)
-  const onLayout = () => self.current?.measureInWindow?.((x, y, width, height) => setBox((b) => (
-    b && b.x === x && b.y === y && b.width === width && b.height === height ? b : { x, y, width, height })));
+  // the measure hands the box to the move itself (a parked landing plays from here), not only through a render
+  const onLayout = () => self.current?.measureInWindow?.((x, y, width, height) => {
+    move.current.box({ x, y, width, height });
+    setBox((b) => (b && b.x === x && b.y === y && b.width === width && b.height === height ? b : { x, y, width, height }));
+  });
   // the logo where Android's start drew it: its one size, on the display's centre, in the cover's own points
   const place = startCoverPlace({ display: Dimensions.get('screen'), window: Dimensions.get('window'), box, barTop: state.barTop });
   const at = { width: place.width, height: place.height, disc: START_LOGO_PHONE_DISC, centreX: place.centreX, centreY: place.centreY };
@@ -128,8 +140,11 @@ export function StartLineCover() {
   // the line is drawn once, in its place in the logo; the move scales and shifts it (both on the native driver). The
   // tracks are attached from the first frame (at 0 they are the logo as it stands), so the landing only starts them.
   // Kept per screen size, so a render during the move attaches no new nodes.
+  const widthNow = Math.round(at.width);
+  const builtFor = trackWidth.current.frozen ?? widthNow;
+  trackWidth.current.attached = builtFor;
   const { lineMove, inkOpacity, discOpacity, coverOpacity } = useMemo(() => {
-    const tracks = startLineTracks(at);
+    const tracks = startLineTracks({ ...at, width: builtFor });
     const along = (name) => progress.interpolate({ inputRange: tracks.inputRange, outputRange: tracks[name] });
     return {
       lineMove: [
@@ -142,7 +157,7 @@ export function StartLineCover() {
       discOpacity: along('disc'),
       coverOpacity: along('cover'),
     };
-  }, [at.width, at.height, at.centreX, at.centreY, progress, barTopValue]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [builtFor, progress, barTopValue]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (done) return null;
   return (
     <View ref={self} onLayout={onLayout} pointerEvents={passTaps ? 'none' : 'auto'} onStartShouldSetResponder={() => !passTaps} style={StyleSheet.absoluteFill} testID="start-line"

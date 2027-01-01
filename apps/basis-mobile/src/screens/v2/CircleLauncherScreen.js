@@ -2589,8 +2589,13 @@ export default function CircleLauncherScreen({
             // "Meld een probleem" beside Feedback geven: this device's log to copy (web parity)
             if (d?.target?.kind === 'nav' && d.target.to === 'logReport') { setView('logReport'); return; }
             if (d?.target?.kind !== 'op') return;
-            // tapped before the agent is up (the phone draws this screen first, the staged start): said, never a dead tap
-            if (!bundle?.callSkill) { Alert.alert('', t('circle.launcher.still_starting')); return; }
+            // tapped before the agent is up (the phone draws this screen first, the staged start): said, never a dead tap;
+            // a boot that failed will not come up, so that is said instead of "still starting"
+            if (!bundle?.callSkill) {
+              const failed = bootFailureNotice(bootFailure ?? bootError);
+              Alert.alert('', failed ? t(failed.key, failed.params) : t('circle.launcher.still_starting'));
+              return;
+            }
             // the op's own answer when it cannot open (no feedback contact in this build): said, never swallowed (web parity)
             Promise.resolve(bundle?.callSkill?.('basis', d.target.opId, { screen: 'settingsHome' }))
               .then((r) => { if (r?.error) Alert.alert('', String(r.error)); }).catch(() => {});

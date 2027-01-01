@@ -784,7 +784,6 @@ export const SEAMS = Object.freeze([
   // paints after it (no bare read, no stage before the agent), so only the phone composes these two.
   { id: 'start-agent-at-the-landing', shells: ['mobile'], pattern: /await afterStartLine\(\)/, why: 'App.js boots the agent on afterStartLine, the shared whenAgentMayBoot over the cover\'s gate; without it the agent either holds the logo (booted at once, its JS delays the landing) or waits for the move\'s frames' },
   { id: 'start-boot-yields', shells: ['mobile'], pattern: /yieldToUi,/, why: 'without it the agent\'s boot runs in stretches of ~0.5 s and the cover\'s taps-pass timer and a first tap wait for them' },
-  { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // A FUNCTION profile's inbox is a door (the household bot on its own node): the shell that can run one reads the
   // profile's kind and composes the door; a shell that ran one without it would leave the bot deaf on its inbox.
   // Only the box runs a function profile today (web and mobile are a person's devices).
@@ -814,6 +813,7 @@ export const SEAMS = Object.freeze([
   // The phone reads its first screen BEFORE the agent is up (the web reads it after the agent's boot, so it has no such
   // read): that read says so, and the gate lands on it at once instead of waiting START_LINE_READY_WAIT_MS (2027-01-01).
   { id: 'start-line-lands-on-a-bare-read', shells: ['mobile'], pattern: /startScreenBare\(/, why: 'without it every phone start waits the gate\'s whole wait after the bar, over a screen that will not change before the agent is up' },
+  { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE START: the logo's line becomes the tab bar's edge (src/v2/startLine.js); each shell lands it when its bar is
   // first painted. The box paints nothing.
   { id: 'start-line-lands-on-the-bar', shells: ['web', 'mobile'], pattern: /landStartLine\(/, why: 'without it the start\'s logo waits out its whole wait over the first screen, and the line never becomes the bar\'s edge' },

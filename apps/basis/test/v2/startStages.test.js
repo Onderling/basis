@@ -4,7 +4,7 @@
  * the move's tracks are attached before the bar is known, so the landing needs no render.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { START_LINE_AGENT_WAIT_MS, createStartLanding, startLineFrames, startLineTracks, startLogo, whenAgentMayBoot, yieldToUi } from '../../src/v2/startLine.js';
+import { START_LINE_AGENT_WAIT_MS, createStartLanding, createStartMove, startLineFrames, startLineTracks, startLogo, whenAgentMayBoot, yieldToUi } from '../../src/v2/startLine.js';
 
 const flush = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
 
@@ -109,5 +109,51 @@ describe('the move\'s tracks: attached before the bar is known, the same move as
     expect(t.onBar[0]).toBe(0);
     expect(t.y[0]).toBe(0);
     expect(t.onBar[t.onBar.length - 1]).toBe(1);
+  });
+});
+
+describe('the move plays once, only with the landing, the cover\'s box and the less-motion answer all in', () => {
+  const box = { x: 0, y: -27, width: 411, height: 914 };
+  it('no move before the box: a landing before the measure is parked and plays from the measure, with its box', () => {
+    const played = [];
+    const m = createStartMove((x) => played.push(x));
+    m.motion(false);
+    m.land(780, 'bare');
+    expect(played).toEqual([]);
+    m.box(box);
+    expect(played).toEqual([{ barTop: 780, why: 'bare', box, reducedMotion: false }]);
+  });
+  it('no move before the less-motion answer: parked, then played as the answer says', () => {
+    const played = [];
+    const m = createStartMove((x) => played.push(x));
+    m.box(box); m.land(780, 'read');
+    expect(played).toEqual([]);
+    m.motion(true);
+    expect(played).toEqual([{ barTop: 780, why: 'read', box, reducedMotion: true }]);
+  });
+  it('any order, once; later calls change nothing', () => {
+    const played = [];
+    const m = createStartMove((x) => played.push(x));
+    m.land(780, 'bare'); m.box(box); m.motion(false);
+    m.land(700, 'wait'); m.box({ ...box, y: 0 }); m.motion(true);
+    expect(played).toHaveLength(1);
+    expect(played[0].barTop).toBe(780);
+    expect(played[0].box).toBe(box);
+    expect(m.played()).toBe(true);
+  });
+  it('an empty box is no box', () => {
+    const played = [];
+    const m = createStartMove((x) => played.push(x));
+    m.motion(false); m.land(780, 'bare'); m.box(null);
+    expect(played).toEqual([]);
+  });
+});
+
+describe('the gate lets the agent go even when the shell\'s landing throws', () => {
+  it('decided resolves after a throwing land', async () => {
+    const gate = createStartLanding(() => { throw new Error('paint failed'); });
+    gate.bar(700);
+    expect(() => gate.bare()).toThrow('paint failed');
+    await expect(gate.decided).resolves.toBe('bare');
   });
 });

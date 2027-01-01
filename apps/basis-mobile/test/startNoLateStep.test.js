@@ -43,7 +43,10 @@ describe('a tap before the agent is up is answered', () => {
   it('a settings door that needs the agent says "still starting" instead of doing nothing', () => {
     const launcher = read('../src/screens/v2/CircleLauncherScreen.js');
     const door = launcher.slice(launcher.indexOf("if (d?.target?.kind !== 'op') return;"), launcher.indexOf("bundle?.callSkill?.('basis', d.target.opId"));
-    expect(door).toMatch(/if \(!bundle\?\.callSkill\) \{ Alert\.alert\('', t\('circle\.launcher\.still_starting'\)\); return; \}/);
+    expect(door).toMatch(/if \(!bundle\?\.callSkill\) \{/);
+    // a failed boot says its own line (the shared bootFailureNotice), never "still starting" for good
+    expect(door).toMatch(/const failed = bootFailureNotice\(bootFailure \?\? bootError\);/);
+    expect(door).toMatch(/Alert\.alert\('', failed \? t\(failed\.key, failed\.params\) : t\('circle\.launcher\.still_starting'\)\);/);
   });
 });
 

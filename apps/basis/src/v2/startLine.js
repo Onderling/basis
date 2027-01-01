@@ -84,8 +84,9 @@ export function createStartLanding(land, { readyWaitMs = START_LINE_READY_WAIT_M
   const go = () => {
     if (done || bar === null || why === null) return;
     done = true;
-    land(bar, why);   // the shell starts the move here, in this same turn, before anything waiting on `decided` runs
-    end(why);
+    // the shell starts the move here, in this same turn, before anything waiting on `decided` runs; a shell whose
+    // landing throws still lets the agent go
+    try { land(bar, why); } finally { end(why); }
   };
   const say = (w) => { if (why === null) why = w; go(); };
   return {
@@ -101,6 +102,32 @@ export function createStartLanding(land, { readyWaitMs = START_LINE_READY_WAIT_M
     gone() { done = true; end('gone'); },
     /** Resolves once, with why: the landing ('read', 'bare', 'wait') or 'gone'. */
     decided,
+  };
+}
+
+/**
+ * WHEN A SHELL'S MOVE PLAYS, once: the landing was decided (the bar's top and why), the cover's own place is measured
+ * (its box: the bar's top is turned into the cover's points with it, startCoverPlace), and the device's less-motion
+ * answer is in. Any of the three may come last; until all are there nothing plays, so a landing that comes before the
+ * measure never moves the line to the bar's unconverted top (a step of the status bar's height on the Fairphone), and
+ * one before the less-motion answer never moves a device that asked for no motion. `play` gets all three, once.
+ * @param {(m: { barTop: number, why: string, box: object, reducedMotion: boolean }) => void} play
+ */
+export function createStartMove(play) {
+  let landing = null;
+  let box = null;
+  let reduced = null;
+  let played = false;
+  const go = () => {
+    if (played || landing === null || box === null || reduced === null) return;
+    played = true;
+    play({ barTop: landing.barTop, why: landing.why, box, reducedMotion: reduced });
+  };
+  return {
+    land(barTop, why) { if (landing === null) landing = { barTop, why }; go(); },
+    box(b) { if (b && box === null) box = b; go(); },
+    motion(r) { if (reduced === null) reduced = !!r; go(); },
+    played: () => played,
   };
 }
 

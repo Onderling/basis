@@ -193,7 +193,7 @@ describe('the staged start: the agent boots at the landing\'s decision, while th
 
   it('the move\'s tracks are attached from the first frame, the bar\'s top an animated value the landing sets', () => {
     const cover = read('src/rn/StartLineCover.js');
-    expect(cover).toMatch(/startLineTracks\(at\)/);
+    expect(cover).toMatch(/startLineTracks\(\{ \.\.\.at, width: builtFor \}\)/);
     expect(cover).toMatch(/barTopValue\.setValue\(place\.barTop \?\? 0\);/);
     expect(cover).toMatch(/Animated\.add\(along\('y'\), Animated\.multiply\(along\('onBar'\), barTopValue\)\)/);
     // the moment taps pass is marked, so a timing run shows how late a busy thread let it come
@@ -203,7 +203,26 @@ describe('the staged start: the agent boots at the landing\'s decision, while th
   it('every way the start ends lets the agent go: a landing (moved or less motion) decides the gate, the cover gone too', () => {
     const cover = read('src/rn/StartLineCover.js');
     expect(cover).toMatch(/if \(next\.at === 'gone'\) _landing\.gone\(\);/);
-    expect(cover).toMatch(/if \(!startLinePlays\(\{ reducedMotion: motion\.current\.reduced === true \}\)\) \{ setDone\(true\); return; \}/);
+    expect(cover).toMatch(/if \(!startLinePlays\(\{ reducedMotion \}\)\) \{ setDone\(true\); return; \}/);
+  });
+
+  it('no move before the cover\'s box or the less-motion answer: the landing goes through the shared createStartMove', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/move\.current = createStartMove\(/);
+    expect(cover).toMatch(/_mover = \(barTop, why\) => move\.current\.land\(barTop, why\);/);
+    // the measure hands the box to the move itself, not only through a render (a parked landing plays from there)
+    expect(cover).toMatch(/measureInWindow\?\.\(\(x, y, width, height\) => \{\n\s+move\.current\.box\(\{ x, y, width, height \}\);/);
+    expect(cover).toMatch(/\.then\(\(r\) => move\.current\.motion\(r\)\)/);
+    // the bar's top is converted with the measured box the move was given, never a render's box
+    expect(cover).toMatch(/startCoverPlace\(\{ display: Dimensions\.get\('screen'\), window: Dimensions\.get\('window'\), box: measured, barTop \}\)/);
+    expect(cover).not.toMatch(/boxRef/);
+  });
+
+  it('the tracks stay the same nodes through the move: built for a width frozen when it plays', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/trackWidth\.current\.frozen = trackWidth\.current\.attached;/);
+    expect(cover).toMatch(/const builtFor = trackWidth\.current\.frozen \?\? widthNow;/);
+    expect(cover).toMatch(/\}, \[builtFor, progress, barTopValue\]\);/);
   });
 });
 

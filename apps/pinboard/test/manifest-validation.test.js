@@ -72,7 +72,8 @@ describe('pinboard manifest — Slice D.1 structural invariants', () => {
 
       expect(op.surfaces, `${op.id} surfaces`).toBeDefined();
       // an INTERNAL op (a door's write, never typed, never a button) has no surface to hint on
-      if (op.surfaces.internal === true) { expect(Object.keys(op.surfaces), `${op.id} internal and surfaced`).toEqual(['internal']); continue; }
+      // (the act strip's own mark may stay beside it: a relay a person's act sets off still keeps the strip quiet)
+      if (op.surfaces.internal === true) { expect(Object.keys(op.surfaces).filter((k) => k !== 'actState'), `${op.id} internal and surfaced`).toEqual(['internal']); continue; }
       if (NO_MODEL.has(op.id)) { expect(op.surfaces.chat, `${op.id} is withheld from a model`).toBeUndefined(); continue; }
       expect(op.surfaces.chat, `${op.id} surfaces.chat`).toBeDefined();
       expect(op.surfaces.chat.hint, `${op.id} surfaces.chat.hint`).toBeTruthy();

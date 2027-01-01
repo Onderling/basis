@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from './themeContext.js';
 import {
   CIRCLE_POLICY_ENUMS, SETTINGS_ENUM_AXES, mergeCirclePolicy, policyPatch, DEFAULT_CIRCLE_ORIGINS,
+  circleAppsOn, circleAppsNarrowing,   // one reading of policy.apps: unset = every app, an explicit [] = none
 } from '@onderling-app/basis';
 // the shared manifest-driven settings form + per-skill freedom matrix (web≡mobile).
 import { buildSettingsForm, buildCapabilityMatrix, capabilityTemplatePatch, FREEDOM_LEVELS, OPT_OUT_CONSEQUENCES } from '@onderling/app-manifest';
@@ -229,7 +230,7 @@ export default function CircleSettingsScreen({
     .map((s) => ({ app: s.manifest?.app, fields: buildSettingsForm(s.manifest, { scope: 'circle', values: settingValuesForApp(working, s.manifest?.app) }) }))
     .filter((f) => f.app && f.fields.length) : []), [sources, working]);
   const capMatrix = useMemo(() => (working ? buildCapabilityMatrix(sources, {
-    enabledApps: Array.isArray(working.apps) && working.apps.length ? working.apps : null,
+    enabledApps: circleAppsNarrowing(working),
     template: working.capabilities || {},
   }) : []), [sources, working]);
 
@@ -557,7 +558,7 @@ export default function CircleSettingsScreen({
       <View>
         <Text style={styles.section}>{t('circle.settings.apps')}</Text>
         {DEFAULT_CIRCLE_ORIGINS.map((app) => {
-          const current = Array.isArray(working.apps) ? working.apps : DEFAULT_CIRCLE_ORIGINS;
+          const current = circleAppsOn(working);
           return (
             <View key={app} style={styles.row}>
               <Text style={styles.rowLabel}>{t(`circle.settings.app.${app}`)}</Text>

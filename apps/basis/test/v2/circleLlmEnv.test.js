@@ -37,11 +37,13 @@ describe('circleLlmEnv — the circle bot\'s model route from a shell\'s build v
     expect(circleLlmEnv({ LLM_APPS: ' household , tasks,,' }).apps).toEqual(['household', 'tasks']);
   });
 
-  it('circleBotPolicy: the circle\'s own llmTool and apps win, the build\'s are the fallback, else no scope', () => {
+  it('circleBotPolicy: the circle\'s own llmTool and apps win (an empty list = none), the build\'s are the fallback when unset, else no scope', () => {
     const env = circleLlmEnv({ LLM_POLICY: 'local', LLM_APPS: 'household' });
     expect(circleBotPolicy(null, env)).toEqual({ llmTool: 'local', apps: ['household'] });
     expect(circleBotPolicy({ llmTool: 'off', apps: ['tasks', '', 3] }, env)).toEqual({ llmTool: 'off', apps: ['tasks'] });
-    expect(circleBotPolicy({ apps: [] }, env)).toEqual({ llmTool: 'local', apps: ['household'] });
+    // an explicit empty list is none (the one reading, circleAppsNarrowing): the build's list does not widen it back
+    expect(circleBotPolicy({ apps: [] }, env)).toEqual({ llmTool: 'local', apps: [] });
+    expect(circleBotPolicy({ apps: null }, env)).toEqual({ llmTool: 'local', apps: ['household'] });
     expect(circleBotPolicy({ llmTool: 'cloud' }, circleLlmEnv({}))).toEqual({ llmTool: 'cloud' });
   });
 

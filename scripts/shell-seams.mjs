@@ -92,7 +92,10 @@ export const SEAMS = Object.freeze([
   { id: 'flush-on-leave', pattern: /flushOnLeave\(/, shells: ['web', 'mobile'], why: 'an app put away (backgrounded, a page hidden or closed) must write what is waiting: the local stores AND the person\'s copy on their pod, or the last acts before it is put away are lost' },
   // THE BOARD'S MATCH LINES come from one composition (`boardResonance`), with the person's own model where the judge's
   // rules let it, so a post the model matched shows its reason under it as the notification did.
+  // THE MODEL'S DAILY MATCH CAP is set where the person sets their model, on every shell that paints settings, through
+  // one reading of what was typed (`matchCapInput`); the count itself rides `ownModelIn` (both doors).
   { id: 'board-posts-judged', shells: ['web', 'mobile'], pattern: /boardResonance\(\{[\s\S]{0,400}?ownModel: ownModelIn\(/, why: 'without it a post the person\'s own model matched notifies but shows no line under it on the board' },
+  { id: 'match-cap-setting', shells: ['web', 'mobile'], pattern: /matchCapInput\(/, why: 'without it a person in a busy circle cannot stop their model from spending their credits on every post' },
   // A BOARD WRITE IS SEALED AT THE SHELL'S ONE AGENT CALL, so no door (typed, the assistant, the "+", an announcement, the
   // next one) can store plain text in a sealed circle. The box cannot seal, and refuses there.
   { id: 'board-writes-sealed', pattern: /sealBoardWrites\(/, why: 'without it a post typed in a sealed circle, or an admin\'s announcement, is stored and carried in plain text' },
@@ -147,6 +150,9 @@ export const SEAMS = Object.freeze([
   { id: 'circle-address-per-self', pattern: /relaysOf:\s*\(cid\)\s*=>\s*agent\.relaysFor/, why: 'a persona\'s circle traffic crosses the wire on the persona\'s own socket, from every shell' },
   { id: 'contact-self-per-persona', pattern: /selfFor:\s*\(peerAddr\)\s*=>\s*agent\.contactSelf/, why: 'a contact filed under a persona hears from that persona, never the default, from every shell' },
   { id: 'pair-roster-per-persona', pattern: /selfWebidOf:\s*\(personaId\)\s*=>\s*agent\.personaWebid/, why: 'a persona\'s contact gets the persona\'s own pair circle, from every shell' },
+  // A CIRCLE'S APPS ARE READ ONCE: `circleAppsNarrowing` / `circleAppsOn` (circleCatalogueScope.js): unset `policy.apps` is
+  // every circle app, an explicit empty list is none; the shells read [] differently (circleAppsReadOnce.test.js holds copies out).
+  { id: 'circle-apps-one-reading', shells: ['web', 'mobile'], pattern: /circleAppsNarrowing\(|circleAppsOn\(/, why: 'a shell that reads policy.apps by hand reads an empty list differently from the other shell' },
   // A PERSON'S WRITE IN A CIRCLE ASKS THAT CIRCLE (L1042): the agent decides at the outer waist; a shell hands in only
   // the stores it alone has. The box hands none until the box row (L1050): one circle's rule at every door is Frits's call.
   { id: 'circle-capability-inputs', pattern: /circleCapabilityInputs:/, shells: ['web', 'mobile'], why: 'a write a circle switched off must be refused when tapped, as when typed: the waist reads the circle\'s policy through this reader' },
@@ -758,6 +764,13 @@ export const SEAMS = Object.freeze([
   // the lane kept, and asks the lane when they are not known yet; a lane never handed its rail answers nothing at a quiet
   // start, and the circle switches go unjudged on that device (the box lacked it until 2026-11-21).
   { id: 'settings-lane-knows-its-rail', pattern: /circlePolicyLane\??\.useRail\(/, why: 'without its rail at boot the settings lane cannot tell the content rails what a circle\'s switches were, and they are not judged on arrival' },
+  // A SHARE INTO ANOTHER CIRCLE IS FOR THAT CIRCLE'S MEMBERS: each shell asks the shared `shareAudience` who it is granted
+  // to (the recipients named, else the target's members now) and `shareAudienceKeys` their sealing keys. The phone
+  // handed the viewer instead and granted the sharer, with no keys.
+  { id: 'share-audience', pattern: /shareAudienceKeys\(\{/, shells: ['web', 'mobile'], why: 'without it a share into another circle reaches only the sharer on one shell and the circle\'s members on the other' },
+  // …and a household bot is out of that default audience (Frits 2027-01-01: a bot gets a share only when the sharer
+  // names it): each shell hands `shareAudience` the shared `circleAudienceWebids` read, not the whole member list
+  { id: 'share-audience-no-bots', pattern: /membersOf:[^,]*_circleAudienceWebidsOf/, shells: ['web', 'mobile'], why: 'without it a share into a household circle reaches its bots unasked on one shell (and is refused when a bot has no sealing key)' },
   // THE SIGNATURE CHECK: each shell installs its faster Ed25519 equation behind the one strict rule (core
   // `useSignatureEquation`): node:crypto on the box, WebCrypto's batch on the web. A shell that does not checks every
   // signature in pure JS (~10 ms on a laptop, ~61 ms on a mid-range phone, against ~0.15 ms).

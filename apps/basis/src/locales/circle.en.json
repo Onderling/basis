@@ -3397,8 +3397,8 @@
         "doc": "S6.C — app label. Key MUST match the DEFAULT_CIRCLE_ORIGINS origin 'tasks' (Part G merged tasks-v0 → 'tasks')."
       },
       "household": {
-        "text": "Lists",
-        "doc": "S6.C — app label (household). K0: structure-forward name (household = simple LISTS, vs tasks = graphs)."
+        "text": "Household",
+        "doc": "App label (household): the household's own lists. Not the lists app's name (circle.settings.app.lists): two apps never share a name (appNamesDistinct.test.js)."
       },
       "calendar": {
         "text": "Calendar",
@@ -5701,7 +5701,23 @@
     }
   },
   "share": {
+    "still_granted": {
+      "text": "Sharing failed, and access could not be taken back from everyone: {{who}} may still see this item. Stop sharing it to try again.",
+      "doc": "A share failed part-way and could not take back every grant it made; {{who}} names those who may still have access (the shared-ref keeps them, so Stop sharing reaches them)."
+    },
+    "still_granted_someone": {
+      "text": "Sharing failed, and access could not be taken back from everyone: someone in the receiving circle may still see this item. Stop sharing it to try again.",
+      "doc": "As still_granted, when none of them has a name to show (the reveal ladder gives none, or the roster could not be read)."
+    },
+    "no_key": {
+      "text": "Nothing was shared: {{who}} has no sealing key in the receiving circle yet, so the item cannot be opened for them. Nobody was given access.",
+      "doc": "As error.share_recipient_no_key, naming in {{who}} the people without a sealing key (the reveal ladder's names)."
+    },
     "error": {
+      "share_recipient_no_key": {
+        "text": "Nothing was shared: someone in the receiving circle has no sealing key yet, so the item cannot be opened for them. Nobody was given access.",
+        "doc": "Share refused before any grant: a recipient has no sealing key in the target circle. Nobody is skipped; the whole share is refused. Said this way when none of them has a name to show; with names: share.no_key."
+      },
       "seal_unavailable": {
         "text": "This circle keeps its content sealed, and your pod is not connected — so nothing was shared. Sign in to your pod and try again.",
         "doc": "Share refused (2026-07-26): the circle's storagePosture (p2/p3) promises client-side sealing, but there is no pod session to seal or grant with. Refusing beats writing plaintext under a policy that promised otherwise."
@@ -9104,7 +9120,11 @@
     "embedModel": "Embedder model",
     "apiKey": "API key (optional)",
     "attestation": "I have verified this enclave is attested (allows a non-loopback confidential address)",
-    "attestation_remote": "This address is my own machine running the Privatemode proxy, reached over an encrypted link"
+    "attestation_remote": "This address is my own machine running the Privatemode proxy, reached over an encrypted link",
+    "match_cap_hint": {
+      "text": "Per persona, on this device. Past it, matching goes on without the model, on shared labels. 0 = the model judges no posts.",
+      "doc": "under the daily-cap field in the model settings"
+    }
   },
   "sharedWithMe": {
     "title": {
@@ -9666,6 +9686,18 @@
     "judge_unusable_notify_untitled": {
       "text": "A model answered about a new post, but without a reason this phone can use; that answer was left out.",
       "doc": "the same notification for a post with no text."
+    },
+    "judge_capped_one": {
+      "text": "Your model has judged {{count}} post today, your daily limit. Until tomorrow the matches here come from shared labels only.",
+      "doc": "once a day per persona, under the top board post or in the news: the person's daily cap of posts their own model judges is reached; matching goes on without the model. {{count}} = the cap (singular)"
+    },
+    "judge_capped_other": {
+      "text": "Your model has judged {{count}} posts today, your daily limit. Until tomorrow the matches here come from shared labels only.",
+      "doc": "the same line, {{count}} = the cap (plural)"
+    },
+    "judge_capped": {
+      "text": "Your model has judged {{count}} posts today, your daily limit. Until tomorrow the matches here come from shared labels only.",
+      "doc": "the same line without a count form (fallback)"
     }
   },
   "mij": {
@@ -10397,7 +10429,7 @@
     "intent_broken": "No, it broke or I wiped it",
     "intent_lost": "Maybe, it is lost or stolen",
     "intent_adding": "It still works, I am adding this one",
-    "intent_hint": "Broken or lost, the app does the same thing: your old phone stops counting as you. The difference is only what we tell you.",
+    "intent_hint": "Broken or lost, the app does the same thing: every other device of yours stops counting as you, not only the old phone; a device you still use must be added again. The difference is only what we tell you.",
     "phrase_body": "Type your recovery phrase once more to finish.",
     "done_quiet": "Done. This is your phone now.",
     "done_loud": "Done. Your old phone can no longer act as you in any circle. Whatever it already read stays read; nothing new reaches it.",
@@ -12920,6 +12952,10 @@
       "notify_policy_role": {
         "text": "Notify: my role in a circle changed",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_postsPerDay": {
+        "text": "Posts your model may judge a day for matching",
+        "doc": "A setting's label (projected from the parameter register): the daily cap of posts the person's own model judges, per persona; past it matching uses shared labels only."
       }
     },
     "opt": {

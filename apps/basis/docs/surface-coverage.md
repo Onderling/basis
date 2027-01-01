@@ -26,7 +26,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `transport-mode` | submit | · | ✅ | ✅ | · | · | · | · | hand-built |  |
 |  | `transports` | list | read | ✅ | ✅ | · | · | · | · | · |  |
 |  | `remove-everything-here` | remove-everything-here | · | · | · | · | · | · | · | · |  |
-|  | `settings` | list | read | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `settings` | update | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
 |  | `mute` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
 |  | `unmute` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
 |  | `muted` | list | read | ✅ | ✅ | · | · | · | · | · |  |
@@ -221,15 +221,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `whoAmI` | get | read | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `addContactFromQr` | add | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
 |  | `acceptResponder` | confirm | · | ✅ | · | · | · | ✅ | ✅ | generated |  |
-|  | `broadcastCircleGovernance` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
-|  | `broadcastCircleKeyStatement` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
-|  | `broadcastCircleMembership` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
-|  | `broadcastCircleChatStatement` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
-|  | `broadcastCircleItems` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
-|  | `broadcastCircleMedia` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `askCircleMedia` | get | read | ✅ | · | · | · | ✅ | · | generated |  |
-|  | `broadcastCircleRecipe` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
-|  | `broadcastCircleAddresses` | share | · | ✅ | · | · | · | ✅ | · | generated |  |
 |  | `recordCircleAddressAnnouncement` | add | · | ✅ | · | · | · | ✅ | · | generated |  |
 | **folio** | `deleteFromPod` | remove | · | · | · | · | · | ✅ | ✅ | generated |  |
 |  | `deleteLocally` | remove | · | · | · | · | · | ✅ | ✅ | generated |  |
@@ -360,7 +352,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `addToolbox` | add-toolbox | · | · | · | · | · | · | · | · |  |
 |  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · | · | · |  |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **totals** | 355 ops | | 121 | 231 | 193 | 29 | 10 | 146 | 70 | 7 hand-built | |
+| **totals** | 347 ops | | 120 | 223 | 193 | 29 | 10 | 138 | 70 | 7 hand-built | |
 
 ### Flows
 
@@ -383,6 +375,6 @@ _An op that changes something, has a slash command, and no control: none generat
 
 ## Gaps for the gate/LLM + inline-menu work
 
-- **missing gate** (326/355): basis:help, basis:help-with, basis:embed, basis:embed-file, basis:embed-time, basis:logs, basis:feedback, basis:scanQr, basis:find, basis:brief, basis:signin, basis:whoami, basis:me, basis:send-file, basis:lookup-peer, basis:publish-peer, basis:security-status, basis:set-relay-code, basis:set-relay, basis:transport-mode, basis:transports, basis:remove-everything-here, basis:settings, basis:mute, basis:unmute, basis:muted, basis:debug-dump, basis:audit-tail, basis:peer-connect, basis:test-peer, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block …
-- **missing inline** (285/355): basis:help, basis:help-with, basis:embed-file, basis:embed-time, basis:logs, basis:feedback, basis:scanQr, basis:find, basis:brief, basis:signin, basis:whoami, basis:me, basis:send-file, basis:lookup-peer, basis:publish-peer, basis:security-status, basis:set-relay-code, basis:set-relay, basis:transport-mode, basis:transports, basis:remove-everything-here, basis:settings, basis:mute, basis:unmute, basis:muted, basis:debug-dump, basis:audit-tail, basis:peer-connect, basis:test-peer, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block …
-- **missing chat** (124/355): basis:signin, basis:set-relay-code, basis:remove-everything-here, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config, basis:screen-undo, tasks:revokeTask, tasks:listClaimConflicts, tasks:listMyMasteredTasks, tasks:clearInboxItem, tasks:clearInbox, tasks:getDagTree, household:revokeDevice, household:pairCirclePeer, household:stashEnrollOffer, household:bindCirclePersona, household:claimCompanion, household:companionGrantChoices, household:grantCompanion, household:companionGrantList, household:revokeCompanionGrant, household:listRecoveryCircles, household:exportRecoveryFile, household:listReceivablePersonas, household:removePersonaHere, household:ownSpineOutbox, household:setNearbyLevel, household:listPersonasHere, household:pausePersona …
+- **missing gate** (318/347): basis:help, basis:help-with, basis:embed, basis:embed-file, basis:embed-time, basis:logs, basis:feedback, basis:scanQr, basis:find, basis:brief, basis:signin, basis:whoami, basis:me, basis:send-file, basis:lookup-peer, basis:publish-peer, basis:security-status, basis:set-relay-code, basis:set-relay, basis:transport-mode, basis:transports, basis:remove-everything-here, basis:settings, basis:mute, basis:unmute, basis:muted, basis:debug-dump, basis:audit-tail, basis:peer-connect, basis:test-peer, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block …
+- **missing inline** (277/347): basis:help, basis:help-with, basis:embed-file, basis:embed-time, basis:logs, basis:feedback, basis:scanQr, basis:find, basis:brief, basis:signin, basis:whoami, basis:me, basis:send-file, basis:lookup-peer, basis:publish-peer, basis:security-status, basis:set-relay-code, basis:set-relay, basis:transport-mode, basis:transports, basis:remove-everything-here, basis:settings, basis:mute, basis:unmute, basis:muted, basis:debug-dump, basis:audit-tail, basis:peer-connect, basis:test-peer, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block …
+- **missing chat** (124/347): basis:signin, basis:set-relay-code, basis:remove-everything-here, basis:signout, basis:screen-add-page, basis:screen-remove-page, basis:screen-rename-page, basis:screen-set-active, basis:screen-set-personas, basis:screen-set-circles, basis:screen-pin, basis:screen-unpin, basis:screen-add-block, basis:screen-remove-block, basis:screen-move-block, basis:screen-set-block-config, basis:screen-undo, tasks:revokeTask, tasks:listClaimConflicts, tasks:listMyMasteredTasks, tasks:clearInboxItem, tasks:clearInbox, tasks:getDagTree, household:revokeDevice, household:pairCirclePeer, household:stashEnrollOffer, household:bindCirclePersona, household:claimCompanion, household:companionGrantChoices, household:grantCompanion, household:companionGrantList, household:revokeCompanionGrant, household:listRecoveryCircles, household:exportRecoveryFile, household:listReceivablePersonas, household:removePersonaHere, household:ownSpineOutbox, household:setNearbyLevel, household:listPersonasHere, household:pausePersona …

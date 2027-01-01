@@ -29,11 +29,8 @@ import { circleRequired } from '../../v2/householdBucketGone.js';
  */
 const TASKS_OP_ALIAS = {
   myInbox:  'listMyInbox',                  // basis → real tasks circle
-  // listMine on real tasks-v0 filters by t.assignee === from (only
-  // tasks ALREADY assigned to me).  The chat-shell semantic of
-  // /mytasks is broader — "everything actionable in my circle".  Map
-  // to listOpen so the chat user sees what they expect.
-  listMine: 'listOpen',
+  // listMine is NOT aliased: tasks-v0's own listMine is the person's own open tasks (the ones they hold), which is
+  // what "what do I still have to do" asks; mapping it to listOpen answered with every open task in the circle.
   // F1 circle content (5.3) — `loadCircleItems` reads a circle's
   // tasks via the unique source op `getMyTasks` (no app defines it,
   // so `makeResolvingCallSkill` probes past pinboard/household and lands
@@ -59,9 +56,9 @@ export function createTasksDoor({ engine, late, host }) {
     const { tasksCircle, chatAgent, chatId, ensureCircleSync, adaptTasksReply } = engine;
     const { opts, choresInHousehold, callSkill, resolveCircleId } = host;
     // Derived ops (not in the real circle agent): build the reply
-    // from listMine + a small shape adapter.
+    // from listOpen (every open task in the circle) + a small shape adapter.
     if (opId === 'briefSummary' || opId === 'tasks_briefSummary') {
-      const list = await callSkill('tasks', 'listMine', args?.actor ? { actor: args.actor } : {});
+      const list = await callSkill('tasks', 'listOpen', args?.actor ? { actor: args.actor } : {});
       const items = (list?.items ?? []).filter((t) => t.state === 'open');
       if (items.length === 0) return { ok: true };   // empty → /brief skips
       return {
@@ -72,7 +69,7 @@ export function createTasksDoor({ engine, late, host }) {
     if (opId === 'searchTasks') {
       const q = String(args?.query ?? '').toLowerCase();
       if (!q) return { items: [] };
-      const list = await callSkill('tasks', 'listMine', args?.actor ? { actor: args.actor } : {});
+      const list = await callSkill('tasks', 'listOpen', args?.actor ? { actor: args.actor } : {});
       const hits = (list?.items ?? []).filter((t) =>
         String(t.text ?? t.title ?? '').toLowerCase().includes(q),
       );
@@ -225,8 +222,8 @@ export function createTasksDoor({ engine, late, host }) {
     }
     if (data && noteHint) data.noteHint = noteHint;
     const adapted = adaptTasksReply(opId, data, { actor: realArgs?.actor ?? args?.actor ?? null, named: namedTask, givenTo, args: realArgs ?? args ?? {} });
-    // On a household bot "wat moet ik nog doen" is MINE: the open chores this person claimed (the chat-shell reading of
-    // `listMine` — everything open — stays for the painting shells, which show every chore on their own screen).
+    // On a household bot "wat moet ik nog doen" is MINE: the open chores this person claimed, by the person the door
+    // named (the host's own listMine would answer for the host's key).
     const mineOf = choresInHousehold && opId === 'listMine' ? (args?.actor ?? null) : null;
     if (mineOf && Array.isArray(adapted?.items)) {
       const holds = (it) => [...(Array.isArray(it?.assignees) ? it.assignees : []), it?.assignee].filter(Boolean).includes(mineOf);

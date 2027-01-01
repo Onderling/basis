@@ -20,6 +20,7 @@
  */
 
 import { canonicalAtom, opNouns, capabilityKey, effectiveCapabilityKeys, declaredNounsOf } from '@onderling/app-manifest';
+import { circleAppsNarrowing } from './circleCatalogueScope.js';
 
 // Re-export the shared capability key so the gate + the freedom template agree by construction — ONE
 // space-separated spelling, human-readable in the `policy.capabilities` template the wizard writes.
@@ -38,7 +39,7 @@ export { capabilityKey };
  * @returns {{ keys: Set<string>, enabledApps: Set<string>|null }}
  */
 export function effectiveCapabilities(sources, policy = {}) {
-  const appList = Array.isArray(policy?.apps) ? policy.apps : null;
+  const appList = circleAppsNarrowing(policy);   // unset = every app, [] = none: the one reading
   const enabledApps = appList ? new Set(appList) : null;
   // admin-template ∩ member opt-outs: `optOuts` are the current member's declined caps.
   const keys = effectiveCapabilityKeys(sources, { enabledApps, template: policy?.capabilities, optOuts: policy?.optOuts });

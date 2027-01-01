@@ -162,7 +162,7 @@ import { oneToOneBotLabel } from '../../src/v2/botChat.js';
 // Telling someone the circle became theirs. The decision (WHO is told, and whether they have signed
 // for it yet) is shared; the shell only paints the line and carries the button.
 import { caretakerNotice } from '../../src/v2/caretakerNotice.js';
-import { scopeCatalogueToApps } from '../../src/v2/circleCatalogueScope.js';
+import { scopeCatalogueToApps, circleAppsNarrowing, circleCatalogueApps } from '../../src/v2/circleCatalogueScope.js';
 // the default-deny capability gate applied at the user-dispatch waist (dispatchReady).
 import { effectiveCapabilities, checkCapability } from '../../src/v2/capabilityGate.js';
 import { gateRefusalKey } from '../../src/v2/circleActGate.js';   // a refusal's words, the same for a typed line and a tap
@@ -212,6 +212,7 @@ import { newPersonaArgs } from '../../src/v2/newPersona.js';
 import { renderVandaagPlus } from './vandaagPlus.js';
 import { sealBoardWrites, boardPostOpener } from '../../src/v2/sealedBoardCall.js';
 import { ownModelIn } from '../../src/v2/matchJudge.js';
+import { MATCH_JUDGE_PER_DAY_KEY } from '../../src/v2/matchJudgeBudget.js';   // the model's daily match cap (a param)
 import { boardResonance } from '../../src/v2/boardResonance.js';
 import { renderPersonaPanel } from './personaPanel.js';
 import { personaPanelModel, mePanelView } from '../../src/v2/personaPanel.js';
@@ -487,8 +488,8 @@ import { createContactDmStore } from '../../src/v2/contactDmStore.js';
 import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachmentBlobStore.js';
 import {
   outOfCircleShareOffered,
-  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
-  shareErrorStatusKey, writableStoreOf,
+  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, circleAudienceWebids, shareAudience, shareAudienceKeys, shareWhoNames, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
+  shareErrorStatusKey, shareFailureParams, writableStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
 import { renderRecipientPicker } from './recipientPicker.js';
@@ -650,6 +651,10 @@ async function _circleServiceFor(circleId) {
 async function _circleMemberWebidsOf(circleId) {
   try { return circleMemberWebids(await resolveSkill('listGroupMembers', { groupId: circleId })); } catch { return null; }
 }
+// …and the people a share into it goes to by default: the members minus its bots (a bot gets a share only when named).
+async function _circleAudienceWebidsOf(circleId) {
+  try { return circleAudienceWebids(await resolveSkill('listGroupMembers', { groupId: circleId })); } catch { return null; }
+}
 
 /**
  * the app-level cross-circle SHARE write op. Shares ONE item from `fromCircleId` into
@@ -658,21 +663,12 @@ async function _circleMemberWebidsOf(circleId) {
  * to the TARGET circle's member WebIDs (a circle share → its members); a pod share REFUSES with no recipient.
  */
 async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recipient, recipients } = {}) {
-  let who = recipients;
-  if ((!Array.isArray(who) || who.length === 0) && !recipient) {
-    // Resolve the target circle's member WebIDs (reuses the existing pinboard roster op).
-    who = (await _circleMemberWebidsOf(toCircleId)) ?? undefined;
-  }
-  // resolve each recipient's SEALING PUBLIC KEY from the TARGET circle's roster, so a cross-circle
-  // recipient (NOT in the source's group key) can decrypt the re-sealed content. A recipient missing from the
-  // target roster resolves to no key ⇒ deny-by-default (dropped from the re-seal; the grant hook still refuses
-  // a keyless recipient-seal). Best-effort: a plaintext/unprovisioned source just gets an empty key set.
-  const whoList = Array.isArray(who) && who.length ? who : (recipient ? [recipient] : []);
-  let recipientKeys = [];
-  try {
-    recipientKeys = (await Promise.all(whoList.map((w) => recipientSealKeyFor(toCircleId, w)))).filter(Boolean);
-  } catch { recipientKeys = []; }
-  return shareItemAcrossCircles({
+  // who it is granted to: the one shared decision both shells call (named recipients, else the target's members)
+  const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: _circleAudienceWebidsOf });
+  // each one's SEALING PUBLIC KEY from the TARGET circle's rosters (shared `shareAudienceKeys`, as the phone): a
+  // recipient no roster has a key for gets none, so the grant refuses them rather than guessing
+  const recipientKeys = await shareAudienceKeys({ who, toCircleId, rostersOf: _circleRostersOf });
+  const res = await shareItemAcrossCircles({
     resolveService: _circleServiceFor,
     enforcementFor: _shareEnforcementFor,
     // the initiator gate reads the SOURCE circle's admin policy (sharePosture + admins).
@@ -684,6 +680,8 @@ async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recip
     itemId, fromCircleId, toCircleId, by: by ?? rowAuthorWeb(fromCircleId) ?? undefined,
     recipient, recipients: who,
   });
+  // a refusal that names people (no key, or still granted) names them by their names in the target circle (as the phone)
+  return res?.ok ? res : shareWhoNames(res, { toCircleId, rostersOf: _circleRostersOf });
 }
 
 /**
@@ -753,34 +751,25 @@ async function _shareEnforcementFor(circleId) {
 }
 
 /**
- * share-policy — resolve a recipient's SEALING PUBLIC KEY from the TARGET circle's roster (the
- * redemption trail the control agent already holds). NO publish, NO WebID network resolution (per
- * ADVICE-cross-circle-sharing-key-model.md): the circle-scoped key is already local. Two roster sources,
- * both circle-scoped:
- *   1. the circle's control-agent roster (`ensureCirclePod → controlAgent.members()` → {webId, publicKey}) —
- *      the exact keys the circle wraps its group key to, and
+ * share-policy — the TARGET circle's rosters a recipient's SEALING PUBLIC KEY is read from, in order, for the shared
+ * `shareAudienceKeys` (no publish, no WebID network resolution: the circle-scoped key is already local):
+ *   1. the circle's control-agent roster (`ensureCirclePod → controlAgent.members()` → {webId, publicKey}): the exact
+ *      keys the circle wraps its group key to, and
  *   2. pinboard `listGroupMembers` ({webid, sealingPublicKey}), the authoritative redemption roster.
- * Returns null when the recipient isn't in the target roster ⇒ deny-by-default: no re-seal, their share is
- * refused (consistent with the existing `share-grant-failed`).
- *
+ * A recipient in neither has no key: deny-by-default, their share is refused (`share-grant-failed`).
  * @param {string} circleId  the TARGET circle to share INTO
- * @param {string} webId     the recipient's WebID
- * @returns {Promise<string|null>}
+ * @returns {Promise<Array<unknown>>}
  */
-async function recipientSealKeyFor(circleId, webId) {
-  if (!circleId || !webId) return null;
-  // 1. Control-agent roster (in-app, circle-scoped) — the group-key recipient public keys.
+async function _circleRostersOf(circleId) {
+  const rosters = [];
+  // 1. the circle pod's control agent (in-app, circle-scoped): the group-key recipients' public keys
   try {
     const prod = await ensureCirclePod(circleId, await _circlePolicy(circleId));
-    const members = typeof prod?.controlAgent?.members === 'function' ? prod.controlAgent.members() : [];
-    const k = recipientSealKeyFromMembers(members, webId);
-    if (k) return k;
-  } catch { /* fall through to the pinboard roster */ }
-  // 2. pinboard listGroupMembers — the redemption roster carries each joiner's sealingPublicKey.
-  try {
-    const res = await resolveSkill('listGroupMembers', { groupId: circleId });
-    return recipientSealKeyFromMembers(res, webId);
-  } catch { return null; }
+    rosters.push(typeof prod?.controlAgent?.members === 'function' ? prod.controlAgent.members() : []);
+  } catch { /* the pinboard roster below */ }
+  // 2. pinboard listGroupMembers: the redemption roster carries each joiner's sealingPublicKey
+  try { rosters.push(await resolveSkill('listGroupMembers', { groupId: circleId })); } catch { /* none */ }
+  return rosters;
 }
 
 /**
@@ -873,7 +862,7 @@ import { buildCircleEmbedProviders } from '../../src/v2/circleEmbedProviders.js'
 import { resolveCircleEmbedder } from '../../src/v2/embedPicker.js';
 import { quickCreateCircle } from '../../src/v2/circleCreate.js';
 import { setActiveCircle, getActiveCircle, subscribeActiveCircle } from '../../src/v2/activeCircle.js';
-import { normalizeCircleMembers, recipientSealKeyFromMembers } from '@onderling/kring-host/circleMembers';
+import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
 import { buildFindExtras } from '../../src/v2/offeringFit.js';
 import { executeBulkDispatch } from '../../src/bulkOps.js';
 import { mergeCirclePolicy, mergeMemberOverride, settingsSaveNeedsProposal, policyPatch } from '../../src/v2/circlePolicy.js';
@@ -2043,7 +2032,7 @@ if (typeof window !== 'undefined') {
         const pol = (await policyStore.get(circleId)) ?? {};
         const ovr = (await overrideStore.get(circleId)) ?? {};
         capabilityMatrix = buildCapabilityMatrix(circleBaseSources, {
-          enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+          enabledApps: circleAppsNarrowing(pol),
           template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
         });
       }
@@ -2579,16 +2568,8 @@ function buildCircleBot(agent) {
   const mappingsStore = localStorageMappingsStore(sealedKeyValue(globalThis.localStorage, { name: 'the extension mappings', strict: true }), { prefix: storageName('mappingsWeb') });   // V0 web store, sealed at rest; swap for a pseudo-pod at 3.3c
   // S6.C deep — base scope = the 5 circle apps (+ accepted extension mappings); the
   // active circle's policy.apps narrows it further (intersection), so a circle can
-  // compose only the apps it uses. null/empty policy.apps → all (no dead circles).
-  const allowedApps = () => {
-    const base = [...DEFAULT_CIRCLE_ORIGINS, ...mappingOrigins];
-    if (Array.isArray(circleActiveApps) && circleActiveApps.length) {
-      const want = new Set(circleActiveApps);
-      const scoped = base.filter((a) => want.has(a));
-      if (scoped.length) return scoped;
-    }
-    return mappingOrigins.length ? base : undefined;   // undefined → scopeCatalogueToApps uses DEFAULT_CIRCLE_ORIGINS
-  };
+  // compose only the apps it uses. Unset = all; an empty list = none (the shared circleCatalogueApps).
+  const allowedApps = () => circleCatalogueApps({ apps: circleActiveApps }, mappingOrigins);
   let catalogue = scopeCatalogueToApps(filterCatalogue(rawCatalogue, appRegistry), allowedApps());
   circleCatalogue = catalogue;        // expose to showCircle's composer (slash-suggest)
   mountBasisOpsOnAgent(_peerAgent);   // `/help` prints from the catalogue the table was built with
@@ -2972,7 +2953,7 @@ function buildCircleBot(agent) {
           const pol = (await policyStore.get(cid)) ?? {};
           const ovr = (await overrideStore.get(cid)) ?? {};
           capMatrix = buildCapabilityMatrix(baseSources, {
-            enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+            enabledApps: circleAppsNarrowing(pol),
             template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
           });
         }
@@ -5954,6 +5935,8 @@ async function showMyData(opts) {
   const rerender = () => renderCircleMyData(rootEl, { screenOffer: takeScreenOffer(), dataLocation, podStatus, privacy, metrics, t, onBack: showSettingsHome,
     only: group.sections.map((sec) => sec.id), groupTitle: t(group.labelKey), focus: focusNow(),
     frequent: frequentRows(), onClearFrequent: () => { actionFrequency.clear(); rerender(); },
+    // how many posts the person's own model judges a day for matching (the registered param, set through the waist)
+    matchCap: { value: circleHouseholdAgent?.getParamValue?.(MATCH_JUDGE_PER_DAY_KEY), onSet: async (n) => { await rawCallSkill('params', 'set-param', { key: MATCH_JUDGE_PER_DAY_KEY, value: n }); } },
     // the person's own record (ownActions.js): its switch (the registered param, set through the waist), how much is
     // kept, a file to save, the wipe — the agent's own methods, as the history export is
     ownActions: circleHouseholdAgent?.ownActionRows ? {
@@ -7861,7 +7844,7 @@ async function openCircleScreenPanel(screenId, { highlightRef, context } = {}) {
         const pol = (await policyStore.get(circleId)) ?? {};
         const ovr = (await overrideStore.get(circleId)) ?? {};
         capabilityMatrix = buildCapabilityMatrix(circleBaseSources, {
-          enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+          enabledApps: circleAppsNarrowing(pol),
           template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
         });
       } catch { /* best-effort */ }
@@ -8392,7 +8375,7 @@ function showCircle(id, circle, policy) {
   shownCircleId = id ?? null;
   // S6.C deep — scope the bot catalogue (tools + slash-suggest) to the apps THIS
   // circle composes (policy.apps); null = all. Re-scopes on every circle-open.
-  circleActiveApps = Array.isArray(policy?.apps) ? policy.apps : null;
+  circleActiveApps = circleAppsNarrowing(policy);
   try { circleRescopeCatalogue?.(); } catch { /* catalogue stays at the previous scope */ }
   // D / Surface 2 — `more` is the host's callback bag keyed by manifest action
   // id (NOT a roster: `renderCircleView` projects the roster + gates from
@@ -9381,7 +9364,7 @@ function showCircle(id, circle, policy) {
           const r = await shareItemIntoCircle({ itemId, fromCircleId: id, toCircleId });
           circleNote(r?.ok
             ? t('circle.share.done', { item: itemId, circle: toCircleId })
-            : t(shareFailureKey(r), { error: r?.error ?? 'unknown' }));
+            : t(shareFailureKey(r), shareFailureParams(r)));
           return;
         }
         // objective L · Phase 2 — share an item OUT to an out-of-circle PERSON (a contact), ALONGSIDE the
@@ -9831,7 +9814,7 @@ function showFolio(id) {
       const pol = (await policyStore.get(id)) ?? {};
       const ovr = (await overrideStore.get(id)) ?? {};
       capabilityMatrix = buildCapabilityMatrix(circleBaseSources, {
-        enabledApps: Array.isArray(pol.apps) && pol.apps.length ? pol.apps : null,
+        enabledApps: circleAppsNarrowing(pol),
         template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
       });
     } catch { /* best-effort */ }

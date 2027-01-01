@@ -5,6 +5,7 @@
 // was 90 s on web and 120 s on the phone). The route presets a person picks in settings are circleLlmRoutes.js.
 
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { circleAppsNarrowing } from './circleCatalogueScope.js';
 
 /** The variable names (after the shell's prefix + `CIRCLE_`) every shell reads and hands to `circleLlmEnv`. */
 export const CIRCLE_LLM_ENV_NAMES = Object.freeze([
@@ -49,14 +50,17 @@ export function circleLlmEnv(raw = {}) {
 /**
  * The policy the circle bot runs on for one circle, the same on every shell: the circle's own stored `llmTool`, else
  * the build's posture; and the app origins its tool list is scoped to: the circle's own `apps` (a household circle
- * offers household tools), else the build's list, else none (every circle app's ops).
+ * offers household tools; an empty list offers none), else, when the circle set none, the build's list, else no
+ * scope (every circle app's ops).
  * @param {object|null} stored  the circle's stored policy (null when there is no circle or nothing stored)
  * @param {{ policy: string, apps: string[] }} env  what circleLlmEnv gave
  * @returns {{ llmTool: string, apps?: string[] }}
  */
 export function circleBotPolicy(stored, env) {
   const llmTool = stored && typeof stored.llmTool === 'string' ? stored.llmTool : env.policy;
-  const own = Array.isArray(stored?.apps) ? stored.apps.filter((a) => typeof a === 'string' && a) : [];
-  const apps = own.length ? own : (env.apps?.length ? env.apps : null);
+  // the circle's own apps through the one reading: unset falls to the build's list, an explicit empty list is none
+  const own = circleAppsNarrowing(stored)?.filter((a) => typeof a === 'string' && a) ?? null;
+  // the build's list comes from a comma-separated variable, where an empty list means the variable is not set
+  const apps = own ?? (env.apps?.length ? env.apps : null);
   return apps ? { llmTool, apps } : { llmTool };
 }

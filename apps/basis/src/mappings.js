@@ -31,6 +31,7 @@
  */
 
 import { verifyComposite, compileCompositeToFlow } from './composite.js';
+import { circleAppsNarrowing } from './v2/circleCatalogueScope.js';
 import { validateManifest, verifyFlow, NEVER_DELEGABLE, isDeviceOp } from '@onderling/app-manifest';
 
 /** A mapping op is a remote-skill binding (handler is a contact/bot, not a local atom). */
@@ -68,6 +69,7 @@ function flowOpsFor(catalogue) {
 function refusalsFor(flow, { scopeApps, ops = null }) {
   const withheld = [];
   const outOfScope = [];
+  const allowed = circleAppsNarrowing({ apps: scopeApps });   // unset = every app, [] = none: the one reading
   for (const step of flow?.steps ?? []) {
     if (typeof step?.op !== 'string') continue;
     const cut = step.op.indexOf('/');
@@ -75,7 +77,7 @@ function refusalsFor(flow, { scopeApps, ops = null }) {
     const app = step.op.slice(0, cut);
     const opId = step.op.slice(cut + 1);
     if (NEVER_DELEGABLE.has(`${app}.${opId}`) || isDeviceOp(ops?.get?.(`${app}/${opId}`))) withheld.push(step.op);
-    if (Array.isArray(scopeApps) && scopeApps.length && !scopeApps.includes(app)) outOfScope.push(step.op);
+    if (allowed && !allowed.includes(app)) outOfScope.push(step.op);
   }
   return { withheld, outOfScope };
 }

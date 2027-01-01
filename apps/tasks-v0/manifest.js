@@ -31,7 +31,7 @@
  * Param vocabulary speaks the REAL skill's names (no shell-side rewrite):
  * `rejectTask` declares `note` (not the mock's `reason`); `submitTask`
  * keeps the real optional `note`.  Semantic op-aliases that ARE product
- * decisions (listMine→listOpen, getMyTasks→listOpen, myInbox→listMyInbox)
+ * decisions (getMyTasks→listOpen, myInbox→listMyInbox; listMine is NOT aliased: it is the person's own)
  * stay in `realAgent.js`'s `TASKS_OP_ALIAS` — they are NOT drift.
  *
  * Hints come from the existing `defineSkill({description})` strings
@@ -442,13 +442,12 @@ export const tasksManifest = {
       params:    [{ name: 'who', kind: 'string' }],
       surfaces: {
         // Part G (2026-06-17) — slash/brief/search/screen folded in from the
-        // former mockTasksManifest.  NB the chat-shell semantic of /mytasks is
-        // broader than "tasks assigned to me" (realAgent aliases listMine→listOpen
-        // — a product decision, not drift).
+        // former mockTasksManifest.  /mytasks is the caller's own open tasks (the ones
+        // they hold); every open task in the circle is /tasks (listOpen).
         slash: { command: '/mytasks' },
         chat: {
           reply: 'list',
-          hint:  'List open tasks assigned to the calling actor; who = a person\'s name for theirs ("what does Bob have to do" → who: Bob).',
+          hint:  'List the open tasks the caller holds (not every open task: that is listOpen); who = a person\'s name for theirs ("what does Bob have to do" → who: Bob).',
           // C4 (drift fix 2026-06-25): the canonical /brief decl lives on `listOpen`
           // (summarySkill 'tasks_briefSummary', order 20 — the registered skill). This op
           // carried a SECOND brief folded in from the old mock manifest ('briefSummary', not a

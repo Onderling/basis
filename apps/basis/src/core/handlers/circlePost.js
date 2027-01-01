@@ -1,6 +1,7 @@
 import { notifyIfResonant, judgeDropSilentlyOf } from './driverMatchNotify.js';
 import { matchModesOf } from '../../v2/matchSteering.js';
 import { matchJudgeFor } from '../../v2/matchJudge.js';
+import { translatorOr } from '../../locales/translatorOr.js';
 
 /**
  * A circle post from another member that arrived on this device for the first time. The post itself is already in the
@@ -57,7 +58,7 @@ export function makeHandleCirclePost({
     try {
       if (typeof openPost === 'function' && groupId) payload = await openPost(groupId, arrived);
       // that self's own model may judge what shares no label, only where the rules let it (`matchJudge.js`)
-      const { judge, modelConsent } = await matchJudgeFor({ callSkill, personaId: selfFor(groupId), circleId: groupId ?? null, ownModel, circlePolicyOf });
+      const { judge, modelConsent, capToldOnce, cap } = await matchJudgeFor({ callSkill, personaId: selfFor(groupId), circleId: groupId ?? null, ownModel, circlePolicyOf });
       await notifyIfResonant({
         judge, modelConsent,
         item: { ...payload, id: result?.itemId ?? payload.requestId, title: payload.text },
@@ -80,6 +81,13 @@ export function makeHandleCirclePost({
           },
         }),
       });
+      // the person's daily cap stopped the model on this post: they hear it once that day, in the news
+      if (await capToldOnce()) {
+        publishEvent?.({
+          app: 'pinboard', type: 'notification', actor: payload.from ?? fromAddr,
+          payload: { message: translatorOr(t, 'circlePost.js')('circle.match.judge_capped', { count: cap }), judgeCapped: true, ...(groupId ? { groupId } : {}) },
+        });
+      }
     } catch (err) { logger.warn?.('[peer] driver match→notify skipped', err); }
   };
 }

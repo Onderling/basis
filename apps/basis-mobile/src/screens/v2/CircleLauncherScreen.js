@@ -86,7 +86,7 @@ import {
   createBannerDriver, notifyPolicyKey,
   // δ.2 — per-message delivery state for optimistic circle chat sends.
   createAppDeliveryMap,
-  statingPolicyStore, saveCircleSettings,
+  statingPolicyStore, saveCircleSettings, circleAppsNarrowing,
   // profile-update propagation — the silent "pull-me" entry kind (the roster PULL trigger).
 } from '@onderling-app/basis';
 // B (circle bot) — v2 free-text→LLM→command surface (shared with web). Deep-imported like the other
@@ -1027,7 +1027,7 @@ export default function CircleLauncherScreen({
         const sources = [...new Set(Object.values(buildManifestsByOrigin()))].map((manifest) => ({ manifest }));
         const ovr = await overrideStore.get(selected.id);
         matrix = buildCapabilityMatrix(sources, {
-          enabledApps: Array.isArray(selectedPolicy?.apps) && selectedPolicy.apps.length ? selectedPolicy.apps : null,
+          enabledApps: circleAppsNarrowing(selectedPolicy),
           template: selectedPolicy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
         });
       } catch { /* best-effort — empty ⇒ show */ }

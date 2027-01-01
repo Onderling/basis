@@ -195,7 +195,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         chat:  {
-          hint: 'Post an item (ask/offer/lend) and broadcast it; returns immediately. Pass `expectClaims > 0` to wait for claims.',
+          hint: 'Post an ask, an offer or something to lend (text, intent) to the circle; every member sees it, or only the ones named. dueAt (epoch ms): when a lend comes back.',
           followUps: [
             // demo — same-app follow-up: after posting, suggest viewing
             // the feed.  Folded in from the former mockPinboardManifest.
@@ -311,7 +311,7 @@ export const pinboardManifest = {
         { name: 'body',   kind: 'string', required: true, ...STR_NONEMPTY },
       ],
       surfaces: {
-        chat:  { hint: 'Open a chat thread on a post + send the first message; soft-claims the post.' },
+        chat:  { hint: 'Answer a post (itemId) with a first message (body) in a thread of its own; soft-claims the post.' },
         slash: {
           // `/respond <itemId> <message>` literal shell + the folded-in
           // NL gate.  PARTIAL gate: `arg: 'itemId'` binds the post by
@@ -347,7 +347,7 @@ export const pinboardManifest = {
         { name: 'requestId', kind: 'string', required: true, ...ID_NONEMPTY },
       ],
       surfaces: {
-        chat:  { hint: 'Cancel an open request.' },
+        chat:  { hint: 'Withdraw one of your own posts (requestId) from the pinboard.' },
         slash: {
           // Resolved 2026-05-21 (owner): `/withdraw` (EN — clearer
           // mental model: "withdraw my post").  `/cancel` is too
@@ -384,7 +384,7 @@ export const pinboardManifest = {
         { name: 'borrowerWebid', kind: 'string', required: true, ...STR_NONEMPTY },
       ],
       surfaces: {
-        chat:  { hint: 'Assign a lent item to a borrower without closing it.' },
+        chat:  { hint: 'Lend the thing in a post (itemId) to a borrower (borrowerWebid); the post stays open.' },
         slash: {
           // Collision-free vs household (`/claim` is theirs).  Pinboard-
           // specific verb name.  No `match`: two-arg body.
@@ -416,7 +416,7 @@ export const pinboardManifest = {
           pickerSource: { listOp: 'listFeed' } },
       ],
       surfaces: {
-        chat:  { hint: 'Mark a lend item as returned; cancels its return reminder.' },
+        chat:  { hint: 'Mark the thing lent in a post (requestId) as returned; cancels its return reminder.' },
         // Richer mock gate kept (extra `['mark','returned']` verb +
         // `arg`-bind + `onEmpty`); `arg` re-pointed to the real param
         // `requestId`.  `/lend-return` (EN — domain-prefixed makes it
@@ -445,7 +445,7 @@ export const pinboardManifest = {
         { name: 'deletePosts', kind: 'boolean' },  // default false server-side
       ],
       surfaces: {
-        chat:  { hint: "Record group-leave audit + optionally delete the actor's own items." },
+        chat:  { hint: 'Leave a circle (groupId) for good: a signed leave and a key change; the waist refuses without confirm: true. deletePosts also removes your open posts.' },
         slash: {
           command: '/leave-group',
           shape:   '/leave-group <groupId> [--delete-posts]',
@@ -471,7 +471,7 @@ export const pinboardManifest = {
         { name: 'itemId', kind: 'string', required: true, ...ID_NONEMPTY },
       ],
       surfaces: {
-        chat:  { hint: "Walk an item's embeds/deps tree, materialising cross-pod refs (Phase 3.3c decentralised read path)." },
+        chat:  { hint: 'Show a post (itemId) with everything attached to it, reading references to other pods.' },
         slash: {
           // Collision-free.  Read-only.
           //
@@ -549,7 +549,7 @@ export const pinboardManifest = {
       params: [],
       surfaces: {
         slash: { command: '/feed' },
-        chat:  { reply: 'list', hint: "list your circle's feed" },
+        chat:  { reply: 'list', hint: 'list the open posts in your circle (the same answer as listOpenRequests)' },
         // S6.B — the morning brief + /find decls for listFeed
         // are re-attached post-hoc in mockManifests.js (mirrors how the
         // folio brief/search attach there) to keep this file declarative.
@@ -565,7 +565,7 @@ export const pinboardManifest = {
       params: [],
       surfaces: {
         slash: { command: '/pinboard-profile' },
-        chat:  { reply: 'record', hint: 'show your pinboard profile (handle + reveals)' },
+        chat:  { reply: 'record', hint: 'show your own profile: handle, display name, away or not, place (the same answer as getMyProfile)' },
       },
     },
 
@@ -582,7 +582,7 @@ export const pinboardManifest = {
       appliesTo: { type: ['contact', 'member'] },
       params: [{ name: 'webid', kind: 'string', required: true }],
       surfaces: {
-        chat: { reply: 'text', hint: 'open a DM with this peer' },
+        chat: { reply: 'text', hint: 'not served at the waist yet (the phone button opens the conversation): a conversation with one person (webid)' },
         ui:   { control: 'button', labelKey: 'circle.button.pinboard.startDm' },
       },
     },
@@ -635,7 +635,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         slash: { command: '/add-contact', body: 'flags' },
-        chat:  { reply: 'text', hint: 'add a 1:1 contact' },
+        chat:  { reply: 'text', hint: 'add a 1:1 contact by their webid, with a name' },
       },
     },
     {
@@ -648,7 +648,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         slash: { command: '/contact-trust', body: 'flags' },
-        chat:  { reply: 'text', hint: 'set a contact\'s trust level' },
+        chat:  { reply: 'text', hint: 'set the trust level of a contact (webid)' },
       },
     },
     {
@@ -675,7 +675,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         slash: { command: '/hide-contact', body: 'flags' },
-        chat:  { reply: 'text', hint: 'hide a contact from Contacten, or show them again' },
+        chat:  { reply: 'text', hint: 'hide a contact (webid, hidden true), show them again (hidden false), or delete them (deleted true)' },
         ui:    { control: 'button', labelKey: 'circle.button.pinboard.setContactHidden' },
       },
     },
@@ -757,7 +757,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         slash: { command: '/ignore-request', body: 'flags' },
-        chat:  { reply: 'text', hint: 'ignore a request: it stays and can still be accepted' },
+        chat:  { reply: 'text', hint: 'ignore a first message (from whom): it stays and can still be accepted' },
       },
     },
     // ── Questions about what the person offers ──
@@ -792,7 +792,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         slash: { command: '/answer-question', body: 'flags' },
-        chat:  { reply: 'text', hint: 'accept, answer or decline (said or quietly) a question about what you offer' },
+        chat:  { reply: 'text', hint: 'give your verdict (accept, answer, decline-told or decline quietly) on a question (id) about what you offer' },
       },
     },
     // ── Shared contact links (Frits 2026-11-12) ──
@@ -829,7 +829,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         slash: { command: '/withdraw-link', body: 'flags' },
-        chat:  { reply: 'text', hint: 'withdraw a contact link you shared: whoever opens it later lands in requests' },
+        chat:  { reply: 'text', hint: 'withdraw a contact link you shared (token): whoever opens it later lands in requests' },
       },
     },
     {
@@ -876,7 +876,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         slash: { command: '/contact-persona', body: 'flags' },
-        chat:  { reply: 'text', hint: 'change which persona a contact sees you as, and how much it discloses to them' },
+        chat:  { reply: 'text', hint: 'change which persona a contact (webid) sees you as, and how much it discloses to them' },
         // the thread header paints the everyday control (both shells); the page is the generic door every op has
         ui:    { control: 'page', labelKey: 'circle.button.pinboard.setContactPersona' },
       },
@@ -896,7 +896,7 @@ export const pinboardManifest = {
         { name: 'links',     kind: 'object', required: false },
       ],
       surfaces: {
-        chat: { reply: 'text', hint: "record a contact's current person key (from their card, or a verified chain)" },
+        chat: { reply: 'text', hint: "record the current person key (personKey) of a contact (webid), from their card or a verified chain" },
         ui:   { control: 'page' },   // reached from the contact page's card scan, as the address announcement is
       },
     },
@@ -956,7 +956,7 @@ export const pinboardManifest = {
       params: [],
       surfaces: {
         slash: { command: '/create-group' },
-        chat:  { hint: 'create a new circle: 5-step wizard' },
+        chat:  { hint: 'open the create-circle screen: name the circle and get its invite' },
         page:  { kind: 'side-panel', title: 'Create circle' },
       },
     },
@@ -968,7 +968,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         slash: { command: '/join-group' },
-        chat:  { hint: 'join a circle: open the 3-step rules-gate wizard' },
+        chat:  { hint: 'join a circle with an invite: open the screen that shows its rules and asks your name' },
         page:  { kind: 'side-panel', title: 'Join circle' },
       },
     },
@@ -981,7 +981,7 @@ export const pinboardManifest = {
       params: [],
       surfaces: {
         slash: { command: '/groups' },
-        chat:  { reply: 'record', hint: 'show your current circle' },
+        chat:  { reply: 'record', hint: 'one-circle era: the circle this device was set to, not the circle that is open; prefer listMyCircles' },
       },
     },
     {
@@ -1040,7 +1040,7 @@ export const pinboardManifest = {
       // content, not a claim: nobody races for exclusive ownership of someone's own consent.
       resolves: [{ field: 'rulesAccepted', policy: 'content' }],
       params: [{ name: 'groupId', kind: 'string', required: true }],
-      surfaces: { chat: { hint: 'Accept the circle\'s current rules version.' }, ui: { control: 'button' } },
+      surfaces: { chat: { hint: 'Accept the current rules version of a circle (groupId).' }, ui: { control: 'button' } },
     },
 
     // ── What you offer ──────────────────────────────────────────────
@@ -1078,7 +1078,7 @@ export const pinboardManifest = {
         { name: 'lon',   kind: 'number', required: true },
         { name: 'label', kind: 'string' },
       ],
-      surfaces: { chat: { hint: "Set this person's coarse location (lat/lon, optional label) — what a circle sees is approximate by design." } , ui: { control: 'button' } },
+      surfaces: { chat: { hint: "Set this person's coarse place by its name (label, needed); lat and lon are declared but not read." } , ui: { control: 'button' } },
     },
     {
       id:   'clearMyLocation', visibility: 'authenticated', verb: 'remove',
@@ -1094,7 +1094,7 @@ export const pinboardManifest = {
     {
       id:   'geocode', visibility: 'authenticated', verb: 'list',
       params: [{ name: 'query', kind: 'string', required: true }],
-      surfaces: { chat: { hint: 'Turn a typed place name into coordinates. A lookup only — it stores nothing.' } , ui: { control: 'button' } },
+      surfaces: { chat: { hint: 'Turn a typed place name (query) into coordinates with OpenStreetMap Nominatim: the name leaves the device, nothing is stored.' } , ui: { control: 'button' } },
     },
     {
       id:   'getDataLocation', visibility: 'authenticated', verb: 'list',
@@ -1104,15 +1104,15 @@ export const pinboardManifest = {
       surfaces: { chat: { hint: "Where this person's data actually rests (their pod, or this device) — not a place in the world." } , ui: { control: 'page' } },
     },
 
-    // ── Who you are, per circle ─────────────────────────────────────
-    // A handle is per-circle by design: the same person can be "anne" in one circle and "a.dijkstra"
-    // in another, and nothing links the two. That is why listMyHandles is plural.
+    // ── Who you are in your circles ───────────────────────────────────
+    // A person has ONE handle: setMyHandle writes one name, used in every circle they are in, and refuses it
+    // when a bot in any of those circles has that name. listMyHandles lists the circles it is joined under.
     {
       id:   'setMyHandle', visibility: 'authenticated', verb: 'set',
       writes: { scope: 'circle', what: 'preference' },
       params: [{ name: 'handle', kind: 'string', required: true, ...STR_NONEMPTY }],
       surfaces: {
-        chat: { hint: "Set this person's handle in the current circle. Refuses if the handle is taken there." },
+        chat: { hint: 'Set the name (handle) this person goes by in all their circles; refused when it is not a valid handle or when a bot in one of them has that name.' },
         ui:   { control: 'button' },
       },
     },
@@ -1121,7 +1121,7 @@ export const pinboardManifest = {
       writes: { scope: 'circle', what: 'preference' },   // the person's row in this circle's member map
       params: [{ name: 'displayName', kind: 'string', required: true, ...STR_NONEMPTY }],
       surfaces: {
-        chat: { hint: 'Set the display name others see for this person.' },
+        chat: { hint: 'Set the full or real name (displayName) of this person, shown only to those they let see it.' },
         ui:   { control: 'button' },
       },
     },
@@ -1129,7 +1129,7 @@ export const pinboardManifest = {
       id:   'listMyHandles', visibility: 'authenticated', verb: 'list',
       params: [],
       surfaces: {
-        chat: { hint: 'List the handles this person uses, one per circle they have joined.' },
+        chat: { hint: 'List the names this person has joined circles under.' },
         ui:   { control: 'page' },
       },
     },
@@ -1137,7 +1137,7 @@ export const pinboardManifest = {
       id:   'getMyProfile', visibility: 'authenticated', verb: 'list',
       params: [],
       surfaces: {
-        chat: { hint: "This person's own profile — handle, display name, offerings, location." },
+        chat: { hint: "This person's own profile: handle, display name, away or not, place." },
         ui:   { control: 'page' },
       },
     },
@@ -1201,7 +1201,7 @@ export const pinboardManifest = {
       circleScoped: false, verb: 'list',
       params: [{ name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY }],
       surfaces: {
-        chat: { hint: "Where this circle's data rests, and under which storage policy." },
+        chat: { hint: 'Where the data of a circle (groupId) rests, and under which storage policy.' },
         ui:   { control: 'page' },
       },
     },
@@ -1216,7 +1216,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'storagePolicy', policy: 'content' }],
       surfaces: {
-        chat: { hint: "Set where this circle's data rests. An admin decision — it moves everyone's bytes." },
+        chat: { hint: 'Admin only: set where the data of a circle (groupId) rests (storagePolicy). It writes the policy only and cannot go back to no pod.' },
         ui:   { control: 'button' },
       },
     },
@@ -1247,7 +1247,7 @@ export const pinboardManifest = {
       circleScoped: false,
       params: [{ name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY }],
       surfaces: {
-        chat: { hint: 'Close a circle you were removed from; what this device held of it is forgotten.' },
+        chat: { hint: 'Close a circle (groupId) you were removed from; what this device held of it is forgotten.' },
         ui:   { control: 'button' },
       },
     },
@@ -1320,7 +1320,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'membership', policy: 'spine' }],
       surfaces: {
-        chat: { hint: 'Create a circle you administer, with its rules, storage policy and invite ceiling.' },
+        chat: { hint: 'Make a circle you administer directly, from a name and rules, with its storage policy and invite ceiling.' },
         ui:   { control: 'page' },
       },
     },
@@ -1337,7 +1337,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'membership', policy: 'spine' }],
       surfaces: {
-        chat: { hint: 'Join a circle by redeeming a membership code.' },
+        chat: { hint: 'Machinery: redeem a code for a circle (groupId) that this device itself holds; to join with an invite use joinGroupWizard.' },
         ui:   { control: 'page' },
       },
     },
@@ -1359,7 +1359,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'membership', policy: 'spine' }],
       surfaces: {
-        chat: { hint: "Admin side of a peer-bridged join: verify a joiner's code and confirm them." },
+        chat: { hint: 'Machinery, the admin side of a peer-bridged join: check the code of a joiner (requesterWebid) for a circle (groupId) and let them in.' },
         ui:   { control: 'page' },
       },
     },
@@ -1383,7 +1383,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'membership', policy: 'spine' }],
       surfaces: {
-        chat: { hint: 'Record a join an admin confirmed over the peer bridge (the joiner\u2019s own mirror).' },
+        chat: { hint: 'Record a join to a circle (groupId), with its code, that an admin confirmed over the peer bridge (the joiner\u2019s own mirror).' },
         ui:   { control: 'page' },
       },
     },
@@ -1409,7 +1409,7 @@ export const pinboardManifest = {
       // answer to "does the person running this circle know that they are".
       resolves: [{ field: 'adminViaAcknowledged', policy: 'spine' }],
       surfaces: {
-        chat: { hint: 'Confirm that you have seen that this circle is now yours to run.' },
+        chat: { hint: 'Confirm that you have seen that a circle (groupId) is now yours to run.' },
         // A BUTTON, on the notice that tells them. The alternative — the device signing the moment it
         // renders the line — would make "acknowledged" mean "a screen was drawn", and the whole value
         // of the signature is that the circle can see the new custodian KNOWS. So it stays a person's
@@ -1442,7 +1442,7 @@ export const pinboardManifest = {
       // author are a fork-proof), and every device must fold the same answer to who runs the circle.
       resolves: [{ field: 'role', policy: 'spine' }],
       surfaces: {
-        chat: { hint: 'Admin-only: make a member an admin of this circle, or take that back.' },
+        chat: { hint: 'Admin-only: give a member (memberWebid) of a circle (groupId) the role admin, or member again.' },
         // A BUTTON on the member roster, and a confirm before it runs. The confirm was declared alone
         // for a while, which is a declaration of how to ASK before doing something nobody could do:
         // with no control and no slash command, the only way a person could reach this op at all was
@@ -1468,7 +1468,7 @@ export const pinboardManifest = {
         { name: 'policyVersion', kind: 'number', required: false },
       ],
       surfaces: {
-        chat: { hint: 'Remove a member from a circle. Admin-only; forces a key rotation and reseal.' },
+        chat: { hint: 'Admin-only: remove a member (memberWebid or memberStableId) from a circle (groupId); they are told, and the key is rotated and resealed.' },
         // a confirm before it runs, as making someone an admin has: a removal rotates the circle's key and cannot be
         // taken back from the list it was tapped in (the walk removed a member with one tap, 2026-11-05)
         ui:   { control: 'button', confirm: { severity: 'warn' } },
@@ -1480,7 +1480,7 @@ export const pinboardManifest = {
       // asking for a roster is refused at the substrate rather than by the caller remembering to check.
       params: [{ name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY }],
       surfaces: {
-        chat: { hint: "A circle's roster. Refused for a caller who is not in that circle." },
+        chat: { hint: 'Machinery: the addresses of the members of a circle (groupId), for sending to them. Refused for a caller who is not in it.' },
         ui:   { control: 'page' },
       },
     },
@@ -1492,7 +1492,7 @@ export const pinboardManifest = {
         { name: 'code',    kind: 'string' },
       ],
       surfaces: {
-        chat: { hint: "The circle's current membership code, for sharing an invite." },
+        chat: { hint: 'The current invite code of a circle (groupId): for its admin, or for members where the rules allow.' },
         ui:   { control: 'page' },
       },
     },
@@ -1507,7 +1507,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'code', policy: 'spine' }],
       surfaces: {
-        chat: { hint: 'Issue a fresh membership code and invalidate the previous one.' },
+        chat: { hint: 'Admin only: issue a fresh membership code for a circle (groupId) and invalidate the previous one.' },
         ui:   { control: 'button' },
       },
     },
@@ -1524,7 +1524,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'rules', policy: 'content' }],
       surfaces: {
-        chat: { hint: "Edit a circle's rules document." },
+        chat: { hint: 'Admin only: replace the rules document of a circle (groupId); every member gets the new version.' },
         ui:   { control: 'page' },
       },
     },
@@ -1541,7 +1541,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'rules', policy: 'content' }],
       surfaces: {
-        chat: { hint: 'Plumbing: record a peer-carried rules update locally (not user-invoked).' },
+        chat: { hint: 'Plumbing: record a peer-carried rules update (groupId, version) locally (not user-invoked).' },
         ui:   { control: 'none' },
       },
     },
@@ -1562,7 +1562,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'rows', policy: 'content' }],
       surfaces: {
-        chat: { hint: 'Plumbing: land roster-seed rows from a sibling device (not user-invoked).' },
+        chat: { hint: 'Plumbing: land roster-seed rows of a circle (groupId) from a sibling device (not user-invoked).' },
         ui:   { control: 'none' },
       },
     },
@@ -1574,7 +1574,7 @@ export const pinboardManifest = {
         { name: 'groupId', kind: 'string', required: true, ...ID_NONEMPTY },
       ],
       surfaces: {
-        chat: { hint: 'Plumbing: read the preserved rules-update statement (not user-invoked).' },
+        chat: { hint: 'Plumbing: read the preserved rules-update statement of a circle (groupId) (not user-invoked).' },
         ui:   { control: 'none' },
       },
     },
@@ -1590,7 +1590,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'text', policy: 'content' }],
       surfaces: {
-        chat: { hint: 'Post an announcement to a circle (admin).' },
+        chat: { hint: 'Post an announcement (text) to a circle (groupId); admin only.' },
         ui:   { control: 'button' },
         attach: { group: 'create', label: 'circle.admin.announce', fields: [{ name: 'text', kind: 'text', labelKey: 'circle.attach.post_text' }] },
       },
@@ -1636,7 +1636,7 @@ export const pinboardManifest = {
       resolves: [{ field: 'contact', policy: 'content' }],
       resolves: [{ field: 'acceptedBy', policy: 'claim' }],
       surfaces: {
-        chat: { hint: 'Accept one of the people who responded to a request.' },
+        chat: { hint: 'Choose one of the people who responded (responderWebid) to your own post (requestId); the post is then marked fulfilled and closed.' },
         ui:   { control: 'button' },
       },
     },
@@ -1655,8 +1655,7 @@ export const pinboardManifest = {
         { name: 'ts',      kind: 'number' },
       ],
       surfaces: {
-        chat: { hint: 'Fan a governance statement (propose/vote/resolve/rules-update) to a circle.' },
-        ui:   { control: 'page' },
+        internal: true,   // machinery: relays a statement already made and signed; no person asks for it, no surface ranks it
         // carrying, never a person's act: the act is the propose, the vote, the decision (each told to the act strip in
         // its own words by the governance handle, governanceActs.js); painting the fan put "Done." over the act's line
         actState: 'none',
@@ -1678,8 +1677,7 @@ export const pinboardManifest = {
         { name: 'only',    kind: 'object', schema: { type: 'array', items: { type: 'string' } } },
       ],
       surfaces: {
-        chat: { hint: 'Fan a signed group-key statement (establish/rotate) to a circle\u2019s current key recipients.' },
-        ui:   { control: 'page' },
+        internal: true,   // machinery: relays a statement already made and signed; no person asks for it, no surface ranks it
         actState: 'none',   // background: the key fan-out a made circle or a rotation sets off; never a person's act
       },
     },
@@ -1693,8 +1691,7 @@ export const pinboardManifest = {
         { name: 'ts',      kind: 'number' },
       ],
       surfaces: {
-        chat: { hint: 'Fan a membership event to a circle.' },
-        ui:   { control: 'page' },
+        internal: true,   // machinery: relays a statement already made and signed; no person asks for it, no surface ranks it
       },
     },
     {
@@ -1707,8 +1704,7 @@ export const pinboardManifest = {
         { name: 'ts',      kind: 'number' },
       ],
       surfaces: {
-        chat: { hint: 'Fan a signed chat statement to a circle.' },
-        ui:   { control: 'page' },
+        internal: true,   // machinery: relays a statement already made and signed; no person asks for it, no surface ranks it
         // the message's own bubble carries this act's state (its delivery chip); the shared act strip stays quiet
         actState: 'bubble',
       },
@@ -1723,8 +1719,7 @@ export const pinboardManifest = {
         { name: 'ts',      kind: 'number' },
       ],
       surfaces: {
-        chat: { hint: 'Fan an item statement to a circle.' },
-        ui:   { control: 'page' },
+        internal: true,   // machinery: relays a statement already made and signed; no person asks for it, no surface ranks it
       },
     },
     {
@@ -1740,8 +1735,7 @@ export const pinboardManifest = {
         { name: 'to',         kind: 'object' },
       ],
       surfaces: {
-        chat: { hint: "Send a circle file's sealed bytes to its members once." },
-        ui:   { control: 'page' },
+        internal: true,   // machinery: carries a file's bytes, already sealed for the circle, to its members; no person asks for it, no surface ranks it
       },
     },
     {
@@ -1754,7 +1748,7 @@ export const pinboardManifest = {
         { name: 'to',         kind: 'object', required: true },
       ],
       surfaces: {
-        chat: { hint: "Ask the member who posted a circle file for its bytes." },
+        chat: { hint: 'Machinery: ask the member who posted a file in a circle (groupId, key, digest) for its bytes; to: that member.' },
         ui:   { control: 'page' },
       },
     },
@@ -1769,8 +1763,7 @@ export const pinboardManifest = {
         { name: 'ts',         kind: 'number' },
       ],
       surfaces: {
-        chat: { hint: 'Fan a circle recipe (a shared template) to its members.' },
-        ui:   { control: 'page' },
+        internal: true,   // machinery: signs a recipe and fans it out to the circle's members; no person asks for it, no surface ranks it
       },
     },
     {
@@ -1786,8 +1779,7 @@ export const pinboardManifest = {
         { name: 'ts',             kind: 'number' },
       ],
       surfaces: {
-        chat: { hint: 'Announce this device\u2019s per-circle addresses to a circle, each with its proof.' },
-        ui:   { control: 'page' },
+        internal: true,   // machinery: fans out address announcements, each with its own proof, to the members; no person asks for it, no surface ranks it
       },
     },
     {
@@ -1804,7 +1796,7 @@ export const pinboardManifest = {
       ],
       resolves: [{ field: 'circleAddress', policy: 'spine' }],
       surfaces: {
-        chat: { hint: "Record a member's PROVEN per-circle address. An unproven one is dropped." },
+        chat: { hint: 'Machinery: record the PROVEN address of a member (memberWebid) in a circle (groupId): circleAddress with its circleAddressProof. An unproven one is dropped.' },
         ui:   { control: 'page' },
       },
     },

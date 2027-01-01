@@ -3402,8 +3402,8 @@
         "doc": "S6.C — app label. Key MUST match the DEFAULT_CIRCLE_ORIGINS origin 'tasks' (Part G merged tasks-v0 → 'tasks')."
       },
       "household": {
-        "text": "Lijsten",
-        "doc": "S6.C — app label (household). K0: structure-forward name (household = simple LISTS, vs tasks = graphs)."
+        "text": "Huishouden",
+        "doc": "App label (household): the household's own lists. Not the lists app's name (circle.settings.app.lists): two apps never share a name (appNamesDistinct.test.js)."
       },
       "calendar": {
         "text": "Agenda",
@@ -5706,7 +5706,23 @@
     }
   },
   "share": {
+    "still_granted": {
+      "text": "Delen is mislukt, en de toegang kon niet bij iedereen worden teruggenomen: {{who}} kan dit item misschien nog zien. Stop het delen om het opnieuw te proberen.",
+      "doc": "A share failed part-way and could not take back every grant it made; {{who}} names those who may still have access (the shared-ref keeps them, so Stop sharing reaches them)."
+    },
+    "still_granted_someone": {
+      "text": "Delen is mislukt, en de toegang kon niet bij iedereen worden teruggenomen: iemand in de ontvangende kring kan dit item misschien nog zien. Stop het delen om het opnieuw te proberen.",
+      "doc": "As still_granted, when none of them has a name to show (the reveal ladder gives none, or the roster could not be read)."
+    },
+    "no_key": {
+      "text": "Er is niets gedeeld: {{who}} heeft nog geen sleutel in de ontvangende kring, dus het item kan niet voor hen worden geopend. Niemand heeft toegang gekregen.",
+      "doc": "As error.share_recipient_no_key, naming in {{who}} the people without a sealing key (the reveal ladder's names)."
+    },
     "error": {
+      "share_recipient_no_key": {
+        "text": "Er is niets gedeeld: iemand in de ontvangende kring heeft nog geen sleutel, dus het item kan niet voor hen worden geopend. Niemand heeft toegang gekregen.",
+        "doc": "Share refused before any grant: a recipient has no sealing key in the target circle. Nobody is skipped; the whole share is refused. Said this way when none of them has a name to show; with names: share.no_key."
+      },
       "seal_unavailable": {
         "text": "Deze kring houdt inhoud versleuteld en je pod is niet verbonden — er is dus niets gedeeld. Log in op je pod en probeer het opnieuw.",
         "doc": "Share refused (2026-07-26): the circle's storagePosture (p2/p3) promises client-side sealing, but there is no pod session to seal or grant with. Refusing beats writing plaintext under a policy that promised otherwise."
@@ -9106,7 +9122,11 @@
     "embedModel": "Embedder-model",
     "apiKey": "API-sleutel (optioneel)",
     "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)",
-    "attestation_remote": "Dit adres is mijn eigen machine met de Privatemode-proxy, bereikt over een versleutelde verbinding"
+    "attestation_remote": "Dit adres is mijn eigen machine met de Privatemode-proxy, bereikt over een versleutelde verbinding",
+    "match_cap_hint": {
+      "text": "Per persona, op dit apparaat. Daarna gaat matchen door zonder model, op gedeelde labels. 0 = het model beoordeelt geen berichten.",
+      "doc": "onder het veld voor de daglimiet bij de modelinstellingen"
+    }
   },
   "sharedWithMe": {
     "title": {
@@ -9661,6 +9681,18 @@
     "judge_unusable_notify_untitled": {
       "text": "Een model gaf een antwoord over een nieuw bericht, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
       "doc": "dezelfde melding voor een bericht zonder tekst."
+    },
+    "judge_capped_one": {
+      "text": "Je model heeft vandaag {{count}} bericht beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "een keer per dag per persona, onder het bovenste bericht of in het nieuws: de daglimiet van het model is bereikt; matchen gaat door zonder model. {{count}} = de limiet (enkelvoud)"
+    },
+    "judge_capped_other": {
+      "text": "Je model heeft vandaag {{count}} berichten beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "dezelfde regel, {{count}} = de limiet (meervoud)"
+    },
+    "judge_capped": {
+      "text": "Je model heeft vandaag {{count}} berichten beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "dezelfde regel zonder telvorm (terugval)"
     }
   },
   "mij": {
@@ -10392,7 +10424,7 @@
     "intent_broken": "Nee, hij is kapot of gewist",
     "intent_lost": "Misschien, hij is kwijt of gestolen",
     "intent_adding": "Hij werkt nog, ik voeg deze toe",
-    "intent_hint": "Kapot of kwijt, de app doet hetzelfde: je oude telefoon telt niet meer als jou. Het verschil is alleen wat we je vertellen.",
+    "intent_hint": "Kapot of kwijt, de app doet hetzelfde: elk ander apparaat van je telt niet meer als jou, niet alleen de oude telefoon; een apparaat dat je nog gebruikt voeg je opnieuw toe. Het verschil is alleen wat we je vertellen.",
     "phrase_body": "Typ je herstelzin nog één keer om af te ronden.",
     "done_quiet": "Klaar. Dit is nu je telefoon.",
     "done_loud": "Klaar. Je oude telefoon kan in geen enkele kring meer als jou optreden. Wat hij al las blijft gelezen; nieuws bereikt hem niet meer.",
@@ -12915,6 +12947,10 @@
       "notify_policy_role": {
         "text": "Melding: mijn rol in een kring veranderde",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_postsPerDay": {
+        "text": "Berichten die je model per dag mag beoordelen voor matches",
+        "doc": "A setting's label (projected from the parameter register): the daily cap of posts the person's own model judges, per persona; past it matching uses shared labels only."
       }
     },
     "opt": {

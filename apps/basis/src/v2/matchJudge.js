@@ -17,18 +17,23 @@
  * What the model sees: the post's words, its labels and its side (asks, offers, a topic); the person's own driver's
  * kind, words and labels. Not the author's name, not the circle's name, nothing else of the person. What it says back:
  * `{match, reason}`; a yes needs a reason in words, and an answer that is not one is dropped and told (`judgeVerdict`).
+ *
+ * How many posts it judges a day is the person's cap (`matchJudgeBudget.js`): past it the judge asks nothing, the
+ * matcher keeps what shares a label, and the person is told once that day.
  */
 import { modelConsentFor } from '@onderling/agent-registry';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 import { routeAsksFirst } from '../assistant/sendCheck.js';
 import { ownModelOf, ownRouteOf } from './userLlmRuntime.js';
 import { createUserLlmDefaultStore, sealedUserLlmIo } from './userLlmDefault.js';
+import { matchJudgeBudgetIn, matchCapFrom, postKeyOf, shortHashOf } from './matchJudgeBudget.js';
 
 const GENERAL = 'default';
 
 /**
  * How many verdicts this device keeps in memory, so the board asks the model once per post and driver, not at every
- * paint, and a post judged on arrival is not judged again when the board shows it. Never stored.
+ * paint, and a post judged on arrival is not judged again when the board shows it. This map is never
+ * stored; the daily count keeps the day's verdicts sealed (`matchJudgeBudget.js`), so the cap holds past a restart.
  */
 export const MATCH_JUDGE_KEPT_MAX = param({ key: 'match.judge.keptVerdictsMax', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 500 });
 const kept = new Map();
@@ -77,21 +82,40 @@ function verdictOf(replyText) {
   try { return JSON.parse(s.slice(at, end + 1)); } catch { return s; }
 }
 
+/** What a judge past the person's daily cap throws: the matcher then keeps what shares a label (never shown). */
+export class MatchJudgeCapReached extends Error {
+  constructor() { super('the daily cap of posts the model judges is reached'); this.name = 'MatchJudgeCapReached'; }
+}
+
 /**
  * The judge over a model client (`LlmClient.invoke`): `({driver, signature}) => {match, reason?}`. A model that does
  * not answer throws, and the matcher then keeps only what shares a label.
  * @param {{invoke: Function}} llm
+ * @param {{route?: object|null, mayAsk?: (signature: object) => Promise<boolean>, stored?: {recall: Function, remember: Function}}} [o]
+ *   `mayAsk`: whether the model may be asked about this post now (the daily cap); asked only when no verdict is kept,
+ *   so a kept one costs nothing. `stored`: the day's verdicts kept with the count (`recall(questionKey)`,
+ *   `remember(questionKey, verdict)`), read when this memory does not hold one (a restart, a reload, evicted)
  */
-export function makeMatchJudge(llm, { route = null } = {}) {
+export function makeMatchJudge(llm, { route = null, mayAsk = null, stored = null } = {}) {
   return async ({ driver, signature }) => {
     const req = matchJudgeRequest({ driver, signature });
     // the same pair on the same route is the same question: answered once (a model that threw is asked again)
     const key = `${route?.kind ?? ''}|${route?.host ?? ''}|${req.messages[0].content}`;
     if (kept.has(key)) return kept.get(key);
+    const questionKey = stored ? shortHashOf(key) : null;
+    const keepInMemory = (v) => {
+      if (kept.size >= MATCH_JUDGE_KEPT_MAX) kept.delete(kept.keys().next().value);
+      kept.set(key, v);
+      return v;
+    };
+    if (stored) {
+      const earlier = await stored.recall(questionKey);
+      if (earlier !== undefined) return keepInMemory(earlier);
+    }
+    if (typeof mayAsk === 'function' && !(await mayAsk(signature))) throw new MatchJudgeCapReached();
     const verdict = verdictOf((await llm.invoke(req))?.replyText);
-    if (kept.size >= MATCH_JUDGE_KEPT_MAX) kept.delete(kept.keys().next().value);
-    kept.set(key, verdict);
-    return verdict;
+    if (stored) await stored.remember(questionKey, verdict);
+    return keepInMemory(verdict);
   };
 }
 
@@ -101,7 +125,7 @@ export function makeMatchJudge(llm, { route = null } = {}) {
  * @param {object} storage
  */
 export function ownModelIn(storage) {
-  return async () => ownMatchModel(await createUserLlmDefaultStore(sealedUserLlmIo(storage)).get());
+  return async () => ({ ...ownMatchModel(await createUserLlmDefaultStore(sealedUserLlmIo(storage)).get()), budget: matchJudgeBudgetIn(storage) });
 }
 
 /**
@@ -114,17 +138,19 @@ export function ownMatchModel(userCfg) {
 }
 
 /**
- * The judge and the consent for one arrived post, for `notifyIfResonant`: `{judge, modelConsent}` when every rule
- * above holds, else `{judge: undefined, modelConsent: false}`. Never throws.
+ * The judge and the consent for one arrived post, for `notifyIfResonant`: `{judge, modelConsent, capToldOnce}` when
+ * every rule above holds, else `{judge: undefined, modelConsent: false}`. `capToldOnce()` is true the first time after
+ * the person's daily cap stopped the model (that day, for that persona): the caller says so then. Never throws.
  * @param {object} a
  * @param {Function} a.callSkill
  * @param {string} a.personaId  the self this device is in the post's circle
  * @param {string|null} a.circleId
- * @param {() => Promise<{llm: object|null, route: object}>} [a.ownModel]  the person's own model (`ownMatchModel`)
+ * @param {() => Promise<{llm: object|null, route: object, budget?: object}>} [a.ownModel]  the person's own model and
+ *   this device's daily count (`ownModelIn`); without a count nothing caps it
  * @param {(circleId: string) => Promise<object|null>} [a.circlePolicyOf]  the circle's policy as this device holds it
  */
 export async function matchJudgeFor({ callSkill, personaId = GENERAL, circleId = null, ownModel, circlePolicyOf } = {}) {
-  const none = { judge: undefined, modelConsent: false };
+  const none = { judge: undefined, modelConsent: false, capToldOnce: async () => false };
   try {
     if (typeof ownModel !== 'function' || !circleId) return none;
     const model = await ownModel();
@@ -136,6 +162,14 @@ export async function matchJudgeFor({ callSkill, personaId = GENERAL, circleId =
     let circlePolicy = null;
     try { circlePolicy = typeof circlePolicyOf === 'function' ? await circlePolicyOf(circleId) : null; } catch { circlePolicy = null; }
     if (!matchJudgeAllowed({ consent, route: model.route, circlePolicy }).ok) return none;
-    return { judge: makeMatchJudge(model.llm, { route: model.route }), modelConsent: true };
+    const budget = model.budget && typeof model.budget.take === 'function' ? model.budget : null;
+    if (!budget) return { ...none, judge: makeMatchJudge(model.llm, { route: model.route }), modelConsent: true };
+    const cap = await matchCapFrom(callSkill);
+    const mayAsk = (signature) => budget.take(personaId, postKeyOf(signature), cap);
+    const stored = typeof budget.verdictOf === 'function' && typeof budget.keep === 'function'
+      ? { recall: (q) => budget.verdictOf(personaId, q), remember: (q, v) => budget.keep(personaId, q, v) }
+      : null;
+    const capToldOnce = async () => { try { return await budget.tellOnce(personaId); } catch { return false; } };
+    return { judge: makeMatchJudge(model.llm, { route: model.route, mayAsk, stored }), modelConsent: true, capToldOnce, cap };
   } catch { return none; }
 }

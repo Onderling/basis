@@ -81,8 +81,9 @@ describe('circle share screen model (objective L)', () => {
       itemId: 'i1', fromCircleId: 'A', toCircleId: '  B  ', by: 'did:alice', recipient: 'did:bob',
       policyOf, deps: { shareItemIntoCircle },
     });
+    // no recipient: a circle share is for the other circle's members (circleShareAudience.test.js)
     expect(shareItemIntoCircle).toHaveBeenCalledWith({
-      itemId: 'i1', fromCircleId: 'A', toCircleId: 'B', by: 'did:alice', recipient: 'did:bob', policyOf,
+      itemId: 'i1', fromCircleId: 'A', toCircleId: 'B', by: 'did:alice', policyOf,
     });
     expect(s).toEqual({ ok: true, statusKey: 'circle.share.done', params: { item: 'i1', circle: 'B' } });
   });
@@ -115,10 +116,11 @@ describe('circle share screen model (objective L)', () => {
     const policyOf = async () => ({ sharePosture: 'canonical' });
     const row = shareRowFrom({ ref: { sourceCircle: 'A', sourceId: 'i1' }, item: { text: 'canonical plan' } });
     const s = await stopSharing({ row, toCircleId: 'B', recipient: 'did:bob', policyOf, deps: { unshareItemFromCircle } });
+    // the whole share stops, its audience read from the grant; the words are web's (`stopShareWords`)
     expect(unshareItemFromCircle).toHaveBeenCalledWith({
-      itemId: 'i1', fromCircleId: 'A', toCircleId: 'B', recipient: 'did:bob', policyOf, wholeShare: true,
+      itemId: 'i1', fromCircleId: 'A', toCircleId: 'B', policyOf, wholeShare: true,
     });
-    expect(s).toEqual({ ok: true, statusKey: 'circle.share.revoked', params: { recipient: 'did:bob', item: 'canonical plan' } });
+    expect(s).toEqual({ ok: true, statusKey: 'circle.share.revoked', params: { recipient: 'B', item: 'canonical plan' } });
   });
 
   it('stopSharing with no share enforcement (the pointer went) says it is no take-back, in the shared words', async () => {

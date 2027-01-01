@@ -125,7 +125,7 @@ export const tasksManifest = {
             dropTrailing: true,
           } },
         chat: {
-          reply: 'text', hint: 'Create a task (text); dueAt and claimLease are milliseconds. Rejects on dependency cycles; blocked when the circle is paused or archived (not on a household bot).',
+          reply: 'text', hint: 'Create a task (text); dueAt and claimLease are milliseconds. Rejects on dependency cycles; blocked when the circle is paused or archived.',
           // The created task's own card — the snapshot a composer reads back so a task made from the
           // conversation APPEARS in the conversation, instead of only existing in the Tasks tab.
           embed: { cardSnapshotSkill: 'getTaskSnapshot' },
@@ -422,7 +422,7 @@ export const tasksManifest = {
         // '/tasks': the circle's open chores (the household's word for it, kept when household's own list of tasks went)
         slash: { command: '/tasks', body: 'none' },
         chat: {
-          hint: 'List open tasks with computed status; filters: requiredSkill, assignee (an id), status, text; type lists another kind of item of the circle instead (a household bot reads assignee and text only). Who does a task, and when: text = words of the task ("who does the lamp" → text: lamp).',
+          hint: 'List open tasks with computed status; filters: requiredSkill, assignee (an id), status, text; type lists another kind of item of the circle instead. Who does a task, and when: text = words of the task ("who does the lamp" → text: lamp).',
           // (DESIGN gap, closed 2026-05-27) — tasks-v0's slot in
           // the morning brief.  /brief fans across apps that declare
           // `surfaces.chat.brief`; the `tasks_briefSummary` skill
@@ -834,7 +834,7 @@ export const tasksManifest = {
       surfaces: {
         slash: { command: '/edit-task', body: 'flags' },
         ui:    { control: 'button', labelKey: 'circle.button.tasks.editTask', label: 'Edit' },
-        chat:  { reply: 'text', hint: 'patch fields on an existing task (id); maker, coordinator or admin only; refused when paused or archived (not on a household bot)' },
+        chat:  { reply: 'text', hint: 'patch fields on an existing task (id); maker, coordinator or admin only; refused when paused or archived' },
       },
     },
     /**

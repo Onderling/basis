@@ -86,6 +86,8 @@ export function createTasksDoor({ engine, late, host }) {
         activeCircle: () => resolveCircleId({}),
         hostActor: chatId.pubKey,
         rolePolicy: buildStandardRolePolicy({ [chatId.pubKey]: 'admin' }),
+        // paused and archived are the tasks engine's (its pause and archive ops), read where it holds them
+        liveCircleOf: (circleId) => tasksCircle.circlesMap?.get(circleId)?.liveCircle ?? null,
       }));
       await ensureCircleSync(resolveCircleId(args ?? {}));
       const data = await ops[opId](args ?? {});

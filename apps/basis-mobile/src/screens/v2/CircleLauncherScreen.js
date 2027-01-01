@@ -163,7 +163,7 @@ import { circleMediaBucket, getCircleMediaComposition, circlePictureResolver } f
 import { buildSelfMediaComposition, makeResealMediaForCircle } from '../../../../basis/src/v2/profileMediaReseal.js';
 import { openMediaFilePicker, encodePickedImage } from '../../core/mediaPicker.js';
 import { resolveSealedThumbUri } from '../../core/mijHost.js';
-import { loadPersonaAvatar } from '../../../../basis/src/v2/personaAvatar.js';
+import { NO_PERSONA_INITIALS, loadPersonaAvatar } from '../../../../basis/src/v2/personaAvatar.js';
 import { headerColourSeed } from '../../../../basis/src/v2/looks.js';
 import { activeSelves, circlesInSet, contactsInSet, writeAs, switcherModel } from '../../../../basis/src/v2/personaSet.js';
 import PersonaSwitcherModal from './PersonaSwitcherModal.js';
@@ -292,8 +292,8 @@ import CircleDetail from './CircleDetailScreen.js';
 // by the shared rule (web's too): the bar shows, no tab is lit (Settings is on none), and no gear
 const settingsPageBar = (openSettings) => ({ active: SETTINGS_PAGE_CHROME.activeTab, onSettings: SETTINGS_PAGE_CHROME.gear ? openSettings : null });
 
-/** The persona button before the persona is read: its disc, empty (web twin: personaButton.js paints it too). */
-const NO_AVATAR = Object.freeze({ initials: '' });
+/** The persona button before the persona is read: the shared no-persona mark, as the web paints it (personaAvatar.js). */
+const NO_AVATAR = Object.freeze({ initials: NO_PERSONA_INITIALS });
 
 function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, onSettings = null, overlay = null, hasMesh = false, plus = null, plusSheet = null, children }) {
   // The tab frame paints the app's GROUND. It used to be a bare `flex: 1` View, which is transparent,
@@ -2589,6 +2589,8 @@ export default function CircleLauncherScreen({
             // "Meld een probleem" beside Feedback geven: this device's log to copy (web parity)
             if (d?.target?.kind === 'nav' && d.target.to === 'logReport') { setView('logReport'); return; }
             if (d?.target?.kind !== 'op') return;
+            // tapped before the agent is up (the phone draws this screen first, the staged start): said, never a dead tap
+            if (!bundle?.callSkill) { Alert.alert('', t('circle.launcher.still_starting')); return; }
             // the op's own answer when it cannot open (no feedback contact in this build): said, never swallowed (web parity)
             Promise.resolve(bundle?.callSkill?.('basis', d.target.opId, { screen: 'settingsHome' }))
               .then((r) => { if (r?.error) Alert.alert('', String(r.error)); }).catch(() => {});

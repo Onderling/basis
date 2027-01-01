@@ -325,6 +325,8 @@ export async function bootAgentBundle(opts = {}) {
     const createRealHouseholdAgent = await loadCreateRealHouseholdAgent();
     bootMark('agent.module');
     agent = await createRealHouseholdAgent({
+      // the start's stage 2 hands the JS thread back at the boot's phase edges (App.js passes startLine.js yieldToUi)
+      yieldToUi: opts.yieldToUi,
       // the contacts' peer graph, for the router's per-transport addresses: built below, after the agent (it is sealed
       // with the agent's content key), so handed as a getter; until it exists the agent reads no graph
       peerGraph: () => peerGraph,
@@ -596,6 +598,7 @@ export async function bootAgentBundle(opts = {}) {
       // block never showed one; letting the builder ask for BLE/location here would be a regression.
       // The bundle's own discoverability/nearbyPeers surfaces (built pre-transport, lazy thunks over
       // `mdns` above) stay THE surfaces — they pick this instance up on assignment.
+      if (opts.yieldToUi) await opts.yieldToUi();   // stage 3, the network, after the agent: the UI first
       const { buildMeshTransports } = await import('../../../../packages/react-native/src/buildMeshTransports.js');
       // The full chat AgentIdentity (with pubKey/sign/encrypt) lives
       // inside sa.agent.identity — same one the peer address is derived

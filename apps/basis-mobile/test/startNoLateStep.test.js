@@ -30,7 +30,20 @@ describe('the header has its buttons from the first frame', () => {
   });
   it('the web paints both with no avatar too', () => {
     const web = read('../../basis/web/v2/personaButton.js');
-    expect(web).toMatch(/span\.textContent = avatar\?\.initials \?\? '\?';/);
+    expect(web).toMatch(/span\.textContent = avatar\?\.initials \?\? NO_PERSONA_INITIALS;/);
+  });
+  it('"no persona yet" is one shared mark on both shells, never an empty disc on one of them', () => {
+    expect(read('../src/screens/v2/CircleLauncherScreen.js')).toMatch(/const NO_AVATAR = Object\.freeze\(\{ initials: NO_PERSONA_INITIALS \}\);/);
+    expect(read('../src/screens/v2/PersonaButton.js')).toMatch(/avatar\.initials \?\? NO_PERSONA_INITIALS/);
+    expect(read('../../basis/src/v2/personaAvatar.js')).toMatch(/export const NO_PERSONA_INITIALS = '\?';/);
+  });
+});
+
+describe('a tap before the agent is up is answered', () => {
+  it('a settings door that needs the agent says "still starting" instead of doing nothing', () => {
+    const launcher = read('../src/screens/v2/CircleLauncherScreen.js');
+    const door = launcher.slice(launcher.indexOf("if (d?.target?.kind !== 'op') return;"), launcher.indexOf("bundle?.callSkill?.('basis', d.target.opId"));
+    expect(door).toMatch(/if \(!bundle\?\.callSkill\) \{ Alert\.alert\('', t\('circle\.launcher\.still_starting'\)\); return; \}/);
   });
 });
 

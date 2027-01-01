@@ -78,10 +78,14 @@ export function createStartLanding(land, { readyWaitMs = START_LINE_READY_WAIT_M
   let why = null;   // set once the screen may be landed on: 'read', 'bare', or 'wait' (the wait after the bar ran out)
   let done = false;
   let waiting = false;
+  let decide = null;
+  const decided = new Promise((resolve) => { decide = resolve; });
+  const end = (w) => { decide?.(w); decide = null; };
   const go = () => {
     if (done || bar === null || why === null) return;
     done = true;
-    land(bar, why);
+    land(bar, why);   // the shell starts the move here, in this same turn, before anything waiting on `decided` runs
+    end(why);
   };
   const say = (w) => { if (why === null) why = w; go(); };
   return {
@@ -93,7 +97,40 @@ export function createStartLanding(land, { readyWaitMs = START_LINE_READY_WAIT_M
     },
     ready() { say('read'); },
     bare() { say('bare'); },
+    /** The start ends without a landing (a first screen without the bar, less motion): what waits on it goes on. */
+    gone() { done = true; end('gone'); },
+    /** Resolves once, with why: the landing ('read', 'bare', 'wait') or 'gone'. */
+    decided,
   };
+}
+
+/**
+ * THE STAGED START (2027-01-01, plans' design of that day): the logo's time is loading time, in three stages.
+ * Stage 1, the first screen (the language, the first-run answer, the launcher's read of what it kept), runs at once and
+ * decides the landing; stage 2, the agent and its stores, starts at that decision, while the line moves on the native
+ * driver, so it never holds the logo; stage 3, the network, follows the agent. This is stage 2's start: the gate's
+ * decision (the move has started, or the start ended without one), or `capMs` after the ask, whichever is first, then
+ * one turn of the event loop so the move's start reaches the UI thread before the agent takes the JS thread. No frame
+ * callback: a busy JS thread delays those, and that is what held the logo for ~0.5 s.
+ * @param {{ decided: Promise<string> }} gate createStartLanding's
+ * @param {{ capMs?: number, setTimeout?: Function, clearTimeout?: Function }} [o]
+ * @returns {Promise<string>} why it started: the gate's word, or 'cap'
+ */
+export function whenAgentMayBoot(gate, { capMs = START_LINE_AGENT_WAIT_MS, setTimeout: st = globalThis.setTimeout, clearTimeout: ct = globalThis.clearTimeout } = {}) {
+  let cap = null;
+  return Promise.race([
+    gate.decided,
+    new Promise((r) => { cap = st(() => r('cap'), capMs); }),
+  ]).then((why) => { ct(cap); return new Promise((r) => st(() => r(why), 0)); });
+}
+
+/**
+ * Hands the JS thread back for one turn: the boot's long stretches (the agent's, about 1.3 s on the Fairphone) are cut
+ * at their phase edges so a tap, a layout and the start cover's own timers are served between them. A shell passes it
+ * to the boot as `yieldToUi`; a shell that passes none boots as before.
+ */
+export function yieldToUi({ setTimeout: st = globalThis.setTimeout } = {}) {
+  return new Promise((r) => st(r, 0));
 }
 
 /** Does the start move? Not when the device asks for less motion. */
@@ -114,6 +151,33 @@ export function startLogo({ width, height, disc: fixed, centreX = width / 2, cen
   const lineWidth = d * LINE_CHORD;
   const line = { left: centreX - lineWidth / 2, top: disc.top + d * LINE_TOP, width: lineWidth, height: Math.max(2, d * LINE_HEIGHT) };
   return { disc, line };
+}
+
+/**
+ * The move as tracks a shell can attach BEFORE it knows where the bar is, so the landing only sets the bar's top and
+ * starts the move (no render in between): per keyframe the line's shift from its place in the logo (x; y, plus `onBar`
+ * times the bar's top, for the frames that stand on the bar), its scale, the ink's, the disc's and the cover's opacity.
+ * For any bar top `b`, `y + onBar * b` is where startLineFrames puts the line's middle, less the logo line's middle.
+ * @param {{ width: number, height: number, disc?: number, centreX?: number, centreY?: number }} screen
+ */
+export function startLineTracks({ width, height, disc, centreX, centreY }) {
+  const { line } = startLogo({ width, height, disc, centreX, centreY });
+  // the frames at two bar tops: what moves with the bar is their difference (1 on the ground, 0 in the logo)
+  const frames = startLineFrames({ width, height, barTop: 0, disc, centreX, centreY });
+  const shifted = startLineFrames({ width, height, barTop: 1, disc, centreX, centreY });
+  const midX = (b) => b.left + b.width / 2;
+  const midY = (b) => b.top + b.height / 2;
+  return {
+    inputRange: frames.map((f) => f.at),
+    x: frames.map((f) => midX(f.line) - midX(line)),
+    y: frames.map((f) => midY(f.line) - midY(line)),
+    onBar: frames.map((f, i) => midY(shifted[i].line) - midY(f.line)),
+    scaleX: frames.map((f) => f.line.width / line.width),
+    scaleY: frames.map((f) => f.line.height / line.height),
+    ink: frames.map((f) => (f.tone === 'ink' ? 1 : 0)),
+    disc: frames.map((f) => f.disc),
+    cover: frames.map((f) => f.cover),
+  };
 }
 
 /**

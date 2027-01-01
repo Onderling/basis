@@ -666,7 +666,7 @@ function pickRowText(row) {
 
 const makeStyles = (theme) => StyleSheet.create({
   empty:           { color: theme.color.inkSoft, fontStyle: 'italic', textAlign: 'center', paddingVertical: 24, paddingHorizontal: 12 },
-  // δ.1 — refresh pip: muted, small, right-aligned above the block list.
+  // the refresh pip: a muted glyph placed absolutely top-right, out of the flow, so nothing moves when it goes (web twin circle.css)
   refreshing:      { position: 'absolute', top: 0, right: 0 },
   refreshingGlyph: { color: theme.color.inkSoft, fontSize: 11, opacity: 0.6 },
   block:           { padding: 14, marginBottom: 10, borderWidth: 1, borderColor: theme.color.line, borderRadius: 10, backgroundColor: theme.color.card },

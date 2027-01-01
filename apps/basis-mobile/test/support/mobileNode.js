@@ -106,6 +106,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
   const { makeMemberOverrideStoreRN, makeCirclePolicyStoreRN } = await import('../../src/core/circleStoresRN.js');
   const { makeCircleRecipePendingStoreRN } = await import('../../src/core/circleRecipePendingStorageRN.js');
   const { t } = await import('../../src/core/localisation.js');
+  const { yieldToUi } = await import('../../../basis/src/v2/startLine.js');
   const { createAsBackend } = await import('@onderling/react-native/pseudo-pod-adapter');
   const { createDeliveryStateMap } = await import('@onderling/kring-host/deliveryState');
   const { EventLog } = await import('../../../basis/src/eventLog.js');
@@ -166,6 +167,7 @@ export async function bootMobileNode({ name, relayUrl, connectTimeoutMs = 20_000
   let eventSeq = 0;
   bundle = await bootAgentBundle({
     t,
+    yieldToUi,   // the boot's phase edges, as App.js composes them (a real turn of the event loop)
     secureAgentOpts: {
       ...makeGiveUpConsumers({ deliveryMap }),
       ...makeCircleMembraneOpts({ overrideStore: makeMemberOverrideStoreRN(AsyncStorage), groupsIndex, policyStore }),

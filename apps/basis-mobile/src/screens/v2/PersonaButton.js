@@ -11,6 +11,7 @@ import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { PERSONA_BUTTON } from './fab.js';
 import { availabilityRing, personaButtonLabel } from '../../../../basis/src/v2/mijWords.js';
+import { NO_PERSONA_INITIALS } from '../../../../basis/src/v2/personaAvatar.js';
 
 const RING = 2;
 
@@ -28,7 +29,7 @@ export default function PersonaButton({ avatar, availability = null, connected =
       <View testID={`persona-button-ring-${ring.state}`} style={{ width: size - 2, height: size - 2, borderRadius: (size - 2) / 2, overflow: 'hidden', backgroundColor: own ? own.avatar : theme.color.accent, alignItems: 'center', justifyContent: 'center' }}>
         {avatar.uri
           ? <Image source={{ uri: avatar.uri }} style={{ width: size - 2, height: size - 2 }} accessibilityLabel={avatar.name ?? ''} />
-          : <Text style={{ color: own ? theme.color.onTint : theme.color.white, fontWeight: '700', fontSize: 13 }}>{avatar.initials ?? '?'}</Text>}
+          : <Text style={{ color: own ? theme.color.onTint : theme.color.white, fontWeight: '700', fontSize: 13 }}>{avatar.initials ?? NO_PERSONA_INITIALS}</Text>}
       </View>
     </Pressable>
   );

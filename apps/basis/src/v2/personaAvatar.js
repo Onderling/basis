@@ -5,10 +5,13 @@
  */
 import { loadOwnName } from './personLabel.js';
 
-/** The first letters of up to two words of a name, upper case; '?' for none. */
+/** What the persona button shows while no name is known (none given, or not read yet at the start): one mark, every shell. */
+export const NO_PERSONA_INITIALS = '?';
+
+/** The first letters of up to two words of a name, upper case; NO_PERSONA_INITIALS for none. */
 export function initialsOf(name) {
   const words = String(name ?? '').trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return '?';
+  if (!words.length) return NO_PERSONA_INITIALS;
   return words.slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 }
 

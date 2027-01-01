@@ -38,6 +38,16 @@ export function keysIn(text, known = null) {
   return known ? found.filter((k) => known.has(k)) : found;
 }
 
+/** The count forms i18next reads for a key said with a `count` (`circle.x` → `circle.x_one`, `circle.x_other`, …). */
+export const PLURAL_SUFFIXES = ['_zero', '_one', '_two', '_few', '_many', '_other'];
+
+/** A said key's count forms that the locale has: they are said wherever the key is (`t(key, {count})` picks one). */
+export function pluralFormsOf(keys, knownKeys) {
+  const out = [];
+  for (const k of keys) for (const sfx of PLURAL_SUFFIXES) if (knownKeys.has(k + sfx)) out.push(k + sfx);
+  return out;
+}
+
 /** The key PREFIXES a file's text builds at run time (`circle.scope.${x}`, 'circle.scope.' + x): a shell that builds
  *  `circle.scope.<anything>` says every key under it. */
 export function dynamicPrefixesIn(text) {
@@ -92,6 +102,8 @@ const keysOf = (dirs, skip = []) => {
   const keys = new Set(files.flatMap((tx) => keysIn(tx, known())));
   // a prefix built at run time says every known key under it
   for (const pre of files.flatMap(dynamicPrefixesIn)) for (const k of known()) if (k.startsWith(pre)) keys.add(k);
+  // a key said with a count says its count forms too
+  for (const k of pluralFormsOf([...keys], known())) keys.add(k);
   return keys;
 };
 

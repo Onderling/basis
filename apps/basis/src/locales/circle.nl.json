@@ -9106,7 +9106,11 @@
     "embedModel": "Embedder-model",
     "apiKey": "API-sleutel (optioneel)",
     "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)",
-    "attestation_remote": "Dit adres is mijn eigen machine met de Privatemode-proxy, bereikt over een versleutelde verbinding"
+    "attestation_remote": "Dit adres is mijn eigen machine met de Privatemode-proxy, bereikt over een versleutelde verbinding",
+    "match_cap_hint": {
+      "text": "Per persona, op dit apparaat. Daarna gaat matchen door zonder model, op gedeelde labels. 0 = het model beoordeelt geen berichten.",
+      "doc": "onder het veld voor de daglimiet bij de modelinstellingen"
+    }
   },
   "sharedWithMe": {
     "title": {
@@ -9661,6 +9665,18 @@
     "judge_unusable_notify_untitled": {
       "text": "Een model gaf een antwoord over een nieuw bericht, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
       "doc": "dezelfde melding voor een bericht zonder tekst."
+    },
+    "judge_capped_one": {
+      "text": "Je model heeft vandaag {{count}} bericht beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "een keer per dag per persona, onder het bovenste bericht of in het nieuws: de daglimiet van het model is bereikt; matchen gaat door zonder model. {{count}} = de limiet (enkelvoud)"
+    },
+    "judge_capped_other": {
+      "text": "Je model heeft vandaag {{count}} berichten beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "dezelfde regel, {{count}} = de limiet (meervoud)"
+    },
+    "judge_capped": {
+      "text": "Je model heeft vandaag {{count}} berichten beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "dezelfde regel zonder telvorm (terugval)"
     }
   },
   "mij": {
@@ -12915,6 +12931,10 @@
       "notify_policy_role": {
         "text": "Melding: mijn rol in een kring veranderde",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_postsPerDay": {
+        "text": "Berichten die je model per dag mag beoordelen voor matches",
+        "doc": "A setting's label (projected from the parameter register): the daily cap of posts the person's own model judges, per persona; past it matching uses shared labels only."
       }
     },
     "opt": {

@@ -42,6 +42,8 @@ catalogue baseline until it is.
 - Be told when a post that arrives in a circle fits something they offer, look for or care about, with the reason. Where
   the post shares no label with it, their own model may judge the pair on their own device, and the notification gives
   the model's own sentence. Web and phone; the box shows no match.
+- Cap how many posts their own model judges a day for matching (default 30, per persona), where they set the model.
+  Past it the matching goes on with shared labels only until the next day, and they are told once. Web and phone.
 
 ## Where
 
@@ -137,6 +139,10 @@ catalogue baseline until it is.
   one driver's kind, words and labels; never the author or the circle. The board's line under a post uses the same
   judge (`apps/basis/src/v2/boardResonance.js`, web and phone); a verdict is kept in memory
   (`match.judge.keptVerdictsMax`), so a paint does not ask again what the arrival or an earlier paint asked.
+- **The daily cap** (`apps/basis/src/v2/matchJudgeBudget.js`): the person's param `match.judge.postsPerDay` (the
+  register, `paramsService.js`), each persona its own count on this device (sealed, `basis.matchJudgeCount`), a post
+  counted once a day; a kept verdict costs nothing. The count rides `ownModelIn`; the field is in the model settings
+  (web `circleMyData.js`, phone `CircleMyDataScreen.js`). Proven by `apps/basis/test/matchJudgeCap.test.js`.
 
 ## Proof
 

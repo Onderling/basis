@@ -92,7 +92,10 @@ export const SEAMS = Object.freeze([
   { id: 'flush-on-leave', pattern: /flushOnLeave\(/, shells: ['web', 'mobile'], why: 'an app put away (backgrounded, a page hidden or closed) must write what is waiting: the local stores AND the person\'s copy on their pod, or the last acts before it is put away are lost' },
   // THE BOARD'S MATCH LINES come from one composition (`boardResonance`), with the person's own model where the judge's
   // rules let it, so a post the model matched shows its reason under it as the notification did.
+  // THE MODEL'S DAILY MATCH CAP is set where the person sets their model, on every shell that paints settings, through
+  // one reading of what was typed (`matchCapInput`); the count itself rides `ownModelIn` (both doors).
   { id: 'board-posts-judged', shells: ['web', 'mobile'], pattern: /boardResonance\(\{[\s\S]{0,400}?ownModel: ownModelIn\(/, why: 'without it a post the person\'s own model matched notifies but shows no line under it on the board' },
+  { id: 'match-cap-setting', shells: ['web', 'mobile'], pattern: /matchCapInput\(/, why: 'without it a person in a busy circle cannot stop their model from spending their credits on every post' },
   // A BOARD WRITE IS SEALED AT THE SHELL'S ONE AGENT CALL, so no door (typed, the assistant, the "+", an announcement, the
   // next one) can store plain text in a sealed circle. The box cannot seal, and refuses there.
   { id: 'board-writes-sealed', pattern: /sealBoardWrites\(/, why: 'without it a post typed in a sealed circle, or an admin\'s announcement, is stored and carried in plain text' },

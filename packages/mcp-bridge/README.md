@@ -52,3 +52,24 @@ resolves inside the user's own trust boundary. The egress gate is already built 
 live, because no external op existed to wrap. **Install it on this path in the same slice that makes MCP
 reachable** — not after. A tool boundary that ships before its gate is how user data leaves without anyone
 deciding it should.
+
+## Before a shell mounts it: declare the mount
+
+No shell mounts the bridge today. `scripts/lint-mcp-bridge-mounts.mjs` (in `npm run guards`) is red for any source
+under `apps/`, `packages/`, `deploy/`, `scripts/` or `examples/` that imports this package or names
+`createMcpServer`, `createStdioMcpServer`, `createMcpSession` or `handleMcpToolCall`, until that file is listed in the
+guard's `MCP_BRIDGE_MOUNTS` with a reason. The model-pick gate does not judge an MCP call (it judges only a call that
+carries the model door, and the bridge sends none), so a mount is declared only when these hold:
+
+1. **The agent is the client's authority.** The client acts with the tokens of the `agent` the mount passes. Never the
+   person's own agent with `target` its own address: that is the self tier, every private skill included. Give the
+   client its own agent holding only grants for the ops the person allowed, revocable by the person.
+2. **The manifest is the offered set.** `tools/list` lists every op of the manifest passed, with no chat-surface or
+   never-op filter. Pass a manifest cut to the ops the person allowed, never-ops (answering a held request, pairing a
+   screen) left out.
+3. **Always a manifest: enforced in code.** `createMcpServer`, `createMcpSession` and `createStdioMcpServer` throw
+   without one, and `handleMcpToolCall` refuses every call as an unknown tool when none is passed (deny by default).
+4. **Into a Basis waist only with the model door.** A call routed into a Basis `callSkill` carries `door: 'model'` and
+   the offered set, or the waist reads it as a person's tap.
+5. **Who may connect** is settled: there is no handshake yet, so whoever holds the transport is the client.
+6. **The egress gate** goes on this path in the same slice (above).

@@ -46,6 +46,7 @@ import {
   encodeLine,
   createNdjsonDecoder,
 } from './jsonRpc.js';
+import { requireManifest } from './internal/manifestHasOp.js';
 
 /**
  * MCP protocol versions this bridge understands. The list is date-stamped per
@@ -80,6 +81,7 @@ function negotiateVersion(clientVersion) {
  * @returns {{ handle:(msg:object)=>Promise<object|null>, get state():string, toolsList:()=>object }}
  */
 export function createMcpSession({ agent, manifest, dispatch = {} }) {
+  requireManifest(manifest, 'createMcpSession');
   // 'uninitialized' → (initialize request) → 'initializing' → (initialized note) → 'ready'
   let state = 'uninitialized';
   let clientCapabilities = null;
@@ -198,6 +200,7 @@ export function createStdioMcpServer({ agent, manifest, input, output, dispatch 
   if (!output || typeof output.write !== 'function') {
     throw new Error('createStdioMcpServer: output must be a { write(str) } stream');
   }
+  requireManifest(manifest, 'createStdioMcpServer');
 
   const session = createMcpSession({ agent, manifest, dispatch });
 

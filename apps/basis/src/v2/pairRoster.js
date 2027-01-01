@@ -171,6 +171,7 @@ export function createPairRoster({
     try { await callSkill('pinboard', 'leaveGroup', { groupId: circleId, confirm: true }); } catch (err) { logger?.warn?.(`[pair-roster] could not leave: ${err?.message ?? err}`); }
     return 'left';
   };
+  /** The contact's row names our pair circle; `null` takes the name off it again (a circle I left is not ours). */
   const recordOnContact = async (webid, circleId) => {
     try { await callSkill('pinboard', 'addContact', { webid, pairCircleId: circleId }); } catch { /* the row is a convenience; the roster is the fact */ }
   };
@@ -324,18 +325,23 @@ export function createPairRoster({
       // …AND THE ROW NAMES THE CIRCLE FROM THEN ON, not from when this device is reachable: a contact who leaves in those
       // seconds is no longer on the roster, so only their row still says which pair circle is ours (`findPairCircle`).
       // Without it my next turn found none, asked for one, and a contact who founds made a second pair circle.
+      // The row is written BEFORE the guard ends: an invite that comes in between is judged by a row that is there.
       let run = null;
       let notTwo = false;     // it held someone besides the two of us: left at once, not made reachable
       let recorded = false;
       const joinStands = () => { if (inFlight.get(contact) === run) inFlight.delete(contact); };
       const afterTheJoin = async (a) => {
-        joinStands();
-        if ((await leftForOthers(contact, expected)) === 'left') { notTwo = true; return undefined; }
+        if ((await leftForOthers(contact, expected)) === 'left') { notTwo = true; joinStands(); return undefined; }
         await recordOnContact(contact, expected);
         recorded = true;
+        joinStands();
         return typeof onJoined === 'function' ? onJoined(a) : undefined;
       };
       run = (async () => {
+        // looked at again, under the guard: the look above may be older than a join that stood meanwhile (its guard had
+        // ended when this invite got here), and two invites would each join their own circle
+        const heldNow = await ourPairCircle(contact);
+        if (heldNow && heldNow !== expected) return { joined: false, reason: 'already-paired', circleId: heldNow };
         const { handle, own } = await handleFor();
         const persona = await personaOf(contact);   // the lens: join AS the persona this contact sees
         await levelOntoCircle(contact, expected);   // …at the level the row records for them, before the join says the release
@@ -349,7 +355,10 @@ export function createPairRoster({
         });
         if (r?.error) { logger?.warn?.(`[pair-roster] the join failed: ${r.error}`); return { joined: false, reason: r.error, circleId: expected }; }
         // once more now the step after the join has read more of the roster
-        if (notTwo || (await leftForOthers(contact, expected)) === 'left') return { joined: false, reason: 'pair-not-two', circleId: expected };
+        if (notTwo || (await leftForOthers(contact, expected)) === 'left') {
+          if (recorded) await recordOnContact(contact, null);   // the row named it when the join stood: it is not ours
+          return { joined: false, reason: 'pair-not-two', circleId: expected };
+        }
         if (!recorded) await recordOnContact(contact, expected);
         return { joined: true, circleId: expected };
       })().finally(joinStands);

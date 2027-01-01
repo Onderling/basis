@@ -99,7 +99,52 @@ describe('silence that met one address of ours says nothing about another', () =
       await flush;
       expect(a2, 'held untried because of the silence another address met').toMatchObject({ delivered: true, held: false });
       expect(await until(() => received.includes('a2'), { timeout: 2000 })).toBe(true);
-      expect(received.filter((id) => id !== 'r1')).toEqual(['a1', 'a2']);
+      // r1 never arrives: Bram's door refuses the address it is said as. It is not asserted to stay HELD, and it does
+      // not: once Bram's key is known (he answered a1), r1 goes on the wire and leaves the hold as sent. The sender
+      // cannot tell. "Answered" cannot be counted per address of ours, because the answer to a hello said as an
+      // address of ours is handed to whichever device of this person holds that address (createSecureAgent.js, the
+      // handshake's `peerKeyKnown`).
+      expect(received).toEqual(['a1', 'a2']);
+    } finally { await anna.shutdown(); await bram.shutdown(); }
+  }, 30_000);
+});
+
+describe('silence that met one address of ours, while the peer answered another, is no failure of the peer', () => {
+  /** A transport on which what is said as one address of ours does not go out (after a moment), while the rest does. */
+  class OneAddressCannotLeave extends InternalTransport {
+    constructor(bus, addr) { super(bus, addr); this.stuck = new Set(); }
+    async _put(to, env) {
+      if (this.stuck.has(env?._from)) { await wait(250); throw new Error('no path for this address of ours'); }
+      return super._put(to, env);
+    }
+  }
+  it('a send that waited for such a flush is held, and the peer is not written off', async () => {
+    const bus = new InternalBus();
+    const received = [];
+    // one failure writes an address off here, so a single wrong count shows
+    const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, youngAddressWindowMs: 1, notYetAttemptIntervalMs: 0, holdMaxDeliveryFailures: 1 });
+    const bram = await createSecureAgent({ vault: new VaultMemory(), onPeerMessage: (m) => received.push(m.payload?.msgId), warnOnInsecure: false });
+    const tx = new OneAddressCannotLeave(bus, anna.identity.pubKey);
+    await anna.addSecureTransport('relay', tx);
+    await bram.addSecureTransport('relay', new InternalTransport(bus, bram.identity.pubKey));
+    const silent = await aCircleAddress(anna, tx, 'circle-oosterpoort');
+    const answered = await aCircleAddress(anna, tx, 'circle-oosterpoort');
+    const B = bram.identity.pubKey;
+    const ask = (from, msgId) => anna.peer.sendTo(B, { subtype: 'ask', msgId }, { firstSendTimeoutMs: 1000, retryDelays: [], sendAs: from.address, guarantee: 'hold-forward' });
+    try {
+      tx.stuck = new Set([silent.address, answered.address]);
+      expect((await ask(silent, 's1')).held).toBe(true);
+      expect((await ask(answered, 'a1')).held).toBe(true);
+      tx.stuck = new Set([silent.address]);   // from here what is said as the second address goes out
+      const flush = anna.flushHeld();         // a1 is answered; s1 meets silence
+      const s2 = await ask(silent, 's2');     // waits for the flush of its own address, which ends unanswered
+      await flush;
+      expect(received).toEqual(['a1']);
+      expect(s2, 'counted as a failure of Bram, who answered a1 in the same flush').toMatchObject({ held: true, delivered: false });
+      expect(anna.holdStats().givenUpOn).toBe(0);
+      expect(await ask(answered, 'a2'), 'Bram was written off').toMatchObject({ delivered: true, held: false });
+      expect(await until(() => received.includes('a2'), { timeout: 2000 })).toBe(true);
+      expect(anna.heldFor(B), 's1 and s2 stay held').toBe(2);
     } finally { await anna.shutdown(); await bram.shutdown(); }
   }, 30_000);
 });

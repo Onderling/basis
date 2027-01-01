@@ -17,6 +17,9 @@ const LIMITS = [
   { opt: 'holdTtlMs', key: 'secureAgent.holdTtlMs', stat: 'ttlMs', value: 24 * 60 * 60 * 1000 },
   { opt: 'holdMaxPerPeer', key: 'secureAgent.holdMaxPerPeer', stat: 'maxPerPeer', value: 50 },
   { opt: 'holdMaxDeliveryFailures', key: 'secureAgent.holdMaxDeliveryFailures', stat: 'maxDeliveryFailures', value: 3 },
+  // the two waits of the hold (holdWaitsAreBounded.test.js): for the stored outbox to be read, for one held message to be sent
+  { opt: 'outboxRestoreWaitMs', key: 'secureAgent.outboxRestoreWaitMs', stat: 'outboxRestoreWaitMs', value: 30_000 },
+  { opt: 'flushPutWaitMs', key: 'secureAgent.flushPutWaitMs', stat: 'flushPutWaitMs', value: 2 * 60 * 1000 },
 ];
 
 describe('the hold limits are params', () => {

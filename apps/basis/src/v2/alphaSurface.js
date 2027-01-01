@@ -20,6 +20,8 @@
  */
 
 /** The basis manifest's top-level tabs that remain painted, in the manifest's own order (for tests). */
+import { settingsSectionOrder, isFoldedSection } from './circleSettingsLayout.js';
+
 export const ALPHA_TABS = Object.freeze(['screens', 'circles', 'contacten']);
 
 /** Circle view modes the alpha paints. One mode ⇒ no pill at all. */
@@ -82,17 +84,10 @@ export function alphaActions(actions) {
 export function isAlphaAction(id) { return !HIDDEN_CIRCLE_ACTIONS.includes(id); }
 
 /**
- * Circle settings: five things stay in view — which features the circle has, where the data lives, the
- * transport, the relay, private chat between members. Everything else (150 strings' worth: decision
- * deadlines and their consequences, who decides, admin consensus, reveal policy, LLM as tool, agents,
- * per-verb capabilities, app settings, wake nudges, recipes, paired devices) sits behind one closed
- * "Geavanceerd" fold. Nothing removed, the same save. Ids: a section name, `axis:<policy axis>`, or
- * `control:<manifest control id>`.
+ * Circle settings: what stays in view and what sits behind the one closed "Advanced" is the page's layout
+ * (circleSettingsLayout.js: what this circle has and the person's own part in view; how the circle decides, where its
+ * data lives, its apps and this device behind the fold). This list is READ from it, never kept beside it. Ids: a
+ * section name, `axis:<policy axis>`, or `control:<manifest control id>`.
  */
-export const ADVANCED_SETTINGS = Object.freeze([
-  'recipeApply', 'apps', 'consensus', 'appSettings', 'capabilities', 'pairedDevices',
-  'axis:view', 'axis:llmTool', 'axis:storagePosture', 'axis:sharePosture', 'axis:agents', 'axis:revealPolicy',
-  'axis:decisionDeadline', 'axis:governanceEnactment',
-  'control:wake-nudges',
-]);
+export const ADVANCED_SETTINGS = Object.freeze(settingsSectionOrder().filter((id) => isFoldedSection(id)));
 export function isAdvancedSetting(id) { return ADVANCED_SETTINGS.includes(id); }

@@ -5,7 +5,7 @@
  *   PEER_TEST_PORT=5273 npx playwright test --project=no-relay test-browser/circle-lists-tab.spec.js
  */
 import { test, expect } from '@playwright/test';
-import { bootCircle } from './helpers.js';
+import { bootCircle, itemsKindTab, openItemsKind } from './helpers.js';
 
 test('lists on: a Lists tab after Tasks, where a list is made and an entry added', async ({ page }) => {
   test.setTimeout(120_000);
@@ -25,15 +25,15 @@ test('lists on: a Lists tab after Tasks, where a list is made and an entry added
     if (await back.count()) await back.click().catch(() => {});
   };
   await setLists(false);
-  await expect(page.locator('.circle-view__tab[data-tab="lists"]'), 'lists off: no tab').toHaveCount(0, { timeout: 15_000 });
+  await expect(itemsKindTab(page, 'lists'), 'lists off: not a kind in Items').toHaveCount(0, { timeout: 15_000 });
   await setLists(true);
 
-  // the tab, after Tasks (when Tasks is there)
-  const tab = page.locator('.circle-view__tab[data-tab="lists"]');
-  await expect(tab, 'lists on: a Lists tab').toHaveCount(1, { timeout: 15_000 });
-  const order = await page.locator('.circle-view__tab').evaluateAll((els) => els.map((e) => e.dataset.tab));
+  // a kind inside Items, after Tasks (when Tasks is there)
+  const tab = itemsKindTab(page, 'lists');
+  await expect(tab, 'lists on: Lists is a kind in Items').toHaveCount(1, { timeout: 15_000 });
+  const order = String(await tab.getAttribute('data-kinds')).split(' ');
   if (order.includes('tasks')) expect(order.indexOf('lists'), order.join(',')).toBe(order.indexOf('tasks') + 1);
-  await tab.click();
+  await openItemsKind(page, 'lists');
 
   // empty: it says how to make the first one; make one
   await expect(page.locator('.cc-lists-panel__empty')).toBeVisible({ timeout: 10_000 });

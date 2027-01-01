@@ -23,7 +23,7 @@ const tEn = (key) => word(en, key) ?? key;
 
 function mount() { const el = document.createElement('div'); document.body.appendChild(el); return el; }
 const circle = { id: 'g1', name: 'Club Zuid', memberCount: 3 };
-const fiveTabs = buildCircleTabs({ features: { chat: true, noticeboard: true, lists: true, tasks: true, memberDirectory: true } }, tEn);
+const fourTabs = buildCircleTabs({ features: { chat: true, noticeboard: true, lists: true, tasks: true, memberDirectory: true } }, tEn);
 
 describe('a circle\'s head', () => {
   it('the circle\'s back goes to the circle list and says its tab\'s word; a screen inside goes back to the circle by name', () => {
@@ -39,14 +39,14 @@ describe('a circle\'s head', () => {
     expect(word(nl, 'circle.tabs.conversation')).toBe('Chat');
     expect(word(en, 'circle.nearbyScreen.tab_conversation')).toBe('Chat');
     expect(word(nl, 'circle.nearbyScreen.tab_conversation')).toBe('Chat');
-    expect(fiveTabs.map((x) => x.label)).toEqual(['Chat', 'Noticeboard', 'Tasks', 'Lists', 'Members']);
+    expect(fourTabs.map((x) => x.label)).toEqual(['Chat', 'Noticeboard', 'Items', 'Members']);
     expect(CIRCLE_TABS_LOOK).toMatchObject({ upper: false, lines: 1, shrink: false, overflow: 'scroll-sideways' });
   });
 
   it('web paints the header part: "‹ Circles" above, the title with the "⋯" beside it, then the tabs under the title', () => {
     const el = mount();
     let back = 0;
-    renderCircleView(el, { circle, rows: [], tabs: fiveTabs, activeTab: 'conversation', t: tEn, onBack: () => { back += 1; }, more: { settings: () => {} } });
+    renderCircleView(el, { circle, rows: [], tabs: fourTabs, activeTab: 'conversation', t: tEn, onBack: () => { back += 1; }, more: { settings: () => {} } });
     const head = el.querySelector('.cc-header');
     expect(head).not.toBeNull();
     const backBtn = head.querySelector('.cc-header__back');
@@ -61,7 +61,7 @@ describe('a circle\'s head', () => {
     // the tabs come right after the head (the member count between), in the shared look's class
     const tabs = el.querySelector('.circle-view__tabs');
     expect(tabs.classList.contains('cc-tabs')).toBe(true);
-    expect([...tabs.querySelectorAll('.circle-view__tab')].map((b) => b.textContent)).toEqual(['Chat', 'Noticeboard', 'Tasks', 'Lists', 'Members']);
+    expect([...tabs.querySelectorAll('.circle-view__tab')].map((b) => b.textContent)).toEqual(['Chat', 'Noticeboard', 'Items', 'Members']);
     expect(head.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

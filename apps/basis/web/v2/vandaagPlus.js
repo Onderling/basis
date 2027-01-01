@@ -4,7 +4,7 @@
  * own row, Remove (and, for an act that shares, the contacts to share it with). Painted from the shared model (`PLUS_ACTS`); what a save, a read or a removal does is the host's.
  * Pure render.
  */
-import { PLUS_ACTS, plusLabel, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
+import { PLUS_ACTS, plusLabel, plusCardWords, plusCardRows, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../src/v2/vandaagPlus.js';
 import { sendCardWords } from '../../src/v2/sentUnaskedRow.js';
 import { replyFor, replyQuoteWords } from '../../src/v2/passedReply.js';
 import { heldCardOpen } from '../../src/v2/connectionYes.js';
@@ -329,6 +329,13 @@ export function renderVandaagPlus(container, { t, lang = 'nl', routeLine = null,
     const words = plusCardWords(circleCard, { t: tr });
     q.textContent = words.question;
     box.appendChild(q);
+    // what the yes runs with, one row per value, in the op's own words (shared rows; phone twin: the same rows)
+    for (const row of plusCardRows(circleCard, { t: tr })) {
+      const p = document.createElement('p');
+      p.className = 'circle-vandaag-plus__card-row';
+      p.textContent = row;
+      box.appendChild(p);
+    }
     // "next time without asking", where the card offers it (shared words; phone twin: the same box)
     const again = words.remember ? document.createElement('input') : null;
     if (again) again.type = 'checkbox';   // sets: op:setSentUnasked — with the button pressed, for its place

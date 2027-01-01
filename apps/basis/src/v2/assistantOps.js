@@ -70,6 +70,8 @@ const MISSED_KEY = { person: 'circle.bot.import_missed_person', setting: 'circle
  *          admission?: ReturnType<import('./botAdmission.js').createBotAdmission>,
  *          revoke?: (who: string) => Promise<object|null>,
  *          inviteLink?: (code: string) => string|null}} [a.admin]  what the admin's ops read and change
+ * @param {{forget?: (person: string) => Promise<number>}} [a.conversation]  where else this host keeps a person's
+ *        conversation, for `/vergeet`: on a bot's node the contact turns its inbox stored (`contactDmStore.forgetPerson`)
  */
 /** The words a `who` says "the whole household" with. */
 const EVERYONE_WORDS = new Set(['everyone', 'everybody', 'all', 'iedereen', 'allemaal']);
@@ -126,7 +128,7 @@ const switchOf = (word) => SWITCH_WORDS[String(word ?? '').trim().toLowerCase()]
  * tells them, at once, after the op (`announcements.js`). A read never does.
  */
 
-export function withAssistantOps({ callSkill, threads, t, refusal = null, admin = {}, now = Date.now, intentions = {}, announcer = null, feedback = {} }) {
+export function withAssistantOps({ callSkill, threads, t, refusal = null, admin = {}, now = Date.now, intentions = {}, announcer = null, feedback = {}, conversation = {} }) {
   // The planned work of the people this door serves (the week overview's row): the host's own-devices store; a
   // composition that hands none keeps it in memory.
   const book = intentions.book ?? createIntentionBook({ store: createOwnDevicesStore(), actor: 'door', now });
@@ -1283,6 +1285,9 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
     const done = tp('circle.bot.forget_done', { count });
     // the conversation goes from the thread's row too; the settings the person chose stay (memory off stays off)
     await threads.clearConversation?.(person);
+    // and from wherever else the host kept it (a bot's node: the turns its inbox stored as contact messages). Not
+    // caught: a failure here must not end in the words that say nothing of the conversation is left.
+    await conversation.forget?.(person);
     // the history mirror's head carries the thread rows: written again now, so the backup holds the row as it is now
     try { await callSkill('household', 'flushHistoryMirror', { head: true }); } catch { /* a host with no mirror */ }
     return { ok: true, message: done };
@@ -1311,7 +1316,7 @@ export function withAssistantOps({ callSkill, threads, t, refusal = null, admin 
       const r = await circles.answer(person, yes === 'on', words[1], { isPrivate });
       if (r.ok && r.joined) return { ok: true, message: tp('circle.bot.kring_joined', { name: r.name }) };
       if (r.ok && r.declined) return { ok: true, message: tp('circle.bot.kring_declined', { name: r.name }) };
-      const key = { 'not-private': 'kring_not_private', expired: 'screen_confirm_expired', 'nothing-pending': 'kring_nothing', replaced: 'stepup_replaced', 'admin-unreachable': 'kring_admin_offline' }[r.reason] ?? 'kring_join_failed';
+      const key = { 'not-private': 'kring_not_private', expired: 'screen_confirm_expired', 'nothing-pending': 'kring_nothing', replaced: 'stepup_replaced', 'admin-unreachable': r.reasking === true ? 'kring_admin_offline_reasking' : 'kring_admin_offline' }[r.reason] ?? 'kring_join_failed';
       return { ok: false, error: { code: r.reason, message: tp(`circle.bot.${key}`, { name: r.name ?? '' }) } };
     }
     const question = ({ name, rules, id, handle }) => ({

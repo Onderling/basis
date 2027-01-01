@@ -20,9 +20,11 @@ export const chatManifest = Object.freeze({
   hosts: [],
   itemTypes: [],
   nouns: {},
+  // every op is `surfaces.internal`: what a lane's record holds, never an act a person asks for (no surface ranks it)
   operations: [
     {
       id: 'chat.message',
+      surfaces: { internal: true },
       description: 'A chat message: the writer signs the wire payload (msgId, text, media pointer) with their per-circle key; receivers verify before it lands and renders.',
       writes: { scope: 'circle', what: 'content' },
       acceptedFrom: ['member'],

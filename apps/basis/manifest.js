@@ -65,7 +65,7 @@ export const basisManifest = {
         slash: { command: '/help-with' },
         chat:  {
           reply: 'text',
-          hint:  'open a private thread on a pinboard post',
+          hint:  'Open a private thread on this device about a pinboard post (postId); nothing is sent to its writer.',
         },
       },
     },
@@ -137,7 +137,7 @@ export const basisManifest = {
         slash: { command: '/embed', body: 'flags' },
         chat:  {
           reply: 'embed-card',
-          hint:  'embed an item card; --claim for claim-on-behalf',
+          hint:  'Put a card of an item (itemId) in this conversation; claim only marks the card as yours.',
         },
         // A ROW ACTION on the item, not an entry in the "+".
         //
@@ -182,7 +182,7 @@ export const basisManifest = {
       ],
       surfaces: {
         slash: { command: '/embed-file', body: 'flags' },
-        chat:  { reply: 'embed-card', hint: 'embed a file; --path=X | --pick | --name=X' },
+        chat:  { reply: 'embed-card', hint: 'Put a file card in this conversation: path of a file in your files, or pick to choose one now.' },
         // (J4) — attach-menu entry "Bestand". The projected file entry is the
         // ONE the web composer routes back through the media pipeline
         // (createMediaEmbed / sealed upload); every other entry dispatches
@@ -226,7 +226,7 @@ export const basisManifest = {
       ],
       surfaces: {
         slash: { command: '/embed-time', body: 'flags' },
-        chat:  { reply: 'embed-card', hint: 'create an appointment; --share=anne to send' },
+        chat:  { reply: 'embed-card', hint: 'Make an appointment (title, when) and put its card in this conversation.' },
         // (J4) — attach-menu entry "Afspraak". Its required params (title
         // when) trip the composer's form machinery (buildFormSpec) on tap, then
         // dispatch — exactly like `/embed-time` with no flags does today.
@@ -264,7 +264,7 @@ export const basisManifest = {
       group: 'overview',
       surfaces: {
         slash: { command: '/logs', body: 'flags' },
-        chat:  { reply: 'list', hint: 'recent events; --app= / --type= / --mute=app:type' },
+        chat:  { reply: 'list', hint: 'Recent events from the apps here, filtered by app, type, actor or since; mute=app:type hides a kind from now on.' },
       },
     },
 
@@ -327,7 +327,7 @@ export const basisManifest = {
       group: 'overview',
       surfaces: {
         slash: { command: '/find' },
-        chat:  { reply: 'find', hint: 'search across all apps cached items' },
+        chat:  { reply: 'find', hint: 'Search everything the apps keep on this device for a query.' },
       },
     },
 
@@ -408,7 +408,7 @@ export const basisManifest = {
       params: [],
       surfaces: {
         slash: { command: '/whoami' },
-        chat:  { reply: 'text', hint: 'show the signed-in webid' },
+        chat:  { reply: 'text', hint: 'Show which pod account (webid) you are signed in with.' },
       },
     },
 
@@ -462,7 +462,7 @@ export const basisManifest = {
       ],
       surfaces: {
         slash: { command: '/send-file', body: 'flags' },
-        chat:  { reply: 'text', hint: 'share a file with a peer via NKN' },
+        chat:  { reply: 'text', hint: 'Send a file to one person: opens the file picker; peer is their address or webid.' },
         // the sent file's own bubble carries this act's state (its delivery chip); the shared act strip stays quiet
         actState: 'bubble',
         // the "+" in a CONTACT thread (Frits: one attach affordance everywhere; a walk found no way to send a file to a
@@ -595,7 +595,7 @@ export const basisManifest = {
       ],
       surfaces: {
         slash: { command: '/transport-mode' },
-        chat:  { reply: 'text', hint: 'pick which transport handles peer sends' },
+        chat:  { reply: 'text', hint: 'Choose the mode for messages to others: nkn, relay or both.' },
       },
     },
 
@@ -850,7 +850,7 @@ export const basisManifest = {
       params: [],
       surfaces: {
         slash: { command: '/peer-connect' },
-        chat:  { reply: 'text', hint: 'connect to the NKN cross-peer network' },
+        chat:  { reply: 'text', hint: 'Start the connection of this device to the peer network again.' },
       },
     },
 
@@ -874,7 +874,7 @@ export const basisManifest = {
       ],
       surfaces: {
         slash: { command: '/test-peer', body: 'flags' },
-        chat:  { reply: 'text', hint: 'send a test message to another peer' },
+        chat:  { reply: 'text', hint: 'Send a test message to another device at an address (addr).' },
       },
     },
 

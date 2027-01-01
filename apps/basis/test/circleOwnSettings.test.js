@@ -29,7 +29,11 @@ describe("a circle's own settings row", () => {
       ['agentsMayContactMe', 'circle.override.agentsMayContactMe', true],
       ...NOTICE_KINDS.map((k) => [`notice:${k}`, `circle.notices.${k}`, wantsNotice(k, { policy: null, override: {} })]),
     ]);
-    expect(circleOwnRows({}).filter((r) => r.groupKey === 'circle.override.notices')).toHaveLength(NOTICE_KINDS.length);
+    // the lines I want to see are ONE fold of their own ("Lines I want to see · 5 of 5")
+    expect(circleOwnRows({}).filter((r) => r.fold === 'notices' && r.foldKey === 'circle.override.notices')).toHaveLength(NOTICE_KINDS.length);
+    const fold = circleOwnParts(circleOwnRows({})).find((p) => p.kind === 'fold' && p.app === 'notices');
+    expect(fold.total).toBe(NOTICE_KINDS.length);
+    expect(circleOwnFoldLabel(fold, (k, o) => (o ? `${k}|${o.app}|${o.on}|${o.total}` : k))).toBe(`circle.override.fold|circle.override.notices|${fold.on}|${NOTICE_KINDS.length}`);
     const store = memoryStore();
     await store.update('c-buurt', circleOwnPatch('tasksToPersonal', true));
     expect(circleOwnRows(await store.get('c-buurt'))[0].on).toBe(true);

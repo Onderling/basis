@@ -106,6 +106,7 @@ export const SEAMS = Object.freeze([
   { id: 'bot-basic-help', pattern: /basicModeLines\(/, shells: ['box'], why: 'a person learns what to type when the model is off or down' },
   // THE EGRESS GATE (L1035): what leaves for a toolbox passes one gate at the box's waist. Web and phone hold no
   // toolboxes (the tools app is a door manifest of the box): a screen reaches a tool through the box's door.
+  { id: 'bot-forget-contact-turns', pattern: /forgetPerson\(/, shells: ['box'], why: '/vergeet on the bot also takes the lines its inbox kept as contact turns; without it the bot says the conversation is gone while it stays' },
   { id: 'bot-inbox-door', pattern: /createInboxDoor\(/, shells: ['box'], why: 'a function profile\'s contact inbox is answered by its assistant; a person\'s never is' },
   { id: 'egress-gate', pattern: /wrapCallSkillWithEgressGate\(/, shells: ['box'], why: 'exactly a toolbox\'s tool and its input leave, an off toolbox is refused before the call, and every call is recorded' },
   // What is coming for me, wherever it lives (my circles' appointments, my own, my chores) — Vandaag's seeded page,
@@ -176,6 +177,7 @@ export const SEAMS = Object.freeze([
   // gets none at all. The box searches by words only (it builds no embedder).
   { id: 'circle-chat-send-once', pattern: /sendOnceLine\([\s\S]{0,260}?\.sendOnce\b/, shells: ['web', 'mobile'], why: 'the offer to send them for one question does something when tapped' },
   { id: 'plus-asks-before-sensitive', pattern: /createPlusDoor\(\{[^}]*ownRoute:/, shells: ['web', 'mobile'], why: 'the "+" asks before text that looks like a bank account or a phone number goes to a company\'s model' },
+  { id: 'plus-card-rows', pattern: /plusCardRows\(/, shells: ['web', 'mobile'], why: 'a "+" card shows each value its yes runs with, in the op\'s own words; a shell that paints only the question asks a yes to values the person never saw' },
   { id: 'plus-kept-thread', pattern: /createPlusDoor\(\{[^}]*threads:/, shells: ['web', 'mobile'], why: 'the "+" opens on the person\'s kept conversation; each read is one shared exchange that keeps the line and the answer' },
   { id: 'plus-reply-quote', pattern: /replyRows: \{ circle: \(id\) => circleReplyRows\(/, shells: ['web', 'mobile'], why: 'the reply to a line passed on is shown as a quote read from its own thread, on both shells; the box has no "+" sheet' },
   { id: 'plus-route-line', pattern: /plusRouteLine\(/, shells: ['web', 'mobile'], why: 'the "+" names the route that answers and whether it is confidential' },
@@ -282,6 +284,9 @@ export const SEAMS = Object.freeze([
   { id: 'circle-row-shared', pattern: /circleRowView\(/, shells: ['web', 'mobile'], why: 'a circle row painted from the shell\'s own choice of line drifts from the other shell and from the contact row' },
   { id: 'contact-row-shared', pattern: /contactRowView\(/, shells: ['web', 'mobile'], why: 'a contact row painted from the shell\'s own choice of name and line drifts from the other shell and from the circle row' },
   { id: 'list-name-filter', pattern: /applyNameFilter\(|filterByName\(/, shells: ['web', 'mobile'], why: 'a person must find a circle and a contact by typing part of its name on every screen that lists them' },
+  // A CIRCLE'S SETTINGS PAGE IS ORDERED ONCE: both pages paint the groups of `circleSettingsPage` (circleSettingsLayout.js) and
+  // hold no section order of their own. No box page.
+  { id: 'circle-settings-layout', shells: ['web', 'mobile'], pattern: /circleSettingsPage\(/, why: 'without it a shell orders the circle settings by hand, and a setting stands in view on one shell and behind Advanced on the other' },
   // …laid out by the shared `circleOwnParts`: the capability rows folded per app, closed, a privacy floor outside them
   { id: 'circle-settings-own-folds', shells: ['web', 'mobile'], pattern: /circleOwnParts\(/, why: 'without it one page lists every capability of every app in one long run' },
   // A CIRCLE'S SETTINGS CARRY THE PERSON'S OWN PART: both pages paint `circleOwnRows` ("Tasks → My things", which the claim
@@ -483,6 +488,16 @@ export const SEAMS = Object.freeze([
   // AN ITEM WRITTEN WITH NO CONNECTION says it waits (a list row, a task, an entry, a post), and stops saying it when its
   // copy goes out: every painting shell follows the item fan entries into its one delivery map. The box paints no items.
   { id: 'item-delivery-line', pattern: /followItemDelivery\(/, shells: ['web', 'mobile'], why: 'an item written offline looked sent: a list item, task or post said nothing while it waited on the device' },
+  // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
+  // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
+  // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
+  // ONE ITEMS TAB: tasks and lists are kinds inside a circle's Items tab. Each shell marks the tab bar through the shared
+  // itemsTabTarget (a kind's view sits in Items), opens a tab's view through openTabView (Items opens the kind that was
+  // open, else the first) and paints the row of kinds from itemsKindsRow (none with one kind).
+  { id: 'items-kinds-row', pattern: /itemsKindsRow\(/, shells: ['web', 'mobile'], why: 'a circle with tasks and lists on reaches only one of them' },
+  { id: 'items-tab-holds-kinds', pattern: /itemsTabTarget\(/, shells: ['web', 'mobile'], why: 'a shell that marks the old tasks/lists tab ids shows no tab open while a kind is' },
+  { id: 'items-tab-opens-a-kind', pattern: /openTabView\(/, shells: ['web', 'mobile'], why: 'a tap on Items opens nothing, or a different kind on each shell' },
+  { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
   // A JOIN WITH NO CONNECTION POINT IS TOLD AT ONCE: the redeem asks `relayMayCome` whether a relay route can still come;
   // a shell that does not pass it waits the whole 40 s for a route a local network can never give.
   { id: 'join-says-no-point-at-once', pattern: /relayPending: relayMayCome\(agent\)/, why: 'without it a join from a device with no connection point waits out the whole wait before saying that one is needed' },
@@ -513,6 +528,9 @@ export const SEAMS = Object.freeze([
   // history) attaches through `podSessionReady`, called when a shell's pod session is ready. The phone signs in in place
   // and restores its session after the agent boots; the web restores it before the boot and says the same moment after
   // it. The box composes no pod mirror (no provisionRegistryMedium / provisionSettingsMedium in device-runner).
+  // LEAVING A CIRCLE LANDS ON THE CIRCLE LIST: where a leave lands is decided once (`whereLeaveLands`, src/v2/leaveLanding.js),
+  // whether it started on the list's tile menu or inside the circle (the own row in the admin panel). The box has no page.
+  { id: 'leave-lands-on-circles', pattern: /whereLeaveLands\(/, shells: ['web', 'mobile'], why: 'a leave from inside the circle left the phone on the page of a circle it was no longer in, and the web on its admin panel (walk 2026-12-31)' },
   // AN OPEN LIST VIEW FOLLOWS ITS CIRCLE (the two-phone walk): the Lists view re-reads on the agent's change feed through
   // the one follower, so a list a member made paints without leaving the tab. The box paints no lists.
   { id: 'lists-follow-their-circle', pattern: /followCircleChanges\(/, shells: ['web', 'mobile'], why: 'an open Lists tab said "Nothing yet" while a list from another member had landed, until the tab was left and opened again' },
@@ -583,6 +601,8 @@ export const SEAMS = Object.freeze([
   // The person's own store rides between their own devices (signed by the device, sealed to the person); what a
   // sibling wrote while this device was off is asked for on connect — every shell that holds the person's store.
   { id: 'own-store-catch-up', pattern: /ownStoreSync\??\.requestFromSiblings\(|kick\(agent\.ownStoreSync|startQueueSiblings\(/, why: 'an appointment added on the phone while the laptop was off is on the laptop when it comes back' },
+  // A JOIN WHOSE ANSWER WAS LOST IS ASKED AGAIN (joinReask.js): the pair roster's late-bound sender keeps the sender's re-ask
+  { id: 'pair-join-reasks', pattern: /lateRedeemSender\(/, why: 'a pair circle joined while its admin was away stayed out for good: the wrapper dropped the redeem sender\'s re-ask' },
   // Mij's device and agent rows (and the device offer) open the settings group where devices live; the old My data
   // page is no longer that place, so a shell that kept opening it would show a page without them.
   { id: 'person-node-store', pattern: /\.\.\.PERSON_NODE_STORE_OPTS/, shells: ['web', 'mobile'], why: 'a person\'s app sees the appointments of the circles they are in' },
@@ -788,10 +808,9 @@ export const SEAMS = Object.freeze([
   // queue in shared code, the circle on screen first and one step at a time. Each shell had its own dozen timers, all
   // firing at once over every circle, in the window where the person first taps (the cold-start freeze on a phone).
   { id: 'start-queue', pattern: /runStartQueue\(/, why: 'a start must pull in one order, one step at a time, the circle on screen first — never a burst of timers over every circle' },
-  // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
-  // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
-  // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
-  { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
+  // "STOP SHARING" TAKES THE GRANT BACK FROM THE MEMBERS IT WENT TO: a share keeps no list of them, so each shell hands
+  // the stop its roster read through the shared `circleMemberWebids` (a sealed circle with a pod refused every stop without)
+  { id: 'stop-share-audience', pattern: /membersOf:[^,]*_circleMemberWebidsOf/, shells: ['web', 'mobile'], why: 'without it "Stop sharing" on a sealed circle with a pod fails, and the share and its grant stay' },
   // Today's reach card: a device with no relay says so and what works already. The host hands the strip the relay
   // question's own predicate; a shell that does not shows no card, and its person sends into nothing unwarned.
   { id: 'today-knows-no-relay', pattern: /relayKnown:\s*\(\)\s*=>/, shells: ['web', 'mobile'], why: 'a device with no connection point sends into nothing and nothing on Today says so' },

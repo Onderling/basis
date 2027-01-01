@@ -12,10 +12,10 @@ describe('buildCircleTabs · SP-13.3', () => {
     expect(DEFAULT_CIRCLE_TAB).toBe('conversation');
   });
 
-  it('default policy → CONVERSATION + NOTICEBOARD + TASKS + MEMBERS (the alpha default set, 2026-09-08)', () => {
+  it('default policy → CONVERSATION + NOTICEBOARD + ITEMS (tasks) + MEMBERS (the alpha default set, 2026-09-08)', () => {
     // S1 #1 (2026-06-15): noticeboard flipped on by default now that its noticeboard surface exists.
     const tabs = buildCircleTabs(DEFAULT_CIRCLE_POLICY).map((t) => t.id);
-    expect(tabs).toEqual(['conversation', 'noticeboard', 'tasks', 'members']);
+    expect(tabs).toEqual(['conversation', 'noticeboard', 'items', 'members']);
   });
 
   it('circle-shape policy → CONVERSATION / NOTICEBOARD / MEMBERS (board Example 1)', () => {
@@ -26,21 +26,23 @@ describe('buildCircleTabs · SP-13.3', () => {
       .toEqual(['conversation', 'noticeboard', 'members']);
   });
 
-  it('huishouden-shape policy → CONVERSATION / TASKS / LISTS (lists are a tab beside tasks)', () => {
+  it('huishouden-shape policy → CONVERSATION / ITEMS, with tasks and lists as its kinds', () => {
     const policy = {
       // noticeboard explicitly off — a huishouden circle uses tasks/lists, not the circle noticeboard.
       features: { chat: true, noticeboard: false, tasks: true, lists: true, memberDirectory: false },
     };
-    expect(buildCircleTabs(policy).map((t) => t.id))
-      .toEqual(['conversation', 'tasks', 'lists']);
+    const tabs = buildCircleTabs(policy);
+    expect(tabs.map((t) => t.id)).toEqual(['conversation', 'items']);
+    expect(tabs[1].kinds.map((k) => k.id)).toEqual(['tasks', 'lists']);
   });
 
-  it('privé-shape policy → CONVERSATION / TAKEN (notes has no built surface, so no tab)', () => {
+  it('privé-shape policy → CONVERSATION / ITEMS with tasks only (notes has no built view, so no kind)', () => {
     const policy = {
       features: { chat: true, noticeboard: false, notes: true, tasks: true, memberDirectory: false },
     };
-    expect(buildCircleTabs(policy).map((t) => t.id))
-      .toEqual(['conversation', 'tasks']);
+    const tabs = buildCircleTabs(policy);
+    expect(tabs.map((t) => t.id)).toEqual(['conversation', 'items']);
+    expect(tabs[1].kinds.map((k) => k.id)).toEqual(['tasks']);
   });
 
   it('CONVERSATION is always first even when the chat feature is explicitly off', () => {
@@ -74,7 +76,7 @@ describe('buildCircleTabs · SP-13.3', () => {
     };
     // houseRules has NO tab — lives in `⋯` overflow as "Huisregels".
     expect(buildCircleTabs(policy).map((t) => t.id))
-      .toEqual(['conversation', 'noticeboard', 'tasks', 'lists', 'members']);
+      .toEqual(['conversation', 'noticeboard', 'items', 'members']);
   });
 
   it('a feature that is on but has no built surface is a feature, not a tab (no "coming in a later slice" tab)', () => {
@@ -102,9 +104,9 @@ describe('buildCircleTabs · SP-13.3', () => {
   });
 
   it('handles null / empty / garbage policy gracefully (treats as defaults)', () => {
-    expect(buildCircleTabs(null).map((t) => t.id)).toEqual(['conversation', 'noticeboard', 'tasks', 'members']);
-    expect(buildCircleTabs(undefined).map((t) => t.id)).toEqual(['conversation', 'noticeboard', 'tasks', 'members']);
-    expect(buildCircleTabs('nope').map((t) => t.id)).toEqual(['conversation', 'noticeboard', 'tasks', 'members']);
+    expect(buildCircleTabs(null).map((t) => t.id)).toEqual(['conversation', 'noticeboard', 'items', 'members']);
+    expect(buildCircleTabs(undefined).map((t) => t.id)).toEqual(['conversation', 'noticeboard', 'items', 'members']);
+    expect(buildCircleTabs('nope').map((t) => t.id)).toEqual(['conversation', 'noticeboard', 'items', 'members']);
   });
 });
 
@@ -117,7 +119,7 @@ describe('circleTabs · D1 (§5A) feature helpers', () => {
     expect(featureActionLabelKey('bogus')).toBe('bogus');
   });
 
-  it('featureTabId maps tab features to ids; houseRules has no tab', () => {
+  it('featureTabId maps features to their view ids (a kind inside Items for tasks); houseRules has none', () => {
     expect(featureTabId('chat')).toBe('conversation');
     expect(featureTabId('tasks')).toBe('tasks');
     expect(featureTabId('memberDirectory')).toBe('members');

@@ -104,7 +104,7 @@ describe('the create wizard founds as the persona', () => {
 });
 
 describe('never across selves: the circle-less noticeboard post', () => {
-  it('a post that names no circle stays the default\'s — never in a persona\'s circle', async () => {
+  it('a post that names no circle, with none open, goes nowhere — never into a persona\'s circle', async () => {
     const agent = await createRealHouseholdAgent({
       seedHousehold: false, ownerRootVault: new VaultMemory(), chatVault: new VaultMemory(),
       registryBackend: createMemoryBackend(), deviceLog: new EventLog({ initial: [], muted: [] }),
@@ -119,13 +119,11 @@ describe('never across selves: the circle-less noticeboard post', () => {
       made2.push(gid);
     }
     Y = made2[1];
+    // pinboard has no group nobody joined any more (pinboardHomeGroup.js): the post is refused, so no circle holds it
     const made = await agent.callSkill('pinboard', 'postRequest', { text: 'wie leent me een ladder', kind: 'request' });
-    const postId = made?.itemId ?? made?.id ?? made?.item?.id;
-    expect(postId, JSON.stringify(made)).toBeTruthy();
-    const holds = async (cid) => !!(await agent.circleStoreFor(cid).get(postId).catch(() => null));
-    // it lands in the default's circles (its own, and pinboard's home group) — the default's, by construction
-    expect((await holds(made2[0])) || (await holds('cc-default-circle')), 'it is in a default circle').toBe(true);
-    expect(await holds(Y), 'never in the persona\'s').toBe(false);
+    expect(made?.code, JSON.stringify(made)).toBe('circle-required');
+    const inY = await agent.callSkill('pinboard', 'listOpenRequests', { groupId: Y });
+    expect(JSON.stringify(inY ?? null), 'never in the persona\'s').not.toContain('ladder');
     await agent.shutdown?.();
   }, 60_000);
 });

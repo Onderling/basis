@@ -19,8 +19,16 @@ export const FIRST_OPEN_DOORS = Object.freeze([
   Object.freeze({ id: 'continue', labelKey: 'circle.firstOpen.continue', primary: false }),
 ]);
 
-/** The screen's words above the doors: the welcome's own title, then one line on what the doors are for. */
-export const FIRST_OPEN_WORDS = Object.freeze({ titleKey: 'circle.firstRun.title', leadKey: 'circle.firstOpen.lead' });
+/**
+ * The screen's words: the welcome's own title, one sentence on what Basis is, one line on what the doors are for, and
+ * the restore line (where a recovery phrase goes; web paints it under the doors, the phone has a button of its own).
+ */
+export const FIRST_OPEN_WORDS = Object.freeze({
+  titleKey: 'circle.firstRun.title',
+  aboutKey: 'circle.firstRun.about',
+  leadKey: 'circle.firstOpen.lead',
+  restoreHintKey: 'circle.firstRun.restore_hint',
+});
 
 /**
  * Whether the address the app was opened with carries something the app acts on: a contact card, a circle invitation,

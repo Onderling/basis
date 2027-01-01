@@ -50,6 +50,8 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
    * The owner's row for M proves the address M signs with NOW. A statement M signs from an address the owner's row does
    * not prove yet (a person-key change moves it on) is refused there as an unverifiable binding, and is not told
    * again: under load M's leave went out before the new address had folded at the owner, who then never saw M go.
+   * (The row and the binding verifiers' read agree on it since the verifiers' read takes the address M said on the lane:
+   * the case below where the owner misses M's live announce.)
    */
   const ownerProvesMyAddress = async () => {
     const mine = M.agent.circleAddressFor(G);
@@ -214,6 +216,20 @@ describe('the key of a sealed circle follows the member\'s person key', () => {
     expect(byFile.filter((v) => !held.includes(v) && v < nowAt), `it opens ${byFile} of ${nowAt}, and held ${held}`).toEqual([]);
     expect(await holds(b), 'the current key it does get').toBe(true);
   }, 120_000);
+
+  it('the owner missed M\'s live announce of its next address: it learns it from the lane, and takes M\'s leave from it', async () => {
+    // what M's device announces live does not reach the owner while its person key moves on (away, or its door not ready)
+    const deliver = O._routerRef.fn; let missed = 0;
+    O._routerRef.fn = (env) => {
+      if (env?.payload?.subtype === 'circle-address-announce' && env.from !== O.agent.circleAddressFor(G)) { missed += 1; return undefined; }
+      return deliver(env);
+    };
+    try { await nextPersonKey('lost-device'); } finally { O._routerRef.fn = deliver; }
+    expect(missed, 'no live announce was sent to miss').toBeGreaterThan(0);
+    await ownerProvesMyAddress();   // from the lane's address statement alone
+    expect((await leaveCircleLocally({ agent: M.agent, circleId: G }))?.ok ?? true).toBeTruthy();
+    expect(await until(async () => ((await rowOf()) ? null : true), { timeout: 20_000, step: 100 }), 'the owner refused M\'s leave from the address its own row shows').toBe(true);
+  }, 90_000);
 
   it('…nor when two rounds overlap just after the return, one of them on rows from before the device\'s new word', async () => {
     const b = device(85);

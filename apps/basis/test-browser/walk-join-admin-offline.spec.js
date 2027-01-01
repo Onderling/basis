@@ -5,7 +5,7 @@
  * person is told decides whether they try again: "the invite is broken" and they give up, "the admin is offline" and
  * they come back. Two web apps over a local relay: A founds a circle and makes an invite, then goes offline (its app
  * closes). B opens the invite and walks the join → the wizard says the admin is offline and the invitation stays
- * valid, and B is not in the circle.
+ * valid and that the device asks again by itself, and B is not in the circle.
  *
  *   PEER_TEST_PORT=5273 PEER_TEST_RELAY=ws://127.0.0.1:8797 npx playwright test --project=relay test-browser/walk-join-admin-offline.spec.js
  */
@@ -37,6 +37,7 @@ test('the admin is offline: the joiner is told so, and that the invitation stays
     expect(outcome, 'the wizard says the admin is offline, not that the invite is broken')
       .toMatch(/geen beheerder online|no admin is online/i);
     expect(outcome, '…and that the invitation stays valid').toMatch(/blijft geldig|stays valid/i);
+    expect(outcome, '…and that the device asks again by itself').toMatch(/vraagt het zelf opnieuw|asks again by itself/i);
   } finally {
     await teardown([A, B].filter(Boolean));
   }

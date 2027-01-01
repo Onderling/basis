@@ -1,10 +1,10 @@
 {
   "governance.propose": {
-    "what": "Make a proposal in the circle.",
+    "what": "Record that a proposal was made in the circle.",
     "params": {}
   },
   "governance.vote": {
-    "what": "Vote for or against a proposal.",
+    "what": "Record a vote for or against a proposal.",
     "params": {}
   },
   "governance.resolve": {
@@ -12,19 +12,19 @@
     "params": {}
   },
   "governance.policyUpdate": {
-    "what": "As admin, state how the circle works.",
+    "what": "Record that an admin set how the circle works.",
     "params": {}
   },
   "governance.rulesUpdate": {
-    "what": "As admin, replace the circle's rules.",
+    "what": "Record that an admin replaced the circle's rules.",
     "params": {}
   },
   "governance.reportFile": {
-    "what": "Report a post or a member to the admins, with a reason.",
+    "what": "Record a report of a post, a message or a member for the admins, with a reason.",
     "params": {}
   },
   "governance.reportResolve": {
-    "what": "As admin, close a report.",
+    "what": "Record that an admin closed a report.",
     "params": {}
   }
 }

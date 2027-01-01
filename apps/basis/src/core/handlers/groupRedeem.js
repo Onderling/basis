@@ -35,6 +35,7 @@
 import { isPairCircleId, pairOthersCount } from '../../v2/pairCircleId.js';
 import { inviteRefusalOf } from '../../v2/inviteRefusals.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { createJoinReask } from '../../v2/joinReask.js';
 
 /** How long a joiner waits for the admin's answer to its redeem; no try of it is made after the wait. */
 export const REDEEM_WAIT_MS = param({ key: 'groupRedeem.waitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });
@@ -68,6 +69,18 @@ export async function ownDisplayInCircle(groupId, { callSkill, circleAddressFor 
   } catch { return null; }
 }
 
+/**
+ * The join this device signed for one admission: on the membership lane, kind `join`, naming that redemption row and
+ * that joiner. Null when there is none (a join the restore's hold kept back, a lane not read): the reply then goes
+ * without it, as before.
+ * @param {object[]|null} statements  signed statements `{body, sig}`
+ * @param {{redemptionId: string, subject: string}} a
+ */
+export function signedJoinOf(statements, { redemptionId, subject } = {}) {
+  if (!Array.isArray(statements) || typeof redemptionId !== 'string' || !redemptionId || typeof subject !== 'string' || !subject) return null;
+  return statements.find((st) => st?.sig && st.body?.kind === 'join' && st.body.subject === subject && st.body.payload?.redemptionRef === redemptionId) ?? null;
+}
+
 export function makeHandleGroupRedeemRequest({
   ownDisplayFor = null,
   callSkill, sendPeer, propagateCircleAddresses, publishEvent,
@@ -84,6 +97,9 @@ export function makeHandleGroupRedeemRequest({
   // when it proved its code, else its refusal) may go back on the person key (the send gate's person-key allowlist).
   inviteExchange = null,
   replyBoundMs = REDEEM_REPLY_BOUND_MS,
+  // (groupId) => signed statements: the circle's membership lane on this device. A repeat by the same joiner (same code,
+  // same key) is answered with the join this device already signed for them, found here (`signedJoinOf`).
+  membershipStatementsOf = null,
 } = {}) {
   if (typeof callSkill !== 'function') throw new Error('makeHandleGroupRedeemRequest: callSkill required');
   if (typeof sendPeer  !== 'function') throw new Error('makeHandleGroupRedeemRequest: sendPeer required');
@@ -183,6 +199,12 @@ export function makeHandleGroupRedeemRequest({
         // …and the join this admin just signed for them: a joiner who left no longer hears the circle's fan, so the
         // statement that lets its own fold count it in again rides back with the answer (the joiner's rail verifies it).
         if (result.joinStatement?.body && result.joinStatement?.sig) reply.joinStatement = result.joinStatement;
+        // …and on a REPEAT by the same joiner (their answer was lost, their device asks again: joinReask.js) the join
+        // signed the first time, never a new one: the admission stands once
+        else if (result.alreadyRedeemed === true) {
+          const kept = signedJoinOf(typeof membershipStatementsOf === 'function' ? membershipStatementsOf(groupId) : null, { redemptionId: result.redemptionId, subject: joiner });
+          if (kept) reply.joinStatement = kept;
+        }
       }
     } catch (err) {
       // the exception stays on this device (its text can carry internals); the joiner hears the catch-all code
@@ -343,6 +365,9 @@ export function makeSendGroupRedeemRequest({
   // none, and no relay named by the invite, no route that carries this self's address can appear within the wait (a
   // local network carries only the device's own key), so the joiner is told at once. Absent: the redeem waits.
   relayPending = null,
+  // A JOIN THE ADMIN DID NOT ANSWER IS ASKED AGAIN by this device (joinReask.js): one per sender, so per agent, on every
+  // shell by construction. `finalSubmit` keeps a join here when its admin was silent; a test passes short waits.
+  reask = createJoinReask({ logger }),
 } = {}) {
   if (typeof sendPeer !== 'function') {
     throw new Error('makeSendGroupRedeemRequest: sendPeer required');
@@ -353,7 +378,7 @@ export function makeSendGroupRedeemRequest({
   const peerUp = () =>
     typeof isPeerConnected !== 'function' ? true : !!isPeerConnected();
 
-  return async function sendGroupRedeemRequest({
+  return Object.assign(async function sendGroupRedeemRequest({
     adminPeerAddr, groupId, code, shareCard, peerDisplay, personaProperties,
     circleAddress: presentedCircleAddress, circleAddressProof,
     rulesAccepted,   // task #80 — the version string the joiner accepted, forwarded for the admin-signed join
@@ -515,7 +540,18 @@ export function makeSendGroupRedeemRequest({
       throw new Error(`Failed to reach admin: ${err?.message ?? err}`);
     }
     return promise;
-  };
+  }, { reask });
+}
+
+/**
+ * THE REDEEM SENDER, BOUND LATE: a seam composed before the sender exists (the pair roster) reads it at each call, and
+ * reads its re-ask too (`reask`, joinReask.js), so a join made through it is asked again like any other. One shape for
+ * the three shells.
+ * @param {() => (Function|null)} current  the sender as it is now
+ */
+export function lateRedeemSender(current) {
+  const send = (...a) => { const s = current(); return s ? s(...a) : Promise.reject(new Error('peer redeem not ready')); };
+  return Object.defineProperty(send, 'reask', { get: () => current()?.reask ?? null });
 }
 
 /**

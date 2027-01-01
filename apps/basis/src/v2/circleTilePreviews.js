@@ -28,7 +28,6 @@
  */
 import { replyFactWords } from './replyLine.js';
 import { nounWord } from './nounNames.js';
-import { sharedCircleLocale } from '../locales/index.js';
 import { eventCircleId } from './circleStream.js';
 import { isKeyLike } from './personLabel.js';
 import { isItemLanding } from './itemLanding.js';
@@ -183,9 +182,9 @@ export function countsAsUnread(event, { myRefs = [] } = {}) {
 export function renderSubtitle(event, { actorLabel = null, t = null } = {}) {
   if (!event || typeof event !== 'object') return null;
   const p = (event.payload && typeof event.payload === 'object') ? event.payload : {};
-  const raw = pickActor(event, p);
-  const text = saidOnTile(p.said ?? (raw === 'bot' ? saidFromReplyText(p.text) : null), t) ?? pickText(p);
+  const text = saidOnTile(p.said, t) ?? pickText(p);
   if (!text) return null;
+  const raw = pickActor(event, p);
   const named = raw && typeof actorLabel === 'function' ? actorLabel(raw) : null;
   const actor = named ?? ownLineActor(raw, t) ?? (raw && !OWN_LINE_ACTORS.has(raw) && !isKeyLike(raw) ? raw : null);
   const trimmed = truncate(text);
@@ -204,49 +203,6 @@ const TILE_SAID = Object.freeze({
   'circle.reply.chore_edited': 'circle.tile.said.chore_edited',
   'circle.reply.who_held': 'circle.tile.said.chore_held', 'circle.reply.who_open': 'circle.tile.said.chore_nobody',
 });
-/**
- * What an OLDER answer said, read back from its text: a bubble written before `said` was kept carries only the reply's
- * words ("Chore 'Water the plants' is taken.", or "Klusje …" when the circle answered in Dutch). Each reply line the tile
- * rewords is matched in every language the app speaks, its slots taken back as the values; null when none fits, so the
- * text stands. The broad "is {{name}}'s" goes last: a narrower line wins.
- */
-let oldReplyPatterns = null;
-function replyPatterns() {
-  if (oldReplyPatterns) return oldReplyPatterns;
-  const keys = Object.keys(TILE_SAID).sort((a, b) => (a === 'circle.reply.chore_theirs') - (b === 'circle.reply.chore_theirs'));
-  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  oldReplyPatterns = [];
-  for (const block of Object.values(sharedCircleLocale)) {
-    for (const key of keys) {
-      const text = block?.reply?.[key.slice('circle.reply.'.length)]?.text;
-      if (typeof text !== 'string') continue;
-      const slots = [];
-      const parts = text.split(/\{\{(\w+)\}\}/);
-      const source = parts.map((part, i) => {
-        if (i % 2 === 0) return escape(part);
-        slots.push(part);
-        // a day after a word ("is on {{when}}") is the day itself; tacked on ("is taken{{when}}") it is ", <day>" or nothing
-        if (part === 'when') return parts[i - 1].endsWith(' ') ? '(.+?)' : '((?:, .+?)?)';
-        return '(.+?)';
-      }).join('');
-      if (!slots.includes('title')) continue;
-      oldReplyPatterns.push({ key, slots, re: new RegExp(`^${source}$`) });
-    }
-  }
-  return oldReplyPatterns;
-}
-function saidFromReplyText(text) {
-  if (typeof text !== 'string' || !text) return null;
-  for (const { key, slots, re } of replyPatterns()) {
-    const m = re.exec(text.trim());
-    if (!m) continue;
-    const vars = Object.fromEntries(slots.map((slot, i) => [slot, m[i + 1]]));
-    if (!vars.title || ('name' in vars && !vars.name) || ('who' in vars && !vars.who)) continue;
-    return { key, vars };
-  }
-  return null;
-}
-
 function saidOnTile(said, t) {
   const key = TILE_SAID[said?.key];
   if (!key || typeof t !== 'function') return null;

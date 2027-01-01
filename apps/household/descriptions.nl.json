@@ -4,7 +4,7 @@
     "params": {"type": "op welke lijst", "text": "wat erop komt"}
   },
   "listOpenItems": {
-    "what": "Laat zien wat er open staat op een lijst van het huishouden, of op alle vier de vaste.",
+    "what": "Laat zien wat er open staat op een lijst van het huishouden, of alles wat open staat, taken ook.",
     "params": {"type": "welke lijst"}
   },
   "markComplete": {
@@ -12,7 +12,7 @@
     "params": {"match": "welke, of een woord eruit"}
   },
   "removeItem": {
-    "what": "Haal een open item voorgoed van een vaste lijst van het huishouden, voor iedereen.",
+    "what": "Haal een open item voorgoed van een vaste lijst van het huishouden of uit de taken, voor iedereen.",
     "params": {"match": "welke, of een woord eruit"}
   },
   "registerName": {

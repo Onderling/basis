@@ -4,7 +4,7 @@
     "params": {"type": "on which list", "text": "what goes on it"}
   },
   "listOpenItems": {
-    "what": "Show what is open on a household list, or on all four fixed ones.",
+    "what": "Show what is open on a household list, or everything open, tasks too.",
     "params": {"type": "which list"}
   },
   "markComplete": {
@@ -12,7 +12,7 @@
     "params": {"match": "which one, or a word from it"}
   },
   "removeItem": {
-    "what": "Remove an open item from a fixed household list for good, for everyone.",
+    "what": "Remove an open item from a fixed household list or the tasks for good, for everyone.",
     "params": {"match": "which one, or a word from it"}
   },
   "registerName": {

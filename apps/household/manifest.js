@@ -160,7 +160,7 @@ export const householdManifest = {
       ],
       surfaces: {
         chat:  {
-          hint: 'List the open items of the fixed household lists: one type, or all four without it.',
+          hint: 'List the open items of the fixed household lists: one type, or without it everything open in the circle, tasks too.',
           // household's slot in the morning brief. /brief fans
           // across apps that declare `surfaces.chat.brief`; the
           // `household_briefSummary` skill (skills/briefSummary.js)
@@ -207,7 +207,7 @@ export const householdManifest = {
         { name: 'match', kind: 'string', required: true, ...STR_NONEMPTY },
       ],
       surfaces: {
-        chat:  { hint: 'Remove an open item (match: its id or a word from it) from a fixed household list, for good and for everyone.' },
+        chat:  { hint: 'Remove an open item (match: its id or a word from it) from a fixed household list or the tasks, for good and for everyone.' },
         slash: {
           command: '/remove',
           match: {

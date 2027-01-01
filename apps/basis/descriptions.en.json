@@ -48,7 +48,7 @@
     "params": {"issuer": "with which provider"}
   },
   "whoami": {
-    "what": "Show which pod account you are signed in, or logged in, with.",
+    "what": "Show which pod account you are logged in with.",
     "params": {}
   },
   "me": {

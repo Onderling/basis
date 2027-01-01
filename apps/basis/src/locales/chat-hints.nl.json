@@ -5,7 +5,7 @@
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "listOpenItems": {
-      "text": "Laat de open items van de vaste lijsten van het huishouden zien: één type, of alle vier zonder type.",
+      "text": "Laat de open items van de vaste lijsten van het huishouden zien: één type, of zonder type alles wat open staat in de kring, taken ook.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "markComplete": {
@@ -13,7 +13,7 @@
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "removeItem": {
-      "text": "Haal een open item (match: de id of een woord eruit) voorgoed en voor iedereen van een vaste lijst.",
+      "text": "Haal een open item (match: de id of een woord eruit) voorgoed en voor iedereen van een vaste lijst of uit de taken.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "help": {

@@ -4997,7 +4997,7 @@ what the others hold. *No order, as before:* it is what lost the rotation. *A re
 refusal is owed its own fix (below), but a sender that knows the order it was asked in has no reason to send out of it.
 
 **Open:** the receiver still refuses for good a rotation said as an address whose retirement it folded first; owed as
-its own fix.
+its own fix. *(Closed the same day: the next entry.)*
 
 Limits for a person: unchanged
 

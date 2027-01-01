@@ -35,10 +35,11 @@ export const grantsManifest = Object.freeze({
   hosts: [],
   itemTypes: [],
   nouns: {},
+  // every op is `surfaces.internal`: what a lane's record holds, never an act a person asks for (no surface ranks it)
   operations: [
-    { id: 'grants.grant',  description: 'The owner pairs a view: a standing connection grant (metadata + the minted token ids — the token blobs go to the view, never the lane).', writes: { scope: 'person', what: 'control' }, appends: [{ lane: GRANTS_LANE, kind: 'grant' }] },
-    { id: 'grants.revoke', description: 'The owner unpairs a view (deny-wins: a revoke defeats any grant that did not causally see it, on every device).',                          writes: { scope: 'person', what: 'control' }, appends: [{ lane: GRANTS_LANE, kind: 'grant-revoke' }] },
-    { id: 'grants.revoke-tokens', description: 'The owner cancels named tokens by id, whatever minted them (a task grant today; any issuer-side source tomorrow) — deny-wins at every device\'s door once the statement lands.', writes: { scope: 'person', what: 'control' }, appends: [{ lane: GRANTS_LANE, kind: 'token-revoke' }] },
+    { id: 'grants.grant', surfaces: { internal: true }, description: 'The owner pairs a view: a standing connection grant (metadata + the minted token ids — the token blobs go to the view, never the lane).', writes: { scope: 'person', what: 'control' }, appends: [{ lane: GRANTS_LANE, kind: 'grant' }] },
+    { id: 'grants.revoke', surfaces: { internal: true }, description: 'The owner unpairs a view (deny-wins: a revoke defeats any grant that did not causally see it, on every device).',                          writes: { scope: 'person', what: 'control' }, appends: [{ lane: GRANTS_LANE, kind: 'grant-revoke' }] },
+    { id: 'grants.revoke-tokens', surfaces: { internal: true }, description: 'The owner cancels named tokens by id, whatever minted them (a task grant today; any issuer-side source tomorrow) — deny-wins at every device\'s door once the statement lands.', writes: { scope: 'person', what: 'control' }, appends: [{ lane: GRANTS_LANE, kind: 'token-revoke' }] },
   ],
 });
 

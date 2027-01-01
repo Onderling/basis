@@ -7,7 +7,7 @@
 Every guard is one machine-checked **design claim**. This index IS the map of what the system is
 designed to be — a claim without a guard is exactly where the code silently drifts from the design.
 
-## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 102
+## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 103
 
 | Guard | Id | Pins (the design claim) |
 |---|---|---|
@@ -27,6 +27,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `capability-rows` | — | every op is gated by a capability row (ledger L1040 / L1042) |
 | `carrying` | — | the carrying index held to the code (`carrying.mjs`): every server route and store is declared with |
 | `catalogue-ops` | — | every op in every app manifest is named on exactly ONE page of the functionality catalogue |
+| `chat-hint-args` | — | every op a model is offered names each of its REQUIRED arguments in the hint the model reads |
 | `chat-hints-localised` | — | every op the household assistant can be asked for has a Dutch hint |
 | `ci-runs-guards` | — | the mechanism that runs the checks is itself checked |
 | `circle-store-door` | G-C1 | one store per circle |

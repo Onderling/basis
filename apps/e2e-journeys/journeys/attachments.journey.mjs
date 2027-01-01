@@ -36,7 +36,7 @@ export async function run({ relayUrl }) {
   try {
     circle = await bootAppCircle({ relayUrl, setId: (id) => { CIRCLE = id; }, handles: ['anne', 'bram', 'cato'] });
     const [anne, bram, cato] = circle.people;
-    const post = (node, args) => node.agent.callSkill('pinboard', 'postRequest', args);
+    const post = (node, args) => node.agent.callSkill('pinboard', 'postRequest', { groupId: CIRCLE, ...args });   // a post names its circle (a post naming none is refused)
 
     // ── 1. THE GATE — plaintext is refused at the act ─────────────────────────────────────────────
     const withBytes = await post(anne, {

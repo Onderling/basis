@@ -11,7 +11,7 @@
  * the typed text over (`carryFilter`).
  */
 import { nameMatches } from '../../src/v2/listRows.js';
-import { headerParts } from '../../src/v2/uiParts.js';
+import { paintTabHead } from './uiParts.js';
 
 /**
  * Draw a shared row into `el` (a button or an li the list made).
@@ -60,8 +60,8 @@ export function paintListRow(el, row, { hooks = {}, paintFace = null, unreadLabe
 }
 
 /**
- * The list's header: title, the name filter, and at most ONE button (the list's "+ Add", which opens its window): the
- * shared header's rule (`headerParts`, src/v2/uiParts.js), a quiet button beside the title.
+ * The list's header: the tab head (title and at most ONE quiet button, the list's "+ Add", which opens its window), the
+ * name filter under it.
  * @param {object} opts
  * @param {string} opts.title
  * @param {string} [opts.titleClass]   the list's own hook on the heading
@@ -71,24 +71,8 @@ export function paintListRow(el, row, { hooks = {}, paintFace = null, unreadLabe
  * @param {{label: string, className?: string, onPress: Function}|null} [opts.button]
  */
 export function paintListHeader({ list, title, titleClass = '', filterHint, query = '', onQuery, button = null }) {
-  const head = document.createElement('div');
-  head.className = 'cc-list-head';
-  const top = document.createElement('div');
-  top.className = 'cc-list-head__top';
-  const heading = document.createElement('h2');
-  heading.className = `cc-list-head__title${titleClass ? ` ${titleClass}` : ''}`;
-  heading.textContent = title;
-  top.appendChild(heading);
-  const parts = headerParts({ title, button: button ? { ...button, variant: 'quiet' } : null });
-  if (parts.button) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = `cc-btn cc-btn--quiet cc-list-head__add${button.className ? ` ${button.className}` : ''}`;
-    b.textContent = parts.button.label;
-    b.addEventListener('click', () => parts.button.onPress());
-    top.appendChild(b);
-  }
-  head.appendChild(top);
+  // the tab head (the line every tab shares, `paintTabHead`), with the list's hooks on its title and its "+ Add"
+  const head = paintTabHead({ title, button }, { hooks: { head: 'cc-list-head', title: `cc-list-head__title${titleClass ? ` ${titleClass}` : ''}`, button: `cc-list-head__add${button?.className ? ` ${button.className}` : ''}` } });
   if (!filterHint) return head;   // nothing to find in an empty list: no field
 
   const field = document.createElement('input');

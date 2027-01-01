@@ -8,7 +8,7 @@
     "params": {}
   },
   "grants.revoke-tokens": {
-    "what": "Trek losse rechten in.",
+    "what": "Leg vast dat genoemde rechten zijn ingetrokken.",
     "params": {}
   }
 }

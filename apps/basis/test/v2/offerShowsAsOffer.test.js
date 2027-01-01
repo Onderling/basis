@@ -15,7 +15,7 @@ describe('the board says what was posted', () => {
   it('ask, offer and lend come back as themselves', async () => {
     A = await bootRealAgentNode('ada');
     for (const intent of ['ask', 'offer', 'lend']) {
-      await A.agent.callSkill('pinboard', 'postRequest', { intent, text: `post ${intent}`, ...(intent === 'lend' ? { dueAt: Date.now() + 86_400_000 } : {}) });
+      await A.agent.callSkill('pinboard', 'postRequest', { intent, text: `post ${intent}`, groupId: 'c-ada', ...(intent === 'lend' ? { dueAt: Date.now() + 86_400_000 } : {}) });
     }
     const feed = await A.agent.callSkill('pinboard', 'listFeed', {});
     for (const intent of ['ask', 'offer', 'lend']) {

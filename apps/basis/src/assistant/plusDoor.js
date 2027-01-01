@@ -35,7 +35,8 @@ import { plusSuggestionPoolInSlices } from '../v2/vandaagPlus.js';
 import { APPEARANCE_OP, appearanceWords } from '../v2/appearance.js';
 import { PASS_LINE_APP, PASS_LINE_OP, passCard, passPlaces, passRef, passedWords, passesUnasked, typedLine } from '../v2/passLine.js';
 import { passedReplies } from '../v2/passedReply.js';
-import { PLUS_ACTS, plusLineOutcome, plusHelpAnswer, actRunsAtOnce, plusDoneLine, plusLabel, plusSuggest, NO_OWN_LIST } from '../v2/vandaagPlus.js';
+import { PLUS_ACTS, plusLineOutcome, plusHelpAnswer, actRunsAtOnce, plusDoneLine, plusLabel, plusSuggest, NO_OWN_LIST, plusCardCommands } from '../v2/vandaagPlus.js';
+import { actCard, createActCards } from './actCard.js';
 import { plusAnswerLine, plusThreadId, PLUS_TURNS_SHOWN } from '../v2/plusThread.js';
 import { interpretToCommand } from '../v2/interpretCommand.js';
 import { createSendCheck, routeAsksFirst } from './sendCheck.js';
@@ -146,6 +147,9 @@ const PLUS_LAST_READS = createLastReads();
 // settled: the phone composes a door per call, so what a Save (`formDoor`) and `settled` need to name the same door for
 // the yes and the no (ownActions.js) lives beside the thread.
 const PLUS_OPEN_FORM_DOOR = new Map();
+/** THE CARDS THE "+" OFFERED and has not seen answered, for every door composed on this device (the phone composes one
+ *  per call): only a card kept here, handed back with the commands it showed and within its ten minutes, runs. */
+const PLUS_CARDS = createActCards();
 
 /**
  * What the model is told about the place it answers in (LLM-facing; the circle door's twin is `CIRCLE_LINES`): the
@@ -525,7 +529,11 @@ export function createPlusDoor({
       : {}),
     dispatch: (input, ctx) => answer(input, ctx),
     // the model's own words (`model`): the only outcome kept as the assistant's turn; everything else is the system speaking
-    onNoMatch: (_text, _ctx, opts) => { outcome = typeof opts?.reply === 'string' && opts.reply ? { done: opts.reply, model: true } : unread(); },
+    // a pick the line was not offered ran nothing (the fence at dispatch); one above this persona's ceiling says so
+    onNoMatch: (_text, _ctx, opts) => {
+      if (typeof opts?.reply === 'string' && opts.reply) { outcome = { done: opts.reply, model: true }; return; }
+      outcome = (opts?.refused ?? []).some((id) => overCeiling(id)) ? { error: t('circle.vandaag.plus_ceiling_refused') } : unread();
+    },
     // the own model is set but could not be reached: say that, never "I could not read that"
     onLlmUnavailable: (_text, _ctx, info) => { outcome = { error: plusModelDownAnswer(info, { t }) }; },
     onUnhandled: () => { outcome = unread(); },
@@ -637,11 +645,28 @@ export function createPlusDoor({
     return outcome;
   }
 
+  /**
+   * A card the turn came to is kept as offered (`PLUS_CARDS`), so only the shell's tap on it, with what it showed, runs
+   * it. A value too long for a card is never cut: the act's own form opens with it, or the "+" says it is too long.
+   */
+  function offered(r, opts = {}) {
+    if (!r?.card) return r;
+    const commands = plusCardCommands(r.card);
+    if (!commands.length) return r;
+    const long = commands.map((c) => actCard(c, { lang, line: r.card.line ?? '' })).find((c) => c?.tooLong);
+    if (long) {
+      const act = acts.find((a) => a.opId === commands[0].opId && a.appOrigin === commands[0].appOrigin && !actRunsAtOnce(a));
+      if (act) return { actId: act.id, values: { ...(commands[0].args ?? {}) }, asSelf: setOf(opts).primary };
+      return { error: t('circle.vandaag.plus_card_too_long') };
+    }
+    return { ...r, card: PLUS_CARDS.offer(threadIdFor(setOf(opts).set), r.card, commands) };
+  }
+
   return {
     /** One line read, and kept: the line and what the door answered go into this conversation's thread afterwards. */
     async read(line, opts = {}) {
       lineDoor = null;
-      const r = await read(line, opts);
+      const r = offered(await read(line, opts), opts);
       // a turn that waits for an answer is no turn yet: the line is kept when it is answered (`answerSend`)
       const thread = r?.askSelf || r?.askSend ? null : threadIdFor(setOf(opts).set);
       if (r && placedNowhere.has(r) && lineDoor) note({ outcome: 'no_act', door: lineDoor });
@@ -691,6 +716,14 @@ export function createPlusDoor({
      */
     async exchange(opts = {}, run, card = null, { remember = false, to = null } = {}) {
       const at = Date.now();
+      // a card's yes runs only the card the "+" offered, with what it showed, within its time; a card answered,
+      // replaced, too old or handed back changed runs nothing (the person asks again)
+      if (card && plusCardCommands(card).length && !PLUS_CARDS.settle(card, plusCardCommands(card)).ok) {
+        const gone = { error: t('circle.vandaag.plus_card_gone'), done: null };
+        const thread = threadIdFor(setOf(opts).set);
+        if (memory && thread) memory.remember(thread, 'system', gone.error);
+        return gone;
+      }
       const r = card?.setting ? { error: null, done: null, ...(await runDoorOp(card.setting, card.command?.args ?? {}, card.thread ?? undefined)) } : await run();
       // ticked, and the line went out: what the person types for that place goes at once from now on. For every self
       // of the turn: a line goes at once only when the place is on the list of each (`placesUnasked`)
@@ -732,6 +765,7 @@ export function createPlusDoor({
       return open && open.actId === actId ? open.door : undefined;
     },
     async cardRefused(opts = {}, card = null) {
+      PLUS_CARDS.drop(card);
       // the act was done and stays: not undoing it is no refusal
       if (card?.undo) return null;
       if (card?.command?.opId) note({ app: card.command.appOrigin ?? null, op: card.command.opId, outcome: 'declined', door: card.door ?? 'phrase' });

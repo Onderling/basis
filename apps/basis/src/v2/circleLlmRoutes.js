@@ -6,15 +6,45 @@
 import { buildCircleLlmProviders } from './circleLlmProviders.js';
 import { assertConfidentialRouteSafe } from '@onderling/llm-client/routeSafety';
 
-/** @typedef {{ label:string, mode:'off'|'local'|'cloud', baseUrl:string|null, model?:string, needsEndpoint?:boolean }} RoutePreset */
+/** @typedef {{ label:string, mode:'off'|'local'|'cloud', baseUrl:string|null, model?:string, needsEndpoint?:boolean, confidential?:boolean }} RoutePreset */
 
-/** Named starter presets. `needsEndpoint` ones expect the deployment to supply `baseUrl` (don't ship keys). */
+/**
+ * Named starter presets. `needsEndpoint` ones expect the deployment to supply `baseUrl` (don't ship keys).
+ * `confidential` ones PROMISE that raw text reaches only a TEE (Privatemode): two of them, by where the proxy runs —
+ * on this device (convenient), or on another machine of the person's (safer: the key is not on the device they carry).
+ */
 export const CIRCLE_LLM_ROUTE_PRESETS = Object.freeze({
-  'off':                { label: 'Off (no assistant)',               mode: 'off',   baseUrl: null },
-  'local-ollama':       { label: 'Local (Ollama)',                   mode: 'local', baseUrl: 'http://127.0.0.1:11434', model: 'qwen2.5:7b-instruct' },
-  'confidential-proxy': { label: 'Confidential proxy (Privatemode)', mode: 'cloud', baseUrl: null, model: undefined, needsEndpoint: true },
-  'openai-compatible':  { label: 'Cloud (OpenAI-compatible)',        mode: 'cloud', baseUrl: null, model: undefined, needsEndpoint: true },
+  'off':                       { label: 'Off (no assistant)',                         mode: 'off',   baseUrl: null },
+  'local-ollama':              { label: 'Local (Ollama)',                             mode: 'local', baseUrl: 'http://127.0.0.1:11434', model: 'qwen2.5:7b-instruct' },
+  'confidential-proxy':        { label: 'Confidential proxy (Privatemode), here',     mode: 'cloud', baseUrl: null, model: undefined, needsEndpoint: true, confidential: true },
+  'confidential-proxy-remote': { label: 'Confidential proxy (Privatemode), my machine', mode: 'cloud', baseUrl: null, model: undefined, needsEndpoint: true, confidential: true },
+  'openai-compatible':         { label: 'Cloud (OpenAI-compatible)',                  mode: 'cloud', baseUrl: null, model: undefined, needsEndpoint: true },
 });
+
+/** The presets a person picks from, in the order both shells offer them. */
+export const USER_LLM_PRESETS = Object.freeze(Object.keys(CIRCLE_LLM_ROUTE_PRESETS));
+
+/** Whether a preset promises confidentiality (the guard holds it to that, and the help wording may say so). */
+export const isConfidentialPreset = (name) => CIRCLE_LLM_ROUTE_PRESETS[name]?.confidential === true;
+
+/** The one line under a Privatemode preset that says which of the two is safer and why; null for the others. */
+export function presetChoiceNoteKey(name) {
+  return isConfidentialPreset(name) ? `circle.userLlm.presetNote.${name}` : null;
+}
+
+/** The words of the guard's checkbox for a confidential preset: for the proxy on the person's other machine, their word
+ *  that the address is that machine (the address alone is not enough); otherwise the enclave's attestation. */
+export function presetAttestationKey(name) {
+  return name === 'confidential-proxy-remote' ? 'circle.userLlm.attestation_remote' : 'circle.userLlm.attestation';
+}
+
+/** What the address field shows while empty: the preset's suggested address, or, where only the person knows the
+ *  address (their own machine), words that say what goes there. Never an address shipped for them. */
+export function presetAddressPlaceholder(name, t = (k) => k) {
+  const hint = presetAddressHint(name);
+  if (hint) return hint;
+  return name === 'confidential-proxy-remote' ? t('circle.userLlm.remoteAddress_ph') : '';
+}
 
 /**
  * The address a preset's form suggests (a placeholder, never a value saved unasked). Confidential: the Privatemode
@@ -44,12 +74,12 @@ export function buildProvidersFromRoutes(routes = []) {
   const cfg = {};
   for (const r of list) {
     if (!r || !r.baseUrl || r.mode === 'off') continue;
-    // The 'confidential-proxy' preset PROMISES confidentiality (raw circle text → a TEE). Hold it to
+    // A confidential preset (either Privatemode proxy) PROMISES confidentiality (raw circle text → a TEE). Hold it to
     // that promise: refuse a non-loopback endpoint with no attestation, where plaintext would reach a
     // host that can read it. 'openai-compatible' is the user's explicit non-confidential opt-in, so it
     // is NOT gated here. (Shared SDK guard — same rule the feedback pipeline enforces.)
     assertConfidentialRouteSafe({
-      confidential: r.preset === 'confidential-proxy',
+      confidential: isConfidentialPreset(r.preset),
       baseUrl:      r.baseUrl,
       attestation:  r.attestation,
       label:        `circle LLM route "${r.preset || r.mode}"`,

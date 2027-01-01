@@ -20,23 +20,23 @@
     "params": {}
   },
   "membership.address": {
-    "what": "State a new address of your own in the circle, so members who missed it still find you.",
+    "what": "Record a new address of yours in the circle, so members who missed it still find you.",
     "params": {}
   },
   "membership.addressRevoke": {
-    "what": "Withdraw one of your devices' addresses.",
+    "what": "Record that one of your devices' addresses is withdrawn.",
     "params": {}
   },
   "membership.personKey": {
-    "what": "Tell the circle your new key.",
+    "what": "Record your new key for the circle.",
     "params": {}
   },
   "membership.rulesAccept": {
-    "what": "Agree again to the circle's rules.",
+    "what": "Record that you agree again to the circle's rules.",
     "params": {}
   },
   "membership.props": {
-    "what": "Change what others see of you: your name, your picture.",
+    "what": "Record what others see of you: your name, your picture.",
     "params": {}
   }
 }

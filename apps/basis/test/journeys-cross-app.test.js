@@ -654,11 +654,13 @@ describe('CC-FO.1 — folio status', () => {
   let ws;
   beforeEach(async () => { ws = await bootWorkspace(); });
 
-  it('/folio-status returns a record reply with fileCount + lastSync', async () => {
+  it('/folio-status returns a record reply with fileCount, and no sync time it does not know', async () => {
     const r = await ws.userInput('/folio-status');
     expect(r.shape).toBe('record');
     expect(r.payload.fileCount).toBeGreaterThan(0);
-    expect(r.payload.lastSync).toBeTruthy();
+    // no pod attached: there was no sync, so the record names no last sync (it used to say "now")
+    expect(r.payload).not.toHaveProperty('lastSync');
+    expect(r.payload.podAttached).toBe(false);
     expect(typeof r.payload.syncedCount).toBe('number');
   });
 });
@@ -670,7 +672,9 @@ describe('CC-FO.2 — share a folder with a contact', () => {
   it('/share /notes --with=webid:anne returns success', async () => {
     const r = await ws.userInput('/share /notes --with=webid:anne');
     expect(r.payload.ok).toBe(true);
-    expect(r.payload.message).toMatch(/Shared/);
+    // the token is made and returned, not sent: the reply does not say the contact has it
+    expect(r.payload.sent).toBe(false);
+    expect(r.payload.message).toMatch(/not sent/);
     expect(r.payload.message).toMatch(/webid:anne/);
   });
 

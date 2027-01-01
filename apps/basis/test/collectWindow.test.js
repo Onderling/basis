@@ -7,6 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createAssistantEngine } from '../src/v2/assistantEngine.js';
 import { createTokenGate } from '../src/v2/tokenGate.js';
 import { COLLECT_MS } from '../src/v2/assistantLane.js';
+import { offering } from './support/offered.js';
 
 const catalogue = { opsById: new Map(), commandMenu: [] };
 const RULES = [{ name: 'add', test: /^zet (.+) op de boodschappen$/i, command: (t) => ({ opId: 'addToList', args: { list: 'Boodschappen', text: /^zet (.+) op/i.exec(t)[1] } }) }];
@@ -21,7 +22,7 @@ describe('the collect window', () => {
   it('a line a rule takes does not wait; a model line waiting before it is flushed first, in order', async () => {
     vi.useFakeTimers();
     const order = [];
-    const interpret = vi.fn(async () => ({ opId: 'addToList', args: { list: 'Boodschappen', text: 'model' } }));
+    const interpret = vi.fn(async () => offering({ opId: 'addToList', args: { list: 'Boodschappen', text: 'model' } }));
     const engine = createAssistantEngine({
       catalogue, llm: { invoke: async () => null }, interpret, collectMs: 800,
       gate: createTokenGate({ rules: RULES }),

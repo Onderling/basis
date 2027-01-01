@@ -21,7 +21,7 @@ import {
   defaultViewModeFromPolicy, chatRows, mutedActorSet, agentActivityRows, actionsForStreamRow,
   conversationKindsOf, sendersToPlace, CHAT_KIND, eventCircleId, MEMBERSHIP_LANE, itemKindChip,
   buildTaskRows, taskStatusShown, taskRowItem, transportsStatusLine, buildCircleTabs, DEFAULT_CIRCLE_TAB,
-  featureTabId, featureForTabId, getActiveRecipe, materializeRecipe, materializeBlock, createAppDeliveryMap,
+  featureTabId, featureForTabId, itemsTabTarget, itemsKindsRow, openTabView, tabViewOn, getActiveRecipe, materializeRecipe, materializeBlock, createAppDeliveryMap,
   circleChatMessageEvent, makeCircleLookup, beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp,
   circleReplyText, circleReplySaid, scopeCatalogueToApps, parseInput, resolveDispatch, runDispatch,
   scopeReadyDispatch, executeBulkDispatch,
@@ -479,6 +479,20 @@ function CircleDetail({
   useEffect(() => { setActiveTab(DEFAULT_CIRCLE_TAB); }, [circle?.id]);
   // a tap on the open tab re-reads it (web parity): the board takes this as its refresh signal
   const [tabRetap, setTabRetap] = useState(0);
+  // a view whose tab (or kind inside Items) the circle's settings took away goes back to the conversation (web reopens
+  // the circle on it the same way)
+  useEffect(() => { if (!tabViewOn(tabs, activeTab)) setActiveTab(DEFAULT_CIRCLE_TAB); }, [tabs, activeTab]);
+  // inside Items, the row of its kinds (only with two or more: one kind's view is the tab's view)
+  const kindsRow = itemsTabTarget(activeTab).tab === 'items' ? itemsKindsRow(tabs) : [];
+  // a tab or one of Items' kinds: Items opens the kind that was open, else its first (the shared openTabView)
+  const openTab = (tapped) => {
+    const id = openTabView(tabs, tapped, activeTab);
+    if (id === activeTab) { setTabRetap((n) => n + 1); return; }
+    setActiveTab(id);
+    // count tab use so the often-used row reflects reality
+    const f = featureForTabId(id);
+    if (f && circle?.id) actionFrequency.bump(circle.id, f);
+  };
 
   // (roster state `tabMembers` is declared above the rows memo — it feeds the sender labels.)
   // A member's row moved — a statement on this circle's MEMBERSHIP lane (a join, a leave, a role, what a member
@@ -1744,16 +1758,19 @@ function CircleDetail({
       {tabs.length >= 2 && viewMode !== 'screen' ? (
         <CircleTabs
           tabs={tabs}
-          active={activeTab}
+          active={itemsTabTarget(activeTab).tab}
           testID="circle-detail-tabs"
           tabTestID={(id) => `circle-detail-tab-${id}`}
-          onTab={(id) => {
-            if (id === activeTab) { setTabRetap((n) => n + 1); return; }
-            setActiveTab(id);
-            // count tab use so the often-used row reflects reality
-            const f = featureForTabId(id);
-            if (f && circle?.id) actionFrequency.bump(circle.id, f);
-          }} />
+          onTab={openTab} />
+      ) : null}
+      {kindsRow.length && viewMode !== 'screen' ? (
+        <CircleTabs
+          tabs={kindsRow}
+          active={activeTab}
+          label={t('circle.view.kinds_label')}
+          testID="circle-detail-kinds"
+          tabTestID={(id) => `circle-detail-kind-${id}`}
+          onTab={openTab} />
       ) : null}
 
       {/* The "⋯" menu: the shared window, titled with the circle's name, a row per projected action (`moreMenuRows`
@@ -2126,7 +2143,6 @@ function CircleDetail({
                 roster={Array.isArray(tabMembers) ? tabMembers : []}
                 myWebid={mandateViewer.viewerWebid ?? null}
                 policy={policy?.revealPolicy ?? 'pairwise'}
-                onBack={() => setMemberCard(null)}
                 onReport={onReportMember ? (m) => { onReportMember(m); setMemberCard(null); } : undefined}
                 resolvePicture={(ref) => resolveSealedThumbUri(ref, circleMedia?.mediaGateway?.opener)}
                 onSendAsk={typeof askOffering === 'function' && memberCard.member?.circleAddress

@@ -145,6 +145,42 @@ export function headerParts({ back = null, title = '', button = null } = {}) {
 }
 
 /**
+ * THE TAB HEAD: the top line of every tab (Today, Circles, Contacts, Nearby). The persona button and the settings gear
+ * beside it stand fixed top-right on every tab (`TAB_HEAD_PLACE`, in pixels from the safe top and the right edge); the
+ * tab's title and its one button ("+ Add") stand on THAT line, so nothing moves when the person changes tab (Frits
+ * 2026-12-30: the three sat in slightly different places per tab). Every tab paints this one part (web `paintTabHead`,
+ * the phone `TabHead`); a tab that paints its own title line is what fitness/tabHeadShared.test.js refuses.
+ * `reserve` is the room the line keeps free on its right for the two fixed buttons. Web reads `--tab-head-*`
+ * (theme-css.mjs), the phone partStyles.js `tabHead`.
+ */
+export const TAB_HEAD_PLACE = Object.freeze({ top: 8, right: 12, button: 34, gap: 6 });
+const TAB_HEAD_ROOM = 8;   // between the tab's own button and the gear
+export const TAB_HEAD_LOOK = Object.freeze({
+  box: Object.freeze({
+    top: TAB_HEAD_PLACE.top,
+    right: TAB_HEAD_PLACE.right,
+    height: TAB_HEAD_PLACE.button,
+    buttonGap: TAB_HEAD_PLACE.gap,
+    reserve: TAB_HEAD_PLACE.right + 2 * TAB_HEAD_PLACE.button + TAB_HEAD_PLACE.gap + TAB_HEAD_ROOM,
+    // the web page's own top room (.circle-page), which the tab head steps back over to stand on the buttons' line
+    pageTop: 18,
+    gap: 'md',
+    between: 'md',
+  }),
+  title: Object.freeze({ size: 'title', weight: 'bold', fg: 'ink' }),
+});
+
+/**
+ * The tab head's parts: the title on one line and at most one button, always quiet (the header's rule, `headerParts`,
+ * without a back link: a tab is a place of its own, it returns nowhere).
+ * @param {{ title?: string, button?: { label?: string, onPress?: Function, a11yLabel?: string }|null }} [p]
+ */
+export function tabHeadParts({ title = '', button = null } = {}) {
+  const p = headerParts({ title, button: button ? { ...button, variant: 'quiet' } : null });
+  return { title: p.title, button: p.button };
+}
+
+/**
  * The tab bar's words at a large OS text size: they grow with it only this far (a cap on that part's scaling), stay
  * on one line and shrink to fit rather than break mid-word. The rest of the app follows the OS size fully.
  */

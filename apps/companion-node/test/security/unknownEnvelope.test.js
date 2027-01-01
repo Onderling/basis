@@ -75,9 +75,11 @@ describe('an unknown key, a correctly signed envelope, every companion skill', (
     expect(refusedAll(rows), 'skills that answered a stranger').toEqual([]);
   }, 120_000);
 
-  it('with the gate OFF a stranger reads and writes — so that layer keeps its loud warning (no authorizer)', async () => {
+  // (saveToMyPod was the write named here; it answered "saved" having saved nothing, and now refuses everyone — the
+  // cross-pod copy is not built. Two reads that answer make the same point.)
+  it('with the gate OFF a stranger is answered — so that layer keeps its loud warning (no authorizer)', async () => {
     const { host, rows } = await probe('gate-off', { gate: false });
-    expect(refusedAll(rows).map((r) => r.op)).toEqual(expect.arrayContaining(['listFiles', 'saveToMyPod']));
+    expect(refusedAll(rows).map((r) => r.op)).toEqual(expect.arrayContaining(['listFiles', 'folioStatus']));
     expect(host.agent.security.hasSenderAuthorizer).toBe(false);
   }, 120_000);
 

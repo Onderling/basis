@@ -952,6 +952,10 @@
       "text": "Agenda",
       "doc": "SP-13.3."
     },
+    "items": {
+      "text": "Items",
+      "doc": "Een kring-tab voor wat de kring bijhoudt (taken, lijsten, …), één soort per keuze; staat er zodra één soort aan staat. Hetzelfde woord in elke kring, ook met één soort."
+    },
     "members": {
       "text": "Leden",
       "doc": "SP-13.3."
@@ -1293,6 +1297,10 @@
     "tasks_untitled": {
       "text": "(naamloze taak)",
       "doc": "tasks tab — fallback als een taak geen tekst heeft."
+    },
+    "kinds_label": {
+      "text": "Soorten",
+      "doc": "a11y-label op de rij soorten in de Items-tab van een kring."
     },
     "tabs_label": {
       "text": "Kring-tabs",
@@ -3953,6 +3961,38 @@
     "shared_with_me_empty": {
       "text": "Niemand heeft nog iets met je gedeeld.",
       "doc": "Empty state for the Shared-with-me filter."
+    },
+    "deleted": {
+      "text": "Van je pod verwijderd: {{name}}",
+      "doc": "folio's deleteFromPod deleted the file on the pod (through the pod client)."
+    },
+    "text_not_shown": {
+      "text": "{{name}} staat hier op de lijst, maar de tekst wordt niet getoond: dit apparaat heeft geen pod verbonden.",
+      "doc": "folio's readNote without a pod: only the row on this device's list is known."
+    },
+    "on_pod_same": {
+      "text": "{{name}} staat op je pod, even groot als hier.",
+      "doc": "folio's verifyPodState: found on the pod with the same byte size."
+    },
+    "on_pod_other_size": {
+      "text": "{{name}} staat op je pod, maar is niet even groot als hier.",
+      "doc": "folio's verifyPodState: found on the pod, size differs."
+    },
+    "on_pod": {
+      "text": "{{name}} staat op je pod.",
+      "doc": "folio's verifyPodState: found on the pod; no size here to compare."
+    },
+    "not_on_pod": {
+      "text": "{{name}} staat niet op je pod.",
+      "doc": "folio's verifyPodState: the pod has no such file."
+    },
+    "token_made": {
+      "text": "Er is een toegangssleutel voor {{folder}} gemaakt; die is nog niet naar het contact gestuurd.",
+      "doc": "folio's shareFolder minted a share token and returned it; nothing goes to the contact."
+    },
+    "text_not_on_pod": {
+      "text": "{{name}} staat hier op de lijst, maar de tekst staat niet op je pod.",
+      "doc": "folio's readNote with a pod attached: the file is on this device's list but the pod has no such file."
     }
   },
   "pol": {
@@ -5302,7 +5342,7 @@
     },
     "type": {
       "list-item": {
-        "text": "Item",
+        "text": "Regel",
         "doc": "K2 type picker / badge — a checklist item."
       },
       "list": {
@@ -5341,7 +5381,7 @@
       "doc": "K2 lists panel — empty state."
     },
     "add_prompt": {
-      "text": "Voeg een item toe:",
+      "text": "Voeg een regel toe:",
       "doc": "K2 lists panel — prompt when adding a child to a container."
     },
     "pick_type": {
@@ -5369,7 +5409,7 @@
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
     },
     "need_item": {
-      "text": "Zeg welk item.",
+      "text": "Zeg welke regel.",
       "doc": "The composable lists feature, spoken from the waist."
     },
     "done": {
@@ -5831,7 +5871,7 @@
       "doc": "Circle-bot confirmation when the reply has no specific label."
     },
     "listed": {
-      "text": "{{n}} item(s) gevonden.",
+      "text": "{{n}} regel(s) gevonden.",
       "doc": "Circle-bot reply for a list command (fallback when items have no labels)."
     },
     "listEmpty": {
@@ -8987,16 +9027,23 @@
     "preset": {
       "off": "Uit (geen assistent)",
       "local-ollama": "Lokaal (Ollama op je eigen machine)",
-      "confidential-proxy": "Vertrouwelijk (Privatemode / attested enclave)",
+      "confidential-proxy": "Vertrouwelijk: Privatemode-proxy op dit apparaat",
+      "confidential-proxy-remote": "Vertrouwelijk: Privatemode-proxy op een andere machine van jou",
       "openai-compatible": "Cloud (OpenAI-compatibel — niet privé)"
     },
+    "presetNote": {
+      "confidential-proxy": "Makkelijk: er hoeft verder niets te draaien. Minder veilig dan je eigen machine: de proxy en de API-sleutel staan op dit apparaat, dat je bij je draagt en kunt verliezen.",
+      "confidential-proxy-remote": "Veiliger: de API-sleutel blijft op een machine van jou die op zijn plek blijft, niet op het apparaat dat je bij je draagt. Je tekst gaat er via je eigen netwerk heen: gebruik een versleutelde verbinding (zoals Tailscale)."
+    },
+    "remoteAddress_ph": "het adres van je machine, met de poort van de proxy",
     "llmBaseUrl": "LLM-adres",
     "llmModel": "LLM-model",
     "embedBaseUrl": "Embedder-adres (optioneel)",
     "embedBaseUrl_ph": "zelfde als het LLM-adres",
     "embedModel": "Embedder-model",
     "apiKey": "API-sleutel (optioneel)",
-    "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)"
+    "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)",
+    "attestation_remote": "Dit adres is mijn eigen machine met de Privatemode-proxy, bereikt over een versleutelde verbinding"
   },
   "sharedWithMe": {
     "title": {
@@ -10083,7 +10130,7 @@
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "list_item": {
-      "text": "Lijstitem",
+      "text": "Lijstregel",
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "ask": {
@@ -10153,6 +10200,22 @@
     "rules_acceptance_required": {
       "text": "Deze kring vraagt je eerst akkoord te gaan met de afspraken voordat je lid wordt.",
       "doc": "The admitting device refused the join because no accepted rules version rode the request (`rules-acceptance-required`). The wizard's consent step is the fix; a programmatic join must pass rulesAccepted."
+    },
+    "folio_no_pod": {
+      "text": "Er is op dit apparaat geen pod verbonden, dus er is op je pod niets gedaan.",
+      "doc": "A folio op that works on the pod (delete from pod, check on pod) refused: this device has no pod source attached. Nothing was changed."
+    },
+    "folio_not_built": {
+      "text": "Dat kan nog niet: een gedeeld bestand ophalen of bewaren is nog niet gebouwd. Er is niets opgehaald of bewaard.",
+      "doc": "folio's downloadFile / saveToMyPod refused: the cross-pod fetch and copy do not exist yet. Said instead of a success that did nothing."
+    },
+    "folio_not_on_pod": {
+      "text": "Dat bestand staat niet op je pod.",
+      "doc": "A folio pod op found no such file on the attached pod; nothing was changed."
+    },
+    "folio_bad_path": {
+      "text": "Dat pad wijst buiten je bestanden.",
+      "doc": "A folio op was given a path that climbs out of the folio folder; refused before any pod call."
     }
   },
   "firstRun": {
@@ -10160,9 +10223,9 @@
       "text": "Welkom bij Basis",
       "doc": "Eerste-start welkom: titel."
     },
-    "bullet_items": {
-      "text": "Taken, berichten en notities per kring.",
-      "doc": "Bullet 2."
+    "about": {
+      "text": "Basis is een app voor mensen die samen dingen doen: je praat met elkaar, houdt taken en lijsten bij, en vraagt en biedt hulp.",
+      "doc": "Eerste opening, onder de titel in beide shells: wat Basis is, in één gewone zin."
     },
     "start": {
       "text": "Start",
@@ -10172,13 +10235,9 @@
       "text": "Ik heb een herstelzin",
       "doc": "Secundaire knop → herstelzin invoeren."
     },
-    "notice_title": {
-      "text": "Herstellen kan na het starten",
-      "doc": "Fallback-melding titel."
-    },
-    "notice_body": {
-      "text": "Tik op Start om te beginnen; open daarna de chat (← chat) en gebruik /restore-from-mnemonic om je herstelzin in te laden.  Herstellen bij het opstarten komt in een latere update.",
-      "doc": "Fallback-melding tekst."
+    "restore_hint": {
+      "text": "Heb je een herstelzin? Kies Gewoon doorgaan en ga daarna naar Instellingen → Herstel → Herstellen met herstelzin.",
+      "doc": "De herstelregel van de eerste opening: web toont hem onder de deuren; de telefoon alleen als de host geen eigen herstel aansluit."
     }
   },
   "restart_required": {

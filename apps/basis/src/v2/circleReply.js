@@ -8,6 +8,11 @@ const OP_REFUSAL_KEYS = Object.freeze({
   'self-required': 'circle.errors.self_required',
   'no-such-persona': 'circle.errors.no_such_persona',
   'no-circle-address': 'circle.errors.no_circle_address',
+  // folio's pod ops: no pod attached, the cross-pod copy not built, no such file on the pod, a path out of the folder
+  'folio-no-pod': 'circle.errors.folio_no_pod',
+  'folio-not-built': 'circle.errors.folio_not_built',
+  'folio-not-on-pod': 'circle.errors.folio_not_on_pod',
+  'folio-bad-path': 'circle.errors.folio_bad_path',
 });
 //
 // The circle stream renders plain chat bubbles (no rich cards), so a dispatched command surfaces as a
@@ -55,7 +60,10 @@ export function saidOfFact(f) {
 export function circleReplyText(reply, { verb, t } = {}) {
   const tr = translatorOr(t, 'circleReply.js');
   if (reply && reply.error) {
-    return tr('circle.bot.failed', { msg: (reply.error && reply.error.message) || String(reply.error || '') });
+    // `runDispatch` lifts an `{ok:false, error:'<code>'}` payload to reply.error with the code as its message: a known
+    // code reads its own sentence there too
+    const said = (reply.error && reply.error.message) || String(reply.error || '');
+    return OP_REFUSAL_KEYS[said] ? tr(OP_REFUSAL_KEYS[said]) : tr('circle.bot.failed', { msg: said });
   }
   const p0 = reply ? reply.payload : null;
   // §1b — a GENERIC capability reply wraps the effect under `{via:'generic', result}` (dispatchCapability's

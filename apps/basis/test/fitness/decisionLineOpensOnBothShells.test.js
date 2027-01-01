@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const web = read('../../web/v2/circleApp.js');
-const phone = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+const phone = (read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
 
 describe('the decision line leads in on both shells', () => {
   it('web routes the action to showGovernance, the menu entry\'s own call', () => {

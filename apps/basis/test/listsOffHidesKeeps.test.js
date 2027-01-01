@@ -19,7 +19,8 @@ import { buildCircleTabs } from '../src/v2/circleTabs.js';
 
 const CIRCLE = 'lists-switch-circle';
 const t = (k) => k;
-const tabIds = (policy) => buildCircleTabs(policy, t).map((tab) => tab.id);
+// the circle's views: its tabs, and the kinds inside Items (lists is one)
+const tabIds = (policy) => buildCircleTabs(policy, t).flatMap((tab) => [tab.id, ...(tab.kinds ?? []).map((k) => k.id)]);
 
 describe('a circle with lists off hides them and deletes nothing', () => {
   let dir; let agent; let policy = { features: { lists: true } };

@@ -7,13 +7,12 @@
  *   - "Start"                → caller routes to normal boot; vault
  *                              auto-generates an identity, the launcher
  *                              renders next render.
- *   - "I have a recovery phrase" → for now surfaces a deferred-feature
- *                              notice that points the user at the
- *                              existing /restore-from-mnemonic wizard
- *                              post-boot.  Boot-time restore needs
- *                              vault re-keying + `getMnemonicOnce`
- *                              skill on the basis agent (neither
- *                              exists yet) — tracked as 5.9b-followup.
+ *   - "I have a recovery phrase" → the host's `onRestore`: App.js opens
+ *                              MnemonicEntryScreen, the restore before
+ *                              the first boot.  Only a host that wires
+ *                              none gets the restore line instead (the
+ *                              same words web shows under its doors:
+ *                              Settings, Recovery, Restore).
  *
  * Pure presentation: parent owns the dismiss/restore callbacks so the
  * screen stays trivially testable + reusable in a future Detox flow.
@@ -28,23 +27,19 @@ import { theme } from './v2/theme.js';
 import { t } from '../core/localisation.js';
 import { FIRST_OPEN_DOORS, FIRST_OPEN_WORDS } from '../../../basis/src/v2/firstOpen.js';
 
-/** What the welcome says, in order — Vandaag's onboarding lines, then what a circle holds. */
+/** What the welcome's bullets say, in order: Vandaag's onboarding lines (what Basis is stands under the title). */
 export const WELCOME_LINES = Object.freeze([
   'circle.vandaag.onboarding_intro_1',
   'circle.vandaag.onboarding_intro_2',
   'circle.vandaag.onboarding_intro_3',
-  'circle.firstRun.bullet_items',
 ]);
 
 /** Each door's testID: "just continue" keeps the old Start's, so the walks' first boot is unchanged. */
 const DOOR_TEST_IDS = Object.freeze({ scan: 'first-run-scan', intro: 'first-run-intro', continue: 'first-run-start' });
 
 export default function FirstRunWelcomeScreen({ onStart, onDoor, onRestore } = {}) {
-  // 5.9b-followup (2026-05-30): boot-time restore now has a real entry
-  // path (MnemonicEntryScreen) gated through App.js — when the host
-  // wires `onRestore`, we route there directly.  The deferred-feature
-  // notice only renders if the host doesn't wire a handler (defensive
-  // fallback; should never trigger now that App.js owns the route).
+  // The restore before the first boot is MnemonicEntryScreen, routed by App.js through `onRestore`. The restore line
+  // renders only when a host wires no handler (a defensive fallback; App.js always wires it).
   const [showRestoreNotice, setShowRestoreNotice] = useState(false);
 
   const handleRestore = () => {
@@ -54,7 +49,8 @@ export default function FirstRunWelcomeScreen({ onStart, onDoor, onRestore } = {
 
   return (
     <ScrollView contentContainerStyle={styles.root} testID="first-run-welcome">
-      <Text style={styles.title}>{t('circle.firstRun.title')}</Text>
+      <Text style={styles.title}>{t(FIRST_OPEN_WORDS.titleKey)}</Text>
+      <Text style={styles.lede}>{t(FIRST_OPEN_WORDS.aboutKey)}</Text>
 
       {/* the plain lines, the same words Vandaag's first card says (one source): encrypted, no account, what a circle is */}
       <View style={styles.bullets}>
@@ -91,8 +87,7 @@ export default function FirstRunWelcomeScreen({ onStart, onDoor, onRestore } = {
 
       {showRestoreNotice && (
         <View style={styles.notice} testID="first-run-restore-notice">
-          <Text style={styles.noticeTitle}>{t('circle.firstRun.notice_title')}</Text>
-          <Text style={styles.noticeBody}>{t('circle.firstRun.notice_body')}</Text>
+          <Text style={styles.noticeBody}>{t(FIRST_OPEN_WORDS.restoreHintKey)}</Text>
         </View>
       )}
     </ScrollView>
@@ -154,12 +149,6 @@ const styles = StyleSheet.create({
     borderColor:  theme.color.line,
     borderRadius: theme.radius.md,
     backgroundColor: '#f8f4e5',
-  },
-  noticeTitle: {
-    fontFamily: theme.font.serif,
-    fontSize:   15,
-    color:      theme.color.ink,
-    marginBottom: theme.space.xs,
   },
   noticeBody: {
     fontFamily: theme.font.serifBody,

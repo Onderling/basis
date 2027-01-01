@@ -147,7 +147,7 @@ describe('circle gate — Part C: multi-app verbs, collisions, removed declarati
 describe('circle bot + manifest gate — routing precedence', () => {
   function setup() {
     const dispatched = [];
-    const interpret = vi.fn(async () => ({ opId: 'fromLlm', args: {} }));
+    const interpret = vi.fn(async () => offering({ opId: 'fromLlm', args: {} }));
     const bot = createCircleDispatch({
       policy: { llmTool: 'local' },
       llmProviders: { local: { chat: async () => '' } },             // truthy llm so the gate path runs
@@ -185,6 +185,7 @@ import { createGate } from '@onderling/manifest-host';
 import { mockTasksManifest, mockPinboardManifest, mockFolioManifest } from '../../src/core/manifests/mockManifests.js';
 import { calendarManifest } from '../../../calendar/manifest.js';
 import { CIRCLE_GATE_TRAIL } from '../../src/v2/circleGateLexicon.js';
+import { offering } from '../support/offered.js';
 
 describe('Part A — createGate parity with the old direct renderGate path', () => {
   const CIRCLE = [mockTasksManifest, mockPinboardManifest, mockFolioManifest, calendarManifest];

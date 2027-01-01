@@ -12,7 +12,7 @@ import { partStyles } from '../src/screens/v2/partStyles.js';
 import { THEME } from '../../basis/src/v2/theme.js';
 
 const read = (p) => readFileSync(resolve(__dirname, p), 'utf8');
-const screen = read('../src/screens/v2/CircleLauncherScreen.js');
+const screen = read('../src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../src/screens/v2/CircleDetailScreen.js');
 const detail = screen.slice(screen.indexOf('function CircleDetail('), screen.indexOf('function renderBubblesWithDayDividers('));
 
 describe('a circle\'s head on the phone', () => {
@@ -33,7 +33,10 @@ describe('a circle\'s head on the phone', () => {
     expect(head).toBeGreaterThan(-1);
     expect(tabs).toBeGreaterThan(head);
     expect(composer).toBeGreaterThan(tabs);
-    expect(detail.match(/<CircleTabs\b/g)).toHaveLength(1);
+    // two rows of the tabs part: the circle's tabs, and under them the kinds inside Items; both above the composer
+    expect(detail.match(/<CircleTabs\b/g)).toHaveLength(2);
+    expect(detail.indexOf('testID="circle-detail-kinds"')).toBeGreaterThan(tabs);
+    expect(composer).toBeGreaterThan(detail.indexOf('testID="circle-detail-kinds"'));
     expect(detail).not.toMatch(/styles\.circleTabs/);
   });
 

@@ -65,10 +65,13 @@ export const SEAMS = Object.freeze([
   // A change that concerns others (a new, moved or cancelled appointment; a chore given) is told to them by the door
   // that hosts the bot, at once; a person's device writes first to nobody.
   { id: 'announcer', pattern: /createAnnouncer\(/, shells: ['box'], why: 'the household hears of a shared appointment, a move or a cancel, and a chore given to them, when it happens' },
+  // THE MATCH JUDGE: the person's own model reads an arrived post beside their own offering, only under the rules of
+  // `matchJudge.js` (their yes, a closed route, a circle not set to "no model"). The box shows no match.
+  { id: 'arriving-post-judged', shells: ['web', 'mobile'], pattern: /ownModel: ownModelIn\(/, why: 'without it a post that shares no label with what a person offers never meets it, even where their own model may judge' },
+  { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
   // A SEALED POST IS OPENED AS IT ARRIVES: the match reads its words and labels, which are sealed; unopened it meets nobody's
   // driver and says nothing. The box holds no circle key and shows no match.
   { id: 'arriving-post-opened', shells: ['web', 'mobile'], pattern: /openPost: /, why: 'without it a post in a sealed circle never meets what a person offers, and nothing says so' },
-  { id: 'nkn-choices', pattern: /sealedNknChoiceStore\(/, shells: ['web', 'mobile'], why: 'without the choices no persona\'s NKN client ever starts, and a person with NKN on and no connection point is unreachable' },
   // Who offers what I asked: the matches under the asker's own open ask, from the members' released offerings only,
   // computed on the asker's device (`askMatchChoices`). A shell matching any other way could read what was not released.
   { id: 'ask-matches', pattern: /askMatchChoices\(/, shells: ['web', 'mobile'], why: 'matches under my own ask come from released offerings only, and only the asker sees them' },
@@ -87,6 +90,9 @@ export const SEAMS = Object.freeze([
   { id: 'banner-recheck-on-open', pattern: /\.recheck\(\)/, shells: ['web', 'mobile'], why: 'a banner raised before its thread or circle was opened stays over the header of that screen and takes the taps meant for it' },
   { id: 'circles-list-hears-new-lines', pattern: /subscribeTileChanges\(/, shells: ['web', 'mobile'], why: 'a line that lands while the circles list is on screen stays off its tile (old preview, old count) until the person leaves and comes back' },
   { id: 'flush-on-leave', pattern: /flushOnLeave\(/, shells: ['web', 'mobile'], why: 'an app put away (backgrounded, a page hidden or closed) must write what is waiting: the local stores AND the person\'s copy on their pod, or the last acts before it is put away are lost' },
+  // THE BOARD'S MATCH LINES come from one composition (`boardResonance`), with the person's own model where the judge's
+  // rules let it, so a post the model matched shows its reason under it as the notification did.
+  { id: 'board-posts-judged', shells: ['web', 'mobile'], pattern: /boardResonance\(\{[\s\S]{0,400}?ownModel: ownModelIn\(/, why: 'without it a post the person\'s own model matched notifies but shows no line under it on the board' },
   // A BOARD WRITE IS SEALED AT THE SHELL'S ONE AGENT CALL, so no door (typed, the assistant, the "+", an announcement, the
   // next one) can store plain text in a sealed circle. The box cannot seal, and refuses there.
   { id: 'board-writes-sealed', pattern: /sealBoardWrites\(/, why: 'without it a post typed in a sealed circle, or an admin\'s announcement, is stored and carried in plain text' },
@@ -97,6 +103,7 @@ export const SEAMS = Object.freeze([
   { id: 'bot-basic-help', pattern: /basicModeLines\(/, shells: ['box'], why: 'a person learns what to type when the model is off or down' },
   // THE EGRESS GATE (L1035): what leaves for a toolbox passes one gate at the box's waist. Web and phone hold no
   // toolboxes (the tools app is a door manifest of the box): a screen reaches a tool through the box's door.
+  { id: 'bot-forget-contact-turns', pattern: /forgetPerson\(/, shells: ['box'], why: '/vergeet on the bot also takes the lines its inbox kept as contact turns; without it the bot says the conversation is gone while it stays' },
   { id: 'bot-inbox-door', pattern: /createInboxDoor\(/, shells: ['box'], why: 'a function profile\'s contact inbox is answered by its assistant; a person\'s never is' },
   { id: 'egress-gate', pattern: /wrapCallSkillWithEgressGate\(/, shells: ['box'], why: 'exactly a toolbox\'s tool and its input leave, an off toolbox is refused before the call, and every call is recorded' },
   // What is coming for me, wherever it lives (my circles' appointments, my own, my chores) — Vandaag's seeded page,
@@ -474,6 +481,16 @@ export const SEAMS = Object.freeze([
   // AN ITEM WRITTEN WITH NO CONNECTION says it waits (a list row, a task, an entry, a post), and stops saying it when its
   // copy goes out: every painting shell follows the item fan entries into its one delivery map. The box paints no items.
   { id: 'item-delivery-line', pattern: /followItemDelivery\(/, shells: ['web', 'mobile'], why: 'an item written offline looked sent: a list item, task or post said nothing while it waited on the device' },
+  // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
+  // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
+  // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
+  // ONE ITEMS TAB: tasks and lists are kinds inside a circle's Items tab. Each shell marks the tab bar through the shared
+  // itemsTabTarget (a kind's view sits in Items), opens a tab's view through openTabView (Items opens the kind that was
+  // open, else the first) and paints the row of kinds from itemsKindsRow (none with one kind).
+  { id: 'items-kinds-row', pattern: /itemsKindsRow\(/, shells: ['web', 'mobile'], why: 'a circle with tasks and lists on reaches only one of them' },
+  { id: 'items-tab-holds-kinds', pattern: /itemsTabTarget\(/, shells: ['web', 'mobile'], why: 'a shell that marks the old tasks/lists tab ids shows no tab open while a kind is' },
+  { id: 'items-tab-opens-a-kind', pattern: /openTabView\(/, shells: ['web', 'mobile'], why: 'a tap on Items opens nothing, or a different kind on each shell' },
+  { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
   // A JOIN WITH NO CONNECTION POINT IS TOLD AT ONCE: the redeem asks `relayMayCome` whether a relay route can still come;
   // a shell that does not pass it waits the whole 40 s for a route a local network can never give.
   { id: 'join-says-no-point-at-once', pattern: /relayPending: relayMayCome\(agent\)/, why: 'without it a join from a device with no connection point waits out the whole wait before saying that one is needed' },
@@ -504,6 +521,9 @@ export const SEAMS = Object.freeze([
   // history) attaches through `podSessionReady`, called when a shell's pod session is ready. The phone signs in in place
   // and restores its session after the agent boots; the web restores it before the boot and says the same moment after
   // it. The box composes no pod mirror (no provisionRegistryMedium / provisionSettingsMedium in device-runner).
+  // LEAVING A CIRCLE LANDS ON THE CIRCLE LIST: where a leave lands is decided once (`whereLeaveLands`, src/v2/leaveLanding.js),
+  // whether it started on the list's tile menu or inside the circle (the own row in the admin panel). The box has no page.
+  { id: 'leave-lands-on-circles', pattern: /whereLeaveLands\(/, shells: ['web', 'mobile'], why: 'a leave from inside the circle left the phone on the page of a circle it was no longer in, and the web on its admin panel (walk 2026-12-31)' },
   // AN OPEN LIST VIEW FOLLOWS ITS CIRCLE (the two-phone walk): the Lists view re-reads on the agent's change feed through
   // the one follower, so a list a member made paints without leaving the tab. The box paints no lists.
   { id: 'lists-follow-their-circle', pattern: /followCircleChanges\(/, shells: ['web', 'mobile'], why: 'an open Lists tab said "Nothing yet" while a list from another member had landed, until the tab was left and opened again' },
@@ -782,10 +802,6 @@ export const SEAMS = Object.freeze([
   // "STOP SHARING" TAKES THE GRANT BACK FROM THE MEMBERS IT WENT TO: a share keeps no list of them, so each shell hands
   // the stop its roster read through the shared `circleMemberWebids` (a sealed circle with a pod refused every stop without)
   { id: 'stop-share-audience', pattern: /membersOf:[^,]*_circleMemberWebidsOf/, shells: ['web', 'mobile'], why: 'without it "Stop sharing" on a sealed circle with a pod fails, and the share and its grant stay' },
-  // …AND THE TASKS TAB ASKS IT: a tab row is a stream row whose own id (`task-<id>`) is not the item's, so the tab asks the
-  // line by `taskRowItem(row)`, the key the follower keeps. Without it a task added offline said nothing on either shell's
-  // tasks tab while the same task waited on the device (the phone walk, 2026-12-24).
-  { id: 'tasks-tab-item-line', pattern: /taskRowItem\(/, shells: ['web', 'mobile'], why: 'a task added offline said nothing on the tasks tab while it waited on the device' },
   // Today's reach card: a device with no relay says so and what works already. The host hands the strip the relay
   // question's own predicate; a shell that does not shows no card, and its person sends into nothing unwarned.
   { id: 'today-knows-no-relay', pattern: /relayKnown:\s*\(\)\s*=>/, shells: ['web', 'mobile'], why: 'a device with no connection point sends into nothing and nothing on Today says so' },
@@ -798,7 +814,7 @@ export const SEAMS = Object.freeze([
 /** A shell is a file SET: the files that together compose the substrate for that surface. */
 export const SHELLS = Object.freeze([
   { name: 'web',    files: ['apps/basis/web/v2/circleApp.js', 'apps/basis/web/v2/circleMyData.js', 'apps/basis/web/v2/circleScreen.js', 'apps/basis/web/v2/circleNearby.js', 'apps/basis/web/v2/circleMij.js', 'apps/basis/web/v2/circleLauncher.js', 'apps/basis/web/v2/contactsRoster.js', 'apps/basis/web/v2/circleView.js', 'apps/basis/web/v2/attachControl.js', 'apps/basis/web/v2/circleSettingsHome.js', 'apps/basis/web/v2/vandaagPlus.js', 'apps/basis/web/v2/circleSettings.js'] },
-  { name: 'mobile', files: ['apps/basis-mobile/App.js', 'apps/basis-mobile/src/core/agentBundle.js', 'apps/basis-mobile/src/screens/ChatScreen.js', 'apps/basis-mobile/src/core/phoneInboundWiring.js', 'apps/basis-mobile/src/core/phoneAppOps.js', 'apps/basis-mobile/src/core/phonePodReadBack.js', 'apps/basis-mobile/src/core/phonePodSession.js', 'apps/basis-mobile/src/core/circleMedia.js', 'apps/basis-mobile/src/core/circlePods.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js', 'apps/basis-mobile/src/screens/v2/CircleProfileScreen.js', 'apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js', 'apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', 'apps/basis-mobile/src/screens/v2/CircleNoticeboard.js', 'apps/basis-mobile/src/screens/v2/CircleAdminPanelScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMijScreen.js', 'apps/basis-mobile/src/screens/v2/ProfileBasics.js', 'apps/basis-mobile/src/screens/v2/ContactsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleListsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleScreenView.js', 'apps/basis-mobile/App.js', 'apps/basis-mobile/src/screens/v2/CeremonyFlowModal.js', 'apps/basis-mobile/src/screens/v2/themeContext.js', 'apps/basis-mobile/src/screens/v2/SettingsHomeScreen.js', 'apps/basis-mobile/src/screens/v2/VandaagPlusModal.js', 'apps/basis-mobile/src/screens/v2/CircleSettingsScreen.js', 'apps/basis-mobile/src/screens/v2/useMeBlocks.js'] },
+  { name: 'mobile', files: ['apps/basis-mobile/App.js', 'apps/basis-mobile/src/core/agentBundle.js', 'apps/basis-mobile/src/screens/ChatScreen.js', 'apps/basis-mobile/src/core/phoneInboundWiring.js', 'apps/basis-mobile/src/core/phoneAppOps.js', 'apps/basis-mobile/src/core/phonePodReadBack.js', 'apps/basis-mobile/src/core/phonePodSession.js', 'apps/basis-mobile/src/core/circleMedia.js', 'apps/basis-mobile/src/core/circlePods.js', 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js', 'apps/basis-mobile/src/screens/v2/CircleDetailScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMyDataScreen.js', 'apps/basis-mobile/src/screens/v2/CircleProfileScreen.js', 'apps/basis-mobile/src/screens/v2/EnrollDeviceModal.js', 'apps/basis-mobile/src/screens/v2/ContactThreadScreen.js', 'apps/basis-mobile/src/screens/v2/CircleNoticeboard.js', 'apps/basis-mobile/src/screens/v2/CircleAdminPanelScreen.js', 'apps/basis-mobile/src/screens/v2/CircleMijScreen.js', 'apps/basis-mobile/src/screens/v2/ProfileBasics.js', 'apps/basis-mobile/src/screens/v2/ContactsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleListsScreen.js', 'apps/basis-mobile/src/screens/v2/CircleScreenView.js', 'apps/basis-mobile/App.js', 'apps/basis-mobile/src/screens/v2/CeremonyFlowModal.js', 'apps/basis-mobile/src/screens/v2/themeContext.js', 'apps/basis-mobile/src/screens/v2/SettingsHomeScreen.js', 'apps/basis-mobile/src/screens/v2/VandaagPlusModal.js', 'apps/basis-mobile/src/screens/v2/CircleSettingsScreen.js', 'apps/basis-mobile/src/screens/v2/useMeBlocks.js'] },
   { name: 'box',    files: ['apps/basis/bin/device-runner.mjs', 'apps/basis/src/telegram/runner.js'] },   // the runner is the box's Telegram door
   // THE NODE HARNESS composes the substrate too, and a seam it lacks makes a test measure the harness instead of the
   // product (a sibling that never took up its circle read as a minute-long product delay). OPT-IN: it is held only to

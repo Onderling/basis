@@ -86,7 +86,7 @@ import {
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded, spineCatchUp } from '../../src/v2/circleLanes.js';
+import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded, heldLandingsCarryOn, spineCatchUp } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { makePodLaneCatchUp, podReadBackLanes } from '../../src/v2/podLaneCatchUp.js';
@@ -625,7 +625,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // the "two green tests flanking a dead seam" shape.
     ...(membershipCatchUp ? {
       // the gap ask, as the shells' lanes compose it (L1299)
-      [MEMBERSHIP_BROADCAST]: makeMembershipPeerHandler({ rail: agent.membershipRail, onChange: onMembershipLanded, onGap: makeGapAsk({ requestCircle: membershipCatchUp.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) }),
+      [MEMBERSHIP_BROADCAST]: heldLandingsCarryOn(agent, makeMembershipPeerHandler({ rail: agent.membershipRail, onChange: onMembershipLanded, onLanded: (circleId, statement, fromPeerAddr) => carryLandedStatement({ carry: carryToSiblings, subtype: MEMBERSHIP_BROADCAST, circleId, statement, fromPeerAddr, msgId: `mem:${statement?.body?.hash ?? ''}` }), onGap: makeGapAsk({ requestCircle: membershipCatchUp.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) })),
       [membershipCatchUp.subtypes.request]: membershipCatchUp.onRequest,
       [membershipCatchUp.subtypes.batch]:   membershipCatchUp.onBatch,
     } : {}),

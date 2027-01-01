@@ -52,7 +52,9 @@ describe('the status bar', () => {
     it(`${name} clears it with the safe-area top inset`, () => {
       const src = read(name);
       expect(src).toMatch(/useSafeAreaInsets\(\)/);
-      expect(src).toMatch(/paddingTop:\s*16 \+ \(insets\?\.top \?\? 0\)/);
+      // a tab's page starts on the persona button's line under the status bar (`tabPageTop`, the tab head); a page
+      // under a tab keeps its own room
+      expect(src).toMatch(/paddingTop:\s*(?:16 \+ \(insets\?\.top \?\? 0\)|tabPageTop\(insets\?\.top\))/);
     });
   }
 });

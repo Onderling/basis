@@ -633,6 +633,8 @@ if (values.enrol) { process.exit(await enrolOnce()); }
 
 // ── The wire ────────────────────────────────────────────────────────────────────────────────────
 let contactChannel = null;
+// The contact turns this node keeps (its 1:1 threads), composed with the wire; `/vergeet` reaches them through the door.
+let contactDms = null;
 // The bot's inbox door (a function profile only), late-bound: the contact channel is composed below, the door after it.
 let inboxDoor = { bridge: null, feed: () => false };
 // A function profile's inbox decides who gets in BEFORE it keeps a turn (createInboundAdmission): set once the door's
@@ -697,7 +699,7 @@ if (relayUrl) {
     // what the door kept from the thread, counted in the walk log (the verdict only, never who)
     onDoor: ({ verdict }) => walkLog({ kind: 'message-request', verdict }),
     sendToPeer: (addr, payload, opts) => (opts ? agent.sendPeerMessage(addr, payload, opts) : agent.sendPeerMessage(addr, payload)),
-    itemStore:  createContactDmStore({ dataSource: dmSource, localActor: 'me' }),
+    itemStore:  (contactDms = createContactDmStore({ dataSource: dmSource, localActor: 'me' })),
     identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
     // A contact the person hid (on any device — the mark rides the own-devices carry) who writes again comes
     // back: here that is the book row unhidden, so the carry says so on every device; the screens paint the
@@ -1647,6 +1649,15 @@ if (tgToken || inboxDoor.bridge) {
   }, toolsManifest);
   const doorCall = withAssistantOps({
     callSkill, threads, t, refusal: agent.doorRefusal,
+    // `/vergeet`: a person's lines that came in through the inbox (and the replies to them) are kept as contact turns
+    // too; they go with the rest of the conversation. A web person's id is their webid, the threads' key.
+    conversation: {
+      forget: async (person) => {
+        const n = contactDms ? await contactDms.forgetPerson(person) : 0;
+        walkLog({ kind: 'conversation-forgotten', contactTurns: n });   // how many, never whose
+        return n;
+      },
+    },
     // feedback about the app: the link to add the feedback contact (the same card the apps seed), nothing forwarded
     feedback: { card: (process.env.ONDERLING_FEEDBACK_CONTACT_CARD ?? '').trim() || null, appUrl },
     // the planned overview: written by `/overzicht`, sent to the person's own door, never in their quiet hours

@@ -262,7 +262,7 @@ export const folioManifest = {
         { name: 'relPath', kind: 'string', required: true },
       ],
       surfaces: {
-        chat: { hint: 'Check whether a local file matches its pod counterpart (existence + sha + size).' },
+        chat: { hint: 'Check whether a file is on your pod and the same size as here; needs a pod attached on this device.' },
         ui:   { control: 'button', labelKey: 'circle.button.folio.verifyPodState', label: 'Verify on pod' },
       },
     },
@@ -284,7 +284,7 @@ export const folioManifest = {
         // (B9, 2026-05-23) — record reply so frontmatter `embeds`
         // ("See also" refs to tasks / events / posts) can render as
         // clickable chips alongside the body text.
-        chat:  { reply: 'record', hint: 'read a folio note' },
+        chat:  { reply: 'record', hint: 'read a folio note\'s text from your pod; without a pod attached only its name and size' },
       },
     },
     {
@@ -300,7 +300,7 @@ export const folioManifest = {
         // recipient `with` (a webid) is then form-elicited (a one-line command can't carry it).
         slash: { command: '/share', body: 'flags',
           match: { body: 'text-only', arg: 'folder', dropTrailing: true } },
-        chat:  { reply: 'text', hint: 'share a folio folder with a contact' },
+        chat:  { reply: 'text', hint: 'make an access token (read and change, 90 days) on a folio folder for a contact; it is not sent to them' },
       },
     },
     /**
@@ -335,13 +335,12 @@ export const folioManifest = {
         // Declare `reply: 'text'` so the chat-shell renders the
         // skill's `{ok, message}` reply as text — without this the
         // verb:'list' default renders as an empty list ('(no items)').
-        chat: { reply: 'text', hint: 'download a file from the sender\'s pod' },
+        chat: { reply: 'text', hint: 'fetch a shared file from the sender\'s pod: not built yet, it refuses and fetches nothing' },
       },
     },
     /**
-     * `[Save to my pod]` cross-pod copy.  Reads the sender's bytes
-     * (or inline payload), writes to the receiver's own pod under
-     * /shared-with-me/<name>.
+     * `[Save to my pod]` cross-pod copy: meant to read the sender's bytes and write them to the receiver's own pod.
+     * Not built: the handler refuses (`folio-not-built`) rather than answer a save that did not happen.
      */
     {
       id:    'saveToMyPod', visibility: 'authenticated', verb: 'add',
@@ -357,7 +356,7 @@ export const folioManifest = {
         // Part C gate — "save X [to my pod]" → saveToMyPod{path}.
         slash: { match: { body: 'match', arg: 'path' } },
         ui:   { control: 'button', labelKey: 'circle.button.folio.saveToMyPod', label: 'Save to my pod' },
-        chat: { hint: 'save a shared file to your own pod' },
+        chat: { hint: 'save a shared file to your own pod: not built yet, it refuses and saves nothing' },
       },
     },
     /**
@@ -370,7 +369,7 @@ export const folioManifest = {
       runtime: 'browser',
       surfaces: {
         slash: { command: '/folio-status' },
-        chat:  { reply: 'record', hint: 'show folio sync status' },
+        chat:  { reply: 'record', hint: 'show how many files are on the folio list here, how many are in conflict, and whether a pod is attached' },
       },
     },
     /**
@@ -380,11 +379,12 @@ export const folioManifest = {
      */
     {
       id:    'listFiles', visibility: 'authenticated', group: 'data', verb: 'list',
-      params: [],
+      // `source: 'pod'` lists the attached pod's folio folder; absent, this device's list
+      params: [{ name: 'source', kind: 'string', required: false }],
       runtime: 'browser',
       surfaces: {
         slash: { command: '/files' },
-        chat:  { reply: 'list', hint: 'list files in folio' },
+        chat:  { reply: 'list', hint: 'list folio files: this device\'s list, or source "pod" for your pod' },
       },
     },
     /**
@@ -410,7 +410,7 @@ export const folioManifest = {
         // the bare verbs "zoek/search/find <text>" → searchNotes{query}.
         slash: { command: '/zoek',
           match: { body: 'text-only', arg: 'query' } },
-        chat:  { reply: 'list', hint: 'search folio notes by meaning (semantic when available)' },
+        chat:  { reply: 'list', hint: 'search folio notes by words; by meaning with mode "semantic" or "hybrid" when search by meaning is on' },
       },
     },
   ],

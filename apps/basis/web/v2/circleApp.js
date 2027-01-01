@@ -10395,7 +10395,7 @@ async function showSettings(id) {
     // the merged manifest sources drive the settings form + the per-skill freedom matrix.
     sources: circleBaseSources,
     saveLabel: saveCtl.propose ? t(saveCtl.labelKey) : consensusActive() ? t('circle.settings.send_proposal') : undefined,
-    note: [pendingNote(), storageNote].filter(Boolean).join(' · ') || undefined,
+    pendingNote: pendingNote() || null, storageNote: storageNote || null,   // each where the layout puts it
     proposalAnswer: answerFor(),
     // OBJ-2 — paired devices (no-pod sync). Only wired when the agent exposes the household
     // sync hooks; add/remove persist + return the updated roster (the panel re-draws itself).

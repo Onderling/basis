@@ -32,7 +32,7 @@ export const CIRCLE_OWN_ROWS = Object.freeze([
   }),
 ]);
 
-/** "Lines I want to see": one row per notice kind, under its own heading; `on` is the effective answer (noticeSettings.js). */
+/** "Lines I want to see": one row per notice kind, in ONE fold of their own ("Lines I want to see · 5 of 5"); `on` is the effective answer (noticeSettings.js). */
 export const CIRCLE_OWN_NOTICES_KEY = 'circle.override.notices';
 const NOTICE_ROW = 'notice:';
 
@@ -69,7 +69,8 @@ export function circleOwnRows(override, { policy = null, sources = [] } = {}) {
   return [
     ...CIRCLE_OWN_ROWS.map((r) => ({ key: r.key, labelKey: r.labelKey, hintKey: r.hintKey, groupKey: null, on: r.read(override) })),
     ...NOTICE_KINDS.map((kind) => ({
-      key: `${NOTICE_ROW}${kind}`, labelKey: `circle.notices.${kind}`, hintKey: null, groupKey: CIRCLE_OWN_NOTICES_KEY,
+      key: `${NOTICE_ROW}${kind}`, labelKey: `circle.notices.${kind}`, hintKey: null, groupKey: null,
+      fold: 'notices', foldKey: CIRCLE_OWN_NOTICES_KEY,
       on: wantsNotice(kind, { policy, override: override ?? {} }),
     })),
     // a privacy floor first, outside any fold; the rest folded per app (circleOwnParts)
@@ -84,7 +85,7 @@ export function circleOwnRows(override, { policy = null, sources = [] } = {}) {
 /**
  * The rows as the page lays them out: a heading where a group starts, a row, or a FOLD of the rows of one app (closed
  * until opened, its line saying how many of them the person takes part in). Both shells paint this list in order.
- * @returns {Array<{kind:'head', key:string}|{kind:'row', row:object}|{kind:'fold', app:string, on:number, total:number, rows:object[]}>}
+ * @returns {Array<{kind:'head', key:string}|{kind:'row', row:object}|{kind:'fold', app:string, foldKey?:string, on:number, total:number, rows:object[]}>}
  */
 export function circleOwnParts(rows) {
   const out = [];
@@ -95,15 +96,15 @@ export function circleOwnParts(rows) {
     group = row.groupKey;
     if (!row.fold) { out.push({ kind: 'row', row }); continue; }
     let f = folds.get(row.fold);
-    if (!f) { f = { kind: 'fold', app: row.fold, on: 0, total: 0, rows: [] }; folds.set(row.fold, f); out.push(f); }
+    if (!f) { f = { kind: 'fold', app: row.fold, ...(row.foldKey ? { foldKey: row.foldKey } : {}), on: 0, total: 0, rows: [] }; folds.set(row.fold, f); out.push(f); }
     f.rows.push(row); f.total += 1; if (row.on) f.on += 1;
   }
   return out;
 }
 
-/** A fold's line: the app's name and how many of its capabilities the person takes part in ("Lists · 3 of 3"). */
+/** A fold's line: its name (the app's, or its own: "Lines I want to see") and how many of its rows are on ("Lists · 3 of 3"). */
 export function circleOwnFoldLabel(fold, t) {
-  return t('circle.override.fold', { app: t(`circle.settings.app.${fold.app}`), on: fold.on, total: fold.total });
+  return t('circle.override.fold', { app: t(fold.foldKey ?? `circle.settings.app.${fold.app}`), on: fold.on, total: fold.total });
 }
 
 /** A row's words: its locale entry, or for a capability "verb · noun" and, for a privacy floor, that it is one. */

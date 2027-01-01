@@ -3085,7 +3085,7 @@
     },
     "advanced": {
       "text": "Advanced",
-      "doc": "Settings — the closed fold that holds every setting a member does not need weekly (the alpha keeps five in view; alphaSurface.js ADVANCED_SETTINGS)."
+      "doc": "Settings: the closed fold over the groups a member does not need weekly (how the circle decides, where its data lives, its apps, this device); the page order is circleSettingsLayout.js."
     },
     "connection": {
       "text": "Connection & transport",
@@ -3598,6 +3598,32 @@
     "notices_hint": {
       "text": "Rendered from the circle’s record, never sent. Members can turn any of these off for themselves.",
       "doc": "Circle settings: the admin default per rendered-notice kind (decision 4)."
+    },
+    "group": {
+      "has": {
+        "text": "What this circle has",
+        "doc": "Circle settings: the group in view with what the circle has (its features, private chat between members). An admin saves; a member sends a proposal."
+      },
+      "decides": {
+        "text": "How this circle decides",
+        "doc": "Circle settings, under Advanced: who decides a change, how long a decision stays open, agents, what members see of each other, the assistant, what the conversation holds."
+      },
+      "data": {
+        "text": "Where the data lives",
+        "doc": "Circle settings, under Advanced: the storage choice, sealing at rest, sharing with other circles, a recipe, paired devices."
+      },
+      "apps": {
+        "text": "Apps in this circle",
+        "doc": "Circle settings, under Advanced: which apps the assistant may use here, what members may do, and the apps’ own settings."
+      },
+      "device": {
+        "text": "This device (all circles)",
+        "doc": "Circle settings, under Advanced: the connection settings of this device, which apply in every circle."
+      },
+      "device_line": {
+        "text": "These apply to this device in every circle, not only to this one.",
+        "doc": "Circle settings: the line under \"This device (all circles)\"."
+      }
     }
   },
   "override": {

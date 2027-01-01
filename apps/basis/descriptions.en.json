@@ -4,28 +4,28 @@
     "params": {}
   },
   "help-with": {
-    "what": "Offer help with a pinboard post, in a conversation of its own.",
+    "what": "Open a conversation of your own about a pinboard post; its writer is not told.",
     "params": {"postId": "with which post"}
   },
   "embed": {
     "what": "Put a card of an item in the conversation.",
-    "params": {"itemId": "which item", "claim": "and take it on at once", "app": "from which app"}
+    "params": {"itemId": "which item", "claim": "mark the card as taken by you", "app": "from which app"}
   },
   "embed-file": {
-    "what": "Put a file in the conversation.",
-    "params": {"path": "which file", "pick": "pick it yourself", "name": "the name", "mime": "what kind of file", "share": "who you share it with"}
+    "what": "Pick a file and put it in the conversation.",
+    "params": {"path": "a file already in your files", "pick": "choose one now", "name": "a name, for a card without a file", "mime": "its kind, for that card", "share": "not used yet; leave it out"}
   },
   "personWeekOverview": {
-    "what": "Get an overview of your week, every week.",
-    "params": {"occurrence": "which time"}
+    "what": "Show the card of your coming week.",
+    "params": {"occurrence": "not read; leave it out"}
   },
   "embed-time": {
-    "what": "Make an appointment and put it in the conversation.",
-    "params": {"title": "what", "when": "when", "duration": "how long", "location": "where", "share": "who you share it with"}
+    "what": "Make an appointment and put its card in the conversation.",
+    "params": {"title": "what", "when": "when", "duration": "how long", "location": "where", "share": "not used yet; leave it out"}
   },
   "logs": {
-    "what": "Show what happened lately.",
-    "params": {"app": "in which app", "type": "what kind of event", "actor": "by whom", "since": "since when", "mute": "what you do not want to see", "limit": "how many"}
+    "what": "Show recent events from the apps here; a kind can be hidden from now on.",
+    "params": {"app": "in which app", "type": "what kind of event", "actor": "by whom", "since": "since when", "mute": "app:type, to hide from now on", "limit": "how many"}
   },
   "feedback": {
     "what": "Open the conversation to give feedback about the app.",
@@ -48,7 +48,7 @@
     "params": {"issuer": "with which provider"}
   },
   "whoami": {
-    "what": "Show who you are signed in as.",
+    "what": "Show which pod account you are signed in with.",
     "params": {}
   },
   "me": {
@@ -56,8 +56,8 @@
     "params": {}
   },
   "send-file": {
-    "what": "Send someone a file.",
-    "params": {"peer": "who", "contactId": "which of your contacts"}
+    "what": "Pick a file and send it to one person.",
+    "params": {"peer": "their address or webid", "contactId": "which of your contacts"}
   },
   "lookup-peer": {
     "what": "Look up someone's address through their pod.",
@@ -116,7 +116,7 @@
     "params": {"n": "how many", "event": "what kind of event"}
   },
   "peer-connect": {
-    "what": "Connect to other devices.",
+    "what": "Start the connection of this device to the network again.",
     "params": {}
   },
   "test-peer": {
@@ -124,7 +124,7 @@
     "params": {"addr": "to which address", "text": "what it says"}
   },
   "signout": {
-    "what": "Sign out.",
+    "what": "Sign out of your pod; the app and your circles stay.",
     "params": {}
   },
   "screen-add-page": {
@@ -153,7 +153,7 @@
   },
   "screen-pin": {
     "what": "Pin something under the plus.",
-    "params": {"kind": "what kind", "actId": "which act", "circleId": "in which circle", "appOrigin": "from which app", "opId": "which act"}
+    "params": {"kind": "your own act, or a bookmark", "actId": "which of your own acts", "circleId": "in which circle, for a bookmark", "appOrigin": "from which app, for a bookmark", "opId": "which act of that app, for a bookmark"}
   },
   "screen-unpin": {
     "what": "Unpin something from the plus.",
@@ -176,7 +176,7 @@
     "params": {"pageId": "which page", "blockId": "which block", "config": "how the block is set"}
   },
   "screen-undo": {
-    "what": "Undo the last change to your pages.",
+    "what": "Undo your last change to your pages, your pins or which personas you see.",
     "params": {}
   }
 }

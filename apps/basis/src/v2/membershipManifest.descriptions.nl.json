@@ -20,23 +20,23 @@
     "params": {}
   },
   "membership.address": {
-    "what": "Geef een nieuw eigen adres in de kring door, zodat leden die het misten je nog vinden.",
+    "what": "Leg een nieuw adres van jezelf in de kring vast, zodat leden die het misten je toch vinden.",
     "params": {}
   },
   "membership.addressRevoke": {
-    "what": "Trek een adres van een van je apparaten in.",
+    "what": "Leg vast dat een adres van een van je apparaten is ingetrokken.",
     "params": {}
   },
   "membership.personKey": {
-    "what": "Laat de kring je nieuwe sleutel weten.",
+    "what": "Leg je nieuwe sleutel voor de kring vast.",
     "params": {}
   },
   "membership.rulesAccept": {
-    "what": "Ga opnieuw akkoord met de regels van de kring.",
+    "what": "Leg vast dat je opnieuw instemt met de regels van de kring.",
     "params": {}
   },
   "membership.props": {
-    "what": "Verander wat anderen van je zien: je naam, je foto.",
+    "what": "Leg vast wat anderen van je zien: je naam, je foto.",
     "params": {}
   }
 }

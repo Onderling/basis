@@ -16,7 +16,7 @@
     "params": {"occurrence": "welke keer"}
   },
   "assistant-feedback": {
-    "what": "Zeg waar feedback over de app heen gaat.",
+    "what": "Bij de bot: geef de link naar het feedbackadres van Onderling.",
     "params": {}
   },
   "assistant-hello": {
@@ -24,7 +24,7 @@
     "params": {"lang": "in welke taal"}
   },
   "announceChange": {
-    "what": "De bot laat wie het aangaat weten dat een afspraak of klusje veranderde.",
+    "what": "De bot vertelt de mensen die het aangaat over een wijziging, of zegt een herinnering voor iedereen.",
     "params": {"occurrence": "welke keer"}
   },
   "assistant-reminders": {
@@ -44,7 +44,7 @@
     "params": {"which": "het nummer uit /gepland, of een woord ervan"}
   },
   "assistant-quiet": {
-    "what": "Kies je eigen stille uren, of die van het huis.",
+    "what": "Kies je eigen stille uren, of volg weer die van het huis.",
     "params": {"hours": "van hoe laat tot hoe laat"}
   },
   "assistant-overview": {
@@ -61,7 +61,7 @@
   },
   "assistant-settings": {
     "what": "Laat de instellingen van het hele huishouden zien, of verander er een.",
-    "params": {"change": "wat er verandert"}
+    "params": {"change": "welke instelling van het huis, en de waarde"}
   },
   "assistant-role": {
     "what": "Verander iemands rol in het huishouden.",
@@ -72,11 +72,11 @@
     "params": {}
   },
   "assistant-usage": {
-    "what": "Laat zien wat het model deze maand kostte.",
+    "what": "Laat zien hoeveel je het model deze maand gebruikte.",
     "params": {}
   },
   "assistant-users": {
-    "what": "Laat zien wie er in het huishouden zitten.",
+    "what": "Laat als beheerder iedereen zien die de bot bedient, met hun rol en of hun app gekoppeld is.",
     "params": {}
   },
   "assistant-planned": {
@@ -88,20 +88,20 @@
     "params": {}
   },
   "assistant-cohort": {
-    "what": "Maak een code waarmee meerdere mensen mee kunnen doen.",
-    "params": {"spec": "hoeveel mensen, hoeveel dagen"}
+    "what": "Zet de deur open voor nieuwe mensen: hoeveel, voor hoeveel dagen; eerdere codes werken dan niet meer.",
+    "params": {"spec": "mensen, dagen, en eventueel een rol"}
   },
   "assistant-invite": {
     "what": "Maak een code waarmee één persoon mee kan doen.",
     "params": {"role": "met welke rol"}
   },
   "assistant-rotate": {
-    "what": "Vervang de codes; de oude werken niet meer.",
+    "what": "Sluit de deur voor nieuwe mensen: geen enkele toegangscode werkt nog.",
     "params": {}
   },
   "assistant-circle": {
     "what": "Zet de bot in een kring, of haal hem eruit.",
-    "params": {"spec": "welke kring"}
+    "params": {"spec": "de uitnodiging; of los en de naam"}
   },
   "assistant-circles": {
     "what": "Laat de kringen zien waar de bot in zit.",
@@ -112,7 +112,7 @@
     "params": {"who": "wie"}
   },
   "assistant-menu": {
-    "what": "Laat je instellingen zien, met knoppen.",
+    "what": "Laat je instellingen bij de bot zien, met een knop per keuze.",
     "params": {}
   },
   "assistant-view": {
@@ -125,7 +125,7 @@
   },
   "assistant-screen": {
     "what": "Koppel een scherm, zodat je daar met de bot werkt.",
-    "params": {"how": "met een link of een code"}
+    "params": {"how": "link, of de naam van een gereedschapskist"}
   },
   "assistant-screen-paste": {
     "what": "Koppel een scherm met zijn eigen koppelcode.",
@@ -144,7 +144,7 @@
     "params": {"passphrase": "je wachtwoord"}
   },
   "assistant-link": {
-    "what": "Koppel je Basis-app aan jezelf.",
+    "what": "Vertel de bot dat je Basis-app jij bent, zodat berichten daaruit als de jouwe tellen.",
     "params": {"offer": "de code uit je app"}
   },
   "assistant-link-confirm": {
@@ -156,7 +156,7 @@
     "params": {"answer": "je antwoord"}
   },
   "assistant-unlink": {
-    "what": "Ontkoppel je Basis-app.",
+    "what": "Ontkoppel je Basis-app; de schermen ervan worden ook ontkoppeld.",
     "params": {}
   },
   "assistant-companion": {
@@ -165,11 +165,11 @@
   },
   "assistant-screen-approve": {
     "what": "Zeg ja of nee op wat een scherm vroeg.",
-    "params": {"answer": "je antwoord"}
+    "params": {"answer": "ja of nee, en het nummer"}
   },
   "assistant-screens": {
     "what": "Laat je gekoppelde schermen zien, of ontkoppel er een.",
-    "params": {"change": "wat er verandert"}
+    "params": {"change": "los en het nummer van het scherm"}
   },
   "assistant-exports": {
     "what": "Laat de nachtelijke exports zien.",

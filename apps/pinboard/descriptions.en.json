@@ -1,7 +1,7 @@
 {
   "postRequest": {
     "what": "Put something on the pinboard: a request, an offer or something to lend.",
-    "params": {"text": "what you ask or offer", "intent": "ask, offer or lend", "dueAt": "until when", "skill": "what skill it needs"}
+    "params": {"text": "what you ask or offer", "intent": "ask, offer or lend", "dueAt": "when a lend comes back", "skill": "not read; leave it out"}
   },
   "listOpenRequests": {
     "what": "Show what is open on the pinboard.",
@@ -16,7 +16,7 @@
     "params": {"itemId": "which post", "body": "what you say"}
   },
   "cancelRequest": {
-    "what": "Withdraw a post from the pinboard.",
+    "what": "Withdraw one of your own posts from the pinboard.",
     "params": {"requestId": "which post"}
   },
   "assignLend": {
@@ -28,7 +28,7 @@
     "params": {"requestId": "which post"}
   },
   "leaveGroup": {
-    "what": "Leave a circle.",
+    "what": "Leave a circle; you need a new invite to come back.",
     "params": {"groupId": "which circle", "deletePosts": "remove your posts too"}
   },
   "getItemTree": {
@@ -40,15 +40,15 @@
     "params": {}
   },
   "listFeed": {
-    "what": "Show what is new in your circle.",
+    "what": "Show what is new in your circle: its open posts.",
     "params": {}
   },
   "getPinboardProfile": {
-    "what": "Show what others see of you on the pinboard.",
+    "what": "Show your own profile: names, away or not, place.",
     "params": {}
   },
   "startDm": {
-    "what": "Start a conversation with one person.",
+    "what": "Start a conversation with one person; for now only the phone's button does this.",
     "params": {"webid": "with whom"}
   },
   "setHolidayMode": {
@@ -72,8 +72,8 @@
     "params": {"webid": "who", "level": "how much"}
   },
   "setContactHidden": {
-    "what": "Hide a contact, or show it again.",
-    "params": {"webid": "who", "hidden": "hide or not", "hiddenAt": "when hidden", "deleted": "delete too", "deletedAt": "when deleted"}
+    "what": "Hide a contact, show it again, or delete it.",
+    "params": {"webid": "who", "hidden": "hide or not", "hiddenAt": "leave out; the app sets it", "deleted": "delete too", "deletedAt": "leave out; the app sets it"}
   },
   "listMessageRequests": {
     "what": "Show first messages from people you did not choose.",
@@ -88,7 +88,7 @@
     "params": {"from": "from whom", "persona": "as which persona", "revealPreset": "how much they see of you"}
   },
   "removeMessageRequest": {
-    "what": "Remove a request.",
+    "what": "Remove a first message from someone you did not choose; they do not become a contact.",
     "params": {"from": "from whom", "persona": "as which persona"}
   },
   "ignoreMessageRequest": {
@@ -104,7 +104,7 @@
     "params": {"id": "which question", "verdict": "accept, answer, decline-told or decline (quietly)", "text": "your answer", "persona": "as which persona"}
   },
   "mintSharedCard": {
-    "what": "Make a link someone can add you as a contact with.",
+    "what": "Make a one-time link to add you as a contact; whoever opens it after the first lands in requests.",
     "params": {"persona": "as which persona"}
   },
   "listSharedCards": {
@@ -144,7 +144,7 @@
     "params": {"text": "what it says"}
   },
   "createGroupWizard": {
-    "what": "Make a new circle, in five steps.",
+    "what": "Make a new circle: name it and get the invite.",
     "params": {}
   },
   "joinGroupWizard": {
@@ -152,15 +152,15 @@
     "params": {"invite": "the invite"}
   },
   "getCurrentGroup": {
-    "what": "Show which circle you are in now.",
+    "what": "Show the circle this device was set to in one-circle mode; not the circle you have open.",
     "params": {}
   },
   "listGroupMembers": {
     "what": "Show the members of your circle.",
-    "params": {"spineless": "also who is not confirmed yet"}
+    "params": {"spineless": "machinery: skips signed changes; leave out"}
   },
   "memberStatus": {
-    "what": "Show how things stand with a member of the circle.",
+    "what": "Machinery: say whether a member is still in the circle after a given joining.",
     "params": {"webid": "who", "after": "since when"}
   },
   "myCircleExit": {
@@ -184,8 +184,8 @@
     "params": {"lang": "in which language"}
   },
   "setMyLocation": {
-    "what": "Say roughly where you are; the circle does not see it exactly.",
-    "params": {"lat": "latitude", "lon": "longitude", "label": "what the place is called"}
+    "what": "Say roughly where you are, as a place name.",
+    "params": {"lat": "not read; any number", "lon": "not read; any number", "label": "the place name; needed"}
   },
   "clearMyLocation": {
     "what": "Forget where you are.",
@@ -196,7 +196,7 @@
     "params": {}
   },
   "geocode": {
-    "what": "Look up a place name; nothing is kept.",
+    "what": "Look up a place name with OpenStreetMap; nothing is kept here.",
     "params": {"query": "which place"}
   },
   "getDataLocation": {
@@ -204,19 +204,19 @@
     "params": {}
   },
   "setMyHandle": {
-    "what": "Choose your handle in this circle.",
+    "what": "Choose the name you go by in your circles.",
     "params": {"handle": "the handle"}
   },
   "setMyDisplayName": {
-    "what": "Choose the name others see.",
+    "what": "Choose your display name: your real name, shown only to those you let see it.",
     "params": {"displayName": "the name"}
   },
   "listMyHandles": {
-    "what": "Show your handles, one per circle.",
+    "what": "Show the names you have joined circles under.",
     "params": {}
   },
   "getMyProfile": {
-    "what": "Show your own profile.",
+    "what": "Show your own profile: names, away or not, place.",
     "params": {}
   },
   "subscribeWebPush": {
@@ -244,7 +244,7 @@
     "params": {"groupId": "which circle"}
   },
   "setCircleStoragePolicy": {
-    "what": "Choose where a circle's data rests; it holds for everyone.",
+    "what": "As admin, choose where a circle's data rests; it cannot be turned back to no pod.",
     "params": {"groupId": "which circle", "storagePolicy": "where the data rests", "groupPodUri": "the circle's pod"}
   },
   "podSignInStatus": {
@@ -260,7 +260,7 @@
     "params": {"groupId": "which circle"}
   },
   "listCirclePostsSince": {
-    "what": "Show a circle's posts since a moment.",
+    "what": "Machinery: the circle's posts added after a moment, for a device that is catching up.",
     "params": {"groupId": "which circle", "sinceMs": "since when"}
   },
   "getLatestPostAddedAt": {
@@ -280,15 +280,15 @@
     "params": {}
   },
   "createGroupV2": {
-    "what": "Make a circle you run, with rules and invites.",
+    "what": "Make a circle directly, from a name and a set of rules.",
     "params": {"groupId": "a fixed label", "personaId": "the persona that founds it", "name": "the name", "rules": "the rules", "storagePolicy": "where the data rests", "groupPodUri": "the circle's pod", "inviteExpiresInHours": "for how many hours an invite holds", "inviteMaxRedemptions": "how often an invite works", "keyRotationMode": "when the key changes", "rotationDays": "after how many days"}
   },
   "redeemMembershipCode": {
-    "what": "Join a circle with a code.",
+    "what": "Machinery: redeem a code this device itself holds; to join a circle use the join screen.",
     "params": {"groupId": "which circle", "code": "the code", "circleAddress": "the address in the circle", "circleAddressProof": "the proof for that address"}
   },
   "verifyMembershipCodeForPeer": {
-    "what": "As admin, check the code of someone who wants to join.",
+    "what": "Machinery: as admin, check a joiner's code and let them in.",
     "params": {"groupId": "which circle", "code": "the code", "requesterWebid": "who wants to join", "circleAddress": "the address in the circle", "circleAddressProof": "the proof for that address", "mustKeepSharedPod": "only if its pod reaches them", "refuseWith": "the refusal to give"}
   },
   "recordRemoteRedemption": {
@@ -304,23 +304,23 @@
     "params": {"groupId": "which circle", "memberWebid": "which member", "role": "admin or member", "proposalId": "for which proposal", "policyVersion": "for which version of the rules"}
   },
   "removeMember": {
-    "what": "Remove a member from the circle; the key changes.",
+    "what": "As admin, remove a member from the circle; they are told and the key changes.",
     "params": {"groupId": "which circle", "memberWebid": "which member", "memberStableId": "which member", "reason": "why", "policy": "under which rule", "proposalId": "for which proposal", "policyVersion": "for which version of the rules"}
   },
   "listGroupRoster": {
-    "what": "Show a circle's member list.",
+    "what": "Machinery: the addresses of a circle's members, for sending to them.",
     "params": {"groupId": "which circle"}
   },
   "getCurrentMembershipCode": {
-    "what": "Show the code to invite someone.",
+    "what": "Show the current code to invite someone to the circle (admin, or members where the rules allow).",
     "params": {"groupId": "which circle", "code": "which invite: what became of it"}
   },
   "rotateMyGroupCode": {
-    "what": "Make a new invite code; the old one stops working.",
+    "what": "As admin, make a new invite code; the old one stops working.",
     "params": {"groupId": "which circle", "inviteExpiresInHours": "for how many hours an invite holds", "maxRedemptions": "how often it works"}
   },
   "editGroupRules": {
-    "what": "Change a circle's rules.",
+    "what": "As admin, change the circle's rules: every member gets the new version.",
     "params": {"groupId": "which circle", "rules": "the rules", "proposalId": "for which proposal", "policyVersion": "for which version of the rules"}
   },
   "recordGroupRulesUpdate": {
@@ -340,7 +340,7 @@
     "params": {"groupId": "which circle", "text": "what it says"}
   },
   "whoAmI": {
-    "what": "Show who you are on this device.",
+    "what": "Show your id and key on this device (for the app, not a profile).",
     "params": {}
   },
   "addContactFromQr": {
@@ -348,31 +348,31 @@
     "params": {"linkToken": "through which link", "payload": "what the code holds", "persona": "through which persona", "revealPreset": "how much they see of you", "pointsChosen": "their local points you chose for them"}
   },
   "acceptResponder": {
-    "what": "Choose someone who responded to your post.",
+    "what": "Choose someone who responded to your post; the post is then closed.",
     "params": {"requestId": "which post", "responderWebid": "who"}
   },
   "broadcastCircleGovernance": {
-    "what": "Send a proposal or vote to the circle.",
+    "what": "Machinery: pass an already signed proposal or vote on to the circle's members.",
     "params": {"groupId": "which circle", "event": "what happened", "msgId": "the message's mark", "ts": "when"}
   },
   "broadcastCircleKeyStatement": {
-    "what": "Send a new circle key to the members.",
+    "what": "Machinery: pass a signed key change on to the members who get the key.",
     "params": {"groupId": "which circle", "event": "what happened", "msgId": "the message's mark", "ts": "when", "only": "only to whom"}
   },
   "broadcastCircleMembership": {
-    "what": "Send a membership change to the circle.",
+    "what": "Machinery: pass a signed membership change on to the circle's members.",
     "params": {"groupId": "which circle", "event": "what happened", "msgId": "the message's mark", "ts": "when"}
   },
   "broadcastCircleChatStatement": {
-    "what": "Send a signed chat message to the circle.",
+    "what": "Machinery: pass an already signed chat message on to the circle's members.",
     "params": {"groupId": "which circle", "event": "what happened", "msgId": "the message's mark", "ts": "when"}
   },
   "broadcastCircleItems": {
-    "what": "Send a change to an item to the circle.",
+    "what": "Machinery: pass a signed change to an item on to the circle's members.",
     "params": {"groupId": "which circle", "event": "what happened", "msgId": "the message's mark", "ts": "when"}
   },
   "broadcastCircleMedia": {
-    "what": "Send a file posted in the circle to its members, once.",
+    "what": "Machinery: pass a posted file's sealed bytes on to the circle's members, once.",
     "params": {"groupId": "which circle", "key": "the file's mark", "sealed": "the sealed file", "fromActor": "from whom", "msgId": "the message's mark", "to": "to whom", "ts": "when"}
   },
   "askCircleMedia": {
@@ -380,11 +380,11 @@
     "params": {"groupId": "which circle", "key": "the file's mark", "digest": "the file's fingerprint, as the post names it", "to": "to whom"}
   },
   "broadcastCircleRecipe": {
-    "what": "Send a shared template to the members.",
+    "what": "Machinery: pass a shared template on to the circle's members.",
     "params": {"groupId": "which circle", "recipe": "the template", "fromActor": "from whom", "msgId": "the message's mark", "ts": "when"}
   },
   "broadcastCircleAddresses": {
-    "what": "Tell the circle at which address this device can be reached.",
+    "what": "Machinery: tell the circle the proven addresses of its members' devices.",
     "params": {"groupId": "which circle", "announcements": "the addresses with proof", "to": "to whom", "msgId": "the message's mark", "ts": "when"}
   },
   "recordCircleAddressAnnouncement": {

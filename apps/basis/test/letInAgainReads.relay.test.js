@@ -38,13 +38,14 @@ describe('put out of a sealed circle and let in again on the same address', () =
     await bindCircleAddresses(nodes, groupId);
     const p = await openSealed(anna, groupId, { vault: new VaultMemory(), pod: newPod() });
     const priv = (n) => n.agent.circleSealingKeyPairFor(groupId).privateKey;
-    const danSeals = () => strategyFromKeyLog({ events: dan.keyEventStore.list(groupId), groupId, posture: 'p2', privateKey: priv(dan) }).seal('soup');
+    // Dan's strategy is null while no key event he can OPEN reached him: a key event that arrived is not yet one he holds
+    const danStrategy = () => strategyFromKeyLog({ events: dan.keyEventStore.list(groupId), groupId, posture: 'p2', privateKey: priv(dan) });
+    const danSeals = () => danStrategy()?.seal('soup') ?? null;
     const beaReads = (text) => {
       try { return openAcrossKeyChain(text, readKeyChain(bea.keyEventStore.list(groupId), { groupId, opener: makeOpener(priv(bea)) })) === 'soup'; } catch { return false; }
     };
     const soon = (check, what) => until(async () => ((await check()) ? true : null), { timeout: 20_000, step: 100 }).then((r) => expect(r, what).toBe(true));
-    await soon(() => [bea, dan].every((n) => n.keyEventStore.list(groupId).length), 'the first key never came');
-    expect(beaReads(danSeals()), 'she did not read to begin with: this proves nothing').toBe(true);
+    await soon(() => beaReads(danSeals()), 'the first key never reached both Dan and Bea (she did not read to begin with: this proves nothing)');
 
     const address = memberSealingPubKey(bea, groupId);
     const listed = async () => (await p.controlAgent.keyStore.read()).recipients.includes(address);
@@ -56,7 +57,9 @@ describe('put out of a sealed circle and let in again on the same address', () =
     expect(out.revoked, JSON.stringify(out)).toBe(true);
     await soon(async () => { await anna.circleControlAgentRouter.audienceRound(groupId); return !(await listed()); }, 'she was never taken out of the key');
     await soon(() => dan.keyEventStore.list(groupId).some((e) => !e.recipients.includes(address)), 'the new key never reached the others');
-    expect(beaReads(danSeals()), 'put out, and she still reads').toBe(false);
+    const sealedAfter = danSeals();
+    expect(sealedAfter, 'Dan holds no key he seals with: her not reading would prove nothing').toBeTruthy();
+    expect(beaReads(sealedAfter), 'put out, and she still reads').toBe(false);
 
     expect((await pin(anna, 'rotateMyGroupCode', { groupId })).code, 'no new invite').toBeTruthy();   // the old one refuses her
     const again = await joinExistingCircle(anna, bea, { groupId, handle: 'bea' });

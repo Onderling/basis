@@ -74,3 +74,22 @@ describe('one reading of a circle\'s apps (policy.apps), for every shell', () =>
     expect([...scopeCatalogueToApps(makeCatalogue(), undefined).opsById.values()].map((e) => e.appOrigin).sort()).toEqual(['household', 'pinboard', 'tasks']);
   });
 });
+
+describe('the bot catalogue\'s app scope (circleCatalogueApps, web and phone)', () => {
+  it('unset: every circle app and the extension mappings; []: none; a list: only those of them', async () => {
+    const { circleCatalogueApps } = await import('../../src/v2/circleCatalogueScope.js');
+    const { DEFAULT_CIRCLE_ORIGINS } = await import('../../src/v2/circleSources.js');
+    expect(circleCatalogueApps(null)).toEqual(DEFAULT_CIRCLE_ORIGINS);
+    expect(circleCatalogueApps({ apps: null }, ['ext1'])).toEqual([...DEFAULT_CIRCLE_ORIGINS, 'ext1']);
+    // the web once read [] as all and fell back to all when nothing matched: both are none now
+    expect(circleCatalogueApps({ apps: [] }, ['ext1'])).toEqual([]);
+    expect(circleCatalogueApps({ apps: ['basis'] })).toEqual([]);
+    expect(circleCatalogueApps({ apps: ['tasks', 'ext1'] }, ['ext1'])).toEqual(['tasks', 'ext1']);
+    // what the bot and the slash-suggest then hold
+    const scoped = (policy) => [...scopeCatalogueToApps(makeCatalogue(), circleCatalogueApps(policy)).opsById.keys()].sort();
+    expect(scoped({})).toEqual(['addItem', 'addTask', 'markReturned']);
+    expect(scoped({ apps: [] })).toEqual([]);
+    expect(scoped({ apps: ['tasks'] })).toEqual(['addTask']);
+    expect(scopeCatalogueToApps(makeCatalogue(), circleCatalogueApps({ apps: [] })).commandMenu).toEqual([]);
+  });
+});

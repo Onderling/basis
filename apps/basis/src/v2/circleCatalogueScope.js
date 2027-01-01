@@ -17,9 +17,9 @@ import { inScope } from '@onderling/app-manifest';
 
 /**
  * A circle's apps as the admin set them (`policy.apps`), or null when the admin set none. UNSET is the default set (every
- * circle app); an EXPLICIT empty list is none: the admin switched every app off, and nothing widens it back to all. The
- * web read an empty list as all, the phone as none; no decision said which, so the two are kept apart. The one
- * reading every shell uses. (The circle bot's tool list, `circleBotPolicy`, is a different reading and stays its own.)
+ * circle app); an EXPLICIT empty list is none: the admin switched every app off, and nothing widens it back to all
+ * (coordinator ruling, DECISIONS-FOR-REVIEW 2026-12-31 13:35; the web read an empty list as all, the phone as none).
+ * The one reading every shell uses, the circle bot's tool list (`circleBotPolicy`) and the invite included.
  * @param {{apps?: string[]|null}|null} policy
  * @returns {string[]|null}
  */
@@ -31,6 +31,22 @@ export function circleAppsNarrowing(policy) {
 /** The circle apps that are on: the admin's list (empty = none), or every circle app when the admin set none. */
 export function circleAppsOn(policy) {
   return circleAppsNarrowing(policy) ?? DEFAULT_CIRCLE_ORIGINS;
+}
+
+/**
+ * The app origins a circle's bot catalogue (tools and slash-suggest) is scoped to: every circle app plus `extraOrigins`
+ * (accepted extension mappings) when the circle set no apps; only those of them it lists when it did; none for an
+ * empty list. A list that names no app it can compose is none too, never a fall back to all.
+ * @param {{apps?: string[]|null}|null} policy
+ * @param {string[]} [extraOrigins]
+ * @returns {string[]}
+ */
+export function circleCatalogueApps(policy, extraOrigins = []) {
+  const base = [...new Set([...DEFAULT_CIRCLE_ORIGINS, ...(Array.isArray(extraOrigins) ? extraOrigins : [])])];
+  const narrowed = circleAppsNarrowing(policy);
+  if (!narrowed) return base;
+  const want = new Set(narrowed);
+  return base.filter((a) => want.has(a));
 }
 
 /**

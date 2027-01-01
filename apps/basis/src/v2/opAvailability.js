@@ -45,7 +45,7 @@
  *
  * Precedence is DENY-WINS and hidden beats greyed (Frits, 2026-08-28: *"'deny wins' has been a good
  * default so far"*). Stated rather than inherited by accident, because the gates disagree about
- * defaults — an empty `policy.apps` means ALL, an absent `requires` means ALLOWED.
+ * defaults — an unset `policy.apps` means ALL (an empty list means none), an absent `requires` means ALLOWED.
  */
 
 import { circleAppsNarrowing } from './circleCatalogueScope.js';

@@ -21,6 +21,7 @@ import { normalizeDriverKind, REVEAL_PRESETS, isRevealPreset } from '@onderling/
 export { REVEAL_PRESETS };
 
 import { buildJoinConsentModel, optOutsFromDeclined } from '../../v2/circleConsent.js';
+import { circleAppsNarrowing } from '../../v2/circleCatalogueScope.js';
 import { endpointToDialForInvite } from '../../v2/connectionPoints.js';
 import { personaPresetKeys } from '../../v2/memberCards.js';
 import { newPersonaArgs } from '../../v2/newPersona.js';
@@ -244,7 +245,8 @@ export function buildJoinConsent({ state, sources } = {}) {
     state.capabilityOptOuts = [];
     return state;
   }
-  const policy = { apps: Array.isArray(inv?.apps) ? inv.apps : null, capabilities: template };
+  // an older invite without the field reads as every app; an embedded [] as none (circleAppsNarrowing)
+  const policy = { apps: circleAppsNarrowing(inv), capabilities: template };
   state.consentModel = buildJoinConsentModel(Array.isArray(sources) ? sources : [], policy, {
     optOuts: state.capabilityOptOuts,
   });

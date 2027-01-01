@@ -505,7 +505,8 @@ describe('a stranger a restored circle asked back', () => {
 
 describe('an address its member retired', () => {
   // anna moved to a next address and retired the one she left; a lost device of hers still holds that key
-  const annaMoved = { webid: 'anna', pubKey: 'anna-identity', circleAddress: 'anna-next', circleAddressProof: 'anna-proof', retiredAddresses: [{ address: 'anna-left', atSeq: 7 }] };
+  // (`held`: the fold's word that the address stood on her own row, deriveRoster.js)
+  const annaMoved = { webid: 'anna', pubKey: 'anna-identity', circleAddress: 'anna-next', circleAddressProof: 'anna-proof', retiredAddresses: [{ address: 'anna-left', atSeq: 7, held: true }] };
   const make = (more = {}) => {
     const refused = [];
     const auth = createCircleSenderAuthorization({ onRefused: (info) => refused.push(info), ...more });
@@ -517,7 +518,7 @@ describe('an address its member retired', () => {
     const { auth, refused } = make();
     const verdict = askSenderAuthorizer(auth.authorizeSender, { senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE, id: 'e1' });
     expect(verdict).toEqual({ allow: false, reason: SENDER_REASON.RETIRED });   // no `stale`, no bucket: the secure agent parks only a stale one
-    expect(refused.map((r) => [r.reason, r.circleId, r.from])).toEqual([[SENDER_REASON.RETIRED, 'circle', 'anna-left']]);
+    expect(refused.map((r) => [r.reason, r.circleId, r.from, r.retiredBy]), 'with the member who retired it').toEqual([[SENDER_REASON.RETIRED, 'circle', 'anna-left', 'anna']]);
     expect([auth.refusedRetired, auth.refusedStrangers]).toEqual([1, 0]);
     // a stranger is still held for its one more judgement, as before
     expect(auth.authorizeSender({ senderKey: 'mallory-key', from: 'mallory-key', ownAddress: OURS_IN_CIRCLE })).toMatchObject({ allow: false, stale: true, reason: SENDER_REASON.STRANGER });
@@ -544,6 +545,58 @@ describe('an address its member retired', () => {
     const { auth } = make();
     auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [member('bram')] });
     expect(auth.authorizeSender({ senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE })).toMatchObject({ allow: false, stale: true, reason: SENDER_REASON.STRANGER });
+  });
+
+  it('counts only for an address its author\'s own row held: nobody gets a newcomer\'s address refused as retired', () => {
+    // mallory, a member, names in a retirement of his own an address that was never his: nina's, who is about to join
+    const mallory = { ...member('mallory'), retiredAddresses: [{ address: 'nina-in-circle', atSeq: 3 }] };
+    const refused = [];
+    const auth = createCircleSenderAuthorization({ onRefused: (info) => refused.push(info) });
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [mallory, member('bram')] });
+    // her first envelope, before this device read her row: a stranger's, held for one more judgement (and asked back), as ever
+    expect(auth.authorizeSender({ senderKey: 'nina-in-circle', from: 'nina-in-circle', ownAddress: OURS_IN_CIRCLE })).toMatchObject({ allow: false, stale: true, reason: SENDER_REASON.STRANGER });
+    expect(auth.snapshotFor(OURS_IN_CIRCLE).retired).toEqual([]);
+    expect(refused.filter((r) => r.reason === SENDER_REASON.RETIRED)).toEqual([]);
+    // she is on the roster: admitted
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [mallory, member('bram'), member('nina')] });
+    expect(auth.authorizeSender({ senderKey: 'nina-in-circle', ownAddress: OURS_IN_CIRCLE }).allow).toBe(true);
+    // she moves on without retiring it: it is off her row, and mallory's word still does not make it a retired one
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [mallory, member('bram'), { ...member('nina'), circleAddress: 'nina-next' }] });
+    expect(auth.authorizeSender({ senderKey: 'nina-in-circle', from: 'nina-in-circle', ownAddress: OURS_IN_CIRCLE })).toMatchObject({ allow: false, stale: true, reason: SENDER_REASON.STRANGER });
+  });
+
+  it('counts for an address this door itself read as live on that member\'s row, also when the fold does not mark it', () => {
+    const auth = createCircleSenderAuthorization();
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [{ ...annaMoved, circleAddress: 'anna-left', retiredAddresses: [] }, member('bram')] });
+    expect(auth.authorizeSender({ senderKey: 'anna-left', ownAddress: OURS_IN_CIRCLE }).allow).toBe(true);
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [{ ...annaMoved, retiredAddresses: [{ address: 'anna-left', atSeq: 7 }] }, member('bram')] });
+    expect(auth.authorizeSender({ senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE })).toEqual({ allow: false, reason: SENDER_REASON.RETIRED });
+    // forgotten with the circle
+    auth.forgetCircleSenders('circle');
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [{ ...annaMoved, retiredAddresses: [{ address: 'anna-left', atSeq: 7 }] }, member('bram')] });
+    expect(auth.authorizeSender({ senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE })).toMatchObject({ allow: false, stale: true, reason: SENDER_REASON.STRANGER });
+  });
+
+  it('where no roster is recorded (the only other member shows no live address) it is refused plainly too, before the ask-back', () => {
+    const refused = []; const unrecorded = [];
+    const auth = createCircleSenderAuthorization({
+      onRefused: (info) => refused.push(info),
+      askedBack: () => true,   // an ask to every address is open: the retired one is not let in as its answer
+      onUnrecordedSender: ({ from }) => unrecorded.push(from),
+    });
+    auth.noteCircleAddress('circle', OURS_IN_CIRCLE);
+    // anna retired the one address she had here and her row shows no other key: nothing to record (a circle of one, to the door)
+    expect(auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [{ webid: 'anna', retiredAddresses: [{ address: 'anna-left', atSeq: 7, held: true }] }] })).toBe(0);
+    expect(auth.snapshotFor(OURS_IN_CIRCLE), 'the scene: no record').toBeNull();
+    expect(askSenderAuthorizer(auth.authorizeSender, { senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE, id: 'e1' })).toEqual({ allow: false, reason: SENDER_REASON.RETIRED });
+    expect(refused.map((r) => [r.reason, r.circleId, r.retiredBy])).toEqual([[SENDER_REASON.RETIRED, 'circle', 'anna']]);
+    expect(unrecorded, 'never handed to the ask-back').toEqual([]);
+    expect(auth.refusedRetired).toBe(1);
+    // any other address there: as before (let in as the awaited answer here, since every ask is open in this scene)
+    expect(auth.authorizeSender({ senderKey: 'anna-next', from: 'anna-next', ownAddress: OURS_IN_CIRCLE })).toMatchObject({ allow: true, reason: SENDER_REASON.ASKED_BACK });
+    // a read that fails (no rows) keeps what was read before
+    auth.recordCircleRoster({ circleId: 'circle', ownAddress: OURS_IN_CIRCLE, members: [] });
+    expect(auth.authorizeSender({ senderKey: 'anna-left', from: 'anna-left', ownAddress: OURS_IN_CIRCLE })).toEqual({ allow: false, reason: SENDER_REASON.RETIRED });
   });
 
   it('at an address of ours we moved off and still listen at, the same', () => {

@@ -26,6 +26,7 @@
  */
 
 import { makeGovernanceCatchUp } from './governanceCatchUp.js';
+import { liveAddressesOf } from './catchUpTargets.js';
 import { missingAddressHooks } from './missingAddresses.js';
 import { ownAnnouncementFor } from './circleAddressAnnounce.js';
 import { makeCircleReportPeerHandler } from './circleLogReceiver.js';
@@ -511,7 +512,16 @@ export function buildCircleLanes({
   askWith({ ...catchUps, membership: memberLane }, { gov: govRail, membership: agent.membershipRail, key: agent.keyRail, task: agent.itemsRail, chat: agent.chatRail });
   // A circle that refused a member's envelope because the key was not on its roster yet is pulled once when the roster
   // gains a key: every lane, since every fan shares that gap (a line, a list item, a vote); catchUpAfterRefusal.js decides when.
-  agent.setCatchUpAfterRefusal?.((circleId) => pullCircleLanes(catchUps, circleId, { callSkill: (...a) => agent.callSkill(...a) }));
+  // An address a member retired is not waited for: its refusal pulls from that member's live addresses only, and the
+  // window between two such pulls grows while the lanes hold no more than before (`progressOf`).
+  const callSkillOfAgent = (...a) => agent.callSkill(...a);
+  const laneRails = [govRail, agent.membershipRail, agent.keyRail, agent.itemsRail, agent.chatRail];
+  agent.setCatchUpAfterRefusal?.(
+    (circleId, { members = null } = {}) => (Array.isArray(members)
+      ? pullCircleLanesFromMembers(catchUps, circleId, members, { callSkill: callSkillOfAgent, ownAddress: (() => { try { return agent.circleAddressFor?.(circleId) ?? null; } catch { return null; } })() })
+      : pullCircleLanes(catchUps, circleId, { callSkill: callSkillOfAgent })),
+    { progressOf: (circleId) => laneRails.map((rail) => { try { return rail?.storedStatements?.(circleId)?.length ?? 0; } catch { return 0; } }).join('/') },
+  );
 
   return {
     handlers,
@@ -550,6 +560,24 @@ export function spineCatchUp(lanes, defaultCallSkill) {
     for (const lane of lanesFor) { try { asked += (await lane.requestCircle(circleId, { callSkill: callSkill ?? defaultCallSkill, ...counted(lane), ...(lane === key && onTargets ? { onTargets } : {}) }))?.requested ?? 0; } catch { /* next */ } }
     return { asked };
   };
+}
+
+/**
+ * Pull `JOIN_PULL_LANES` for one circle from the LIVE ADDRESSES OF THE NAMED MEMBERS only, never this device's own
+ * address. `{asked}`: how many requests went out (0: those members show no live address here).
+ */
+export async function pullCircleLanesFromMembers(catchUps, circleId, members, { callSkill, ownAddress = null } = {}) {
+  let rows = [];
+  try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { return { asked: 0 }; }
+  const named = new Set(Array.isArray(members) ? members : []);
+  const addresses = [...new Set((Array.isArray(rows) ? rows : []).filter((m) => named.has(m?.webid)).flatMap(liveAddressesOf))].filter((a) => a !== ownAddress);
+  let asked = 0;
+  for (const k of JOIN_PULL_LANES) {
+    for (const address of addresses) {
+      try { if (typeof catchUps?.[k]?.requestFrom === 'function') { await catchUps[k].requestFrom(address, circleId); asked += 1; } } catch { /* the next lane */ }
+    }
+  }
+  return { asked };
 }
 
 /** Pull `JOIN_PULL_LANES` for one circle from the members this device knows; a missing or failing lane stops none. */

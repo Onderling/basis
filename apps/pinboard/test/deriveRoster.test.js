@@ -251,7 +251,7 @@ describe('deriveRoster', () => {
       });
       const b = roster.find((m) => m.webid === 'B');
       expect(b.circleAddresses).toEqual([addrOf(1)]);
-      expect(b.retiredAddresses).toEqual([{ address: addrOf(2), atSeq: 77 }]);
+      expect(b.retiredAddresses).toEqual([{ address: addrOf(2), atSeq: 77, held: true }]);
       // the earliest revocation position wins; an unknown position retires without a position
       const twice = deriveRoster({
         redemptions: [redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1), circleAddresses: [{ address: addrOf(2), proof: proofOf(2) }] })],
@@ -260,7 +260,7 @@ describe('deriveRoster', () => {
           { kind: 'address-revoke', author: 'B', subject: addrOf(2), atSeq: 70 },
         ],
       });
-      expect(twice.find((m) => m.webid === 'B').retiredAddresses).toEqual([{ address: addrOf(2), atSeq: 70 }]);
+      expect(twice.find((m) => m.webid === 'B').retiredAddresses).toEqual([{ address: addrOf(2), atSeq: 70, held: true }]);
     });
 
     it('the LOSS TAKEOVER: a revoked PRIMARY hands the slot to the first surviving address', () => {
@@ -287,6 +287,26 @@ describe('deriveRoster', () => {
       });
       expect(roster.find((m) => m.webid === 'B').circleAddresses).toEqual([addrOf(1)]);
       expect(roster.find((m) => m.webid === 'C').circleAddresses).toEqual([addrOf(3)]);
+    });
+
+    it('a retirement that names an address its author never held is listed WITHOUT `held`; one of their own carries it', () => {
+      const roster = deriveRoster({
+        redemptions: [
+          redemption({ redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1) }),
+          redemption({ redeemedBy: 'C', circleAddress: addrOf(3), circleAddressProof: proofOf(3, 'C'), circleAddresses: [{ address: addrOf(4), proof: proofOf(4, 'C') }] }),
+        ],
+        // C retires an address of their own, B's address, and one nobody holds yet (a newcomer's, say)
+        spineStatements: [
+          { kind: 'address-revoke', author: 'C', subject: addrOf(4), atSeq: 5 },
+          { kind: 'address-revoke', author: 'C', subject: addrOf(1), atSeq: 6 },
+          { kind: 'address-revoke', author: 'C', subject: addrOf(9), atSeq: 7 },
+        ],
+      });
+      // what the sender check reads (circleSenderAuthorization.js): only the first is an address C's row held
+      expect(roster.find((m) => m.webid === 'C').retiredAddresses).toEqual([
+        { address: addrOf(4), atSeq: 5, held: true }, { address: addrOf(1), atSeq: 6 }, { address: addrOf(9), atSeq: 7 },
+      ]);
+      expect(roster.find((m) => m.webid === 'B').retiredAddresses, 'B retired nothing').toBeUndefined();
     });
 
     it('a member whose EVERY address is revoked keeps the row, loses the address keys', () => {

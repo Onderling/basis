@@ -5,6 +5,7 @@
  * is the ceremony's.
  */
 import { ownCircleAddressAnnouncement, deriveCircleAddress, signCircleLinkFromSeed, deriveCircleRoot, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '@onderling/core';
+import { liveAddressesOf } from '../../v2/catchUpTargets.js';
 
 /** Written to a connection for at least one member, or nobody to tell. A message HELD for later counts as sent in the
  *  fan's own count, not here: it may never leave this device. */
@@ -59,11 +60,12 @@ export function createLeftAddressKeys({ formerCircleAddressFor, previousIdentity
  *   place where it can (the previous root's), and says whether it holds it now: only then can it speak from there
  * @param {(to: string, payload: object, opts: object) => Promise<any>} [a.send]  the agent's send to one member address
  *   (its send gate), for the one announcement that names the address it must speak as
+ * @param {(address: string) => boolean} [a.holds]  whether this device holds the key of an address of ours
  */
 export function createAddressIntroductions({
   personas, pidOf, circleSelfRef, circleAddressFor, callSkill, rootMove, speakAsHeard, currentAddressAnnouncement,
   memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit, sayByThePoint = async () => null, otherEpochs, holdLeft,
-  send = null,
+  send = null, holds = () => true,
 }) {
   /** The proven announcement of the address the next circle root gives in a circle, or null. */
   const nextAnnouncement = (c, seed) => ownCircleAddressAnnouncement({
@@ -212,58 +214,83 @@ export function createAddressIntroductions({
   /**
    * THE PRESENT ADDRESS, SAID ONCE MORE AROUND THE RETIREMENT OF ONE THIS DEVICE NO LONGER PRESENTS. A member that folds
    * the retirement before it took the present address refuses the old one and knows no other, and this device may have
-   * nothing more to say to it until its next start. Live announce only, to every member, each from the address that
-   * member is spoken to from (speakAsHeard.js):
-   *  - `before`: right before the retirement is said, so to a member still spoken to from the old address it travels as
-   *    that address, ahead of the retirement (the hold keeps that order per peer and per address of ours);
-   *  - `after`: once, when the retirement has left or another device of the person said it, AS THE PRESENT ADDRESS and
-   *    no other (`requireSendAs`). Not as the address speakAsHeard picks: a member whose envelope to the old address
+   * nothing more to say to it until its next start. Live announce only, to every member:
+   *  - `before`: right before the retirement is said, through the circle's fan, so each member gets it from the address
+   *    it is spoken to from (speakAsHeard.js): to a member still spoken to from the old address it travels as that
+   *    address, ahead of the retirement (the hold keeps that order per peer and per address of ours);
+   *  - `after`: when the retirement has left or another device of the person said it, AS THE PRESENT ADDRESS and no
+   *    other (`requireSendAs`). Not as the address speakAsHeard picks: a member whose envelope to the old address
    *    lands after the retirement was said counts there as one that has not folded it and is spoken to as the old
    *    address again, while one that has folded it refuses that address, and the announcement with it. A member that
    *    admits the present address: no change. One that does not refuses a stranger and asks it back
    *    (restoredCircleAskBack.js), which brings the address with its proofs. A send that names its address is not held
    *    for a member that is away: that member gets the one before the retirement, held ahead of it.
-   * Each once per retirement in one run. Never the retirement's condition: it fails in silence, and the retirement goes on.
+   * EACH ONCE PER CIRCLE AND PRESENT ADDRESS in one run, not once per retired address: a device that takes in many past
+   * retirements (a start, a catch-up) says its address once, not once for each. The mark is set only when a send
+   * reached someone; one that reached nobody is tried again at the next retirement. Never the retirement's condition:
+   * it fails in silence, and the retirement goes on.
    */
-  const toldBefore = new Set();  // `${circleId}|${retired}`: said before that retirement, in this run
-  const toldAfter = new Set();   // …and after it
-  const tellPresent = async (circleId, retired) => {
-    if (!circleAddressFor(circleId) || circleAddressFor(circleId) === retired) return false;   // it still stands there
+  const told = { before: new Set(), after: new Set() };   // `${circleId}|${present}`: said and reached someone, in this run
+  const telling = new Set();                              // …and being said now
+  const oncePerPresent = async (when, circleId, retired, say) => {
+    const present = circleAddressFor(circleId);
+    if (!present || present === retired) return false;   // it still stands there
+    const id = `${circleId}|${present}`;
+    // none before a retirement once one was said after another: the members have it as the present address already
+    if (told[when].has(id) || told.after.has(id) || telling.has(`${when}|${id}`)) return false;
+    telling.add(`${when}|${id}`);
+    try {
+      const reachedSomeone = (await say(circleId, present)) === true;
+      if (reachedSomeone) told[when].add(id);
+      return reachedSomeone;
+    } catch { return false; } finally { telling.delete(`${when}|${id}`); }
+  };
+  /** Through the circle's fan: each member from the address it is spoken to from. True when it was written to one, or
+   *  is held for one (the hold hands it on ahead of the retirement, which is what this one is for). */
+  const tellByFan = async (circleId) => {
     const ann = currentAddressAnnouncement(circleId);
     if (!ann) return false;
-    return reached(await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: circleId, announcements: [ann] }));
+    const fan = await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: circleId, announcements: [ann] });
+    return !fan?.error && (fan?.outcomes ?? []).some((o) => o?.outcome === 'written' || String(o?.outcome ?? '').startsWith('held'));
   };
-  /** The present announcement to every address of every other member, each as the present address. True when one left. */
-  const tellAsPresent = async (circleId) => {
-    const present = circleAddressFor(circleId);
-    const ann = present && typeof send === 'function' ? currentAddressAnnouncement(circleId) : null;
+  /**
+   * To every live address of every other member, each AS THE PRESENT ADDRESS. True when one left. Not pinboard's
+   * `broadcastCircleAddresses`: that fan sends through the agent's circle send, which picks the sender address per
+   * member (speakAsHeard.js) and has no way to be told the one address a send must leave as. So this goes to the send
+   * gate itself, over the same rows and the same live addresses a catch-up asks (`liveAddressesOf`).
+   */
+  const tellAsPresent = async (circleId, present) => {
+    const ann = typeof send === 'function' ? currentAddressAnnouncement(circleId) : null;
     if (!ann) return false;
     const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
-    const to = new Set();
-    for (const m of rows) {
-      if (m?.webid === circleSelfRef(circleId)) continue;
-      for (const a of [m?.circleAddress].concat(m?.circleAddresses ?? [])) { if (typeof a === 'string' && a) to.add(a); }
-    }
+    const to = new Set(rows.filter((m) => m?.webid !== circleSelfRef(circleId)).flatMap(liveAddressesOf));
     const sent = await Promise.all([...to].map((address) => Promise.resolve(send(address, {
       subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [ann], msgId: `present:${present}:${address}:${Date.now()}`, ts: Date.now(),
-    }, { circleId, sendAs: present, requireSendAs: true, guarantee: 'now' })).then((r) => !(r?.reason && r.delivered === false), () => false)));
+    }, { circleId, sendAs: present, requireSendAs: true, guarantee: 'now' })).then((r) => r?.delivered !== false && r?.held !== true, () => false)));
     return sent.some(Boolean);
   };
   const aroundRetirement = {
-    before: (circleId, retired) => {
-      // once: a retirement said a second time (the kept one, then the one signed anew at the next address) has left already
-      const id = `${circleId}|${retired}`;
-      if (toldBefore.has(id) || toldAfter.has(id)) return Promise.resolve(false);
-      toldBefore.add(id);
-      return tellPresent(circleId, retired).catch(() => false);
-    },
-    after: (circleId, retired) => {
-      const id = `${circleId}|${retired}`;
-      if (toldAfter.has(id) || circleAddressFor(circleId) === retired) return Promise.resolve(false);
-      toldAfter.add(id);
-      return tellAsPresent(circleId).catch(() => false);
-    },
+    before: (circleId, retired) => oncePerPresent('before', circleId, retired, tellByFan),
+    after: (circleId, retired) => oncePerPresent('after', circleId, retired, tellAsPresent),
+  };
+  /**
+   * THE PRESENT ADDRESS AGAIN TO ONE MEMBER, AS THE PRESENT ADDRESS, when that member is spoken to from an address this
+   * device RETIRED (speakAsHeard.js `spokenFromRetired`): it wrote there after the retirement was said, which a request
+   * of its own that crossed the retirement does as well. The agent's re-introduction goes out as that older address; a
+   * member that has folded the retirement refuses whatever it says. The present one it refuses as a stranger's and
+   * asks back (restoredCircleAskBack.js), and that brings it. Called where the agent introduces its current address
+   * again (realAgent.js `introduceCurrentAgain`), so as often as that: at most once per interval per member. Not held
+   * for a member that is away: its next envelope to the old address says it again.
+   */
+  const againAsPresent = async (circleId, to) => {
+    const present = circleAddressFor(circleId);
+    const ann = present && typeof send === 'function' && speakAsHeard.spokenFromRetired(circleId, to, present, holds) ? currentAddressAnnouncement(circleId) : null;
+    if (!ann) return false;
+    const r = await send(to, {
+      subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [ann], msgId: `present:${present}:${to}:${Date.now()}`, ts: Date.now(),
+    }, { circleId, sendAs: present, requireSendAs: true, guarantee: 'now' });
+    return r?.delivered !== false && r?.held !== true;
   };
 
-  return { introduceNext, introduceLeftAgain, tellFromLeft, introduceWhereTheyAnswered, addressesBehind, aroundRetirement };
+  return { introduceNext, introduceLeftAgain, tellFromLeft, introduceWhereTheyAnswered, addressesBehind, aroundRetirement, againAsPresent };
 }

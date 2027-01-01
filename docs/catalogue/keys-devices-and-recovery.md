@@ -222,10 +222,12 @@ person's, and whether the device's lock lets the words be shown, are decided onc
   `apps/pinboard/test/deriveRosterAddressStatement.test.js`.
 - A member that folds the retirement before what the old address still carried ends where one that took them as sent
   does. The device's door refuses an address its member retired plainly (not held for a second judgement, not asked
-  back), and that refusal pulls the circle's lanes, at most once per window per circle; the rotation comes back from
-  the member's present address. Around a retirement the re-keyed device says its present address once more: before
-  it as the address each member still admits, and once after it as the present address, which a member that does not
-  know it asks back. Lives in `apps/basis/src/v2/circleSenderAuthorization.js`, `catchUpAfterRefusal.js` and
+  back; only an address that member's own row held counts, so nobody retires a newcomer's address for them), and that
+  refusal pulls the circle's lanes from that member's live addresses, at most once per window per circle, with a
+  window that grows while the pulls bring nothing; the rotation comes back from the member's present address. Around
+  a retirement the re-keyed device says its present address once more: before it as the address each member still
+  admits, and once after it as the present address, which a member that does not know it asks back; the answer to
+  that ask leaves as the address that was asked. Lives in `apps/basis/src/v2/circleSenderAuthorization.js`, `catchUpAfterRefusal.js` and
   `apps/basis/src/core/agent/addressIntroductions.js` (`aroundRetirement`). Proof:
   `apps/basis/test/retiredAddressEitherOrder.relay.test.js` (a circle of two, both orders),
   `apps/basis/test/v2/circleSenderAuthorization.test.js`, `apps/basis/test/v2/catchUpAfterRefusal.test.js`,

@@ -14,13 +14,20 @@
  * Each asserts the END STATE: B's row of A shows the next address, and B holds the rotation's key.
  *
  * What brings it, where the retirement came first:
- *   X  B's door refuses the old address as one its member retired, and that refusal pulls the circle's lanes
- *      (catchUpAfterRefusal.js `refusedRetired`); the rotation comes back from the next address, which B holds. Before
- *      that pull this case ended without the rotation: no key is gained after such a refusal, so nothing asked again.
+ *   X  B's door refuses the old address as one its member retired, and that refusal pulls the circle's lanes from A's
+ *      live address (catchUpAfterRefusal.js `refusedRetired`); the rotation comes back from the next address, which B
+ *      holds. Before that pull this case ended without the rotation: no key is gained after such a refusal, so
+ *      nothing asked again.
  *   Y  A also speaks as its next address after the start. B refuses that one as a stranger's and asks it back
  *      (restoredCircleAskBack.js); the answer brings the address, the roster gains a key, and the pull after a refusal
  *      brings the rotation. A says its present address once more around the retirement so that this does not wait for
  *      A to have something else to say (addressIntroductions.js `aroundRetirement`).
+ *
+ * And each with A REQUEST OF B'S THAT CROSSED THE RETIREMENT: B writes to the address it holds for A after A said the
+ * retirement and before B folds it. In Y that is the old address, so A takes B for a member that has not folded the
+ * retirement and speaks to it as the old address again, its answer to B's ask-back included: B admits that answer only
+ * from the address it asked, and never learned the next one. An ask-back is answered as the address it arrived at
+ * (governanceCatchUp.js), and A introduces its present address again as that address too.
  */
 import { describe, it, expect } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -114,6 +121,26 @@ async function cutOffInACircleOfTwo() {
       expect(await until(async () => ((await retiredAt(B)) ? true : null), { timeout: 15_000, step: 100 }), 'B folded the retirement').toBe(true);
       expect(await until(async () => ((await B.agent.mayServeCircle(old, G)) ? null : true), { timeout: 15_000, step: 50 }), 'B\'s door no longer admits the old address').toBe(true);
     };
+    /** A REQUEST OF B'S OWN CROSSES THE RETIREMENT: B asks the address it holds for A after A said the retirement and
+     *  before B folds it. A hears B at that address after its retirement left, so A takes B for a member that has not
+     *  folded it (speakAsHeard.js) and would go on speaking to B as the old address. */
+    const askAcross = async () => {
+      const before = toB.counts().held;
+      // what A hands the relay for B as its PRESENT address from here on (read off the frame, as a relay can)
+      let asPresent = 0;
+      const untap = relay.tapFrames((raw) => {
+        let e = null;
+        try { e = JSON.parse(String(raw))?.envelope ?? null; } catch { return; }
+        if (e?._from === now && [B.agent.circleAddressFor(G), B.pubKey].includes(e?._to)) asPresent += 1;
+      });
+      try {
+        await B.pullLanes(G);
+        expect(await until(() => (toB.counts().held > before ? true : null), { timeout: 20_000, step: 200 }), 'A answered B\'s request (the answer waits at the relay)').toBe(true);
+        // B's request came to an address A retired, so A introduces its present address again, AS THAT ADDRESS too: a
+        // member that has folded the retirement refuses whatever the old one says (realAgent.js `introduceCurrentAgain`)
+        expect(await until(() => (asPresent > 0 ? true : null), { timeout: 20_000, step: 200 }), 'A said something to B as its present address after B wrote to the retired one').toBe(true);
+      } finally { untap(); }
+    };
     /** The relay hands B what it kept, in the order it came. */
     const handOn = () => { const n = toB.release(); toB.set('pass'); return n; };
     /** Where B ends: A's next address on its row, and the rotation's key. */
@@ -128,7 +155,7 @@ async function cutOffInACircleOfTwo() {
         + `B's key versions ${JSON.stringify(B.keyEventStore.list(G).map((e) => e.version))}, A's ${JSON.stringify(again.keyEventStore.list(G).map((e) => e.version))}`;
       expect(ok, `B ends with the next address and the rotation (${state})`).toBe(true);
     };
-    return { announceNext, retireFirst, handOn, ends, close };
+    return { announceNext, retireFirst, askAcross, handOn, ends, close };
   } catch (err) { await close(); throw err; }
 }
 
@@ -163,6 +190,20 @@ describe('a retirement folded before what the old address still carried: the sam
   it('Y, the retirement first: B folds the retirement while it holds no other address for A, then the rest comes as the old address', async () => {
     const s = await cutOffInACircleOfTwo();
     try {
+      await s.retireFirst();
+      expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
+      await s.ends();
+    } finally { await s.close(); }
+  }, 300_000);
+
+  // B WROTE TO THE OLD ADDRESS AFTER ITS RETIREMENT WAS SAID (a request that crossed it on the way), then folds the
+  // retirement first. A now speaks to B as the old address, which B refuses. What still has to reach B as the NEXT
+  // address: the announcement after the retirement, and A's answer when B asks that address back.
+  for (const kind of ['X', 'Y']) it(`${kind}, the retirement first, after a request of B's that crossed it`, async () => {
+    const s = await cutOffInACircleOfTwo();
+    try {
+      if (kind === 'X') await s.announceNext();
+      await s.askAcross();
       await s.retireFirst();
       expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
       await s.ends();

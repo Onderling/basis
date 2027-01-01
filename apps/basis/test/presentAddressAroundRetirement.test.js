@@ -14,7 +14,7 @@ import { createSpeakAsHeard } from '../src/v2/speakAsHeard.js';
 
 const C = 'circle-1'; const OLD = 'old-address'; const NOW = 'now-address'; const BEA = 'bea-address'; const CAS = 'cas-address';
 
-function setup({ present = NOW, announcement = true } = {}) {
+function setup({ present = NOW, announcement = true, away = { is: false } } = {}) {
   const log = [];   // what left this device, in order
   const speakAsHeard = createSpeakAsHeard();
   // both members answered the old address before the move, so they are still spoken to from it
@@ -25,7 +25,7 @@ function setup({ present = NOW, announcement = true } = {}) {
     if (op === 'broadcastCircleAddresses') {
       const outcomes = rows.filter((r) => r.webid !== 'me').map((r) => {
         log.push({ says: 'address', address: args.announcements[0].circleAddress, to: r.circleAddress, as: speakAsHeard.speakAs(args.groupId, r.circleAddress, present, () => true) });
-        return { webid: r.webid, addr: r.circleAddress, outcome: 'written' };
+        return { webid: r.webid, addr: r.circleAddress, outcome: away.is ? 'peer-unreachable' : 'written' };
       });
       return { sent: outcomes.length, attempted: outcomes.length, errors: [], outcomes };
     }
@@ -35,7 +35,7 @@ function setup({ present = NOW, announcement = true } = {}) {
   // it may speak as leaves as that one; every other send as the address this member last wrote to
   const send = async (to, payload, o = {}) => {
     log.push({ says: 'address', address: payload.announcements[0].circleAddress, to, as: o.requireSendAs === true ? o.sendAs : speakAsHeard.speakAs(o.circleId, to, present, () => true) });
-    return { delivered: true };
+    return away.is ? { held: false, delivered: false, reason: 'peer-unreachable' } : { held: false, delivered: true };
   };
   const intros = createAddressIntroductions({
     personas: new Map(), pidOf: () => 'default', circleSelfRef: () => 'me', circleAddressFor: () => present, callSkill,
@@ -89,6 +89,27 @@ describe('the present address, said once more around the retirement of an addres
     expect(log).toEqual([{ says: 'address', address: NOW, to: BEA, as: NOW }, { says: 'address', address: NOW, to: CAS, as: NOW }]);
   });
 
+  it('many past retirements taken in at once (a start, a catch-up) say the present address once, not once for each', async () => {
+    const { intros, log } = setup();
+    const said = await Promise.all(['old-1', 'old-2', 'old-3', 'old-4', 'old-5'].map((retired) => intros.aroundRetirement.after(C, retired)));
+    expect(said.filter(Boolean), 'one of the five said it').toHaveLength(1);
+    expect(await intros.aroundRetirement.after(C, 'old-6'), 'and a sixth, later, does not').toBe(false);
+    expect(await intros.aroundRetirement.before(C, 'old-7'), 'nor one before a next retirement: the members have it as the present address').toBe(false);
+    expect(log).toEqual([{ says: 'address', address: NOW, to: BEA, as: NOW }, { says: 'address', address: NOW, to: CAS, as: NOW }]);
+  });
+
+  it('a saying that reached nobody is not counted as said: the next retirement says it again', async () => {
+    const away = { is: true };
+    const { intros, log } = setup({ away });
+    expect(await intros.aroundRetirement.before(C, OLD), 'the fan reached nobody').toBe(false);
+    expect(await intros.aroundRetirement.after(C, OLD), 'no send left').toBe(false);
+    const tried = log.length;
+    away.is = false;
+    expect(await intros.aroundRetirement.after(C, 'old-2')).toBe(true);
+    expect(log.slice(tried)).toEqual([{ says: 'address', address: NOW, to: BEA, as: NOW }, { says: 'address', address: NOW, to: CAS, as: NOW }]);
+    expect(await intros.aroundRetirement.after(C, 'old-3'), 'now it is said').toBe(false);
+  });
+
   it('a member that writes to the old address after its retirement was said is still told as the present address', async () => {
     // speakAsHeard takes such a member as one that has not folded the retirement and speaks to it as the old address
     // again. One that HAS folded it refuses that address, and the announcement said as it would be lost with it.
@@ -98,6 +119,17 @@ describe('the present address, said once more around the retirement of an addres
     expect(speakAsHeard.speakAs(C, BEA, NOW, () => true), 'the scene: she is spoken to as the old address again').toBe(OLD);
     expect(await intros.aroundRetirement.after(C, OLD)).toBe(true);
     expect(log).toEqual([{ says: 'address', address: NOW, to: BEA, as: NOW }, { says: 'address', address: NOW, to: CAS, as: NOW }]);
+  });
+
+  it('to one member spoken to from a retired address, the present address is said again as the present address; to any other member not', async () => {
+    const { intros, log, speakAsHeard } = setup();
+    expect(await intros.againAsPresent(C, BEA), 'spoken to from the old address, which is not retired').toBe(false);
+    speakAsHeard.retired(C, OLD);
+    expect(await intros.againAsPresent(C, BEA), 'not heard since the retirement: she is spoken to as the present address already').toBe(false);
+    speakAsHeard.heard(C, BEA, OLD);   // a request of hers that crossed the retirement
+    expect(await intros.againAsPresent(C, BEA)).toBe(true);
+    expect(await intros.againAsPresent(C, CAS)).toBe(false);
+    expect(log).toEqual([{ says: 'address', address: NOW, to: BEA, as: NOW }]);
   });
 
   it('says nothing while this device still presents the retired address, nor when it has no announcement; the retirement goes on', async () => {

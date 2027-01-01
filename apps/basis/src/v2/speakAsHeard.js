@@ -39,6 +39,8 @@ export const REINTRODUCE_EVERY_MS = param({ key: 'circle.reintroduceAddressEvery
  *   speakAs: (circleId: string, memberKey: string, current: string|null, holds: (address: string) => boolean) => string|null,
  *   moved: (circleId: string, address: string) => void,     this device switched off this address (a re-key)
  *   retired: (circleId: string, address: string) => void,   this device retired its own address (its address-revoke left)
+ *   spokenFromRetired: (circleId: string, memberKey: string, current: string|null, holds: (address: string) => boolean) => boolean,
+ *     the member is spoken to from an address this device retired (it wrote there after the retirement was said)
  *   reintroduceDue: (circleId: string, memberKey: string, current: string) => boolean,   true at most once per interval
  *   movedOff: (circleId: string) => string[],                 the own addresses this device switched off there, older first
  *   forget: (circleId: string) => void,
@@ -154,6 +156,14 @@ export function createSpeakAsHeard({ reintroduceEveryMs = REINTRODUCE_EVERY_MS, 
       if (!isStr(circleId) || !isStr(address)) return;
       seq += 1;
       sub(gone, circleId).set(address, seq);
+    },
+    // The member is spoken to from an address this device RETIRED: it wrote there after the retirement was said. That is
+    // read above as "it has not folded the retirement", and a request of its own that crossed the retirement on the way
+    // looks the same. If it has folded it, it refuses that address: the caller then also says what must arrive as the
+    // current one.
+    spokenFromRetired(circleId, memberKey, current, holds) {
+      const as = this.speakAs(circleId, memberKey, current, holds);
+      return isStr(as) && as !== current && gone.get(circleId)?.has(as) === true;
     },
     reintroduceDue(circleId, memberKey, current) {
       if (![circleId, memberKey, current].every(isStr)) return false;

@@ -5017,24 +5017,43 @@ the roster to gain a key, and it gains none. The rotation stayed away until the 
 that failed one run in some (`rekeyCutOffSecondDevice.relay.test.js`), and repeated in a circle of two
 (`retiredAddressEitherOrder.relay.test.js`). A second fact found beside it: the door treated a retired address as a
 stranger whose roster read may be behind, and held its envelopes for a second judgement (64 envelopes or 1 MB per
-circle). Whoever keeps a lost device's key could fill that hold and push members' waiting envelopes out of it.
+circle), though no roster read can ever admit it.
 
 **Decision:** three parts, none of which admits anyone new.
 - *The door knows a retired address.* The roster snapshot it judges by also holds the addresses that the members on
   it retired. Such a key is refused with a reason of its own: not held for a second judgement, and not let in as an
   awaited answer either, also when an ask to it is still open from before its retirement
-  (`circleSenderAuthorization.js`). Nothing of the envelope is read or kept.
-- *That refusal pulls the circle's lanes.* At most once per window per circle (`circle.retiredRefusalPullWindowMs`,
-  30 s): at once when the window is free, otherwise once more when it ends, so a refusal after the last pull always
-  gets a pull (`catchUpAfterRefusal.js`). The pull is the one a device already makes after a join or a refusal; it
-  goes to the addresses the roster shows live, never to the retired one.
+  (`circleSenderAuthorization.js`). Nothing of the envelope is read or kept. The same where the door has no roster
+  recorded for the circle (the only other member shows no live address).
+  *A retirement counts there only for an address its author's own row held.* A member can name any address in a
+  retirement of their own. It counts at the door when the fold marks it as one the row held (proven with a link that
+  names the member, its primary, or the address that signed the hand-over to the next: `held` on the row's entry,
+  `deriveRoster.js`), or when the door itself read it as a live address of that same member earlier in the run. Any
+  other named address is judged as before, as a stranger's. So one member cannot get a newcomer's address refused
+  plainly, where a stranger is held and asked back.
+- *That refusal pulls from the member who retired the address.* From the live addresses of that member's row and
+  nobody else: it is that member's device that holds what the old address carried. At most once per window per circle
+  (`circle.retiredRefusalPullWindowMs`, 30 s): at once when the window is free, otherwise once more when it ends, so
+  a refusal after the last pull always gets a pull (`catchUpAfterRefusal.js`). *The window grows while the pulls bring
+  nothing:* when a pull is about to run and the circle's lanes hold what they held at the pull before, the window is
+  multiplied (`circle.retiredRefusalPullBackoff`, 2) up to a ceiling (`circle.retiredRefusalPullWindowMaxMs`, 30
+  minutes); when they hold something else, it is the first window again. A member who shows no live address is not
+  asked, and that does not count as a pull that brought nothing. Nothing goes to the retired address.
 - *A device says its present address around a retirement.* Right before it says the retirement of an address it
   left, as the address each member still admits; and once after the retirement has left, or after it folded one that
   another device of the person said, as the present address itself (`addressIntroductions.js`). A member that does
   not know the present address refuses it as a stranger's and asks it back, as decided 2026-12-29. That second one
   names the address it must leave as: a member who wrote to the old address after its retirement was said would
   otherwise be spoken to as the old address again. A send that names its address is not held for a member who is
-  away; that member gets the first one, held ahead of the retirement.
+  away; that member gets the first one, held ahead of the retirement. Each is said once per circle and present
+  address in a run, not once per retired address (a device that takes in many past retirements says it once), and
+  counts as said only when it reached someone.
+- *What answers an ask-back leaves as the address that was asked.* The asker lets in only the answer from the
+  address it asked. The answering device otherwise speaks to a member from the address that member last wrote to,
+  which can be the retired one when a request of the member's crossed the retirement on the way: that answer was
+  refused, and the member never learned the next address (`governanceCatchUp.js`). For the same reason a device that
+  introduces its present address again to a member it speaks to from a retired address says it as the present address
+  too (`realAgent.js`).
 
 2026-12-29 is not amended: a retired address stays refused at the door, unasked. No wire format changes.
 
@@ -5046,10 +5065,18 @@ at that address that the asker is there, and amends the same sentence. *A signed
 frame, after which the sender says it again from its present address:* covers every kind of message, but it is a new
 wire frame on both sides and the door is no longer silent to a retired key.
 
-**Cost:** whoever holds a retired address's key and knows the circle can make a member pull the circle's lanes once
-per window, from the other members; less than the hold it could fill before. A member that folds a retirement first
-ends as one that did not only after a round trip with a device that holds what is missing: the pull, or the ask-back
-and its answer. In a circle of two that device is the re-keyed member's own.
+**Cost:** whoever holds a retired address's key and knows the circle can make a member ask the retiring member's
+live addresses for the circle's lanes: five requests per live address of that one member, once per window. While
+those pulls bring nothing the window doubles to its ceiling, so a key that keeps sending ends at one such pull per
+30 minutes. "Brought nothing" is read from how much the circle's lanes hold, so in a circle where other statements
+arrive in the meantime the window stays at the first one (one pull per 30 s, still from that one member). The hold
+for a second judgement is not made safer by this: the retired key no longer lands in it, but whoever knows the
+circle's address can still fill it with any key the roster does not know (64 envelopes or 1 MB per circle, as
+before). A member that folds a retirement first ends as one that did not only after a round trip with a device that
+holds what is missing: the pull, or the ask-back and its answer. In a circle of two that device is the re-keyed
+member's own. A retirement of an address the fold cannot tell was the member's own (no link proof in the fold, no
+hand-over statement) and that the door never read as live in this run is judged as a stranger's: held once, then
+dropped, as before this decision.
 
 **Not decided:** whether a device should also keep a key statement whose signer it does not know yet. Today it is
 refused and asked again; kept, a third member's catch-up alone would close this in a circle of three or more, without

@@ -78,6 +78,14 @@
  * an ask to that address is still open from before its retirement. Nothing of the envelope is read or kept; what a
  * member's own device still carried as that address comes back by the lanes (`catchUpAfterRefusal.js`). Who is
  * admitted does not change by this: a key the same read admits is admitted, as before.
+ *
+ * A RETIREMENT COUNTS HERE ONLY FOR AN ADDRESS ITS AUTHOR'S OWN ROW HELD. A member can name any address in a retirement
+ * of their own, and the fold lists it on their row. Taken as it stands, one member could get a newcomer's address
+ * refused plainly here, where a stranger is asked back (`restoredCircleAskBack.js`). So it counts when the fold marks the
+ * entry `held` (the row's own proven or primary address, or one that handed the place over), or when this door itself
+ * read that address as a live one on that same member's row earlier in this run. Any other named address is judged as
+ * before: a stranger's. The check also stands where no roster is recorded (a circle whose only other member shows no
+ * live address): the retired addresses of a read are kept beside the record.
  */
 
 import { circleSigningKeyOf, hasProvenCircleAddress } from './circleAddressKeys.js';
@@ -121,7 +129,8 @@ export const SENDER_REASON = Object.freeze({
  *   address: a warning per envelope would be noise, and noise is how a real one gets missed.
  * @param {(info: {ownAddress: string, circleId: string|null, senderKey: string, from: string, reason: string}) => void} [a.onRefused]
  *   called when a validly-signed envelope is refused — as a stranger's, as a member's canonical
- *   key where that member has proved a per-circle one, or as an address its member retired. `reason` says which.
+ *   key where that member has proved a per-circle one, or as an address its member retired. `reason` says which;
+ *   for a retired address `retiredBy` names the member whose row retired it.
  * @param {(info: {ownAddress: string, circleId: string|null, count: number, of: number}) => void} [a.onCanonicalOnlyMembers]
  * @param {(info: {ownAddress: string, circleId: string, senderKey: string}) => void} [a.onAdmitted]  a member's envelope was
  *   admitted at one of our circle addresses: which of our addresses that member holds (speakAsHeard.js)
@@ -172,6 +181,10 @@ export function createCircleSenderAuthorization({
    */
   const alsoAtOfCircle = new Map();
   const warnedUnknown = new Set();
+  /** circleId → Map(address → the member whose row showed it live), as this door read it in this run */
+  const heldOfCircle = new Map();
+  /** circleId → Map(address → the member who retired it): the last read's, kept also where nothing is recorded */
+  const retiredOfCircle = new Map();
   /** our per-circle address → the transitional-set size we last warned about, so silence means "same" */
   const warnedCanonicalOnly = new Map();
   let unknownRosterRefusals = 0;
@@ -220,8 +233,11 @@ export function createCircleSenderAuthorization({
     const refusedCanonical = new Set();
     /** …and the other half of the same walk: members still allowed by their canonical key alone. */
     let canonicalOnly = 0;
-    /** the addresses the members on these rows retired: known, and refused plainly (the header says why) */
-    const retired = new Set();
+    /** the addresses the members on these rows retired, each with its member: known, and refused plainly (the header
+     *  says why, and which ones count) */
+    const retired = new Map();
+    const heldHere = circleId ? (heldOfCircle.get(circleId) ?? new Map()) : new Map();
+    const named = [];   // [address, webid, heldByTheFold] as the rows name them; judged after every row's live addresses are in
     let readOwnRow = false;
 
     for (const m of Array.isArray(members) ? members : []) {
@@ -229,10 +245,13 @@ export function createCircleSenderAuthorization({
       if ((typeof m?.webid === 'string' && m.webid && (m.webid === myWebid || m.webid === selfRef))
         || signing === ownAddress || (Array.isArray(m?.circleAddresses) && m.circleAddresses.includes(ownAddress))) readOwnRow = true;
       const canonical = (typeof m?.pubKey === 'string' && m.pubKey) ? m.pubKey : null;
+      const webid = typeof m?.webid === 'string' && m.webid ? m.webid : null;
       for (const r of Array.isArray(m?.retiredAddresses) ? m.retiredAddresses : []) {
         const address = typeof r === 'string' ? r : r?.address;
-        if (typeof address === 'string' && address) retired.add(address);
+        if (typeof address === 'string' && address && webid) named.push([address, webid, r?.held === true]);
       }
+      // what this row shows live now: the door's own memory of whose address it was, for a retirement named later
+      if (webid) for (const a of [signing, ...(Array.isArray(m?.circleAddresses) ? m.circleAddresses : [])]) { if (typeof a === 'string' && a && !heldHere.has(a)) heldHere.set(a, webid); }
       if (typeof signing === 'string' && signing) keys.add(signing);
       // The member's full PROVEN address SET (`circleAddresses`, primary first — deriveRoster admits
       // an address into it only on a verified `verifyCircleLink` proof). Under the one-derivation
@@ -271,7 +290,12 @@ export function createCircleSenderAuthorization({
     // Allowing wins over refusing, always. One key can reach both sets — our own row read back from
     // the roster, or (in principle) two members sharing one key — and a snapshot that both allows
     // and refuses the same key is an outage waiting for the order of two `if`s to change.
+    for (const [address, webid, heldByTheFold] of named) {
+      if (!retired.has(address) && (heldByTheFold || heldHere.get(address) === webid)) retired.set(address, webid);
+    }
     for (const k of keys) { refusedCanonical.delete(k); retired.delete(k); }
+    // kept beside the record, for a circle that has none: a read with rows replaces it, an empty one (a failed call) not
+    if (circleId && Array.isArray(members) && members.length) { heldOfCircle.set(circleId, heldHere); retiredOfCircle.set(circleId, retired); }
     // A record is replaced by any read that found somebody, ourselves included: nobody else left means their keys go.
     // Recorded under whatever address we had here: after a re-key in a circle of one the old one, which a retired device
     // of ours holds too, would go on as a member. A circle not recorded yet needs a key besides our own address.
@@ -309,11 +333,20 @@ export function createCircleSenderAuthorization({
     for (const [addr, cid] of circleOfAddress) if (cid === circleId) circleOfAddress.delete(addr);
     for (const a of alsoAtOfCircle.get(circleId) ?? []) byOwnAddress.delete(a);
     alsoAtOfCircle.delete(circleId);
+    heldOfCircle.delete(circleId); retiredOfCircle.delete(circleId);
     const address = addressOfCircle.get(circleId);
     if (!address) return false;
     addressOfCircle.delete(circleId);
     warnedCanonicalOnly.delete(address);
     return byOwnAddress.delete(address);
+  }
+
+  /** The plain refusal of an address its member retired: counted, said to the host with the member, never held. */
+  function refuseRetired({ ownAddress, circleId, senderKey, from, pattern, answering, id, retiredBy }) {
+    if (firstTime(id)) refusedRetired += 1;
+    try { onRefused?.({ ownAddress, circleId, senderKey, from, pattern, answering, reason: SENDER_REASON.RETIRED, retiredBy }); }
+    catch { /* diagnostics and the pull only */ }
+    return refuseSender(SENDER_REASON.RETIRED);
   }
 
   /**
@@ -343,6 +376,9 @@ export function createCircleSenderAuthorization({
       // …a circle of one is never recorded (a first record needs a key besides our own address), so a member a restored
       // circle does not know yet arrives HERE, not as a stranger: asked back, or let in as the awaited answer
       const unrecorded = circleOfAddress.get(ownAddress);
+      // an address its member retired is refused plainly here too, before the ask-back (the header says why)
+      const retiredBy = unrecorded && typeof senderKey === 'string' ? retiredOfCircle.get(unrecorded)?.get(senderKey) : undefined;
+      if (retiredBy) return refuseRetired({ ownAddress, circleId: unrecorded, senderKey, from, pattern, answering, id, retiredBy });
       if (unrecorded && typeof from === 'string' && from) {
         if (typeof askedBack === 'function') {
           let awaited = false;
@@ -383,10 +419,7 @@ export function createCircleSenderAuthorization({
     // AN ADDRESS ITS MEMBER RETIRED (the header says why it is neither held nor asked back). Before the ask-back: an ask
     // to this address can still be open from before its retirement, and would let its envelopes in to be held.
     if (typeof senderKey === 'string' && entry.retired.has(senderKey)) {
-      if (firstTime(id)) refusedRetired += 1;
-      try { onRefused?.({ ownAddress, circleId: entry.circleId, senderKey, from, pattern, answering, reason: SENDER_REASON.RETIRED }); }
-      catch { /* diagnostics and the pull only */ }
-      return refuseSender(SENDER_REASON.RETIRED);
+      return refuseRetired({ ownAddress, circleId: entry.circleId, senderKey, from, pattern, answering, id, retiredBy: entry.retired.get(senderKey) });
     }
     if (entry.circleId && typeof from === 'string' && typeof askedBack === 'function') {
       let awaited = false;
@@ -451,7 +484,7 @@ export function createCircleSenderAuthorization({
         keys:             [...entry.keys],
         canonicalOnly:    entry.canonicalOnly ?? 0,
         refusedCanonical: [...(entry.refusedCanonical ?? [])],
-        retired:          [...(entry.retired ?? [])],
+        retired:          [...(entry.retired?.keys() ?? [])],
       } : null;
     },
   };

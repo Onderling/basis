@@ -190,6 +190,19 @@ describe('a request that asks for the answering member\'s own address', () => {
     await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true });
     expect(wire.at(-1).payload.announcement, 'not asked: none').toBeUndefined();
   });
+  it('an ask-back is answered AS THE ADDRESS IT ARRIVED AT and no other; any other request as the address the member is spoken to from', async () => {
+    // the asker lets in only the answer from the address it asked (restoredCircleAskBack.js); the address this member is
+    // otherwise spoken to from can be an older one, which the asker may have folded as retired
+    const wire = [];
+    const own = { circleId: CIRCLE, circleAddress: 'mine-next', circleAddressProof: 'p' };
+    const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, sendToPeer: (addr, payload, opts) => wire.push({ addr, opts }), ownAnnouncementFor: () => own });
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true, withOwnAddress: true, asker: 'start/ask-back-1' }, { to: 'mine-next' });
+    expect(wire.at(-1)).toEqual({ addr: 'asker', opts: { circleId: CIRCLE, sendAs: 'mine-next', requireSendAs: true } });
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true, asker: 'start/1' }, { to: 'mine-next' });
+    expect(wire.at(-1), 'not an ask-back: the agent picks the address').toEqual({ addr: 'asker', opts: { circleId: CIRCLE } });
+    await cu.onRequest('asker', { subtype: GOV_CATCHUP_REQUEST, circleId: CIRCLE, answerEmpty: true, asker: 'start/ask-back-2' });
+    expect(wire.at(-1), 'an ask-back whose arrival address is not known: as before').toEqual({ addr: 'asker', opts: { circleId: CIRCLE } });
+  });
   it('the ask names its own id and asks for the address', async () => {
     const wire = [];
     const cu = makeGovernanceCatchUp({ mayServe: () => true, rail, sendToPeer: (addr, payload) => wire.push({ addr, payload }) });

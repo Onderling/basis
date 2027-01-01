@@ -30,7 +30,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 /** The two composer shells that must both intercept + run every built-in (invariants #1/#2). */
 const SHELLS = [
   { name: 'web (circleApp.js)', path: 'apps/basis/web/v2/circleApp.js' },
-  { name: 'mobile (CircleLauncherScreen.js)', path: 'apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js' },
+  { name: 'mobile (CircleDetailScreen.js)', path: 'apps/basis-mobile/src/screens/v2/CircleDetailScreen.js' },
 ];
 
 describe('FITNESS: circle-composer built-ins are EXECUTED in both shells (invariant #2)', () => {

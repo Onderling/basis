@@ -8,6 +8,7 @@
  *
  *   PEER_TEST_PORT=5273 PEER_TEST_RELAY=ws://127.0.0.1:8797 npx playwright test --project=relay test-browser/walk-arriving-policy-tabs.spec.js
  */
+import { itemsKindTab } from './helpers.js';
 import { test, expect } from '@playwright/test';
 import { bootPeer, teardown, pair, openMore, openCircleMatching, log } from './peerHarness.js';
 import { circleIds } from './contactsWalk.js';
@@ -31,7 +32,7 @@ test('an admin\'s settings change reaches a member\'s open circle: the tab follo
 
     // B opens the circle and stays there
     await inCircle(B.page);
-    const tabB = B.page.locator('.circle-view__tab[data-tab="lists"]');
+    const tabB = itemsKindTab(B.page, 'lists');
     await expect.poll(() => listsOn(B.page, circle), { timeout: 90_000, message: 'B holds the circle\'s policy' }).not.toBeNull();
     const was = await listsOn(B.page, circle);
     await expect(tabB, 'B\'s tabs agree with its policy before the change').toHaveCount(was ? 1 : 0, { timeout: 15_000 });

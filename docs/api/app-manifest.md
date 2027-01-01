@@ -598,7 +598,8 @@ buildCapabilityMatrix(sources, { enabledApps = null, template = {}, optOuts } = 
 The full per-capability matrix the wizard renders: one row per (app × atom × noun) capability of the
 ENABLED apps, merged with the admin `template`. Rows carry the resolved freedom/consequence + the
 implementing `opId` (or null = declared-but-unimplemented), plus (B) whether a member may
-opt out (`optOutable` = freedom 'optional' OR a privacy floor) and whether THIS member has (`optedOut`).
+opt out (`optOutable` = freedom 'optional' OR a privacy floor) and whether THIS member has (`optedOut`: an
+opt-out they hold of an opt-outable cap, or of one at the default that no admin made required).
 
 **Parameters**
 
@@ -644,6 +645,26 @@ A cap not in the matrix (domain verb / not gated) → `'show'`. Pure; surfaces m
 - `cap` `{app:string, atom:string, noun:string}`
 
 **Returns:** `'show'|'grey'|'hide'|'limit'`
+
+### `capabilityTemplatePatch`
+
+**Kind:** function · **Import:** `capabilityTemplatePatch` from `'@onderling/app-manifest'`
+
+```js
+capabilityTemplatePatch(template, key, change = {})
+```
+
+The policy patch an admin's change to one capability writes: the template's own entry for it, with only the field
+the admin changed set over it. Never the resolved row: writing a freedom the admin did not touch would turn the
+default into an explicit choice ('required' ends a member's held opt-out). Both shells' matrices write through this.
+
+**Parameters**
+
+- `template` `object` — the circle's freedom template (`policy.capabilities`)
+- `key` `string` — "<app> <atom> <noun>"
+- `change` `{enabled?: boolean, freedom?: string, consequence?: string}`
+
+**Returns:** `{capabilities: object}`
 
 ## `src/gateVerbs.js`
 

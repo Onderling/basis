@@ -177,6 +177,16 @@ function retirementLanded(agent, govChange) {
  * @param {{ govChange?: (circleId: string) => void }} [on]  the shell's reaction to a landed governance statement: run when an address was retired
  * @returns {(circleId: string, o?: { shell?: boolean }) => void}  `shell: false` leaves the shell's addition out
  */
+/**
+ * A statement held for its binding lands later, off the wire (heldBindings.js): the agent runs the same carry-on the
+ * membership handler runs for a fresh one. Hands the handler's `carryOn` to the agent and returns the handler.
+ * Exported so a harness that composes its own router registers it the same way.
+ */
+export function heldLandingsCarryOn(agent, handler) {
+  try { agent?.setMembershipCarryOn?.(handler?.carryOn); } catch { /* a composition without the hold keeps none */ }
+  return handler;
+}
+
 export function membershipLanded(agent, shellReaction = null, { govChange = NOOP } = {}) {
   const onRetirement = retirementLanded(agent, govChange);
   return (circleId, { shell = true } = {}) => {
@@ -423,7 +433,7 @@ export function buildCircleLanes({
     // …and the person's own scope, asked of and served to their own devices only
     ...catchUpEntries(agent.ownStoreSync),
     ...(agent.membershipRail ? {
-      [MEMBERSHIP_BROADCAST]: unlessKringOff(makeMembershipPeerHandler({
+      [MEMBERSHIP_BROADCAST]: unlessKringOff(heldLandingsCarryOn(agent, makeMembershipPeerHandler({
         rail: agent.membershipRail,
         onChange: onMembership,
         onLanded: (circleId, statement, fromPeerAddr) =>
@@ -432,7 +442,7 @@ export function buildCircleLanes({
         // author among them) for the lane through the pull-all that exists. Once per missing hash per connect: a gap
         // nobody can fill is not asked again until the next connect's kick.
         ...(membership ? { onGap: makeGapAsk({ requestCircle: membership.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) } : {}),
-      })),
+      }))),
     } : {}),
     ...catchUpEntries(membership),
     // a report or its resolution, signed on the governance rail — every shell receives it here, the box included

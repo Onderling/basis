@@ -16,6 +16,7 @@ import {
   listSharedItems as defaultListSharedItems,
   unshareItemFromCircle as defaultUnshareItemFromCircle,
   getCircleLists as defaultGetCircleLists,
+  readCirclePolicy as defaultReadCirclePolicy,
 } from './circlePods.js';
 // objective L · Phase 2 — the SHARED (web≡mobile) out-of-circle recipient selector. Mobile uses the SAME
 // selector web's `renderRecipientPicker` does — no mobile fork (invariants #1/#2).
@@ -29,7 +30,18 @@ export const defaultShareDeps = {
   listSharedItems: defaultListSharedItems,
   unshareItemFromCircle: defaultUnshareItemFromCircle,
   getCircleLists: defaultGetCircleLists,
+  readCirclePolicy: defaultReadCirclePolicy,
 };
+
+/**
+ * The policy lookup the share screen hands its wrappers. The screen holds only its OWN circle's policy; a row shared
+ * INTO it names another source circle, whose policy decides that row's read and its stop, so any other circle is
+ * read from the store. Handing the on-screen policy for every circle let the stop read the receiving circle's
+ * posture as the source's.
+ */
+export function screenPolicyOf({ circleId, policy, deps = defaultShareDeps } = {}) {
+  return async (id) => ((!id || id === circleId) ? (policy || {}) : ((await deps.readCirclePolicy(id)) ?? {}));
+}
 
 // Re-export the shared selector + the D7 out-of-circle link-warning RULE so the RN view imports its ONE
 // recipient projection (and one warning rule) from the screen model — web ≡ mobile by construction.

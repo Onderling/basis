@@ -44,7 +44,7 @@ import { createCirclePodSharing } from '../../../basis/src/v2/circlePodSharing.j
 // Mobile calls the SAME builder + ops as web (circleApp.js) — invariant #1/#2, no mobile fork.
 import { buildCircleShareEnforcement } from '../../../basis/src/v2/circleShareEnforcement.js';
 import { recipientSealingKeyResolver } from '../../../basis/src/v2/shareRecipients.js';
-import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
+import { shareItemAcrossCircles, shareItemToPublishedKey as sharedShareItemToPublishedKey, listSharedResolved, revokeItemShare, circleMemberWebids, adminOutboundShares, revokeAllForMember, writableStoreOf } from '../../../basis/src/v2/circleShare.js';
 // Cache-mode mirroring (RN parity): the SHARED custody-resolution + cache medium, fed by mobile's own
 // ensureCirclePod / getCircleSealStrategy / policy resolver / AsyncStorage backend.
 import { createCirclePodCustody } from '../../../basis/src/v2/circlePodCustody.js';
@@ -502,6 +502,8 @@ const _defaultPolicyOf = async (circleId) => {
   if (!store || !circleId) return {};
   try { return (await store.get(circleId)) ?? {}; } catch { return {}; }
 };
+/** A circle's policy as this phone holds it, for a reader outside this module (the match judge's "no model" check). */
+export const circlePolicyOf = _defaultPolicyOf;
 
 // Build the resolveService / enforcementFor pair for a share op, closing over the effective policy lookup so
 // each circle picks its own pod-vs-default lists + enforcement (mirrors web's _circleServiceFor / _shareEnforcementFor).
@@ -616,16 +618,28 @@ export async function revokeOutboundForMember({ fromCircleId, circleIds, recipie
   });
 }
 
+// A circle's member WebIDs (the pinboard roster op, web parity): who a whole-share stop takes the grant back from.
+// null when the roster cannot be read (the agent is not up), so the stop refuses rather than guessing.
+const _circleMemberWebidsOf = async (circleId) => {
+  if (typeof _keyEventWiring?.callSkill !== 'function') return null;
+  try { return circleMemberWebids(await _keyEventWiring.callSkill('pinboard', 'listGroupMembers', { groupId: circleId })); }
+  catch { return null; }
+};
+
+/** A circle's stored policy (the share resolvers' default), for a screen that knows only its own circle's. */
+export const readCirclePolicy = (circleId) => _defaultPolicyOf(circleId);
+
 /** UN-SHARE (revoke) a recipient's canonical access — rotate the group key + ACP-revoke. `not-canonical` otherwise. */
 export async function unshareItemFromCircle({
   itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients,
-  resolveService, enforcementFor, policyOf, wholeShare = false,
+  resolveService, enforcementFor, policyOf, membersOf, wholeShare = false,
 } = {}) {
   const r = _shareResolvers(policyOf);
   return revokeItemShare({
     resolveService: resolveService ?? r.resolveService,
     enforcementFor: enforcementFor ?? r.enforcementFor,
     policyOf: r.policyOf,
+    membersOf: membersOf ?? _circleMemberWebidsOf,
     itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare,
   });
 }

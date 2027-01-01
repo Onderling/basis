@@ -47,6 +47,11 @@ export async function shareIntoAudience(stores, { itemId, fromCircleId, toCircle
   }
 
   // Per-item `shared-ref` in the target circle. NOT a copy + NOT a transitive grant — only this one item.
+  // A share that grants (the pod hook) records WHOM it granted (`grantedTo`, WebIDs): the stop of the whole share asks
+  // the grant for each of them, so a member who left the other circle since is still taken out.
+  const granted = typeof onShare === 'function'
+    ? [...new Set((Array.isArray(recipients) && recipients.length ? recipients : (recipient ? [recipient] : [])).filter((w) => typeof w === 'string' && w))]
+    : [];
   const ref = await stores.getStore(toCircleId).put({
     type:         'shared-ref',
     sourceCircle: fromCircleId,
@@ -54,6 +59,7 @@ export async function shareIntoAudience(stores, { itemId, fromCircleId, toCircle
     sourceType:   item.type,
     sharedBy:     by ?? 'unknown',
     posture:      required,
+    ...(granted.length ? { grantedTo: granted } : {}),
   }, { by });
 
   // WRITE-SIDE pod hook (additive). On a pod-backed store this creates the ACP read-grant + (re-)seals so the

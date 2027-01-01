@@ -14,6 +14,7 @@ import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCir
 import { openSealed, newPod } from './support/restoredOwner.js';
 import { enrolFull } from './support/enrolFull.js';
 import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
+import { ownAnnouncementFor } from '../src/v2/circleAddressAnnounce.js';
 import { strategyFromKeyLog } from '../src/v2/keyEventStore.js';
 import { KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES } from '../src/v2/keyRail.js';
 import { MEMBERSHIP_CATCHUP_SUBTYPES } from '../src/v2/membershipRail.js';
@@ -208,7 +209,7 @@ describe('a revoke cut off right after the move, with a second device that stays
     } finally { await c.close(); }
   }, 300_000);
 
-  it('Bea hears the rotation before she knows the address that signed it: once the address is announced she gets it, without a restart', async () => {
+  for (const ownRowFirst of [false, true]) it(`Bea hears the rotation before she knows the address that signed it: once the address is announced she gets it, without a restart${ownRowFirst ? ' (the phone\'s own row already showed the next address)' : ''}`, async () => {
     const c = await cutOff({ introduced: false });
     try {
       const { bea, G, now } = c;
@@ -225,7 +226,17 @@ describe('a revoke cut off right after the move, with a second device that stays
       relay.set('drop', { sentBy: now, sentTo: bea.agent.circleAddressFor(G) });
       // what her device asks the circle again for something it refused, as the shells hand it the pull
       bea.agent.setCatchUpAfterRefusal((circleId) => bea.pullLanes(circleId));
-      const again = await c.start(); await c.connect(again);
+      const again = await c.start();
+      // her own phone's row shows the next address already: its boot announce records it on a send nobody refused
+      // locally, while every member refuses that address (circleAddressAnnounce.js). That row is no word that they know it
+      if (ownRowFirst) {
+        const ann = ownAnnouncementFor({ agent: again.agent, circleId: G, primary: true });
+        expect((await again.agent.callSkill('pinboard', 'recordCircleAddressAnnouncement', {
+          groupId: G, memberWebid: ann.memberWebid, circleAddress: ann.circleAddress, circleAddressProof: ann.circleAddressProof, primary: true,
+          ...(ann.memberProof ? { memberProof: ann.memberProof } : {}),
+        }))?.ok, 'the own row was not written').toBe(true);
+      }
+      await c.connect(again);
       expect(await until(() => (early > 0 ? true : null), { timeout: 30_000, step: 50 }), 'the rotation reached Bea first').toBe(true);
       expect(await until(async () => ((await c.retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
       expect((await c.rowAt(bea)).circleAddresses ?? [], 'Bea does not know the next address yet').not.toContain(now);

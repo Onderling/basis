@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createCircleDispatch, claimsResult } from '../../src/v2/circleDispatch.js';
 import { assistantReplyText } from '../../src/v2/assistantEngine.js';
+import { offering } from '../support/offered.js';
 
 function harness(interpret) {
   const dispatched = [];
@@ -34,7 +35,7 @@ describe('a reply that claims a result', () => {
   it('is asked once more; the second answer, a tool call, runs', async () => {
     const interpret = vi.fn()
       .mockResolvedValueOnce({ reply: 'melk → halfvolle melk ✓' })
-      .mockResolvedValueOnce({ opId: 'editEntry', args: { item: 'melk', text: 'halfvolle melk' } });
+      .mockResolvedValueOnce(offering({ opId: 'editEntry', args: { item: 'melk', text: 'halfvolle melk' } }));
     const { cd, dispatched, noMatch } = harness(interpret);
     await cd.handle('@bot verander melk in halfvolle melk');
     expect(interpret).toHaveBeenCalledTimes(2);

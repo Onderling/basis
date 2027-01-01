@@ -46,7 +46,7 @@ describe('the "+ → Task" form', () => {
 
   it('both shells open the entry\'s form through it, and the phone form shows the label', () => {
     const web = read('../../web/v2/circleApp.js');
-    const mobile = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+    const mobile = (read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
     const modal = read('../../../basis-mobile/src/screens/v2/OpPageModal.js');
     expect(/attachFormOp\(/.test(web)).toBe(true);
     expect(/attachFormOp\(/.test(mobile)).toBe(true);

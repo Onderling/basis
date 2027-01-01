@@ -6,6 +6,7 @@
 // dispatch by id+args), generalized to basis's manifest-merged catalogue.
 
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { offerableToModel } from './modelPickFence.js';
 
 /**
  * The retrieved items' share of the prompt, in characters. Past it the list is cut and the prompt says so ("some
@@ -69,10 +70,10 @@ export function buildToolDescriptors(catalogue, { lang = null, hintFor = null } 
   for (const [key, entry] of opsById) {
     const op = entry && entry.op ? entry.op : entry;
     if (!op) continue;
-    // Part G enabler — only ops that declare a chat surface are LLM tools. No-op for the current
-    // catalogue (every op has surfaces.chat); it lets a merged REAL manifest carry internal/destructive
-    // ops (deleteFromPod, forceRepush, …) without the model ever proposing them.
-    if (!op.surfaces || !op.surfaces.chat) continue;
+    // Only ops that declare a chat surface are LLM tools, and never the few no model is offered whatever their
+    // surface (the yes to a held request, pairing a screen: modelPickFence.js). A merged REAL manifest carries
+    // internal and destructive ops (deleteFromPod, forceRepush, …) without the model ever being offered them.
+    if (!offerableToModel(entry)) continue;
     const params = Array.isArray(op.params) ? op.params : [];
     const properties = {};
     const required = [];
@@ -117,8 +118,9 @@ export function buildToolDescriptors(catalogue, { lang = null, hintFor = null } 
  *        `cacheKey` = whose turn (the person's thread): the provider's prompt cache is kept per person.
  *        `history` = prior conversation turns threaded as real messages — so a clarifying follow-up
  *        ("which list?" → "shopping") resolves against what the bot just asked, not a stateless guess.
- * @returns {Promise<{opId:string, args:object, more?:Array<{opId:string,args:object}>}|{reply:string}|null>}
- *   `more` carries the SECOND and later tool calls of the same turn (a member naming three items).
+ * @returns {Promise<{opId:string, args:object, more?:Array<{opId:string,args:object}>, offered:string[]}|{reply:string}|{refused:string[]}|null>}
+ *   `more` carries the SECOND and later tool calls of the same turn (a member naming three items); `offered` the tool
+ *   ids this line was offered; `refused` the ids the model named that it was not offered, when it named nothing else.
  */
 export async function interpretToCommand(text, { catalogue, llm, system, hints, options, context, history, now, toolLang = null, hintFor = null, onSlow = null, cacheKey = null } = {}) {
   const q = String(text ?? '').trim();
@@ -141,18 +143,27 @@ export async function interpretToCommand(text, { catalogue, llm, system, hints, 
     ...(cacheKey ? { cacheKey } : {}),
   });
 
+  // Only what was OFFERED for this line is a pick. The provider also reads calls out of the reply's text (a JSON blob
+  // naming any tool) and a native call can name any function: a call to an op not in `tools` is dropped here, and the
+  // ids offered ride on the result, so the turn engine refuses the same at dispatch (modelPickFence.js).
+  const offered = tools.map((x) => x.id);
+  const offeredSet = new Set(offered);
   // Every call the model made this turn, whole ones only, up to the per-turn cap. A call the output cut off, or one
   // past the cap, is not acted on; `partial` tells the door to ask the member for the rest.
   const allCalls = Array.isArray(result?.toolCalls) && result.toolCalls.length ? result.toolCalls : (result?.toolCall ? [result.toolCall] : []);
-  const named = allCalls.filter((c) => c && c.id);
+  const refused = allCalls.filter((c) => c && c.id && !offeredSet.has(String(c.id))).map((c) => String(c.id));
+  const named = allCalls.filter((c) => c && c.id && offeredSet.has(String(c.id)));
   const whole = named.filter((c) => !c.truncated);
   const acted = whole.slice(0, MAX_CALLS_PER_TURN);
   const partial = acted.length < named.length;
   if (acted.length) {
     const [first, ...rest] = acted.map((c) => ({ opId: String(c.id), args: c.args && typeof c.args === 'object' ? c.args : {} }));
-    return { ...first, ...(rest.length ? { more: rest } : {}), ...(partial ? { partial: true } : {}) };
+    // `offered` rides along unlisted (a door that copies the pick does not carry it on; the turn engine reads it here)
+    return Object.defineProperty({ ...first, ...(rest.length ? { more: rest } : {}), ...(partial ? { partial: true } : {}) }, 'offered', { value: offered });
   }
   if (partial) return { partial: true };
+  // the model named only ops it was not offered: nothing to act on, and its words with them are not shown either
+  if (refused.length) return { refused };
   // No tool — surface the model's conversational reply (a clarifying question, a short answer) so the
   // bot can CONVERSE instead of dead-ending on "couldn't turn that into an action". `{reply}` carries
   // no opId, so dispatch treats it as a spoken reply rather than a command. null = nothing usable.

@@ -10,7 +10,7 @@
 
 import { buildCircleLlmProviders } from './circleLlmProviders.js';
 import { buildCircleEmbedProviders } from './circleEmbedProviders.js';
-import { CIRCLE_LLM_ROUTE_PRESETS } from './circleLlmRoutes.js';
+import { CIRCLE_LLM_ROUTE_PRESETS, isConfidentialPreset } from './circleLlmRoutes.js';
 import { assertConfidentialRouteSafe, isLoopbackBase } from '@onderling/llm-client/routeSafety';
 import { resolveCircleLlm } from './llmPicker.js';
 
@@ -29,7 +29,7 @@ export function modeForUserCfg(cfg) {
  */
 export function validateUserLlmConfig(cfg) {
   if (!cfg || cfg.preset === 'off' || !cfg.preset) return null;
-  const confidential = cfg.preset === 'confidential-proxy';
+  const confidential = isConfidentialPreset(cfg.preset);
   for (const [label, url] of [['LLM', cfg.llmBaseUrl], ['embedder', cfg.embedBaseUrl]]) {
     if (!url) continue;
     try {
@@ -45,14 +45,14 @@ export function validateUserLlmConfig(cfg) {
  * @param {{ env?: {mode?:string, llmBaseUrl?:string, llmModel?:string, llmApiKey?:string,
  *           embedBaseUrl?:string, embedModel?:string, embedApiKey?:string, timeoutMs?:number} }} [opts]
  * @returns {{ llmProviders: object, embedProviders: object, mode: string, confidential: boolean }}
- *   `confidential` is true only when the route ACTUALLY in effect is the 'confidential-proxy' preset
+ *   `confidential` is true only when the route ACTUALLY in effect is a confidential (Privatemode) preset
  *   (Privatemode/TEE) — the signal the honest help wording (helpLlmLabelKeys) reads. A plain local /
  *   OpenAI-compatible route, or the env fallback (unless the deployment flags env.confidential), is false.
  * @throws  the guard error when a confidential route is unsafe (validate first to avoid surprises)
  */
 export function buildUserLlmRuntime(userCfg, { env = {} } = {}) {
   const useUser = userCfg && userCfg.preset && userCfg.preset !== 'off';
-  const confidential = useUser && userCfg.preset === 'confidential-proxy';
+  const confidential = useUser && isConfidentialPreset(userCfg.preset);
   // A user route is only "in effect" when it actually carries a URL. Picking a preset but leaving the
   // address blank must NOT kill the assistant — it falls back to the deployment env default (else the bot
   // silently drops to "basic mode"). User URL wins; otherwise env; else off.
@@ -177,7 +177,7 @@ export function circleRoutesOf(userCfg, { env = {} } = {}) {
     let host = null;
     try { host = new URL(url).host; } catch { return { set: false, kind: 'none', confidential: false, host: null }; }
     const isOwn = mine && !!own;
-    const confidential = isOwn ? userCfg.preset === 'confidential-proxy' : env.confidential === true;
+    const confidential = isOwn ? isConfidentialPreset(userCfg.preset) : env.confidential === true;
     return { set: true, kind: routeKind({ confidential, url, local: isOwn ? mode === 'local' : isLoopbackBase(url) }), confidential, host };
   };
   return { llm: of(userCfg?.llmBaseUrl, env.llmBaseUrl), embed: of(userCfg?.embedBaseUrl, env.embedBaseUrl) };

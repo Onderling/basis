@@ -16,7 +16,7 @@
     "params": {"occurrence": "which time"}
   },
   "assistant-feedback": {
-    "what": "Say where feedback about the app goes.",
+    "what": "At the bot: give the link to Onderling's feedback contact.",
     "params": {}
   },
   "assistant-hello": {
@@ -24,7 +24,7 @@
     "params": {"lang": "in which language"}
   },
   "announceChange": {
-    "what": "The bot tells whoever it concerns that an appointment or chore changed.",
+    "what": "The bot tells the people it concerns about a change, or says a reminder for everyone.",
     "params": {"occurrence": "which time"}
   },
   "assistant-reminders": {
@@ -44,7 +44,7 @@
     "params": {"which": "its number in /gepland, or a word"}
   },
   "assistant-quiet": {
-    "what": "Choose your own quiet hours, or the household's.",
+    "what": "Choose your own quiet hours, or follow the household's again.",
     "params": {"hours": "from when to when"}
   },
   "assistant-overview": {
@@ -61,7 +61,7 @@
   },
   "assistant-settings": {
     "what": "Show the settings of the whole household, or change one.",
-    "params": {"change": "what changes"}
+    "params": {"change": "which household setting, and its new value"}
   },
   "assistant-role": {
     "what": "Change someone's role in the household.",
@@ -72,11 +72,11 @@
     "params": {}
   },
   "assistant-usage": {
-    "what": "Show what the model cost this month.",
+    "what": "Show how much you used the model this month.",
     "params": {}
   },
   "assistant-users": {
-    "what": "Show who is in the household.",
+    "what": "As admin, show everyone the bot serves, with their role and whether their app is linked.",
     "params": {}
   },
   "assistant-planned": {
@@ -88,20 +88,20 @@
     "params": {}
   },
   "assistant-cohort": {
-    "what": "Make a code several people can join with.",
-    "params": {"spec": "how many people, how many days"}
+    "what": "Open the door for new people: how many, for how many days; earlier codes stop working.",
+    "params": {"spec": "people, days, and a role if you like"}
   },
   "assistant-invite": {
     "what": "Make a code one person can join with.",
     "params": {"role": "with which role"}
   },
   "assistant-rotate": {
-    "what": "Replace the codes; the old ones stop working.",
+    "what": "Close the door for new people: no join code works any more.",
     "params": {}
   },
   "assistant-circle": {
     "what": "Put the bot in a circle, or take it out.",
-    "params": {"spec": "which circle"}
+    "params": {"spec": "the circle's invite; or los and its name"}
   },
   "assistant-circles": {
     "what": "Show the circles the bot is in.",
@@ -112,7 +112,7 @@
     "params": {"who": "who"}
   },
   "assistant-menu": {
-    "what": "Show your settings, with buttons.",
+    "what": "Show your settings at the bot, with a button per choice.",
     "params": {}
   },
   "assistant-view": {
@@ -125,7 +125,7 @@
   },
   "assistant-screen": {
     "what": "Connect a screen, so you work with the bot there.",
-    "params": {"how": "with a link or a code"}
+    "params": {"how": "link, or a toolbox name for its page"}
   },
   "assistant-screen-paste": {
     "what": "Connect a screen with its own connect code.",
@@ -144,7 +144,7 @@
     "params": {"passphrase": "your passphrase"}
   },
   "assistant-link": {
-    "what": "Link your Basis app to yourself.",
+    "what": "Tell the bot that your Basis app is you, so messages from it count as yours.",
     "params": {"offer": "the code from your app"}
   },
   "assistant-link-confirm": {
@@ -156,7 +156,7 @@
     "params": {"answer": "your answer"}
   },
   "assistant-unlink": {
-    "what": "Unlink your Basis app.",
+    "what": "Unlink your Basis app; its screens are disconnected too.",
     "params": {}
   },
   "assistant-companion": {
@@ -165,11 +165,11 @@
   },
   "assistant-screen-approve": {
     "what": "Say yes or no to what a screen asked.",
-    "params": {"answer": "your answer"}
+    "params": {"answer": "yes or no, and the request's number"}
   },
   "assistant-screens": {
     "what": "Show your connected screens, or disconnect one.",
-    "params": {"change": "what changes"}
+    "params": {"change": "los and the number of the screen"}
   },
   "assistant-exports": {
     "what": "Show the nightly exports.",

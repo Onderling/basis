@@ -40,7 +40,7 @@ const K_LIST = capabilityKey('tasks', 'list', 'task');      // deny-by-default (
 const recipe = {
   surfaces: { features: { tasks: true } },
   capabilities: { task: { atoms: ['add', 'complete'] } },
-  freedoms: { [K_ADD]: { enabled: true, freedom: 'required' } },
+  freedoms: { [K_ADD]: { enabled: true, freedom: 'required' }, [K_DONE]: { enabled: true, freedom: 'optional' } },   // the default is required: the recipe asks for complete
   settings: { 'tasks.reminders': true },
 };
 

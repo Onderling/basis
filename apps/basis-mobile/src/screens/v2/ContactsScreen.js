@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { FAB_CLEARANCE } from './fab.js';
+import { tabPageTop } from './partStyles.js';
 import FaceView from './FaceView.js';
 import { splitShownHidden, loadContactRoster, sealedContactNameStore } from '../../../../basis/src/v2/contactsSource.js';
 import { FEEDBACK_CARD } from '../../core/feedbackCard.js';
@@ -293,7 +294,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   blockedDoor: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: theme.color.line },
   blockedText: { fontSize: 15, color: theme.color.ink },
   blockedArrow: { fontSize: 15, color: theme.color.inkSoft },
-  wrap: { flex: 1, padding: 16, paddingTop: 16 + (insets?.top ?? 0), backgroundColor: theme.color.paper },
+  wrap: { flex: 1, padding: 16, paddingTop: tabPageTop(insets?.top), backgroundColor: theme.color.paper },   // on the persona button's line, as every tab
   addRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   addInput: { flex: 1, fontSize: 14, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: theme.color.line, borderRadius: theme.radius.md, color: theme.color.ink, backgroundColor: theme.color.white },
   empty: { fontSize: 14, color: theme.color.inkSoft, paddingVertical: 12 },

@@ -9,7 +9,7 @@ import { useTheme } from './themeContext.js';
 import { partStyles, settingsSearchStyles } from './partStyles.js';
 import ThemedTextInput from './ThemedTextInput.js';
 import Btn from './Btn.js';
-import { ROW_OPENS_MARK, FOLD_MARK, backText, headerParts, isShortChoice, menuRowParts, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
+import { ROW_OPENS_MARK, FOLD_MARK, backText, headerParts, tabHeadParts, isShortChoice, menuRowParts, CIRCLE_TABS_LOOK } from '../../../../basis/src/v2/uiParts.js';
 
 const useParts = () => { const theme = useTheme(); return useMemo(() => partStyles(theme), [theme]); };
 
@@ -34,15 +34,35 @@ export function ScreenHeader({ back = null, title = '', button = null, testID = 
 }
 
 /**
+ * The tab head: every tab's top line (TAB_HEAD_LOOK, src/v2/uiParts.js), the title and at most one quiet button on the
+ * line of the fixed persona and settings buttons. The tab's page starts it at `tabPageTop` (partStyles.js), the
+ * buttons' own top, so the line is the same on every tab. `children` hang under the line (Today's pages, a list's name
+ * filter). The twin of web's paintTabHead.
+ */
+export function TabHead({ title = '', button = null, testID = 'tab-head', titleTestID = null, buttonTestID = null, children = null }) {
+  const s = useParts().tabHead;
+  const p = tabHeadParts({ title, button });
+  return (
+    <View style={s.box} testID={testID}>
+      <View style={s.row}>
+        <Text style={s.title} numberOfLines={1} accessibilityRole="header" testID={titleTestID ?? `${testID}-title`}>{p.title}</Text>
+        {p.button ? <Btn variant="quiet" label={p.button.label} accessibilityLabel={p.button.a11yLabel} onPress={p.button.onPress} style={s.button} testID={buttonTestID ?? `${testID}-button`} /> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/**
  * A circle's tabs under its title (CIRCLE_TABS_LOOK): ordinary letters, one line each, never shrunk. While they fit they
  * share the row; when they do not (five at a large text size) the row scrolls sideways. A tap on the open tab calls
- * `onTab` too (it re-reads that tab). The twin of web's paintTabs.
+ * `onTab` too (it re-reads that tab); `label` names the row for a screen reader. The twin of web's paintTabs.
  */
-export function CircleTabs({ tabs = [], active = null, onTab, testID = 'circle-tabs', tabTestID = (id) => `${testID}-${id}` }) {
+export function CircleTabs({ tabs = [], active = null, onTab, label = undefined, testID = 'circle-tabs', tabTestID = (id) => `${testID}-${id}` }) {
   const s = useParts().tabs;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.row} contentContainerStyle={s.content}
-      accessibilityRole="tablist" testID={testID}>
+      accessibilityRole="tablist" accessibilityLabel={label} testID={testID}>
       {tabs.map((tab) => {
         const on = tab.id === active;
         return (

@@ -46,7 +46,7 @@ describe('who is asked to retire their other devices', () => {
     if (retires) expect(await added.agent.callSkill('household', 'replaceDevice', { mnemonic: phrase })).toMatchObject({ ok: true });
     const { agent } = await boot('second-again', { ...opts, deviceLog: new EventLog({ initial: [], muted: [] }) });
     expect(agent.restoreHoldStatus().retirePending, 'nothing came in yet').toBe(false);
-    agent.membershipRail.ownAddressUsedElsewhere = async () => true;   // what the lane says then: restoreSeekMemberBehind.relay.test.js
+    agent.membershipRail.ownAddressUsedElsewhere = async () => true;   // what the lane says then: restoreSeekBehindSilent.relay.test.js
     agent.restoreCatchUpAnswered('c', agent.membershipRail.entryKind);
     await new Promise((r) => { setTimeout(r, 50); });
     expect(agent.restoreHoldStatus().retirePending).toBe(retires);

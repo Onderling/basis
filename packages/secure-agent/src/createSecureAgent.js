@@ -1581,17 +1581,23 @@ export async function createSecureAgent(opts = {}) {
     if (q.size === 0) pendingHold.delete(addr);
     return true;
   }
-  /** The flush of what is held for `addr` as ONE address of ours: the one under way (`started: false`), else a new one. */
+  /**
+   * The flush of what is held for `addr` as ONE address of ours: the one under way (`started: false`), else a new one.
+   * It is listed as under way until the very step in which it finds nothing left or stops (`flushAsNow` takes it off the
+   * list itself, `ended`): listed one step longer, a message held in that step was taken for part of a flush that had
+   * ended, by the next flush (nothing sent) and by a send (which then went ahead of it).
+   */
   function flushAs(addr, as) {
     let running = flushingNow.get(addr);
-    if (running?.has(as)) return { run: running.get(as), started: false };
+    if (running?.has(as)) return { run: running.get(as).run, started: false };
     if (!running) { running = new Map(); flushingNow.set(addr, running); }
-    const run = flushAsNow(addr, as).finally(() => {
-      if (running.get(as) === run) running.delete(as);
+    const under = { run: null };
+    running.set(as, under);
+    under.run = flushAsNow(addr, as, () => {
+      if (running.get(as) === under) running.delete(as);
       if (running.size === 0 && flushingNow.get(addr) === running) flushingNow.delete(addr);
     });
-    running.set(as, run);
-    return { run, started: true };
+    return { run: under.run, started: true };
   }
   /**
    * Send what is held for `addr` as one address of ours, oldest first, one at a time. A held entry STAYS IN THE HOLD while
@@ -1601,37 +1607,40 @@ export async function createSecureAgent(opts = {}) {
    * A failure that belongs to the ENTRY (`failureOfTheAddress`) says nothing about the entries behind it: it stays held
    * and the next one is tried. The address not answering stops this flush: what is left (`left`) stays held, in order,
    * and shares its fate without each paying another handshake wait. `answered`: something was sent.
+   * `ended` is called in the same step as the last look at the hold (`flushAs`).
    */
-  async function flushAsNow(addr, as) {
+  async function flushAsNow(addr, as, ended) {
     const tried = new Set();
     let flushed = 0;
     let unanswered = false;
     let left = [];
     const next = () => [...(pendingHold.get(addr) ?? [])].find(([, e]) => spokenAs(e.opts) === as && !tried.has(e)) ?? null;
-    for (let at = next(); at; at = next()) {
-      const [key, entry] = at;
-      tried.add(entry);
-      // this flush's attempt is the not-yet address's one attempt for the interval (`notYetWaits`): a send right after it
-      // joins the hold instead of paying the wait again
-      if (!seenAlive.has(addr)) markNotYetAttempt(addr, as);
-      entry.flying = true;
-      try {
-        await resendHeld(addr, entry.payload, entry.opts);
-        unhold(addr, key, entry);
-        clearDeliveryFailures(addr);
-        flushed++;
-        const sentId = entry.payload?.msgId ?? entry.payload?.id ?? entry.payload?._id ?? null;
-        try { onHeldSent?.({ addr, msgId: sentId }); } catch { /* a report never breaks the flush */ }
-      } catch (err) {
-        if (!failureOfTheAddress(err)) {
-          if (isApplicationError(err)) unhold(addr, key, entry);   // a refusal: unfixable by resend → drop
-          continue;                                                // its own terms: it stays held
-        }
-        unanswered = true;
-        left = [...(pendingHold.get(addr) ?? [])].filter(([, e]) => spokenAs(e.opts) === as && (e === entry || !tried.has(e)));
-        break;
-      } finally { entry.flying = false; }
-    }
+    try {
+      for (let at = next(); at; at = next()) {
+        const [key, entry] = at;
+        tried.add(entry);
+        // this flush's attempt is the not-yet address's one attempt for the interval (`notYetWaits`): a send right after it
+        // joins the hold instead of paying the wait again
+        if (!seenAlive.has(addr)) markNotYetAttempt(addr, as);
+        entry.flying = true;
+        try {
+          await resendHeld(addr, entry.payload, entry.opts);
+          unhold(addr, key, entry);
+          clearDeliveryFailures(addr);
+          flushed++;
+          const sentId = entry.payload?.msgId ?? entry.payload?.id ?? entry.payload?._id ?? null;
+          try { onHeldSent?.({ addr, msgId: sentId }); } catch { /* a report never breaks the flush */ }
+        } catch (err) {
+          if (!failureOfTheAddress(err)) {
+            if (isApplicationError(err)) unhold(addr, key, entry);   // a refusal: unfixable by resend → drop
+            continue;                                                // its own terms: it stays held
+          }
+          unanswered = true;
+          left = [...(pendingHold.get(addr) ?? [])].filter(([, e]) => spokenAs(e.opts) === as && (e === entry || !tried.has(e)));
+          break;
+        } finally { entry.flying = false; }
+      }
+    } finally { ended(); }   // in the step of the last look at the hold: no await in between
     persistHolds();     // what got through is now GONE from the durable copy, not just from memory
     return { flushed, answered: flushed > 0, unanswered, left, counted: false };
   }

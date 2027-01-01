@@ -29,9 +29,10 @@ answer, and the hold keeps the order the sends were asked in, over a restart too
 that refuses one in silence stops that one only, so what is held as another address of ours, or on its own terms (a
 scope with no route, a persona with no socket), keeps no send and no flush waiting
 (`packages/secure-agent/test/holdFlushPerOwnAddress.test.js`). A message stays in the hold, and in the stored outbox,
-until it was sent: a device that stops while one is on the wire sends it again. That is the sender's own order and no
-more: two sends under way at once, two routes and a relay's queue can still swap what arrives, so a receiver folds what
-it gets in any order, and may get one twice (as below, "No order is kept
+until it was sent, and the outbox is written when a flush ends: a device that stops mid-flush sends again what that
+flush had already delivered. The receiver drops such a repeat by its message id (`seenInbound`); a payload without an
+id is not de-duplicated. That is the sender's own order and no more: two sends under way at once, two routes and a
+relay's queue can still swap what arrives, so a receiver folds what it gets in any order (as below, "No order is kept
 across a switch"). A circle's "fan" is pinboard's `broadcastToCircle`
 (`packages/circles/src/circleFanOut.js`): one hold-forward copy per member, over the relay. The relay itself sees
 addresses, sizes, timing and ciphertext — never content.

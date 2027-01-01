@@ -341,7 +341,9 @@ export function createPairRoster({
         // looked at again, under the guard: the look above may be older than a join that stood meanwhile (its guard had
         // ended when this invite got here), and two invites would each join their own circle
         const heldNow = await ourPairCircle(contact);
-        if (heldNow && heldNow !== expected) return { joined: false, reason: 'already-paired', circleId: heldNow };
+        // …this very circle (the founder sends its invite again until I am in): in already, and its next code is not spent
+        if (heldNow === expected) return { joined: false, reason: 'already-in', circleId: expected };
+        if (heldNow) return { joined: false, reason: 'already-paired', circleId: heldNow };
         const { handle, own } = await handleFor();
         const persona = await personaOf(contact);   // the lens: join AS the persona this contact sees
         await levelOntoCircle(contact, expected);   // …at the level the row records for them, before the join says the release
@@ -356,7 +358,8 @@ export function createPairRoster({
         if (r?.error) { logger?.warn?.(`[pair-roster] the join failed: ${r.error}`); return { joined: false, reason: r.error, circleId: expected }; }
         // once more now the step after the join has read more of the roster
         if (notTwo || (await leftForOthers(contact, expected)) === 'left') {
-          if (recorded) await recordOnContact(contact, null);   // the row named it when the join stood: it is not ours
+          // the row named it when the join stood: it is not ours. Only while the row still names THIS circle
+          if (recorded && (await rowOf(contact))?.pairCircleId === expected) await recordOnContact(contact, null);
           return { joined: false, reason: 'pair-not-two', circleId: expected };
         }
         if (!recorded) await recordOnContact(contact, expected);

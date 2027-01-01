@@ -424,6 +424,52 @@ describe('our pair circle is a LOOKUP, not an id summed from the two of us', () 
     expect(sendPeerRedeem, 'a second pair circle was joined').toHaveBeenCalledTimes(1);
   });
 
+  // The same, for ONE circle invited twice (the founder re-sends its invite until I am in): the second invite's old look
+  // says "none held", the first join stood meanwhile. Redeeming again could spend a single-use code for a circle I am in.
+  it('A SECOND INVITE INTO THE SAME CIRCLE, WITH AN OLD LOOK: already in, and no second redeem', async () => {
+    const skills = fakeSkills({ self: BEA });
+    const { circles } = skills;
+    let lists = null;
+    let fresh;
+    const stale = new Promise((r) => { fresh = r; });
+    const callSkill = vi.fn(async (app, op, args) => {
+      const held = op === 'listMyCircles' && lists !== null && ++lists === 2;
+      const r = await skills.callSkill(app, op, args);
+      if (held) await stale;
+      return r;
+    });
+    let redeemed;
+    const sendPeerRedeem = vi.fn()
+      .mockImplementationOnce(() => new Promise((r) => { redeemed = r; }))
+      .mockImplementation(async () => ({ ok: true, groupId: MINTED }));
+    const onJoined = vi.fn(() => { circles[MINTED] = { members: [ANNA, BEA], founder: ANNA }; });
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, onJoined, logger: { info() {}, warn() {} } });
+    const first = pr.onInvite(ANNA, inviteFor(MINTED));
+    await vi.waitFor(() => expect(typeof redeemed).toBe('function'));
+    lists = 0;
+    const second = pr.onInvite(ANNA, inviteFor(MINTED, 'CODE2'));        // the invite again, with its next code
+    await vi.waitFor(() => expect(lists).toBe(2));
+    lists = null;
+    redeemed({ ok: true, groupId: MINTED });
+    expect(await first).toEqual({ joined: true, circleId: MINTED });
+    fresh();
+    expect(await second).toEqual({ joined: false, reason: 'already-in', circleId: MINTED });
+    expect(sendPeerRedeem, 'the circle I am in was redeemed a second time').toHaveBeenCalledTimes(1);
+  });
+
+  it('A THIRD SEEN ONLY AFTER THE JOIN STOOD, and the row names ANOTHER circle by then: that name stays', async () => {
+    const contacts = [{ webid: ANNA }];
+    const { callSkill, circles } = fakeSkills({ self: BEA, contacts });
+    const sendPeerRedeem = vi.fn(async () => ({ ok: true, groupId: MINTED }));
+    const onJoined = vi.fn(() => {
+      circles[MINTED] = { members: [ANNA, CATO, BEA], founder: ANNA };
+      contacts[0].pairCircleId = SECOND;   // the row was given another circle's name meanwhile (another device's write, merged in)
+    });
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, onJoined, logger: { info() {}, warn() {} } });
+    expect(await pr.onInvite(ANNA, inviteFor(MINTED))).toEqual({ joined: false, reason: 'pair-not-two', circleId: MINTED });
+    expect(contacts[0].pairCircleId, 'a name that is not the left circle\'s was taken off the row').toBe(SECOND);
+  });
+
   it('the admitting side promotes in a minted pair circle; not in a second one beside the circle the row names', async () => {
     const { callSkill, calls } = fakeSkills({ self: ANNA, circles: { [MINTED]: { members: [ANNA, BEA] }, [SECOND]: { members: [ANNA, BEA] } }, contacts: [{ webid: BEA, pairCircleId: MINTED }] });
     const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });

@@ -207,6 +207,47 @@ describe('a flush asked while a send is flushing its own address', () => {
   }, 30_000);
 });
 
+describe('a flush that has ended is not the flush under way', () => {
+  // The turn in which a flush of one address of ours ends: it has decided nothing is left, and is still listed as under
+  // way for one more step. What is held in that step was taken for "being flushed" by the next flush (nothing sent) or
+  // by a send (which then went ahead of it). The step is entered here the one way a test can: from the report of the
+  // last message sent, with the address of ours forgotten and registered again so that a send is held at once.
+  it('a message held in the very turn a flush ended is sent by the flush asked right after it', async () => {
+    const bus = new InternalBus();
+    let inTheTurnItEnds = null;
+    const anna = await createSecureAgent({
+      vault: new VaultMemory(), warnOnInsecure: false, notYetAttemptIntervalMs: 0, youngAddressWindowMs: 1,
+      onHeldSent: ({ msgId }) => { if (msgId === 'c1') queueMicrotask(() => inTheTurnItEnds?.()); },
+    });
+    const tx = new InternalTransport(bus, anna.identity.pubKey);
+    await anna.addSecureTransport('relay', tx);
+    const mine = await aCircleAddress(anna, tx, 'circle-oosterpoort');
+    const bVault = new VaultMemory();
+    const B = await AgentIdentity.generate(bVault);
+    const order = [];
+    let bram = null;
+    const AS = { ...SEND, firstSendTimeoutMs: 1500, sendAs: mine.address };
+    try {
+      expect((await anna.peer.sendTo(B.pubKey, { subtype: 'note', msgId: 'c1' }, AS)).held).toBe(true);
+      bram = await createSecureAgent({ vault: bVault, warnOnInsecure: false, onPeerMessage: (m) => order.push(m?.payload?.msgId) });
+      await bram.addSecureTransport('relay', new InternalTransport(bus, B.pubKey));
+      let after = null;
+      inTheTurnItEnds = () => {
+        anna.forgetSelfIdentity(mine.address);
+        anna.peer.sendTo(B.pubKey, { subtype: 'note', msgId: 'c2' }, AS);   // no identity for its address: held at once
+        anna.registerSelfIdentity(mine.address, mine.id);
+        tx.addAddress(mine.address);
+        after = anna.flushHeld();                                           // asked in the same turn
+      };
+      await anna.flushHeld();
+      expect(after, 'the turn the flush ended in was not reached').not.toBe(null);
+      expect(await after, 'c2 was taken for part of the flush that had ended').toEqual({ flushed: 1 });
+      expect(await until(() => order.includes('c2'), { timeout: 1500 })).toBe(true);
+      expect(order.filter((id) => id === 'c1' || id === 'c2')).toEqual(['c1', 'c2']);
+    } finally { await anna.shutdown(); await bram?.shutdown(); }
+  }, 30_000);
+});
+
 describe('what is on the wire is still held', () => {
   it('the stored outbox keeps a message while a flush is sending it: a process killed then has lost nothing', async () => {
     const store = aStore();

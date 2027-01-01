@@ -1,10 +1,10 @@
 {
   "addItem": {
-    "what": "Put something on one of the four fixed household lists: shopping, errands, repairs or schedule.",
+    "what": "Put something on a household list, one of its four fixed ones.",
     "params": {"type": "on which list", "text": "what goes on it"}
   },
   "listOpenItems": {
-    "what": "Show what is open on the fixed household lists: shopping, errands, repairs or schedule.",
+    "what": "Show what is open on a household list, or on all four fixed ones.",
     "params": {"type": "which list"}
   },
   "markComplete": {
@@ -16,7 +16,7 @@
     "params": {"match": "which one, or a word from it"}
   },
   "registerName": {
-    "what": "Not served: nothing takes this op; your name is set in your profile.",
+    "what": "Say your name in the household: not served, your profile sets it.",
     "params": {"text": "your name"}
   },
   "revokeDevice": {

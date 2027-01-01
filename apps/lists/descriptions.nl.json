@@ -28,7 +28,7 @@
     "params": { "shop": "in welke winkel je bent", "general": "de gewone boodschappenlijst" }
   },
   "listEntries": {
-    "what": "Laat zien wat er op een lijst staat: wat nodig is, zoals de boodschappen.",
+    "what": "Laat zien wat er op een lijst staat.",
     "params": { "list": "welke lijst" }
   },
   "listDone": {

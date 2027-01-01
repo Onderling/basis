@@ -28,7 +28,7 @@
     "params": { "shop": "which shop you are in", "general": "the general shopping list" }
   },
   "listEntries": {
-    "what": "Show what is on a list: what you need, such as the shopping.",
+    "what": "Show what is on a list.",
     "params": { "list": "which list" }
   },
   "listDone": {

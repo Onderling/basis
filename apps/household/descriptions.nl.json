@@ -1,10 +1,10 @@
 {
   "addItem": {
-    "what": "Zet iets op een van de vier vaste lijsten van het huishouden: boodschappen, klusjes, reparaties of agenda.",
+    "what": "Zet iets op een lijst van het huishouden, een van de vier vaste.",
     "params": {"type": "op welke lijst", "text": "wat erop komt"}
   },
   "listOpenItems": {
-    "what": "Laat zien wat er open staat op de vaste lijsten van het huishouden: boodschappen, klusjes, reparaties of agenda.",
+    "what": "Laat zien wat er open staat op een lijst van het huishouden, of op alle vier de vaste.",
     "params": {"type": "welke lijst"}
   },
   "markComplete": {
@@ -16,7 +16,7 @@
     "params": {"match": "welke, of een woord eruit"}
   },
   "registerName": {
-    "what": "Wordt niet uitgevoerd: niets neemt deze handeling aan; je naam zet je in je profiel.",
+    "what": "Zeg hoe je heet in het huishouden: wordt niet uitgevoerd, je profiel zet je naam.",
     "params": {"text": "je naam"}
   },
   "revokeDevice": {

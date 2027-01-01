@@ -317,7 +317,25 @@ export function createPairRoster({
       if (held) { logger?.info?.(`[pair-roster] an invite into a second pair circle with ${String(webid).slice(0, 12)}…: joining none, the one held stays`); return { joined: false, reason: 'already-paired', circleId: held }; }
       // one join per CONTACT at a time: two invites at once (two circles) join the first; the second meets the rule above
       if (inFlight.has(contact)) return inFlight.get(contact).then((r) => (r?.circleId === expected ? r : { joined: false, reason: 'already-paired', circleId: r?.circleId ?? null }));
-      const run = (async () => {
+      // THE GUARD ENDS WHERE THE JOIN DOES. Once the join stands, its step after the join begins (register this device's
+      // address, bind, pull, announce: it waits for the relay and for members), and from then on an invite is judged by what
+      // I hold, as above. Held until that step ended, the guard answered an invite with a join that was over: a contact
+      // deleted in those seconds (I left the pair circle) and writing again was told "joined", and nothing joined.
+      // …AND THE ROW NAMES THE CIRCLE FROM THEN ON, not from when this device is reachable: a contact who leaves in those
+      // seconds is no longer on the roster, so only their row still says which pair circle is ours (`findPairCircle`).
+      // Without it my next turn found none, asked for one, and a contact who founds made a second pair circle.
+      let run = null;
+      let notTwo = false;     // it held someone besides the two of us: left at once, not made reachable
+      let recorded = false;
+      const joinStands = () => { if (inFlight.get(contact) === run) inFlight.delete(contact); };
+      const afterTheJoin = async (a) => {
+        joinStands();
+        if ((await leftForOthers(contact, expected)) === 'left') { notTwo = true; return undefined; }
+        await recordOnContact(contact, expected);
+        recorded = true;
+        return typeof onJoined === 'function' ? onJoined(a) : undefined;
+      };
+      run = (async () => {
         const { handle, own } = await handleFor();
         const persona = await personaOf(contact);   // the lens: join AS the persona this contact sees
         await levelOntoCircle(contact, expected);   // …at the level the row records for them, before the join says the release
@@ -327,13 +345,14 @@ export function createPairRoster({
           ...(typeof signCircleLink === 'function' ? { signCircleLink } : {}),
           ...(typeof dialEndpoint === 'function' ? { dialEndpoint } : {}),
           ...(typeof activeEndpointUrl === 'function' ? { activeEndpointUrl } : {}),
-          ...(typeof onJoined === 'function' ? { onJoined } : {}),
+          onJoined: afterTheJoin,
         });
         if (r?.error) { logger?.warn?.(`[pair-roster] the join failed: ${r.error}`); return { joined: false, reason: r.error, circleId: expected }; }
-        if ((await leftForOthers(contact, expected)) === 'left') return { joined: false, reason: 'pair-not-two', circleId: expected };
-        await recordOnContact(contact, expected);
+        // once more now the step after the join has read more of the roster
+        if (notTwo || (await leftForOthers(contact, expected)) === 'left') return { joined: false, reason: 'pair-not-two', circleId: expected };
+        if (!recorded) await recordOnContact(contact, expected);
         return { joined: true, circleId: expected };
-      })().finally(() => inFlight.delete(contact));
+      })().finally(joinStands);
       inFlight.set(contact, run);
       return run;
     },

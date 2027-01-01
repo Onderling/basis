@@ -331,6 +331,51 @@ describe('our pair circle is a LOOKUP, not an id summed from the two of us', () 
     expect(sendPeerRedeem).toHaveBeenCalledTimes(1);
   });
 
+  // Found by the walk pairRosterDelete.walk.test.js once a member's statements reached the joiner sooner: the walk deleted
+  // the contact while the join's step after the join (register the address, bind, pull, announce) was still running, and
+  // the invite on the contact's next message was answered with that join's result: no second join, the pair never came back.
+  it('THE INVITE BACK, after I left, while the first join is still making itself reachable: joins again (the one-join guard ends where the join does)', async () => {
+    const { callSkill, circles } = fakeSkills({ self: BEA });
+    let reachable;   // ends the first join's step after the join
+    const sendPeerRedeem = vi.fn(async () => ({ ok: true, groupId: MINTED }));
+    const onJoined = vi.fn()
+      .mockImplementationOnce(() => { circles[MINTED] = { members: [ANNA, BEA], founder: ANNA }; return new Promise((r) => { reachable = r; }); })
+      .mockImplementation(() => { circles[MINTED] = { members: [ANNA, BEA], founder: ANNA }; });
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, onJoined, logger: { info() {}, warn() {} } });
+    const first = pr.onInvite(ANNA, inviteFor(MINTED));
+    await vi.waitFor(() => expect(typeof reachable).toBe('function'));   // joined; now making itself reachable
+    // still in: an invite for the circle I am in joins nothing
+    expect(await pr.onInvite(ANNA, inviteFor(MINTED))).toEqual({ joined: false, reason: 'already-in', circleId: MINTED });
+    delete circles[MINTED];                                              // I delete the contact: out of the pair circle
+    const back = pr.onInvite(ANNA, inviteFor(MINTED, 'CODE2'));          // their next message invites me back
+    await vi.waitFor(() => expect(sendPeerRedeem, 'the invite back was answered with the first join').toHaveBeenCalledTimes(2));
+    expect(await back).toEqual({ joined: true, circleId: MINTED });
+    reachable();
+    expect(await first).toEqual({ joined: true, circleId: MINTED });
+    // …and a third invite while nothing runs is judged by what I hold: in again
+    expect(await pr.onInvite(ANNA, inviteFor(MINTED))).toEqual({ joined: false, reason: 'already-in', circleId: MINTED });
+  });
+
+  // The same walk, the other role: the joiner's contact left while the joiner's join was still making itself reachable. The
+  // circle was on the contact's row only once that step had ended, so the joiner's next turn found no pair circle with
+  // them (the roster no longer names someone who left; the row did not name the circle yet), asked for one, and the
+  // contact, a founder, founded a SECOND pair circle.
+  it('THE ROW NAMES THE CIRCLE AS SOON AS THE JOIN STANDS: a contact who leaves while I am still making myself reachable is invited back into the same circle', async () => {
+    const { callSkill, calls, circles } = fakeSkills({ self: BEA });
+    let reachable;
+    const sendPeerRedeem = vi.fn(async () => ({ ok: true, groupId: MINTED }));
+    const onJoined = vi.fn(() => { circles[MINTED] = { members: [ANNA, BEA], founder: ANNA }; return new Promise((r) => { reachable = r; }); });
+    const pr = createPairRoster({ selfWebid: BEA, callSkill, sendPeerRedeem, onJoined, logger: { info() {}, warn() {} } });
+    const join = pr.onInvite(ANNA, inviteFor(MINTED));
+    await vi.waitFor(() => expect(typeof reachable).toBe('function'));   // joined; now making itself reachable
+    expect(calls.find((c) => c.op === 'addContact')?.args, 'the row does not name the circle yet').toEqual({ webid: ANNA, pairCircleId: MINTED });
+    circles[MINTED].members = [BEA];                                     // Anna deleted me: she left the pair circle
+    expect((await pr.prepare(ANNA))?.pairInvite, 'my next turn asks for a pair circle instead of inviting her back into ours').toMatch(/^onderling-invite:/);
+    reachable();
+    expect(await join).toEqual({ joined: true, circleId: MINTED });
+    expect(calls.filter((c) => c.op === 'addContact'), 'the row is written once').toHaveLength(1);
+  });
+
   it('the admitting side promotes in a minted pair circle; not in a second one beside the circle the row names', async () => {
     const { callSkill, calls } = fakeSkills({ self: ANNA, circles: { [MINTED]: { members: [ANNA, BEA] }, [SECOND]: { members: [ANNA, BEA] } }, contacts: [{ webid: BEA, pairCircleId: MINTED }] });
     const pr = createPairRoster({ selfWebid: ANNA, callSkill, sendPeerRedeem: vi.fn() });

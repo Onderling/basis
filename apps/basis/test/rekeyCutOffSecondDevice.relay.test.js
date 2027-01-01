@@ -14,6 +14,7 @@ import { bootRealAgentNode, connectNodesOverRelay, createCircle, joinExistingCir
 import { openSealed, newPod } from './support/restoredOwner.js';
 import { enrolFull } from './support/enrolFull.js';
 import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
+import { traceAddressMove } from './support/addressTrace.js';
 import { ownAnnouncementFor } from '../src/v2/circleAddressAnnounce.js';
 import { strategyFromKeyLog } from '../src/v2/keyEventStore.js';
 import { KEY_STATEMENT_BROADCAST, KEY_CATCHUP_SUBTYPES } from '../src/v2/keyRail.js';
@@ -154,9 +155,18 @@ async function cutOff({ introduced = true, retired = introduced, onIntroduced = 
       expect(named, `key versions after the first that name the lost laptop, per device that holds them: ${JSON.stringify(named)}`).toEqual({ phone: [], box: [], bea: [], laptop: [] });
       expect(read, `the phone, the box and Bea read each other, the laptop none of it (key versions, + = names it): ${seen()}`).toBe(true);
     };
-    return { relay, nodes, G, bea, cas, box, laptop, old, now, rowAt, retiredAt, signer: boxSigns ? signer(box) : null, start, connect, finished, close };
+    return { relay, nodes, G, bea, cas, box, laptop, old, now, person: phone.pubKey, rowAt, retiredAt, signer: boxSigns ? signer(box) : null, start, connect, finished, close };
   } catch (err) { await close(); throw err; }
 }
+
+/** The trace printed when a case about the move fails (support/addressTrace.js): Bea's and Cas's receives, by name.
+ *  Two devices stand at each of the person's addresses: 'old' is the laptop's too (it never moves), 'next' the box's. */
+const traced = (c) => {
+  const names = { [c.old]: 'old', [c.now]: 'next', [c.bea.agent.circleAddressFor(c.G)]: 'Bea', [c.cas.agent.circleAddressFor(c.G)]: 'Cas' };
+  const trace = traceAddressMove({ names, person: c.person, circleId: c.G, relay: c.relay });
+  trace.watch('Bea', c.bea); trace.watch('Cas', c.cas);
+  return trace;
+};
 
 describe('a revoke cut off right after the move, with a second device that stays', () => {
   it('the next start rotates; the box goes on, the laptop reads nothing new', async () => {
@@ -211,6 +221,8 @@ describe('a revoke cut off right after the move, with a second device that stays
 
   for (const ownRowFirst of [false, true]) it(`Bea hears the rotation before she knows the address that signed it: once the address is announced she gets it, without a restart${ownRowFirst ? ' (the phone\'s own row already showed the next address)' : ''}`, async () => {
     const c = await cutOff({ introduced: false });
+    // traced under the case's hold: the announcements it releases are seen, the ones it holds back not yet
+    const trace = traced(c);
     try {
       const { bea, G, now } = c;
       // the announcements of an address wait at Bea's door; everything else goes in
@@ -249,11 +261,11 @@ describe('a revoke cut off right after the move, with a second device that stays
       const reached = () => { const hers = new Set(bea.keyEventStore.list(G).map((e) => e.keyId)); const r = rotated(); return r.length && r.every((k) => hers.has(k)) ? true : null; };
       expect(await until(reached, { timeout: 15_000, step: 50 }), 'the rotation reached her once the address was announced').toBe(true);
       await c.finished(again);
-    } finally { await c.close(); }
+    } finally { trace.stop(); await c.close(); }
   }, 300_000);
 
   it('Bea misses the rotation when it is sent: she asks before she changes the key herself, so there is no second key of that version', async () => {
-    const c = await cutOff({ introduced: false });
+    const c = await cutOff({ introduced: false }); let trace = null;
     try {
       const { bea, now } = c;
       // …and the answers to her ask come slowly, as on a slow link or a busy device: 3.5 s, a second past what a fixed wait
@@ -266,6 +278,7 @@ describe('a revoke cut off right after the move, with a second device that stays
         if (p?.subtype === KEY_CATCHUP_SUBTYPES.batch) { setTimeout(() => deliver(env), late); return undefined; }
         return deliver(env);
       };
+      trace = traced(c);   // over the case's own door: what it keeps from her is seen too
       const again = await c.start(); await c.connect(again);
       expect(await until(() => (missed > 0 ? true : null), { timeout: 30_000, step: 50 }), 'the rotation was sent to Bea and missed').toBe(true);
       // two keys of one version are both true, and each device seals with the one of the lowest id: whoever lacks one of
@@ -276,7 +289,7 @@ describe('a revoke cut off right after the move, with a second device that stays
       const versions = ids(bea).map((x) => x.split(':')[0]);
       expect(new Set(versions).size, `one key per version: ${versions.join(' ')}`).toBe(versions.length);
       await c.finished(again);
-    } finally { await c.close(); }
+    } finally { trace?.stop(); await c.close(); }
   }, 300_000);
 
   it('what the box signs while the phone is gone counts, and still does when the phone is back: it stands at the next address', async () => {

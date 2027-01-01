@@ -69,7 +69,15 @@ export async function shareIntoAudience(stores, { itemId, fromCircleId, toCircle
     try {
       await onShare({ ref, item, recipient, recipients, recipientKeys, stores });
     } catch (cause) {
-      return { ok: false, error: 'share-grant-failed', cause };
+      // The ref must not claim a grant that was not made. A hook that names who it could NOT take back
+      // (`stillGranted`, the canonical hook) keeps the ref with just those, so the stop of the share still reaches
+      // them; otherwise the ref is removed.
+      const stillGranted = Array.isArray(cause?.stillGranted) ? cause.stillGranted.filter((w) => typeof w === 'string' && w) : [];
+      try {
+        if (stillGranted.length) await stores.getStore(toCircleId).put({ ...ref, grantedTo: stillGranted }, { by });
+        else await stores.getStore(toCircleId).delete(ref.id);
+      } catch { /* best effort: the grant failure below is the answer */ }
+      return { ok: false, error: 'share-grant-failed', cause, ...(stillGranted.length ? { stillGranted } : {}) };
     }
   }
   return { ok: true, ref };

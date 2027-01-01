@@ -276,16 +276,39 @@ export function makeCanonicalShareHook({ canonicalShare, currentRecipients, gran
       const who = recipientsOf(recipient, recipients);
       if (who.length === 0) throw new Error('makeCanonicalShareHook: at least one recipient is required to grant');
       const keys = Array.isArray(recipientKeys) ? recipientKeys : [];
+      // ALL OR NOTHING: every recipient's key is checked BEFORE the first grant, so one keyless person never
+      // leaves the ones before them granted and the share failed.
+      const keyless = who.filter((_, i) => !keys[i]);
+      if (keyless.length) {
+        const err = new Error('makeCanonicalShareHook: a sealing public key is required per recipient');
+        err.code = 'share-recipient-no-key';
+        err.missing = keyless;
+        throw err;
+      }
       // Seed the roster with the origin circle's existing recipients so each grant re-wraps to them + the new
       // recipient; accumulate each newly-granted key so a multi-recipient share doesn't drop earlier grantees.
-      const roster = [...(await grantBaseKeys())];
-      for (let i = 0; i < who.length; i += 1) {
-        const recipientKey = keys[i];
-        if (!recipientKey) throw new Error('makeCanonicalShareHook: a sealing public key is required per recipient');
-        // Snapshot the roster per grant (a copy, not the mutable accumulator) so the substrate re-wraps the
-        // group key to exactly the recipients granted SO FAR + this one.
-        await canonicalShare.share({ recipient: who[i], recipientKey, currentRecipients: [...roster], ref });
-        roster.push(recipientKey);
+      const base = [...(await grantBaseKeys())];
+      const roster = [...base];
+      const granted = [];
+      try {
+        for (let i = 0; i < who.length; i += 1) {
+          // Snapshot the roster per grant (a copy, not the mutable accumulator) so the substrate re-wraps the
+          // group key to exactly the recipients granted SO FAR + this one.
+          await canonicalShare.share({ recipient: who[i], recipientKey: keys[i], currentRecipients: [...roster], ref });
+          roster.push(keys[i]);
+          granted.push(who[i]);
+        }
+      } catch (cause) {
+        // A grant failed midway: take back the ones already made (key back to the base roster, ACP read revoked).
+        // Whoever cannot be taken back is named on the error (`stillGranted`), so the caller keeps them on record.
+        const stillGranted = [];
+        for (const agent of granted) {
+          try { await canonicalShare.revoke({ recipient: agent, remainingRecipients: [...base], ref }); }
+          catch { stillGranted.push(agent); }
+        }
+        const err = cause instanceof Error ? cause : new Error(String(cause));
+        err.stillGranted = stillGranted;
+        throw err;
       }
     },
     // REVOKE — rotate the group key to the REMAINING recipients (the origin roster keeps access) + ACP-revoke

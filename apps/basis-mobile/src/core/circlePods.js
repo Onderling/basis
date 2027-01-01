@@ -528,10 +528,14 @@ export async function shareItemIntoCircle({
   resolveService, enforcementFor, policyOf, membersOf, rostersOf,
 } = {}) {
   const r = _shareResolvers(policyOf);
+  // Keys pair with people by place, so keys handed in are taken only with the people they belong to: keys without
+  // named recipients would be matched by position to the target's roster, i.e. to the wrong people.
+  const named = (Array.isArray(recipients) && recipients.length > 0) || !!recipient;
+  if (Array.isArray(recipientKeys) && !named) return { ok: false, error: 'share-keys-without-recipients' };
   // who it is granted to: the one shared decision both shells call (named recipients, else the target's members)
   const who = await shareAudience({ recipients, recipient, toCircleId, membersOf: membersOf ?? _circleMemberWebidsOf });
   // …and each one's sealing key from the target circle's rosters (shared `shareAudienceKeys`, as web); keys a caller
-  // hands in (a test, a person picked by their published key) are taken as they are
+  // hands in with the named people (a test, a person picked by their published key) are taken as they are
   const keys = Array.isArray(recipientKeys) ? recipientKeys : await shareAudienceKeys({ who, toCircleId, rostersOf: rostersOf ?? _circleRostersOf });
   return shareItemAcrossCircles({
     resolveService: resolveService ?? r.resolveService,

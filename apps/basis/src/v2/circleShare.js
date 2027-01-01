@@ -295,6 +295,13 @@ async function sourceRefuses(mayWriteInto, circleId, type, act) {
   return refusal ? { ok: false, error: 'circle-refuses', code: refusal.code, refusal } : null;
 }
 
+/** The recipients of a grant whose sealing key is missing (keys pair with recipients by place). */
+function recipientsWithoutKey({ recipient, recipients, recipientKeys }) {
+  const who = Array.isArray(recipients) && recipients.length ? recipients : (recipient ? [recipient] : []);
+  const given = Array.isArray(recipientKeys) ? recipientKeys : [];
+  return who.filter((_, i) => !given[i]);
+}
+
 /**
  * The per-item WRITE path, factored so BOTH the single-item op (shareItemAcrossCircles) and the SENDABLE-LIST
  * op (shareContainerAcrossCircles) fan EXACTLY the same three-branch mechanic over PRE-RESOLVED stores +
@@ -328,6 +335,12 @@ async function shareOneResolved({
   const mustCopy = !!enforcement?.leaveAudienceNeedsCopy;
 
   if (isCanonicalPosture(posture) && !mustCopy) {
+    // A grant needs every recipient's sealing key: refuse the WHOLE share before any grant and before the ref is
+    // written, naming who has none, rather than granting the ones before them and then failing. Nobody is skipped.
+    if (typeof enforcement?.onShareCanonical === 'function') {
+      const missing = recipientsWithoutKey({ recipient, recipients, recipientKeys });
+      if (missing.length) return { ok: false, error: 'share-recipient-no-key', missing };
+    }
     return shareIntoAudience(stores, {
       // the keys as given, by place: the grant pairs key i with recipient i, so a missing key must stay a gap (the
       // grant then refuses) and never shift the next person's key onto this one

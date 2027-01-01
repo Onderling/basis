@@ -37,7 +37,7 @@ export async function boardResonance({ posts, callSkill, personaId, circleId, ge
   });
   // the person's daily cap stopped the model on this board: said once that day, under the top post
   if (rows.length && await capToldOnce()) {
-    const line = translatorOr(t, 'boardResonance.js')('circle.match.judge_capped', { n: cap });
+    const line = translatorOr(t, 'boardResonance.js')('circle.match.judge_capped', { count: cap });
     return [{ ...rows[0], judgeNote: rows[0].judgeNote ? `${rows[0].judgeNote}\n${line}` : line }, ...rows.slice(1)];
   }
   return rows;

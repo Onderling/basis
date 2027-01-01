@@ -9671,9 +9671,17 @@
       "text": "A model answered about a new post, but without a reason this phone can use; that answer was left out.",
       "doc": "the same notification for a post with no text."
     },
+    "judge_capped_one": {
+      "text": "Your model has judged {{count}} post today, your daily limit. Until tomorrow the matches here come from shared labels only.",
+      "doc": "once a day per persona, under the top board post or in the news: the person's daily cap of posts their own model judges is reached; matching goes on without the model. {{count}} = the cap (singular)"
+    },
+    "judge_capped_other": {
+      "text": "Your model has judged {{count}} posts today, your daily limit. Until tomorrow the matches here come from shared labels only.",
+      "doc": "the same line, {{count}} = the cap (plural)"
+    },
     "judge_capped": {
-      "text": "Your model has judged {{n}} posts today, your daily limit. Until tomorrow the matches here come from shared labels only.",
-      "doc": "once a day per persona, under the top board post or in the news: the person's daily cap of posts their own model judges is reached; matching goes on without the model. {{n}} = the cap"
+      "text": "Your model has judged {{count}} posts today, your daily limit. Until tomorrow the matches here come from shared labels only.",
+      "doc": "the same line without a count form (fallback)"
     }
   },
   "mij": {

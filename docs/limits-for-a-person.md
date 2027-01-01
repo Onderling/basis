@@ -314,6 +314,11 @@ How many posts your model judges is yours to cap: 30 a day per persona by defaul
 it, matching goes on without the model, on shared labels only, until the next day, and you are told once. Each device
 counts its own posts, so with two devices your model can judge up to twice the cap.
 
+Two more limits of that count. The day is your device's own calendar day: moving its clock or its time zone forward
+starts a new day, and with it a new count. And the count is kept sealed with this device's key, which the app opens
+while it starts: a post judged before that key is open is counted only while the app runs, so closing and opening the
+app at that moment can let the model judge it again, uncounted.
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

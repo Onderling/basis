@@ -79,6 +79,20 @@ describe('the daily cap of posts my model judges', () => {
     expect(JSON.stringify(io.peek())).not.toContain('wheel');
   });
 
+  it('a post judged today is answered from the kept verdict after a restart or a reload: the model is asked 0 times', async () => {
+    const io = memIo();
+    const model = yes();
+    const first = await board({ model, budget: createMatchJudgeBudget(io), cap: 5 });
+    expect(model.invoke).toHaveBeenCalledTimes(3);
+    // a restart (a new count over the same stored value) and the judge's memory gone (a reload, or evicted)
+    forgetMatchVerdicts();
+    const again = await board({ model, budget: createMatchJudgeBudget(io), cap: 5 });
+    expect(model.invoke).toHaveBeenCalledTimes(3);
+    expect(again.map((r) => Boolean(r.resonance))).toEqual(first.map((r) => Boolean(r.resonance)));
+    // what is kept of a post is a hash and the verdict, never the post's words
+    expect(JSON.stringify(io.peek())).not.toContain('wheel');
+  });
+
   it('0 = the model judges nothing, and the matching still runs', async () => {
     const model = yes();
     const rows = await board({ model, budget: createMatchJudgeBudget(memIo()), cap: 0 });
@@ -112,6 +126,6 @@ describe('an arriving post past the cap', () => {
     expect(model.invoke).toHaveBeenCalledTimes(1);
     const capped = events.filter((e) => e.payload?.judgeCapped);
     expect(capped).toHaveLength(1);
-    expect(capped[0].payload.message).toContain('Your model has judged 1 posts today');
+    expect(capped[0].payload.message).toContain('Your model has judged 1 post today, your daily limit.');
   });
 });

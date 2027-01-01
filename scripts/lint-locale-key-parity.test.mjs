@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { keysIn, dynamicPrefixesIn, declaredKeys, covers, localeKeys, redMessage } from './lint-locale-key-parity.mjs';
+import { keysIn, dynamicPrefixesIn, declaredKeys, covers, localeKeys, redMessage, pluralFormsOf } from './lint-locale-key-parity.mjs';
 
 describe('lint-locale-key-parity', () => {
   const known = new Set(['circle.fileShare.download', 'circle.share.stop', 'circle.scope.self']);
@@ -15,6 +15,10 @@ describe('lint-locale-key-parity', () => {
     expect(declaredKeys(doc)).toEqual(['circle.firstRun.*', 'circle.share.stop']);
     expect(covers('circle.firstRun.*', 'circle.firstRun.start')).toBe(true);
     expect(covers('circle.share.stop', 'circle.share.stopx')).toBe(false);
+  });
+  it('a key said with a count says its count forms (_one, _other) where the locale has them', () => {
+    const k = new Set(['circle.a', 'circle.a_one', 'circle.a_other', 'circle.b']);
+    expect(pluralFormsOf(['circle.a', 'circle.b'], k)).toEqual(['circle.a_one', 'circle.a_other']);
   });
   it('reads a bundle\'s leaf keys', () => {
     expect([...localeKeys({ circle: { a: { text: 'A' }, b: { c: { text: 'C', doc: 'd' } } } })]).toEqual(['circle.a', 'circle.b.c']);

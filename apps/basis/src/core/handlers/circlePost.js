@@ -85,7 +85,7 @@ export function makeHandleCirclePost({
       if (await capToldOnce()) {
         publishEvent?.({
           app: 'pinboard', type: 'notification', actor: payload.from ?? fromAddr,
-          payload: { message: translatorOr(t, 'circlePost.js')('circle.match.judge_capped', { n: cap }), judgeCapped: true, ...(groupId ? { groupId } : {}) },
+          payload: { message: translatorOr(t, 'circlePost.js')('circle.match.judge_capped', { count: cap }), judgeCapped: true, ...(groupId ? { groupId } : {}) },
         });
       }
     } catch (err) { logger.warn?.('[peer] driver match→notify skipped', err); }

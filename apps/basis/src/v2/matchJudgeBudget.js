@@ -9,8 +9,11 @@
  * - The count is kept on this device, sealed (it names the personas), per local calendar day. Another device of the
  *   person counts its own posts: a person with two devices can reach twice the cap (the model is set per device).
  * - A post counts once a day, however many of the persona's drivers it is compared with, and a verdict the device
- *   already holds (`makeMatchJudge`'s memory) asks nothing and counts nothing. What is kept of a post is a short hash,
- *   never its words.
+ *   already holds asks nothing and counts nothing. Each verdict is kept in the count too, under a short hash of the
+ *   question (post, driver, route), so a counted post is answered from it after a restart, a page reload or when the
+ *   judge's memory let it go: the cap bounds the calls, not only the posts in memory. What is kept of a post is that
+ *   hash and the model's verdict (yes or no, and its one-sentence reason, which may say what the post is about), never
+ *   the post's own words; all of it goes at the day's end, and it is sealed like the count.
  * - 0 = the model judges nothing; the matching still runs on shared labels.
  */
 import { storageName } from './storageRegister.js';   // every storage name from the one register
@@ -53,12 +56,26 @@ export async function matchCapFrom(callSkill) {
   } catch { return MATCH_JUDGE_PER_DAY; }
 }
 
-/** A post as the count knows it: a short hash of what the judge reads of it (its words, labels and side). */
-export function postKeyOf(signature) {
-  const s = JSON.stringify([String(signature?.text ?? ''), Array.isArray(signature?.tags) ? signature.tags : [], String(signature?.side ?? '')]);
+/** A short hash of a string (a post, a question): what the count keeps instead of the words. */
+export function shortHashOf(text) {
+  const s = String(text ?? '');
   let h = 5381;
   for (let i = 0; i < s.length; i += 1) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36);
+}
+
+/** A post as the count knows it: a short hash of what the judge reads of it (its words, labels and side). */
+export function postKeyOf(signature) {
+  return shortHashOf(JSON.stringify([String(signature?.text ?? ''), Array.isArray(signature?.tags) ? signature.tags : [], String(signature?.side ?? '')]));
+}
+
+/** How long a kept reason may be (a model's one sentence; a longer reply is cut, never stored whole). */
+const REASON_KEPT_MAX = 400;
+
+/** A verdict as the count keeps it: `{match, reason?}`; a reply that is not one is kept as '' (read as no verdict). */
+function keptVerdictOf(verdict) {
+  if (!verdict || typeof verdict !== 'object' || typeof verdict.match !== 'boolean') return '';
+  return { match: verdict.match, ...(typeof verdict.reason === 'string' ? { reason: verdict.reason.slice(0, REASON_KEPT_MAX) } : {}) };
 }
 
 const dayOf = (ms) => {
@@ -90,7 +107,11 @@ export function createMatchJudgeBudget(io, { now = () => Date.now() } = {}) {
     return s;
   };
   const save = () => { const snap = JSON.parse(JSON.stringify(state)); writing = writing.then(() => io?.save?.(snap)).catch(() => {}); return writing; };
-  const rowOf = (s, persona) => (s.personas[persona] ??= { posts: [], refused: false, told: false });
+  const rowOf = (s, persona) => {
+    const row = (s.personas[persona] ??= { posts: [], verdicts: {}, refused: false, told: false });
+    if (!row.verdicts || typeof row.verdicts !== 'object') row.verdicts = {};
+    return row;
+  };
   return {
     /** Whether the model may judge this post for this persona now; a yes counts it (once a day per post). */
     async take(persona, postKey, cap) {
@@ -104,6 +125,17 @@ export function createMatchJudgeBudget(io, { now = () => Date.now() } = {}) {
       row.posts.push(postKey);
       save();
       return true;
+    },
+    /** The verdict kept today for this question (`questionKey`, a short hash) for this persona, or undefined. */
+    async verdictOf(persona, questionKey) {
+      const v = (await today()).personas[String(persona)]?.verdicts?.[questionKey];
+      return v === undefined ? undefined : v;
+    },
+    /** Keep the model's verdict on this question for the rest of the day, so it is never asked again today. */
+    async keep(persona, questionKey, verdict) {
+      const s = await today();
+      rowOf(s, String(persona)).verdicts[questionKey] = keptVerdictOf(verdict);
+      save();
     },
     /** True once a day per persona, the first time it is asked after the cap refused a post: the person is told then. */
     async tellOnce(persona) {

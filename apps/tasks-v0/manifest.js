@@ -125,7 +125,7 @@ export const tasksManifest = {
             dropTrailing: true,
           } },
         chat: {
-          reply: 'text', hint: 'Create a task; rejects on dependency cycles. Blocked when circle is paused/archived.',
+          reply: 'text', hint: 'Create a task (text); dueAt and claimLease are milliseconds. Rejects on dependency cycles; blocked when the circle is paused or archived (not on a household bot).',
           // The created task's own card — the snapshot a composer reads back so a task made from the
           // conversation APPEARS in the conversation, instead of only existing in the Tasks tab.
           embed: { cardSnapshotSkill: 'getTaskSnapshot' },
@@ -170,7 +170,7 @@ export const tasksManifest = {
             arg:   'id',
           } },
         chat: {
-          hint:  'Compare-and-swap claim a task.',
+          hint:  'Take on a task (id) yourself; compare-and-swap, so two at once become a conflict.',
           // (basis v0.5, 2026-05-22) — declare a snapshot
           // factory so this op surfaces as embeddable in chat.  The
           // `getTaskSnapshot` skill below is the source.
@@ -200,7 +200,7 @@ export const tasksManifest = {
             body:  'match',
             arg:   'id',
           } },
-        chat: { hint: 'Confirm a pending claim so the claimant may decompose the task.' },
+        chat: { hint: 'Confirm a pending claim on a task (id) so the claimant may decompose it.' },
         ui: { control: 'button', labelKey: 'circle.button.tasks.confirmClaim', label: 'Confirm claim' },
       },
     },
@@ -232,7 +232,7 @@ export const tasksManifest = {
             trailing: 'complete',
           } },
         chat: {
-          hint: 'Mark a task complete.',
+          hint: 'Mark a task (id) complete.',
           // same factory; lifecycle ops share the snapshot skill.
           embed: { cardSnapshotSkill: 'getTaskSnapshot' },
         },
@@ -267,7 +267,7 @@ export const tasksManifest = {
         { name: 'id', kind: 'string', required: true, ...ID_NONEMPTY },
       ],
       surfaces: {
-        chat: { hint: 'Remove a task — admin only via item-store role policy.' },
+        chat: { hint: 'Remove a task (id) for good; admin only, by the item-store role policy.' },
         // No inline button by design: the per-state task keyboard is
         // deliberately minimal (open→claim, claimed→complete/submit,
         // submitted→approve/reject/revoke).  removeTask is a hard-delete
@@ -299,7 +299,7 @@ export const tasksManifest = {
         { name: 'member', kind: 'string', required: true, ...STR_NONEMPTY },
       ],
       surfaces: {
-        chat: { hint: 'Attach a task-scoped, attenuated capability grant to a task for a member (creator/admin only); revoked when the task completes.' },
+        chat: { hint: 'Attach a task-scoped capability grant to a task (taskId) for a member key (member); refused without grant, which is not declared. Creator or admin only; ends when the task completes.' },
         // entrusting authority routes through the SAME
         // confirm waist every consequential op uses: declaring `ui.confirm`
         // makes resolveDispatch emit `needsConfirm`, so the shared runConfirmGate
@@ -322,7 +322,7 @@ export const tasksManifest = {
         { name: 'newAssignee', kind: 'string', required: true, ...STR_NONEMPTY, pickerSource: { listOp: 'assistant-users', appOrigin: 'assistant' } },
       ],
       surfaces: {
-        chat: { hint: 'Reassign a task — admin/coordinator only via item-store role policy.' },
+        chat: { hint: 'Give a task (id) to someone else (newAssignee); admin or coordinator only, by the item-store role policy.' },
       },
     },
     {
@@ -342,7 +342,7 @@ export const tasksManifest = {
         slash: { command: '/submit', body: 'flags',
           // Part C gate — "submit X" → submitTask{id}; id already has pickerSource:listMine.
           match: { body: 'match', arg: 'id' } },
-        chat: { reply: 'text', hint: 'Submit a claimed task for approval.' },
+        chat: { reply: 'text', hint: 'Hand in a task you took on (id) for approval.' },
         ui:   { control: 'button', labelKey: 'circle.button.tasks.submitTask', label: 'Submit for review' },
       },
     },
@@ -363,7 +363,7 @@ export const tasksManifest = {
         // Part C gate — bare 'accept' is calendar.rsvpAccept's (collision); approveTask keeps approve/goedkeuren/akkoord.
         slash: { command: '/approve',
           match: { body: 'match', arg: 'id' } },
-        chat: { reply: 'text', hint: 'Approve a submitted task.' },
+        chat: { reply: 'text', hint: 'Approve a task (id) that was handed in.' },
         ui:   { control: 'button', labelKey: 'circle.button.tasks.approveTask', label: 'Approve' },
       },
     },
@@ -389,7 +389,7 @@ export const tasksManifest = {
         // (collision vs calendar.rsvpDecline, which keeps 'decline').
         slash: { command: '/reject', body: 'flags',
           match: { body: 'match', arg: 'id' } },
-        chat: { reply: 'text', hint: 'Reject a submitted task with a mandatory note.' },
+        chat: { reply: 'text', hint: 'Turn down a task (id) that was handed in, with a note saying why.' },
         ui:   { control: 'button', labelKey: 'circle.button.tasks.rejectTask', label: 'Reject' },
       },
     },
@@ -422,7 +422,7 @@ export const tasksManifest = {
         // '/tasks': the circle's open chores (the household's word for it, kept when household's own list of tasks went)
         slash: { command: '/tasks', body: 'none' },
         chat: {
-          hint: 'List open tasks with computed status; filters: type/requiredSkill/assignee/status/text. Who does a task, and when: text = words of the task ("who does the lamp" → text: lamp).',
+          hint: 'List open tasks with computed status; filters: requiredSkill, assignee (an id), status, text; type lists another kind of item of the circle instead (a household bot reads assignee and text only). Who does a task, and when: text = words of the task ("who does the lamp" → text: lamp).',
           // (DESIGN gap, closed 2026-05-27) — tasks-v0's slot in
           // the morning brief.  /brief fans across apps that declare
           // `surfaces.chat.brief`; the `tasks_briefSummary` skill
@@ -469,7 +469,7 @@ export const tasksManifest = {
         { name: 'skill', kind: 'string' },
       ],
       surfaces: {
-        chat: { hint: 'List unassigned tasks; optional `skill` filter.' },
+        chat: { hint: 'List every open item without a holder in the circle store (not only tasks); optional `skill` filter.' },
       },
     },
     /*
@@ -499,7 +499,7 @@ export const tasksManifest = {
         { name: 'decision', kind: 'enum', of: ['yours', 'theirs', 'both'], required: true },
       ],
       surfaces: {
-        chat: { hint: 'Resolve a double-claim conflict (yours/theirs/both) — admin/coordinator only.' },
+        chat: { hint: 'Resolve a double claim on a task (taskId): decision yours keeps the claimant this device had, theirs the other, both gives the other a copy. Admin or coordinator only.' },
       },
     },
     /*
@@ -635,7 +635,7 @@ export const tasksManifest = {
       surfaces: {
         // Part G (2026-06-17) — slash folded in from mockTasksManifest.
         slash: { command: '/approve-subtask-request' },
-        chat: { hint: 'Approve a queued sub-task request (admin/coordinator only).' },
+        chat: { hint: 'Approve a queued request (requestId) for a subtask deep under a task; admin or coordinator only.' },
         ui:   { control: 'button', labelKey: 'circle.button.tasks.approveSubtaskRequest', label: 'Approve' },
       },
     },
@@ -651,7 +651,7 @@ export const tasksManifest = {
       surfaces: {
         // Part G (2026-06-17) — slash folded in from mockTasksManifest.
         slash: { command: '/decline-subtask-request', body: 'flags' },
-        chat: { hint: 'Decline a queued sub-task request (admin/coordinator only).' },
+        chat: { hint: 'Decline a queued request (requestId) for a subtask deep under a task; admin or coordinator only.' },
         ui:   { control: 'button', labelKey: 'circle.button.tasks.declineSubtaskRequest', label: 'Decline' },
       },
     },
@@ -666,7 +666,7 @@ export const tasksManifest = {
       surfaces: {
         // Part G (2026-06-17) — slash folded in from mockTasksManifest.
         slash: { command: '/approve-subtask-proposal' },
-        chat: { hint: 'Approve a sub-task proposal (parent assignee; rolls submission back to claimed).' },
+        chat: { hint: 'Approve a subtask proposal (proposalId) under a task you handed in; only its doer. Your hand-in goes back to claimed.' },
         ui:   { control: 'button', labelKey: 'circle.button.tasks.approveSubtaskProposal', label: 'Accept' },
       },
     },
@@ -682,7 +682,7 @@ export const tasksManifest = {
       surfaces: {
         // Part G (2026-06-17) — slash folded in from mockTasksManifest.
         slash: { command: '/decline-subtask-proposal', body: 'flags' },
-        chat: { hint: 'Decline a sub-task proposal (parent assignee; reason shown to proposer).' },
+        chat: { hint: 'Decline a subtask proposal (proposalId) under a task you handed in; only its doer. The note is shown to the proposer.' },
         ui:   { control: 'button', labelKey: 'circle.button.tasks.declineSubtaskProposal', label: 'Decline' },
       },
     },
@@ -770,7 +770,7 @@ export const tasksManifest = {
       surfaces: {
         // Part G (2026-06-17) — slash folded in from mockTasksManifest.
         slash: { command: '/archive-circle', body: 'flags' },
-        chat: { reply: 'text', hint: 'Archive this circle — admin only. Hides it from active workflows; items are kept.' },
+        chat: { reply: 'text', hint: 'Admin only, on this device only: stop new tasks and task changes in this circle until undone (a flag in memory, gone at restart). It needs confirm: true.' },
         ui: {
           control: 'button', labelKey: 'circle.button.tasks.archiveCircle',
           label:   'Archive circle',
@@ -790,7 +790,7 @@ export const tasksManifest = {
       surfaces: {
         // Part G (2026-06-17) — slash folded in from mockTasksManifest.
         slash: { command: '/unarchive-circle' },
-        chat: { reply: 'text', hint: 'Unarchive this circle — admin only.  Resumes new-task creation.' },
+        chat: { reply: 'text', hint: 'Admin only: allow new tasks and task changes in this circle again after archiving.' },
         // No confirm — unarchive is the undo path; low-barrier reversal.
         ui:   { control: 'button', labelKey: 'circle.button.tasks.unarchiveCircle', label: 'Unarchive circle' },
       },
@@ -834,7 +834,7 @@ export const tasksManifest = {
       surfaces: {
         slash: { command: '/edit-task', body: 'flags' },
         ui:    { control: 'button', labelKey: 'circle.button.tasks.editTask', label: 'Edit' },
-        chat:  { reply: 'text', hint: 'patch fields on an existing task' },
+        chat:  { reply: 'text', hint: 'patch fields on an existing task (id); maker, coordinator or admin only; refused when paused or archived (not on a household bot)' },
       },
     },
     /**
@@ -853,7 +853,7 @@ export const tasksManifest = {
       ],
       surfaces: {
         slash: { command: '/circle-new', body: 'flags' },
-        chat:  { reply: 'text', hint: 'provision a new circle' },
+        chat:  { reply: 'text', hint: 'set up a task board under a new name (name), with you as admin; it is not a circle people can join' },
       },
     },
     /**
@@ -866,7 +866,7 @@ export const tasksManifest = {
       params: [],
       surfaces: {
         slash: { command: '/inbox' },
-        chat:  { reply: 'list', hint: 'list mentions + items needing my attention' },
+        chat:  { reply: 'list', hint: 'list your notifications, newest first (the same answer as listMyInbox)' },
       },
     },
     /**
@@ -880,7 +880,7 @@ export const tasksManifest = {
       ],
       surfaces: {
         slash: { command: '/availability', body: 'flags' },
-        chat:  { reply: 'record', hint: 'show my availability grid for this week' },
+        chat:  { reply: 'record', hint: 'show my availability grid for a week; availability is off in every circle today, so it answers off' },
       },
     },
     {
@@ -891,7 +891,7 @@ export const tasksManifest = {
       ],
       surfaces: {
         slash: { command: '/set-availability' },
-        chat:  { reply: 'text', hint: 'set one half-day cell (week|day|half|state)' },
+        chat:  { reply: 'text', hint: 'set one half-day cell (cellKey: week|day 0-6|AM or PM|open, tight, unavailable or unknown); refused while availability is off, as it is today' },
       },
     },
     {
@@ -902,7 +902,7 @@ export const tasksManifest = {
       ],
       surfaces: {
         slash: { command: '/availability-opt-in' },
-        chat:  { reply: 'text', hint: 'opt in/out of broadcasting availability hints' },
+        chat:  { reply: 'text', hint: 'let the admins and coordinators see your availability (on) or not (off); refused while availability is off, as it is today' },
       },
     },
     /**
@@ -931,7 +931,7 @@ export const tasksManifest = {
       ],
       surfaces: {
         slash: { command: '/accept-schedule' },
-        chat:  { reply: 'text', hint: 'accept a scheduling suggestion' },
+        chat:  { reply: 'text', hint: 'accept a scheduling suggestion by its slot (slotKey)' },
         ui:    { control: 'button', labelKey: 'circle.button.tasks.acceptSchedule', label: 'Pick' },
       },
     },
@@ -945,7 +945,7 @@ export const tasksManifest = {
       params: [],
       surfaces: {
         slash: { command: '/circles' },
-        chat:  { reply: 'list', hint: 'cross-circle dashboard with per-circle counters' },
+        chat:  { reply: 'list', hint: 'per circle the tasks engine opened since the app started: how many items are open' },
       },
     },
     /**
@@ -976,7 +976,7 @@ export const tasksManifest = {
       params: [],
       surfaces: {
         slash: { command: '/circle-info' },
-        chat:  { reply: 'record', hint: 'show circle config (kind, paused/archived, counts)' },
+        chat:  { reply: 'record', hint: 'show whether the tasks engine holds the circle paused or archived; not its rules or members' },
       },
     },
     /**
@@ -989,7 +989,7 @@ export const tasksManifest = {
       params: [],
       surfaces: {
         slash: { command: '/circle-members' },
-        chat:  { reply: 'list', hint: 'list members of your circle (with role)' },
+        chat:  { reply: 'list', hint: 'the member list the tasks engine keeps itself, this device as admin; not the circle members (listGroupMembers)' },
       },
     },
     {
@@ -998,7 +998,7 @@ export const tasksManifest = {
       params: [],
       surfaces: {
         slash: { command: '/pause-circle' },
-        chat:  { reply: 'text', hint: 'pause the circle (no new tasks; existing tasks remain workable)' },
+        chat:  { reply: 'text', hint: 'pause the circle on this device: no new tasks or task changes, taking on and finishing go on; admin or coordinator only' },
       },
     },
     {
@@ -1007,7 +1007,7 @@ export const tasksManifest = {
       params: [],
       surfaces: {
         slash: { command: '/unpause-circle' },
-        chat:  { reply: 'text', hint: 'resume the circle after a pause' },
+        chat:  { reply: 'text', hint: 'allow new tasks in the circle again after a pause; admin or coordinator only' },
       },
     },
     /**
@@ -1024,7 +1024,7 @@ export const tasksManifest = {
       ],
       surfaces: {
         slash: { command: '/invite', body: 'flags' },
-        chat:  { reply: 'record', hint: 'mint a single-use circle invite (admin-only)' },
+        chat:  { reply: 'record', hint: 'retired invite mechanism (admin-only): the join screen refuses the link it makes; use getCurrentMembershipCode' },
       },
     },
     {
@@ -1036,7 +1036,7 @@ export const tasksManifest = {
       ],
       surfaces: {
         slash: { command: '/redeem-invite', body: 'flags' },
-        chat:  { reply: 'text', hint: 'join a circle using an invite token' },
+        chat:  { reply: 'text', hint: 'retired invite mechanism: join with an invite token (invite); it also needs a member key and a circle already here, so it fails as declared' },
       },
     },
     /**
@@ -1064,7 +1064,7 @@ export const tasksManifest = {
       surfaces: {
         slash: { command: '/add-subtask', body: 'flags' },
         ui:    { control: 'button', labelKey: 'circle.button.tasks.addSubtask', label: 'Add sub-task' },
-        chat:  { reply: 'text', hint: 'spawn a child task under a parent' },
+        chat:  { reply: 'text', hint: 'make a subtask (text) under a task (parentTaskId)' },
       },
     },
     {
@@ -1082,7 +1082,7 @@ export const tasksManifest = {
       surfaces: {
         slash: { command: '/propose-subtask', body: 'flags' },
         ui:    { control: 'button', labelKey: 'circle.button.tasks.proposeSubtask', label: 'Propose sub-task' },
-        chat:  { reply: 'text', hint: 'propose a sub-task on a submitted parent (needs assignee consent)' },
+        chat:  { reply: 'text', hint: 'propose a subtask (text) under a task that was handed in (parentTaskId); its doer must agree' },
       },
     },
     {
@@ -1099,7 +1099,7 @@ export const tasksManifest = {
       ],
       surfaces: {
         slash: { command: '/force-spawn-subtask', body: 'flags' },
-        chat:  { reply: 'text', hint: 'admin override: spawn sub-task bypassing depth + post-submit gates' },
+        chat:  { reply: 'text', hint: 'admin override: make a subtask (text) under a task (parentTaskId) past the depth and hand-in limits, saying why (reason)' },
       },
     },
   ],

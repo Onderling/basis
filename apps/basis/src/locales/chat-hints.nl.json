@@ -51,7 +51,7 @@
   },
   "lists": {
     "createList": {
-      "text": "Begin een nieuwe lijst in deze kring.",
+      "text": "Begin een nieuwe lijst (text = de naam), in deze kring of je eigen.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "addToList": {
@@ -75,11 +75,11 @@
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "shopVisit": {
-      "text": "Iemand is in een winkel (\"ik ben bij de Lidl\"): laat de algemene boodschappenlijst én de lijst(en) van die winkel zien. general = de boodschappenlijst.",
+      "text": "Iemand is in een winkel (\"ik ben bij de Lidl\"): shop = de winkel; laat de lijsten met die naam zien, en de algemene boodschappenlijst als general die noemt.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "makeChore": {
-      "text": "Maak van een regel op een lijst een klusje: wie het doet (assignee) en/of wanneer (due). Dezelfde regel, op dezelfde lijst.",
+      "text": "Maak van een regel op een lijst (item) een klusje; wie het doet (assignee) en wanneer (due) zet alleen een huishoud-bot.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "editEntry": {
@@ -95,7 +95,7 @@
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "entryReminders": {
-      "text": "De herinneringen die iedereen krijgt voor één regel (een afspraak of een klusje met een datum), in woorden: \"60\" (minuten van tevoren), \"ochtend\", \"avond\" (de avond ervoor), \"7:30\", \"ook …\" om toe te voegen aan de gewone, \"gewoon\" om ze weg te halen. Voor één persoon alleen: remindMe.",
+      "text": "De herinneringen (reminders) die iedereen krijgt voor één regel (item: een afspraak of een klusje met een datum), in woorden: \"60\" (minuten van tevoren), \"ochtend\", \"avond\" (de avond ervoor), \"7:30\", \"ook …\" om toe te voegen aan de gewone, \"gewoon\" om ze weg te halen. Voor één persoon alleen: remindMe.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "listDone": {
@@ -181,7 +181,7 @@
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "listEvents": {
-      "text": "De afspraken van de komende dagen.",
+      "text": "De afspraken van de komende dagen (days, standaard 7) of van één dag (day).",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "rsvpAccept": {

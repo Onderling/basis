@@ -5,7 +5,7 @@
   },
   "addToList": {
     "what": "Zet iets op een lijst.",
-    "params": { "list": "op welke lijst", "text": "wat erop komt", "kind": "wat voor soort regel", "assignee": "wie het doet", "due": "op welke dag", "ref": "naar welk ding het verwijst", "quantity": "hoeveel" }
+    "params": { "list": "op welke lijst", "text": "wat erop komt", "kind": "wat voor soort regel", "assignee": "wie het doet (alleen huishoud-bot)", "due": "op welke dag (alleen huishoud-bot)", "ref": "naar welk ding het verwijst", "quantity": "hoeveel" }
   },
   "listLists": {
     "what": "Laat de lijsten zien.",
@@ -16,15 +16,15 @@
     "params": { "item": "wat je afvinkt", "list": "op welke lijst" }
   },
   "makeChore": {
-    "what": "Maak van een regel een klus: wie het doet, of wanneer.",
-    "params": { "item": "welke regel", "list": "op welke lijst", "assignee": "wie het doet", "due": "op welke dag" }
+    "what": "Maak van een regel een klusje.",
+    "params": { "item": "welke regel", "list": "op welke lijst", "assignee": "wie het doet (alleen huishoud-bot)", "due": "op welke dag (alleen huishoud-bot)" }
   },
   "entryReminders": {
     "what": "Stel in wanneer iedereen aan een regel wordt herinnerd.",
     "params": { "item": "welke regel", "reminders": "wanneer, bijvoorbeeld 60 minuten ervoor of ochtend", "list": "op welke lijst" }
   },
   "shopVisit": {
-    "what": "Laat zien wat je in een winkel nodig hebt.",
+    "what": "Laat zien wat er op de lijsten voor een winkel staat.",
     "params": { "shop": "in welke winkel je bent", "general": "de gewone boodschappenlijst" }
   },
   "listEntries": {
@@ -36,7 +36,7 @@
     "params": { "days": "hoeveel dagen terug", "list": "op welke lijst" }
   },
   "removeFromList": {
-    "what": "Haal iets van een lijst.",
+    "what": "Haal een regel van een lijst zonder hem af te vinken: een vergissing, of niet meer nodig.",
     "params": { "item": "wat eraf gaat", "list": "van welke lijst" }
   },
   "removeList": {
@@ -48,7 +48,7 @@
     "params": { "list": "welke lijst" }
   },
   "restoreEntry": {
-    "what": "Zet iets terug dat iemand anders van je lijst haalde.",
+    "what": "Zet een regel van jou terug die iemand anders weghaalde; zonder naam: laat zien wat terug kan.",
     "params": { "item": "wat terug moet" }
   },
   "editEntry": {

@@ -1,7 +1,7 @@
 {
   "addTask": {
     "what": "Maak een nieuwe taak.",
-    "params": {"text": "wat er moet gebeuren", "notes": "meer uitleg", "dueAt": "wanneer het af moet zijn", "definitionOfDone": "waaraan je ziet dat het klaar is", "claimConfirmation": "of oppakken eerst bevestigd moet worden", "claimLease": "hoe lang iemand hem vast mag houden"}
+    "params": {"text": "wat er moet gebeuren", "notes": "meer uitleg", "dueAt": "wanneer hij af moet zijn", "definitionOfDone": "waaraan je ziet dat het klaar is", "claimConfirmation": "of oppakken eerst bevestigd moet worden", "claimLease": "hoe lang iemand hem vast mag houden"}
   },
   "claimTask": {
     "what": "Pak een taak op: jij gaat hem doen.",
@@ -24,8 +24,8 @@
     "params": {"id": "welke taak"}
   },
   "attachTaskGrant": {
-    "what": "Geef iemand voor deze taak wat extra rechten, tot de taak klaar is.",
-    "params": {"taskId": "welke taak", "member": "aan wie"}
+    "what": "Geef iemand extra rechten voor één taak; ze vervallen als de taak klaar is of weg.",
+    "params": {"taskId": "welke taak", "member": "hun sleutel, niet hun naam"}
   },
   "reassignTask": {
     "what": "Geef een taak aan iemand anders.",
@@ -44,19 +44,19 @@
     "params": {"id": "welke taak", "note": "waarom, in een zin"}
   },
   "revokeTask": {
-    "what": "Trek een taak in, en zeg waarom.",
+    "what": "Neem een taak terug van wie hem doet, en zeg waarom; de taak blijft open.",
     "params": {"id": "welke taak", "reason": "waarom, in een zin"}
   },
   "listOpen": {
     "what": "Laat de open taken zien.",
-    "params": {"type": "wat voor soort taak", "requiredSkill": "wat iemand ervoor moet kunnen", "assignee": "wie hem doet", "status": "hoe ver hij is", "text": "woorden uit de taak"}
+    "params": {"type": "een ander soort item dan taken", "requiredSkill": "wat iemand ervoor moet kunnen", "assignee": "wiens id", "status": "hoe ver hij is", "text": "woorden uit de taak"}
   },
   "listMine": {
     "what": "Laat zien wat jij nog moet doen.",
     "params": {"who": "van wie, als het niet om jou gaat"}
   },
   "listClaimable": {
-    "what": "Laat taken zien die nog niemand doet.",
+    "what": "Laat open items in de kring zien die nog niemand oppakte, taken en andere soorten.",
     "params": {"skill": "wat iemand ervoor moet kunnen"}
   },
   "listClaimConflicts": {
@@ -65,14 +65,14 @@
   },
   "resolveClaim": {
     "what": "Kies wie een taak doet als twee hem tegelijk oppakten.",
-    "params": {"taskId": "welke taak", "decision": "jij, de ander of allebei"}
+    "params": {"taskId": "welke taak", "decision": "die van dit apparaat, de ander, of beide"}
   },
   "listAwaitingApproval": {
     "what": "Laat ingeleverde taken zien die op goedkeuring wachten.",
     "params": {}
   },
   "listMyMasteredTasks": {
-    "what": "Laat de taken zien die jij beheert.",
+    "what": "Laat de open taken zien die je maakte of waarover je gaat, wie ze ook doet.",
     "params": {}
   },
   "listMyPendingClaims": {
@@ -88,19 +88,19 @@
     "params": {"id": "welke melding"}
   },
   "approveSubtaskRequest": {
-    "what": "Keur een verzoek om een deeltaak goed.",
+    "what": "Keur een subtaak goed waar diep onder een taak om gevraagd is; beheerders en coördinatoren kunnen dat.",
     "params": {"requestId": "welk verzoek"}
   },
   "declineSubtaskRequest": {
-    "what": "Wijs een verzoek om een deeltaak af.",
+    "what": "Wijs een subtaak af waar diep onder een taak om gevraagd is; beheerders en coördinatoren kunnen dat.",
     "params": {"requestId": "welk verzoek", "note": "waarom, in een zin"}
   },
   "approveSubtaskProposal": {
-    "what": "Keur een voorgestelde deeltaak goed.",
+    "what": "Stem in met een extra subtaak onder een taak die je inleverde; je inlevering wordt teruggenomen tot die klaar is.",
     "params": {"proposalId": "welk voorstel"}
   },
   "declineSubtaskProposal": {
-    "what": "Wijs een voorgestelde deeltaak af.",
+    "what": "Wijs een extra subtaak af onder een taak die je inleverde; je inlevering blijft staan.",
     "params": {"proposalId": "welk voorstel", "note": "waarom, in een zin"}
   },
   "clearInbox": {
@@ -112,35 +112,35 @@
     "params": {"rootId": "vanaf welke taak"}
   },
   "archiveCircle": {
-    "what": "Zet de kring in het archief; alles blijft bewaard.",
-    "params": {"confirm": "dat je het zeker weet"}
+    "what": "Archiveer de kring: geen nieuwe taken of wijzigingen aan taken op dit apparaat, tot je het terugdraait.",
+    "params": {"confirm": "moet ja zijn"}
   },
   "unarchiveCircle": {
-    "what": "Haal de kring uit het archief.",
+    "what": "Haal de kring uit het archief: nieuwe taken en wijzigingen aan taken mogen weer.",
     "params": {}
   },
   "editTask": {
-    "what": "Pas een taak aan.",
+    "what": "Verander een taak: de woorden, notities of data; wie hem maakte, coördinatoren en beheerders kunnen dat.",
     "params": {"id": "welke taak", "text": "wat er moet gebeuren", "notes": "meer uitleg", "dueAt": "wanneer het af moet zijn", "requiredSkills": "wat iemand ervoor moet kunnen", "definitionOfDone": "waaraan je ziet dat het klaar is", "scheduledAt": "wanneer je eraan werkt", "estimateMinutes": "hoeveel minuten het kost", "visibility": "wie hem kan zien"}
   },
   "provisionMyCircle": {
-    "what": "Maak een nieuwe kring.",
+    "what": "Maak een takenbord onder een nieuwe naam; het is geen kring waar mensen bij kunnen.",
     "params": {"name": "de naam van de kring", "kind": "wat voor kring"}
   },
   "myInbox": {
-    "what": "Laat zien wat jouw aandacht vraagt.",
+    "what": "Laat je meldingen zien, nieuwste eerst.",
     "params": {}
   },
   "getMyAvailability": {
-    "what": "Laat zien wanneer je deze week kunt.",
+    "what": "Laat zien wanneer je deze week vrij bent; beschikbaarheid is voorlopig in elke kring uit.",
     "params": {"week": "welke week"}
   },
   "setMyAvailability": {
-    "what": "Zeg of je een halve dag kunt.",
-    "params": {"cellKey": "week, dag, ochtend of middag, kan of niet"}
+    "what": "Zeg of je een halve dag vrij bent; geweigerd zolang beschikbaarheid uit is, zoals nu.",
+    "params": {"cellKey": "week, dag, ochtend of middag, en hoe vrij"}
   },
   "setAvailabilityOptIn": {
-    "what": "Zeg of anderen mogen zien wanneer je kunt.",
+    "what": "Zeg of de beheerders en coördinatoren van de kring mogen zien wanneer je vrij bent; uitzetten wist wat je invulde.",
     "params": {"on": "aan of uit"}
   },
   "suggestSchedule": {
@@ -152,7 +152,7 @@
     "params": {"slotKey": "welk moment"}
   },
   "getMyCircles": {
-    "what": "Laat je kringen zien, met wat er in elk open staat.",
+    "what": "Laat je kringen zien met hoeveel items er in elk open staan: de kringen die het takendeel opende.",
     "params": {}
   },
   "listMyTasksAcrossCircles": {
@@ -160,27 +160,27 @@
     "params": {}
   },
   "getCircleConfig": {
-    "what": "Laat zien hoe de kring is ingesteld.",
+    "what": "Laat zien of de taken van de kring gepauzeerd of gearchiveerd zijn.",
     "params": {}
   },
   "listCircleMembers": {
-    "what": "Laat de leden van de kring zien, met hun rol.",
+    "what": "Laat de ledenlijst zien die het takendeel zelf bijhoudt; niet de leden van de kring.",
     "params": {}
   },
   "pauseCircle": {
-    "what": "Zet de kring stil: geen nieuwe taken, de oude kunnen door.",
+    "what": "Zet de kring stil: voorlopig geen nieuwe taken of wijzigingen aan taken; oppakken en afronden gaan door. Beheerders en coördinatoren.",
     "params": {}
   },
   "unpauseCircle": {
-    "what": "Laat de kring weer lopen.",
+    "what": "Laat de kring weer lopen na een pauze: nieuwe taken en wijzigingen aan taken mogen weer.",
     "params": {}
   },
   "issueInvite": {
-    "what": "Maak een uitnodiging voor de kring die één keer werkt.",
+    "what": "Vervallen: maak een eenmalige uitnodiging voor de kring; het scherm om mee te doen neemt hem niet meer aan.",
     "params": {"role": "als lid of beheerder", "ttl-hours": "hoeveel uur hij geldt"}
   },
   "redeemInvite": {
-    "what": "Doe mee met een kring met een uitnodiging.",
+    "what": "Vervallen: doe mee met een uitnodiging van de oude soort; zoals hij nu is lukt dat niet.",
     "params": {"invite": "de uitnodiging", "displayName": "je naam in de kring"}
   },
   "addSubtask": {

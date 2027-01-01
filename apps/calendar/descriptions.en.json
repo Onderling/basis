@@ -4,7 +4,7 @@
     "params": { "title": "what the appointment is about", "when": "when", "duration": "how long", "location": "where", "attendees": "who will be there", "attendees-addr": "who the invitation goes to", "reminders": "when you are reminded" }
   },
   "listEvents": {
-    "what": "Show what is planned.",
+    "what": "Show what is planned: the appointments that are coming up.",
     "params": { "days": "how many days ahead", "day": "on which day" }
   },
   "rsvpAccept": {
@@ -24,11 +24,11 @@
     "params": { "id": "which appointment" }
   },
   "updateEvent": {
-    "what": "Change an appointment: its name or its moment.",
+    "what": "Change the name or moment of an appointment you made.",
     "params": { "id": "which appointment", "title": "the new name", "when": "the new moment" }
   },
   "shareEvent": {
-    "what": "Share an appointment with someone.",
+    "what": "Share one of your own appointments with a contact; their copy follows your changes.",
     "params": { "id": "which appointment", "with": "with whom" }
   },
   "shareTargets": {

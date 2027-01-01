@@ -88,7 +88,7 @@ export const calendarManifest = {
         // required `when` (a date) is form-elicited.
         slash: { command: '/addappt', body: 'flags',
           match: { body: 'text-only', arg: 'title', dropTrailing: true } },
-        chat:  { reply: 'text', hint: 'create an appointment' },
+        chat:  { reply: 'text', hint: 'create an appointment (title, when); duration 30m, 1h or 2h30m, else one hour' },
       },
     },
 
@@ -113,7 +113,7 @@ export const calendarManifest = {
         slash: { command: '/upcoming', body: 'flags', match: { body: 'none' } },
         chat:  {
           reply: 'list',
-          hint:  'list upcoming events',
+          hint:  'list the appointments of the coming days (days, default 7) or of one day (day)',
           // calendar's slot in the morning brief.
           brief: { summarySkill: 'briefSummary', order: 15, label: 'Calendar' },
           // searchable from /find.
@@ -146,7 +146,7 @@ export const calendarManifest = {
           // 'ik kom' dropped — it's a prefix of rsvpDecline's 'ik kom niet' (would eat the decline).
           match: { body: 'match', arg: 'id' } },
         ui:    { control: 'button', labelKey: 'circle.button.calendar.rsvpAccept', label: 'Accept' },
-        chat:  { hint: 'accept an invitation' },
+        chat:  { hint: 'say yes to an invitation (id: the appointment)' },
       },
     },
     {
@@ -165,7 +165,7 @@ export const calendarManifest = {
         slash: { command: '/decline',
           match: { body: 'match', arg: 'id' } },
         ui:    { control: 'button', labelKey: 'circle.button.calendar.rsvpDecline', label: 'Decline' },
-        chat:  { hint: 'decline an invitation' },
+        chat:  { hint: 'say no to an invitation (id: the appointment)' },
       },
     },
     {
@@ -184,7 +184,7 @@ export const calendarManifest = {
         slash: { command: '/tentative',
           match: { body: 'match', arg: 'id' } },
         ui:    { control: 'button', labelKey: 'circle.button.calendar.rsvpTentative', label: 'Tentative' },
-        chat:  { hint: 'mark as tentative' },
+        chat:  { hint: 'say maybe to an invitation (id: the appointment)' },
       },
     },
     {
@@ -208,7 +208,7 @@ export const calendarManifest = {
           label:   'Cancel event',
           confirm: { severity: 'warn', messageKey: 'circle.calendar.cancel_confirm', message: 'Cancel this event?' },
         },
-        chat: { hint: 'cancel an event (organiser only)' },
+        chat: { hint: 'cancel an appointment (id); in a household only its maker or an admin can' },
       },
     },
     {
@@ -226,7 +226,7 @@ export const calendarManifest = {
       ],
       surfaces: {
         ui:   { control: 'button', labelKey: 'circle.button.calendar.updateEvent', label: 'Change' },
-        chat: { hint: 'change an appointment: a new title and/or a new moment (the length stays)' },
+        chat: { hint: 'change an appointment (id): a new title and/or a new moment (the length stays); in a household only its maker or an admin can' },
       },
     },
 
@@ -305,7 +305,7 @@ export const calendarManifest = {
         { name: 'query', kind: 'string', required: true },
       ],
       surfaces: {
-        chat: { hint: 'text search across calendar events' },
+        chat: { hint: 'search the appointments for words (query)' },
       },
     },
   ],

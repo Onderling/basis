@@ -48,6 +48,9 @@ import { INTEGRATION_TESTS, pkgOf } from './integration-index.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+/** How many jobs the basis boot-serial project is split over (the "basis serial i/N" jobs below). */
+export const BASIS_SERIAL_SHARDS = 6;
+
 /**
  * The unit and integration suites, one CI job each (the `suites` matrix of test.yml reads this list). `dir` is the
  * package whose `npm test` runs; `args` are passed after it; `local: true` marks a job the self-hosted runner may take
@@ -77,13 +80,20 @@ export const SUITES = Object.freeze([
   // the one first-match loop a scanned text is classified by (web router and phone scanner share it)
   { label: 'qr', dir: 'packages/qr', args: '' },
   // basis in three jobs (2026-12-17): its serial project (a real agent booted per test) alone took most of a 42-minute
-  // job; the parallel project is one job, the serial one two shards. `own`: a job of its own (outputLines); every
+  // job; the parallel project is one job, the serial one BASIS_SERIAL_SHARDS shards. `own`: a job of its own (outputLines); every
   // other suite runs in the one folded job, since each holds a runner and a full setup for 0-2 minutes of tests.
   // `local: true` (2026-12-25): the three longest jobs may run on the self-hosted `onderling-local` runner; test.yml
   // decides when (merge queue and push only, LOCAL_RUNNER on). Only an `own` suite may be `local` (the folded job is not)
   { label: 'basis', dir: 'apps/basis', args: '-- --project parallel', own: true, local: true },
-  { label: 'basis serial 1/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=1/2', own: true, local: true },
-  { label: 'basis serial 2/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=2/2', own: true, local: true },
+  // The serial project runs ONE file at a time only by `--no-file-parallelism` on its own run: vitest 3.2.4 reads that
+  // option from the root config, never from a project (a project's `fileParallelism: false` did nothing, and these
+  // jobs ran three relay files at once until 2027-01-01; scripts/basis-serial-one-at-a-time.test.mjs asks vitest).
+  // Six shards: the project's files took 7,884 s in all (runs of 2027-01-01, measured three at a time); vitest
+  // splits by a hash of the path, not by time, and that split of those times gives 11-31 minutes a shard (5 gave 41).
+  ...Array.from({ length: BASIS_SERIAL_SHARDS }, (_, k) => ({
+    label: `basis serial ${k + 1}/${BASIS_SERIAL_SHARDS}`, dir: 'apps/basis',
+    args: `-- --project boot-serial --no-file-parallelism --shard=${k + 1}/${BASIS_SERIAL_SHARDS}`, own: true, local: true,
+  })),
   { label: 'basis-mobile', dir: 'apps/basis-mobile', args: '' },
   // household, calendar and agents are composed into basis (their manifests are what the shells paint)
   { label: 'household', dir: 'apps/household', args: '' },

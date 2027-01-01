@@ -23,8 +23,9 @@
  */
 import { shareIntoAudience, resolveSharedRef, listShared, unsealItem, isCanonicalPosture, shareContainerTree } from '@onderling/item-store';
 import { gateRefusalKey } from './circleActGate.js';
+import { revealedMemberLabel } from './circleViewAs.js';
 import { normalizeCirclePolicy } from './circlePolicy.js';
-import { normalizeCircleMembers } from '@onderling/kring-host/circleMembers';
+import { normalizeCircleMembers, recipientSealKeyFromMembers } from '@onderling/kring-host/circleMembers';
 
 /**
  * The storage postures that PROMISE client-side sealing (`circlePolicy.storagePosture`). p0 (trusted host)
@@ -86,6 +87,11 @@ export function outOfCircleShareOffered(policy) {
  */
 export function shareFailureKey(reply, { toPerson = false } = {}) {
   if (reply?.error === 'circle-refuses') return gateRefusalKey(reply.code);
+  // a failed share that could not take back every grant it made says who may still see the item; a refusal for a
+  // missing key says who has none. Without a name to show (nobody named, or no roster read) the sentence says "someone".
+  const someone = !(typeof reply?.who === 'string' && reply.who);
+  if (Array.isArray(reply?.stillGranted) && reply.stillGranted.length) return someone ? 'circle.share.still_granted_someone' : 'circle.share.still_granted';
+  if (reply?.error === 'share-recipient-no-key' && !someone) return 'circle.share.no_key';
   return toPerson && reply?.error !== 'seal-unavailable' ? 'circle.share.to_person_failed' : shareErrorStatusKey(reply?.error);
 }
 
@@ -135,9 +141,43 @@ const oneStore = (store) => ({ getStore: () => store });
 export function shareErrorStatusKey(code) {
   const known = new Set([
     'seal-unavailable', 'sharing-closed', 'sharing-admin-only', 'share-prohibited',
-    'posture-floor', 'no-stores', 'same-circle', 'missing-args', 'not-canonical',
+    'posture-floor', 'no-stores', 'same-circle', 'missing-args', 'not-canonical', 'share-recipient-no-key',
   ]);
   return known.has(code) ? `circle.share.error.${String(code).replace(/-/g, '_')}` : 'circle.share.failed';
+}
+
+/**
+ * The t() params for a failed share's words (`shareFailureKey`), the SAME on every shell: the code, and `who` when the
+ * answer names people (the ones with no sealing key, or the ones still holding a grant the share could not take back),
+ * as `shareWhoNames` wrote them. @param {object|null} reply @returns {{error: string, who?: string}}
+ */
+export function shareFailureParams(reply) {
+  const who = typeof reply?.who === 'string' && reply.who ? reply.who : null;
+  const others = Number.isInteger(reply?.whoOthers) && reply.whoOthers > 0 ? reply.whoOthers : 0;
+  // "Dirk (+2)": the names shown, and how many more have none to show
+  return { error: reply?.error ?? 'unknown', ...(who ? { who: others ? `${who} (+${others})` : who } : {}) };
+}
+
+/**
+ * A failed share's people, by name: the ones it names (`missing`, else `stillGranted`) looked up in the TARGET
+ * circle's rosters (the ones `shareAudienceKeys` reads) and labelled through the reveal ladder (`revealedMemberLabel`:
+ * a handle, a released name, a WebID the person chose; never a key). Returns the reply with `who` (the names, joined)
+ * and `whoOthers` (how many have no name to show) added; a reply naming nobody comes back as it was.
+ * @param {object|null} reply @param {{toCircleId: string, rostersOf: (circleId: string) => Promise<Array<unknown>>}} a
+ */
+export async function shareWhoNames(reply, { toCircleId, rostersOf } = {}) {
+  const named = Array.isArray(reply?.missing) && reply.missing.length ? reply.missing
+    : (Array.isArray(reply?.stillGranted) && reply.stillGranted.length ? reply.stillGranted : null);
+  if (!named) return reply;
+  let rows = [];
+  try { rows = ((typeof rostersOf === 'function' ? await rostersOf(toCircleId) : []) ?? []).flatMap((r) => normalizeCircleMembers(r)); } catch { rows = []; }
+  const names = [];
+  let others = 0;
+  for (const w of named) {
+    const primary = revealedMemberLabel(rows.find((m) => m.id === w) ?? { id: w }).primary;
+    if (typeof primary === 'string' && primary) names.push(primary); else others += 1;
+  }
+  return { ...reply, who: names.join(', '), whoOthers: others };
 }
 
 /**
@@ -295,6 +335,13 @@ async function sourceRefuses(mayWriteInto, circleId, type, act) {
   return refusal ? { ok: false, error: 'circle-refuses', code: refusal.code, refusal } : null;
 }
 
+/** The recipients of a grant whose sealing key is missing (keys pair with recipients by place). */
+function recipientsWithoutKey({ recipient, recipients, recipientKeys }) {
+  const who = Array.isArray(recipients) && recipients.length ? recipients : (recipient ? [recipient] : []);
+  const given = Array.isArray(recipientKeys) ? recipientKeys : [];
+  return who.filter((_, i) => !given[i]);
+}
+
 /**
  * The per-item WRITE path, factored so BOTH the single-item op (shareItemAcrossCircles) and the SENDABLE-LIST
  * op (shareContainerAcrossCircles) fan EXACTLY the same three-branch mechanic over PRE-RESOLVED stores +
@@ -328,8 +375,16 @@ async function shareOneResolved({
   const mustCopy = !!enforcement?.leaveAudienceNeedsCopy;
 
   if (isCanonicalPosture(posture) && !mustCopy) {
+    // A grant needs every recipient's sealing key: refuse the WHOLE share before any grant and before the ref is
+    // written, naming who has none, rather than granting the ones before them and then failing. Nobody is skipped.
+    if (typeof enforcement?.onShareCanonical === 'function') {
+      const missing = recipientsWithoutKey({ recipient, recipients, recipientKeys });
+      if (missing.length) return { ok: false, error: 'share-recipient-no-key', missing };
+    }
     return shareIntoAudience(stores, {
-      itemId, fromCircleId, toCircleId, by, recipient, recipients, recipientKeys: keys, postureOf,
+      // the keys as given, by place: the grant pairs key i with recipient i, so a missing key must stay a gap (the
+      // grant then refuses) and never shift the next person's key onto this one
+      itemId, fromCircleId, toCircleId, by, recipient, recipients, recipientKeys: Array.isArray(recipientKeys) ? recipientKeys : [], postureOf,
       onShare: enforcement?.onShareCanonical,   // grant IN PLACE; undefined on the memory path → plain ref write
     });
   }
@@ -832,6 +887,55 @@ export async function revokeItemShare({
  *  circle share is granted to, and the one its whole-share stop takes back. */
 export function circleMemberWebids(rosterResult) {
   return normalizeCircleMembers(rosterResult).map((m) => m.webid ?? m.id).filter((w) => typeof w === 'string' && w);
+}
+
+/**
+ * The members a share into a circle goes to BY DEFAULT: its people, never its bots (a member of kind `function`, a
+ * household bot). Frits 2027-01-01: a bot receives a share only when the sharer chooses it, by naming it; bots serve
+ * different purposes, so none is in the audience unasked. The stop of a whole share still asks every member
+ * (`circleMemberWebids`), a bot named earlier included.
+ * @param {unknown} rosterResult  a roster read (`listGroupMembers`'s answer)
+ * @returns {string[]}
+ */
+export function circleAudienceWebids(rosterResult) {
+  return normalizeCircleMembers(rosterResult).filter((m) => !m.bot).map((m) => m.webid ?? m.id).filter((w) => typeof w === 'string' && w);
+}
+
+/**
+ * WHO A SHARE INTO A CIRCLE IS GRANTED TO, decided once for every shell: the recipients the caller named, else the
+ * TARGET circle's people now (`membersOf` is the shell's `circleAudienceWebids` read: no bots unless named). Never the
+ * person sharing, by default: a circle share is for the circle. Undefined when
+ * nobody is named and the roster cannot be read (the share's own rule then decides, and a pod share refuses).
+ * @param {{recipients?: string[], recipient?: string|null, toCircleId: string, membersOf: (circleId: string) => Promise<string[]|null>}} a
+ * @returns {Promise<string[]|undefined>}
+ */
+export async function shareAudience({ recipients, recipient = null, toCircleId, membersOf } = {}) {
+  if (Array.isArray(recipients) && recipients.length) return recipients;
+  if (recipient) return [recipient];
+  if (!toCircleId || typeof membersOf !== 'function') return undefined;
+  const members = await membersOf(toCircleId);
+  return Array.isArray(members) && members.length ? members : undefined;
+}
+
+/**
+ * The sealing public key of each person a share goes to, read from the TARGET circle's rosters in the order given (a
+ * shell's own: the circle pod's control agent first, then the pinboard roster). One entry per person, in `who`'s
+ * order (a canonical grant pairs them by place): null where no roster has their key, so that grant refuses rather
+ * than handing one person another's key; a copy share drops the nulls. Both shells call this with `shareAudience`.
+ * @param {{who: string[]|undefined, toCircleId: string, rostersOf: (circleId: string) => Promise<Array<unknown>>}} a
+ * @returns {Promise<Array<string|null>>}
+ */
+export async function shareAudienceKeys({ who, toCircleId, rostersOf } = {}) {
+  if (!Array.isArray(who) || who.length === 0 || !toCircleId || typeof rostersOf !== 'function') return [];
+  let rosters = [];
+  try { rosters = (await rostersOf(toCircleId)) ?? []; } catch { rosters = []; }
+  const keyOf = (webId) => {
+    for (const roster of rosters) {
+      try { const k = recipientSealKeyFromMembers(roster, webId); if (k) return k; } catch { /* the next roster */ }
+    }
+    return null;
+  };
+  return who.map(keyOf);
 }
 
 /** Who holds the grant of a whole share into `toCircleId` now and is not a member of `fromCircleId`. Null when it

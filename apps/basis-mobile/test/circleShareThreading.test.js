@@ -21,7 +21,10 @@ const { shareSpy, listSpy, revokeSpy } = vi.hoisted(() => ({
 
 // Intercept the SHARED cross-circle share ops the mobile composition root wires — the exact module circlePods.js
 // imports — so we can read back the `policyOf` / `by` / `recipient` the wrappers thread.
-vi.mock('../../basis/src/v2/circleShare.js', () => ({
+vi.mock('../../basis/src/v2/circleShare.js', async (importOriginal) => ({
+  // the audience and key decisions stay real: they are the shared code under test
+  shareAudience: (await importOriginal()).shareAudience,
+  shareAudienceKeys: (await importOriginal()).shareAudienceKeys,
   shareItemAcrossCircles: (args) => shareSpy(args),
   listSharedResolved: (args) => listSpy(args),
   revokeItemShare: (args) => revokeSpy(args),

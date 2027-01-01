@@ -71,6 +71,11 @@ export const REPLY_FAMILY = Object.freeze({
   // the trash (`/prullenbak`): what can be put back, and who took it off as the reader may see them; a restore in its own words
   restoreEntry: 'trash',
   // the people reads
+  // folio's file ops: what was done on the pod, or that the text is not here (never "done" for a read)
+  deleteFromPod: 'file',
+  verifyPodState: 'file',
+  readNote: 'file',
+  shareFolder: 'file',
   listOpen: 'who',
   listMine: 'mine',
   weekOverview: 'day',
@@ -138,6 +143,8 @@ export function replyFact(result, { opId, args = {} } = {}) {
       return mineFact(result);
     case 'day':
       return dayFact(result);
+    case 'file':
+      return fileFact(id, result) ?? own;
     case 'appointment': {
       if (!result.title || !result.startsAt) return own;
       const key = id === 'addEvent' ? (result.duplicate ? 'circle.calendar.already_there' : 'circle.calendar.added')
@@ -302,6 +309,22 @@ function dayFact(result) {
     ...result.chores.map((c) => ({ key: 'circle.reply.day_chore', vars: { title: titleOf(c) }, who: holdersOf(c), nobody: true })),
   ];
   return { family, lines };
+}
+
+/** A folio file op's result in its own words (`deleteFromPod`, `verifyPodState`, `readNote`, `shareFolder`), or null. */
+function fileFact(id, result) {
+  const family = 'file';
+  const name = result.name ?? result.path ?? '';
+  if (id === 'deleteFromPod') return result.ok ? { family, key: 'circle.folio.deleted', vars: { name } } : null;
+  if (id === 'readNote') return result.textShown === false ? { family, key: result.onPod === false ? 'circle.folio.text_not_on_pod' : 'circle.folio.text_not_shown', vars: { name } } : null;
+  if (id === 'shareFolder') return result.share ? { family, key: 'circle.folio.token_made', vars: { folder: result.share.sharePath ?? '' } } : null;
+  if (id === 'verifyPodState') {
+    const key = !result.onPod ? 'circle.folio.not_on_pod'
+      : result.sameSize === true ? 'circle.folio.on_pod_same'
+      : result.sameSize === false ? 'circle.folio.on_pod_other_size' : 'circle.folio.on_pod';
+    return { family, key, vars: { name } };
+  }
+  return null;
 }
 
 /**

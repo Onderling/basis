@@ -50,6 +50,8 @@ async function bootWorkspace({ chatVault } = {}) {
   let routerRef;
   const agent = await createRealHouseholdAgent({
     chatVault,
+    // a circle open, as a shell has one when a person acts in it (a post that names no circle with none open is refused)
+    getActiveCircleId: () => 'c-home',
     publishEvent: (event) => { if (routerRef) routerRef.deliver(event); },
   });
   const rawCatalogue = mergeManifests([

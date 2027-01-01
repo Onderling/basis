@@ -41,9 +41,11 @@ const isMode = (m) => MEMORY_MODES.includes(m);
 /**
  * The settings a person chooses for their thread: what `/vergeet` keeps when it lets the conversation go (the memory
  * mode, the language, reminders and the person's own reminder rules, the weekly overview, how menus are painted, quiet
- * hours). Everything else on the row belongs to the conversation (the ask it waits on, what was said, the greeting).
+ * hours) and the agenda link they made. The link stays because its file stays on the companion: a row without it
+ * leaves that file served with nothing able to take it away (`/revoke` and the admin's switch going off find no link).
+ * Everything else on the row belongs to the conversation (the ask it waits on, what was said, the greeting).
  */
-const CHOSEN_SETTINGS = Object.freeze(['memory', 'lang', 'reminders', 'overview', 'view', 'quiet', 'reminderDefault', 'reminderExtras']);
+const CHOSEN_SETTINGS = Object.freeze(['memory', 'lang', 'reminders', 'overview', 'view', 'quiet', 'reminderDefault', 'reminderExtras', 'feedLink']);
 
 /**
  * Rows by id kept in a DataSource (a sealed one on the box), one path per row — the door's thread rows, its

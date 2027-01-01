@@ -1,5 +1,5 @@
 /* global element, by, waitFor, expect */
-// THE "ADVANCED" FOLD IN CIRCLE SETTINGS FOLDS WHAT IT NAMES (alphaSurface.js ADVANCED_SETTINGS), as the web's
+// THE "ADVANCED" FOLD IN CIRCLE SETTINGS FOLDS WHAT IT HOLDS (the groups of circleSettingsLayout.js), as the web's
 // <details> does. Before 2026-12-22 the phone drew the advanced policy axes (reveal policy, deciding time, …) below
 // the fold's button whether or not it was open. The pin on the source: test/settingsAdvancedFolds.test.js.
 // Runs against the RELEASE APK; deletes the app, so emulator only (or a phone given for it).

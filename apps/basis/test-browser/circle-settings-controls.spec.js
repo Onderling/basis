@@ -39,24 +39,23 @@ test('/settings (G17 built-in) opens the settings panel with the Connection cont
   await expect(page.locator('.circle-settings')).toBeVisible({ timeout: LONG });
   await expect(page.locator('.circle-view__composer-input')).toHaveCount(0);   // the circle composer is gone → we're in the panel, not chat
 
-  // §9 — the manifest-declared Connection & transport controls render.
-  // Two sections carry this class now: the ESSENTIAL controls on the page, and the advanced ones
-  // (`control:wake-nudges`) inside the closed fold, each rendered by the same function. The three
-  // controls this spec asserts on are all essential, so it is the first — the page-level — section.
-  const connection = page.locator('.circle-settings__connection').first();
-  await expect(connection).toBeVisible({ timeout: LONG });
-  await expect(connection.locator('[data-control="transport-mode"]')).toBeVisible();
-  await expect(connection.locator('[data-control="relay-endpoint"]')).toBeVisible();
-  const privateDm = connection.locator('[data-control="private-dm"]');
-  await expect(privateDm).toBeVisible();
+  // §9 — the manifest-declared controls render, each in its group of the shared layout (circleSettingsLayout.js):
+  // private chat between members in view, under "What this circle has"; the device's transport and connection point
+  // behind the closed "Advanced", under "This device (all circles)". Open the fold the way a person does.
+  const privateDm = page.locator('[data-group="has"] [data-control="private-dm"]');
+  await expect(privateDm).toBeVisible({ timeout: LONG });
+  await page.locator('.circle-settings__advanced-summary').first().click();
+  const device = page.locator('details.circle-settings__advanced [data-group="device"]');
+  await expect(device.locator('[data-control="transport-mode"]')).toBeVisible({ timeout: LONG });
+  await expect(device.locator('[data-control="relay-endpoint"]')).toBeVisible();
 
   // §7 route × capability — no relay in this project ⇒ the private-DM toggle is DISABLED,
   // and the relay/both transport options are disabled while NKN stays available.
   await expect(privateDm).toHaveAttribute('data-disabled', 'true');
   await expect(privateDm.locator('input[type="checkbox"]')).toBeDisabled();
-  await expect(connection.locator('input[name="ctl-transport-mode"][value="relay"]')).toBeDisabled();
-  await expect(connection.locator('input[name="ctl-transport-mode"][value="both"]')).toBeDisabled();
-  await expect(connection.locator('input[name="ctl-transport-mode"][value="nkn"]')).toBeEnabled();
+  await expect(device.locator('input[name="ctl-transport-mode"][value="relay"]')).toBeDisabled();
+  await expect(device.locator('input[name="ctl-transport-mode"][value="both"]')).toBeDisabled();
+  await expect(device.locator('input[name="ctl-transport-mode"][value="nkn"]')).toBeEnabled();
 
   expect(errs).toEqual([]);
 });

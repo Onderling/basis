@@ -57,6 +57,7 @@ import { createCircleAddressIndex, decidePeerSend, sendDecisionFields, personAll
 import { createNotUnderstood, isNotUnderstood } from '../../v2/notUnderstood.js';
 import { log as structuredLog } from '@onderling/logger';
 import { createRosterReadCache, isRosterRead } from '../../v2/rosterReadCache.js';
+import { createHeldBindings } from '../../v2/heldBindings.js';   // a membership statement refused only for its binding, tried again
 import { shareableAddress, SHARE_NKN_ADDRESS_PARAM_KEY } from '../../v2/addressSharing.js';
 import { contactRelayScope, cardPointOnAddSheet, isRelayUrl, riddenRelayUrls } from '../../v2/connectionPoints.js';
 import { createParamsService, basisParamRegistry, POD_MEMBER_LISTS_PARAM_KEY } from '../../v2/paramsService.js';   // #36 — settable params surface
@@ -179,9 +180,8 @@ import {
 import { SURFACE_NUDGE_SUBTYPE } from '../../v2/surfaceNudge.js'; // the reading half's contentless re-pull signal
 import { CONNECTION_GRANT_SUBTYPE } from '../../v2/connectionPairing.js';
 import { COMPANION_GRANT_OUTCOMES } from '../../v2/companionGrant.js';   // the words a grant to a node's agent ends on   // pairing: how the grant reaches the view that asked for it
-import { setAppearance, APPEARANCE_OP, APPEARANCE_PARAM_KEYS } from '../../v2/appearance.js';
 import { passLine, PASS_LINE_APP, PASS_LINE_OP } from '../../v2/passLine.js';
-import { paramsManifest } from '../../v2/paramsManifest.js';   // #36 — the params op contract (gates the waist branch)
+import { createParamsDoor } from './paramsDoor.js';   // #36 — the door's branch for the params app
 import { VaultMemory, VaultLocalStorage, VaultEncrypted, migrateVaultToEncrypted, resealVault, dropUnopenable, seedFromString, createKeyHolder } from '@onderling/vault';
 import { wireSkill } from '@onderling/sdk';
 import { createSecureMeshAgent, samePoint } from '@onderling/secure-agent';
@@ -405,6 +405,7 @@ import { createTimeSlice } from '@onderling/core';
 import { createInProcessSenderAuthorizer } from '@onderling/core';
 import { seedDemoHousehold, sweepDemoSeedOnce, isDemoSeedItem } from './demoHouseholdSeed.js';
 import { circleRequired, CIRCLE_REQUIRED, moveHouseholdBucketOnce } from '../../v2/householdBucketGone.js';   // no bucket for a call that names no circle
+import { PINBOARD_HOME_GROUP, isHomeGroup, pinboardWithoutCircle, movePinboardHomeGroupOnce } from '../../v2/pinboardHomeGroup.js';   // pinboard's home group is the own store
 import { makeClaimMirror } from '../../v2/claimMirror.js';   // a claimed task's copy in the person's own list
 import { heldCircleSelf } from '../../v2/heldCircleSelf.js';   // whose a held circle is, for a one-self read: unknown is no self's
 import { readLaneRetirements } from './laneRetirements.js';
@@ -438,9 +439,12 @@ export async function createRealHouseholdAgent(opts = {}) {
   // A DECISION IS A CHANGE TO ITS CIRCLE: a proposal or a vote is a statement on the circle's governance lane, which each
   // shell builds over this device log, so the log is where it is seen. Without this an open Decisions screen never heard a
   // vote from another device until it was left and opened again.
+  // a membership statement refused only for its binding is held, ingested again when the circle's membership changes here
+  const heldBindings = createHeldBindings(); const heldCarryOn = { fn: null }; const retryHeldBindings = (cid) => { heldBindings.retry(cid, async (c, st) => { const r = await membershipRail?.ingest?.(c, st); if (r?.ok && !r.existed) await heldCarryOn.fn?.(c, st, null)?.catch?.(() => {}); return r; }).catch(() => {}); };   // …and what lands then sets off what a landing does (the peer handler's carryOn)
   try {
     opts.deviceLog?.subscribe?.((e) => {
       if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) { rosterReads.invalidate(e.circleId); circleChanged(e.circleId, 'landed'); }   // a vote can decide a removal or a role: the roster is read anew
+      if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) retryHeldBindings(e.circleId);   // …and what did not bind yet is asked again
     });
   } catch { /* a log without subscribers: the screens re-read on open, as before */ }
   // Durable storage for every vault this agent makes for itself, when the host has some (the phone hands its
@@ -6484,8 +6488,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         // a departure landing here: the admins as they were BEFORE it (did it empty them? — see retellDeparture)
         const adminsBefore = fn === 'ingest' && cid && isDeparture(a[1]) ? await adminsOf(cid).catch(() => null) : null;
         const r = await raw(...a);
+        if (fn === 'ingest' && cid) heldBindings.keep(cid, a[1], r);   // refused only for its binding: kept (heldBindings.js)
         if (fn === 'ingest' && r?.ok && r.existed) return r;   // held already: no statement more, so the same roster
         if (cid) rosterReads.invalidate(cid); else rosterReads.invalidateAll();
+        if (cid && r?.ok) retryHeldBindings(cid);   // the membership changed: a statement that did not bind may now
         if (fn !== 'ingest' && r) membershipStored.changed(cid, { shell: false });
         if (fn === 'ingest' && r?.ok && !r.existed) {
           retellDeparture(cid, a[1], adminsBefore); tellLateRecipients(cid);
@@ -7245,6 +7251,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     hostCircles: {
       // a write opens the circle (its sync wired first, as any write's); a read takes it only if it is open already
       storeFor: async (circleId, { write = false } = {}) => {
+        if (isHomeGroup(circleId)) return getOwnStore();   // the home group is the own store, which no circle sync carries
         if (write) { await ensureCircleSync(circleId); return householdService.stores.getStore(circleId); }
         return householdService.stores.has(circleId) ? householdService.stores.getStore(circleId) : null;
       },
@@ -7257,7 +7264,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE TRAIL IS A DEVICE'S VIEW — it records its siblings' proven addresses and never its own — so a medium every
       // member writes can never hold it: "the circle's own store" for the trail means the circle's root on THIS device's
       // backing, even when the circle itself runs on a pod. The rules head likewise (the version this device applied).
-      localStoreFor: (circleId) => householdService.stores.localStore(circleId),
+      localStoreFor: (circleId) => (isHomeGroup(circleId) ? null : householdService.stores.localStore(circleId)),
       writerIn: (circleId) => circleSelf(circleId).webid ?? chatId.pubKey,
       // the admin's own rows (a circle's invite code): the person's own-devices store, written as the circle's self
       ownStore: getOwnStore,
@@ -7278,7 +7285,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // Bind chatAgent's pubKey as the local actor so real pinboard
     // skills' `from` lookups resolve back to 'me' (admin role).
     localActor: chatId.pubKey,
-    group:      opts.pinboardGroup ?? 'cc-default-circle',
+    group:      opts.pinboardGroup ?? PINBOARD_HOME_GROUP,   // the substrate's home group: the person's own store (pinboardHomeGroup.js)
     members:    opts.pinboardMembers ?? [
       { webid: chatId.pubKey,     role: 'admin'       },
       // Demo-only phantom members — gated behind seedDemoData (OFF by default)
@@ -7965,6 +7972,13 @@ export async function createRealHouseholdAgent(opts = {}) {
     shellT: opts.t, defaultTr: agentT, pinboardGroup: opts.pinboardGroup, simulateSync, publishEvent, claimRouterRef,
     provisionedCircles, statusToChatState: _statusToChatState, groupIdFromTargets: _groupIdFromTargets, clearCirclePeers,
   });
+  // the door's branch for the parameter register: what it needs handed in as holders (paramsDoor.js)
+  const paramsDoor = createParamsDoor({
+    register: { service: paramsService, appearanceListeners },
+    restore: { ctx: settingsRestoreCtx, dataSource: settingsDataSource },
+    late: { get historyMirrorSync() { return historyMirrorSync; }, get viewLanesSync() { return viewLanesSync; } },
+    host: { opts, chatId, sa, callSkill: (a, o, g, c) => callSkill(a, o, g, c), resolveCircleId },
+  });
   const callSkillOnce = async (appOrigin, opId, given, ctx = {}) => {
     if (connectionYes && appOrigin === CONNECTION_YES_APP && opId === CONNECTION_YES_OP) return connectionYes.approve(given, ctx);   // a connection's card, this device's own
     // an act on a contact may name them by the contact's id (`contactId.js`): the person and whose contact, split here once
@@ -8176,116 +8190,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     }
     // a line the person passes on from their "+": handed to the shell's own send of a circle line or a contact's turn
     if (appOrigin === PASS_LINE_APP) return opId === PASS_LINE_OP ? passLine(args ?? {}, lineSends) : { ok: false, error: 'unknown-op', app: appOrigin, op: opId };
-    if (appOrigin === 'params') {
-      // #36 — the register's read/write surface, routed to paramsService. The `paramsManifest` is the CONTRACT
-      // that gates it: only its declared ops (set-param / get-param / list-user-params) dispatch; `set-param`
-      // is the ONE kind-gated write (refuses kind:internal + unknown). circleId carried for circle-scoped
-      // params (persistence wired when a circle param lands).
-      if (!paramsManifest.operations.some((o) => o.id === opId)) return { ok: false, error: 'unknown-op', app: 'params', op: opId };
-      // ── The settings-restore ops (#44's choices as DECLARED ops — the restore-settings flow's steps). ──
-      if (opId === 'restore-probe') {
-        const ctx = settingsRestoreCtx;
-        if (!ctx.medium) return { ok: true, outcome: 'no-medium' };
-        const { status, value: podBlob } = await probeSettingsMediumDetailed(ctx.medium);
-        if (status === 'undecryptable') return { ok: true, outcome: 'undecryptable' };
-        if (status === 'transport') return { ok: true, outcome: 'transport' };
-        // openable | missing → safe. When the boot already attached, ITS capture is the honest diff —
-        // post-attach the hydrate cycle has reconciled the blob, so a recompute would read the
-        // already-adopted values and claim 'clean' (the hydrate-adoption bug this flow now repairs:
-        // the register holds the POD's value before the user chose, so BOTH merge choices below are
-        // real writes). A fresh attach (the boot held) computes the diff first, then attaches.
-        if (!ctx.attached) {
-          let conflicts = [];
-          try {
-            let localBlob = await settingsDataSource.read(SETTINGS_SHARED_PROBE_PATH);
-            if (typeof localBlob === 'string') { try { localBlob = JSON.parse(localBlob); } catch { localBlob = null; } }
-            let pod = podBlob;
-            if (typeof pod === 'string') { try { pod = JSON.parse(pod); } catch { pod = null; } }
-            conflicts = computeSettingsConflicts(localBlob, pod);
-          } catch { /* no local blob → no conflicts */ }
-          await settingsDataSource.attachInner(ctx.medium);
-          ctx.attached = true;
-          ctx.conflicts = conflicts;
-        }
-        return ctx.conflicts.length
-          ? { ok: true, outcome: 'conflicts', conflicts: ctx.conflicts }
-          : { ok: true, outcome: 'clean' };
-      }
-      if (opId === 'restore-merge') {
-        const choices = args?.choices && typeof args.choices === 'object' ? args.choices : null;
-        if (!choices) return { ok: false, outcome: 'error', error: 'choices-required' };
-        // BOTH choices are real writes (the hydrate-adoption fix): by merge time the live register
-        // already holds the POD's value — hydrate adopted it before the user chose — so 'mine' must
-        // write the local value BACK, not merely do nothing. Found by this migration, 2026-08-13.
-        const applied = [];
-        for (const [key, decision] of Object.entries(choices)) {
-          const c = settingsRestoreCtx.conflicts.find((x) => x.key === key);
-          if (!c) continue;
-          const value = decision === 'theirs' ? c.theirs : decision === 'mine' ? c.mine : undefined;
-          if (value === undefined) continue;
-          const r = await paramsService.callSkill('set-param', { key, value }, { circleId: null });
-          if (r?.ok !== false) applied.push(key);
-        }
-        settingsRestoreCtx.conflicts = settingsRestoreCtx.conflicts.filter((c) => !applied.includes(c.key));
-        return { ok: true, applied };
-      }
-      if (opId === 'restore-resolve-mismatch') {
-        const choice = args?.choice;
-        if (choice === 'local') return { ok: true, choice };   // the default: stay held, write nothing
-        if (choice === 'phrase') return { ok: true, choice };  // the shell routes to the recovery wizard
-        if (choice === 'overwrite') {
-          if (!settingsRestoreCtx.medium) return { ok: false, outcome: 'error', error: 'no-medium' };
-          await settingsDataSource.attachInner(settingsRestoreCtx.medium);
-          settingsRestoreCtx.attached = true;
-          return { ok: true, choice };
-        }
-        return { ok: false, outcome: 'error', error: 'unknown-choice' };
-      }
-      // How the app looks: checked against its choices, then set through the ONE kind-gated write (its trail with it).
-      if (opId === APPEARANCE_OP) {
-        return setAppearance(args ?? {}, {
-          get: (key) => paramsService.register.valueOf(key),
-          set: (key, value) => callSkill('params', 'set-param', { key, value }),
-        });
-      }
-      const paramsResult = await paramsService.callSkill(opId, args ?? {}, { circleId: resolveCircleId(args) });
-      // the look applies LIVE too, whoever set it: the shell that paints is told, and reads the register again
-      if (opId === 'set-param' && paramsResult?.ok !== false && APPEARANCE_PARAM_KEYS.includes(args?.key)) {
-        for (const fn of appearanceListeners) { try { fn(); } catch { /* a shell that cannot paint: the register holds the value */ } }
-      }
-      // A successful set-param is a SETTINGS-CHANGE on the trail (the whitelisted shape: the param
-      // KEY as the target pointer, never its value). Owner-attributed — recording is not display;
-      // the card only ever shows a trail whose actor the viewer explicitly opened.
-      if (opId === 'set-param' && paramsResult?.ok !== false && opts.deviceLog) {
-        const entry = makeAgentTrailEntry({
-          actor: chatId?.pubKey ?? 'owner', op: 'set-param', kind: 'settings-change',
-          target: { kind: 'param', ref: typeof args?.key === 'string' ? args.key : null },
-          via: 'owner', outcome: 'ok',
-        });
-        if (entry) opts.deviceLog.append(entry);
-      }
-      // The history-mirror switch flips LIVE: reconcile the running sink with the new value now,
-      // not on the next boot (on = start following + hydrate a fresh log; off = final flush + stop).
-      if (opId === 'set-param' && paramsResult?.ok !== false && args?.key === HISTORY_MIRROR_PARAM_KEY) {
-        historyMirrorSync?.();
-        viewLanesSync?.();   // view lanes ride the same switch: off stops them, on resumes granted ones
-      }
-      // The transport mode applies LIVE too — the register is the one home, this hook the one
-      // application point (shells and builtins just set-param).
-      // the kept Nearby conversations' window applies LIVE (a shortened one drops at once)
-      // the person's own acts: their window applies LIVE too (a shortened one drops at once)
-      if (opId === 'set-param' && paramsResult?.ok !== false && args?.key === OWN_KEEP_WEEKS_KEY) {
-        try { opts.deviceLog?.setRetention?.({ own: ownRetentionMs(args.value) }); } catch { /* the register still holds the value */ }
-      }
-      if (opId === 'set-param' && paramsResult?.ok !== false && args?.key === KEEP_DAYS_KEY) {
-        try { opts.deviceLog?.setRetention?.({ room: roomRetentionMs(args.value) }); } catch { /* the register still holds the value */ }
-      }
-      if (opId === 'set-param' && paramsResult?.ok !== false && args?.key === 'transport.mode'
-          && TRANSPORT_MODES.includes(args?.value)) {
-        try { sa.setTransportMode?.(args.value); } catch { /* the register still holds the value */ }
-      }
-      return paramsResult;
-    }
+    if (appOrigin === 'params') return paramsDoor(opId, args);   // the parameter register's ops (paramsDoor.js)
     if (appOrigin === 'household') {
       const circleId = resolveCircleId(args);
       if (!circleId && (HOUSEHOLD_WIRED_OPS.has(opId) || opId === 'household_briefSummary')) return circleRequired(tr);
@@ -8632,15 +8537,10 @@ export async function createRealHouseholdAgent(opts = {}) {
           console.log('[realAgent] getContactShareQr inject peerAddr=' + (myPeerAddr ? myPeerAddr.slice(0,16)+'…' : 'NONE'));
         }
       }
-      // F1 5.3d — per-circle posts.  Pinboard's browser bundle in
-      // basis runs single-group (`cc-default-circle`); the
-      // substrate's `postRequest` falls back to that bundle groupId
-      // when `args.targets` is empty, so a per-call `groupId` (from
-      // `scopeReadyDispatch`) would otherwise be silently dropped.
-      // Pre-build `targets` here so the post lands tagged with the
-      // ACTIVE circle's id, and `listOpen` / `keepForCircle` (via
-      // `getBulletin` alias) can separate circle A from circle B
-      // without a substrate multi-group rewrite.
+      // a post, an announcement or a group op that names no circle: the open one (never at a door, as for tasks), else refused
+      if (pinboardWithoutCircle(realOpId, realArgs, tr)) { const open = ctx?.caller || ctx?.atDoor ? null : resolveCircleId({}); if (!open) return circleRequired(tr); realArgs = { ...realArgs, groupId: open }; }
+      // per-circle posts: the substrate's `postRequest` falls back to its home group when `args.targets` is empty, so the
+      // per-call `groupId` becomes `targets` here, and the post lands tagged with its circle
       if (realOpId === 'postRequest'
           && typeof realArgs.groupId === 'string'
           && realArgs.groupId
@@ -8648,19 +8548,6 @@ export async function createRealHouseholdAgent(opts = {}) {
         realArgs = {
           ...realArgs,
           targets: [{ kind: 'group', groupId: realArgs.groupId }],
-        };
-      }
-      // circle/group skills. Several require groupId; the
-      // chat-shell knows which circle this agent is in (single-circle
-      // mode), so auto-inject when missing.
-      const REQUIRES_GROUP_ID = new Set([
-        'getGroupRules', 'leaveGroup',
-        'editGroupRules', 'removeMember',
-      ]);
-      if (REQUIRES_GROUP_ID.has(realOpId) && !realArgs.groupId) {
-        realArgs = {
-          ...realArgs,
-          groupId: opts.pinboardGroup ?? 'cc-default-circle',
         };
       }
       // Identity 5B/C — present THIS device's per-circle ADDRESS
@@ -8703,18 +8590,13 @@ export async function createRealHouseholdAgent(opts = {}) {
         // style two-step confirm. Short-circuit before invoke.
         return { ok: false, error: tr('circle.groups.leave_confirm') };
       }
-      // Synthesize a `/groups` op locally — there's no listMyGroups
-      // skill in single-circle mode; we render what we know.  After
-      // invoke for member count.
+      // `/groups`, said here for the circle it names (no listMyGroups skill): its member count from the roster
       if (realOpId === 'getCurrentGroup') {
-        const membersResult = await chatAgent.invoke(
-          pinboardAgent.address, 'listGroupMembers',
-          [DataPart({ groupId: opts.pinboardGroup ?? 'cc-default-circle' })],
-        );
+        const membersResult = await chatAgent.invoke(pinboardAgent.address, 'listGroupMembers', [DataPart({ groupId: realArgs.groupId })]);
         const members = membersResult?.[0]?.data?.members ?? [];
         return {
           title:       tr('circle.groups.current_title'),
-          groupId:     opts.pinboardGroup ?? 'cc-default-circle',
+          groupId:     realArgs.groupId,
           memberCount: members.length,
           mode:        tr('circle.groups.single_mode'),
           note:        tr('circle.groups.current_note'),
@@ -10503,7 +10385,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     onRestoreAnswer: (fn) => restoreHold.onAnswer(fn),
     askKeyLaneFirst: keyLaneAsk.askFirst, setRestoreCatchUp: restoreAnswers.setCatchUp, circleLanesAsked: heldCircleAsk.asked,   // heldCircleHeard.js
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
-    setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed,   // membershipStored.js
+    setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed, setMembershipCarryOn: (fn) => { heldCarryOn.fn = typeof fn === 'function' ? fn : null; },   // membershipStored.js; heldBindings.js
     /** The one-circle pull of every lane, handed by the shared lane table (catchUpAfterRefusal.js). */
     setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
     setRestoredAskBack: (fn) => restoredAskBack.setSend(fn), takePeerMessage: async (env) => shellDoorRef.current?.(env),   // restoredCircleAskBack.js; a message that came inside another, through the shell's own handlers (missingAddresses.js)
@@ -10855,9 +10737,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     onPersonaStarted = writeDeviceLink;   // …and a persona that starts later (created here, or handed) writes its own
   }
   // a person's node: the old 'household' bucket moves once into the own store (a bot's rows are its own circle's)
-  api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null,
-    personaSelves: async () => ((await agentsRegistryRef?.list?.()) ?? []).filter((e) => e?.role === 'profile' && /^p-[0-9a-f]{12}$/.test(e?.agentId ?? '') && e.pubKey).map((e) => ({ key: e.pubKey, here: personas.get(e.agentId)?.chatId?.pubKey === e.pubKey })),
+  const personaSelves = async () => ((await agentsRegistryRef?.list?.()) ?? []).filter((e) => e?.role === 'profile' && /^p-[0-9a-f]{12}$/.test(e?.agentId ?? '') && e.pubKey).map((e) => ({ key: e.pubKey, here: personas.get(e.agentId)?.chatId?.pubKey === e.pubKey }));
+  api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null, personaSelves,
     markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) }).catch((err) => { console.warn(`[household-bucket] the move did not run, the next start tries again: ${err?.message ?? err}`); return null; });
+  // …and what an older version put in pinboard's old home group, the same way (pinboardHomeGroup.js)
+  api.pinboardHomeGroupMove = opts.householdBot ? null : await movePinboardHomeGroupOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null, personaSelves, markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) });
   // a move a re-key left unfinished, before anything of this start is signed: the address left may be retired at the members
   await owedRetirements.load().catch((err) => { console.warn(`[ceremony] what a cut-off re-key still owes could not be read: ${err?.message ?? err}`); });
   await unfinishedMove.finishMoves();

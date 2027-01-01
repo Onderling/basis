@@ -134,29 +134,26 @@ describe('#237 folio operations via mobile bundle.callSkill', () => {
     }
   });
 
-  it('saveToMyPod returns the cross-pod copy ack', async () => {
+  // the cross-pod copy is not built: refused in a code the shells word, never an ack of a save that did not happen
+  it('saveToMyPod refuses: the cross-pod copy is not built', async () => {
     const bundle = await bootFolioBundle();
     try {
       const r = await bundle.callSkill('folio', 'saveToMyPod', {
         name: 'gift-from-anne.md',
       });
-      expect(r).toBeTruthy();
-      expect(r.ok).toBe(true);
-      expect(r.message).toMatch(/gift-from-anne\.md/);
+      expect(r).toMatchObject({ ok: false, error: 'folio-not-built' });
     } finally {
       await bundle.dispose();
     }
   });
 
-  it('downloadFile returns the receiver-side ack', async () => {
+  it('downloadFile refuses: fetching from the sender\'s pod is not built', async () => {
     const bundle = await bootFolioBundle();
     try {
       const r = await bundle.callSkill('folio', 'downloadFile', {
         path: '/notes/recipes.md',
       });
-      expect(r).toBeTruthy();
-      expect(r.ok).toBe(true);
-      expect(r.message).toMatch(/recipes\.md/);
+      expect(r).toMatchObject({ ok: false, error: 'folio-not-built' });
     } finally {
       await bundle.dispose();
     }

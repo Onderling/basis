@@ -46,7 +46,9 @@ describe("a circle's settings: the person's own part", () => {
     renderCircleSettings(el, { policy, sources, t: tv, ownOverride: { capabilityOptOuts: ['tasks complete item'] }, onSetOwn: () => {}, ownOpenFolds: open });
     const sec = el.querySelector('[data-section="own"]');
     const folds = [...sec.querySelectorAll('details.cc-fold')];
+    // the lines I want to see first, as one fold of their own; then the capabilities per app
     expect(folds.map((f) => [f.dataset.testid, f.open, f.querySelector('.cc-fold__label').textContent])).toEqual([
+      ['own-fold-notices', false, 'circle.override.notices · 5 of 5'],
       ['own-fold-tasks', false, 'circle.settings.app.tasks · 0 of 1'],
       ['own-fold-lists', false, 'circle.settings.app.lists · 1 of 1'],
     ]);
@@ -55,7 +57,7 @@ describe("a circle's settings: the person's own part", () => {
     expect(floor && floor.closest('details')).toBeNull();
     expect(sec.querySelector('input[data-own^="cap:calendar"]')).toBeNull();
     // opened, the host keeps it open across the repaint a switch makes
-    folds[1].open = true; folds[1].dispatchEvent(new Event('toggle'));
+    folds[2].open = true; folds[2].dispatchEvent(new Event('toggle'));
     expect([...open]).toEqual(['lists']);
     renderCircleSettings(el, { policy, sources, t: tv, ownOverride: null, onSetOwn: () => {}, ownOpenFolds: open });
     expect(el.querySelector('[data-testid="own-fold-lists"]').open).toBe(true);

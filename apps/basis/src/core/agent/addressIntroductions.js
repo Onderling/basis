@@ -117,10 +117,17 @@ export function createAddressIntroductions({
 
   /**
    * THE INTRODUCTION TRIED AGAIN, before the rotation is: a circle whose introduction threw at the re-key moved with the
-   * root all the same, so its members do not know the address the rotation would be signed from. Asked of this device's
-   * own row: the address it presents is not on it, and one it left is not retired there (a left address that was retired
-   * was introduced past, by whichever device re-keyed). A bare row counts: a founder's own names no address at first. Live announce only: a lane statement is signed by the new
-   * address, which no member admits yet. It throws when nothing went out, so the caller does not rotate either.
+   * root all the same, so its members do not know the address the rotation would be signed from. Said from a left address
+   * this device's own row does not show retired (a left address that was retired was introduced past, by whichever device
+   * re-keyed). A bare row counts: a founder's own names no address at first. Live announce only: a lane statement is
+   * signed by the new address, which no member admits yet. It throws when nothing went out, so the caller does not rotate
+   * either.
+   * WHETHER THE OWN ROW SHOWS THE PRESENT ADDRESS SAYS NOTHING HERE: that row is this device's own note, written by its boot
+   * announce on a send nobody refused locally (circleAddressAnnounce.js: "our own row is NOT evidence that anyone else heard
+   * us"), and that announce went out FROM the present address, which no member admits yet. Taken as "they know", the
+   * rotation went out signed by an address every member refused, and a member heard it only by a later pull, or not at all
+   * (the cut-off re-key walk: "the rotation reached Bea first", Bea and Cas refusing the next address for 30 s). Said again
+   * when they already know, it changes nothing at a member.
    * NOT DONE HERE: the left address is not retired (owedRetirements.js does, once this says a member was reached).
    * @returns {Promise<boolean>} true when a member was reached; false when there was nothing to say, or it waits here
    */
@@ -131,7 +138,7 @@ export function createAddressIntroductions({
     const mine = rows.find((m) => m?.webid === circleSelfRef(circleId));
     const retired = new Set((mine?.retiredAddresses ?? []).map((x) => x?.address));
     const from = leftHere.filter((a) => !retired.has(a)).at(-1);
-    if (!mine || !from || live(mine).includes(here)) return false;
+    if (!mine || !from || from === here) return false;
     return sayFromLeft(circleId, from, { rows, mine, live });
   };
   /** Said again from a left address the members still admit, whatever the own row shows: it is this device's own note, and

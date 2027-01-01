@@ -525,7 +525,11 @@ export function createPlusDoor({
       : {}),
     dispatch: (input, ctx) => answer(input, ctx),
     // the model's own words (`model`): the only outcome kept as the assistant's turn; everything else is the system speaking
-    onNoMatch: (_text, _ctx, opts) => { outcome = typeof opts?.reply === 'string' && opts.reply ? { done: opts.reply, model: true } : unread(); },
+    // a pick the line was not offered ran nothing (the fence at dispatch); one above this persona's ceiling says so
+    onNoMatch: (_text, _ctx, opts) => {
+      if (typeof opts?.reply === 'string' && opts.reply) { outcome = { done: opts.reply, model: true }; return; }
+      outcome = (opts?.refused ?? []).some((id) => overCeiling(id)) ? { error: t('circle.vandaag.plus_ceiling_refused') } : unread();
+    },
     // the own model is set but could not be reached: say that, never "I could not read that"
     onLlmUnavailable: (_text, _ctx, info) => { outcome = { error: plusModelDownAnswer(info, { t }) }; },
     onUnhandled: () => { outcome = unread(); },

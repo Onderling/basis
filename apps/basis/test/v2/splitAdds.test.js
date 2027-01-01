@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { splitEntryText, expandAdds, HOUSEHOLD_TEMPLATE } from '../../src/v2/householdTemplate.js';
 import { createCircleDispatch } from '../../src/v2/circleDispatch.js';
+import { offering } from '../support/offered.js';
 
 describe('splitting an add', () => {
   it('"en" / "and" / commas split; a known pair stays whole', () => {
@@ -58,7 +59,7 @@ describe('splitting an add', () => {
     const gate = { evaluate: async (text) => (/boodschappen/.test(text)
       ? { via: 'rule', command: { opId: 'addToList', args: { list: 'Boodschappen', text: 'appels en peren' } } }
       : { via: 'llm' }) };
-    const interpret = vi.fn(async () => ({ opId: 'addToList', args: { list: 'Klusjes', text: 'ramen en deuren' } }));
+    const interpret = vi.fn(async () => offering({ opId: 'addToList', args: { list: 'Klusjes', text: 'ramen en deuren' } }));
     const cd = createCircleDispatch({
       policy: { llmTool: 'local' }, llmProviders: { local: { invoke: vi.fn() } }, interpret, gate, botName: 'bot',
       dispatch: (input) => { dispatched.push(input.args.text); }, onNoMatch: () => {}, expand: expandAdds(),

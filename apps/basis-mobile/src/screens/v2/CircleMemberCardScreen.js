@@ -95,10 +95,13 @@ export default function CircleMemberCardScreen({
 
   return (
     <View style={styles.page} testID={self ? 'circle-selfview' : 'circle-memberpersona'}>
+      {/* the close is the host's: in the phone's window its ✕ closes the card, so the card paints none of its own */}
       <View style={styles.bar}>
-        <Pressable onPress={onBack} accessibilityRole="button" testID="circle-membercard-back">
-          <Text style={styles.back}>{t('circle.membercard_close')}</Text>
-        </Pressable>
+        {typeof onBack === 'function' ? (
+          <Pressable onPress={onBack} accessibilityRole="button" testID="circle-membercard-back">
+            <Text style={styles.back}>{t('circle.membercard_close')}</Text>
+          </Pressable>
+        ) : <View />}
         {!self && typeof onReport === 'function' ? (
           <Pressable onPress={() => onReport(member)} accessibilityRole="button" testID="circle-membercard-report">
             <Text style={styles.back}>{t('circle.governance.report_member')}</Text>

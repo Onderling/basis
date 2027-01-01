@@ -151,7 +151,7 @@ export {
   isValidCircleAddressAnnounceEnvelope, makeCircleAddressAnnouncePeerHandler,
 } from './v2/circleAddressAnnounce.js';
 // per-circle bottom tabs derived from policy.features (v2 §1).
-export { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureActionLabelKey, featureTabId, featureForTabId } from './v2/circleTabs.js';
+export { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureActionLabelKey, featureTabId, featureForTabId, itemsTabTarget, itemsKindsRow, openTabView, tabViewOn } from './v2/circleTabs.js';
 // δ.2 — per-message delivery state (pending / sent / failed) for the
 // optimistic circle chat send.  Sibling of the in-memory EventLog;
 // read at bubble render time so users can see fan-out status + retry

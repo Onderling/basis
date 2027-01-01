@@ -78,34 +78,44 @@ const isDictionaryType = (type) => { try { return typeof type === 'string' && !!
  * @returns {Promise<{ran: boolean, moved: number, listed: number, refused: number, dropped: number, left?: number}>}
  */
 export async function moveHouseholdBucketOnce(a) {
+  return moveBucketOnce({ ...a, bucketId: LEGACY_BUCKET_ID, markKey: BUCKET_MOVED_KEY, tag: 'household-bucket' });
+}
+
+/**
+ * The same move for any store nobody joined that an older version wrote into (the 'household' bucket above, pinboard's
+ * old home group in pinboardHomeGroup.js): `bucketId` names it, `markKey` is its mark, `tag` its log name, and
+ * `dropRow` says which rows are the bucket's own bookkeeping (dropped with it, counted as `dropped`). Never throws.
+ * @param {object} a   as `moveHouseholdBucketOnce`, plus `{ bucketId, markKey, tag, dropRow? }`
+ */
+export async function moveBucketOnce(a) {
   try { return await moveOnce(a); } catch (err) {
-    a?.logger?.warn?.(`[household-bucket] the move failed, the next start tries again: ${err?.message ?? err}`);
+    a?.logger?.warn?.(`[${a?.tag ?? 'bucket'}] the move failed, the next start tries again: ${err?.message ?? err}`);
     return { ran: false, moved: 0, listed: 0, refused: 0, dropped: 0 };
   }
 }
 
-async function moveOnce({ stores, ownStore, markerVault, self = null, personaSelves = async () => [], listName = 'My things', isDemo = () => false, forgetLog = null, forgetPeers = null, logger = console }) {
+async function moveOnce({ stores, ownStore, markerVault, bucketId, markKey, tag, dropRow = () => false, self = null, personaSelves = async () => [], listName = 'My things', isDemo = () => false, forgetLog = null, forgetPeers = null, logger = console }) {
   const none = { ran: false, moved: 0, listed: 0, refused: 0, dropped: 0 };
   if (!stores || !markerVault || typeof ownStore !== 'function') return none;
-  try { if (await markerVault.get(BUCKET_MOVED_KEY)) return none; } catch { return none; }
+  try { if (await markerVault.get(markKey)) return none; } catch { return none; }
   let rows = [];
   let onBacking = 0;
   try {
-    rows = ((await stores.peek(LEGACY_BUCKET_ID).list()) ?? []).filter((row) => row && typeof row === 'object');
-    onBacking = await stores.count(LEGACY_BUCKET_ID);
+    rows = ((await stores.peek(bucketId).list()) ?? []).filter((row) => row && typeof row === 'object');
+    onBacking = await stores.count(bucketId);
   } catch (err) {
-    logger?.warn?.(`[household-bucket] the old bucket could not be read, the move waits for the next start: ${err?.message ?? err}`);
+    logger?.warn?.(`[${tag}] the old bucket could not be read, the move waits for the next start: ${err?.message ?? err}`);
     return none;
   }
   const personas = new Map();
   try { for (const p of (await personaSelves()) ?? []) if (typeof p?.key === 'string' && p.key) personas.set(p.key, !!p.here); } catch (err) {
-    logger?.warn?.(`[household-bucket] this person's personas could not be read, the move waits for the next start: ${err?.message ?? err}`);
+    logger?.warn?.(`[${tag}] this person's personas could not be read, the move waits for the next start: ${err?.message ?? err}`);
     return none;
   }
   let own = null;
   if (rows.length) {
     try { own = await ownStore(); } catch (err) {
-      logger?.warn?.(`[household-bucket] the own store could not be opened, the move waits for the next start: ${err?.message ?? err}`);
+      logger?.warn?.(`[${tag}] the own store could not be opened, the move waits for the next start: ${err?.message ?? err}`);
       return none;
     }
   }
@@ -127,7 +137,7 @@ async function moveOnce({ stores, ownStore, markerVault, self = null, personaSel
   let moved = 0; let listed = 0; let refused = 0; let dropped = 0; let waiting = 0;
   const handled = [];
   for (const row of rows) {
-    if (isDemo(row)) { dropped += 1; handled.push(row.id); continue; }
+    if (isDemo(row) || dropRow(row)) { dropped += 1; handled.push(row.id); continue; }
     // a persona that does not run here: its own place is not reachable this start, the row waits
     if (personas.get(row.createdBy) === false) { waiting += 1; continue; }
     const w = writerOf(row);
@@ -139,26 +149,26 @@ async function moveOnce({ stores, ownStore, markerVault, self = null, personaSel
     } catch (err) {
       // a row of a dictionary type the own store refuses is never turned into something else: it stays, said
       refused += 1;
-      logger?.warn?.(`[household-bucket] a "${row.type ?? '?'}" row stays behind in the old bucket (the own store does not take it): ${err?.message ?? err}`);
+      logger?.warn?.(`[${tag}] a "${row.type ?? '?'}" row stays behind in the old bucket (the own store does not take it): ${err?.message ?? err}`);
     }
   }
   const left = onBacking - handled.length;
   let gone = false;
   if (!refused && !waiting && left === 0) {
-    try { await stores.forget(LEGACY_BUCKET_ID); gone = (await stores.count(LEGACY_BUCKET_ID)) === 0; } catch { gone = false; }
+    try { await stores.forget(bucketId); gone = (await stores.count(bucketId)) === 0; } catch { gone = false; }
     if (gone) {
-      try { forgetLog?.(LEGACY_BUCKET_ID); } catch { /* the log's entries for it are only references */ }
-      try { await forgetPeers?.(LEGACY_BUCKET_ID); } catch { /* a roster of a bucket nothing reads */ }
-      try { await markerVault.set(BUCKET_MOVED_KEY, new Date().toISOString()); } catch { /* the next start finds the bucket empty */ }
+      try { forgetLog?.(bucketId); } catch { /* the log's entries for it are only references */ }
+      try { await forgetPeers?.(bucketId); } catch { /* a roster of a bucket nothing reads */ }
+      try { await markerVault.set(markKey, new Date().toISOString()); } catch { /* the next start finds the bucket empty */ }
     }
   }
   if (!gone) {
     // what moved leaves the bucket now, so a later start does not move it twice; what was refused or unread stays
-    const bucket = stores.peek(LEGACY_BUCKET_ID);
+    const bucket = stores.peek(bucketId);
     for (const id of handled) { try { await bucket.delete(id, { sync: false }); } catch { /* the next start sees it again */ } }
-    if (left - waiting - refused > 0) logger?.warn?.(`[household-bucket] ${left - waiting - refused} row(s) in the old bucket could not be read: they stay, and the next start tries again`);
-    if (waiting) logger?.info?.(`[household-bucket] ${waiting} row(s) of a persona that does not run here wait in the old bucket`);
+    if (left - waiting - refused > 0) logger?.warn?.(`[${tag}] ${left - waiting - refused} row(s) in the old bucket could not be read: they stay, and the next start tries again`);
+    if (waiting) logger?.info?.(`[${tag}] ${waiting} row(s) of a persona that does not run here wait in the old bucket`);
   }
-  if (rows.length || left) logger?.info?.(`[household-bucket] moved ${moved} row(s) to the own store (${listed} into the personal list)${refused ? `, ${refused} left behind` : ''}${dropped ? `, ${dropped} demo copies dropped` : ''}${gone ? '' : ', the bucket stays for the next start'}`);
+  if (rows.length || left) logger?.info?.(`[${tag}] moved ${moved} row(s) to the own store (${listed} into the personal list)${refused ? `, ${refused} left behind` : ''}${dropped ? `, ${dropped} dropped (demo copies, the bucket's own bookkeeping)` : ''}${gone ? '' : ', the bucket stays for the next start'}`);
   return { ran: true, moved, listed, refused, dropped, ...(waiting ? { waiting } : {}), ...(left > 0 ? { left } : {}) };
 }

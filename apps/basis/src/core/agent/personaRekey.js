@@ -194,7 +194,7 @@ export function createPersonaRekey({
     // retirement below takes that address from every member (a later try has none they admit)
     for (const c of circles) {
       if (introduced.includes(c) || !before[c]) continue;
-      // nothing to say (its own row carries the new address by now: announced meanwhile) counts as introduced too
+      // nothing to say (no left address the members still admit) counts as introduced too
       try { if (await introduceLeftAgain(c, [before[c]])) await owed.introduced(c); introduced.push(c); }
       catch (err) { console.warn(`[ceremony] the next address was not introduced in ${c} at the second try either: ${err?.message ?? err}`); }
     }

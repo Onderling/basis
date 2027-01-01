@@ -31,10 +31,6 @@
     "count": 1,
     "note": "harmless loss: the nearby allows (card/chat) on the phone; a lost one is simply asked again"
   },
-  "apps/basis-mobile/src/screens/v2/CircleLauncherScreen.js": {
-    "count": 2,
-    "note": "harmless loss: the per-circle view mode on the phone (basis.circleViewMode), read and written at :3902/:3916; the alpha paints chat whatever it holds"
-  },
   "apps/basis/src/v2/boxStorage.js": {
     "count": 3,
     "note": "never saved over: the box's file backend (:35) lets a parse error THROW (never read as absent); the old single-file device log (:77) is left in place when it does not parse (ruled, no damage); the start-failures count (:210) is a counter whose loss only restarts the count"

@@ -122,6 +122,14 @@ describe('the bot joins a circle on its admin\'s word', () => {
     expect(await d.circles.list()).toEqual([]);
   });
 
+  it('a join its admin did not answer, asked again by the device: the record stays for the join that lands later', async () => {
+    const d = make({ joinResult: { error: 'admin-unreachable', reason: 'admin-unreachable', reasking: true } });
+    await d.circles.offered('admin', invite(), d.question, { isPrivate: true });
+    const id = d.asked[0].buttons[0].id.split(' ').pop();
+    expect(await d.circles.answer('admin', true, id, { isPrivate: true })).toMatchObject({ ok: false, reason: 'admin-unreachable', reasking: true });
+    expect(await d.circles.isJoined('circle-1')).toBe(true);
+  });
+
   it('an invite for a circle it is in already: said, nothing asked', async () => {
     const d = make();
     await d.circles.offered('admin', invite(), d.question, { isPrivate: true });

@@ -59,7 +59,7 @@ describe('a "+" drawn before the role answer offers no admin act', () => {
     const web = read('../../web/v2/circleApp.js');
     expect(web).toMatch(/circleOpAvailability\(id, \{ isAdmin: null \}\)/);
     expect(web).toMatch(/circleOpAvailability\(id, \{ isAdmin: adminStateOf\(role\) \}\)/);
-    const mobile = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+    const mobile = (read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
     expect(mobile).toMatch(/useState\(\{ viewerWebid: null, isAdmin: null \}\)/);
     expect(mobile).toMatch(/isAdmin: mandateViewer\.isAdmin/);
   });
@@ -70,7 +70,7 @@ describe('a "+" drawn before the role answer offers no admin act', () => {
     expect(plus).toMatch(/availability: await circleOpAvailability\(c\.id, \{ isAdmin: await viewerAdminState\(/);
     const pins = web.slice(web.indexOf('const refreshPins = '), web.indexOf('const refreshPins = ') + 700);
     expect(pins).toMatch(/circleOpAvailability\(cid, \{ isAdmin: await viewerAdminState\(/);
-    const mobile = read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js');
+    const mobile = (read('../../../basis-mobile/src/screens/v2/CircleLauncherScreen.js') + '\n' + read('../../../basis-mobile/src/screens/v2/CircleDetailScreen.js'));
     const calls = [...mobile.matchAll(/circleAvailabilityFor\(/g)].map((m) => mobile.slice(m.index, m.index + 400));
     expect(calls.length).toBeGreaterThanOrEqual(2);
     for (const c of calls) expect(c, c).toMatch(/isAdmin: await viewerAdminState\(/);

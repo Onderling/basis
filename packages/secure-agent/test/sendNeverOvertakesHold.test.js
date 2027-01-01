@@ -13,7 +13,8 @@
  *  - the hold keeps the order the sends were asked in: an entry held again, a send whose own attempt failed late and
  *    what a previous run still held each take their own place, never the end of the queue.
  * A message held as another address of ours does not hold a send back (youngAddressRetry.test.js: a door refuses an
- * address it does not know in silence, so one address's hold says nothing of another's send).
+ * address it does not know in silence, so one address's hold says nothing of another's send). How each address of ours
+ * is flushed by itself, and what stays held while it is on the wire: holdFlushPerOwnAddress.test.js.
  * It is the sender's own order only: nothing is promised about arrival (two routes, a relay's queue), so a receiver
  * still folds what it gets in any order.
  */

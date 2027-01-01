@@ -67,8 +67,8 @@ carries the model door, and the bridge sends none), so a mount is declared only 
 2. **The manifest is the offered set.** `tools/list` lists every op of the manifest passed, with no chat-surface or
    never-op filter. Pass a manifest cut to the ops the person allowed, never-ops (answering a held request, pairing a
    screen) left out.
-3. **Always a manifest.** Without one the unknown-tool check is skipped and, with a `target`, any skill name the client
-   sends is invoked.
+3. **Always a manifest: enforced in code.** `createMcpServer`, `createMcpSession` and `createStdioMcpServer` throw
+   without one, and `handleMcpToolCall` refuses every call as an unknown tool when none is passed (deny by default).
 4. **Into a Basis waist only with the model door.** A call routed into a Basis `callSkill` carries `door: 'model'` and
    the offered set, or the waist reads it as a person's tap.
 5. **Who may connect** is settled: there is no handshake yet, so whoever holds the transport is the client.

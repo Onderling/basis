@@ -14,15 +14,15 @@
  * THE CONDITIONS FOR DECLARING A MOUNT (what the reviewer of the PR that adds an entry checks; the bridge's README says
  * the same). Read from the bridge on 2027-01-01:
  *   1. THE AGENT IS THE CLIENT'S AUTHORITY. Whatever `agent` the mount passes, the client acts with its tokens
- *      (handleMcpToolCall.js:65 via dispatchRemoteOp, :77 `agent.invoke(target, …)`). Never the person's own agent
+ *      (handleMcpToolCall.js:66 via dispatchRemoteOp, :78 `agent.invoke(target, …)`). Never the person's own agent
  *      with `target` its own address: that is the self tier (PolicyEngine `#selfIds`), every private skill included.
  *      Give the client its own agent that holds only grants for the ops the person allowed (grantRemoteCapability),
  *      revocable by the person.
  *   2. THE MANIFEST IS THE OFFERED SET. `tools/list` projects EVERY op of the manifest passed (manifestToMcpTools.js:38),
  *      with no chat-surface filter and no never-op filter. Pass a manifest cut to the ops the person allowed, with
  *      `offerableToModel` applied (no `NEVER_MODEL_PICKS`: a model never answers a held request or pairs a screen).
- *   3. ALWAYS A MANIFEST. Without one the unknown-tool check is skipped (handleMcpToolCall.js:55) and, in the
- *      `target` mode, any skill name the client sends reaches `agent.invoke`.
+ *   3. ALWAYS A MANIFEST, ENFORCED IN CODE: createMcpServer, createMcpSession and createStdioMcpServer throw without
+ *      one, and handleMcpToolCall refuses every call as an unknown tool when none is passed (deny by default).
  *   4. INTO A BASIS WAIST ONLY WITH THE MODEL DOOR. If a mount routes calls into a Basis `callSkill`, it stamps
  *      `door: 'model'` and the offered set (`modelCtx`), or the waist reads the call as a person's tap.
  *   5. WHO MAY CONNECT. There is no handshake yet: whoever holds the transport is the client

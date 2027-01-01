@@ -25,7 +25,7 @@
 
 import { dispatchRemoteOp, NOT_REMOTE } from '@onderling/secure-agent';
 import { partsFromArguments, mcpResult, mcpError } from './mcpShapes.js';
-import { manifestHasOp } from './internal/manifestHasOp.js';
+import { manifestHasOp, isManifest } from './internal/manifestHasOp.js';
 
 /**
  * Handle an inbound MCP tool-call by dispatching it through the gate.
@@ -37,8 +37,9 @@ import { manifestHasOp } from './internal/manifestHasOp.js';
  *        — op→remote-handler map; when present, dispatch goes via dispatchRemoteOp
  * @param {string} [opts.target]   — target agent address (used when no registry)
  * @param {string} [opts.skillId]  — skill id override (defaults to the tool name)
- * @param {import('@onderling/app-manifest').Manifest} [opts.manifest]
- *        — when present, the tool name MUST be a declared op or it's rejected as unknown
+ * @param {import('@onderling/app-manifest').Manifest} opts.manifest
+ *        — the tools the client may call: the name MUST be a declared op. No manifest → every call is refused as
+ *          unknown (deny by default), never dispatched unchecked
  * @param {...*} [opts.rest]        — forwarded to dispatchRemoteOp / agent.invoke (timeout, ttl, …)
  * @returns {Promise<object>} an MCP tool-result or an MCP `{ isError:true }` error
  */
@@ -50,9 +51,9 @@ export async function handleMcpToolCall(agent, toolCall, opts = {}) {
 
   const { registry, target, skillId, manifest, ...invokeOpts } = opts;
 
-  // Unknown-tool guard (when the caller pins a manifest): a call for an op the
-  // manifest doesn't declare is rejected WITHOUT dispatch.
-  if (manifest && !manifestHasOp(manifest, name)) {
+  // Unknown-tool guard: a call for an op the manifest doesn't declare is rejected WITHOUT dispatch, and so is every
+  // call when no manifest is passed (deny by default: a missing manifest never means "check nothing").
+  if (!isManifest(manifest) || !manifestHasOp(manifest, name)) {
     return mcpError(`Unknown tool: ${name}`, { code: 'unknown_tool' });
   }
 

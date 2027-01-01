@@ -4,7 +4,9 @@
  *
  * App.js puts <StartLineCover /> over the app. The tab frame (CircleLauncherScreen's WithTabBar) calls
  * `landStartLine(barTop)` when its bar is laid out, and the launcher calls `startScreenReady()` once its circles are read
- * through the agent (or the boot failed); with both, the line runs out, sinks onto the bar's top edge and the cover goes.
+ * through the agent (or the boot failed), or `startScreenBare()` when its first read ran without the agent (the usual
+ * start: App.js boots the agent after the landing, `afterStartLine`); with both, the line runs out, sinks onto the
+ * bar's top edge and the cover goes.
  * `leaveStartLine()` is for a start whose first screen has no bar (the welcome, the restore or start-over page): the
  * cover goes at once. Either happens once per start; the content is waited for only START_LINE_READY_WAIT_MS after the
  * bar (the shared gate), and a start that says neither loses the cover after START_LINE_WAIT_MS.
@@ -18,7 +20,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, AccessibilityInfo, Dimensions, StyleSheet, View } from 'react-native';
-import { START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, START_LOGO_PHONE_DISC, bootMark, createStartLanding, startLinePlays, startLogo, startLineFrames } from '@onderling-app/basis';
+import { START_LINE_AGENT_WAIT_MS, START_LINE_MS, START_LINE_TAPS_FROM, START_LINE_WAIT_MS, START_LOGO_PHONE_DISC, bootMark, createStartLanding, startLinePlays, startLogo, startLineFrames } from '@onderling-app/basis';
 import { useTheme } from '../screens/v2/themeContext.js';
 import { startCoverPlace } from './startCoverPlace.js';
 
@@ -28,12 +30,34 @@ let _state = { at: 'logo', barTop: null };
 // first screen is known; a new wait then would let the logo stand longer)
 let _floor = null;
 // the landing waits for the bar's top edge and the first screen holding its content (the shared gate, as on the web)
-const _landing = createStartLanding((barTop) => setState({ at: 'land', barTop }));
+const _landing = createStartLanding((barTop, why) => setState({ at: 'land', barTop, why }));
 const _listeners = new Set();
 function setState(next) {
   if (_state.at !== 'logo') return;
   _state = next;
+  if (next.at === 'gone') settle();
   for (const fn of _listeners) fn(_state);
+}
+
+// THE LANDING BEFORE THE AGENT (2027-01-01): the agent's boot holds the JS thread for seconds (one stretch of ~370 ms on
+// the Fairphone), and the cover's frame callbacks before the move wait for that thread; booted at the same time, the
+// agent kept the logo standing ~0.7 s after the launcher had its screen. So App.js boots the agent once the move has
+// started (the move runs on the native driver, the JS may go busy then), the cover is gone, or at most
+// START_LINE_AGENT_WAIT_MS (shared startLine.js) after it asks: a start that never lands (a path nobody foresaw) delays the agent no longer.
+let _settle = null;
+const _settled = new Promise((resolve) => { _settle = resolve; });
+function settle() { _settle?.(); _settle = null; }
+/**
+ * Resolves once the start's line has started its move (or the cover is gone), plus one frame so the move's first
+ * frame is drawn, or after `capMs`, whichever is first.
+ * @param {{ capMs?: number }} [o]
+ */
+export function afterStartLine({ capMs = START_LINE_AGENT_WAIT_MS } = {}) {
+  let cap = null;
+  return Promise.race([
+    _settled.then(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)))),
+    new Promise((r) => { cap = setTimeout(r, capMs); }),
+  ]).then(() => { clearTimeout(cap); });
 }
 
 /** The first screen with the bar is laid out: `barTop` is its top edge, in points from the window's top. */
@@ -47,6 +71,13 @@ export function landStartLine(barTop) {
  */
 export function startScreenReady() {
   _landing.ready();
+}
+/**
+ * The first screen was read WITHOUT the agent (it is not up yet): what it shows is what it shows until the agent is,
+ * so the line lands on it as it is, with no wait (the shared gate's `bare`).
+ */
+export function startScreenBare() {
+  _landing.bare();
 }
 /** The first screen is not one that stands on the bar: the cover goes at once. */
 export function leaveStartLine() {
@@ -70,20 +101,21 @@ export function StartLineCover() {
   }, []);
 
   useEffect(() => {
-    if (state.at === 'gone') { setDone(true); return undefined; }
+    if (state.at === 'gone') { setDone(true); settle(); return undefined; }
     if (state.at !== 'land' || !box) return undefined;
     let alive = true;
     let pass = null;
     let raf = null;
     Promise.resolve(AccessibilityInfo.isReduceMotionEnabled?.()).catch(() => false).then((reducedMotion) => {
       if (!alive) return;
-      if (!startLinePlays({ reducedMotion: !!reducedMotion })) { setDone(true); return; }
+      if (!startLinePlays({ reducedMotion: !!reducedMotion })) { setDone(true); settle(); return; }
       // two frames first: a frame callback comes only once the UI thread has drawn, so a long first render of the screen
       // below ends before the line starts, never inside its move
       raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => {
         if (!alive) return;
-        bootMark('start.land');
+        bootMark('start.land', { why: state.why });
         Animated.timing(progress, { toValue: 1, duration: START_LINE_MS, useNativeDriver: true }).start(() => { if (alive) setDone(true); });
+        settle();
         pass = setTimeout(() => { if (alive) setPassTaps(true); }, START_LINE_MS * START_LINE_TAPS_FROM);
       }); });
     });

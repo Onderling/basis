@@ -28,6 +28,13 @@ export const START_LINE_WAIT_MS = param({ key: 'display.startLineWaitMs', scope:
 export const START_LINE_READY_WAIT_MS = param({ key: 'display.startLineReadyWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 300 });
 
 /**
+ * How long a shell that boots its agent after the landing (the phone: its first screen is read without the agent, and
+ * the agent's boot holds the JS thread the cover's frames need) waits for the move to start, at most. A start that
+ * never lands (a path nobody foresaw) delays the agent no longer than this.
+ */
+export const START_LINE_AGENT_WAIT_MS = param({ key: 'display.startLineAgentWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 1000 });
+
+/**
  * From where in the move taps reach the screen (0 to 1). Until then the paper hides the screen, so a tap would land on
  * something the person cannot see (a Remove, a Leave): the cover takes it. From here the paper fades and the screen
  * shows, so taps pass. A cover that never moves (less motion, a screen without the bar, the wait's floor) is gone at
@@ -56,29 +63,36 @@ export const START_LOGO_PHONE_DISC = 108;
  * first circle read through the agent, kept or failed), or START_LINE_READY_WAIT_MS after the bar, whichever is first.
  * The content is waited for a moment so the line moves over a screen already drawn; not for the agent's whole boot,
  * which would keep the logo standing for seconds. A shell tells the gate both (`bar` with what its landing needs, the
- * bar's top or the bar itself; `ready`) and the gate calls `land` once, with the last bar it was told. A start whose
- * first screen has no bar never lands: the shell lets the logo go itself.
- * @param {(bar: any) => void} land
+ * bar's top or the bar itself; `ready`) and the gate calls `land` once, with the last bar it was told and why it
+ * landed ('read', 'bare' or 'wait'). A start whose first screen has no bar never lands: the shell lets the logo go
+ * itself.
+ *
+ * `bare` is a first screen read WITHOUT the agent (the phone draws its launcher before the agent is up): what it shows
+ * is what it will show until the agent's boot ends, so there is nothing to wait for and the line lands on it at once
+ * (2027-01-01: the 300 ms wait stood in every phone start, since the phone's first read never has the agent).
+ * @param {(bar: any, why: 'read' | 'bare' | 'wait') => void} land
  * @param {{ readyWaitMs?: number, setTimeout?: Function }} [o]
  */
 export function createStartLanding(land, { readyWaitMs = START_LINE_READY_WAIT_MS, setTimeout: st = globalThis.setTimeout } = {}) {
   let bar = null;
-  let ready = false;
+  let why = null;   // set once the screen may be landed on: 'read', 'bare', or 'wait' (the wait after the bar ran out)
   let done = false;
   let waiting = false;
   const go = () => {
-    if (done || bar === null || !ready) return;
+    if (done || bar === null || why === null) return;
     done = true;
-    land(bar);
+    land(bar, why);
   };
+  const say = (w) => { if (why === null) why = w; go(); };
   return {
     bar(b) {
       if (b === null || b === undefined) return;
       bar = b;
-      if (!waiting && !done) { waiting = true; st(() => { ready = true; go(); }, readyWaitMs); }
+      if (!waiting && !done) { waiting = true; st(() => say('wait'), readyWaitMs); }
       go();
     },
-    ready() { ready = true; go(); },
+    ready() { say('read'); },
+    bare() { say('bare'); },
   };
 }
 

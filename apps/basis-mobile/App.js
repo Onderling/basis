@@ -103,7 +103,7 @@ import { makeCircleMembraneOpts, makeCircleGroupsIndex } from '../basis/src/v2/c
 import { makeMemberOverrideStoreRN } from './src/core/circleStoresRN.js';
 import { runPendingForget, markerVaultOver } from '../basis/src/v2/enrolForgets.js';
 import Constants from 'expo-constants';
-import { StartLineCover, leaveStartLine } from './src/rn/StartLineCover.js';
+import { StartLineCover, afterStartLine, leaveStartLine } from './src/rn/StartLineCover.js';
 
 // THE SIGNATURE CHECK: libsodium's C over JSI behind the one strict rule. The kernel takes it only after it agreed on
 // the edge-case vectors and on an honest and a tampered signature; until then (and on a refusal) tweetnacl answers.
@@ -557,6 +557,10 @@ export default function App() {
         const SEED_FLAG = storageName('firstBootSeeded');
         const alreadySeeded = await AsyncStorage.getItem(SEED_FLAG).catch(() => null) === '1';
         let eventSeq = 0;
+        // the start's line moves first: the agent's boot holds the JS thread, and the cover's frames before the move wait
+        // for it (StartLineCover.js, afterStartLine; at most START_LINE_AGENT_WAIT_MS). The launcher reads without it.
+        await afterStartLine();
+        if (cancelled) return;
         bootMark('agent.boot');
         const b = await bootAgentBundle({
           // the agent's own lines (list and calendar defaults, task confirmations) in the person's language — as web

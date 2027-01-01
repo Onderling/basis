@@ -201,7 +201,7 @@ import CircleRulesScreen from './CircleRulesScreen.js';
 import { changeRulesDoor, readCircleRules, rulesForSave } from '../../../../basis/src/v2/governanceDoors.js';
 import CircleRulesConsentScreen from './CircleRulesConsentScreen.js';
 import CircleTabBar, { PlusDialButtons } from './CircleTabBar.js';
-import { landStartLine, startScreenReady } from '../../rn/StartLineCover.js';
+import { landStartLine, startScreenBare, startScreenReady } from '../../rn/StartLineCover.js';
 import { plusDialFor, plusPress, PLUS_MIDDLE_KEY } from '../../../../basis/src/v2/plusDial.js';
 import CircleScreenView from './CircleScreenView.js';
 import PersonaButton from './PersonaButton.js';
@@ -292,6 +292,9 @@ import CircleDetail from './CircleDetailScreen.js';
 // by the shared rule (web's too): the bar shows, no tab is lit (Settings is on none), and no gear
 const settingsPageBar = (openSettings) => ({ active: SETTINGS_PAGE_CHROME.activeTab, onSettings: SETTINGS_PAGE_CHROME.gear ? openSettings : null });
 
+/** The persona button before the persona is read: its disc, empty (web twin: personaButton.js paints it too). */
+const NO_AVATAR = Object.freeze({ initials: '' });
+
 function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, onSettings = null, overlay = null, hasMesh = false, plus = null, plusSheet = null, children }) {
   // The tab frame paints the app's GROUND. It used to be a bare `flex: 1` View, which is transparent,
   // so any screen inside it that themed its text but not its background showed the platform's default
@@ -305,8 +308,10 @@ function WithTabBar({ active, onSelect, badges, avatar = null, onAvatar = null, 
       <View style={{ flex: 1 }}>{children}</View>
       {/* the persona button, top-right on every tab: the persona's picture or initials; a tap opens the persona panel over
           the tab. Left of it, the settings button: the settings home from anywhere (web twin: personaButton.js) */}
-      {avatar ? <PersonaButton avatar={avatar} availability={avatar.availability ?? null} connected={!!avatar.connected} onPress={onAvatar} /> : null}
-      {avatar && typeof onSettings === 'function' ? <SettingsButton onPress={onSettings} /> : null}
+      {/* both stand from the first frame, before the agent has read the persona (the phone's first screen comes before
+          the agent): the button's disc is empty until then, so nothing pops into the header a second after the start */}
+      <PersonaButton avatar={avatar ?? NO_AVATAR} availability={avatar?.availability ?? null} connected={!!avatar?.connected} onPress={onAvatar} />
+      {typeof onSettings === 'function' ? <SettingsButton onPress={onSettings} /> : null}
       {overlay}
       {/* THE "+" is docked in the tab bar (manifest `plus`, shared plusDial.js). Open, the screen is dimmed: a touch on it
           folds the buttons back and presses nothing under it (web twin: .circle-plusdial__backdrop) */}
@@ -1490,8 +1495,9 @@ export default function CircleLauncherScreen({
       return 0;
     } finally {
       setLoading(false);
-      // the first read through the agent, kept or failed: the screen has what it will show, the start's line may land
-      if (resolveSkill) startScreenReady();
+      // the first read through the agent, kept or failed: the screen has what it will show, the start's line may land;
+      // a read without the agent (it boots after the landing, App.js) shows what stands until the agent is up: land on it
+      if (resolveSkill) startScreenReady(); else startScreenBare();
     }
   }, [resolveSkill, bundle]);
 

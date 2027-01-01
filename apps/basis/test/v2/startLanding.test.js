@@ -91,6 +91,47 @@ describe('createStartLanding: the first screen gets a short wait for its content
   });
 });
 
+describe('createStartLanding: a first screen read without the agent lands as it is', () => {
+  it('bare() with the bar there lands at once, not START_LINE_READY_WAIT_MS later, and says why', () => {
+    vi.useFakeTimers();
+    try {
+      const landed = [];
+      const g = createStartLanding((bar, why) => landed.push([bar, why]));
+      g.bar(120);
+      g.bare();
+      expect(landed).toEqual([[120, 'bare']]);
+      g.ready();
+      vi.advanceTimersByTime(START_LINE_READY_WAIT_MS * 2);
+      expect(landed).toEqual([[120, 'bare']]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('bare() before the bar lands when the bar comes, with no wait; still never without a bar', () => {
+    vi.useFakeTimers();
+    try {
+      const landed = [];
+      const g = createStartLanding((bar, why) => landed.push([bar, why]));
+      g.bare();
+      vi.advanceTimersByTime(START_LINE_READY_WAIT_MS * 10);
+      expect(landed).toEqual([]);
+      g.bar(130);
+      expect(landed).toEqual([[130, 'bare']]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('the other landings say theirs: the read, or the wait', () => {
+    vi.useFakeTimers();
+    try {
+      const landed = [];
+      const a = createStartLanding((bar, why) => landed.push([bar, why]));
+      a.bar(1); a.ready();
+      const b = createStartLanding((bar, why) => landed.push([bar, why]));
+      b.bar(2); vi.advanceTimersByTime(START_LINE_READY_WAIT_MS);
+      expect(landed).toEqual([[1, 'read'], [2, 'wait']]);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe('both shells land through the gate', () => {
   for (const [shell, file] of [['web', 'apps/basis/web/v2/startScreen.js'], ['phone', 'apps/basis-mobile/src/rn/StartLineCover.js']]) {
     it(`${shell}: the cover lands through createStartLanding and exports startScreenReady`, () => {

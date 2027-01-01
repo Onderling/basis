@@ -805,13 +805,16 @@ export const SEAMS = Object.freeze([
   // log before a restart (the box): one decision, `bootFailureNotice`. A shell that paints the raw reason instead tells
   // the person nothing they can act on, and one that carries on as if empty invites a restore that was not needed.
   { id: 'start-failure-words', pattern: /bootFailureNotice\(/, why: 'a start that could not read the content key must say so in words and offer to try again, never look like an empty account' },
+  // The phone reads its first screen BEFORE the agent is up (the web reads it after the agent's boot, so it has no such
+  // read): that read says so, and the gate lands on it at once instead of waiting START_LINE_READY_WAIT_MS (2027-01-01).
+  { id: 'start-line-lands-on-a-bare-read', shells: ['mobile'], pattern: /startScreenBare\(/, why: 'without it every phone start waits the gate\'s whole wait after the bar, over a screen that will not change before the agent is up' },
+  { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // THE START: the logo's line becomes the tab bar's edge (src/v2/startLine.js); each shell lands it when its bar is
   // first painted. The box paints nothing.
   { id: 'start-line-lands-on-the-bar', shells: ['web', 'mobile'], pattern: /landStartLine\(/, why: 'without it the start\'s logo waits out its whole wait over the first screen, and the line never becomes the bar\'s edge' },
   // …and only once the first screen has its content: the shared gate (createStartLanding) waits for the bar AND the first
   // circle read through the agent, kept or failed; each shell says that read is done.
   { id: 'start-line-waits-for-the-first-read', shells: ['web', 'mobile'], pattern: /startScreenReady\(/, why: 'without it one shell moves the line over an empty first screen while the other waits for its content: two starts, and the move runs through the heaviest frame' },
-  { id: 'wake-switch-shows-the-build', shells: ['mobile'], pattern: /wakeSwitchShown\(/, why: 'without it the phone shows the wake switch on where this build cannot push' },
   // A SAVE REFUSED because the value it would replace could not be opened is SAID (L1115): the stores swallow the throw.
   // THE WAY OUT (L1115): the start-failure notice's second door, "start this device over from your phrase", and a boot
   // that finds a start-over cut short before anything reads (`readStartOverMark`) and asks the phrase again. The box has no phrase prompt: it

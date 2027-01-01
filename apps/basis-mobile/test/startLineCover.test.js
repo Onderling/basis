@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOOKS, START_LOGO_PHONE_DISC, startLogo } from '@onderling-app/basis';
+import { LOOKS, START_LINE_AGENT_WAIT_MS, START_LOGO_PHONE_DISC, startLogo } from '@onderling-app/basis';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel) => readFileSync(path.join(here, '..', rel), 'utf-8');
@@ -145,13 +145,54 @@ describe('the splash leaves without a fade, and the move waits for the first scr
   it('the line lands only when the bar is laid out AND the first screen has its content (or the boot failed)', () => {
     const cover = read('src/rn/StartLineCover.js');
     expect(cover).toMatch(/export function startScreenReady\(\)/);
-    expect(cover).toMatch(/createStartLanding\(\(barTop\) => setState\(\{ at: 'land', barTop \}\)\)/);
+    expect(cover).toMatch(/createStartLanding\(\(barTop, why\) => setState\(\{ at: 'land', barTop, why \}\)\)/);
     // the move starts after the UI thread has drawn the screen it lands on (two frames), not inside its mount
     expect(cover).toMatch(/requestAnimationFrame\(\(\) => \{ raf = requestAnimationFrame\(/);
     const launcher = read('src/screens/v2/CircleLauncherScreen.js');
-    expect(launcher).toMatch(/import \{ landStartLine, startScreenReady \} from '\.\.\/\.\.\/rn\/StartLineCover\.js';/);
-    // ready = the circles read through the agent (not the first, agent-less read), or a boot that failed
-    expect(launcher).toMatch(/if \(resolveSkill\) startScreenReady\(\);/);
+    expect(launcher).toMatch(/import \{ landStartLine, startScreenBare, startScreenReady \} from '\.\.\/\.\.\/rn\/StartLineCover\.js';/);
+    // ready = the circles read through the agent, or a boot that failed
     expect(launcher).toMatch(/useEffect\(\(\) => \{ if \(bootError\) startScreenReady\(\); \}, \[bootError\]\);/);
+  });
+
+  it('a first read without the agent lands as it is: no wait (the shared gate\'s bare)', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/export function startScreenBare\(\) \{\n\s+_landing\.bare\(\);/);
+    const launcher = read('src/screens/v2/CircleLauncherScreen.js');
+    expect(launcher).toMatch(/if \(resolveSkill\) startScreenReady\(\); else startScreenBare\(\);/);
+    // the mark says which landing it was, for the timing runs
+    expect(cover).toMatch(/bootMark\('start\.land', \{ why: state\.why \}\)/);
+  });
+});
+
+describe('the agent boots after the line has started its move', () => {
+  it('App.js waits for afterStartLine before the agent\'s boot, and the wait has a cap', () => {
+    const app = read('App.js');
+    const i = app.indexOf('await afterStartLine();');
+    expect(i).toBeGreaterThan(0);
+    expect(app.indexOf("bootMark('agent.boot');")).toBeGreaterThan(i);
+    expect(app.indexOf('await bootAgentBundle(')).toBeGreaterThan(i);
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/afterStartLine\(\{ capMs = START_LINE_AGENT_WAIT_MS \} = \{\}\)/);
+    expect(START_LINE_AGENT_WAIT_MS).toBeGreaterThan(0);
+    expect(START_LINE_AGENT_WAIT_MS).toBeLessThanOrEqual(1500);
+    expect(cover).toMatch(/new Promise\(\(r\) => \{ cap = setTimeout\(r, capMs\); \}\)/);
+  });
+
+  it('every way the start ends settles the wait: the move started, no move (less motion), the cover gone', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/if \(next\.at === 'gone'\) settle\(\);/);
+    expect(cover).toMatch(/if \(!startLinePlays\(\{ reducedMotion: !!reducedMotion \}\)\) \{ setDone\(true\); settle\(\); return; \}/);
+    expect(cover).toMatch(/useNativeDriver: true \}\)\.start\([^\n]*\n\s+settle\(\);/);
+  });
+});
+
+describe('the bundle\'s first moment is marked apart from the app\'s', () => {
+  it('index.js imports src/bootFirst.js before anything else and marks bundle.start before js.start', () => {
+    const index = read('index.js');
+    const firstImport = index.match(/^import [^\n]+$/m)?.[0];
+    expect(firstImport).toBe("import './src/bootFirst.js';");
+    expect(index.indexOf("bootMark('bundle.start', {}, bundleStartAt());")).toBeGreaterThan(0);
+    expect(index.indexOf("bootMark('bundle.start'")).toBeLessThan(index.indexOf("bootMark('js.start')"));
+    expect(read('src/bootFirst.js')).not.toMatch(/^import /m);
   });
 });

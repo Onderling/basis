@@ -106,7 +106,7 @@ describe('ci-affected', () => {
     const own = SUITES.filter((s) => s.own).map((s) => s.label);
     const folded = SUITES.filter((s) => !s.own).map((s) => s.label);
     expect(own).toEqual(['basis', ...SERIAL]);
-    expect(m).toEqual([...own.map((l) => ({ label: l, labels: l, local: true })), { label: `packages (${folded.length})`, labels: folded.join(',') }]);
+    expect(m).toEqual([...own.map((l) => ({ label: l, labels: l, ...(l === 'basis' ? { local: true } : {}) })), { label: `packages (${folded.length})`, labels: folded.join(',') }]);
     const all = m.flatMap((e) => e.labels.split(','));
     expect([...all].sort()).toEqual(SUITES.map((s) => s.label).sort());
   });
@@ -122,9 +122,9 @@ describe('ci-affected', () => {
     for (const s of SUITES) expect(s.label.includes(','), s.label).toBe(false);
   });
 
-  it('the basis jobs, and only they, are marked for the local runner (test.yml reads matrix.suite.local)', () => {
+  it('the parallel basis job, and only it, is marked for the local runner (test.yml reads matrix.suite.local); the serial shards run side by side on GitHub', () => {
     const local = SUITES.filter((s) => s.local === true).map((s) => s.label);
-    expect(local).toEqual(['basis', ...SERIAL]);
+    expect(local).toEqual(['basis']);
     for (const s of SUITES) if (!local.includes(s.label)) expect(s.local, s.label).toBeUndefined();
     const lines = outputLines(run(['package.json']));
     expect(JSON.parse(lines[0].slice('suites='.length)).filter((s) => s.local).map((s) => s.label)).toEqual(local);

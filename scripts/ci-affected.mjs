@@ -82,7 +82,7 @@ export const SUITES = Object.freeze([
   // basis in three jobs (2026-12-17): its serial project (a real agent booted per test) alone took most of a 42-minute
   // job; the parallel project is one job, the serial one BASIS_SERIAL_SHARDS shards. `own`: a job of its own (outputLines); every
   // other suite runs in the one folded job, since each holds a runner and a full setup for 0-2 minutes of tests.
-  // `local: true` (2026-12-25): the three longest jobs may run on the self-hosted `onderling-local` runner; test.yml
+  // `local: true` (2026-12-25): the parallel basis job may run on the self-hosted `onderling-local` runner; test.yml
   // decides when (merge queue and push only, LOCAL_RUNNER on). Only an `own` suite may be `local` (the folded job is not)
   { label: 'basis', dir: 'apps/basis', args: '-- --project parallel', own: true, local: true },
   // The serial project runs ONE file at a time only by `--no-file-parallelism` on its own run: vitest 3.2.4 reads that
@@ -90,9 +90,11 @@ export const SUITES = Object.freeze([
   // jobs ran three relay files at once until 2027-01-01; scripts/basis-serial-one-at-a-time.test.mjs asks vitest).
   // Six shards: the project's files took 7,884 s in all (runs of 2027-01-01, measured three at a time); vitest
   // splits by a hash of the path, not by time, and that split of those times gives 11-31 minutes a shard (5 gave 41).
+  // Not `local`: the self-hosted runner has one slot, so six serial shards there would run one after another (about
+  // 131 minutes of serial work behind the parallel job); on GitHub's runners they run side by side.
   ...Array.from({ length: BASIS_SERIAL_SHARDS }, (_, k) => ({
     label: `basis serial ${k + 1}/${BASIS_SERIAL_SHARDS}`, dir: 'apps/basis',
-    args: `-- --project boot-serial --no-file-parallelism --shard=${k + 1}/${BASIS_SERIAL_SHARDS}`, own: true, local: true,
+    args: `-- --project boot-serial --no-file-parallelism --shard=${k + 1}/${BASIS_SERIAL_SHARDS}`, own: true,
   })),
   { label: 'basis-mobile', dir: 'apps/basis-mobile', args: '' },
   // household, calendar and agents are composed into basis (their manifests are what the shells paint)

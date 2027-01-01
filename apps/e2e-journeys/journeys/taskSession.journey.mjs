@@ -65,6 +65,7 @@ export async function run({ relayUrl }) {
     // The plaintext gate is proven in J-attachments; what matters here is that a SEALED attachment
     // can accompany the work into the circle at all, which is the half Frits named.
     const withFile = await anne.agent.callSkill('pinboard', 'postRequest', {
+      groupId: CIRCLE,
       text: `foto van de schuur (bij: ${taskId})`, intent: 'ask',
       attachments: [{
         type: 'media', mime: 'image/jpeg',

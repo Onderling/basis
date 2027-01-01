@@ -13,7 +13,7 @@ import { conversationSelf } from '../../../../basis/src/assistant/plusDoor.js';
 import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
 import { ASSISTANT_TABS, assistantTabFor, assistantSectionsOf, assistantAsksSelf, assistantLineAfterRead } from '../../../../basis/src/v2/assistantTabs.js';   // the two tabs, shared (web twin)
 import { t, lang } from '../../core/localisation.js';
-import { PLUS_ACTS, plusLabel, actRunsAtOnce, plusCardWords, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../../../basis/src/v2/vandaagPlus.js';
+import { PLUS_ACTS, plusLabel, actRunsAtOnce, plusCardWords, plusCardRows, plusCardNoLabel, plusMomentNeedsTime, plusAskTime, plusAnswerLineShown } from '../../../../basis/src/v2/vandaagPlus.js';
 import { sendCardWords } from '../../../../basis/src/v2/sentUnaskedRow.js';
 import { replyFor, replyQuoteWords } from '../../../../basis/src/v2/passedReply.js';
 import { heldCardOpen } from '../../../../basis/src/v2/connectionYes.js';   // a connected program's card (web twin)
@@ -348,6 +348,8 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
             <View testID="vandaag-plus-card">
               {/* the shared wording: the own place confirms the act; a choice of places asks which (web twin: vandaagPlus.js) */}
               <Text style={styles.label}>{plusCardWords(card, { t }).question}</Text>
+              {/* what the yes runs with, one row per value, in the op's own words (web twin: the same rows) */}
+              {plusCardRows(card, { t }).map((row, i) => <Text key={`row-${i}`} style={styles.label} testID={`vandaag-plus-card-row-${i}`}>{row}</Text>)}
               {card.to.map((r) => (
                 <Btn key={r.ref ?? r.circleId} label={plusCardWords(card, { t }).labelFor(r)}
                   onPress={() => runIn(r.ref ?? r.circleId)} disabled={busy} testID={`vandaag-plus-card-in-${r.circleId ?? r.contactId}`} style={styles.btnAt} />

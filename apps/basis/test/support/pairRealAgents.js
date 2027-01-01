@@ -77,6 +77,7 @@ import {
   makeHandleGroupRedeemRequest,
   makeSendGroupRedeemRequest,
   makeHandleGroupRedeemResponse,
+  lateRedeemSender,
   REDEEM_WAIT_MS,
 } from '../../src/core/handlers/groupRedeem.js';
 // B2 — the exact per-circle address announcing wiring both shells use.
@@ -86,7 +87,7 @@ import {
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded, spineCatchUp } from '../../src/v2/circleLanes.js';
+import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded, heldLandingsCarryOn, spineCatchUp } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { makePodLaneCatchUp, podReadBackLanes } from '../../src/v2/podLaneCatchUp.js';
@@ -159,7 +160,7 @@ const LIVE_NODES = new Set();
  * makes — so an address-revoke fanned to it lands; two walks had wired that by hand. The full suite
  * stayed green: the equilibrium tests keep the minimal composition, which has no rail.)
  */
-export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null, podMedium = false, membrane = null } = {}) {
+export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null, podMedium = false, membrane = null, joinReask = null } = {}) {
   const routerRef = { fn: null };
   // A CENTRAL POD (opt-in, `makeCentralPod()`): the shared custody module both shells compose
   // (`createCirclePodCustody`), over ONE pod every node of the walk is handed, with the posture the walk names.
@@ -353,7 +354,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     createLanded: (cid) => agent.circleCreateLanded?.(cid) ?? true,
     ownAddresses: () => agent.ownAddresses?.() ?? [],   // every self of this person, as the shells compose it
     callSkill: (app, op, args) => callSkill(app, op, args),
-    sendPeerRedeem: (...a) => (pairSeams.sendPeerRedeem ? pairSeams.sendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
+    sendPeerRedeem: lateRedeemSender(() => pairSeams.sendPeerRedeem),   // as the three shells
     circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,
     signCircleLink: (cid, gid, addr) => agent.signCircleLink?.(cid, gid, addr) ?? null,
     // the post-join step as the shells run it (above): register, bind, PULL the circle's lanes, announce
@@ -483,6 +484,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     'group-redeem-request': makeHandleGroupRedeemRequest({
       callSkill, sendPeer, logger: QUIET,
       inviteExchange: agent.inviteExchange ?? null,   // as both shells: the one answer to a proven request
+      membershipStatementsOf: (gid) => agent.membershipRail?.storedStatements?.(gid) ?? [],   // as the shells: a repeat's answer
       onAdmitted: (a) => pairRoster.onAdmitted(a),
       // a code bound to one person is theirs from any of their addresses (the canonical chat key), as the shells pass it
       identityOf: (addr) => agent.identityOfAddress?.(addr) ?? addr,
@@ -625,7 +627,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // the "two green tests flanking a dead seam" shape.
     ...(membershipCatchUp ? {
       // the gap ask, as the shells' lanes compose it (L1299)
-      [MEMBERSHIP_BROADCAST]: makeMembershipPeerHandler({ rail: agent.membershipRail, onChange: onMembershipLanded, onGap: makeGapAsk({ requestCircle: membershipCatchUp.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) }),
+      [MEMBERSHIP_BROADCAST]: heldLandingsCarryOn(agent, makeMembershipPeerHandler({ rail: agent.membershipRail, onChange: onMembershipLanded, onLanded: (circleId, statement, fromPeerAddr) => carryLandedStatement({ carry: carryToSiblings, subtype: MEMBERSHIP_BROADCAST, circleId, statement, fromPeerAddr, msgId: `mem:${statement?.body?.hash ?? ''}` }), onGap: makeGapAsk({ requestCircle: membershipCatchUp.requestCircle, callSkill: (...a) => agent.callSkill(...a), rail: agent.membershipRail }) })),
       [membershipCatchUp.subtypes.request]: membershipCatchUp.onRequest,
       [membershipCatchUp.subtypes.batch]:   membershipCatchUp.onBatch,
     } : {}),
@@ -692,6 +694,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // A test about the failure itself passes a short wait; the NKN gate passes a longer one.
     timeoutMs: redeemTimeoutMs,
     logger: QUIET,
+    ...(joinReask ? { reask: joinReask } : {}),   // a test about the device's own re-ask passes short waits (joinReask.js)
   });
   pairSeams.sendPeerRedeem = sendPeerRedeem;
 

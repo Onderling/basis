@@ -49,6 +49,36 @@ const RARE = rareOps();
 const OWN_MATCHERS = familyMatchers(GATE_WORDS, '_ownFamily');
 
 /**
+ * The families whose cue words a line names (`_family` and `_ownFamily`, every language): the act search's family
+ * bonus reads the same words the narrowing does, as a bonus instead of a cut.
+ * @param {string} text @returns {Set<string>} app ids
+ */
+export function familiesNamed(text) {
+  const line = String(text ?? '');
+  const out = new Set();
+  for (const [family, re] of [...Object.entries(MATCHERS), ...Object.entries(OWN_MATCHERS)]) if (re.test(line)) out.add(family);
+  return out;
+}
+
+/**
+ * Every family's cue words (`_family` and `_ownFamily`, every language side by side), per app id: the words the act
+ * search counts as each of that app's ops' own.
+ * @returns {Record<string, string[]>}
+ */
+export function familyCueWords(words = GATE_WORDS) {
+  const out = {};
+  for (const entries of Object.values(words)) {
+    for (const key of ['_family', '_ownFamily']) {
+      for (const [family, list] of Object.entries(entries?.[key] ?? {})) {
+        if (!Array.isArray(list)) continue;   // the entry's `doc`
+        (out[family] ??= []).push(...list.map((w) => String(w).toLowerCase()));
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * @param {{opsById: Map<string, {appOrigin?: string}>}} catalogue  the catalogue the turn would offer
  * @param {string} text  the member's line (lines collected into one turn: joined)
  * @param {{keep?: string[], own?: boolean, otherwise?: (entry: object) => boolean}} [o]  families never dropped (a circle:

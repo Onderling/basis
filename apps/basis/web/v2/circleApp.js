@@ -114,6 +114,7 @@ import { registerCircleAddressesOnRelays, unregisterCircleAddressesOnRelays } fr
 // re-recording the boundary-authentication snapshot from a fresh roster read, which is the step that
 // makes a removal a security change rather than a list edit. web ≡ mobile by construction.
 import { leaveCircleLocally } from '../../src/v2/circleMembershipHygiene.js';
+import { whereLeaveLands } from '../../src/v2/leaveLanding.js';   // where a leave lands: the circle list
 import { removeMemberDoor, doorNoticeKey, afterRemovalNotice, changeRulesDoor, changeRoleDoor, changeSettingsDoor, readCircleRules, rulesForSave } from '../../src/v2/governanceDoors.js';
 // "Never share my global address" (Frits, 2026-07-29) — a per-user PUBLICATION lock, distinct from the
 // routing fallback: a global address seen in two contexts collapses two personas into one person.
@@ -210,6 +211,8 @@ import { renderProfileBasics } from './profileBasics.js';
 import { newPersonaArgs } from '../../src/v2/newPersona.js';
 import { renderVandaagPlus } from './vandaagPlus.js';
 import { sealBoardWrites, boardPostOpener } from '../../src/v2/sealedBoardCall.js';
+import { ownModelIn } from '../../src/v2/matchJudge.js';
+import { boardResonance } from '../../src/v2/boardResonance.js';
 import { renderPersonaPanel } from './personaPanel.js';
 import { personaPanelModel, mePanelView } from '../../src/v2/personaPanel.js';
 import { meActionsFor } from '../../src/v2/meActionProjection.js';
@@ -425,7 +428,7 @@ import {
   makeThisDevicePrimary, makePrimaryResultWords, announceOwnCircleAddress,
 } from '../../src/v2/circleAddressAnnounce.js';
 import { isFeatureEnabled, defaultViewModeFromPolicy, composerGate } from '../../src/v2/circlePolicy.js';
-import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId } from '../../src/v2/circleTabs.js';
+import { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureTabId, featureForTabId, openTabView, tabViewOn } from '../../src/v2/circleTabs.js';
 import { circleHeadBack, backToCircle, circleViewHead } from '../../src/v2/circleHead.js';
 import { buildTaskRows, taskRowItem } from '../../src/v2/taskRows.js';
 // D1 (§5A) — per-circle action-frequency counter behind the quickActions block.
@@ -437,12 +440,11 @@ import { createKeyEventStore, circleContentStrategy } from '../../src/v2/keyEven
 import { KEY_STATEMENT_BROADCAST, keyLaneLanded, selfMayEstablishKey, keyLaneOf, keyRefreshInFlight } from '../../src/v2/keyRail.js';
 // OBJ-2 membership — the peer-redeem handshake (joiner ⇄ admin) is shared core; v2 just wires the
 // same three factories the classic shells use (groupRedeem.js) into its peer router + join glue.
-import { makeSendGroupRedeemRequest, relayMayCome } from '../../src/core/handlers/groupRedeem.js';
+import { makeSendGroupRedeemRequest, relayMayCome, lateRedeemSender } from '../../src/core/handlers/groupRedeem.js';
 // personas#2 — post-join "share to this circle": the same request/ack + orchestrator trio, wired
 // into the peer router alongside group-redeem (member ⇄ admin roster-property push).
 import { shareDisclosureToCircle, createDisclosureShareMemo, localStorageDisclosureShareIo } from '../../src/core/handlers/personaPropsUpdate.js';
 // drivers #5 (b) — flag noticeboard posts that resonate with my private drivers (on-device match).
-import { annotateResonantPosts, judgeDropSilentlyOf } from '../../src/core/handlers/driverMatchNotify.js';
 import { matchModesOf, setMatchMode } from '../../src/v2/matchSteering.js';
 import { createMatchDeclines, localStorageMatchDeclinesIo, sayNotForMe } from '../../src/v2/matchDeclines.js';   // the persona's "use for matching" choice per driver in a circle
 import { buildCircleInviteUri, joinCircleFromInvite } from '../../src/v2/circleInvite.js';
@@ -472,7 +474,7 @@ import { createScreenHead } from '../../src/v2/screenHead.js';
 import { watchCircleChanges, knowsNamedCircle } from '../../src/v2/headCircleWatch.js';
 import { startTabFor, LAST_TAB_STORAGE_KEY, START_SCREEN_CHOICES } from '../../src/v2/startScreen.js';
 import { renderVandaagCustomise, CUSTOMISE_UI_START } from './vandaagCustomise.js';
-import { openWindow, paintHeader, paintTabs, askTextWindow } from './uiParts.js';
+import { openWindow, paintHeader, paintTabHead, paintTabs, askTextWindow } from './uiParts.js';
 import { backText } from '../../src/v2/uiParts.js';   // the one back mark, "‹ <place>", both shells
 import { materializeScreen, forYouRows } from '../../src/v2/userScreenBlocks.js';
 import { createBannerDriver, notifyPolicyKey } from '../../src/v2/notifyBanner.js';
@@ -485,7 +487,7 @@ import { createContactDmStore } from '../../src/v2/contactDmStore.js';
 import { createAttachmentBlobStore, sealedBlobStore } from '../../src/v2/attachmentBlobStore.js';
 import {
   outOfCircleShareOffered,
-  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
+  shareItemAcrossCircles, shareItemToPublishedKey, shareFailureKey, listSharedResolved, revokeItemShare, circleMemberWebids, adminOutboundShares, stopShareWords, memberRevokeWords, revokeAllForMember,
   shareErrorStatusKey, writableStoreOf,
 } from '../../src/v2/circleShare.js';
 // objective L · Phase 2 — the out-of-circle recipient picker (thin DOM over the SHARED `pickableRecipients`).
@@ -643,6 +645,12 @@ async function _circleServiceFor(circleId) {
   return getCircleLists(circleId, await _circlePolicy(circleId));
 }
 
+// A circle's member WebIDs (the pinboard roster op): who a circle share is granted to, and who its stop takes it back
+// from. null when the roster cannot be read.
+async function _circleMemberWebidsOf(circleId) {
+  try { return circleMemberWebids(await resolveSkill('listGroupMembers', { groupId: circleId })); } catch { return null; }
+}
+
 /**
  * the app-level cross-circle SHARE write op. Shares ONE item from `fromCircleId` into
  * `toCircleId`'s audience: writes the `shared-ref` into the target AND (pod-active source) lands the ACP
@@ -653,10 +661,7 @@ async function shareItemIntoCircle({ itemId, fromCircleId, toCircleId, by, recip
   let who = recipients;
   if ((!Array.isArray(who) || who.length === 0) && !recipient) {
     // Resolve the target circle's member WebIDs (reuses the existing pinboard roster op).
-    try {
-      const members = normalizeCircleMembers(await resolveSkill('listGroupMembers', { groupId: toCircleId }));
-      who = members.map((m) => m.webid ?? m.id).filter(Boolean);
-    } catch { who = undefined; }
+    who = (await _circleMemberWebidsOf(toCircleId)) ?? undefined;
   }
   // resolve each recipient's SEALING PUBLIC KEY from the TARGET circle's roster, so a cross-circle
   // recipient (NOT in the source's group key) can decrypt the re-sealed content. A recipient missing from the
@@ -693,6 +698,7 @@ async function unshareItemFromCircle({ itemId, fromCircleId, toCircleId, recipie
     resolveService: _circleServiceFor,
     enforcementFor: _shareEnforcementFor,
     policyOf: _circlePolicy,
+    membersOf: _circleMemberWebidsOf,
     itemId, fromCircleId, toCircleId, recipient, recipients, remainingRecipients, wholeShare,
   });
 }
@@ -2688,7 +2694,7 @@ function buildCircleBot(agent) {
     ownAddresses: () => agent.ownAddresses?.() ?? [],
     selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? agent.identity?.pubKey,
     callSkill: (app, op, args) => rawCallSkill ? rawCallSkill(app, op, args) : agent.callSkill(app, op, args),
-    sendPeerRedeem: (...a) => (circleSendPeerRedeem ? circleSendPeerRedeem(...a) : Promise.reject(new Error('peer redeem not ready'))),
+    sendPeerRedeem: lateRedeemSender(() => circleSendPeerRedeem),
     circleAddressFor: (cid) => agent.circleAddressFor?.(cid) ?? null,
     signCircleLink: (cid, gid, addr) => agent.signCircleLink?.(cid, gid, addr) ?? null,
     onJoined: circleOnJoined,
@@ -3397,12 +3403,12 @@ function placePersonaButton() {
   if (!_personaButtonEl) return;
   const bar = document.querySelector('.cc-host-frame');
   const below = bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0;
-  _personaButtonEl.style.top = `calc(${below}px + .5rem)`;
+  _personaButtonEl.style.top = `calc(${below}px + var(--tab-head-box-top))`;
 }
 function paintPersonaButton() {
   if (!_personaButtonEl) {
     _personaButtonEl = document.createElement('div');
-    _personaButtonEl.style.cssText = 'position:fixed;top:.5rem;right:.75rem;z-index:50;';
+    _personaButtonEl.style.cssText = 'position:fixed;top:var(--tab-head-box-top);right:var(--tab-head-box-right);z-index:50;';   // on the tab head's line (TAB_HEAD_LOOK)
     document.body.appendChild(_personaButtonEl);
     // placed against the APP, not the whole window: a hosted build paints the site's "back to …" line above the app
     // (hostFrameBar.js), and the button sat half over it. Its top follows that line while the line is on screen.
@@ -4470,7 +4476,8 @@ async function onLeaveCircle(id, circle) {
     const cur = await pinStore.get();
     if (cur[id]) { await pinStore.toggle(id); launcherPinnedMap = await pinStore.get(); }
   } catch { /* tolerate */ }
-  if (getActiveCircle() == null) showLauncher();
+  // left from inside the circle (its admin panel) too: the open page would show a circle the person is no longer in
+  if (whereLeaveLands({ leftCircleId: id, openCircleId: getActiveCircle() }) === 'circles') showLauncher();
 }
 
 // per-circle pending-admin-action counts. The
@@ -4992,14 +4999,10 @@ async function _showVandaag({ landing = false } = {}) {
   const book = _screensBook ?? { screens: [], activeId: null };
   const screen = getActiveScreen(book);
   rootEl.innerHTML = '';
-  // the day this page is about, above everything: a day, not a list
-  const day = document.createElement('h2');
-  day.className = 'circle-vandaag__day';
-  day.textContent = dayHeader(Date.now(), { locale: dateLocaleOf(t) });
-  // the head holds the day, then the pages as tabs or the way back (the page's one header)
-  const head = document.createElement('div');
-  head.className = 'circle-vandaag__head';
-  head.appendChild(day);
+  // the day this page is about, above everything: a day, not a list. It is the tab head's title (the line every tab
+  // shares, `paintTabHead`); under that line the pages as tabs or the way back (the page's one header)
+  const head = paintTabHead({ title: dayHeader(Date.now(), { locale: dateLocaleOf(t) }) },
+    { hooks: { head: 'circle-vandaag__head', title: 'circle-vandaag__day' } });
   if (book.screens.length > 1 && !_expandedBlockId) {
     // the pages are the ordinary tabs under the date (the shared tabs part, as a circle's)
     head.appendChild(paintTabs({
@@ -6520,11 +6523,12 @@ async function showCircleInvite(circleId, { forFunction = false } = {}) {
   const hint = document.createElement('p');
   hint.textContent = t(forFunction ? 'circle.invite.for_bot_hint' : 'circle.invite.hint');
   card.appendChild(hint);
-  // made with no connection point: this persona's NKN stays on until the invite ends, and the admin is told so
+  // made with no connection point: this persona's NKN stays on until the invite ends, and the admin is told so, and
+  // whether anyone can join over it (only into a circle that keeps a shared pod)
   if (r.nknKeptOn) {
     const kept = document.createElement('p');
     kept.dataset.role = 'invite-nkn-kept-on';
-    kept.textContent = t('circle.invite.nkn_kept_on');
+    kept.textContent = t(r.nknNotice ?? 'circle.invite.nkn_kept_on_no_pod');   // who can join over it (`buildCircleInviteUri`)
     kept.style.cssText = 'font-size:12px;opacity:.8';
     card.appendChild(kept);
   }
@@ -8472,7 +8476,7 @@ function showCircle(id, circle, policy) {
   // opened again because its policy moved while it was open: back on the tab the person was on, while it is still there
   const reopenTab = _reopenOnTab?.circleId === id ? _reopenOnTab.tab : null;
   _reopenOnTab = null;
-  let activeTab = reopenTab && tabs.some((x) => x?.id === reopenTab) ? reopenTab : DEFAULT_CIRCLE_TAB;
+  let activeTab = reopenTab && tabViewOn(tabs, reopenTab) ? reopenTab : DEFAULT_CIRCLE_TAB;
   // Chat ↔ Screen pill state, persisted per circle. §4 — the
   // admin's policy.view sets the landing surface until the user overrides.
   let viewMode = readViewMode(id, policy);
@@ -8661,17 +8665,13 @@ function showCircle(id, circle, policy) {
       // Drivers #5 (b) — flag posts that resonate with my drivers (on-device). The existing "respond"
       // action on a flagged post IS the anonymous reach-out (respondToItem → @handle DM). Best-effort.
       try {
-        noticeboardPosts = await annotateResonantPosts({
-          posts:      noticeboardPosts,
-          // the drivers of the self this device is in this circle (a persona's circle is the persona's)
-          getDrivers: async () => (await rawCallSkill('agents', 'getProfileDrivers', { id: profileIdOfCircle(id) }))?.drivers ?? {},
-          // a driver that self switched off for matching in this circle is not compared
-          getMatchModes: () => matchModesOf({ callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id }),
-          // a post or a label I said "not for me" to is not shown as a match again
+        // which posts fit something of the self this device is in this circle, and why (`boardResonance`): its drivers,
+        // its "use for matching" choice here, my "not for me" list, and my own model where the judge's rules let it
+        noticeboardPosts = await boardResonance({
+          posts: noticeboardPosts, callSkill: rawCallSkill, personaId: profileIdOfCircle(id), circleId: id, t,
           getDeclines: () => matchDeclines.read(),
-          // a model's unusable answer about a post is said under it, unless the person chose silence
-          dropSilently: judgeDropSilentlyOf(rawCallSkill),
-          t,
+          ownModel: ownModelIn(globalThis.localStorage),
+          circlePolicyOf: (cid) => policyStore.get(cid),
         });
       } catch { /* resonance is a nicety; never block the board */ }
     } catch { noticeboardPosts = []; }
@@ -9259,7 +9259,9 @@ function showCircle(id, circle, policy) {
         writeViewMode(id, mode);
         rerender();
       },
-      onTab: (tabId) => {
+      onTab: (tapped) => {
+        // a tab or one of Items' kinds; Items opens the kind that was open, else its first
+        const tabId = openTabView(tabs, tapped, activeTab);
         // a tap on the open tab re-reads it (the board's answers); only a switch counts as a use
         const switched = tabId !== activeTab;
         activeTab = tabId;
@@ -10397,7 +10399,7 @@ async function showSettings(id) {
     // the merged manifest sources drive the settings form + the per-skill freedom matrix.
     sources: circleBaseSources,
     saveLabel: saveCtl.propose ? t(saveCtl.labelKey) : consensusActive() ? t('circle.settings.send_proposal') : undefined,
-    note: [pendingNote(), storageNote].filter(Boolean).join(' · ') || undefined,
+    pendingNote: pendingNote() || null, storageNote: storageNote || null,   // each where the layout puts it
     proposalAnswer: answerFor(),
     // OBJ-2 — paired devices (no-pod sync). Only wired when the agent exposes the household
     // sync hooks; add/remove persist + return the updated roster (the panel re-draws itself).
@@ -11256,6 +11258,9 @@ async function boot() {
         openPost: boardPostOpener(boardSeal),   // a sealed post is matched, and named, by its words
         t,   // a match's notification is stored worded
         getMatchDeclines: () => matchDeclines.read(),   // a label I stopped does not notify
+        // my own model may judge an arrived post, by the judge's rules (`matchJudge.js`): my saved route, the circle's policy
+        ownModel: ownModelIn(globalThis.localStorage),
+        circlePolicyOf: (cid) => policyStore.get(cid),
         addressesLearned: () => fallbackOffer.recheck(),   // an offer about members who now have an address goes away
         logger: console,
         lanes: {

@@ -60,10 +60,11 @@ describe('the box scopes its catalogue to its app list before the model interpre
     expect(assistantAppsFrom([]), 'empty → the default').toEqual(['household', 'lists']);
   });
 
-  it('household + lists: no tasks op is offered, and household is the only background', async () => {
+  it('household + lists: no tasks op is offered (the door\'s own ops are), and household is the only background', async () => {
     const { tools, system, originOf } = await whatTheModelSees(['household', 'lists']);
+    // the apps named, and the door's own ops (the assistant's and the toolbox's), never another app's
     const origins = new Set(tools.map((x) => originOf(x.id)));
-    expect([...origins].sort()).toEqual(['household', 'lists']);
+    expect([...origins].sort()).toEqual(['assistant', 'household', 'lists', 'tools']);
     expect(tools.map((x) => x.id).filter((id) => originOf(id) === 'tasks')).toEqual([]);
     expect(system).toContain(householdManifest.systemPrompt);
   });

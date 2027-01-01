@@ -110,7 +110,7 @@ const _reportAddressFallback = makeFallbackReporter(undefined, {
 import { getPrivacyNotice } from '../lib/privacyNotice.js';
 import { categoryFor, TAXONOMY } from '../lib/offeringsMatch.js';
 import { findNearDuplicate } from '../lib/dupCheck.js';
-import { deriveRoster, proveLinksAhead, boundAddressesOf } from '../lib/deriveRoster.js';
+import { deriveRoster, proveLinksAhead, boundAddressesOf, wordedLaneAddresses } from '../lib/deriveRoster.js';
 // B4 — who has LEFT or been REMOVED from ONE circle. The rule lives in one place so the roster
 // projection, the fan-out roster and the legacy MemberMap fallback cannot disagree about who is in.
 // B5 — how many people ONE invite may admit: circle ceiling → per-invite choice → system cap,
@@ -983,6 +983,8 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
   });
   let trailAdmitted = null;   // the trail-only read: webid → the addresses their landed join or creation admitted
   let laterPersonKeys = [];   // …and the person keys said since, by their root's reveal: an older word ends there too
+  let laneSaid = [];          // the trail-only read: what landed on the lane, for the addresses members said there
+  let laneJoinPairs = null;   // …and what each member brought when they joined, by the same fold: their first person key
   if (skipSpine) {
     // TRAIL + display only (the binding verifiers' read): no statement fold, no spine store —
     // the trail carries the address facts a verifier needs, and reading the statements here
@@ -1008,6 +1010,8 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
           }
           if (b?.kind === 'join' && b.hash && folded.lastJoinBy?.[b.subject] === b.hash && typeof b.payload?.circleAddress === 'string') admits(b.subject, { address: b.payload.circleAddress });
         }
+        laneSaid = landed;
+        laneJoinPairs = folded.joinPairs;
         if (!withRetirements) joinPairs = folded.joinPairs;
       } catch { joinPairs = null; }
     }
@@ -1017,6 +1021,16 @@ export async function projectCircleRoster({ store, groupId, circleSignerFor, mem
         ceremonyRetirements = said.filter((b) => b?.kind === 'address-revoke');
         laterPersonKeys = said.filter((b) => b?.kind === 'person-key');
       } catch { ceremonyRetirements = []; laterPersonKeys = []; }
+    }
+    // …and the address a member SAID on this lane themselves (a re-key's introduction), as the full read folds it. The
+    // roster shows it from that statement; this read knew it only from the live announce, so a member who missed the
+    // announce showed the address and refused all it signed, a leave too. `landed` is not read against a later
+    // retirement's cut, so a statement is taken only on a word that VERIFIES at the member's current person key (the
+    // person keys said since over the key each member joined with; `wordedLaneAddresses`). No person key known: nothing.
+    if (trailAdmitted) {
+      for (const b of wordedLaneAddresses(laneSaid, { personKeyStatements: laterPersonKeys, joinPairs: joinPairs ?? laneJoinPairs, circleId: groupId })) {
+        trailAdmitted.set(b.subject, [...(trailAdmitted.get(b.subject) ?? []), { address: b.payload.address, proof: b.payload.proof, memberProof: b.payload.memberProof }]);
+      }
     }
   } else if (typeof membershipRead === 'function') {
     // THE RAIL (the membership rider): statements live on the DEVICE LOG's membership lane — the injected

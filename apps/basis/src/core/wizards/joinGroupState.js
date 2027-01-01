@@ -12,6 +12,7 @@
  */
 
 import { INVITE_REFUSALS, inviteRefusalOf, inviteRefusalKey } from '../../v2/inviteRefusals.js';
+import { joinReaskKey, REASK } from '../../v2/joinReask.js';
 import { normalizeDriverKind, REVEAL_PRESETS, isRevealPreset } from '@onderling/agent-registry';
 
 // Re-export so the wizards render the reveal-level picker off ONE import (they already
@@ -900,6 +901,8 @@ export async function finalSubmit({
 }) {
   // A join that stands but whose chosen name was not kept: the button writes the record again, never the redeem.
   if (state?.nameNotKept === true && state.joined) return retryKeepName({ state, callSkill, circleAddressFor });
+  // the same join, as asked, for a try the device makes itself when the admin did not answer (joinReask.js)
+  const asked = { state, callSkill, sendPeerRedeem, circleAddressFor, signCircleLink, dialEndpoint, activeEndpointUrl, onJoined, onStage };
   let asPersona = null;   // the persona this circle is being joined AS (bound before the redeem), if any
   state.submitting    = true;
   state.submitStage   = 'redeeming';
@@ -1015,6 +1018,9 @@ export async function finalSubmit({
     if (nameKept) await nameKept;
     state.submitting = false;
     state.submitStage = null;
+    state.reasking = false;
+    // joined: the device asks this join no more, whoever's try it was
+    try { sendPeerRedeem?.reask?.cancel?.(joinReaskKey(state.invite, state.persona)); } catch { /* none kept */ }
     // the chosen name not kept: no result yet, so both wizards stay open and say it (their failure path paints the key)
     return { result: state.nameNotKept === true ? null : result, state };
   } catch (err) {
@@ -1064,6 +1070,9 @@ export async function finalSubmit({
       // again later. The state keeps the decoded invite, so retrying is the same wizard, same step.
       state.submitErrorKey = 'circle.nearbyScreen.join_no_admin';
       state.submitErrorReason = 'admin-unreachable';
+      // …and the device asks again by itself, with a growing wait, until the invite ends: the admin may have counted
+      // this person in already while her answer was lost (joinReask.js). Said so, beside "try again later".
+      if (keepAsking(asked)) { state.reasking = true; state.submitErrorKey = 'circle.nearbyScreen.join_no_admin_reasking'; }
     } else if (err?.reason === 'no-own-route') {
       // the redeem found no route that carries this self's own address (no relay, no local network up): it was held
       // and withdrawn, never sent another way. Said as it is, with the fix the joiner has: a connection point.
@@ -1125,6 +1134,25 @@ async function dialInviteEndpoint({ invite, dialEndpoint, activeEndpointUrl }) {
     }
     return { dialled: null, error: err?.message ?? String(err) };
   }
+}
+
+/**
+ * Keep a join whose admin did not answer, to be asked again by the device (joinReask.js). One try is the same
+ * `finalSubmit`, as the person asked it: done when it joins or is refused for another reason, again when the admin is
+ * silent once more. A try is skipped (asked later) while the person's own try runs. False: no re-ask on this sender.
+ */
+function keepAsking(asked) {
+  const { state, sendPeerRedeem } = asked;
+  const reask = sendPeerRedeem?.reask;
+  const key = joinReaskKey(state?.invite, state?.persona);
+  if (typeof reask?.keep !== 'function' || !key) return false;
+  const until = Number.isFinite(state.invite?.expiresAt) ? state.invite.expiresAt : null;
+  return reask.keep(key, async () => {
+    if (state.submitting) return REASK.AGAIN;
+    const out = await finalSubmit(asked);
+    if (out?.result) return REASK.DONE;
+    return state.submitErrorReason === 'admin-unreachable' ? REASK.AGAIN : REASK.DONE;
+  }, { until });
 }
 
 /**

@@ -38,7 +38,7 @@
 import { actionsForStreamRow } from '../../src/v2/streamActions.js';
 import { taskStatusShown } from '../../src/v2/taskRows.js';
 import { paintItemLine } from './itemDeliveryLine.js';
-import { chatComposerVisible } from '../../src/v2/circleTabs.js';
+import { chatComposerVisible, itemsTabTarget, itemsKindsRow } from '../../src/v2/circleTabs.js';
 import { alphaViewModes } from '../../src/v2/alphaSurface.js';
 import { deliveryPresentation } from '../../src/v2/deliverySettings.js';
 import { revealedMemberLabel } from '../../src/v2/circleViewAs.js';
@@ -318,11 +318,22 @@ export function renderCircleView(container, {
   // never in screen mode (one page).
   if (Array.isArray(viewTabs) && viewTabs.length >= 2 && viewMode !== 'screen') {
     container.appendChild(paintTabs({
-      tabs: viewTabs.map((tab) => ({ id: tab.id, label: tab.label ?? tr(tab.labelKey) })),
-      active: effectiveTab,
+      tabs: viewTabs.map((tab) => ({ id: tab.id, label: tab.label ?? tr(tab.labelKey), ...(Array.isArray(tab.kinds) ? { kinds: tab.kinds.map((k) => k.id) } : {}) })),
+      active: itemsTabTarget(effectiveTab).tab,   // a kind's view (tasks, lists) sits inside Items
       label: tr('circle.view.tabs_label'),
       onTab: (id) => { if (typeof onTab === 'function') onTab(id); },   // the open tab too: a tap re-reads it
       hooks: { row: 'circle-view__tabs', tab: 'circle-view__tab' },
+    }));
+  }
+  // inside Items, the row of its kinds (only with two or more: one kind's view is the tab's view)
+  const kindsRow = !head.asContact && viewMode !== 'screen' && itemsTabTarget(effectiveTab).tab === 'items' ? itemsKindsRow(viewTabs) : [];
+  if (kindsRow.length) {
+    container.appendChild(paintTabs({
+      tabs: kindsRow.map((k) => ({ id: k.id, label: k.label ?? tr(k.labelKey) })),
+      active: effectiveTab,
+      label: tr('circle.view.kinds_label'),
+      onTab: (id) => { if (typeof onTab === 'function') onTab(id); },
+      hooks: { row: 'circle-view__kinds', tab: 'circle-view__kind' },
     }));
   }
   // S1 #1 — in the noticeboard tab the body owns its own composer, so the chat

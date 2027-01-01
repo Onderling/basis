@@ -12,7 +12,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   loadShareableItems, loadSharedRows, shareRowFrom, shareOut, stopSharing, pickableCircles,
-  outOfCircleLinkWarning, pickableRecipients, shareToRecipient,
+  outOfCircleLinkWarning, pickableRecipients, shareToRecipient, screenPolicyOf,
 } from '../src/core/circleShareScreen.js';
 
 // A fake lists service exposing only the store surface loadShareableItems reads.
@@ -126,6 +126,16 @@ describe('circle share screen model (objective L)', () => {
     const row = shareRowFrom({ ref: { sourceCircle: 'A', sourceId: 'i1' }, item: { text: 'canonical plan' } });
     const s = await stopSharing({ row, toCircleId: 'B', recipient: 'did:bob', deps: { unshareItemFromCircle } });
     expect(s).toEqual({ ok: true, statusKey: 'circle.share.taken_out', params: { item: 'canonical plan', circle: 'B' } });
+  });
+
+  it('the screen asks each circle its own policy: a row shared in from another circle is stopped under that circle\'s', async () => {
+    // the screen holds only its own (receiving) circle's policy; the stop decides by the SOURCE circle's posture
+    const readCirclePolicy = vi.fn(async (id) => (id === 'A' ? { sharePosture: 'canonical', storagePosture: 'p2' } : null));
+    const policyOf = screenPolicyOf({ circleId: 'B', policy: { sharePosture: 'closed', storagePosture: 'p0' }, deps: { readCirclePolicy } });
+    expect(await policyOf('A')).toEqual({ sharePosture: 'canonical', storagePosture: 'p2' });
+    expect(await policyOf('B')).toEqual({ sharePosture: 'closed', storagePosture: 'p0' });
+    expect(await policyOf('C'), 'a circle with no stored policy reads as unread, the same {} the store answers').toEqual({});
+    expect(readCirclePolicy).not.toHaveBeenCalledWith('B');
   });
 
   it('stopSharing on a NON-canonical (copy) row surfaces not_revocable WITHOUT calling the wrapper', async () => {

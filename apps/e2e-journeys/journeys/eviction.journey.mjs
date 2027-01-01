@@ -94,7 +94,7 @@ export async function run({ relayUrl }) {
     check('[F-019] a REMOVED member cannot post into the circle',
       !ghostLanded, `${cato.chatRail.storedStatements(CIRCLE).length - beforeCount} new statement(s) at the bystander`);
 
-    const ghostPost = await call(bram, 'postRequest', { text: 'nog een poging', intent: 'ask' });
+    const ghostPost = await call(bram, 'postRequest', { groupId: CIRCLE, text: 'nog een poging', intent: 'ask' });
     const ghostSeen = await untilTrue(async () => {
       const board = await call(cato, 'listRequests', { groupId: CIRCLE }).catch(() => null);
       const rows = board?.items ?? board?.requests ?? [];

@@ -8,7 +8,7 @@
  * cut-off re-key walk's debug runs: the first introduction after the restart went out from the present address).
  */
 import { describe, it, expect } from 'vitest';
-import { createAddressIntroductions } from '../src/core/agent/addressIntroductions.js';
+import { createAddressIntroductions, createLeftAddressKeys } from '../src/core/agent/addressIntroductions.js';
 import { createSpeakAsHeard } from '../src/v2/speakAsHeard.js';
 
 const C = 'circle-1'; const OLD = 'old-address'; const NOW = 'now-address'; const BEA = 'bea-address';
@@ -50,9 +50,41 @@ describe('the introduction said again from a left address', () => {
     expect(sent, 'said from the address the members admit').toEqual([{ to: BEA, as: OLD }]);
   });
 
-  it('is not counted as reaching anyone when this device cannot speak from the left address: the retirement waits', async () => {
+  it('throws when this device cannot speak from the left address: nothing is rotated or retired on it, and it is tried again', async () => {
     const { intros, sent } = setup({ canDerive: false });
-    expect(await intros.introduceLeftAgain(C, [OLD]), 'counted while every member refuses the sender').toBe(false);
+    await expect(intros.introduceLeftAgain(C, [OLD])).rejects.toThrow('the key of the address left is not here yet');
     expect(sent.filter((s) => s.as !== OLD), 'said from an address no member admits').toEqual([]);
+  });
+});
+
+describe('the key of the left address, put in place before it is spoken from (the agent\'s holdLeft)', () => {
+  const keys = ({ former = OLD, identity = { pubKey: OLD } } = {}) => {
+    const held = new Set([NOW]); const registered = []; const speakAsHeard = createSpeakAsHeard();
+    const k = createLeftAddressKeys({
+      formerCircleAddressFor: () => former, previousIdentityFor: async () => identity, speakAsHeard,
+      registerCircleSelf: (address, id, meta) => { registered.push({ address, id, meta }); held.add(address); return true; },
+      holdsOwnAddress: (a) => held.has(a),
+    });
+    return { ...k, registered, speakAsHeard };
+  };
+
+  it('registers the previous root\'s address with its identity, marks it moved off, and then holds it', async () => {
+    const k = keys();
+    expect(await k.holdLeft(C, OLD)).toBe(true);
+    expect(k.registered).toEqual([{ address: OLD, id: { pubKey: OLD }, meta: { circleId: C } }]);
+    expect(k.speakAsHeard.movedOff(C), 'listened at, and spoken from to a member that admits it').toEqual([OLD]);
+  });
+
+  it('an address already held registers nothing again', async () => {
+    const k = keys();
+    expect(await k.holdLeft(C, NOW)).toBe(true);
+    expect(k.registered).toEqual([]);
+  });
+
+  it('a left address that is not the previous root\'s, or one whose identity is gone, is not held', async () => {
+    expect(await keys({ former: 'another-address' }).holdLeft(C, OLD)).toBe(false);
+    const gone = keys({ identity: null });
+    expect(await gone.holdLeft(C, OLD)).toBe(false);
+    expect(gone.registered).toEqual([]);
   });
 });

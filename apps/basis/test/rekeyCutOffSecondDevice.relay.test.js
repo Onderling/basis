@@ -240,9 +240,10 @@ describe('a revoke cut off right after the move, with a second device that stays
       expect(await until(() => (early > 0 ? true : null), { timeout: 30_000, step: 50 }), 'the rotation reached Bea first').toBe(true);
       expect(await until(async () => ((await c.retiredAt(bea)) ? true : null), { timeout: 30_000, step: 100 }), 'the old address is retired at Bea').toBe(true);
       expect((await c.rowAt(bea)).circleAddresses ?? [], 'Bea does not know the next address yet').not.toContain(now);
-      // whether the next address spoke to her itself by now (what the drop above stops) is not asserted: the phone speaks to
-      // her from the address she still admits, the left one, for as long as it holds its key (addressIntroductions.js
-      // sayFromLeft); only after a restart that came before the shell's circle install did it speak from the next one
+      // …and nothing went to her from the next address, which she does not admit: the phone speaks to her from the left one
+      // while she knows no other (addressIntroductions.js sayFromLeft puts its key in place first; before that, a restart
+      // that came ahead of the shell's circle install spoke from the next address, and the drop above caught it)
+      expect(relay.counts().dropped, 'nothing went to her from the next address').toBe(0);
       holding = false; relay.set('pass');
       for (const env of waiting) await deliver(env);
       // THE FACT, not the pull that brings it: which pull brings it depends on where the 1.5 s wait of the pull after a

@@ -38,6 +38,9 @@ function normalizeList(r) {
  *                                          empty fetch args), never the thread id. Mobile omits it → falls back to `scope.id`.)
  * @returns {(listOp:string, query:string, scope:any, app?:string)=>Promise<Array<{id:string,label:string}>>}
  */
+// The candidate read is the bot's own, not a model's pick: it names no door and carries no offered set, so the waist
+// does not judge it against a line's tools (modelPickFence.js). The op it lists comes from the picked op's declared
+// `pickerSource`, never from the model, and the pick that follows runs through the door the command came by.
 export function makeCircleLookup({ getBase, appCallSkill, scopeId } = {}) {
   return async function circleLookup(listOp, _query, scope, app) {
     const baseRaw = typeof getBase === 'function' ? getBase(scope, listOp) : [];

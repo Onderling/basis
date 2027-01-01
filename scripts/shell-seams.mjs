@@ -180,6 +180,7 @@ export const SEAMS = Object.freeze([
   // gets none at all. The box searches by words only (it builds no embedder).
   { id: 'circle-chat-send-once', pattern: /sendOnceLine\([\s\S]{0,260}?\.sendOnce\b/, shells: ['web', 'mobile'], why: 'the offer to send them for one question does something when tapped' },
   { id: 'plus-asks-before-sensitive', pattern: /createPlusDoor\(\{[^}]*ownRoute:/, shells: ['web', 'mobile'], why: 'the "+" asks before text that looks like a bank account or a phone number goes to a company\'s model' },
+  { id: 'plus-card-door', pattern: /plusCardDoor\(/, shells: ['web', 'mobile'], why: 'the yes to a card a model\'s line made goes to the waist with the ops that line was offered; without them the waist refuses it (deny by default)' },
   { id: 'plus-card-rows', pattern: /plusCardRows\(/, shells: ['web', 'mobile'], why: 'a "+" card shows each value its yes runs with, in the op\'s own words; a shell that paints only the question asks a yes to values the person never saw' },
   { id: 'plus-kept-thread', pattern: /createPlusDoor\(\{[^}]*threads:/, shells: ['web', 'mobile'], why: 'the "+" opens on the person\'s kept conversation; each read is one shared exchange that keeps the line and the answer' },
   { id: 'plus-reply-quote', pattern: /replyRows: \{ circle: \(id\) => circleReplyRows\(/, shells: ['web', 'mobile'], why: 'the reply to a line passed on is shown as a quote read from its own thread, on both shells; the box has no "+" sheet' },
@@ -272,6 +273,10 @@ export const SEAMS = Object.freeze([
   { id: 'primary-device-request', pattern: /primaryDevice\??\.requestFromSiblings|startQueueSiblings\(/, why: 'which device is the primary contact address — asked of the siblings at boot, so a claim made elsewhere reaches here' },
   { id: 'profile-facts-catchup', pattern: /profileFactsSync|startQueueSiblings\(/,                    why: "a profile's properties and disclosure, the same on every device holding that self" },
   { id: 'restore-finish-applies', pattern: /restoreFinishApplies\(/, shells: ['web', 'mobile'], why: 'an enrol from an offer is not a restore — "your circles are not here" would tell a person adding a device that their circles are gone' },
+  // A CIRCLE BOT'S RESOLVED COMMAND GOES THROUGH ONE ROUTE (`createReadyDispatch`, src/v2/readyDispatch.js): the
+  // follow-up, the form, the confirm and the refusal, with the door the command came by held by what waits for the
+  // person. The box has no circle bot form of its own (its runner holds its pending form with the door).
+  { id: 'circle-ready-dispatch', pattern: /createReadyDispatch\(\{/, shells: ['web', 'mobile'], why: 'a model\'s pick answered later (a form, a "which one?", a yes) still runs through the model\'s door, so the waist judges it against what its line was offered' },
   // A SCREEN'S DATA IS A HEAD: Vandaag's blocks kept current by the circles' changes and the event log (`screenHead.js`),
   // so a tab landing on a fresh head reads nothing. A shell that materialized per landing paid the whole read every time
   // (a phone: calendar.listEvents ×6 + tasks.listOpen ×3 per Vandaag landing). The box paints no screen.

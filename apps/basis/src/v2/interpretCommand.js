@@ -6,7 +6,7 @@
 // dispatch by id+args), generalized to basis's manifest-merged catalogue.
 
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
-import { offerableToModel } from './modelPickFence.js';
+import { offerableToModel, modelCalls, offeredOps, stampModelPick } from './modelPickFence.js';
 
 /**
  * The retrieved items' share of the prompt, in characters. Past it the list is cut and the prompt says so ("some
@@ -119,8 +119,8 @@ export function buildToolDescriptors(catalogue, { lang = null, hintFor = null } 
  *        `history` = prior conversation turns threaded as real messages — so a clarifying follow-up
  *        ("which list?" → "shopping") resolves against what the bot just asked, not a stateless guess.
  * @returns {Promise<{opId:string, args:object, more?:Array<{opId:string,args:object}>, offered:string[]}|{reply:string}|{refused:string[]}|null>}
- *   `more` carries the SECOND and later tool calls of the same turn (a member naming three items); `offered` the tool
- *   ids this line was offered; `refused` the ids the model named that it was not offered, when it named nothing else.
+ *   `more` carries the SECOND and later tool calls of the same turn (a member naming three items); `offered` (unlisted,
+ *   with `origin: 'model'`) the ops this line was offered, as `<app>.<op>`; `refused` the ids the model named that it was not offered, when it named nothing else.
  */
 export async function interpretToCommand(text, { catalogue, llm, system, hints, options, context, history, now, toolLang = null, hintFor = null, onSlow = null, cacheKey = null } = {}) {
   const q = String(text ?? '').trim();
@@ -144,22 +144,23 @@ export async function interpretToCommand(text, { catalogue, llm, system, hints, 
   });
 
   // Only what was OFFERED for this line is a pick. The provider also reads calls out of the reply's text (a JSON blob
-  // naming any tool) and a native call can name any function: a call to an op not in `tools` is dropped here, and the
-  // ids offered ride on the result, so the turn engine refuses the same at dispatch (modelPickFence.js).
-  const offered = tools.map((x) => x.id);
-  const offeredSet = new Set(offered);
+  // naming any tool) and a native call can name any function: a call to an op not in `tools` is dropped here, so the
+  // person is told "not understood" rather than asked about an act nobody offered. That is a courtesy, not the gate:
+  // the result carries the ops offered for the line (`stampModelPick`), and the waist refuses a model's call outside
+  // them whatever a door does with it (modelPickFence.js).
+  const offeredIds = new Set(tools.map((x) => x.id));
+  const offered = offeredOps(tools, catalogue);
   // Every call the model made this turn, whole ones only, up to the per-turn cap. A call the output cut off, or one
   // past the cap, is not acted on; `partial` tells the door to ask the member for the rest.
-  const allCalls = Array.isArray(result?.toolCalls) && result.toolCalls.length ? result.toolCalls : (result?.toolCall ? [result.toolCall] : []);
-  const refused = allCalls.filter((c) => c && c.id && !offeredSet.has(String(c.id))).map((c) => String(c.id));
-  const named = allCalls.filter((c) => c && c.id && offeredSet.has(String(c.id)));
+  const allCalls = modelCalls(result);
+  const refused = allCalls.filter((c) => !offeredIds.has(c.id)).map((c) => c.id);
+  const named = allCalls.filter((c) => offeredIds.has(c.id));
   const whole = named.filter((c) => !c.truncated);
   const acted = whole.slice(0, MAX_CALLS_PER_TURN);
   const partial = acted.length < named.length;
   if (acted.length) {
-    const [first, ...rest] = acted.map((c) => ({ opId: String(c.id), args: c.args && typeof c.args === 'object' ? c.args : {} }));
-    // `offered` rides along unlisted (a door that copies the pick does not carry it on; the turn engine reads it here)
-    return Object.defineProperty({ ...first, ...(rest.length ? { more: rest } : {}), ...(partial ? { partial: true } : {}) }, 'offered', { value: offered });
+    const [first, ...rest] = acted.map((c) => ({ opId: c.id, args: c.args }));
+    return stampModelPick({ ...first, ...(rest.length ? { more: rest } : {}), ...(partial ? { partial: true } : {}) }, offered);
   }
   if (partial) return { partial: true };
   // the model named only ops it was not offered: nothing to act on, and its words with them are not shown either

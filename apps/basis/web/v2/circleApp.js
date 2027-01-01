@@ -136,6 +136,7 @@ import { followUpClaim } from '../../src/v2/assistantFollowUp.js';
 // Conversation memory — recent circle turns woven into the bot's interpret context.
 import { recentCircleTurns } from '../../src/v2/circleMemory.js';
 import { createClarifyingDispatch } from '../../src/v2/clarifyingDispatch.js';
+import { createReadyDispatch } from '../../src/v2/readyDispatch.js';
 // the shared confirm gate at the dispatch waist (web presenter: confirmDialog.js).
 import { runConfirmGate } from '../../src/v2/confirmGate.js';
 import { renderConfirmDialog } from './confirmDialog.js';
@@ -154,7 +155,6 @@ import {
   drilldownForSection, selectionContextFor, fetchScreenItems, itemsFromReply, recordFromReply,
 } from '../../src/v2/screenDrilldown.js';
 import { createInputHistory } from '../../src/v2/commandSuggest.js';
-import { beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp } from '@onderling/kring-host/followUp';
 import { circleReplyText, circleReplySaid } from '../../src/v2/circleReply.js';
 import { ceremonyOutcomeText, ceremonyFinished, ceremonyHeldChoices } from '../../src/v2/ceremonyOutcome.js';
 import { personasHereRows } from '../../src/v2/personasHere.js';
@@ -221,7 +221,7 @@ import { plusDialFor, plusPress, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from '..
 import { addWindowFor } from '../../src/v2/addWindows.js';   // the lists' "+ Add" windows, declared in the manifest
 import { createPlusThread, plusThreadId } from '../../src/v2/plusThread.js';
 import { heldCardAnswer } from '../../src/v2/connectionYes.js';
-import { createPlusDoor, conversationSelf, plusRouteLine } from '../../src/assistant/plusDoor.js';
+import { createPlusDoor, conversationSelf, plusRouteLine, plusCardDoor } from '../../src/assistant/plusDoor.js';
 import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js';
 import { plusSuggestionPoolInSlices, plusOp, plusFollowUp, plusEditFor, plusSaveOp, plusRemoveOp, plusShareOp, plusShareTargets, orderedPlusActs, PLUS_ACTS, OWN_USAGE_SCOPE, plusLabel, actRunsAtOnce, plusCircleOp, plusCardCommands, plusDoneLine, plusOwnLists } from '../../src/v2/vandaagPlus.js';
 import { circleListsFor } from '../../src/v2/circleGate.js';
@@ -1972,6 +1972,7 @@ let circleManifestsByOrigin = {}; // {appOrigin → manifest}, module-scoped for
 // NavModel.sections[] — no hardcoded screen literal remains.
 let circleActiveApps = null;     // S6.C deep — the active circle's policy.apps (null = all); narrows the catalogue
 let circleRescopeCatalogue = null; // re-scope the catalogue to circleActiveApps (set in buildCircleBot, called by showCircle)
+let circleSubmitForm = null;     // the shared ready dispatch's form submit (the door that opened the form runs it)
 let circleDispatchReady = null;  // buildCircleBot's dispatchReady({opId,args}) — used to run a completed follow-up
 // The ⋯ ids this shell actually wired, captured where the bag is BUILT rather than restated here — a
 // second list would drift, and the walk seam's whole value is that it cannot report an affordance the
@@ -2871,130 +2872,96 @@ function buildCircleBot(agent) {
     return 'circle.bot.unknown';
   }
 
-  // `turn`: the turn's (or a tap's) context; only its door goes down to the waist (`doorOnly`)
-  async function dispatchReady({ opId, args, appOrigin }, turn) {
-    let route;
-    try { route = resolveDispatch({ kind: 'slash', opId, args: args || {}, appOrigin, command: '(bot)', body: '' }, catalogue); }
-    catch {
-      // WHY it could not be dispatched, when the circle can say. `resolveDispatch` throws for an op the
-      // catalogue cannot resolve, and this used to answer "I couldn't turn that into an action" for all
-      // of them — the app blaming the person for its own configuration. `opAvailability` distinguishes
-      // "that isn't switched on in this circle" from "I don't know that word", which are different
-      // things to be told and the first is not the person's fault.
-      _circleRender?.botBubble(t(await refusalKeyFor(opId)));
-      return;
-    }
-    if (route.kind === 'needsForm') {
-      // Conversational elicitation (chat-native, parity with mobile): a single missing field → ask for
-      // it in the circle and capture the user's NEXT message (onSend's pending-follow-up branch).
-      const pending = beginFollowUp({ dispatch: route, t });
-      if (pending) { circlePendingFollowUp = pending; _circleRender?.botBubble(pending.promptText); return; }
-      // 2+ missing fields → render an inline multi-field form (mobile's MultiFieldFormBubble parity), on
-      // the shared followUp.js. The host owns the pending state; renderCircleView draws the form and
-      // onFormSubmit completes the dispatch. rerender() so the form appears immediately.
-      const form = beginFormFollowUp({ dispatch: route, t });
-      if (form) { circlePendingFormFollowUp = form; _circleRender?.rerender(); return; }
-      // Neither single nor multi (e.g. no missing param names) → the simple "needs more info" bubble.
-      _circleRender?.botBubble(t('circle.bot.needsInfo'));
-      return;
-    }
-    // confirm gate — an op declaring surfaces.ui.confirm (warn/danger) NEVER executes without an
-    // explicit accept. Sits at the dispatch waist, so the row-button path and the chat/slash path are
-    // gated uniformly (shared runConfirmGate; the dialog is only the web presenter). Cancel = quiet notice.
-    if (route.kind === 'needsConfirm') {
-      // Capture the executed op's reply so a caller (e.g. the entrust picker) can
-      // surface success/failure — while the confirm gate still runs. `undefined`
-      // means the user CANCELLED (or a broken presenter) → the op never ran.
-      let gateReply;
-      await runConfirmGate({
-        route, catalogue, t,
-        present: openCircleConfirmDialog,
-        onCancelNotice: () => _circleRender?.botBubble(t('circle.confirm.cancelled')),
-        execute: async (ready) => { gateReply = await executeResolved(ready); },
-      });
-      return gateReply;
-    }
-    if (route.kind !== 'ready') {
-      // SAY WHY. `resolveDispatch` does not throw for an op the circle cannot dispatch — it returns a
-      // route that is simply not `ready`, and this line answered every one of them with "I couldn't
-      // turn that into an action". That is the app blaming the person for its own configuration, and it
-      // is what a tap on the attach menu produced. `opAvailability` distinguishes "that app is not
-      // switched on in this circle" from "I do not know that word": different facts, different
-      // sentences, and only the second is about anything the person did.
-      _circleRender?.botBubble(t(await refusalKeyFor(opId)));
-      return;
-    }
-    return await executeResolved(route);
+  // The route of a resolved command, once for web and phone (`createReadyDispatch`): the follow-up, the form, the
+  // confirm and the refusal; the door the command came through travels with it to the execute tail below. This shell
+  // paints. `dispatchReady(cmd, turn)`: `turn` is the turn's (or a tap's) context.
+  const readyDispatch = createReadyDispatch({
+    catalogue: () => catalogue, t,
+    execute: (route, door) => executeResolved(route, door),
+    // WHY it cannot run, when the circle can say. `resolveDispatch` throws for an op the catalogue cannot resolve
+    // and returns a non-ready route for one the circle cannot dispatch; `opAvailability` tells "that isn't switched
+    // on in this circle" from "I don't know that word": different facts, and only the second is about the person.
+    refuse: async (opId) => { _circleRender?.botBubble(t(await refusalKeyFor(opId))); },
+    // Conversational elicitation (chat-native, parity with mobile): one missing field → ask it in the circle and
+    // capture the NEXT message (`followUpClaim`); 2+ → the inline multi-field form, drawn at once (rerender).
+    askOne: (pending) => { circlePendingFollowUp = pending; _circleRender?.botBubble(pending.promptText); },
+    askForm: (form) => { circlePendingFormFollowUp = form; _circleRender?.rerender(); },
+    needsInfo: () => { _circleRender?.botBubble(t('circle.bot.needsInfo')); },
+    // confirm gate: an op declaring surfaces.ui.confirm (warn/danger) never executes without an explicit accept
+    presentConfirm: openCircleConfirmDialog,
+    confirmCancelled: () => _circleRender?.botBubble(t('circle.confirm.cancelled')),
+  });
+  const dispatchReady = readyDispatch.dispatchReady;
+  circleSubmitForm = readyDispatch.submitForm;
 
-    // The execute tail every accepted route runs (direct 'ready' or confirmed 'needsConfirm' → 'ready').
-    async function executeResolved(route) {
-      // DEFAULT-DENY capability gate. Every user-initiated dispatch (slash/LLM/gate/
-      // button/follow-up) converges here; internal plumbing calls rawCallSkill directly and is untouched.
-      // This closes the leak where the SCREEN button was app-gated (isOpAppEnabledForActiveCircle) but the
-      // dispatch itself was not — an op could still run when invoked directly.
-      const denyCode = await circleCapabilityDeny(route.appOrigin, route.opId, route.args);
-      if (denyCode) {
-        _circleRender?.botBubble(t(gateRefusalKey(denyCode)));
-        return;
-      }
-      let reply;
-      try { reply = await runDispatch(scopeReadyDispatch(route, getActiveCircle()), rawCallSkill, doorOnly(turn)); }
-      catch (e) { _circleRender?.botBubble(t('circle.bot.failed', { msg: e?.message ?? String(e) })); return; }
-      // The op's verb drives Added:/Completed: phrasing (a bare "✓ X" was identical for add + complete).
-      const entry = catalogue?.opsById?.get(route.opId);
-      const verb = entry?.op?.verb;
-      // S6.A — manifest-driven inline buttons for the item(s) this reply carries
-      // (Claim / Mark complete / RSVP …), gated by appliesTo. Ride payload.buttons.
-      // B · (4c) — grey/hide inline affordances per the member's effective capability + consequence.
-      let capMatrix = [];
-      try {
-        const cid = getActiveCircle();
-        if (cid) {
-          const pol = (await policyStore.get(cid)) ?? {};
-          const ovr = (await overrideStore.get(cid)) ?? {};
-          capMatrix = buildCapabilityMatrix(baseSources, {
-            enabledApps: circleAppsNarrowing(pol),
-            template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
-          });
-        }
-      } catch { /* best-effort — no greying on error */ }
-      // The one fold (`opAvailability`): composed app · feature · capability — the answer the attach menu asks too.
-      let availability = null;
-      try { const cid = getActiveCircle(); if (cid) availability = await circleOpAvailability(cid); } catch { availability = null; }
-      const inlineButtons = embedButtonsForReply({ reply, appOrigin: entry?.appOrigin, manifestsByOrigin, capabilityMatrix: capMatrix, availability });
-      // S6.B — if the dispatched op declares a screen surface (surfaces.ui.screen),
-      // prepend an "Open …" button that opens a panel instead of dispatching.
-      const screen = entry?.op?.surfaces?.ui?.screen;
-      const screenButton = screen
-        ? [{ id: `screen:${screen}`, screen, label: t(`circle.screen.open.${screen}`, { defaultValue: t('circle.screen.open_generic') }) }]
-        : [];
-      // S6.C (per-circle) — gate the dedicated SCREEN surface by the circle's
-      // policy.features (the existing tab gate, now also covering the chat "open a
-      // screen" affordance): a circle with tasks/calendar OFF offers no task/agenda
-      // panel. Inline action buttons stay — they're a contextual response to an op
-      // the user explicitly invoked. Core apps (pinboard/household) are ungated.
-      const appEnabled = await isOpAppEnabledForActiveCircle(entry?.appOrigin);
-      const gatedScreen = appEnabled ? screenButton : [];
-      // S6.C (per-user) — the user's preference picks the projection (inline / screen / minimal).
-      const buttons = selectSurfaceButtons({ inlineButtons, screenButton: gatedScreen, pref: circleSurfacePref.get() });
-      // Scope: a mutating op's reply reaches the whole circle (the action is shared); a
-      // read/info reply or an error is private to you. (messageScope.js)
-      const scope = scopeForReply({ verb, error: !!reply?.error });
-      // embeds[] — the bot reply REFERENCES the item it just acted on (the created
-      // task / event), so the bubble shows a "See also" chip linking to it. Title
-      // is taken from the reply → no resolution needed.
-      const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
-      _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds, said: circleReplySaid(reply) });
-      // Remember the most-recent listing so a bulk "/done all" can fan out over it (classic thread.lastListing).
-      if (Array.isArray(reply?.payload?.items)) _lastCircleListing = { appOrigin: entry?.appOrigin, items: reply.payload.items };
-      // Classic parity: after a /find reply, enrich with in-circle skill matches + an optional hop
-      // prompt. Best-effort — never let it break the dispatch.
-      try { await appendFindExtras(reply); } catch { /* enrichment is non-essential */ }
-      // Return the op's reply so a caller that dispatched through the waist (e.g.
-      // the entrust picker) can surface success/failure. The result is ALSO
-      // already surfaced as a circle bubble above — this is an additive channel.
-      return reply;
+  // The execute tail every accepted route runs (direct 'ready' or confirmed 'needsConfirm' → 'ready').
+  async function executeResolved(route, door) {
+    // DEFAULT-DENY capability gate. Every user-initiated dispatch (slash/LLM/gate/
+    // button/follow-up) converges here; internal plumbing calls rawCallSkill directly and is untouched.
+    // This closes the leak where the SCREEN button was app-gated (isOpAppEnabledForActiveCircle) but the
+    // dispatch itself was not — an op could still run when invoked directly.
+    const denyCode = await circleCapabilityDeny(route.appOrigin, route.opId, route.args);
+    if (denyCode) {
+      _circleRender?.botBubble(t(gateRefusalKey(denyCode)));
+      return;
     }
+    let reply;
+    try { reply = await runDispatch(scopeReadyDispatch(route, getActiveCircle()), rawCallSkill, door); }
+    catch (e) { _circleRender?.botBubble(t('circle.bot.failed', { msg: e?.message ?? String(e) })); return; }
+    // The op's verb drives Added:/Completed: phrasing (a bare "✓ X" was identical for add + complete).
+    const entry = catalogue?.opsById?.get(route.opId);
+    const verb = entry?.op?.verb;
+    // S6.A — manifest-driven inline buttons for the item(s) this reply carries
+    // (Claim / Mark complete / RSVP …), gated by appliesTo. Ride payload.buttons.
+    // B · (4c) — grey/hide inline affordances per the member's effective capability + consequence.
+    let capMatrix = [];
+    try {
+      const cid = getActiveCircle();
+      if (cid) {
+        const pol = (await policyStore.get(cid)) ?? {};
+        const ovr = (await overrideStore.get(cid)) ?? {};
+        capMatrix = buildCapabilityMatrix(baseSources, {
+          enabledApps: circleAppsNarrowing(pol),
+          template: pol.capabilities || {}, optOuts: ovr.capabilityOptOuts || [],
+        });
+      }
+    } catch { /* best-effort — no greying on error */ }
+    // The one fold (`opAvailability`): composed app · feature · capability — the answer the attach menu asks too.
+    let availability = null;
+    try { const cid = getActiveCircle(); if (cid) availability = await circleOpAvailability(cid); } catch { availability = null; }
+    const inlineButtons = embedButtonsForReply({ reply, appOrigin: entry?.appOrigin, manifestsByOrigin, capabilityMatrix: capMatrix, availability });
+    // S6.B — if the dispatched op declares a screen surface (surfaces.ui.screen),
+    // prepend an "Open …" button that opens a panel instead of dispatching.
+    const screen = entry?.op?.surfaces?.ui?.screen;
+    const screenButton = screen
+      ? [{ id: `screen:${screen}`, screen, label: t(`circle.screen.open.${screen}`, { defaultValue: t('circle.screen.open_generic') }) }]
+      : [];
+    // S6.C (per-circle) — gate the dedicated SCREEN surface by the circle's
+    // policy.features (the existing tab gate, now also covering the chat "open a
+    // screen" affordance): a circle with tasks/calendar OFF offers no task/agenda
+    // panel. Inline action buttons stay — they're a contextual response to an op
+    // the user explicitly invoked. Core apps (pinboard/household) are ungated.
+    const appEnabled = await isOpAppEnabledForActiveCircle(entry?.appOrigin);
+    const gatedScreen = appEnabled ? screenButton : [];
+    // S6.C (per-user) — the user's preference picks the projection (inline / screen / minimal).
+    const buttons = selectSurfaceButtons({ inlineButtons, screenButton: gatedScreen, pref: circleSurfacePref.get() });
+    // Scope: a mutating op's reply reaches the whole circle (the action is shared); a
+    // read/info reply or an error is private to you. (messageScope.js)
+    const scope = scopeForReply({ verb, error: !!reply?.error });
+    // embeds[] — the bot reply REFERENCES the item it just acted on (the created
+    // task / event), so the bubble shows a "See also" chip linking to it. Title
+    // is taken from the reply → no resolution needed.
+    const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
+    _circleRender?.botBubble(circleReplyText(reply, { verb, t }), { buttons, scope, embeds, said: circleReplySaid(reply) });
+    // Remember the most-recent listing so a bulk "/done all" can fan out over it (classic thread.lastListing).
+    if (Array.isArray(reply?.payload?.items)) _lastCircleListing = { appOrigin: entry?.appOrigin, items: reply.payload.items };
+    // Classic parity: after a /find reply, enrich with in-circle skill matches + an optional hop
+    // prompt. Best-effort — never let it break the dispatch.
+    try { await appendFindExtras(reply); } catch { /* enrichment is non-essential */ }
+    // Return the op's reply so a caller that dispatched through the waist (e.g.
+    // the entrust picker) can surface success/failure. The result is ALSO
+    // already surfaced as a circle bubble above — this is an additive channel.
+    return reply;
   }
 
   // After /find returns, append the in-circle SKILL MATCHES for the query (the shared buildFindExtras).
@@ -3010,12 +2977,14 @@ function buildCircleBot(agent) {
 
   // run a bulk route ("/done all") over the most-recent listing's items; item-changed events fan out
   // cross-thread via the event log. Ported from classic handleBulkRoute.
-  async function handleBulkRoute(route) {
+  // `ctx`: the turn's; its door goes down with each call (a model's with its offered set: the waist judges the pick)
+  async function handleBulkRoute(route, ctx) {
     const itemIds = (_lastCircleListing?.items ?? []).map((it) => it.id).filter(Boolean);
     if (!itemIds.length) { _circleRender?.botBubble(t('circle.bulk.noList')); return; }
+    const door = ctx?.door === 'model' ? doorOnly(ctx) : undefined;   // only a model's door, as before for the others
     try {
       const { message } = await executeBulkDispatch({
-        bulk: route, itemIds, callSkill: rawCallSkill,
+        bulk: route, itemIds, callSkill: door ? (app, op, args) => rawCallSkill(app, op, args, door) : rawCallSkill,
         emitEvent: (e) => { try { publishEventToLog(e); } catch { /* swallow */ } },
         opLabel: route.opId,
       });
@@ -3196,7 +3165,7 @@ function buildCircleBot(agent) {
       // Run it over the last listing, bypassing the clarifying dispatch (which would treat "all" as a target).
       try {
         const r = resolveDispatch({ kind: 'slash', opId: cmd.opId, args: cmd.args || {}, appOrigin: cmd.appOrigin }, catalogue);
-        if (r && r.kind === 'bulk') return handleBulkRoute(r);
+        if (r && r.kind === 'bulk') return handleBulkRoute(r, ctx);
       } catch { /* not bulk → normal path */ }
       return circleClarify.run(cmd, ctx);
     },
@@ -3227,7 +3196,7 @@ function buildCircleBot(agent) {
     claim: followUpClaim({
       pending: () => circlePendingFollowUp,
       clear: () => { circlePendingFollowUp = null; },
-      dispatchReady: (cmd) => circleDispatchReady?.(cmd),
+      dispatchReady: (cmd, turn) => circleDispatchReady?.(cmd, turn),   // through the door that asked
       catalogue: () => catalogue,
     }),
   });
@@ -5245,9 +5214,10 @@ function showVandaagPlus({ edit = null } = {}) {
   // a call AS one self (the waist's actAs): it rides that self's own lane; the default needs no saying. Through the
   // wrapped waist for every self, so a persona's act paints the strip and names its door as the general self's does;
   // `door`: the door the "+" read it through (its own record, ownActions.js), none for what it reads for itself
+  // (a model's door comes with the ops its line was offered: `doorOnly` hands both to the waist, which judges the pick)
   const callAs = (id, door) => (app, opId, args) => {
     const actAs = id && id !== 'default' ? (_selfSet.held.find((p) => p.id === id)?.webid ?? null) : null;
-    const ctx = actAs || door ? { ...(actAs ? { actAs } : {}), ...(door ? { door } : {}) } : undefined;
+    const ctx = actAs || doorOnly(door) ? { ...(actAs ? { actAs } : {}), ...(doorOnly(door) ?? {}) } : undefined;
     return Promise.resolve(ctx ? rawCallSkill(app, opId, args, ctx) : rawCallSkill(app, opId, args))
       .catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
   };
@@ -5272,7 +5242,7 @@ function showVandaagPlus({ edit = null } = {}) {
     const op = plusCircleOp(command, circleId);
     if (!op) { error = t('circle.vandaag.plus_line_unread'); paint(); return { error }; }
     // an own list's op runs as the ticked self (`call`); a circle's as the person
-    const r = op.own ? await call(op, door) : await Promise.resolve(door ? rawCallSkill(op.app, op.opId, op.args, { door }) : rawCallSkill(op.app, op.opId, op.args)).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
+    const r = op.own ? await call(op, door) : await Promise.resolve(doorOnly(door) ? rawCallSkill(op.app, op.opId, op.args, doorOnly(door)) : rawCallSkill(op.app, op.opId, op.args)).catch((e) => ({ ok: false, error: e?.message ?? String(e) }));
     if (r?.ok === false || r?.error) { error = t('circle.vandaag.plus_failed', { error: r.error ?? '' }); done = null; }
     else { error = null; done = plusDoneLine(r, { opId: op.opId, args: op.args, t }); }
     paint();
@@ -5400,7 +5370,7 @@ function showVandaagPlus({ edit = null } = {}) {
       if (!card) return;
       // the pick on the card: no new line, the run's answer kept (the same shared exchange)
       // what the card carries, in order (the make-a-list card: the list, then the item on it); the first failure stops it
-      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, card?.door); if (r?.error) break; } return { error, done }; }, card, { ...how, to: circleId }) ?? {});   // the yes by the door of the line, as the no is
+      ({ error = null, done = null } = await plusDoorNow().exchange({ asSelf }, async () => { for (const c of plusCardCommands(card)) { const r = await runInCircle(c, circleId, plusCardDoor(card)); if (r?.error) break; } return { error, done }; }, card, { ...how, to: circleId }) ?? {});   // the yes by the door of the line, as the no is
       paint(); readReplies();
     },
     // the card's no: the line was not done, said in the conversation (as a closed form is)
@@ -9212,8 +9182,8 @@ function showCircle(id, circle, policy) {
           .map((f) => `${f.label || f.name}: ${values?.[f.name] ?? ''}`)
           .join(' · ');
         if (summary) _circleRender?.userBubble(summary);
-        const ready = completeMultiFieldFollowUp({ pending, values });
-        if (circleDispatchReady) await circleDispatchReady({ opId: ready.opId, args: ready.args });
+        // run through the door that opened the form (a model's pick stays one: `createReadyDispatch`)
+        if (circleSubmitForm) await circleSubmitForm(pending, values);
         else rerender();
       },
       // δ.2 — read function so the renderer can look up state per row

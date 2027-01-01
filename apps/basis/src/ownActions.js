@@ -70,14 +70,21 @@ export function makeOwnActionEntry({ app = null, op, outcome = null, door = 'unk
 /**
  * The part of a turn's context that goes down to the waist: the door the person came through, and nothing else (a
  * shell's turn scope carries message ids, history and the like, which the waist must not read as a call's context).
- * `undefined` when there is no door, so the call is made exactly as before.
- * @param {object} [ctx]
- * @returns {{door: string}|undefined}
+ * `undefined` when there is no door, so the call is made exactly as before. A model's door brings the ops its line was
+ * offered with it (`offered`): the waist refuses a model's call without them (modelPickFence.js). `ctx` may also be the
+ * door itself: its name, or a model door `{door: 'model', offered}` as the "+" hands it to a shell's call.
+ * @param {object|string} [ctx]
+ * @returns {{door: string, offered?: readonly string[]}|undefined}
  */
 export function doorOnly(ctx) {
-  const door = ctx && typeof ctx === 'object' ? ctx.door : null;
-  return typeof door === 'string' && door ? { door } : undefined;
+  const c = typeof ctx === 'string' ? { door: ctx } : ctx;
+  const door = c && typeof c === 'object' ? c.door : null;
+  if (!(typeof door === 'string' && door)) return undefined;
+  return door === 'model' && Array.isArray(c.offered) ? { door, offered: c.offered } : { door };
 }
+
+/** The door's name alone, whether it is given as a name or as a model door with its offered set. */
+export const doorName = (door) => (door && typeof door === 'object' ? (door.door ?? null) : (door ?? null));
 
 /** The doors a person comes through: a call naming one of these is theirs; `unknown` is no door. */
 const PERSON_DOORS = new Set(DOORS.filter((d) => d !== 'unknown'));

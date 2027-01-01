@@ -5380,6 +5380,10 @@
     "capabilityDenied": {
       "text": "That action isn’t allowed in this circle.",
       "doc": "B Slice 1 — capability gate refusal: the (verb × noun) capability isn't in the circle's effective set."
+    },
+    "notOffered": {
+      "text": "I can’t do that from a chat line here.",
+      "doc": "The gate on a model's pick: a call a model made for an op its line was not offered (or one carrying no offered set) is refused at the waist."
     }
   },
   "container": {

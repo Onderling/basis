@@ -265,8 +265,9 @@ describe('createCircleDispatch — each dispatch names the door the person came 
       .mockResolvedValueOnce(offering({ opId: 'listOpen', args: {} }))
       .mockResolvedValueOnce(offering({ opId: 'addTask', args: { title: 'melk' } }));
     const model = await run({ interpret, catalogue, policy: { llmTool: 'local' }, llmProviders: { local: { invoke: vi.fn() } } }, '@helper melk erbij');
-    expect(model.peeked).toEqual([{ id: 'c1', door: 'model' }]);
-    expect(model.seen).toEqual([{ id: 'c1', door: 'model' }]);
+    // each with the ops its line was offered, for the waist to judge (modelPickFence.js)
+    expect(model.peeked).toEqual([{ id: 'c1', door: 'model', offered: ['listOpen'] }]);
+    expect(model.seen).toEqual([{ id: 'c1', door: 'model', offered: ['addTask'] }]);
   });
 });
 

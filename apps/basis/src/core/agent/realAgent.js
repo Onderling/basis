@@ -57,6 +57,7 @@ import { createCircleAddressIndex, decidePeerSend, sendDecisionFields, personAll
 import { createNotUnderstood, isNotUnderstood } from '../../v2/notUnderstood.js';
 import { log as structuredLog } from '@onderling/logger';
 import { createRosterReadCache, isRosterRead } from '../../v2/rosterReadCache.js';
+import { createHeldBindings } from '../../v2/heldBindings.js';   // a membership statement refused only for its binding, tried again
 import { shareableAddress, SHARE_NKN_ADDRESS_PARAM_KEY } from '../../v2/addressSharing.js';
 import { contactRelayScope, cardPointOnAddSheet, isRelayUrl, riddenRelayUrls } from '../../v2/connectionPoints.js';
 import { createParamsService, basisParamRegistry, POD_MEMBER_LISTS_PARAM_KEY } from '../../v2/paramsService.js';   // #36 — settable params surface
@@ -181,10 +182,11 @@ import { CONNECTION_GRANT_SUBTYPE } from '../../v2/connectionPairing.js';
 import { COMPANION_GRANT_OUTCOMES } from '../../v2/companionGrant.js';   // the words a grant to a node's agent ends on   // pairing: how the grant reaches the view that asked for it
 import { passLine, PASS_LINE_APP, PASS_LINE_OP } from '../../v2/passLine.js';
 import { createParamsDoor } from './paramsDoor.js';   // #36 — the door's branch for the params app
+import { createTasksDoor } from './tasksDoor.js';   // the door's branch for the tasks app
 import { VaultMemory, VaultLocalStorage, VaultEncrypted, migrateVaultToEncrypted, resealVault, dropUnopenable, seedFromString, createKeyHolder } from '@onderling/vault';
 import { wireSkill } from '@onderling/sdk';
 import { createSecureMeshAgent, samePoint } from '@onderling/secure-agent';
-import { createBrowserMultiCircleTasksAgent, isCircleIdRequired } from '@onderling-app/tasks/browser';
+import { createBrowserMultiCircleTasksAgent } from '@onderling-app/tasks/browser';
 import { createBrowserPinboardAgent } from '@onderling-app/pinboard/browser';
 import { assertPinboardHostBindings } from './pinboardHostBindings.js';
 import { createChatReplyAdapters } from './chatReplyAdapters.js';   // the skills' answers in the shape the chat shells render
@@ -382,7 +384,6 @@ import { listsManifest }                   from '../../../../lists/manifest.js';
 import { ownStoreAsSelf, OwnViewRefused } from '../../v2/ownStoreAsSelf.js';   // a person's own lists as one self: default-deny
 import { makeListsOps }                    from '../../v2/listsOps.js';
 import { openCircleForWrite, circleExitReader } from '../../v2/circleWriteOpen.js';   // a write opens its circle; one left is refused
-import { makeTasksOps, TASKS_IN_CIRCLE_OPS } from '../../v2/tasksOps.js';   // the bot's chores over the circle's store
 import { linkOfferMessage, encodeLinkOffer, linkedBotsOf, LINK_OPS, LINKED_COMPANION_OP, IDENTITY_LINK_REVOKE_SUBTYPE } from '../../v2/identityLink.js';   // the identity link's offer, turns and revokes
 import { createIdentityLinks }        from '../../v2/identityLinkView.js';   // the bot's statement → a contact row
 import { makeCircleCalendarOps }           from '../../v2/circleCalendarOps.js';
@@ -399,11 +400,11 @@ import { createSecureMeshEnvelopeAdapter } from '../sync/secureMeshEnvelopeAdapt
 import { isGenericOpId, decodeGenericOpId, isPeopleWritten, circleArg, opScopes } from '@onderling/app-manifest';
 import { makeSharedCirclePeerScope }        from '../../v2/sharedCirclePeerScope.js';
 import { makeIsKnownPeer, rosterRowNaming } from '../../v2/knownPeer.js';
-import { parseUntrustedJson, decodeInviteUri } from '@onderling/core';
 import { createTimeSlice } from '@onderling/core';
 import { createInProcessSenderAuthorizer } from '@onderling/core';
 import { seedDemoHousehold, sweepDemoSeedOnce, isDemoSeedItem } from './demoHouseholdSeed.js';
 import { circleRequired, CIRCLE_REQUIRED, moveHouseholdBucketOnce } from '../../v2/householdBucketGone.js';   // no bucket for a call that names no circle
+import { PINBOARD_HOME_GROUP, isHomeGroup, pinboardWithoutCircle, movePinboardHomeGroupOnce } from '../../v2/pinboardHomeGroup.js';   // pinboard's home group is the own store
 import { makeClaimMirror } from '../../v2/claimMirror.js';   // a claimed task's copy in the person's own list
 import { heldCircleSelf } from '../../v2/heldCircleSelf.js';   // whose a held circle is, for a one-self read: unknown is no self's
 import { readLaneRetirements } from './laneRetirements.js';
@@ -437,9 +438,12 @@ export async function createRealHouseholdAgent(opts = {}) {
   // A DECISION IS A CHANGE TO ITS CIRCLE: a proposal or a vote is a statement on the circle's governance lane, which each
   // shell builds over this device log, so the log is where it is seen. Without this an open Decisions screen never heard a
   // vote from another device until it was left and opened again.
+  // a membership statement refused only for its binding is held, ingested again when the circle's membership changes here
+  const heldBindings = createHeldBindings(); const heldCarryOn = { fn: null }; const retryHeldBindings = (cid) => { heldBindings.retry(cid, async (c, st) => { const r = await membershipRail?.ingest?.(c, st); if (r?.ok && !r.existed) await heldCarryOn.fn?.(c, st, null)?.catch?.(() => {}); return r; }).catch(() => {}); };   // …and what lands then sets off what a landing does (the peer handler's carryOn)
   try {
     opts.deviceLog?.subscribe?.((e) => {
       if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) { rosterReads.invalidate(e.circleId); circleChanged(e.circleId, 'landed'); }   // a vote can decide a removal or a role: the roster is read anew
+      if (e?.type === GOVERNANCE_LANE && typeof e.circleId === 'string' && e.circleId) retryHeldBindings(e.circleId);   // …and what did not bind yet is asked again
     });
   } catch { /* a log without subscribers: the screens re-read on open, as before */ }
   // Durable storage for every vault this agent makes for itself, when the host has some (the phone hands its
@@ -6483,8 +6487,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         // a departure landing here: the admins as they were BEFORE it (did it empty them? — see retellDeparture)
         const adminsBefore = fn === 'ingest' && cid && isDeparture(a[1]) ? await adminsOf(cid).catch(() => null) : null;
         const r = await raw(...a);
+        if (fn === 'ingest' && cid) heldBindings.keep(cid, a[1], r);   // refused only for its binding: kept (heldBindings.js)
         if (fn === 'ingest' && r?.ok && r.existed) return r;   // held already: no statement more, so the same roster
         if (cid) rosterReads.invalidate(cid); else rosterReads.invalidateAll();
+        if (cid && r?.ok) retryHeldBindings(cid);   // the membership changed: a statement that did not bind may now
         if (fn !== 'ingest' && r) membershipStored.changed(cid, { shell: false });
         if (fn === 'ingest' && r?.ok && !r.existed) {
           retellDeparture(cid, a[1], adminsBefore); tellLateRecipients(cid);
@@ -7244,6 +7250,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     hostCircles: {
       // a write opens the circle (its sync wired first, as any write's); a read takes it only if it is open already
       storeFor: async (circleId, { write = false } = {}) => {
+        if (isHomeGroup(circleId)) return getOwnStore();   // the home group is the own store, which no circle sync carries
         if (write) { await ensureCircleSync(circleId); return householdService.stores.getStore(circleId); }
         return householdService.stores.has(circleId) ? householdService.stores.getStore(circleId) : null;
       },
@@ -7256,7 +7263,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       // THE TRAIL IS A DEVICE'S VIEW — it records its siblings' proven addresses and never its own — so a medium every
       // member writes can never hold it: "the circle's own store" for the trail means the circle's root on THIS device's
       // backing, even when the circle itself runs on a pod. The rules head likewise (the version this device applied).
-      localStoreFor: (circleId) => householdService.stores.localStore(circleId),
+      localStoreFor: (circleId) => (isHomeGroup(circleId) ? null : householdService.stores.localStore(circleId)),
       writerIn: (circleId) => circleSelf(circleId).webid ?? chatId.pubKey,
       // the admin's own rows (a circle's invite code): the person's own-devices store, written as the circle's self
       ownStore: getOwnStore,
@@ -7277,7 +7284,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     // Bind chatAgent's pubKey as the local actor so real pinboard
     // skills' `from` lookups resolve back to 'me' (admin role).
     localActor: chatId.pubKey,
-    group:      opts.pinboardGroup ?? 'cc-default-circle',
+    group:      opts.pinboardGroup ?? PINBOARD_HOME_GROUP,   // the substrate's home group: the person's own store (pinboardHomeGroup.js)
     members:    opts.pinboardMembers ?? [
       { webid: chatId.pubKey,     role: 'admin'       },
       // Demo-only phantom members — gated behind seedDemoData (OFF by default)
@@ -7440,23 +7447,8 @@ export async function createRealHouseholdAgent(opts = {}) {
    *   - 'pinboard'      → pinboardAgent.address (slice-2b NeighbourhoodAgent)
    *   - 'folio'      → hostAgent.address (folio's ops are host skills)
    *
-   * Some opIds are renamed across the boundary (the chat surface
-   * uses `myInbox` historically; the real tasks circle exposes
-   * `listMyInbox`).  These SEMANTIC aliases are product decisions
-   * (NOT drift); adapt here so the chat-shell renderer stays stable.
+   * The tasks app's renamed ops (`myInbox` -> `listMyInbox` and others) are in tasksDoor.js.
    */
-  const TASKS_OP_ALIAS = {
-    myInbox:  'listMyInbox',                  // basis → real tasks circle
-    // listMine is NOT aliased: tasks-v0's own listMine is the person's own open tasks (the ones they hold), which is
-    // what "what do I still have to do" asks; mapping it to listOpen answered with every open task in the circle.
-    // F1 circle content (5.3) — `loadCircleItems` reads a circle's
-    // tasks via the unique source op `getMyTasks` (no app defines it,
-    // so `makeResolvingCallSkill` probes past pinboard/household and lands
-    // here).  Map to listOpen scoped to the resolved circle (= circle).
-    getMyTasks: 'listOpen',
-    // briefSummary / searchTasks: tasks-v0 doesn't expose these as
-    // own skills today; basis derives them from listOpen below.
-  };
 
   /**
    * Map real tasks-v0 status → chat-shell `state` field.
@@ -7585,16 +7577,6 @@ export async function createRealHouseholdAgent(opts = {}) {
     return groupTarget?.groupId;
   }
 
-  /** Slugify a name → safe circleId for provisionMyCircle. */
-  function _slugifyCircleId(name) {
-    const slug = String(name ?? '')
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 30) || 'circle';
-    return /^[a-z0-9]/.test(slug) ? slug : `c-${slug}`;
-  }
-
   // A READ FROM INSIDE ITS OWN RUN is refused where the host can say which run a call is inside (`opts.rosterReadContext`:
   // an AsyncLocalStorage on node — the box, every test boot); the phone and the web have no async context, and the same
   // shared code runs there with every path the tests reach already proved not to re-enter (rosterReadCache.js).
@@ -7715,7 +7697,6 @@ export async function createRealHouseholdAgent(opts = {}) {
   // on first use (the shell hands the store; on web and mobile it is durable, so they come back after a restart).
   let ownCalendarStore = null;
   let ownCalendarReady = null;
-  let circleTasks = null;      // the bot's chores over the circle store, made on first use
   /**
    * A door call's circle and actor. The circle door (`ctx.doorCircleId`, host-set) gates a circle-scoped caller id and
    * acts as the member's own ref (`ctx.doorActor`, host-set), so the chores and appointments they touch carry their ref
@@ -7968,6 +7949,12 @@ export async function createRealHouseholdAgent(opts = {}) {
     late: { get historyMirrorSync() { return historyMirrorSync; }, get viewLanesSync() { return viewLanesSync; } },
     host: { opts, chatId, sa, callSkill: (a, o, g, c) => callSkill(a, o, g, c), resolveCircleId },
   });
+  // the door's branch for the tasks app: what it needs handed in as holders (tasksDoor.js)
+  const tasksDoor = createTasksDoor({
+    engine: { tasksCircle, chatAgent, chatId, ensureCircleSync, adaptTasksReply },
+    late: { get householdService() { return householdService; } },
+    host: { opts, choresInHousehold, callSkill: (a, o, g, c) => callSkill(a, o, g, c), resolveCircleId },
+  });
   const callSkillOnce = async (appOrigin, opId, given, ctx = {}) => {
     if (connectionYes && appOrigin === CONNECTION_YES_APP && opId === CONNECTION_YES_OP) return connectionYes.approve(given, ctx);   // a connection's card, this device's own
     // an act on a contact may name them by the contact's id (`contactId.js`): the person and whose contact, split here once
@@ -8202,183 +8189,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const first = Array.isArray(result) ? result[0] : null;
       return first?.data ?? null;
     }
-    if (appOrigin === 'tasks') {
-      // Derived ops (not in the real circle agent): build the reply
-      // from listOpen (every open task in the circle) + a small shape adapter.
-      if (opId === 'briefSummary' || opId === 'tasks_briefSummary') {
-        const list = await callSkill('tasks', 'listOpen', args?.actor ? { actor: args.actor } : {});
-        const items = (list?.items ?? []).filter((t) => t.state === 'open');
-        if (items.length === 0) return { ok: true };   // empty → /brief skips
-        return {
-          items:   items.map((t) => ({ id: t.id, label: t.text ?? t.title })),
-          message: tr('circle.tasks.brief', { count: items.length }),
-        };
-      }
-      if (opId === 'searchTasks') {
-        const q = String(args?.query ?? '').toLowerCase();
-        if (!q) return { items: [] };
-        const list = await callSkill('tasks', 'listOpen', args?.actor ? { actor: args.actor } : {});
-        const hits = (list?.items ?? []).filter((t) =>
-          String(t.text ?? t.title ?? '').toLowerCase().includes(q),
-        );
-        return {
-          items: hits.map((t) => ({ id: t.id, label: t.text ?? t.title, type: 'task' })),
-        };
-      }
-      // A household bot (`opts.tasksInCircle`): the chores are the task noun's verbs over the circle's ONE store, beside
-      // the lists and the calendar — not the separate tasks agent, its op aliases and arg shims. The bot's key is the
-      // authority (the door's role gate ran first); the person a call is for is who the chore records.
-      if (opts.tasksInCircle && TASKS_IN_CIRCLE_OPS.includes(opId)) {
-        const ops = (circleTasks ??= makeTasksOps({
-          storeFor: (circleId) => householdService.stores.getStore(circleId),
-          activeCircle: () => resolveCircleId({}),
-          hostActor: chatId.pubKey,
-          rolePolicy: buildStandardRolePolicy({ [chatId.pubKey]: 'admin' }),
-        }));
-        await ensureCircleSync(resolveCircleId(args ?? {}));
-        const data = await ops[opId](args ?? {});
-        return adaptTasksReply(opId, data, { actor: args?.actor ?? null, named: namedTask, givenTo, args: args ?? {}, tr });
-      }
-      const realOpId = TASKS_OP_ALIAS[opId] ?? opId;
-      // Per-op arg normalisation between the chat-shell vocabulary
-      // and tasks-v0's real skill arg names.  NB the rejectTask
-      // `reason→note` rewrite + the submitTask note-default were REMOVED
-      // in the Part G dissolve (2026-06-17): the manifest now declares
-      // the real `note` param directly, so no shell-side vocab bridge.
-      let realArgs = args ?? {};
-      if (realOpId === 'provisionMyCircle' && !realArgs.circleId && realArgs.name) {
-        // /circle-new sends a human name; real skill demands a slug.
-        realArgs = { ...realArgs, circleId: _slugifyCircleId(realArgs.name) };
-      }
-      // Pass through any reject note so the adapter can append it
-      // to the chat-shell reply message.
-      const noteHint = (realOpId === 'rejectTask') ? realArgs.note : undefined;
-      if (realOpId === 'issueInvite') {
-        // Chat-shell flag `ttl-hours` → real arg `ttlMs`.  Default 24h
-        // when omitted.
-        const hours = Number.isFinite(Number(realArgs['ttl-hours']))
-          ? Number(realArgs['ttl-hours']) : 24;
-        realArgs = { ...realArgs, ttlMs: hours * 60 * 60 * 1000 };
-      }
-      // 2026-05-24 — listCircleMembers is a derived op (no real skill);
-      // dispatch to getCircleConfig + the adapter unpacks members[].
-      if (realOpId === 'listCircleMembers') {
-        // one circle's members: the named one, else the open one, else refused
-        const circleId = realArgs.circleId || (ctx?.caller || ctx?.atDoor ? null : resolveCircleId({}));
-        if (!circleId) return circleRequired(tr);
-        realArgs = { ...realArgs, circleId, _derivedFromGetCircleConfig: true };
-        await ensureCircleSync(circleId);
-        await tasksCircle.ensureCircle(circleId);
-        // Swap to the real skill name; adapter inspects opId (not
-        // realOpId) so it still hits the listCircleMembers branch.
-        const parts = [DataPart({ circleId: realArgs.circleId })];
-        const result = await chatAgent.invoke(tasksCircle.address, 'getCircleConfig', parts);
-        const first = Array.isArray(result) ? result[0] : null;
-        return adaptTasksReply('listCircleMembers', first?.data ?? null);
-      }
-      if (realOpId === 'archiveCircle' && realArgs.confirm !== true) {
-        // two-step confirm.
-        return { ok: false, error: tr('circle.tasks.state.archive_confirm') };
-      }
-      if (realOpId === 'suggestSchedule' && realArgs['lookahead-days']) {
-        realArgs = {
-          ...realArgs,
-          lookaheadDays: Number(realArgs['lookahead-days']),
-        };
-      }
-      if (realOpId === 'acceptSchedule' && realArgs.slotKey) {
-        // decode "taskId|slotStart|slotEnd" packed into row id.
-        const parts = String(realArgs.slotKey).split('|');
-        if (parts.length === 3) {
-          realArgs = {
-            ...realArgs,
-            taskId:    parts[0],
-            slotStart: Number(parts[1]),
-            slotEnd:   Number(parts[2]),
-          };
-        }
-      }
-      if (realOpId === 'setMyAvailability' && realArgs.cellKey) {
-        // decode "week|day|half|state" packed into the cell id.
-        // day: 0-6 (Mon-Sun); half: 'AM'|'PM'; state cycles
-        // unknown → open → tight → unavailable → unknown.
-        const parts = String(realArgs.cellKey).split('|');
-        if (parts.length === 4) {
-          realArgs = {
-            ...realArgs,
-            week:  parts[0],
-            day:   Number(parts[1]),
-            half:  parts[2],
-            state: parts[3],
-          };
-        }
-      }
-      if (realOpId === 'setAvailabilityOptIn' && typeof realArgs.on === 'string') {
-        // Chat-shell enum 'on'/'off' → real arg {optedIn: boolean}.
-        realArgs = {
-          ...realArgs,
-          optedIn: realArgs.on.toLowerCase() === 'on',
-        };
-      }
-      if (realOpId === 'redeemInvite' && typeof realArgs.invite === 'string') {
-        // User pastes either a QR URL (`onderling-invite://<base32>`, read by core's inviteWire.js) or
-        // raw JSON.  Decode the URL form back to the invite object that
-        // the real skill expects.  Pass JSON through unchanged.
-        let inv = realArgs.invite.trim();
-        if (/^onderling-invite[:/]/i.test(inv)) {
-          const decoded = decodeInviteUri(inv);
-          if (!decoded) return { ok: false, error: tr('circle.tasks.invite.bad_url', { error: 'cut, altered or not an invite' }) };
-          realArgs = { ...realArgs, invite: decoded };
-        } else if (inv.startsWith('{')) {
-          try {
-            realArgs = { ...realArgs, invite: parseUntrustedJson(inv) };
-          } catch (err) {
-            return { ok: false, error: tr('circle.tasks.invite.bad_json', { error: err.message ?? String(err) }) };
-          }
-        }
-      }
-      // F1 multi-circle (5.3) — a call in a circle (named, or injected by scopeReadyDispatch) makes sure that circle is
-      // open in the engine before routing; ensureCircle is idempotent.
-      const openInEngine = async (circleId) => {
-        // ORDER IS LOAD-BEARING: sync FIRST, then the tasks circle.
-        //
-        // `ensureCircleSync` provisions this circle's pod-cache MEDIUM, and the store is bound to
-        // its data source AT BUILD TIME (`dataSourceFor`). `ensureCircle` builds that store through
-        // the injected `circleStoreFor`. Run the other way round — as this did — and a pod-backed
-        // circle whose first touch is a task op gets a store on the LOCAL backing, permanently: the
-        // medium is then provisioned and used for nothing, so writes never reach the pod and the
-        // peer mirror is skipped as "pod-carried". Content goes nowhere (F-007).
-        //
-        // One-store-per-circle (G-C1): this circle's tasks live in the SAME CircleItemStore as its
-        // other items, so the household store<->mirror sync is the single fan-out path — no separate
-        // tasks mirror. Both calls are idempotent per circle.
-        await ensureCircleSync(circleId);
-        await tasksCircle.ensureCircle(circleId);
-      };
-      const ask = async () => (await chatAgent.invoke(tasksCircle.address, realOpId, [DataPart(realArgs)]))?.[0]?.data ?? null;
-      if (typeof realArgs.circleId === 'string' && realArgs.circleId) await openInEngine(realArgs.circleId);
-      let data = await ask();
-      // A call that named no circle and needs one (an op that picks its own, an invite's or a list across circles,
-      // answers at once): the circle that is open, as for every other circle call (`resolveCircleId`), else refused.
-      // A person's node has no default circle of its own, and a door's call never borrows the open one.
-      if (!realArgs.circleId && !realArgs._scope && isCircleIdRequired(data)) {
-        const open = ctx?.caller || ctx?.atDoor ? null : resolveCircleId({});   // a door's call, also re-run as the host
-        if (!open) return circleRequired(tr);
-        realArgs = { ...realArgs, circleId: open };
-        await openInEngine(open);
-        data = await ask();
-      }
-      if (data && noteHint) data.noteHint = noteHint;
-      const adapted = adaptTasksReply(opId, data, { actor: realArgs?.actor ?? args?.actor ?? null, named: namedTask, givenTo, args: realArgs ?? args ?? {} });
-      // On a household bot "wat moet ik nog doen" is MINE: the open chores this person claimed, by the person the door
-      // named (the host's own listMine would answer for the host's key).
-      const mineOf = choresInHousehold && opId === 'listMine' ? (args?.actor ?? null) : null;
-      if (mineOf && Array.isArray(adapted?.items)) {
-        const holds = (it) => [...(Array.isArray(it?.assignees) ? it.assignees : []), it?.assignee].filter(Boolean).includes(mineOf);
-        return { ...adapted, items: adapted.items.filter(holds) };
-      }
-      return adapted;
-    }
+    if (appOrigin === 'tasks') return tasksDoor(opId, args, { ctx, tr, namedTask, givenTo });   // the tasks app's ops (tasksDoor.js)
     if (appOrigin === 'pinboard') {
       // Derived: briefSummary builds a summary from listOpen since
       // pinboard doesn't expose its own briefSummary skill.
@@ -8526,15 +8337,10 @@ export async function createRealHouseholdAgent(opts = {}) {
           console.log('[realAgent] getContactShareQr inject peerAddr=' + (myPeerAddr ? myPeerAddr.slice(0,16)+'…' : 'NONE'));
         }
       }
-      // F1 5.3d — per-circle posts.  Pinboard's browser bundle in
-      // basis runs single-group (`cc-default-circle`); the
-      // substrate's `postRequest` falls back to that bundle groupId
-      // when `args.targets` is empty, so a per-call `groupId` (from
-      // `scopeReadyDispatch`) would otherwise be silently dropped.
-      // Pre-build `targets` here so the post lands tagged with the
-      // ACTIVE circle's id, and `listOpen` / `keepForCircle` (via
-      // `getBulletin` alias) can separate circle A from circle B
-      // without a substrate multi-group rewrite.
+      // a post, an announcement or a group op that names no circle: the open one (never at a door, as for tasks), else refused
+      if (pinboardWithoutCircle(realOpId, realArgs, tr)) { const open = ctx?.caller || ctx?.atDoor ? null : resolveCircleId({}); if (!open) return circleRequired(tr); realArgs = { ...realArgs, groupId: open }; }
+      // per-circle posts: the substrate's `postRequest` falls back to its home group when `args.targets` is empty, so the
+      // per-call `groupId` becomes `targets` here, and the post lands tagged with its circle
       if (realOpId === 'postRequest'
           && typeof realArgs.groupId === 'string'
           && realArgs.groupId
@@ -8542,19 +8348,6 @@ export async function createRealHouseholdAgent(opts = {}) {
         realArgs = {
           ...realArgs,
           targets: [{ kind: 'group', groupId: realArgs.groupId }],
-        };
-      }
-      // circle/group skills. Several require groupId; the
-      // chat-shell knows which circle this agent is in (single-circle
-      // mode), so auto-inject when missing.
-      const REQUIRES_GROUP_ID = new Set([
-        'getGroupRules', 'leaveGroup',
-        'editGroupRules', 'removeMember',
-      ]);
-      if (REQUIRES_GROUP_ID.has(realOpId) && !realArgs.groupId) {
-        realArgs = {
-          ...realArgs,
-          groupId: opts.pinboardGroup ?? 'cc-default-circle',
         };
       }
       // Identity 5B/C — present THIS device's per-circle ADDRESS
@@ -8597,18 +8390,13 @@ export async function createRealHouseholdAgent(opts = {}) {
         // style two-step confirm. Short-circuit before invoke.
         return { ok: false, error: tr('circle.groups.leave_confirm') };
       }
-      // Synthesize a `/groups` op locally — there's no listMyGroups
-      // skill in single-circle mode; we render what we know.  After
-      // invoke for member count.
+      // `/groups`, said here for the circle it names (no listMyGroups skill): its member count from the roster
       if (realOpId === 'getCurrentGroup') {
-        const membersResult = await chatAgent.invoke(
-          pinboardAgent.address, 'listGroupMembers',
-          [DataPart({ groupId: opts.pinboardGroup ?? 'cc-default-circle' })],
-        );
+        const membersResult = await chatAgent.invoke(pinboardAgent.address, 'listGroupMembers', [DataPart({ groupId: realArgs.groupId })]);
         const members = membersResult?.[0]?.data?.members ?? [];
         return {
           title:       tr('circle.groups.current_title'),
-          groupId:     opts.pinboardGroup ?? 'cc-default-circle',
+          groupId:     realArgs.groupId,
           memberCount: members.length,
           mode:        tr('circle.groups.single_mode'),
           note:        tr('circle.groups.current_note'),
@@ -10397,7 +10185,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     onRestoreAnswer: (fn) => restoreHold.onAnswer(fn),
     askKeyLaneFirst: keyLaneAsk.askFirst, setRestoreCatchUp: restoreAnswers.setCatchUp, circleLanesAsked: heldCircleAsk.asked,   // heldCircleHeard.js
     setSpineCatchUp: (fn) => { spineCatchUpRef.current = typeof fn === 'function' ? fn : null; },
-    setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed,   // membershipStored.js
+    setMembershipReaction: membershipStored.setReaction, membershipChanged: membershipStored.changed, setMembershipCarryOn: (fn) => { heldCarryOn.fn = typeof fn === 'function' ? fn : null; },   // membershipStored.js; heldBindings.js
     /** The one-circle pull of every lane, handed by the shared lane table (catchUpAfterRefusal.js). */
     setCatchUpAfterRefusal: (fn) => refusalCatchUp.setPull(fn),
     setRestoredAskBack: (fn) => restoredAskBack.setSend(fn), takePeerMessage: async (env) => shellDoorRef.current?.(env),   // restoredCircleAskBack.js; a message that came inside another, through the shell's own handlers (missingAddresses.js)
@@ -10749,9 +10537,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     onPersonaStarted = writeDeviceLink;   // …and a persona that starts later (created here, or handed) writes its own
   }
   // a person's node: the old 'household' bucket moves once into the own store (a bot's rows are its own circle's)
-  api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null,
-    personaSelves: async () => ((await agentsRegistryRef?.list?.()) ?? []).filter((e) => e?.role === 'profile' && /^p-[0-9a-f]{12}$/.test(e?.agentId ?? '') && e.pubKey).map((e) => ({ key: e.pubKey, here: personas.get(e.agentId)?.chatId?.pubKey === e.pubKey })),
+  const personaSelves = async () => ((await agentsRegistryRef?.list?.()) ?? []).filter((e) => e?.role === 'profile' && /^p-[0-9a-f]{12}$/.test(e?.agentId ?? '') && e.pubKey).map((e) => ({ key: e.pubKey, here: personas.get(e.agentId)?.chatId?.pubKey === e.pubKey }));
+  api.householdBucketMove = opts.householdBot ? null : await moveHouseholdBucketOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null, personaSelves,
     markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) }).catch((err) => { console.warn(`[household-bucket] the move did not run, the next start tries again: ${err?.message ?? err}`); return null; });
+  // …and what an older version put in pinboard's old home group, the same way (pinboardHomeGroup.js)
+  api.pinboardHomeGroupMove = opts.householdBot ? null : await movePinboardHomeGroupOnce({ stores: householdService.stores, ownStore: getOwnStore, self: chatId?.pubKey ?? null, personaSelves, markerVault: ownerRootVault, listName: agentT('circle.lists.personal_list'), isDemo: isDemoSeedItem, forgetLog: (id) => opts.deviceLog?.forgetCircle?.(id), forgetPeers: (id) => householdVault?.delete?.(circlePeersKey(id)) });
   // a move a re-key left unfinished, before anything of this start is signed: the address left may be retired at the members
   await owedRetirements.load().catch((err) => { console.warn(`[ceremony] what a cut-off re-key still owes could not be read: ${err?.message ?? err}`); });
   await unfinishedMove.finishMoves();

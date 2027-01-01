@@ -173,7 +173,9 @@ describe('J-NP2 — no admin online is a notice, and the invite survives it', ()
       // The distinction that matters: not "join-failed", not "invalid-or-expired-code".
       expect(asleep).toMatchObject({
         reason: 'admin-unreachable',
-        errorKey: 'circle.nearbyScreen.join_no_admin',
+        // …and the device asks again by itself until the invite ends (joinReask.js), and says so
+        errorKey: 'circle.nearbyScreen.join_no_admin_reasking',
+        reasking: true,
       });
 
       // …and the invitation stays valid: the same code, redeemed once Anna is back.
@@ -183,6 +185,7 @@ describe('J-NP2 — no admin online is a notice, and the invite survives it', ()
       rulesAccepted: true,   // task #80 — these tests simulate a joiner who ticked the rules
       });
       expect(awake).toMatchObject({ ok: true, circleId: nachtCircle });
+      expect(bo.sendPeerRedeem.reask.size(), 'the person\'s own try ends the device\'s re-ask').toBe(0);
     } finally {
       await teardown(anna, bo);
     }

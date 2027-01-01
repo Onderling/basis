@@ -60,6 +60,8 @@ test('story 5, the "yes": a proposal accepted on the card keeps the door the lin
   await page.locator('.circle-vandaag-plus__line').fill('zet melk op vakantiespullen');
   await page.locator('.circle-vandaag-plus__line').press('Enter');
   await expect(card).toBeVisible({ timeout: 15_000 });
+  // the card shows what its yes runs with, in the op's own words (`plusCardRows`), and the yes is the card the door kept
+  await expect(card.locator('.circle-vandaag-plus__card-row').first()).toContainText('vakantiespullen');
   await card.locator('.circle-vandaag-plus__card-in').first().click();   // yes: make the list, and melk on it
   await expect.poll(() => since(page, start), { timeout: 10_000 }).toEqual([
     'lists.createList:phrase:ok',

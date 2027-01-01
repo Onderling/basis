@@ -26,7 +26,7 @@
  */
 
 import { assertDevServerIsFresh } from './devServerFreshness.js';
-import { createCircleViaWizard, openCircleAdd } from './helpers.js';
+import { createCircleViaWizard, openCircleAdd, itemsKindTab, openItemsKind } from './helpers.js';
 
 import { test } from '@playwright/test';
 
@@ -529,15 +529,12 @@ export async function addTask(page, text, settle = 4000) {
 }
 
 /**
- * Open the Taken (tasks) tab. Returns `{present, rows:[text,…]}`. Polls for rows so a
+ * Open the tasks (a kind in the circle's Items tab). Returns `{present, rows:[text,…]}`. Polls for rows so a
  * just-synced task has time to land.
  */
 export async function openTakenTab(page, { tries = 6, every = 2500 } = {}) {
-  const tabs = page.locator('.circle-view__tab');
-  const labels = (await tabs.allTextContents()).map((s) => s.trim());
-  const idx = labels.findIndex((s) => /taken|task/i.test(s));
-  if (idx < 0) return { present: false, rows: [] };
-  await tabs.nth(idx).click();
+  if (!(await itemsKindTab(page, 'tasks').count())) return { present: false, rows: [] };
+  await openItemsKind(page, 'tasks');
   await page.waitForTimeout(2500);
   let rows = [];
   for (let i = 0; i < tries; i++) {
@@ -582,10 +579,7 @@ export async function openMandatePicker(page) {
   // intercepted by the open modal's backdrop (a pointer-events-blocking overlay)
   // and hang until the test times out. Uses the existing selector only.
   if (!(await page.locator('.cc-mandate-picker').count())) {
-    const tabs = page.locator('.circle-view__tab');
-    const labels = (await tabs.allTextContents()).map((s) => s.trim());
-    const idx = labels.findIndex((s) => /taken|task/i.test(s));
-    if (idx >= 0) { await tabs.nth(idx).click(); await page.waitForTimeout(2000); }
+    if (await itemsKindTab(page, 'tasks').count()) { await openItemsKind(page, 'tasks'); await page.waitForTimeout(2000); }
 
     let entrust = page.locator('.circle-view__bubble-action--mandate, .circle-view__task-action--mandate, [data-action="mandate"]');
     if (!(await entrust.count())) {

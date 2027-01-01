@@ -38,10 +38,10 @@ export const ALLOWED = Object.freeze([
     file: 'apps/basis/src/v2/householdBucketGone.js', text: "LEGACY_BUCKET_ID = 'household'", count: 1,
     why: "the one-time move of what an older version left in the bucket into the person's own store (Frits 2026-12-27, \"ok yes move\"); the only reader of the old id",
   },
-  // pinboard's single group is retired next, in its own PR (L1937 PR 5): until then these are its default group
-  { file: 'apps/basis/src/core/agent/realAgent.js', text: "opts.pinboardGroup ?? 'cc-default-circle'", count: 4, why: "pinboard's single group, retired next (L1937 PR 5)" },
-  { file: 'apps/basis/src/core/agent/chatReplyAdapters.js', text: "pinboardGroup ?? 'cc-default-circle'", count: 1, why: "pinboard's single group, retired next (L1937 PR 5)" },
-  { file: 'apps/pinboard/src/browser.js', text: "group = 'cc-default-circle'", count: 1, why: "pinboard's single group, retired next (L1937 PR 5)" },
+  {
+    file: 'apps/basis/src/v2/pinboardHomeGroup.js', text: "RETIRED_HOME_GROUP_ID = 'cc-default-circle'", count: 1,
+    why: "the one-time move of what an older version put in pinboard's old home group into the person's own store (decided by precedent 2026-12-31, as the household bucket); the only reader of the old id",
+  },
 ]);
 
 const SKIP_DIRS = new Set(['node_modules', 'test', 'tests', '__tests__', 'test-browser', 'e2e', 'fixtures', '__fixtures__', 'docs', 'dist', 'build', 'coverage', 'tmp', '.expo', 'vendor']);

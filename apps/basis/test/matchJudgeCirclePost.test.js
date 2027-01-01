@@ -2,11 +2,11 @@
 // label with my offering meets it only through my own model's verdict, said with the model's own reason. The model
 // is a scripted one; it judges only under the persona's yes, on a route nobody outside can read, in a circle not set
 // to "no model".
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { tEn } from './support/bundleTranslator.js';
 import { createDriver } from '@onderling/agent-registry';
 import { makeHandleCirclePost } from '../src/core/handlers/circlePost.js';
-import { matchJudgeAllowed, matchJudgeRequest } from '../src/v2/matchJudge.js';
+import { matchJudgeAllowed, matchJudgeRequest, forgetMatchVerdicts } from '../src/v2/matchJudge.js';
 
 const BIKE = { bike: createDriver({ kind: 'offering', text: 'I can fix a flat tyre', tags: ['bicycle-repair'] }) };
 const POST = { requestId: 'p1', type: 'request', text: 'my wheel keeps going soft, who can help?', from: 'anne' };
@@ -32,6 +32,8 @@ function harness({ model, route = LOCAL, llmTool = 'user', consent, drivers = BI
   });
   return { handler, events };
 }
+
+beforeEach(() => forgetMatchVerdicts());
 
 const notified = (events) => events.find((e) => e.payload?.driverMatch);
 

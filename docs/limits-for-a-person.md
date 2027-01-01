@@ -301,7 +301,7 @@ What you do: do not type to a company's model what the company may not read, or 
 
 When a post arrives in a circle and shares no label with what you offer, look for or care about, your own model may
 read the post beside that one thing of yours, a hidden one included, and say whether they fit and why. Your phone then
-tells you, with the model's own reason. This happens only on your device, only when you said yes to a model judging
+tells you, and shows it under the post on the board, with the model's own reason. This happens only on your device, only when you said yes to a model judging
 (setting a model yourself counts as that yes), only when your model runs on your own machine or on a confidential
 route this app checked, and only in a circle that is not set to "no model", which is a circle's default. A company's
 route is not used for this, and you cannot widen it yet. The post's author is not told. Another member's app may do

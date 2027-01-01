@@ -102,6 +102,11 @@ export async function boxInAnnsCircle(tag, { bobAfterBox = null } = {}) {
   expect(await soon(async () => botRow(await readRoster(ann, C)), 60_000), `the box is not on Ann's roster:\n${out.slice(-2000)}`).toBe(true);
   if (bobAfterBox) {
     const box = botRow(await readRoster(ann, C));
+    // …and the box holds the circle itself: its own row's statement came back to Ann. Ann's roster names the box once
+    // she signed its join, but her reply to its redeem may still be on the way; a walk that withholds Ann's word from
+    // the box from here on would then withhold the box's whole join (L2225: on a loaded machine, every time)
+    const boxSpoke = () => ann.agent.membershipRail?.storedStatements?.(C)?.some((s) => s.body?.kind === 'member-props' && s.body?.subject === box.webid) === true;
+    expect(await soon(async () => boxSpoke(), 60_000), `the box never took its join into Huize Rood:\n${out.slice(-2000)}`).toBe(true);
     await bobAfterBox({ relay, ann, bob, C, box, boxAddresses: [card.peerAddr, box.circleAddress].filter(Boolean) });
     await bobJoins();
   }

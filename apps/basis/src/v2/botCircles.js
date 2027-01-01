@@ -103,6 +103,9 @@ export function createBotCircles({ store, join, leave, forget, ask, handle, now 
       await store.put({ id: p.circleId, name: p.name, handle: h, joinedAt: now(), by: person });
       const r = await join({ inviteUri: p.inviteUri, handle: h, rulesAccepted: true });
       // the record is the invite's circle: a join that answers for another is no join of it
+      // …but a join its admin did not answer is asked again by the device (joinReask.js): its record stays, so the circle
+      // it lands in later is one the bot joined by `/kring` (its content kept and forgotten as any other)
+      if (r?.reasking === true) return { ok: false, reason: r?.reason ?? 'admin-unreachable', reasking: true, name: p.name };
       if (!r?.ok || !r.circleId || r.circleId !== p.circleId) {
         await store.remove(p.circleId);
         return { ok: false, reason: r?.ok && r.circleId ? 'joined-another-circle' : (r?.reason ?? r?.error ?? 'join-failed'), name: p.name };

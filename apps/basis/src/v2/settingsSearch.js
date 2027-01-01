@@ -9,7 +9,7 @@
  */
 import { settingsHomeFor, settingsHomeBands } from './settingsHome.js';
 import { settingsControlsFromManifest } from './circleSettingsControls.js';
-import { isAdvancedSetting } from './alphaSurface.js';
+import { settingsSectionGroup } from './circleSettingsLayout.js';
 import { translatorOr } from '../locales/translatorOr.js';
 
 /** How long the found row stays marked after its page opens, in ms (both shells). */
@@ -101,8 +101,10 @@ export function circleSettingsSearch(manifest, query, { t } = {}) {
   if (!wordsOf(query).length) return null;
   const tr = translatorOr(t, 'settingsSearch.js');
   const entries = settingsControlsFromManifest(manifest).filter((c) => c?.labelKey).map((c) => {
-    const folded = isAdvancedSetting(`control:${c.id}`);
-    const whereKey = folded ? 'circle.settings.advanced' : 'circle.settings.connection';
+    // where the row stands is the page's one layout (circleSettingsLayout.js): its group names the place
+    const group = settingsSectionGroup(`control:${c.id}`);
+    const folded = group?.folded === true;
+    const whereKey = group?.labelKey ?? 'circle.settings.advanced';
     return { id: c.id, labelKey: c.labelKey, folded, whereKey, keywordsKey: c.keywordsKey, hintKey: c.hintKey, headKeys: [whereKey] };
   });
   return ranked(entries, query, tr).map(({ keywordsKey, hintKey, headKeys, ...r }) => r);   // eslint-disable-line no-unused-vars

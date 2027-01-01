@@ -192,13 +192,12 @@ describe('the "+" free line read by the person\'s OWN model', () => {
 
 describe('the "+" card in words: the own place asks to confirm the act, a choice of places asks which', () => {
   const t = (k, v) => (v ? `${k} ${JSON.stringify(v)}` : k);
-  it('one choice, the own place: the act named, and Bevestigen; no "in which circle?"', () => {
-    // the help's name for the act (circle.bot.help.ops.<app>.<op>), as the locale has it
-    const t = (k, v) => (k === 'circle.bot.help.ops.lists.createList' ? 'een nieuwe lijst' : v ? `${k} ${JSON.stringify(v)}` : k);
+  it('one choice, the own place: the act named by its description, and Bevestigen; no "in which circle?"', () => {
     const card = { line: 'maak een lijstje voor de vakantie', to: [{ circleId: 'own', name: '', own: true }], command: { appOrigin: 'lists', opId: 'createList', args: { text: 'vakantie' } } };
     const w = plusCardWords(card, { t });
     expect(w.question).toContain('circle.vandaag.plus_own_confirm');
-    expect(w.question).toContain('een nieuwe lijst');
+    // the op's person description, as part of the sentence (descriptions.<lang>.json), in the app's language
+    expect(w.question).toMatch(/(maak een nieuwe lijst|make a new list)/);
     expect(w.question).not.toContain('plus_circle_ask');
     expect(w.labelFor(card.to[0])).toBe('circle.confirm.accept');
   });

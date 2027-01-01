@@ -9,12 +9,13 @@
  * `createAddressedDeliver` persists through.
  */
 import { createCircleStores, memoryDataSource } from '@onderling/item-store';
+import { contactParts } from './contactId.js';
 
 /**
  * @param {object} a
  * @param {object|null} [a.dataSource]  persistence seam; null → in-memory (ephemeral across boots)
  * @param {string} [a.localActor]       who `addItems` records as the actor when the caller names none
- * @returns {{ addItems: Function, listOpen: Function, dropHeld: Function }}
+ * @returns {{ addItems: Function, listOpen: Function, moveThread: Function, dropHeld: Function, forgetPerson: Function }}
  */
 export function createContactDmStore({ dataSource = null, localActor = 'me' } = {}) {
   const store = createCircleStores({ dataSource: dataSource ?? memoryDataSource() }).getStore('dm');
@@ -31,6 +32,17 @@ export function createContactDmStore({ dataSource = null, localActor = 'me' } = 
     moveThread: async (from, to, at) => {
       const rows = (await store.list()).filter((r) => r?.source?.dm === true && r.source.threadKey === from && (r.source.receivedAt ?? r.source.sentAt ?? 0) <= at);
       for (const r of rows) await store.put({ ...r, source: { ...r.source, threadKey: to } }, { by: r.createdBy ?? localActor });
+      return rows.length;
+    },
+    /**
+     * Every turn of one person's threads goes, theirs and the replies to them (`/vergeet` on a bot's node: what its inbox
+     * kept of the conversation). A thread is the person's when its key names them, under any persona of this device.
+     * @param {string} webid  @returns {Promise<number>} how many turns went
+     */
+    forgetPerson: async (webid) => {
+      if (typeof webid !== 'string' || !webid) return 0;
+      const rows = (await store.list()).filter((r) => r?.source?.dm === true && typeof r.source.threadKey === 'string' && contactParts(r.source.threadKey).webid === webid);
+      for (const r of rows) await store.delete(r.id);
       return rows.length;
     },
     /** Take the remark off a stored turn, when it is one the person may put away. @returns {Promise<boolean>} */

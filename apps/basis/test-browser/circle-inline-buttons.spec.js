@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { bootCircle, enableTasksFeature } from './helpers.js';
+import { bootCircle, enableTasksFeature, openItemsKind } from './helpers.js';
 
 // S6.A e2e — manifest-driven inline buttons on a bot reply. The deterministic
 // gate ("@assistant add X" → addTask) dispatches a real task op; the reply must
@@ -46,7 +46,7 @@ test('adding a task renders an inline Claim button on the bot reply, and it disp
   expect(blob).not.toContain('couldn');
 
   // The tasks tab says WHO holds it (the claimer is this person: "you" / "jou"), and offers its holder Done.
-  await page.locator('.circle-view__tab[data-tab="tasks"]').click();
+  await openItemsKind(page, 'tasks');
   const card = page.locator('.circle-view__task', { hasText: 's6abuy' }).first();
   await expect(card.locator('.circle-view__task-status')).toHaveText(/^(claimed by you|opgepakt door jou)$/, { timeout: 10_000 });
   await expect(card.locator('.circle-view__bubble-action[data-action="done"]')).toBeVisible();
@@ -110,7 +110,7 @@ test('S6.C deep — scoping an app out of the circle (policy.apps) drops its com
   await page.locator('.circle-view__more').click();
   await page.locator('.circle-view__more-item[data-action="settings"]').click();
   await page.waitForTimeout(800);
-  // The app checkboxes moved INTO the advanced fold (`ADVANCED_SETTINGS` includes 'apps'), which is a
+  // The app checkboxes sit inside the advanced fold (circleSettingsLayout.js, group 'apps'), which is a
   // `<details>` that starts closed — so the checkbox exists but is not visible until it is opened. Open
   // it the way a person does. Guarded, so this still works if 'apps' ever moves back onto the page.
   const advanced = page.locator('.circle-settings__advanced');

@@ -8,18 +8,17 @@
  * never enter the browser bundle (they all carry node-only deps).
  *
  * In scope (the chat-web subset):
- *   - readNote            — read a file by relPath or filename
+ *   - readNote            — a note's text from the attached pod; without one, its name and size
  *   - shareFolder         — issue a real PodCapabilityToken via
  *                           autoShare.mintShareToken (the same
  *                           primitive the desktop sync uses)
  *   - listFiles           — return the in-process file index
  *   - searchFiles         — name/path substring search
  *   getFileSnapshot — cardSnapshotSkill (for /embed-file)
- *   - verifyPodState      — pod-side check (browser-doable; the
- *                           manifest declares runtime:'browser')
- *   - deleteFromPod       — pod-side delete (browser-doable)
- *   - downloadFile        — receiver-side action; placeholder reply
- *   - saveToMyPod         — receiver-side cross-pod copy; placeholder
+ *   - verifyPodState      — on the attached pod, and the same size? (no pod ⇒ refused)
+ *   - deleteFromPod       — delete through the attached pod's client (no pod ⇒ refused)
+ *   - downloadFile        — not built: refused ('folio-not-built')
+ *   - saveToMyPod         — not built: refused ('folio-not-built')
  *   folio_briefSummary — briefSummary
  *   - folioStatus         — record reply: count / synced / shared
  *

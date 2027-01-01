@@ -300,7 +300,7 @@ export const folioManifest = {
         // recipient `with` (a webid) is then form-elicited (a one-line command can't carry it).
         slash: { command: '/share', body: 'flags',
           match: { body: 'text-only', arg: 'folder', dropTrailing: true } },
-        chat:  { reply: 'text', hint: 'make an access token (read and change, 90 days) on a folio folder for a contact; it is not sent to them' },
+        chat:  { reply: 'text', hint: 'make an access token (read and change, 90 days) on a folio folder for a contact (with = their WebID); the token is not sent to them' },
       },
     },
     /**

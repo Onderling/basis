@@ -177,6 +177,7 @@ export const SEAMS = Object.freeze([
   // gets none at all. The box searches by words only (it builds no embedder).
   { id: 'circle-chat-send-once', pattern: /sendOnceLine\([\s\S]{0,260}?\.sendOnce\b/, shells: ['web', 'mobile'], why: 'the offer to send them for one question does something when tapped' },
   { id: 'plus-asks-before-sensitive', pattern: /createPlusDoor\(\{[^}]*ownRoute:/, shells: ['web', 'mobile'], why: 'the "+" asks before text that looks like a bank account or a phone number goes to a company\'s model' },
+  { id: 'plus-card-rows', pattern: /plusCardRows\(/, shells: ['web', 'mobile'], why: 'a "+" card shows each value its yes runs with, in the op\'s own words; a shell that paints only the question asks a yes to values the person never saw' },
   { id: 'plus-kept-thread', pattern: /createPlusDoor\(\{[^}]*threads:/, shells: ['web', 'mobile'], why: 'the "+" opens on the person\'s kept conversation; each read is one shared exchange that keeps the line and the answer' },
   { id: 'plus-reply-quote', pattern: /replyRows: \{ circle: \(id\) => circleReplyRows\(/, shells: ['web', 'mobile'], why: 'the reply to a line passed on is shown as a quote read from its own thread, on both shells; the box has no "+" sheet' },
   { id: 'plus-route-line', pattern: /plusRouteLine\(/, shells: ['web', 'mobile'], why: 'the "+" names the route that answers and whether it is confidential' },
@@ -810,6 +811,9 @@ export const SEAMS = Object.freeze([
   // queue in shared code, the circle on screen first and one step at a time. Each shell had its own dozen timers, all
   // firing at once over every circle, in the window where the person first taps (the cold-start freeze on a phone).
   { id: 'start-queue', pattern: /runStartQueue\(/, why: 'a start must pull in one order, one step at a time, the circle on screen first — never a burst of timers over every circle' },
+  // "STOP SHARING" TAKES THE GRANT BACK FROM THE MEMBERS IT WENT TO: a share keeps no list of them, so each shell hands
+  // the stop its roster read through the shared `circleMemberWebids` (a sealed circle with a pod refused every stop without)
+  { id: 'stop-share-audience', pattern: /membersOf:[^,]*_circleMemberWebidsOf/, shells: ['web', 'mobile'], why: 'without it "Stop sharing" on a sealed circle with a pod fails, and the share and its grant stay' },
   // Today's reach card: a device with no relay says so and what works already. The host hands the strip the relay
   // question's own predicate; a shell that does not shows no card, and its person sends into nothing unwarned.
   { id: 'today-knows-no-relay', pattern: /relayKnown:\s*\(\)\s*=>/, shells: ['web', 'mobile'], why: 'a device with no connection point sends into nothing and nothing on Today says so' },

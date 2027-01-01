@@ -21,16 +21,16 @@ describe('the words of an op', () => {
     expect(opDescription('calendar', 'listEvents', 'en').params.day).toBe('on which day');
   });
   it('the plumbing manifests in basis: described beside each manifest, a lane statement said as what it records', () => {
-    expect(opWhat('params', 'set-param', 'nl')).toBe('Verander een instelling.');
+    expect(opWhat('params', 'set-param', 'nl')).toBe('Verander één instelling via de sleutel ervan; alleen instellingen die een persoon mag kiezen.');
     expect(opWhat('membership', 'membership.leave', 'en')).toBe('Record that you leave the circle.');
-    expect(opWhat('items-lane', 'items.remove', 'nl')).toBe('Laat de kring weten dat een item weg is.');
+    expect(opWhat('items-lane', 'items.remove', 'nl')).toBe('Leg vast dat een item weg is.');
   });
   it("assistant: the household bot's own commands described, meant as its help phrases mean them", () => {
     expect(opWhat('assistant', 'assistant-forget', 'nl')).toBe('Laat de bot je gesprek nu vergeten; wat je op een lijst zette, blijft.');
     expect(opDescription('assistant', 'remindMe', 'en').params.rules).toBe('when, for example 60 minutes before or morning');
   });
   it('basis: its own commands described, a page and a block by the words the screens use', () => {
-    expect(opWhat('basis', 'screen-undo', 'nl')).toBe('Maak de laatste wijziging aan je pagina\'s ongedaan.');
+    expect(opWhat('basis', 'screen-undo', 'nl')).toBe('Maak je laatste wijziging aan je pagina\'s, je vastgezette dingen of welke persona\'s je ziet ongedaan.');
     expect(opDescription('basis', 'screen-move-block', 'en').params.pageId).toBe('which page');
   });
   it('pinboard: described, a shared parameter phrased once (the circle)', () => {

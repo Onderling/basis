@@ -1778,7 +1778,7 @@
     },
     "plus_own_confirm": {
       "text": "“{{line}}”: {{act}}. Zal ik dat doen?",
-      "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
+      "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named by its person description (descriptions.<lang>.json, as part of a sentence), its values in the rows below, and a yes/no; nothing runs before Confirm."
     },
     "plus_post_ask": {
       "text": "Vraag aan de kring: “{{text}}”?",
@@ -2203,6 +2203,34 @@
     "plus_card_not_done": {
       "text": "'{{line}}': niet gedaan. Er is niets opgeslagen.",
       "doc": "The \"+\" conversation: a card (which place, or make a list) was answered with Cancel; the line was not done and nothing was stored."
+    },
+    "plus_card_gone": {
+      "text": "Die kaart staat niet meer open: er is niets gedaan. Vraag het opnieuw als je het nog wilt.",
+      "doc": "The \"+\": the yes on a card that was already answered, replaced by a newer one, older than ten minutes or handed back changed; nothing ran."
+    },
+    "plus_card_too_long": {
+      "text": "Dat is te lang om op een kaart te laten zien, dus er is niets gedaan. Zet het er zelf in, op het eigen scherm.",
+      "doc": "The \"+\": a value the act would run with is longer than a card shows whole; it is never cut, so no card is made."
+    },
+    "plus_card_row": {
+      "text": "{{label}}: {{value}}",
+      "doc": "One row under a \"+\" card's question: the parameter's person phrase (descriptions.<lang>.json) and the value the yes runs with, shown whole."
+    },
+    "plus_card_worded": {
+      "text": "(zo verwoord door je assistent)",
+      "doc": "After a row's value on a \"+\" card when the person did not type that value: the assistant chose these words."
+    },
+    "plus_card_level_3": {
+      "text": "Anderen in de kring zien dit.",
+      "doc": "The fixed line on a \"+\" card for a level 3 act in a circle: it writes the circle's content."
+    },
+    "plus_card_level_4": {
+      "text": "Dit verandert wie of wat jou kan bereiken.",
+      "doc": "The fixed line on a \"+\" card for a level 4 act: it writes the person's own control."
+    },
+    "plus_card_level_5": {
+      "text": "Dit verandert wie er in de kring zit, of de regels ervan.",
+      "doc": "The fixed line on a \"+\" card for a level 5 act: it writes a circle's control."
     },
     "plus_send_ask": {
       "text": "Voordat dit naar {{host}} gaat",

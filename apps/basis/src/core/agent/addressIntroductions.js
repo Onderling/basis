@@ -27,10 +27,12 @@ export const reached = (fan) => !fan?.error && (fan?.attempted === 0 || (fan?.ou
  * @param {() => (Function|undefined)} a.membershipEmit  the membership lane's emit (built later than this, or not at all)
  * @param {(act: object) => Promise<string|null>} [a.sayByThePoint]  said by the device that signs, when it is another: the statement's hash (introducedByThePoint.js)
  * @param {() => {listenAt: Function, room: Function}} a.otherEpochs  speak as another epoch's address for a moment (otherEpochs.js)
+ * @param {(circleId: string, address: string) => Promise<boolean>} a.holdLeft  puts the key of an address this device left in
+ *   place where it can (the previous root's), and says whether it holds it now: only then can it speak from there
  */
 export function createAddressIntroductions({
   personas, pidOf, circleSelfRef, circleAddressFor, callSkill, rootMove, speakAsHeard, currentAddressAnnouncement,
-  memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit, sayByThePoint = async () => null, otherEpochs,
+  memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit, sayByThePoint = async () => null, otherEpochs, holdLeft,
 }) {
   /** The proven announcement of the address the next circle root gives in a circle, or null. */
   const nextAnnouncement = (c, seed) => ownCircleAddressAnnouncement({
@@ -153,6 +155,15 @@ export function createAddressIntroductions({
     const ann = currentAddressAnnouncement(circleId);
     if (!ann) throw new Error('the address presented here could not be proven');
     await rootMove.installIn([circleId], { tag: 'ceremony', when: 'at the second introduction' });
+    // FROM the left address, or not at all. After a restart its key is put in place by the shell's circle install, which
+    // runs after the connect and behind the roster reads, while this runs at the connect and at the first lane answer.
+    // Without that key every member was spoken to from the present address, which none admits: each refused it at its
+    // door, while the send counted as written, and the left address could be retired as if they knew; then they refuse
+    // both. Not said, it is not counted: the retirement waits for the next try.
+    if (!(await holdLeft(circleId, from))) {
+      console.warn(`[ceremony] the next address in ${circleId} is not said again from the one left: its key is not here yet`);
+      return false;
+    }
     // every member admits the left address and no other, whether or not it wrote to this device since the start
     speakAsHeard.moved(circleId, from);
     for (const m of rows) { if (m !== mine) for (const a of live(m)) speakAsHeard.heard(circleId, a, from); }

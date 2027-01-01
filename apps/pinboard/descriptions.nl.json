@@ -40,7 +40,7 @@
     "params": {}
   },
   "listFeed": {
-    "what": "Laat de open berichten in je kring zien.",
+    "what": "Laat zien wat er nieuw is in je kring: de open berichten.",
     "params": {}
   },
   "getPinboardProfile": {
@@ -208,7 +208,7 @@
     "params": {"handle": "de gebruikersnaam"}
   },
   "setMyDisplayName": {
-    "what": "Kies je volledige of echte naam, alleen te zien voor wie je dat toestaat.",
+    "what": "Kies je echte naam, alleen te zien voor wie je dat toestaat.",
     "params": {"displayName": "de naam"}
   },
   "listMyHandles": {
@@ -312,7 +312,7 @@
     "params": {"groupId": "welke kring"}
   },
   "getCurrentMembershipCode": {
-    "what": "Laat de huidige uitnodigingscode van de kring zien (beheerder, of leden als de regels het toestaan).",
+    "what": "Laat de huidige code zien om iemand uit te nodigen (beheerder, of leden als de regels het toestaan).",
     "params": {"groupId": "welke kring", "code": "welke uitnodiging: hoe het ermee staat"}
   },
   "rotateMyGroupCode": {
@@ -320,7 +320,7 @@
     "params": {"groupId": "welke kring", "inviteExpiresInHours": "hoeveel uur een uitnodiging geldt", "maxRedemptions": "hoe vaak hij werkt"}
   },
   "editGroupRules": {
-    "what": "Vervang als beheerder de regels van de kring; elk lid krijgt de nieuwe versie.",
+    "what": "Pas als beheerder de regels van de kring aan: elk lid krijgt de nieuwe versie.",
     "params": {"groupId": "welke kring", "rules": "de regels", "proposalId": "bij welk voorstel", "policyVersion": "bij welke versie van de regels"}
   },
   "recordGroupRulesUpdate": {

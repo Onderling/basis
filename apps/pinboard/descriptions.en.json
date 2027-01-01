@@ -40,7 +40,7 @@
     "params": {}
   },
   "listFeed": {
-    "what": "Show the open posts in your circle.",
+    "what": "Show what is new in your circle: its open posts.",
     "params": {}
   },
   "getPinboardProfile": {
@@ -208,7 +208,7 @@
     "params": {"handle": "the handle"}
   },
   "setMyDisplayName": {
-    "what": "Choose your full or real name, shown only to those you let see it.",
+    "what": "Choose your display name: your real name, shown only to those you let see it.",
     "params": {"displayName": "the name"}
   },
   "listMyHandles": {
@@ -312,7 +312,7 @@
     "params": {"groupId": "which circle"}
   },
   "getCurrentMembershipCode": {
-    "what": "Show the circle's current invite code (admin, or members where the rules allow).",
+    "what": "Show the current code to invite someone to the circle (admin, or members where the rules allow).",
     "params": {"groupId": "which circle", "code": "which invite: what became of it"}
   },
   "rotateMyGroupCode": {
@@ -320,7 +320,7 @@
     "params": {"groupId": "which circle", "inviteExpiresInHours": "for how many hours an invite holds", "maxRedemptions": "how often it works"}
   },
   "editGroupRules": {
-    "what": "As admin, replace the circle's rules; every member gets the new version.",
+    "what": "As admin, change the circle's rules: every member gets the new version.",
     "params": {"groupId": "which circle", "rules": "the rules", "proposalId": "for which proposal", "policyVersion": "for which version of the rules"}
   },
   "recordGroupRulesUpdate": {

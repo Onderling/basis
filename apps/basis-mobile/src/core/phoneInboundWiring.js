@@ -39,7 +39,9 @@ import { makeGovernanceRail } from '../../../basis/src/v2/governanceAppWiring.js
 import { applyRulesUpdates, preservedRulesStatementsFor } from '../../../basis/src/v2/rulesUpdateLane.js';
 import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { pushContactReply } from './contactReplyInbox.js';
-import { circleResolveRef, circlePodReadSince, circleSendDataMove, circleControlAgentRouter, refreshCircleKeyEventsFromLane } from './circlePods.js';
+import { circleResolveRef, circlePodReadSince, circleSendDataMove, circleControlAgentRouter, refreshCircleKeyEventsFromLane, circlePolicyOf } from './circlePods.js';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ownModelIn } from '../../../basis/src/v2/matchJudge.js';
 
 export function buildPhoneInboundWiring({
   bundle, agent, callSkill, contactChannel = null, pendingRedeems, sharedWithMeStore = null,
@@ -202,6 +204,9 @@ export function buildPhoneInboundWiring({
     openPost: bundle?.openBoardPost ?? null,   // a sealed post is matched, and named, by its words
     t,   // a match's notification is stored worded
     getMatchDeclines,   // this device's "not for me" list, read by the matcher
+    // my own model may judge an arrived post, by the judge's rules (`matchJudge.js`): my saved route, the circle's policy
+    ownModel: ownModelIn(AsyncStorage),
+    circlePolicyOf,
   });
   // Hand the bundle the catch-ups, so a join made from any screen pulls the circle's lanes (`onCircleJoined`).
   try { if (bundle) bundle.laneCatchUps = lanes.catchUps; } catch { /* a bundle without the slot */ }

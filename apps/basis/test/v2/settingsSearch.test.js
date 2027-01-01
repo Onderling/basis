@@ -118,11 +118,13 @@ describe('circleSettingsSearch: inside a circle\'s settings', () => {
     expect(circleSettingsSearch(basisManifest, ' ', { t: tEn })).toBeNull();
   });
 
-  it('finds a declared control by its name and by its description, and says when it is folded under Advanced', () => {
+  it('finds a declared control by its name and by its description, and names its group of the layout, folded or not', () => {
     const r = circleSettingsSearch(basisManifest, 'connection point', { t: tEn });
-    expect(r[0]).toMatchObject({ id: 'relay-endpoint', labelKey: 'circle.settings.relayEndpoint', folded: false });
+    expect(r[0]).toMatchObject({ id: 'relay-endpoint', labelKey: 'circle.settings.relayEndpoint', folded: true, whereKey: 'circle.settings.group.device' });
     const w = circleSettingsSearch(basisManifest, 'push service', { t: tEn });
-    expect(w[0]).toMatchObject({ id: 'wake-nudges', folded: true, whereKey: 'circle.settings.advanced' });
+    expect(w[0]).toMatchObject({ id: 'wake-nudges', folded: true, whereKey: 'circle.settings.group.device' });
+    const d = circleSettingsSearch(basisManifest, 'member-to-member', { t: tEn });
+    expect(d[0]).toMatchObject({ id: 'private-dm', folded: false, whereKey: 'circle.settings.group.has' });
   });
 
   it('searches only the declared controls', () => {

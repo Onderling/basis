@@ -8,7 +8,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { bootCircle } from './helpers.js';
+import { bootCircle, openItemsKind } from './helpers.js';
 
 const words = (key) => ['en', 'nl'].map((l) => key.split('.').slice(1)
   .reduce((o, s) => o?.[s], JSON.parse(readFileSync(new URL(`../src/locales/circle.${l}.json`, import.meta.url), 'utf8')))?.text);
@@ -18,7 +18,7 @@ test('the Tasks tab add: the entry\'s form, labelled, and the task it makes is i
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message.split('\n')[0]));
   await bootCircle(page, 'Taak Kring');
-  await page.locator('.circle-view__tab[data-tab="tasks"]').click();
+  await openItemsKind(page, 'tasks');
   await page.locator('.circle-view__taken-add').click();
 
   const panel = page.locator('.cc-page-header').last();

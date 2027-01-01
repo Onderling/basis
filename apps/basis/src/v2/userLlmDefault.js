@@ -15,7 +15,7 @@ import { hmacBase64Url } from '@onderling/core';
 import { sealedJsonIo } from './localStoreSeal.js';
 
 const VALID_MODES   = ['off', 'local', 'cloud'];
-const VALID_PRESETS = Object.keys(CIRCLE_LLM_ROUTE_PRESETS);   // off · local-ollama · confidential-proxy · openai-compatible
+const VALID_PRESETS = Object.keys(CIRCLE_LLM_ROUTE_PRESETS);   // off · local-ollama · the two Privatemode proxies · openai-compatible
 
 export const DEFAULT_USER_LLM = Object.freeze({
   mode: 'off', preset: 'off',

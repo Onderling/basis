@@ -424,12 +424,12 @@ describe('CC-TK.4 — claim a task', () => {
   let ws;
   beforeEach(async () => { ws = await bootWorkspace(); });
 
-  it('/mytasks → claim a task flips state', async () => {
+  it('/tasks → claim a task flips state', async () => {
     // Part G de-ambiguation (2026-06-18): household's task-claim moved to
     // `/grab`, so the bare `/claim` slash is unambiguously tasks-v0's. Claim
     // the TASK via the tasks op — what the renderer dispatches for a
     // task-typed item's [I'll do this] button (the slash is the household one).
-    const list = await ws.userInput('/mytasks');
+    const list = await ws.userInput('/tasks');
     const openTask = list.payload.items.find((t) => t.state === 'open');
     const r = await ws.callSkill('tasks', 'claimTask', { id: openTask.id });
     expect(r.ok).not.toBe(false);
@@ -571,7 +571,7 @@ describe('CC-TK.5 + CC-TK.6 — DoD: submit → approve / reject', () => {
   beforeEach(async () => { ws = await bootWorkspace(); });
 
   async function getClaimedTaskId() {
-    const list = await ws.userInput('/mytasks');
+    const list = await ws.userInput('/tasks');
     const open = list.payload.items.find((t) => t.state === 'open');
     // Part G — claim via the tasks op (the bare `/claim` slash is tasks-v0's).
     await ws.callSkill('tasks', 'claimTask', { id: open.id });
@@ -613,7 +613,7 @@ describe('CC-TK.7 — inbox of mentions', () => {
   });
 
   it('/submit dispatches; /inbox is queryable (per-mention entries depend on approver wiring)', async () => {
-    const list = await ws.userInput('/mytasks');
+    const list = await ws.userInput('/tasks');
     const open = list.payload.items.find((t) => t.state === 'open');
     // Part G — claim via the tasks op (the bare `/claim` slash is tasks-v0's).
     await ws.callSkill('tasks', 'claimTask', { id: open.id });
@@ -634,12 +634,12 @@ describe('CC-TK.8 — add sub-task as a dependent', () => {
   let ws;
   beforeEach(async () => { ws = await bootWorkspace(); });
 
-  it('two /addtask calls work; both visible in /mytasks', async () => {
+  it('two /addtask calls work; both visible in /tasks', async () => {
     const a = await ws.userInput('/addtask "fix leaky tap"');
     const b = await ws.userInput('/addtask "buy gasket"');
     expect(a.payload.itemId).toBeTruthy();
     expect(b.payload.itemId).toBeTruthy();
-    const list = await ws.userInput('/mytasks');
+    const list = await ws.userInput('/tasks');
     const labels = list.payload.items.map((t) => t.text);
     expect(labels).toContain('fix leaky tap');
     expect(labels).toContain('buy gasket');
@@ -654,11 +654,13 @@ describe('CC-FO.1 — folio status', () => {
   let ws;
   beforeEach(async () => { ws = await bootWorkspace(); });
 
-  it('/folio-status returns a record reply with fileCount + lastSync', async () => {
+  it('/folio-status returns a record reply with fileCount, and no sync time it does not know', async () => {
     const r = await ws.userInput('/folio-status');
     expect(r.shape).toBe('record');
     expect(r.payload.fileCount).toBeGreaterThan(0);
-    expect(r.payload.lastSync).toBeTruthy();
+    // no pod attached: there was no sync, so the record names no last sync (it used to say "now")
+    expect(r.payload).not.toHaveProperty('lastSync');
+    expect(r.payload.podAttached).toBe(false);
     expect(typeof r.payload.syncedCount).toBe('number');
   });
 });
@@ -670,7 +672,9 @@ describe('CC-FO.2 — share a folder with a contact', () => {
   it('/share /notes --with=webid:anne returns success', async () => {
     const r = await ws.userInput('/share /notes --with=webid:anne');
     expect(r.payload.ok).toBe(true);
-    expect(r.payload.message).toMatch(/Shared/);
+    // the token is made and returned, not sent: the reply does not say the contact has it
+    expect(r.payload.sent).toBe(false);
+    expect(r.payload.message).toMatch(/not sent/);
     expect(r.payload.message).toMatch(/webid:anne/);
   });
 

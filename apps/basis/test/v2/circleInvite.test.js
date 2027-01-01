@@ -89,7 +89,8 @@ describe('buildCircleInviteUri', () => {
   it('B/S4 — omits the template when there is none (invite unchanged for un-configured circles)', async () => {
     const callSkill = vi.fn(async (app, op) =>
       (op === 'getCurrentMembershipCode' ? { code: 'C', expiresAt: 1 } : {}));
-    const r = await buildCircleInviteUri({ callSkill, circleId: 'c', capabilities: {}, apps: [] });
+    // unset apps stay off the wire (every app); an explicit [] travels (none): inviteCarriesApps.test.js
+    const r = await buildCircleInviteUri({ callSkill, circleId: 'c', capabilities: {}, apps: null });
     const b64 = r.uri.replace(/^onderling-invite:\/\//, '');
     const decoded = decodeInviteUri(b64);
     expect('capabilities' in decoded).toBe(false);

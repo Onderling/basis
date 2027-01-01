@@ -11,6 +11,34 @@ import { ownCircleAddressAnnouncement, deriveCircleAddress, signCircleLinkFromSe
 export const reached = (fan) => !fan?.error && (fan?.attempted === 0 || (fan?.outcomes ?? []).some((o) => o?.outcome === 'written'));
 
 /**
+ * THE KEY OF THE ADDRESS THE PREVIOUS ROOT GIVES A CIRCLE, in place here: listened at and spoken from (its key registered),
+ * after a restart too. A member who was away through the re-key knows only that one. Its key opens what is sealed to it
+ * and signs the envelope of a hand-over from it (speakAsHeard.js); every statement is still signed by the current
+ * per-circle identity. The shell's circle install runs `listenAtFormer`; an introduction from a left address asks
+ * `holdLeft` first, since it can run before that install.
+ * @param {object} a
+ * @param {(circleId: string) => string|null} a.formerCircleAddressFor  the previous root's address there, when not the current
+ * @param {(circleId: string) => Promise<object|null>} a.previousIdentityFor  that address's identity
+ * @param {(address: string, identity: object, meta: {circleId: string}) => boolean} a.registerCircleSelf
+ * @param {{moved: Function}} a.speakAsHeard
+ * @param {(address: string) => boolean} a.holdsOwnAddress  this device holds the key of that own address now
+ */
+export function createLeftAddressKeys({ formerCircleAddressFor, previousIdentityFor, registerCircleSelf, speakAsHeard, holdsOwnAddress }) {
+  const listenAtFormer = async (circleId) => {
+    const former = formerCircleAddressFor(circleId);
+    if (!former) return false;
+    const identity = await previousIdentityFor(circleId);
+    if (!identity || !registerCircleSelf(former, identity, { circleId })) return false;
+    speakAsHeard.moved(circleId, former);
+    return true;
+  };
+  /** Whether this device can speak from an address it left there, putting the previous root's key in place first. */
+  const holdLeft = async (circleId, address) => holdsOwnAddress(address)
+    || (formerCircleAddressFor(circleId) === address && await listenAtFormer(circleId).catch(() => false) && holdsOwnAddress(address));
+  return { listenAtFormer, holdLeft };
+}
+
+/**
  * @param {object} a
  * @param {Map<string, object>} a.personas   each persona's running identity
  * @param {(circleId: string) => string} a.pidOf            the persona a circle is kept as
@@ -27,10 +55,12 @@ export const reached = (fan) => !fan?.error && (fan?.attempted === 0 || (fan?.ou
  * @param {() => (Function|undefined)} a.membershipEmit  the membership lane's emit (built later than this, or not at all)
  * @param {(act: object) => Promise<string|null>} [a.sayByThePoint]  said by the device that signs, when it is another: the statement's hash (introducedByThePoint.js)
  * @param {() => {listenAt: Function, room: Function}} a.otherEpochs  speak as another epoch's address for a moment (otherEpochs.js)
+ * @param {(circleId: string, address: string) => Promise<boolean>} a.holdLeft  puts the key of an address this device left in
+ *   place where it can (the previous root's), and says whether it holds it now: only then can it speak from there
  */
 export function createAddressIntroductions({
   personas, pidOf, circleSelfRef, circleAddressFor, callSkill, rootMove, speakAsHeard, currentAddressAnnouncement,
-  memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit, sayByThePoint = async () => null, otherEpochs,
+  memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit, sayByThePoint = async () => null, otherEpochs, holdLeft,
 }) {
   /** The proven announcement of the address the next circle root gives in a circle, or null. */
   const nextAnnouncement = (c, seed) => ownCircleAddressAnnouncement({
@@ -117,12 +147,21 @@ export function createAddressIntroductions({
 
   /**
    * THE INTRODUCTION TRIED AGAIN, before the rotation is: a circle whose introduction threw at the re-key moved with the
-   * root all the same, so its members do not know the address the rotation would be signed from. Asked of this device's
-   * own row: the address it presents is not on it, and one it left is not retired there (a left address that was retired
-   * was introduced past, by whichever device re-keyed). A bare row counts: a founder's own names no address at first. Live announce only: a lane statement is signed by the new
-   * address, which no member admits yet. It throws when nothing went out, so the caller does not rotate either.
+   * root all the same, so its members do not know the address the rotation would be signed from. Said from a left address
+   * this device's own row does not show retired (a left address that was retired was introduced past, by whichever device
+   * re-keyed). A bare row counts: a founder's own names no address at first. Live announce only: a lane statement is
+   * signed by the new address, which no member admits yet. It throws when nothing went out, so the caller does not rotate
+   * either.
+   * WHETHER THE OWN ROW SHOWS THE PRESENT ADDRESS SAYS NOTHING HERE: that row is this device's own note, written by its boot
+   * announce on a send nobody refused locally (circleAddressAnnounce.js: "our own row is NOT evidence that anyone else heard
+   * us"), and that announce went out FROM the present address, which no member admits yet. Taken as "they know", the
+   * rotation went out signed by an address every member refused, and a member heard it only by a later pull, or not at all
+   * (the cut-off re-key walk: "the rotation reached Bea first", Bea and Cas refusing the next address for 30 s). Said again
+   * when they already know, it changes nothing at a member.
    * NOT DONE HERE: the left address is not retired (owedRetirements.js does, once this says a member was reached).
-   * @returns {Promise<boolean>} true when a member was reached; false when there was nothing to say, or it waits here
+   * @returns {Promise<boolean>} true when a member was reached; false when there was nothing to say, or it waits here.
+   *   THROWS when it cannot be said (the present address could not be proven, the key of the address left is not here
+   *   yet, or the announce failed): the caller neither rotates nor retires, and tries again later
    */
   const introduceLeftAgain = async (circleId, leftHere) => {
     const here = circleAddressFor(circleId);
@@ -131,7 +170,7 @@ export function createAddressIntroductions({
     const mine = rows.find((m) => m?.webid === circleSelfRef(circleId));
     const retired = new Set((mine?.retiredAddresses ?? []).map((x) => x?.address));
     const from = leftHere.filter((a) => !retired.has(a)).at(-1);
-    if (!mine || !from || live(mine).includes(here)) return false;
+    if (!mine || !from || from === here) return false;
     return sayFromLeft(circleId, from, { rows, mine, live });
   };
   /** Said again from a left address the members still admit, whatever the own row shows: it is this device's own note, and
@@ -146,6 +185,13 @@ export function createAddressIntroductions({
     const ann = currentAddressAnnouncement(circleId);
     if (!ann) throw new Error('the address presented here could not be proven');
     await rootMove.installIn([circleId], { tag: 'ceremony', when: 'at the second introduction' });
+    // FROM the left address, or not at all. After a restart its key is put in place by the shell's circle install, which
+    // runs after the connect and behind the roster reads, while this runs at the connect and at the first lane answer.
+    // Without that key every member was spoken to from the present address, which none admits: each refused it at its
+    // door, while the send counted as written, and the left address could be retired as if they knew; then they refuse
+    // both. It throws, as a failed announce does: then nothing is rotated from an address no member admits, nor retired,
+    // and the next try (the connect, a lane answer) says it once the key is here.
+    if (!(await holdLeft(circleId, from))) throw new Error('the key of the address left is not here yet');
     // every member admits the left address and no other, whether or not it wrote to this device since the start
     speakAsHeard.moved(circleId, from);
     for (const m of rows) { if (m !== mine) for (const a of live(m)) speakAsHeard.heard(circleId, a, from); }

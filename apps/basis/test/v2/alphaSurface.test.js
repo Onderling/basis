@@ -54,12 +54,10 @@ describe('alphaSurface', () => {
     expect(HIDDEN_CIRCLE_ACTIONS).not.toContain('governance');
   });
 
-  it('five settings stay in view; every other policy axis is behind the fold', () => {
-    for (const id of ['features', 'axis:pod', 'control:transport-mode', 'control:relay-endpoint', 'control:private-dm']) {
-      expect(isAdvancedSetting(id)).toBe(false);
-    }
-    for (const axis of SETTINGS_ENUM_AXES) if (axis !== 'pod') expect(ADVANCED_SETTINGS).toContain(`axis:${axis}`);
-    expect(isAdvancedSetting('control:wake-nudges')).toBe(true);
+  it('what this circle has and the own part stay in view; every policy axis and the device controls are behind the fold', () => {
+    for (const id of ['features', 'own', 'control:private-dm']) expect(isAdvancedSetting(id)).toBe(false);
+    for (const axis of SETTINGS_ENUM_AXES) expect(ADVANCED_SETTINGS).toContain(`axis:${axis}`);
+    for (const id of ['control:transport-mode', 'control:relay-endpoint', 'control:wake-nudges']) expect(isAdvancedSetting(id)).toBe(true);
   });
 });
 

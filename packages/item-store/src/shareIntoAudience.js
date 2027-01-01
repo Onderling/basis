@@ -47,6 +47,11 @@ export async function shareIntoAudience(stores, { itemId, fromCircleId, toCircle
   }
 
   // Per-item `shared-ref` in the target circle. NOT a copy + NOT a transitive grant — only this one item.
+  // A share that grants (the pod hook) records WHOM it granted (`grantedTo`, WebIDs): the stop of the whole share asks
+  // the grant for each of them, so a member who left the other circle since is still taken out.
+  const granted = typeof onShare === 'function'
+    ? [...new Set((Array.isArray(recipients) && recipients.length ? recipients : (recipient ? [recipient] : [])).filter((w) => typeof w === 'string' && w))]
+    : [];
   const ref = await stores.getStore(toCircleId).put({
     type:         'shared-ref',
     sourceCircle: fromCircleId,
@@ -54,6 +59,7 @@ export async function shareIntoAudience(stores, { itemId, fromCircleId, toCircle
     sourceType:   item.type,
     sharedBy:     by ?? 'unknown',
     posture:      required,
+    ...(granted.length ? { grantedTo: granted } : {}),
   }, { by });
 
   // WRITE-SIDE pod hook (additive). On a pod-backed store this creates the ACP read-grant + (re-)seals so the
@@ -63,7 +69,17 @@ export async function shareIntoAudience(stores, { itemId, fromCircleId, toCircle
     try {
       await onShare({ ref, item, recipient, recipients, recipientKeys, stores });
     } catch (cause) {
-      return { ok: false, error: 'share-grant-failed', cause };
+      // The ref must not claim a grant that was not made. A hook that says what it could NOT take back (`stillGranted`,
+      // both pod grant hooks) gets the ref narrowed to just those, so the stop of the share still reaches them, or
+      // removed when that is nobody. A hook that says nothing keeps the ref as written: it may have granted anyone.
+      const stillGranted = Array.isArray(cause?.stillGranted) ? cause.stillGranted.filter((w) => typeof w === 'string' && w) : null;
+      if (stillGranted) {
+        try {
+          if (stillGranted.length) await stores.getStore(toCircleId).put({ ...ref, grantedTo: stillGranted }, { by });
+          else await stores.getStore(toCircleId).delete(ref.id);
+        } catch { /* best effort: the grant failure below is the answer */ }
+      }
+      return { ok: false, error: 'share-grant-failed', cause, ...(stillGranted?.length ? { stillGranted } : {}) };
     }
   }
   return { ok: true, ref };

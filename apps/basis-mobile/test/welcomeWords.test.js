@@ -20,7 +20,10 @@ describe('the welcome', () => {
   it('the plain onboarding lines, from Vandaag\'s card — not the old framing', () => {
     const lines = [...src.matchAll(/'(circle\.[a-zA-Z_.0-9]+)'/g)].map((m) => m[1]).filter((k) => k.startsWith('circle.vandaag.onboarding_intro_'));
     expect(lines).toEqual(['circle.vandaag.onboarding_intro_1', 'circle.vandaag.onboarding_intro_2', 'circle.vandaag.onboarding_intro_3']);
-    expect(src).not.toMatch(/firstRun\.(lede|bullet_pod|bullet_circles)/);
+    expect(src).not.toMatch(/firstRun\.(lede|bullet_pod|bullet_circles|bullet_items|notice_)/);
+    // what Basis is and the restore line come from the shared model, the same keys web paints
+    expect(src).toMatch(/FIRST_OPEN_WORDS\.aboutKey/);
+    expect(src).toMatch(/FIRST_OPEN_WORDS\.restoreHintKey/);
     for (const l of ['en', 'nl']) {
       const said = JSON.stringify(loc(l).firstRun);
       expect(said).not.toMatch(/neighbourhood chat|buurtchat|Solid pod/i);

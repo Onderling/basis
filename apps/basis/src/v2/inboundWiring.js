@@ -75,6 +75,8 @@ export const inboundRefusal = (lane) => (code) => processRefusalLog().note({ tag
  *   here (the circle-post handler, for the self this device is in that circle)
  * @param {(circleId: string) => any} [o.addressesLearned]  a member's address was recorded here (the fallback offer looks again)
  * @param {Function} [o.t]  the shell's translator: what this wiring stores worded (a match's notification) is in the person's language
+ * @param {Function} [o.ownModel]  the person's own model and its route (`ownMatchModel`): the match judge (`matchJudge.js`)
+ * @param {Function} [o.circlePolicyOf]  a circle's policy as this device holds it: a circle set to "no model" is never judged
  * @param {object} [o.logger]
  * @returns {{handlers: object, lanes: object}}  the router's handler map, and the lane table (its catch-ups, carriers)
  */
@@ -87,12 +89,12 @@ export function buildInboundWiring({
   recipe = null, calendar = null, circleMedia = null,
   deliverToContactThread = null, notePeer = () => {},
   sharedWithMeStore = null, noticeboardLanded = false, openPost = null, addressesLearned = null, peerFiles = true, refusedAt = inboundRefusal,
-  t, getMatchDeclines = null, logger = console,
+  t, getMatchDeclines = null, ownModel = null, circlePolicyOf = null, logger = console,
 } = {}) {
   if (noticeboardLanded) {
     agent?.setNoticeboardLandedHook?.(landedNoticeboardHandler({
       // …resonating with the drivers of the self this device is in that circle (a persona's circle is the persona's)
-      handleCirclePost: makeHandleCirclePost({ callSkill, publishEvent, t, getMatchDeclines, openPost, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
+      handleCirclePost: makeHandleCirclePost({ callSkill, publishEvent, t, getMatchDeclines, openPost, ownModel, circlePolicyOf, profileIdOf: (cid) => agent.profileIdOf?.(cid) ?? 'default' }),
       self: agent.identity?.pubKey ?? null,
     }));
   }
@@ -134,6 +136,7 @@ export function buildInboundWiring({
       propagateCircleAddresses: ({ circleId, newMemberWebid }) => propagateCircleAddressesAfterJoin({ agent, circleId, newMemberWebid }),
       // the one answer to a proven request may leave on the person key (the send gate's invite exchange)
       inviteExchange: agent?.inviteExchange ?? null,
+      membershipStatementsOf: (gid) => agent?.membershipRail?.storedStatements?.(gid) ?? [],   // a repeat's answer: the join signed before
       logger,
     })),
     ...(pendingRedeems ? { 'group-redeem-response': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleGroupRedeemResponse({ pendingMap: pendingRedeems })) } : {}),

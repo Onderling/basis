@@ -6,6 +6,7 @@ import { pageForOp } from '../../src/v2/pageProjection.js';
 import { basisManifest } from '../../manifest.js';
 import { settingsControlsFromManifest } from '../../src/v2/circleSettingsControls.js';
 import { offeredFeatures } from '../../src/v2/circleTabs.js';
+import { settingsSectionOrder } from '../../src/v2/circleSettingsLayout.js';
 
 const t = (k) => k;
 function mount() { const el = document.createElement('div'); document.body.appendChild(el); return el; }
@@ -20,15 +21,16 @@ describe('renderCircleSettings', () => {
     expect(el.querySelectorAll('.circle-settings__feature input[type=checkbox]')).toHaveLength(offeredFeatures().length);
     expect(offeredFeatures()).toHaveLength(5);   // chat · noticeboard · tasks · lists (its block) · memberDirectory (house rules: hidden with its menu action for the alpha)
     expect(el.querySelectorAll('.circle-settings__axis')).toHaveLength(SETTINGS_ENUM_AXES.length);
-    // every axis is rendered, in axis order — `pod` in view, the others inside the closed
-    // "Geavanceerd" fold (alphaSurface.js ADVANCED_SETTINGS), so the DOM order is pod first
+    // every axis is rendered, each in its group of the shared layout (circleSettingsLayout.js): all of them behind
+    // the closed "Advanced" (the pod choice under "Where the data lives", chosen when the circle is made)
     expect([...el.querySelectorAll('.circle-settings__axis')].map((s) => s.dataset.axis).sort())
       .toEqual([...SETTINGS_ENUM_AXES].sort());
     const fold = el.querySelector('details.circle-settings__advanced');
     expect(fold).not.toBeNull();
     expect(fold.open).toBe(false);
     expect(fold.querySelector('summary').textContent).toBe('circle.settings.advanced');
-    expect(el.querySelector('.circle-settings__axis[data-axis=pod]').closest('details')).toBeNull();
+    expect(el.querySelector('.circle-settings__axis[data-axis=pod]').closest('details')).toBe(fold);
+    expect(el.querySelector('.circle-settings__axis[data-axis=pod]').closest('[data-group]').dataset.group).toBe('data');
     expect(el.querySelector('.circle-settings__axis[data-axis=decisionDeadline]').closest('details')).toBe(fold);
     expect(el.querySelector('.circle-settings__consensus').closest('details')).toBe(fold);
     expect(el.querySelector('.circle-settings__feature').closest('details')).toBeNull();
@@ -151,14 +153,29 @@ describe('renderCircleSettings', () => {
     expect(el.querySelector('[data-role=recipe-status]').textContent).toBe('circle.recipeConsent.declined');
   });
 
-  it('renders the who-decides picker (the decision-kind unification) and honours custom saveLabel + note', () => {
+  it('renders the who-decides picker (the decision-kind unification) and honours custom saveLabel + the pending note', () => {
     const el = mount();
-    renderCircleSettings(el, { policy: DEFAULT_CIRCLE_POLICY, t, saveLabel: 'Send proposal', note: 'pending note' });
+    renderCircleSettings(el, { policy: DEFAULT_CIRCLE_POLICY, t, saveLabel: 'Send proposal', pendingNote: 'pending note' });
     const radios = el.querySelectorAll('input[data-field=whoDecides]');
     expect(radios).toHaveLength(3);                                          // any-admin · admin-quorum · member-vote
     expect([...radios].find((r) => r.checked)?.value).toBe('any-admin');     // the lived default
     expect(el.querySelector('.circle-settings__save').textContent).toBe('Send proposal');
-    expect(el.querySelector('.circle-settings__note').textContent).toBe('pending note');
+    // the pending note is in view, after the fold and before the save
+    const note = el.querySelector('.circle-settings__pending-note');
+    expect(note.textContent).toBe('pending note');
+    expect(note.closest('details')).toBeNull();
+    const kids = [...el.children];
+    expect(kids.indexOf(note)).toBeGreaterThan(kids.indexOf(el.querySelector('details.circle-settings__advanced')));
+    expect(kids.indexOf(note)).toBeLessThan(kids.indexOf(el.querySelector('.circle-settings__save')));
+  });
+
+  it('the storage note stands with the pod choice, and opens the fold so it is read', () => {
+    const el = mount();
+    renderCircleSettings(el, { policy: DEFAULT_CIRCLE_POLICY, t, storageNote: 'not stored' });
+    const note = el.querySelector('.circle-settings__storage-note');
+    expect(note.textContent).toBe('not stored');
+    expect(note.closest('[data-group]').dataset.group).toBe('data');
+    expect(el.querySelector('details.circle-settings__advanced').open).toBe(true);
   });
 
   it('the who-decides picker writes the ONE decision table: onChange({ governance: { changePolicy } })', () => {
@@ -303,14 +320,21 @@ describe('B · Slice 2 — settings form + freedom matrix (sources-driven)', () 
     expect(addRow.querySelector('select[data-role=consequence]')).toBeTruthy();
   });
 
-  it('emits a full capability row on toggle (self-contained template entry)', () => {
+  it('a toggle writes only what the admin changed, over what the template held: a member\'s held opt-out stays in force', async () => {
+    const { effectiveCapabilityKeys } = await import('@onderling/app-manifest');
     const el = mount();
     const onChange = vi.fn();
-    renderCircleSettings(el, { policy, t, sources, onChange });
+    const held = { ...policy, capabilities: { 'demo add task': { consequence: 'hidden' } } };
+    renderCircleSettings(el, { policy: held, t, sources, onChange });
     const box = el.querySelector('[data-cap="demo add task"] input[data-role=enabled]');
     box.checked = false;
     box.dispatchEvent(new Event('change'));
-    expect(onChange).toHaveBeenCalledWith({ capabilities: { 'demo add task': { enabled: false, freedom: 'optional', consequence: 'greyed', privacyFloor: false } } });
+    // no resolved freedom the admin did not touch: the default stays a default
+    expect(onChange).toHaveBeenCalledWith({ capabilities: { 'demo add task': { consequence: 'hidden', enabled: false } } });
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    const template = { ...held.capabilities, ...onChange.mock.calls.at(-1)[0].capabilities };
+    expect(effectiveCapabilityKeys(sources, { template, optOuts: ['demo add task'] }).has('demo add task')).toBe(false);
   });
 
   it('emits a settings patch keyed "<app>.<key>" on change', () => {
@@ -386,5 +410,43 @@ describe("a control's hint shows once", () => {
     const hints = [...el.querySelectorAll('.circle-settings__control-hint')].map((h) => h.textContent);
     expect(hints.length).toBeGreaterThan(0);
     expect(hints.filter((h, i) => hints.indexOf(h) !== i)).toEqual([]);
+  });
+});
+
+describe("a circle's apps on its settings page", () => {
+  it('unset: every app switch on; an explicit empty list: every app switch off, as on the phone', () => {
+    const boxes = (policy) => { const el = mount(); renderCircleSettings(el, { policy, t }); return [...el.querySelectorAll('input[data-app]')].map((b) => b.checked); };
+    const unset = boxes({ ...DEFAULT_CIRCLE_POLICY, apps: null });
+    expect(unset.length).toBeGreaterThan(0);
+    expect(unset.every(Boolean)).toBe(true);
+    expect(boxes({ ...DEFAULT_CIRCLE_POLICY, apps: [] }).some(Boolean)).toBe(false);
+  });
+});
+
+describe('the page paints the one shared layout (circleSettingsLayout.js)', () => {
+  it('every section stands in the layout\'s order, in its group; nothing decides an order of its own', () => {
+    const el = mount();
+    const controls = settingsControlsFromManifest(basisManifest);
+    renderCircleSettings(el, {
+      policy: DEFAULT_CIRCLE_POLICY, t, controls, onSetOwn: () => {}, onApplyRecipe: async () => '',
+      householdSelfAddr: 'self', onAddHouseholdPeer: () => {}, onRemoveHouseholdPeer: () => {}, storageNote: 'note',
+    });
+    const painted = [...el.querySelectorAll('[data-section]')].map((n) => n.dataset.section);
+    const expected = settingsSectionOrder().filter((id) => painted.includes(id));
+    expect(painted).toEqual(expected);
+    // what this circle has: the features and private chat between members, in view
+    for (const id of ['features', 'control:private-dm']) {
+      const sec = el.querySelector(`[data-section="${id}"]`);
+      expect(sec.closest('[data-group]').dataset.group, id).toBe('has');
+      expect(sec.closest('details'), id).toBeNull();
+    }
+    // the device's controls under "This device (all circles)", with its line
+    const device = el.querySelector('[data-group=device]');
+    expect(device.closest('details')).not.toBeNull();
+    expect(device.querySelector('.circle-settings__group-line').textContent).toBe('circle.settings.group.device_line');
+    expect(device.querySelector('[data-section="control:relay-endpoint"]')).not.toBeNull();
+    // the groups behind Advanced, in order
+    expect([...el.querySelectorAll('details.circle-settings__advanced [data-group]')].map((g) => g.dataset.group))
+      .toEqual(['decides', 'data', 'apps', 'device']);
   });
 });

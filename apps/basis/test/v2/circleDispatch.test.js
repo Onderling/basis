@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createCircleDispatch, addressesBot } from '../../src/v2/circleDispatch.js';
+import { offering } from '../support/offered.js';
 
 // A minimal harness: records what the shell would have done.
 function harness({ policy = { llmTool: 'off' }, providers = {}, interpret, botName, userDefault, gate, recentTurns, onLlmUnavailable, onNoMatch } = {}) {
@@ -66,7 +67,7 @@ describe('createCircleDispatch — routing', () => {
   });
 
   it('interprets addressed free text → slash → dispatch when llmTool is on', async () => {
-    const interpret = vi.fn(async () => ({ opId: 'addTask', args: { title: 'milk' } }));
+    const interpret = vi.fn(async () => offering({ opId: 'addTask', args: { title: 'milk' } }));
     const { cd, dispatched, posted } = harness({
       policy: { llmTool: 'local' }, providers: { local: { invoke: vi.fn() } }, interpret, botName: 'helper',
     });
@@ -81,7 +82,7 @@ describe('createCircleDispatch — routing', () => {
   });
 
   it('threads recentTurns to the interpreter as conversation history (conversation memory)', async () => {
-    const interpret = vi.fn(async () => ({ opId: 'addTask', args: { title: 'bread' } }));
+    const interpret = vi.fn(async () => offering({ opId: 'addTask', args: { title: 'bread' } }));
     const { cd, dispatched } = harness({
       policy: { llmTool: 'local' }, providers: { local: { invoke: vi.fn() } }, interpret, botName: 'helper',
       recentTurns: () => ['you: add milk', 'assistant: Added milk to the list'],
@@ -144,7 +145,7 @@ describe('createCircleDispatch — routing', () => {
   });
 
   it('forwards ctx.history to interpret (conversational follow-up memory)', async () => {
-    const interpret = vi.fn(async () => ({ opId: 'listOpen', args: { type: 'shopping' } }));
+    const interpret = vi.fn(async () => offering({ opId: 'listOpen', args: { type: 'shopping' } }));
     const { cd, dispatched } = harness({
       policy: { llmTool: 'cloud' }, providers: { cloud: { invoke: vi.fn() } }, interpret, botName: 'bot',
     });
@@ -156,7 +157,7 @@ describe('createCircleDispatch — routing', () => {
   });
 
   it("circle 'user' delegates to the member's default", async () => {
-    const interpret = vi.fn(async () => ({ opId: 'addTask', args: { title: 'milk' } }));
+    const interpret = vi.fn(async () => offering({ opId: 'addTask', args: { title: 'milk' } }));
     // user mode local + provider present → interprets
     const on = harness({ policy: { llmTool: 'user' }, providers: { local: { invoke: vi.fn() } }, interpret, userDefault: { mode: 'local' }, botName: 'helper' });
     expect((await on.cd.handle('@helper add milk')).via).toBe('llm');
@@ -261,8 +262,8 @@ describe('createCircleDispatch — each dispatch names the door the person came 
     expect(rule.seen).toEqual([{ id: 'c1', door: 'phrase' }]);
     const catalogue = { opsById: new Map([['listOpen', { op: { id: 'listOpen', verb: 'list' }, appOrigin: 'lists' }], ['addTask', { op: { id: 'addTask', verb: 'add' }, appOrigin: 'lists' }]]), commandMenu: [] };
     const interpret = vi.fn()
-      .mockResolvedValueOnce({ opId: 'listOpen', args: {} })
-      .mockResolvedValueOnce({ opId: 'addTask', args: { title: 'melk' } });
+      .mockResolvedValueOnce(offering({ opId: 'listOpen', args: {} }))
+      .mockResolvedValueOnce(offering({ opId: 'addTask', args: { title: 'melk' } }));
     const model = await run({ interpret, catalogue, policy: { llmTool: 'local' }, llmProviders: { local: { invoke: vi.fn() } } }, '@helper melk erbij');
     expect(model.peeked).toEqual([{ id: 'c1', door: 'model' }]);
     expect(model.seen).toEqual([{ id: 'c1', door: 'model' }]);

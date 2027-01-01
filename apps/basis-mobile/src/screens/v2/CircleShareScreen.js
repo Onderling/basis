@@ -16,7 +16,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { outOfCircleShareOffered } from '../../../../basis/src/v2/circleShare.js';
-import { loadShareableItems, loadSharedRows, shareOut, shareToRecipient, stopSharing, pickableCircles, pickableRecipients, outOfCircleLinkWarning } from '../../core/circleShareScreen.js';
+import { loadShareableItems, loadSharedRows, shareOut, shareToRecipient, stopSharing, pickableCircles, pickableRecipients, outOfCircleLinkWarning, screenPolicyOf } from '../../core/circleShareScreen.js';
 import { nameShown } from '../../../../basis/src/v2/personLabel.js';
 
 export default function CircleShareScreen({ circleId, policy, by, recipient, circles, contacts, onBack }) {
@@ -34,7 +34,7 @@ export default function CircleShareScreen({ circleId, policy, by, recipient, cir
   // D7 — whether picking here would create a visible out-of-circle link (shared rule; web parity).
   const linkWarning = useMemo(() => outOfCircleLinkWarning(recipients), [recipients]);
   const [status, setStatus] = useState(null);    // { statusKey, params }
-  const policyOf = useCallback(async () => policy || {}, [policy]);
+  const policyOf = useMemo(() => screenPolicyOf({ circleId, policy }), [circleId, policy]);   // each circle its own policy
 
   const reloadShared = useCallback(async () => {
     setRows(await loadSharedRows({ circleId, recipient, policyOf }));
@@ -46,11 +46,11 @@ export default function CircleShareScreen({ circleId, policy, by, recipient, cir
   useEffect(() => { reloadItems(); reloadShared(); }, [reloadItems, reloadShared]);
 
   const doShare = useCallback(async (itemId) => {
-    const s = await shareOut({ itemId, fromCircleId: circleId, toCircleId: target, by, recipient, policyOf });
+    const s = await shareOut({ itemId, fromCircleId: circleId, toCircleId: target, by, policyOf });
     setStatus({ statusKey: s.statusKey, params: s.params });
     setPendingShare(null); setTarget('');
     if (s.ok) reloadShared();
-  }, [circleId, target, by, recipient, policyOf, reloadShared]);
+  }, [circleId, target, by, policyOf, reloadShared]);
 
   // objective L · Phase 2 — grant an out-of-circle CONTACT the canonical item in place (shareItemToPublishedKey),
   // reusing the picked target circle as the pointer sink. ALONGSIDE doShare (share to a circle's members).
@@ -65,10 +65,10 @@ export default function CircleShareScreen({ circleId, policy, by, recipient, cir
   }, [circleId, target, by, policyOf, reloadShared]);
 
   const doStop = useCallback(async (row) => {
-    const s = await stopSharing({ row, toCircleId: circleId, recipient, policyOf });
+    const s = await stopSharing({ row, toCircleId: circleId, policyOf });
     setStatus({ statusKey: s.statusKey, params: s.params });
     if (s.ok) reloadShared();
-  }, [circleId, recipient, policyOf, reloadShared]);
+  }, [circleId, policyOf, reloadShared]);
 
   return (
     <ScrollView style={styles.wrap} contentContainerStyle={styles.content} testID="circle-share">

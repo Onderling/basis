@@ -17,7 +17,7 @@ const at = (obj, key) => key.replace(/^circle\./, '').split('.').reduce((o, k) =
 
 const KNOWN = [
   'seal-unavailable', 'sharing-closed', 'sharing-admin-only', 'share-prohibited',
-  'posture-floor', 'no-stores', 'same-circle', 'missing-args', 'not-canonical',
+  'posture-floor', 'no-stores', 'same-circle', 'missing-args', 'not-canonical', 'share-recipient-no-key',
 ];
 
 describe('shareErrorStatusKey', () => {

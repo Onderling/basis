@@ -38,4 +38,12 @@ describe('the hold limits are params', () => {
     const { limits } = a.holdStats();
     for (const { stat, value } of LIMITS) expect(limits[stat]).toBe(value);
   });
+
+  it('for the two waits, Infinity through the option means no bound, as 0 and less do, and never the declared default', async () => {
+    for (const none of [Infinity, 0, -1]) {
+      const a = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, outboxRestoreWaitMs: none, flushPutWaitMs: none });
+      expect(a.holdStats().limits, `given ${none}`).toMatchObject({ outboxRestoreWaitMs: 0, flushPutWaitMs: 0 });
+      await a.shutdown();
+    }
+  });
 });

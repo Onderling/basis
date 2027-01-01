@@ -30,7 +30,9 @@ answer, and the hold keeps the order the sends were asked in, over a restart too
 `secureAgent.outboxRestoreWaitMs` no longer keeps sends waiting (it is never saved over unread, and what it holds joins
 the hold in its own place when the read comes; a send that went meanwhile did go ahead of it), and a held message whose
 send does not settle within `secureAgent.flushPutWaitMs` stays held while the flush ends as for a peer that does not
-answer. Each is said in the log when it happens. **Each address of ours is flushed by itself:** a door
+answer. That send is kept, not made again: a later flush waits for the same one, so a message that is only slow (a
+large one in chunks) is sent once, and it leaves the hold when its send settles. Each is said in the log when it
+happens. **Each address of ours is flushed by itself:** a door
 that refuses one in silence stops that one only, so what is held as another address of ours, or on its own terms (a
 scope with no route, a persona with no socket), keeps no send and no flush waiting
 (`packages/secure-agent/test/holdFlushPerOwnAddress.test.js`). Silence that met one address of ours while the peer

@@ -149,6 +149,53 @@ describe('silence that met one address of ours, while the peer answered another,
   }, 30_000);
 });
 
+describe('a peer written off for its silence to one address of ours, while a message as another is still in the transport', () => {
+  /** What is said as an address in `stuck` does not go out; the next `toPark` messages (not hellos) wait in the transport. */
+  class StuckAndHeldBack extends InternalTransport {
+    constructor(bus, addr) { super(bus, addr); this.stuck = new Set(); this.toPark = 0; this.parked = []; }
+    releaseAll() { for (const open of this.parked.splice(0)) open(); }
+    async _put(to, env) {
+      if (this.stuck.has(env?._from)) { await wait(100); throw new Error('no path for this address of ours'); }
+      if (env?._p !== 'HI' && this.toPark > 0) { this.toPark -= 1; await new Promise((open) => { this.parked.push(open); }); }
+      return super._put(to, env);
+    }
+  }
+  it('that message is not dropped with the rest: it stays held, and is reported as sent when its put settles', async () => {
+    const bus = new InternalBus();
+    const received = [];
+    const sent = [];
+    const dropped = [];
+    const anna = await createSecureAgent({
+      vault: new VaultMemory(), warnOnInsecure: false, youngAddressWindowMs: 1, notYetAttemptIntervalMs: 0, holdMaxDeliveryFailures: 3, flushPutWaitMs: 300,
+      onHeldSent: ({ msgId }) => sent.push(msgId), onHoldDropped: ({ msgId, reason }) => dropped.push(`${msgId}:${reason}`),
+    });
+    const bram = await createSecureAgent({ vault: new VaultMemory(), onPeerMessage: (m) => received.push(m.payload?.msgId), warnOnInsecure: false });
+    const tx = new StuckAndHeldBack(bus, anna.identity.pubKey);
+    await anna.addSecureTransport('relay', tx);
+    await bram.addSecureTransport('relay', new InternalTransport(bus, bram.identity.pubKey));
+    const silent = await aCircleAddress(anna, tx, 'circle-oosterpoort');
+    const B = bram.identity.pubKey;
+    const ask = (msgId, sendAs = null) => anna.peer.sendTo(B, { subtype: 'ask', msgId }, { firstSendTimeoutMs: 1000, retryDelays: [], guarantee: 'hold-forward', ...(sendAs ? { sendAs } : {}) });
+    try {
+      expect(await ask('m0'), 'Bram answers once: from here his silence counts').toMatchObject({ delivered: true });
+      tx.stuck = new Set([anna.identity.pubKey, silent.address]);
+      expect((await ask('m1')).held, 'failure 1 of 3').toBe(true);
+      expect((await ask('s1', silent.address)).held, 'failure 2 of 3').toBe(true);
+      tx.stuck = new Set([silent.address]);
+      tx.toPark = 1;
+      await anna.flushHeld();   // m1 waits in the transport past the flush's wait; s1 meets silence: failure 3 of 3
+      expect(anna.holdStats().givenUpOn, 'Bram was not written off: this case tests nothing').toBe(1);
+      expect(dropped, 'a message that can still be delivered was reported as dropped').toEqual(['s1:peer-unreachable']);
+      expect(anna.heldFor(B)).toBe(1);
+      tx.releaseAll();
+      expect(await until(() => received.includes('m1'), { timeout: 2000 })).toBe(true);
+      expect(await until(() => anna.heldFor(B) === 0, { timeout: 2000 })).toBe(true);
+      expect(sent).toEqual(['m1']);
+      expect(dropped).toEqual(['s1:peer-unreachable']);
+    } finally { tx.releaseAll(); await anna.shutdown(); await bram.shutdown(); }
+  }, 30_000);
+});
+
 describe('what is held as another address of ours, or on its own terms, keeps no send back', () => {
   it('a send as the default address is tried at once, whatever is held as a circle address', async () => {
     const bus = new InternalBus();

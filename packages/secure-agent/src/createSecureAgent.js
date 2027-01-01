@@ -244,14 +244,18 @@ const HOLD_MAX_PEERS = param({ key: 'secureAgent.holdMaxPeers', scope: PARAM_SCO
 // Past it they go on without it (said once); what it holds joins the hold when the read does come, and nothing is saved
 // over it meanwhile. 30 s: every shell's store answers from memory, so this is reached only by a store that hangs; long
 // enough for a slow disk at a loaded start, since a send that goes before the read can go ahead of what that run held.
-// `0`/negative through the option: no bound.
+// `0`, a negative number or `Infinity` through the option: no bound.
 const OUTBOX_RESTORE_WAIT_MS = param({ key: 'secureAgent.outboxRestoreWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 30_000 });
 // HOW LONG a flush waits for ONE held message to be sent (the handshake, every route it may try, every chunk). Past it the
 // message stays held and the flush ends as one the address did not answer (said; not counted against the address), so a
-// send joins the hold behind it where it would have waited for ever. Two minutes: well past what a send can take (three
-// routes of at most a 15 s handshake wait each, a paced start), so it is reached only by a put that never settles.
-// `0`/negative through the option: no bound.
+// send joins the hold behind it where it would have waited for ever. The attempt itself is kept (`unsettled`): the
+// next flush waits for it this long again and starts no second one. Two minutes: well past what a send usually takes
+// (three routes of at most a 15 s handshake wait each, a paced start), so it is reached by a put that never settles, or
+// by a large message on a slow route, which is then still sent once.
+// `0`, a negative number or `Infinity` through the option: no bound.
 const FLUSH_PUT_WAIT_MS = param({ key: 'secureAgent.flushPutWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 2 * 60 * 1000 });
+/** The longest delay a timer counts (a signed 32-bit number of ms, some 24.8 days): the platform's limit, not a tunable. */
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
 const SWEPT_COPIES_TTL_MS = param({ key: 'secureAgent.sweptCopiesTtlMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 24 * 60 * 60 * 1000 });
 /** How many such messages it remembers at once; the oldest goes first (then a give-up for it is reported as before). */
 const SWEPT_COPIES_MAX = param({ key: 'secureAgent.sweptCopiesMax', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 1024 });
@@ -904,6 +908,12 @@ export async function createSecureAgent(opts = {}) {
    *  the start of the agent (`heldStayAhead`). Null once the outbox was read or the wait is over. */
   let   outboxWait = null;
   let   outboxWaitTimer = null;
+  /** End that wait now (the bound was reached, or the agent stops): whoever waits goes on without the stored outbox. */
+  let   endOutboxWait = () => {};
+  /** Addresses that gave a sign of life in THIS run before the stored outbox was read. A "written off" the previous run
+   *  stored is older than that sign, so `restoreHolds` does not bring it back. Emptied once the outbox is read; bounded
+   *  as `seenAlive` is until then. */
+  const aliveBeforeOutboxRead = new Set();
   /** Put a peer's queue back in the order its sends were asked in (a no-op when it already is: the usual case). */
   function inCallOrder(q) {
     let last = -Infinity;
@@ -991,6 +1001,7 @@ export async function createSecureAgent(opts = {}) {
       for (const [addr, f] of parsed.dead) {
         if (typeof addr !== 'string' || !f || typeof f.n !== 'number') continue;
         if (holdDeadTtlMs > 0 && now - (f.at ?? 0) >= holdDeadTtlMs) continue;   // old verdicts expire
+        if (aliveBeforeOutboxRead.has(addr)) continue;   // it answered in this run, before this (late) read: the verdict is older
         if (!deliveryFailures.has(addr)) deliveryFailures.set(addr, { n: f.n, at: f.at ?? now });
       }
     }
@@ -1020,10 +1031,15 @@ export async function createSecureAgent(opts = {}) {
   /** Consecutive failed delivery attempts to one address before we stop attempting (0 = never stop). */
   const holdMaxDeliveryFailures = Number.isFinite(opts.holdMaxDeliveryFailures)
     ? opts.holdMaxDeliveryFailures : HOLD_MAX_DELIVERY_FAILURES;
-  /** The longest a send or a flush waits for the previous run's outbox to be read (0/negative: no bound). */
-  const outboxRestoreWaitMs = Number.isFinite(opts.outboxRestoreWaitMs) ? opts.outboxRestoreWaitMs : OUTBOX_RESTORE_WAIT_MS;
-  /** The longest a flush waits for one held message to be sent (0/negative: no bound). */
-  const flushPutWaitMs = Number.isFinite(opts.flushPutWaitMs) ? opts.flushPutWaitMs : FLUSH_PUT_WAIT_MS;
+  /** A wait's bound as the agent uses it: the ms, or 0 for "no bound" (0, a negative number, `Infinity`). A bound past
+   *  what a timer can count is kept at that (a timer asked for more fires at once). */
+  const waitBound = (given, ms) => (given === Infinity || !(ms > 0) ? 0 : Math.min(ms, LONGEST_TIMER_MS));
+  /** The longest a send or a flush waits for the previous run's outbox to be read (0: no bound). */
+  const outboxRestoreWaitGiven = Number.isFinite(opts.outboxRestoreWaitMs) ? opts.outboxRestoreWaitMs : OUTBOX_RESTORE_WAIT_MS;
+  const outboxRestoreWaitMs = waitBound(opts.outboxRestoreWaitMs, outboxRestoreWaitGiven);
+  /** The longest a flush waits for one held message to be sent (0: no bound). */
+  const flushPutWaitGiven = Number.isFinite(opts.flushPutWaitMs) ? opts.flushPutWaitMs : FLUSH_PUT_WAIT_MS;
+  const flushPutWaitMs = waitBound(opts.flushPutWaitMs, flushPutWaitGiven);
   /** How long one of our own addresses counts as YOUNG after it is first registered: a receiver may not have folded its
    *  introduction yet, and refuses it silently — so a send held from it is re-flushed on a back-off (below). */
   const youngAddressWindowMs = Number.isFinite(opts.youngAddressWindowMs) ? opts.youngAddressWindowMs : YOUNG_ADDRESS_WINDOW_MS;
@@ -1349,6 +1365,10 @@ export async function createSecureAgent(opts = {}) {
     const firstSign = !seenAlive.has(addr);
     const wasGivenUp = isProbeSuppressed(addr);
     markSeenAlive(addr);
+    if (!outboxRead) {
+      aliveBeforeOutboxRead.add(addr);
+      while (seenAliveMax > 0 && aliveBeforeOutboxRead.size > seenAliveMax) aliveBeforeOutboxRead.delete(aliveBeforeOutboxRead.values().next().value);
+    }
     notYetAttemptAt.delete(addr);
     // a flush of this address that is on the wire as another address of ours: silence it meets now is no failure of the
     // address (`flushAsNow`, `noEvidence`)
@@ -1494,9 +1514,8 @@ export async function createSecureAgent(opts = {}) {
    * sockets only — never through the general router, whose sockets would show the relay the two are one device — and a
    * persona send that does not go out throws, so the caller re-holds it.
    */
-  async function resendHeld(addr, payload, opts, attempt = null) {
-    // `attempt.late`: the flush stopped waiting for this send (`flushPutWaitMs`); read before the message is put on the wire
-    const once = { ...opts, hold: false, guarantee: 'best-effort', ...(attempt ? { notWaitedFor: () => attempt.late === true } : {}) };
+  async function resendHeld(addr, payload, opts) {
+    const once = { ...opts, hold: false, guarantee: 'best-effort' };
     // held because its address of ours had no identity yet, and it still has none: it stays held (the entry's own terms)
     if (speaksAsUnregistered(opts)) {
       throw Object.assign(new Error('secure-agent: the address of ours a held message speaks as has no identity here yet'), { sendAsUnregistered: true });
@@ -1585,6 +1604,7 @@ export async function createSecureAgent(opts = {}) {
         // written off: re-holding is just paying for it again later. Giving up is REPORTED, like every other drop.
         for (const r of unanswered) {
           for (const [key, e] of r.left) {
+            if (e.unsettled) continue;   // its send is still in the transport and can arrive yet: it stays held (`flushAsNow`)
             if (!unhold(addr, key, e)) continue;
             dropHeld(addr, e, 'peer-unreachable');
             try { onHeldRefused?.({ addr, payload: e.payload }); } catch { /* a report hook must never break a flush */ }
@@ -1638,6 +1658,12 @@ export async function createSecureAgent(opts = {}) {
    * of life (it answered what was spoken as another address of ours, or something of its own came in:
    * `clearDeliveryFailures` marks `under`): the silence is the door's answer to ONE address of ours. Or the send did not
    * settle in `flushPutWaitMs`: the flush stops there as for silence, and that is ours or the transport's.
+   * AN ATTEMPT THE FLUSH STOPPED WAITING FOR IS KEPT ON THE ENTRY (`unsettled`), never made again beside itself: the
+   * message may be in the transport already, or half sent (a large one goes in chunks). While it has not settled, a later
+   * flush waits for that same attempt, for `flushPutWaitMs` again, and sends nothing. When it settles and no flush is
+   * waiting, the entry leaves the hold then and is reported as sent. Made again instead, a message in a stalled transport
+   * was put there once per flush, and a transfer slower than the wait started over at each flush and never ended.
+   * A put that never settles at all keeps its message held for this run (until it expires); the next run sends it.
    * `ended` is called in the same step as the last look at the hold (`flushAs`).
    */
   /** `sending`, or a rejection marked `putNeverSettled` once `flushPutWaitMs` have passed. `sending` is left to settle. */
@@ -1667,8 +1693,7 @@ export async function createSecureAgent(opts = {}) {
         entry.flying = true;
         under.alive = false;   // a sign of life counts for the attempt it came in during
         const sentId = entry.payload?.msgId ?? entry.payload?.id ?? entry.payload?._id ?? null;
-        const attempt = { late: false };
-        const sending = resendHeld(addr, entry.payload, entry.opts, attempt);
+        const sending = entry.unsettled ?? resendHeld(addr, entry.payload, entry.opts);
         try {
           await settledInTime(sending);
           unhold(addr, key, entry);
@@ -1681,23 +1706,23 @@ export async function createSecureAgent(opts = {}) {
             continue;                                                // its own terms: it stays held
           }
           unanswered = true;
-          if (err?.putNeverSettled) {
-            // A PUT THAT NEVER SETTLES (`flushPutWaitMs`): the flush stops waiting for it and says so. The message stays
-            // held; that it did not settle is ours or the transport's, no evidence about the address. When it settles
-            // after all and went, it leaves the hold then (unless a later flush has it on the wire again: that one ends it).
-            // An attempt that had not put the message on the wire yet (its handshake was what hung) does not put it there
-            // any more (`_sendOverRoute`): the next flush sends it, once.
-            attempt.late = true;
+          if (err?.putNeverSettled && !entry.unsettled) {
+            // THE SEND DID NOT SETTLE IN `flushPutWaitMs`: the flush stops waiting for it and says so, once per attempt.
+            // The message stays held, with its attempt (`unsettled`); that it did not settle is ours or the transport's,
+            // no evidence about the address. When it settles after all: a flush that is waiting for it again ends it
+            // (`flying`); with none waiting, it leaves the hold here.
+            entry.unsettled = sending;
             if (typeof console !== 'undefined') {
               console.warn(`[secure-agent] a held message for ${String(addr).slice(0, 16)}… did not settle within ${flushPutWaitMs} ms on the wire: `
                 + 'it stays held, and the flush goes on without waiting for it');
             }
             sending.then(() => {
+              entry.unsettled = null;
               if (entry.flying || !unhold(addr, key, entry)) return;
               clearDeliveryFailures(addr);
               try { onHeldSent?.({ addr, msgId: sentId }); } catch { /* a report never breaks the flush */ }
               persistHolds();
-            }, () => { /* it failed after all: still held, the next flush tries it */ });
+            }, () => { entry.unsettled = null; /* it failed after all: still held, the next flush makes a new attempt */ });
           }
           noEvidence = under.alive === true || err?.putNeverSettled === true;
           left = [...(pendingHold.get(addr) ?? [])].filter(([, e]) => spokenAs(e.opts) === as && (e === entry || !tried.has(e)));
@@ -1712,22 +1737,22 @@ export async function createSecureAgent(opts = {}) {
   // Read back the previous run's queue. Kicked here rather than at declaration so every constant it
   // reads (the TTL, the drop reporter) is initialised; nothing sends before boot completes anyway,
   // and `outboxRestored()` is the await for a caller that wants to be certain.
-  outboxRestored = restoreHolds().catch(() => 0).finally(() => { outboxRead = true; outboxWait = null; clearTimeout(outboxWaitTimer); });
+  outboxRestored = restoreHolds().catch(() => 0).finally(() => { outboxRead = true; outboxWait = null; clearTimeout(outboxWaitTimer); aliveBeforeOutboxRead.clear(); });
   // The wait for that reading, bounded: past `outboxRestoreWaitMs` sends and flushes go on without the stored outbox, and
   // say so once. It is still not written over unread (`persistHolds` waits for the reading itself), and what it holds
   // joins the hold in its own place, ahead of this run's, when the read comes (`restoreHolds`).
-  outboxWait = !(outboxRestoreWaitMs > 0) ? outboxRestored : new Promise((resolve) => {
-    outboxWaitTimer = setTimeout(() => {
-      if (!outboxRead) {
-        outboxWait = null;
-        if (typeof console !== 'undefined') {
+  outboxWait = new Promise((resolve) => {
+    endOutboxWait = () => { clearTimeout(outboxWaitTimer); if (!outboxRead) outboxWait = null; resolve(); };
+    if (outboxRestoreWaitMs > 0) {
+      outboxWaitTimer = setTimeout(() => {
+        if (!outboxRead && typeof console !== 'undefined') {
           console.warn(`[secure-agent] the stored outbox was not read within ${outboxRestoreWaitMs} ms: sends go on without it. `
             + 'What it holds joins the hold when it is read; nothing is saved over it until then.');
         }
-      }
-      resolve();
-    }, outboxRestoreWaitMs);
-    outboxWaitTimer.unref?.();
+        endOutboxWait();
+      }, outboxRestoreWaitMs);
+      outboxWaitTimer.unref?.();
+    }
     outboxRestored.then(resolve);
   });
 
@@ -3582,11 +3607,6 @@ export async function createSecureAgent(opts = {}) {
 
   async function _sendOverRoute(addr, payload, sel, opts = {}) {
     const { tx, wireAddr, speakAs } = await _handshakeOverRoute(addr, sel, opts);
-    // A held message whose flush stopped waiting for this attempt (`flushAsNow`) is still held and is sent by the next
-    // flush: this attempt does not put it on the wire beside that one. Marked so that no other route is tried for it.
-    if (typeof opts?.notWaitedFor === 'function' && opts.notWaitedFor()) {
-      throw Object.assign(new Error('secure-agent: the flush stopped waiting for this send; the message is still held'), { application: true });
-    }
     // nobody waits on a catch-up or a re-announce: a transport that paces its sends lets a person's own go first
     const background = isBackgroundSend(payload);
     // v0.7.cc — record outbound for /debug-dump diagnostic.
@@ -3688,7 +3708,7 @@ export async function createSecureAgent(opts = {}) {
     try { await seenInbound?.flush?.(); } catch { /* the record is best-effort; a lost save lets a repeat land again */ }
     for (const st of youngReflush.values()) if (st.timer) clearTimeout(st.timer);
     youngReflush.clear();
-    clearTimeout(outboxWaitTimer);
+    endOutboxWait();   // a send or a flush that waits for the stored outbox goes on now, and ends (a cleared timer alone left it waiting for ever)
     for (const [, tx] of extraTransports) { try { await tx.disconnect?.(); } catch { /* defensive */ } }
     extraTransports.clear();
     for (const [, e] of personaTransports) { try { await e.tx.disconnect?.(); } catch { /* defensive */ } }

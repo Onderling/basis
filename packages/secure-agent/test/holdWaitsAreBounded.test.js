@@ -7,7 +7,9 @@
  *   - the outbox: sends go without it. It is never written over unread, and what it holds joins the hold, in its own
  *     place, when the read does come.
  *   - the flush: the message on the wire stays held and the flush ends as one the address did not answer, so a send
- *     joins the hold behind it. When the put settles after all, the message leaves the hold then.
+ *     joins the hold behind it. The attempt is kept: a later flush waits for that same attempt and starts no second
+ *     one beside it, so a send that is only slow (a large message in chunks) is still sent once. When the put settles
+ *     after all, the message leaves the hold then.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { VaultMemory } from '@onderling/vault';
@@ -23,6 +25,18 @@ class OneHeldBack extends InternalTransport {
   release() { this.held?.open(); this.held = null; }
   async _put(to, env) {
     if (this.gate) { this.held = this.gate; this.gate = null; this.parked += 1; await this.held; }
+    return super._put(to, env);
+  }
+}
+/** A transport whose next `toPark` messages (not hellos) wait in it until `releaseAll()`. `puts` counts the messages put. */
+class MessagesHeldBack extends InternalTransport {
+  constructor(bus, addr) { super(bus, addr); this.toPark = 0; this.parked = []; this.puts = 0; }
+  releaseAll() { for (const open of this.parked.splice(0)) open(); }
+  async _put(to, env) {
+    if (env?._p !== 'HI') {
+      this.puts += 1;
+      if (this.toPark > 0) { this.toPark -= 1; await new Promise((open) => { this.parked.push(open); }); }
+    }
     return super._put(to, env);
   }
 }
@@ -111,6 +125,60 @@ describe('the reading of the stored outbox is waited for, for a bounded time', (
   }, 30_000);
 });
 
+describe('the bounded wait for the stored outbox, at its edges', () => {
+  it('a send that is waiting for the outbox when the agent stops does not wait for ever', async () => {
+    const store = aStore();
+    store.never = true;
+    const bus = new InternalBus();
+    const anna = await createSecureAgent({ vault: new VaultMemory(), holdStore: store, holdStoreUri: URI, warnOnInsecure: false, notYetAttemptIntervalMs: 0, outboxRestoreWaitMs: 5000 });
+    await anna.addSecureTransport('relay', new InternalTransport(bus, anna.identity.pubKey));
+    const B = await AgentIdentity.generate(new VaultMemory());
+    const ended = (p) => p.then(() => 'ended', () => 'ended');
+    const send = ended(anna.peer.sendTo(B.pubKey, { subtype: 'note', msgId: 'asked-before-the-stop' }, SEND));   // waits for the outbox
+    await wait(100);
+    expect(await orStillWaiting(ended(anna.shutdown()), 3000)).toBe('ended');
+    expect(await orStillWaiting(send, 3000), 'the stop took the timer away and left the send waiting').toBe('ended');
+  }, 30_000);
+
+  it('a read that comes after the wait does not bring back "written off" for an address that answered in this run', async () => {
+    const store = aStore();
+    const bus = new InternalBus();
+    const aVault = new VaultMemory();
+    const identity = await AgentIdentity.generate(aVault);
+    const bVault = new VaultMemory();
+    const B = await AgentIdentity.generate(bVault);
+    const received = [];
+    const run = async (more = {}) => {
+      // one failure writes an address off here
+      const a = await createSecureAgent({ vault: aVault, holdStore: store, holdStoreUri: URI, warnOnInsecure: false, notYetAttemptIntervalMs: 0, holdMaxDeliveryFailures: 1, ...more });
+      await a.addSecureTransport('relay', new InternalTransport(bus, identity.pubKey));
+      return a;
+    };
+    const before = await run();
+    await before.presenceSignal(B.pubKey);   // seen alive once, then gone: the next failure counts
+    expect(await before.peer.sendTo(B.pubKey, { subtype: 'note', msgId: 'lost' }, SEND)).toMatchObject({ held: false, reason: 'peer-unreachable' });
+    await before.outboxFlushed();
+    expect(JSON.parse(store.map.get(URI)).dead, 'the previous run stored no verdict: this case tests nothing').toHaveLength(1);
+    await before.shutdown();
+    warnings();
+    store.slow = 1200;   // read after the wait is over
+    const after = await run({ outboxRestoreWaitMs: 150 });
+    const bram = await createSecureAgent({ vault: bVault, warnOnInsecure: false, onPeerMessage: (m) => received.push(m?.payload?.msgId) });
+    await bram.addSecureTransport('relay', new InternalTransport(bus, B.pubKey));
+    try {
+      expect(await after.peer.sendTo(B.pubKey, { subtype: 'note', msgId: 'in-the-gap' }, { ...SEND, firstSendTimeoutMs: 1500 })).toMatchObject({ delivered: true });
+      await after.outboxRestored();
+      const later = await after.peer.sendTo(B.pubKey, { subtype: 'note', msgId: 'after-the-read' }, { ...SEND, firstSendTimeoutMs: 1500 });
+      expect(later, 'refused as written off, by a verdict older than the answer of this run').toMatchObject({ delivered: true });
+      expect(after.holdStats().givenUpOn).toBe(0);
+      expect(await until(() => received.length >= 2)).toBe(true);
+      expect(received).toEqual(['in-the-gap', 'after-the-read']);
+      await after.outboxFlushed();
+      expect(JSON.parse(store.map.get(URI)).dead, 'the stored verdict outlived the answer').toEqual([]);
+    } finally { await after.shutdown(); await bram.shutdown(); }
+  }, 30_000);
+});
+
 describe('a flush whose put never settles is waited for, for a bounded time', () => {
   async function aPutThatNeverSettles() {
     const bus = new InternalBus();
@@ -194,5 +262,68 @@ describe('a flush whose put never settles is waited for, for a bounded time', ()
       expect(await anna.flushHeld()).toEqual({ flushed: 0 });
       expect(order).toEqual(['m0', 'm1']);
     } finally { tx.release(); await anna.shutdown(); await bram.shutdown(); }
+  }, 30_000);
+});
+
+describe('an attempt the flush stopped waiting for is kept, not made again', () => {
+  it('a message that is in the transport is not put there again by the flushes that follow, and arrives once', async () => {
+    const bus = new InternalBus();
+    const sent = [];
+    const arrived = [];
+    const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, notYetAttemptIntervalMs: 0, flushPutWaitMs: 200, onHeldSent: ({ msgId }) => sent.push(msgId) });
+    const tx = new MessagesHeldBack(bus, anna.identity.pubKey);
+    await anna.addSecureTransport('relay', tx);
+    const bVault = new VaultMemory();
+    const B = await AgentIdentity.generate(bVault);
+    expect((await anna.peer.sendTo(B.pubKey, { subtype: 'note', msgId: 'm1' }, SEND)).held).toBe(true);
+    // Bram keeps no record of what he took: every copy that reaches him is handed on
+    const bram = await createSecureAgent({ vault: bVault, warnOnInsecure: false, onPeerMessage: (m) => arrived.push(m?.payload?.msgId) });
+    await bram.addSecureTransport('relay', new InternalTransport(bus, B.pubKey));
+    const warned = warnings();
+    try {
+      tx.toPark = 5;   // the transport stalls
+      for (let i = 0; i < 3; i++) expect(await orStillWaiting(anna.flushHeld(), 3000)).toEqual({ flushed: 0 });
+      expect(tx.puts, 'each flush put the message in the transport once more').toBe(1);
+      expect(anna.heldFor(B.pubKey)).toBe(1);
+      expect(warned.filter((l) => /did not settle within 200 ms/.test(l)), 'said once per attempt').toHaveLength(1);
+      tx.releaseAll();   // the stall ends
+      expect(await until(() => arrived.length > 0, { timeout: 2000 })).toBe(true);
+      expect(await until(() => anna.heldFor(B.pubKey) === 0, { timeout: 2000 })).toBe(true);
+      await wait(200);
+      expect(arrived).toEqual(['m1']);
+      expect(sent).toEqual(['m1']);
+    } finally { tx.releaseAll(); await anna.shutdown(); await bram.shutdown(); }
+  }, 30_000);
+
+  it('a send that takes longer than the wait (a large message in chunks, on a slow route) is sent once, and leaves the hold', async () => {
+    class SlowChunks extends InternalTransport {
+      constructor(bus, addr) { super(bus, addr); this.chunkPuts = 0; }
+      get maxEnvelopeBytes() { return 12 * 1024; }
+      async _put(to, env) { if (env?._p !== 'HI') { this.chunkPuts += 1; await wait(60); } return super._put(to, env); }
+    }
+    const bus = new InternalBus();
+    const sent = [];
+    const handed = [];
+    const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, notYetAttemptIntervalMs: 0, flushPutWaitMs: 400, onHeldSent: ({ msgId }) => sent.push(msgId) });
+    const tx = new SlowChunks(bus, anna.identity.pubKey);
+    await anna.addSecureTransport('relay', tx);
+    const bVault = new VaultMemory();
+    const B = await AgentIdentity.generate(bVault);
+    const big = { subtype: 'note', msgId: 'big', body: 'x'.repeat(60 * 1024) };   // about 15 chunks: some 0.9 s on this route
+    expect((await anna.peer.sendTo(B.pubKey, big, SEND)).held).toBe(true);
+    const bram = await createSecureAgent({ vault: bVault, warnOnInsecure: false, onPeerMessage: (m) => handed.push(m?.payload?.msgId) });
+    await bram.addSecureTransport('relay', new InternalTransport(bus, B.pubKey));
+    warnings();
+    try {
+      // Bram is there and says something now and then: each sign of life flushes the hold
+      const started = Date.now();
+      while (Date.now() - started < 4000 && anna.heldFor(B.pubKey) > 0) { await anna.presenceSignal(B.pubKey); await wait(50); }
+      expect(anna.heldFor(B.pubKey), 'every flush started the transfer again, and none was waited out').toBe(0);
+      await wait(300);
+      const oneTransfer = tx.chunkPuts;
+      expect(handed).toEqual(['big']);
+      expect(sent).toEqual(['big']);
+      expect(oneTransfer, 'the transfer was started more than once').toBeLessThan(20);
+    } finally { await anna.shutdown(); await bram.shutdown(); }
   }, 30_000);
 });

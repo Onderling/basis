@@ -880,6 +880,22 @@ export async function createSecureAgent(opts = {}) {
   // sent must never vanish quietly.
   const pendingHold = new Map();
   let   holdSeq     = 0;
+  // THE HOLD KEEPS THE ORDER THE SENDS WERE ASKED IN (`inCallOrder`). Each held entry carries the number of its send
+  // (`order`): taken when the send is asked (`sendToPeer`), kept when a flush holds it again, so an entry goes back to
+  // its own place and never behind what was asked after it. What a previous run still held was asked before anything
+  // of this run: it is numbered below zero, in the order it was stored.
+  let   sendOrder = 0;
+  let   restoredOrder = -Number.MAX_SAFE_INTEGER;
+  /** Put a peer's queue back in the order its sends were asked in (a no-op when it already is: the usual case). */
+  function inCallOrder(q) {
+    let last = -Infinity;
+    let sorted = true;
+    for (const e of q.values()) { if (e.order < last) { sorted = false; break; } last = e.order; }
+    if (sorted) return;
+    const all = [...q].sort((a, b) => a[1].order - b[1].order);
+    q.clear();
+    for (const [k, e] of all) q.set(k, e);
+  }
   // ── DURABILITY (2026-08-18, Frits) ─────────────────────────────────────────────────────────────
   // The queue above is process memory, so until now a restart silently dropped every message the
   // app had already told the user was on its way — the one failure mode a hold queue exists to
@@ -967,10 +983,10 @@ export async function createSecureAgent(opts = {}) {
         if (!e || typeof key !== 'string') continue;
         if (holdTtlMs > 0 && now - (e.ts ?? now) >= holdTtlMs) { dropHeld(addr, e, 'expired'); continue; }
         if (q.has(key)) continue;            // a live enqueue during boot wins over the stored copy
-        q.set(key, { payload: e.payload, opts: e.opts ?? {}, ts: e.ts ?? now });
+        q.set(key, { payload: e.payload, opts: e.opts ?? {}, ts: e.ts ?? now, order: restoredOrder++ });
         restored += 1;
       }
-      if (q.size) pendingHold.set(addr, q);
+      if (q.size) { inCallOrder(q); pendingHold.set(addr, q); }
     }
     if (restored && typeof console !== 'undefined') {
       console.info(`[secure-agent] outbox restored ${restored} held message(s) across ${pendingHold.size} peer(s)`);
@@ -1108,8 +1124,9 @@ export async function createSecureAgent(opts = {}) {
   const notYetAttemptAt = new Map();
   const notYetAttemptIntervalMs = Number.isFinite(opts.notYetAttemptIntervalMs) ? opts.notYetAttemptIntervalMs : NOT_YET_ATTEMPT_INTERVAL_MS;
   const flushParallelAddresses = Number.isFinite(opts.flushParallelAddresses) ? opts.flushParallelAddresses : FLUSH_PARALLEL_ADDRESSES;
-  /** addresses a flush is sending right now (`flushPending`). */
-  const flushingNow = new Set();
+  /** addresses a flush is sending right now (`flushPending`): address → { as: the addresses of ours its entries speak
+   *  as, done: the flush's promise }. */
+  const flushingNow = new Map();
 
   // G12 — identity pubKey → the alias addresses bound to it (`registerPeerAddress`). The hold queue is
   // keyed by the address you SENT to, but presence arrives on the address the peer SPEAKS from: a peer
@@ -1194,7 +1211,7 @@ export async function createSecureAgent(opts = {}) {
   function sameJson(a, b) {
     try { return JSON.stringify(a ?? null) === JSON.stringify(b ?? null); } catch { return false; }
   }
-  function enqueueHold(addr, payload, sendOpts, reason = 'unreachable') {
+  function enqueueHold(addr, payload, sendOpts, reason = 'unreachable', order = null) {
     const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
     sweepExpiredHolds();
     let q = pendingHold.get(addr);
@@ -1215,7 +1232,8 @@ export async function createSecureAgent(opts = {}) {
       }
       q.delete(key);   // a slot: the newest supersedes (re-set below keeps it at the young end)
     }
-    q.set(key, { payload, opts: heldOpts, ts: Date.now() });
+    q.set(key, { payload, opts: heldOpts, ts: Date.now(), order: order ?? ++sendOrder });
+    inCallOrder(q);   // at its own place: a send whose attempt failed late, or one held again, is not behind what was asked after it
     // Per-peer cap — a Map iterates in insertion order, so the first key IS the oldest.
     while (holdMaxPerPeer > 0 && q.size > holdMaxPerPeer) {
       const [oldestKey, oldest] = q.entries().next().value;
@@ -1482,12 +1500,33 @@ export async function createSecureAgent(opts = {}) {
     const as = spokenAs(opts);
     return [...(pendingHold.get(addr)?.values() ?? [])].some((e) => spokenAs(e?.opts) === as);
   }
-  /** Before a send to an address that has messages held as the same address of ours: those go first, in order, as a
-   *  presence signal would send them. What cannot go yet stays held, and the send then goes on as it would: it waits for
-   *  nothing a flush cannot give it (a first contact's handshake is the send's own). */
-  async function flushBeforeSend(addr, opts) {
+  /**
+   * NEVER AHEAD OF WHAT IS HELD for this address, spoken as the same address of ours (sendNeverOvertakesHold.test.js).
+   * Before a send makes its own attempt, what is held for the address as the same address of ours goes first, in order,
+   * as a presence signal would send it; a flush that is already sending such entries is waited for. Answers TRUE when
+   * they could not go because the ADDRESS did not answer: the send then joins the hold behind them, without an attempt
+   * of its own (it would share their fate, or overtake them). An entry held on its own terms (its persona has no socket,
+   * its scope allows no route) waits for nothing the address can give and keeps no send back.
+   * Why: order carries meaning. A restarted device sent the retirement of its old address straight to a member while
+   * its rotation for that member, sent as the old address, sat in the hold; the member folded the retirement first and
+   * refused the rotation at its door when the flush came.
+   * Not counted as a failure here: the caller counts the one attempt, as for its own send.
+   */
+  async function heldStayAhead(addr, opts) {
     const as = spokenAs(opts);
-    await flushPending(addr, { only: (e) => spokenAs(e?.opts) === as });
+    for (let turn = 0; turn < 8; turn++) {
+      const running = flushingNow.get(addr);
+      if (running) {
+        const carriesOurs = running.as.has(as);
+        if (!carriesOurs && !heldAsSame(addr, opts)) return false;   // another address's flush: nothing of ours is ahead
+        const r = await running.done.catch(() => null);
+        if (carriesOurs && r?.unanswered) return true;
+        continue;
+      }
+      if (!heldAsSame(addr, opts)) return false;
+      return (await flushPending(addr, { countFailures: false, only: (e) => spokenAs(e?.opts) === as }).catch(() => null))?.unanswered === true;
+    }
+    return heldAsSame(addr, opts);   // flush after flush: behind what is held, the next flush sends it
   }
   async function flushPending(addr, { countFailures = true, only = null } = {}) {
     sweepExpiredHolds();
@@ -1495,36 +1534,45 @@ export async function createSecureAgent(opts = {}) {
     // sends its queue in order and drains what joins meanwhile (below); what is re-held lands back for the next flush
     if (flushingNow.has(addr)) return { flushed: 0 };
     if (!pendingHold.get(addr)?.size) return { flushed: 0 };
-    flushingNow.add(addr);
+    const running = { as: new Set(), done: null };
+    flushingNow.set(addr, running);
+    running.done = flushPendingRun(addr, running, { countFailures, only })
+      .finally(() => { if (flushingNow.get(addr) === running) flushingNow.delete(addr); });
+    const r = await running.done;
+    if (r.flushed && typeof console !== 'undefined') {
+      console.info(`[secure-agent] presence-flush delivered ${r.flushed} held message(s) to ${String(addr).slice(0, 16)}…`);
+    }
+    return r;
+  }
+  /** One flush of one address (`flushPending`). `unanswered`: it stopped because the address did not answer. */
+  async function flushPendingRun(addr, running, { countFailures, only }) {
     const taken = new Set();   // the payloads this flush has tried: a re-held one is not tried twice in one flush
     let flushed = 0;
-    try {
-      for (;;) {
-        const q = pendingHold.get(addr);
-        const batch = q ? [...q].filter(([, e]) => !taken.has(e.payload) && (!only || only(e))) : [];
-        if (!batch.length) break;
-        for (const [k, e] of batch) { taken.add(e.payload); q.delete(k); }
-        if (q.size === 0) pendingHold.delete(addr);
-        const r = await flushPendingNow(addr, batch.map(([, e]) => e), { countFailures });
-        flushed += r.flushed;
-        // the address answered: what joined its hold while this flush was in flight (a not-yet address's sends join the
-        // hold without a wire attempt) goes now, after what this flush held, rather than waiting for the next presence
-        if (!r.answered) break;
-      }
-    } finally { flushingNow.delete(addr); }
-    if (flushed && typeof console !== 'undefined') {
-      console.info(`[secure-agent] presence-flush delivered ${flushed} held message(s) to ${String(addr).slice(0, 16)}…`);
+    let unanswered = false;
+    for (;;) {
+      const q = pendingHold.get(addr);
+      const batch = q ? [...q].filter(([, e]) => !taken.has(e.payload) && (!only || only(e))) : [];
+      if (!batch.length) break;
+      for (const [k, e] of batch) { taken.add(e.payload); running.as.add(spokenAs(e.opts)); q.delete(k); }
+      if (q.size === 0) pendingHold.delete(addr);
+      const r = await flushPendingNow(addr, batch.map(([, e]) => e), { countFailures });
+      flushed += r.flushed;
+      unanswered = r.unanswered === true;
+      // the address answered: what joined its hold while this flush was in flight (a not-yet address's sends join the
+      // hold without a wire attempt) goes now, after what this flush held, rather than waiting for the next presence
+      if (!r.answered || unanswered) break;
     }
-    return { flushed };
+    return { flushed, unanswered };
   }
   /** Re-hold a flushed entry, unless a NEWER entry already holds its slot (a `key:` slot: the newest supersedes). */
   function reholdEntry(addr, e) {
     if (pendingHold.get(addr)?.has(holdKeyFor(e.payload, e.opts)) && holdKeyFor(e.payload, e.opts).startsWith('key:')) return;
-    enqueueHold(addr, e.payload, e.opts);
+    enqueueHold(addr, e.payload, e.opts, 'unreachable', e.order);   // at its own place (`inCallOrder`)
   }
   async function flushPendingNow(addr, entries, { countFailures }) {
     let flushed = 0;
     let answered = false;
+    let unanswered = false;   // the address did not answer: the rest went back into the hold (or was written off)
     // this flush's attempt is the not-yet address's one attempt for the interval (`notYetWaits`): a send right after it
     // joins the hold instead of paying the wait again
     if (!seenAlive.has(addr)) for (const e of entries) markNotYetAttempt(addr, e?.opts?.sendAs);
@@ -1555,11 +1603,12 @@ export async function createSecureAgent(opts = {}) {
             try { onHeldRefused?.({ addr, payload: e.payload }); } catch { /* a report hook must never break a flush */ }
           }
         } else for (const e of rest) reholdEntry(addr, e);
+        unanswered = true;
         break;
       }
     }
     persistHolds();     // what got through is now GONE from the durable copy, not just from memory
-    return { flushed, answered };
+    return { flushed, answered, unanswered };
   }
 
   // Read back the previous run's queue. Kicked here rather than at declaration so every constant it
@@ -2859,14 +2908,15 @@ export async function createSecureAgent(opts = {}) {
     {
       const as = typeof opts?.sendAs === 'string' && opts.sendAs ? opts.sendAs : null;
       if (as && as !== identity.pubKey && !(typeof agent.security?.selfIdentityFor === 'function' && agent.security.selfIdentityFor(as))) {
-        if (wantsHold(opts)) return enqueueHold(addr, payload, opts, 'send-as-unregistered');
+        if (wantsHold(opts)) return enqueueHold(addr, payload, opts, 'send-as-unregistered');   // held at once: its number is now's
         throw Object.assign(new Error(`secure-agent: refused, no identity is registered for ${String(as).slice(0, 16)}… (the address this send must speak as)`),
           { code: 'SEND_AS_UNREGISTERED' });
       }
     }
     // A send that speaks as a PERSONA's address leaves on that persona's own sockets — never the default's routes.
     const owner = (typeof opts?.sendAs === 'string' && selfOwners.get(opts.sendAs)) || null;
-    if (owner) return sendAsPersona(addr, payload, opts, owner);
+    const order = wantsHold(opts) ? ++sendOrder : null;   // its place in the hold, should it be held (`inCallOrder`)
+    if (owner) return sendAsPersona(addr, payload, opts, owner, order);
     await markOwnEcho(peerTransport?.address ?? null, addr, payload);   // the default persona's NKN is the router's
     // Delivery guarantee — hold-forward. When the caller opts in, a peer we
     // can't reach right now enqueues locally and returns "held" instead of
@@ -2906,17 +2956,13 @@ export async function createSecureAgent(opts = {}) {
         // so a send in the first second after boot — socket still opening — used to be labelled as
         // scoped out (an offer to accept the address fallback, which cannot help) instead of offline.
         const scopedOut = !!opts?.scope && await reachableUnscoped(addr);
-        return enqueueHold(addr, payload, opts, scopedOut ? 'no-eligible-route' : 'unreachable');
+        return enqueueHold(addr, payload, opts, scopedOut ? 'no-eligible-route' : 'unreachable', order);
       }
       // not yet seen alive and attempted within the interval: join the hold, no wire attempt (`notYetWaits`)
-      if (notYetWaits(addr, opts?.sendAs)) return enqueueHold(addr, payload, opts);
-      // NEVER AHEAD OF WHAT IS HELD for this address, spoken as the same address of ours (heldAsSame;
-      // sendNeverOvertakesHold.test.js). What is held waits for a flush (a presence signal, an inbound envelope, a
-      // reconnect), and a send that found a live route went out at once, before it. Order carries meaning: a restarted
-      // device sent the retirement of its old address straight to a member while its rotation for that member, sent as
-      // the old address, sat in the hold; the member folded the retirement first and refused the rotation at its door
-      // when the flush came. So those go first, as a presence signal sends them (flushBeforeSend), and then this one.
-      if (heldAsSame(addr, opts)) await flushBeforeSend(addr, opts);
+      if (notYetWaits(addr, opts?.sendAs)) return enqueueHold(addr, payload, opts, 'unreachable', order);
+      // never ahead of what is held for this address as the same address of ours: that goes first (`heldStayAhead`), and
+      // where it cannot go because the address does not answer, this send joins the hold behind it
+      if (await heldStayAhead(addr, opts)) return addressDidNotAnswer(addr, payload, opts, order);
       try {
         const result = notDeliveredThrows(await _sendWithHandshakeRetry(addr, payload, opts));
         const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
@@ -2925,21 +2971,24 @@ export async function createSecureAgent(opts = {}) {
       } catch (err) {
         if (isApplicationError(err)) throw err;
         // A failure of the send's own terms (`failureOfTheAddress`) is held without counting against the address.
-        if (!failureOfTheAddress(err)) return enqueueHold(addr, payload, opts);
-        // A transport-class failure AFTER the route said yes — the only evidence we get that an address
-        // is dead rather than briefly offline, so it is what the give-up counter counts.
-        if (recordDeliveryFailure(addr)) {
-          const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
-          if (typeof console !== 'undefined') {
-            console.warn(`[secure-agent] giving up on ${String(addr).slice(0, 16)}… after `
-              + `${holdMaxDeliveryFailures} failed deliveries — not holding (a presence signal reinstates it)`);
-          }
-          return { held: false, delivered: false, msgId, reason: 'peer-unreachable' };
-        }
-        return enqueueHold(addr, payload, opts);
+        if (!failureOfTheAddress(err)) return enqueueHold(addr, payload, opts, 'unreachable', order);
+        return addressDidNotAnswer(addr, payload, opts, order);
       }
     }
     return _sendWithHandshakeRetry(addr, payload, opts);
+  }
+  /** A send that holds met an address that did not answer, after the route said yes: the only evidence we get that an
+   *  address is dead rather than briefly offline, so it is what the give-up counter counts. Held, or given up on. */
+  function addressDidNotAnswer(addr, payload, opts, order) {
+    if (recordDeliveryFailure(addr)) {
+      const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
+      if (typeof console !== 'undefined') {
+        console.warn(`[secure-agent] giving up on ${String(addr).slice(0, 16)}… after `
+          + `${holdMaxDeliveryFailures} failed deliveries — not holding (a presence signal reinstates it)`);
+      }
+      return { held: false, delivered: false, msgId, reason: 'peer-unreachable' };
+    }
+    return enqueueHold(addr, payload, opts, 'unreachable', order);
   }
 
   /**
@@ -3002,7 +3051,7 @@ export async function createSecureAgent(opts = {}) {
    * is a TYPED refusal the agent can say ({reason: 'persona-no-connection'}) — never a send on another identity's
    * socket, which would show the relay that the two are one device (the very link a persona exists to prevent).
    */
-  async function sendAsPersona(addr, payload, opts, owner) {
+  async function sendAsPersona(addr, payload, opts, owner, order = null) {
     // points compare by pointKey, as the general route does: one relay under two spellings is one point
     const points = Array.isArray(opts?.scope?.points) && opts.scope.points.length ? new Set(opts.scope.points.map(pointKey).filter(Boolean)) : null;
     // A send AS one of the persona's circle addresses goes out only on a socket that holds that address: on one that does
@@ -3042,11 +3091,11 @@ export async function createSecureAgent(opts = {}) {
     // it through `resendHeld`, which keeps it on this persona's own sockets.
     // The owner rides in the held entry: a restored outbox can flush before the personas register again, and a held
     // message whose owner is unknown at that moment must still never leave on the general persona's sockets.
-    const holdOr = (r) => (wantsHold(opts) ? { ...enqueueHold(addr, payload, { ...opts, personaOwner: owner }, r.reason), persona: owner } : r);
+    const holdOr = (r) => (wantsHold(opts) ? { ...enqueueHold(addr, payload, { ...opts, personaOwner: owner }, r.reason, order), persona: owner } : r);
     // the reason names a route that was there but could not carry the address, as the general route says it
     if (!sockets.length) return holdOr({ held: false, delivered: false, msgId, reason: nknScopedOut ? 'no-eligible-route' : 'persona-no-connection', persona: owner });
-    // never ahead of what is held for this address, as the general send (flushBeforeSend)
-    if (wantsHold(opts) && heldAsSame(addr, opts)) await flushBeforeSend(addr, opts);
+    // never ahead of what is held for this address, as the general send (`heldStayAhead`)
+    if (wantsHold(opts) && await heldStayAhead(addr, opts)) return holdOr({ held: false, delivered: false, msgId, reason: 'persona-unreachable', persona: owner });
     let last = null;
     for (const [key, e] of sockets) {
       try {

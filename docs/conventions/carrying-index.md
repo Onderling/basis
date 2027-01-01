@@ -21,8 +21,13 @@ code is the next step.)
 **The base the rows ride on.** Almost every row between agents goes out through one send:
 `sa.peer.sendTo(to, payload, { guarantee: 'hold-forward' })` (`packages/secure-agent/src/createSecureAgent.js`). It holds
 a message on the device for a peer that cannot be reached (24 h, 50 per peer, 64 peers, persisted as the shell's
-outbox) and sends it when the peer shows up. A later send to that peer, spoken as the same address of ours, first
-sends what is held for it. A circle's "fan" is pinboard's `broadcastToCircle`
+outbox) and sends it when the peer shows up. **Its order:** per peer address and per address of ours a send speaks as,
+a send never goes ahead of what this device still holds: what is held goes first (a flush already under way is waited
+for), a send joins the hold behind it where the peer does not answer, and the hold keeps the order the sends were asked
+in, over a restart too (`packages/secure-agent/test/sendNeverOvertakesHold.test.js`). What is held as another address
+of ours keeps no send waiting. That is the sender's own order and no more: two sends under way at once, two routes and
+a relay's queue can still swap what arrives, so a receiver folds what it gets in any order (as below, "No order is kept
+across a switch"). A circle's "fan" is pinboard's `broadcastToCircle`
 (`packages/circles/src/circleFanOut.js`): one hold-forward copy per member, over the relay. The relay itself sees
 addresses, sizes, timing and ciphertext — never content.
 

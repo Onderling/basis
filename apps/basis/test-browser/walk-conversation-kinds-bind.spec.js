@@ -33,6 +33,12 @@ async function setChatKind(page, on) {
   if (!(await openMore(page, 'settings'))) return 'no settings item';
   const box = page.locator('input[data-kind="chat-message"]');
   if (!(await box.count())) return 'no chat kind control';
+  // The kinds sit behind the closed "Advanced" (circleSettingsLayout.js, group 'decides'): open it the way a person
+  // does. Guarded, so this still works if the kinds ever move back into view.
+  const advanced = page.locator('.circle-settings__advanced');
+  if (await advanced.count() && !(await advanced.first().evaluate((el) => el.open))) {
+    await page.locator('.circle-settings__advanced-summary').first().click();
+  }
   if ((await box.first().isChecked()) !== on) { if (on) await box.first().check(); else await box.first().uncheck(); }
   const save = page.locator('.circle-settings__save');
   if (!(await save.count()) || !(await save.first().isEnabled())) return 'save not available';

@@ -9,6 +9,7 @@
  */
 import { CIRCLE_STORAGE_POSTURE_NAMES, DEFAULT_CIRCLE_STORAGE_POSTURE, posturePodUriRequired } from '@onderling/pod-routing';
 import { isPodUrl } from '../../v2/connectionPoints.js';
+import { circleAppsNarrowing } from '../../v2/circleCatalogueScope.js';
 import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
 
 
@@ -662,7 +663,8 @@ export function encodeMembershipCodeUrl(result) {
     // OPT-OUTABLE capabilities at join (see circleConsent.js). Symmetric with the embedded rules doc.
     ...(result.capabilities && typeof result.capabilities === 'object' && !Array.isArray(result.capabilities) && Object.keys(result.capabilities).length
       ? { capabilities: result.capabilities } : {}),
-    ...(Array.isArray(result.apps) && result.apps.length ? { apps: result.apps } : {}),
+    // the circle's apps travel as set: an empty list (every app switched off) is none, not absent (absent = every app)
+    ...(circleAppsNarrowing(result) ? { apps: circleAppsNarrowing(result) } : {}),
     // Offering→property fold-in phase C — the circle's "offering-matching is ON here" charter
     // signal; the join wizard turns it into the visible pre-checked share-offerings default. Only
     // ever an explicit true; absent on older invites / non-matching circles (default-withhold).

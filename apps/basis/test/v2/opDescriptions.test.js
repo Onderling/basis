@@ -39,7 +39,7 @@ describe('the words of an op', () => {
   });
   it('folio: described, where a file stays said in the sentence', () => {
     expect(opWhat('folio', 'deleteFromPod', 'nl')).toBe('Haal een bestand weg van je pod; op dit apparaat blijft het.');
-    expect(opDescription('folio', 'searchNotes', 'en').params.mode).toBe('by words or by meaning');
+    expect(opDescription('folio', 'searchNotes', 'en').params.mode).toBe('words (lexical), meaning (semantic) or both (hybrid)');
   });
   it('agents: described, a persona by the word the app already uses', () => {
     expect(opWhat('agents', 'revokeAgent', 'nl')).toBe('Zet een agent uit: al zijn rechten vervallen.');

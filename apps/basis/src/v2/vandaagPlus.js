@@ -10,6 +10,7 @@ import { readDayAndTime } from '../forms/parseDate.js';
 import { nounWord } from './nounNames.js';
 import { attachEntriesFor } from './attachEntries.js';
 import { catalogueManifests } from './manifestSources.js';
+import { actCard } from '../assistant/actCard.js';
 import { renderGate } from '@onderling/app-manifest';
 import { listsGateRules, circleListsFor, mayAddToSomeList, ADD_TO_NAMED_LIST } from './circleGate.js';
 import { PASS_LINE_OP, passCard, passPlaces, passedWords } from './passLine.js';
@@ -531,10 +532,9 @@ export function plusCardWords(card, { t } = {}) {
     const act = t(`circle.vandaag.plus_card_act.${card.command.appOrigin}_${card.command.opId}`);
     return { question: t('circle.vandaag.plus_circle_confirm', { line: card?.line ?? '', act }), labelFor: (r) => plusCardLabel(t, r) };
   }
+  // the act in its own words (the op's person description, never the model's), its values in the rows below it
   if (to.length === 1 && to[0]?.own) {
-    const key = `circle.bot.help.ops.${card?.command?.appOrigin ?? ''}.${card?.command?.opId ?? ''}`;
-    const named = t(key);
-    const act = named && named !== key ? named : (card?.command?.opId ?? '');
+    const act = actCard(card?.command, { line: card?.line ?? '' })?.actPart ?? '';
     return { question: t('circle.vandaag.plus_own_confirm', { line: card?.line ?? '', act }), labelFor: () => t('circle.confirm.accept') };
   }
   // an ask to the circle's board says the ask itself (the words that led it are gone), the circle on its button
@@ -542,6 +542,23 @@ export function plusCardWords(card, { t } = {}) {
     return { question: t('circle.vandaag.plus_post_ask', { text: card.command.args?.text ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
   }
   return { question: t('circle.vandaag.plus_circle_ask', { line: card?.line ?? '' }), labelFor: (r) => plusCardLabel(t, r) };
+}
+
+/**
+ * The rows under a "+" card's question: each value the yes would run with, under its parameter's phrase, a value the
+ * person did not type marked as the assistant's wording, and the line a level 3 to 5 act carries (`actCard`). Both
+ * sheets paint exactly these; a card that says its act some other way (a setting, a message, an undo) has none.
+ * @param {object} card @param {{t: Function}} o
+ * @returns {string[]}
+ */
+export function plusCardRows(card, { t } = {}) {
+  if (!card?.command || card.undo || card.setting || card.message) return [];
+  const c = actCard(card.command, { line: card.line ?? '' });
+  if (!c || c.tooLong) return [];
+  const rows = c.rows.map((r) => t('circle.vandaag.plus_card_row', { label: r.label, value: r.value }) + (r.worded ? ` ${t('circle.vandaag.plus_card_worded')}` : ''));
+  const toCircle = (card.to ?? []).some((r) => r && !r.own);
+  if (c.levelKey && toCircle) rows.push(t(c.levelKey));
+  return rows;
 }
 
 /**

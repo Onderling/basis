@@ -328,7 +328,11 @@
     },
     "nkn_kept_on": {
       "text": "Zonder verbindingspunt blijft NKN aan voor deze persona tot de uitnodiging afloopt. Wie je uitnodigt kan er alleen over meedoen als een eigen persona met NKN aan; anders is een verbindingspunt nodig.",
-      "doc": "Under the invite when it was made with no connection point: the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so."
+      "doc": "Under the invite when it was made with no connection point and the circle keeps a shared pod (with none: nkn_kept_on_no_pod): the admin's profile keeps NKN on until the invite ends (revoked, used up or expired), and the admin is told so."
+    },
+    "nkn_kept_on_no_pod": {
+      "text": "Zonder verbindingspunt blijft NKN aan voor deze persona tot de uitnodiging afloopt, maar met deze uitnodiging kan niemand meedoen: meedoen over NKN kan alleen in een kring met een gedeelde pod, en deze kring heeft er geen. Voeg een verbindingspunt toe om mensen te laten meedoen.",
+      "doc": "Under the invite when it was made with no connection point and the circle keeps no shared pod: NKN stays on for the admin persona until the invite ends (decision 2026-12-03), but the admin refuses a join over NKN into a circle without a shared pod (circle-cannot-reach-you), so nobody can join with this invite."
     },
     "hint": {
       "text": "Scan dit op het andere apparaat om lid te worden van deze kring.",
@@ -952,6 +956,10 @@
       "text": "Agenda",
       "doc": "SP-13.3."
     },
+    "items": {
+      "text": "Items",
+      "doc": "Een kring-tab voor wat de kring bijhoudt (taken, lijsten, …), één soort per keuze; staat er zodra één soort aan staat. Hetzelfde woord in elke kring, ook met één soort."
+    },
     "members": {
       "text": "Leden",
       "doc": "SP-13.3."
@@ -1293,6 +1301,10 @@
     "tasks_untitled": {
       "text": "(naamloze taak)",
       "doc": "tasks tab — fallback als een taak geen tekst heeft."
+    },
+    "kinds_label": {
+      "text": "Soorten",
+      "doc": "a11y-label op de rij soorten in de Items-tab van een kring."
     },
     "tabs_label": {
       "text": "Kring-tabs",
@@ -1766,7 +1778,7 @@
     },
     "plus_own_confirm": {
       "text": "“{{line}}”: {{act}}. Zal ik dat doen?",
-      "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named (circle.bot.help.ops.<app>.<op>), and a yes/no; nothing runs before Confirm."
+      "doc": "The \"+\" card when the act it read can only happen in the person's own place (an own list, nothing to choose): the line, the act named by its person description (descriptions.<lang>.json, as part of a sentence), its values in the rows below, and a yes/no; nothing runs before Confirm."
     },
     "plus_post_ask": {
       "text": "Vraag aan de kring: “{{text}}”?",
@@ -2191,6 +2203,34 @@
     "plus_card_not_done": {
       "text": "'{{line}}': niet gedaan. Er is niets opgeslagen.",
       "doc": "The \"+\" conversation: a card (which place, or make a list) was answered with Cancel; the line was not done and nothing was stored."
+    },
+    "plus_card_gone": {
+      "text": "Die kaart staat niet meer open: er is niets gedaan. Vraag het opnieuw als je het nog wilt.",
+      "doc": "The \"+\": the yes on a card that was already answered, replaced by a newer one, older than ten minutes or handed back changed; nothing ran."
+    },
+    "plus_card_too_long": {
+      "text": "Dat is te lang om op een kaart te laten zien, dus er is niets gedaan. Zet het er zelf in, op het eigen scherm.",
+      "doc": "The \"+\": a value the act would run with is longer than a card shows whole; it is never cut, so no card is made."
+    },
+    "plus_card_row": {
+      "text": "{{label}}: {{value}}",
+      "doc": "One row under a \"+\" card's question: the parameter's person phrase (descriptions.<lang>.json) and the value the yes runs with, shown whole."
+    },
+    "plus_card_worded": {
+      "text": "(zo verwoord door je assistent)",
+      "doc": "After a row's value on a \"+\" card when the person did not type that value: the assistant chose these words."
+    },
+    "plus_card_level_3": {
+      "text": "Anderen in de kring zien dit.",
+      "doc": "The fixed line on a \"+\" card for a level 3 act in a circle: it writes the circle's content."
+    },
+    "plus_card_level_4": {
+      "text": "Dit verandert wie of wat jou kan bereiken.",
+      "doc": "The fixed line on a \"+\" card for a level 4 act: it writes the person's own control."
+    },
+    "plus_card_level_5": {
+      "text": "Dit verandert wie er in de kring zit, of de regels ervan.",
+      "doc": "The fixed line on a \"+\" card for a level 5 act: it writes a circle's control."
     },
     "plus_send_ask": {
       "text": "Voordat dit naar {{host}} gaat",
@@ -3078,7 +3118,7 @@
     },
     "advanced": {
       "text": "Geavanceerd",
-      "doc": "Settings — the closed fold that holds every setting a member does not need weekly (the alpha keeps five in view; alphaSurface.js ADVANCED_SETTINGS)."
+      "doc": "Settings: the closed fold over the groups a member does not need weekly (how the circle decides, where its data lives, its apps, this device); the page order is circleSettingsLayout.js."
     },
     "connection": {
       "text": "Verbinding & transport",
@@ -3362,8 +3402,8 @@
         "doc": "S6.C — app label. Key MUST match the DEFAULT_CIRCLE_ORIGINS origin 'tasks' (Part G merged tasks-v0 → 'tasks')."
       },
       "household": {
-        "text": "Lijsten",
-        "doc": "S6.C — app label (household). K0: structure-forward name (household = simple LISTS, vs tasks = graphs)."
+        "text": "Huishouden",
+        "doc": "App label (household): the household's own lists. Not the lists app's name (circle.settings.app.lists): two apps never share a name (appNamesDistinct.test.js)."
       },
       "calendar": {
         "text": "Agenda",
@@ -3591,6 +3631,32 @@
     "notices_hint": {
       "text": "Afgeleid uit het kringdossier, nooit verstuurd. Leden kunnen elk hiervan voor zichzelf uitzetten.",
       "doc": "Circle settings: the admin default per rendered-notice kind (decision 4)."
+    },
+    "group": {
+      "has": {
+        "text": "Wat deze kring heeft",
+        "doc": "Circle settings: the group in view with what the circle has (its features, private chat between members). An admin saves; a member sends a proposal."
+      },
+      "decides": {
+        "text": "Hoe deze kring beslist",
+        "doc": "Circle settings, under Advanced: who decides a change, how long a decision stays open, agents, what members see of each other, the assistant, what the conversation holds."
+      },
+      "data": {
+        "text": "Waar de gegevens staan",
+        "doc": "Circle settings, under Advanced: the storage choice, sealing at rest, sharing with other circles, a recipe, paired devices."
+      },
+      "apps": {
+        "text": "Apps in deze kring",
+        "doc": "Circle settings, under Advanced: which apps the assistant may use here, what members may do, and the apps’ own settings."
+      },
+      "device": {
+        "text": "Dit apparaat (alle kringen)",
+        "doc": "Circle settings, under Advanced: the connection settings of this device, which apply in every circle."
+      },
+      "device_line": {
+        "text": "Deze gelden voor dit apparaat in elke kring, niet alleen in deze.",
+        "doc": "Circle settings: the line under \"This device (all circles)\"."
+      }
     }
   },
   "override": {
@@ -3953,6 +4019,38 @@
     "shared_with_me_empty": {
       "text": "Niemand heeft nog iets met je gedeeld.",
       "doc": "Empty state for the Shared-with-me filter."
+    },
+    "deleted": {
+      "text": "Van je pod verwijderd: {{name}}",
+      "doc": "folio's deleteFromPod deleted the file on the pod (through the pod client)."
+    },
+    "text_not_shown": {
+      "text": "{{name}} staat hier op de lijst, maar de tekst wordt niet getoond: dit apparaat heeft geen pod verbonden.",
+      "doc": "folio's readNote without a pod: only the row on this device's list is known."
+    },
+    "on_pod_same": {
+      "text": "{{name}} staat op je pod, even groot als hier.",
+      "doc": "folio's verifyPodState: found on the pod with the same byte size."
+    },
+    "on_pod_other_size": {
+      "text": "{{name}} staat op je pod, maar is niet even groot als hier.",
+      "doc": "folio's verifyPodState: found on the pod, size differs."
+    },
+    "on_pod": {
+      "text": "{{name}} staat op je pod.",
+      "doc": "folio's verifyPodState: found on the pod; no size here to compare."
+    },
+    "not_on_pod": {
+      "text": "{{name}} staat niet op je pod.",
+      "doc": "folio's verifyPodState: the pod has no such file."
+    },
+    "token_made": {
+      "text": "Er is een toegangssleutel voor {{folder}} gemaakt; die is nog niet naar het contact gestuurd.",
+      "doc": "folio's shareFolder minted a share token and returned it; nothing goes to the contact."
+    },
+    "text_not_on_pod": {
+      "text": "{{name}} staat hier op de lijst, maar de tekst staat niet op je pod.",
+      "doc": "folio's readNote with a pod attached: the file is on this device's list but the pod has no such file."
     }
   },
   "pol": {
@@ -4031,6 +4129,10 @@
     "join_no_admin": {
       "text": "Er is nu geen beheerder online — probeer het later opnieuw. De uitnodiging blijft geldig.",
       "doc": "The no-admin-online notice at join (J-NP2). Without it this failure is indistinguishable from a broken invite, and nobody retries."
+    },
+    "join_no_admin_reasking": {
+      "text": "Er is nu geen beheerder online. De uitnodiging blijft geldig, en dit apparaat vraagt het zelf opnieuw tot die verloopt; je kunt het ook zelf opnieuw proberen.",
+      "doc": "The no-admin notice at join when the device keeps asking the admin again by itself (joinReask.js): her answer may have been lost, and the join completes once she answers."
     },
     "join_no_own_route": {
       "text": "Je aanmelding kon niet worden verstuurd: dit apparaat heeft geen verbinding die je eigen adres draagt. Stel een verbindingspunt in bij Instellingen, Verbinding, en probeer het opnieuw. De uitnodiging blijft geldig.",
@@ -5302,7 +5404,7 @@
     },
     "type": {
       "list-item": {
-        "text": "Item",
+        "text": "Regel",
         "doc": "K2 type picker / badge — a checklist item."
       },
       "list": {
@@ -5341,7 +5443,7 @@
       "doc": "K2 lists panel — empty state."
     },
     "add_prompt": {
-      "text": "Voeg een item toe:",
+      "text": "Voeg een regel toe:",
       "doc": "K2 lists panel — prompt when adding a child to a container."
     },
     "pick_type": {
@@ -5369,7 +5471,7 @@
       "doc": "The line a person reads after things were put on a list: the list, and what was put on it (several in one turn are one line, comma-separated)."
     },
     "need_item": {
-      "text": "Zeg welk item.",
+      "text": "Zeg welke regel.",
       "doc": "The composable lists feature, spoken from the waist."
     },
     "done": {
@@ -5604,7 +5706,23 @@
     }
   },
   "share": {
+    "still_granted": {
+      "text": "Delen is mislukt, en de toegang kon niet bij iedereen worden teruggenomen: {{who}} kan dit item misschien nog zien. Stop het delen om het opnieuw te proberen.",
+      "doc": "A share failed part-way and could not take back every grant it made; {{who}} names those who may still have access (the shared-ref keeps them, so Stop sharing reaches them)."
+    },
+    "still_granted_someone": {
+      "text": "Delen is mislukt, en de toegang kon niet bij iedereen worden teruggenomen: iemand in de ontvangende kring kan dit item misschien nog zien. Stop het delen om het opnieuw te proberen.",
+      "doc": "As still_granted, when none of them has a name to show (the reveal ladder gives none, or the roster could not be read)."
+    },
+    "no_key": {
+      "text": "Er is niets gedeeld: {{who}} heeft nog geen sleutel in de ontvangende kring, dus het item kan niet voor hen worden geopend. Niemand heeft toegang gekregen.",
+      "doc": "As error.share_recipient_no_key, naming in {{who}} the people without a sealing key (the reveal ladder's names)."
+    },
     "error": {
+      "share_recipient_no_key": {
+        "text": "Er is niets gedeeld: iemand in de ontvangende kring heeft nog geen sleutel, dus het item kan niet voor hen worden geopend. Niemand heeft toegang gekregen.",
+        "doc": "Share refused before any grant: a recipient has no sealing key in the target circle. Nobody is skipped; the whole share is refused. Said this way when none of them has a name to show; with names: share.no_key."
+      },
       "seal_unavailable": {
         "text": "Deze kring houdt inhoud versleuteld en je pod is niet verbonden — er is dus niets gedeeld. Log in op je pod en probeer het opnieuw.",
         "doc": "Share refused (2026-07-26): the circle's storagePosture (p2/p3) promises client-side sealing, but there is no pod session to seal or grant with. Refusing beats writing plaintext under a policy that promised otherwise."
@@ -5831,7 +5949,7 @@
       "doc": "Circle-bot confirmation when the reply has no specific label."
     },
     "listed": {
-      "text": "{{n}} item(s) gevonden.",
+      "text": "{{n}} regel(s) gevonden.",
       "doc": "Circle-bot reply for a list command (fallback when items have no labels)."
     },
     "listEmpty": {
@@ -6763,6 +6881,7 @@
     "kring_not_private": "Dat kan alleen in je privégesprek met de bot.",
     "kring_not_an_invite": "Dat is geen uitnodiging voor een kring.",
     "kring_admin_offline": "De beheerder van “{{name}}” is nu niet bereikbaar. Probeer het later opnieuw, als die online is.",
+    "kring_admin_offline_reasking": "De beheerder van “{{name}}” heeft nog niet geantwoord. Ik vraag het zelf opnieuw tot de uitnodiging verloopt, en doe mee zodra die antwoordt.",
     "kring_join_failed": "De bot kon niet in “{{name}}”. Vraag een nieuwe uitnodiging.",
     "kring_left": "De bot is uit “{{name}}” en heeft de gegevens van die kring van dit apparaat gehaald.",
     "kring_unknown": "De bot zit niet in een kring die “{{name}}” heet. /kringen laat zien waar hij wel in zit.",
@@ -8987,16 +9106,27 @@
     "preset": {
       "off": "Uit (geen assistent)",
       "local-ollama": "Lokaal (Ollama op je eigen machine)",
-      "confidential-proxy": "Vertrouwelijk (Privatemode / attested enclave)",
+      "confidential-proxy": "Vertrouwelijk: Privatemode-proxy op dit apparaat",
+      "confidential-proxy-remote": "Vertrouwelijk: Privatemode-proxy op een andere machine van jou",
       "openai-compatible": "Cloud (OpenAI-compatibel — niet privé)"
     },
+    "presetNote": {
+      "confidential-proxy": "Makkelijk: er hoeft verder niets te draaien. Minder veilig dan je eigen machine: de proxy en de API-sleutel staan op dit apparaat, dat je bij je draagt en kunt verliezen.",
+      "confidential-proxy-remote": "Veiliger: de API-sleutel blijft op een machine van jou die op zijn plek blijft, niet op het apparaat dat je bij je draagt. Je tekst gaat er via je eigen netwerk heen: gebruik een versleutelde verbinding (zoals Tailscale)."
+    },
+    "remoteAddress_ph": "het adres van je machine, met de poort van de proxy",
     "llmBaseUrl": "LLM-adres",
     "llmModel": "LLM-model",
     "embedBaseUrl": "Embedder-adres (optioneel)",
     "embedBaseUrl_ph": "zelfde als het LLM-adres",
     "embedModel": "Embedder-model",
     "apiKey": "API-sleutel (optioneel)",
-    "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)"
+    "attestation": "Ik heb geverifieerd dat deze enclave attested is (staat een niet-loopback vertrouwelijk adres toe)",
+    "attestation_remote": "Dit adres is mijn eigen machine met de Privatemode-proxy, bereikt over een versleutelde verbinding",
+    "match_cap_hint": {
+      "text": "Per persona, op dit apparaat. Daarna gaat matchen door zonder model, op gedeelde labels. 0 = het model beoordeelt geen berichten.",
+      "doc": "onder het veld voor de daglimiet bij de modelinstellingen"
+    }
   },
   "sharedWithMe": {
     "title": {
@@ -9551,6 +9681,18 @@
     "judge_unusable_notify_untitled": {
       "text": "Een model gaf een antwoord over een nieuw bericht, maar zonder reden waar deze telefoon iets mee kan; dat antwoord is weggelaten.",
       "doc": "dezelfde melding voor een bericht zonder tekst."
+    },
+    "judge_capped_one": {
+      "text": "Je model heeft vandaag {{count}} bericht beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "een keer per dag per persona, onder het bovenste bericht of in het nieuws: de daglimiet van het model is bereikt; matchen gaat door zonder model. {{count}} = de limiet (enkelvoud)"
+    },
+    "judge_capped_other": {
+      "text": "Je model heeft vandaag {{count}} berichten beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "dezelfde regel, {{count}} = de limiet (meervoud)"
+    },
+    "judge_capped": {
+      "text": "Je model heeft vandaag {{count}} berichten beoordeeld, je limiet per dag. Tot morgen komen de matches hier alleen uit gedeelde labels.",
+      "doc": "dezelfde regel zonder telvorm (terugval)"
     }
   },
   "mij": {
@@ -10083,7 +10225,7 @@
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "list_item": {
-      "text": "Lijstitem",
+      "text": "Lijstregel",
       "doc": "A \"+\" menu entry for the composable lists."
     },
     "ask": {
@@ -10153,6 +10295,22 @@
     "rules_acceptance_required": {
       "text": "Deze kring vraagt je eerst akkoord te gaan met de afspraken voordat je lid wordt.",
       "doc": "The admitting device refused the join because no accepted rules version rode the request (`rules-acceptance-required`). The wizard's consent step is the fix; a programmatic join must pass rulesAccepted."
+    },
+    "folio_no_pod": {
+      "text": "Er is op dit apparaat geen pod verbonden, dus er is op je pod niets gedaan.",
+      "doc": "A folio op that works on the pod (delete from pod, check on pod) refused: this device has no pod source attached. Nothing was changed."
+    },
+    "folio_not_built": {
+      "text": "Dat kan nog niet: een gedeeld bestand ophalen of bewaren is nog niet gebouwd. Er is niets opgehaald of bewaard.",
+      "doc": "folio's downloadFile / saveToMyPod refused: the cross-pod fetch and copy do not exist yet. Said instead of a success that did nothing."
+    },
+    "folio_not_on_pod": {
+      "text": "Dat bestand staat niet op je pod.",
+      "doc": "A folio pod op found no such file on the attached pod; nothing was changed."
+    },
+    "folio_bad_path": {
+      "text": "Dat pad wijst buiten je bestanden.",
+      "doc": "A folio op was given a path that climbs out of the folio folder; refused before any pod call."
     }
   },
   "firstRun": {
@@ -10160,9 +10318,9 @@
       "text": "Welkom bij Basis",
       "doc": "Eerste-start welkom: titel."
     },
-    "bullet_items": {
-      "text": "Taken, berichten en notities per kring.",
-      "doc": "Bullet 2."
+    "about": {
+      "text": "Basis is een app voor mensen die samen dingen doen: je praat met elkaar, houdt taken en lijsten bij, en vraagt en biedt hulp.",
+      "doc": "Eerste opening, onder de titel in beide shells: wat Basis is, in één gewone zin."
     },
     "start": {
       "text": "Start",
@@ -10172,13 +10330,9 @@
       "text": "Ik heb een herstelzin",
       "doc": "Secundaire knop → herstelzin invoeren."
     },
-    "notice_title": {
-      "text": "Herstellen kan na het starten",
-      "doc": "Fallback-melding titel."
-    },
-    "notice_body": {
-      "text": "Tik op Start om te beginnen; open daarna de chat (← chat) en gebruik /restore-from-mnemonic om je herstelzin in te laden.  Herstellen bij het opstarten komt in een latere update.",
-      "doc": "Fallback-melding tekst."
+    "restore_hint": {
+      "text": "Heb je een herstelzin? Kies Gewoon doorgaan en ga daarna naar Instellingen → Herstel → Herstellen met herstelzin.",
+      "doc": "De herstelregel van de eerste opening: web toont hem onder de deuren; de telefoon alleen als de host geen eigen herstel aansluit."
     }
   },
   "restart_required": {
@@ -10270,7 +10424,7 @@
     "intent_broken": "Nee, hij is kapot of gewist",
     "intent_lost": "Misschien, hij is kwijt of gestolen",
     "intent_adding": "Hij werkt nog, ik voeg deze toe",
-    "intent_hint": "Kapot of kwijt, de app doet hetzelfde: je oude telefoon telt niet meer als jou. Het verschil is alleen wat we je vertellen.",
+    "intent_hint": "Kapot of kwijt, de app doet hetzelfde: elk ander apparaat van je telt niet meer als jou, niet alleen de oude telefoon; een apparaat dat je nog gebruikt voeg je opnieuw toe. Het verschil is alleen wat we je vertellen.",
     "phrase_body": "Typ je herstelzin nog één keer om af te ronden.",
     "done_quiet": "Klaar. Dit is nu je telefoon.",
     "done_loud": "Klaar. Je oude telefoon kan in geen enkele kring meer als jou optreden. Wat hij al las blijft gelezen; nieuws bereikt hem niet meer.",
@@ -12750,6 +12904,10 @@
         "text": "Zo lang blijft dat bewaard (weken; 0 = altijd)",
         "doc": "A setting's label (projected from the parameter register)."
       },
+      "assistant_searchTopK": {
+        "text": "Hoeveel acties het model per zin krijgt (3 tot 20)",
+        "doc": "A setting's label (projected from the parameter register)."
+      },
       "notify_windowDays": {
         "text": "Hoe lang iets nieuws in je nieuws blijft (dagen)",
         "doc": "A setting's label (projected from the parameter register)."
@@ -12789,6 +12947,10 @@
       "notify_policy_role": {
         "text": "Melding: mijn rol in een kring veranderde",
         "doc": "A setting's label (projected from the parameter register)."
+      },
+      "match_judge_postsPerDay": {
+        "text": "Berichten die je model per dag mag beoordelen voor matches",
+        "doc": "A setting's label (projected from the parameter register): the daily cap of posts the person's own model judges, per persona; past it matching uses shared labels only."
       }
     },
     "opt": {

@@ -70,6 +70,10 @@ async function withholdClaim(page, consequence) {
   const en = row.first().locator('input[data-role="enabled"]');
   // The consequence only takes a value while the row is enabled — set it first, then withhold.
   if (!(await en.isChecked())) { await en.check(); await openAdvanced(page); }
+  // …and only while it is optional: an act the admin chose nothing for is 'required' since the 2026-12-30 decision
+  // (docs/decisions.md), its consequence select disabled. Make it optional first, as an admin now has to.
+  const free = row.first().locator('select[data-role="freedom"]');
+  if ((await free.inputValue()) !== 'optional') { await free.selectOption('optional'); await openAdvanced(page); }
   await row.first().locator('select[data-role="consequence"]').selectOption(consequence);
   await openAdvanced(page);   // a change re-renders the editor, folded again
   await en.uncheck();

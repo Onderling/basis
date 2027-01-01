@@ -26,7 +26,7 @@ describe('constants', () => {
   it('are the frozen ruling-Q3 vocabularies', () => {
     expect(FREEDOM_LEVELS).toEqual(['required', 'optional']);
     expect(OPT_OUT_CONSEQUENCES).toEqual(['greyed', 'hidden', 'limited']);
-    expect(DEFAULT_ROW).toMatchObject({ enabled: true, freedom: 'optional', consequence: 'greyed' });
+    expect(DEFAULT_ROW).toMatchObject({ enabled: true, freedom: 'required', consequence: 'greyed' });
   });
 });
 
@@ -34,7 +34,7 @@ describe('buildCapabilityMatrix', () => {
   it('one row per capability of enabled apps, defaults when the template is silent', () => {
     const rows = buildCapabilityMatrix(sources, { enabledApps: ['tasks', 'pinboard'] });
     const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
-    expect(byKey['tasks add task']).toMatchObject({ app: 'tasks', atom: 'add', noun: 'task', opId: 'addTask', enabled: true, freedom: 'optional', consequence: 'greyed' });
+    expect(byKey['tasks add task']).toMatchObject({ app: 'tasks', atom: 'add', noun: 'task', opId: 'addTask', enabled: true, freedom: 'required', consequence: 'greyed' });
     expect(byKey['pinboard add post']).toMatchObject({ opId: 'postRequest', enabled: true });
   });
 
@@ -62,7 +62,7 @@ describe('buildCapabilityMatrix', () => {
   it('ignores unknown freedom/consequence values (falls back to default)', () => {
     const template = { 'tasks add task': { freedom: 'whatever', consequence: 'sparkle' } };
     const row = buildCapabilityMatrix(sources, { template }).find((r) => r.key === 'tasks add task');
-    expect(row).toMatchObject({ freedom: 'optional', consequence: 'greyed' });
+    expect(row).toMatchObject({ freedom: 'required', consequence: 'greyed' });
   });
 });
 
@@ -102,6 +102,15 @@ describe('Slice 4 — member opt-outs narrow admin-template ∩ user-prefs', () 
     const keys = effectiveCapabilityKeys(sources, { template, optOuts: ['tasks add task', 'tasks complete task'] });
     expect(keys.has('tasks add task')).toBe(true);         // required — opt-out ignored
     expect(keys.has('tasks complete task')).toBe(false);   // optional — opted out → gone
+  });
+
+  it('an opt-out held at the default stays in force; only an admin\'s explicit required ends it', () => {
+    const held = effectiveCapabilityKeys(sources, { template: {}, optOuts: ['tasks complete task'] });
+    expect(held.has('tasks complete task')).toBe(false);
+    const row = buildCapabilityMatrix(sources, { template: {}, optOuts: ['tasks complete task'] }).find((r) => r.key === 'tasks complete task');
+    expect(row).toMatchObject({ freedom: 'required', optOutable: false, optedOut: true });
+    const required = effectiveCapabilityKeys(sources, { template: { 'tasks complete task': { freedom: 'required' } }, optOuts: ['tasks complete task'] });
+    expect(required.has('tasks complete task')).toBe(true);
   });
 
   it('no optOuts ⇒ pure admin template (Slices 1–2 behaviour)', () => {

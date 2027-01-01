@@ -297,6 +297,28 @@ stopped.
 
 What you do: do not type to a company's model what the company may not read, or set a model you run yourself.
 
+## What your own model reads of a circle's posts
+
+When a post arrives in a circle and shares no label with what you offer, look for or care about, your own model may
+read the post beside that one thing of yours, a hidden one included, and say whether they fit and why. Your phone then
+tells you, and shows it under the post on the board, with the model's own reason. This happens only on your device, only when you said yes to a model judging
+(setting a model yourself counts as that yes), only when your model runs on your own machine or on a confidential
+route this app checked, and only in a circle that is not set to "no model", which is a circle's default. A company's
+route is not used for this, and you cannot widen it yet. The post's author is not told. Another member's app may do
+otherwise with your posts: this is what this app does, not a lock.
+
+What you do: write in a circle as you would anywhere its members read; nothing you set keeps your posts from their
+own models.
+
+How many posts your model judges is yours to cap: 30 a day per persona by default, set where you set your model. Past
+it, matching goes on without the model, on shared labels only, until the next day, and you are told once. Each device
+counts its own posts, so with two devices your model can judge up to twice the cap.
+
+Two more limits of that count. The day is your device's own calendar day: moving its clock or its time zone forward
+starts a new day, and with it a new count. And the count is kept sealed with this device's key, which the app opens
+while it starts: a post judged before that key is open is counted only while the app runs, so closing and opening the
+app at that moment can let the model judge it again, uncounted.
+
 ## A test account may have to be made anew
 
 This is a test version. An account cannot be moved onto new recovery words: if your words are found or lost, the way

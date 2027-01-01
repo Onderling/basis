@@ -44,10 +44,12 @@ import { PLUS_MIDDLE, PLUS_MIDDLE_KEY, PLUS_MIDDLE_CHOICES } from './plusDial.js
 import { NOTIFY_WINDOW_KEY, NOTIFY_WINDOW_DAYS } from './readMarks.js';
 import { KEEP_DAYS_KEY, KEEP_DAYS } from './nearbyKept.js';
 import { OWN_RECORD_KEY, OWN_RECORD, OWN_KEEP_WEEKS_KEY, OWN_KEEP_WEEKS } from '../ownActions.js';
+import { ACT_SEARCH_TOP_K_KEY, ACT_SEARCH_TOP_K } from '../assistant/actSearchTopK.js';
 import { NOTIFY_POLICY_PARAMS } from './notifyBanner.js';
 import { ASSIGN_POLICY, ASSIGN_POLICY_KEY, NAMES_KEY, NAMES_POLICY, PASSED_KEY, PASSED_POLICY, PASSED_DAYS_KEY, PASSED_KEEP_DAYS, CANCEL_KEY, CANCEL_POLICY, REMINDERS_KEY, REMINDERS_DEFAULT, QUIET_KEY, QUIET_DEFAULT, USAGE_VISIBLE_KEY, USAGE_VISIBLE, MONTHLY_TOKEN_LIMIT_KEY, MONTHLY_TOKEN_LIMIT, ROLES_KEY, ROLES_PRESET, HOUSEHOLD_IN_APP_KEY, IN_APP_MODE, CALENDAR_FEED_KEY, CALENDAR_FEED_MODE, ASSIGN_POLICIES, NAMES_POLICIES, PASSED_POLICIES, CANCEL_POLICIES, REMINDERS_MODES, USAGE_VISIBILITY, ROLES_PRESETS, IN_APP_MODES, CALENDAR_FEED_MODES } from './botSettings.js';
 import { REMINDER_RULES_KEY, REMINDER_RULES_PARAM } from './reminderWords.js';
 import { JUDGE_DROP_SILENTLY_KEY } from '../core/handlers/driverMatchNotify.js';
+import { MATCH_JUDGE_PER_DAY_KEY, MATCH_JUDGE_PER_DAY } from './matchJudgeBudget.js';
 
 /**
  * The settable (kind:user) params basis governs — the worked-example cluster. Grows as more clusters migrate;
@@ -148,8 +150,13 @@ export const BASIS_USER_PARAMS = [
   // the person's own acts on this device: whether they are written (on), and for how many weeks (13; 0 keeps everything)
   { key: OWN_RECORD_KEY,                        scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: OWN_RECORD },
   { key: OWN_KEEP_WEEKS_KEY,                    scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: OWN_KEEP_WEEKS },
+  // how many acts the assistant's model is offered for a line, best first (the act search's top k; 3 to 20)
+  { key: ACT_SEARCH_TOP_K_KEY,                  scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.USER, default: ACT_SEARCH_TOP_K },
   // a model's match answer with no usable reason is dropped; off = the person is told, on = dropped without a word
   { key: JUDGE_DROP_SILENTLY_KEY,               scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: false },
+  // how many posts the person's own model judges a day for matching, each persona its own count on each device
+  // (matchJudgeBudget.js); past it the matching goes on with shared labels only. 0 = the model judges none.
+  { key: MATCH_JUDGE_PER_DAY_KEY,               scope: PARAM_SCOPE.AGENT,  kind: PARAM_KIND.USER, default: MATCH_JUDGE_PER_DAY },
   // which kinds of news show a banner while the app is open (banner · list · off), one setting per kind
   ...NOTIFY_POLICY_PARAMS,
   // How much a door's assistant remembers of a person's conversation when they have not chosen (off · short · long);

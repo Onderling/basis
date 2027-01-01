@@ -15,6 +15,7 @@
 import { resolveCircleLlm } from './llmPicker.js';
 import { scopeCatalogueToApps } from './circleCatalogueScope.js';
 import { splitRecentTurns } from './circleMemory.js';
+import { fenceModelPicks } from './modelPickFence.js';
 
 /**
  * @param {object} a
@@ -147,13 +148,22 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
           if (remembered.context.length) context = [...remembered.context, ...(Array.isArray(context) ? context : [])];
           // Part D — scope the LLM's tool list to the circle's apps. Gate/dispatch unaffected.
           const scopedCatalogue = scopeCatalogueToApps(getCatalogue(), circlePolicy?.apps);
+          // THE FENCE: a model's pick runs only when it was offered for this line (the interpreter says which ids it
+          // offered; one that does not is held to this catalogue). Every interpretation below, its read-before-act
+          // too, passes it before anything is looked at or run; what it took out is told to the no-match path.
+          let refused = [];
+          const pick = async (words, opts) => {
+            const out = fenceModelPicks(await interpret(words, opts), scopedCatalogue);
+            refused = [...refused, ...out.refused, ...(Array.isArray(out.cmd?.refused) ? out.cmd.refused : [])];
+            return out.cmd;
+          };
           let cmd = null;
           try {
             // `ctx.history` carries a follow-up's prior turns (the bot's question + the original ask) so a
             // bare answer ("shopping") resolves against what was just asked. interpret threads it as messages.
             // A follow-up's own history (the bot's question + the ask) wins: it already carries those turns.
             const history = Array.isArray(ctx?.history) ? ctx.history : (remembered.history.length ? remembered.history : undefined);
-            cmd = await interpret(modelText, { ...slowFor(ctx), catalogue: scopedCatalogue, llm, context, history });   // → {opId,args,partial?}|{reply}|{partial}|null
+            cmd = await pick(modelText, { ...slowFor(ctx), catalogue: scopedCatalogue, llm, context, history });   // → {opId,args,partial?}|{reply}|{partial}|null
           } catch (err) {
             // Smart chat is configured but the endpoint is UNREACHABLE (server down). Reply in plain
             // words ("basic mode") rather than failing the turn — buttons + commands still work.
@@ -169,7 +179,7 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
           // not do that" (walk 2026-09-30: three "→ halfvolle melk ✓" lines, and nothing had changed).
           if (cmd && !cmd.opId && typeof cmd.reply === 'string' && !ranByRule && claimsResult(cmd.reply)) {
             const history = Array.isArray(ctx?.history) ? ctx.history : (remembered.history.length ? remembered.history : undefined);
-            const again = await interpret(modelText, { ...slowFor(ctx), catalogue: scopedCatalogue, llm, context: [...(Array.isArray(context) ? context : []), NO_CLAIM_RETRY], history }).catch(() => null);
+            const again = await pick(modelText, { ...slowFor(ctx), catalogue: scopedCatalogue, llm, context: [...(Array.isArray(context) ? context : []), NO_CLAIM_RETRY], history }).catch(() => null);
             if (again && (again.opId || (typeof again.reply === 'string' && again.reply && !claimsResult(again.reply)))) cmd = again;
             else {
               await noMatch({ notDone: true });
@@ -182,7 +192,7 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
             const line = readLine(cmd, seen, { itemsOnly: outside });
             if (line) {
               const history = Array.isArray(ctx?.history) ? ctx.history : (remembered.history.length ? remembered.history : undefined);
-              const again = await interpret(modelText, { ...slowFor(ctx), catalogue: scopedCatalogue, llm, context: [...(Array.isArray(context) ? context : []), line, READ_THEN_ACT], history }).catch(() => null);
+              const again = await pick(modelText, { ...slowFor(ctx), catalogue: scopedCatalogue, llm, context: [...(Array.isArray(context) ? context : []), line, READ_THEN_ACT], history }).catch(() => null);
               if (again && again.opId && !isRead(scopedCatalogue, again.opId)) cmd = again;
             }
           }
@@ -201,7 +211,8 @@ export function createCircleDispatch({ catalogue, policy, userDefault, llmProvid
           // shell falls back to its generic "couldn't turn that into an action" via onNoMatch.
           const reply = cmd && typeof cmd.reply === 'string' && cmd.reply ? cmd.reply : null;
           const partial = !reply && cmd?.partial === true;   // every call was cut off: ask for it again
-          if (typeof onNoMatch === 'function') { await noMatch(reply ? { reply } : partial ? { partial: true } : undefined); return reply ? { via: 'llm-reply', reply } : { via: 'llm-nomatch' }; }
+          // the model named only ops it was not offered: nothing ran, and the door is told which (no reply is shown)
+          if (typeof onNoMatch === 'function') { await noMatch(reply ? { reply } : partial ? { partial: true } : refused.length ? { refused } : undefined); return reply ? { via: 'llm-reply', reply } : refused.length ? { via: 'llm-refused', refused } : { via: 'llm-nomatch' }; }
           // couldn't map it to a command → fall through to the sink.
         } else {
           // Smart chat is OFF (not configured / circle opted out). The bot was addressed with free text the

@@ -201,22 +201,90 @@ export function makeShareGrantHook({ sharing, resourceUriFor, mode = 'read', sea
       : (recipient ? [recipient] : []);
     if (who.length === 0) throw new Error('makeShareGrantHook: at least one recipient is required to grant');
 
-    for (const agent of who) {
-      await sharing.grant({ resourceUri, agent, modes: [mode] });
-    }
-
-    // Optional re-seal so the (new) recipient can open the envelope at rest. Group-key postures skip this
-    // (recipient already holds the key via the roster). The recipients' SEALING PUBLIC KEYS (,
-    // resolved by the share op against the TARGET circle's roster) arrive as `recipientKeys` and are handed
-    // to the injected `seal` so it wraps to keys, not WebIDs.
-    if (typeof seal === 'function' && item && ref && stores && typeof stores.getStore === 'function') {
-      const keys = Array.isArray(recipientKeys) ? recipientKeys.filter(Boolean) : [];
-      const sealed = await seal(item, { recipient: who[0], recipients: who, recipientKeys: keys, ref });
-      if (sealed && sealed !== item) {
-        await stores.getStore(ref.sourceCircle).put({ ...sealed, id: ref.sourceId });
+    // WHO HELD READ ALREADY (an earlier share): a failed share takes back only the grants it made itself.
+    // No `list` on the surface → unknown: nothing is taken back, everyone this share reached is named instead.
+    const heldRead = typeof sharing.list === 'function'
+      ? await readHolders(({ candidates }) => aclHolders(sharing, resourceUri, candidates, mode), ref, who)
+      : null;
+    let attempted = 0;
+    try {
+      for (const agent of who) {
+        attempted += 1;   // counted before the call: a grant that throws may have landed
+        await sharing.grant({ resourceUri, agent, modes: [mode] });
       }
+
+      // Optional re-seal so the (new) recipient can open the envelope at rest. Group-key postures skip this
+      // (recipient already holds the key via the roster). The recipients' SEALING PUBLIC KEYS (,
+      // resolved by the share op against the TARGET circle's roster) arrive as `recipientKeys` and are handed
+      // to the injected `seal` so it wraps to keys, not WebIDs. A seal that fails fails the share: its grants go back.
+      if (typeof seal === 'function' && item && ref && stores && typeof stores.getStore === 'function') {
+        const keys = Array.isArray(recipientKeys) ? recipientKeys.filter(Boolean) : [];
+        const sealed = await seal(item, { recipient: who[0], recipients: who, recipientKeys: keys, ref });
+        if (sealed && sealed !== item) {
+          await stores.getStore(ref.sourceCircle).put({ ...sealed, id: ref.sourceId });
+        }
+      }
+    } catch (cause) {
+      throw withStillGranted(cause, await takeBackRead({ sharing, resourceUri, mode, heldRead, who: who.slice(0, attempted) }));
     }
   };
+}
+
+/**
+ * A FAILED SHARE TAKES BACK WHAT IT GAVE, and only that (both grant hooks). `heldRead` is who held ACP read on the
+ * resource before the share began (an earlier share's grant, which stays); null = it could not be known, so nothing is
+ * taken back and everyone the share reached is named. The result is `stillGranted`: the WebIDs the share may have
+ * granted and could not take back, which the caller keeps on record (shareIntoAudience keeps them on the ref).
+ */
+async function readHolders(holdersOf, ref, who) {
+  if (typeof holdersOf !== 'function') return new Set();   // no way to ask: nobody is taken as a prior holder
+  // A read that fails refuses the share before any grant: without it a take-back could strip an earlier share's grant.
+  try { return new Set(await holdersOf({ ref, candidates: who })); }
+  catch (cause) { throw withStillGranted(cause, []); }
+}
+
+/** The agents among `candidates` holding `mode` on `resourceUri`, from the pod's own access record. */
+async function aclHolders(sharing, resourceUri, candidates, mode = 'read') {
+  const who = [...new Set((Array.isArray(candidates) ? candidates : []).filter((w) => typeof w === 'string' && w))];
+  if (who.length === 0) return [];
+  const rows = await sharing.list({ resourceUri, agentsToQuery: who });
+  return [...new Set((Array.isArray(rows) ? rows : [])
+    .filter((g) => g?.subject === 'agent' && Array.isArray(g.modes) && g.modes.includes(mode) && who.includes(g.agent))
+    .map((g) => g.agent))];
+}
+
+// a revoke of a grant that never landed changes nothing: the pod says so, and there is nothing left to take back
+const nothingToRevoke = (e) => e?.code === 'SHARING_REVOKE_NOOP';
+
+async function takeBackRead({ sharing, resourceUri, mode, heldRead, who }) {
+  const mine = [...new Set(who)].filter((a) => !heldRead?.has(a));
+  if (heldRead === null || typeof sharing.revoke !== 'function') return mine;
+  const still = [];
+  for (const agent of mine) {
+    try { await sharing.revoke({ resourceUri, agent, modes: [mode] }); }
+    catch (e) { if (!nothingToRevoke(e)) still.push(agent); }
+  }
+  return still;
+}
+
+async function takeBackCanonical({ canonicalShare, ref, base, heldKeys, heldRead, who, keys }) {
+  // what this share added: the read of whoever did not hold it, the key wrap of whoever held neither
+  const mine = who.map((a, i) => ({ agent: a, key: keys[i] })).filter(({ agent }) => !heldRead.has(agent));
+  const revokedKeys = [...new Set(mine.map(({ key }) => key).filter((k) => k && !heldKeys.has(k)))];
+  const still = [];
+  for (const { agent } of mine) {
+    // the REMOVE-list (only the keys this share added), so a concurrent grant by another share stays; the keep-list
+    // is the fallback for when every key was held already (the substrate rotates to it only then)
+    try { await canonicalShare.revoke({ recipient: agent, revokedKeys: revokedKeys.length ? revokedKeys : undefined, remainingRecipients: [...base], ref }); }
+    catch (e) { if (!nothingToRevoke(e)) still.push(agent); }
+  }
+  return [...new Set(still)];
+}
+
+function withStillGranted(cause, stillGranted) {
+  const err = cause instanceof Error ? cause : new Error(String(cause));
+  err.stillGranted = stillGranted;
+  return err;
 }
 
 /**
@@ -246,9 +314,12 @@ export function makeShareGrantHook({ sharing, resourceUriFor, mode = 'read', sea
  *        given the WebIDs being revoked, return the sealing keys that should KEEP the key — i.e. every current
  *        holder MINUS the revokee(s). Lets a revoke evict exactly the named party instead of rotating to the
  *        roster and collaterally evicting unrelated out-of-circle grantees. Absent → `currentRecipients`.
+ * @param {(a:{ref:object, candidates:string[]})=>Promise<string[]>} [opts.holdersOf]  who among the recipients holds ACP
+ *        read on the item already (an earlier share), read before the first grant so a failed share takes back only
+ *        its own grants. Absent → nobody is taken as a prior holder.
  * @returns {{ onShare: Function, revoke: Function }}
  */
-export function makeCanonicalShareHook({ canonicalShare, currentRecipients, grantRecipients, revokeRecipients, revokedKeysFor } = {}) {
+export function makeCanonicalShareHook({ canonicalShare, currentRecipients, grantRecipients, revokeRecipients, revokedKeysFor, holdersOf } = {}) {
   if (!canonicalShare || typeof canonicalShare.share !== 'function' || typeof canonicalShare.revoke !== 'function') {
     throw new Error('makeCanonicalShareHook: a canonicalShare with { share, revoke } is required');
   }
@@ -276,16 +347,37 @@ export function makeCanonicalShareHook({ canonicalShare, currentRecipients, gran
       const who = recipientsOf(recipient, recipients);
       if (who.length === 0) throw new Error('makeCanonicalShareHook: at least one recipient is required to grant');
       const keys = Array.isArray(recipientKeys) ? recipientKeys : [];
+      // ALL OR NOTHING: every recipient's key is checked BEFORE the first grant, so one keyless person never
+      // leaves the ones before them granted and the share failed.
+      const keyless = who.filter((_, i) => !keys[i]);
+      if (keyless.length) {
+        const err = new Error('makeCanonicalShareHook: a sealing public key is required per recipient');
+        err.code = 'share-recipient-no-key';
+        err.missing = keyless;
+        err.stillGranted = [];   // refused before any grant: nobody holds anything from this share
+        throw err;
+      }
       // Seed the roster with the origin circle's existing recipients so each grant re-wraps to them + the new
       // recipient; accumulate each newly-granted key so a multi-recipient share doesn't drop earlier grantees.
-      const roster = [...(await grantBaseKeys())];
-      for (let i = 0; i < who.length; i += 1) {
-        const recipientKey = keys[i];
-        if (!recipientKey) throw new Error('makeCanonicalShareHook: a sealing public key is required per recipient');
-        // Snapshot the roster per grant (a copy, not the mutable accumulator) so the substrate re-wraps the
-        // group key to exactly the recipients granted SO FAR + this one.
-        await canonicalShare.share({ recipient: who[i], recipientKey, currentRecipients: [...roster], ref });
-        roster.push(recipientKey);
+      const base = [...(await grantBaseKeys())];
+      // WHO HELD IT ALREADY, read before the first grant: their key (the grant base) and their ACP read (an earlier
+      // share). A failed share takes back only what IT gave, never a grant another share made.
+      const heldKeys = new Set(base);
+      const heldRead = await readHolders(holdersOf, ref, who);
+      const roster = [...base];
+      let attempted = 0;
+      try {
+        for (let i = 0; i < who.length; i += 1) {
+          attempted = i + 1;   // counted BEFORE the call: a grant that throws may have written its key wrap already
+          // Snapshot the roster per grant (a copy, not the mutable accumulator) so the substrate re-wraps the
+          // group key to exactly the recipients granted SO FAR + this one.
+          await canonicalShare.share({ recipient: who[i], recipientKey: keys[i], currentRecipients: [...roster], ref });
+          roster.push(keys[i]);
+        }
+      } catch (cause) {
+        throw withStillGranted(cause, await takeBackCanonical({
+          canonicalShare, ref, base, heldKeys, heldRead, who: who.slice(0, attempted), keys: keys.slice(0, attempted),
+        }));
       }
     },
     // REVOKE — rotate the group key to the REMAINING recipients (the origin roster keeps access) + ACP-revoke
@@ -352,9 +444,22 @@ export function makeCircleShareEnforcement({ sharing, resourceUriFor, recipient,
     resealsInPlace: typeof seal === 'function',
   };
   if (canonicalShare) {
-    const canon = makeCanonicalShareHook({ canonicalShare, currentRecipients, grantRecipients, revokeRecipients, revokedKeysFor });
+    const holdersOf = async ({ ref, candidates } = {}) => {
+      const resourceUri = resourceUriFor(ref);
+      if (!resourceUri) throw new Error('makeCircleShareEnforcement: no resource for this share');
+      return aclHolders(sharing, resourceUri, candidates, mode);
+    };
+    const canon = makeCanonicalShareHook({ canonicalShare, currentRecipients, grantRecipients, revokeRecipients, revokedKeysFor, holdersOf });
     out.onShareCanonical = canon.onShare;
     out.revokeCanonical  = canon.revoke;
+    // WHO HOLDS THE GRANT NOW, among `candidates` (WebIDs): the pod's own access record on the canonical resource. The
+    // pod cannot list every agent, so the caller names whom to ask (whom the share granted, and who might hold it). A
+    // read that fails throws: a stop must never take "nobody answered" for "nobody holds it".
+    out.grantHoldersOf = async ({ ref, candidates } = {}) => {
+      const who = [...new Set((Array.isArray(candidates) ? candidates : []).filter((w) => typeof w === 'string' && w))];
+      if (who.length === 0) return [];
+      return holdersOf({ ref, candidates: who });
+    };
   }
   return out;
 }

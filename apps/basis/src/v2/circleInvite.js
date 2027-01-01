@@ -20,6 +20,7 @@ import { encodeMembershipCodeUrl } from '../core/wizards/createGroupState.js';
 import { isPodUrl, isRelayUrl } from './connectionPoints.js';
 import { initialState, decodeInvite, finalSubmit, existingSelvesFrom, setLinkChoice, setPersona } from '../core/wizards/joinGroupState.js';
 import { rulesDocFromAnswer } from './circleRules.js';
+import { redeemMayAskOverNkn } from '../core/handlers/groupRedeem.js';
 
 /**
  * Build a `onderling-invite://` URI for an EXISTING circle so the admin can show it as a QR.
@@ -136,7 +137,8 @@ export async function buildCircleInviteUri({ callSkill, circleId, adminPeerAddr 
     // embed the freedom template so the joiner can review + opt out at join.
     ...(capabilities && typeof capabilities === 'object' && !Array.isArray(capabilities) && Object.keys(capabilities).length
       ? { capabilities } : {}),
-    ...(Array.isArray(apps) && apps.length ? { apps } : {}),
+    // as set: an empty list (every app off) travels as [] and means none; absent means every app (circleAppsNarrowing)
+    ...(Array.isArray(apps) ? { apps } : {}),
     // Fold-in phase C — only ever embedded as an explicit true; false/null stays absent.
     ...(offeringsMatching === true ? { offeringsMatching: true } : {}),
     // NKN+pod circle (2026-07-28) — the circle's shared store is its meeting place, and the pod host can
@@ -165,8 +167,13 @@ export async function buildCircleInviteUri({ callSkill, circleId, adminPeerAddr 
     // without telling them anything they need. It rides the RETURN value, for the admin's own screen.
     ...(maxRedemptions  != null ? { maxRedemptions }  : {}),
     ...(redemptionsUsed != null ? { redemptionsUsed } : {}),
-    // the admin's own screen says NKN stays on until this invite ends (never on the wire)
-    ...(nknKeptOn ? { nknKeptOn: true } : {}),
+    // the admin's own screen says NKN stays on until this invite ends (never on the wire), and who can join over it:
+    // a join over NKN reaches only a circle that keeps a shared pod (`redeemMayAskOverNkn`; the admin refuses the rest
+    // with `circle-cannot-reach-you`), so with no pod the line says nobody can join with this invite
+    ...(nknKeptOn ? {
+      nknKeptOn: true,
+      nknNotice: redeemMayAskOverNkn({ podBacked: podBacked === true && isPodUrl(podUrl) }) ? 'circle.invite.nkn_kept_on' : 'circle.invite.nkn_kept_on_no_pod',
+    } : {}),
     // …and that the invite names no relay: nobody can join it over the Nearby room or the same Wi-Fi (a join leaves as
     // the joiner's circle address, which a local network does not carry); the announcer's screen says so
     ...(isRelayUrl(relayUrl) ? {} : { noRelayPoint: true }),
@@ -241,6 +248,8 @@ export async function joinCircleFromInvite({
       error:    out?.submitError || out?.submitErrorReason || 'join-failed',
       reason:   out?.submitErrorReason ?? 'join-failed',
       ...(out?.submitErrorKey ? { errorKey: out.submitErrorKey } : {}),
+      // the admin did not answer and the device asks again by itself (joinReask.js): the join may still stand
+      ...(out?.reasking === true ? { reasking: true } : {}),
     };
   }
   return { ok: true, circleId: result.groupId, message: result.message, handle: result.handle };

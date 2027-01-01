@@ -26,7 +26,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `transport-mode` | submit | · | ✅ | ✅ | · | · | · | · | hand-built |  |
 |  | `transports` | list | read | ✅ | ✅ | · | · | · | · | · |  |
 |  | `remove-everything-here` | remove-everything-here | · | · | · | · | · | · | · | · |  |
-|  | `settings` | list | read | ✅ | ✅ | · | · | ✅ | · | generated |  |
+|  | `settings` | update | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
 |  | `mute` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
 |  | `unmute` | add | · | ✅ | ✅ | · | · | ✅ | · | generated |  |
 |  | `muted` | list | read | ✅ | ✅ | · | · | · | · | · |  |
@@ -352,7 +352,7 @@ _chat = LLM tool · slash = /command · gate = deterministic NL verbs · web/mob
 |  | `addToolbox` | add-toolbox | · | · | · | · | · | · | · | · |  |
 |  | `removeToolbox` | remove-toolbox | · | · | · | · | · | · | · | · |  |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **totals** | 347 ops | | 121 | 223 | 193 | 29 | 10 | 138 | 70 | 7 hand-built | |
+| **totals** | 347 ops | | 120 | 223 | 193 | 29 | 10 | 138 | 70 | 7 hand-built | |
 
 ### Flows
 

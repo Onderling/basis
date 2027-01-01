@@ -36,7 +36,8 @@ async function phoneTab(pred, tries = 12) {
     if (await pred()) return true;
     await new Promise((r) => setTimeout(r, 4000));
     await tapSoon(by.id('circle-detail-tab-conversation')).catch(() => {});
-    await tapSoon(by.id('circle-detail-tab-tasks')).catch(() => {});
+    await tapSoon(by.id('circle-detail-tab-items')).catch(() => {});
+    await tapSoon(by.id('circle-detail-kind-tasks'), 5_000).catch(() => {});   // no row of kinds when tasks is the only one
     await soon(by.id('circle-detail-taken'), 20_000).catch(() => {});
   }
   return false;
@@ -61,7 +62,8 @@ describe("a circle's tasks on the phone — a real second person over the relay"
 
   it("adds a task on the circle's Tasks tab, and Bram holds it, open", async () => {
     await tapSoon(by.id(`circle-tile-${ready.circleId}`));
-    await tapSoon(by.id('circle-detail-tab-tasks'), 60_000);
+    await tapSoon(by.id('circle-detail-tab-items'), 60_000);
+    await tapSoon(by.id('circle-detail-kind-tasks'), 5_000).catch(() => {});
     await soon(by.id('circle-detail-taken'), 20_000);
     await tapSoon(by.id('circle-taken-add'));
     await soon(by.id('op-page-field-text'), 20_000);

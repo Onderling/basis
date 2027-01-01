@@ -12,12 +12,23 @@ function mount() { const el = document.createElement('div'); document.body.appen
 const presetValues = (el) => [...el.querySelectorAll('input[type=radio][name=user-llm-preset]')].map((r) => r.value);
 
 describe('renderUserLlmSettings — preset + endpoint config', () => {
-  it('renders the 4 route presets with the current one checked', () => {
+  it('renders the route presets (both Privatemode proxies) with the current one checked', () => {
     const el = mount();
     renderUserLlmSettings(el, { current: { preset: 'local-ollama' }, t });
-    expect(presetValues(el)).toEqual(['off', 'local-ollama', 'confidential-proxy', 'openai-compatible']);
+    expect(presetValues(el)).toEqual(['off', 'local-ollama', 'confidential-proxy', 'confidential-proxy-remote', 'openai-compatible']);
     expect(el.querySelector('input[value=local-ollama]').checked).toBe(true);
     expect(el.querySelector('input[value=off]').checked).toBe(false);
+  });
+
+  it('each Privatemode preset says which is safer; the proxy on another machine shows no address, only what goes there', () => {
+    const el = mount();
+    renderUserLlmSettings(el, { current: { preset: 'confidential-proxy-remote' }, t });
+    const notes = [...el.querySelectorAll('.cc-user-llm__note')].map((n) => n.textContent);
+    expect(notes).toEqual(['circle.userLlm.presetNote.confidential-proxy', 'circle.userLlm.presetNote.confidential-proxy-remote']);
+    const addr = el.querySelector('.cc-user-llm__field input[type=text]');
+    expect(addr.value).toBe('');
+    expect(addr.placeholder).toBe('circle.userLlm.remoteAddress_ph');
+    expect(el.querySelector('.cc-user-llm__attest span').textContent).toBe('circle.userLlm.attestation_remote');
   });
 
   it('defaults to off for a missing/invalid preset', () => {

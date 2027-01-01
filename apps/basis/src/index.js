@@ -151,7 +151,7 @@ export {
   isValidCircleAddressAnnounceEnvelope, makeCircleAddressAnnouncePeerHandler,
 } from './v2/circleAddressAnnounce.js';
 // per-circle bottom tabs derived from policy.features (v2 §1).
-export { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureActionLabelKey, featureTabId, featureForTabId } from './v2/circleTabs.js';
+export { buildCircleTabs, DEFAULT_CIRCLE_TAB, featureActionLabelKey, featureTabId, featureForTabId, itemsTabTarget, itemsKindsRow, openTabView, tabViewOn } from './v2/circleTabs.js';
 // δ.2 — per-message delivery state (pending / sent / failed) for the
 // optimistic circle chat send.  Sibling of the in-memory EventLog;
 // read at bubble render time so users can see fan-out status + retry
@@ -174,7 +174,7 @@ export { circleReplyText, circleReplySaid } from './v2/circleReply.js';
 // chat, hidden on multi-person circles (web ≡ mobile; one shared decision).
 export { oneToOneBotLabel } from './v2/botChat.js';
 // Part D — scope a circle's catalogue to its apps (drops basis infra ops like /me); web + mobile.
-export { scopeCatalogueToApps } from './v2/circleCatalogueScope.js';
+export { scopeCatalogueToApps, circleAppsOn, circleAppsNarrowing, circleCatalogueApps } from './v2/circleCatalogueScope.js';
 // E3 — shared record-panel auto-refresh helpers (web EventRouter + mobile post-mutation).
 export {
   REFRESHABLE_VERBS, panelMatchesItemRef, itemRefFromReply, collectStalePanels,

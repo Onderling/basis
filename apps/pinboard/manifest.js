@@ -195,7 +195,7 @@ export const pinboardManifest = {
       ],
       surfaces: {
         chat:  {
-          hint: 'Post an ask, an offer or something to lend (text, intent) to the circle; every member sees it. dueAt (epoch ms): when a lend comes back.',
+          hint: 'Post an ask, an offer or something to lend (text, intent) to the circle; every member sees it, or only the ones named. dueAt (epoch ms): when a lend comes back.',
           followUps: [
             // demo — same-app follow-up: after posting, suggest viewing
             // the feed.  Folded in from the former mockPinboardManifest.
@@ -1104,15 +1104,15 @@ export const pinboardManifest = {
       surfaces: { chat: { hint: "Where this person's data actually rests (their pod, or this device) — not a place in the world." } , ui: { control: 'page' } },
     },
 
-    // ── Who you are, per circle ─────────────────────────────────────
-    // A handle is per-circle by design: the same person can be "anne" in one circle and "a.dijkstra"
-    // in another, and nothing links the two. That is why listMyHandles is plural.
+    // ── Who you are in your circles ───────────────────────────────────
+    // A person has ONE handle: setMyHandle writes one name, used in every circle they are in, and refuses it
+    // when a bot in any of those circles has that name. listMyHandles lists the circles it is joined under.
     {
       id:   'setMyHandle', visibility: 'authenticated', verb: 'set',
       writes: { scope: 'circle', what: 'preference' },
       params: [{ name: 'handle', kind: 'string', required: true, ...STR_NONEMPTY }],
       surfaces: {
-        chat: { hint: 'Set the name (handle) this person goes by in all their circles; refused only when a bot in one of them has that name.' },
+        chat: { hint: 'Set the name (handle) this person goes by in all their circles; refused when it is not a valid handle or when a bot in one of them has that name.' },
         ui:   { control: 'button' },
       },
     },
@@ -1735,7 +1735,7 @@ export const pinboardManifest = {
         { name: 'to',         kind: 'object' },
       ],
       surfaces: {
-        internal: true,   // machinery: relays a statement already made and signed; no person asks for it, no surface ranks it
+        internal: true,   // machinery: carries a file's bytes, already sealed for the circle, to its members; no person asks for it, no surface ranks it
       },
     },
     {
@@ -1763,7 +1763,7 @@ export const pinboardManifest = {
         { name: 'ts',         kind: 'number' },
       ],
       surfaces: {
-        internal: true,   // machinery: relays a statement already made and signed; no person asks for it, no surface ranks it
+        internal: true,   // machinery: signs a recipe and fans it out to the circle's members; no person asks for it, no surface ranks it
       },
     },
     {
@@ -1779,7 +1779,7 @@ export const pinboardManifest = {
         { name: 'ts',             kind: 'number' },
       ],
       surfaces: {
-        internal: true,   // machinery: relays a statement already made and signed; no person asks for it, no surface ranks it
+        internal: true,   // machinery: fans out address announcements, each with its own proof, to the members; no person asks for it, no surface ranks it
       },
     },
     {

@@ -92,7 +92,7 @@ describe('the window', () => {
     expect(read('../src/screens/v2/CircleLauncherScreen.js')).not.toMatch(/alertConfirmPresenter/);
     for (const f of ['CircleDetailScreen.js', 'CircleAdminPanelScreen.js']) {
       const s = read(`../src/screens/v2/${f}`);
-      expect(s, f).toMatch(/present: windowConfirmPresenter,/);
+      expect(s, f).toMatch(/present(Confirm)?: windowConfirmPresenter,/);   // the circle bot hands it to the shared ready dispatch
       expect(s, f).not.toMatch(/alertConfirmPresenter/);
     }
   });

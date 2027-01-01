@@ -3,8 +3,8 @@
  *
  * The cover (#start-line) is in the page itself, so it shows from the first paint, before any module runs. The app
  * calls `landStartLine(bar)` when the first screen with the tab bar is painted, and `startScreenReady()` once its first
- * circle read through the agent is done (kept or failed); with both (the shared gate, createStartLanding, as on the
- * phone) the line runs out, sinks onto the bar's top edge and the cover goes. `leaveStartLine()` is for a start whose first screen has no bar (the lock, the first
+ * circle read through the agent is done (kept or failed); with both, or START_LINE_READY_WAIT_MS after the bar (the
+ * shared gate, createStartLanding, as on the phone), the line runs out, sinks onto the bar's top edge and the cover goes. `leaveStartLine()` is for a start whose first screen has no bar (the lock, the first
  * open, the start-over page): the cover goes at once. Either happens once; a start that says neither loses the cover
  * after START_LINE_WAIT_MS. Paint only: what moves where, and when it does not move, is the shared file's.
  */

@@ -6,11 +6,11 @@
  * both land through it, and both apps tell it when the first read is done (`startScreenReady`, seam in
  * scripts/shell-seams.mjs).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createStartLanding } from '../../src/v2/startLine.js';
+import { START_LINE_READY_WAIT_MS, createStartLanding } from '../../src/v2/startLine.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..', '..', '..');
@@ -40,6 +40,54 @@ describe('createStartLanding: the one moment the line lands', () => {
     g.bar(null); g.bar(100); g.bar(110);
     g.ready();
     expect(landed).toEqual([110]);
+  });
+});
+
+describe('createStartLanding: the first screen gets a short wait for its content, not the whole boot', () => {
+  it('with the bar there and no content yet, it lands START_LINE_READY_WAIT_MS after the bar, once, on the last bar', () => {
+    vi.useFakeTimers();
+    try {
+      const landed = [];
+      const g = createStartLanding((bar) => landed.push(bar));
+      g.bar(120);
+      vi.advanceTimersByTime(START_LINE_READY_WAIT_MS - 1);
+      expect(landed).toEqual([]);
+      g.bar(125);   // a later layout of the bar: the landing takes the last one, the wait does not start again
+      vi.advanceTimersByTime(1);
+      expect(landed).toEqual([125]);
+      g.ready();
+      vi.advanceTimersByTime(START_LINE_READY_WAIT_MS * 2);
+      expect(landed).toEqual([125]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('content before the wait ends lands at once, and the wait then does nothing', () => {
+    vi.useFakeTimers();
+    try {
+      const landed = [];
+      const g = createStartLanding((bar) => landed.push(bar));
+      g.bar(120);
+      vi.advanceTimersByTime(10);
+      g.ready();
+      expect(landed).toEqual([120]);
+      vi.advanceTimersByTime(START_LINE_READY_WAIT_MS * 2);
+      expect(landed).toEqual([120]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('no bar, no landing: the wait starts at the bar, not at the gate', () => {
+    vi.useFakeTimers();
+    try {
+      const landed = [];
+      createStartLanding((bar) => landed.push(bar));
+      vi.advanceTimersByTime(START_LINE_READY_WAIT_MS * 10);
+      expect(landed).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('the wait is short: the logo does not stand through the agent\'s boot (the start\'s target is 2 s in all)', () => {
+    expect(START_LINE_READY_WAIT_MS).toBeGreaterThan(0);
+    expect(START_LINE_READY_WAIT_MS).toBeLessThanOrEqual(500);
   });
 });
 

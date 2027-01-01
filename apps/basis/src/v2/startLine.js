@@ -20,6 +20,12 @@ export const START_LINE_MS = param({ key: 'display.startLineMs', scope: PARAM_SC
  * says nothing.
  */
 export const START_LINE_WAIT_MS = param({ key: 'display.startLineWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 6000 });
+/**
+ * How long the logo waits, once the first screen with the bar is laid out, for that screen's content (the first circle
+ * read through the agent). The read waits for the agent's whole boot, about 2 s on the Fairphone (2027-01-01: the logo
+ * stood 5.3 s in all), so the line lands on the screen as it is by then and the content comes in on it.
+ */
+export const START_LINE_READY_WAIT_MS = param({ key: 'display.startLineReadyWaitMs', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 300 });
 
 /**
  * From where in the move taps reach the screen (0 to 1). Until then the paper hides the screen, so a tap would land on
@@ -47,24 +53,31 @@ export const START_LOGO_PHONE_DISC = 108;
 
 /**
  * WHEN the line lands, the same on every shell: once the tab bar is laid out AND the first screen has its content (the
- * first circle read through the agent, kept or failed). Until then the logo stays: the screen under it is still empty,
- * and its first full render is the heaviest frame of the start, so the line moves over a screen already drawn. A shell
- * tells the gate both (`bar` with what its landing needs, the bar's top or the bar itself; `ready`) and the gate calls
- * `land` once, with the last bar it was told. A start whose first screen has no bar never lands: the shell lets the
- * logo go itself.
+ * first circle read through the agent, kept or failed), or START_LINE_READY_WAIT_MS after the bar, whichever is first.
+ * The content is waited for a moment so the line moves over a screen already drawn; not for the agent's whole boot,
+ * which would keep the logo standing for seconds. A shell tells the gate both (`bar` with what its landing needs, the
+ * bar's top or the bar itself; `ready`) and the gate calls `land` once, with the last bar it was told. A start whose
+ * first screen has no bar never lands: the shell lets the logo go itself.
  * @param {(bar: any) => void} land
+ * @param {{ readyWaitMs?: number, setTimeout?: Function }} [o]
  */
-export function createStartLanding(land) {
+export function createStartLanding(land, { readyWaitMs = START_LINE_READY_WAIT_MS, setTimeout: st = globalThis.setTimeout } = {}) {
   let bar = null;
   let ready = false;
   let done = false;
+  let waiting = false;
   const go = () => {
     if (done || bar === null || !ready) return;
     done = true;
     land(bar);
   };
   return {
-    bar(b) { if (b === null || b === undefined) return; bar = b; go(); },
+    bar(b) {
+      if (b === null || b === undefined) return;
+      bar = b;
+      if (!waiting && !done) { waiting = true; st(() => { ready = true; go(); }, readyWaitMs); }
+      go();
+    },
     ready() { ready = true; go(); },
   };
 }

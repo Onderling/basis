@@ -48,6 +48,18 @@ describe('the tile preview', () => {
     expect(p.c1.subtitle).toBe("Taak 'Planten' is opgepakt.");
   });
 
+  it('an older answer with no said (written before it was kept) is read back from its text and named by the noun', () => {
+    const tile = (text, tr = t) => buildTilePreviews({ events: [botLine(text, undefined)], circles: [{ id: 'c1' }], t: tr }).c1.subtitle;
+    expect(tile("Chore 'Water the plants' is taken.")).toBe("Task 'Water the plants' is taken.");
+    expect(tile("Chore 'Lamp' is Ann's, Fri 9 Oct.")).toBe("Task 'Lamp' is Ann's, Fri 9 Oct.");
+    expect(tile("Chore 'Lamp' is held by you.")).toBe("Task 'Lamp' is held by you.");
+    // the bot answered in Dutch, the reader reads English: still the reader's noun and words
+    expect(tile("Klusje 'Planten' is opgepakt.")).toBe("Task 'Planten' is taken.");
+    expect(tile("Chore 'Planten' is taken.", (k, o) => t(k, o, 'nl'))).toBe("Taak 'Planten' is opgepakt.");
+    // a line that only looks like one is left as it was
+    expect(tile("Chore list for today")).toBe('Chore list for today');
+  });
+
   it('a bot line that says nothing structured shows its text; the person\'s own line says You, never me', () => {
     expect(buildTilePreviews({ events: [botLine('Hallo daar', undefined)], circles: [{ id: 'c1' }], t }).c1.subtitle).toBe('Hallo daar');
     expect(buildTilePreviews({ events: [line('me', 'hallo')], circles: [{ id: 'c1' }], t }).c1.subtitle).toBe('You: hallo');

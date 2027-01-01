@@ -10,6 +10,7 @@
 // look candidates up (circle-scoped), how to dispatch a ready command, and how to ask.
 
 import { clarifyCommandTargets } from './clarifyTargets.js';
+import { doorOnly } from '../ownActions.js';
 
 /**
  * @param {object} a
@@ -35,7 +36,8 @@ export function createClarifyingDispatch({ catalogue, lookup, dispatchReady, ask
       return r;
     }
     if (r.kind === 'clarify') {
-      pending.set(keyOf(scope), { opId: r.opId, args: r.args, param: r.param, appOrigin: r.appOrigin });
+      // the door the command came through waits with it: the pick runs through that door (a model's pick stays one)
+      pending.set(keyOf(scope), { opId: r.opId, args: r.args, param: r.param, appOrigin: r.appOrigin, door: doorOnly(scope) });
       await ask({ opId: r.opId, param: r.param, query: r.query, candidates: r.candidates }, scope);
       return r;
     }
@@ -49,7 +51,8 @@ export function createClarifyingDispatch({ catalogue, lookup, dispatchReady, ask
     const p = pending.get(keyOf(scope));
     if (!p) return { kind: 'no-pending' };
     pending.delete(keyOf(scope));
-    return run({ opId: p.opId, args: { ...p.args, [p.param]: candidateId }, appOrigin: p.appOrigin }, scope);
+    const { door: _tapDoor, offered: _tapSet, ...where } = scope && typeof scope === 'object' ? scope : {};
+    return run({ opId: p.opId, args: { ...p.args, [p.param]: candidateId }, appOrigin: p.appOrigin }, { ...where, ...(p.door ?? {}) });
   }
 
   return { run, pick, hasPending: (scope) => pending.has(keyOf(scope)) };

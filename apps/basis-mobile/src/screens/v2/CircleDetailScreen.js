@@ -22,7 +22,7 @@ import {
   conversationKindsOf, sendersToPlace, CHAT_KIND, eventCircleId, MEMBERSHIP_LANE, itemKindChip,
   buildTaskRows, taskStatusShown, taskRowItem, transportsStatusLine, buildCircleTabs, DEFAULT_CIRCLE_TAB,
   featureTabId, featureForTabId, itemsTabTarget, itemsKindsRow, openTabView, tabViewOn, getActiveRecipe, materializeRecipe, materializeBlock, createAppDeliveryMap,
-  circleChatMessageEvent, makeCircleLookup, beginFollowUp, beginFormFollowUp, completeMultiFieldFollowUp,
+  circleChatMessageEvent, makeCircleLookup,
   circleReplyText, circleReplySaid, scopeCatalogueToApps, circleAppsNarrowing, circleCatalogueApps, parseInput, resolveDispatch, runDispatch,
   scopeReadyDispatch, executeBulkDispatch,
 } from '@onderling-app/basis';
@@ -108,7 +108,8 @@ import {
 } from '../../core/circlePods.js';
 import CircleMandatePicker from './CircleMandatePicker.js';
 import { createClarifyingDispatch } from '../../../../basis/src/v2/clarifyingDispatch.js';
-import { runConfirmGate, windowConfirmPresenter } from '../../core/confirmDispatch.js';
+import { windowConfirmPresenter } from '../../core/confirmDispatch.js';
+import { createReadyDispatch } from '../../../../basis/src/v2/readyDispatch.js';   // the route of a resolved command, web parity
 import { createUserLlmDefaultStore, asyncStorageUserLlmIo } from '../../../../basis/src/v2/userLlmDefault.js';
 import { buildUserLlmRuntime, circleRoutesOf } from '../../../../basis/src/v2/userLlmRuntime.js';
 import { circleAssistantReply, sendOnceLine } from '../../../../basis/src/assistant/circleWords.js';
@@ -930,102 +931,87 @@ function CircleDetail({
     return verdict.allow ? null : (verdict.code || 'capability-denied');
   }, [catalogue, circle?.id, policy, capabilitySources]);
 
-  // `turn`: the turn's (or a tap's) context; only its door goes down to the waist (`doorOnly`), web parity
-  const runCircleCommandResolved = useCallback(async ({ opId, args, appOrigin }, turn) => {
-    if (!catalogue) { appendCircleMessage({ actor: 'bot', text: t('circle.bot.unknown') }); return; }
-    let dispatch;
+  // The execute tail every accepted route runs (direct 'ready' or confirmed 'needsConfirm' → 'ready'), with the door the
+  // command came through (`createReadyDispatch` hands it on).
+  const executeResolved = useCallback(async (dispatch, door) => {
+    // DEFAULT-DENY capability gate (web≡mobile parity with circleApp.dispatchReady). Every
+    // user-initiated dispatch (slash/LLM/gate/button/follow-up) converges on runCircleCommandResolved.
+    // Enablement comes from the SAME per-circle source the UI uses (isAppSurfaceEnabled → policy.features,
+    // already consulted for the screen button below); the pure (verb×noun) gate evaluates the capability.
+    const denied = capabilityDenyFor(dispatch);
+    if (denied) {
+      appendCircleMessage({ actor: 'bot', text: t(gateRefusalKey(denied)) });
+      return;
+    }
+    // scopeReadyDispatch takes the active-circle id STRING (it writes it into the scope arg keys);
+    // an {id} object would land as the literal scope value (device-verify 2026-06-11).
+    const scoped = scopeReadyDispatch(dispatch, circle?.id);
+    if (typeof rawCallSkill !== 'function') { appendCircleMessage({ actor: 'bot', text: t('circle.bot.unknown') }); return; }
+    let reply;
+    // runDispatch calls callSkill(appOrigin, opId, args) — the RAW 3-arg shape, with appOrigin from
+    // resolveDispatch. Pass the raw `rawCallSkill` (bundle.callSkill) DIRECTLY. The 2-arg *resolving*
+    // callSkill (used for the picker lookup) silently arg-shifts here: appOrigin→opId, opId→args, real
+    // args dropped — so the dispatched op was literally 'tasks-v0' and NO circle-bot command ever
+    // executed on mobile (device-verify 2026-06-11: logs showed `[callSkill] tasks-v0 →` not `addTask →`).
+    try { reply = await runDispatch(scoped, rawCallSkill, door); }
+    catch (e) { appendCircleMessage({ actor: 'bot', text: t('circle.bot.failed', { msg: e?.message ?? String(e) }) }); return; }
+    // The op's verb drives Added:/Completed: phrasing (a bare "✓ X" was identical for add + complete).
+    const entry = catalogue?.opsById?.get(dispatch.opId);
+    const verb = entry?.op?.verb;
+    // S6.A — manifest-driven inline buttons for the reply's item(s), gated by appliesTo (web parity).
+    // B · (4c) — grey/hide affordances per the member's effective capability + consequence (web≡mobile).
+    let capMatrix = [];
     try {
-      // K0 de-shadow: forward the app-origin hint so a colliding bare op-id (from the gate) routes to the
-      // gate's app, not the merge's first-declarer (web≡mobile parity with circleApp.dispatchReady).
-      dispatch = resolveDispatch({ kind: 'slash', opId, args: args || {}, appOrigin, command: '(bot)', body: '' }, catalogue);
-    } catch { appendCircleMessage({ actor: 'bot', text: t('circle.bot.unknown') }); return; }
-    if (dispatch.kind === 'needsForm') {
-      // Conversational elicitation (parity with web): single missing field → ask in the circle + capture
-      // the user's next message (sendCircleChat's pending branch); 2+ missing fields → an inline form bubble.
-      const pending = beginFollowUp({ dispatch, t });
-      if (pending) { pendingFollowUpRef.current = pending; appendCircleMessage({ actor: 'bot', text: pending.promptText }); return; }
-      const form = beginFormFollowUp({ dispatch, t });
-      if (form) { setPendingForm(form); return; }   // renderer draws MultiFieldFormBubble
-      appendCircleMessage({ actor: 'bot', text: t('circle.bot.needsInfo') });   // no missing param names
-      return;
-    }
-    // confirm gate (web≡mobile parity with circleApp.dispatchReady) — an op declaring
-    // surfaces.ui.confirm (warn/danger) NEVER executes without an explicit accept. Sits at the dispatch
-    // waist, so the row-button path and the chat/slash path are gated uniformly (shared runConfirmGate;
-    // Alert.alert with a destructive accept is only the presenter). Cancel = quiet notice.
-    if (dispatch.kind === 'needsConfirm') {
-      await runConfirmGate({
-        route: dispatch, catalogue, t,
-        present: windowConfirmPresenter,
-        onCancelNotice: () => appendCircleMessage({ actor: 'bot', text: t('circle.confirm.cancelled') }),
-        execute: executeResolved,
+      const ovr = circle?.id ? (await overrideStore.get(circle.id)) : null;
+      capMatrix = buildCapabilityMatrix(capabilitySources, {
+        enabledApps: circleAppsNarrowing(policy),
+        template: policy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
       });
-      return;
-    }
-    if (dispatch.kind !== 'ready')     { appendCircleMessage({ actor: 'bot', text: t('circle.bot.unknown') }); return; }
-    await executeResolved(dispatch);
-
-    // The execute tail every accepted route runs (direct 'ready' or confirmed 'needsConfirm' → 'ready').
-    async function executeResolved(dispatch) {
-      // DEFAULT-DENY capability gate (web≡mobile parity with circleApp.dispatchReady). Every
-      // user-initiated dispatch (slash/LLM/gate/button/follow-up) converges on runCircleCommandResolved.
-      // Enablement comes from the SAME per-circle source the UI uses (isAppSurfaceEnabled → policy.features,
-      // already consulted for the screen button below); the pure (verb×noun) gate evaluates the capability.
-      const denied = capabilityDenyFor(dispatch);
-      if (denied) {
-        appendCircleMessage({ actor: 'bot', text: t(gateRefusalKey(denied)) });
-        return;
-      }
-      // scopeReadyDispatch takes the active-circle id STRING (it writes it into the scope arg keys);
-      // an {id} object would land as the literal scope value (device-verify 2026-06-11).
-      const scoped = scopeReadyDispatch(dispatch, circle?.id);
-      if (typeof rawCallSkill !== 'function') { appendCircleMessage({ actor: 'bot', text: t('circle.bot.unknown') }); return; }
-      let reply;
-      // runDispatch calls callSkill(appOrigin, opId, args) — the RAW 3-arg shape, with appOrigin from
-      // resolveDispatch. Pass the raw `rawCallSkill` (bundle.callSkill) DIRECTLY. The 2-arg *resolving*
-      // callSkill (used for the picker lookup) silently arg-shifts here: appOrigin→opId, opId→args, real
-      // args dropped — so the dispatched op was literally 'tasks-v0' and NO circle-bot command ever
-      // executed on mobile (device-verify 2026-06-11: logs showed `[callSkill] tasks-v0 →` not `addTask →`).
-      try { reply = await runDispatch(scoped, rawCallSkill, doorOnly(turn)); }
-      catch (e) { appendCircleMessage({ actor: 'bot', text: t('circle.bot.failed', { msg: e?.message ?? String(e) }) }); return; }
-      // The op's verb drives Added:/Completed: phrasing (a bare "✓ X" was identical for add + complete).
-      const entry = catalogue?.opsById?.get(dispatch.opId);
-      const verb = entry?.op?.verb;
-      // S6.A — manifest-driven inline buttons for the reply's item(s), gated by appliesTo (web parity).
-      // B · (4c) — grey/hide affordances per the member's effective capability + consequence (web≡mobile).
-      let capMatrix = [];
-      try {
-        const ovr = circle?.id ? (await overrideStore.get(circle.id)) : null;
-        capMatrix = buildCapabilityMatrix(capabilitySources, {
-          enabledApps: circleAppsNarrowing(policy),
-          template: policy?.capabilities || {}, optOuts: ovr?.capabilityOptOuts || [],
-        });
-      } catch { /* best-effort — no greying on error */ }
-      const inlineButtons = embedButtonsForReply({ reply, appOrigin: entry?.appOrigin, manifestsByOrigin, capabilityMatrix: capMatrix, availability: circleAvailability });
-      // S6.B/C — a screen surface (surfaces.ui.screen) becomes an "Open …" button,
-      // gated by the circle's policy.features for that app (web parity).
-      const screen = entry?.op?.surfaces?.ui?.screen;
-      const screenButton = (screen && isAppSurfaceEnabled(entry?.appOrigin, policy, isFeatureEnabled))
-        ? [{ id: `screen:${screen}`, screen, label: t(`circle.screen.open.${screen}`, { defaultValue: t('circle.screen.open_generic') }) }]
-        : [];
-      // S6.C — the user's preference picks the projection (inline / screen / minimal). web parity.
-      const buttons = selectSurfaceButtons({ inlineButtons, screenButton, pref: surfacePrefStore.get() });
-      // Scope: a mutating op's reply reaches the whole circle; a read/info/error reply is private (web parity).
-      const scope = scopeForReply({ verb, error: !!reply?.error });
-      // embeds[] — the bot reply references the item it acted on (web parity); title pre-filled.
-      const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
-      appendCircleMessage({ actor: 'bot', text: circleReplyText(reply, { verb, t }), buttons, scope, embeds, said: circleReplySaid(reply) });
-      // Remember the most-recent listing so a bulk "/done all" can fan out over it (web≡mobile).
-      if (Array.isArray(reply?.payload?.items)) lastCircleListingRef.current = { appOrigin: entry?.appOrigin, items: reply.payload.items };
-      // Shared find-result enrichment (skill matches), web≡mobile via buildFindExtras. Best-effort.
-      try {
-        const { offeringMatches } = await buildFindExtras({
-          query: reply?.payload?.query, circleId: circle?.id, callSkill: (op, a) => rawCallSkill('pinboard', op, a),
-        });
-        if (offeringMatches.length) appendCircleMessage({ actor: 'bot', text: `${t('circle.offeringMatches.title')}\n${offeringMatches.map((m) => `• ${m.label} — ${m.skill}`).join('\n')}` });
-      } catch { /* enrichment is non-essential */ }
-    }
+    } catch { /* best-effort — no greying on error */ }
+    const inlineButtons = embedButtonsForReply({ reply, appOrigin: entry?.appOrigin, manifestsByOrigin, capabilityMatrix: capMatrix, availability: circleAvailability });
+    // S6.B/C — a screen surface (surfaces.ui.screen) becomes an "Open …" button,
+    // gated by the circle's policy.features for that app (web parity).
+    const screen = entry?.op?.surfaces?.ui?.screen;
+    const screenButton = (screen && isAppSurfaceEnabled(entry?.appOrigin, policy, isFeatureEnabled))
+      ? [{ id: `screen:${screen}`, screen, label: t(`circle.screen.open.${screen}`, { defaultValue: t('circle.screen.open_generic') }) }]
+      : [];
+    // S6.C — the user's preference picks the projection (inline / screen / minimal). web parity.
+    const buttons = selectSurfaceButtons({ inlineButtons, screenButton, pref: surfacePrefStore.get() });
+    // Scope: a mutating op's reply reaches the whole circle; a read/info/error reply is private (web parity).
+    const scope = scopeForReply({ verb, error: !!reply?.error });
+    // embeds[] — the bot reply references the item it acted on (web parity); title pre-filled.
+    const embeds = embedsFromReply(reply, { appOrigin: entry?.appOrigin });
+    appendCircleMessage({ actor: 'bot', text: circleReplyText(reply, { verb, t }), buttons, scope, embeds, said: circleReplySaid(reply) });
+    // Remember the most-recent listing so a bulk "/done all" can fan out over it (web≡mobile).
+    if (Array.isArray(reply?.payload?.items)) lastCircleListingRef.current = { appOrigin: entry?.appOrigin, items: reply.payload.items };
+    // Shared find-result enrichment (skill matches), web≡mobile via buildFindExtras. Best-effort.
+    try {
+      const { offeringMatches } = await buildFindExtras({
+        query: reply?.payload?.query, circleId: circle?.id, callSkill: (op, a) => rawCallSkill('pinboard', op, a),
+      });
+      if (offeringMatches.length) appendCircleMessage({ actor: 'bot', text: `${t('circle.offeringMatches.title')}\n${offeringMatches.map((m) => `• ${m.label} — ${m.skill}`).join('\n')}` });
+    } catch { /* enrichment is non-essential */ }
   }, [catalogue, circle?.id, rawCallSkill, appendCircleMessage, manifestsByOrigin, policy, capabilitySources, overrideStore, capabilityDenyFor]);
+
+  // The route of a resolved command, once for web and phone (`createReadyDispatch`, src/v2/readyDispatch.js): the
+  // follow-up, the form, the confirm and the refusal; the door the command came through travels with it to the
+  // execute tail. This shell paints. `runCircleCommandResolved(cmd, turn)`: `turn` is the turn's (or a tap's) context.
+  const readyDispatch = useMemo(() => createReadyDispatch({
+    catalogue, t,
+    execute: (dispatch, door) => executeResolved(dispatch, door),
+    refuse: () => { appendCircleMessage({ actor: 'bot', text: t('circle.bot.unknown') }); },
+    // one missing field → ask in the circle and capture the next message (`followUpClaim`); 2+ → the inline form
+    askOne: (pending) => { pendingFollowUpRef.current = pending; appendCircleMessage({ actor: 'bot', text: pending.promptText }); },
+    askForm: (form) => { setPendingForm(form); },   // the renderer draws MultiFieldFormBubble
+    needsInfo: () => { appendCircleMessage({ actor: 'bot', text: t('circle.bot.needsInfo') }); },
+    // confirm gate: an op declaring surfaces.ui.confirm (warn/danger) never executes without an explicit accept
+    presentConfirm: windowConfirmPresenter,
+    confirmCancelled: () => appendCircleMessage({ actor: 'bot', text: t('circle.confirm.cancelled') }),
+  }), [catalogue, executeResolved, appendCircleMessage]);
+  const runCircleCommandResolved = useCallback(async (cmd, turn) => {
+    if (!catalogue) { appendCircleMessage({ actor: 'bot', text: t('circle.bot.unknown') }); return; }
+    return readyDispatch.dispatchReady(cmd, turn);
+  }, [catalogue, readyDispatch, appendCircleMessage]);
 
   // Entrust (mandate) — open the task-scoped grant picker. Gathers WHO (the circle
   // roster), WHAT (MY offerings, kind 'offering'), my WebID (the granter), and any
@@ -1095,11 +1081,13 @@ function CircleDetail({
 
   // Run a bulk route ("/done all") over the most-recent listing's items (web≡mobile parity via the shared
   // executeBulkDispatch). Mobile has no filter-router; cross-thread propagation is the fan-out itself.
-  const handleCircleBulk = useCallback(async (route) => {
+  // `ctx`: the turn's; its door goes down with each call (a model's with its offered set: the waist judges the pick; web twin)
+  const handleCircleBulk = useCallback(async (route, ctx) => {
     const itemIds = (lastCircleListingRef.current?.items ?? []).map((it) => it.id).filter(Boolean);
     if (!itemIds.length) { appendCircleMessage({ actor: 'bot', text: t('circle.bulk.noList') }); return; }
+    const door = ctx?.door === 'model' ? doorOnly(ctx) : undefined;   // only a model's door, as before for the others
     try {
-      const { message } = await executeBulkDispatch({ bulk: route, itemIds, callSkill: rawCallSkill, opLabel: route.opId });
+      const { message } = await executeBulkDispatch({ bulk: route, itemIds, callSkill: door ? (app, op, args) => rawCallSkill(app, op, args, door) : rawCallSkill, opLabel: route.opId });
       appendCircleMessage({ actor: 'bot', text: message });
     } catch (e) { appendCircleMessage({ actor: 'bot', text: t('circle.bot.failed', { msg: e?.message ?? String(e) }) }); }
   }, [appendCircleMessage, rawCallSkill]);
@@ -1111,9 +1099,8 @@ function CircleDetail({
     setPendingForm(null);
     const summary = (pending.fields || []).map((f) => `${f.label || f.name}: ${values?.[f.name] ?? ''}`).join(' · ');
     if (summary) appendCircleMessage({ actor: 'me', text: summary });
-    const ready = completeMultiFieldFollowUp({ pending, values });
-    runCircleCommandResolved({ opId: ready.opId, args: ready.args });
-  }, [pendingForm, appendCircleMessage, runCircleCommandResolved]);
+    readyDispatch.submitForm(pending, values);   // through the door that opened the form (web parity)
+  }, [pendingForm, appendCircleMessage, readyDispatch]);
 
   // B (clarification) — candidate source for an id-like param. Base = the circle's already-loaded
   // items (tasks + pinboard posts, circle-scoped). Part C cross-app: ALSO pull the op's OWN list via the
@@ -1408,7 +1395,7 @@ function CircleDetail({
       // E2 bulk fan-out ("/done all"): resolveDispatch flags it; run over the last listing, bypassing clarify.
       try {
         const r = resolveDispatch({ kind: 'slash', opId: cmd.opId, args: cmd.args || {} }, catalogue);
-        if (r && r.kind === 'bulk') return handleCircleBulk(r);
+        if (r && r.kind === 'bulk') return handleCircleBulk(r, ctx);
       } catch { /* not bulk → normal path */ }
       return clarify.run(cmd, { id: circle?.id, ...doorOnly(ctx) });   // the door the engine named rides the clarify scope
     },
@@ -1433,7 +1420,7 @@ function CircleDetail({
     claim: followUpClaim({
       pending: () => pendingFollowUpRef.current,
       clear: () => { pendingFollowUpRef.current = null; },
-      dispatchReady: (cmd) => runCircleCommandResolved(cmd),
+      dispatchReady: (cmd, turn) => runCircleCommandResolved(cmd, turn),   // through the door that asked
       catalogue,
     }),
   }), [catalogue, clarify, circle?.id, resolveSkill, appendCircleMessage, broadcastFanOut, llmRuntime, hasEmbedProvider, botPolicy, handleCircleBulk, runCircleCommandResolved, rawCallSkill, capabilityDenyFor]);

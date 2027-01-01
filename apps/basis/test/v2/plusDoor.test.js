@@ -18,6 +18,7 @@ import { createBotThreads, memoryThreadStore } from '../../src/v2/botThreads.js'
 import { catalogueManifests } from '../../src/v2/manifestSources.js';
 import { mergeManifests } from '../../src/manifestMerge.js';
 import { interpretToCommand } from '../../src/v2/interpretCommand.js';
+import { stampModelPick } from '../../src/v2/modelPickFence.js';
 
 const t = (k, v) => (v ? `${k} ${JSON.stringify(v)}` : k);
 const threadsOf = () => createBotThreads({ eventLog: new EventLog({ initial: [], muted: [] }), store: memoryThreadStore() });
@@ -727,11 +728,12 @@ describe('what the "+" notes in the person\'s own record that no op shows (ledge
     expect(m.out).toEqual([{ app: null, op: null, outcome: 'no_act', door: 'model', circleId: null }]);
   });
   it('a Save of the form the model proposed comes through the same door as its no would (formDoor); another act, or no form, none', async () => {
-    const standIn = async () => ({ opId: 'addEvent', args: { title: 'sleutel ophalen' } });
+    // the interpreter's pick, stamped with what the line was offered: the Save carries that set to the waist
+    const standIn = async () => stampModelPick({ opId: 'addEvent', args: { title: 'sleutel ophalen' } }, ['calendar.addEvent']);
     const { d } = door({ interpret: standIn });
     expect(d.formDoor({}, 'calendar.calendar-event'), 'no form open').toBeUndefined();
     const r = await d.read('zet dat morgen om 10 in mijn agenda');
-    expect(d.formDoor({}, r.actId)).toBe('model');
+    expect(d.formDoor({}, r.actId)).toEqual({ door: 'model', offered: ['calendar.addEvent'] });
     expect(d.formDoor({}, 'household.note'), 'another act, by its own button').toBeUndefined();
     await d.settled({}, { saved: true, actId: r.actId });
     expect(d.formDoor({}, r.actId), 'settled: gone').toBeUndefined();

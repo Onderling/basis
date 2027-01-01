@@ -1,6 +1,6 @@
 # Architecture
 
-> **Last updated: 2026-12-30** — checked against the code on `development` that day. Every change to this file
+> **Last updated: 2027-01-01** — checked against the code on `development` that day. Every change to this file
 > moves this date (`scripts/lint-architecture-date.mjs` is red otherwise), so the date says how fresh the whole
 > file is, not one paragraph.
 
@@ -179,6 +179,14 @@ circle bot's answers are grounded, and how the two surface families compose.*
 4. **`callSkill`** — the single entry point that runs the op. This is also the **security boundary**: an op
    only runs if it's in the caller's effective capability set (see *Circles, types, and capabilities* in
    Part 3).
+   A call a **model** made is judged here too: it carries the door `model` and the ops offered for its line, and
+   the waist refuses one whose op was not offered, or that carries no set (deny by default). The interpreter is the
+   one place that reads a provider's tool calls; `lint-model-pick-gate` keeps it the only one and every model door
+   declared (`apps/basis/src/v2/modelPickFence.js`). A pick answered later keeps its door: the circle bot's follow-up,
+   form, confirm and "which one?" run through the shared `createReadyDispatch` (`src/v2/readyDispatch.js`) and
+   `createClarifyingDispatch`, which hold the door with what waits for the person. A door op's own reads (the week
+   overview reading the agenda) go down marked as its own (`doorOpOwnCtx`), after the op itself was judged; the waist
+   lets a marked call through only for the reads that op declares (`DOOR_OP_OWN_READS`), never for a never-op.
 5. **Functionality resolves** — wherever it lives: a local skill handler, a peer agent over a transport, an
    LLM, a read/write against the Solid pod, an MCP tool, or a scheduled job.
 6. **Result** — flows back to the invoking surface. Verify the *result*, not just that dispatch fired: a gate

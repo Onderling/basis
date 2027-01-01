@@ -142,6 +142,7 @@ import { KEEP_DAYS_KEY, roomRetentionMs, makeRoomKeeper, earlierInTheRoom } from
 import { recordOwnAction, ownRetentionMs, OWN_RECORD_KEY, OWN_KEEP_WEEKS_KEY, ownActionRows, ownActionsExport, OWN_ACTION_KIND, noteOwnOutcome } from '../../ownActions.js';   // the person's own acts, at the outer waist
 import { createRestartState, restartRefusal, asksRestart } from '../../v2/restartRequired.js';   // after a reloadRequired result the waist refuses writes until a new start
 import { circleActRefusal, writeIntoRefusal, gateRefusalKey } from '../../v2/circleActGate.js';   // a person's write in a circle asks that circle's capability set, at the outer waist
+import { modelCallRefusal, MODEL_PICK_REFUSED_KEY } from '../../v2/modelPickFence.js';   // a model's call runs only when its line offered it, at the outer waist
 import { contactSealTarget } from '../../v2/contactSealTarget.js';   // the one decision the direct-message seal and the thread header share
 import { keptPolicyChangesOf, requestKeptPolicyChanges } from '../../v2/keptPolicyChanges.js';   // a write into another circle judged as its receivers judge it
 import { createCircleFollowSync } from '../../v2/circleFollowSync.js';
@@ -9153,6 +9154,10 @@ export async function createRealHouseholdAgent(opts = {}) {
         deviceLog: opts.deviceLog, enabled: paramsService.register.valueOf(OWN_RECORD_KEY) !== false,
         app: appOrigin, op: opId, args, ctx, result, threw, error, manifests: allManifests(),
       });
+      // THE GATE ON A MODEL'S PICK: a call a model made runs only when its line offered that op, and one that carries no
+      // offered set not at all (deny by default). Here, where every door's call lands, so no door can leave it out.
+      const notOffered = modelCallRefusal({ app: appOrigin, op: opId, ctx });
+      if (notOffered) { const refused = { ok: false, code: notOffered.code, error: translatorFor(ctx?.lang)(MODEL_PICK_REFUSED_KEY), refusal: notOffered }; record(refused, false); return refused; }
       // after a restart-required result nothing writes as the former self, whichever surface asks (restartRequired.js)
       const stopped = restartRefusal(restartState, allManifests(), appOrigin, opId);
       if (stopped) { record(stopped, false); return stopped; }

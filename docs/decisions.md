@@ -4974,6 +4974,35 @@ Limits for a person: unchanged
 
 ---
 
+## 2027-01-01 — The hold sends in the order the sends were asked, per peer address and per address of ours (Frits agreed, on the coordinator's advice)
+
+**Status:** decided; built with #2300.
+
+**Context:** a send that found a live route went out at once, ahead of messages this device still held for the same
+peer. A restarted device sent the retirement of its old address straight to a member while its rotation for that member,
+said as the old address, was still held. The member folded the retirement first and refused the rotation when it came:
+the rotation was lost for good. Found through the flaky re-key relay test. Nothing in this file gave the hold an order.
+
+**Decision:** a hold-forward send never goes ahead of what this device still holds for the same peer address as the same
+address of ours. What is held goes first, and a send joins the hold behind it where the peer does not answer, over a
+restart too. Each address of ours is flushed by itself, so a door that is silent to one stops only that one. A message
+stays held, and in the stored outbox, until it was sent; a receiver may therefore get one twice, and hands it on once by
+its message id (a payload without an id is not de-duplicated). This is the sender's own order and no guarantee of arrival: nothing may be correct only when messages
+arrive in the order they were sent (the 2026-12-07 entry "A re-key says the next address on the membership lane, before
+it retires the old one" stands: catch-up brings both, in any order). The rule is written out in
+`docs/conventions/carrying-index.md`.
+
+**Alternatives / why:** *one order per peer across all our addresses:* a door silent to one address of ours would stall
+what the others hold. *No order, as before:* it is what lost the rotation. *A receiver-side fix only:* the receiver's
+refusal is owed its own fix (below), but a sender that knows the order it was asked in has no reason to send out of it.
+
+**Open:** the receiver still refuses for good a rotation said as an address whose retirement it folded first; owed as
+its own fix.
+
+Limits for a person: unchanged
+
+---
+
 ## 2027-01-01 — An address its member retired is refused plainly, and that refusal pulls the circle's lanes (Frits agreed)
 
 **Status:** Frits agreed 2027-01-01, to the fourth of four options (put to him by the coordinator, after a second

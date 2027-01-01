@@ -25,7 +25,7 @@ export const BOOT_SERIAL = [
 
 // Rung 1 of the verification ladder (`npx vitest related <files> --run`) runs the parallel project only. The
 // boot-serial walks take tens of seconds up to ten minutes each and go red under a loaded machine; CI runs every one
-// of them (the jobs "basis serial 1/2" and "2/2", scripts/ci-affected.mjs), and rung 2 is the one walk a change
+// of them (the "basis serial i/N" jobs, scripts/ci-affected.mjs), and rung 2 is the one walk a change
 // crosses, run by name (`npx vitest run test/<walk>.relay.test.js`). A related run that names a `--project`, or runs
 // with BASIS_SERIAL=1, keeps both projects.
 export function relatedRunSkipsSerial(argv = process.argv.slice(2), env = process.env) {
@@ -75,7 +75,10 @@ export default defineConfig({
           name: 'boot-serial',
           include: BOOT_SERIAL,
           exclude: ['test-browser/**', 'node_modules/**'],
-          fileParallelism: false,
+          // ONE FILE AT A TIME comes from the run, not from here: vitest 3.2.4 reads `fileParallelism` from the root
+          // config only (a `fileParallelism: false` on this project did nothing; CI ran three files at once until
+          // 2027-01-01). The CI jobs pass `--no-file-parallelism` (scripts/ci-affected.mjs SUITES), checked by
+          // scripts/basis-serial-one-at-a-time.test.mjs; a run of both projects at once still mixes them.
           // Booting a real agent (vaults, identities, a transport) takes seconds, and these files run
           // while the parallel project loads the machine. vitest's 5s default then fails a test AT ITS
           // BOOT LINE — a red that carries no information and passes when run alone (four seen in the

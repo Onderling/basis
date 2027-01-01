@@ -10,7 +10,10 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { affected, packageGraph, reach, outputLines, scriptsIndex, scriptReach, workflowJobs, SUITES } from './ci-affected.mjs';
+import { affected, packageGraph, reach, outputLines, scriptsIndex, scriptReach, workflowJobs, SUITES, BASIS_SERIAL_SHARDS } from './ci-affected.mjs';
+
+// the basis serial jobs, one per shard (their count lives in ci-affected.mjs)
+const SERIAL = Array.from({ length: BASIS_SERIAL_SHARDS }, (_, k) => `basis serial ${k + 1}/${BASIS_SERIAL_SHARDS}`);
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -50,7 +53,7 @@ describe('ci-affected', () => {
 
   it('a change in a package others depend on selects it and every dependent, transitively', () => {
     const v = run(['packages/core/src/Agent.js']);
-    expect(v.suites).toEqual(expect.arrayContaining(['core', 'item-store', 'basis', 'basis serial 1/2', 'basis serial 2/2', 'basis-mobile']));
+    expect(v.suites).toEqual(expect.arrayContaining(['core', 'item-store', 'basis', ...SERIAL, 'basis-mobile']));
     expect(v.suites).not.toContain('qr');
     expect(v.suites).not.toContain('pinboard');
     expect(v.pod).toBe(true);
@@ -102,8 +105,8 @@ describe('ci-affected', () => {
     const m = matrixOf(run(['package.json']));
     const own = SUITES.filter((s) => s.own).map((s) => s.label);
     const folded = SUITES.filter((s) => !s.own).map((s) => s.label);
-    expect(own).toEqual(['basis', 'basis serial 1/2', 'basis serial 2/2']);
-    expect(m).toEqual([...own.map((l) => ({ label: l, labels: l, local: true })), { label: `packages (${folded.length})`, labels: folded.join(',') }]);
+    expect(own).toEqual(['basis', ...SERIAL]);
+    expect(m).toEqual([...own.map((l) => ({ label: l, labels: l, ...(l === 'basis' ? { local: true } : {}) })), { label: `packages (${folded.length})`, labels: folded.join(',') }]);
     const all = m.flatMap((e) => e.labels.split(','));
     expect([...all].sort()).toEqual(SUITES.map((s) => s.label).sort());
   });
@@ -119,9 +122,9 @@ describe('ci-affected', () => {
     for (const s of SUITES) expect(s.label.includes(','), s.label).toBe(false);
   });
 
-  it('the three basis jobs, and only they, are marked for the local runner (test.yml reads matrix.suite.local)', () => {
+  it('the parallel basis job, and only it, is marked for the local runner (test.yml reads matrix.suite.local); the serial shards run side by side on GitHub', () => {
     const local = SUITES.filter((s) => s.local === true).map((s) => s.label);
-    expect(local).toEqual(['basis', 'basis serial 1/2', 'basis serial 2/2']);
+    expect(local).toEqual(['basis']);
     for (const s of SUITES) if (!local.includes(s.label)) expect(s.local, s.label).toBeUndefined();
     const lines = outputLines(run(['package.json']));
     expect(JSON.parse(lines[0].slice('suites='.length)).filter((s) => s.local).map((s) => s.label)).toEqual(local);

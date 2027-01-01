@@ -1,5 +1,6 @@
 # A CAPTURE TOOL FOR AN INTERMITTENT THAT ONLY REDS ON CI. Run by hand: the basis suite N times on one runner
-# (CI's own shape — the boot-serial relay walks beside the parallel project), stopping at the first red of the named
+# (both projects in one run, so the boot-serial relay walks run beside the parallel project and several at once: a
+# heavier load than CI, whose serial jobs run one file at a time), stopping at the first red of the named
 # test and printing its failure message and the receive-boundary drop lines. Never on a push or a PR: it is a probe,
 # not a gate, and a red here is evidence for a ledger row, not a verdict on the branch.
 name: repro

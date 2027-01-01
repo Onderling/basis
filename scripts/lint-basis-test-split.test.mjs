@@ -6,7 +6,7 @@ const serial = { name: 'boot-serial', include: ['test/**/*.relay.test.js', 'test
 const parallel = { name: 'parallel', include: ['test/**/*.{test,spec}.?(c|m)[jt]s?(x)'], exclude: ['node_modules/**', 'test/**/*.relay.test.js', 'test/app*.test.js'] };
 const suites = [
   { label: 'basis', dir: 'apps/basis', args: '-- --project parallel' },
-  { label: 'basis serial 1/2', dir: 'apps/basis', args: '-- --project boot-serial --shard=1/2' },
+  { label: 'basis serial 1/6', dir: 'apps/basis', args: '-- --project boot-serial --no-file-parallelism --shard=1/6' },
 ];
 const files = ['test/a.test.js', 'test/v2/walk.relay.test.js', 'test/appBoot.test.js', 'test/v2/b.dom.test.js'];
 

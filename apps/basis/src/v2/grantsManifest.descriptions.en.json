@@ -8,7 +8,7 @@
     "params": {}
   },
   "grants.revoke-tokens": {
-    "what": "Withdraw single rights.",
+    "what": "Record that named rights are withdrawn.",
     "params": {}
   }
 }

@@ -1,10 +1,10 @@
 {
   "keys.establish": {
-    "what": "Maak de eerste sleutel van de kring.",
+    "what": "Leg de eerste sleutel van de kring vast.",
     "params": {}
   },
   "keys.rotate": {
-    "what": "Vervang de sleutel van de kring door een nieuwe.",
+    "what": "Leg vast dat de sleutel van de kring is vervangen.",
     "params": {}
   }
 }

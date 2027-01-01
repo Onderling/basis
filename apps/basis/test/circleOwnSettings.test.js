@@ -109,26 +109,29 @@ describe("a circle's own settings row", () => {
     const rowApps = (policy, o = {}) => [...new Set(circleOwnRows(o, { policy, sources }).filter((r) => r.capability).map((r) => r.capability.app))];
     const consentApps = (policy) => [...new Set(buildJoinConsentModel(sources, policy).items.map((i) => i.app))];
     const gateApps = (policy) => manifests.filter((m) => circleCapabilityVerdict({ app: m.app, op: m.operations[0], manifests, policy }).code !== 'app-disabled').map((m) => m.app);
-    for (const policy of [{}, { features: { lists: true } }, { apps: ['tasks'] }, { apps: ['tasks'], features: { lists: true, tasks: false } }]) {
+    // every act left optional by the admin (the default is required: no rows), so the scope is what is compared
+    const capabilities = { 'tasks add item': { freedom: 'optional' }, 'tasks complete item': { freedom: 'optional' }, 'lists add item': { freedom: 'optional' }, 'household add item': { freedom: 'optional' } };
+    for (const bare of [{}, { features: { lists: true } }, { apps: ['tasks'] }, { apps: ['tasks'], features: { lists: true, tasks: false } }]) {
+      const policy = { ...bare, capabilities };
       const scope = circleCapabilityApps(sources, policy);
       expect(rowApps(policy), JSON.stringify(policy)).toEqual(scope);
       expect(consentApps(policy), JSON.stringify(policy)).toEqual(scope);
       expect(gateApps(policy), JSON.stringify(policy)).toEqual(scope);
     }
     // a circle without a recipe has no lists tab, so no lists rows; the core household list is always there
-    expect(rowApps({})).toEqual(['tasks', 'household']);
+    expect(rowApps({ capabilities })).toEqual(['tasks', 'household']);
   });
 
   it('an opt-out the person holds always has its row, also for an app outside the scope now', () => {
     const sources = [appManifest('tasks', ['add']), appManifest('lists', ['add'])].map((manifest) => ({ manifest }));
     // declined at join while lists was on; the admin has turned lists off since
-    const rows = circleOwnRows({ capabilityOptOuts: ['lists add item'] }, { policy: { apps: ['tasks'], features: { lists: false } }, sources });
+    const rows = circleOwnRows({ capabilityOptOuts: ['lists add item'] }, { policy: { apps: ['tasks'], features: { lists: false }, capabilities: { 'tasks add item': { freedom: 'optional' } } }, sources });
     expect(rows.filter((r) => r.capability).map((r) => [r.key, r.on])).toEqual([['cap:tasks add item', true], ['cap:lists add item', false]]);
   });
 
   it('the capability rows are folded per app, closed, with the count taken part in; a privacy floor stays outside the fold', () => {
     const sources = [appManifest('tasks', ['add', 'complete']), appManifest('lists', ['add'])].map((manifest) => ({ manifest }));
-    const policy = { features: { lists: true }, capabilities: { 'tasks add item': { privacyFloor: true } } };
+    const policy = { features: { lists: true }, capabilities: { 'tasks add item': { privacyFloor: true }, 'tasks complete item': { freedom: 'optional' }, 'lists add item': { freedom: 'optional' } } };
     const parts = circleOwnParts(circleOwnRows({ capabilityOptOuts: ['tasks complete item'] }, { policy, sources }));
     const caps = parts.slice(parts.findIndex((p) => p.kind === 'head' && p.key === 'circle.override.capabilities'));
     expect(caps.map((p) => p.kind === 'fold' ? `fold ${p.app} ${p.on}/${p.total}` : p.kind === 'row' ? `row ${p.row.key}` : `head ${p.key}`)).toEqual([
@@ -139,5 +142,35 @@ describe("a circle's own settings row", () => {
     // every row is still one the page paints: the other parts come before, each under its own head
     expect(parts.filter((p) => p.kind === 'row').length + parts.filter((p) => p.kind === 'fold').reduce((n, f) => n + f.rows.length, 0))
       .toBe(circleOwnRows({}, { policy, sources }).length);
+  });
+});
+
+describe('take-part rows only where an admin asked for them', () => {
+  const capRows = (o, policy, sources) => circleOwnRows(o, { policy, sources }).filter((r) => r.capability);
+
+  it('a default circle has none; an admin\'s explicit optional is one row', async () => {
+    const { catalogueManifests } = await import('../src/v2/manifestSources.js');
+    const { DEFAULT_CIRCLE_POLICY } = await import('../src/v2/circlePolicy.js');
+    const sources = catalogueManifests().map((manifest) => ({ manifest }));
+    expect(capRows({}, DEFAULT_CIRCLE_POLICY, sources)).toHaveLength(0);
+    const policy = { ...DEFAULT_CIRCLE_POLICY, capabilities: { 'tasks add task': { freedom: 'optional' } } };
+    expect(capRows({}, policy, sources).map((r) => r.key)).toEqual(['cap:tasks add task']);
+  });
+
+  it('an opt-out the person holds at the default keeps its row and stays refused, until an admin makes it required', () => {
+    const manifest = {
+      app: 'tasks', itemTypes: ['task'], nouns: { task: { atoms: ['add', 'complete'] } },
+      operations: [{ id: 'addTask', verb: 'add', appliesTo: { type: 'task' } }, { id: 'doneTask', verb: 'complete', appliesTo: { type: 'task' } }],
+    };
+    const sources = [{ manifest }];
+    const override = { capabilityOptOuts: ['tasks complete task'] };
+    const verdict = (policy) => circleCapabilityVerdict({ app: 'tasks', op: manifest.operations[1], manifests: [manifest], policy, optOuts: override.capabilityOptOuts });
+    const policy = { apps: ['tasks'] };
+    expect(capRows(override, policy, sources).map((r) => [r.key, r.on])).toEqual([['cap:tasks complete task', false]]);
+    expect(verdict(policy)).toEqual({ allow: false, code: 'capability-denied' });
+    // the admin's explicit required: the act binds everyone, and the row goes
+    const required = { apps: ['tasks'], capabilities: { 'tasks complete task': { freedom: 'required' } } };
+    expect(capRows(override, required, sources)).toHaveLength(0);
+    expect(verdict(required).allow).toBe(true);
   });
 });

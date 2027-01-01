@@ -4,28 +4,28 @@
     "params": {}
   },
   "help-with": {
-    "what": "Bied hulp aan bij een bericht op het prikbord, in een eigen gesprek.",
+    "what": "Open een eigen gesprek over een bericht op het prikbord; de schrijver hoort er niets van.",
     "params": {"postId": "bij welk bericht"}
   },
   "embed": {
     "what": "Zet een kaartje van een item in het gesprek.",
-    "params": {"itemId": "welk item", "claim": "en meteen zelf oppakken", "app": "uit welke app"}
+    "params": {"itemId": "welk item", "claim": "markeer het kaartje als door jou opgepakt", "app": "uit welke app"}
   },
   "embed-file": {
-    "what": "Zet een bestand in het gesprek.",
-    "params": {"path": "welk bestand", "pick": "kies het zelf", "name": "de naam", "mime": "wat voor bestand", "share": "met wie je het deelt"}
+    "what": "Kies een bestand en zet het in het gesprek.",
+    "params": {"path": "een bestand dat al in je bestanden staat", "pick": "kies er nu een", "name": "een naam, voor een kaartje zonder bestand", "mime": "de soort, voor dat kaartje", "share": "wordt nog niet gebruikt; laat leeg"}
   },
   "personWeekOverview": {
-    "what": "Krijg elke week een overzicht van je week.",
-    "params": {"occurrence": "welke keer"}
+    "what": "Laat het kaartje van je komende week zien.",
+    "params": {"occurrence": "wordt niet gelezen; laat leeg"}
   },
   "embed-time": {
-    "what": "Maak een afspraak en zet hem in het gesprek.",
-    "params": {"title": "wat", "when": "wanneer", "duration": "hoe lang", "location": "waar", "share": "met wie je het deelt"}
+    "what": "Maak een afspraak en zet het kaartje ervan in het gesprek.",
+    "params": {"title": "wat", "when": "wanneer", "duration": "hoe lang", "location": "waar", "share": "wordt nog niet gebruikt; laat leeg"}
   },
   "logs": {
-    "what": "Laat zien wat er de laatste tijd gebeurde.",
-    "params": {"app": "in welke app", "type": "wat voor gebeurtenis", "actor": "door wie", "since": "sinds wanneer", "mute": "wat je niet wilt zien", "limit": "hoeveel"}
+    "what": "Laat recente gebeurtenissen van de apps hier zien; een soort kun je vanaf nu verbergen.",
+    "params": {"app": "in welke app", "type": "wat voor gebeurtenis", "actor": "door wie", "since": "sinds wanneer", "mute": "app:type, om voortaan te verbergen", "limit": "hoeveel"}
   },
   "feedback": {
     "what": "Open het gesprek om feedback over de app te geven.",
@@ -48,7 +48,7 @@
     "params": {"issuer": "bij welke aanbieder"}
   },
   "whoami": {
-    "what": "Laat zien als wie je bent aangemeld.",
+    "what": "Laat zien met welk pod-account je bent aangemeld.",
     "params": {}
   },
   "me": {
@@ -56,8 +56,8 @@
     "params": {}
   },
   "send-file": {
-    "what": "Stuur iemand een bestand.",
-    "params": {"peer": "wie", "contactId": "welk contact van je"}
+    "what": "Kies een bestand en stuur het naar één persoon.",
+    "params": {"peer": "hun adres of webid", "contactId": "welk contact van je"}
   },
   "lookup-peer": {
     "what": "Zoek het adres van iemand op via hun pod.",
@@ -116,7 +116,7 @@
     "params": {"n": "hoeveel", "event": "wat voor gebeurtenis"}
   },
   "peer-connect": {
-    "what": "Maak verbinding met andere apparaten.",
+    "what": "Start de verbinding van dit apparaat met het netwerk opnieuw.",
     "params": {}
   },
   "test-peer": {
@@ -124,7 +124,7 @@
     "params": {"addr": "naar welk adres", "text": "wat erin staat"}
   },
   "signout": {
-    "what": "Meld je af.",
+    "what": "Meld je af bij je pod; de app en je kringen blijven.",
     "params": {}
   },
   "screen-add-page": {
@@ -153,7 +153,7 @@
   },
   "screen-pin": {
     "what": "Zet iets vast onder de plus.",
-    "params": {"kind": "wat voor iets", "actId": "welke handeling", "circleId": "in welke kring", "appOrigin": "uit welke app", "opId": "welke handeling"}
+    "params": {"kind": "een eigen handeling, of een bladwijzer", "actId": "welke eigen handeling", "circleId": "in welke kring, voor een bladwijzer", "appOrigin": "uit welke app, voor een bladwijzer", "opId": "welke handeling van die app, voor een bladwijzer"}
   },
   "screen-unpin": {
     "what": "Haal iets weg onder de plus.",
@@ -176,7 +176,7 @@
     "params": {"pageId": "welke pagina", "blockId": "welk blok", "config": "hoe het blok staat"}
   },
   "screen-undo": {
-    "what": "Maak de laatste wijziging aan je pagina's ongedaan.",
+    "what": "Maak je laatste wijziging aan je pagina's, je vastgezette dingen of welke persona's je ziet ongedaan.",
     "params": {}
   }
 }

@@ -33,11 +33,12 @@ const K_DONE = capabilityKey('tasks', 'complete', 'task');  // "tasks complete t
 const K_LIST = capabilityKey('tasks', 'list', 'task');      // "tasks list task"
 
 // A recipe that: enables add + complete (deny-by-default disables list), makes `add task` REQUIRED
-// (mandatory — un-declinable), turns on the `tasks` feature, and writes a setting.
+// (mandatory — un-declinable) and `complete task` OPTIONAL (the default is required: a recipe that wants members asked
+// says so), turns on the `tasks` feature, and writes a setting.
 const recipe = {
   surfaces: { features: { tasks: true } },
   capabilities: { task: { atoms: ['add', 'complete'] } },
-  freedoms: { [K_ADD]: { enabled: true, freedom: 'required' } },
+  freedoms: { [K_ADD]: { enabled: true, freedom: 'required' }, [K_DONE]: { enabled: true, freedom: 'optional' } },
   settings: { 'tasks.reminders': true },
 };
 
@@ -62,7 +63,7 @@ describe('buildRecipeConsentModel — composes the recipe map + the join consent
 
   it('the OPT-OUTABLE set is exactly the join consent model over the would-be policy', () => {
     const model = buildRecipeConsentModel(recipe, { sources });
-    // `add task` is required (mandatory) → NOT opt-outable; `complete task` defaults to optional → opt-outable.
+    // `add task` is required (mandatory) → NOT opt-outable; `complete task` is optional → opt-outable.
     expect(model.consent.keys).toEqual([K_DONE]);
     expect(model.consent.keys).not.toContain(K_ADD);
     expect(hasReviewContent(model)).toBe(true);
@@ -102,7 +103,7 @@ describe('applyReviewedRecipe — Agree flows through the EXISTING apply/gate se
     // the persisted policy is the recipe's (unchanged by the opt-out — that's the MEMBER side)
     const pol = await store.get('c1');
     expect(pol.capabilities[K_ADD]).toEqual({ enabled: true, freedom: 'required' });
-    expect(pol.capabilities[K_DONE]).toEqual({ enabled: true });
+    expect(pol.capabilities[K_DONE]).toEqual({ enabled: true, freedom: 'optional' });
     expect(pol.capabilities[K_LIST]).toEqual({ enabled: false });
 
     // the gate's EFFECTIVE set = admin template ∩ (not opt-outs) = allowlist MINUS the declined cap

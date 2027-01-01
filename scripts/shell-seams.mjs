@@ -281,6 +281,9 @@ export const SEAMS = Object.freeze([
   { id: 'circle-row-shared', pattern: /circleRowView\(/, shells: ['web', 'mobile'], why: 'a circle row painted from the shell\'s own choice of line drifts from the other shell and from the contact row' },
   { id: 'contact-row-shared', pattern: /contactRowView\(/, shells: ['web', 'mobile'], why: 'a contact row painted from the shell\'s own choice of name and line drifts from the other shell and from the circle row' },
   { id: 'list-name-filter', pattern: /applyNameFilter\(|filterByName\(/, shells: ['web', 'mobile'], why: 'a person must find a circle and a contact by typing part of its name on every screen that lists them' },
+  // THE ADMIN'S PER-ACT MATRIX WRITES ONLY WHAT THE ADMIN CHANGED: `capabilityTemplatePatch` sets the changed field over the
+  // template's own entry; a shell that writes the resolved row makes the default freedom an explicit 'required'.
+  { id: 'circle-settings-capability-writes-change', shells: ['web', 'mobile'], pattern: /capabilityTemplatePatch\(/, why: 'a toggle of an act\'s switch would end a member\'s held opt-out of that act, though the admin never set its freedom' },
   // A CIRCLE'S SETTINGS PAGE IS ORDERED ONCE: both pages paint the groups of `circleSettingsPage` (circleSettingsLayout.js) and
   // hold no section order of their own. No box page.
   { id: 'circle-settings-layout', shells: ['web', 'mobile'], pattern: /circleSettingsPage\(/, why: 'without it a shell orders the circle settings by hand, and a setting stands in view on one shell and behind Advanced on the other' },
@@ -805,6 +808,9 @@ export const SEAMS = Object.freeze([
   // queue in shared code, the circle on screen first and one step at a time. Each shell had its own dozen timers, all
   // firing at once over every circle, in the window where the person first taps (the cold-start freeze on a phone).
   { id: 'start-queue', pattern: /runStartQueue\(/, why: 'a start must pull in one order, one step at a time, the circle on screen first — never a burst of timers over every circle' },
+  // "STOP SHARING" TAKES THE GRANT BACK FROM THE MEMBERS IT WENT TO: a share keeps no list of them, so each shell hands
+  // the stop its roster read through the shared `circleMemberWebids` (a sealed circle with a pod refused every stop without)
+  { id: 'stop-share-audience', pattern: /membersOf:[^,]*_circleMemberWebidsOf/, shells: ['web', 'mobile'], why: 'without it "Stop sharing" on a sealed circle with a pod fails, and the share and its grant stay' },
   // Today's reach card: a device with no relay says so and what works already. The host hands the strip the relay
   // question's own predicate; a shell that does not shows no card, and its person sends into nothing unwarned.
   { id: 'today-knows-no-relay', pattern: /relayKnown:\s*\(\)\s*=>/, shells: ['web', 'mobile'], why: 'a device with no connection point sends into nothing and nothing on Today says so' },

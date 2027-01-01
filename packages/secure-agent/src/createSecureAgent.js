@@ -1473,7 +1473,23 @@ export async function createSecureAgent(opts = {}) {
     const addrs = [...pendingHold].filter(([, q]) => [...q.values()].some((e) => e?.opts?.personaOwner === owner)).map(([addr]) => addr);
     return flushAddresses(addrs, (addr) => flushPending(addr, { countFailures: false }));
   }
-  async function flushPending(addr, { countFailures = true } = {}) {
+  /** The address of ours a send or a held entry speaks as (null: the default identity). */
+  const spokenAs = (o) => (typeof o?.sendAs === 'string' && o.sendAs) || null;
+  /** Is anything held for `addr` that speaks as the same address of ours as `opts`? Order binds per address we speak AS:
+   *  a member's door refuses an address of ours it does not know, in silence, so a held message from one address says
+   *  nothing of a send from another, and must not keep it waiting (youngAddressRetry.test.js). */
+  function heldAsSame(addr, opts) {
+    const as = spokenAs(opts);
+    return [...(pendingHold.get(addr)?.values() ?? [])].some((e) => spokenAs(e?.opts) === as);
+  }
+  /** Before a send to an address that has messages held as the same address of ours: those go first, in order, as a
+   *  presence signal would send them. What cannot go yet stays held, and the send then goes on as it would: it waits for
+   *  nothing a flush cannot give it (a first contact's handshake is the send's own). */
+  async function flushBeforeSend(addr, opts) {
+    const as = spokenAs(opts);
+    await flushPending(addr, { only: (e) => spokenAs(e?.opts) === as });
+  }
+  async function flushPending(addr, { countFailures = true, only = null } = {}) {
     sweepExpiredHolds();
     // an address already being flushed is not taken up by a second flush meanwhile (a reconnect during a flush): the first
     // sends its queue in order and drains what joins meanwhile (below); what is re-held lands back for the next flush
@@ -1485,7 +1501,7 @@ export async function createSecureAgent(opts = {}) {
     try {
       for (;;) {
         const q = pendingHold.get(addr);
-        const batch = q ? [...q].filter(([, e]) => !taken.has(e.payload)) : [];
+        const batch = q ? [...q].filter(([, e]) => !taken.has(e.payload) && (!only || only(e))) : [];
         if (!batch.length) break;
         for (const [k, e] of batch) { taken.add(e.payload); q.delete(k); }
         if (q.size === 0) pendingHold.delete(addr);
@@ -2894,6 +2910,13 @@ export async function createSecureAgent(opts = {}) {
       }
       // not yet seen alive and attempted within the interval: join the hold, no wire attempt (`notYetWaits`)
       if (notYetWaits(addr, opts?.sendAs)) return enqueueHold(addr, payload, opts);
+      // NEVER AHEAD OF WHAT IS HELD for this address, spoken as the same address of ours (heldAsSame;
+      // sendNeverOvertakesHold.test.js). What is held waits for a flush (a presence signal, an inbound envelope, a
+      // reconnect), and a send that found a live route went out at once, before it. Order carries meaning: a restarted
+      // device sent the retirement of its old address straight to a member while its rotation for that member, sent as
+      // the old address, sat in the hold; the member folded the retirement first and refused the rotation at its door
+      // when the flush came. So those go first, as a presence signal sends them (flushBeforeSend), and then this one.
+      if (heldAsSame(addr, opts)) await flushBeforeSend(addr, opts);
       try {
         const result = notDeliveredThrows(await _sendWithHandshakeRetry(addr, payload, opts));
         const msgId = payload?.msgId ?? payload?.id ?? payload?._id ?? null;
@@ -3022,6 +3045,8 @@ export async function createSecureAgent(opts = {}) {
     const holdOr = (r) => (wantsHold(opts) ? { ...enqueueHold(addr, payload, { ...opts, personaOwner: owner }, r.reason), persona: owner } : r);
     // the reason names a route that was there but could not carry the address, as the general route says it
     if (!sockets.length) return holdOr({ held: false, delivered: false, msgId, reason: nknScopedOut ? 'no-eligible-route' : 'persona-no-connection', persona: owner });
+    // never ahead of what is held for this address, as the general send (flushBeforeSend)
+    if (wantsHold(opts) && heldAsSame(addr, opts)) await flushBeforeSend(addr, opts);
     let last = null;
     for (const [key, e] of sockets) {
       try {

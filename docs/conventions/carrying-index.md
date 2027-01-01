@@ -21,7 +21,8 @@ code is the next step.)
 **The base the rows ride on.** Almost every row between agents goes out through one send:
 `sa.peer.sendTo(to, payload, { guarantee: 'hold-forward' })` (`packages/secure-agent/src/createSecureAgent.js`). It holds
 a message on the device for a peer that cannot be reached (24 h, 50 per peer, 64 peers, persisted as the shell's
-outbox) and sends it when the peer shows up. A circle's "fan" is pinboard's `broadcastToCircle`
+outbox) and sends it when the peer shows up. A later send to that peer, spoken as the same address of ours, first
+sends what is held for it. A circle's "fan" is pinboard's `broadcastToCircle`
 (`packages/circles/src/circleFanOut.js`): one hold-forward copy per member, over the relay. The relay itself sees
 addresses, sizes, timing and ciphertext — never content.
 

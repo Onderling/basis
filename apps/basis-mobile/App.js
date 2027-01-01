@@ -378,7 +378,7 @@ export default function App() {
   useEffect(() => {
     // Follow the device locale (English default, Dutch when the device is nl) so the app UI matches the
     // a bot's language — Hermes has Intl, so no expo-localization dependency.
-    initLocalisation({ lng: deviceLang() }).then(() => setLocaleReady(true));
+    initLocalisation({ lng: deviceLang() }).then(() => { bootMark('locale.ready'); setLocaleReady(true); });
   }, []);
 
   // the chat shell is no longer a separate routable screen, so

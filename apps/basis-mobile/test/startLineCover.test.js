@@ -102,6 +102,12 @@ describe('the hand-over from Android\'s start to the cover does not move', () =>
     const cover = read('src/rn/StartLineCover.js');
     expect(cover).toMatch(/START_LOGO_PHONE_DISC/);
     expect(cover).toMatch(/Dimensions\.get\('screen'\)/);
+    // its place from startCoverPlace (test/startCoverPlace.test.js), never its measured box: measureInWindow answers
+    // from below the status bar, and the logo stepped down by it on the Fairphone
+    expect(cover).toMatch(/startCoverPlace\(\{ display: Dimensions\.get\('screen'\), window: Dimensions\.get\('window'\), box, barTop: state\.barTop \}\)/);
+    expect(cover).not.toMatch(/display\.height \/ 2 - /);
+    // one floor for the start, not one per mount (App.js mounts the cover again when the first screen is known)
+    expect(cover).toMatch(/if \(_floor === null\) \{ _floor = setTimeout\(leaveStartLine, START_LINE_WAIT_MS\)/);
     // no frame of bare paper before the logo
     expect(cover).not.toMatch(/: <View style=\{\[StyleSheet\.absoluteFill, \{ backgroundColor: theme\.color\.paper \}\]\} \/>/);
   });

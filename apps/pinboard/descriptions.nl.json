@@ -1,7 +1,7 @@
 {
   "postRequest": {
     "what": "Zet iets op het prikbord: een vraag, aanbod of iets om uit te lenen.",
-    "params": {"text": "wat je vraagt of biedt", "intent": "vragen, aanbieden of uitlenen", "dueAt": "tot wanneer", "skill": "wat iemand ervoor moet kunnen"}
+    "params": {"text": "wat je vraagt of biedt", "intent": "vragen, aanbieden of uitlenen", "dueAt": "wanneer iets geleends terugkomt", "skill": "wordt niet gelezen; laat leeg"}
   },
   "listOpenRequests": {
     "what": "Laat zien wat er open staat op het prikbord.",
@@ -16,7 +16,7 @@
     "params": {"itemId": "welk bericht", "body": "wat je zegt"}
   },
   "cancelRequest": {
-    "what": "Trek een bericht van het prikbord in.",
+    "what": "Trek een van je eigen berichten van het prikbord terug.",
     "params": {"requestId": "welk bericht"}
   },
   "assignLend": {
@@ -28,7 +28,7 @@
     "params": {"requestId": "welk bericht"}
   },
   "leaveGroup": {
-    "what": "Verlaat een kring.",
+    "what": "Verlaat een kring; om terug te komen heb je een nieuwe uitnodiging nodig.",
     "params": {"groupId": "welke kring", "deletePosts": "ook je berichten weghalen"}
   },
   "getItemTree": {
@@ -40,15 +40,15 @@
     "params": {}
   },
   "listFeed": {
-    "what": "Laat zien wat er nieuw is in je kring.",
+    "what": "Laat zien wat er nieuw is in je kring: de open berichten.",
     "params": {}
   },
   "getPinboardProfile": {
-    "what": "Laat zien wat anderen op het prikbord van je zien.",
+    "what": "Laat je eigen profiel zien: namen, weg of niet, plaats.",
     "params": {}
   },
   "startDm": {
-    "what": "Begin een gesprek met één persoon.",
+    "what": "Begin een gesprek met één persoon; voorlopig doet alleen de knop op de telefoon dit.",
     "params": {"webid": "met wie"}
   },
   "setHolidayMode": {
@@ -72,8 +72,8 @@
     "params": {"webid": "wie", "level": "hoeveel"}
   },
   "setContactHidden": {
-    "what": "Verberg een contact, of laat het weer zien.",
-    "params": {"webid": "wie", "hidden": "verbergen of niet", "hiddenAt": "wanneer verborgen", "deleted": "ook weggooien", "deletedAt": "wanneer weggegooid"}
+    "what": "Verberg een contact, laat het weer zien, of verwijder het.",
+    "params": {"webid": "wie", "hidden": "verbergen of niet", "hiddenAt": "laat leeg; de app vult het in", "deleted": "ook weggooien", "deletedAt": "laat leeg; de app vult het in"}
   },
   "listMessageRequests": {
     "what": "Laat eerste berichten zien van mensen die je niet koos.",
@@ -88,7 +88,7 @@
     "params": {"from": "van wie", "persona": "als welke persona", "revealPreset": "hoeveel ze van je zien"}
   },
   "removeMessageRequest": {
-    "what": "Haal een verzoek weg.",
+    "what": "Verwijder een eerste bericht van iemand die je niet koos; die wordt geen contact.",
     "params": {"from": "van wie", "persona": "als welke persona"}
   },
   "ignoreMessageRequest": {
@@ -104,7 +104,7 @@
     "params": {"id": "welke vraag", "verdict": "aannemen, beantwoorden, afwijzen met bericht of stil", "text": "je antwoord", "persona": "als welke persona"}
   },
   "mintSharedCard": {
-    "what": "Maak een link waarmee iemand je als contact toevoegt.",
+    "what": "Maak een eenmalige link om jou als contact toe te voegen; wie hem later opent, komt bij de verzoeken.",
     "params": {"persona": "als welke persona"}
   },
   "listSharedCards": {
@@ -144,7 +144,7 @@
     "params": {"text": "wat erin staat"}
   },
   "createGroupWizard": {
-    "what": "Maak een nieuwe kring, in vijf stappen.",
+    "what": "Maak een nieuwe kring: geef hem een naam en krijg de uitnodiging.",
     "params": {}
   },
   "joinGroupWizard": {
@@ -152,15 +152,15 @@
     "params": {"invite": "de uitnodiging"}
   },
   "getCurrentGroup": {
-    "what": "Laat zien in welke kring je nu bent.",
+    "what": "Laat de kring zien waarop dit apparaat in de stand met één kring staat; niet de kring die open is.",
     "params": {}
   },
   "listGroupMembers": {
     "what": "Laat de leden van je kring zien.",
-    "params": {"spineless": "ook wie nog niet bevestigd is"}
+    "params": {"spineless": "techniek: slaat ondertekende wijzigingen over; laat leeg"}
   },
   "memberStatus": {
-    "what": "Laat zien hoe het staat met een lid van de kring.",
+    "what": "Techniek: zeg of een lid na een bepaalde toetreding nog in de kring zit.",
     "params": {"webid": "wie", "after": "sinds wanneer"}
   },
   "myCircleExit": {
@@ -184,8 +184,8 @@
     "params": {"lang": "in welke taal"}
   },
   "setMyLocation": {
-    "what": "Zeg ongeveer waar je bent; de kring ziet het niet precies.",
-    "params": {"lat": "breedtegraad", "lon": "lengtegraad", "label": "hoe de plek heet"}
+    "what": "Zeg ongeveer waar je bent, als plaatsnaam.",
+    "params": {"lat": "wordt niet gelezen; elk getal", "lon": "wordt niet gelezen; elk getal", "label": "de plaatsnaam; nodig"}
   },
   "clearMyLocation": {
     "what": "Vergeet waar je bent.",
@@ -196,7 +196,7 @@
     "params": {}
   },
   "geocode": {
-    "what": "Zoek een plaatsnaam op; er wordt niets bewaard.",
+    "what": "Zoek een plaatsnaam op bij OpenStreetMap; hier wordt niets bewaard.",
     "params": {"query": "welke plaats"}
   },
   "getDataLocation": {
@@ -204,19 +204,19 @@
     "params": {}
   },
   "setMyHandle": {
-    "what": "Kies je gebruikersnaam in deze kring.",
+    "what": "Kies de naam waaronder je in je kringen bekend bent.",
     "params": {"handle": "de gebruikersnaam"}
   },
   "setMyDisplayName": {
-    "what": "Kies de naam die anderen zien.",
+    "what": "Kies je echte naam, alleen te zien voor wie je dat toestaat.",
     "params": {"displayName": "de naam"}
   },
   "listMyHandles": {
-    "what": "Laat je gebruikersnamen zien, een per kring.",
+    "what": "Laat de namen zien waaronder je bij kringen kwam.",
     "params": {}
   },
   "getMyProfile": {
-    "what": "Laat je eigen profiel zien.",
+    "what": "Laat je eigen profiel zien: namen, weg of niet, plaats.",
     "params": {}
   },
   "subscribeWebPush": {
@@ -244,7 +244,7 @@
     "params": {"groupId": "welke kring"}
   },
   "setCircleStoragePolicy": {
-    "what": "Kies waar de gegevens van een kring staan; dat geldt voor iedereen.",
+    "what": "Kies als beheerder waar de gegevens van een kring staan; terug naar geen pod kan niet.",
     "params": {"groupId": "welke kring", "storagePolicy": "waar de gegevens staan", "groupPodUri": "de pod van de kring"}
   },
   "podSignInStatus": {
@@ -260,7 +260,7 @@
     "params": {"groupId": "welke kring"}
   },
   "listCirclePostsSince": {
-    "what": "Laat de berichten van een kring sinds een moment zien.",
+    "what": "Techniek: de berichten van de kring na een moment, voor een apparaat dat bijwerkt.",
     "params": {"groupId": "welke kring", "sinceMs": "sinds wanneer"}
   },
   "getLatestPostAddedAt": {
@@ -280,15 +280,15 @@
     "params": {}
   },
   "createGroupV2": {
-    "what": "Maak een kring die jij beheert, met regels en uitnodigingen.",
+    "what": "Maak direct een kring, met een naam en een set regels.",
     "params": {"groupId": "een vast kenmerk", "personaId": "de persona die de kring opricht", "name": "de naam", "rules": "de regels", "storagePolicy": "waar de gegevens staan", "groupPodUri": "de pod van de kring", "inviteExpiresInHours": "hoeveel uur een uitnodiging geldt", "inviteMaxRedemptions": "hoe vaak een uitnodiging werkt", "keyRotationMode": "wanneer de sleutel wisselt", "rotationDays": "na hoeveel dagen"}
   },
   "redeemMembershipCode": {
-    "what": "Doe mee met een kring met een code.",
+    "what": "Techniek: wissel een code in die dit apparaat zelf heeft; meedoen met een kring gaat via het scherm daarvoor.",
     "params": {"groupId": "welke kring", "code": "de code", "circleAddress": "het adres in de kring", "circleAddressProof": "het bewijs bij dat adres"}
   },
   "verifyMembershipCodeForPeer": {
-    "what": "Controleer als beheerder de code van wie wil meedoen.",
+    "what": "Techniek: controleer als beheerder de code van iemand die mee wil doen, en laat die toe.",
     "params": {"groupId": "welke kring", "code": "de code", "requesterWebid": "wie wil meedoen", "circleAddress": "het adres in de kring", "circleAddressProof": "het bewijs bij dat adres", "mustKeepSharedPod": "alleen als de pod hen bereikt", "refuseWith": "de weigering om te geven"}
   },
   "recordRemoteRedemption": {
@@ -304,23 +304,23 @@
     "params": {"groupId": "welke kring", "memberWebid": "welk lid", "role": "beheerder of lid", "proposalId": "bij welk voorstel", "policyVersion": "bij welke versie van de regels"}
   },
   "removeMember": {
-    "what": "Zet een lid uit de kring; de sleutel wisselt.",
+    "what": "Haal als beheerder een lid uit de kring; die hoort het en de sleutel verandert.",
     "params": {"groupId": "welke kring", "memberWebid": "welk lid", "memberStableId": "welk lid", "reason": "waarom", "policy": "volgens welke regel", "proposalId": "bij welk voorstel", "policyVersion": "bij welke versie van de regels"}
   },
   "listGroupRoster": {
-    "what": "Laat de ledenlijst van een kring zien.",
+    "what": "Techniek: de adressen van de leden van een kring, om ze iets te sturen.",
     "params": {"groupId": "welke kring"}
   },
   "getCurrentMembershipCode": {
-    "what": "Laat de code zien om iemand uit te nodigen.",
+    "what": "Laat de huidige code zien om iemand uit te nodigen (beheerder, of leden als de regels het toestaan).",
     "params": {"groupId": "welke kring", "code": "welke uitnodiging: hoe het ermee staat"}
   },
   "rotateMyGroupCode": {
-    "what": "Maak een nieuwe uitnodigingscode; de oude werkt niet meer.",
+    "what": "Maak als beheerder een nieuwe uitnodigingscode; de oude werkt niet meer.",
     "params": {"groupId": "welke kring", "inviteExpiresInHours": "hoeveel uur een uitnodiging geldt", "maxRedemptions": "hoe vaak hij werkt"}
   },
   "editGroupRules": {
-    "what": "Pas de regels van een kring aan.",
+    "what": "Pas als beheerder de regels van de kring aan: elk lid krijgt de nieuwe versie.",
     "params": {"groupId": "welke kring", "rules": "de regels", "proposalId": "bij welk voorstel", "policyVersion": "bij welke versie van de regels"}
   },
   "recordGroupRulesUpdate": {
@@ -340,7 +340,7 @@
     "params": {"groupId": "welke kring", "text": "wat erin staat"}
   },
   "whoAmI": {
-    "what": "Laat zien wie je op dit apparaat bent.",
+    "what": "Laat je id en sleutel op dit apparaat zien (voor de app, geen profiel).",
     "params": {}
   },
   "addContactFromQr": {
@@ -348,31 +348,31 @@
     "params": {"linkToken": "via welke link", "payload": "wat de code bevat", "persona": "via welke persona", "revealPreset": "hoeveel ze van je zien", "pointsChosen": "hun lokale punten die je voor hen koos"}
   },
   "acceptResponder": {
-    "what": "Kies iemand die op je bericht reageerde.",
+    "what": "Kies iemand die op je bericht reageerde; het bericht wordt dan gesloten.",
     "params": {"requestId": "welk bericht", "responderWebid": "wie"}
   },
   "broadcastCircleGovernance": {
-    "what": "Stuur een voorstel of stem naar de kring.",
+    "what": "Techniek: geef een al ondertekend voorstel of een stem door aan de leden van de kring.",
     "params": {"groupId": "welke kring", "event": "wat er gebeurde", "msgId": "het kenmerk van het bericht", "ts": "wanneer"}
   },
   "broadcastCircleKeyStatement": {
-    "what": "Stuur een nieuwe sleutel van de kring naar de leden.",
+    "what": "Techniek: geef een ondertekende sleutelwijziging door aan de leden die de sleutel krijgen.",
     "params": {"groupId": "welke kring", "event": "wat er gebeurde", "msgId": "het kenmerk van het bericht", "ts": "wanneer", "only": "alleen naar wie"}
   },
   "broadcastCircleMembership": {
-    "what": "Stuur een wijziging in het lidmaatschap naar de kring.",
+    "what": "Techniek: geef een ondertekende wijziging in het lidmaatschap door aan de leden van de kring.",
     "params": {"groupId": "welke kring", "event": "wat er gebeurde", "msgId": "het kenmerk van het bericht", "ts": "wanneer"}
   },
   "broadcastCircleChatStatement": {
-    "what": "Stuur een ondertekend chatbericht naar de kring.",
+    "what": "Techniek: geef een al ondertekend chatbericht door aan de leden van de kring.",
     "params": {"groupId": "welke kring", "event": "wat er gebeurde", "msgId": "het kenmerk van het bericht", "ts": "wanneer"}
   },
   "broadcastCircleItems": {
-    "what": "Stuur een wijziging van een item naar de kring.",
+    "what": "Techniek: geef een ondertekende wijziging van een item door aan de leden van de kring.",
     "params": {"groupId": "welke kring", "event": "wat er gebeurde", "msgId": "het kenmerk van het bericht", "ts": "wanneer"}
   },
   "broadcastCircleMedia": {
-    "what": "Stuur een bestand dat in de kring geplaatst is één keer naar de leden.",
+    "what": "Techniek: geef de verzegelde inhoud van een geplaatst bestand één keer door aan de leden van de kring.",
     "params": {"groupId": "welke kring", "key": "het kenmerk van het bestand", "sealed": "het verzegelde bestand", "fromActor": "van wie", "msgId": "het kenmerk van het bericht", "to": "naar wie", "ts": "wanneer"}
   },
   "askCircleMedia": {
@@ -380,11 +380,11 @@
     "params": {"groupId": "welke kring", "key": "het kenmerk van het bestand", "digest": "de vingerafdruk die het bericht noemt", "to": "naar wie"}
   },
   "broadcastCircleRecipe": {
-    "what": "Stuur een gedeeld sjabloon naar de leden.",
+    "what": "Techniek: geef een gedeeld sjabloon door aan de leden van de kring.",
     "params": {"groupId": "welke kring", "recipe": "het sjabloon", "fromActor": "van wie", "msgId": "het kenmerk van het bericht", "ts": "wanneer"}
   },
   "broadcastCircleAddresses": {
-    "what": "Laat de kring weten op welk adres dit apparaat te bereiken is.",
+    "what": "Techniek: vertel de kring de bewezen adressen van de apparaten van de leden.",
     "params": {"groupId": "welke kring", "announcements": "de adressen met bewijs", "to": "naar wie", "msgId": "het kenmerk van het bericht", "ts": "wanneer"}
   },
   "recordCircleAddressAnnouncement": {

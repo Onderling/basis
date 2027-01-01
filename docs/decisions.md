@@ -5031,7 +5031,10 @@ circle). Whoever keeps a lost device's key could fill that hold and push members
 - *A device says its present address around a retirement.* Right before it says the retirement of an address it
   left, as the address each member still admits; and once after the retirement has left, or after it folded one that
   another device of the person said, as the present address itself (`addressIntroductions.js`). A member that does
-  not know the present address refuses it as a stranger's and asks it back, as decided 2026-12-29.
+  not know the present address refuses it as a stranger's and asks it back, as decided 2026-12-29. That second one
+  names the address it must leave as: a member who wrote to the old address after its retirement was said would
+  otherwise be spoken to as the old address again. A send that names its address is not held for a member who is
+  away; that member gets the first one, held ahead of the retirement.
 
 2026-12-29 is not amended: a retired address stays refused at the door, unasked. No wire format changes.
 

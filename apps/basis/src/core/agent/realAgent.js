@@ -4970,6 +4970,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     personKeyStatementFor: (c, version) => personKeyStatementFor(c, version), signsHere: (c) => signsHere(c), spineOpen: (c) => spineOpen(c), membershipEmit: () => membershipEmit, sayByThePoint: introducedByThePoint.say, otherEpochs: () => otherEpochs,
     // the left address's key, in place before anything is said from it (the shell's circle install may come later)
     holdLeft,
+    send: (to, payload, o) => peerSend(to, payload, o),   // through the send gate, for the announcement that names its address
   });
   const ownRowOf = async (c) => ((await callSkill('pinboard', 'listGroupMembers', { groupId: c }))?.members ?? []).find((m) => m?.webid === circleSelfRef(c)) ?? null;
   // what a re-key still owes when the app closes in it: signed before the move, finished at the next start (owedRetirements.js)

@@ -31,12 +31,19 @@ function setup({ present = NOW, announcement = true } = {}) {
     }
     throw new Error(`unexpected ${op}`);
   };
+  // the agent's own send, with its rule for who speaks (realAgent.js sendCircleScoped): a send that names the one address
+  // it may speak as leaves as that one; every other send as the address this member last wrote to
+  const send = async (to, payload, o = {}) => {
+    log.push({ says: 'address', address: payload.announcements[0].circleAddress, to, as: o.requireSendAs === true ? o.sendAs : speakAsHeard.speakAs(o.circleId, to, present, () => true) });
+    return { delivered: true };
+  };
   const intros = createAddressIntroductions({
     personas: new Map(), pidOf: () => 'default', circleSelfRef: () => 'me', circleAddressFor: () => present, callSkill,
     rootMove: { installIn: async () => {}, tell: async () => {} }, speakAsHeard,
     currentAddressAnnouncement: () => (announcement ? { memberWebid: 'me', circleAddress: present, circleAddressProof: 'proof' } : null),
     memberProofFor: () => null, personKeyStatementFor: () => null, signsHere: () => true, spineOpen: () => true,
     membershipEmit: () => undefined, otherEpochs: () => ({ listenAt: async () => {}, room: () => 1 }), holdLeft: async () => true,
+    send,
   });
   const retirement = createAddressRetirement({
     membershipEmit: () => async (act) => { log.push({ says: 'retirement', of: act.subject }); return { body: { kind: act.kind, subject: act.subject, hash: 'h1' } }; },
@@ -79,6 +86,17 @@ describe('the present address, said once more around the retirement of an addres
     speakAsHeard.retired(C, OLD);   // as the agent does when it folds it
     expect(await intros.aroundRetirement.after(C, OLD)).toBe(true);
     expect(await intros.aroundRetirement.after(C, OLD), 'the same retirement landing again').toBe(false);
+    expect(log).toEqual([{ says: 'address', address: NOW, to: BEA, as: NOW }, { says: 'address', address: NOW, to: CAS, as: NOW }]);
+  });
+
+  it('a member that writes to the old address after its retirement was said is still told as the present address', async () => {
+    // speakAsHeard takes such a member as one that has not folded the retirement and speaks to it as the old address
+    // again. One that HAS folded it refuses that address, and the announcement said as it would be lost with it.
+    const { intros, log, speakAsHeard } = setup();
+    speakAsHeard.retired(C, OLD);
+    speakAsHeard.heard(C, BEA, OLD);   // her envelope to the old address lands after the retirement was said
+    expect(speakAsHeard.speakAs(C, BEA, NOW, () => true), 'the scene: she is spoken to as the old address again').toBe(OLD);
+    expect(await intros.aroundRetirement.after(C, OLD)).toBe(true);
     expect(log).toEqual([{ says: 'address', address: NOW, to: BEA, as: NOW }, { says: 'address', address: NOW, to: CAS, as: NOW }]);
   });
 

@@ -57,10 +57,13 @@ export function createLeftAddressKeys({ formerCircleAddressFor, previousIdentity
  * @param {() => {listenAt: Function, room: Function}} a.otherEpochs  speak as another epoch's address for a moment (otherEpochs.js)
  * @param {(circleId: string, address: string) => Promise<boolean>} a.holdLeft  puts the key of an address this device left in
  *   place where it can (the previous root's), and says whether it holds it now: only then can it speak from there
+ * @param {(to: string, payload: object, opts: object) => Promise<any>} [a.send]  the agent's send to one member address
+ *   (its send gate), for the one announcement that names the address it must speak as
  */
 export function createAddressIntroductions({
   personas, pidOf, circleSelfRef, circleAddressFor, callSkill, rootMove, speakAsHeard, currentAddressAnnouncement,
   memberProofFor, personKeyStatementFor, signsHere, spineOpen, membershipEmit, sayByThePoint = async () => null, otherEpochs, holdLeft,
+  send = null,
 }) {
   /** The proven announcement of the address the next circle root gives in a circle, or null. */
   const nextAnnouncement = (c, seed) => ownCircleAddressAnnouncement({
@@ -213,9 +216,13 @@ export function createAddressIntroductions({
    * member is spoken to from (speakAsHeard.js):
    *  - `before`: right before the retirement is said, so to a member still spoken to from the old address it travels as
    *    that address, ahead of the retirement (the hold keeps that order per peer and per address of ours);
-   *  - `after`: once, when the retirement has left or another device of the person said it. Nobody is spoken to from the
-   *    retired address any more, so it goes out as the present one. A member that admits it: no change. One that does
-   *    not refuses a stranger and asks it back (restoredCircleAskBack.js), which brings the address with its proofs.
+   *  - `after`: once, when the retirement has left or another device of the person said it, AS THE PRESENT ADDRESS and
+   *    no other (`requireSendAs`). Not as the address speakAsHeard picks: a member whose envelope to the old address
+   *    lands after the retirement was said counts there as one that has not folded it and is spoken to as the old
+   *    address again, while one that has folded it refuses that address, and the announcement with it. A member that
+   *    admits the present address: no change. One that does not refuses a stranger and asks it back
+   *    (restoredCircleAskBack.js), which brings the address with its proofs. A send that names its address is not held
+   *    for a member that is away: that member gets the one before the retirement, held ahead of it.
    * Each once per retirement in one run. Never the retirement's condition: it fails in silence, and the retirement goes on.
    */
   const toldBefore = new Set();  // `${circleId}|${retired}`: said before that retirement, in this run
@@ -225,6 +232,22 @@ export function createAddressIntroductions({
     const ann = currentAddressAnnouncement(circleId);
     if (!ann) return false;
     return reached(await callSkill('pinboard', 'broadcastCircleAddresses', { groupId: circleId, announcements: [ann] }));
+  };
+  /** The present announcement to every address of every other member, each as the present address. True when one left. */
+  const tellAsPresent = async (circleId) => {
+    const present = circleAddressFor(circleId);
+    const ann = present && typeof send === 'function' ? currentAddressAnnouncement(circleId) : null;
+    if (!ann) return false;
+    const rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? [];
+    const to = new Set();
+    for (const m of rows) {
+      if (m?.webid === circleSelfRef(circleId)) continue;
+      for (const a of [m?.circleAddress].concat(m?.circleAddresses ?? [])) { if (typeof a === 'string' && a) to.add(a); }
+    }
+    const sent = await Promise.all([...to].map((address) => Promise.resolve(send(address, {
+      subtype: CIRCLE_ADDRESS_ANNOUNCE_KIND, circleId, announcements: [ann], msgId: `present:${present}:${address}:${Date.now()}`, ts: Date.now(),
+    }, { circleId, sendAs: present, requireSendAs: true, guarantee: 'now' })).then((r) => !(r?.reason && r.delivered === false), () => false)));
+    return sent.some(Boolean);
   };
   const aroundRetirement = {
     before: (circleId, retired) => {
@@ -238,7 +261,7 @@ export function createAddressIntroductions({
       const id = `${circleId}|${retired}`;
       if (toldAfter.has(id) || circleAddressFor(circleId) === retired) return Promise.resolve(false);
       toldAfter.add(id);
-      return tellPresent(circleId, retired).catch(() => false);
+      return tellAsPresent(circleId).catch(() => false);
     },
   };
 

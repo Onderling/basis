@@ -514,14 +514,7 @@ export function buildCircleLanes({
   // gains a key: every lane, since every fan shares that gap (a line, a list item, a vote); catchUpAfterRefusal.js decides when.
   // An address a member retired is not waited for: its refusal pulls from that member's live addresses only, and the
   // window between two such pulls grows while the lanes hold no more than before (`progressOf`).
-  const callSkillOfAgent = (...a) => agent.callSkill(...a);
-  const laneRails = [govRail, agent.membershipRail, agent.keyRail, agent.itemsRail, agent.chatRail];
-  agent.setCatchUpAfterRefusal?.(
-    (circleId, { members = null } = {}) => (Array.isArray(members)
-      ? pullCircleLanesFromMembers(catchUps, circleId, members, { callSkill: callSkillOfAgent, ownAddress: (() => { try { return agent.circleAddressFor?.(circleId) ?? null; } catch { return null; } })() })
-      : pullCircleLanes(catchUps, circleId, { callSkill: callSkillOfAgent })),
-    { progressOf: (circleId) => laneRails.map((rail) => { try { return rail?.storedStatements?.(circleId)?.length ?? 0; } catch { return 0; } }).join('/') },
-  );
+  registerRefusalPull({ agent, catchUps, rails: () => [govRail, agent.membershipRail, agent.keyRail, agent.itemsRail, agent.chatRail] });
 
   return {
     handlers,
@@ -560,6 +553,28 @@ export function spineCatchUp(lanes, defaultCallSkill) {
     for (const lane of lanesFor) { try { asked += (await lane.requestCircle(circleId, { callSkill: callSkill ?? defaultCallSkill, ...counted(lane), ...(lane === key && onTargets ? { onTargets } : {}) }))?.requested ?? 0; } catch { /* next */ } }
     return { asked };
   };
+}
+
+/**
+ * THE PULL A REFUSAL STARTS, as every shell hands it to the agent (catchUpAfterRefusal.js `setPull`), over the catch-ups
+ * it composed: from every member, or with `members` from those members' live addresses only (a retired address's
+ * refusal); `progressOf` reads what the circle's lanes hold, so the window grows while a pull brings nothing. Built here
+ * once so a test node that reassembles a device (test/support/pairRealAgents.js) registers the same pull.
+ * @param {object} a
+ * @param {object} a.agent
+ * @param {object} a.catchUps   the lanes' catch-ups by name (`JOIN_PULL_LANES`); read at each pull, so getters may fill late
+ * @param {() => Array<object|null>} a.rails  the rails whose stored statements tell that something landed
+ * @returns {(circleId: string, o?: {members?: string[]|null}) => Promise<any>} the pull, as registered
+ */
+export function registerRefusalPull({ agent, catchUps, rails }) {
+  const callSkill = (...a) => agent.callSkill(...a);
+  const ownAddress = (circleId) => { try { return agent.circleAddressFor?.(circleId) ?? null; } catch { return null; } };
+  const pull = (circleId, { members = null } = {}) => (Array.isArray(members)
+    ? pullCircleLanesFromMembers(catchUps, circleId, members, { callSkill, ownAddress: ownAddress(circleId) })
+    : pullCircleLanes(catchUps, circleId, { callSkill }));
+  const progressOf = (circleId) => rails().map((rail) => { try { return rail?.storedStatements?.(circleId)?.length ?? 0; } catch { return 0; } }).join('/');
+  agent.setCatchUpAfterRefusal?.(pull, { progressOf });
+  return pull;
 }
 
 /**

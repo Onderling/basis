@@ -155,7 +155,20 @@ async function cutOffInACircleOfTwo() {
         + `B's key versions ${JSON.stringify(B.keyEventStore.list(G).map((e) => e.version))}, A's ${JSON.stringify(again.keyEventStore.list(G).map((e) => e.version))}`;
       expect(ok, `B ends with the next address and the rotation (${state})`).toBe(true);
     };
-    return { announceNext, retireFirst, askAcross, handOn, ends, close };
+    /** What B hands the relay for A from here on, read off the frames as a relay can: which of A's addresses each went to. */
+    const sendsOfBToA = () => {
+      const to = [];
+      const mine = new Set([B.agent.circleAddressFor(G), B.pubKey]);
+      const untap = relay.tapFrames((raw) => {
+        let m = null;
+        try { m = JSON.parse(String(raw)); } catch { return; }
+        if (m?.type !== 'send' || !mine.has(m.envelope?._from)) return;
+        const dest = m.to ?? m.envelope?._to ?? null;
+        if (dest === now) to.push('next'); else if (dest === old) to.push('old');
+      });
+      return { to, stop: untap };
+    };
+    return { announceNext, retireFirst, askAcross, handOn, ends, sendsOfBToA, close };
   } catch (err) { await close(); throw err; }
 }
 
@@ -174,8 +187,14 @@ describe('a retirement folded before what the old address still carried: the sam
     try {
       await s.announceNext();
       await s.retireFirst();
-      expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
-      await s.ends();
+      // the pull B's refusal of the old address starts goes to A's live address, the next one, and never to the old
+      const sent = s.sendsOfBToA();
+      try {
+        expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
+        await s.ends();
+      } finally { sent.stop(); }
+      expect(sent.to, 'B asked A at its next address after refusing the old one').toContain('next');
+      expect(sent.to, 'B sent nothing to the address A retired').not.toContain('old');
     } finally { await s.close(); }
   }, 300_000);
 

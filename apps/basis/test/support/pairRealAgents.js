@@ -87,7 +87,7 @@ import {
 import { EventLog } from '../../src/eventLog.js';
 import { makeChatRail, makeChatPeerHandler, makePodChatCatchUp, CHAT_STATEMENT_BROADCAST, CHAT_CATCHUP_SUBTYPES } from '../../src/v2/chatRail.js';
 import { createCirclePodCustody } from '../../src/v2/circlePodCustody.js';
-import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, pullCircleLanes, membershipLanded, heldLandingsCarryOn, spineCatchUp } from '../../src/v2/circleLanes.js';
+import { serveMembersOnly, carryLandedStatement, restoreHoldHooks, registerRefusalPull, membershipLanded, heldLandingsCarryOn, spineCatchUp } from '../../src/v2/circleLanes.js';
 import { makeFrontierReplay } from '../../src/v2/frontierReplay.js';
 import { makeItemsPeerHandler, ITEMS_BROADCAST, ITEMS_CATCHUP_SUBTYPES } from '../../src/v2/itemsRail.js';
 import { makePodLaneCatchUp, podReadBackLanes } from '../../src/v2/podLaneCatchUp.js';
@@ -435,13 +435,15 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // this harness hid a key store that fell behind its lane: keyStoreBehindTheLane.test.js.)
     agent.setSpineCatchUp?.(spineCatchUp(() => ({ membership: membershipCatchUp, gov: govCatchUpRef.current, key: keyCatchUpRef.current }), (...x) => agent.callSkill(...x)));
   }
-  // a circle that refused a member's envelope is pulled once when its roster gains a key: the same registration the
-  // shared lane table makes, over the catch-ups this harness composes (the refs fill in below)
-  const pullLanes = (circleId) => pullCircleLanes(   // …and what a shell asks for each circle at its start
-    { membership: hold.sayingAsked(membershipCatchUp), gov: govCatchUpRef.current, key: keyCatchUpRef.current, task: itemsCatchUpRef.current, chat: chatCatchUp },
-    circleId, { callSkill: (...x) => agent.callSkill(...x) },
-  );
-  agent.setCatchUpAfterRefusal?.(pullLanes);
+  // a circle that refused a member's envelope is pulled once when its roster gains a key, and a retired address's
+  // refusal pulls from the retiring member only, the window growing while nothing lands: the SAME registration the
+  // shared lane table makes (circleLanes.js `registerRefusalPull`), over the catch-ups this harness composes (the refs
+  // fill in below, so they are read at each pull). Called with a circle alone it is what a shell asks at its start.
+  const pullLanes = registerRefusalPull({
+    agent,
+    catchUps: { membership: hold.sayingAsked(membershipCatchUp), get gov() { return govCatchUpRef.current; }, get key() { return keyCatchUpRef.current; }, get task() { return itemsCatchUpRef.current; }, chat: chatCatchUp },
+    rails: () => [govRailRef.current, agent.membershipRail, agent.keyRail, agent.itemsRail, chatRail],
+  });
   pairSeams.pullLanes = pullLanes;
   pairSeams.bindSelf = (circleId) => bindCircleAddresses([nodeRef.current], circleId);
   const nodeRef = { current: null };

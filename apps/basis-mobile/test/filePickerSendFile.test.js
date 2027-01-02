@@ -92,7 +92,7 @@ describe('Bundle F P4 — /send-file with mobile picker', () => {
     // video no (8 MB).
     const h = buildHarness({
       openFilePicker: async () => ({
-        name: 'big.bin', type: 'application/octet-stream',
+        name: 'big.pdf', type: 'application/pdf',
         size: 50 * 1024, dataB64: 'A'.repeat(68 * 1024),
       }),
     });
@@ -102,15 +102,23 @@ describe('Bundle F P4 — /send-file with mobile picker', () => {
     expect(h.peerCalls[0].msg?.file?.size).toBe(50 * 1024);
   });
 
-  it('rejects what the peer wire should not carry at all (over the 8MB photo-vs-video cap)', async () => {
+  it('rejects what the peer wire should not carry at all (a file over the cap)', async () => {
     const h = buildHarness({
       openFilePicker: async () => ({
-        name: 'film.mp4', type: 'video/mp4',
+        name: 'boek.pdf', type: 'application/pdf',
         size: 9 * 1024 * 1024, dataB64: 'AA==',
       }),
     });
     const r = await h.handlers['send-file']({ peer: 'app.peer-addr' });
     expect(r?.ok).toBe(false);
     expect(r.error).toContain('sendFile.too_large');
+  });
+
+  it('a type outside the one list (the circle\'s) is refused, naming the file (attachStep.js)', async () => {
+    const h = buildHarness({ openFilePicker: async () => ({ name: 'big.bin', type: 'application/octet-stream', size: 10, dataB64: 'AAAA' }) });
+    const r = await h.handlers['send-file']({ peer: 'app.peer-addr' });
+    expect(r?.ok).toBe(false);
+    expect(r.error).toContain('big.bin');
+    expect(h.peerCalls).toHaveLength(0);
   });
 });

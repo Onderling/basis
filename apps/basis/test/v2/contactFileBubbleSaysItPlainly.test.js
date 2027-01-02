@@ -1,3 +1,4 @@
+// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * A FILE IN A CONTACT THREAD reads like a file in a circle (the attachment-menu walk, 2027-01-02): its icon, its name,
  * the kind word the circle's file line uses ("PDF-document"), and a real size. A 69-byte file read "0 KB" because each

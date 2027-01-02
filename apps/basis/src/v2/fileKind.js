@@ -4,6 +4,7 @@
  */
 
 import { ALLOWED_MIMES } from './attachmentEncoder.js';
+import { formatFileSize } from '@onderling-app/folio/browser';   // the one size format
 
 /**
  * THE RECEIVER DECIDES HOW A FILE OPENS, never the poster: the mime on a post is what its poster declared, and a poster
@@ -59,4 +60,16 @@ export function fileKindOf(mime) {
   if (m.startsWith('audio/')) return KINDS.audio;
   if (m === 'text/plain') return KINDS.text;
   return KINDS.file;
+}
+
+/**
+ * THE LINE A FILE IN A CONTACT THREAD READS, for both shells: the icon and the kind word the circle's file line uses,
+ * the name, and the size in the one format (B, KB, MB: folio's `formatFileSize`, so a 69-byte file reads "69 B", never
+ * "0 KB"). A size the turn does not carry is said as nothing.
+ * @param {{name?: string, mime?: string, size?: number}} file
+ * @returns {{icon: string, name: string, kindKey: string, size: string}}
+ */
+export function fileLineOf({ name, mime, size } = {}) {
+  const kind = fileKindOf(mime);
+  return { icon: kind.icon, name: typeof name === 'string' ? name : '', kindKey: kind.key, size: Number.isFinite(size) ? formatFileSize(size) : '' };
 }

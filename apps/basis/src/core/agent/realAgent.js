@@ -26,6 +26,7 @@
 import { createPeerAddressView } from './peerAddressView.js';
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
 import { exposeConnectionDoor } from '../../v2/connectionActing.js';
+import { makeInboundSelfDispatch } from '../../v2/inboundSelf.js';   // the one door: which self a message is for
 import { CONNECTION_YES_APP, CONNECTION_YES_OP } from '../../v2/connectionYes.js';
 import { STEP_UP_SUBTYPE } from '../../v2/stepUp.js';
 import { ASSISTANT_MEMORY_DEFAULT_KEY } from '../../v2/botThreads.js';
@@ -2749,6 +2750,16 @@ export async function createRealHouseholdAgent(opts = {}) {
    *  address is the general persona; one that is not mine is nobody (`NO_SELF`: it knows no one). Never "all of them". */
   const NO_SELF = 'no-self-of-mine';
   const selfAddressed = async (to) => (!to ? primaryId : (personaOwning(sa.selfOwnerOf?.(to)) ?? (await personaOwningAny(to)) ?? NO_SELF));
+  /** THE SELF A MESSAGE IS FOR, as the inbound dispatcher hands it on (inboundSelf.js): `{ id, key }`, `key` the one a
+   *  local call is made AS (null for the general persona); null when no self of mine owns the address (or a persona
+   *  without its key, which must never fall back to the general one). */
+  const selfOfAddress = async (to = null) => {
+    const id = await selfAddressed(to);
+    if (id === NO_SELF) return null;
+    if (id === primaryId) return { id, key: null };
+    const key = personas.get(id)?.chatId?.pubKey ?? null;
+    return key ? { id, key } : null;
+  };
   /** Filing what cannot be placed under the primary (a held request still has a self to live in). */
   const personaOfOwnAddress = async (addr) => (await personaOwningAny(addr)) ?? primaryId;
   const rosterSiblingRowsOfDefault = async () => (!personas.has('default') ? [] : siblingDevices({
@@ -9356,6 +9367,9 @@ export async function createRealHouseholdAgent(opts = {}) {
      */
     // did the person KEEP this address (a non-hidden contact, or a contact's other device through the identity link)?
     // The delivery receipt asks it before answering anyone (the contact channel's `isKept`).
+    // which of this device's selves owns an address a message came to (`{ id, key }`, null: none), the inbound door's
+    // answer (inboundSelf.js); a handler called without that door asks the same
+    selfOfAddress,
     isKeptContact: async (address, to = null) => !!(await keptContactOf(address, await selfAddressed(to))),
     // is this address a member of THAT circle, on this device's own roster? (a circle's broadcast to my person address
     // is not authorized by the wire; the receiver asks this). Fails closed: a circle I am not in has no roster here.
@@ -9642,7 +9656,11 @@ export async function createRealHouseholdAgent(opts = {}) {
       // (consumed) only for tagged household-item envelopes; everything else
       // (DMs, circle-posts, calendar invites) falls through to the shell's
       // onPeerMessage unchanged.
-      shellDoorRef.current = (env) => onPeerMessage?.(env);
+      // THE ONE INBOUND DOOR (the persona wall): which of this device's selves a message is for is asked once, here,
+      // from the address it came to, and handed to the shell's handlers with it (`self`, inboundSelf.js). Every path
+      // that hands a message to the shell's router passes through it.
+      const toShell = makeInboundSelfDispatch({ selfOf: selfOfAddress, handOn: (env) => onPeerMessage?.(env) });
+      shellDoorRef.current = (env) => toShell(env);
       // The secure-mesh receive path delivers a SINGLE `{ from, payload, ts }` env
       // (createSecureAgent makeReceiveHandler → onPeerMessageFn({from,payload,ts})),
       // and the shell router (makePeerRouter) also takes that env object. handleInbound,
@@ -9654,7 +9672,7 @@ export async function createRealHouseholdAgent(opts = {}) {
       const routedOnPeerMessage = (env) => {
         // a member's ask-back came TO an address of mine it does not admit yet: no sign of which it admits (speakAsHeard.js `read`)
         speakAsHeard.read(env, isAskBack);
-        const askedBack = restoredAskBack.receive(env, { ownAddressOf: circleAddressFor, isMember: (c, f) => circleSenders.maySpeakIn(c, f), deliver: (e) => onPeerMessage?.(e), onHeld: (c) => parkedRejudge.onParked(c, { reason: 'asked-back' }), onDropped: () => { inboundRefused['asked-back-not-the-answer'] = (inboundRefused['asked-back-not-the-answer'] ?? 0) + 1; } });
+        const askedBack = restoredAskBack.receive(env, { ownAddressOf: circleAddressFor, isMember: (c, f) => circleSenders.maySpeakIn(c, f), deliver: (e) => toShell(e), onHeld: (c) => parkedRejudge.onParked(c, { reason: 'asked-back' }), onDropped: () => { inboundRefused['asked-back-not-the-answer'] = (inboundRefused['asked-back-not-the-answer'] ?? 0) + 1; } });
         if (askedBack !== null) return askedBack;
         // OBJ-2 mutual pairing — the other device added us as a peer and asks us to add it back, so the
         // sync is bidirectional from one scan. Add + persist (no echo → no loop), then consume.
@@ -9704,7 +9722,7 @@ export async function createRealHouseholdAgent(opts = {}) {
           const named = env?.payload?.circleId ?? env?.payload?.groupId ?? null;
           if (typeof named === 'string' && named) heldCircleAsk.heard(named, env?.from ?? null).catch(() => {});
         }
-        const verdict = onPeerMessage?.(env);
+        const verdict = toShell(env);
         // …and a NAMED subtype the shell router did not take: answered ONCE per peer and subtype per start, through the
         // send gate (a blocked peer gets nothing; the answer is direct contact). Only a verified sender reaches here.
         Promise.resolve(verdict).then((v) => {

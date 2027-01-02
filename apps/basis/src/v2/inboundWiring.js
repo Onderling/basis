@@ -18,6 +18,7 @@
  */
 import { buildCircleLanes } from './circleLanes.js';
 import { blockedFirst, blockedAll } from './directDoors.js';
+import { perSelf } from './inboundSelf.js';
 import { processRefusalLog } from './refusalLog.js';
 import { makeCircleGovernancePeerHandler } from './circleLogReceiver.js';
 import { makeCircleRecipePeerHandler } from './circleRecipeReceiver.js';
@@ -99,6 +100,8 @@ export function buildInboundWiring({
     }));
   }
   const sendPeer = (addr, payload, opts) => agent.sendPeerMessage(addr, payload, opts);
+  // an entry built per self: the device's waist made as the self the message is for (the inbound door's `self`)
+  const selfDoor = (subtype) => ({ callSkill, selfOf: agent?.selfOfAddress ? (to) => agent.selfOfAddress(to) : null, onRefused: refusedAt(subtype) });
   // the PERSON behind an address (a code bound to one person, a thread keyed on the person, not the route it came by)
   const personOf = (addr) => agent?.identityOfAddress?.(addr) ?? addr;
   // …as a contact of the persona a turn came to (`to`, an address of mine): the thread it lands in
@@ -159,10 +162,12 @@ export function buildInboundWiring({
       return { 'circle-media-bytes': doors.bytes, 'circle-media-request': doors.request };
     })() : {}),
     ...(calendar ? {
-      'calendar-invite': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarInvite({ callSkill, publishEvent, addMainBubble: calendar.addMainBubble ?? (() => {}),
-        isKnownSender: knownOnly, onRefused: refusedAt('calendar-invite') })),
-      'calendar-rsvp':   blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarRsvp({ callSkill, publishEvent, onRefused: refusedAt('calendar-rsvp') })),
-      'calendar-cancel': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), makeHandleCalendarCancel({ callSkill, publishEvent, onRefused: refusedAt('calendar-cancel') })),
+      // built per self (inboundSelf.js): an appointment written to a persona's address is that persona's, and an answer or
+      // a cancel is read on that persona's calendar, never on the general one's
+      'calendar-invite': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), perSelf(selfDoor('calendar-invite'), (_self, callAs) => makeHandleCalendarInvite({ callSkill: callAs, publishEvent, addMainBubble: calendar.addMainBubble ?? (() => {}),
+        isKnownSender: knownOnly, onRefused: refusedAt('calendar-invite') }))),
+      'calendar-rsvp':   blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), perSelf(selfDoor('calendar-rsvp'), (_self, callAs) => makeHandleCalendarRsvp({ callSkill: callAs, publishEvent, onRefused: refusedAt('calendar-rsvp') }))),
+      'calendar-cancel': blockedFirst((a) => agent?.messageRequests?.isBlocked?.(a), perSelf(selfDoor('calendar-cancel'), (_self, callAs) => makeHandleCalendarCancel({ callSkill: callAs, publishEvent, onRefused: refusedAt('calendar-cancel') }))),
     } : {}),
     // a peer's file, and a reply to one of OUR noticeboard posts, land in THAT SENDER's contact thread
     ...(typeof deliverToContactThread === 'function' ? {

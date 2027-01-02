@@ -47,7 +47,10 @@ export function makePeerRouter({
   return function onPeerMessage(env) {
     // `to`: the address the frame arrived on (the secure agent hands it on): WHICH of my selves it is for
     // `signer`, `via`: the key that signed the envelope, and the kind of transport it came by
+    // `self`: which of my selves the inbound door (inboundSelf.js) found the message is for; null = none of them. Handed
+    // on as the door said it, null included, so a handler built per self never guesses one.
     const { from, payload: rawPayload, to = null, signer = null, via = null } = env ?? {};
+    const hasSelf = !!env && Object.prototype.hasOwnProperty.call(env, 'self');
     // A chat turn rides the A2A message shape — `{ type:'message', parts:[{ type:'DataPart', data }] }`
     // with the subtype INSIDE the part (chat-p2p's `buildChatWire`). Dispatch on that inner payload, so
     // a reply to a noticeboard post reaches its handler; the flat shape every other subtype uses is
@@ -60,7 +63,7 @@ export function makePeerRouter({
     const h = (subtype && typeof handlers[subtype] === 'function')
       ? handlers[subtype]
       : null;
-    const ctx = { ...(to ? { to } : {}), ...(signer ? { signer } : {}), ...(via ? { via } : {}) };
+    const ctx = { ...(to ? { to } : {}), ...(hasSelf ? { self: env.self ?? null } : {}), ...(signer ? { signer } : {}), ...(via ? { via } : {}) };
     if (h) return _runSafe(h, from, payload, subtype, logger, ctx);
     // A NAMED subtype no handler takes (and the fallback, if any, refuses): this build does not understand it. The
     // verdict says which, so the agent can answer the sender once instead of dropping it in silence (notUnderstood.js).

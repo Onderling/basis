@@ -477,6 +477,10 @@ export const SEAMS = Object.freeze([
   // A hosted bot keeps its household's export file (the one format kept readable across versions) on its own disk,
   // one a night, so a snapshot carries it off and /import can read it back. A person's device keeps no such shelf.
   { id: 'household-export-shelf', pattern: /createExportShelf\(/, shells: ['box'], why: 'a hosted bot\'s household survives a wipe, a lost disk and a new version' },
+  // THE INBOUND DOOR ASKS WHICH SELF a message is for, once, from the address it came to (src/v2/inboundSelf.js, in the
+  // agent's `connectPeerTransport`), and hands it on with that self: an entry built per self acts as that persona. A shell
+  // that hands messages to its router past the agent's receive path would hand them on with no self.
+  { id: 'inbound-door-asks-the-self', pattern: /connectPeerTransport\(/, why: 'a message written to one persona is handled as the general persona on the shell that skips the door' },
   // THE INBOUND TABLE is built once (src/v2/inboundWiring.js): every check a direct message meets (the block list, who
   // may write, the refusal log) lives in its entries. A painting shell that copies the entries by hand misses the next
   // check added there (the web did until 2026-12-04, the box until 2026-12-25). The box adds only its own doors beside it.

@@ -28,6 +28,15 @@ class BigOnesParked extends InternalTransport {
   }
 }
 
+/** An in-process transport whose puts to `silentTo` find no one: they fail after a short wait, as a silent address does. */
+class SilentTo extends InternalTransport {
+  constructor(bus, addr) { super(bus, addr); this.silentTo = null; }
+  async _put(to, env) {
+    if (to === this.silentTo) { await new Promise((r) => { setTimeout(r, 300); }); throw new Error('timeout: no answer'); }
+    return super._put(to, env);
+  }
+}
+
 async function until(pred, { timeout = 5000, step = 20 } = {}) {
   const start = Date.now();
   while (Date.now() - start < timeout) { const v = pred(); if (v) return v; await new Promise((r) => { setTimeout(r, step); }); }
@@ -36,7 +45,8 @@ async function until(pred, { timeout = 5000, step = 20 } = {}) {
 
 describe('a slot carries no order', () => {
   async function setUp() {
-    const bus = new InternalBus();
+    // presence-aware: a send to bram while he is not there finds no route and is held, as a relay that knows he is gone
+    const bus = new InternalBus({ presenceAware: true });
     const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, notYetAttemptIntervalMs: 0 });
     const tx = new BigOnesParked(bus, anna.identity.pubKey);
     await anna.addSecureTransport('relay', tx);
@@ -114,6 +124,49 @@ describe('a slot carries no order', () => {
     } finally {
       tx.release();
       await anna.shutdown(); await bram?.shutdown();
+    }
+  }, 30_000);
+
+  it('a slot sent while an older one is held replaces it: the older is never sent, not even after the newer', async () => {
+    const { anna, tx, B, SEND, got, bramArrives } = await setUp();
+    let bram = null;
+    try {
+      tx.release();   // nothing parked here: the order of arrival is the point
+      const [p1, o] = slot(1);
+      expect((await anna.peer.sendTo(B.pubKey, p1, { ...SEND, ...o })).held).toBe(true);
+      bram = await bramArrives();
+      const [p2] = slot(2);
+      await anna.peer.sendTo(B.pubKey, p2, { ...SEND, ...o, firstSendTimeoutMs: 1500 });
+      await until(() => got.includes('slot-2') && anna.heldFor(B.pubKey) === 0, { timeout: 3000 });
+      await new Promise((r) => { setTimeout(r, 400); });
+      expect(got, 'the replaced slot does not arrive after its replacement').toEqual(['slot-2']);
+      expect(anna.heldFor(B.pubKey)).toBe(0);
+    } finally {
+      await anna.shutdown(); await bram?.shutdown();
+    }
+  }, 30_000);
+
+  it('a burst of slots to a silent address joins the hold: one attempt, one failure, not written off', async () => {
+    const bus = new InternalBus();
+    const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, notYetAttemptIntervalMs: 0 });
+    const tx = new SilentTo(bus, anna.identity.pubKey);
+    await anna.addSecureTransport('relay', tx);
+    const bVault = new VaultMemory();
+    const B = await AgentIdentity.generate(bVault);
+    const SEND = { firstSendTimeoutMs: 400, retryDelays: [], guarantee: 'hold-forward' };
+    const bram = await createSecureAgent({ vault: bVault, warnOnInsecure: false });
+    await bram.addSecureTransport('relay', new InternalTransport(bus, B.pubKey));
+    try {
+      expect((await anna.peer.sendTo(B.pubKey, { subtype: 'note', msgId: 'hi' }, SEND)).delivered, 'seen alive first').toBe(true);
+      await bram.shutdown();
+      tx.silentTo = B.pubKey;
+      expect((await anna.peer.sendTo(B.pubKey, { subtype: 'req', msgId: 'a' }, { ...SEND, holdKey: 'a' })).held).toBe(true);
+      const burst = await Promise.all(['b', 'c', 'd'].map((k) => anna.peer.sendTo(B.pubKey, { subtype: 'req', msgId: k }, { ...SEND, holdKey: k })));
+      expect(burst.map((r) => (r.held ? 'held' : r.reason)), 'each joins the hold behind the slot that met silence').toEqual(['held', 'held', 'held']);
+      expect(anna.holdStats().givenUpOn, 'the address is not written off by one start').toBe(0);
+      expect(anna.heldFor(B.pubKey)).toBe(4);
+    } finally {
+      await anna.shutdown(); await bram.shutdown();
     }
   }, 30_000);
 });

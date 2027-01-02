@@ -1571,8 +1571,7 @@ export async function createSecureAgent(opts = {}) {
    *  waited for (`isSlot`; an address that answers is the moment a presence signal would have sent them). */
   function flushSlotsBeside(addr, opts) {
     const lane = laneKey(spokenAs(opts), true);
-    if (![...(pendingHold.get(addr)?.values() ?? [])].some((e) => laneOf(e?.opts) === lane)) return;
-    Promise.resolve(flushAs(addr, spokenAs(opts), true).run).catch(() => { /* re-held inside */ });
+    if ([...(pendingHold.get(addr)?.values() ?? [])].some((e) => laneOf(e?.opts) === lane)) kickSlotLane(addr, opts);
   }
   /**
    * NEVER AHEAD OF WHAT IS HELD for this address, spoken as the same address of ours (sendNeverOvertakesHold.test.js).
@@ -1590,6 +1589,31 @@ export async function createSecureAgent(opts = {}) {
    * its rotation for that member, sent as the old address, sat in the hold; the member folded the retirement first and
    * refused the rotation at its door when the flush came.
    */
+  /**
+   * A SLOT SEND (`isSlot`) makes no attempt of its own where something is held, or being flushed, for `addr` as the same
+   * address of ours: it joins the hold under its key (`enqueueHold` replaces the older one there) and its lane is flushed
+   * now, beside the messages, not waited for (`true`). Sent straight on the wire instead, it went ahead of the older one
+   * it replaces, which the flush then sent after it; and each slot of a burst to a silent address paid its own attempt and
+   * counted its own failure, so one start wrote the address off. Where nothing is held as that address of ours it goes on
+   * the wire itself (`false`), after it took an older one under its key, not on the wire, out of the hold.
+   */
+  async function slotJoinsHold(addr, opts) {
+    if (outboxWait) await outboxWait;
+    sweepExpiredHolds();
+    const as = spokenAs(opts);
+    const running = flushingNow.get(addr);
+    const q = pendingHold.get(addr);
+    if ([...(q?.values() ?? [])].some((e) => spokenAs(e?.opts) === as) || running?.has(laneKey(as, true)) || running?.has(laneKey(as, false))) return true;
+    const key = `key:${opts.holdKey}`;
+    const older = q?.get(key);
+    if (older && !older.flying && unhold(addr, key, older)) persistHolds();
+    return false;
+  }
+  /** The slot lane of `addr` as `opts`'s address of ours, flushed now and not waited for (`slotJoinsHold`). */
+  function kickSlotLane(addr, opts) {
+    Promise.resolve(flushAs(addr, spokenAs(opts), true).run).catch(() => { /* re-held inside */ });
+  }
+
   async function heldStayAhead(addr, opts) {
     if (outboxWait) await outboxWait;
     if (isSlot(opts)) return null;
@@ -3132,6 +3156,11 @@ export async function createSecureAgent(opts = {}) {
       if (notYetWaits(addr, opts?.sendAs)) return enqueueHold(addr, payload, opts, 'unreachable', order);
       // never ahead of what is held for this address as the same address of ours: that goes first (`heldStayAhead`), and
       // where it cannot go because the address does not answer, this send joins the hold behind it
+      if (isSlot(opts) && await slotJoinsHold(addr, opts)) {
+        const held = enqueueHold(addr, payload, opts, 'unreachable', order);
+        kickSlotLane(addr, opts);
+        return held;
+      }
       const ahead = await heldStayAhead(addr, opts);
       if (ahead) return addressDidNotAnswer(addr, payload, opts, order, ahead);
       try {
@@ -3271,6 +3300,11 @@ export async function createSecureAgent(opts = {}) {
     // the reason names a route that was there but could not carry the address, as the general route says it
     if (!sockets.length) return holdOr({ held: false, delivered: false, msgId, reason: nknScopedOut ? 'no-eligible-route' : 'persona-no-connection', persona: owner });
     // never ahead of what is held for this address, as the general send (`heldStayAhead`)
+    if (wantsHold(opts) && isSlot(opts) && await slotJoinsHold(addr, opts)) {
+      const held = holdOr({ held: false, delivered: false, msgId, reason: 'unreachable', persona: owner });
+      kickSlotLane(addr, opts);
+      return held;
+    }
     if (wantsHold(opts) && await heldStayAhead(addr, opts)) return holdOr({ held: false, delivered: false, msgId, reason: 'persona-unreachable', persona: owner });
     let last = null;
     for (const [key, e] of sockets) {

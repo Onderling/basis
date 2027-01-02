@@ -782,8 +782,9 @@ function CircleDetail({
       openFilePicker: openCircleFilePicker, mediaGateway: circleMedia.mediaGateway, encodeImage: encodePickedImage,
       localActor: 'me', t,
     });
-    if (!r.ok) {
-      if (!r.cancelled) appendCircleMessage({ actor: 'bot', text: r.error });
+    // painted from the one outcome (attachStep.js): anything but sent says its line, if it has one, and stops (web parity)
+    if (r.kind !== 'sent') {
+      if (r.say) appendCircleMessage({ actor: 'bot', text: r.say });
       return;
     }
     const sent = appendOwnLine({ text: r.text, card: r.embed });

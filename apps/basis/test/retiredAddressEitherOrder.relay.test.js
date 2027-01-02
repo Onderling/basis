@@ -188,7 +188,7 @@ async function cutOffInACircleOfTwo() {
       const cold = await bootRealAgentNode('A-cold', { agentOpts: stays }); nodes.push(cold);
       return { cold, old, now, G };
     };
-    return { announceNext, retireFirst, askAcross, handOn, ends, sendsOfBToA, canonicalOfA, coldStart, close };
+    return { announceNext, retireFirst, askAcross, handOn, ends, sendsOfBToA, canonicalOfA, coldStart, rowOfA, close };
   } catch (err) { await close(); throw err; }
 }
 
@@ -199,6 +199,11 @@ describe('a retirement folded before what the old address still carried: the sam
       await s.announceNext();
       expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
       await s.ends();
+      // THE RETIREMENT NAMED THE PERSON-KEY VERSION ITS CEREMONY ENDED AT, over the wire and under the root's reveal: B's row of
+      // A shows it, and it is the version A's key stands at (no word below it counts there any more)
+      const row = await s.rowOfA();
+      expect([row?.personKeyFloor, row?.personKey?.version].every(Number.isInteger), JSON.stringify({ floor: row?.personKeyFloor, key: row?.personKey })).toBe(true);
+      expect(row.personKeyFloor).toBe(row.personKey.version);
     } finally { await s.close(); }
   }, 300_000);
 

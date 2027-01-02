@@ -161,3 +161,70 @@ describe('a remembered word never keeps an address that stopped', () => {
     }
   });
 });
+
+// A RETIREMENT NAMES THE PERSON-KEY VERSION ITS CEREMONY ENDED AT (`payload.keyVersion`, covered by the root's reveal). From
+// its fold no word below that version counts on the row, also while the rotation itself has not folded here: every device
+// of the person held the older key, a lost one too, so an address vouched by it (planted before the retirement or after)
+// is no live address, no vouched one, and is not the primary. The rotation, when it folds, brings what it vouches for.
+describe('a retirement names the person-key version its ceremony ended at', () => {
+  /** Bram joined at address 1; `planted`: address 2 announced with a word at the OLD version 1 (what a lost device signs). */
+  const joined = ({ planted = false } = {}) => ({
+    type: 'membership-redemption',
+    source: {
+      groupId: 'g1', redeemedBy: 'B', circleAddress: addrOf(1), circleAddressProof: proofOf(1),
+      circleAddresses: planted ? [{ address: addrOf(2), proof: proofOf(2) }] : [],
+      memberProofs: { [addrOf(1)]: wordFor(1, 1), ...(planted ? { [addrOf(2)]: wordFor(2, 1) } : {}) },
+    },
+  });
+  const retire = (n, more = {}) => ({ kind: 'address-revoke', circleId: 'g1', author: 'B', subject: addrOf(n), hash: `r${n}`, atSeq: 50, payload: { by: 'B', ...more } });
+
+  it('an address vouched only at the old version is neither live, vouched nor primary once the retirement naming version 2 folds', () => {
+    const b = rowOf({ redemptions: [joined({ planted: true })], spineStatements: [rotation(1), retire(1, { keyVersion: 2 })] });
+    expect(b.personKey.version, 'the scene: the rotation to 2 has not folded').toBe(1);
+    expect(addressesOf(b), 'no address stands on a word below version 2').toEqual([]);
+    expect(b.vouchedAddresses ?? []).toEqual([]);
+    expect(b.circleAddress ?? null).toBe(null);
+    expect(b.personKeyFloor, 'the row shows the version below which no word counts').toBe(2);
+  });
+
+  it('…and the rotation, when it folds, brings the address it vouches for and nothing of the old version', () => {
+    const b = rowOf({ redemptions: [joined({ planted: true })], spineStatements: [rotation(1), retire(1, { keyVersion: 2 }), rotation(2, { vouches: [{ address: addrOf(3), memberProof: wordFor(3, 2) }] })] });
+    expect(b.personKey.version).toBe(2);
+    expect(addressesOf(b)).not.toContain(addrOf(2));
+  });
+
+  /** Bram says address `n` himself on the lane (from address 1), with a word at `version`. */
+  const saidOnLane = (n, version, more = {}) => ({ kind: 'address', circleId: 'g1', author: 'B', subject: 'B', authorKey: addrOf(1), hash: `a${n}v${version}`, atSeq: 10, payload: { address: addrOf(n), proof: proofOf(n), memberProof: wordFor(n, version), ...more } });
+
+  it('an address the lost device said ON THE LANE with an old-version word, before the retirement, does not come back when the rotation folds', () => {
+    const b = rowOf({ redemptions: [joined()], spineStatements: [rotation(1), saidOnLane(2, 1, { primary: true }), retire(1, { keyVersion: 2 }), rotation(2)] });
+    expect(b.personKey.version).toBe(2);
+    expect(addressesOf(b), 'its word is below the current version: no address stands on it').not.toContain(addrOf(2));
+    expect(b.circleAddress ?? null).not.toBe(addrOf(2));
+    // …nor one it said with no word at all, before the rotation folds or after
+    for (const tail of [[], [rotation(2)]]) {
+      const w = rowOf({ redemptions: [joined()], spineStatements: [rotation(1), { ...saidOnLane(2, 1, { primary: true }), payload: { address: addrOf(2), proof: proofOf(2), primary: true } }, retire(1, { keyVersion: 2 }), ...tail] });
+      expect(addressesOf(w), `wordless, ${tail.length ? 'after' : 'before'} the rotation`).not.toContain(addrOf(2));
+    }
+  });
+
+  it('…an honest kept device that says its address on the lane with the NEW key stays live after the rotation', () => {
+    const b = rowOf({ redemptions: [joined()], spineStatements: [rotation(1), retire(1, { keyVersion: 2 }), rotation(2), saidOnLane(3, 2, { primary: true })] });
+    expect(addressesOf(b)).toContain(addrOf(3));
+    expect(b.circleAddress).toBe(addrOf(3));
+  });
+
+  it('a retirement that names no version, or the version the row already shows, changes nothing', () => {
+    for (const more of [{}, { keyVersion: 1 }]) {
+      const b = rowOf({ redemptions: [joined({ planted: true })], spineStatements: [rotation(1), retire(1, more)] });
+      expect(b.circleAddress, JSON.stringify(more)).toBe(addrOf(2));
+    }
+  });
+
+  it('the highest version any of the member\'s retirements names counts; one named by another member\'s retirement counts not for this row', () => {
+    const b = rowOf({ redemptions: [joined({ planted: true })], spineStatements: [rotation(1), retire(1, { keyVersion: 3 }), { ...retire(9, { keyVersion: 1 }), hash: 'r9' }] });
+    expect(b.personKeyFloor).toBe(3);
+    const other = rowOf({ redemptions: [joined({ planted: true })], spineStatements: [rotation(1), { ...retire(1, { keyVersion: 2 }), author: 'C' }] });
+    expect([addressesOf(other), other.personKeyFloor], 'C\'s retirement is in C\'s bucket').toEqual([[addrOf(1), addrOf(2)], undefined]);
+  });
+});

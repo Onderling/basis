@@ -553,10 +553,12 @@ export function deriveRoster({
   // webid → [{ from, to }]: an address (`authorKey`, the key that signed) handed the member's place over to the next. Only
   // `from` can say it, so whoever holds an old address can never say that a newer one was left (keyAudienceCheck.js)
   const handedOver = new Map();
+  const laneSaid = new Map();   // webid → Set of the addresses the member's own lane statements gave the row
   for (const st of addressStatementsOf(spineStatements)) {
     if (!roster.has(st.subject)) continue;
     const ownProofVerifies = addProvenAddress(st.subject, st.circleId, st.payload.address, st.payload.proof);
     if (ownProofVerifies) announcedAddresses.get(st.subject)?.delete(st.payload.address);   // the member said it themselves
+    if (ownProofVerifies) laneSaid.set(st.subject, (laneSaid.get(st.subject) ?? new Set()).add(st.payload.address));
     if (ownProofVerifies && st.payload.primary === true) {
       saidPrimary.set(st.subject, { address: st.payload.address, proof: st.payload.proof });
       if (typeof st.authorKey === 'string' && st.authorKey && st.authorKey !== st.payload.address) handedOver.set(st.subject, [...(handedOver.get(st.subject) ?? []), { from: st.authorKey, to: st.payload.address }]);
@@ -576,6 +578,9 @@ export function deriveRoster({
   // revocation whose position is unknown (the legacy store path) retires everything (deny-favouring).
   const revokedAddresses = new Map();   // webid → Map<address, atSeq|null> (their OWN revoked device addresses)
   const revokedUpTo = new Map();        // webid → Map<address, Set<hash>> (where a retired address stopped, when said)
+  // webid → the highest PERSON-KEY VERSION a retirement of theirs names (`payload.keyVersion`, covered by the root's reveal:
+  // the version its ceremony ended at). From its fold no word below it counts on their row (below)
+  const keyVersionFloor = new Map();
   {
     for (const s of [...(Array.isArray(spineStatements) ? spineStatements : []), ...(Array.isArray(ceremonyRetirements) ? ceremonyRetirements : [])]) {
       if (s?.kind !== 'address-revoke') continue;
@@ -589,6 +594,7 @@ export function deriveRoster({
       map.set(s.subject, prev === undefined ? at : (prev === null || at === null ? null : Math.min(prev, at)));
       // WHERE THE ADDRESS STOPPED, when the retirement names it (a re-key): the hash of its last statement in its own
       // author chain, covered by the root's reveal — the cut the binding verifiers use instead of the local position
+      if (Number.isInteger(s.payload?.keyVersion) && s.payload.keyVersion > (keyVersionFloor.get(s.author) ?? 0)) keyVersionFloor.set(s.author, s.payload.keyVersion);
       if (typeof s.payload?.upTo === 'string' && s.payload.upTo) {
         let cuts = revokedUpTo.get(s.author);
         if (!cuts) revokedUpTo.set(s.author, (cuts = new Map()));
@@ -702,16 +708,25 @@ export function deriveRoster({
     // (realAgent `rotatePersonKey`).
     const pk = personKeys.get(rec.webid);
     const words = vouches.get(rec.webid);
+    // A RETIREMENT NAMED A VERSION ABOVE THE ONE THIS ROW SHOWS: its ceremony rotated the person key past every device it
+    // retired, and the rotation has not folded here. Until it does, no word counts: each one is by a key a lost device holds.
+    const floor = keyVersionFloor.get(rec.webid) ?? 0;
+    const belowFloor = !!pk && floor > pk.version;
     // …and an address only an announcement gave them has to be shown to be theirs: by such a word, or, until their
     // person key changes, by the join that let them in
     const announcedHere = announcedAddresses.get(rec.webid);
     const unshown = (a) => announcedHere?.has(a) === true
       && !(admittedAddress.get(rec.webid) === a && !!pk && pk.hash === joinPairs[rec.webid]?.hash)
       && !(trailAdmitted && !pk && (words?.get(a)?.length || trailAdmitted.get(rec.webid)?.some((x) => x.address === a)));
-    if ((pk && words?.size) || announcedHere?.size) {
+    if ((pk && words?.size) || announcedHere?.size || (floor > 0 && laneSaid.get(rec.webid)?.size)) {
       const stale = (a) => {
         const list = words?.get(a);
+        // once a retirement of theirs named a version, an address the member's OWN LANE gave the row stands only on a word
+        // at the current version (kept only when it verifies, above): what the lane says carries one whenever the device
+        // holds a person key, and a word of the old version or none is what a lost device says, before the retirement too
+        if (floor > 0 && !list?.length && laneSaid.get(rec.webid)?.has(a)) return true;
         if (!pk || !list?.length) return unshown(a);
+        if (belowFloor) return true;
         return !list.some((w) => memberProofVersion(w.memberProof) === pk.version
           && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk));
       };
@@ -733,8 +748,8 @@ export function deriveRoster({
     // current person key stands for (one that came without a word is not among them). `droppedAddresses`: those with
     // words of which none does. Apart from `retiredAddresses`: no signed cut, so nothing signed by one binds through it.
     if (pk && words?.size) {
-      const standing = (a, list) => list?.find((w) => memberProofVersion(w.memberProof) === pk.version
-        && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk)) ?? null;
+      const standing = (a, list) => (belowFloor ? null : list?.find((w) => memberProofVersion(w.memberProof) === pk.version
+        && verifyMemberProof({ circleId: w.circleId, memberWebid: rec.webid, circleAddress: a, memberProof: w.memberProof }, pk)) ?? null);
       const stands = ([a, list]) => !!standing(a, list);
       // the row shows the word that stands for its primary address, whichever path brought it: whoever hands the address on
       // (the admin to a newcomer, any member to one who misses it) sends this word, and the receiver takes none without it
@@ -747,6 +762,7 @@ export function deriveRoster({
       if (dropped.length) merged.droppedAddresses = dropped;
     }
     if (pk) merged.personKey = { version: pk.version, pubKey: pk.pubKey };
+    if (floor > 0) merged.personKeyFloor = floor;
     if (handedOver.has(rec.webid)) merged.movedAddresses = handedOver.get(rec.webid);
     out.push(merged);
   }

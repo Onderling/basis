@@ -13,7 +13,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { createCircleStores, memoryDataSource } from '@onderling/item-store';
 import { createRegistry, registerCanonicalTypes } from '@onderling/item-types';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
-import { makeListsOps, submitListAdd } from '../src/v2/listsOps.js';
+import { makeListsOps, submitListAdd, listsViewer } from '../src/v2/listsOps.js';
 import { bootRealAgentNode, teardown } from './support/pairRealAgents.js';
 import { ensureHouseholdLists } from '../src/v2/householdTemplate.js';
 import { HOUSEHOLD_BOT_STORE_OPTS } from '../src/v2/householdBotStore.js';
@@ -41,9 +41,10 @@ describe('a task on a list takes subtasks', () => {
   it('the task\'s row in the Lists view offers "+ add", and its one kind is a task made by addSubtask', async () => {
     const { ops, svc } = fresh();
     const { list, task } = await listWithTask(ops);
-    const tree = await svc.tree(C, list.itemId);
-    const node = tree.children.find((c) => c.id === task.itemId);
-    expect(node?.canAdd, 'a task row has no "+ add" in the Lists view').toBe(true);
+    const canAddFor = async (viewer) => (await svc.tree(C, list.itemId, { viewer })).children.find((c) => c.id === task.itemId)?.canAdd;
+    expect(await canAddFor({ id: 'me', isAdmin: true }), 'a task row has no "+ add" in the Lists view').toBe(true);
+    // the row offers it only where the subtask op would take it: a member who is not its master or holder is refused
+    expect(await canAddFor({ id: 'someone', isAdmin: false })).toBe(false);
     const { kinds, ambiguous } = svc.addKinds('task');
     expect(ambiguous).toBe(false);
     expect(kinds).toEqual([{ type: 'task', op: 'addSubtask' }]);
@@ -66,12 +67,14 @@ describe('a task on a list takes subtasks', () => {
   });
 
   it('a refusal of the subtask op is a refusal of the add, and keeps the typed text', async () => {
-    const { ops } = fresh({ addSubtask: async () => ({ error: 'only the parent\'s assignee, master, or an admin/coordinator may spawn sub-tasks' }) });
+    const { ops } = fresh({ addSubtask: async () => ({ error: 'only the parent\'s assignee, master, or an admin/coordinator may spawn sub-tasks', errorKey: 'circle.tasks.subtask_not_allowed', code: 'not-allowed' }) });
     const { task } = await listWithTask(ops);
     const callSkill = (app, op, args, ctx) => ops[op](args, ctx);
     const { result, keepText } = await submitListAdd({ callSkill, circleId: C, target: task.itemId, text: 'Fietsen eruit' });
     expect(result?.ok).toBe(false);
-    expect(result?.error).toContain('may spawn sub-tasks');
+    // a refusal that still comes (the rule changed between paint and tap) reads in the person's language
+    expect(result?.error).toBe('circle.tasks.subtask_not_allowed');
+    expect(result?.errorKey).toBe('circle.tasks.subtask_not_allowed');
     expect(keepText).toBe('Fietsen eruit');
   });
 
@@ -90,6 +93,26 @@ describe('a task on a list takes subtasks', () => {
     const r = await ops.addToList({ circleId: C, list: task.itemId, text: 'Fietsen eruit' });
     expect(r.ok).toBe(false);
     expect((await store.list()).length).toBe(before);
+  });
+});
+
+describe('who is looking at the Lists view: the one viewer both shells ask', () => {
+  it('the self in that circle when known, else whoAmI; an admin by the circle\'s roster', async () => {
+    const asked = [];
+    const callSkill = async (app, op, args) => {
+      asked.push(op);
+      if (op === 'whoAmI') return { webid: 'me-general' };
+      if (op === 'listGroupMembers') return { members: [{ webid: 'me-persona', role: 'admin' }, { webid: 'me-general', role: 'member' }] };
+      return null;
+    };
+    expect(await listsViewer(C, { callSkill, self: 'me-persona' })).toEqual({ id: 'me-persona', isAdmin: true });
+    expect(asked).not.toContain('whoAmI');
+    expect(await listsViewer(C, { callSkill })).toEqual({ id: 'me-general', isAdmin: false });
+  });
+
+  it('a viewer that cannot be told is nobody (no "+ add" under a task), never a guess', async () => {
+    expect(await listsViewer(C, { callSkill: async () => { throw new Error('down'); } })).toEqual({ id: null, isAdmin: null });
+    expect(await listsViewer(C, {})).toEqual({ id: null, isAdmin: null });
   });
 });
 

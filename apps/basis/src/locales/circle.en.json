@@ -945,6 +945,18 @@
       "doc": "SP-13.3 — bottom-tab when policy.features.noticeboard is on."
     },
     "tasks": {
+    "subtask_not_allowed": {
+      "text": "Only the one who holds this task, the one who made it, or an admin can add a subtask under it.",
+      "doc": "The refusal of an add under a task (addSubtask) for a person who is not its holder, its maker (master) or a circle admin/coordinator. Said by every door in the person's language."
+    },
+    "subtask_parent_done": {
+      "text": "This task is done: a subtask cannot go under it any more.",
+      "doc": "The refusal of an add under a task (addSubtask) whose task is already done."
+    },
+    "subtask_needs_proposal": {
+      "text": "This task is handed in: propose the subtask to the one who holds it.",
+      "doc": "The refusal of an add under a task (addSubtask) that is handed in and waits on a verdict: anyone but its holder proposes the subtask instead (proposeSubtask)."
+    },
       "text": "Tasks",
       "doc": "SP-13.3 — bottom-tab when tasks is on."
     },

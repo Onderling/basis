@@ -39,7 +39,7 @@ import { defineSkill } from '@onderling/core';
 
 import { depthOf, wouldCreateParentCycle } from '../dag-tree.js';
 import { argsFromParts } from '../bundleResolver.js';
-import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+import { param, PARAM_SCOPE, PARAM_KIND, subtaskSpawnRefusal, hasOpenSubmission } from '@onderling/item-store';
 import { isInboxItem } from '@onderling/item-types';
 import { makeRoleOf } from './roleOf.js';
 
@@ -86,30 +86,28 @@ export function buildSubtaskSkills({ bundleResolver, roleOf = makeRoleOf(null) }
       const itemStore = circle.itemStore;
       const parent = await itemStore.getById(a.parentTaskId);
       if (!parent) return { error: 'parent task not found', parentTaskId: a.parentTaskId };
-      if (parent.completedAt) {
-        return { error: 'parent task is already complete' };
-      }
-
-      // Authz: caller must be parent's assignee OR master OR admin/coord.
+      // WHO MAY: the one shared rule (`subtaskSpawnRefusal`, item-store), the same a screen asks before it offers
+      // "+ add" under a task. Each refusal carries its words as a key (`errorKey`), so every door says it in the
+      // person's language; `error` stays the op's plain reason.
       const role = await roleOf(circle, from);
       const isAdminish = role === 'admin' || role === 'coordinator';
-      const allowed =
-        isAdminish ||
-        parent.assignee === from ||
-        (parent.master ?? parent.addedBy) === from;
-      if (!allowed) {
+      const refusal = subtaskSpawnRefusal({ parent, actor: from, isAdminish });
+      if (refusal === 'parent-complete') {
+        return { error: 'parent task is already complete', code: refusal, errorKey: 'circle.tasks.subtask_parent_done' };
+      }
+      if (refusal === 'not-allowed') {
         return {
           error: 'only the parent\'s assignee, master, or an admin/coordinator may spawn sub-tasks',
+          code: refusal, errorKey: 'circle.tasks.subtask_not_allowed',
         };
       }
-
-      // when parent has an open submission, addSubtask is
-      // blocked. Caller must use proposeSubtask, which goes through
-      // assignee approval. Self-spawn (assignee adding to their own
-      // task) is allowed — the assignee can amend their own scope.
-      if (_hasOpenSubmission(parent) && parent.assignee !== from) {
+      // A parent with an open submission takes a subtask only from its assignee (who may amend their own scope);
+      // anyone else goes through proposeSubtask, the assignee's approval.
+      if (refusal === 'parent-submitted') {
         return {
           error:            'parent-submitted',
+          code:             refusal,
+          errorKey:         'circle.tasks.subtask_needs_proposal',
           proposalRequired: true,
           parentTaskId:     a.parentTaskId,
           assignee:         parent.assignee,
@@ -144,7 +142,7 @@ export function buildSubtaskSkills({ bundleResolver, roleOf = makeRoleOf(null) }
         });
       } catch (e) {
         if (e && (e.code === 'PERMISSION_DENIED' || e.name === 'PermissionDeniedError')) {
-          return { error: 'only the parent\'s confirmed claimant, master, or an admin/coordinator may spawn sub-tasks' };
+          return { error: 'only the parent\'s confirmed claimant, master, or an admin/coordinator may spawn sub-tasks', code: 'not-allowed', errorKey: 'circle.tasks.subtask_not_allowed' };
         }
         throw e;
       }
@@ -288,7 +286,7 @@ export function buildSubtaskSkills({ bundleResolver, roleOf = makeRoleOf(null) }
       const parent = await itemStore.getById(a.parentTaskId);
       if (!parent) return { error: 'parent task not found', parentTaskId: a.parentTaskId };
       if (parent.completedAt) return { error: 'parent task is already complete' };
-      if (!_hasOpenSubmission(parent)) {
+      if (!hasOpenSubmission(parent)) {
         return { error: 'parent is not in submitted state — use addSubtask directly' };
       }
       if (!parent.assignee) {
@@ -528,21 +526,5 @@ export function buildSubtaskSkills({ bundleResolver, roleOf = makeRoleOf(null) }
   ];
 }
 
-/**
- * true iff the task's reviewLog has a `submit` entry without
- * a subsequent `approve` or `reject`. I.e. parent is currently in
- * the "submitted" state.
- */
-function _hasOpenSubmission(task) {
-  const log = Array.isArray(task?.reviewLog) ? task.reviewLog : [];
-  let lastSubmit = -1;
-  let lastVerdict = -1;
-  for (let i = 0; i < log.length; i++) {
-    const d = log[i]?.decision;
-    if (d === 'submit') lastSubmit = i;
-    if (d === 'approve' || d === 'reject') lastVerdict = i;
-  }
-  return lastSubmit > lastVerdict;
-}
 
 export { INBOX_TYPE, REQUEST_KIND, PROPOSAL_KIND, DEFAULT_ADMIN_APPROVAL_DEPTH, isInbox };

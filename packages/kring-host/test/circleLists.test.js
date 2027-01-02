@@ -171,8 +171,22 @@ describe('circleLists', () => {
     const r = await svc.addItem('c1', task.id, 'buy a washer', 'alice');
     expect(r).toEqual({ through: { op: 'addSubtask', type: 'task', text: 'buy a washer' } });
     expect((await svc.storeFor('c1').list()).length).toBe(before);
-    const node = (await svc.tree('c1', list.id)).children.find((c) => c.id === task.id);
-    expect(node.canAdd, 'the task row offers "+ add"').toBe(true);
+  });
+
+  it('a task row offers "+ add" only to a viewer the subtask op would let add (the one shared rule)', async () => {
+    const svc = makeCircleLists({ dataSource: memoryDataSource() });
+    const list = await svc.createList('c1', 'sprint');
+    const task = await svc.addItem('c1', list.id, 'fix the tap', 'alice', { hint: 'task' });
+    const store = svc.storeFor('c1');
+    await store.put({ ...(await store.get(task.id)), assignee: 'bob' });
+    const canAddFor = async (viewer) => (await svc.tree('c1', list.id, { viewer })).children.find((c) => c.id === task.id).canAdd;
+    expect(await canAddFor({ id: 'bob', isAdmin: false }), 'its assignee').toBe(true);
+    expect(await canAddFor({ id: 'cas', isAdmin: true }), 'an admin').toBe(true);
+    expect(await canAddFor({ id: 'cas', isAdmin: false }), 'a member the op refuses').toBe(false);
+    expect(await canAddFor(undefined), 'a viewer not known yet').toBe(false);
+    const look = await svc.lookTree('c1', list.id, { viewer: { id: 'bob', isAdmin: false } });
+    expect(look.children.find((c) => c.id === task.id).canAdd, 'the screens\' look asks the same').toBe(true);
+    expect(look.canAdd, 'a list\'s own "+ add" is not the subtask rule\'s').toBe(true);
   });
 
   it('the list PROJECTS with the task child nested (projectContainer renders a task generically)', async () => {

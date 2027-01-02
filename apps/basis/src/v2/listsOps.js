@@ -21,7 +21,8 @@ import { LOCAL_ME } from './rowAuthor.js';
 import { circleRequired } from './householdBucketGone.js';   // the one answer to an act that names no circle
 import { circleWriteTarget } from './circleActGate.js';   // which circle an op writes into, read from its declaration
 import { listsManifest } from '../../../lists/manifest.js';
-import { WRITE_REFUSED } from './circleWriteOpen.js';   // a write into a circle left or removed from: its code and words
+import { WRITE_REFUSED } from './circleWriteOpen.js';
+import { viewerAdminState } from './opAvailability.js';   // the viewer's admin state in a circle, by its roster   // a write into a circle left or removed from: its code and words
 
 /**
  * @param {object} a
@@ -218,7 +219,11 @@ export function makeListsOps({ storeFor, peekStoreFor = null, t, activeCircle, l
     const name = target.text ?? ref;
     if (typeof addSubtask !== 'function') return { ok: false, error: t('circle.lists.not_accepted', { name }) };
     const r = await addSubtask({ circleId, parentId: target.id, text, ctx });
-    if (!r || r.ok === false || typeof r.error === 'string') return { ok: false, error: r?.error ?? t('circle.lists.not_accepted', { name }), ...(r?.code ? { code: r.code } : {}) };
+    // a refusal the op words by its key (`errorKey`) is said in the person's language, here and on the act line
+    if (!r || r.ok === false || typeof r.error === 'string') {
+      const key = typeof r?.errorKey === 'string' && r.errorKey ? r.errorKey : null;
+      return { ok: false, error: key ? t(key) : (r?.error ?? t('circle.lists.not_accepted', { name })), ...(key ? { errorKey: key } : {}), ...(r?.code ? { code: r.code } : {}) };
+    }
     if (r.queued) return { ok: true, queued: true, kind: 'task', entry: text, list: name, message: t('circle.lists.subtask_held', { text, name }) };
     return { ok: true, itemId: r.task?.id ?? null, kind: 'task', entry: text, list: name, message: t('circle.lists.added', { text, name }) };
   };
@@ -636,6 +641,24 @@ export async function submitListAdd({ callSkill, circleId, target, text, hint = 
  */
 export function subtaskThroughTasks(callSkill) {
   return ({ circleId, parentId, text, ctx }) => callSkill('tasks', 'addSubtask', { circleId, parentTaskId: parentId, text }, ctx);
+}
+
+/**
+ * WHO IS LOOKING at a circle's Lists view, asked once for both shells: who this device is in that circle (`self`, a
+ * persona's circle: the persona; else `whoAmI`) and whether the roster calls them an admin (`viewerAdminState`). The
+ * tree's "+ add" under a task asks this viewer the subtask op's own rule. Nothing known is `{ id: null, isAdmin: null }`:
+ * no "+ add" under a task, never a guess.
+ * @param {string} circleId
+ * @param {{ callSkill?: Function, self?: string|null }} a
+ * @returns {Promise<{ id: string|null, isAdmin: boolean|null }>}
+ */
+export async function listsViewer(circleId, { callSkill, self = null } = {}) {
+  let id = typeof self === 'string' && self ? self : null;
+  if (!id && typeof callSkill === 'function') {
+    try { const r = await callSkill('pinboard', 'whoAmI', {}); id = r?.webid ?? r?.webId ?? null; } catch { id = null; }
+  }
+  if (!id) return { id: null, isAdmin: null };
+  return { id, isAdmin: await viewerAdminState(circleId, { callSkill, self: id }) };
 }
 
 export default makeListsOps;

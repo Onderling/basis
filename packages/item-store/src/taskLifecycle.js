@@ -687,6 +687,39 @@ export async function revoke(store, id, args, ctx = {}) {
  */
 export const DEFAULT_SUBTASK_APPROVAL_DEPTH = 3;
 
+/** Whether a task waits on a verdict: its last `submit` came after its last approve or reject. */
+export function hasOpenSubmission(task) {
+  const log = Array.isArray(task?.reviewLog) ? task.reviewLog : [];
+  let lastSubmit = -1;
+  let lastVerdict = -1;
+  for (let i = 0; i < log.length; i++) {
+    const d = log[i]?.decision;
+    if (d === 'submit') lastSubmit = i;
+    if (d === 'approve' || d === 'reject') lastVerdict = i;
+  }
+  return lastSubmit > lastVerdict;
+}
+
+/**
+ * WHO MAY ADD A SUBTASK UNDER `parent`, asked once: the tasks app's `addSubtask` refuses by it, and a screen offers
+ * "+ add" under a task only where it answers null. The parent's assignee, its master (`master ?? addedBy`) or an
+ * admin/coordinator may; a done parent takes none; a submitted one takes one only from its assignee (the others
+ * propose, `proposeSubtask`). Nobody known (`actor` empty) is nobody allowed. The verb's own capability gate
+ * (`canSpawnSubtask`, a confirmed claim) still binds at the write; this is the op's answer, which a screen can ask
+ * before the tap.
+ *
+ * @param {{ parent: object, actor: string|null|undefined, isAdminish?: boolean }} a
+ * @returns {null | 'parent-complete' | 'not-allowed' | 'parent-submitted'}
+ */
+export function subtaskSpawnRefusal({ parent, actor, isAdminish = false } = {}) {
+  if (parent?.completedAt) return 'parent-complete';
+  const who = typeof actor === 'string' && actor ? actor : null;
+  const allowed = isAdminish === true || (who !== null && (parent?.assignee === who || (parent?.master ?? parent?.addedBy) === who));
+  if (!allowed) return 'not-allowed';
+  if (hasOpenSubmission(parent) && parent?.assignee !== who) return 'parent-submitted';
+  return null;
+}
+
 export async function spawnSubtask(store, parentId, args = {}, ctx = {}) {
   const actor = requireActor(ctx);
   if (typeof args.text !== 'string' || !args.text.trim()) throw new MissingArgumentError({ argument: 'text' });

@@ -389,7 +389,7 @@ import { readInviteUsage, joinedSince, memberIdsOf } from '../../src/v2/inviteUs
 import { cardForCreatedItem, composerArgs } from '../../src/v2/createdCard.js';
 import { computeEmbedButtons } from '../../src/core/embedButtons.js';
 import { listsManifest } from '../../../lists/manifest.js';
-import { makeListsOps, submitListAdd, subtaskThroughTasks } from '../../src/v2/listsOps.js';
+import { makeListsOps, submitListAdd, subtaskThroughTasks, listsViewer } from '../../src/v2/listsOps.js';
 import { openCircleForWrite } from '../../src/v2/circleWriteOpen.js';   // a write opens its circle; one left is refused
 import { rowAuthorFor } from '../../src/v2/rowAuthor.js';
 import { runBrief, createBriefCache } from '../../src/brief.js';
@@ -6781,6 +6781,14 @@ function renderListsInto(body, circleId) {
   let pendingLine = null;    // why the last add did not go (the shared act line), shown under the kept text
 
   const typeLabel = (type) => t(`circle.container.type.${type}`, undefined, type);
+  // who is looking (shared `listsViewer`): a row's "+ add" under a task follows the subtask op's own rule for them.
+  // Kept once it is known; asked again at the next paint while the roster has not answered.
+  let viewer = null;
+  const viewerNow = async () => {
+    if (viewer && viewer.id && viewer.isAdmin !== null) return viewer;
+    viewer = await listsViewer(circleId, { callSkill: rawCallSkill, self: mySelfIn(circleId) });
+    return viewer;
+  };
 
   async function draw() {
     // the circle's lists service (one, over the circle's own store); policyStore holds the circle's storagePosture
@@ -6793,7 +6801,7 @@ function renderListsInto(body, circleId) {
       back.type = 'button'; back.className = 'cc-lists-panel__back'; back.textContent = backText(t('circle.lists.title'));
       back.addEventListener('click', () => { openListId = null; pendingAddTo = null; pendingPick = null; pendingText = ''; pendingLine = null; draw(); });
       body.appendChild(back);
-      const tree = await svc.lookTree(circleId, openListId);   // a look: never builds the store (it paints when the circle opens)
+      const tree = await svc.lookTree(circleId, openListId, { viewer: await viewerNow() });   // a look: never builds the store (it paints when the circle opens)
       if (tree) {
         body.appendChild(renderContainerCard(tree, {
           t,

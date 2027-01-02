@@ -16,7 +16,7 @@ const SECRET_REPLY  = 'the-model-said-something-CONFIDENTIAL';
 
 const ALLOWED_KEYS = new Set([
   'provider', 'model', 'endpoint', 'msgs', 'tools',
-  'ms', 'replyChars', 'toolCalls', 'promptTokens', 'cachedPromptTokens', 'completionTokens', 'estimated', 'err',
+  'ms', 'replyChars', 'toolCalls', 'promptTokens', 'cachedPromptTokens', 'completionTokens', 'estimated', 'err', 'status',
 ]);
 const FORBIDDEN = ['SECRET', 'CONFIDENTIAL', 'social-security', 'my-', 'the-model-said'];
 
@@ -75,6 +75,16 @@ describe('LlmClient — logger coverage + PII-safety', () => {
     expect(errs.length).toBe(1);
     expect(errs[0].f.err).toBe('TypeError');   // error NAME, not the message "boom"
     expect(typeof errs[0].f.ms).toBe('number');
+    expect(errs[0].f.status).toBeUndefined();  // no status on the error → none claimed
+    assertPiiSafe(dumpLogs());
+  });
+
+  it('logs the provider\'s HTTP status on llm.error (a refused key reads apart from a dead route), never its body', async () => {
+    const provider = mockProvider({ invoke: async () => { throw Object.assign(new Error(`cloud: 401 {"error":"${SECRET_REPLY}"}`), { status: 401 }); } });
+    const llm = new LlmClient({ provider });
+    await expect(llm.invoke({ system: SECRET_PROMPT, messages: [{ role: 'user', content: SECRET_PROMPT }] })).rejects.toThrow();
+    const errs = dumpLogs().filter(r => r.tag === 'llm' && r.code === 'llm.error');
+    expect(errs[0].f.status).toBe(401);
     assertPiiSafe(dumpLogs());
   });
 });

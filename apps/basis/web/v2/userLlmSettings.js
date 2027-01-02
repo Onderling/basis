@@ -5,7 +5,7 @@
 // (passed in as `validate`) runs before save, so a "confidential" preset can't be pointed at a host
 // that could read raw circle text. Pure render: `onSave(cfg)` persists + applies; `validate(cfg)` → msg|null.
 
-import { USER_LLM_PRESETS as PRESETS, isConfidentialPreset, presetChoiceNoteKey, presetAttestationKey, presetAddressPlaceholder } from '../../src/v2/circleLlmRoutes.js';
+import { USER_LLM_PRESETS as PRESETS, isConfidentialPreset, presetChoiceNoteKey, presetAttestationKey, presetAddressPlaceholder, presetModelHint } from '../../src/v2/circleLlmRoutes.js';
 
 /**
  * @param {Element} container
@@ -96,7 +96,7 @@ export function renderUserLlmSettings(container, { current = {}, onSave, validat
     msg.textContent = '';
     if (cfg.preset === 'off') return;
     fields.appendChild(textField('llmBaseUrl', 'circle.userLlm.llmBaseUrl', { placeholder: presetAddressPlaceholder(cfg.preset, t) }));
-    fields.appendChild(textField('llmModel', 'circle.userLlm.llmModel', { placeholder: 'qwen2.5:7b-instruct' }));
+    fields.appendChild(textField('llmModel', 'circle.userLlm.llmModel', { placeholder: presetModelHint(cfg.preset) }));
     fields.appendChild(textField('embedBaseUrl', 'circle.userLlm.embedBaseUrl', { placeholder: t('circle.userLlm.embedBaseUrl_ph') }));
     fields.appendChild(textField('embedModel', 'circle.userLlm.embedModel', { placeholder: 'qwen3-embedding-4b' }));
     fields.appendChild(textField('apiKey', 'circle.userLlm.apiKey', { password: true }));

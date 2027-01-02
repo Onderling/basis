@@ -15,7 +15,7 @@ const root = new URL('../', import.meta.url);
 
 /** The models the bot uses, read from the code (a fitness test keeps these readers finding them). */
 export function ourModels() {
-  const provider = readFileSync(new URL('packages/llm-client/src/providers/privatemode.js', root), 'utf8');
+  const provider = readFileSync(new URL('packages/llm-client/src/providers/privatemodeModel.js', root), 'utf8');
   const llm = readFileSync(new URL('apps/basis/src/telegram/assistantLlm.js', root), 'utf8');
   const def = /export const PRIVATEMODE_DEFAULT_MODEL = '([^']+)'/.exec(provider)?.[1] ?? null;
   const fallback = /key: 'assistant\.fallbackModel'[^\n]*default: '([^']+)'/.exec(llm)?.[1] ?? null;

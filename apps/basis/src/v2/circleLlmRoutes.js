@@ -5,6 +5,7 @@
 
 import { buildCircleLlmProviders } from './circleLlmProviders.js';
 import { assertConfidentialRouteSafe } from '@onderling/llm-client/routeSafety';
+import { PRIVATEMODE_DEFAULT_MODEL } from '@onderling/llm-client/providers/privatemodeModel';
 
 /** @typedef {{ label:string, mode:'off'|'local'|'cloud', baseUrl:string|null, model?:string, needsEndpoint?:boolean, confidential?:boolean }} RoutePreset */
 
@@ -16,8 +17,8 @@ import { assertConfidentialRouteSafe } from '@onderling/llm-client/routeSafety';
 export const CIRCLE_LLM_ROUTE_PRESETS = Object.freeze({
   'off':                       { label: 'Off (no assistant)',                         mode: 'off',   baseUrl: null },
   'local-ollama':              { label: 'Local (Ollama)',                             mode: 'local', baseUrl: 'http://127.0.0.1:11434', model: 'qwen2.5:7b-instruct' },
-  'confidential-proxy':        { label: 'Confidential proxy (Privatemode), here',     mode: 'cloud', baseUrl: null, model: undefined, needsEndpoint: true, confidential: true },
-  'confidential-proxy-remote': { label: 'Confidential proxy (Privatemode), my machine', mode: 'cloud', baseUrl: null, model: undefined, needsEndpoint: true, confidential: true },
+  'confidential-proxy':        { label: 'Confidential proxy (Privatemode), here',     mode: 'cloud', baseUrl: null, model: PRIVATEMODE_DEFAULT_MODEL, needsEndpoint: true, confidential: true },
+  'confidential-proxy-remote': { label: 'Confidential proxy (Privatemode), my machine', mode: 'cloud', baseUrl: null, model: PRIVATEMODE_DEFAULT_MODEL, needsEndpoint: true, confidential: true },
   'openai-compatible':         { label: 'Cloud (OpenAI-compatible)',                  mode: 'cloud', baseUrl: null, model: undefined, needsEndpoint: true },
 });
 
@@ -58,6 +59,17 @@ export function presetAddressHint(name) {
   return CIRCLE_LLM_ROUTE_PRESETS[name]?.mode === 'local' ? (CIRCLE_LLM_ROUTE_PRESETS[name].baseUrl ?? '') : '';
 }
 
+/**
+ * The model a preset asks for when the person's model field is empty: Privatemode's default on the two confidential
+ * presets (a proxy in front of Privatemode serves no Ollama model: an empty field sent `qwen2.5:7b-instruct`, which the
+ * proxy refused), Ollama's on the local one, '' where only the person knows (an OpenAI-compatible cloud: the provider's
+ * own default then). The settings form's model field shows it while empty; the runtime sends it.
+ * @param {string} name  @returns {string}
+ */
+export function presetModelHint(name) {
+  return CIRCLE_LLM_ROUTE_PRESETS[name]?.model ?? '';
+}
+
 /** Resolve a preset name (+ optional `{baseUrl, model}` overrides) → a concrete route config. */
 export function resolveRoutePreset(name, overrides = {}) {
   const base = CIRCLE_LLM_ROUTE_PRESETS[name] || CIRCLE_LLM_ROUTE_PRESETS.off;
@@ -84,8 +96,9 @@ export function buildProvidersFromRoutes(routes = []) {
       attestation:  r.attestation,
       label:        `circle LLM route "${r.preset || r.mode}"`,
     });
-    if (r.mode === 'local') { cfg.localBaseUrl = r.baseUrl; cfg.localModel = r.model; }
-    else if (r.mode === 'cloud') { cfg.cloudBaseUrl = r.baseUrl; cfg.cloudModel = r.model; }
+    const model = r.model || presetModelHint(r.preset) || undefined;   // an empty override keeps the preset's model
+    if (r.mode === 'local') { cfg.localBaseUrl = r.baseUrl; cfg.localModel = model; }
+    else if (r.mode === 'cloud') { cfg.cloudBaseUrl = r.baseUrl; cfg.cloudModel = model; }
   }
   return buildCircleLlmProviders(cfg);
 }

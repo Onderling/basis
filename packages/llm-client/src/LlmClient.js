@@ -82,10 +82,12 @@ export class LlmClient {
     try {
       result = await this.#provider.invoke(req);
     } catch (err) {
-      // PII-SAFE: error NAME + provider label + duration only — never the prompt.
+      // PII-SAFE: error NAME + the provider's HTTP status + provider label + duration only — never the prompt, never
+      // the provider's body (a refused key reads apart from a dead route by the status alone).
       log.error('llm', 'llm.error', {
         provider: this.#provider.id,
         err: err?.name ?? 'Error',
+        ...(Number(err?.status) ? { status: Number(err.status) } : {}),
         ms: Date.now() - ts,
       });
       try {

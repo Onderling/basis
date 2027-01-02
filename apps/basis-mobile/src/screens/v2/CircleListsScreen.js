@@ -13,7 +13,7 @@ import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import { makeCircleLists } from '@onderling/kring-host/circleLists';
 import { followCircleChanges } from '../../../../basis/src/v2/followCircleChanges.js';
-import { submitListAdd, listsViewer } from '../../../../basis/src/v2/listsOps.js';
+import { submitListAdd, createListsViewer } from '../../../../basis/src/v2/listsOps.js';
 import { actStateLine } from '../../../../basis/src/v2/actState.js';
 import { listNodeItem } from '../../../../basis/src/v2/itemDelivery.js';
 import { useItemDeliveryOf } from '../../core/itemDelivery.js';   // the line under an item written here that has not left
@@ -63,17 +63,18 @@ export default function CircleListsScreen({ circleId, storeFor, callSkill, onBac
   const reloadContainers = useCallback(async () => {
     if (svcRef.current) { try { setContainers(await svcRef.current.lookContainers(circleId)); } catch { setContainers([]); } }
   }, [circleId]);
-  // who is looking (shared `listsViewer`, the web's too): a row's "+ add" under a task follows the subtask op's own rule
-  // for them. Kept once it is known; asked again at the next read while the roster has not answered.
-  const viewerRef = useRef(null);
-  const viewerNow = useCallback(async () => {
-    const v = viewerRef.current;
-    if (v && v.id && v.isAdmin !== null) return v;
-    let self = null;
-    try { self = typeof selfIn === 'function' ? selfIn(circleId) : null; } catch { self = null; }
-    viewerRef.current = await listsViewer(circleId, { callSkill, self });
-    return viewerRef.current;
-  }, [circleId, callSkill, selfIn]);
+  // who is looking (shared `createListsViewer`, the web's too): a row's "+ add" under a task follows the subtask op's own
+  // rule for them; kept per circle once known (the screen stays mounted when the person moves to another circle)
+  const askRef = useRef({ callSkill, selfIn });   // the host's latest props, read at each ask (not the first render's)
+  askRef.current = { callSkill, selfIn };
+  const viewersRef = useRef(null);
+  if (!viewersRef.current) {
+    viewersRef.current = createListsViewer({
+      callSkill: (...a) => askRef.current.callSkill?.(...a),
+      selfIn: (cid) => (typeof askRef.current.selfIn === 'function' ? askRef.current.selfIn(cid) : null),
+    });
+  }
+  const viewerNow = useCallback(() => viewersRef.current.now(circleId), [circleId]);
   const reloadTree = useCallback(async (listId) => {
     if (svcRef.current) { try { setTree(await svcRef.current.lookTree(circleId, listId, { viewer: await viewerNow() })); } catch { setTree(null); } }
   }, [circleId, viewerNow]);

@@ -12,6 +12,7 @@
 
 import { createComposerCommands } from '../../src/v2/composerCommands.js';
 import { sectionsOf } from '../../src/v2/screenSections.js';
+import { fileLineOf } from '../../src/v2/fileKind.js';   // a file's line: icon, name, kind word, size (both shells)
 import { buildDeliveryChip } from './circleView.js';
 import { translatorOr } from '../../src/locales/translatorOr.js';
 import { returnedMarkerKey } from '../../src/v2/contactDelete.js';
@@ -380,8 +381,9 @@ export function renderContactThread(container, {
         'file-meta': () => {
           const meta = document.createElement('div');
           meta.className = 'cc-cthread__file-meta';
-          const kb = Number.isFinite(f.size) ? ` · ${(f.size / 1024).toFixed(0)} KB` : '';
-          meta.textContent = `📎 ${f.name ?? '(file)'}${kb}`;
+          // the circle's file line in words (the kind word), with a real size: fileLineOf, as the phone paints it
+          const line = fileLineOf(f);
+          meta.textContent = [`${line.icon} ${line.name || tr(line.kindKey)}`, line.name ? tr(line.kindKey) : '', line.size].filter(Boolean).join(' · ');
           return meta;
         },
         'file-save': () => {

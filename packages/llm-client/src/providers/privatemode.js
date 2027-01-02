@@ -22,13 +22,9 @@ import path from 'node:path';
 import { ollamaProvider } from './ollama.js';
 
 export const PRIVATEMODE_ENDPOINT = 'https://api.privatemode.ai';
-/**
- * Measured 2026-10-03 with the assistant eval (72 Dutch/English fixtures through the bot's own door, reasoning low):
- * glm-5.3 70/72, glm-5.3-flash 70/72, gpt-oss-120b 57/72 (it adds only the first of several items, answers English in
- * Dutch, and promised a reminder the bot cannot send). Kimi, the earlier default, was retired by Privatemode
- * (v1.58.0, 2026-10). So the default is glm-5.3, with glm-5.3-flash as the fallback (`assistant.fallbackModel`).
- */
-export const PRIVATEMODE_DEFAULT_MODEL = 'glm-5.3';
+// the default model: a pure module (the phone bundles it), re-exported here as before
+export { PRIVATEMODE_DEFAULT_MODEL } from './privatemodeModel.js';
+import { PRIVATEMODE_DEFAULT_MODEL } from './privatemodeModel.js';
 
 // the model family's reasoning switch: a pure module (the phone bundles it), re-exported here as before
 export { reasoningBodyFor } from './reasoning.js';

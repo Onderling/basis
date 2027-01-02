@@ -104,10 +104,12 @@ export function createActState({ now = () => Date.now(), setTimer = setTimeout, 
     /** Was the person active just now? */
     recentlyInteracted() { return now() - lastInteraction <= ACT_INTERACTION_WINDOW_MS; },
     /** An act started: returns a token the end is reported with. Pending paints after the delay, not before. */
-    begin({ appOrigin, opId, args, failureSaid = false }) {
+    begin({ appOrigin, opId, args, failureSaid = false, endSaid = false }) {
       const token = ++seq;
       // `failureSaid`: the act's own surface tells its failure (the join wizard, beside its button): the line stays quiet
-      newest = { token, appOrigin, opId, args, startedAt: now(), ...(failureSaid ? { failureSaid: true } : {}) };
+      // `endSaid`: the act's own surface tells how it ended, either way (the help forward's answer bubble): only the
+      // pending line shows, and it clears at the end
+      newest = { token, appOrigin, opId, args, startedAt: now(), ...(failureSaid ? { failureSaid: true } : {}), ...(endSaid ? { endSaid: true } : {}) };
       if (timer) { clearTimer(timer); timer = null; }
       // the previous act's done/failed line gives way at once (a new act has started), but silently until the delay
       if (current && current.token !== token) set(null);
@@ -119,6 +121,7 @@ export function createActState({ now = () => Date.now(), setTimer = setTimeout, 
       if (token !== seq || !newest) return;
       if (timer) { clearTimer(timer); timer = null; }
       const base = newest;
+      if (base.endSaid) { set(null); return; }
       const failed = error != null || actFailed(result);
       set({ ...base, state: failed ? 'failed' : 'done', endedAt: now(), result, error: error == null ? null : (error?.message ?? String(error)) });
       if (!failed) later(() => { if (current?.token === token) set(null); }, ACT_DONE_SHOWN_MS);
@@ -129,8 +132,8 @@ export function createActState({ now = () => Date.now(), setTimer = setTimeout, 
      * An act the host KNOWS is the person's and that does not pass the waist (a circle's policy Save writes a local
      * store and the governance lane): followed the same way, no interaction window. Resolves/rejects as `promise` does.
      */
-    async track({ appOrigin = 'basis', opId, args = {}, failureSaid = false } = {}, promise) {
-      const token = this.begin({ appOrigin, opId, args, failureSaid });
+    async track({ appOrigin = 'basis', opId, args = {}, failureSaid = false, endSaid = false } = {}, promise) {
+      const token = this.begin({ appOrigin, opId, args, failureSaid, endSaid });
       let result;
       try { result = await promise; }
       catch (err) { this.end(token, { error: err }); throw err; }

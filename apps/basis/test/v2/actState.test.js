@@ -185,6 +185,19 @@ describe('the waist, wrapped', () => {
     await expect(store.track({ opId: 'circle-settings-save' }, Promise.reject(new Error('disk')))).rejects.toThrow('disk');
     expect(store.current?.state).toBe('failed');
   });
+  it('an act whose own surface says how it ended (endSaid: the help forward\'s answer bubble) shows only its pending line', async () => {
+    const tm = fakeTimers();
+    const store = createActState(tm);
+    let done; const slow = new Promise((r) => { done = r; });
+    const running = store.track({ opId: 'help-forward', endSaid: true }, slow);
+    tm.advance(500);
+    expect(store.current?.state).toBe('pending');
+    done('answer');
+    expect(await running).toBe('answer');
+    expect(store.current).toBeNull();
+    await expect(store.track({ opId: 'help-forward', endSaid: true }, Promise.reject(new Error('401')))).rejects.toThrow('401');
+    expect(store.current).toBeNull();
+  });
 });
 
 describe('the words', () => {

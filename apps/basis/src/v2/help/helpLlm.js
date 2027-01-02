@@ -18,12 +18,15 @@
 // directly (a plain chat call, NO tool list), the SAME @onderling/llm-client the
 // circle bot resolves — see resolveCircleLlm.
 //
-// Pure w.r.t. its inputs: build a prompt → one client call → { text } | null. No
-// network of its own, no dispatch, nothing leaves the device except through the
-// consent-gated route the shell already owns.
+// Pure w.r.t. its inputs: build a prompt → one client call → { text } | null, or the
+// route's own error. No network of its own, no dispatch, nothing leaves the device
+// except through the consent-gated route the shell already owns.
 
+import { log } from '@onderling/logger';
 import { rankHelpCards } from './helpAnswer.js';
 import { helpCardsDeck as defaultDeck } from './helpCards.js';   // the site's cards + the app's how-to cards
+import { helpLlmLabelKeys } from '../helpChat.js';
+import { troubleCause, replyClass } from '../modelWatch.js';
 
 /** How many related cards to ground on before falling back to a full-deck digest. */
 export const HELP_LLM_TOP_N = 4;
@@ -88,7 +91,10 @@ function pickGrounding({ query, lang, deck, topN }) {
  * The dedicated help-answer call. Builds the grounded HELP prompt, invokes the LLM
  * `client` directly with NO tools (a plain chat completion), and returns the model's
  * spoken answer as `{ text }`. Returns null on an empty query, a missing/invalid
- * client, an empty model reply, or any error — so the shell falls back honestly and
+ * client or an empty model reply (the model had nothing to say). A route that FAILED
+ * (refused, too slow, unreachable) is not "nothing to say": its error is logged once
+ * (`help/llm.failed`: status + cause, never the key or the question) and rethrown, so
+ * the shell tells the person the assistant could not answer (`forwardHelpQuestion`).
  * NOTHING is ever faked.
  *
  * @param {object} a
@@ -106,11 +112,50 @@ export async function answerHelpViaLlm({ query, lang, client, deck = defaultDeck
     ? '\n\nAnswer in English.'
     : '\n\nAntwoord in het Nederlands.';
   const system = `${HELP_ANSWER_SYSTEM}${groundingBlock(cards)}${langLine}`;
+  let result;
   try {
-    const result = await client.invoke({ system, messages: [{ role: 'user', content: q }] });
-    const text = result && typeof result.replyText === 'string' ? result.replyText.trim() : '';
-    return text ? { text } : null;
-  } catch {
-    return null;
+    result = await client.invoke({ system, messages: [{ role: 'user', content: q }] });
+  } catch (err) {
+    const cause = troubleCause(err);
+    // PII-SAFE: the status and the class only — never the question, the key or the provider's body
+    log.warn('help', 'llm.failed', { ...(Number(err?.status) ? { status: Number(err.status) } : {}), cause, class: replyClass(cause) });
+    throw err;
   }
+  const text = result && typeof result.replyText === 'string' ? result.replyText.trim() : '';
+  return text ? { text } : null;
+}
+
+/** The words for a failed forward, by the class the person is told of (modelWatch's `replyClass`). */
+const FAILED_KEY = { refused: 'circle.help.llm_refused', slow: 'circle.help.llm_slow', unreachable: 'circle.help.llm_unavailable' };
+
+/**
+ * How the forward is shown while it runs: on the shell's act strip (actState.track), its pending line after the
+ * strip's delay; `failureSaid` + `endSaid` because the bubble that follows says how it ended. The call may take the
+ * route's whole timeout (up to two minutes on the person's own route), so the wait is seen.
+ */
+export const HELP_FORWARD_ACT = Object.freeze({ appOrigin: 'basis', opId: 'help-forward', failureSaid: true, endSaid: true });
+
+/**
+ * forwardHelpQuestion({ answer, confidential, trackAct }, query) → what the bubble after "yes, forward it" says,
+ * decided once for both shells (each paints it):
+ *   { kind: 'answer', text, badgeKey }   the model's answer + the route-honest badge (helpLlmLabelKeys)
+ *   { kind: 'no_answer', textKey }       the model ran and had nothing to say (the shell offers the set topics)
+ *   { kind: 'failed', textKey }          the route failed: refused · too slow · not reachable
+ * @param {object} a
+ * @param {(query: string) => Promise<string|null>} a.answer   the shell's help binding (circleHelpLlm.answer)
+ * @param {() => boolean} [a.confidential]                     is the route in effect confidential (the badge)
+ * @param {(meta: object, p: Promise<any>) => Promise<any>} [a.trackAct]  the shell's act strip (actState.track)
+ * @param {string} query
+ */
+export async function forwardHelpQuestion({ answer, confidential = () => false, trackAct = null } = {}, query) {
+  const call = Promise.resolve().then(() => answer(query));
+  let reply;
+  try { reply = await (typeof trackAct === 'function' ? trackAct(HELP_FORWARD_ACT, call) : call); }
+  catch (err) { return { kind: 'failed', textKey: FAILED_KEY[replyClass(troubleCause(err))] ?? FAILED_KEY.unreachable }; }
+  if (typeof reply === 'string' && reply) {
+    let conf = false;
+    try { conf = !!confidential(); } catch { conf = false; }
+    return { kind: 'answer', text: reply, badgeKey: helpLlmLabelKeys({ confidential: conf }).badgeKey };
+  }
+  return { kind: 'no_answer', textKey: 'circle.help.llm_no_answer' };
 }

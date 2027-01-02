@@ -12,7 +12,7 @@ export const liveAddressesOf = (row) => [...new Set([row?.circleAddress, ...(Arr
  * (siblingCarry.js) catches up from the other at the next connect, also in a circle with no other member. Since one
  * address per persona (2026-10-31) the person's own row holds the address every device of the self shares, or an old
  * one: the own row is never a target, and neither is this device's own circle address on any row (`ownAddress`). Asked
- * there, a device spoke to its own address as to a member (the 2027-01-02 refusals of #2303).
+ * there, a device spoke to its own address as to a member, and was refused as the retired address it spoke from.
  *
  * THEN THE MEMBERS (2026-09-21): each other member's per-circle addresses, from the derived roster (`listGroupMembers`:
  * `circleAddress` + the proven `circleAddresses` set), the same ladder the fan climbs (`resolveMemberAddress`), so the two

@@ -36,6 +36,9 @@ const selfIn = (n, groupId) => n.agent.circleSelf?.(groupId)?.webid ?? n.pubKey;
 async function rejoins(A, B, groupId) {
   B.deaf.add(groupId);
   expect(await mine(B), 'out after the exit').not.toContain(groupId);
+  // the admin invites again once it knows B is out: a redeem it answers while B's leave is still on its way finds B a
+  // member and signs no new join (a race the test's start used to win by chance)
+  expect(await until(async () => (!(await roster(A, groupId)).includes(selfIn(B, groupId)) ? true : null), { timeout: 10_000, step: 100 }), 'the admin folded the exit').toBe(true);
   const again = await joinExistingCircle(A, B, { groupId, handle: 'bea' });
   expect(again.joined?.ok, JSON.stringify(again.joined ?? again.error)).toBe(true);
   const back = await until(async () => ((await mine(B)).includes(groupId) ? true : null), { timeout: 10_000, step: 200 });

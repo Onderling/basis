@@ -18,6 +18,8 @@ import { nextPersonKey } from '../../v2/personKeyRotation.js';
  * @param {Function} a.memberProofFor        the person key's word for an address in a circle, or null
  */
 export function createPersonKeyCeremony({ personas, primaryId, callSkill, adoptPersonKey, adoptPersonaKey, keySyncFor, membershipEmit, circleAddressFor, memberProofFor }) {
+  /** circleId → the version this device's ceremony SAID there in this run: a retirement signed after it names it (addressRetirement.js) */
+  const said = new Map();
   /**
    * THE PERSON KEY ROTATES, the one way a ceremony does it (personKeyRotation.js): the next version is kept here, said in
    * each circle of the self ROOT-REVEALED (a device cannot mint that), and handed to the surviving devices.
@@ -26,7 +28,7 @@ export function createPersonKeyCeremony({ personas, primaryId, callSkill, adoptP
    *   revoked device's addresses, which get nothing; null when no device survives to be handed anything
    * @returns {Promise<number>} the version; throws when the key was not kept, or not said in every circle
    */
-  return async function rotatePersonKey({ root, pid, circleIds, handOver = null }) {
+  const rotatePersonKey = async function rotatePersonKey({ root, pid, circleIds, handOver = null }) {
     const rt = personas.get(pid);
     const self = rt?.chatId?.pubKey ?? null;
     if (!self || !rt.vault) throw new Error(`no such self here: ${pid}`);
@@ -54,9 +56,13 @@ export function createPersonKeyCeremony({ personas, primaryId, callSkill, adoptP
         const word = standing ? memberProofFor(circleId, standing) : null;
         const vouches = word ? [{ address: standing, memberProof: word }] : [];
         await membershipEmit()({ kind: PERSON_KEY_KIND, circleId, subject: self, payload: { version, pubKey, reveal, ...(vouches.length ? { vouches } : {}) }, actor: self });
+        said.set(circleId, version);
       } catch (err) { unsaid.push(circleId); console.warn(`[ceremony] person key v${version} not announced in ${circleId}: ${err?.message ?? err}`); }
     }
     if (unsaid.length) throw new Error(`person key v${version} not announced in ${unsaid.length} circle(s)`);
     return version;
-  }
+  };
+  /** The version this run's ceremony said in that circle, or null (not said there: a retirement then names none). */
+  rotatePersonKey.versionSaidIn = (circleId) => said.get(circleId) ?? null;
+  return rotatePersonKey;
 }

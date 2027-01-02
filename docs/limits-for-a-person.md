@@ -57,6 +57,11 @@ device of yours, with your recovery words. After that the lost device is out of 
 and it cannot read or write there any more. A member whose device was off when you removed it may still take the lost
 device for you until their app catches up; a member who stays away keeps doing so.
 
+Right after the removal your other devices can be missing for a member too, for as long as their app has heard that you
+removed the device but not yet the new key that came with it. During that time the lost device cannot take your place with
+them either: nothing it vouches for counts once they have heard of the removal. If the removal could not hand out the new key
+in one of your circles, the lost device can still give itself a new address there until the key goes out.
+
 One exception, in a circle you manage: if someone changed the app on the lost device and used it to shut your other
 devices out of that circle's key before you removed it, it can read on there until a device that still has the key takes
 it out.

@@ -28,8 +28,13 @@ export const isCeremonyKind = (kind) => CEREMONY_KINDS.has(kind);
  */
 export function ceremonyRevealFacts(body) {
   if (body?.kind === PERSON_KEY_KIND) return personKeyFacts(body.payload);
+  if (body?.kind !== ADDRESS_REVOKE_KIND) return null;
+  const facts = [];
   // an address-revoke that names where the retired address STOPPED (the hash of its last statement in its own author
   // chain): the reveal covers that cut, so nobody can move it — the address binds exactly its chain up to it
-  if (body?.kind === ADDRESS_REVOKE_KIND && typeof body.payload?.upTo === 'string' && body.payload.upTo) return `upTo:${body.payload.upTo}`;
-  return null;
+  if (typeof body.payload?.upTo === 'string' && body.payload.upTo) facts.push(`upTo:${body.payload.upTo}`);
+  // …and the PERSON-KEY VERSION its ceremony ended at: from its fold no word below it counts on the member's row, so the
+  // reveal covers it too (nobody lowers it to let an old word back, nor raises it to empty a row)
+  if (Number.isInteger(body.payload?.keyVersion) && body.payload.keyVersion > 0) facts.push(`keyVersion:${body.payload.keyVersion}`);
+  return facts.length ? facts.join('|') : null;
 }

@@ -168,9 +168,6 @@ export function createDeviceRemoval({ verifyOwnerPhrase, personas, primaryId, re
           const pCircles = Object.keys(circleMembershipsOf(entry));
           // before anything is signed for this persona: the lost device may be the one that signs for it
           await takePointFrom(pid, pWire);
-          if (pCircles.length) {
-            revokedIn.push(...await retireAddresses({ root, circleIds: pCircles, addressFor: (cid) => deriveCircleAddress(pDeviceSeed, cid) }));
-          }
           // THE PERSONA'S PERSON KEY ROTATES TOO, when the lost device held it live — and only here when THIS device runs
           // the persona (it adopts the new key and hands it on). Otherwise it is said: no surviving device holds it (its
           // key lived on the lost device alone — nothing to rotate), or another device does (this one can neither adopt
@@ -189,6 +186,11 @@ export function createDeviceRemoval({ verifyOwnerPhrase, personas, primaryId, re
                 console.warn(`[ceremony] a persona's person key did not rotate: ${err?.message ?? err}`);
               }
             }
+          }
+          // …and its addresses retired AFTER the rotation, as the general persona's: each retirement names the version the
+          // ceremony ended at (addressRetirement.js `keyVersion`), so no word of the key the lost device held counts from its fold
+          if (pCircles.length) {
+            revokedIn.push(...await retireAddresses({ root, circleIds: pCircles, addressFor: (cid) => deriveCircleAddress(pDeviceSeed, cid) }));
           }
           // …and THE PERSONA RE-KEYS when the lost device held it live and this device holds its circle root: the same
           // window as the general persona's (a full device of this persona), closed the same way — its next root goes only

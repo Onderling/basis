@@ -37,6 +37,22 @@ export function createRetireHandOver({ personas, primaryId, pidOf, pointOf, call
     //    against the roster, so the chain the old address established must be folded while that address
     //    still binds. The next version goes to the survivors, this device included, never to a retired key.
     const rotated = await rotatePast(retired, circles);
+    let held = circles;
+    try {
+      const mine = ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id)));
+      held = [...new Set([...circles, ...mine].filter((c) => typeof c === 'string' && c))];
+    } catch { /* the general persona's circles at least */ }
+    // 2b. THE PERSON KEY ROTATES, per persona, BEFORE the retirements: every retired device holds it, and a retirement names
+    //     the version its ceremony ended at (addressRetirement.js `keyVersion`), so from its fold no word of the old key
+    //     counts, also where the rotation folds later. This device signs for each self from here (every other one is
+    //     retired), so nothing is handed to a lost one to say; the next key is handed to nobody.
+    const keyVersions = {};    // every persona here → the person key it rotated to
+    const keysUndone = [];
+    for (const [pid] of personas) {
+      try { await pointOf(pid)?.claim?.(); } catch { /* what it signs next waits */ }
+      try { keyVersions[pid] = await rotatePersonKey({ root, pid, circleIds: held.filter((c) => pidOf(c) === pid) }); }
+      catch (err) { keysUndone.push(pid); console.warn(`[replace-device] the person key of ${pid} did not rotate: ${err?.message ?? err}`); }
+    }
     // 3. retire: the root-revealed address-revoke, per circle, per retired root
     const retiredAddresses = [];
     for (const { seed } of retired) {
@@ -49,24 +65,12 @@ export function createRetireHandOver({ personas, primaryId, pidOf, pointOf, call
     //    EVERY persona this device holds the root of: a replace retires every other device, so a lost device of a second
     //    persona would otherwise keep acting as it in all its circles. Each persona re-keys in its own circles and claims
     //    its own point; its next root goes only to its own live devices (none: they are all retired here).
-    let held = circles;
-    try {
-      const mine = ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id)));
-      held = [...new Set([...circles, ...mine].filter((c) => typeof c === 'string' && c))];
-    } catch { /* the general persona's circles at least */ }
     const rekeys = {};
-    const keyVersions = {};    // every persona here → the person key it rotated to
-    const keysUndone = [];
     for (const [pid, rt] of personas) {
       // every OTHER device under this persona is tombstoned FIRST (the general persona's are above): the hand-over that
       // follows goes to this persona's live devices, and a retired one must not be among them
       if (pid !== DEFAULT_PROFILE) await tombstoneOthersOf(pid, root);
       const own = held.filter((c) => pidOf(c) === pid);
-      // this device signs for the self from here (every other one is retired), so nothing is handed to a lost one to say
-      try { await pointOf(pid)?.claim?.(); } catch { /* what it signs next waits */ }
-      // every retired device holds the person key: the next one, before the re-key, handed to nobody
-      try { keyVersions[pid] = await rotatePersonKey({ root, pid, circleIds: own }); }
-      catch (err) { keysUndone.push(pid); console.warn(`[replace-device] the person key of ${pid} did not rotate: ${err?.message ?? err}`); }
       if (!rt?.circleRoot) continue;
       rekeys[pid] = await rekeyPersona({ root, pid, circleIds: own, behind: sought.behind.get(pid) })
         .catch((err) => ({ ok: false, reason: err?.message ?? 'rekey-failed' }));

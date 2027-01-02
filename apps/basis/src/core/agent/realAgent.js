@@ -4852,7 +4852,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const { signRetirement, signStatement, sayRetirement, resendRetirement, retireAddresses, mayRetire } = createAddressRetirement({
     membershipEmit: () => membershipEmit, profileIdOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, speakAsHeard, rereadCircleRoster: (c) => rereadCircleRoster(c),
     signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere: (a) => opts.pinboardControlAgent?.revokeRecipient?.(a), keyRail: () => keyRail, sealHold, loadSpineOutbox, spineOutbox,
-    storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], signOnLane: (c, act) => membershipRail?.sign?.(c, act), callSkill: (...a) => callSkill(...a),
+    storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], signOnLane: (c, act) => membershipRail?.sign?.(c, act), callSkill: (...a) => callSkill(...a), keyVersionFor: (c) => rotatePersonKey.versionSaidIn(c),
     // the present address said once more around a retirement (addressIntroductions.js); the one before it is waited for, but not for long
     tellPresent: { before: (c, retired) => bounded(introductions.aroundRetirement.before(c, retired)), after: (c, retired) => introductions.aroundRetirement.after(c, retired) },
   });

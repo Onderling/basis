@@ -120,6 +120,9 @@ export function createSpeakAsHeard({ reintroduceEveryMs = REINTRODUCE_EVERY_MS, 
     },
     speakAs(circleId, memberKey, current, holds) {
       if (isStr(current)) rankOf(circleId, current);
+      // AN OWN ADDRESS IS NO MEMBER (decisions 2027-01-02): a sibling that re-keyed first writes from the self's new address
+      // to this one's old; spoken to from the old, it refused this device's envelopes as a retired address's
+      if (memberKey === current || (order.get(circleId) ?? []).includes(memberKey)) return current ?? null;
       const heard = heardAt.get(circleId)?.get(memberKey) ?? null;
       if (!heard || heard.address === current) return current ?? null;
       const retiredAt = (a) => gone.get(circleId)?.get(a) ?? null;

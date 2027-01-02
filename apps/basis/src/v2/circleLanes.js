@@ -74,17 +74,18 @@ export function restoreHoldHooks(agent) {
   };
   /**
    * Hand the agent the asker a held act calls (`agent.setRestoreCatchUp`): ask THIS composition's catch-ups for the lanes
-   * still held in a circle. `catchUps` is `{membership, gov, key, task, chat}` (any may be null), each named by its rail.
+   * still held in a circle. `catchUps` is `{membership, gov, key, task, chat}` (any may be null), each named by its rail;
+   * each asks the person's own devices first (`catchUpTargets`).
    */
   const askWith = (catchUps, rails) => {
-    agent?.setRestoreCatchUp?.(async (circleId, lanes, { own = [] } = {}) => {
+    agent?.setRestoreCatchUp?.(async (circleId, lanes) => {
       // read at the ask, so a composition may hand catch-ups it builds later (getters)
       const byLane = new Map();
       for (const [k, rail] of Object.entries(rails ?? {})) if (rail?.entryKind && catchUps?.[k]) byLane.set(rail.entryKind, catchUps[k]);
       const callSkill = (...a) => agent.callSkill(...a);
       await Promise.allSettled((lanes ?? []).flatMap((lane) => {
         const cu = byLane.get(lane);
-        return [...own.map((addr) => cu?.requestFrom?.(addr, circleId)), cu?.requestCircle?.(circleId, { callSkill })];
+        return [cu?.requestCircle?.(circleId, { callSkill })];
       }));
     });
   };
@@ -148,6 +149,23 @@ export function serveMembersOnly(agent) {
       if (!retired) return to;
       try { return agent?.circleAddressFor?.(circleId) ?? null; } catch { return null; }
     },
+  };
+}
+
+/**
+ * WHERE EVERY LANE'S CATCH-UP ASKS, as one composition hands it to each lane (`catchUpTargets`): this person's own other
+ * devices first, by DEVICE address (the agent's device map, `ownDevicesIn`; decisions 2027-01-02, "own devices are asked
+ * first"); then each other member's PER-CIRCLE address from the derived roster; the global key only when the person allows
+ * the address fallback (the same gate the fan's resolver reads). Never this device's own row, never its own address.
+ * Exported so a test node that reassembles a device (test/support/pairRealAgents.js) aims the same way.
+ * @param {object} agent
+ */
+export function catchUpAim(agent) {
+  return {
+    selfWebid: agent?.identity?.chat?.pubKey ?? agent?.pubKey ?? null,
+    allowGlobal: () => agent?.addressFallbackOn?.() === true,
+    ownDevicesIn: async (cid) => { try { return (await agent?.ownDevicesIn?.(cid)) ?? []; } catch { return []; } },
+    ownAddressFor: (cid) => { try { return agent?.circleAddressFor?.(cid) ?? null; } catch { return null; } },
   };
 }
 
@@ -237,13 +255,11 @@ export function buildCircleLanes({
   agent.setMembershipReaction?.(onMembership);   // for what is stored outside this table (membershipStored.js)
 
   // ── the catch-ups ────────────────────────────────────────────────────────────────────────────
-  // Where a request goes: each other member's PER-CIRCLE address from the derived roster; the global key only when
-  // the person allows the address fallback (the same gate the fan's resolver reads). Never this device's own row.
-  const aim = { selfWebid: agent.identity?.chat?.pubKey ?? agent.pubKey ?? null, allowGlobal: () => agent.addressFallbackOn?.() === true };
+  const aim = catchUpAim(agent);
   // THE CONTENT LANES ASK A FEW, NOT ALL (the start burst, 2026-11-20): items and chat ask three members per circle (own
-  // devices first, the rest at random) and widen on silence or a gap. The deny-wins lanes below (governance, membership,
+  // devices on top, the rest at random) and widen on silence or a gap. The deny-wins lanes below (governance, membership,
   // keys) keep asking everyone: a removal held by one honest member must still arrive.
-  const askFew = { askFew: CATCHUP_ASK_FEW, ownAddressFor: (cid) => { try { return agent.circleAddressFor?.(cid) ?? null; } catch { return null; } } };
+  const askFew = { askFew: CATCHUP_ASK_FEW };
   const { answered, held, askWith, sayingAsked } = restoreHoldHooks(agent);
   const serve = serveMembersOnly(agent);
   const gov = govRail ? makeGovernanceCatchUp({
@@ -543,7 +559,8 @@ export const JOIN_PULL_LANES = Object.freeze(['membership', 'gov', 'key', 'task'
 /**
  * A NEW POINT CATCHES UP FIRST: before it signs a circle's spine, it pulls that circle's membership, governance and key
  * statements — from the person's OWN devices first (the previous point most likely holds the newest own statement), then
- * from the circle's members. The agent opens the circle for signing when a membership batch has landed from any of them.
+ * from the circle's members: each lane's own `requestCircle`, whose targets put the own devices first (`catchUpTargets`).
+ * The agent opens the circle for signing when a membership batch has landed from any of them.
  * `only: 'key'` asks the key lane alone: a circle held for sealing whose rotation did not reach this device.
  * `asker`, `wantsAnswer`, `onTargets`: the key lane's ask before a rotation counts its answers (keyLaneAsk.js).
  * One function, for every lane table that composes the catch-ups (the agent's `setSpineCatchUp`).
@@ -551,12 +568,11 @@ export const JOIN_PULL_LANES = Object.freeze(['membership', 'gov', 'key', 'task'
  * @param {Function} defaultCallSkill
  */
 export function spineCatchUp(lanes, defaultCallSkill) {
-  return async (circleId, { own = [], callSkill = null, only = null, asker = null, wantsAnswer = false, onTargets = null } = {}) => {
+  return async (circleId, { callSkill = null, only = null, asker = null, wantsAnswer = false, onTargets = null } = {}) => {
     const { membership = null, gov = null, key = null } = lanes() ?? {};
     const lanesFor = (only === 'key' ? [key] : [membership, gov, key]).filter(Boolean);
     const counted = (lane) => (lane === key && asker ? { asker, wantsAnswer } : {});
     let asked = 0;
-    for (const addr of own) for (const lane of lanesFor) { try { await lane.requestFrom(addr, circleId, counted(lane)); asked += 1; } catch { /* next */ } }
     for (const lane of lanesFor) { try { asked += (await lane.requestCircle(circleId, { callSkill: callSkill ?? defaultCallSkill, ...counted(lane), ...(lane === key && onTargets ? { onTargets } : {}) }))?.requested ?? 0; } catch { /* next */ } }
     return { asked };
   };

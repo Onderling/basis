@@ -3724,13 +3724,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     try { siblings = (await deviceSiblingRowsOf(circlePersonas.get(circleId) ?? primaryId)).length; } catch { siblings = 1; }
     if (others === 0 && siblings === 0) await openSpine(circleId);
   };
-  /** Ask one circle's catch-up (own devices first) and arm its release check — once per closed circle. */
+  /** Ask one circle's catch-up (own devices first: every lane's `catchUpTargets`) and arm its release check — once per closed circle. */
   const askSpineCatchUp = async (circleId) => {
     if (typeof circleId !== 'string' || !circleId || spineOpen(circleId) || spineClosed.has(circleId)) return;
     armSpineRelease(circleId);
-    let own = [];
-    try { own = (await deviceSiblingRowsOf(circlePersonas.get(circleId) ?? primaryId)).map((d) => d.address); } catch { own = []; }
-    Promise.resolve(spineCatchUpRef.current?.(circleId, { own })).catch(() => {});
+    Promise.resolve(spineCatchUpRef.current?.(circleId)).catch(() => {});
   };
   askSpineCatchUpRef.current = (circleId) => { askSpineCatchUp(circleId).catch(() => {}); };
   /** This device just BECAME a persona's point (its claim moved here from another device): that persona's circles close
@@ -3751,9 +3749,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const spineCatchUpAgain = async () => {
     let asked = 0;
     for (const circleId of [...spineClosed.keys()]) {
-      let own = [];
-      try { own = (await deviceSiblingRowsOf(circlePersonas.get(circleId) ?? primaryId)).map((d) => d.address); } catch { own = []; }
-      try { await spineCatchUpRef.current?.(circleId, { own }); asked += 1; } catch { /* next connect */ }
+      try { await spineCatchUpRef.current?.(circleId); asked += 1; } catch { /* next connect */ }
     }
     return { asked };
   };
@@ -4852,7 +4848,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   const { signRetirement, signStatement, sayRetirement, resendRetirement, retireAddresses, mayRetire } = createAddressRetirement({
     membershipEmit: () => membershipEmit, profileIdOf, circleSelfRef: (c) => circleSelfRef(c), circleAddressFor, speakAsHeard, rereadCircleRoster: (c) => rereadCircleRoster(c),
     signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere: (a) => opts.pinboardControlAgent?.revokeRecipient?.(a), keyRail: () => keyRail, sealHold, loadSpineOutbox, spineOutbox,
-    storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], signOnLane: (c, act) => membershipRail?.sign?.(c, act), callSkill: (...a) => callSkill(...a),
+    storedStatements: (c) => membershipRail?.storedStatements?.(c) ?? [], signOnLane: (c, act) => membershipRail?.sign?.(c, act), callSkill: (...a) => callSkill(...a), keyVersionFor: (c) => rotatePersonKey.versionSaidIn(c),
     // the present address said once more around a retirement (addressIntroductions.js); the one before it is waited for, but not for long
     tellPresent: { before: (c, retired) => bounded(introductions.aroundRetirement.before(c, retired)), after: (c, retired) => introductions.aroundRetirement.after(c, retired) },
   });
@@ -10226,8 +10222,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     sendToOwnDevice: (to, payload, o = {}) => sendToSibling(to, payload, o),
     /** This device's own device address under a self (its delegation key there), or null. */
     ownDeviceAddress: (pid = 'default') => deviceAddressOf(pid),
-    /** The device addresses of this device's siblings under a self (the registry's live device map). */
-    ownDeviceAddressesOf: async (pid = 'default') => (await deviceSiblingRowsOf(pid)).map((d) => d.address),
+    /** The device addresses of this device's siblings under a self (the registry's live device map); `ownDevicesIn`: under a circle's self (every lane's catch-up asks them first, catchUpTargets.js). */
+    ownDeviceAddressesOf: async (pid = 'default') => (await deviceSiblingRowsOf(pid)).map((d) => d.address), ownDevicesIn: async (circleId) => (await deviceSiblingRowsOf(pidOf(circleId))).map((d) => d.address),
     ownDeviceRecordsSubtype: OWN_DEVICE_RECORDS_SUBTYPE,
     // The contact-thread fan (a DM reaches the person, not one of their devices): the shells hand
     // `contactTurnFan` to the contact channel and register `contactTurnHandler(applyTurn)` under

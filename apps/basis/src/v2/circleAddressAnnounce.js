@@ -507,6 +507,7 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
     const addressesOf = (row) => (row ? [row.circleAddress, ...(Array.isArray(row.circleAddresses) ? row.circleAddresses.map((x) => (typeof x === 'string' ? x : x?.address)) : [])].filter(Boolean) : []);
     const admitted = [];
     let newWithoutMember = 0;
+    let belowFloor = 0;   // vouched below the person-key version a retirement of the member named: refused for good
     let notYet = 0;   // vouched by a person key this device has not folded
     // ONCE MORE, THROUGH THE SAME DOOR, what came before its member's join or key had folded here: the two travel apart
     // and the join is mostly seconds behind. Nothing unchecked is kept for it: an address told early stands on the row
@@ -537,6 +538,10 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
           rows = null;
           row = await rowOf(one.memberWebid);
         }
+        // A RETIREMENT OF THE MEMBER NAMED A VERSION ABOVE THIS WORD'S (`personKeyFloor`, deriveRoster.js): every device of the
+        // person held that older key, a lost one too, so no such word counts, however well it verifies under the key the row
+        // still shows (its rotation has not folded here). Refused for good: no later fold makes it count.
+        if (Number.isInteger(row?.personKeyFloor) && (memberProofVersion(one.memberProof) ?? 0) < row.personKeyFloor) { belowFloor += 1; continue; }
         // the member's word is kept with the address only when it verified HERE: a re-tell of a known address carries
         // whatever proof the teller holds, and an unchecked one must not replace the word the row keeps (part 3)
         if (verifyMemberProof(one, row?.personKey ?? null)) admitted.push({ ...one, wordChecked: true });
@@ -564,9 +569,13 @@ export function makeCircleAddressAnnouncePeerHandler({ agent, logger = console, 
       logger?.warn?.(`[circle-address] refused ${newWithoutMember} new address(es) for ${circleId}: not vouched by the member's current person key`);
       try { onRefused?.('not-the-member'); } catch { /* the log never breaks a receive */ }
     }
+    if (belowFloor > 0) {
+      logger?.warn?.(`[circle-address] refused ${belowFloor} address(es) for ${circleId}: vouched below the person-key version the member's own retirement named`);
+      try { onRefused?.('below-retired-key-version'); } catch { /* the log never breaks a receive */ }
+    }
     if (notYet > 0) logger?.info?.(`[circle-address] ${notYet} new address(es) for ${circleId} vouched by a person key not folded here yet: taken when it comes again`);
-    const notAdmitted = proven.length - admitted.length - newWithoutMember - notYet;
-    if (newWithoutMember > 0 && admitted.length === 0 && notAdmitted === 0 && notYet === 0) return { recorded: 0, unproven };
+    const notAdmitted = proven.length - admitted.length - newWithoutMember - notYet - belowFloor;
+    if (newWithoutMember + belowFloor > 0 && admitted.length === 0 && notAdmitted === 0 && notYet === 0) return { recorded: 0, unproven };
     if (notAdmitted > 0) {
       logger?.warn?.(`[circle-address] refused ${notAdmitted} announcement(s) for ${circleId}: a member not on its roster here, from a sender who may not introduce one`);
       try { onRefused?.('not-a-member'); } catch { /* the log never breaks a receive */ }

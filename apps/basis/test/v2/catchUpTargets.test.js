@@ -31,6 +31,27 @@ describe('catchUpTargets', () => {
     const t = await catchUpTargets({ callSkill, circleId: 'c1', selfWebid: 'me', allowGlobal: () => true });
     expect(t.map((x) => [x.webid, x.addr, x.via])).toEqual([['w1', 'w1@c1', 'circle-address'], ['w1', 'w1b@c1', 'circle-address'], ['w2', 'w2@c1', 'circle-address'], ['w3', 'w3', 'webid']]);
   });
+  it('OWN DEVICES FIRST, by device address (the device map\'s live siblings), then the members; the own row is never asked', async () => {
+    const rows = { c2: [
+      { webid: 'me', circleAddress: 'me@c2', circleAddresses: ['me@c2', 'me-old@c2'] },   // the shared address + an old one
+      { webid: 'w1', circleAddress: 'w1@c2' },
+    ] };
+    const cs = async (app, op, a) => (op === 'listGroupMembers' ? { members: rows[a.groupId] ?? [] } : {});
+    const asked = [];
+    const t = await catchUpTargets({ callSkill: cs, circleId: 'c2', selfWebid: 'me', ownDevices: async (cid) => { asked.push(cid); return ['dev-box', 'dev-laptop']; }, ownAddress: 'me@c2' });
+    expect(asked).toEqual(['c2']);
+    expect(t).toEqual([
+      { webid: 'me', addr: 'dev-box', via: 'device', own: true },
+      { webid: 'me', addr: 'dev-laptop', via: 'device', own: true },
+      { webid: 'w1', addr: 'w1@c2', via: 'circle-address' },
+    ]);
+  });
+  it('a device never asks its own circle address as a member\'s, whoever\'s row lists it; a device map that throws leaves the members', async () => {
+    const rows = [{ webid: 'me', circleAddress: 'me@c3' }, { webid: 'w1', circleAddresses: ['me@c3', 'w1@c3'] }];
+    const cs = async (app, op) => (op === 'listGroupMembers' ? { members: rows } : {});
+    const t = await catchUpTargets({ callSkill: cs, circleId: 'c3', selfWebid: 'me', ownDevices: async () => { throw new Error('no map'); }, ownAddress: 'me@c3' });
+    expect(t).toEqual([{ webid: 'w1', addr: 'w1@c3', via: 'circle-address' }]);
+  });
   it('a circle this device has no roster for asks nobody; a roster read that throws asks nobody', async () => {
     expect(await catchUpTargets({ callSkill, circleId: 'c9', selfWebid: 'me' })).toEqual([]);
     expect(await catchUpTargets({ callSkill: async () => { throw new Error('x'); }, circleId: 'c1' })).toEqual([]);

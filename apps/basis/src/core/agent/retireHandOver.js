@@ -3,10 +3,11 @@
  * the epoch the members hold, the history answered, the retired devices listed. In order:
  *   1. keep what the retired devices could open with a key the phrase derives (`keepOpened`);
  *   2. rotate each circle's group key past them, before their addresses are revoked (`rotatePast`);
- *   3. revoke their addresses in every circle, by the root's reveal;
- *   4. tombstone their records;
- *   5. re-key every persona this device holds the root of: its other devices tombstoned first (`tombstoneOthersOf`),
- *      the point claimed, the person key rotated, the circle root moved.
+ *   3. tombstone their records, and every persona's other devices (`tombstoneOthersOf`);
+ *   4. per persona, the point claimed and the PERSON KEY rotated, BEFORE the retirements: a retirement names the version
+ *      its ceremony ended at (addressRetirement.js `keyVersion`);
+ *   5. revoke their addresses in every circle, by the root's reveal;
+ *   6. re-key every persona this device holds the root of: the circle root moved.
  * The three handed-in functions are this device's lanes and records; this module holds the order.
  */
 import { deriveCircleAddress } from '@onderling/core';
@@ -37,36 +38,38 @@ export function createRetireHandOver({ personas, primaryId, pidOf, pointOf, call
     //    against the roster, so the chain the old address established must be folded while that address
     //    still binds. The next version goes to the survivors, this device included, never to a retired key.
     const rotated = await rotatePast(retired, circles);
-    // 3. retire: the root-revealed address-revoke, per circle, per retired root
-    const retiredAddresses = [];
-    for (const { seed } of retired) {
-      retiredAddresses.push(...await retireAddresses({ root, circleIds: circles, addressFor: (cid) => deriveCircleAddress(seed, cid) }));
-    }
-    // 4. tombstone the registry records
-    const known = await tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
-    // 5. RE-KEY — every other device is gone (the point among them: this device claims it), full ones included, and those held the persona's circle root: the persona
-    //    moves to the next epoch (the tombstones above are written first, so the hand-over reaches no retired device)
-    //    EVERY persona this device holds the root of: a replace retires every other device, so a lost device of a second
-    //    persona would otherwise keep acting as it in all its circles. Each persona re-keys in its own circles and claims
-    //    its own point; its next root goes only to its own live devices (none: they are all retired here).
     let held = circles;
     try {
       const mine = ((await callSkill('pinboard', 'listMyCircles', {}))?.circles ?? []).map((c) => (typeof c === 'string' ? c : (c?.groupId ?? c?.id)));
       held = [...new Set([...circles, ...mine].filter((c) => typeof c === 'string' && c))];
     } catch { /* the general persona's circles at least */ }
-    const rekeys = {};
+    // 3-4. THE PERSON KEY ROTATES, per persona, BEFORE the retirements: every retired device holds it, and a retirement names
+    //     the version its ceremony ended at (addressRetirement.js `keyVersion`), so from its fold no word of the old key
+    //     counts, also where the rotation folds later. This device signs for each self from here (every other one is
+    //     retired), so nothing is handed to a lost one to say. The records are tombstoned FIRST, the general persona's and
+    //     every other persona's, so the next key and root reach only live devices (none: they are all retired here).
+    const known = await tombstoneDevices({ root, deviceIds: retired.map((r) => r.deviceId).filter(Boolean) });
     const keyVersions = {};    // every persona here → the person key it rotated to
     const keysUndone = [];
-    for (const [pid, rt] of personas) {
-      // every OTHER device under this persona is tombstoned FIRST (the general persona's are above): the hand-over that
-      // follows goes to this persona's live devices, and a retired one must not be among them
+    for (const [pid] of personas) {
       if (pid !== DEFAULT_PROFILE) await tombstoneOthersOf(pid, root);
-      const own = held.filter((c) => pidOf(c) === pid);
-      // this device signs for the self from here (every other one is retired), so nothing is handed to a lost one to say
       try { await pointOf(pid)?.claim?.(); } catch { /* what it signs next waits */ }
-      // every retired device holds the person key: the next one, before the re-key, handed to nobody
-      try { keyVersions[pid] = await rotatePersonKey({ root, pid, circleIds: own }); }
+      try { keyVersions[pid] = await rotatePersonKey({ root, pid, circleIds: held.filter((c) => pidOf(c) === pid) }); }
       catch (err) { keysUndone.push(pid); console.warn(`[replace-device] the person key of ${pid} did not rotate: ${err?.message ?? err}`); }
+    }
+    // 5. retire: the root-revealed address-revoke, per circle, per retired root
+    const retiredAddresses = [];
+    for (const { seed } of retired) {
+      retiredAddresses.push(...await retireAddresses({ root, circleIds: circles, addressFor: (cid) => deriveCircleAddress(seed, cid) }));
+    }
+    // 6. RE-KEY — every other device is gone (the point among them: this device claims it), full ones included, and those held the persona's circle root: the persona
+    //    moves to the next epoch (the tombstones above are written first, so the hand-over reaches no retired device)
+    //    EVERY persona this device holds the root of: a replace retires every other device, so a lost device of a second
+    //    persona would otherwise keep acting as it in all its circles. Each persona re-keys in its own circles and claims
+    //    its own point; its next root goes only to its own live devices (none: they are all retired here).
+    const rekeys = {};
+    for (const [pid, rt] of personas) {
+      const own = held.filter((c) => pidOf(c) === pid);
       if (!rt?.circleRoot) continue;
       rekeys[pid] = await rekeyPersona({ root, pid, circleIds: own, behind: sought.behind.get(pid) })
         .catch((err) => ({ ok: false, reason: err?.message ?? 'rekey-failed' }));

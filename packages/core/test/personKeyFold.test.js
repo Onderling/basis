@@ -53,4 +53,17 @@ describe('the facts a reveal covers, and the ceremony kinds — declared once', 
     expect(ceremonyRevealFacts({ kind: ADDRESS_REVOKE_KIND, payload: { version: 2, pubKey: 'K' } })).toBe(null);
     expect(ceremonyRevealFacts({ kind: PERSON_KEY_KIND, payload: { version: 2, pubKey: 'K' } })).toBe('person-key|2|K');
   });
+
+  it('an address retirement\'s reveal covers where it stopped AND the person-key version its ceremony ended at', () => {
+    const facts = (payload) => ceremonyRevealFacts({ kind: ADDRESS_REVOKE_KIND, payload });
+    expect(facts({ upTo: 'h1' })).toBe('upTo:h1');
+    expect(facts({ keyVersion: 3 })).toBe('keyVersion:3');
+    expect(facts({ upTo: 'h1', keyVersion: 3 })).toBe('keyVersion:3|upTo:h1');
+    // a version changed in transit is another fact: the reveal signed over the first does not cover it
+    expect(facts({ upTo: 'h1', keyVersion: 2 })).not.toBe(facts({ upTo: 'h1', keyVersion: 3 }));
+    expect([facts({ keyVersion: 0 }), facts({ keyVersion: '3' })]).toEqual([null, null]);
+    // one reading only: a cut carrying the separator cannot pass for a version (the version always comes first)
+    expect(facts({ upTo: 'a|keyVersion:3' })).not.toBe(facts({ upTo: 'a', keyVersion: 3 }));
+    expect(facts({ upTo: 'h1|upTo:h2' })).not.toBe(facts({ upTo: 'h1' }));
+  });
 });

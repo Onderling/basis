@@ -5153,3 +5153,100 @@ gap closes, also an act on others. It gains nothing new: what arrives after the 
 says this under its heading when it is built.
 
 **Limits for a person:** changed, Remove a lost device
+
+## 2027-01-02 — A retirement names the person-key version its ceremony ended at; from its fold no word below it counts (Frits decided, on the coordinator's advice and a second opinion)
+
+**Status:** decided; built with this entry. Amends both 2026-12-14 entries ("a receiver checks it against the person key
+the member's row shows, at that version, and nothing else"; "a row shows the addresses the member's current person key
+vouched for").
+
+**Context:** a member can fold a device's retirement before the person-key rotation of the same ceremony. The row then
+shows the OLD person-key version, which every device of the person held, a lost one too. Until the rotation folds there,
+an address that the lost device vouches with that old key is taken: through the announce door (the word verifies against
+the key the row shows) and through the ask-back's own announcement. It became the row's PRIMARY address and stood in the
+addresses the sealed circle's key follows. An address planted BEFORE the retirement, while the member had heard of no
+rotation, survived the retirement too. Frits chose option (a), "a retirement counts only with its re-key". Taken as
+worded, that holds the retirement back, which 2026-12-07 and the 2027-01-02 entry above both reject. It was rephrased so
+that it waits for nothing (second opinion, 2027-01-02).
+
+**Decision:**
+- An address retirement (`address-revoke`) names the person-key version its ceremony ended at (`payload.keyVersion`). The
+  root's reveal covers it, with the cut (`upTo`). It is named only where that ceremony said the rotation in that circle.
+  A retirement made without a rotation names none and works as before.
+- From the moment such a retirement folds, no word below that version counts on the author's own row, whatever key the
+  row still shows. Every address that has words is not live, not vouched and not the primary there until the rotation
+  folds. The row shows the version (`personKeyFloor`). The rotation, when it folds, brings what it vouches for.
+- From then on, an address the member's OWN lane gave the row (an `address` statement) stands only on a word at the
+  current version, also once the rotation has folded. A lane statement carries such a word whenever the device holds a
+  person key; one with an old word, or none, is what a lost device says, also before the retirement.
+- The announce door refuses such a word for good ("below-retired-key-version"), however well it verifies under the key
+  the row shows.
+- A ceremony rotates the person key BEFORE it retires: the replace ceremony and a persona's removal now do it in that order,
+  as the general removal already did.
+- The retirement still cuts at once (2026-12-07 and the 2027-01-02 entry above are untouched). The wire form of the
+  retirement changes; no compatibility is kept: an older app refuses every retirement that names a version (the reveal's
+  facts differ), so a member on an older app does not take the removal until it updates.
+
+**Amends 2026-12-14:** the key the row shows is no longer the only thing a word is checked against. A retirement of the
+member that names a higher version takes every word below it out, before that version itself has folded.
+
+**Why:** the retirement is what a member is sure to get of a removal (it is said again at later starts); the rotation is
+said once. Joined, a member that has the retirement has the rotation's effect, in either order, and the rule leans on the
+phrase alone, never on a key a lost device keeps.
+
+**Alternatives:** *(a) as worded, the retirement folds only with its rotation:* the retirement would wait, against
+2026-12-07, and while it waits the old address itself stays live, held by a full lost device. *(b) a row with a retired
+address takes no new address on an old-version word:* closes the plant after the retirement only, not one made before.
+*(c) accept it as the 2026-12-14 window:* the lost device would be the member there, served and sent what the person is sent.
+
+**Limits, named:** until the rotation itself folds at a member, the person's other honest devices are off that member's row
+too, as right after any re-key. After it, a kept device whose address only the lane gave the row, with a word of the old
+version, is off until it says its address again with the new key: at its next start or reconnect, or when it next speaks
+to that member. This applies only to a device on its own address; the persona's shared address is vouched by the rotation. A ceremony whose rotation was not said in a circle names no version there, so that circle
+keeps the old window until the rotation is said. A member who has heard nothing of the removal is helped by no rule.
+
+**Limits for a person:** changed, Remove a lost device
+
+## 2027-01-02 — Own devices are asked first, by device address, in every lane at every connect (Frits agreed, on the coordinator's advice and a second opinion)
+
+**Status:** decided; built with this entry. Amends 2026-10-25 ruling 3 (the roster seed: "a new own device pulls the
+membership lane from a sibling over the own-devices lane"): that pull is not only a new device's, and not only the
+membership lane's.
+
+**Context:** Frits, 2027-01-02: "many things should be exchanged by your own devices by default". The rule existed (the
+sitting of 2026-09-16: the person's device set is a standing peer of every channel, also as a catch-up target; the
+carrying index, "Between my own devices": "and ask them for theirs on connect") but was built only as the carry of a
+statement, sent once (`siblingCarry.js`), and as the pull of a device that becomes a persona's point. The ordinary connect
+pull asked other members only in the membership, governance and key lanes, and asked "own devices" at the own row's
+circle addresses in the content lanes. Since one address per persona (2026-10-31) those are the address every device of
+the persona shares, or a retired one: a device spoke to its own circle address as to a member, and was refused as the
+retired address it spoke from. A box that missed a carry (away longer than the relay keeps a message, or a receive that
+failed) saw nothing until a point move, and in a circle of one person with two devices nothing at all.
+
+**Decision:**
+- Every lane's catch-up (`JOIN_PULL_LANES`: membership, governance, keys, tasks, chat) asks its targets through ONE
+  function, `catchUpTargets`: first the person's other live devices of the circle's self, by DEVICE address, from the
+  device map (the agent's `ownDevicesIn`); then the other members at their per-circle addresses, as before.
+- At every connect and start pull, at a join, at a point move, in a held restore's ask: the same targets, so no caller
+  keeps an own-device list of its own.
+- The own row is never a target, and neither is this device's own circle address on any row. A device never speaks to
+  its own circle address as to a member (`speakAsHeard`): an own address is spoken to, if at all, from the current one.
+- Stays refused: every envelope signed by a retired circle address, the own row's too; nothing is asked at a retired
+  address; a device whose record is revoked, or that the person retired on a lane, is not in the device map and is not
+  asked. A sibling only carries: each lane judges every statement by its author, as from anyone.
+- The content lanes count an own device's answer as before: it ends the wait only when no other member can be asked.
+
+**Why:** the carry is sent once; without a pull from the siblings a device that missed it stays behind for as long as no
+other member happens to hold and serve the statement. A pull that every lane makes through one function cannot be
+forgotten by a new lane: a fitness test walks the lane registry.
+
+**Alternatives:** *(a) let the own row's circle addresses stand as the own-device route:* they are the device's own
+address since 2026-10-31. *(b) accept an own row's retired address as a sibling's:* rejected in #2303, a lost device holds it.
+*(c) carry more often instead of pulling:* a carry that fails is not known to have failed; the pull is what reconciles.
+
+**Limits, named:** which kinds of device count as own (a light device, a borrowed one) stays apart. The person-key rotation
+still vouches only the address the rotating device answers on; a kept device on an address of its own (a device-derived
+one from before one address per persona) is not vouched by it yet, because the rotating device cannot tell which circle
+address belongs to which sibling in its device map.
+
+**Limits for a person:** unchanged

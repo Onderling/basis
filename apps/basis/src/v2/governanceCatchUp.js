@@ -45,8 +45,11 @@ const RETRY_REFUSED_MS = 2000;
  *   those; `own`: the announcement the asker sent of itself
  * @param {(circleId: string, to: string) => string|null} [deps.answerAsFor]  the address an ask-back that arrived at `to` is
  *   answered as (circleLanes `serveMembersOnly`: `to`, unless this device retired it); null: the agent picks
+ * @param {(circleId: string) => Promise<string[]>} [deps.ownDevicesIn]  this device's live siblings there, by device address:
+ *   asked first (`catchUpTargets`)
+ * @param {(circleId: string) => string|null} [deps.ownAddressFor]  this device's own address there: never asked
  */
-export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null, ownAnnouncementFor = null, noAddressFor = null, tellAddresses = null, onNew = null, answerAsFor = null } = {}) {
+export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, mayServe = null, subtypes = null, extraStatementsFor = null, narrowServe = null, selfWebid = null, allowGlobal = null, onBatchFrom = null, answerEmpty = null, askerId = null, ownAnnouncementFor = null, noAddressFor = null, tellAddresses = null, onNew = null, answerAsFor = null, ownDevicesIn = null, ownAddressFor = null } = {}) {
   // Lane-parametrized: the governance pair by default; a second lane (membership) passes its own pair —
   // one mechanism, per-lane wire names. (Content lanes don't use this — they ride the windowed
   // `frontierReplay`; pull-all is for the small deny-wins lanes where completeness is the point.)
@@ -190,6 +193,9 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
     return sendToPeer(peerAddr, { subtype: REQ, circleId, ...(needsAnswer ? { answerEmpty: true } : {}), ...named, ...(withOwnAddress === true ? { withOwnAddress: true } : {}), ...(missing.length ? { noAddressFor: missing, ...(own ? { announcement: own } : {}) } : {}) }, { holdKey: `${REQ}:${circleId}${named.asker ? `:${peerAddr}` : ''}`, circleId });
   };
 
+  // this device's own address in a circle, never asked as a member's
+  const ownAddressOf = (circleId) => { try { return typeof ownAddressFor === 'function' ? (ownAddressFor(circleId) ?? null) : null; } catch { return null; } };
+
   /**
    * The reconnect kick: request every circle's governance statements from that circle's reachable members
    * (same member source the chat catch-up uses — `listMyCircles` + the derived roster's per-circle addresses). Best-effort,
@@ -218,12 +224,11 @@ export function makeGovernanceCatchUp({ rail, sendToPeer, onChange = null, maySe
    * own join: earlier joins, roles, evictions) never reached it, and the creator's row on the joiner had no
    * person key. Best-effort per peer; any one complete peer suffices (idempotent ingest).
    */
-  // AT THE MEMBER'S PER-CIRCLE ADDRESSES (2026-09-21): the same ladder the fan climbs, from the derived roster — never
-  // the global webid `listGroupRoster` names, which met the member at its canonical door and drew a canonical
-  // greeting the requester's gate refused (`catchUpTargets`).
+  // THIS PERSON'S OWN DEVICES FIRST, by device address, then each member's per-circle addresses (`catchUpTargets`, the one
+  // target function of every lane).
   // `asker`, `wantsAnswer`: as `requestFrom`; `onTargets`: told the members asked, each with every address they are asked at
   async function requestCircle(circleId, { callSkill, asker = null, wantsAnswer = false, onTargets = null }) {
-    const targets = await catchUpTargets({ callSkill, circleId, selfWebid, allowGlobal });
+    const targets = await catchUpTargets({ callSkill, circleId, selfWebid, allowGlobal, ownDevices: ownDevicesIn, ownAddress: ownAddressOf(circleId) });
     const members = targetsByMember(targets);
     try { onTargets?.(members.map((m) => m.map((t) => t.addr))); } catch { /* the asker's own bookkeeping */ }
     let missing = [];

@@ -31,24 +31,33 @@ import { reached } from './addressIntroductions.js';
  * @param {Function} a.callSkill                           the agent's waist
  * @param {{before: Function, after: Function}} [a.tellPresent]  the present address, said once more around the
  *   retirement of one this device no longer presents (addressIntroductions.js `aroundRetirement`)
+ * @param {(circleId: string) => number|null} [a.keyVersionFor]  the person-key version this device's ceremony SAID in that
+ *   circle (personKeyCeremony.js `versionSaidIn`), which a retirement signed now names; null: it names none
  */
 export function createAddressRetirement({
   membershipEmit, profileIdOf, circleSelfRef, circleAddressFor, speakAsHeard, rereadCircleRoster,
   signsHere, spineOpen, queueOwnSpineAct, forwardKeyAct, banHere, keyRail, sealHold, loadSpineOutbox, spineOutbox, storedStatements, signOnLane, callSkill,
   tellPresent = { before: async () => false, after: async () => false },
+  keyVersionFor = () => null,
 }) {
   /** One address's retirement, signed by the root and not said: as the circle's own self (its persona's authority reveals,
    *  its persona's ref says it; the default's, by default). `upTo` is WHERE THE ADDRESS STOPPED (a re-key of the persona's
    *  own address): the hash of its last statement in its author chain, covered by the reveal. It then binds exactly that
    *  chain up to it, in any arrival order, and nothing after. */
-  const signRetirement = ({ root, circleId, address, upTo = null }) => ({
-    circleId, address, upTo,
-    reveal: signCeremonyReveal(root.deriveProfileAuthority(profileIdOf(circleId)), {
-      circleId, kind: 'address-revoke', subject: address, authorRef: circleSelfRef(circleId),
-      facts: ceremonyRevealFacts({ kind: 'address-revoke', payload: upTo ? { upTo } : {} }),
-    }),
-  });
-  const payloadOf = ({ circleId, reveal, upTo = null }) => ({ by: circleSelfRef(circleId), reveal, ...(upTo ? { upTo } : {}) });
+  //  `keyVersion` is THE PERSON-KEY VERSION ITS CEREMONY ENDED AT, when this run's ceremony said one there: from its fold no
+  //  word below it counts on the row (deriveRoster.js), so the rotation's effect comes with the retirement, whichever of
+  //  the two a member folds first. Covered by the reveal.
+  const signRetirement = ({ root, circleId, address, upTo = null, keyVersion = keyVersionFor(circleId) }) => {
+    const kv = Number.isInteger(keyVersion) && keyVersion > 0 ? keyVersion : null;
+    return {
+      circleId, address, upTo, ...(kv ? { keyVersion: kv } : {}),
+      reveal: signCeremonyReveal(root.deriveProfileAuthority(profileIdOf(circleId)), {
+        circleId, kind: 'address-revoke', subject: address, authorRef: circleSelfRef(circleId),
+        facts: ceremonyRevealFacts({ kind: 'address-revoke', payload: { ...(upTo ? { upTo } : {}), ...(kv ? { keyVersion: kv } : {}) } }),
+      }),
+    };
+  };
+  const payloadOf = ({ circleId, reveal, upTo = null, keyVersion = null }) => ({ by: circleSelfRef(circleId), reveal, ...(upTo ? { upTo } : {}), ...(keyVersion ? { keyVersion } : {}) });
   /** The whole statement of it, signed by the address this device presents NOW and not said: a start after the move sends
    *  this very one. Signed only then, it would be a first statement on the next address's chain, and another device of the
    *  person may have signed there since: a fork, and what that device did to others would count no more. `after`: the hash
@@ -60,14 +69,14 @@ export function createAddressRetirement({
    *  Needs no root. True when the statement went out. `asKept`: the statement signed at the introduction is said as
    *  it is, before the move or at a later start. After its move the re-key signs one more, anew: this device's first statement at the next address, by which a
    *  restored device sees that a lost one was there too (`ownAddressUsedElsewhere`). */
-  const sayRetirement = async ({ circleId, address, reveal, upTo = null, statement = null }, { ban = true, asKept = false } = {}) => {
+  const sayRetirement = async ({ circleId, address, reveal, upTo = null, keyVersion = null, statement = null }, { ban = true, asKept = false } = {}) => {
     const emit = membershipEmit();
     if (typeof emit !== 'function') return false;
     // the present address once more, ahead of the retirement: a member that folds the retirement first knows no other
     await Promise.resolve(tellPresent.before(circleId, address)).catch(() => false);
     const stmt = await emit({
       kind: 'address-revoke', circleId, subject: address,
-      payload: payloadOf({ circleId, reveal, upTo }), actor: circleSelfRef(circleId), ...(asKept && statement ? { statement } : {}),
+      payload: payloadOf({ circleId, reveal, upTo, keyVersion }), actor: circleSelfRef(circleId), ...(asKept && statement ? { statement } : {}),
     }).catch(() => null);
     // its retirement has left (the fan is awaited): no member is spoken to from it again (speakAsHeard.js), nor is it heard
     if (stmt) {

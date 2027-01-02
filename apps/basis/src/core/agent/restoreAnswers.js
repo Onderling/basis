@@ -116,12 +116,10 @@ export async function createRestoreAnswers({ vault, restoredAt, addedBeside, mem
   // The shells' lane table hands the asker (circleLanes.restoreHoldHooks): a held ceremony asks exactly the lanes it waits on.
   let catchUp = null;
   const setCatchUp = (fn) => { catchUp = typeof fn === 'function' ? fn : null; };
-  /** Ask one held circle's history for `lanes`: the person's own other devices first (they share the person's row, so a
-   *  member walk never asks them), then the members. Never waits. */
+  /** Ask one held circle's history for `lanes`: the person's own other devices first, by device address, then the members
+   *  (every lane's `catchUpTargets`). Never waits. */
   const askHeldCircle = async (circleId, lanes) => {
-    let own = [];
-    try { own = (await siblingRowsOf(circleId)).map((d) => d.address).filter(Boolean); } catch { own = []; }
-    Promise.resolve(catchUp?.(circleId, lanes, { own })).catch(() => {});
+    Promise.resolve(catchUp?.(circleId, lanes)).catch(() => {});
   };
   /** Ask a held circle's history in the lanes besides membership and keys, each one still held there (membersEpoch.js). */
   const askHistory = async (circleId) => { for (const lane of [GOVERNANCE_KIND, ITEMS_LANE, CHAT_LANE]) if ((await restoreHold.heldOf([circleId], [lane])).length) askHeldCircle(circleId, [lane]); };

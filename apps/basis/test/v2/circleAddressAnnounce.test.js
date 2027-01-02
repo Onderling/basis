@@ -249,6 +249,23 @@ describe('receiving an announcement', () => {
     expect(refused).toEqual(['not-the-member', 'not-the-member', 'not-the-member', 'not-the-member']);
   });
 
+  // A retirement of Bram's named the version its ceremony ended at (3, the row's `personKeyFloor`), and the rotation to it has
+  // not folded here: every device of his held version 2, a lost one too. A word at 2 is refused for good, however well it
+  // verifies; one at the version the retirement named is judged as before (it waits for that key to fold).
+  it('a word below the version a retirement of the member named is refused for good, however well it verifies under the key the row shows', async () => {
+    const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY, personKeyFloor: 3 }];
+    const { agent, log } = fakeAgent({ rows });
+    const refused = [];
+    const handle = makeCircleAddressAnnouncePeerHandler({ agent, logger: QUIET, onRefused: (c) => refused.push(c) });
+    const res = await handle(ADMIN, envelopeOf([bramAnnouncement]));
+    expect(res.recorded).toBe(0);
+    expect(log.skills.some((x) => x.op === 'recordCircleAddressAnnouncement')).toBe(false);
+    expect(refused).toEqual(['below-retired-key-version']);
+    // the same word with no such retirement on the row: recorded, as before
+    const plain = fakeAgent({ rows: [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }] });
+    expect((await makeCircleAddressAnnouncePeerHandler({ agent: plain.agent, logger: QUIET })(ADMIN, envelopeOf([bramAnnouncement]))).recorded).toBe(1);
+  });
+
   it('a NEW address vouched at a LATER person key version than the row shows: not recorded now, answered refused, so the copy after the fold is taken', async () => {
     const rows = [{ webid: BRAM, pubKey: BRAM, personKey: BRAM_KEY }];
     const { agent, log } = fakeAgent({ rows });

@@ -5107,7 +5107,9 @@ Limits for a person: unchanged
 
 ## 2027-01-02 — A retirement cuts the future at once; the cut of the past waits while its chain has a gap (Frits decided, on the coordinator's advice and a second opinion)
 
-**Status:** decided; build pending (ledger L2271).
+**Status:** decided; built (the position rule while the chain has a gap, the end asked as a parent, the old address's
+chain said again ahead of a kept retirement). In the relay case of three the member held one key per version: no standing
+rule on key versions was added.
 
 **Context:** a retirement (`address-revoke`) names the last statement of the old address that counts (its end). When a
 member folds the retirement before it holds that statement, the walk back along the old address's chain cannot reach it,
@@ -5150,6 +5152,59 @@ would collapse again when the end lands and its parent is still missing.
 **Limits, named:** members can hold different rosters while the gap lasts, and for good where the end was lost with its only
 holder. What the lost key signed and delivered to a member before the retirement reached them keeps counting there until the
 gap closes, also an act on others. It gains nothing new: what arrives after the retirement does not count. The limits page
-says this under its heading when it is built.
+says this under "Remove a lost device".
+
+**Limits for a person:** changed, Remove a lost device
+
+## 2027-01-02 — A retirement names the person-key version its ceremony ended at; from its fold no word below it counts (Frits decided, on the coordinator's advice and a second opinion)
+
+**Status:** decided; built with this entry. Amends both 2026-12-14 entries ("a receiver checks it against the person key
+the member's row shows, at that version, and nothing else"; "a row shows the addresses the member's current person key
+vouched for").
+
+**Context:** a member can fold a device's retirement before the person-key rotation of the same ceremony. The row then
+shows the OLD person-key version, which every device of the person held, a lost one too. Until the rotation folds there,
+an address that the lost device vouches with that old key is taken: through the announce door (the word verifies against
+the key the row shows) and through the ask-back's own announcement. It became the row's PRIMARY address and stood in the
+addresses the sealed circle's key follows. An address planted BEFORE the retirement, while the member had heard of no
+rotation, survived the retirement too. Frits chose option (a), "a retirement counts only with its re-key". Taken as
+worded, that holds the retirement back, which 2026-12-07 and the 2027-01-02 entry above both reject. It was rephrased so
+that it waits for nothing (second opinion, 2027-01-02).
+
+**Decision:**
+- An address retirement (`address-revoke`) names the person-key version its ceremony ended at (`payload.keyVersion`). The
+  root's reveal covers it, with the cut (`upTo`). It is named only where that ceremony said the rotation in that circle.
+  A retirement made without a rotation names none and works as before.
+- From the moment such a retirement folds, no word below that version counts on the author's own row, whatever key the
+  row still shows. Every address that has words is not live, not vouched and not the primary there until the rotation
+  folds. The row shows the version (`personKeyFloor`). The rotation, when it folds, brings what it vouches for.
+- From then on, an address the member's OWN lane gave the row (an `address` statement) stands only on a word at the
+  current version, also once the rotation has folded. A lane statement carries such a word whenever the device holds a
+  person key; one with an old word, or none, is what a lost device says, also before the retirement.
+- The announce door refuses such a word for good ("below-retired-key-version"), however well it verifies under the key
+  the row shows.
+- A ceremony rotates the person key BEFORE it retires: the replace ceremony and a persona's removal now do it in that order,
+  as the general removal already did.
+- The retirement still cuts at once (2026-12-07 and the 2027-01-02 entry above are untouched). The wire form of the
+  retirement changes; no compatibility is kept: an older app refuses every retirement that names a version (the reveal's
+  facts differ), so a member on an older app does not take the removal until it updates.
+
+**Amends 2026-12-14:** the key the row shows is no longer the only thing a word is checked against. A retirement of the
+member that names a higher version takes every word below it out, before that version itself has folded.
+
+**Why:** the retirement is what a member is sure to get of a removal (it is said again at later starts); the rotation is
+said once. Joined, a member that has the retirement has the rotation's effect, in either order, and the rule leans on the
+phrase alone, never on a key a lost device keeps.
+
+**Alternatives:** *(a) as worded, the retirement folds only with its rotation:* the retirement would wait, against
+2026-12-07, and while it waits the old address itself stays live, held by a full lost device. *(b) a row with a retired
+address takes no new address on an old-version word:* closes the plant after the retirement only, not one made before.
+*(c) accept it as the 2026-12-14 window:* the lost device would be the member there, served and sent what the person is sent.
+
+**Limits, named:** until the rotation itself folds at a member, the person's other honest devices are off that member's row
+too, as right after any re-key. After it, a kept device whose address only the lane gave the row, with a word of the old
+version, is off until it says its address again with the new key: at its next start or reconnect, or when it next speaks
+to that member. This applies only to a device on its own address; the persona's shared address is vouched by the rotation. A ceremony whose rotation was not said in a circle names no version there, so that circle
+keeps the old window until the rotation is said. A member who has heard nothing of the removal is helped by no rule.
 
 **Limits for a person:** changed, Remove a lost device

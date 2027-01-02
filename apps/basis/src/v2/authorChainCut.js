@@ -6,17 +6,31 @@
  * later acts are judged by (their earlier ones keep the rule they were signed under).
  */
 
-/** Is `hash` the statement `upTo` or one of its ancestors along `author`'s own parent chain? `chainOf(hash)` → the body. */
-export function inAuthorChainUpTo(chainOf, author, upTo, hash) {
-  if (hash === upTo) return true;
+/** What the walk from `upTo` back along `author`'s own chain says of `hash`. */
+export const CUT_WALK = Object.freeze({ BEFORE: 'before', NOT_BEFORE: 'not-before', CANNOT_SAY: 'cannot-say' });
+
+/**
+ * Where is `hash` against the cut `upTo`, by `author`'s own parent chain? `chainOf(hash)` → the body. BEFORE: it is `upTo`
+ * or met on the walk. NOT BEFORE: the walk reached the author's first statement, or left the author, without meeting it.
+ * CANNOT SAY: the walk met a statement not held here (`upTo` itself or a link on the way): a GAP, which a later arrival
+ * may close.
+ */
+export function walkToCut(chainOf, author, upTo, hash) {
+  if (hash === upTo) return CUT_WALK.BEFORE;
   let at = upTo;
   for (let steps = 0; steps < 100000 && at; steps++) {
     const b = chainOf(at);
-    if (!b || b.author !== author) return false;   // a gap, or the chain leaves the author: not provably before the cut
+    if (!b) return CUT_WALK.CANNOT_SAY;
+    if (b.author !== author) return CUT_WALK.NOT_BEFORE;
     at = b.parentHash ?? null;
-    if (at === hash) return true;
+    if (at === hash) return CUT_WALK.BEFORE;
   }
-  return false;
+  return CUT_WALK.NOT_BEFORE;
+}
+
+/** Is `hash` the statement `upTo` or one of its ancestors along `author`'s own parent chain? (a gap: not provably before) */
+export function inAuthorChainUpTo(chainOf, author, upTo, hash) {
+  return walkToCut(chainOf, author, upTo, hash) === CUT_WALK.BEFORE;
 }
 
 /**

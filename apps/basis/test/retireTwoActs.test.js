@@ -1,8 +1,8 @@
 /**
  * THE RETIRE IN TWO ACTS (core/agent/retireFindEpoch.js, core/agent/retireHandOver.js). The first act signs nothing
  * where the epoch is not known and says so; the second keeps its order: what the retired devices opened is kept, the
- * group key rotated past them, then their addresses revoked and their records tombstoned, and a second persona's other
- * devices are tombstoned before its person key rotates. The whole ceremony is walked by replaceDevice.test.js and the
+ * group key rotated past them, their records tombstoned, a second persona's other devices tombstoned before its person
+ * key rotates, every person key rotated, and only then their addresses revoked. The whole ceremony is walked by replaceDevice.test.js and the
  * relay tests; this pins the seam between the two acts.
  */
 import { describe, it, expect } from 'vitest';
@@ -65,7 +65,8 @@ describe('the retire, second act: move and hand over', () => {
       tombstoneOthersOf: async (pid) => { steps.push(`others:${pid}`); },
     });
     const r = await handOver({ root, profileSeed: seedOf('p'), retired: [{ deviceId: 'old', seed: seedOf('old') }], firstId: 'first-x', circles: ['c1'], sought: { behind: new Map(), silent: new Map() } });
-    expect(steps).toEqual(['keep', 'rotate', 'revoke', 'tombstone', 'claim:default', 'person-key:default:c1', 'rekey:default', 'others:work', 'claim:work', 'person-key:work:w1', 'done']);
+    // every person key rotates BEFORE any retirement (each names the version its ceremony ended at), and after the tombstones
+    expect(steps).toEqual(['keep', 'rotate', 'tombstone', 'claim:default', 'person-key:default:c1', 'others:work', 'claim:work', 'person-key:work:w1', 'revoke', 'rekey:default', 'done']);
     expect(r).toMatchObject({ ok: true, outcome: 'ok', historyKeys: 3, retiredDevices: ['old'], firstDeviceRetired: false, personKeyVersion: 2, personaKeyVersions: { work: 2 }, rekey: { ok: true } });
   });
 });

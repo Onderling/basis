@@ -212,8 +212,8 @@ export function chatRows(opts = {}) {
       ...membershipNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, members, t, wants }),
       // a key that forked — to its person and to the admins (L133); not switchable off
       ...forkNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, members, t }),
-      // what sharing is, once, after the person's first shared line; not switchable off
-      ...shareNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, t }),
+      // what sharing is, once, before the person's first shared line; not switchable off
+      ...shareNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, t, latestTs: rows.reduce((m, r) => Math.max(m, r.ts ?? 0), 0) }),
       ...governanceNoticeRows({ events: rest.events, circleId: rest.circleId, viewerId, t, wants, openDecisions, members }),
     ];
     if (notices.length) rows = [...rows, ...notices].sort((a, b) => b.ts - a.ts);

@@ -38,6 +38,7 @@ import { createMediaEmbed, hasMediaGateway, isImageMime } from './handlers/media
 // (or anything else up to 8 MB) ride a direct message while the same photo in a circle was resized. Full-size
 // waits for the media carrier.
 import { MAX_NOTICEBOARD_BYTES_PER_ATT } from '../v2/attachmentEncoder.js';
+import { formatFileSize } from '@onderling-app/folio/browser';   // one size format (KB, MB) for every file line
 import { createScreenOps } from '../v2/screenOps.js';
 import { removeEverythingHereOp } from '../v2/removeEverythingHere.js';
 
@@ -505,7 +506,7 @@ async function sendFile(args, {
   }
   const cap = MAX_NOTICEBOARD_BYTES_PER_ATT;   // param() returns the resolved value itself
   if (sent.size > cap) {
-    return { ok: false, error: t('sendFile.too_large', { size: sent.size, max: cap }) };
+    return { ok: false, error: t('sendFile.too_large', { name: sent.name ?? '', size: formatFileSize(sent.size), max: formatFileSize(cap) }) };
   }
 
   let dataB64 = sent.dataB64;       // set when the encoder ran
@@ -566,7 +567,7 @@ async function sendFile(args, {
     if (res && res.held === false && res.delivered === false) {
       return { ok: false, code: 'not_reached', error: t('sendFile.not_delivered', { peer: peerAddr, reason: res.reason ?? 'unknown' }) };
     }
-    return { message: t('sendFile.sent', { name: file.name, size: file.size, peer: peerAddr }), file: sentFile };
+    return { message: t('sendFile.sent', { name: file.name, size: formatFileSize(file.size), peer: peerAddr }), file: sentFile };
   } catch (err) {
     return { ok: false, error: t('sendFile.send_failed', { error: err.message ?? String(err) }) };
   }

@@ -217,8 +217,8 @@
   },
   "media": {
     "no_gateway": {
-      "text": "Versleutelde media-upload is niet aangesloten in deze build (geen blob-gateway-koppelingen).",
-      "doc": "Media P1 defensive — createMediaEmbed called without the injected mediaGateway {bucket, sealer}."
+      "text": "Op dit apparaat kun je in deze kring nog geen bestanden delen.",
+      "doc": "Said when a file step runs without the circle's sealed-media composition (createMediaEmbed without its mediaGateway): the person learns the file did not go, in plain words; no programme names."
     },
     "no_picker": {
       "text": "Bestandskiezer niet beschikbaar in deze build.",
@@ -261,6 +261,10 @@
     "too_big": {
       "text": "Dit bestand is te groot om in de kring te delen. Kies een kleiner bestand.",
       "doc": "A sealed upload the circle refused: the file is over the circle's file cap (the fan bucket's FILE_OVER_CAP), said so the person can act on it."
+    },
+    "too_big_named": {
+      "text": "{{name}} is te groot om in de kring te delen. Kies een kleiner bestand.",
+      "doc": "The same refusal as media.too_big, naming the file that was refused (when the step knows its name)."
     },
     "kind": {
       "picture": {
@@ -451,8 +455,8 @@
       "doc": "Defensive."
     },
     "not_connected": {
-      "text": "NKN niet verbonden.  /peer-connect eerst.",
-      "doc": "Defensive."
+      "text": "Dit apparaat heeft nu geen verbinding met anderen, dus het bestand kan niet weg. Probeer het zo nog eens.",
+      "doc": "A file to a contact when no route is up (neither NKN nor the relay): said in a thread, so no programme words and no slash command."
     },
     "no_lookup": {
       "text": "Peer-opzoeken niet beschikbaar; log eerst in.",
@@ -471,7 +475,7 @@
       "doc": "Defensive."
     },
     "too_large": {
-      "text": "Dit bestand is te groot om in een bericht te sturen ({{size}} bytes; de grens is {{max}}). Foto's worden vanzelf verkleind; grotere bestanden kunnen nog niet worden verstuurd.",
+      "text": "{{name}} is te groot om naar een contact te sturen ({{size}}; het kan tot {{max}}).",
       "doc": "The one cap on what a direct message carries (attachment.maxNoticeboardBytesPerAtt)."
     },
     "read_failed": {
@@ -479,7 +483,7 @@
       "doc": "Defensive."
     },
     "sent": {
-      "text": "📤 verstuurd {{name}} ({{size}} bytes) → {{peer}}",
+      "text": "📤 verstuurd {{name}} ({{size}}) → {{peer}}",
       "doc": "Confirmation."
     },
     "send_failed": {

@@ -50,17 +50,22 @@ export function dataUrlToB64(dataUrl) {
 /**
  * What a person is told when a picture cannot be attached (Frits 2026-12-23: a refusal names what is allowed). One
  * decision both shells call; they paint `t(key, vars)`.
+ * A step that knows the file's name passes it, and the refusal names the file it refused ("map.zip cannot be added").
  * @param {unknown} err  what the encoder or the picker threw
+ * @param {{name?: string}} [about]  the refused file, when the step knows it
  * @returns {{key: string, vars: object}}
  */
-export function attachRefusal(err) {
+export function attachRefusal(err, { name = '' } = {}) {
   const msg = typeof err?.message === 'string' ? err.message : '';
   // a picture (the encoder refused it) names the picture types; a file (the circle's "+ → File") names every type
   if (msg.startsWith('attachment-mime-not-allowed')) {
     return { key: 'circle.noticeboard.attach_type_refused', vars: { types: PICTURE_TYPE_NAMES.join(', ') } };
   }
   if (msg.startsWith('file-mime-not-allowed')) {
-    return { key: 'circle.noticeboard.attach_type_refused', vars: { types: ATTACH_TYPE_NAMES.join(', ') } };
+    const types = ATTACH_TYPE_NAMES.join(', ');
+    return name
+      ? { key: 'circle.noticeboard.attach_type_refused_named', vars: { name, types } }
+      : { key: 'circle.noticeboard.attach_type_refused', vars: { types } };
   }
   return { key: 'circle.noticeboard.attach_failed', vars: {} };
 }

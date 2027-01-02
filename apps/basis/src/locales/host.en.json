@@ -217,8 +217,8 @@
   },
   "media": {
     "no_gateway": {
-      "text": "Sealed media upload is not wired in this build (no blob-gateway seams).",
-      "doc": "Media P1 defensive — createMediaEmbed called without the injected mediaGateway {bucket, sealer}."
+      "text": "Files cannot be shared in this circle from this device yet.",
+      "doc": "Said when a file step runs without the circle's sealed-media composition (createMediaEmbed without its mediaGateway): the person learns the file did not go, in plain words; no programme names."
     },
     "no_picker": {
       "text": "File picker not available in this build.",
@@ -261,6 +261,10 @@
     "too_big": {
       "text": "This file is too big to share in the circle. Pick a smaller one.",
       "doc": "A sealed upload the circle refused: the file is over the circle's file cap (the fan bucket's FILE_OVER_CAP), said so the person can act on it."
+    },
+    "too_big_named": {
+      "text": "{{name}} is too big to share in the circle. Pick a smaller one.",
+      "doc": "The same refusal as media.too_big, naming the file that was refused (when the step knows its name)."
     },
     "kind": {
       "picture": {
@@ -451,8 +455,8 @@
       "doc": "Defensive."
     },
     "not_connected": {
-      "text": "NKN not connected.  /peer-connect first.",
-      "doc": "Defensive."
+      "text": "This device is not connected to anyone right now, so the file cannot go out. Try again in a moment.",
+      "doc": "A file to a contact when no route is up (neither NKN nor the relay): said in a thread, so no programme words and no slash command."
     },
     "no_lookup": {
       "text": "Peer-resolution unavailable; sign in to your pod.",
@@ -471,7 +475,7 @@
       "doc": "Defensive."
     },
     "too_large": {
-      "text": "This file is too large to send in a message ({{size}} bytes; the limit is {{max}}). Photos are made smaller automatically; larger files cannot be sent yet.",
+      "text": "{{name}} is too large to send to a contact ({{size}}; the most is {{max}}).",
       "doc": "The one cap on what a direct message carries (attachment.maxNoticeboardBytesPerAtt)."
     },
     "read_failed": {
@@ -479,7 +483,7 @@
       "doc": "FileReader error."
     },
     "sent": {
-      "text": "📤 sent {{name}} ({{size}} bytes) → {{peer}}",
+      "text": "📤 sent {{name}} ({{size}}) → {{peer}}",
       "doc": "Confirmation."
     },
     "send_failed": {

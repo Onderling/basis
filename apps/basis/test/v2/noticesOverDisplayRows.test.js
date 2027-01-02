@@ -10,7 +10,8 @@ import { chatRows } from '../../src/v2/circleStream.js';
 const t = (key, args = {}) => `${key}${args.name ? `:${args.name}` : ''}`;
 const rowsOf = (...members) => normalizeCircleMembers({ members });
 const statement = (id, body) => ({ id, ts: 1, app: 'basis', type: 'membership', circleId: 'k1', payload: { body: { payload: {}, ...body }, sig: 'x' } });
-const said = (a) => chatRows({ circleId: 'k1', viewerId: 'me', t, ...a }).map((r) => r.event.payload.text);
+// the line on what sharing is (it stands before a first share, shareNotice.js) is not what these tests are about
+const said = (a) => chatRows({ circleId: 'k1', viewerId: 'me', t, ...a }).filter((r) => r.event.payload.notice !== 'sharing').map((r) => r.event.payload.text);
 
 describe('membership notices over the rows a screen holds', () => {
   it('someone I admitted is named', () => {

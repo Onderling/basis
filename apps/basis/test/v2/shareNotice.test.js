@@ -1,7 +1,8 @@
 /**
- * THE FIRST LINE A PERSON SHARES IN A CIRCLE says what sharing is: the members can copy it and pass it on, and Basis cannot
- * take it back. Once, in the circle where it happened, to that person alone, read from the log through the projection both
- * shells paint (`chatRows`).
+ * BEFORE THE FIRST LINE A PERSON SHARES IN A CIRCLE, the conversation says what sharing is: the members can copy it and
+ * pass it on, and Basis cannot take it back. Until then it stands at the foot of any circle they open; once they shared,
+ * it stays right before that first line, in that circle alone. To that person alone, read from the log through the
+ * projection both shells paint (`chatRows`).
  */
 import { describe, it, expect } from 'vitest';
 import { chatRows } from '../../src/v2/circleStream.js';
@@ -19,11 +20,18 @@ const line = (id, circleId, author, ts) => ({ id, ts, type: 'chat-message', acto
 const notices = (events, circleId, extra = {}) => chatRows({ events, circleId, viewerId: ME, t, ...extra })
   .filter((r) => r.event?.payload?.text === SHARE_NOTICE_KEY);
 
-describe('what you share can be copied: said once, at the first line', () => {
-  it('stands right after the first line the person shared, and in no other circle', () => {
+describe('what you share can be copied: said once, before the first line', () => {
+  it('before anything was shared, it stands at the foot of the open circle, under what others wrote', () => {
+    const events = [line('a', 'Kring 1', 'ref-bea', 10)];
+    const rows = chatRows({ events, circleId: 'Kring 1', viewerId: ME, t });
+    expect(rows.map((r) => r.event.payload.text), 'newest first').toEqual([SHARE_NOTICE_KEY, 'a']);
+    expect(notices([], 'Kring 2'), 'an empty circle says it too').toHaveLength(1);
+  });
+
+  it('once shared, it stands right before the first line the person shared, and in no other circle', () => {
     const events = [line('c', 'Kring 2', ME, 30), line('b', 'Kring 1', ME, 20), line('a', 'Kring 1', 'ref-bea', 10)];
     const rows = chatRows({ events, circleId: 'Kring 1', viewerId: ME, t });
-    expect(rows.map((r) => r.event.payload.text), 'newest first').toEqual([SHARE_NOTICE_KEY, 'b', 'a']);
+    expect(rows.map((r) => r.event.payload.text), 'newest first').toEqual(['b', SHARE_NOTICE_KEY, 'a']);
     expect(notices(events, 'Kring 2')).toEqual([]);
   });
 
@@ -34,16 +42,17 @@ describe('what you share can be copied: said once, at the first line', () => {
     expect(two).toHaveLength(1);
   });
 
-  it('is for the person alone: a bot line scoped to them, and no line of somebody else brings it', () => {
-    expect(notices([line('a', 'Kring 1', 'ref-bea', 10)], 'Kring 1')).toEqual([]);
-    const [row] = notices([line('b', 'Kring 1', ME, 20)], 'Kring 1');
-    expect([row.actor, row.event.payload.scope]).toEqual(['bot', 'self']);
+  it('is for the person alone: a bot line scoped to them, and a line of somebody else does not settle it', () => {
+    const [before] = notices([line('a', 'Kring 1', 'ref-bea', 10)], 'Kring 1');
+    const [after] = notices([line('b', 'Kring 1', ME, 20)], 'Kring 1');
+    expect(before.id).not.toBe(after.id);
+    expect([after.actor, after.event.payload.scope]).toEqual(['bot', 'self']);
   });
 
-  it('a command typed in the composer shares nothing, so it brings nothing', () => {
+  it('a command typed in the composer shares nothing, so the line still waits for the first share', () => {
     const log = new EventLog({ initial: [], muted: [] });
     appendCircleLine({ eventLog: log, circleId: 'Kring 1', text: '/lijst' });   // the bubble alone: no statement was signed
-    expect(notices(log.query({}), 'Kring 1')).toEqual([]);
+    expect(notices(log.query({}), 'Kring 1').map((r) => r.id)).toEqual(notices([], 'Kring 1').map((r) => r.id));
   });
 
   it('is not one of the lines a person can switch off', () => {

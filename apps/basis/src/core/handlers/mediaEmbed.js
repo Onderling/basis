@@ -134,7 +134,7 @@ export async function createMediaEmbed(args, {
   // THE ONE ALLOWED LIST decides what is stored, after the sender's conversion (a GIF or HEIC left the encoder as a
   // JPEG still; one it could not convert is still a GIF or HEIC, and is refused here in words, never sent)
   if (!ALLOWED_MIMES.has(media.mime)) {
-    const no = attachRefusal(new Error(`file-mime-not-allowed:${media.mime}`));
+    const no = attachRefusal(new Error(`file-mime-not-allowed:${media.mime}`), { name: picked.name ?? '' });
     return { ok: false, error: tt(no.key, no.vars) };
   }
 
@@ -155,7 +155,7 @@ export async function createMediaEmbed(args, {
       media,
     });
   } catch (err) {
-    return { ok: false, error: mediaErrorText(err, t) };
+    return { ok: false, error: mediaErrorText(err, t, { name: picked.name ?? '' }) };
   }
 
   // The canonical media item — `source` IS the manifest line, unchanged.
@@ -218,10 +218,11 @@ async function fileToBytes(file) {
 }
 
 /** The line a person reads when a sealed upload fails: a refusal they can act on in plain words (a picture over the
- *  circle's file cap, a circle key that is not ready yet), anything else as the upload failure with its reason. */
-export function mediaErrorText(err, t) {
+ *  circle's file cap, a circle key that is not ready yet), anything else as the upload failure with its reason. A caller
+ *  that knows the file's name passes it, and the too-big line names the file. */
+export function mediaErrorText(err, t, { name = '' } = {}) {
   const tt = (k, params) => (typeof t === 'function' ? t(k, params) : k);
-  if (err?.code === 'FILE_OVER_CAP') return tt('media.too_big');
+  if (err?.code === 'FILE_OVER_CAP') return name ? tt('media.too_big_named', { name }) : tt('media.too_big');
   // the circle's key refresh did not end in time (the gateway's `settleSeal`): the sentence a refused post says too
   if (err?.message === SEALED_KEY_NOT_READY) return tt('circle.noticeboard.key_not_ready');
   return tt('media.upload_failed', { error: err?.message ?? String(err) });

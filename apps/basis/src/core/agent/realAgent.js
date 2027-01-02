@@ -26,7 +26,6 @@
 import { createPeerAddressView } from './peerAddressView.js';
 import { storageName } from '../../v2/storageRegister.js';   // every storage name from the one register
 import { exposeConnectionDoor } from '../../v2/connectionActing.js';
-import { makeInboundSelfDispatch } from '../../v2/inboundSelf.js';   // the one door: which self a message is for
 import { CONNECTION_YES_APP, CONNECTION_YES_OP } from '../../v2/connectionYes.js';
 import { STEP_UP_SUBTYPE } from '../../v2/stepUp.js';
 import { ASSISTANT_MEMORY_DEFAULT_KEY } from '../../v2/botThreads.js';
@@ -9131,13 +9130,9 @@ export async function createRealHouseholdAgent(opts = {}) {
     shellDoorRef, speakAsHeard, restoredAskBack, circleAddressFor, maySpeakIn: (c, f) => circleSenders.maySpeakIn(c, f),
     onParked: (c, o) => parkedRejudge.onParked(c, o), refused: (k) => { inboundRefused[k] = (inboundRefused[k] ?? 0) + 1; },
     selfPubKey: () => chatId.pubKey, pairRequestAllowed, notUnderstood, ourWire, heldCircleAsk, peerSend,
+    selfOf: selfOfAddress,   // the inbound door: which self a message is for (inboundSelf.js)
     addCirclePeer: (cid, addr) => { const fresh = isNewCirclePeer(cid, addr); return ensureCircleMirror(cid).then((m) => m.addPeer(addr)).then(() => persistCirclePeers(cid)).then(() => { if (fresh) return republishCircleItemsToNewPeer(cid); }); },   // backfill, per-circle
   });
-  // THE ONE INBOUND DOOR (the persona wall): which of this device's selves a message is for is asked once, from the
-  // address it came to, and the shell's router gets it with that self (`self`, inboundSelf.js). Every path of the routed
-  // receive that reaches the router (the router itself, an asked-back delivery, a message inside another) goes through it.
-  const routedReceiveAtTheDoor = (shellRouter) => routedReceive(typeof shellRouter === 'function'
-    ? makeInboundSelfDispatch({ selfOf: selfOfAddress, handOn: (env) => shellRouter(env) }) : shellRouter);
 
   const claimMirror = makeClaimMirror({ ownStore: getOwnStore, general: chatId?.pubKey ?? null, listName: () => agentT('circle.lists.personal_list'), writerFor: (cid) => { try { return circleSelf(cid)?.webid ?? null; } catch { return null; } },
     tasksHere: async (cid) => { const r = await api.callSkill('tasks', 'listOpen', { circleId: cid }); return Array.isArray(r?.items) ? r.items : null; } });
@@ -9667,7 +9662,7 @@ export async function createRealHouseholdAgent(opts = {}) {
         throw new Error('connectPeerTransport: provide nknLib and/or relayUrl (nothing to connect)');
       }
       // the receive every transport hands its envelopes to (`routedReceive`, above: the one a bus harness takes too)
-      const routedOnPeerMessage = routedReceiveAtTheDoor(onPeerMessage);
+      const routedOnPeerMessage = routedReceive(onPeerMessage);
       // THE RELAY NEVER WAITS ON NKN (2026-09-18). This used to `await` NKN first and dial the relay after
       // — so an unreachable NKN network (its fallback chain is minutes long, then it throws) meant the relay,
       // the alpha's one default transport, was never dialled at all, while the settings panel said
@@ -10162,7 +10157,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     setRestoredAskBack: (fn) => restoredAskBack.setSend(fn), takePeerMessage: async (env) => shellDoorRef.current?.(env),   // restoredCircleAskBack.js; a message that came inside another, through the shell's own handlers (missingAddresses.js)
     /** The receive a transport hands its envelopes to, around a shell's router (`routedReceive`): for an in-process bus,
      *  which reaches the secure agent without connectPeerTransport, so it takes the same steps a relay's envelope takes. */
-    receiveThrough: (shellRouter) => routedReceiveAtTheDoor(shellRouter),
+    receiveThrough: (shellRouter) => routedReceive(shellRouter),
     spineClosedCircles: () => [...spineClosed.keys()],
     spineCatchUpAgain,
     circleRootSubtype: CIRCLE_ROOT_SUBTYPE,

@@ -4,7 +4,8 @@
  * In order: the ask-back filter (restoredCircleAskBack.js) with the sign it gives of which address a member admits
  * (speakAsHeard.js `read`), the mutual-pairing request, the cut old item envelope, a peer's not-understood answer, a
  * frame naming a circle this restored device is still held in (heldCircleHeard.js), the shell's router, and the
- * not-understood answer back for a named subtype that router did not take.
+ * not-understood answer back for a named subtype that router did not take. The router is reached through the inbound
+ * door, which hands each message on with the self that owns the address it came to (src/v2/inboundSelf.js).
  *
  * ONE composition. The agent's connectPeerTransport builds its receive from it, and a test harness on an in-process bus
  * (which reaches the secure agent without connectPeerTransport) goes through it by `agent.receiveThrough`: before that,
@@ -17,6 +18,7 @@
 import { isAskBack } from '../../v2/restoredCircleAskBack.js';
 import { isNotUnderstood } from '../../v2/notUnderstood.js';
 import { log as structuredLog } from '@onderling/logger';
+import { makeInboundSelfDispatch } from '../../v2/inboundSelf.js';
 
 /**
  * @param {object} d the agent's own parts, read at receive time
@@ -25,14 +27,19 @@ import { log as structuredLog } from '@onderling/logger';
  */
 export function createRoutedReceive({
   shellDoorRef, speakAsHeard, restoredAskBack, circleAddressFor, maySpeakIn, onParked, refused, selfPubKey,
-  pairRequestAllowed, addCirclePeer, notUnderstood, ourWire, heldCircleAsk, peerSend,
+  pairRequestAllowed, addCirclePeer, notUnderstood, ourWire, heldCircleAsk, peerSend, selfOf = null,
 }) {
   return (shellRouter) => {
-    shellDoorRef.current = (env) => shellRouter?.(env);
+    // THE ONE INBOUND DOOR (the persona wall): which of this device's selves a message is for is asked once, from the
+    // address it came to (`selfOf`, the agent's `selfOfAddress`), and the router gets it with that self (inboundSelf.js).
+    // Every path below that reaches the router (the router, an asked-back delivery, a message inside another) is this one.
+    const toShell = (typeof shellRouter === 'function' && typeof selfOf === 'function')
+      ? makeInboundSelfDispatch({ selfOf, handOn: (env) => shellRouter(env) }) : shellRouter;
+    shellDoorRef.current = (env) => toShell?.(env);
     return (env) => {
       // a member's ask-back came TO an address of mine it does not admit yet: no sign of which it admits (speakAsHeard.js `read`)
       speakAsHeard.read(env, isAskBack);
-      const askedBack = restoredAskBack.receive(env, { ownAddressOf: circleAddressFor, isMember: maySpeakIn, deliver: (e) => shellRouter?.(e), onHeld: (c) => onParked(c, { reason: 'asked-back' }), onDropped: () => refused('asked-back-not-the-answer') });
+      const askedBack = restoredAskBack.receive(env, { ownAddressOf: circleAddressFor, isMember: maySpeakIn, deliver: (e) => toShell?.(e), onHeld: (c) => onParked(c, { reason: 'asked-back' }), onDropped: () => refused('asked-back-not-the-answer') });
       if (askedBack !== null) return askedBack;
       // mutual pairing — the other device added us as a peer and asks us to add it back, so the
       // sync is bidirectional from one scan. Add + persist (no echo → no loop), then consume.
@@ -78,7 +85,7 @@ export function createRoutedReceive({
         const named = env?.payload?.circleId ?? env?.payload?.groupId ?? null;
         if (typeof named === 'string' && named) heldCircleAsk.heard(named, env?.from ?? null).catch(() => {});
       }
-      const verdict = shellRouter?.(env);
+      const verdict = toShell?.(env);
       // …and a NAMED subtype the shell router did not take: answered ONCE per peer and subtype per start, through the
       // send gate (a blocked peer gets nothing; the answer is direct contact). Only a verified sender reaches here.
       Promise.resolve(verdict).then((v) => {

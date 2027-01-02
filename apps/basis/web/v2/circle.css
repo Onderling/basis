@@ -1259,6 +1259,13 @@ button.circle-view__bubble-delivery { cursor: pointer; }
 .cc-page-form { margin-bottom: 10px; }
 .cc-page-status { font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
 .cc-page-status-error { color: var(--danger, #c33); }
+/* The op's form inside the panel (domForm.js): each label above its field, as the conversation's own form does
+   (.circle-view__form-field); without these the label and the field ran on in one line. */
+.cc-page-form .cc-form-body { display: flex; flex-direction: column; gap: var(--space-sm); }
+.cc-form-field { display: flex; flex-direction: column; gap: var(--space-xs); }
+.cc-form-field .cc-field-label { font-size: var(--type-small); color: var(--ink-soft); }
+.cc-form-field input:not([type="checkbox"]), .cc-form-field select { padding: var(--space-xs) var(--space-sm); font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.cc-form-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); margin-top: var(--space-sm); }
 
 /* "Name and personas", the person's own editor, as ordinary cards (PERSONA_CARD_LOOK, src/v2/uiParts.js, read here as
    the --persona-* properties theme.css writes): a section label, then a card of rows. Only hairline borders are

@@ -265,7 +265,7 @@ import { renderJoinGroupWizard } from '../../src/web/wizards/joinGroupWizard.js'
 import { enableWebPush, disableWebPush, getWebPushState } from '../../src/web/webPushClient.js';
 // Objective D / Surface 4 — generic docked side-panel renderer for manifest ops
 // that declare `surfaces.page` (first LIVE consumer: the my-data relay-URL editor).
-import { openPagePanel } from '../../src/web/pagePanel.js';
+import { openPagePanel, closePagePanel } from '../../src/web/pagePanel.js';
 import { routeScan, scanOpResultWords, scanSayKey, botAddConfirm } from '../../src/v2/scanRoute.js';   // Me → Scan / `/scan-qr`: the route table of declared targets
 import { opFormOrRun } from '../../src/forms/opFormOrRun.js';   // a declared op with part of its args known: the form, or it runs
 import { makePickerFetcher, ceremonyChoices } from '../../src/forms/pickerChoices.js';
@@ -9218,6 +9218,8 @@ function showCircle(id, circle, policy) {
         // a tap on the open tab re-reads it (the board's answers); only a switch counts as a use
         const switched = tabId !== activeTab;
         activeTab = tabId;
+        // a "+" form (Appointment, Task) belongs to the tab it was opened from: a switch closes it
+        if (switched) closePagePanel(ensurePagePanel());
         // count the tab use so the quickActions row reflects reality.
         const f = switched ? featureForTabId(tabId) : null;
         if (f) actionFrequency.bump(id, f);

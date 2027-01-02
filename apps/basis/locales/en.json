@@ -48,10 +48,6 @@
         "doc": "Picker field whose source threw; {{error}} is the underlying reason."
       }
     },
-    "heading": {
-      "text": "Fill in {{opId}}:",
-      "doc": "Form heading; opId is the manifest op."
-    },
     "submit": {
       "text": "Submit",
       "doc": "Form submit button label."

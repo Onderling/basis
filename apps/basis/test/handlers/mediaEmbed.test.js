@@ -409,11 +409,12 @@ describe('a circle file of another type (the alpha types: PDF, songs and voice n
     for (const stored of gw.bucket.store.values()) expect(isSealed(stored)).toBe(true);
     expect(r.text).toBe(t('circle.media.outgoing', { name, icon: fileKindOf(type).icon }));
   });
-  it('a type outside the one list is refused, naming what may be added, and nothing is stored', async () => {
+  it('a type outside the one list is refused, naming the file and what may be added, and nothing is stored', async () => {
     const gw = makeGateway();
     const r = await circleFileMessage({ openFilePicker: async () => stubFile(bytes(), { name: 'photos.zip', type: 'application/zip' }), mediaGateway: gw, localActor: WEBID, t });
     expect(r.ok).toBe(false);
-    expect(r.error).toBe(t('circle.noticeboard.attach_type_refused', { types: ATTACH_TYPE_NAMES.join(', ') }));
+    expect(r.error).toBe(t('circle.noticeboard.attach_type_refused_named', { name: 'photos.zip', types: ATTACH_TYPE_NAMES.join(', ') }));
+    expect(r.error).toContain('photos.zip');
     for (const name of ['PDF', 'MP3', 'M4A', 'OGG', 'TXT']) expect(r.error).toContain(name);
     expect(gw.bucket.store.size).toBe(0);
   });

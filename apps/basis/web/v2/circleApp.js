@@ -355,7 +355,7 @@ import { stripBotTag } from '../../src/v2/circleDispatch.js';
 import { routeHelpMessage, helpTopicChips, resolveHelpTopic, parseHelpAction, helpConsentAction, helpLlmLabelKeys } from '../../src/v2/helpChat.js';
 // #38 — the DEDICATED help-answer LLM path: a freeform layer-2 ask is ANSWERED (grounded in the kaartjes),
 // not routed through the tool-selection prompt (which maps a help question to no op → null → fallback).
-import { answerHelpViaLlm } from '../../src/v2/help/helpLlm.js';
+import { answerHelpViaLlm, forwardHelpQuestion } from '../../src/v2/help/helpLlm.js';
 import { helpCardsDeck as helpDeck } from '../../src/v2/help/helpCards.js';   // the site's cards + the app's how-to cards
 import { resolveCircleLlm } from '../../src/v2/llmPicker.js';
 // Task #13 Phase 2 — the onboarding "Ja, help me" handoff opens the RICH 5-step create wizard.
@@ -8266,20 +8266,18 @@ async function handleHelpAction(id, help) {
   }
 }
 
-// Layer-2 execution — REUSE the consent-gated circle LLM route (circleHelpLlm.answer). Posts the
-// model's spoken answer with the LLM-provenance badge; a null/failed answer is surfaced HONESTLY
-// (never faked) and the user can still pick a set topic.
+// Layer-2 execution — REUSE the consent-gated circle LLM route (circleHelpLlm.answer); what the bubble says is
+// decided in shared code (forwardHelpQuestion): the answer with its route-honest badge, the honest no-answer line
+// + the set topics, or why the route failed (refused · too slow · not reachable). The act strip shows the wait.
 async function runHelpLlm(id, query) {
-  let reply = null;
-  try { reply = circleHelpLlm ? await circleHelpLlm.answer(query) : null; }
-  catch { _circleRender?.botBubble(t('circle.help.llm_unavailable')); return; }
-  if (reply) {
-    // #37 — badge the provenance for the ACTUAL route: plain routes get "· via de assistent", not "vertrouwelijke".
-    const { badgeKey } = helpLlmLabelKeys({ confidential: circleHelpLlm ? circleHelpLlm.confidential() : false });
-    _circleRender?.botBubble(reply, { provenance: t(badgeKey) }); return;
-  }
-  _circleRender?.botBubble(t('circle.help.llm_no_answer'));
-  postHelpTopicChips(id);
+  const out = await forwardHelpQuestion({
+    answer: (q) => (circleHelpLlm ? circleHelpLlm.answer(q) : null),
+    confidential: () => (circleHelpLlm ? circleHelpLlm.confidential() : false),
+    trackAct: (meta, p) => actState.track(meta, p),
+  }, query);
+  if (out.kind === 'answer') { _circleRender?.botBubble(out.text, { provenance: t(out.badgeKey) }); return; }
+  _circleRender?.botBubble(t(out.textKey));
+  if (out.kind === 'no_answer') postHelpTopicChips(id);
 }
 
 let _openOverride = {};   // the open circle's member override (my private per-circle choices), read at open

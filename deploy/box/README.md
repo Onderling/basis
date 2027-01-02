@@ -161,10 +161,15 @@ reads it on the box (`tail /opt/onderling/box.log`, or under `BOX_DIR`). Anythin
    `rolledBack: true` + the failing role, log it, and send one Telegram line when `BOX_ALERT_TG_TOKEN` +
    `BOX_ALERT_TG_CHAT` are set in `.env`.
 
+**A repo that tags its releases is taken only at a tag.** When a tag is reachable from the version the box runs (this
+repo tags every release on `live`), a new head that carries no tag of its own is not taken: the box logs once that it
+waits for the tag, takes it at the first minute the tag is there, and so reads `RESET` from that tag. A head still
+untagged after `TAG_WAIT` seconds (1800) is said again, with the alert line, and still not taken; `ALLOW_UNTAGGED=1`
+takes it by hand. A repo that never tagged (a partner repo) is taken untagged, as before.
+
 A release whose annotated tag has `RESET` in its FIRST line (a data reset by the no-backwards-compat rule) is refused
 until the box is run with `ALLOW_RESET=1`. So is a release that adds a `*.data-break.json` declaration the box does not
-have yet (the file `npm run release:check` reads), tag or no tag: a box that looks between the merge and the tag still
-refuses it. `touch HOLD` before the merge and `rm HOLD` after the tag stay the release order; `npm run release:check` asks
+have yet (the file `npm run release:check` reads), tag or no tag, for a repo that does not tag. `touch HOLD` before the merge and `rm HOLD` after the tag stay the release order; `npm run release:check` asks
 for both when a data break is declared. **`ROLLBACK=1 update.sh`** is the way back by hand, for a release whose
 health gate was green but which the household says is wrong: it returns to `previousGood` (the version before the
 newest green one), which becomes `lastGood` again; the abandoned release is not taken again, a newer one is. `FORCE=1 update.sh` rebuilds without a new sha (the first

@@ -4,7 +4,8 @@
 # Run by the systemd timer every minute (or by hand). Deterministic and boring:
 #   1. HOLD present → do nothing.
 #   2. per repo: ask the remote for the release branch's sha (`ls-remote`, one request); the same sha as
-#      state.json → nothing to do, nothing fetched. Otherwise fetch it (with its tags).
+#      state.json → nothing to do, nothing fetched. Otherwise fetch it (with its tags); a repo that
+#      tags its releases waits until the new head carries its own tag (RESET is read from that tag).
 #   3. otherwise check the new sha out (detached), rebuild + restart the roles from that repo,
 #   4. wait for every enabled role's health script (HEALTH_TIMEOUT, 60 s),
 #   5. green → write state.json; red → check the previous sha back out, restart, write
@@ -163,6 +164,26 @@ for name in $(repo_names); do
   new="$($GIT -C "$d" rev-parse "origin/$br")"
   if [ "$new" = "$cur" ] && [ "${FORCE:-0}" != 1 ]; then continue; fi
   if [ "${FORCE:-0}" != 1 ] && [ "$new" = "$(cat "$BOX_DIR/.abandoned-$name" 2>/dev/null)" ]; then continue; fi
+  # A REPO THAT TAGS ITS RELEASES IS TAKEN ONLY AT A TAG. The release merges into live and pushes its annotated tag a
+  # moment later; a box that looks in between saw no tag, so no RESET (v0.1.88, 2026-12-30). A repo tags its releases
+  # when a tag is reachable from the version this box runs; a head without a tag of its own then waits for one (said
+  # once; after TAG_WAIT seconds, 1800, said again with an alert, still not taken). A repo that never tagged (a partner
+  # repo) is taken as before. ALLOW_UNTAGGED=1 takes an untagged head by hand.
+  if [ "$new" != "$cur" ] && [ "${ALLOW_UNTAGGED:-0}" != 1 ] \
+     && $GIT -C "$d" describe --tags --abbrev=0 "$cur" >/dev/null 2>&1 \
+     && [ -z "$($GIT -C "$d" tag -l --points-at "$new" 2>/dev/null)" ]; then
+    wsha="" wat="" wsaid=""; read -r wsha wat wsaid < "$BOX_DIR/.untagged-$name" 2>/dev/null || true
+    if [ "${wsha:-}" != "$new" ]; then
+      log "$name: $new is not tagged yet — waiting for its tag (keeping $cur)"
+      echo "$new $(date +%s) waiting" > "$BOX_DIR/.untagged-$name"
+    elif [ "${wsaid:-}" != alerted ] && [ $(( $(date +%s) - ${wat:-0} )) -ge "${TAG_WAIT:-1800}" ]; then
+      log "$name: $new still not tagged after $(( $(date +%s) - ${wat:-0} ))s — not taken (ALLOW_UNTAGGED=1 takes it by hand)"
+      alert "$name: live head $new has no release tag; not taken"
+      echo "$new $wat alerted" > "$BOX_DIR/.untagged-$name"
+    fi
+    continue
+  fi
+  rm -f "$BOX_DIR/.untagged-$name"
   msg="$($GIT -C "$d" tag -l --format='%(contents:subject)' --points-at "$new" 2>/dev/null | head -1)"
   if [[ "$msg" == *RESET* ]] && [ "${ALLOW_RESET:-0}" != 1 ]; then
     log "$name: $new is tagged RESET — refusing without ALLOW_RESET=1"; alert "$name: release $new needs a data reset; held"

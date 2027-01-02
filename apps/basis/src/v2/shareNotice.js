@@ -1,9 +1,7 @@
 /**
- * WHAT YOU SHARE CAN BE COPIED, said once, BEFORE the first line this person shares in a circle, in the conversation, to
- * them alone. One line on how sharing works, in place of a notice per feature that lets a member copy something (the
- * limits page says the same). Until the person has shared anything, it stands at the foot of any circle they open, so it
- * is read before the first line or file goes (it used to come after the first file was already sent, the attachment
- * walk 2027-01-02); once they shared, it stays right before that first line, in that circle alone.
+ * WHAT YOU SHARE CAN BE COPIED, said once: after the first line this person ever shared in a circle, in that circle's
+ * conversation, to them alone. One line on how sharing works, in place of a notice per feature that lets a member copy
+ * something (the limits page says the same).
  *
  * RENDERED from the log like the membership notices, never appended: a line that went to a circle keeps its signed
  * statement on the log, and the conversation's record never drops, so the first one stays the first and no "told" mark
@@ -18,18 +16,16 @@ const isMyShared = (e, viewerId) => e?.type === 'chat-message' && Boolean(e.payl
 
 /**
  * The one row, in the shape `membershipNoticeRows` gives, or none.
- * @param {{events?: Array<object>, circleId: string, viewerId: string, t: (key: string) => string, latestTs?: number}} a
- *   `events`: the device log over EVERY circle, or "first" would be per circle; `latestTs`: the newest row of this
- *   circle's conversation, so the line waiting for a first share stands under it
+ * @param {{events?: Array<object>, circleId: string, viewerId: string, t: (key: string) => string}} a
+ *   `events`: the device log over EVERY circle, or "first" would be per circle
  */
-export function shareNoticeRows({ events = [], circleId, viewerId, t, latestTs = 0 } = {}) {
+export function shareNoticeRows({ events = [], circleId, viewerId, t } = {}) {
   if (typeof t !== 'function' || !circleId || !viewerId) return [];
   let first = null;
   for (const e of events ?? []) if (isMyShared(e, viewerId) && (first === null || (e.ts ?? 0) < (first.ts ?? 0))) first = e;
-  if (first && (first.circleId ?? first.payload.circleId) !== circleId) return [];
-  const id = first ? `notice:sharing:${first.id}` : 'notice:sharing:before-first';
-  // right before the line it is about; with no line yet, at the foot of this conversation
-  const ts = first ? (first.ts ?? 0) - 1 : (Number.isFinite(latestTs) ? latestTs : 0) + 1;
+  if (!first || (first.circleId ?? first.payload.circleId) !== circleId) return [];
+  const id = `notice:sharing:${first.id}`;
+  const ts = (first.ts ?? 0) + 1;   // right after the line it is about
   return [{
     id, ts, app: 'basis', type: 'chat-message', actor: 'bot', circleId, circleName: null,
     event: { id, ts, app: 'basis', type: 'chat-message', actor: 'bot',

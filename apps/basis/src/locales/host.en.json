@@ -478,6 +478,10 @@
       "text": "{{name}} is too large to send to a contact ({{size}}; the most is {{max}}).",
       "doc": "The one cap on what a direct message carries (attachment.maxNoticeboardBytesPerAtt)."
     },
+    "too_large_unnamed": {
+      "text": "This file is too large to send to a contact ({{size}}; the most is {{max}}).",
+      "doc": "The same cap, for a file whose name the picker did not give."
+    },
     "read_failed": {
       "text": "File read failed: {{error}}",
       "doc": "FileReader error."

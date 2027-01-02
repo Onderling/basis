@@ -478,6 +478,10 @@
       "text": "{{name}} is te groot om naar een contact te sturen ({{size}}; het kan tot {{max}}).",
       "doc": "The one cap on what a direct message carries (attachment.maxNoticeboardBytesPerAtt)."
     },
+    "too_large_unnamed": {
+      "text": "Dit bestand is te groot om naar een contact te sturen ({{size}}; het kan tot {{max}}).",
+      "doc": "The same cap, for a file whose name the picker did not give."
+    },
     "read_failed": {
       "text": "Bestand lezen mislukt: {{error}}",
       "doc": "Defensive."

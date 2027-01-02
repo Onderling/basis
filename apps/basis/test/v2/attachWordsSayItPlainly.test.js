@@ -44,6 +44,14 @@ describe('a file too large for a contact', () => {
     expect(r.error).not.toMatch(/2000069|600000|bytes|made smaller/);
     expect(door.sent).toHaveLength(0);
   });
+
+  it('a file with no name is "this file", never a sentence that starts with nothing', async () => {
+    const door = contactDoor({ name: '', type: 'application/pdf', size: 2000069, dataB64: 'AA==' });
+    const r = await door.send();
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/^This file is too large/);
+    expect(r.error).toContain('1.9 MB');
+  });
 });
 
 describe('a type a circle does not take', () => {

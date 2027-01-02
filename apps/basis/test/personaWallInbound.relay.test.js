@@ -35,7 +35,7 @@ describe('an invite to a persona\'s address, over a relay', () => {
       calendar: { addMainBubble: () => {} },
     });
     const router = makePeerRouter({ handlers, logger: QUIET });
-    phone._routerRef.fn = (env) => { seen.push(env.self ?? null); return router(env); };
+    phone._routerRef.fn = (env) => { if (env.selfAt) seen.push(env.selfAt()); return router(env); };
   }, 120_000);
   afterAll(async () => { await teardown(phone, cor); await relay?.close?.(); });
 
@@ -47,6 +47,6 @@ describe('an invite to a persona\'s address, over a relay', () => {
     const ev = await until(async () => [...await listed({ actAs: club.chatId.pubKey }), ...await listed()].find((e) => e.title === 'clubavond') ?? null, { timeout: 15_000, step: 200 }).catch(() => null);
     expect(ev, 'the invite was kept').toBeTruthy();
     expect(ev.createdBy, 'kept as Club, not as the general persona').toBe(club.chatId.pubKey);
-    expect(seen.find((s) => s?.id === clubId), 'the door handed it on as Club').toBeTruthy();
+    expect((await Promise.all(seen)).find((s) => s?.id === clubId), 'the door handed it on as Club').toBeTruthy();
   }, 60_000);
 });

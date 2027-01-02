@@ -51,7 +51,7 @@ describe('FITNESS — every direct door acts as the self the message was written
     if (NOT_BY_SELF[subtype]) continue;
     it(`${subtype}: every waist call it makes is made as the persona it was written to`, async () => {
       calls.length = 0;
-      await handlers[subtype]('addr-cor', payloadFor(subtype), { to: 'werk-address', self: SELF });
+      await handlers[subtype]('addr-cor', payloadFor(subtype), { to: 'werk-address', selfAt: async () => SELF });
       const asSomeoneElse = calls.filter((c) => c.actAs !== WERK).map((c) => `${c.app}.${c.op}`);
       expect(asSomeoneElse, `${subtype} acted as the general persona for a message to Werk (build it with perSelf, or declare it)`).toEqual([]);
     });

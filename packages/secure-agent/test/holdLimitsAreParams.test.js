@@ -17,6 +17,9 @@ const LIMITS = [
   { opt: 'holdTtlMs', key: 'secureAgent.holdTtlMs', stat: 'ttlMs', value: 24 * 60 * 60 * 1000 },
   { opt: 'holdMaxPerPeer', key: 'secureAgent.holdMaxPerPeer', stat: 'maxPerPeer', value: 50 },
   { opt: 'holdMaxDeliveryFailures', key: 'secureAgent.holdMaxDeliveryFailures', stat: 'maxDeliveryFailures', value: 3 },
+  // the two waits of the hold (holdWaitsAreBounded.test.js): for the stored outbox to be read, for one held message to be sent
+  { opt: 'outboxRestoreWaitMs', key: 'secureAgent.outboxRestoreWaitMs', stat: 'outboxRestoreWaitMs', value: 30_000 },
+  { opt: 'flushPutWaitMs', key: 'secureAgent.flushPutWaitMs', stat: 'flushPutWaitMs', value: 2 * 60 * 1000 },
 ];
 
 describe('the hold limits are params', () => {
@@ -34,5 +37,13 @@ describe('the hold limits are params', () => {
     const a = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false });
     const { limits } = a.holdStats();
     for (const { stat, value } of LIMITS) expect(limits[stat]).toBe(value);
+  });
+
+  it('for the two waits, Infinity through the option means no bound, as 0 and less do, and never the declared default', async () => {
+    for (const none of [Infinity, 0, -1]) {
+      const a = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, outboxRestoreWaitMs: none, flushPutWaitMs: none });
+      expect(a.holdStats().limits, `given ${none}`).toMatchObject({ outboxRestoreWaitMs: 0, flushPutWaitMs: 0 });
+      await a.shutdown();
+    }
   });
 });

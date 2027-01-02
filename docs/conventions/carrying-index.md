@@ -25,10 +25,21 @@ outbox) and sends it when the peer shows up. **Its order:** per peer address and
 a send never goes ahead of what this device still holds: what is held goes first (a flush already under way is waited
 for, and so is the reading of the outbox a previous run left), a send joins the hold behind it where the peer does not
 answer, and the hold keeps the order the sends were asked in, over a restart too
-(`packages/secure-agent/test/sendNeverOvertakesHold.test.js`). **Each address of ours is flushed by itself:** a door
+(`packages/secure-agent/test/sendNeverOvertakesHold.test.js`). **Both waits are bounded**
+(`packages/secure-agent/test/holdWaitsAreBounded.test.js`): a stored outbox that is not read within
+`secureAgent.outboxRestoreWaitMs` no longer keeps sends waiting (it is never saved over unread, and what it holds joins
+the hold in its own place when the read comes; a send that went meanwhile did go ahead of it), and a held message whose
+send does not settle within `secureAgent.flushPutWaitMs` stays held while the flush ends as for a peer that does not
+answer. That send is kept, not made again: a later flush waits for the same one, so a message that is only slow (a
+large one in chunks) is sent once, and it leaves the hold when its send settles. Each is said in the log when it
+happens. **Each address of ours is flushed by itself:** a door
 that refuses one in silence stops that one only, so what is held as another address of ours, or on its own terms (a
 scope with no route, a persona with no socket), keeps no send and no flush waiting
-(`packages/secure-agent/test/holdFlushPerOwnAddress.test.js`). A message stays in the hold, and in the stored outbox,
+(`packages/secure-agent/test/holdFlushPerOwnAddress.test.js`). Silence that met one address of ours while the peer
+gave a sign of life is not counted as a failure of the peer. **What the hold cannot tell:** once a peer's key is known,
+a message said as an address of ours the peer's door refuses goes on the wire, is dropped there unseen, and leaves the
+hold as sent. A hello's answer cannot be counted per address of ours: it is handed to whichever of the person's
+devices holds that address, not always to the one that asked. Only the receiver can say that it refused. A message stays in the hold, and in the stored outbox,
 until it was sent, and the outbox is written when a flush ends: a device that stops mid-flush sends again what that
 flush had already delivered. The receiver drops such a repeat by its message id (`seenInbound`); a payload without an
 id is not de-duplicated. That is the sender's own order and no more: two sends under way at once, two routes and a

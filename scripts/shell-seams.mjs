@@ -545,6 +545,9 @@ export const SEAMS = Object.freeze([
   // AN OPEN LIST VIEW FOLLOWS ITS CIRCLE (the two-phone walk): the Lists view re-reads on the agent's change feed through
   // the one follower, so a list a member made paints without leaving the tab. The box paints no lists.
   { id: 'lists-follow-their-circle', pattern: /followCircleChanges\(/, shells: ['web', 'mobile'], why: 'an open Lists tab said "Nothing yet" while a list from another member had landed, until the tab was left and opened again' },
+  // A TASK ON A LIST TAKES SUBTASKS: an add under a task is its subtask, made by the tasks app's own addSubtask op. The box
+  // mounts no lists table of its own: the agent's default table (realAgent.js) composes the same seam.
+  { id: 'lists-subtask-through-tasks', pattern: /subtaskThroughTasks\(/, shells: ['web', 'mobile'], why: 'without it the "+ add" on a task in the Lists view is refused on that shell, the subtask never made' },
   // …AND THE LISTS TAB ASKS IT: each entry row asks the line by `listNodeItem(node, circleId)` (the entry's store id in its
   // circle). Without it an entry added offline said nothing on the lists tab while it waited on the device.
   { id: 'lists-tab-item-line', pattern: /listNodeItem\(/, shells: ['web', 'mobile'], why: 'a list entry added offline said nothing on the lists tab while it waited on the device' },

@@ -383,7 +383,7 @@ import { isDirectPayload } from '../../v2/directDoors.js';   // a block refuses 
 import { composeExtensions }               from '../../v2/extensionCatalogue.js';   // the extensions a node runs with, checked + their types registered                // the catalogue `/help` prints from
 import { listsManifest }                   from '../../../../lists/manifest.js';         // the composable lists' contract — the default table below serves it
 import { ownStoreAsSelf, OwnViewRefused } from '../../v2/ownStoreAsSelf.js';   // a person's own lists as one self: default-deny
-import { makeListsOps }                    from '../../v2/listsOps.js';
+import { makeListsOps, subtaskThroughTasks } from '../../v2/listsOps.js';
 import { openCircleForWrite, circleExitReader } from '../../v2/circleWriteOpen.js';   // a write opens its circle; one left is refused
 import { linkOfferMessage, encodeLinkOffer, linkedBotsOf, LINK_OPS, LINKED_COMPANION_OP, IDENTITY_LINK_REVOKE_SUBTYPE } from '../../v2/identityLink.js';   // the identity link's offer, turns and revokes
 import { createIdentityLinks }        from '../../v2/identityLinkView.js';   // the bot's statement → a contact row
@@ -7626,6 +7626,8 @@ export async function createRealHouseholdAgent(opts = {}) {
         activeCircle: () => resolveCircleId({}),
         // the row's maker per circle (rowAuthor.js): the door person or the circle's self, never the local 'me'
         localActor: rowAuthor,
+        // an add under a task is its subtask: the tasks app's own spawn op, as the person
+        addSubtask: subtaskThroughTasks(callSkill),
         // a household bot: a chore ticked by its words is the chore's own `completeTask`, as the person (the gate)
         ...(choresInHousehold ? { completeChore: ({ circleId, entry, ctx }) => callSkill('tasks', 'completeTask', { id: entry.id, circleId }, ctx) } : {}),
         // a household bot: what is done or has passed follows the household's setting

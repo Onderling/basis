@@ -159,7 +159,20 @@ describe('circleLists', () => {
     expect(svc.acceptsFor('list').map((a) => a.type)).toEqual(['list-item', 'task']);
     expect(svc.addKinds('list').kinds.map((k) => k.type)).toEqual(['list-item', 'task']);
     expect(svc.acceptsFor('list-item').map((a) => a.type)).toEqual(['list-item', 'task']);
-    expect(svc.acceptsFor('task')).toEqual([]);   // TODO(P1c): task→task subtask-nesting is NOT wired here yet
+    // a task accepts a task: its subtask, made by the tasks app's spawn op
+    expect(svc.acceptsFor('task')).toEqual([{ type: 'task', op: 'addSubtask' }]);
+  });
+
+  it('an add under a task is never written by the lists: it names the subtask op, which makes it', async () => {
+    const svc = makeCircleLists({ dataSource: memoryDataSource() });
+    const list = await svc.createList('c1', 'sprint');
+    const task = await svc.addItem('c1', list.id, 'fix the tap', 'alice', { hint: 'task' });
+    const before = (await svc.storeFor('c1').list()).length;
+    const r = await svc.addItem('c1', task.id, 'buy a washer', 'alice');
+    expect(r).toEqual({ through: { op: 'addSubtask', type: 'task', text: 'buy a washer' } });
+    expect((await svc.storeFor('c1').list()).length).toBe(before);
+    const node = (await svc.tree('c1', list.id)).children.find((c) => c.id === task.id);
+    expect(node.canAdd, 'the task row offers "+ add"').toBe(true);
   });
 
   it('the list PROJECTS with the task child nested (projectContainer renders a task generically)', async () => {

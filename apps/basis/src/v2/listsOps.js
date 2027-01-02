@@ -36,6 +36,9 @@ import { WRITE_REFUSED } from './circleWriteOpen.js';   // a write into a circle
  *        has passed (shown marked · shown marked for N days · deleted); absent → a done entry leaves the read at once
  * @param {(a: {circleId: string, entry: object, ctx?: object}) => Promise<object>} [a.completeChore]  how a chore on a
  *        list is ticked: the chore's own verb (a household bot's tasks); absent → a plain tick
+ * @param {(a: {circleId: string, parentId: string, text: string, ctx?: object}) => Promise<object>} [a.addSubtask]  how an
+ *        add under a task is made: the tasks app's `addSubtask` op, as the person (`subtaskThroughTasks`); absent → such
+ *        an add is refused, never written as a plain entry (the op holds who may spawn one and how deep)
  * @param {(circleId: string) => Promise<void>} [a.openForWrite]  opens a circle before an op writes into it (the agent's
  *        `ensureCircleSync`), so its sync runs and the write fans to the members: a circle the call names, or the one the
  *        person is looking at, whose sync never ran on this device (a write during boot, before the reopen reached it;
@@ -88,7 +91,7 @@ const readThing = (args) => {
 // An item id (a ULID) — what a button carries; a person never types one.
 const ID_SHAPED = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
-export function makeListsOps({ storeFor, peekStoreFor = null, t, activeCircle, localActor = 'me', passed = null, completeChore = null, openForWrite = null, now = Date.now } = {}) {
+export function makeListsOps({ storeFor, peekStoreFor = null, t, activeCircle, localActor = 'me', passed = null, completeChore = null, addSubtask = null, openForWrite = null, now = Date.now } = {}) {
   // What a list may hold beyond its own entries and tasks: appointments (the calendar's `accepts` line). The READ ops look
   // (`peekStoreFor`, the agent's `circleStorePeek`): a read never builds a circle's store, the way the lists screens read;
   // a write opens its circle first, so its store is built by then.
@@ -210,6 +213,16 @@ export function makeListsOps({ storeFor, peekStoreFor = null, t, activeCircle, l
    */
   const noSuchList = async (circleId, ref) => (ID_SHAPED.test(ref) ? notOpen(circleId, ref) : t('circle.lists.no_such_list', { name: ref }));
 
+  /** An add under a task: the tasks app's `addSubtask` makes the subtask (its rules: who may, how deep), worded here. */
+  const subtaskAdd = async ({ circleId, target, ref, text, ctx }) => {
+    const name = target.text ?? ref;
+    if (typeof addSubtask !== 'function') return { ok: false, error: t('circle.lists.not_accepted', { name }) };
+    const r = await addSubtask({ circleId, parentId: target.id, text, ctx });
+    if (!r || r.ok === false || typeof r.error === 'string') return { ok: false, error: r?.error ?? t('circle.lists.not_accepted', { name }), ...(r?.code ? { code: r.code } : {}) };
+    if (r.queued) return { ok: true, queued: true, kind: 'task', entry: text, list: name, message: t('circle.lists.subtask_held', { text, name }) };
+    return { ok: true, itemId: r.task?.id ?? null, kind: 'task', entry: text, list: name, message: t('circle.lists.added', { text, name }) };
+  };
+
   const ops = {
     createList: async (args, ctx) => {
       const circleId = circleOf(args);
@@ -257,6 +270,8 @@ export function makeListsOps({ storeFor, peekStoreFor = null, t, activeCircle, l
       // who added it: the door's person (the id the tasks record — the bot's own key is nobody), else this device's own
       const made = await svc.addItem(circleId, target.id, text, writer(circleId, ctx), { ...(kind ? { hint: kind } : {}), ...(thingIn.ref ? { ref: thingIn.ref } : {}), quantity: thingIn.quantity });
       if (!made) return { ok: false, error: t('circle.lists.not_accepted', { name: target.text ?? ref }) };
+      // A kind another app's verb makes (a task's subtask): that op makes it, as the person; its refusal is the add's
+      if (made.through) return subtaskAdd({ circleId, target, ref, text: made.through.text, ctx });
       return {
         ok: true, itemId: made.id ?? null, kind: made.type ?? null,
         // what was put on which list: the door words it (`replyLine`), folding several adds into one line
@@ -611,6 +626,16 @@ export async function submitListAdd({ callSkill, circleId, target, text, hint = 
     result = { ok: false, code: 'threw' };
   }
   return { result, keepText: result?.ok === true ? '' : typed };
+}
+
+/**
+ * The `addSubtask` seam every composition hands `makeListsOps`: an add under a task goes to the tasks app's own spawn
+ * op through the waist, as the person who asked (the door's context passes on). `callSkill` is the agent's own waist,
+ * not a shell's act-painting wrapper: the lists' add is the act the person took, this is how it is carried out.
+ * @param {(app: string, op: string, args: object, ctx?: object) => Promise<object>} callSkill
+ */
+export function subtaskThroughTasks(callSkill) {
+  return ({ circleId, parentId, text, ctx }) => callSkill('tasks', 'addSubtask', { circleId, parentTaskId: parentId, text }, ctx);
 }
 
 export default makeListsOps;

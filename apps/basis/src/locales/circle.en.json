@@ -5481,6 +5481,10 @@
       "text": "Ticked off.",
       "doc": "The composable lists feature, spoken from the waist."
     },
+    "subtask_held": {
+      "text": "'{{text}}' waits for an admin: a subtask this deep under '{{name}}' needs their yes.",
+      "doc": "The answer to an add under a task in the Lists view when the subtask would be deeper than the circle's approval depth: the tasks app filed a request, the subtask waits for an admin's or coordinator's yes."
+    },
     "not_accepted": {
       "text": "That list does not take that kind of thing.",
       "doc": "Refusal when a container's accepts policy has no place for the requested kind of child."

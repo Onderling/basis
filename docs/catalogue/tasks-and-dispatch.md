@@ -16,6 +16,9 @@ its verbs), over the core's one store per circle and the one `PolicyEngine`.
   holders only; another member sees "claimed by <name>" and nothing to press (`actionsForStreamRow`,
   `taskStatusShown` in `apps/basis/src/v2/taskRows.js`, both shells).
 - Break it into subtasks (a tree with cycle guards); propose a subtask upward; the master approves or declines.
+  A task on a list takes subtasks in the circle's Lists view too: its row's "+ add" goes through `addSubtask` (the
+  lists' `addToList` hands it on, `subtaskThroughTasks` in `apps/basis/src/v2/listsOps.js`), and the subtasks paint
+  nested under it (`apps/basis/test/subtaskInLists.test.js`).
 - See "mine" across every circle (a pure roll-up, stores never merged); an in-app inbox of what waits on you.
 - Send a whole list (a container subtree) into another circle.
 - Entrust (NL *toevertrouwen*) a task to someone or a bot: a task-scoped mandate token, attenuated, off by default,

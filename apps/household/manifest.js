@@ -142,7 +142,7 @@ export const householdManifest = {
         { name: 'text', kind: 'string', required: true, ...STR_NONEMPTY  },
       ],
       surfaces: {
-        chat:  { hint: 'Add an item to a household LIST — type is one of shopping, errand, repair, schedule. Use this for "add X to the shopping/groceries/errand/repair list".' },
+        chat:  { hint: 'Add an item (text) to one of the four fixed household lists — type is one of shopping, errand, repair, schedule. Use this for "add X to the shopping/groceries/errand/repair list".' },
         slash: {
           command: '/add',
           match: {
@@ -160,7 +160,7 @@ export const householdManifest = {
       ],
       surfaces: {
         chat:  {
-          hint: 'List open items of a type.',
+          hint: 'List the open items of the fixed household lists: one type, or without it everything open in the circle, tasks too.',
           // household's slot in the morning brief. /brief fans
           // across apps that declare `surfaces.chat.brief`; the
           // `household_briefSummary` skill (skills/briefSummary.js)
@@ -187,7 +187,7 @@ export const householdManifest = {
         { name: 'match', kind: 'string', required: true, ...STR_NONEMPTY },
       ],
       surfaces: {
-        chat:  { hint: 'Mark an open item complete.  match = id, id-prefix, or keyword.' },
+        chat:  { hint: 'Tick off an open item on the fixed household lists or a task.  match = id, id-prefix, or keyword.' },
         slash: {
           command: '/done',
           match: {
@@ -207,7 +207,7 @@ export const householdManifest = {
         { name: 'match', kind: 'string', required: true, ...STR_NONEMPTY },
       ],
       surfaces: {
-        chat:  { hint: 'Hard-delete an item.' },
+        chat:  { hint: 'Remove an open item (match: its id or a word from it) from a fixed household list or the tasks, for good and for everyone.' },
         slash: {
           command: '/remove',
           match: {
@@ -231,7 +231,7 @@ export const householdManifest = {
         { name: 'text', kind: 'string', required: true, ...STR_NONEMPTY },
       ],
       surfaces: {
-        chat:  { hint: 'Register your name in the household.' },
+        chat:  { hint: 'Not served: nothing registers this op (text would be the name); setMyDisplayName and setMyHandle set a name.' },
         slash: {
           command: '/register',
           match: {

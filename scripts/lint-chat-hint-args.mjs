@@ -26,21 +26,9 @@ const ROOT = path.dirname(HERE);
 const NL = 'apps/basis/src/locales/chat-hints.nl.json';
 const SELF = 'scripts/lint-chat-hint-args.mjs';
 
-// Not named yet. Shrinks only.
+// Not named yet. Shrinks only. folio's four wait for folio's own rewrite (its words describe a demo index today).
 export const ALLOW = new Set([
-  'household:addItem:text', 'household:addItem:text (nl)', 'household:listOpenItems:type (nl)',
-  'household:removeItem:match', 'household:removeItem:match (nl)', 'household:registerName:text',
-  'household:registerName:text (nl)',
   'folio:verifyPodState:relPath', 'folio:readNote:path', 'folio:downloadFile:path', 'folio:searchNotes:query',
-  'agents:setAgentSkillExposure:agentId', 'agents:setAgentSkillExposure:skillId',
-  'agents:setAgentSkillExposure:exposed', 'agents:getAgentSkillExposure:agentId', 'agents:setProfileProperty:id',
-  'agents:setProfileProperty:key', 'agents:getProfileProperties:id', 'agents:setProfileDriver:id',
-  'agents:setProfileDriver:key', 'agents:removeProfileDriver:id', 'agents:getProfileDrivers:id',
-  'agents:setProfileCircleMembership:id', 'agents:setProfileCircleMembership:circleId',
-  'agents:removeProfileCircleMembership:id', 'agents:removeProfileCircleMembership:circleId',
-  'agents:setProfileDisclosure:id', 'agents:setProfileDisclosure:contextId', 'agents:setProfileDisclosure:key',
-  'agents:getProfileDisclosure:id', 'agents:getPersonaView:id', 'agents:getPersonaRelease:id',
-  'agents:getPersonaRelease:contextId', 'agents:restoreDataVersion:circleId',
 ]);
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

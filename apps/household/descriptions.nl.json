@@ -1,22 +1,22 @@
 {
   "addItem": {
-    "what": "Zet iets op een lijst van het huishouden.",
+    "what": "Zet iets op een lijst van het huishouden, een van de vier vaste.",
     "params": {"type": "op welke lijst", "text": "wat erop komt"}
   },
   "listOpenItems": {
-    "what": "Laat zien wat er open staat op een lijst van het huishouden.",
+    "what": "Laat zien wat er open staat op een lijst van het huishouden, of alles wat open staat, taken ook.",
     "params": {"type": "welke lijst"}
   },
   "markComplete": {
-    "what": "Vink iets af.",
+    "what": "Vink iets af op een vaste lijst van het huishouden, met een woord eruit.",
     "params": {"match": "welke, of een woord eruit"}
   },
   "removeItem": {
-    "what": "Haal iets voorgoed weg.",
+    "what": "Haal een open item voorgoed van een vaste lijst van het huishouden of uit de taken, voor iedereen.",
     "params": {"match": "welke, of een woord eruit"}
   },
   "registerName": {
-    "what": "Zeg hoe je heet in het huishouden.",
+    "what": "Zeg hoe je heet in het huishouden: wordt niet uitgevoerd, je profiel zet je naam.",
     "params": {"text": "je naam"}
   },
   "revokeDevice": {
@@ -24,15 +24,15 @@
     "params": {"mnemonic": "je herstelzin", "deviceId": "welk apparaat"}
   },
   "pairCirclePeer": {
-    "what": "Koppel een ander apparaat rechtstreeks aan een kring.",
-    "params": {"circle": "welke kring", "addr": "het adres van dat apparaat"}
+    "what": "Koppel een ander apparaat direct aan een kring: het krijgt de inhoud van de kring van dit apparaat.",
+    "params": {"circle": "welke kring", "addr": "de koppelcode of het adres van dat apparaat"}
   },
   "stashEnrollOffer": {
     "what": "Bewaar het aanbod van je andere apparaat, om dit apparaat toe te voegen.",
     "params": {"offer": "het aanbod"}
   },
   "bindCirclePersona": {
-    "what": "Kies als welke persona je in een kring zit.",
+    "what": "Kies als welke persona je bij een kring komt; als je erin zit kan dat niet meer veranderen.",
     "params": {"circleId": "welke kring", "personaId": "welke persona", "relayUrl": "via welk verbindingspunt"}
   },
   "claimCompanion": {
@@ -144,12 +144,12 @@
     "params": {"relayUrl": "via welk verbindingspunt"}
   },
   "getNknChoices": {
-    "what": "Zie welke wegen om je te bereiken aan staan.",
-    "params": {"persona": "als welk profiel"}
+    "what": "Laat zien waar NKN aan staat: per contact, voor je eigen apparaten, of voor een persona.",
+    "params": {"persona": "voor welke persona"}
   },
   "setNknChoice": {
-    "what": "Zet NKN aan of uit, voor een contact, je eigen apparaten of dit profiel.",
-    "params": {"scope": "waarvoor", "contactId": "welk contact", "period": "hoe lang", "persona": "als welk profiel"}
+    "what": "Zet NKN aan of uit: voor een contact, je eigen apparaten of een persona.",
+    "params": {"scope": "waarvoor", "contactId": "welk contact", "period": "hoe lang; een persona: altijd of uit", "persona": "voor welke persona"}
   },
   "revealOwnerPhrase": {
     "what": "Laat je herstelzin zien.",
@@ -160,11 +160,11 @@
     "params": {"mnemonic": "alle woorden van je herstelzin"}
   },
   "restoreOwnerPhrase": {
-    "what": "Herstel wie je bent met je herstelzin.",
+    "what": "Word op dit apparaat weer jezelf met je herstelzin; wie dit apparaat was, wordt vervangen.",
     "params": {"mnemonic": "je herstelzin", "checkOnly": "alleen nagaan of dit al jij bent"}
   },
   "restoreFromMnemonicWizard": {
-    "what": "Herstel alles met je herstelzin; wat hier staat wordt vervangen.",
+    "what": "Open het scherm om te herstellen met je herstelzin; wat hier staat wordt vervangen.",
     "params": {}
   },
   "grantSurface": {

@@ -48,7 +48,7 @@
     "params": {"issuer": "bij welke aanbieder"}
   },
   "whoami": {
-    "what": "Laat zien met welk pod-account je bent aangemeld.",
+    "what": "Laat zien met welk pod-account je bent aangemeld, of ingelogd.",
     "params": {}
   },
   "me": {

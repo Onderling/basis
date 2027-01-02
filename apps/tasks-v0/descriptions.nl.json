@@ -184,7 +184,7 @@
     "params": {"invite": "de uitnodiging", "displayName": "je naam in de kring"}
   },
   "addSubtask": {
-    "what": "Maak een deeltaak onder een taak.",
+    "what": "Voeg een deeltaak toe onder een taak: een kleinere stap ervan.",
     "params": {"parentTaskId": "onder welke taak", "text": "wat er moet gebeuren", "notes": "meer uitleg", "dueAt": "wanneer het af moet zijn", "requiredSkills": "wat iemand ervoor moet kunnen", "definitionOfDone": "waaraan je ziet dat het klaar is"}
   },
   "proposeSubtask": {

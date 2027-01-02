@@ -271,7 +271,9 @@ export default function VandaagPlusModal({ visible, onSave, onClose, onRead = nu
               'plus-line': () => (!edit && onRead && !asking ? (<>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {/* with a form open the line shows what was said but takes no typing or focus: the form below has them */}
-              <ThemedTextInput style={[styles.input, { flex: 1 }]} value={line} onChangeText={setLine} onSubmitEditing={read} returnKeyType="go" numberOfLines={1} editable={!act}
+              {/* Enter reads and KEEPS the line focused, its keyboard up (a chat's line; the web's never blurs): the default
+                  blur closed the keyboard, and the card was seen dimmed with a first tap that did not focus (walk W6) */}
+              <ThemedTextInput style={[styles.input, { flex: 1 }]} value={line} onChangeText={setLine} onSubmitEditing={read} submitBehavior="submit" returnKeyType="go" numberOfLines={1} editable={!act}
                 placeholder={t('circle.vandaag.plus_line_ph')} accessibilityLabel={t('circle.vandaag.plus_line_ph')} autoCapitalize="none" testID="vandaag-plus-line" />
               {/* Enter reads it, and so does this (a phone keyboard's Enter is not where a person looks) */}
               <Btn variant="primary" onPress={read} testID="vandaag-plus-read" label={t('circle.vandaag.plus_line_read')} />

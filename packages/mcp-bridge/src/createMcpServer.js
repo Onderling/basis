@@ -17,13 +17,14 @@
  *   • `tools/list` → `manifestToMcpTools(manifest)`
  *   • `tools/call` → `handleMcpToolCall(agent, params, dispatch+manifest)`
  *       (routes THROUGH the gate; see handleMcpToolCall.js)
- * The `manifest` is always passed to the inbound handler so the server only
- * ever dispatches tools it actually advertises (unknown-tool guard).
+ * The `manifest` is required (the server throws without one) and is always passed to the inbound handler, so the
+ * server only ever dispatches tools it actually advertises (unknown-tool guard).
  */
 
 import { manifestToMcpTools } from './manifestToMcpTools.js';
 import { handleMcpToolCall }  from './handleMcpToolCall.js';
 import { mcpError }           from './mcpShapes.js';
+import { requireManifest }    from './internal/manifestHasOp.js';
 
 /**
  * @param {object} p
@@ -37,6 +38,7 @@ export function createMcpServer({ agent, manifest, transport, dispatch = {} }) {
   if (!transport || typeof transport.send !== 'function' || typeof transport.onMessage !== 'function') {
     throw new Error('createMcpServer: transport must be a { send, onMessage } pair');
   }
+  requireManifest(manifest, 'createMcpServer');
 
   const toolsList = () => manifestToMcpTools(manifest);
 

@@ -1,6 +1,6 @@
 {
   "listAgents": {
-    "what": "Laat je agents zien: je apparaten en wie namens je werkt.",
+    "what": "Laat je persona's zien en de agenten die je installeerde.",
     "params": {}
   },
   "viewAgent": {
@@ -8,7 +8,7 @@
     "params": {"agentId": "welke agent"}
   },
   "setAgentSkillExposure": {
-    "what": "Laat anderen een vaardigheid van een agent wel of niet zien.",
+    "what": "Laat een vaardigheid van een agent aan anderen zien of verberg hem; zoals het nu is, wordt het altijd geweigerd.",
     "params": {"agentId": "welke agent", "skillId": "welke vaardigheid", "exposed": "zichtbaar of niet", "circleId": "alleen in deze kring"}
   },
   "getAgentSkillExposure": {
@@ -56,7 +56,7 @@
     "params": {"id": "welke persona"}
   },
   "setProfileCircleMembership": {
-    "what": "Onthoud bij een persona dat ze in een kring zit.",
+    "what": "Leg vast dat een persona lid is van een kring; meedoen doet dit zelf.",
     "params": {"id": "welke persona", "circleId": "welke kring", "handle": "haar naam daar", "address": "haar adres daar", "sight": "wat ze daar ziet", "chosenName": "haar eigen naam daar, bij het meedoen"}
   },
   "removeProfileCircleMembership": {
@@ -68,7 +68,7 @@
     "params": {"id": "welke persona", "contextId": "in welke kring", "key": "wat", "enabled": "delen of niet", "rung": "hoe precies", "matchMode": "gebruiken om te matchen: uit, stil of melden", "requestable": "of mensen je erover mogen vragen"}
   },
   "getProfileDisclosure": {
-    "what": "Laat zien wat een persona waar deelt.",
+    "what": "Laat de deelkeuzes van een persona zien, kring voor kring.",
     "params": {"id": "welke persona"}
   },
   "getPersonaView": {
@@ -88,7 +88,7 @@
     "params": {"agentId": "welke agent", "skill": "voor welke handeling", "profile": "voor welke persona", "capability": "wat voor recht", "expiresInDays": "hoeveel dagen het geldt", "subject": "wie het recht krijgt", "persona": "als welke persona je het geeft"}
   },
   "grantRole": {
-    "what": "Geef iemand een rol in een kring.",
+    "what": "Geef iemand een rol in een kring; nog niet aangesloten, dus het antwoord is altijd nee.",
     "params": {"groupId": "in welke kring", "role": "welke rol", "agentId": "aan welke agent", "subject": "aan wie", "expiresInDays": "hoeveel dagen het geldt"}
   },
   "revokeGrant": {
@@ -100,7 +100,7 @@
     "params": {"agentId": "welke agent"}
   },
   "listCatalogue": {
-    "what": "Laat agents zien die je kunt installeren.",
+    "what": "Laat voorbeeldagenten zien; installeren kan nog bij geen enkele.",
     "params": {}
   },
   "installAgent": {

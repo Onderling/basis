@@ -49,12 +49,16 @@ describe('the start, as the shared file says it', () => {
     expect(startLogo({ width: 1400, height: 900 }).disc.size).toBe(120);
     const { disc, line } = startLogo({ width: 390, height: 780 });
     expect(line.top).toBeCloseTo(disc.top + disc.size * 48 / 72);
-    expect(line.width).toBeCloseTo(disc.size * 0.9);
+    expect(line.width).toBeCloseTo(disc.size * 0.82);   // inside the ring: test/v2/startLineMasked.test.js
   });
 
   it('circle.css draws the logo where the shared file places it (the page draws it before any script)', () => {
     expect(css).toMatch(/\.start-line__logo \{[^}]*width: clamp\(72px, 28vmin, 120px\); height: clamp\(72px, 28vmin, 120px\)/);
-    expect(css).toMatch(/\.start-line__line \{[^}]*left: 5%; width: 90%; top: calc\(100% \* 48 \/ 72\); height: max\(2px, calc\(100% \* 6 \/ 72\)\)/);
+    expect(css).toMatch(/\.start-line__line \{[^}]*left: 9%; width: 82%; top: calc\(100% \* 48 \/ 72\); height: max\(2px, calc\(100% \* 6 \/ 72\)\)/);
+    // the logo's line as it shows: the band across the ring's inside (1px in), cut by the circle
+    expect(css).toMatch(/\.start-line__mask \{[^}]*inset: 1px; border-radius: 50%; overflow: hidden/);
+    expect(css).toMatch(/\.start-line__mask::before \{[^}]*left: 0; right: 0; background: var\(--ink\); top: calc\(\(100% \+ 2px\) \* 48 \/ 72 - 1px\); height: max\(2px, calc\(\(100% \+ 2px\) \* 6 \/ 72\)\)/);
+    expect(html).toMatch(/<div class="start-line__disc"><\/div><div class="start-line__mask"><\/div><div class="start-line__line">/);
     // the cover takes taps from the first paint: nothing under it can be pressed unseen
     expect(css).toMatch(/\.start-line \{[^}]*pointer-events: auto/);
     expect(html).toMatch(/<div id="start-line" class="start-line" aria-hidden="true">/);
@@ -70,7 +74,7 @@ describe('the start, as the shared file says it', () => {
 });
 
 describe('the web paints the start (web/v2/startScreen.js)', () => {
-  const COVER = '<div id="start-line" class="start-line"><div class="start-line__paper"></div><div class="start-line__logo"><div class="start-line__disc"></div><div class="start-line__line"></div></div></div>';
+  const COVER = '<div id="start-line" class="start-line"><div class="start-line__paper"></div><div class="start-line__logo"><div class="start-line__disc"></div><div class="start-line__mask"></div><div class="start-line__line"></div></div></div>';
   let mod;
   beforeEach(async () => {
     vi.resetModules();
@@ -99,7 +103,7 @@ describe('the web paints the start (web/v2/startScreen.js)', () => {
     vi.useFakeTimers();
     try {
       motion(false);
-      for (const sel of ['.start-line__line', '.start-line__disc', '.start-line__paper']) {
+      for (const sel of ['.start-line__line', '.start-line__disc', '.start-line__mask', '.start-line__paper']) {
         document.querySelector(sel).animate = () => ({ finished: new Promise(() => {}) });
       }
       const el = document.getElementById('start-line');
@@ -118,14 +122,14 @@ describe('the web paints the start (web/v2/startScreen.js)', () => {
     let finish;
     const finished = new Promise((r) => { finish = r; });
     const calls = [];
-    for (const sel of ['.start-line__line', '.start-line__disc', '.start-line__paper']) {
+    for (const sel of ['.start-line__line', '.start-line__disc', '.start-line__mask', '.start-line__paper']) {
       document.querySelector(sel).animate = (frames, timing) => { calls.push({ sel, frames, timing }); return { finished }; };
     }
     mod.landStartLine(bar(700));
     expect(calls).toEqual([]);   // the bar alone moves nothing: the first screen has no content yet
     mod.startScreenReady();
     mod.landStartLine(bar(700));   // a later paint of the bar moves nothing
-    expect(calls.map((c) => c.sel)).toEqual(['.start-line__line', '.start-line__disc', '.start-line__paper']);
+    expect(calls.map((c) => c.sel)).toEqual(['.start-line__line', '.start-line__disc', '.start-line__mask', '.start-line__paper']);
     const line = calls[0];
     expect(line.timing.duration).toBe(START_LINE_MS);
     const { disc: box } = startLogo({ width: window.innerWidth, height: window.innerHeight });

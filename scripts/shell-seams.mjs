@@ -471,6 +471,9 @@ export const SEAMS = Object.freeze([
   { id: 'head-hears-new-circles', pattern: /watchCircleChanges\(/, shells: ['web', 'mobile'], why: 'a circle that arrives while Vandaag is shown keeps its items off the page until a reload' },
   // The help bot is a contact: its conversation's door is a Contacten row, and the launcher paints no help tile.
   { id: 'help-bot-door', pattern: /tileCircles\(/, shells: ['web', 'mobile'], why: 'the help conversation opens from Contacten on every person\'s shell, never from a second tile' },
+  // "YES, FORWARD IT" SAYS HOW IT WENT: the forwarded help question's outcome (answer · nothing to say · refused · too slow ·
+  // not reachable) is decided once (`forwardHelpQuestion`) and the wait shows on the act strip. The box has no help circle.
+  { id: 'help-forward-says-why', pattern: /forwardHelpQuestion\(\{/, shells: ['web', 'mobile'], why: 'a refused key read "even with the assistant I could not work that out" on one shell, the cause nowhere' },
   // A host has ONE clock: every timed thing it does is a job on it (lint-host-tick refuses an interval beside it). The box
   // has jobs today; web and mobile join when they have one (they tick on foreground, painting what is planned).
   { id: 'host-tick', pattern: /createHostTick\(/, shells: ['box'], why: 'the box\'s timed work (reminders, the nightly export, the model watch, the key sweep) runs on one clock in a fixed order' },

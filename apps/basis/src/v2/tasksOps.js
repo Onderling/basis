@@ -1,17 +1,20 @@
 /**
  * tasksOps — the task noun's verbs over the circle's ONE store, beside `listsOps` and the bot's calendar ops.
  *
- * A chore is a typed item (`task`) in the circle's store, next to the list lines and the appointments; its verbs are
- * the item store's (`createTaskStore`: add, claim, complete, reassign, update, remove), gated by the role policy the
- * composition hands in. The op ids and the answers are the ones the separate tasks agent gave (`{task}`, `{result}`,
+ * A chore is a typed item (`task`) in the circle's store, next to the list lines and the appointments. Its verbs are
+ * the tasks engine's own (`TASK_CORES`, `EDIT_TASK_CORE` from `@onderling-app/tasks`), called over a circle made of
+ * the bot's view of that store: the item store's verbs (`createTaskStore`) gated by the role policy the composition
+ * hands in, and the circle's live state (paused, archived) as the tasks engine holds it. So a bot accepts the fields
+ * the engine accepts and refuses what it refuses; the op ids and the answers are the engine's (`{task}`, `{result}`,
  * `{items}`, `{id}`), so the door's reply shaping reads them unchanged.
  *
  * Who acts: a host (a household bot) serves several people through ONE key. That key is the authority every gate
- * reads (`hostActor`); the person a call is for (`args.actor`, put there by the door after its own role gate) is who
- * the chore records — who added it, who holds it, who completed it. "Mine" is the chores that person holds.
+ * reads (`hostActor`, and the circle's `hostKey`, so the engine's host-only `actor` rule lets it name a person); the
+ * person a call is for (`args.actor`, put there by the door after its own role gate) is who the chore records — who
+ * added it, who holds it, who completed it. "Mine" is the chores that person holds.
  */
-import { createTaskStore, effectiveStatus, unmetDeps, assigneesOf } from '@onderling/item-store';
-import { taskHasWords } from '@onderling-app/tasks';
+import { createTaskStore } from '@onderling/item-store';
+import { TASK_CORES, EDIT_TASK_CORE } from '@onderling-app/tasks';
 
 /**
  * @param {object} a
@@ -19,105 +22,50 @@ import { taskHasWords } from '@onderling-app/tasks';
  * @param {() => string|null} a.activeCircle           the circle a call names none of
  * @param {string} a.hostActor                         the key with authority (the bot's own)
  * @param {object} [a.rolePolicy]                      the item store's RolePolicy (absent: allow)
+ * @param {(circleId: string) => (object|null|Promise<object|null>)} [a.liveCircleOf]
+ *   the circle's live state as the tasks engine holds it (`{paused, archived}`; pause and archive are the engine's
+ *   ops); absent or null: neither
  */
-export function makeTasksOps({ storeFor, activeCircle, hostActor, rolePolicy = null } = {}) {
+export function makeTasksOps({ storeFor, activeCircle, hostActor, rolePolicy = null, liveCircleOf = null } = {}) {
   if (typeof storeFor !== 'function') throw new TypeError('makeTasksOps: storeFor is required');
   if (typeof hostActor !== 'string' || !hostActor) throw new TypeError('makeTasksOps: hostActor is required');
   const taskStores = new Map();
-  const tasksIn = (args) => {
+  /** The circle the engine's verbs run over: the store's task verbs, the host, the live state. Null: no circle. */
+  const circleOf = async (args) => {
     const circleId = args?.circleId ?? activeCircle?.() ?? null;
     if (!circleId) return null;
     if (!taskStores.has(circleId)) taskStores.set(circleId, createTaskStore(storeFor(circleId), { rolePolicy }));
-    return taskStores.get(circleId);
+    const liveCircle = (typeof liveCircleOf === 'function' ? await liveCircleOf(circleId) : null) ?? { circleId };
+    return { itemStore: taskStores.get(circleId), hostKey: hostActor, liveCircle };
   };
+  const ctx = { from: hostActor };
   const person = (args) => (typeof args?.actor === 'string' && args.actor ? args.actor : null);
-  // the host's authority, and the person it is for
-  const by = (args) => ({ actor: hostActor, ...(person(args) ? { onBehalfOf: person(args) } : {}) });
-  const isTask = (it) => !it?.type || it.type === 'task';
-  const withStatus = (items, open, closed) => items.map((t) => ({ ...t, status: effectiveStatus(t, open, closed), openDeps: unmetDeps(t, open, closed) }));
-  const NO_CIRCLE = { error: 'circleId required' };
+  // the engine's verb over this call's circle; a call that reaches no circle answers as the engine's does
+  const run = (core) => async (args = {}) => core(await circleOf(args), args, ctx);
 
   return {
-    async addTask(args = {}) {
-      const ts = tasksIn(args);
-      if (!ts) return NO_CIRCLE;
-      const partial = { type: 'task', text: args.text };
-      for (const f of ['notes', 'dueAt', 'visibility', 'maxAssignees', 'dependencies']) if (args[f] !== undefined) partial[f] = args[f];
-      if (person(args)) partial.actor = person(args);
-      const [task] = await ts.addItems([partial], by(args));
-      return { task };
-    },
-
-    /** The open chores; `assignee` — those that person holds; `text` — those whose words hold these ("wie doet de lamp"). */
-    async listOpen(args = {}) {
-      const ts = tasksIn(args);
-      if (!ts) return NO_CIRCLE;
-      const open = (await ts.listOpen({})).filter(isTask);
-      const closed = await ts.listClosed();
-      const held = 'assignee' in args ? open.filter((t) => assigneesOf(t).includes(args.assignee)) : open;
-      const words = typeof args.text === 'string' && args.text.trim() ? args.text.trim() : null;
-      const items = withStatus(words ? held.filter((t) => taskHasWords(t, words)) : held, open, closed);
-      // the words it read for, handed back: what the answer is worded by (`replyLine`)
-      return { items, ...(words ? { text: words } : {}) };
-    },
-
+    addTask:      run(TASK_CORES.addTask),
+    /** The open chores, with the engine's filters: type, requiredSkill, assignee (a holder), status, text. */
+    listOpen:     run(TASK_CORES.listOpen),
     /** The chores the person holds; with no person, every open chore (the painting shells' "my work"). */
     async listMine(args = {}) {
-      const ts = tasksIn(args);
-      if (!ts) return NO_CIRCLE;
-      const open = (await ts.listOpen({})).filter(isTask);
-      const closed = await ts.listClosed();
-      const me = person(args);
-      return { items: withStatus(me ? open.filter((t) => assigneesOf(t).includes(me)) : open, open, closed) };
+      const circle = await circleOf(args);
+      return person(args) ? TASK_CORES.listMine(circle, args, ctx) : TASK_CORES.listOpen(circle, {}, ctx);
     },
-
-    async claimTask(args = {}) {
-      const ts = tasksIn(args);
-      if (!ts) return NO_CIRCLE;
-      return { result: await ts.claim(args.id, by(args)) };
-    },
-
-    async completeTask(args = {}) {
-      const ts = tasksIn(args);
-      if (!ts) return NO_CIRCLE;
-      try {
-        const [task] = await ts.markComplete([{ id: args.id }], by(args));
-        return { task };
-      } catch (err) {
-        if (err?.code === 'DEPENDENCIES_OPEN') return { error: 'has-open-dependencies', openDeps: err.openDeps };
-        throw err;
-      }
-    },
-
-    /** Reassign, or unassign with no `newAssignee`. */
+    claimTask:    run(TASK_CORES.claimTask),
+    completeTask: run(TASK_CORES.completeTask),
+    /**
+     * Reassign, or unassign with no `newAssignee`: the item store's own verb. The engine has no pure core for it (its
+     * skill reads the wire parts), and unlike that skill this records the person the host acts for.
+     */
     async reassignTask(args = {}) {
-      const ts = tasksIn(args);
-      if (!ts) return NO_CIRCLE;
-      return { task: await ts.reassign(args.id, args.newAssignee ?? null, by(args)) };
+      const circle = await circleOf(args);
+      if (!circle) return { error: 'circleId required' };
+      const by = { actor: hostActor, ...(person(args) ? { onBehalfOf: person(args) } : {}) };
+      return { task: await circle.itemStore.reassign(args.id, args.newAssignee ?? null, by) };
     },
-
-    async editTask(args = {}) {
-      const ts = tasksIn(args);
-      if (!ts) return NO_CIRCLE;
-      if (typeof args.id !== 'string' || !args.id) return { error: 'id required' };
-      const patch = {};
-      for (const f of ['text', 'notes', 'dueAt', 'visibility']) if (args[f] !== undefined) patch[f] = args[f];
-      if (!Object.keys(patch).length) return { error: 'no fields to update' };
-      try {
-        return { task: await ts.update(args.id, patch, by(args)) };
-      } catch (err) {
-        if (err?.code === 'ITEM_NOT_FOUND') return { error: 'not-found' };
-        if (err?.code === 'PERMISSION_DENIED') return { error: 'permission-denied' };
-        throw err;
-      }
-    },
-
-    async removeTask(args = {}) {
-      const ts = tasksIn(args);
-      if (!ts) return NO_CIRCLE;
-      const [id] = await ts.removeItems([{ id: args.id }], by(args));
-      return { id };
-    },
+    editTask:     run(EDIT_TASK_CORE),
+    removeTask:   run(TASK_CORES.removeTask),
   };
 }
 

@@ -1,11 +1,11 @@
 {
   "household": {
     "addItem": {
-      "text": "Zet iets op een lijst van het huishouden — type is shopping (boodschappen), errand (klusjes), repair (reparaties) of schedule (agenda). Gebruik dit voor \"zet X op de boodschappen\".",
+      "text": "Zet iets (text) op een van de vier vaste lijsten van het huishouden — type is shopping (boodschappen), errand (klusjes), repair (reparaties) of schedule (agenda). Gebruik dit voor \"zet X op de boodschappen\".",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "listOpenItems": {
-      "text": "Laat de open items van een lijst zien.",
+      "text": "Laat de open items van de vaste lijsten van het huishouden zien: één type, of zonder type alles wat open staat in de kring, taken ook.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "markComplete": {
@@ -13,7 +13,7 @@
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "removeItem": {
-      "text": "Haal een item helemaal weg.",
+      "text": "Haal een open item (match: de id of een woord eruit) voorgoed en voor iedereen van een vaste lijst of uit de taken.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "help": {
@@ -37,7 +37,7 @@
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "registerName": {
-      "text": "Zet je naam in het huishouden.",
+      "text": "Wordt niet uitgevoerd: niets handelt dit af (text zou de naam zijn); setMyDisplayName en setMyHandle zetten een naam.",
       "doc": "What the model reads about this op when the member writes Dutch (the English hint is in the manifest)."
     },
     "__generic__:household:list:note": {

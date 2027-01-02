@@ -310,8 +310,11 @@ async function listOpenCore(circle, a, ctx) {
   const filter = {};
   if (a.type)          filter.type          = a.type;
   if (a.requiredSkill) filter.requiredSkill = a.requiredSkill;
-  if ('assignee' in a) filter.assignee      = a.assignee;
-  const all    = await circle.itemStore.listOpen(filter);
+  // `assignee` is membership of the co-owner set, filtered here as listMine and listClaimable do: the store's own
+  // filter reads the singular `assignee` mirror, which names only the first holder of a co-held task.
+  const held = (t) => (a.assignee === null ? assigneesOf(t).length === 0 : assigneesOf(t).includes(a.assignee));
+  const listed = await circle.itemStore.listOpen(filter);
+  const all    = 'assignee' in a && (a.assignee === null || typeof a.assignee === 'string') ? listed.filter(held) : listed;
   // An unfiltered read returns everything the circle's one store holds, which is RIGHT — a task, a
   // message, a list entry and an appointment are siblings there. What is wrong is showing them all as
   // tasks: a shopping list, its entries and the Agenda's appointments are not chores, and they have a
@@ -439,6 +442,55 @@ async function revokeTaskCore(circle, a, ctx) {
 }
 
 /**
+ * editTask({id, text?, notes?, dueAt?, requiredSkills?, dependencies?, scheduledAt?, estimateMinutes?,
+ *           definitionOfDone?, visibility?})  — patch body fields on an existing task.
+ * Refused while the circle is paused or archived (the addTask gate); the DAG is re-checked when dependencies
+ * change; the store's `update` forbids attribution, completion and assignment fields (those have their own verbs).
+ * Errors are RETURNED (`id required`, `no fields to update`, `not-found`, `permission-denied`), which is why the
+ * wire skill stays hand-written (see `editTask` in `buildSkills`).
+ */
+export const EDITABLE_TASK_FIELDS = Object.freeze([
+  'text', 'notes', 'dueAt', 'requiredSkills', 'dependencies',
+  'scheduledAt', 'estimateMinutes', 'definitionOfDone', 'visibility',
+]);
+
+async function editTaskCore(circle, a, ctx) {
+  if (!circle) return { error: 'circleId required' };
+  const lc = circle.liveCircle;
+  if (lc?.archived) return { error: 'circle-archived' };
+  if (lc?.paused)   return { error: 'circle-paused' };
+  if (typeof a.id !== 'string' || !a.id) return { error: 'id required' };
+
+  // Only forward fields the caller actually supplied — undefined would clobber existing values.
+  const patch = {};
+  for (const f of EDITABLE_TASK_FIELDS) if (a[f] !== undefined) patch[f] = a[f];
+  if (Object.keys(patch).length === 0) return { error: 'no fields to update' };
+
+  // DAG cycle re-check when dependencies change.
+  if (Array.isArray(patch.dependencies) && patch.dependencies.length > 0) {
+    const all = await circle.itemStore.listOpen();
+    const cycle = detectCycle({ id: a.id, dependencies: patch.dependencies }, all);
+    if (cycle) {
+      throw Object.assign(
+        new Error(`editTask: dependency cycle would form: ${cycle.join(' → ')}`),
+        { code: 'DEPENDENCY_CYCLE', cycle },
+      );
+    }
+  }
+
+  try {
+    const updated = await circle.itemStore.update(a.id, patch, byCaller(ctx));
+    // Re-publish through the substrate mirror so other circle members see the update (same fan-out as addTask).
+    circle?.tasksMirror?.publishTask?.(updated).catch(() => {});
+    return { task: updated };
+  } catch (err) {
+    if (err?.code === 'ITEM_NOT_FOUND') return { error: 'not-found' };
+    if (err?.code === 'PERMISSION_DENIED') return { error: 'permission-denied' };
+    throw err;
+  }
+}
+
+/**
  * B★ B2 (Workstream B) — the single source of truth for the wireable tasks
  * ops: opId → pure `(circle, args, ctx) → result` core.  BOTH projections read
  * from here:
@@ -467,6 +519,13 @@ export const TASK_CORES = Object.freeze(Object.fromEntries(Object.entries({
   rejectTask:      rejectTaskCore,
   revokeTask:      revokeTaskCore,
 }).map(([id, core]) => [id, honouringActor(core)])));
+
+/**
+ * editTask's pure core, with the host-only `actor` rule applied like the cores above. Not in `TASK_CORES`: the wire
+ * skill is hand-written (its errors are returned), and the `local ≡ wire` fitness pins `TASK_CORES` to the wired ops.
+ * A host that holds the circle's store itself (a household bot) calls this, so its edit is the engine's edit.
+ */
+export const EDIT_TASK_CORE = honouringActor(editTaskCore);
 
 /**
  * @param {object} args
@@ -827,6 +886,9 @@ export function buildSkills({ bundleResolver, circlesProvider, circleRoleOf = nu
      *   can't introduce a cycle.  Blocked when the circle is paused
      *   or archived (same gate as addTask).
      *
+     * The body is `editTaskCore` (above), which a host that holds the circle's store itself (a household bot) calls
+     * too, as `EDIT_TASK_CORE`.
+     *
      * NOT wired: this skill has a RETURN-shaped error contract
      * (`{error:'id required'}`, `{error:'no fields to update'}`,
      * `{error:'not-found'}`, `{error:'permission-denied'}`) that
@@ -836,48 +898,7 @@ export function buildSkills({ bundleResolver, circlesProvider, circleRoleOf = nu
      */
     defineSkill('editTask', async ({ parts, from, envelope, actorDisplayName }) => {
       const circle = bundleResolver(parts, { envelope, from });
-      if (!circle) return { error: 'circleId required' };
-      const lc = circle.liveCircle;
-      if (lc?.archived) return { error: 'circle-archived' };
-      if (lc?.paused)   return { error: 'circle-paused' };
-
-      const a = argsFromParts(parts);
-      if (typeof a.id !== 'string' || !a.id) return { error: 'id required' };
-
-      // Only forward fields the caller actually supplied — undefined
-      // would clobber existing values.
-      const patch = {};
-      for (const f of [
-        'text', 'notes', 'dueAt', 'requiredSkills', 'dependencies',
-        'scheduledAt', 'estimateMinutes', 'definitionOfDone', 'visibility',
-      ]) {
-        if (a[f] !== undefined) patch[f] = a[f];
-      }
-      if (Object.keys(patch).length === 0) return { error: 'no fields to update' };
-
-      // DAG cycle re-check when dependencies change.
-      if (Array.isArray(patch.dependencies) && patch.dependencies.length > 0) {
-        const all = await circle.itemStore.listOpen();
-        const cycle = detectCycle({ id: a.id, dependencies: patch.dependencies }, all);
-        if (cycle) {
-          throw Object.assign(
-            new Error(`editTask: dependency cycle would form: ${cycle.join(' → ')}`),
-            { code: 'DEPENDENCY_CYCLE', cycle },
-          );
-        }
-      }
-
-      try {
-        const updated = await circle.itemStore.update(a.id, patch, { actor: from, actorDisplayName });
-        // Re-publish through the substrate mirror so other circle
-        // members see the update (same fan-out as addTask).
-        circle?.tasksMirror?.publishTask?.(updated).catch(() => {});
-        return { task: updated };
-      } catch (err) {
-        if (err?.code === 'ITEM_NOT_FOUND') return { error: 'not-found' };
-        if (err?.code === 'PERMISSION_DENIED') return { error: 'permission-denied' };
-        throw err;
-      }
+      return editTaskCore(circle, argsFromParts(parts), { from, actorDisplayName });
     }, {
       description: 'Patch body fields on an existing task (text, notes, dueAt, …); its maker, a coordinator or an admin; paused/archived circles blocked.',
       visibility:  'authenticated',

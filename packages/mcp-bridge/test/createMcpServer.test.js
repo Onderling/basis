@@ -105,3 +105,11 @@ describe('createMcpServer — over an injected loopback transport', () => {
     await alice.stop(); await bob.stop();
   });
 });
+
+describe('createMcpServer — deny by default: no manifest, no server', () => {
+  it('throws when no manifest is passed (tools/list would offer nothing known, tools/call would check nothing)', () => {
+    const { server } = createLoopbackPair();
+    expect(() => createMcpServer({ agent: {}, transport: server })).toThrow(/manifest/);
+    expect(() => createMcpServer({ agent: {}, manifest: {}, transport: server })).toThrow(/manifest/);
+  });
+});

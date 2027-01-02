@@ -70,6 +70,9 @@ async function makeTier({ skillId = 'remote.compute' } = {}) {
   return { alice, bob, skillId, registry, aliceTokens, bobRevocations, calls };
 }
 
+/** The tools the client may call: handleMcpToolCall refuses every call without one. */
+const MANIFEST = { operations: [{ id: 'op.compute' }] };
+
 describe('handleMcpToolCall — authorized call runs through the gate', () => {
   it('grant held → dispatches through callSkill, returns an MCP result (not isError)', async () => {
     const { alice, bob, skillId, registry, calls } = await makeTier();
@@ -78,7 +81,7 @@ describe('handleMcpToolCall — authorized call runs through the gate', () => {
     const res = await handleMcpToolCall(
       alice,
       { name: 'op.compute', arguments: { text: 'hi' } },
-      { registry },
+      { registry, manifest: MANIFEST },
     );
 
     expect(res.isError).toBeUndefined();
@@ -94,7 +97,7 @@ describe('handleMcpToolCall — the gate holds (deny → MCP error, skill NOT ex
   it('UNGRANTED capability → isError, skill never runs', async () => {
     const { alice, bob, registry, calls } = await makeTier();
     // No grant issued.
-    const res = await handleMcpToolCall(alice, { name: 'op.compute', arguments: { text: 'x' } }, { registry });
+    const res = await handleMcpToolCall(alice, { name: 'op.compute', arguments: { text: 'x' } }, { registry, manifest: MANIFEST });
 
     expect(res.isError).toBe(true);
     expect(res._meta.code).toBe('denied_or_failed');
@@ -108,7 +111,7 @@ describe('handleMcpToolCall — the gate holds (deny → MCP error, skill NOT ex
     const token = await grantRemoteCapability({ hostAgent: bob, callerAgent: alice, skillId, expiresIn: 60_000 });
 
     // 1) Works.
-    const ok = await handleMcpToolCall(alice, { name: 'op.compute', arguments: { text: 'a' } }, { registry });
+    const ok = await handleMcpToolCall(alice, { name: 'op.compute', arguments: { text: 'a' } }, { registry, manifest: MANIFEST });
     expect(ok.isError).toBeUndefined();
     expect(calls.n).toBe(1);
 
@@ -116,7 +119,7 @@ describe('handleMcpToolCall — the gate holds (deny → MCP error, skill NOT ex
     await bobRevocations.revoke(token.id);
 
     // 3) Same call now denies; skill count unchanged.
-    const denied = await handleMcpToolCall(alice, { name: 'op.compute', arguments: { text: 'b' } }, { registry });
+    const denied = await handleMcpToolCall(alice, { name: 'op.compute', arguments: { text: 'b' } }, { registry, manifest: MANIFEST });
     expect(denied.isError).toBe(true);
     expect(calls.n).toBe(1);                       // NOT executed again
 
@@ -127,7 +130,8 @@ describe('handleMcpToolCall — the gate holds (deny → MCP error, skill NOT ex
     const { alice, bob, registry, calls } = await makeTier();
     await grantRemoteCapability({ hostAgent: bob, callerAgent: alice, skillId: 'remote.compute', expiresIn: 60_000 });
 
-    const res = await handleMcpToolCall(alice, { name: 'op.does-not-exist', arguments: {} }, { registry });
+    const res = await handleMcpToolCall(alice, { name: 'op.does-not-exist', arguments: {} },
+      { registry, manifest: { operations: [{ id: 'op.does-not-exist' }] } });   // declared, but bound to no handler
     expect(res.isError).toBe(true);
     expect(res._meta.code).toBe('unknown_tool');
     expect(calls.n).toBe(0);
@@ -148,9 +152,21 @@ describe('handleMcpToolCall — the gate holds (deny → MCP error, skill NOT ex
     await alice.stop(); await bob.stop();
   });
 
+  it('NO manifest → unknown tool, refused before dispatch even with a grant held (deny by default)', async () => {
+    const { alice, bob, skillId, registry, calls } = await makeTier();
+    await grantRemoteCapability({ hostAgent: bob, callerAgent: alice, skillId, expiresIn: 60_000 });
+    const res = await handleMcpToolCall(alice, { name: 'op.compute', arguments: {} }, { registry });
+    expect(res.isError).toBe(true);
+    expect(res._meta.code).toBe('unknown_tool');
+    const viaTarget = await handleMcpToolCall(alice, { name: 'remote.compute', arguments: {} }, { target: bob.address });
+    expect(viaTarget._meta.code).toBe('unknown_tool');
+    expect(calls.n).toBe(0);
+    await alice.stop(); await bob.stop();
+  });
+
   it('malformed tool-call (no name) → isError, no dispatch', async () => {
     const { alice, bob, registry, calls } = await makeTier();
-    const res = await handleMcpToolCall(alice, { arguments: {} }, { registry });
+    const res = await handleMcpToolCall(alice, { arguments: {} }, { registry, manifest: MANIFEST });
     expect(res.isError).toBe(true);
     expect(res._meta.code).toBe('invalid_request');
     expect(calls.n).toBe(0);

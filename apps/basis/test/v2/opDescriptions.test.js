@@ -11,10 +11,10 @@ import { pinboardManifest } from '../../../pinboard/manifest.js';
 
 describe('the words of an op', () => {
   it('a described op has its sentence and its params\' phrases, per language; an undescribed app has none', () => {
-    expect(opWhat('lists', 'addToList', 'nl')).toBe('Zet iets op een lijst.');
-    expect(opWhat('lists', 'addToList', 'en')).toBe('Put something on a list.');
+    expect(opWhat('lists', 'addToList', 'nl')).toBe('Voeg iets toe aan een lijst: zet erop wat je nodig hebt of wat op is.');
+    expect(opWhat('lists', 'addToList', 'en')).toBe('Add something to a list: put on what you need or are out of.');
     expect(opDescription('lists', 'addToList', 'nl').params.list).toBe('op welke lijst');
-    expect(opWhat('lists', 'addToList', 'fr'), 'another language: English').toBe('Put something on a list.');
+    expect(opWhat('lists', 'addToList', 'fr'), 'another language: English').toBe('Add something to a list: put on what you need or are out of.');
     expect(opWhat('no-such-app', 'postRequest', 'nl')).toBeNull();   // an app with no words file
     expect(Object.keys(OP_DESCRIPTIONS)).toContain('lists');
     expect(opWhat('calendar', 'addEvent', 'nl')).toBe('Zet een afspraak in de agenda.');
@@ -34,7 +34,7 @@ describe('the words of an op', () => {
     expect(opDescription('basis', 'screen-move-block', 'en').params.pageId).toBe('which page');
   });
   it('pinboard: described, a shared parameter phrased once (the circle)', () => {
-    expect(opWhat('pinboard', 'postRequest', 'nl')).toBe('Zet iets op het prikbord: een vraag, aanbod of iets om uit te lenen.');
+    expect(opWhat('pinboard', 'postRequest', 'nl')).toBe('Zet iets op het prikbord: iets wat je zoekt, aanbiedt, of wilt lenen of uitlenen.');
     expect(opDescription('pinboard', 'removeMember', 'en').params.groupId).toBe('which circle');
   });
   it('folio: described, where a file stays said in the sentence', () => {
@@ -62,8 +62,8 @@ describe('the "/" list shows it under the command', () => {
   it('a lists command shows its sentence in the person\'s language; another app keeps the model\'s hint', () => {
     const cat = mergeManifests([{ manifest: listsManifest }, { manifest: plain }]);
     const nl = buildCommandPool(cat, { lang: 'nl' });
-    expect(nl.find((e) => e.opId === 'addToList')?.hint).toBe('Zet iets op een lijst.');
-    expect(buildCommandPool(cat, { lang: 'en' }).find((e) => e.opId === 'addToList')?.hint).toBe('Put something on a list.');
+    expect(nl.find((e) => e.opId === 'addToList')?.hint).toBe('Voeg iets toe aan een lijst: zet erop wat je nodig hebt of wat op is.');
+    expect(buildCommandPool(cat, { lang: 'en' }).find((e) => e.opId === 'addToList')?.hint).toBe('Add something to a list: put on what you need or are out of.');
     expect(nl.find((e) => e.opId === 'doPlain')?.hint).toBe('the model\'s own hint');
   });
   it('pinboard, described, shows its sentence too', () => {

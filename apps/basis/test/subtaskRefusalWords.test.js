@@ -3,6 +3,7 @@
  * a sentence in English and Dutch (never its raw key), and adding them broke no neighbour (the Tasks tab's label is
  * still a string: the keys once landed inside `tabs.tasks` and turned that label into an object).
  */
+// @reads-source
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

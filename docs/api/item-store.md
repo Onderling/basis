@@ -2338,7 +2338,7 @@ subtaskSpawnTier({ parent, actor, isAdminish = false } = {})
 
 WHO MAY SPAWN A SUBTASK UNDER `parent`, and how: the ONE authority rule. `'committed'` for an admin/coordinator, the
 task's maker (`taskMakerOf`) or its CONFIRMED claimant; `'provisional'` for a claimant not confirmed yet (a subtask
-that waits on the claim, §2.5); null for anyone else, and for nobody known. The write gate (`canSpawnSubtask`, the
+that waits on the claim, and is dropped if the claim loses); null for anyone else, and for nobody known. The write gate (`canSpawnSubtask`, the
 role policy) is this rule's committed answer; `subtaskSpawnRefusal` is it plus the parent's own state.
 
 **Parameters**

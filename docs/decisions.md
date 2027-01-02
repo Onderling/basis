@@ -4981,7 +4981,7 @@ Limits for a person: unchanged
 
 ## 2027-01-01 — The hold sends in the order the sends were asked, per peer address and per address of ours (Frits agreed, on the coordinator's advice)
 
-**Status:** decided; built with #2300. Two waits bounded with #2307; slots without order decided 2027-01-02, build pending
+**Status:** decided; built with #2300. Two waits bounded with #2307; slots without order decided 2027-01-02, built with #2314
 (both added below).
 
 **Context:** a send that found a live route went out at once, ahead of messages this device still held for the same

@@ -828,6 +828,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   // own key, so sealed history opens on the replacement with nobody else online. Keys wrapped only to a
   // retired device's random vault key are not recoverable this way — an admin re-grant is the route.
   const historyKeysVault = await sealedVault(opts.historyKeysVault ?? pickVault(storageName('vaultHistoryKeys')));
+  if (opts.yieldToUi) await opts.yieldToUi();   // a phase edge of the boot: a shell's UI gets the JS thread (startLine.js yieldToUi)
   // the STRICT read: nothing stored is an empty chain; a chain that is there but will not read (a decrypt failure, not
   // JSON, not a list) throws, so nothing is written over it (L1115): the history keys are not re-derivable
   const readHistoryChain = async (circleId) => {
@@ -6248,6 +6249,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     { webid: 'webid:karl', displayName: 'Karl', role: 'member' },
     { webid: 'webid:maria', displayName: 'Maria', role: 'member' },
   ] : [])];
+  if (opts.yieldToUi) await opts.yieldToUi();   // a phase edge of the boot: a shell's UI gets the JS thread (startLine.js yieldToUi)
   const tasksCircle = await createBrowserMultiCircleTasksAgent({
     bus,
     agent: hostAgent,
@@ -7224,6 +7226,7 @@ export async function createRealHouseholdAgent(opts = {}) {
     canSeal: async (circleId, address) => !!(await contactSeal.sealFor(address, { text: '' }, { circleId })),
     refused: (reason) => processRefusalLog().note({ tag: 'door', lane: 'contact', check: 'offering-ask', reason }),
   });
+  if (opts.yieldToUi) await opts.yieldToUi();   // a phase edge of the boot: a shell's UI gets the JS thread (startLine.js yieldToUi)
   const pinboardAgent = await createBrowserPinboardAgent({ ...assertPinboardHostBindings({
     matchesMine,
     bus,
@@ -7435,6 +7438,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   if (inProcessHealed.n > 0) {
     console.warn(`[realAgent] ${inProcessHealed.n} in-process agent(s) held the owner-root key or the chat key — each was given a fresh seed`);
   }
+  if (opts.yieldToUi) await opts.yieldToUi();   // a phase edge of the boot: a shell's UI gets the JS thread (startLine.js yieldToUi)
   const folioAgent = await createBrowserFolioAgent({
     agent:         hostAgent,
     podRoot:       opts.folioPodRoot,
@@ -9101,6 +9105,7 @@ export async function createRealHouseholdAgent(opts = {}) {
   try { opts.deviceLog?.setRetention?.({ room: roomRetentionMs(paramsService.register.valueOf(KEEP_DAYS_KEY)) }); } catch { /* the default stands */ }
   try { opts.deviceLog?.setRetention?.({ own: ownRetentionMs(paramsService.register.valueOf(OWN_KEEP_WEEKS_KEY)) }); } catch { /* the default stands */ }
 
+  if (opts.yieldToUi) await opts.yieldToUi();   // a phase edge of the boot: a shell's UI gets the JS thread (startLine.js yieldToUi)
   // THE A2A SURFACE: the declared ops a person's connection may call with its token (connectionActing.js). Inert
   // without `a2aManifests`: the SHELLS own manifest composition. Never break boot over it, but say so.
   if (Array.isArray(opts.a2aManifests) && opts.a2aManifests.length) {

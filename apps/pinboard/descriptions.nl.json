@@ -1,6 +1,6 @@
 {
   "postRequest": {
-    "what": "Zet iets op het prikbord: een vraag, aanbod of iets om uit te lenen.",
+    "what": "Zet iets op het prikbord: iets wat je zoekt, aanbiedt, of wilt lenen of uitlenen.",
     "params": {"text": "wat je vraagt of biedt", "intent": "vragen, aanbieden of uitlenen", "dueAt": "wanneer iets geleends terugkomt", "skill": "wordt niet gelezen; laat leeg"}
   },
   "listOpenRequests": {
@@ -184,7 +184,7 @@
     "params": {"lang": "in welke taal"}
   },
   "setMyLocation": {
-    "what": "Zeg ongeveer waar je bent, als plaatsnaam.",
+    "what": "Zeg ongeveer waar je bent of woont, als plaatsnaam: je plaats of woonplaats.",
     "params": {"lat": "wordt niet gelezen; elk getal", "lon": "wordt niet gelezen; elk getal", "label": "de plaatsnaam; nodig"}
   },
   "clearMyLocation": {

@@ -7,7 +7,7 @@
 Every guard is one machine-checked **design claim**. This index IS the map of what the system is
 designed to be — a claim without a guard is exactly where the code silently drifts from the design.
 
-## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 104
+## Tier-1 — script guards (`scripts/lint-*.mjs`, run by `npm run guards`) · 105
 
 | Guard | Id | Pins (the design claim) |
 |---|---|---|
@@ -62,6 +62,7 @@ designed to be — a claim without a guard is exactly where the code silently dr
 | `locale-ownership` | — | a user-facing string is defined in exactly ONE place, and the place is |
 | `log-no-content` | — | no log call is handed an opened message |
 | `manifest-scopes` | — | every writing op declares where it writes; every manifest, the hosts it reaches |
+| `mcp-bridge-mounts` | — | every place that mounts the MCP bridge is declared, with a reason |
 | `mobile-buttons` | — | the phone's twin of lint-unstyled-buttons: a button on the phone wears the one button family |
 | `model-pick-gate` | — | a model's pick is judged AT THE WAIST, and no code can route around that judgement unseen |
 | `my-circle-ids` | — | the circles this device is in are read through ONE reader (`apps/basis/src/v2/myCircleIds.js`) |

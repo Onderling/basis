@@ -21,7 +21,7 @@ const colour = (xml, name) => xml.match(new RegExp(`<color name="${name}">(#[0-9
 describe('the phone start', () => {
   it('paints the shared frames and asks the phone about less motion', () => {
     const cover = read('src/rn/StartLineCover.js');
-    expect(cover).toMatch(/startLineFrames\(/);
+    expect(cover).toMatch(/startLineTracks\(/);   // the shared frames, as tracks (test/v2/startStages.test.js pins them to startLineFrames)
     expect(cover).toMatch(/startLinePlays\(\{ reducedMotion/);
     expect(cover).toMatch(/AccessibilityInfo\.isReduceMotionEnabled/);
     // taps are taken while the paper hides the screen, and pass from START_LINE_TAPS_FROM on
@@ -119,7 +119,7 @@ describe('the hand-over from Android\'s start to the cover does not move', () =>
     for (const prop of ['left', 'top', 'width', 'height', 'backgroundColor']) {
       expect(cover, `${prop} is not animated`).not.toMatch(new RegExp(`\\b${prop}: along\\(`));
     }
-    expect(cover).toMatch(/translateY: along\(/);
+    expect(cover).toMatch(/translateY: Animated\.add\(along\(/);
     expect(cover).toMatch(/scaleX: along\(/);
   });
 
@@ -145,9 +145,9 @@ describe('the splash leaves without a fade, and the move waits for the first scr
   it('the line lands only when the bar is laid out AND the first screen has its content (or the boot failed)', () => {
     const cover = read('src/rn/StartLineCover.js');
     expect(cover).toMatch(/export function startScreenReady\(\)/);
-    expect(cover).toMatch(/createStartLanding\(\(barTop, why\) => setState\(\{ at: 'land', barTop, why \}\)\)/);
-    // the move starts after the UI thread has drawn the screen it lands on (two frames), not inside its mount
-    expect(cover).toMatch(/requestAnimationFrame\(\(\) => \{ raf = requestAnimationFrame\(/);
+    // the move starts in the landing's own turn (the staged start): no frame callback, which a busy JS thread delays
+    expect(cover).not.toMatch(/requestAnimationFrame/);
+    expect(cover).toMatch(/createStartLanding\(\(barTop, why\) => \{ _mover\?\.\(barTop, why\); setState\(/);
     const launcher = read('src/screens/v2/CircleLauncherScreen.js');
     expect(launcher).toMatch(/import \{ landStartLine, startScreenBare, startScreenReady \} from '\.\.\/\.\.\/rn\/StartLineCover\.js';/);
     // ready = the circles read through the agent, or a boot that failed
@@ -160,11 +160,11 @@ describe('the splash leaves without a fade, and the move waits for the first scr
     const launcher = read('src/screens/v2/CircleLauncherScreen.js');
     expect(launcher).toMatch(/if \(resolveSkill\) startScreenReady\(\); else startScreenBare\(\);/);
     // the mark says which landing it was, for the timing runs
-    expect(cover).toMatch(/bootMark\('start\.land', \{ why: state\.why \}\)/);
+    expect(cover).toMatch(/bootMark\('start\.land', \{ why \}\)/);
   });
 });
 
-describe('the agent boots after the line has started its move', () => {
+describe('the staged start: the agent boots at the landing\'s decision, while the line moves', () => {
   it('App.js waits for afterStartLine before the agent\'s boot, and the wait has a cap', () => {
     const app = read('App.js');
     const i = app.indexOf('await afterStartLine();');
@@ -175,14 +175,54 @@ describe('the agent boots after the line has started its move', () => {
     expect(cover).toMatch(/afterStartLine\(\{ capMs = START_LINE_AGENT_WAIT_MS \} = \{\}\)/);
     expect(START_LINE_AGENT_WAIT_MS).toBeGreaterThan(0);
     expect(START_LINE_AGENT_WAIT_MS).toBeLessThanOrEqual(1500);
-    expect(cover).toMatch(/new Promise\(\(r\) => \{ cap = setTimeout\(r, capMs\); \}\)/);
+    expect(cover).toMatch(/return whenAgentMayBoot\(_landing, \{ capMs \}\);/);
   });
 
-  it('every way the start ends settles the wait: the move started, no move (less motion), the cover gone', () => {
+  it('the agent\'s boot hands the JS thread back at its phase edges: App.js gives yieldToUi, the bundle hands it on', () => {
+    const app = read('App.js');
+    expect(app).toMatch(/import \{ yieldToUi \} from '\.\.\/basis\/src\/v2\/startLine\.js';/);
+    const call = app.slice(app.indexOf('await bootAgentBundle('), app.indexOf('await bootAgentBundle(') + 600);
+    expect(call).toMatch(/\n\s+yieldToUi,\n/);
+    const bundle = read('src/core/agentBundle.js');
+    expect(bundle).toMatch(/yieldToUi: opts\.yieldToUi,/);
+    // the network (stage 3) after the agent, with the UI first
+    expect(bundle.indexOf('if (opts.yieldToUi) await opts.yieldToUi();')).toBeLessThan(bundle.indexOf("bootMark('mesh.start')"));
+    const agent = read('../basis/src/core/agent/realAgent.js');
+    expect((agent.match(/if \(opts\.yieldToUi\) await opts\.yieldToUi\(\);/g) ?? []).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('the move\'s tracks are attached from the first frame, the bar\'s top an animated value the landing sets', () => {
     const cover = read('src/rn/StartLineCover.js');
-    expect(cover).toMatch(/if \(next\.at === 'gone'\) settle\(\);/);
-    expect(cover).toMatch(/if \(!startLinePlays\(\{ reducedMotion: !!reducedMotion \}\)\) \{ setDone\(true\); settle\(\); return; \}/);
-    expect(cover).toMatch(/useNativeDriver: true \}\)\.start\([^\n]*\n\s+settle\(\);/);
+    expect(cover).toMatch(/startLineTracks\(\{ \.\.\.at, width: builtFor \}\)/);
+    expect(cover).toMatch(/barTopValue\.setValue\(place\.barTop \?\? 0\);/);
+    expect(cover).toMatch(/Animated\.add\(along\('y'\), Animated\.multiply\(along\('onBar'\), barTopValue\)\)/);
+    // the moment taps pass is marked, so a timing run shows how late a busy thread let it come
+    expect(cover).toMatch(/bootMark\('start\.taps'\)/);
+  });
+
+  it('every way the start ends lets the agent go: a landing (moved or less motion) decides the gate, the cover gone too', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/if \(next\.at === 'gone'\) _landing\.gone\(\);/);
+    expect(cover).toMatch(/if \(!startLinePlays\(\{ reducedMotion \}\)\) \{ setDone\(true\); return; \}/);
+  });
+
+  it('no move before the cover\'s box or the less-motion answer: the landing goes through the shared createStartMove', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/move\.current = createStartMove\(/);
+    expect(cover).toMatch(/_mover = \(barTop, why\) => move\.current\.land\(barTop, why\);/);
+    // the measure hands the box to the move itself, not only through a render (a parked landing plays from there)
+    expect(cover).toMatch(/measureInWindow\?\.\(\(x, y, width, height\) => \{\n\s+move\.current\.box\(\{ x, y, width, height \}\);/);
+    expect(cover).toMatch(/\.then\(\(r\) => move\.current\.motion\(r\)\)/);
+    // the bar's top is converted with the measured box the move was given, never a render's box
+    expect(cover).toMatch(/startCoverPlace\(\{ display: Dimensions\.get\('screen'\), window: Dimensions\.get\('window'\), box: measured, barTop \}\)/);
+    expect(cover).not.toMatch(/boxRef/);
+  });
+
+  it('the tracks stay the same nodes through the move: built for a width frozen when it plays', () => {
+    const cover = read('src/rn/StartLineCover.js');
+    expect(cover).toMatch(/trackWidth\.current\.frozen = trackWidth\.current\.attached;/);
+    expect(cover).toMatch(/const builtFor = trackWidth\.current\.frozen \?\? widthNow;/);
+    expect(cover).toMatch(/\}, \[builtFor, progress, barTopValue\]\);/);
   });
 });
 

@@ -784,6 +784,11 @@ export const SEAMS = Object.freeze([
   // box, taken only on tweetnacl's exact bytes. NOT the web: WebCrypto's Ed25519 is asynchronous and every signing path
   // is synchronous, so the web signs with tweetnacl (a laptop signs fast enough; the phone is where it cost seconds).
   { id: 'signing-equation', pattern: /install\w*Signing\(/, shells: ['mobile', 'box'], why: 'a phone that signs and derives keys in pure JS spends part of its start on it (its identities, circle addresses and every greeting it signs)' },
+  // THE STAGED START (2027-01-01): the phone's agent (stage 2) starts at the gate's landing decision, while the line moves
+  // on the native driver, and hands the JS thread back at its boot's phase edges. The web boots its agent first and
+  // paints after it (no bare read, no stage before the agent), so only the phone composes these two.
+  { id: 'start-agent-at-the-landing', shells: ['mobile'], pattern: /await afterStartLine\(\)/, why: 'App.js boots the agent on afterStartLine, the shared whenAgentMayBoot over the cover\'s gate; without it the agent either holds the logo (booted at once, its JS delays the landing) or waits for the move\'s frames' },
+  { id: 'start-boot-yields', shells: ['mobile'], pattern: /yieldToUi,/, why: 'without it the agent\'s boot runs in stretches of ~0.5 s and the cover\'s taps-pass timer and a first tap wait for them' },
   // A FUNCTION profile's inbox is a door (the household bot on its own node): the shell that can run one reads the
   // profile's kind and composes the door; a shell that ran one without it would leave the bot deaf on its inbox.
   // Only the box runs a function profile today (web and mobile are a person's devices).

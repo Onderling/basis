@@ -606,6 +606,10 @@
       "text": "not on this device",
       "doc": "A folded tile's note: this device does not hold this circle (the kring opt-out, My data)."
     },
+    "still_starting": {
+      "text": "Still starting up. Try again in a moment.",
+      "doc": "Said when a settings door that needs the app's agent is tapped in the first second or two after the start, before the agent is up (the phone draws its screen first): never a tap that does nothing."
+    },
     "unnamed": {
       "text": "Circle without a name",
       "doc": "A circle's tile, header and Today tag when nobody's name for it reached this device (joined through an invite that carried none): never its key."

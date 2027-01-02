@@ -35,7 +35,7 @@ import { createMemoryBackend } from '@onderling/pseudo-pod';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { EventLog } from '../src/eventLog.js';
 import { startJourneyRelay } from './support/testRelay.js';
-import { bootRealAgentNode, connectNodesOverRelay, pairCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
+import { bootRealAgentNode, connectNodesOverRelay, pairCircle, joinExistingCircle, bindCircleAddresses, until, teardown } from './support/pairRealAgents.js';
 import { openSealed, newPod } from './support/restoredOwner.js';
 import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
 import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../src/v2/circleAddressAnnounce.js';
@@ -49,8 +49,10 @@ const live = (row) => [row?.circleAddress, ...(row?.circleAddresses ?? [])].filt
 /**
  * A and B in a circle of two. A's re-key is cut off right after its address moved, before B heard of the next address.
  * A starts again; what it then sends B waits at the relay until the case hands it on.
+ * @param {{ third?: boolean }} [o]  third: Cas joins too, and A makes Cas an admin from the address it then leaves (an act
+ *   of that address that B's roster stands on)
  */
-async function cutOffInACircleOfTwo() {
+async function cutOffInACircleOfTwo({ third = false } = {}) {
   const relay = await startJourneyRelay(); const nodes = [];
   const close = async () => { await teardown(...nodes).catch(() => {}); await relay.close?.(); };
   try {
@@ -65,8 +67,10 @@ async function cutOffInACircleOfTwo() {
       return false;
     } } }); nodes.push(A);
     const B = await bootRealAgentNode('B', { agentOpts: { deviceLog: log() } }); nodes.push(B);
-    await connectNodesOverRelay([A, B], { relayUrl: relay.url });
+    const C = third ? await bootRealAgentNode('C', { agentOpts: { deviceLog: log() } }) : null; if (C) nodes.push(C);
+    await connectNodesOverRelay(C ? [A, B, C] : [A, B], { relayUrl: relay.url });
     await pairCircle(A, B, { setId: (id) => { G = id; }, name: 'Twee', handle: 'bea' });
+    if (C) { await joinExistingCircle(A, C, { groupId: G, handle: 'cas' }); await bindCircleAddresses([A, B, C], G); }
     const vault = new VaultMemory();
     await openSealed(A, G, { vault, pod: newPod() });
     expect(await until(() => (B.keyEventStore.list(G).length ? true : null), { timeout: 15_000, step: 50 }), 'B holds the circle\'s first key').toBe(true);
@@ -78,6 +82,12 @@ async function cutOffInACircleOfTwo() {
     expect(first.ok, JSON.stringify(first)).toBe(true);
     old = A.agent.circleAddressFor(G);
     expect(await until(async () => (live(await rowOfA()).includes(old) ? true : null), { timeout: 20_000, step: 100 }), 'B knows the address A stands at').toBe(true);
+    const roleAtB = async (who) => ((await B.agent.callSkill('pinboard', 'listGroupMembers', { groupId: G }))?.members ?? []).find((m) => m.webid === who.pubKey)?.role ?? null;
+    if (C) {
+      // A makes Cas an admin FROM the address it is about to leave: B's roster stands on that act of the old address
+      expect((await A.agent.callSkill('pinboard', 'setMemberRole', { groupId: G, memberWebid: C.pubKey, role: 'admin' }))?.error ?? null).toBeNull();
+      expect(await until(async () => ((await roleAtB(C)) === 'admin' ? true : null), { timeout: 20_000, step: 100 }), 'B holds Cas as an admin').toBe(true);
+    }
 
     // CUT OFF: the introduction of the next address throws, the address moves, and the app closes
     const unhook = onAnnouncementBuilt(A, G, () => { throwing = true; });
@@ -188,7 +198,11 @@ async function cutOffInACircleOfTwo() {
       const cold = await bootRealAgentNode('A-cold', { agentOpts: stays }); nodes.push(cold);
       return { cold, old, now, G };
     };
-    return { announceNext, retireFirst, askAcross, handOn, ends, sendsOfBToA, canonicalOfA, coldStart, rowOfA, close };
+    /** Does B hold the statement the retirement names as the old address's end (`upTo`)? */
+    const endHeld = () => (B.agent.membershipRail.storedStatements(G) ?? []).some((st) => st?.body?.hash === retirement.body.payload?.upTo);
+    const rolesAtB = async () => ({ A: await roleAtB(again), B: await roleAtB(B), ...(C ? { C: await roleAtB(C) } : {}) });
+    const keyVersionsAtB = () => [...new Map(B.keyEventStore.list(G).map((e) => [e.keyId, { version: e.version, keyId: String(e.keyId).slice(0, 8) }])).values()];
+    return { announceNext, retireFirst, askAcross, handOn, ends, sendsOfBToA, canonicalOfA, coldStart, rowOfA, endHeld, rolesAtB, keyVersionsAtB, close };
   } catch (err) { await close(); throw err; }
 }
 
@@ -238,6 +252,27 @@ describe('a retirement folded before what the old address still carried: the sam
       await s.retireFirst();
       expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
       await s.ends();
+    } finally { await s.close(); }
+  }, 300_000);
+
+  // THE RETIREMENT'S END IS NOT HELD (the cut-off session's introduction never reached B): what the old address signed and
+  // B already had keeps counting by its position while the chain back to the end has a gap (docs/decisions.md 2027-01-02):
+  // Cas, made an admin by the old address, stays an admin at B, and A stays one. Once the end comes, the chain decides.
+  it('Y, the retirement first, its end not held: what the old address gave B\'s roster stays while the gap lasts, and after it', async () => {
+    const s = await cutOffInACircleOfTwo({ third: true });
+    try {
+      const before = await s.rolesAtB();
+      expect(before, 'the scene').toEqual({ A: 'admin', B: 'member', C: 'admin' });
+      await s.retireFirst();
+      expect(s.endHeld(), 'the scene: B does not hold the statement the retirement names as its end').toBe(false);
+      expect(await s.rolesAtB(), 'during the gap').toEqual(before);
+      expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
+      await s.ends();
+      expect(await until(() => (s.endHeld() ? true : null), { timeout: 30_000, step: 250 }), 'the end came: the gap closed').toBe(true);
+      expect(await s.rolesAtB(), 'after the gap closed: the chain shows the act before the end').toEqual(before);
+      // no key version of B's own in the meantime: one key per version (docs/decisions.md 2027-01-02, "first seen")
+      const versions = s.keyVersionsAtB();
+      expect(new Set(versions.map((k) => k.version)).size, JSON.stringify(versions)).toBe(versions.length);
     } finally { await s.close(); }
   }, 300_000);
 

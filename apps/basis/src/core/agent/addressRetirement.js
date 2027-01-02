@@ -8,6 +8,10 @@ import { sealingPublicKeyFromNetworkKey } from '@onderling/pod-client';
 import { heldNow } from '../../v2/sealHold.js';
 import { keyEventsFromRail } from '../../v2/keyRail.js';
 import { reached } from './addressIntroductions.js';
+import { param, PARAM_SCOPE, PARAM_KIND } from '@onderling/item-store';
+
+/** How many of the old address's own statements, back from its end, are said again ahead of a kept retirement. */
+export const END_AGAIN_MAX = param({ key: 'membership.retirementEndAgainMax', scope: PARAM_SCOPE.DEVICE, kind: PARAM_KIND.INTERNAL, default: 16 });
 
 /**
  * @param {object} a
@@ -74,6 +78,8 @@ export function createAddressRetirement({
     if (typeof emit !== 'function') return false;
     // the present address once more, ahead of the retirement: a member that folds the retirement first knows no other
     await Promise.resolve(tellPresent.before(circleId, address)).catch(() => false);
+    // …and, for one kept from a cut-off session, what the old address signed up to its end
+    if (asKept) await sayEndAgain(circleId, address, upTo);
     const stmt = await emit({
       kind: 'address-revoke', circleId, subject: address,
       payload: payloadOf({ circleId, reveal, upTo, keyVersion }), actor: circleSelfRef(circleId), ...(asKept && statement ? { statement } : {}),
@@ -98,9 +104,26 @@ export function createAddressRetirement({
    *  signed it anew would put a first statement on the next address's chain, and another device of the person may have
    *  signed there since: that forks the address, and what the other device did to others would count no more. True when a
    *  member was reached. */
+  const resend = async (circleId, statement) => reached(await callSkill('pinboard', 'broadcastCircleMembership', { groupId: circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now() }));
+  // THE OLD ADDRESS'S OWN STATEMENTS UP TO ITS END, said once more AHEAD of a kept retirement: a member that folds the
+  // retirement without them holds a cut it cannot walk (docs/decisions.md 2027-01-02). A cut-off session can leave more
+  // than the end unsaid, so the chain back from it, as far as this device holds it (bounded), oldest first.
+  const sayEndAgain = async (circleId, address, upTo) => {
+    if (typeof upTo !== 'string' || !upTo) return;
+    const byHash = new Map(storedStatements(circleId).map((s) => [s?.body?.hash, s]));
+    const chain = [];
+    for (let at = upTo; at && chain.length < END_AGAIN_MAX; ) {
+      const s = byHash.get(at);
+      if (!s || s.body.author !== address) break;
+      chain.unshift(s);
+      at = s.body.parentHash ?? null;
+    }
+    for (const s of chain) await resend(circleId, s).catch(() => false);
+  };
   const resendRetirement = async ({ circleId, address }) => {
     const statement = storedStatements(circleId).find((s) => s?.body?.kind === 'address-revoke' && s.body.subject === address);
-    return !!statement && reached(await callSkill('pinboard', 'broadcastCircleMembership', { groupId: circleId, event: statement, msgId: `mem:${statement.body.hash}`, ts: Date.now() }));
+    if (statement) await sayEndAgain(circleId, address, statement.body.payload?.upTo);
+    return !!statement && resend(circleId, statement);
   };
   const retireAddresses = async ({ root, addressFor, circleIds, includeOwn = false, upToFor = null }) => {
     const revokedIn = [];

@@ -62,6 +62,12 @@ removed the device but not yet the new key that came with it. During that time t
 them either: nothing it vouches for counts once they have heard of the removal. If the removal could not hand out the new key
 in one of your circles, the lost device can still give itself a new address there until the key goes out.
 
+If the app closed during an earlier step of the removal, a member can hear that you removed the device before they hear
+the last thing it said for you. Until that comes in, what they already had from that device keeps counting for them, also
+a change it made for someone else, such as making them an admin. Nothing the device sends after the removal counts. The
+app asks the other members for the missing piece. If the only device that had it never starts again, members can keep
+seeing the circle a little differently for good.
+
 One exception, in a circle you manage: if someone changed the app on the lost device and used it to shut your other
 devices out of that circle's key before you removed it, it can read on there until a device that still has the key takes
 it out.

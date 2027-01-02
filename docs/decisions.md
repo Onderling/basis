@@ -5107,7 +5107,9 @@ Limits for a person: unchanged
 
 ## 2027-01-02 — A retirement cuts the future at once; the cut of the past waits while its chain has a gap (Frits decided, on the coordinator's advice and a second opinion)
 
-**Status:** decided; build pending (ledger L2271).
+**Status:** decided; built (the position rule while the chain has a gap, the end asked as a parent, the old address's
+chain said again ahead of a kept retirement). In the relay case of three the member held one key per version: no standing
+rule on key versions was added.
 
 **Context:** a retirement (`address-revoke`) names the last statement of the old address that counts (its end). When a
 member folds the retirement before it holds that statement, the walk back along the old address's chain cannot reach it,
@@ -5150,7 +5152,7 @@ would collapse again when the end lands and its parent is still missing.
 **Limits, named:** members can hold different rosters while the gap lasts, and for good where the end was lost with its only
 holder. What the lost key signed and delivered to a member before the retirement reached them keeps counting there until the
 gap closes, also an act on others. It gains nothing new: what arrives after the retirement does not count. The limits page
-says this under its heading when it is built.
+says this under "Remove a lost device".
 
 **Limits for a person:** changed, Remove a lost device
 

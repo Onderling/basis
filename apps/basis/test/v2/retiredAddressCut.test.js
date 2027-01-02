@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { addressBindsOnRow } from '../../src/v2/membershipRail.js';
-import { inAuthorChainUpTo } from '../../src/v2/authorChainCut.js';
+import { inAuthorChainUpTo, walkToCut, CUT_WALK } from '../../src/v2/authorChainCut.js';
 
 const OLD = 'addr-old';
 const NEW = 'addr-new';
@@ -43,9 +43,30 @@ describe('a retired address binds exactly its own chain up to where it stopped',
     expect(addressBindsOnRow(retired, OLD, 0, { hash: backdated.hash, chainOf: all }), 'a backdated parent does not put it before the cut').toBe(false);
   });
 
-  it('a gap in the chain decides nothing yet: unprovable before the cut → not bound (the next read, with the gap filled, binds it)', () => {
-    expect(addressBindsOnRow(retired, OLD, 0, { hash: create.hash, chainOf: chainOf(personKey, create) }), 'the join between is missing').toBe(false);
+  // docs/decisions.md 2027-01-02: while the chain back to the end has a gap, the position rule stands in, and only then
+  it('a gap in the chain: what stood here before the retirement binds by its position, what came after or arrives does not; the filled chain decides again', () => {
+    const gapped = chainOf(personKey, create);   // the join between is missing
+    expect(addressBindsOnRow(retired, OLD, 0, { hash: create.hash, chainOf: gapped }), 'before the retirement landed').toBe(true);
+    expect(addressBindsOnRow(retired, OLD, 500, { hash: create.hash, chainOf: gapped }), 'after it').toBe(false);
+    expect(addressBindsOnRow(retired, OLD, null, { hash: create.hash, chainOf: gapped }), 'arriving now: no position').toBe(false);
     expect(addressBindsOnRow(retired, OLD, 0, { hash: create.hash, chainOf: chainOf(personKey, join, create) })).toBe(true);
+    // the filled chain alone: a statement of the old address not on it stops counting, its position notwithstanding
+    expect(addressBindsOnRow(retired, OLD, 0, { hash: backdated.hash, chainOf: chainOf(create, join, personKey, backdated) })).toBe(false);
+  });
+
+  it('the END itself not held: everything before the retirement binds by position; the end, when it arrives, binds by its hash', () => {
+    const noEnd = chainOf(create, join);
+    for (const s of [create, join, thief]) expect(addressBindsOnRow(retired, OLD, 0, { hash: s.hash, chainOf: noEnd }), s.hash).toBe(true);
+    expect(addressBindsOnRow(retired, OLD, null, { hash: thief.hash, chainOf: noEnd }), 'arriving after the retirement').toBe(false);
+    expect(addressBindsOnRow(retired, OLD, null, { hash: personKey.hash, chainOf: noEnd }), 'the named end, arriving').toBe(true);
+    expect(addressBindsOnRow(retired, OLD, 0, { hash: thief.hash, chainOf: chainOf(create, join, personKey, thief) }), 'the end held: the chain decides').toBe(false);
+  });
+
+  it('walkToCut says which of the three: before, not before, cannot say', () => {
+    const all = chainOf(create, join, personKey, thief);
+    expect([walkToCut(all, OLD, 'h-pk', 'h-create'), walkToCut(all, OLD, 'h-pk', 'h-thief'), walkToCut(chainOf(personKey), OLD, 'h-pk', 'h-create'), walkToCut(chainOf(), OLD, 'h-pk', 'h-create')])
+      .toEqual([CUT_WALK.BEFORE, CUT_WALK.NOT_BEFORE, CUT_WALK.CANNOT_SAY, CUT_WALK.CANNOT_SAY]);
+    expect(walkToCut(chainOf({ ...personKey, parentHash: 'h-other' }, { hash: 'h-other', author: 'someone-else', parentHash: null }), OLD, 'h-pk', 'h-create'), 'the chain leaves the author').toBe(CUT_WALK.NOT_BEFORE);
   });
 
   it('without the chain at hand (a content lane), a cut address falls back to the position rule, as does a retirement without a cut', () => {

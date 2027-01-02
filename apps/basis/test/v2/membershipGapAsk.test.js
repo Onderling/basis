@@ -18,6 +18,13 @@ describe('the gap in the lane', () => {
     expect(missingParentsOf(stored, {})).toEqual([]);
   });
 
+  it('a retirement\'s named end (`upTo`) is asked for as a parent is, when it is not stored', () => {
+    const stored = [st('a'), st('b', 'a')];
+    expect(missingParentsOf(stored, { kind: 'address-revoke', parentHash: 'b', payload: { upTo: 'end' } })).toEqual(['end']);
+    expect(missingParentsOf(stored, { kind: 'address-revoke', parentHash: 'b', payload: { upTo: 'a' } }), 'held').toEqual([]);
+    expect(missingParentsOf(stored, { kind: 'address', parentHash: 'b', payload: { upTo: 'end' } }), 'only a retirement names an end').toEqual([]);
+  });
+
   it('asks after the wait, only when still missing, once per hash and circle', async () => {
     const stored = [];
     const requestCircle = vi.fn(async () => ({ requested: 2 }));

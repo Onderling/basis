@@ -9,7 +9,7 @@
  * AUTHORITATIVE membership — the wall-clock exit path retires with this rider.
  */
 import { selfRefIn } from './selfRef.js';
-import { inAuthorChainUpTo, earliestCut } from './authorChainCut.js';
+import { inAuthorChainUpTo, earliestCut, walkToCut, CUT_WALK } from './authorChainCut.js';
 import { contentCutOn } from './retiredContentCut.js';
 import { CHAT_LANE } from './chatManifest.js';
 import { membershipGrounds, verifyCeremonyReveal, isCeremonyKind, ceremonyRevealFacts, PERSON_KEY_KIND } from '@onderling/core';
@@ -86,7 +86,16 @@ export function addressBindsOnRow(row, author, atSeq = null, { hash = null, chai
     // is at hand (`chainOf`), the address binds exactly the statements of its own author chain up to and including
     // `upTo` — the same on every device, in any arrival order; nothing after it. Local arrival order cannot be that cut
     // there (a fresh device may hear the retirement first), nor causal depth (the signer picks its own parents).
-    if (typeof r.upTo === 'string' && r.upTo && typeof chainOf === 'function') return typeof hash === 'string' && inAuthorChainUpTo(chainOf, author, r.upTo, hash);
+    // …EXCEPT WHILE THE CHAIN HAS A GAP (docs/decisions.md 2027-01-02): the end, or a link on the way back to it, is not
+    // held here, so the walk cannot say. Then what already stood on this device's log before the retirement keeps binding
+    // by its position, as a retirement naming no end does; what arrives has no position and is not taken (the named end
+    // itself, and what the chain then shows below it, is). Once the gap closes, the chain alone decides again.
+    if (typeof r.upTo === 'string' && r.upTo && typeof chainOf === 'function') {
+      if (typeof hash !== 'string') return false;
+      const walked = walkToCut(chainOf, author, r.upTo, hash);
+      if (walked !== CUT_WALK.CANNOT_SAY) return walked === CUT_WALK.BEFORE;
+      return Number.isFinite(atSeq) && Number.isFinite(r.atSeq) && atSeq < r.atSeq;
+    }
     // a CONTENT lane (chat, items, rules and votes) binds what the address provably signed before it stopped
     // (`beforeCut`, retiredContentCut.js: a member who was away hears the retirement first), and by the POSITION rule what
     // landed here before the retirement did. The second is weaker (a forged line backdated into the window before the
@@ -442,7 +451,10 @@ export function makeMembershipEmitter({ rail, myRef, fan = null, beforeSigning =
  * a relay. Empty when every parent is here. Pure over the rail's stored statements.
  */
 export function missingParentsOf(stored, body) {
-  const parents = [body?.parentHash, ...(Array.isArray(body?.deps) ? body.deps : [])].filter((h) => typeof h === 'string' && h);
+  // …and a retirement's named END (`upTo`): while it is not held the old address's past binds by position only
+  // (addressBindsOnRow), so it is asked for as a parent is; any member may serve it, it binds by its hash
+  const end = body?.kind === 'address-revoke' ? body?.payload?.upTo : null;
+  const parents = [body?.parentHash, ...(Array.isArray(body?.deps) ? body.deps : []), end].filter((h) => typeof h === 'string' && h);
   if (!parents.length) return [];
   const have = new Set((Array.isArray(stored) ? stored : []).map((s) => s?.body?.hash).filter(Boolean));
   return [...new Set(parents)].filter((h) => !have.has(h));

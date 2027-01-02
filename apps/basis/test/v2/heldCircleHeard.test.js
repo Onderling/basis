@@ -1,12 +1,11 @@
-// @reads-source: this test reads source as text, so rung 1 runs it (docs/conventions/verification-ladder.md).
 /**
  * A held circle asks again when someone in it is heard (heldCircleHeard.js), once per quiet window, and only while it
- * is held; the agent's inbound path hands it every frame that names a circle (realAgent `routedOnPeerMessage`).
+ * is held; the agent's inbound path hands it every frame that names a circle (routedReceive.js, the receive every
+ * transport takes).
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { createHeldCircleAsk } from '../../src/v2/heldCircleHeard.js';
+import { createRoutedReceive } from '../../src/core/agent/routedReceive.js';
 
 describe('a held circle asks again when someone in it is heard', () => {
   it('asks a held circle once per window; never an answered circle, never when the device is not held', async () => {
@@ -135,9 +134,19 @@ describe('a held circle asks again when someone in it is heard', () => {
   });
 
   it('the agent hands it every inbound frame that names a circle, before the shell router', () => {
-    const src = readFileSync(fileURLToPath(new URL('../../src/core/agent/realAgent.js', import.meta.url)), 'utf8');
-    const at = src.indexOf('const verdict = onPeerMessage?.(env);');
-    expect(at).toBeGreaterThan(0);
-    expect(src.slice(at - 600, at)).toMatch(/heldCircleAsk\.heard\(named, env/);
+    // the routed receive is the one every transport and the bus harness take (busReceiveIsTheShellReceive.test.js
+    // pins that by source); here its order, by behaviour: heard first, then the router, for every frame naming a circle
+    const seen = [];
+    const receive = createRoutedReceive({
+      shellDoorRef: {}, speakAsHeard: { read: () => {} }, restoredAskBack: { receive: () => null },
+      circleAddressFor: () => null, maySpeakIn: () => false, onParked: () => {}, refused: () => {},
+      selfPubKey: () => 'me', pairRequestAllowed: async () => false, addCirclePeer: async () => {},
+      notUnderstood: { noteAnswer: () => null, answerFor: () => null }, ourWire: () => 1, peerSend: async () => {},
+      heldCircleAsk: { heard: async (c, from) => { seen.push(['heard', c, from]); return false; } },
+    })((env) => { seen.push(['router', env.payload.type]); return { ok: true }; });
+    expect(receive({ from: 'p1', payload: { type: 'post', circleId: 'c1' } })).toEqual({ ok: true });
+    expect(receive({ from: 'p2', payload: { type: 'msg', groupId: 'g1' } })).toEqual({ ok: true });
+    expect(receive({ from: 'p3', payload: { type: 'dm' } })).toEqual({ ok: true });   // names no circle: not handed
+    expect(seen).toEqual([['heard', 'c1', 'p1'], ['router', 'post'], ['heard', 'g1', 'p2'], ['router', 'msg'], ['router', 'dm']]);
   });
 });

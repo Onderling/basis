@@ -1200,9 +1200,17 @@
       "text": "Daar kwam ik ook met de assistent niet uit. Kies eventueel een onderwerp:",
       "doc": "Task #13 Phase 2 — the assistant ran but produced no usable answer; fall back to the fixed topics."
     },
+    "llm_refused": {
+      "text": "Het taalmodel van de assistent weigert de vraag nu. Probeer het later nog eens.",
+      "doc": "Help circle, after \"yes, forward it\": the model route answered with a refusal (a wrong or expired key, a spent limit, a model it does not serve: a 4xx). Chosen by forwardHelpQuestion."
+    },
+    "llm_slow": {
+      "text": "De assistent deed er te lang over om te antwoorden. Probeer het zo nog eens.",
+      "doc": "Help circle, after \"yes, forward it\": the model route did not answer in time. Chosen by forwardHelpQuestion."
+    },
     "llm_unavailable": {
       "text": "De assistent is nu niet bereikbaar. Probeer het later nog eens.",
-      "doc": "Task #13 Phase 2 — the assistant route errored/was unreachable."
+      "doc": "Help circle, after \"yes, forward it\": the assistant route could not be reached (no answer, or the provider's own failure). Chosen by forwardHelpQuestion."
     }
   },
   "recipeApply": {

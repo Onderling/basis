@@ -10,7 +10,7 @@
 
 import { buildCircleLlmProviders } from './circleLlmProviders.js';
 import { buildCircleEmbedProviders } from './circleEmbedProviders.js';
-import { CIRCLE_LLM_ROUTE_PRESETS, isConfidentialPreset } from './circleLlmRoutes.js';
+import { CIRCLE_LLM_ROUTE_PRESETS, isConfidentialPreset, presetModelHint } from './circleLlmRoutes.js';
 import { assertConfidentialRouteSafe, isLoopbackBase } from '@onderling/llm-client/routeSafety';
 import { resolveCircleLlm } from './llmPicker.js';
 
@@ -67,7 +67,8 @@ export function buildUserLlmRuntime(userCfg, { env = {} } = {}) {
     const k = keyForMode(mode);
     llmProviders = buildCircleLlmProviders({
       [`${k}BaseUrl`]: userCfg.llmBaseUrl,
-      [`${k}Model`]:   userCfg.llmModel || undefined,
+      // an empty model field: the preset's own model (Privatemode's on a confidential preset), never the Ollama default
+      [`${k}Model`]:   userCfg.llmModel || presetModelHint(userCfg.preset) || undefined,
       apiKey:          userCfg.apiKey || null,
       timeoutMs:       env.timeoutMs,
       // the prompt-cache salt on every route that may be Privatemode behind an address (local: a proxy on a box; the

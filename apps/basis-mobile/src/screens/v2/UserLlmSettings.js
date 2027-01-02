@@ -10,7 +10,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { t } from '../../core/localisation.js';
 import { useTheme } from './themeContext.js';
 import ThemedTextInput from './ThemedTextInput.js';   // every text input's colours come from the theme (lint-themed-inputs)
-import { USER_LLM_PRESETS as PRESETS, isConfidentialPreset, presetChoiceNoteKey, presetAttestationKey, presetAddressPlaceholder } from '../../../../basis/src/v2/circleLlmRoutes.js';
+import { USER_LLM_PRESETS as PRESETS, isConfidentialPreset, presetChoiceNoteKey, presetAttestationKey, presetAddressPlaceholder, presetModelHint } from '../../../../basis/src/v2/circleLlmRoutes.js';
 
 export default function UserLlmSettings({ current = {}, onSave, validate }) {
   const theme = useTheme();
@@ -73,7 +73,7 @@ export default function UserLlmSettings({ current = {}, onSave, validate }) {
       {cfg.preset !== 'off' && (
         <View>
           {field('llmBaseUrl', 'circle.userLlm.llmBaseUrl', { placeholder: presetAddressPlaceholder(cfg.preset, t) })}
-          {field('llmModel', 'circle.userLlm.llmModel', { placeholder: 'qwen2.5:7b-instruct' })}
+          {field('llmModel', 'circle.userLlm.llmModel', { placeholder: presetModelHint(cfg.preset) })}
           {field('embedBaseUrl', 'circle.userLlm.embedBaseUrl', { placeholder: t('circle.userLlm.embedBaseUrl_ph') })}
           {field('embedModel', 'circle.userLlm.embedModel', { placeholder: 'qwen3-embedding-4b' })}
           {field('apiKey', 'circle.userLlm.apiKey', { secure: true })}

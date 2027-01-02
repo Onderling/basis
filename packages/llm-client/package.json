@@ -16,7 +16,8 @@
     "./providers/ollama-embed": "./src/providers/ollama-embed.js",
     "./providers/mockEmbeddings": "./src/providers/mockEmbeddings.js",
     "./providers/privatemode": "./src/providers/privatemode.js",
-    "./providers/reasoning": "./src/providers/reasoning.js"
+    "./providers/reasoning": "./src/providers/reasoning.js",
+    "./providers/privatemodeModel": "./src/providers/privatemodeModel.js"
   },
   "scripts": {
     "test": "vitest run",

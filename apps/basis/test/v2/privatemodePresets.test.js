@@ -5,12 +5,14 @@
  * why. Both are confidential routes, so the guard holds for both: B's own-machine address is accepted only on the
  * person's word that it is their machine with the proxy (the same `attestation` the guard already takes).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import en from '../../src/locales/circle.en.json' with { type: 'json' };
 import nl from '../../src/locales/circle.nl.json' with { type: 'json' };
 import {
   USER_LLM_PRESETS, isConfidentialPreset, presetAddressHint, presetAddressPlaceholder, presetChoiceNoteKey, presetAttestationKey,
+  presetModelHint, buildProvidersFromRoutes, resolveRoutePreset,
 } from '../../src/v2/circleLlmRoutes.js';
+import { PRIVATEMODE_DEFAULT_MODEL } from '@onderling/llm-client/providers/privatemodeModel';
 import { validateUserLlmConfig, buildUserLlmRuntime, circleRoutesOf } from '../../src/v2/userLlmRuntime.js';
 import { normalizeUserLlmDefault } from '../../src/v2/userLlmDefault.js';
 
@@ -68,5 +70,21 @@ describe('the two Privatemode presets', () => {
   it('A as before: the proxy on this device passes without a word', () => {
     expect(validateUserLlmConfig({ preset: A, llmBaseUrl: presetAddressHint(A) })).toBeNull();
     expect(buildUserLlmRuntime({ preset: A, llmBaseUrl: presetAddressHint(A) }).confidential).toBe(true);
+  });
+});
+
+describe('an empty model field on a Privatemode preset', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('the form shows Privatemode\'s default model (not the Ollama one), and only where a preset has one', () => {
+    expect(presetModelHint(A)).toBe(PRIVATEMODE_DEFAULT_MODEL);
+    expect(presetModelHint(B)).toBe(PRIVATEMODE_DEFAULT_MODEL);
+    expect(presetModelHint('openai-compatible')).toBe('');
+  });
+  it('a circle route on the preset with an empty model sends what the form shows', async () => {
+    const seen = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => { seen.push(JSON.parse(init.body).model); return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }); }));
+    const providers = buildProvidersFromRoutes([resolveRoutePreset(A, { baseUrl: presetAddressHint(A), model: '' })]);
+    await Object.values(providers)[0].invoke({ system: 's', messages: [{ role: 'user', content: 'q' }] });
+    expect(seen).toEqual([PRIVATEMODE_DEFAULT_MODEL]);
   });
 });

@@ -71,7 +71,7 @@ import {
 } from '../../../../basis/src/v2/helpChat.js';
 // #38 — the DEDICATED help-answer LLM path (shared with web): a freeform layer-2 ask is ANSWERED, grounded
 // in the kaartjes, instead of routed through the tool-selection prompt (→ null → fallback).
-import { answerHelpViaLlm } from '../../../../basis/src/v2/help/helpLlm.js';
+import { answerHelpViaLlm, forwardHelpQuestion } from '../../../../basis/src/v2/help/helpLlm.js';
 import { helpCardsDeck as helpDeck } from '../../../../basis/src/v2/help/helpCards.js';   // the site's cards + the app's how-to cards
 import { makePickerFetcher } from '../../../../basis/src/forms/pickerChoices.js';
 import OpPageModal from './OpPageModal.js';
@@ -210,6 +210,8 @@ function CircleDetail({
   readMembershipStatements = null,
   // The members this device has no address for past the re-tell window (one function, not the bundle): said on their row.
   unreachableMembersOf = null,
+  // The act strip's follow-by-hand (`bundle.actState.track`): the help forward's wait shows there (one function, not the bundle).
+  trackAct = null,
   eventLog,
   circles = [],
   recipeStore = null, circleStoreFor = null, onCircleChanged = null, onPinboardEvent, emitMemberProps, disclosureShareMemo = null, resealMediaForCircle = null, profilePicture = null, coreIdentity = null,
@@ -1508,18 +1510,17 @@ function CircleDetail({
 
   // Layer-2 execution — forward the query through the consent-gated route; badge the provenance for the
   // ACTUAL route (#37). A null/failed answer is surfaced HONESTLY (never faked) + the set topics.
+  // What the bubble says is decided in shared code (forwardHelpQuestion, web parity); the act strip shows the wait.
   const runHelpLlm = useCallback(async (query) => {
-    let reply = null;
-    try { reply = await circleHelpLlm.answer(query); }
-    catch { appendCircleMessage({ actor: 'bot', text: t('circle.help.llm_unavailable') }); return; }
-    if (reply) {
-      const { badgeKey } = helpLlmLabelKeys({ confidential: circleHelpLlm.confidential() });
-      appendCircleMessage({ actor: 'bot', text: reply, provenance: t(badgeKey) });
-      return;
-    }
-    appendCircleMessage({ actor: 'bot', text: t('circle.help.llm_no_answer') });
-    postHelpTopicChips();
-  }, [circleHelpLlm, appendCircleMessage, postHelpTopicChips]);
+    const out = await forwardHelpQuestion({
+      answer: (q) => circleHelpLlm.answer(q),
+      confidential: () => circleHelpLlm.confidential(),
+      trackAct: typeof trackAct === 'function' ? trackAct : null,
+    }, query);
+    if (out.kind === 'answer') { appendCircleMessage({ actor: 'bot', text: out.text, provenance: t(out.badgeKey) }); return; }
+    appendCircleMessage({ actor: 'bot', text: t(out.textKey) });
+    if (out.kind === 'no_answer') postHelpTopicChips();
+  }, [circleHelpLlm, appendCircleMessage, postHelpTopicChips, trackAct]);
 
   // Answer a posted help message. HIT → the card + its transparency badge (deterministic, nothing leaves).
   // MISS → the consent card when an LLM is connected, else the honest set-topics.

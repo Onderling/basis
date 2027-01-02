@@ -2930,6 +2930,7 @@ export default function CircleLauncherScreen({
         selfProfileId={profileIdOfCircle(selected?.id)}
         selfIn={(cid) => { try { return bundle?.agent?.circleSelf?.(cid ?? null)?.webid ?? null; } catch { return null; } }}
         unreachableMembersOf={(cid) => Promise.resolve(bundle?.agent?.unreachableMembersOf?.(cid) ?? [])}
+        trackAct={(meta, p) => (bundle?.actState?.track ? bundle.actState.track(meta, p) : p)}
         circle={selected}
         deliveryStateMap={deliveryStateMap}
         registerCircleBotSink={registerCircleBotSink}

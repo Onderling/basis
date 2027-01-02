@@ -2307,6 +2307,37 @@ to yank — when it names a member of a multi-owner set, only that one is remove
 single-owner set — the whole set clears (→ `computeStatus` returns `open`),
 EXACTLY today's single-owner revoke (parity preserved).
 
+### `hasOpenSubmission`
+
+**Kind:** function · **Import:** `hasOpenSubmission` from `'@onderling/item-store'`
+
+```js
+hasOpenSubmission(task)
+```
+
+Whether a task waits on a verdict: its last `submit` came after its last approve or reject.
+
+### `subtaskSpawnRefusal`
+
+**Kind:** function · **Import:** `subtaskSpawnRefusal` from `'@onderling/item-store'`
+
+```js
+subtaskSpawnRefusal({ parent, actor, isAdminish = false } = {})
+```
+
+WHO MAY ADD A SUBTASK UNDER `parent`, asked once: the tasks app's `addSubtask` refuses by it, and a screen offers
+"+ add" under a task only where it answers null. The parent's assignee, its master (`master ?? addedBy`) or an
+admin/coordinator may; a done parent takes none; a submitted one takes one only from its assignee (the others
+propose, `proposeSubtask`). Nobody known (`actor` empty) is nobody allowed. The verb's own capability gate
+(`canSpawnSubtask`, a confirmed claim) still binds at the write; this is the op's answer, which a screen can ask
+before the tap.
+
+**Parameters**
+
+- `a` `{ parent: object, actor: string|null|undefined, isAdminish?: boolean }`
+
+**Returns:** `null | 'parent-complete' | 'not-allowed' | 'parent-submitted'`
+
 ## `src/ulid.js`
 
 ### `ulid`

@@ -1,7 +1,8 @@
 // deploy/box — the updater, proven against a real git remote and a FAKE docker (a script on PATH that
 // records every call and whose health answer we control). What is proven: a box with nothing new does
 // nothing; a new commit on the release branch is checked out, built, started and recorded; a red health
-// gate rolls back to the previous sha and records that; HOLD freezes; a RESET tag is refused.
+// gate rolls back to the previous sha and records that; HOLD freezes; a RESET tag is refused; a repo that tags its
+// releases is taken only at a tag.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -175,6 +176,96 @@ test('a release that declares a data break is refused like a RESET tag, before a
   const next = b.commit('v7');
   assert.equal(b.run().status, 0);
   assert.equal(b.headOfBox(), next, 'a release after the break is taken as any');
+});
+
+test('a repo that tags its releases: an untagged head is not taken until its tag is there, and RESET is read from that tag', () => {
+  // 2026-12-30, v0.1.88: release.sh merges into live, THEN pushes the annotated tag; a box that looked in between saw no
+  // tag, so no RESET, and updated. At the alpha no tester's box has a HOLD: the box itself waits for the tag.
+  const b = makeBox();
+  const tagged = b.commit('v2', 'v0.2.0');
+  b.run({ FORCE: '1' });
+  assert.equal(b.headOfBox(), tagged);
+  const log = () => readFileSync(join(b.box, 'box.log'), 'utf8');
+  // the merge lands, the tag is not pushed yet
+  const merge = b.commit('v3 the release merge');
+  assert.equal(b.run().status, 0);
+  assert.equal(b.headOfBox(), tagged, 'an untagged live head was taken');
+  assert.match(log(), /not tagged yet — waiting for its tag/);
+  const said = () => (log().match(/waiting for its tag/g) ?? []).length;
+  assert.equal(b.run().status, 0);
+  assert.equal(said(), 1, 'the wait is said once, not every minute');
+  assert.ok(!existsSync(join(b.box, '.refused-mono')), 'a wait is not a refusal');
+  // the annotated tag goes on: it says RESET, so it is refused, not taken
+  sh('git', ['-C', b.work, 'tag', '-a', 'v0.3.0', '-m', 'v0.3.0 RESET: the stores start fresh']);
+  sh('git', ['-C', b.work, 'push', '-q', '--tags', 'origin', 'live']);
+  assert.equal(b.run().status, 0);
+  assert.equal(b.headOfBox(), tagged, 'RESET read from the tag: held');
+  assert.match(log(), /tagged RESET/);
+  assert.equal(b.run({ ALLOW_RESET: '1' }).status, 0);
+  assert.equal(b.headOfBox(), merge, 'ALLOW_RESET applies it');
+  assert.equal(b.state().repos.mono.tag, 'v0.3.0');
+  // a plain release: waits for its tag, then is taken at once
+  const plain = b.commit('v4');
+  assert.equal(b.run().status, 0);
+  assert.equal(b.headOfBox(), merge);
+  sh('git', ['-C', b.work, 'tag', '-a', 'v0.4.0', '-m', 'v0.4.0: a plain one']);
+  sh('git', ['-C', b.work, 'push', '-q', '--tags', 'origin', 'live']);
+  assert.equal(b.run().status, 0);
+  assert.equal(b.headOfBox(), plain, 'taken once tagged');
+  // a tag that never comes: after TAG_WAIT the box says so once (log + alert line), and still does not take it
+  b.commit('v5 never tagged');
+  assert.equal(b.run().status, 0);
+  assert.equal(b.run({ TAG_WAIT: '0' }).status, 0);
+  assert.match(log(), /still not tagged after/);
+  assert.equal(b.headOfBox(), plain);
+  // by hand, an operator may take it anyway
+  assert.equal(b.run({ ALLOW_UNTAGGED: '1' }).status, 0);
+  assert.notEqual(b.headOfBox(), plain, 'ALLOW_UNTAGGED takes it');
+});
+
+test('a repo that has never tagged a release (a partner repo) is updated untagged, as before, and the box says so once', () => {
+  const b = makeBox();
+  b.run({ FORCE: '1' });
+  const next = b.commit('v2');
+  assert.equal(b.run().status, 0);
+  assert.equal(b.headOfBox(), next);
+  // a clone that lost its tags would read the same: the judgement is said, once, so it is not made in silence
+  const said = () => (readFileSync(join(b.box, 'box.log'), 'utf8').match(/no release tag reachable/g) ?? []).length;
+  assert.equal(said(), 1);
+  b.commit('v3');
+  assert.equal(b.run().status, 0);
+  assert.equal(said(), 1, 'said once, not at every update');
+});
+
+test('a box that was offline across a RESET release and a plain one after it does not jump over the RESET', () => {
+  const b = makeBox();
+  b.commit('v2', 'v0.2.0');
+  b.run({ FORCE: '1' });
+  const before = b.headOfBox();
+  b.commit('v3'); sh('git', ['-C', b.work, 'tag', '-a', 'v0.3.0', '-m', 'v0.3.0 RESET: the stores start fresh']);
+  const v4 = b.commit('v4', 'v0.4.0');
+  assert.equal(b.run().status, 0);
+  assert.equal(b.headOfBox(), before, 'the RESET on the release in between was skipped');
+  assert.match(readFileSync(join(b.box, 'box.log'), 'utf8'), /tagged RESET \(v0\.3\.0\)/);
+  assert.equal(b.run({ ALLOW_RESET: '1' }).status, 0);
+  assert.equal(b.headOfBox(), v4);
+});
+
+test('a fetch that fails every tick (a moved tag) is alerted once after FETCH_FAIL_ALERT tries, not in silence', () => {
+  const b = makeBox();
+  b.commit('v2', 'v0.2.0');
+  b.run({ FORCE: '1' });
+  // the tag is moved on the remote: the box's `fetch --tags` refuses to clobber its own copy, every minute
+  b.commit('v3');
+  sh('git', ['-C', b.work, 'tag', '-f', '-a', 'v0.2.0', '-m', 'v0.2.0 moved']);
+  sh('git', ['-C', b.work, 'push', '-q', '-f', '--tags', 'origin', 'live']);
+  const said = () => (readFileSync(join(b.box, 'box.log'), 'utf8').match(/fetch has failed 2 times in a row/g) ?? []).length;
+  b.run({ FETCH_FAIL_ALERT: '2' });
+  assert.equal(said(), 0, 'one failure is not alerted');
+  b.run({ FETCH_FAIL_ALERT: '2' });
+  assert.equal(said(), 1, 'the second failure in a row is');
+  b.run({ FETCH_FAIL_ALERT: '2' });
+  assert.equal(said(), 1, 'and only once');
 });
 
 test("the box's data-break pattern is release:check's (one rule, one place)", async () => {

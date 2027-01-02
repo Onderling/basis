@@ -141,6 +141,13 @@ export function serveMembersOnly(agent) {
       if (!may) console.info(`[catch-up] not served: the asker is no live address in ${circleId}`);
       return may;
     },
+    // an ask-back is answered as the address it arrived at, never as one this device RETIRED: then as the present one
+    answerAsFor: (circleId, to) => {
+      let retired = true;
+      try { retired = agent?.ownAddressRetired?.(circleId, to) === true; } catch { retired = true; }
+      if (!retired) return to;
+      try { return agent?.circleAddressFor?.(circleId) ?? null; } catch { return null; }
+    },
   };
 }
 

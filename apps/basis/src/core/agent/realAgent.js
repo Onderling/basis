@@ -7182,6 +7182,11 @@ export async function createRealHouseholdAgent(opts = {}) {
     try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { rows = []; }
     return rosterRowNaming(rows, [address, (() => { try { return sa.resolver?.pubKeyForAddr?.(address) ?? null; } catch { return null; } })()].filter(Boolean));
   }
+  /** `memberRowOf`, as the doors ask it: null for a key the circle door refuses as a retiring row's canonical key */
+  async function memberRowAtTheDoor(circleId, address) {
+    try { if (circleSenders.refusesAsRetiringRow(circleId, address)) return null; } catch { return null; }
+    return memberRowOf(circleId, address);
+  }
   async function keptContactOf(address, self = null) {   // `self`: that persona's own contacts only
     if (typeof address !== 'string' || !address) return null;
     let rows = [];
@@ -9369,6 +9374,10 @@ export async function createRealHouseholdAgent(opts = {}) {
     isMemberOf: async (circleId, address) => !!(await memberRowOf(circleId, address)),
     // THAT member's roster row (null: not a member here): a door that answers one member alone needs its webid
     memberRowOf: (circleId, address) => memberRowOf(circleId, address),
+    // …as the doors that take a circle's traffic from a SENDER ask it (a broadcast at the person key: the recipe and media
+    // doors): also null for a key the circle door refuses as the canonical key of a row that retired an address
+    // (circleSenderAuthorization.js). Not for a webid: a row's webid can be the same string as its canonical key.
+    memberRowAtTheDoor: (circleId, address) => memberRowAtTheDoor(circleId, address),
     // is this address one of this person's own devices (this one, or a sibling on any self's device list)?
     isOwnDevice: async (address) => {
       if (typeof address !== 'string' || !address) return false;
@@ -10441,6 +10450,8 @@ export async function createRealHouseholdAgent(opts = {}) {
     readCircleRosterFirst: (circleId) => readCircleRosterFirst(circleId),
     /** A membership change landed: record again who may speak there, never the peer bindings (why: circleLanes `membershipLanded`). */
     rereadCircleSenders: (circleId) => rereadCircleRoster(circleId),
+    // did this device retire that address of its own there (speakAsHeard.js): an ask-back is never answered as it
+    ownAddressRetired: (circleId, address) => speakAsHeard.isRetired(circleId, address),
     mayServeCircle: async (from, circleId) => circleSenders.maySpeakIn(circleId, from) || (await siblingsFor({ circleId })).includes(from),   // circleLanes `serveMembersOnly`
     /** Diagnostics for `/security-status`: how strong this device's membership check actually is. */
     circleSenderAuthorization: () => ({

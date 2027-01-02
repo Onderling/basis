@@ -40,6 +40,7 @@ import { openSealed, newPod } from './support/restoredOwner.js';
 import { onAnnouncementBuilt } from './support/watchAnnouncement.js';
 import { ownAnnouncementFor, CIRCLE_ADDRESS_ANNOUNCE_KIND } from '../src/v2/circleAddressAnnounce.js';
 import { MEMBERSHIP_BROADCAST } from '../src/v2/membershipRail.js';
+import { senderIsMemberOf } from '../src/v2/circleMediaFan.js';
 
 const log = () => new EventLog({ initial: [], muted: [] });
 const live = (row) => [row?.circleAddress, ...(row?.circleAddresses ?? [])].filter(Boolean);
@@ -168,7 +169,17 @@ async function cutOffInACircleOfTwo() {
       });
       return { to, stop: untap };
     };
-    return { announceNext, retireFirst, askAcross, handOn, ends, sendsOfBToA, close };
+    /** What B's doors make of the canonical key on its row of A (the one every device of A holds, a lost one too). */
+    const canonicalOfA = async () => {
+      const key = (await rowOfA())?.pubKey ?? null;
+      return {
+        key,
+        served: key ? await B.agent.mayServeCircle(key, G) : null,
+        // the member check of the doors that take a circle broadcast at the person key (recipes, circle files)
+        member: key ? await senderIsMemberOf(B.agent)(G, key) : null,
+      };
+    };
+    return { announceNext, retireFirst, askAcross, handOn, ends, sendsOfBToA, canonicalOfA, close };
   } catch (err) { await close(); throw err; }
 }
 
@@ -210,6 +221,21 @@ describe('a retirement folded before what the old address still carried: the sam
     const s = await cutOffInACircleOfTwo();
     try {
       await s.retireFirst();
+      expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
+      await s.ends();
+    } finally { await s.close(); }
+  }, 300_000);
+
+  // THE ROW'S CANONICAL KEY IN Y: B's row of A names the retired address and no live one. That key is on every device of
+  // A, a lost one too: B serves it no lane and takes nothing from it as a member's, at the circle door nor at the doors
+  // that take a circle broadcast at the person key. A's present device still comes back, as its next address.
+  it('Y, the retirement first: the canonical key of A\'s row is served nothing and is no member until the next address folds', async () => {
+    const s = await cutOffInACircleOfTwo();
+    try {
+      await s.retireFirst();
+      const y = await s.canonicalOfA();
+      expect(typeof y.key, 'the scene: B\'s row of A carries a canonical key').toBe('string');
+      expect({ served: y.served, member: y.member }, 'in Y').toEqual({ served: false, member: false });
       expect(s.handOn(), 'nothing waited at the relay').toBeGreaterThan(0);
       await s.ends();
     } finally { await s.close(); }

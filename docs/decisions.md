@@ -2676,6 +2676,9 @@ person's next address, admitted by the retire ceremony (it takes the phrase, whi
 forked, so what it signs counts. Votes are still discounted by the person's ref (`disputed`). A fork the roster fold
 sees still removes the author there (2026-09-25, 2026-12-04).
 
+*Amended 2027-01-02, see "A retirement cuts the future at once; the cut of the past waits while its chain has a gap":
+while the chain back to the named end has a gap, arrival position stands in.*
+
 **A statement of the phrase is not the key's act (2026-12-24):** a retirement (`address-revoke`) and a person key bind by
 the root's reveal, checked before the roster reads them, whoever's key signed the envelope. So a fork of that key does
 not take them away. Otherwise a lost phone, which holds the retired address's key, undid its own retirement with one
@@ -4431,6 +4434,8 @@ their own on the removing device, and none of those was left unnamed.
 **Alternatives:** *the proof for everything said:* takes away messages members already have. *A named limit only:* members end
 with different rules for good.
 
+*A limit added 2027-01-02, see "A retirement cuts the future at once; the cut of the past waits while its chain has a gap".*
+
 **Limits, named:** an act signed on the lost device that never reached the removing device stops counting. A forged one that did
 reach it before the removal is named with the rest, and counts. When no earlier change is held here any more, the applied one
 stays until an admin's next. An item an admin's forged act had already changed or removed here is not put back.
@@ -4976,7 +4981,8 @@ Limits for a person: unchanged
 
 ## 2027-01-01 — The hold sends in the order the sends were asked, per peer address and per address of ours (Frits agreed, on the coordinator's advice)
 
-**Status:** decided; built with #2300.
+**Status:** decided; built with #2300. Two waits bounded with #2307; slots without order decided 2027-01-02, build pending
+(both added below).
 
 **Context:** a send that found a live route went out at once, ahead of messages this device still held for the same
 peer. A restarted device sent the retirement of its old address straight to a member while its rotation for that member,
@@ -4999,4 +5005,68 @@ refusal is owed its own fix (below), but a sender that knows the order it was as
 **Open:** the receiver still refuses for good a rotation said as an address whose retirement it folded first; owed as
 its own fix.
 
+**Added 2027-01-02 (Frits agreed, on the coordinator's advice):**
+- *A slot carries no order.* A slot is a send with a `holdKey`: a request that the next one under the same key replaces,
+  such as a catch-up request at start. It keeps no send waiting and is flushed beside the messages. Without this, held
+  catch-up requests went ahead of a person's own message at start, while their order means nothing.
+- *The two waits of the order are bounded* (`packages/secure-agent/src/createSecureAgent.js`). (1) If the stored outbox a
+  previous run left is not read within `secureAgent.outboxRestoreWaitMs` (30 s) of a start, sends and flushes go on
+  without it, with a warning in the log. Only then can a new message go ahead of one held from before the restart; what
+  the outbox holds joins the hold in its own place when the read comes. (2) A held message whose send does not finish
+  within `secureAgent.flushPutWaitMs` (2 min) stays held and the flush ends, as for a peer that does not answer; nothing
+  counts against the contact. Without a bound, a store or transport that never answers would keep every message waiting.
+  Neither is reached on the three shells today (their stores answer from memory, the relay's send is bounded); they are
+  for a host with a slow store or an unbounded transport.
+
 Limits for a person: unchanged
+
+---
+
+## 2027-01-02 — A retirement cuts the future at once; the cut of the past waits while its chain has a gap (Frits decided, on the coordinator's advice and a second opinion)
+
+**Status:** decided; build pending (ledger L2271).
+
+**Context:** a retirement (`address-revoke`) names the last statement of the old address that counts (its end). When a
+member folds the retirement before it holds that statement, the walk back along the old address's chain cannot reach it,
+and today everything the old address ever signed stops binding there. Seen with real agents: a member who was admin fell
+to member, others fell off her roster, her door admitted none of them, and she made a key version of her own. It heals only
+when an ask-back brings the missing piece. The cause: the statement was signed in a session cut off before its fan ended
+(the re-key of 2026-12-24, "A re-key says both facts before it moves"), and at the next start only the retirement was said
+again. Order in transit is not the sender's either (2027-01-01, above), so a fix at the sender alone does not close it.
+
+**Decision:**
+- The retirement takes effect at once for the FUTURE: nothing the old address sends after it counts. The 2026-12-07 rule
+  ("A re-key says the next address on the membership lane, before it retires the old one": the retirement never waits) is
+  untouched.
+- Only the cut of its PAST waits. While the chain back to the named end has a gap (the end itself, or any link on the way,
+  is not held here), what a member already had from that address keeps counting by its arrival position, as a retirement
+  that names no end does. The device asks for the missing piece (the gap ask that exists; the retirement's end counts as a
+  parent for it). Once the gap is closed, the chain alone decides again, and what is not on it stops counting, as before.
+- A statement of the old address that arrives after the retirement has no position, so during the gap nothing new of that
+  address is taken, except the named end and what the chain then shows below it.
+- No standing rule "no new key version in that state". First seen whether the double key goes away by itself with this
+  rule.
+- The sender says again everything the old address signed in the cut-off session, ahead of the retirement, not only its
+  last statement.
+
+**Amends:** the 2026-12-24 paragraph of the 2026-12-06 entry ("A forked key's acts on others count only from before its
+fork"): arrival order is never the cut where the chain can say; it stands in only while a statement the retirement names is
+missing, and ends by itself. **A limit added to** 2026-12-26, "What a retired address decided for others counts only when it
+is proven": during the gap, an act on others (a rules change, an admission, a removal, a role) that already reached a member
+counts there by position, though it is not proven. That entry's own line "a retirement that names no end proves nothing
+either way, and keeps the position rule" now also covers an end that is named and not held yet.
+
+**Alternatives / why:** *the sender fix alone:* the statement may exist on one device only, and that device may never start
+again (the very case 2026-12-24 was written for); a relay that holds back one frame would still collapse a member's roster.
+*"What the old address signed keeps binding until the end arrives", whenever:* a holder of the lost key could sign new
+statements after the retirement and have them bind wherever the end is missing. *Hold the retirement until its end is
+here:* breaks 2026-12-07 (a retirement is stalled by withholding one message), and a lost end keeps the lost device a member
+for good. *The gap read as "the end is not held" only:* a cut-off session can leave two statements unsaid, and the roster
+would collapse again when the end lands and its parent is still missing.
+
+**Limits, named:** members can hold different rosters while the gap lasts, and for good where the end was lost with its only
+holder. What the lost key signed and delivered to a member before the retirement reached them keeps counting there until the
+gap closes, also an act on others. It gains nothing new: what arrives after the retirement does not count. The limits page
+says this under its heading when it is built.
+
+**Limits for a person:** changed, Remove a lost device

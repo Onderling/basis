@@ -142,8 +142,16 @@ describe('the replace ceremony — her phone is gone, the new one carries on', (
       try { return currentGroupKey(readKeyChain(A2.keyEventStore.list(GROUP), { groupId: GROUP, opener: makeOpener(A2.agent.circleSealingKeyPairFor(GROUP).privateKey) })) ? true : null; } catch { return null; }
     }, { timeout: 20000, step: 300 });
     expect(canSeal, `the new phone holds no key to seal with — closed: ${JSON.stringify(A2.agent.spineClosedCircles?.())}, waiting: ${JSON.stringify(await A2.agent.spineOutboxWaiting?.())}`).toBe(true);
+    // the version it is sealed with: the one the new phone holds as current now
+    const sealedAt = Math.max(...readKeyChain(A2.keyEventStore.list(GROUP), { groupId: GROUP, opener: makeOpener(A2.agent.circleSealingKeyPairFor(GROUP).privateKey) }).map((c) => c.version));
     const afterEnv = await postSealed({ admin: A2, members: [B, A], groupId: GROUP, text: after });
     await until(() => B.sealedContent.length >= 2);
+    // the post and the rotation reach Bram by two roads, in either order: he reads it once he HOLDS that version (the app
+    // holds a sealed post until then, sealHold.js); a wait for the post alone read it before the key, under load
+    const held = await until(() => {
+      try { return readKeyChain(B.keyEventStore.list(GROUP), { groupId: GROUP, opener: makeOpener(B.agent.circleSealingKeyPairFor(GROUP).privateKey) }).some((c) => c.version === sealedAt) ? true : null; } catch { return null; }
+    }, { timeout: 30000, step: 200 });
+    expect(held, `Bram holds the version the post is sealed with (v${sealedAt}); he holds ${JSON.stringify(B.keyEventStore.list(GROUP).map((e) => e.version))}`).toBe(true);
     expect(readSealed(B, afterEnv, GROUP), 'Bram reads what comes next').toBe(after);
     let lostRead = null; try { lostRead = readSealed(A, afterEnv, GROUP); } catch { lostRead = null; }
     expect(lostRead, 'the lost phone read what came after the re-key').not.toBe(after);

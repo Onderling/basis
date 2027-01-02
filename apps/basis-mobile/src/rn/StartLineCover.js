@@ -14,7 +14,7 @@
  * unseen can be pressed); from START_LINE_TAPS_FROM in the move they pass. Paint only.
  *
  * One hand-over: Android's start (the splash, then the window behind the app) draws the logo at START_LOGO_PHONE_DISC
- * on the display's centre, with the status bar see-through; the cover's first frame draws the same logo at the same
+ * on the display's centre, with the status bar see-through (its line cut by the ring, startLogo's mask); the cover's first frame draws the same logo at the same
  * size and centre (the display's, never its measured place: startCoverPlace.js), so nothing moves when it takes over. The move itself is transform and opacity only, so it runs on the native driver and does not wait
  * for the JS thread, which is busiest exactly then (the first tab mounting, the stores opening).
  */
@@ -136,14 +136,14 @@ export function StartLineCover() {
   // the logo where Android's start drew it: its one size, on the display's centre, in the cover's own points
   const place = startCoverPlace({ display: Dimensions.get('screen'), window: Dimensions.get('window'), box, barTop: state.barTop });
   const at = { width: place.width, height: place.height, disc: START_LOGO_PHONE_DISC, centreX: place.centreX, centreY: place.centreY };
-  const { disc, line } = startLogo(at);
+  const { disc, line, mask } = startLogo(at);
   // the line is drawn once, in its place in the logo; the move scales and shifts it (both on the native driver). The
   // tracks are attached from the first frame (at 0 they are the logo as it stands), so the landing only starts them.
   // Kept per screen size, so a render during the move attaches no new nodes.
   const widthNow = Math.round(at.width);
   const builtFor = trackWidth.current.frozen ?? widthNow;
   trackWidth.current.attached = builtFor;
-  const { lineMove, inkOpacity, discOpacity, coverOpacity } = useMemo(() => {
+  const { lineMove, inkOpacity, discOpacity, maskOpacity, coverOpacity } = useMemo(() => {
     const tracks = startLineTracks({ ...at, width: builtFor });
     const along = (name) => progress.interpolate({ inputRange: tracks.inputRange, outputRange: tracks[name] });
     return {
@@ -155,6 +155,7 @@ export function StartLineCover() {
       ],
       inkOpacity: along('ink'),   // the ink fades to the bar's hairline colour under it
       discOpacity: along('disc'),
+      maskOpacity: along('mask'),   // the logo's line as it shows, cut by the ring; it fades under the line grown out
       coverOpacity: along('cover'),
     };
   }, [builtFor, progress, barTopValue]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -165,6 +166,12 @@ export function StartLineCover() {
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme.color.paper, opacity: coverOpacity }]} />
       <Animated.View style={{ position: 'absolute', left: disc.left, top: disc.top, width: disc.size, height: disc.size, borderRadius: disc.size / 2,
         borderWidth: 1, borderColor: theme.color.line, opacity: discOpacity }} />
+      {/* the logo's line as it shows: a band across the ring's inside, clipped to that circle, so its ends follow the ring */}
+      <Animated.View style={{ position: 'absolute', left: mask.left, top: mask.top, width: mask.size, height: mask.size, borderRadius: mask.size / 2,
+        overflow: 'hidden', opacity: maskOpacity }}>
+        <View style={{ position: 'absolute', left: mask.band.left - mask.left, top: mask.band.top - mask.top, width: mask.band.width, height: mask.band.height,
+          backgroundColor: theme.color.ink }} />
+      </Animated.View>
       <Animated.View style={{ position: 'absolute', left: line.left, top: line.top, width: line.width, height: line.height,
         backgroundColor: theme.color.line, transform: lineMove }}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: theme.color.ink, opacity: inkOpacity }]} />

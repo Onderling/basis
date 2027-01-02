@@ -1,8 +1,8 @@
 /**
  * The start of the app: the logo's line becomes the ground (start screen B, chosen 2026-12-24).
  *
- * Between pressing the icon and the first screen a person sees the logo: a disc with the line low in it. When the
- * first screen with the tab bar is ready, the disc lets go, its line runs out to both edges and sinks to where the bar
+ * Between pressing the icon and the first screen a person sees the logo: a disc with the line low in it, its ends cut by
+ * the circle. When the first screen with the tab bar is ready, the disc lets go, its line breaks out of it, runs out to both edges and sinks to where the bar
  * begins, thinning to the bar's own hairline; the cover over the screen goes, and the first screen stands on it. Half
  * a second, once per start. With the device set to reduce motion it does not move: the logo goes and the screen is
  * there.
@@ -45,7 +45,14 @@ export const START_LINE_TAPS_FROM = 0.8;
 /** The logo's proportions (its 72-point drawing): the line's top and height, and the chord it makes in the disc. */
 const LINE_TOP = 48 / 72;
 const LINE_HEIGHT = 6 / 72;
-const LINE_CHORD = 0.9;   // the line's width inside the disc, of the disc's width
+/**
+ * The moving line's width in the logo, of the disc's width: short enough that all four corners lie inside the ring on
+ * every disc size (72 to 120 points with its 1-point hairline), so at the start nothing of it shows outside the circle.
+ * In the logo it lies under the masked band (startLogo's `mask`), which draws the line with its ends cut by the ring.
+ */
+const LINE_CHORD = 0.82;
+/** The ring's hairline, in points: the mask is the disc inside it. */
+const RING = 1;
 /** The disc's diameter on a screen, of the screen's shorter side, and its bounds in points. */
 const DISC_OF_SIDE = 0.28;
 const DISC_MIN = 72;
@@ -177,7 +184,11 @@ export function startLogo({ width, height, disc: fixed, centreX = width / 2, cen
   const disc = { left: centreX - d / 2, top: centreY - d / 2, size: d };
   const lineWidth = d * LINE_CHORD;
   const line = { left: centreX - lineWidth / 2, top: disc.top + d * LINE_TOP, width: lineWidth, height: Math.max(2, d * LINE_HEIGHT) };
-  return { disc, line };
+  // the logo's line as it shows: a band across the ring's inside, cut by the ring (a shell clips it to a circle of
+  // `size`), so its ends follow the circle exactly (Frits 2027-01-02: the line starts masked by the circle)
+  const m = d - 2 * RING;
+  const mask = { left: centreX - m / 2, top: centreY - m / 2, size: m, band: { left: centreX - m / 2, top: line.top, width: m, height: line.height } };
+  return { disc, line, mask };
 }
 
 /**
@@ -203,14 +214,18 @@ export function startLineTracks({ width, height, disc, centreX, centreY }) {
     scaleY: frames.map((f) => f.line.height / line.height),
     ink: frames.map((f) => (f.tone === 'ink' ? 1 : 0)),
     disc: frames.map((f) => f.disc),
+    mask: frames.map((f) => f.mask),
     cover: frames.map((f) => f.cover),
   };
 }
 
 /**
  * The move, as keyframes a shell plays over START_LINE_MS. `at` runs from 0 to 1; each frame holds the line's box,
- * its tone (the text's colour, then on the ground the bar's own hairline colour), the disc's opacity and the cover's
- * opacity (the paper over the first screen). Between frames a shell eases.
+ * its tone (the text's colour, then on the ground the bar's own hairline colour), the disc's opacity, the masked band's
+ * (startLogo's `mask`) and the cover's opacity (the paper over the first screen). Between frames a shell eases.
+ * The line starts masked by the disc: the band, cut by the ring, is the logo's line while the ring fades; then the
+ * moving line (inside the ring until then, under the band) grows out of the circle to both edges, covering the band
+ * within a few percent of that stretch, and the band fades under it.
  * @param {{ width: number, height: number, barTop: number, disc?: number, centreX?: number, centreY?: number }} screen
  *   barTop: the tab bar's top edge, in points; disc and the centre as startLogo takes them
  */
@@ -219,10 +234,10 @@ export function startLineFrames({ width, height, barTop, disc, centreX, centreY 
   const out = { left: 0, top: line.top, width, height: line.height };
   const ground = { left: 0, top: barTop, width, height: 1 };
   return [
-    { at: 0, line: { ...line }, tone: 'ink', disc: 1, cover: 1 },
-    { at: 0.2, line: { ...line }, tone: 'ink', disc: 0, cover: 1 },
-    { at: 0.45, line: out, tone: 'ink', disc: 0, cover: 1 },
-    { at: START_LINE_TAPS_FROM, line: ground, tone: 'ink', disc: 0, cover: 0.6 },
-    { at: 1, line: { ...ground }, tone: 'line', disc: 0, cover: 0 },
+    { at: 0, line: { ...line }, tone: 'ink', disc: 1, mask: 1, cover: 1 },
+    { at: 0.2, line: { ...line }, tone: 'ink', disc: 0, mask: 1, cover: 1 },
+    { at: 0.45, line: out, tone: 'ink', disc: 0, mask: 0, cover: 1 },
+    { at: START_LINE_TAPS_FROM, line: ground, tone: 'ink', disc: 0, mask: 0, cover: 0.6 },
+    { at: 1, line: { ...ground }, tone: 'line', disc: 0, mask: 0, cover: 0 },
   ];
 }

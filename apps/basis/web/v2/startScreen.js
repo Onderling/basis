@@ -49,9 +49,10 @@ function play(bar) {
   const reducedMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const line = el.querySelector('.start-line__line');
   const disc = el.querySelector('.start-line__disc');
+  const mask = el.querySelector('.start-line__mask');
   const paperEl = el.querySelector('.start-line__paper');
   const barTop = bar?.getBoundingClientRect?.().top;
-  if (!startLinePlays({ reducedMotion }) || !line || !disc || !paperEl || typeof line.animate !== 'function' || !(barTop > 0)) {
+  if (!startLinePlays({ reducedMotion }) || !line || !disc || !mask || !paperEl || typeof line.animate !== 'function' || !(barTop > 0)) {
     el.remove();
     return;
   }
@@ -64,6 +65,8 @@ function play(bar) {
   // the line is placed by left/top/width/height from here on, not by the stylesheet's percentages
   line.animate(frames.map((f) => ({ offset: f.at, left: px(f.line.left - box.left), top: px(f.line.top - box.top), width: px(f.line.width), height: px(f.line.height), backgroundColor: TONE[f.tone] })), timing);
   disc.animate(frames.map((f) => ({ offset: f.at, opacity: f.disc })), timing);
+  // the logo's line as it shows, cut by the ring: it fades under the moving line once that has grown out of the circle
+  mask.animate(frames.map((f) => ({ offset: f.at, opacity: f.mask })), timing);
   // the cover takes taps while the paper hides the screen; once it fades, taps reach the screen the person now sees
   setTimeout(() => { el.style.pointerEvents = 'none'; }, START_LINE_MS * START_LINE_TAPS_FROM);
   const paper = paperEl.animate(frames.map((f) => ({ offset: f.at, opacity: f.cover })), timing);

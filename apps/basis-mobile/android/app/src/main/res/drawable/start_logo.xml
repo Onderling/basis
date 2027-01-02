@@ -2,7 +2,8 @@
 <!-- The start's logo as the phone draws it before the app runs. Android 12 and later draw a splash icon without a plate
      at 288dp for the 108-unit viewport (1dp = 0.375 units), whatever the drawing says; the window behind the app
      (ic_launcher_background) draws it at the same 288dp. The disc is START_LOGO_PHONE_DISC (108 points) of the shared
-     apps/basis/src/v2/startLine.js, with its 1-point hairline and the line low in it, so the app's first frame
+     apps/basis/src/v2/startLine.js, with its 1-point hairline and the line low in it, its ends cut by the ring's
+     inside (startLogo's mask: a 106-point circle), so the app's first frame
      (src/rn/StartLineCover.js) lies exactly over it; test/startLineCover.test.js pins the numbers. Colours: the Neutral
      look's ink and line, light or dark. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -10,5 +11,5 @@
     android:viewportWidth="108" android:viewportHeight="108">
   <path android:strokeColor="@color/start_line" android:strokeWidth="0.375"
       android:pathData="M54,33.9375a20.0625,20.0625 0,1 1,0 40.125a20.0625,20.0625 0,1 1,0 -40.125z"/>
-  <path android:fillColor="@color/start_ink" android:pathData="M35.775,60.75h36.45v3.375h-36.45z"/>
+  <path android:fillColor="@color/start_ink" android:pathData="M35.3063,60.75H72.6937A19.875,19.875 0,0 1,71.1026,64.125H36.8974A19.875,19.875 0,0 1,35.3063,60.75z"/>
 </vector>

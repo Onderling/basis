@@ -88,14 +88,23 @@ describe('the hand-over from Android\'s start to the cover does not move', () =>
     expect(near(dp(stroke), 1), `hairline ${dp(stroke)} dp`).toBe(true);
     expect(near(dp(r), disc.size / 2 - 0.5), `ring radius ${dp(r)} dp`).toBe(true);
 
-    const rect = xml.match(/fillColor="@color\/start_ink" android:pathData="M([\d.]+),([\d.]+)h([\d.]+)v([\d.]+)h-[\d.]+z"/);
-    expect(rect, 'the line as a rectangle').toBeTruthy();
-    const [x, y, w, h] = rect.slice(1).map(Number);
-    const centreX = W / 2; const centreY = H / 2;
-    expect(near(dp(x - 54), line.left - centreX), 'line left').toBe(true);
-    expect(near(dp(y - 54), line.top - centreY), 'line top').toBe(true);
-    expect(near(dp(w), line.width), 'line width').toBe(true);
-    expect(near(dp(h), line.height), 'line height').toBe(true);
+    // the line as the logo shows it: the band across the ring's inside, its ends arcs of the mask's circle (shared
+    // startLogo's mask), so nothing of it is outside the ring
+    const band = xml.match(/fillColor="@color\/start_ink" android:pathData="M([\d.]+),([\d.]+)H([\d.]+)A([\d.]+),([\d.]+) 0,0 1,([\d.]+),([\d.]+)H([\d.]+)A([\d.]+),([\d.]+) 0,0 1,([\d.]+),([\d.]+)z"/);
+    expect(band, 'the line as a band cut by the ring').toBeTruthy();
+    const [x0, y0, x1, r1, r1b, x2, y2, x3, r2, r2b, x4, y4] = band.slice(1).map(Number);
+    const centreY = H / 2;
+    const { mask } = startLogo({ width: W, height: H, disc: START_LOGO_PHONE_DISC });
+    for (const rr of [r1, r1b, r2, r2b]) expect(near(dp(rr), mask.size / 2), `mask radius ${dp(rr)} dp`).toBe(true);
+    expect(near(dp(y0 - 54), mask.band.top - centreY), 'band top').toBe(true);
+    expect(near(dp(y2 - 54), mask.band.top + mask.band.height - centreY), 'band bottom').toBe(true);
+    expect(y4).toBe(y0);
+    // every corner of the band lies on the mask's circle
+    for (const [px, py] of [[x0, y0], [x1, y0], [x2, y2], [x3, y2], [x4, y4]]) {
+      expect(Math.abs(Math.hypot(dp(px - 54), dp(py - 54)) - mask.size / 2) < 0.05, `corner ${px},${py} on the ring's inside`).toBe(true);
+    }
+    expect(line.top).toBeCloseTo(mask.band.top);
+    expect(line.height).toBeCloseTo(mask.band.height);
   });
 
   it('the cover draws the logo from the first frame, on the screen\'s centre, at the phone logo\'s one size', () => {
@@ -121,6 +130,8 @@ describe('the hand-over from Android\'s start to the cover does not move', () =>
     }
     expect(cover).toMatch(/translateY: Animated\.add\(along\(/);
     expect(cover).toMatch(/scaleX: along\(/);
+    expect(cover).toMatch(/maskOpacity: along\('mask'\)/);   // the logo's line cut by the ring (test/v2/startLineMasked.test.js)
+    expect(cover).toMatch(/borderRadius: mask\.size \/ 2,\s+overflow: 'hidden', opacity: maskOpacity/);
   });
 
   it('the status bar after the splash is the splash\'s: see-through over the paper, icons by light or dark, from the first native frame', () => {

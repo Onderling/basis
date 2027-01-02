@@ -15,16 +15,29 @@ test('the start\'s line lands on the bar after the first read, then the cover go
   // note each move the cover plays, and when (before any module runs)
   await page.addInitScript(() => {
     window.__startMoves = [];
+    window.__maskMoves = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function patched(frames, timing) {
       if (this.classList?.contains('start-line__line')) window.__startMoves.push(performance.now());
+      if (this.classList?.contains('start-line__mask')) window.__maskMoves.push(frames.map((f) => f.opacity));
       return animate.call(this, frames, timing);
     };
   });
   await page.goto('/');
+  // the logo's line starts cut by the ring: the band is clipped to the circle inside the disc
+  const mask = await page.locator('.start-line__mask').evaluate((el) => {
+    const cs = getComputedStyle(el); const box = el.getBoundingClientRect(); const disc = el.parentElement.querySelector('.start-line__disc').getBoundingClientRect();
+    return { overflow: cs.overflow, radius: cs.borderRadius, inset: (disc.width - box.width) / 2 };
+  });
+  expect(mask).toMatchObject({ overflow: 'hidden', radius: '50%', inset: 1 });
   await expect(page.locator('.circle-tabbar')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#start-line')).toHaveCount(0, { timeout: 10_000 });
   const moves = await page.evaluate(() => window.__startMoves);
   expect(moves.length, 'the line moved once (landed), not dropped by the wait').toBe(1);
+  // the masked band fades with the move, on the shared track (1 in the logo, 0 once the line is out)
+  const maskMoves = await page.evaluate(() => window.__maskMoves);
+  expect(maskMoves).toHaveLength(1);
+  expect(maskMoves[0][0]).toBe(1);
+  expect(maskMoves[0].at(-1)).toBe(0);
   expect(errs).toEqual([]);
 });

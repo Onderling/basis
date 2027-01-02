@@ -5206,3 +5206,47 @@ to that member. This applies only to a device on its own address; the persona's 
 keeps the old window until the rotation is said. A member who has heard nothing of the removal is helped by no rule.
 
 **Limits for a person:** changed, Remove a lost device
+
+## 2027-01-02 — Own devices are asked first, by device address, in every lane at every connect (Frits agreed, on the coordinator's advice and a second opinion)
+
+**Status:** decided; built with this entry. Amends 2026-10-25 ruling 3 (the roster seed: "a new own device pulls the
+membership lane from a sibling over the own-devices lane"): that pull is not only a new device's, and not only the
+membership lane's.
+
+**Context:** Frits, 2027-01-02: "many things should be exchanged by your own devices by default". The rule existed (the
+sitting of 2026-09-16: the person's device set is a standing peer of every channel, also as a catch-up target; the
+carrying index, "Between my own devices": "and ask them for theirs on connect") but was built only as the carry of a
+statement, sent once (`siblingCarry.js`), and as the pull of a device that becomes a persona's point. The ordinary connect
+pull asked other members only in the membership, governance and key lanes, and asked "own devices" at the own row's
+circle addresses in the content lanes. Since one address per persona (2026-10-31) those are the address every device of
+the persona shares, or a retired one: a device spoke to its own circle address as to a member, and was refused as the
+retired address it spoke from. A box that missed a carry (away longer than the relay keeps a message, or a receive that
+failed) saw nothing until a point move, and in a circle of one person with two devices nothing at all.
+
+**Decision:**
+- Every lane's catch-up (`JOIN_PULL_LANES`: membership, governance, keys, tasks, chat) asks its targets through ONE
+  function, `catchUpTargets`: first the person's other live devices of the circle's self, by DEVICE address, from the
+  device map (the agent's `ownDevicesIn`); then the other members at their per-circle addresses, as before.
+- At every connect and start pull, at a join, at a point move, in a held restore's ask: the same targets, so no caller
+  keeps an own-device list of its own.
+- The own row is never a target, and neither is this device's own circle address on any row. A device never speaks to
+  its own circle address as to a member (`speakAsHeard`): an own address is spoken to, if at all, from the current one.
+- Stays refused: every envelope signed by a retired circle address, the own row's too; nothing is asked at a retired
+  address; a device whose record is revoked, or that the person retired on a lane, is not in the device map and is not
+  asked. A sibling only carries: each lane judges every statement by its author, as from anyone.
+- The content lanes count an own device's answer as before: it ends the wait only when no other member can be asked.
+
+**Why:** the carry is sent once; without a pull from the siblings a device that missed it stays behind for as long as no
+other member happens to hold and serve the statement. A pull that every lane makes through one function cannot be
+forgotten by a new lane: a fitness test walks the lane registry.
+
+**Alternatives:** *(a) let the own row's circle addresses stand as the own-device route:* they are the device's own
+address since 2026-10-31. *(b) accept an own row's retired address as a sibling's:* rejected in #2303, a lost device holds it.
+*(c) carry more often instead of pulling:* a carry that fails is not known to have failed; the pull is what reconciles.
+
+**Limits, named:** which kinds of device count as own (a light device, a borrowed one) stays apart. The person-key rotation
+still vouches only the address the rotating device answers on; a kept device on an address of its own (a device-derived
+one from before one address per persona) is not vouched by it yet, because the rotating device cannot tell which circle
+address belongs to which sibling in its device map.
+
+**Limits for a person:** unchanged

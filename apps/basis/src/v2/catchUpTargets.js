@@ -3,20 +3,22 @@ export const liveAddressesOf = (row) => [...new Set([row?.circleAddress, ...(Arr
   .filter((a) => typeof a === 'string' && a);
 
 /**
- * catchUpTargets — WHERE A LANE'S CATCH-UP REQUEST GOES (2026-09-21).
+ * catchUpTargets — WHERE A LANE'S CATCH-UP REQUEST GOES. ONE function for every lane's connect pull (governance ·
+ * membership · keys · tasks · chat: `JOIN_PULL_LANES`, circleLanes.js), so no lane can ask differently.
  *
- * Every lane's reconnect kick (governance · membership · keys · tasks · chat) asks the circle's other members for
- * what this device missed, spoken as this circle's identity. Until today the kick walked `listGroupRoster`, whose
- * `addr` is the member's GLOBAL webid, so the request left for a global address — the member's device met it as a
- * stranger at its canonical door, answered the greeting canonically to a per-circle address, and the requester's
- * gate refused that answer (rightly: a canonical identity inside a circle). One refusal per join, every reconnect,
- * on every lane, logged as L110 in the share walk; and, with several devices registering the same profile address,
- * the request reached whichever of them registered last.
+ * OWN DEVICES FIRST, BY DEVICE ADDRESS (decisions 2027-01-02, "own devices are asked first"): the person's other live
+ * devices of the circle's self, from the device map (`ownDevices`, the agent's `ownDevicesIn`: a revoked record and a
+ * device the person retired on a lane are not in it), marked `own: true`. A sibling that missed the once-sent carry
+ * (siblingCarry.js) catches up from the other at the next connect, also in a circle with no other member. Since one
+ * address per persona (2026-10-31) the person's own row holds the address every device of the self shares, or an old
+ * one: the own row is never a target, and neither is this device's own circle address on any row (`ownAddress`). Asked
+ * there, a device spoke to its own address as to a member (the 2027-01-02 refusals of #2303).
  *
- * The fan already resolves a member the right way (`resolveMemberAddress`: circleAddress → … → webid, the global
- * rung behind the person's address-fallback setting). This is that ladder for the pull side, from the same derived
- * roster (`listGroupMembers`: `circleAddress` + the proven `circleAddresses` set), so the two cannot drift: the
- * member's per-circle addresses; never this device's own row; the global key only when the person allows it.
+ * THEN THE MEMBERS (2026-09-21): each other member's per-circle addresses, from the derived roster (`listGroupMembers`:
+ * `circleAddress` + the proven `circleAddresses` set), the same ladder the fan climbs (`resolveMemberAddress`), so the two
+ * cannot drift; the global key only when the person allows the address fallback. Until 2026-09-21 the kick walked
+ * `listGroupRoster`, whose `addr` is the member's GLOBAL webid: the member's device met it as a stranger at its canonical
+ * door, and the requester's gate refused the canonical answer.
  *
  * EVERY live address of a member, the primary first. A request to a primary whose device is gone (lost, not retired
  * yet) is held and never answered, as for a member who is away. Asked there alone, the member's other, living address
@@ -27,28 +29,33 @@ export const liveAddressesOf = (row) => [...new Set([row?.circleAddress, ...(Arr
  * @param {string} a.circleId
  * @param {string|null} [a.selfWebid]            this device's person (its row is never a target)
  * @param {() => boolean} [a.allowGlobal]        the address-fallback setting, read live; absent = off
- * @param {string|null} [a.ownDevicesExcept]     this device's own address here: when given, this person's OTHER devices
- *   in the circle (the other proven addresses on their own row) are targets too, first and marked `own: true`
- * @returns {Promise<Array<{webid: string, addr: string, via: 'circle-address'|'webid', own?: true}>>}
+ * @param {(circleId: string) => Promise<string[]>|string[]} [a.ownDevices]  the device addresses of this device's live
+ *   siblings under the circle's self (the device map); asked first
+ * @param {string|null} [a.ownAddress]           this device's own address in the circle: never a target
+ * @returns {Promise<Array<{webid: string, addr: string, via: 'device'|'circle-address'|'webid', own?: true}>>}
  */
-export async function catchUpTargets({ callSkill, circleId, selfWebid = null, allowGlobal = null, ownDevicesExcept = null } = {}) {
+export async function catchUpTargets({ callSkill, circleId, selfWebid = null, allowGlobal = null, ownDevices = null, ownAddress = null } = {}) {
   if (typeof callSkill !== 'function' || typeof circleId !== 'string' || !circleId) return [];
   let rows = [];
   try { rows = (await callSkill('pinboard', 'listGroupMembers', { groupId: circleId }))?.members ?? []; } catch { return []; }
   let global = false;
   try { global = typeof allowGlobal === 'function' && allowGlobal() === true; } catch { global = false; }
   const out = []; const seen = new Set();
-  if (typeof ownDevicesExcept === 'string' && ownDevicesExcept && selfWebid) {
-    const mine = (Array.isArray(rows) ? rows : []).find((m) => (m?.webid ?? m?.addr ?? m?.ref) === selfWebid);
-    for (const a of liveAddressesOf(mine)) if (a !== ownDevicesExcept) out.push({ webid: selfWebid, addr: a, via: 'circle-address', own: true });
+  const taken = new Set(typeof ownAddress === 'string' && ownAddress ? [ownAddress] : []);
+  let devices = [];
+  try { devices = typeof ownDevices === 'function' ? ((await ownDevices(circleId)) ?? []) : []; } catch { devices = []; }
+  for (const addr of Array.isArray(devices) ? devices : []) {
+    if (typeof addr !== 'string' || !addr || taken.has(addr)) continue;
+    taken.add(addr);
+    out.push({ webid: selfWebid ?? 'own-devices', addr, via: 'device', own: true });
   }
   for (const m of Array.isArray(rows) ? rows : []) {
     const webid = m?.webid ?? m?.addr ?? m?.ref ?? null;
     if (typeof webid !== 'string' || !webid || webid === selfWebid || seen.has(webid)) continue;
     seen.add(webid);
-    const addrs = liveAddressesOf(m);
+    const addrs = liveAddressesOf(m).filter((a) => !taken.has(a));
     for (const addr of addrs) out.push({ webid, addr, via: 'circle-address' });
-    if (!addrs.length && global) out.push({ webid, addr: webid, via: 'webid' });
+    if (!liveAddressesOf(m).length && global) out.push({ webid, addr: webid, via: 'webid' });
   }
   return out;
 }

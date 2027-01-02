@@ -41,7 +41,7 @@ export function createKeyLaneAsk({ keyRail, spineCatchUpRef, ownDevicesIn, waitM
     let own = [];
     try { own = (await ownDevicesIn(circleId)).map((d) => d.address).filter(Boolean); } catch { own = []; }
     if (st) st.own = own;
-    await spineCatchUpRef.current(circleId, { own, only: 'key', ...(st ? { asker: st.asker, wantsAnswer: true, onTargets: (m) => { st.members = m; } } : {}) });
+    await spineCatchUpRef.current(circleId, { only: 'key', ...(st ? { asker: st.asker, wantsAnswer: true, onTargets: (m) => { st.members = m; } } : {}) });
     return true;
   };
 

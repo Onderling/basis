@@ -163,3 +163,19 @@ describe('a member is spoken to from the address it admits', () => {
     expect(s.isRetired(C, 'old')).toBe(false);
   });
 });
+
+// One address per persona: a sibling that re-keyed first writes from the self's NEW address to this device's old one. That
+// sibling is no member: this device never speaks to its own circle address from an older one (the #2303 refusals).
+describe('a device never speaks to its own circle address as to a member', () => {
+  it('a sibling heard from the current address leaves the current address the one spoken from', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'old');
+    s.heard(C, 'new', 'old');
+    expect(s.speakAs(C, 'new', 'new', holdsAll)).toBe('new');
+    expect(s.spokenFromRetired(C, 'new', 'new', holdsAll)).toBe(false);
+  });
+  it('nor to an address it moved off', () => {
+    const s = rekeyed(createSpeakAsHeard(), 'a0', 'a1');
+    s.heard(C, 'a1', 'a0');
+    expect(s.speakAs(C, 'a1', 'a2', holdsAll)).toBe('a2');
+  });
+});

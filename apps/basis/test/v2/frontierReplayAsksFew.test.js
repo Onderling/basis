@@ -15,7 +15,8 @@ const CIRCLE = 'circle:few';
 const SUBTYPES = { request: 'lane-few-request', batch: 'lane-few-batch' };
 const ME = 'me-webid';
 const MINE = 'me-addr-here';
-const SIBLING = 'me-addr-phone';
+const SIBLING = 'me-device-phone';   // the phone's DEVICE address (the device map), never a circle address
+const OWN_ROW_OTHER = 'me-addr-old';     // another address on this person's own row: never asked as a member
 
 /** A bare rail: statements are bodies with a hash and an optional parent; ingest stores whatever arrives. */
 function fakeRail(initial = []) {
@@ -25,9 +26,9 @@ function fakeRail(initial = []) {
     ingest: async (_cid, s) => { if (stored.some((b) => b.hash === s.body.hash)) return { ok: true, existed: true }; stored.push(s.body); return { ok: true }; },
   };
 }
-/** A roster of 12 others plus this person's own row with two devices (this one and a sibling). */
+/** A roster of 12 others plus this person's own row (this device's address and an older one); the sibling is in the device map. */
 const roster = (n = 12) => [
-  { webid: ME, circleAddress: MINE, circleAddresses: [MINE, SIBLING] },
+  { webid: ME, circleAddress: MINE, circleAddresses: [MINE, OWN_ROW_OTHER] },
   ...Array.from({ length: n }, (_, i) => ({ webid: `w${i}`, circleAddress: `a${i}` })),
 ];
 const callSkillFor = (rows) => async (app, op) => (op === 'listGroupMembers' ? { members: rows } : null);
@@ -41,6 +42,7 @@ function replay({ rail = fakeRail(), askWaitMs = 1000, sent = [] } = {}) {
     askFew: 3,
     askWaitMs,
     ownAddressFor: () => MINE,
+    ownDevicesIn: async () => [SIBLING],
   });
   return { r, sent, rail };
 }
@@ -57,6 +59,7 @@ describe('a content lane asks three members per circle', () => {
     expect(a[0]).toBe(SIBLING);
     expect(a.filter((x) => /^a\d+$/.test(x)).length, 'three others').toBe(3);
     expect(a).not.toContain(MINE);
+    expect(a, 'the own row is no member').not.toContain(OWN_ROW_OTHER);
   });
 
   it('three MEMBERS, each at every address on their row: a member with two addresses is still one of the three', async () => {
@@ -64,14 +67,14 @@ describe('a content lane asks three members per circle', () => {
     const rows = [{ webid: ME, circleAddress: MINE }, ...Array.from({ length: 5 }, (_, i) => ({ webid: `w${i}`, circleAddress: `a${i}`, circleAddresses: [`a${i}`, `b${i}`] }))];
     const { r, sent } = replay();
     await r.requestCircle(CIRCLE, { callSkill: callSkillFor(rows) });
-    const first = asked(sent);
+    const first = asked(sent).filter((x) => x !== SIBLING);   // the own device is asked on top
     const members = new Set(first.map((x) => x.slice(1)));
     expect(members.size, 'three members').toBe(3);
     expect(first.length, 'each at both addresses').toBe(6);
     // the second address answers: that is the member's answer, nobody more is asked
     await r.onBatch(first.find((x) => x.startsWith('b')), { subtype: SUBTYPES.batch, circleId: CIRCLE, statements: [], seq: 0, done: true, more: false });
     await vi.advanceTimersByTimeAsync(1100);
-    expect(asked(sent).length).toBe(6);
+    expect(asked(sent).length).toBe(7);
   });
 
   it('the pick differs between starts (picked at random by this device)', async () => {

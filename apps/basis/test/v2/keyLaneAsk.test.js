@@ -28,7 +28,7 @@ describe('asking before a rotation', () => {
     const from = Date.now();
     expect(await l.askFirst('c')).toBe(true);
     expect(Date.now() - from).toBeLessThan(2_000);
-    expect(l.asks).toEqual([{ circleId: 'c', own: ['my-box'], only: 'key', asker: expect.any(String), wantsAnswer: true, onTargets: expect.any(Function) }]);
+    expect(l.asks).toEqual([{ circleId: 'c', only: 'key', asker: expect.any(String), wantsAnswer: true, onTargets: expect.any(Function) }]);
   });
 
   // on a busy machine the other admin's rotation came 1.3 s after a fixed wait of 2.5 s, and a second key was made

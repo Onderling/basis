@@ -89,10 +89,10 @@ export function makeFrontierReplay({
   offerThreshold = REPLAY_OFFER_THRESHOLD, autoAllow = REPLAY_AUTO_ALLOW, onOffer: offerSeam = null,
   onRefused = null, selfWebid = null, allowGlobal = null,
   // ASK A FEW, NOT ALL (the start burst, 2026-11-20): `askFew` members per circle — this person's own other devices
-  // first (`ownAddressFor(circleId)` names this device's address, so its siblings can be told apart), the rest shuffled
-  // at each start — widening to the next few after `askWaitMs` of silence, or at once when an answer leaves a gap.
-  // Absent: every member is asked, as before (the deny-wins lanes keep that).
-  askFew = null, askWaitMs = CATCHUP_ASK_WAIT_MS, ownAddressFor = null, shuffle = shuffled,
+  // first (`ownDevicesIn(circleId)`: their device addresses, the device map), the rest shuffled at each start — widening
+  // to the next few after `askWaitMs` of silence, or at once when an answer leaves a gap. Absent: every member is asked,
+  // own devices first too (the deny-wins lanes keep that). `ownAddressFor(circleId)`: this device's own address, never asked.
+  askFew = null, askWaitMs = CATCHUP_ASK_WAIT_MS, ownAddressFor = null, ownDevicesIn = null, shuffle = shuffled,
   askedWindowMs = CATCHUP_ASKED_WINDOW_MS, now = Date.now,
   // A COMPLETE ANSWER from one peer for one circle: its last chunk, with nothing more behind it (an empty answer too).
   // The restore's hold lifts a lane of a circle on it (restoreHold.js); an observer, never part of ingest.
@@ -374,10 +374,11 @@ export function makeFrontierReplay({
     if (gap && st.next < st.others.length) { try { await askNext(circleId, st); } catch { /* the next start asks again */ } }
   }
 
-  /** ONE circle's replay request, at each other member's PER-CIRCLE addresses (2026-09-21, see `catchUpTargets`). */
+  /** ONE circle's replay request: this person's own devices first, by device address, then each other member's per-circle
+   *  addresses (`catchUpTargets`, the one target function of every lane). */
   async function requestCircle(circleId, { callSkill }) {
-    const own = askFew && typeof ownAddressFor === 'function' ? (() => { try { return ownAddressFor(circleId) ?? null; } catch { return null; } })() : null;
-    const targets = await catchUpTargets({ callSkill, circleId, selfWebid, allowGlobal, ...(own ? { ownDevicesExcept: own } : {}) });
+    const own = typeof ownAddressFor === 'function' ? (() => { try { return ownAddressFor(circleId) ?? null; } catch { return null; } })() : null;
+    const targets = await catchUpTargets({ callSkill, circleId, selfWebid, allowGlobal, ownDevices: ownDevicesIn, ownAddress: own });
     if (!(Number(askFew) > 0)) {
       return { requested: await askMembers(targetsByMember(targets), (addr) => requestFrom(addr, circleId)) };
     }

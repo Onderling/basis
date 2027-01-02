@@ -19,6 +19,7 @@ import { earlierRoomMessages } from '../../../../basis/src/v2/nearbyKept.js';
 import { createComposerCommands } from '../../../../basis/src/v2/composerCommands.js';
 import { t } from '../../core/localisation.js';
 import { sectionsOf } from '../../../../basis/src/v2/screenSections.js';
+import { fileLineOf } from '../../../../basis/src/v2/fileKind.js';   // a file's line: icon, name, kind word, size (both shells)
 import { saveFileToChosenPlace, fileSaveWords } from '../../core/fileSave.js';
 import { useTheme } from './themeContext.js';
 import { subscribeContactReplies } from '../../core/contactReplyInbox.js';
@@ -440,8 +441,8 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
                     />
                   ) : null),
                   'file-meta': () => (
-                    <Text style={styles.fileMeta} testID={`contact-file-meta-${m.id}`}>
-                      {`📎 ${m.file.name ?? ''}${Number.isFinite(m.file.size) ? ` · ${(m.file.size / 1024).toFixed(0)} KB` : ''}`}
+                    <Text style={[m.origin === 'user' ? styles.bubbleUserText : styles.bubbleBotText, styles.fileMeta]} testID={`contact-file-meta-${m.id}`}>
+                      {((line) => [`${line.icon} ${line.name || t(line.kindKey)}`, line.name ? t(line.kindKey) : '', line.size].filter(Boolean).join(' · '))(fileLineOf(m.file))}
                     </Text>
                   ),
                   // keep it where the person chooses — the twin of web's Download link
@@ -450,7 +451,7 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
                       const w = fileSaveWords(await saveFileToChosenPlace({ dataB64: m.file.dataB64, name: m.file.name, mime: m.file.mime }));
                       if (w) Alert.alert(m.file.name ?? '', t(w.key, w.params));
                     }}>
-                      <Text style={styles.fileMeta}>{t('circle.fileShare.download')}</Text>
+                      <Text style={[m.origin === 'user' ? styles.bubbleUserText : styles.bubbleBotText, styles.fileMeta, styles.fileSave]}>{t('circle.fileShare.download')}</Text>
                     </Pressable>
                   ) : null),
                 };
@@ -611,6 +612,7 @@ const makeStyles = (theme, insets) => StyleSheet.create({
   bubbleBotText: { color: theme.color.ink, fontSize: 14, lineHeight: 20 },
   fileImage: { width: 220, height: 160, borderRadius: 8, marginBottom: 6 },
   fileMeta:  { fontSize: 12, opacity: 0.8, marginBottom: 2 },
+  fileSave:  { textDecorationLine: 'underline', opacity: 1 },   // the way to keep it, in the bubble's own colour
   replyRef:  { fontSize: 11, opacity: 0.7, marginBottom: 2 },
   sending: { fontSize: 12, color: theme.color.inkSoft, fontStyle: 'italic', paddingHorizontal: 4 },
   skills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },

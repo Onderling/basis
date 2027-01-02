@@ -1710,7 +1710,8 @@ export async function createSecureAgent(opts = {}) {
             // THE SEND DID NOT SETTLE IN `flushPutWaitMs`: the flush stops waiting for it and says so, once per attempt.
             // The message stays held, with its attempt (`unsettled`); that it did not settle is ours or the transport's,
             // no evidence about the address. When it settles after all: a flush that is waiting for it again ends it
-            // (`flying`); with none waiting, it leaves the hold here.
+            // (`flying`); with none waiting, it leaves the hold here, and what was held behind it is flushed then (not
+            // at the next send, sign of life or reconnect): the put's settling is the only news that may come.
             entry.unsettled = sending;
             if (typeof console !== 'undefined') {
               console.warn(`[secure-agent] a held message for ${String(addr).slice(0, 16)}… did not settle within ${flushPutWaitMs} ms on the wire: `
@@ -1722,6 +1723,7 @@ export async function createSecureAgent(opts = {}) {
               clearDeliveryFailures(addr);
               try { onHeldSent?.({ addr, msgId: sentId }); } catch { /* a report never breaks the flush */ }
               persistHolds();
+              if (pendingHold.get(addr)?.size) flushPending(addr, { countFailures: false }).catch(() => { /* re-held inside */ });
             }, () => { entry.unsettled = null; /* it failed after all: still held, the next flush makes a new attempt */ });
           }
           noEvidence = under.alive === true || err?.putNeverSettled === true;

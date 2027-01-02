@@ -263,6 +263,38 @@ describe('a flush whose put never settles is waited for, for a bounded time', ()
       expect(order).toEqual(['m0', 'm1']);
     } finally { tx.release(); await anna.shutdown(); await bram.shutdown(); }
   }, 30_000);
+  it('a put that settles after the wait, with no flush since: what is held behind it goes then, without waiting for a later trigger', async () => {
+    // As above, and a send joins the hold behind the stalled message. Nothing comes back from the peer once the put
+    // settles, so no sign of life flushes the hold: the settling itself must send what waited behind it.
+    class HeldBackMesh extends OneHeldBack { get supportsAliases() { return false; } }
+    class Mesh extends InternalTransport { get supportsAliases() { return false; } }
+    const bus = new InternalBus();
+    const sent = [];
+    const order = [];
+    const anna = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, notYetAttemptIntervalMs: 0, flushPutWaitMs: 400, onHeldSent: ({ msgId }) => sent.push(msgId) });
+    const bram = await createSecureAgent({ vault: new VaultMemory(), warnOnInsecure: false, onPeerMessage: (m) => order.push(m?.payload?.msgId) });
+    const tx = new HeldBackMesh(bus, anna.identity.pubKey);
+    await anna.addSecureTransport('ble', tx);
+    await bram.addSecureTransport('ble', new Mesh(bus, bram.identity.pubKey));
+    const B = bram.identity.pubKey;
+    warnings();
+    try {
+      expect(await anna.peer.sendTo(B, { subtype: 'note', msgId: 'm0' }, { ...SEND, firstSendTimeoutMs: 1500 })).toMatchObject({ delivered: true });
+      expect(await anna.peer.sendTo(B, { subtype: 'circle', msgId: 'photo' }, { ...SEND, scope: { points: [], requireAliasCapable: true } })).toMatchObject({ held: true, reason: 'no-eligible-route' });
+      tx.holdNext();
+      expect(await orStillWaiting(anna.flushHeld({ rescope: (o) => ({ ...o, scope: null }) }), 3000)).toEqual({ flushed: 0 });
+      expect(tx.parked, 'the message was not put on the wire').toBe(1);
+      const caption = await orStillWaiting(anna.peer.sendTo(B, { subtype: 'note', msgId: 'caption' }, { ...SEND, firstSendTimeoutMs: 1500 }), 3000);
+      expect(caption, 'the caption went ahead of the photo').toMatchObject({ held: true, delivered: false });
+      expect(anna.heldFor(B)).toBe(2);
+      tx.release();
+      expect(await until(() => order.includes('caption'), { timeout: 2000 }), 'the caption stayed held after the photo went').toBe(true);
+      expect(await until(() => anna.heldFor(B) === 0, { timeout: 2000 })).toBe(true);
+      await wait(100);
+      expect(order).toEqual(['m0', 'photo', 'caption']);
+      expect(sent).toEqual(['photo', 'caption']);
+    } finally { tx.release(); await anna.shutdown(); await bram.shutdown(); }
+  }, 30_000);
 });
 
 describe('an attempt the flush stopped waiting for is kept, not made again', () => {

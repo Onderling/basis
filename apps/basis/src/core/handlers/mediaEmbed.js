@@ -49,6 +49,7 @@ import { validate } from '@onderling/item-types';
 import { dataUrlToB64, attachRefusal, ALLOWED_MIMES } from '../../v2/attachmentEncoder.js';
 import { fileKindOf } from '../../v2/fileKind.js';
 import { SEALED_KEY_NOT_READY } from '../../v2/keyEventStore.js';
+import { attachOutcome } from '../../v2/attachStep.js';   // the one outcome shape every attach door ends in
 
 /** True when the injected media gateway carries the two seams uploadBlob
  *  actually needs (bucket.put + sealer). Used by createFileEmbed to decide
@@ -134,7 +135,7 @@ export async function createMediaEmbed(args, {
   // THE ONE ALLOWED LIST decides what is stored, after the sender's conversion (a GIF or HEIC left the encoder as a
   // JPEG still; one it could not convert is still a GIF or HEIC, and is refused here in words, never sent)
   if (!ALLOWED_MIMES.has(media.mime)) {
-    const no = attachRefusal(new Error(`file-mime-not-allowed:${media.mime}`));
+    const no = attachRefusal(new Error(`file-mime-not-allowed:${media.mime}`), { name: picked.name ?? '' });
     return { ok: false, error: tt(no.key, no.vars) };
   }
 
@@ -155,7 +156,7 @@ export async function createMediaEmbed(args, {
       media,
     });
   } catch (err) {
-    return { ok: false, error: mediaErrorText(err, t) };
+    return { ok: false, error: mediaErrorText(err, t, { name: picked.name ?? '' }) };
   }
 
   // The canonical media item — `source` IS the manifest line, unchanged.
@@ -218,10 +219,11 @@ async function fileToBytes(file) {
 }
 
 /** The line a person reads when a sealed upload fails: a refusal they can act on in plain words (a picture over the
- *  circle's file cap, a circle key that is not ready yet), anything else as the upload failure with its reason. */
-export function mediaErrorText(err, t) {
+ *  circle's file cap, a circle key that is not ready yet), anything else as the upload failure with its reason. A caller
+ *  that knows the file's name passes it, and the too-big line names the file. */
+export function mediaErrorText(err, t, { name = '' } = {}) {
   const tt = (k, params) => (typeof t === 'function' ? t(k, params) : k);
-  if (err?.code === 'FILE_OVER_CAP') return tt('media.too_big');
+  if (err?.code === 'FILE_OVER_CAP') return name ? tt('media.too_big_named', { name }) : tt('media.too_big');
   // the circle's key refresh did not end in time (the gateway's `settleSeal`): the sentence a refused post says too
   if (err?.message === SEALED_KEY_NOT_READY) return tt('circle.noticeboard.key_not_ready');
   return tt('media.upload_failed', { error: err?.message ?? String(err) });
@@ -236,9 +238,14 @@ export function mediaErrorText(err, t) {
  * @param {object} [a.file]             an already-picked file (web's file input); else `openFilePicker` picks one
  * @param {Function} [a.openFilePicker]  the shell's picker (the phone's RN image picker)
  * @param {object} a.mediaGateway       the CIRCLE's sealed-media gateway
- * @returns {Promise<{ok:true, embed:object, text:string}|{ok:false, cancelled?:true, error?:string}>}
+ * @returns {Promise<{ok:true, kind:'sent', embed:object, text:string}|{ok:false, kind:string, cancelled?:true, error?:string}>}
  */
-export async function circleFileMessage({ file, openFilePicker, mediaGateway, encodeImage, localActor, t } = {}) {
+export async function circleFileMessage(a = {}) {
+  const r = await circleFileStep(a);
+  return { ...r, ...attachOutcome(r) };   // the one attach outcome (attachStep.js): what both shells paint from
+}
+
+async function circleFileStep({ file, openFilePicker, mediaGateway, encodeImage, localActor, t } = {}) {
   const tt = (k, params) => (typeof t === 'function' ? t(k, params) : k);
   let picked = file ?? null;
   if (!picked) {

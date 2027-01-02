@@ -66,9 +66,9 @@ export default function ContactThreadScreen({ bundle, contact, onBack, onRead, r
     let r = null;
     try { r = await bundle?.callSkill?.(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr, contactId }); } catch (err) { r = { error: err?.message ?? String(err) }; }
     // the shared settle step: the sent file joins our side of the thread; a line only when the bubble cannot say it
-    const { file, messageId, state, say } = await settleContactAttach(r, { channel, contactId, peerAddr, t });
+    const { kind, file, messageId, state, say } = await settleContactAttach(r, { channel, contactId, peerAddr, t });
     // the sent file's state goes on the same map every own bubble reads, so its chip paints as a typed turn's does
-    if (file) { if (state) { try { deliveryStateMap?.set?.(messageId, state); } catch { /* mirror */ } } setMessages((prev) => [...prev, { id: mkId(), origin: 'user', text: '', messageId, file }]); }
+    if (file && (kind === 'sent' || kind === 'held')) { if (state) { try { deliveryStateMap?.set?.(messageId, state); } catch { /* mirror */ } } setMessages((prev) => [...prev, { id: mkId(), origin: 'user', text: '', messageId, file }]); }
     if (say) Alert.alert(say);
   }, [bundle, channel, contactId, peerAddr, deliveryStateMap]);
   const name = nameShown(contact, t, { ids: [contactId] });   // the stamped label, else "someone" — never the key

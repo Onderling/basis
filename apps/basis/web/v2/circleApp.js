@@ -966,10 +966,12 @@ const rowAuthorWeb = rowAuthorFor({ circleSelf: (circleId) => circleHouseholdAge
 // no camera where mobile has one — and nothing else: same ops, same replies, one implementation.
 const _briefCache = createBriefCache();
 /** The browser's file picker as the handlers' `openFilePicker` seam: a detached input, one shot. */
-function webFilePicker() {
+function webFilePicker({ accept = null } = {}) {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
+    // a door that asks for the one list (attachStep's ATTACH_PICK: a contact's "+") offers only that, as a circle's does
+    if (Array.isArray(accept) && accept.length) input.accept = accept.join(',');
     input.style.display = 'none';
     // `cancel` is not universal, so the promise also settles when focus returns with nothing chosen —
     // otherwise a person who thinks better of it leaves a handler waiting forever.
@@ -3895,9 +3897,9 @@ async function showContactThread(id, { draft = '' } = {}) {
     let r = null;
     try { r = await rawCallSkill(entry.appOrigin ?? 'basis', entry.opId, { peer: peerAddr, contactId }); } catch (err) { r = { error: err?.message ?? String(err) }; }
     // the shared settle step: the sent file joins our side of the thread; a line only when the bubble cannot say it
-    const { file, messageId, state, say } = await settleContactAttach(r, { channel: circleContactChannel, contactId, peerAddr, t });
+    const { kind, file, messageId, state, say } = await settleContactAttach(r, { channel: circleContactChannel, contactId, peerAddr, t });
     // the sent file's state goes on the same map every own bubble reads, so its chip paints as a typed turn's does
-    if (file) { if (state) deliveryStateMap.set(messageId, state); thread.messages.push({ origin: 'user', text: '', messageId, file }); rerender(); }
+    if (file && (kind === 'sent' || kind === 'held')) { if (state) deliveryStateMap.set(messageId, state); thread.messages.push({ origin: 'user', text: '', messageId, file }); rerender(); }
     if (say) globalThis.alert?.(say);
   };
   // My own bubbles carry their delivery state off the SAME map the circle bubbles read (receipts land there too);
@@ -8491,8 +8493,9 @@ function showCircle(id, circle, policy) {
       file, mediaGateway: circleMedia.mediaGateway, encodeImage: encodeImageFile,
       localActor: LOCAL_ACTOR, t,
     });
-    if (!r.ok) {
-      if (!r.cancelled) _circleRender?.botBubble(r.error);
+    // painted from the one outcome (attachStep.js): anything but sent says its line, if it has one, and stops
+    if (r.kind !== 'sent') {
+      if (r.say) _circleRender?.botBubble(r.say);
       return;
     }
     const { embed, text } = r;

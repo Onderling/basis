@@ -1,4 +1,5 @@
 import { DELIVERY, deliveryAfterSend } from './deliveryState.js';
+import { attachOutcome } from './attachStep.js';   // the one outcome shape every door ends in
 
 /**
  * WHAT A "+" IN A CONTACT THREAD LEAVES BEHIND, for both shells.
@@ -19,9 +20,14 @@ import { DELIVERY, deliveryAfterSend } from './deliveryState.js';
  * @param {string} deps.contactId
  * @param {string} deps.peerAddr
  * @param {(key: string, params?: object) => string} deps.t
- * @returns {Promise<{ file: object|null, messageId: string|null, state: string|null, say: string|null }>}
+ * @returns {Promise<{ kind: string, file: object|null, messageId: string|null, state: string|null, say: string|null }>}
+ *   `kind`: the one attach outcome (`attachOutcome`: sent · held · refused · cancelled)
  */
 export async function settleContactAttach(r, { channel = null, contactId, peerAddr, t } = {}) {
+  return { kind: attachOutcome(r).kind, ...(await settleOf(r, { channel, contactId, peerAddr, t })) };
+}
+
+async function settleOf(r, { channel, contactId, peerAddr, t }) {
   const file = r?.file && typeof r.file === 'object' && r.file.id ? r.file : null;
   if (file) {
     const messageId = `file-share-${file.id}`;

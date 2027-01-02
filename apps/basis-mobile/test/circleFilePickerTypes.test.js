@@ -6,6 +6,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { PICKABLE_MIMES } from '@onderling-app/pinboard/lib/attachments';
 import { openCircleFilePicker, MEDIA_PRESET } from '../src/core/mediaPicker.js';
+import { openFilePicker } from '../src/core/filePicker.js';
+import { ATTACH_PICK } from '../../basis/src/v2/attachStep.js';
 
 const doc = (over = {}) => ({ uri: 'file:///cache/x', name: 'notes.pdf', mime: 'application/pdf', bytes: 9, dataB64: 'JVBERi0xLjcK', ...over });
 
@@ -28,5 +30,18 @@ describe("the phone's circle file picker", () => {
 
   it('a cancel is null', async () => {
     expect(await openCircleFilePicker({ _pickDoc: async () => null, _resize: vi.fn() })).toBeNull();
+  });
+});
+
+// A contact's "+" asks the device picker for the one list (attachStep's ATTACH_PICK): it gets this same picker, so a
+// contact takes what a circle takes and a picture leaves resized, as on web.
+describe("the device picker asked for the one list", () => {
+  it('is the circle file picker: the list offered, a picture resized', async () => {
+    const pickDoc = vi.fn(async () => doc({ name: 'IMG_2.png', mime: 'image/png' }));
+    const resize = vi.fn(async () => ({ mime: 'image/jpeg', width: 800, height: 600, dataB64: 'AAAA', bytes: 3 }));
+    const f = await openFilePicker({ ...ATTACH_PICK, _pickDoc: pickDoc, _resize: resize });
+    expect([...pickDoc.mock.calls[0][0].type].sort()).toEqual([...PICKABLE_MIMES].sort());
+    expect(resize).toHaveBeenCalledWith('file:///cache/x', MEDIA_PRESET);
+    expect(f).toMatchObject({ name: 'IMG_2.png', type: 'image/jpeg' });
   });
 });

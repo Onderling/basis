@@ -37,7 +37,9 @@ import { createMediaEmbed, hasMediaGateway, isImageMime } from './handlers/media
 // the same ceiling a circle photo is encoded under. The separate 8 MB door cap it replaces let a full-size photo
 // (or anything else up to 8 MB) ride a direct message while the same photo in a circle was resized. Full-size
 // waits for the media carrier.
-import { MAX_NOTICEBOARD_BYTES_PER_ATT } from '../v2/attachmentEncoder.js';
+import { MAX_NOTICEBOARD_BYTES_PER_ATT, attachRefusal } from '../v2/attachmentEncoder.js';
+import { formatFileSize } from '@onderling-app/folio/browser';   // one size format (KB, MB) for every file line
+import { ATTACH_RULE, ATTACH_PICK } from '../v2/attachStep.js';   // the one list and the picture cap every door uses
 import { createScreenOps } from '../v2/screenOps.js';
 import { removeEverythingHereOp } from '../v2/removeEverythingHere.js';
 
@@ -475,7 +477,8 @@ async function sendFile(args, {
   // Open the file picker.
   let file;
   try {
-    file = await openFilePicker();
+    // the chooser offers the one list a circle offers (web: the input's accept; the phone: its filtered picker)
+    file = await openFilePicker(ATTACH_PICK);
     if (!file) return { ok: false, code: 'cancelled', error: t('sendFile.cancelled') };
   } catch (err) {
     return { ok: false, error: t('sendFile.pick_failed', { error: err.message ?? String(err) }) };
@@ -497,15 +500,28 @@ async function sendFile(args, {
   let sent = { name: file.name, mime: file.type || 'application/octet-stream', size: file.size, dataB64: null };
   if (typeof encodeImage === 'function' && isImageMime(file.type)) {
     try {
-      const enc = await encodeImage(file);
+      // encoded down to the circle's file cap, as a circle picture is (the one picture size on every door)
+      const enc = await encodeImage(file, { maxBytes: ATTACH_RULE.pictureMaxBytes });
       if (enc?.dataB64) sent = { name: file.name, mime: enc.mime ?? sent.mime, size: Math.floor(enc.dataB64.length * 0.75), dataB64: enc.dataB64 };
     } catch (err) {
+      // a picture type the encoder does not take (an SVG) is a type refusal, named, never a read failure
+      if (String(err?.message ?? '').startsWith('attachment-mime-not-allowed')) {
+        const no = attachRefusal(new Error(`file-mime-not-allowed:${file.type}`), { name: file.name ?? '' });
+        return { ok: false, code: 'refused', error: t(no.key, no.vars) };
+      }
       return { ok: false, error: t('sendFile.read_failed', { error: err.message ?? String(err) }) };
     }
   }
+  // a type outside the one list is refused in words, naming the file, as a circle refuses it (after the encoder: a GIF or
+  // HEIC it converted leaves as a JPEG still)
+  if (!ATTACH_RULE.stored.has(String(sent.mime).toLowerCase())) {
+    const no = attachRefusal(new Error(`file-mime-not-allowed:${sent.mime}`), { name: sent.name ?? '' });
+    return { ok: false, code: 'refused', error: t(no.key, no.vars) };
+  }
   const cap = MAX_NOTICEBOARD_BYTES_PER_ATT;   // param() returns the resolved value itself
   if (sent.size > cap) {
-    return { ok: false, error: t('sendFile.too_large', { size: sent.size, max: cap }) };
+    // a file with no name is "this file" (a sentence that starts with nothing reads as broken)
+    return { ok: false, error: t(sent.name ? 'sendFile.too_large' : 'sendFile.too_large_unnamed', { name: sent.name ?? '', size: formatFileSize(sent.size), max: formatFileSize(cap) }) };
   }
 
   let dataB64 = sent.dataB64;       // set when the encoder ran
@@ -566,7 +582,7 @@ async function sendFile(args, {
     if (res && res.held === false && res.delivered === false) {
       return { ok: false, code: 'not_reached', error: t('sendFile.not_delivered', { peer: peerAddr, reason: res.reason ?? 'unknown' }) };
     }
-    return { message: t('sendFile.sent', { name: file.name, size: file.size, peer: peerAddr }), file: sentFile };
+    return { message: t('sendFile.sent', { name: file.name, size: formatFileSize(file.size), peer: peerAddr }), file: sentFile };
   } catch (err) {
     return { ok: false, error: t('sendFile.send_failed', { error: err.message ?? String(err) }) };
   }

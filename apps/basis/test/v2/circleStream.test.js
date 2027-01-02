@@ -279,7 +279,7 @@ describe('chatRows — membership notices as rendered projections (2026-08-29)',
 
   it('renders "you were removed" for an evict whose subject is the viewer', () => {
     const rows = chatRows({ events: [chat, membership('e1', { kind: 'evict', subject: 'me', author: 'admin' })], circleId: 'k1', viewerId: 'me', t, members: out });
-    const notice = rows.find((r) => r.actor === 'bot' && r.event?.payload?.notice !== 'sharing');
+    const notice = rows.find((r) => r.actor === 'bot');
     expect(notice, 'a bot row is projected from the evict statement').toBeTruthy();
     expect(notice.event.payload.text).toBe('circle.membership.you_were_removed');
     expect(notice.event.payload.scope).toBe('self');
@@ -291,7 +291,7 @@ describe('chatRows — membership notices as rendered projections (2026-08-29)',
       membership('e2', { kind: 'evict', subject: 'bob', author: 'admin' }),
       membership('e3', { kind: 'evict', subject: 'me', author: 'me' }),
     ], circleId: 'k1', viewerId: 'me', t, members: out });
-    expect(rows.filter((r) => r.actor === 'bot' && r.event?.payload?.notice !== 'sharing')).toEqual([]);
+    expect(rows.filter((r) => r.actor === 'bot')).toEqual([]);
   });
 
   it('tells the viewer they were promoted / demoted', () => {
@@ -299,7 +299,7 @@ describe('chatRows — membership notices as rendered projections (2026-08-29)',
       membership('r1', { kind: 'role', subject: 'me', author: 'admin', payload: { role: 'admin' } }, 10),
       membership('r2', { kind: 'role', subject: 'me', author: 'admin', payload: { role: 'member' } }, 20),
     ], circleId: 'k1', viewerId: 'me', t });
-    const texts = rows.filter((r) => r.actor === 'bot' && r.event?.payload?.notice !== 'sharing').map((r) => r.event.payload.text).sort();
+    const texts = rows.filter((r) => r.actor === 'bot').map((r) => r.event.payload.text).sort();
     expect(texts).toEqual(['circle.membership.you_are_no_longer_admin', 'circle.membership.you_are_now_admin']);
   });
 
@@ -308,7 +308,7 @@ describe('chatRows — membership notices as rendered projections (2026-08-29)',
       events: [membership('j1', { kind: 'join', subject: 'newbie', author: 'me' })],
       circleId: 'k1', viewerId: 'me', t, members: [{ webid: 'newbie', handle: 'piet' }],
     });
-    const notice = rows.find((r) => r.actor === 'bot' && r.event?.payload?.notice !== 'sharing');
+    const notice = rows.find((r) => r.actor === 'bot');
     expect(notice?.event.payload.text, 'named through the reveal ladder, as the name is written').toBe('circle.membership.someone_joined:piet');
   });
 
@@ -316,13 +316,13 @@ describe('chatRows — membership notices as rendered projections (2026-08-29)',
     const events = [membership('e1', { kind: 'evict', subject: 'me', author: 'admin' })];
     const a = chatRows({ events, circleId: 'k1', viewerId: 'me', t, members: out });
     const b = chatRows({ events, circleId: 'k1', viewerId: 'me', t, members: out });
-    expect(a.filter((r) => r.actor === 'bot' && r.event?.payload?.notice !== 'sharing')).toHaveLength(1);
+    expect(a.filter((r) => r.actor === 'bot')).toHaveLength(1);
     expect(b.map((r) => r.id)).toEqual(a.map((r) => r.id));
   });
 
   it('conservation: a caller that passes no translator gets exactly the pre-existing rows', () => {
     const rows = chatRows({ events: [chat, membership('e1', { kind: 'evict', subject: 'me', author: 'admin' })], circleId: 'k1', viewerId: 'me' });
-    expect(rows.filter((r) => r.actor === 'bot' && r.event?.payload?.notice !== 'sharing')).toEqual([]);
+    expect(rows.filter((r) => r.actor === 'bot')).toEqual([]);
   });
 });
 

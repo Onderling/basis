@@ -506,7 +506,8 @@ async function sendFile(args, {
   }
   const cap = MAX_NOTICEBOARD_BYTES_PER_ATT;   // param() returns the resolved value itself
   if (sent.size > cap) {
-    return { ok: false, error: t('sendFile.too_large', { name: sent.name ?? '', size: formatFileSize(sent.size), max: formatFileSize(cap) }) };
+    // a file with no name is "this file" (a sentence that starts with nothing reads as broken)
+    return { ok: false, error: t(sent.name ? 'sendFile.too_large' : 'sendFile.too_large_unnamed', { name: sent.name ?? '', size: formatFileSize(sent.size), max: formatFileSize(cap) }) };
   }
 
   let dataB64 = sent.dataB64;       // set when the encoder ran

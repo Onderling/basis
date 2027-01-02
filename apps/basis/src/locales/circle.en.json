@@ -478,7 +478,7 @@
   "sharing": {
     "can_be_copied": {
       "text": "What you share in a circle, its members can copy and pass on. Basis cannot take it back.",
-      "doc": "Said once, in the conversation, BEFORE the first line this person shares in any circle (at the foot of any circle they open until then; after it, right before that first line); to them alone (shareNotice.js). One line on how sharing works, instead of a notice per feature. The limits page says the same. Wording by Frits, 2026-12-25."
+      "doc": "Said once, in the conversation, after the first line this person shared in any circle; to them alone (shareNotice.js). One line on how sharing works, instead of a notice per feature. The limits page says the same. Wording by Frits, 2026-12-25."
     }
   },
   "membership": {

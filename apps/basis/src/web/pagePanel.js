@@ -66,6 +66,19 @@ import { renderFloatingButton }             from '@onderling/chat-nav';
  * @property {() => void}                               [backTo.onNavigate]
  */
 
+/** The close of the op panel open in a container, so a host can close it without holding the teardown. */
+const OPEN_TEARDOWN = new WeakMap();
+
+/**
+ * Close the op panel open in `container`, if one is (a host calls it when the view under it changes: a tab switch
+ * left an Appointment form standing over the Noticeboard). Quiet when nothing is open.
+ * @param {HTMLElement} container
+ */
+export function closePagePanel(container) {
+  const close = container ? OPEN_TEARDOWN.get(container) : null;
+  if (typeof close === 'function') close();
+}
+
 /**
  * Open the panel for an op.  Clears the container, renders header +
  * content, returns a teardown function the caller can call to force-
@@ -81,6 +94,8 @@ export function openPagePanel(opts) {
   if (!op?.surfaces?.page) {
     throw new TypeError('openPagePanel: op.surfaces.page required');
   }
+
+  closePagePanel(container);   // a panel already open here is closed first, so its Escape listener goes with it
 
   // Reset.
   container.innerHTML = '';
@@ -103,7 +118,14 @@ export function openPagePanel(opts) {
   closeBtn.className = 'cc-page-close';
   closeBtn.setAttribute('aria-label', opts.t ? opts.t('common.close_panel') : 'Close panel');
   closeBtn.textContent = '×';
+  // Escape closes it, as it closes the shared window (uiParts.js); the listener leaves with the panel
+  const onKey = (e) => { if (e.key === 'Escape') teardown(); };
+  let open = true;
   const teardown = () => {
+    if (!open) return;   // once: Escape, the ×, a submit and a tab switch may all reach it
+    open = false;
+    doc.removeEventListener('keydown', onKey);
+    if (OPEN_TEARDOWN.get(container) === teardown) OPEN_TEARDOWN.delete(container);
     container.innerHTML = '';
     container.classList.remove('cc-page-open');
     container.classList.add('cc-page-closed');
@@ -112,6 +134,8 @@ export function openPagePanel(opts) {
       try { opts.onClose(); } catch { /* swallow */ }
     }
   };
+  OPEN_TEARDOWN.set(container, teardown);
+  doc.addEventListener('keydown', onKey);
   closeBtn.addEventListener('click', teardown);
   header.appendChild(closeBtn);
   container.appendChild(header);

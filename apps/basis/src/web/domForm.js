@@ -44,10 +44,8 @@ export function renderForm(spec, ctx) {
   const wrap = doc.createElement('div');
   wrap.className = `cc-message cc-shell cc-form cc-form-${spec.strategy}`;
 
-  const heading = doc.createElement('div');
-  heading.className = 'cc-form-heading';
-  heading.textContent = tr('form.heading', { opId: spec.opId });
-  wrap.appendChild(heading);
+  // No heading line: it used to read "Fill in <op id>:", a programme name above the fields. What the form is for is
+  // said by whoever hosts it (the page panel's title, the line in the conversation that asked).
 
   const form = doc.createElement('form');
   form.className = 'cc-form-body';

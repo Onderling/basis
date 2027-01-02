@@ -389,7 +389,7 @@ describe('circleFileMessage — the circle composer\'s "+ → File"', () => {
     expect(r.text).toBe(t('circle.media.outgoing', { name: 'photo.jpg', icon: '📷' }));
   });
   it('a cancel says nothing; no picker or no gateway says why', async () => {
-    expect(await circleFileMessage({ openFilePicker: async () => null, mediaGateway: makeGateway(), t })).toEqual({ ok: false, cancelled: true });
+    expect(await circleFileMessage({ openFilePicker: async () => null, mediaGateway: makeGateway(), t })).toEqual({ ok: false, cancelled: true, kind: 'cancelled' });
     expect((await circleFileMessage({ mediaGateway: makeGateway(), t })).error).toBe(t('media.no_picker'));
     expect((await circleFileMessage({ file: stubFile(), mediaGateway: null, t })).error).toBe(t('media.no_gateway'));
   });

@@ -31,8 +31,8 @@ function harness({ openFilePicker, encodeImage = undefined }) {
 }
 
 describe('/send-file — the door\'s own size question, on the shared code', () => {
-  it('refuses what the peer wire should not carry at all (a video over the photo-sized cap)', async () => {
-    const h = harness({ openFilePicker: async () => ({ name: 'film.mp4', type: 'video/mp4', size: 9 * 1024 * 1024, dataB64: 'AA==' }) });
+  it('refuses what the peer wire should not carry at all (a file over the cap)', async () => {
+    const h = harness({ openFilePicker: async () => ({ name: 'boek.pdf', type: 'application/pdf', size: 9 * 1024 * 1024, dataB64: 'AA==' }) });
     const r = await h.handlers['send-file']({ peer: 'app.peer-addr' });
     expect(r?.ok).toBe(false);
     expect(r.error).toContain('sendFile.too_large');

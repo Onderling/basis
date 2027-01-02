@@ -49,6 +49,7 @@ import { validate } from '@onderling/item-types';
 import { dataUrlToB64, attachRefusal, ALLOWED_MIMES } from '../../v2/attachmentEncoder.js';
 import { fileKindOf } from '../../v2/fileKind.js';
 import { SEALED_KEY_NOT_READY } from '../../v2/keyEventStore.js';
+import { attachOutcome } from '../../v2/attachStep.js';   // the one outcome shape every attach door ends in
 
 /** True when the injected media gateway carries the two seams uploadBlob
  *  actually needs (bucket.put + sealer). Used by createFileEmbed to decide
@@ -237,9 +238,14 @@ export function mediaErrorText(err, t, { name = '' } = {}) {
  * @param {object} [a.file]             an already-picked file (web's file input); else `openFilePicker` picks one
  * @param {Function} [a.openFilePicker]  the shell's picker (the phone's RN image picker)
  * @param {object} a.mediaGateway       the CIRCLE's sealed-media gateway
- * @returns {Promise<{ok:true, embed:object, text:string}|{ok:false, cancelled?:true, error?:string}>}
+ * @returns {Promise<{ok:true, kind:'sent', embed:object, text:string}|{ok:false, kind:string, cancelled?:true, error?:string}>}
  */
-export async function circleFileMessage({ file, openFilePicker, mediaGateway, encodeImage, localActor, t } = {}) {
+export async function circleFileMessage(a = {}) {
+  const r = await circleFileStep(a);
+  return { ...r, kind: attachOutcome(r).kind };   // the one attach outcome (attachStep.js), as the contact door says it
+}
+
+async function circleFileStep({ file, openFilePicker, mediaGateway, encodeImage, localActor, t } = {}) {
   const tt = (k, params) => (typeof t === 'function' ? t(k, params) : k);
   let picked = file ?? null;
   if (!picked) {

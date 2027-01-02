@@ -966,10 +966,12 @@ const rowAuthorWeb = rowAuthorFor({ circleSelf: (circleId) => circleHouseholdAge
 // no camera where mobile has one — and nothing else: same ops, same replies, one implementation.
 const _briefCache = createBriefCache();
 /** The browser's file picker as the handlers' `openFilePicker` seam: a detached input, one shot. */
-function webFilePicker() {
+function webFilePicker({ accept = null } = {}) {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
+    // a door that asks for the one list (attachStep's ATTACH_PICK: a contact's "+") offers only that, as a circle's does
+    if (Array.isArray(accept) && accept.length) input.accept = accept.join(',');
     input.style.display = 'none';
     // `cancel` is not universal, so the promise also settles when focus returns with nothing chosen —
     // otherwise a person who thinks better of it leaves a handler waiting forever.

@@ -28,8 +28,11 @@
  * `realAgent.connectPeerTransport({ nknLib, onPeerMessage })`. We don't call that
  * (there is no nknLib in node), so we hand `onPeerMessage` to the factory via its
  * existing `secureAgentOpts` pass-through (a late-binding ref, so the router — which
- * needs the booted agent's callSkill/sendPeerMessage — is attached after boot). No
- * production code changed; this uses only already-exported seams.
+ * needs the booted agent's callSkill/sendPeerMessage — is attached after boot). That
+ * handler goes through the agent's own routed receive (`agent.receiveThrough`), the
+ * composition connectPeerTransport builds its receive from: without it the bus skipped
+ * the ask-back filter, `speakAsHeard.read` and the rest of the chain, and bus walks were
+ * green where the relay showed a bug.
  */
 import { contactRowNamed } from '../../src/v2/contactId.js';
 import { circleMediaDoors } from '../../src/v2/circleMediaFan.js';
@@ -162,6 +165,8 @@ const LIVE_NODES = new Set();
  */
 export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal = true, redeemTimeoutMs = REDEEM_WAIT_MS, agentOpts = {}, verifyGovernanceBinding = null, verifyChatBinding = null, itemsLane = false, settingsLane = false, contactChannel = false, pairRoster: wantPairRoster = true, podWebId = null, centralPod = null, podMedium = false, membrane = null, joinReask = null } = {}) {
   const routerRef = { fn: null };
+  // what the bus hands an envelope to: the agent's own routed receive around this node's router (set after boot)
+  const busReceiveRef = { fn: null };
   // A CENTRAL POD (opt-in, `makeCentralPod()`): the shared custody module both shells compose
   // (`createCirclePodCustody`), over ONE pod every node of the walk is handed, with the posture the walk names.
   // The shells hand the same three seams: the send path's data move, the pod write, the pod chat read-back.
@@ -215,11 +220,13 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // (a test of the rule itself boots with `cardPointsMayBeLocal: false`, the default of every shell)
     cardPointsMayBeLocal,
     onCircleMade: ({ circleId }) => recordMadeCirclePoints({ store: points, circleId, saved: relayRef.url }),
-    // Test-only seam: the browser wires this inside connectPeerTransport; in node
-    // we hand it in via the existing secureAgentOpts pass-through. Ref-indirected
-    // so the router can be built after boot with the live callSkill/sendPeerMessage.
+    // Test-only seam: a shell's transport reaches the agent through connectPeerTransport; the in-process bus reaches
+    // the secure agent without it, by the secureAgentOpts pass-through. It goes through the SAME routed receive
+    // (`agent.receiveThrough`, the one connectPeerTransport builds its receive from), so a bus walk takes every step a
+    // relay walk takes (test/fitness/busReceiveIsTheShellReceive.test.js). Ref-indirected: the receive and the router
+    // are built after boot, with the live callSkill/sendPeerMessage.
     secureAgentOpts: {
-      onPeerMessage: (env) => routerRef.fn?.(env),
+      onPeerMessage: (env) => busReceiveRef.fn?.(env),
       // `membrane: { overrideStore, policyStore }` (opt-in): the receive membrane as the shells compose it, over this
       // node's own groups index (the roster feed fills it)
       ...(membrane ? makeCircleMembraneOpts({ overrideStore: membrane.overrideStore, groupsIndex, policyStore: membrane.policyStore ?? null }) : {}),
@@ -248,6 +255,7 @@ export async function bootRealAgentNode(label = 'agent', { cardPointsMayBeLocal 
     // addressing is broken, which is the failure mode this whole area keeps producing.
     ...agentOpts,
   });
+  busReceiveRef.fn = agent.receiveThrough((env) => routerRef.fn?.(env));
 
   const pubKey = agent.identity.chat.pubKey;
   agent._circleGroupsIndex = groupsIndex;   // the roster feed fills it (householdRosterPairing), as the shells do

@@ -801,6 +801,9 @@ export class RelayTransport extends Transport {
         PUSH_ACK_TIMEOUT_MS,
       );
       this.#pendingPushAcks.push(handler);
+      // closed between the wait for the socket and this send (a disconnect, or a slow machine): say so, as disconnect does
+      // for one already waiting
+      if (this.#stopped || !this.#ws) { handler.reject(new Error('Relay: transport disconnected before ack')); return; }
       try {
         this.#ws.send(JSON.stringify(frame));
       } catch (err) {

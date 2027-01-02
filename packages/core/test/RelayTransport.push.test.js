@@ -133,4 +133,11 @@ describe('RelayTransport — push-control (E2c)', () => {
     setTimeout(() => { t.disconnect(); }, 30);
     await expect(p).rejects.toThrow(/disconnected before ack/);
   });
+
+  // the disconnect can land between the wait for the socket and the send (a slow machine): the call still says why
+  it('a call whose socket was closed before it could send rejects as disconnected, not with a TypeError', async () => {
+    const { t } = await makeTransport(fixture.url);
+    await t.disconnect();
+    await expect(t.registerPushToken({ token: 'tok-1' })).rejects.toThrow(/disconnected before ack/);
+  });
 });

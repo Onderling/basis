@@ -553,10 +553,12 @@ export function deriveRoster({
   // webid → [{ from, to }]: an address (`authorKey`, the key that signed) handed the member's place over to the next. Only
   // `from` can say it, so whoever holds an old address can never say that a newer one was left (keyAudienceCheck.js)
   const handedOver = new Map();
+  const laneSaid = new Map();   // webid → Set of the addresses the member's own lane statements gave the row
   for (const st of addressStatementsOf(spineStatements)) {
     if (!roster.has(st.subject)) continue;
     const ownProofVerifies = addProvenAddress(st.subject, st.circleId, st.payload.address, st.payload.proof);
     if (ownProofVerifies) announcedAddresses.get(st.subject)?.delete(st.payload.address);   // the member said it themselves
+    if (ownProofVerifies) laneSaid.set(st.subject, (laneSaid.get(st.subject) ?? new Set()).add(st.payload.address));
     if (ownProofVerifies && st.payload.primary === true) {
       saidPrimary.set(st.subject, { address: st.payload.address, proof: st.payload.proof });
       if (typeof st.authorKey === 'string' && st.authorKey && st.authorKey !== st.payload.address) handedOver.set(st.subject, [...(handedOver.get(st.subject) ?? []), { from: st.authorKey, to: st.payload.address }]);
@@ -716,9 +718,13 @@ export function deriveRoster({
     const unshown = (a) => announcedHere?.has(a) === true
       && !(admittedAddress.get(rec.webid) === a && !!pk && pk.hash === joinPairs[rec.webid]?.hash)
       && !(trailAdmitted && !pk && (words?.get(a)?.length || trailAdmitted.get(rec.webid)?.some((x) => x.address === a)));
-    if ((pk && words?.size) || announcedHere?.size) {
+    if ((pk && words?.size) || announcedHere?.size || (floor > 0 && laneSaid.get(rec.webid)?.size)) {
       const stale = (a) => {
         const list = words?.get(a);
+        // once a retirement of theirs named a version, an address the member's OWN LANE gave the row stands only on a word
+        // at the current version (kept only when it verifies, above): what the lane says carries one whenever the device
+        // holds a person key, and a word of the old version or none is what a lost device says, before the retirement too
+        if (floor > 0 && !list?.length && laneSaid.get(rec.webid)?.has(a)) return true;
         if (!pk || !list?.length) return unshown(a);
         if (belowFloor) return true;
         return !list.some((w) => memberProofVersion(w.memberProof) === pk.version

@@ -18,7 +18,9 @@ import { nextPersonKey } from '../../v2/personKeyRotation.js';
  * @param {Function} a.memberProofFor        the person key's word for an address in a circle, or null
  */
 export function createPersonKeyCeremony({ personas, primaryId, callSkill, adoptPersonKey, adoptPersonaKey, keySyncFor, membershipEmit, circleAddressFor, memberProofFor }) {
-  /** circleId → the version this device's ceremony SAID there in this run: a retirement signed after it names it (addressRetirement.js) */
+  /** circleId → the LAST version a ceremony of this process SAID there: a retirement signed after it names it (addressRetirement.js).
+   *  Kept for the process, not cleared per ceremony: a later retirement without its own rotation names that older version,
+   *  which changes nothing where the row already shows it or a later one (the floor only bites above the row's key). */
   const said = new Map();
   /**
    * THE PERSON KEY ROTATES, the one way a ceremony does it (personKeyRotation.js): the next version is kept here, said in

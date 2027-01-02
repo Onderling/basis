@@ -193,6 +193,27 @@ describe('a retirement names the person-key version its ceremony ended at', () =
     expect(addressesOf(b)).not.toContain(addrOf(2));
   });
 
+  /** Bram says address `n` himself on the lane (from address 1), with a word at `version`. */
+  const saidOnLane = (n, version, more = {}) => ({ kind: 'address', circleId: 'g1', author: 'B', subject: 'B', authorKey: addrOf(1), hash: `a${n}v${version}`, atSeq: 10, payload: { address: addrOf(n), proof: proofOf(n), memberProof: wordFor(n, version), ...more } });
+
+  it('an address the lost device said ON THE LANE with an old-version word, before the retirement, does not come back when the rotation folds', () => {
+    const b = rowOf({ redemptions: [joined()], spineStatements: [rotation(1), saidOnLane(2, 1, { primary: true }), retire(1, { keyVersion: 2 }), rotation(2)] });
+    expect(b.personKey.version).toBe(2);
+    expect(addressesOf(b), 'its word is below the current version: no address stands on it').not.toContain(addrOf(2));
+    expect(b.circleAddress ?? null).not.toBe(addrOf(2));
+    // …nor one it said with no word at all, before the rotation folds or after
+    for (const tail of [[], [rotation(2)]]) {
+      const w = rowOf({ redemptions: [joined()], spineStatements: [rotation(1), { ...saidOnLane(2, 1, { primary: true }), payload: { address: addrOf(2), proof: proofOf(2), primary: true } }, retire(1, { keyVersion: 2 }), ...tail] });
+      expect(addressesOf(w), `wordless, ${tail.length ? 'after' : 'before'} the rotation`).not.toContain(addrOf(2));
+    }
+  });
+
+  it('…an honest kept device that says its address on the lane with the NEW key stays live after the rotation', () => {
+    const b = rowOf({ redemptions: [joined()], spineStatements: [rotation(1), retire(1, { keyVersion: 2 }), rotation(2), saidOnLane(3, 2, { primary: true })] });
+    expect(addressesOf(b)).toContain(addrOf(3));
+    expect(b.circleAddress).toBe(addrOf(3));
+  });
+
   it('a retirement that names no version, or the version the row already shows, changes nothing', () => {
     for (const more of [{}, { keyVersion: 1 }]) {
       const b = rowOf({ redemptions: [joined({ planted: true })], spineStatements: [rotation(1), retire(1, more)] });

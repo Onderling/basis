@@ -30,11 +30,12 @@ export function ceremonyRevealFacts(body) {
   if (body?.kind === PERSON_KEY_KIND) return personKeyFacts(body.payload);
   if (body?.kind !== ADDRESS_REVOKE_KIND) return null;
   const facts = [];
-  // an address-revoke that names where the retired address STOPPED (the hash of its last statement in its own author
-  // chain): the reveal covers that cut, so nobody can move it — the address binds exactly its chain up to it
-  if (typeof body.payload?.upTo === 'string' && body.payload.upTo) facts.push(`upTo:${body.payload.upTo}`);
-  // …and the PERSON-KEY VERSION its ceremony ended at: from its fold no word below it counts on the member's row, so the
-  // reveal covers it too (nobody lowers it to let an old word back, nor raises it to empty a row)
+  // the PERSON-KEY VERSION its ceremony ended at: from its fold no word below it counts on the member's row, so the reveal
+  // covers it (nobody lowers it to let an old word back, nor raises it to empty a row). FIRST, and digits only, so the
+  // cut after it may hold any character and the string still reads one way only
   if (Number.isInteger(body.payload?.keyVersion) && body.payload.keyVersion > 0) facts.push(`keyVersion:${body.payload.keyVersion}`);
+  // …and where the retired address STOPPED (the hash of its last statement in its own author chain): the reveal covers
+  // that cut, so nobody can move it — the address binds exactly its chain up to it. Always LAST
+  if (typeof body.payload?.upTo === 'string' && body.payload.upTo) facts.push(`upTo:${body.payload.upTo}`);
   return facts.length ? facts.join('|') : null;
 }

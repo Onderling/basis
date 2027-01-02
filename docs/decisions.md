@@ -5176,12 +5176,16 @@ that it waits for nothing (second opinion, 2027-01-02).
 - From the moment such a retirement folds, no word below that version counts on the author's own row, whatever key the
   row still shows. Every address that has words is not live, not vouched and not the primary there until the rotation
   folds. The row shows the version (`personKeyFloor`). The rotation, when it folds, brings what it vouches for.
+- From then on, an address the member's OWN lane gave the row (an `address` statement) stands only on a word at the
+  current version, also once the rotation has folded. A lane statement carries such a word whenever the device holds a
+  person key; one with an old word, or none, is what a lost device says, also before the retirement.
 - The announce door refuses such a word for good ("below-retired-key-version"), however well it verifies under the key
   the row shows.
 - A ceremony rotates the person key BEFORE it retires: the replace ceremony and a persona's removal now do it in that order,
   as the general removal already did.
 - The retirement still cuts at once (2026-12-07 and the 2027-01-02 entry above are untouched). The wire form of the
-  retirement changes; no compatibility is kept.
+  retirement changes; no compatibility is kept: an older app refuses every retirement that names a version (the reveal's
+  facts differ), so a member on an older app does not take the removal until it updates.
 
 **Amends 2026-12-14:** the key the row shows is no longer the only thing a word is checked against. A retirement of the
 member that names a higher version takes every word below it out, before that version itself has folded.
@@ -5196,7 +5200,9 @@ address takes no new address on an old-version word:* closes the plant after the
 *(c) accept it as the 2026-12-14 window:* the lost device would be the member there, served and sent what the person is sent.
 
 **Limits, named:** until the rotation itself folds at a member, the person's other honest devices are off that member's row
-too, as right after any re-key. A ceremony whose rotation was not said in a circle names no version there, so that circle
+too, as right after any re-key. After it, a kept device whose address only the lane gave the row, with a word of the old
+version, is off it until that device says its address again with the new key (it does at its next start); the rotation
+vouches only the address of the device that rotated. A ceremony whose rotation was not said in a circle names no version there, so that circle
 keeps the old window until the rotation is said. A member who has heard nothing of the removal is helped by no rule.
 
 **Limits for a person:** changed, Remove a lost device
